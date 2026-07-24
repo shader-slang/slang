@@ -30,12 +30,6 @@ public:
     ~ScopedReplayContext() { ctx().reset(); }
 };
 
-
-// Force the singleton ReplayContext back to a clean state on entry and exit so
-// the test sees Mode::Idle regardless of how the previous test in this process
-// finished (including aborts or assertion paths that skipped the dtor).
-#define REPLAY_TEST ScopedReplayContext _scopedReplayContext;
-
 // Returns a replay base directory that only the calling test in the calling process uses,
 // for example ".slang-replays-test-LoadLatestReplay-1234". slang-test runs unit tests in
 // parallel test-server processes from the same working directory. If two processes share one
@@ -49,6 +43,44 @@ inline String getTestReplayDirectory(const char* testName)
     builder << ".slang-replays-test-" << testName << "-" << Process::getId();
     return builder.produceString();
 }
+
+/// Gives a filesystem replay test a directory that no other test-server process will use.
+///
+/// The test name separates replay tests within one process, while the process ID separates
+/// parallel test servers and independently launched slang-test processes. Cleanup resets the
+/// context first so that no mirror files remain open when the directory is removed.
+class ScopedReplayTestDirectory
+{
+public:
+    explicit ScopedReplayTestDirectory(const char* testName)
+    {
+        m_previousReplayDirectory = ctx().getReplayDirectory();
+
+        m_path = getTestReplayDirectory(testName);
+
+        Path::removeNonEmpty(m_path);
+        ctx().setReplayDirectory(m_path.getBuffer());
+    }
+
+    ~ScopedReplayTestDirectory()
+    {
+        ctx().reset();
+        Path::removeNonEmpty(m_path);
+        ctx().setReplayDirectory(m_previousReplayDirectory.getBuffer());
+    }
+
+    const String& getPath() const { return m_path; }
+
+private:
+    String m_path;
+    String m_previousReplayDirectory;
+};
+
+
+// Force the singleton ReplayContext back to a clean state on entry and exit so
+// the test sees Mode::Idle regardless of how the previous test in this process
+// finished (including aborts or assertion paths that skipped the dtor).
+#define REPLAY_TEST ScopedReplayContext _scopedReplayContext;
 
 // =============================================================================
 // Helper: Round-trip test template
