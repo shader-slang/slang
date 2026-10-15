@@ -72,4 +72,13 @@ void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, Diagnos
 /// `lowerComInterfaces` are done, which is when the code is specialized and every counted
 /// reference has a type for which `isCountedReferenceType` holds.
 void checkIsUniquelyReferencedOperands(IRModule* module, DiagnosticSink* sink);
+
+/// Diagnose pointers to memory addresses (a pointer cast from an integer address, or `nullptr`)
+/// on targets that have none (WGSL and the D3D family), instead of failing during emit.
+///
+/// This validation is required regardless of the selected optimization mode.
+void checkUnsupportedPhysicalPointers(
+    IRModule* module,
+    TargetRequest* target,
+    DiagnosticSink* sink);
 } // namespace Slang
