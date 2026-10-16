@@ -73,8 +73,9 @@ void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, Diagnos
 /// reference has a type for which `isCountedReferenceType` holds.
 void checkIsUniquelyReferencedOperands(IRModule* module, DiagnosticSink* sink);
 
-/// Diagnose pointers to memory addresses (a pointer cast from an integer address, or `nullptr`)
-/// on targets that have none (WGSL and the D3D family), instead of failing during emit.
+/// Diagnose pointers to memory addresses (a pointer cast from an integer address, a pointer read
+/// from memory, or `nullptr`) on targets that have none (WGSL and the D3D family), and `BFloat16`
+/// values on WGSL, instead of emitting invalid code or failing during emit.
 ///
 /// This validation is required regardless of the selected optimization mode.
 void checkUnsupportedPhysicalPointers(
