@@ -2697,8 +2697,8 @@ Result linkAndOptimizeIR(
             SLANG_PASS(introduceExplicitGlobalContext, target);
         SLANG_PASS(transformByValueParamsToBorrows, targetRequest, codeGenContext->getSink());
         break;
-    // WGSL treats reads of a `var<private>` as possibly non-uniform, so workgroup-uniform
-    // built-in inputs reach their readers through an explicit context instead.
+    // WGSL treats every read of a `var<private>` as possibly non-uniform, so inputs with a
+    // workgroup-uniform system-value semantic reach their readers through an explicit context.
     case CodeGenTarget::WGSL:
         SLANG_PASS(introduceExplicitGlobalContext, target);
         validateIRModuleIfEnabled(codeGenContext, irModule);
