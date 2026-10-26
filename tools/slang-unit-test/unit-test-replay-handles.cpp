@@ -444,7 +444,7 @@ SLANG_UNIT_TEST(replayContextTypeReflectionBasic, NoRenderApi)
     ctx().reset();
 }
 
-SLANG_UNIT_TEST(replayContextTypeReflectionExistential, NoRenderApi)
+SLANG_UNIT_TEST(replayContextTypeReflectionExistentialBox, NoRenderApi)
 {
     REPLAY_TEST;
     ctx().enable();
@@ -475,8 +475,8 @@ SLANG_UNIT_TEST(replayContextTypeReflectionExistential, NoRenderApi)
     )";
     ComPtr<slang::IBlob> diagnostics;
     auto module = session->loadModuleFromSourceString(
-        "existential-replay",
-        "existential-replay.slang",
+        "existential-box-replay",
+        "existential-box-replay.slang",
         source,
         diagnostics.writeRef());
     SLANG_CHECK_ABORT(module != nullptr);
