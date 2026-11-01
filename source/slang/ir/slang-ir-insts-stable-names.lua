@@ -927,5 +927,7 @@ return {
 	["IsFloat"] = 955,
 	["keepPinnedUntilHere"] = 956,
 	["pinInTempScope"] = 957,
-	["getStringLength"] = 958
+	["getStringLength"] = 958,
+	["Decoration.cudaLaunchBounds"] = 959,
+	["Decoration.cudaMaxRegisters"] = 960
 }
