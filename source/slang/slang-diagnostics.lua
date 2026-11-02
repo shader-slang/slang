@@ -6838,6 +6838,13 @@ err(
     span { loc = "location", message = "the value of expression ~arg0Val ~op ~arg1Val is target-defined, and target '~target:CodeGenTarget' rejects it." }
 )
 
+warning(
+    "cuda-kernel-attribute-on-non-kernel",
+    56118,
+    "'~attrName' only applies to a CUDA kernel and is ignored on '~func'",
+    span { loc = "location", message = "only an entry point other than a callable shader, or a function marked [CudaKernel], is emitted as a '__global__' kernel" }
+)
+
 -- SPIRV (57001-57008)
 
 warning(
