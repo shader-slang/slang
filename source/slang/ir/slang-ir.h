@@ -2282,8 +2282,11 @@ public:
     //
     // Serialized AST tokens also use numeric tags. Changing those assignments requires raising
     // the minimum version so older tags cannot be decoded as different token kinds.
+    //
+    // Version 61 appends `IRWorkgroupUniformLoad`. Its stable opcode is appended, so the reader
+    // can continue to load version-60 modules.
     const static UInt k_minSupportedModuleVersion = 60;
-    const static UInt k_maxSupportedModuleVersion = 60;
+    const static UInt k_maxSupportedModuleVersion = 61;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.
