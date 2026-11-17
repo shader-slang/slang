@@ -2105,6 +2105,38 @@ ScalarizedVal createSimpleGLSLGlobalVarying(
     return legalizedParamVal;
 }
 
+/// Whether an array element type will be SoA-split into several leaf
+/// varyings. Only aggregates split; a scalar, vector or matrix array is
+/// emitted as a single array variable whose Location covers all of its
+/// elements, so it never overlaps its siblings and needs no unrolling.
+static bool isElementTypeSplitIntoMultipleVaryings(IRType* elementType)
+{
+    if (as<IRStructType>(elementType))
+        return true;
+    if (auto innerArray = as<IRArrayType>(elementType))
+        return isElementTypeSplitIntoMultipleVaryings(innerArray->getElementType());
+    return false;
+}
+
+/// Distinguish the outermost array dimension a stage wraps around each
+/// invocation from user arrays. Geometry-shader vertex inputs and hull/domain
+/// patch inputs (which `legalizePatchParam` converts to plain arrays while
+/// hardcoding Stage::Hull for both) are that per-vertex dimension: it costs
+/// no Locations, so all its elements keep the enclosing bindingIndex and it
+/// must stay one arrayed variable. Any array reached with an enclosing
+/// declarator is nested inside such a dimension and is a user array.
+static bool isPerVertexArrayDimension(
+    Stage stage,
+    LayoutResourceKind kind,
+    GlobalVaryingDeclarator* declarator)
+{
+    if (declarator)
+        return false;
+    if (kind != LayoutResourceKind::VaryingInput)
+        return false;
+    return stage == Stage::Geometry || stage == Stage::Hull || stage == Stage::Domain;
+}
+
 ScalarizedVal createGLSLGlobalVaryingsImpl(
     GLSLLegalizationContext* context,
     CodeGenContext* codeGenContext,
@@ -2186,6 +2218,78 @@ ScalarizedVal createGLSLGlobalVaryingsImpl(
         auto arrayLayout = as<IRArrayTypeLayout>(typeLayout);
         SLANG_ASSERT(arrayLayout);
         auto elementTypeLayout = arrayLayout->getElementTypeLayout();
+
+        // An array whose elements are SoA-split must be unrolled into one
+        // varying per element per field: the per-field split below would
+        // otherwise place every field's array at the *element's* field
+        // offsets, so element fields past the first overlap their siblings
+        // (e.g. `struct Nested { float a; float b; } Nested n[2];` would
+        // emit `n_a : float[2]` at Location 0 and `n_b : float[2]` at
+        // Location 1, overlapping at 1). Unrolling and stepping the
+        // bindingIndex by each element's location count lays the leaves out
+        // element-major (`n_0_a`@0, `n_0_b`@1, `n_1_a`@2, `n_1_b`@3), which
+        // is exactly what reflection reports for such a field. The arrayed
+        // dimensions of geometry/hull/domain inputs are excluded: they are
+        // the per-vertex (per-control-point) dimension and cost no
+        // Locations, so they keep the single arrayed variable below.
+        if (auto elementCountVal = as<IRIntLit>(elementCount);
+            elementCountVal && !isPerVertexArrayDimension(stage, kind, declarator) &&
+            isElementTypeSplitIntoMultipleVaryings(elementType))
+        {
+            RefPtr<ScalarizedTupleValImpl> tupleValImpl = new ScalarizedTupleValImpl();
+            tupleValImpl->isElementArray = true;
+
+            // The element's own layout states how many locations one element
+            // consumes; every element starts that far past the previous one.
+            UInt elementStride = 0;
+            if (auto elementSizeAttr = elementTypeLayout->findSizeAttr(kind))
+                elementStride = elementSizeAttr->getFiniteSize();
+            else if (auto arraySizeAttr = arrayLayout->findSizeAttr(kind))
+                elementStride = arraySizeAttr->getFiniteSize() / UInt(elementCountVal->getValue());
+            SLANG_RELEASE_ASSERT(elementStride != 0);
+
+            auto nameSBLength = nameHintSB.getLength();
+            for (Index ii = 0; ii < Index(elementCountVal->getValue()); ++ii)
+            {
+                nameHintSB.reduceLength(nameSBLength);
+                nameHintSB << "." << ii;
+                auto elemVal = createGLSLGlobalVaryingsImpl(
+                    context,
+                    codeGenContext,
+                    builder,
+                    elementType,
+                    varLayout,
+                    elementTypeLayout,
+                    kind,
+                    stage,
+                    bindingIndex + UInt(ii) * elementStride,
+                    bindingSpace,
+                    declarator,
+                    outerParamInfo,
+                    leafVar,
+                    nameHintSB);
+                ScalarizedTupleValImpl::Element element = {};
+                if (elemVal.flavor != ScalarizedVal::Flavor::none)
+                    element.val = elemVal;
+                tupleValImpl->elements.add(element);
+            }
+            nameHintSB.reduceLength(nameSBLength);
+
+            // `type` names the array of each element's full type, so that
+            // subscripting and materializing peel exactly one layer to
+            // select an element (see ScalarizedTupleValImpl::isElementArray).
+            IRType* elementFullType = arrayType->getElementType();
+            for (auto e : tupleValImpl->elements)
+            {
+                if (e.val.flavor == ScalarizedVal::Flavor::tuple)
+                {
+                    elementFullType = as<ScalarizedTupleValImpl>(e.val.impl)->type;
+                    break;
+                }
+            }
+            tupleValImpl->type = builder->getArrayType(elementFullType, elementCount);
+            return ScalarizedVal::tuple(tupleValImpl);
+        }
 
         GlobalVaryingDeclarator arrayDeclarator;
         arrayDeclarator.flavor = GlobalVaryingDeclarator::Flavor::array;
@@ -2844,7 +2948,7 @@ static ScalarizedVal subscriptValThroughOuterArray(
     {
     case ScalarizedVal::Flavor::address:
         {
-            auto arrayType = as<IRArrayTypeBase>(val.irValue->getDataType());
+            auto arrayType = as<IRArrayTypeBase>(getScalarizedValType(val));
             SLANG_RELEASE_ASSERT(arrayType);
             return ScalarizedVal::address(builder->emitElementAddress(
                 builder->getPtrType(arrayType->getElementType()),

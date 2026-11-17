@@ -44,14 +44,14 @@ VSOut vsMain()
     return o;
 }
 
-//VS_SPIRV: OpDecorate %entryPointParam_main_n_0_a Location 0
-//VS_SPIRV: OpDecorate %entryPointParam_main_n_0_b Location 1
-//VS_SPIRV: OpDecorate %entryPointParam_main_n_1_a Location 2
-//VS_SPIRV: OpDecorate %entryPointParam_main_n_1_b Location 3
-//VS_SPIRV: OpDecorate %entryPointParam_main_m_arr_0_a Location 4
-//VS_SPIRV: OpDecorate %entryPointParam_main_m_arr_0_b Location 5
-//VS_SPIRV: OpDecorate %entryPointParam_main_m_arr_1_a Location 6
-//VS_SPIRV: OpDecorate %entryPointParam_main_m_arr_1_b Location 7
+//VS_SPIRV-DAG: OpDecorate %entryPointParam_vsMain_n_0_a Location 0
+//VS_SPIRV-DAG: OpDecorate %entryPointParam_vsMain_n_0_b Location 1
+//VS_SPIRV-DAG: OpDecorate %entryPointParam_vsMain_n_1_a Location 2
+//VS_SPIRV-DAG: OpDecorate %entryPointParam_vsMain_n_1_b Location 3
+//VS_SPIRV-DAG: OpDecorate %entryPointParam_vsMain_m_arr_0_a Location 4
+//VS_SPIRV-DAG: OpDecorate %entryPointParam_vsMain_m_arr_0_b Location 5
+//VS_SPIRV-DAG: OpDecorate %entryPointParam_vsMain_m_arr_1_a Location 6
+//VS_SPIRV-DAG: OpDecorate %entryPointParam_vsMain_m_arr_1_b Location 7
 
 //VS_GLSL: layout(location = 0)
 //VS_GLSL: out float[[N0A:[ ]+[a-zA-Z0-9_]+]]
@@ -81,14 +81,14 @@ void vsMainOut(out VSOut o)
     o.m.arr[1] = Nested(7.0, 8.0);
 }
 
-//OUT_SPIRV: OpDecorate %o_n_0_a Location 0
-//OUT_SPIRV: OpDecorate %o_n_0_b Location 1
-//OUT_SPIRV: OpDecorate %o_n_1_a Location 2
-//OUT_SPIRV: OpDecorate %o_n_1_b Location 3
-//OUT_SPIRV: OpDecorate %o_m_arr_0_a Location 4
-//OUT_SPIRV: OpDecorate %o_m_arr_0_b Location 5
-//OUT_SPIRV: OpDecorate %o_m_arr_1_a Location 6
-//OUT_SPIRV: OpDecorate %o_m_arr_1_b Location 7
+//OUT_SPIRV-DAG: OpDecorate %o_n_0_a Location 0
+//OUT_SPIRV-DAG: OpDecorate %o_n_0_b Location 1
+//OUT_SPIRV-DAG: OpDecorate %o_n_1_a Location 2
+//OUT_SPIRV-DAG: OpDecorate %o_n_1_b Location 3
+//OUT_SPIRV-DAG: OpDecorate %o_m_arr_0_a Location 4
+//OUT_SPIRV-DAG: OpDecorate %o_m_arr_0_b Location 5
+//OUT_SPIRV-DAG: OpDecorate %o_m_arr_1_a Location 6
+//OUT_SPIRV-DAG: OpDecorate %o_m_arr_1_b Location 7
 
 //OUT_GLSL: layout(location = 0)
 //OUT_GLSL: out float[[FOUT0A:[ ]+[a-zA-Z0-9_]+]]
@@ -107,10 +107,10 @@ float4 fsMain(FSIn i) : SV_Target
     return float4(i.n[0].a + i.n[1].b + i.n[j].a, 0.0, 0.0, 1.0);
 }
 
-//FS_SPIRV: OpDecorate %i_n_0_a Location 0
-//FS_SPIRV: OpDecorate %i_n_0_b Location 1
-//FS_SPIRV: OpDecorate %i_n_1_a Location 2
-//FS_SPIRV: OpDecorate %i_n_1_b Location 3
+//FS_SPIRV-DAG: OpDecorate %i_n_0_a Location 0
+//FS_SPIRV-DAG: OpDecorate %i_n_0_b Location 1
+//FS_SPIRV-DAG: OpDecorate %i_n_1_a Location 2
+//FS_SPIRV-DAG: OpDecorate %i_n_1_b Location 3
 
 //FS_GLSL: layout(location = 0)
 //FS_GLSL: in float[[IN0A:[ ]+[a-zA-Z0-9_]+]]
@@ -120,3 +120,45 @@ float4 fsMain(FSIn i) : SV_Target
 //FS_GLSL: in float[[IN1A:[ ]+[a-zA-Z0-9_]+]]
 //FS_GLSL: layout(location = 3)
 //FS_GLSL: in float[[IN1B:[ ]+[a-zA-Z0-9_]+]]
+
+// A hull control-point output carries the same user array *and* the
+// per-control-point dimension. The per-control-point dimension costs no
+// Locations, so the unrolled elements still occupy 0..3 while every leaf
+// stays a `float[3]` arrayed over control points.
+//TEST:SIMPLE(filecheck=HS_SPIRV): -target spirv-asm -entry hsMain -stage hull
+struct PatchConst
+{
+    float tess[3] : SV_TessFactor;
+}
+
+[domain("tri")]
+[partitioning("fractional_odd")]
+[outputtopology("triangle_cw")]
+[outputcontrolpoints(3)]
+[patchconstantfunc("patchConst")]
+VSOut hsMain(uint id : SV_OutputControlPointID)
+{
+    VSOut o;
+    o.pos = float4(float(id), 0.0, 0.0, 1.0);
+    o.n[0] = Nested(1.0, 2.0);
+    o.n[1] = Nested(3.0, 4.0);
+    o.m.arr[0] = Nested(5.0, 6.0);
+    o.m.arr[1] = Nested(7.0, 8.0);
+    return o;
+}
+
+PatchConst patchConst()
+{
+    PatchConst p;
+    p.tess[0] = 1.0;
+    p.tess[1] = 1.0;
+    p.tess[2] = 1.0;
+    return p;
+}
+
+//HS_SPIRV-DAG: OpDecorate %entryPointParam_hsMain_n_0_a Location 0
+//HS_SPIRV-DAG: OpDecorate %entryPointParam_hsMain_n_0_b Location 1
+//HS_SPIRV-DAG: OpDecorate %entryPointParam_hsMain_n_1_a Location 2
+//HS_SPIRV-DAG: OpDecorate %entryPointParam_hsMain_n_1_b Location 3
+//HS_SPIRV: %entryPointParam_hsMain_n_0_a = OpVariable %_ptr_Output__arr_float_int_3 Output
+//HS_SPIRV: %entryPointParam_hsMain_n_1_b = OpVariable %_ptr_Output__arr_float_int_3 Output
