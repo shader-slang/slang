@@ -3,7 +3,7 @@
 //TEST:COMPARE_COMPUTE(targets=vk+cpu+llvm, filecheck-buffer=CHECK):-output-using-type -render-feature hardware-device
 // `nvHLSLExtns.h` is not found. The test does not define `NV_SHADER_EXTN_SLOT`, so `slang-test` does not add the NVAPI include path for DXC.
 //TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -profile cs_6_6 -entry computeMain
-//TEST(compute):SIMPLE(filecheck=MTL,exit-code=-1):-target metal -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=MTL,exit-code=2):-target metal -entry computeMain -stage compute
 
 // Test atomics on a RWTexture2D<float>.
 
