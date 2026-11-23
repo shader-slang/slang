@@ -10,6 +10,8 @@
 #include "slang-name-convention-util.h"
 #include "slang-name.h"
 
+#include <stdio.h>
+
 namespace Slang
 {
 
@@ -593,6 +595,24 @@ SlangResult DiagnosticSink::getBlobIfNeeded(ISlangBlob** outBlob)
     return SLANG_OK;
 }
 
+static void _reportFatalDiagnostics(DiagnosticSink* sink)
+{
+    SLANG_UNUSED(sink);
+#if !SLANG_HAS_EXCEPTIONS
+    // A fatal diagnostic cannot return an output blob when exceptions are disabled. For example,
+    // an imported module may have reported an error before "compilation ceased" stops the load.
+    // Preserve those earlier diagnostics as well as the fatal message before handleSignal traps.
+    // Writers are flushed before forwarding. Only the final sink reports its buffer, avoiding
+    // replay of accumulated diagnostics at each level of the forwarding chain.
+    if (!sink->writer)
+    {
+        fwrite(sink->outputBuffer.getBuffer(), 1, size_t(sink->outputBuffer.getLength()), stderr);
+    }
+    // Also flush stderr in case a writer forwarded buffered output there.
+    fflush(stderr);
+#endif
+}
+
 bool DiagnosticSink::diagnoseImpl(
     DiagnosticInfo const& info,
     const UnownedStringSlice& formattedMessage)
@@ -605,6 +625,11 @@ bool DiagnosticSink::diagnoseImpl(
     if (writer)
     {
         writer->write(formattedMessage.begin(), formattedMessage.getLength());
+#if !SLANG_HAS_EXCEPTIONS
+        // A parent sink can terminate while receiving this fatal diagnostic.
+        if (info.severity >= Severity::Fatal)
+            writer->flush();
+#endif
     }
     else
     {
@@ -619,6 +644,7 @@ bool DiagnosticSink::diagnoseImpl(
     if (info.severity >= Severity::Fatal)
     {
         // TODO: figure out a better policy for aborting compilation
+        _reportFatalDiagnostics(this);
         std::string message(formattedMessage.begin(), formattedMessage.end());
         SLANG_ABORT_COMPILATION(message.c_str());
     }
@@ -679,6 +705,10 @@ bool DiagnosticSink::diagnoseRichImpl(
     if (writer)
     {
         writer->write(message.begin(), message.getLength());
+#if !SLANG_HAS_EXCEPTIONS
+        if (effectiveSeverity >= Severity::Fatal)
+            writer->flush();
+#endif
     }
     else
     {
@@ -696,6 +726,7 @@ bool DiagnosticSink::diagnoseRichImpl(
 
     if (effectiveSeverity >= Severity::Fatal)
     {
+        _reportFatalDiagnostics(this);
         std::string msg(message.begin(), message.end());
         SLANG_ABORT_COMPILATION(msg.c_str());
     }
@@ -807,6 +838,10 @@ void DiagnosticSink::diagnoseRaw(Severity severity, const UnownedStringSlice& me
     {
         // If so, pass the error string along to them.
         writer->write(message.begin(), message.getLength());
+#if !SLANG_HAS_EXCEPTIONS
+        if (severity >= Severity::Fatal)
+            writer->flush();
+#endif
     }
     else
     {
@@ -823,6 +858,7 @@ void DiagnosticSink::diagnoseRaw(Severity severity, const UnownedStringSlice& me
     if (severity >= Severity::Fatal)
     {
         // TODO: figure out a better policy for aborting compilation
+        _reportFatalDiagnostics(this);
         SLANG_ABORT_COMPILATION("");
     }
 }
