@@ -906,19 +906,6 @@ class MakeGraphicsPipelineExpr : public HigherOrderInvokeExpr
     FIDDLE() List<UInt> shaderParameterIndices;
 };
 
-/// An expression of the form `raytrace(rayGen, closestHit, miss, maxRecursionDepth)` that produces
-/// a callable ray-tracing dispatcher. The recursion-depth argument is optional and defaults to 1.
-FIDDLE()
-class RayTraceExpr : public HigherOrderInvokeExpr
-{
-    FIDDLE(...)
-    FIDDLE() Expr* closestHitFunction;
-    FIDDLE() Expr* missFunction;
-    FIDDLE() Expr* maxRecursionDepthExpr = nullptr;
-    FIDDLE() IntVal* maxRecursionDepthValue = nullptr;
-    FIDDLE() Type* rayPayloadType = nullptr;
-};
-
 /// A checked shader registration or ray-generation dispatch awaiting its uniform arguments.
 FIDDLE()
 class RayPipelineCallExpr : public Expr

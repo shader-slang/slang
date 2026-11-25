@@ -2334,14 +2334,6 @@ public:
         dispatch(expr->fragmentFunction);
         dispatch(expr->settings);
     }
-    void visitRayTraceExpr(RayTraceExpr* expr)
-    {
-        dispatch(expr->baseFunction);
-        dispatch(expr->closestHitFunction);
-        dispatch(expr->missFunction);
-        if (expr->maxRecursionDepthExpr)
-            dispatch(expr->maxRecursionDepthExpr);
-    }
     void visitRayPipelineCallExpr(RayPipelineCallExpr* expr)
     {
         dispatch(expr->baseFunction);
@@ -3490,23 +3482,6 @@ static Expr* parseMakeGraphicsPipeline(Parser* parser)
     return pipelineExpr;
 }
 
-static Expr* parseRayTrace(Parser* parser)
-{
-    RayTraceExpr* rayTraceExpr = parser->astBuilder->create<RayTraceExpr>();
-
-    parser->ReadToken(TokenType::LParent);
-    rayTraceExpr->baseFunction = parser->ParseArgExpr();
-    parser->ReadToken(TokenType::Comma);
-    rayTraceExpr->closestHitFunction = parser->ParseArgExpr();
-    parser->ReadToken(TokenType::Comma);
-    rayTraceExpr->missFunction = parser->ParseArgExpr();
-    if (AdvanceIf(parser, TokenType::Comma))
-        rayTraceExpr->maxRecursionDepthExpr = parser->ParseArgExpr();
-    parser->ReadToken(TokenType::RParent);
-
-    return rayTraceExpr;
-}
-
 static NodeBase* parseDispatchKernel(Parser* parser, void* /* unused */)
 {
     return parseDispatchKernel(parser);
@@ -3520,11 +3495,6 @@ static NodeBase* parseDispatch(Parser* parser, void* /* unused */)
 static NodeBase* parseMakeGraphicsPipeline(Parser* parser, void* /* unused */)
 {
     return parseMakeGraphicsPipeline(parser);
-}
-
-static NodeBase* parseRayTrace(Parser* parser, void* /* unused */)
-{
-    return parseRayTrace(parser);
 }
 
 static Expr* parseRayPipelineCall(Parser* parser, RayPipelineCallExpr::Kind kind)
@@ -12046,7 +12016,6 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     _makeParseExpr("__dispatch_kernel", parseDispatchKernel),
     _makeParseExpr("dispatch", parseDispatch),
     _makeParseExpr("__makeGraphicsPipeline", parseMakeGraphicsPipeline),
-    _makeParseExpr("raytrace", parseRayTrace),
     _makeParseExpr("__setRayMiss", parseSetRayMiss),
     _makeParseExpr("__setRayHitShader", parseSetRayHitShader),
     _makeParseExpr("__setRayHitGroup", parseSetRayHitGroup),

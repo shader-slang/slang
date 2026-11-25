@@ -72,10 +72,6 @@ public:
                 if (!validateGraphicsPipeline(record))
                     return getFailure(outError);
                 break;
-            case HGBCOpcode::MakeRayTracer:
-                if (!validateRayTracer(record))
-                    return getFailure(outError);
-                break;
             case HGBCOpcode::RayHitGroup:
                 if (!validateRayHitGroup(record))
                     return getFailure(outError);
@@ -1544,33 +1540,6 @@ private:
                 (destination->operands.size() == 7 ? destination->operands[6] : 0) !=
                     (i < record.operands[7] ? 0u : 1u))
                 return fail(record, "argument converter does not match its stage and parameter");
-        }
-        return true;
-    }
-
-    bool validateRayTracer(const Record& record)
-    {
-        SLANG_RELEASE_ASSERT(record.operands.size() == 7);
-        const Record* type = findTypeRecord(record.operands[0]);
-        if (!type || type->opcode != HGBCOpcode::FuncType || type->operands.size() < 3 ||
-            !isTypeOpcode(type->operands[1], HGBCOpcode::VoidType) ||
-            !isUInt3Type(type->operands[2]))
-        {
-            return fail(record, "must be a void callable beginning with a uint3 dispatch size");
-        }
-        if (!findTypeRecord(record.operands[2]))
-            return fail(record, "does not reference a payload type");
-        const HGBC::TypeSizeDescriptor* payloadLayout = m_program.findTypeSize(record.operands[2]);
-        if (!payloadLayout || !payloadLayout->byteSize)
-            return fail(record, "payload type must have a nonzero byte layout");
-        if (record.operands[3] < 1)
-            return fail(record, "has an invalid recursion depth");
-        if (!isEntryPoint(record.operands[4]) || !isEntryPoint(record.operands[5]) ||
-            !isEntryPoint(record.operands[6]))
-        {
-            return fail(
-                record,
-                "does not reference ray-generation, closest-hit, and miss entry points");
         }
         return true;
     }

@@ -959,19 +959,7 @@ LoweredValInfo emitCallToVal(
                     dispatchKernel->removeAndDeallocate();
                     return LoweredValInfo::simple(result);
                 }
-                if (auto rayTracer = as<IRMakeRayTracer>(callee))
-                {
-                    return LoweredValInfo::simple(
-                        builder->emitCallInst(type, rayTracer, argCount, args));
-                }
-                else
-                {
-                    return LoweredValInfo::simple(builder->emitCallInst(
-                        type,
-                        getSimpleVal(context, funcVal),
-                        argCount,
-                        args));
-                }
+                return LoweredValInfo::simple(builder->emitCallInst(type, callee, argCount, args));
             }
 
         case TryClauseType::Standard:
@@ -6007,24 +5995,6 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             operands.add(builder->getIntValue(builder->getUIntType(), index));
         return LoweredValInfo::simple(
             builder->emitMakeGraphicsPipelineInst(type, operands.getArrayView()));
-    }
-
-    LoweredValInfo visitRayTraceExpr(RayTraceExpr* expr)
-    {
-        auto rayGenerationVal = lowerDispatchCallee(expr->baseFunction, expr->loc);
-        auto closestHitVal = lowerDispatchCallee(expr->closestHitFunction, expr->loc);
-        auto missVal = lowerDispatchCallee(expr->missFunction, expr->loc);
-        auto constantMaxRecursionDepth = as<ConstantIntVal>(expr->maxRecursionDepthValue);
-        SLANG_RELEASE_ASSERT(constantMaxRecursionDepth);
-        return LoweredValInfo::simple(getBuilder()->emitMakeRayTracerInst(
-            lowerType(context, expr->type),
-            lowerType(context, expr->rayPayloadType),
-            getBuilder()->getIntValue(
-                getBuilder()->getUIntType(),
-                constantMaxRecursionDepth->getValue()),
-            rayGenerationVal,
-            closestHitVal,
-            missVal));
     }
 
     LoweredValInfo visitRayPipelineCallExpr(RayPipelineCallExpr* expr)

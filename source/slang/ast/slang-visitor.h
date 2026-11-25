@@ -496,14 +496,6 @@ struct ModifyingExprVisitor : ExprVisitor<Derived, Expr*>
         return e;
     }
 
-    Expr* visitRayTraceExpr(RayTraceExpr* e)
-    {
-        e->baseFunction = dispatchIfNotNull(e->baseFunction);
-        e->closestHitFunction = dispatchIfNotNull(e->closestHitFunction);
-        e->missFunction = dispatchIfNotNull(e->missFunction);
-        e->maxRecursionDepthExpr = dispatchIfNotNull(e->maxRecursionDepthExpr);
-        return e;
-    }
     Expr* visitRayPipelineCallExpr(RayPipelineCallExpr* e)
     {
         e->baseFunction = dispatchIfNotNull(e->baseFunction);

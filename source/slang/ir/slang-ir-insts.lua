@@ -3110,17 +3110,6 @@ local insts = {
 		},
 	},
 	{
-		MakeRayTracer = {
-			operands = {
-				{ "payloadType", "IRType" },
-				{ "maxRecursion" },
-				{ "rayGenerationFn" },
-				{ "closestHitFn" },
-				{ "missFn" },
-			},
-		},
-	},
-	{
 		CudaKernelLaunch = {
 			operands = {
 				{ "kernel" },

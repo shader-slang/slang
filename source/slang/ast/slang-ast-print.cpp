@@ -936,10 +936,6 @@ void ASTPrinter::addExpr(Expr* expr)
         {
             sb << "__makeGraphicsPipeline(";
         }
-        else if (const auto rayTraceExpr = as<RayTraceExpr>(higherOrderInvokeExpr); rayTraceExpr)
-        {
-            sb << "raytrace(";
-        }
         else
         {
             sb << "<higher-order>(";
@@ -987,26 +983,6 @@ void ASTPrinter::addExpr(Expr* expr)
                 addExpr(pipelineExpr->settings);
             else
                 sb << "<unknown-graphics-pipeline-settings>";
-        }
-        else if (const auto rayTraceExpr = as<RayTraceExpr>(higherOrderInvokeExpr))
-        {
-            sb << ", ";
-            if (rayTraceExpr->closestHitFunction)
-                addExpr(rayTraceExpr->closestHitFunction);
-            else
-                sb << "<unknown-closest-hit-function>";
-
-            sb << ", ";
-            if (rayTraceExpr->missFunction)
-                addExpr(rayTraceExpr->missFunction);
-            else
-                sb << "<unknown-miss-function>";
-
-            if (rayTraceExpr->maxRecursionDepthExpr)
-            {
-                sb << ", ";
-                addExpr(rayTraceExpr->maxRecursionDepthExpr);
-            }
         }
 
         sb << ")";

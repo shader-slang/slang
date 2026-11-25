@@ -4138,13 +4138,6 @@ err(
     span { loc = "expr:Expr", message = "~stage:String shader ~reason:String" }
 )
 
-err(
-    "invalid-raytracing-recursion-depth",
-    30532,
-    "invalid ray-tracing recursion depth",
-    span { loc = "expr:Expr", message = "~value:Int is not a valid ray-tracing recursion depth; expected at least 1" }
-)
-
 --
 -- 3062x: variables
 --
