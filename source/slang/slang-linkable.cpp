@@ -1303,7 +1303,31 @@ ConstantIntVal* ComponentType::tryFoldIntVal(IntVal* intVal)
 {
     auto astBuilder = getLinkage()->getASTBuilder();
     SLANG_AST_BUILDER_RAII(astBuilder);
-    return as<ConstantIntVal>(intVal->linkTimeResolve(getMangledNameToIntValMap()));
+    auto& map = getMangledNameToIntValMap();
+    // One pass replaces each extern reference with its default or linked value.
+    // For example, B = A + 1 needs another pass after B is replaced by A + 1.
+    // The number of exported constants plus one bounds an acyclic chain's passes;
+    // the fixed cap also limits work and expression depth for cycles or long chains.
+    // Each pass caches shared subexpressions, then discards the cache so partial
+    // results can advance on the next pass. An unchanged value stops resolution;
+    // a result still symbolic at the limit is left for the caller to diagnose.
+    static constexpr Index kMaxLinkTimeResolvePasses = 64;
+    Val* result = intVal;
+    for (Index i = 0,
+               iterationLimit = Math::Min((Index)(map.getCount() + 1), kMaxLinkTimeResolvePasses);
+         i < iterationLimit;
+         i++)
+    {
+        auto intValResult = as<IntVal>(result);
+        if (!intValResult)
+            break;
+        LinkTimeResolveContext context{map, {}};
+        auto resolved = intValResult->linkTimeResolve(context);
+        if (resolved == result)
+            break;
+        result = resolved;
+    }
+    return as<ConstantIntVal>(result);
 }
 
 TargetProgram* ComponentType::getTargetProgram(TargetRequest* target)
