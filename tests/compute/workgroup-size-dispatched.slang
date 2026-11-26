@@ -1,6 +1,6 @@
-// DispatchedWorkgroupSize() reads the workgroup size the dispatch was launched with: an
-// implicit [[dispatch_threads_per_threadgroup]] parameter on Metal and blockDim on CUDA. Both
-// are the requested size, also in the smaller edge threadgroups of a non-uniform Metal dispatch.
+// WorkgroupSize() reads the workgroup size the dispatch was launched with: an implicit
+// [[dispatch_threads_per_threadgroup]] parameter on Metal and blockDim on CUDA. Both are the
+// requested size, also in the smaller edge threadgroups of a non-uniform Metal dispatch.
 // Targets whose workgroup size is fixed by [numthreads] fold it to the [numthreads] constant.
 
 //TEST:SIMPLE(filecheck=METAL): -target metal -stage compute -entry computeMain
@@ -13,24 +13,29 @@
 //TEST:SIMPLE(filecheck=METALHELPER): -target metal -stage compute -entry helperOnly
 //TEST:SIMPLE(filecheck=CUDAHELPER): -target cuda -stage compute -entry helperOnly
 
-// Run on the CPU, where the size is the [numthreads] size.
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-cpu -compute -shaderobj -output-using-type
+// Run on the CPU, where the size is the [numthreads] size, and on CUDA, where it is blockDim
+// (the host dispatches with the [numthreads] size).
+//TEST:COMPARE_COMPUTE(targets=cpu+cuda, filecheck-buffer=BUF):-output-using-type
 
 // METAL: {{\[\[}}kernel{{\]\]}} void computeMain({{.*}}uint3 [[SIZE:[A-Za-z0-9_]+]] {{\[\[}}dispatch_threads_per_threadgroup{{\]\]}}
 // METAL: [[SIZE]]
 // METALLIB: @computeMain
 
+// CUDA: void computeMain(
 // CUDA: blockDim
 
 // HLSL-NOT: threads_per_threadgroup
-// HLSL: {{uint3\((int3\()?4[LU]?, 2[LU]?, 1[LU]?\)}}
+// The [numthreads] size folds into the arithmetic: 4 * 100 + 2 * 10 + 1 = 421.
+// HLSL: {{\* 4U?}}
+// HLSL: {{= 421U?;}}
 
 // SPV: OpEntryPoint
 // SPV-NOT: BuiltIn WorkgroupSize
 // SPV-DAG: OpConstant %{{u?int}} 4
-// SPV-DAG: OpConstant %{{u?int}} 2
+// SPV-DAG: OpConstant %{{u?int}} 421
 
-// WGSL: {{vec3<[iu]32>\([iu]32\(4\), [iu]32\(2\), [iu]32\(1\)\)}}
+// WGSL: {{\* [iu]32\(4\)}}
+// WGSL: {{= [iu]32\(421\);}}
 
 // METALHELPER: {{\[\[}}kernel{{\]\]}} void helperOnly({{.*}}uint3 [[HSIZE:[A-Za-z0-9_]+]] {{\[\[}}dispatch_threads_per_threadgroup{{\]\]}}
 // METALHELPER: [[HSIZE]]
@@ -43,7 +48,7 @@ RWStructuredBuffer<uint> outputBuffer;
 // The size is read in a function the entry point calls, not in the entry point itself.
 uint flatIndex(uint3 groupThreadID)
 {
-    uint3 size = DispatchedWorkgroupSize();
+    uint3 size = uint3(WorkgroupSize());
     return groupThreadID.y * size.x + groupThreadID.x;
 }
 
@@ -51,7 +56,7 @@ uint flatIndex(uint3 groupThreadID)
 [numthreads(4, 2, 1)]
 void computeMain(uint3 gtid: SV_GroupThreadID)
 {
-    uint3 size = DispatchedWorkgroupSize();
+    int3 size = WorkgroupSize();
     outputBuffer[flatIndex(gtid)] = size.x * 100 + size.y * 10 + size.z;
 }
 
