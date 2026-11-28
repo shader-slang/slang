@@ -2,7 +2,9 @@
 //
 // Two never-written texture values that meet at a control-flow merge must not
 // force a texture-typed local (E56004 on Khronos targets, E56019 on Metal). The
-// merged value is undefined, so SPIR-V should use an `OpUndef` of the image type.
+// merged value is undefined; `eliminateUndefinedOpaqueHandles` removes its uses,
+// so the SPIR-V must contain neither an `OpUndef` of the image type (which
+// VUID-StandaloneSpirv-OpUndef-12464 forbids) nor a texture local.
 
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry main -stage fragment
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry main -stage fragment -g
@@ -19,14 +21,14 @@
 // SPIRV: OpEntryPoint
 // SPIRV: %[[IMG:[A-Za-z0-9_]+]] = OpTypeImage
 // SPIRV-NOT: OpTypePointer Function %[[IMG]]
-// SPIRV: OpUndef %[[IMG]]
+// SPIRV-NOT: OpUndef %[[IMG]]
 
 // With -minimum-slang-optimization, peephole forwards a block-local value only after a
 // dominance check, which that mode skips. The loop case keeps its texture param there,
 // so this line covers the merges outside a loop.
 // MINOPT: %[[IMG:[A-Za-z0-9_]+]] = OpTypeImage
 // MINOPT-NOT: OpTypePointer Function %[[IMG]]
-// MINOPT: OpUndef %[[IMG]]
+// MINOPT-NOT: OpUndef %[[IMG]]
 
 // The GLSL and WGSL lines only guard against E56004/E56019 coming back. The code
 // emitted for a lone undefined texture is still rejected by glslang and Tint, with
