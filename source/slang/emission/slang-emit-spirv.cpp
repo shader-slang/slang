@@ -2580,9 +2580,6 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
 
                 auto valueType = getSpvPointerValueType(ptrType);
 
-                // Check for 8/16-bit storage capabilities when emitting pointer types
-                requireCapabilitiesForType(valueType, storageClass);
-
                 // If we haven't emitted the inner type yet, we need to emit a forward declaration.
                 bool useForwardDeclaration =
                     (!m_mapIRInstToSpvInst.containsKey(valueType) && as<IRStructType>(valueType) &&
@@ -2605,6 +2602,11 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                     auto spvValueType = ensureInst(valueType);
                     valueTypeId = getID(spvValueType);
                 }
+
+                // We check for 8/16-bit storage capabilities after emitting `valueType` so any
+                // lazily attached `Block` decoration on an indeterminate-size struct is already
+                // present when classifying `Uniform` pointers.
+                requireCapabilitiesForType(valueType, storageClass);
 
                 auto resultSpvType = emitOpTypePointer(inst, storageClass, valueTypeId);
                 if (useForwardDeclaration)
@@ -10464,28 +10466,125 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         return false;
     }
 
-    // Check and require 8/16-bit storage capabilities based on storage class and type
-    void requireCapabilitiesForType(IRType* type, SpvStorageClass storageClass)
+    enum class StorageCapabilityKind
     {
-        // Search for specific aspects of the type, depending on the class.
-        TypeNeedsStorageFlags targets = TypeNeedsStorageFlag::kNone;
+        None,
+        StorageBuffer,
+        LegacyBufferBlock,
+        Uniform,
+        PushConstant,
+        InputOutput,
+    };
+
+    // Classify a pointer's storage class and pointee type into the SPIR-V 8/16-bit storage
+    // capability group it requires.
+    //
+    // Slang's SPIR-V legalizer lowers storage buffers to `StorageBuffer` + `Block` when targeting
+    // `spirv_1_4` or later, and to `Uniform` + `BufferBlock` when targeting `spirv_1_3`; uniform
+    // buffers always lower to `Uniform` + `Block`. Per the SPIR-V capability specification:
+    // - `StorageBuffer` (`StorageBuffer`): 16-bit requires `StorageBuffer16BitAccess` and 8-bit
+    //   requires `StorageBuffer8BitAccess`.
+    // - `Uniform` + `BufferBlock` (`LegacyBufferBlock`, `spirv_1_3` SSBOs): 16-bit only requires
+    //   `StorageBuffer16BitAccess`, whereas `StorageBuffer8BitAccess` does not apply to `Uniform`
+    //   storage class so 8-bit still requires `UniformAndStorageBuffer8BitAccess`.
+    // - `Uniform` + `Block` (`Uniform`): requires `UniformAndStorageBuffer{8,16}BitAccess`.
+    //
+    // Consider `RWStructuredBuffer<uint16_t> data; data[0] = 42;` compiled for `spirv_1_3`:
+    // legalization lowers `data` to `Uniform` pointing to a `BufferBlock`-decorated wrapper
+    // struct, while `data[0]` produces an interior access-chain pointer
+    // `OpTypePointer Uniform %ushort` whose pointee carries neither decoration. Every root
+    // `Uniform` interface object carries `SPIRVBlockDecoration` or `SPIRVBufferBlockDecoration`
+    // (established by `processGlobalParam`, `lowerStructuredBufferType`,
+    // `processConstantBufferDescriptorHeapLoad`, `processModule`, and preserved across shared
+    // embedded structs by `legalizeStructBlocks`), so on `spirv_1_3` we classify only those root
+    // block pointers and return `None` for undecorated interior `Uniform` pointers.
+    StorageCapabilityKind getStorageCapabilityKind(IRType* type, SpvStorageClass storageClass)
+    {
         switch (storageClass)
         {
-        case SpvStorageClassUniform:
         case SpvStorageClassStorageBuffer:
+            return StorageCapabilityKind::StorageBuffer;
+
+        case SpvStorageClassUniform:
+            {
+                IRType* unwrapped = unwrapArray(type);
+                if (unwrapped->findDecorationImpl(kIROp_SPIRVBufferBlockDecoration))
+                    return StorageCapabilityKind::LegacyBufferBlock;
+                if (unwrapped->findDecorationImpl(kIROp_SPIRVBlockDecoration))
+                    return StorageCapabilityKind::Uniform;
+                return isSpirv14OrLater() ? StorageCapabilityKind::Uniform
+                                          : StorageCapabilityKind::None;
+            }
+
+        case SpvStorageClassPushConstant:
+            return StorageCapabilityKind::PushConstant;
+
+        case SpvStorageClassInput:
+        case SpvStorageClassOutput:
+            return StorageCapabilityKind::InputOutput;
+
+        default:
+            return StorageCapabilityKind::None;
+        }
+    }
+
+    // Tracks which 8/16-bit storage-buffer capabilities have been deferred through
+    // `requireSPIRVAnyCapability`, so subsequent storage-buffer pointer emissions skip redundant
+    // type walks.
+    TypeNeedsStorageFlags m_requestedStorageBufferCapabilities = TypeNeedsStorageFlag::kNone;
+
+    // Require the narrowest SPIR-V 8/16-bit storage capability needed for `type` in
+    // `storageClass`. Storage buffers request `StorageBuffer{8,16}BitAccess` via
+    // `requireSPIRVAnyCapability` so that if a uniform buffer in the same module also requires
+    // `UniformAndStorageBuffer{8,16}BitAccess` (which implies `StorageBuffer{8,16}BitAccess` in
+    // SPIR-V), only the stronger capability is emitted.
+    void requireCapabilitiesForType(IRType* type, SpvStorageClass storageClass)
+    {
+        const StorageCapabilityKind kind = getStorageCapabilityKind(type, storageClass);
+
+        // Search for specific aspects of the type, depending on the capability group.
+        TypeNeedsStorageFlags targets = TypeNeedsStorageFlag::kNone;
+        switch (kind)
+        {
+        case StorageCapabilityKind::None:
+            return;
+        case StorageCapabilityKind::StorageBuffer:
+            if (!m_capabilities.contains(SpvCapabilityUniformAndStorageBuffer8BitAccess) &&
+                !m_capabilities.contains(SpvCapabilityStorageBuffer8BitAccess) &&
+                !(m_requestedStorageBufferCapabilities & TypeNeedsStorageFlag::kElementSize8))
+            {
+                targets |= TypeNeedsStorageFlag::kElementSize8;
+            }
+            if (!m_capabilities.contains(SpvCapabilityUniformAndStorageBuffer16BitAccess) &&
+                !m_capabilities.contains(SpvCapabilityStorageBuffer16BitAccess) &&
+                !(m_requestedStorageBufferCapabilities & TypeNeedsStorageFlag::kElementSize16))
+            {
+                targets |= TypeNeedsStorageFlag::kElementSize16;
+            }
+            break;
+        case StorageCapabilityKind::LegacyBufferBlock:
+            if (!m_capabilities.contains(SpvCapabilityUniformAndStorageBuffer8BitAccess))
+                targets |= TypeNeedsStorageFlag::kElementSize8;
+            if (!m_capabilities.contains(SpvCapabilityUniformAndStorageBuffer16BitAccess) &&
+                !m_capabilities.contains(SpvCapabilityStorageBuffer16BitAccess) &&
+                !(m_requestedStorageBufferCapabilities & TypeNeedsStorageFlag::kElementSize16))
+            {
+                targets |= TypeNeedsStorageFlag::kElementSize16;
+            }
+            break;
+        case StorageCapabilityKind::Uniform:
             if (!m_capabilities.contains(SpvCapabilityUniformAndStorageBuffer8BitAccess))
                 targets |= TypeNeedsStorageFlag::kElementSize8;
             if (!m_capabilities.contains(SpvCapabilityUniformAndStorageBuffer16BitAccess))
                 targets |= TypeNeedsStorageFlag::kElementSize16;
             break;
-        case SpvStorageClassPushConstant:
+        case StorageCapabilityKind::PushConstant:
             if (!m_capabilities.contains(SpvCapabilityStoragePushConstant8))
                 targets |= TypeNeedsStorageFlag::kElementSize8;
             if (!m_capabilities.contains(SpvCapabilityStoragePushConstant16))
                 targets |= TypeNeedsStorageFlag::kElementSize16;
             break;
-        case SpvStorageClassInput:
-        case SpvStorageClassOutput:
+        case StorageCapabilityKind::InputOutput:
             if (!m_capabilities.contains(SpvCapabilityStorageInputOutput16))
                 targets |= TypeNeedsStorageFlag::kElementSize16;
             break;
@@ -10500,37 +10599,63 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         TypeNeedsStorageFlags found = TypeNeedsStorageFlag::kNone;
         checkTypeNeedsStorageCapability(type, targets, found, visited);
 
-        if (found == TypeNeedsStorageFlag::kNone)
+        const TypeNeedsStorageFlags needed = found & targets;
+        if (needed == TypeNeedsStorageFlag::kNone)
             return;
 
-        switch (storageClass)
+        // `SPV_KHR_8bit_storage` extension emission before SPIR-V 1.5 is handled centrally by
+        // `requireSPIRVCapability` when any 8-bit storage capability is emitted.
+        switch (kind)
         {
-        case SpvStorageClassUniform:
-        case SpvStorageClassStorageBuffer:
-            if (found & TypeNeedsStorageFlag::kElementSize8)
+        case StorageCapabilityKind::StorageBuffer:
+            if (needed & TypeNeedsStorageFlag::kElementSize8)
             {
-                ensureExtensionDeclarationBeforeSpv15(UnownedStringSlice("SPV_KHR_8bit_storage"));
-                requireSPIRVCapability(SpvCapabilityUniformAndStorageBuffer8BitAccess);
+                requireSPIRVAnyCapability(
+                    {SpvCapabilityStorageBuffer8BitAccess,
+                     SpvCapabilityUniformAndStorageBuffer8BitAccess});
+                m_requestedStorageBufferCapabilities |= TypeNeedsStorageFlag::kElementSize8;
             }
-            if (found & TypeNeedsStorageFlag::kElementSize16)
+            if (needed & TypeNeedsStorageFlag::kElementSize16)
+            {
+                requireSPIRVAnyCapability(
+                    {SpvCapabilityStorageBuffer16BitAccess,
+                     SpvCapabilityUniformAndStorageBuffer16BitAccess});
+                m_requestedStorageBufferCapabilities |= TypeNeedsStorageFlag::kElementSize16;
+            }
+            break;
+
+        case StorageCapabilityKind::LegacyBufferBlock:
+            if (needed & TypeNeedsStorageFlag::kElementSize8)
+                requireSPIRVCapability(SpvCapabilityUniformAndStorageBuffer8BitAccess);
+            if (needed & TypeNeedsStorageFlag::kElementSize16)
+            {
+                requireSPIRVAnyCapability(
+                    {SpvCapabilityStorageBuffer16BitAccess,
+                     SpvCapabilityUniformAndStorageBuffer16BitAccess});
+                m_requestedStorageBufferCapabilities |= TypeNeedsStorageFlag::kElementSize16;
+            }
+            break;
+
+        case StorageCapabilityKind::Uniform:
+            if (needed & TypeNeedsStorageFlag::kElementSize8)
+                requireSPIRVCapability(SpvCapabilityUniformAndStorageBuffer8BitAccess);
+            if (needed & TypeNeedsStorageFlag::kElementSize16)
                 requireSPIRVCapability(SpvCapabilityUniformAndStorageBuffer16BitAccess);
             break;
 
-        case SpvStorageClassPushConstant:
-            if (found & TypeNeedsStorageFlag::kElementSize8)
-            {
-                ensureExtensionDeclarationBeforeSpv15(UnownedStringSlice("SPV_KHR_8bit_storage"));
+        case StorageCapabilityKind::PushConstant:
+            if (needed & TypeNeedsStorageFlag::kElementSize8)
                 requireSPIRVCapability(SpvCapabilityStoragePushConstant8);
-            }
-            if (found & TypeNeedsStorageFlag::kElementSize16)
+            if (needed & TypeNeedsStorageFlag::kElementSize16)
                 requireSPIRVCapability(SpvCapabilityStoragePushConstant16);
             break;
 
-        case SpvStorageClassInput:
-        case SpvStorageClassOutput:
-            if (found & TypeNeedsStorageFlag::kElementSize16)
-                requireSPIRVCapability(SpvCapabilityStorageInputOutput16);
+        case StorageCapabilityKind::InputOutput:
+            requireSPIRVCapability(SpvCapabilityStorageInputOutput16);
             break;
+
+        case StorageCapabilityKind::None:
+            SLANG_UNREACHABLE("StorageCapabilityKind::None returned above");
         }
     }
 
@@ -12221,6 +12346,18 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             {
                 ensureExtensionDeclarationBeforeSpv15(
                     UnownedStringSlice("SPV_KHR_physical_storage_buffer"));
+            }
+
+            // `SPV_KHR_8bit_storage` is folded into core SPIR-V 1.5, so any 8-bit storage
+            // capability declared on SPIR-V 1.3 or 1.4 requires the extension. We attach the
+            // dependency here so every producer — including `requireCapabilitiesForType`,
+            // `emitSPIRVAnyCapabilities`, and inline `spirv_asm` blocks that emit an 8-bit
+            // storage `OpCapability` directly — emits `SPV_KHR_8bit_storage` uniformly.
+            if (capability == SpvCapabilityStorageBuffer8BitAccess ||
+                capability == SpvCapabilityUniformAndStorageBuffer8BitAccess ||
+                capability == SpvCapabilityStoragePushConstant8)
+            {
+                ensureExtensionDeclarationBeforeSpv15(UnownedStringSlice("SPV_KHR_8bit_storage"));
             }
         }
     }

@@ -30,6 +30,8 @@
 #include "slang/ir/slang-ir.h"
 #include "slang/slang-rich-diagnostics.h"
 
+#include <spirv/unified1/spirv.h>
+
 namespace Slang
 {
 
@@ -2808,8 +2810,8 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
     }
 
     // Recursively looks for member structs that have the Block / BufferBlock
-    // decoration.
-    void findEmbeddedBlockStructs(IRType* type, HashSet<IRStructType*>& embeddedBlockStructs)
+    // decoration, recording them in deterministic discovery order.
+    void findEmbeddedBlockStructs(IRType* type, OrderedHashSet<IRStructType*>& embeddedBlockStructs)
     {
         if (auto structType = as<IRStructType>(type))
         {
@@ -2821,22 +2823,226 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
             for (auto field : structType->getFields())
                 findEmbeddedBlockStructs(field->getFieldType(), embeddedBlockStructs);
         }
-        else if (auto arrayType = as<IRArrayType>(type))
+        else if (auto arrayType = as<IRArrayTypeBase>(type))
         {
             findEmbeddedBlockStructs(arrayType->getElementType(), embeddedBlockStructs);
+        }
+    }
+
+    static bool isBlockInterfaceAddressSpace(AddressSpace addressSpace)
+    {
+        switch (addressSpace)
+        {
+        case AddressSpace::Uniform:
+        case AddressSpace::StorageBuffer:
+        case AddressSpace::PushConstant:
+        case AddressSpace::ShaderRecordBuffer:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    struct WrappedBlockStructInfo
+    {
+        IRStructType* structType = nullptr;
+        IRStructKey* key = nullptr;
+    };
+
+    // Return (creating once per `innerStruct`) a single-field wrapper struct around `innerStruct`
+    // at module scope carrying its `Block` / `BufferBlock` decorations. SPIR-V forbids placing
+    // `Block` or `BufferBlock` on a struct that is also embedded as a member of another struct, so
+    // all top-level buffer interfaces using `innerStruct` share this wrapper before those
+    // decorations are stripped from `innerStruct`.
+    WrappedBlockStructInfo getOrCreateBlockWrapperStruct(
+        IRStructType* innerStruct,
+        Dictionary<IRStructType*, WrappedBlockStructInfo>& wrapperCache)
+    {
+        if (auto existing = wrapperCache.tryGetValue(innerStruct))
+            return *existing;
+
+        IRBuilder builder(m_module);
+        builder.setInsertAfter(innerStruct);
+
+        WrappedBlockStructInfo info;
+        info.structType = builder.createStructType();
+        info.key = builder.createStructKey();
+        builder.createStructField(info.structType, info.key, innerStruct);
+
+        if (innerStruct->findDecorationImpl(kIROp_SPIRVBlockDecoration))
+        {
+            builder.addDecorationIfNotExist(info.structType, kIROp_SPIRVBlockDecoration);
+        }
+        if (innerStruct->findDecorationImpl(kIROp_SPIRVBufferBlockDecoration))
+        {
+            builder.addDecorationIfNotExist(info.structType, kIROp_SPIRVBufferBlockDecoration);
+        }
+        wrapperCache.add(innerStruct, info);
+        return info;
+    }
+
+    // Rebuild an array type chain (fixed-size or unsized, arbitrary nesting depth) with its leaf
+    // element type replaced by `newLeafType`, preserving array opcode, element count, and stride.
+    IRType* replaceArrayElementType(IRBuilder& builder, IRType* type, IRType* newLeafType)
+    {
+        if (auto arrayType = as<IRArrayTypeBase>(type))
+        {
+            auto newElemType =
+                replaceArrayElementType(builder, arrayType->getElementType(), newLeafType);
+            return builder.getArrayTypeBase(
+                arrayType->getOp(),
+                newElemType,
+                arrayType->getElementCount(),
+                arrayType->getArrayStride());
+        }
+        return newLeafType;
+    }
+
+    static Index getArrayNestingDepth(IRType* type)
+    {
+        Index depth = 0;
+        while (auto arrayType = as<IRArrayTypeBase>(type))
+        {
+            depth++;
+            type = arrayType->getElementType();
+        }
+        return depth;
+    }
+
+    // Rewrite uses of a descriptor-array pointer whose leaf struct type was wrapped in
+    // `wrapperStruct`.
+    //
+    // - For `IRGetElementPtr` chains, intermediate result types are updated to reference
+    //   `wrapperStruct`; at each leaf `GetElementPtr` (now yielding `Ptr<wrapperStruct>`), a
+    //   `FieldAddress` is inserted immediately after it to recover `Ptr<structType>`.
+    // - For inline `spirv_asm` `OpAccessChain` / `OpInBoundsAccessChain` instructions indexing
+    //   directly through the wrapped array pointer (e.g. `result:$$ConstantBuffer<S> =
+    //   OpAccessChain $cb $i;`), we splice a constant `0` index right after the `arrayDepth` array
+    //   indices so the SPIR-V access chain steps through the wrapper's single field and keeps
+    //   producing `Ptr<structType>` (or its member pointer).
+    void rewriteWrappedArrayPointerUses(
+        IRInst* basePtr,
+        IRType* oldBaseValueType,
+        IRStructType* structType,
+        IRStructType* wrapperStruct,
+        IRStructKey* wrapperKey)
+    {
+        List<IRGetElementPtr*> geps;
+        List<IRSPIRVAsmOperandInst*> asmOperands;
+        for (auto use = basePtr->firstUse; use; use = use->nextUse)
+        {
+            if (auto gep = as<IRGetElementPtr>(use->getUser()); gep && gep->getBase() == basePtr)
+            {
+                geps.add(gep);
+            }
+            else if (auto asmOp = as<IRSPIRVAsmOperandInst>(use->getUser());
+                     asmOp && asmOp->getValue() == basePtr)
+            {
+                asmOperands.add(asmOp);
+            }
+        }
+
+        for (auto gep : geps)
+        {
+            auto oldGepPtrType = as<IRPtrTypeBase>(gep->getDataType());
+            SLANG_ASSERT(oldGepPtrType);
+
+            IRBuilder builder(gep);
+            auto oldValueType = oldGepPtrType->getValueType();
+            auto newValueType = replaceArrayElementType(builder, oldValueType, wrapperStruct);
+            gep->setFullType(builder.getPtrType(newValueType, oldGepPtrType));
+
+            if (oldValueType == structType)
+            {
+                List<IRUse*> usesToReplace;
+                for (auto use = gep->firstUse; use; use = use->nextUse)
+                    usesToReplace.add(use);
+
+                builder.setInsertAfter(gep);
+                auto innerAddr = builder.emitFieldAddress(oldGepPtrType, gep, wrapperKey);
+                for (auto use : usesToReplace)
+                    use->set(innerAddr);
+            }
+            else
+            {
+                rewriteWrappedArrayPointerUses(
+                    gep,
+                    oldValueType,
+                    structType,
+                    wrapperStruct,
+                    wrapperKey);
+            }
+        }
+
+        if (asmOperands.getCount() == 0)
+            return;
+
+        const Index arrayDepth = getArrayNestingDepth(oldBaseValueType);
+        SLANG_ASSERT(arrayDepth > 0);
+
+        // Operand layout of `IRSPIRVAsmInst` for `OpAccessChain` / `OpInBoundsAccessChain`:
+        // [0] opcode, [1] resultType, [2] result, [3] basePtr, [4 .. 4+arrayDepth-1] array indices.
+        const UInt kAccessChainBaseOperandIndex = 3;
+        const UInt insertPos = UInt(4 + arrayDepth);
+
+        for (auto asmOp : asmOperands)
+        {
+            List<IRSPIRVAsmInst*> asmInsts;
+            for (auto use = asmOp->firstUse; use; use = use->nextUse)
+            {
+                if (auto asmInst = as<IRSPIRVAsmInst>(use->getUser()))
+                    asmInsts.add(asmInst);
+            }
+
+            for (auto asmInst : asmInsts)
+            {
+                auto opcodeOp = asmInst->getOpcodeOperand();
+                if (opcodeOp->getOp() == kIROp_SPIRVAsmOperandTruncate)
+                    continue;
+
+                const SpvWord opcode = asmInst->getOpcodeOperandWord();
+                if (opcode != SpvOpAccessChain && opcode != SpvOpInBoundsAccessChain)
+                    continue;
+
+                if (asmInst->getOperandCount() < insertPos ||
+                    asmInst->getOperand(kAccessChainBaseOperandIndex) != asmOp)
+                {
+                    continue;
+                }
+
+                IRBuilder builder(asmInst);
+                builder.setInsertBefore(asmInst);
+                auto zeroOperand =
+                    builder.emitSPIRVAsmOperandInst(builder.getIntValue(builder.getIntType(), 0));
+
+                List<IRInst*> newOperands;
+                for (UInt i = 1; i < asmInst->getOperandCount(); ++i)
+                {
+                    if (i == insertPos)
+                        newOperands.add(zeroOperand);
+                    newOperands.add(asmInst->getOperand(i));
+                }
+                if (insertPos == asmInst->getOperandCount())
+                    newOperands.add(zeroOperand);
+
+                builder.emitSPIRVAsmInst(asmInst->getOperand(0), newOperands);
+                asmInst->removeAndDeallocate();
+            }
         }
     }
 
     void legalizeStructBlocks()
     {
         // SPIRV does not allow using a struct with a block declaration as a field
-        // of another struct. Only top-level usage (e.g., global parameter blocks) should
-        // have the block decoration. If a struct is used both as a field and as a block,
-        // we must move the top-level usage to a wrapper struct, and move the block
-        // decoration to the wrapper struct.
+        // of another struct. Only top-level usage (e.g., global parameter blocks,
+        // descriptor arrays of blocks, or descriptor-heap constant-buffer loads)
+        // should have the block decoration. If a struct is used both as a field
+        // and as a block, we move each top-level usage to a wrapper struct and
+        // transfer the block decoration to the wrapper before stripping it from
+        // the embedded struct.
 
-        HashSet<IRStructType*> embeddedBlockStructs;
-        List<IRGlobalParam*> structGlobalParams;
+        OrderedHashSet<IRStructType*> embeddedBlockStructs;
+        List<IRGlobalParam*> blockGlobalParams;
 
         for (auto globalInst : m_module->getGlobalInsts())
         {
@@ -2851,57 +3057,108 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
             {
                 if (auto ptrType = as<IRPtrTypeBase>(globalParam->getDataType()))
                 {
-                    if (as<IRStructType>(ptrType->getValueType()))
+                    if (isBlockInterfaceAddressSpace(ptrType->getAddressSpace()) &&
+                        as<IRStructType>(unwrapArray(ptrType->getValueType())))
                     {
-                        structGlobalParams.add(globalParam);
+                        blockGlobalParams.add(globalParam);
                     }
                 }
             }
         }
 
-        for (auto globalParam : structGlobalParams)
+        if (embeddedBlockStructs.getCount() == 0)
+            return;
+
+        // Collect descriptor-heap loads whose result pointer points directly to a conflicting
+        // embedded block struct by walking the struct's pointer-type use-lists rather than
+        // scanning every function body in the module.
+        List<IRSPIRVLoadDescriptorFromHeap*> blockDescriptorHeapLoads;
+        for (auto structType : embeddedBlockStructs)
+        {
+            for (auto typeUse = structType->firstUse; typeUse; typeUse = typeUse->nextUse)
+            {
+                auto ptrType = as<IRPtrTypeBase>(typeUse->getUser());
+                if (!ptrType || ptrType->getValueType() != structType ||
+                    !isBlockInterfaceAddressSpace(ptrType->getAddressSpace()))
+                {
+                    continue;
+                }
+
+                for (auto ptrUse = ptrType->firstUse; ptrUse; ptrUse = ptrUse->nextUse)
+                {
+                    if (auto loadInst = as<IRSPIRVLoadDescriptorFromHeap>(ptrUse->getUser());
+                        loadInst && loadInst->getFullType() == ptrType)
+                    {
+                        blockDescriptorHeapLoads.add(loadInst);
+                    }
+                }
+            }
+        }
+
+        Dictionary<IRStructType*, WrappedBlockStructInfo> wrapperCache;
+
+        for (auto globalParam : blockGlobalParams)
         {
             auto ptrType = as<IRPtrTypeBase>(globalParam->getDataType());
-            auto structType = as<IRStructType>(ptrType->getValueType());
+            auto valueType = ptrType->getValueType();
+            auto structType = as<IRStructType>(unwrapArray(valueType));
 
             if (!embeddedBlockStructs.contains(structType))
                 continue;
 
-            // Create a wrapper struct type
+            auto wrapper = getOrCreateBlockWrapperStruct(structType, wrapperCache);
+
             IRBuilder builder(globalParam);
             builder.setInsertBefore(globalParam);
+            auto wrappedValueType = replaceArrayElementType(builder, valueType, wrapper.structType);
+            globalParam->setFullType(builder.getPtrType(wrappedValueType, ptrType));
 
-            auto wrapperStruct = builder.createStructType();
-            auto key = builder.createStructKey();
-            builder.createStructField(wrapperStruct, key, structType);
-
-            // Copy the block decoration from the inner struct to the wrapper
-            if (structType->findDecorationImpl(kIROp_SPIRVBlockDecoration))
+            if (valueType == structType)
             {
-                builder.addDecorationIfNotExist(wrapperStruct, kIROp_SPIRVBlockDecoration);
+                // Traverse all uses of the global param and insert a FieldAddress to access the
+                // inner struct. If the use sits inside a `spirv_asm` block, place the address
+                // calculation right before the enclosing `IRSPIRVAsm` block rather than inside it.
+                traverseUses(
+                    globalParam,
+                    [&](IRUse* use)
+                    {
+                        auto user = use->getUser();
+                        if (auto asmOp = as<IRSPIRVAsmOperandInst>(user))
+                            builder.setInsertBefore(asmOp->getAsmBlock());
+                        else
+                            builder.setInsertBefore(user);
+                        auto addr = builder.emitFieldAddress(ptrType, globalParam, wrapper.key);
+                        use->set(addr);
+                    });
             }
-            if (structType->findDecorationImpl(kIROp_SPIRVBufferBlockDecoration))
+            else
             {
-                builder.addDecorationIfNotExist(wrapperStruct, kIROp_SPIRVBufferBlockDecoration);
+                rewriteWrappedArrayPointerUses(
+                    globalParam,
+                    valueType,
+                    structType,
+                    wrapper.structType,
+                    wrapper.key);
             }
+        }
 
-            // Update the global param's type to use the wrapper struct
-            auto newPtrType = builder.getPtrType(wrapperStruct, ptrType);
-            globalParam->setFullType(newPtrType);
+        for (auto loadInst : blockDescriptorHeapLoads)
+        {
+            auto oldPtrType = as<IRPtrTypeBase>(loadInst->getDataType());
+            auto structType = as<IRStructType>(oldPtrType->getValueType());
 
-            // Traverse all uses of the global param and insert a FieldAddress to access the
-            // inner struct
-            traverseUses(
-                globalParam,
-                [&](IRUse* use)
-                {
-                    builder.setInsertBefore(use->getUser());
-                    auto addr = builder.emitFieldAddress(
-                        builder.getPtrType(structType, ptrType),
-                        globalParam,
-                        key);
-                    use->set(addr);
-                });
+            auto wrapper = getOrCreateBlockWrapperStruct(structType, wrapperCache);
+
+            List<IRUse*> usesToReplace;
+            for (auto use = loadInst->firstUse; use; use = use->nextUse)
+                usesToReplace.add(use);
+
+            IRBuilder builder(loadInst);
+            loadInst->setFullType(builder.getPtrType(wrapper.structType, oldPtrType));
+            builder.setInsertAfter(loadInst);
+            auto innerAddr = builder.emitFieldAddress(oldPtrType, loadInst, wrapper.key);
+            for (auto use : usesToReplace)
+                use->set(innerAddr);
         }
 
         // Remove block/buffer block decorations from all embedded block structs
