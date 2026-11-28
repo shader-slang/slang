@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHK): -target spirv -entry main -stage fragment
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHK,exit-code=0): -target spirv -entry main -stage fragment
 
 // Two never-written locals meet at the end of an `if`, and the function also
 // calls a core-module function that is inlined early (`bool((E)e)`). The
