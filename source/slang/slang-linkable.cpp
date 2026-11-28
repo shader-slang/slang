@@ -1229,7 +1229,15 @@ Expr* ComponentType::findDeclFromStringInType(
 
 bool ComponentType::isSubType(Type* subType, Type* superType)
 {
-    auto sharedSemanticsContext = getLinkage()->getSemanticsForReflection();
+    auto linkage = getLinkage();
+    // Reflection callers (such as `spReflection_isSubType`) can reach this method without
+    // guaranteeing an active AST-builder scope, while `SemanticsVisitor::isSubtype` resolves
+    // values and checks generic conformance through the thread-local current builder. Scoping the
+    // linkage's builder here prevents worker threads from seeing a null builder and stops another
+    // session's builder on the same thread from taking over.
+    SLANG_AST_BUILDER_RAII(linkage->getASTBuilder());
+
+    auto sharedSemanticsContext = linkage->getSemanticsForReflection();
     SemanticsContext context(sharedSemanticsContext);
     SemanticsVisitor visitor(context);
 
