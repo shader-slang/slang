@@ -2829,6 +2829,10 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         }
     }
 
+    // Return true for SPIR-V storage classes whose top-level buffer interface structs (either
+    // directly or as elements of a descriptor array) must carry `Block` or `BufferBlock`
+    // (`Uniform`, `StorageBuffer`, `PushConstant`, `ShaderRecordBuffer`), excluding opaque handle
+    // classes such as `UniformConstant`.
     static bool isBlockInterfaceAddressSpace(AddressSpace addressSpace)
     {
         switch (addressSpace)
@@ -2843,6 +2847,8 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         }
     }
 
+    // Single-field module-scope wrapper struct generated around a shared block struct, together
+    // with the key of the field holding the original inner struct.
     struct WrappedBlockStructInfo
     {
         IRStructType* structType = nullptr;
@@ -2898,6 +2904,7 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         return newLeafType;
     }
 
+    // Return the number of nested `IRArrayTypeBase` layers around the first non-array element type.
     static Index getArrayNestingDepth(IRType* type)
     {
         Index depth = 0;

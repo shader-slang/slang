@@ -8,29 +8,29 @@
 // On spirv_1_3, Slang lowers the SSBO to `Uniform` + `BufferBlock` and also emits an interior
 // `OpTypePointer Uniform %ushort`; SSBO16_13 confirms that interior pointer still yields only
 // `StorageBuffer16BitAccess`.
-//TEST:SIMPLE(filecheck=SSBO16_13): -target spirv-asm -profile spirv_1_3 -DCASE_RW_UINT16
+//TEST:SIMPLE(filecheck=SSBO16_13): -target spirv-asm -profile spirv_1_3 -validate-with-downstream-compiler -DCASE_RW_UINT16
 //TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_4 -DCASE_RW_UINT16
 //TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_5 -DCASE_RW_UINT16
 //TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_6 -DCASE_RW_UINT16
 
 // Pure StructuredBuffer<half> (read-only) and RWStructuredBuffer<nested struct/vec/mat/array>.
-//TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_3 -DCASE_RO_HALF
+//TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_3 -validate-with-downstream-compiler -DCASE_RO_HALF
 //TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_4 -DCASE_RO_HALF
-//TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_3 -DCASE_NESTED_STRUCT
+//TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_3 -validate-with-downstream-compiler -DCASE_NESTED_STRUCT
 //TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_4 -DCASE_NESTED_STRUCT
 
 // Descriptor arrays of storage buffers (both SPIR-V 1.3 BufferBlock and 1.4+ StorageBuffer).
-//TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_3 -DCASE_SSBO_ARRAY
+//TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_3 -validate-with-downstream-compiler -DCASE_SSBO_ARRAY
 //TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_4 -DCASE_SSBO_ARRAY
-//TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_3 -DCASE_UNBOUNDED_SSBO_ARRAY
+//TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_3 -validate-with-downstream-compiler -DCASE_UNBOUNDED_SSBO_ARRAY
 //TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_4 -DCASE_UNBOUNDED_SSBO_ARRAY
 
 // ByteAddressBuffer / RWByteAddressBuffer with 16-bit load/store.
-//TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_3 -DCASE_BYTE_ADDRESS
+//TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_3 -validate-with-downstream-compiler -DCASE_BYTE_ADDRESS
 //TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_4 -DCASE_BYTE_ADDRESS
 
 // ParameterBlock whose uniform data is 32-bit and only its storage buffer holds 16-bit data.
-//TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_3 -DCASE_PARAM_BLOCK_SSBO_ONLY
+//TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_3 -validate-with-downstream-compiler -DCASE_PARAM_BLOCK_SSBO_ONLY
 //TEST:SIMPLE(filecheck=SSBO16): -target spirv-asm -profile spirv_1_4 -DCASE_PARAM_BLOCK_SSBO_ONLY
 
 // Descriptor heap RWStructuredBuffer<uint16_t> (for descriptor-heap ConstantBuffer<T>, see
@@ -40,7 +40,7 @@
 // Pure storage-buffer 8-bit access across SPIR-V 1.3 (`Uniform` + `BufferBlock` needs
 // `UniformAndStorageBuffer8BitAccess` + `SPV_KHR_8bit_storage`), 1.4 (`StorageBuffer8BitAccess`
 // + `SPV_KHR_8bit_storage`), and 1.5 (`StorageBuffer8BitAccess`, core).
-//TEST:SIMPLE(filecheck=UBO8_EXT): -target spirv-asm -profile spirv_1_3 -DCASE_RW_UINT8
+//TEST:SIMPLE(filecheck=UBO8_EXT): -target spirv-asm -profile spirv_1_3 -validate-with-downstream-compiler -DCASE_RW_UINT8
 //TEST:SIMPLE(filecheck=SSBO8_EXT): -target spirv-asm -profile spirv_1_4 -DCASE_RW_UINT8
 //TEST:SIMPLE(filecheck=SSBO8_CORE): -target spirv-asm -profile spirv_1_5 -DCASE_RW_UINT8
 
