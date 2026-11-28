@@ -5,8 +5,18 @@
 #include "unit-test/slang-unit-test.h"
 
 #include <thread>
+#include <utility>
 
 using namespace Slang;
+
+// Run `fn` on a brand-new OS thread whose thread-local `gCurrentASTBuilder` starts as null so each
+// query under test is isolated without relying on a prior call restoring TLS.
+template<typename Fn>
+static void runOnFreshThread(Fn&& fn)
+{
+    std::thread worker(std::forward<Fn>(fn));
+    worker.join();
+}
 
 static String getReflectedTypeFullName(slang::TypeReflection* type)
 {
@@ -76,47 +86,72 @@ SLANG_UNIT_TEST(reflectionIsSubTypeWithoutCurrentASTBuilder, NoRenderApi)
     SLANG_CHECK_ABORT(boxDoubleType != nullptr);
     SLANG_CHECK_ABORT(boxHalfType != nullptr);
 
-    // Run on a fresh worker thread whose thread-local `gCurrentASTBuilder` is null.
+    // Run each null-TLS query on its own fresh worker thread whose `gCurrentASTBuilder` starts
+    // null.
     bool workerIntIsMarker = true;
+    runOnFreshThread([&]() { workerIntIsMarker = layout->isSubType(boxIntType, markerType); });
+
     bool workerFloatIsMarker = false;
-    std::thread nullBuilderWorker(
-        [&]()
-        {
-            workerIntIsMarker = layout->isSubType(boxIntType, markerType);
-            workerFloatIsMarker = layout->isSubType(boxFloatType, markerType);
-        });
-    nullBuilderWorker.join();
+    runOnFreshThread([&]() { workerFloatIsMarker = layout->isSubType(boxFloatType, markerType); });
 
     SLANG_CHECK(!workerIntIsMarker);
     SLANG_CHECK(workerFloatIsMarker);
 
-    // Run on a dedicated worker thread so creating and destroying an unrelated global session does
-    // not mutate the test runner's main-thread TLS builder. First query while the unrelated global
-    // session holds the worker's thread-local builder, then again after destroying it clears the
-    // worker's thread-local builder to null.
-    bool createdOtherSession = false;
+    // Run each stale-TLS and cleared-TLS query on its own dedicated worker thread so creating and
+    // destroying an unrelated global session never mutates the test runner's main-thread TLS
+    // builder and so each phase starts from a known TLS state without relying on a prior call.
+    bool createdStaleUintSession = false;
     bool staleUintIsMarker = true;
-    bool staleDoubleIsMarker = false;
-    bool clearedHalfIsMarker = false;
-    std::thread staleAndClearedWorker(
+    runOnFreshThread(
         [&]()
         {
             ComPtr<slang::IGlobalSession> otherGlobalSession;
-            createdOtherSession =
+            createdStaleUintSession =
                 slang_createGlobalSession(SLANG_API_VERSION, otherGlobalSession.writeRef()) ==
                 SLANG_OK;
-            if (!createdOtherSession)
+            if (!createdStaleUintSession)
                 return;
 
             staleUintIsMarker = layout->isSubType(boxUintType, markerType);
-            staleDoubleIsMarker = layout->isSubType(boxDoubleType, markerType);
+        });
 
+    bool createdStaleDoubleSession = false;
+    bool staleDoubleIsMarker = false;
+    runOnFreshThread(
+        [&]()
+        {
+            ComPtr<slang::IGlobalSession> otherGlobalSession;
+            createdStaleDoubleSession =
+                slang_createGlobalSession(SLANG_API_VERSION, otherGlobalSession.writeRef()) ==
+                SLANG_OK;
+            if (!createdStaleDoubleSession)
+                return;
+
+            staleDoubleIsMarker = layout->isSubType(boxDoubleType, markerType);
+        });
+
+    bool createdClearedSession = false;
+    bool clearedHalfIsMarker = false;
+    runOnFreshThread(
+        [&]()
+        {
+            ComPtr<slang::IGlobalSession> otherGlobalSession;
+            createdClearedSession =
+                slang_createGlobalSession(SLANG_API_VERSION, otherGlobalSession.writeRef()) ==
+                SLANG_OK;
+            if (!createdClearedSession)
+                return;
+
+            // Destroy `otherGlobalSession` immediately with no intervening reflection calls so its
+            // destructor is guaranteed to observe its own root builder in TLS and clear TLS to
+            // null.
             otherGlobalSession = nullptr;
             clearedHalfIsMarker = layout->isSubType(boxHalfType, markerType);
         });
-    staleAndClearedWorker.join();
 
-    SLANG_CHECK_ABORT(createdOtherSession);
+    SLANG_CHECK_ABORT(createdStaleUintSession);
+    SLANG_CHECK_ABORT(createdStaleDoubleSession);
+    SLANG_CHECK_ABORT(createdClearedSession);
     SLANG_CHECK(!staleUintIsMarker);
     SLANG_CHECK(staleDoubleIsMarker);
     SLANG_CHECK(clearedHalfIsMarker);
@@ -236,23 +271,27 @@ SLANG_UNIT_TEST(reflectionTypeApplySpecializationsWithoutCurrentASTBuilder, NoRe
     auto specializedConsumerInt = specializeWithType(consumerGeneric, intProviderType);
     auto specializedOptionalUser = specializeWithType(optionalGeneric, userPayloadType);
 
-    // Run on a fresh worker thread whose thread-local `gCurrentASTBuilder` is null.
-    // `optionalType` belongs to the core module's `RootASTBuilder` while `userPayloadType`
-    // belongs to the session's child linkage builder, exercising root-receiver + child-arg
-    // specialization without an active TLS builder.
+    // Run each null-TLS specialization on its own fresh worker thread whose `gCurrentASTBuilder`
+    // starts as null. `optionalType` belongs to the core module's `RootASTBuilder` while
+    // `userPayloadType` belongs to the session's child linkage builder, exercising root-receiver +
+    // child-arg specialization without an active TLS builder.
     slang::TypeReflection* workerHolder = nullptr;
+    runOnFreshThread([&]()
+                     { workerHolder = packHolderType->applySpecializations(specializedPackHalf); });
+
     slang::TypeReflection* workerPair = nullptr;
+    runOnFreshThread(
+        [&]() { workerPair = unspecializedPairType->applySpecializations(specializedPackHalf); });
+
     slang::TypeReflection* workerItem = nullptr;
-    slang::TypeReflection* workerOptionalUser = nullptr;
-    std::thread nullBuilderWorker(
+    runOnFreshThread(
         [&]()
-        {
-            workerHolder = packHolderType->applySpecializations(specializedPackHalf);
-            workerPair = unspecializedPairType->applySpecializations(specializedPackHalf);
-            workerItem = unspecializedItemType->applySpecializations(specializedConsumerFloat);
-            workerOptionalUser = optionalType->applySpecializations(specializedOptionalUser);
-        });
-    nullBuilderWorker.join();
+        { workerItem = unspecializedItemType->applySpecializations(specializedConsumerFloat); });
+
+    slang::TypeReflection* workerOptionalUser = nullptr;
+    runOnFreshThread(
+        [&]()
+        { workerOptionalUser = optionalType->applySpecializations(specializedOptionalUser); });
 
     SLANG_CHECK(getReflectedTypeFullName(workerHolder) == "PackHolder<half>");
     SLANG_CHECK(getReflectedTypeFullName(workerPair) == "Tuple<half, int>");
@@ -276,33 +315,48 @@ SLANG_UNIT_TEST(reflectionTypeApplySpecializationsWithoutCurrentASTBuilder, NoRe
     auto doublePairField = doublePackHolderType->getFieldByIndex(0);
     SLANG_CHECK_ABORT(doublePairField != nullptr);
 
-    // Run on a dedicated worker thread so creating and destroying an unrelated global session does
-    // not mutate the test runner's main-thread TLS builder.
-    bool createdOtherSession = false;
+    // Run stale-TLS and cleared-TLS queries on separate dedicated worker threads so neither mutates
+    // the test runner's main-thread TLS builder and the cleared-TLS check does not rely on a prior
+    // reflection call having restored TLS.
+    bool createdStaleSession = false;
     bool stalePairMatchesExpected = false;
     slang::TypeReflection* stalePair = nullptr;
-    slang::TypeReflection* clearedItem = nullptr;
-    std::thread staleAndClearedWorker(
+    runOnFreshThread(
         [&]()
         {
             ComPtr<slang::IGlobalSession> otherGlobalSession;
-            createdOtherSession =
+            createdStaleSession =
                 slang_createGlobalSession(SLANG_API_VERSION, otherGlobalSession.writeRef()) ==
                 SLANG_OK;
-            if (!createdOtherSession)
+            if (!createdStaleSession)
                 return;
 
             stalePair = unspecializedPairType->applySpecializations(specializedPackDouble);
             auto expectedPair = doublePairField->getType();
-            stalePairMatchesExpected =
-                (stalePair != nullptr && expectedPair != nullptr && stalePair == expectedPair);
+            stalePairMatchesExpected = (stalePair != nullptr && stalePair == expectedPair);
+        });
 
+    bool createdClearedSession = false;
+    slang::TypeReflection* clearedItem = nullptr;
+    runOnFreshThread(
+        [&]()
+        {
+            ComPtr<slang::IGlobalSession> otherGlobalSession;
+            createdClearedSession =
+                slang_createGlobalSession(SLANG_API_VERSION, otherGlobalSession.writeRef()) ==
+                SLANG_OK;
+            if (!createdClearedSession)
+                return;
+
+            // Destroy `otherGlobalSession` immediately with no intervening reflection calls so its
+            // destructor is guaranteed to observe its own root builder in TLS and clear TLS to
+            // null.
             otherGlobalSession = nullptr;
             clearedItem = unspecializedItemType->applySpecializations(specializedConsumerInt);
         });
-    staleAndClearedWorker.join();
 
-    SLANG_CHECK_ABORT(createdOtherSession);
+    SLANG_CHECK_ABORT(createdStaleSession);
+    SLANG_CHECK_ABORT(createdClearedSession);
     SLANG_CHECK_ABORT(stalePairMatchesExpected);
     SLANG_CHECK(getReflectedTypeFullName(stalePair) == "Tuple<double, int>");
 
