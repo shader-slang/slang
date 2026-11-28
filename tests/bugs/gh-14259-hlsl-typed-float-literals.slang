@@ -1,7 +1,9 @@
 // The HLSL emitter writes every `half`, `float` and `double` literal with the `h`, `f` or `L`
-// suffix, and a NaN or infinity as a division in those literals, such as `(0.0L / 0.0L)`. Slang
-// writes these stores without a template argument, so dxc deduces the `T` of
-// `RWByteAddressBuffer.Store<T>` from the literal, and the width of each store shows the literal's
+// suffix, and an infinity or a `half` NaN as a division in those literals, such as `(1.0L / 0.0L)`.
+// A `float` or `double` NaN is a bit cast of its bits (#13909), such as `asdouble(lo, hi)`; its sign
+// is that of the build host's default NaN, so the checks accept either sign. Slang writes these
+// stores without a template argument, so dxc deduces the `T` of `RWByteAddressBuffer.Store<T>`
+// from the literal, and the width of each store shows the literal's
 // type. Each type stores its highest and lowest finite values, its smallest positive and negative
 // denormals, `0.0`, `-0.0`, +Inf, -Inf and NaN. The vk lane compiles to SPIR-V rather than HLSL,
 // so it only cross-checks the expected buffer words. Below SM 6.2, Slang does not enable 16-bit
@@ -29,7 +31,7 @@ void computeMain()
     // HLSL: output_0.Store(40U,-0.0L);
     // HLSL: output_0.Store(48U,(1.0L / 0.0L));
     // HLSL: output_0.Store(56U,(-1.0L / 0.0L));
-    // HLSL: output_0.Store(64U,(0.0L / 0.0L));
+    // HLSL: output_0.Store(64U,asdouble(0x00000000U, 0x{{[7F]}}FF80000U));
     // HLSL: output_0.Store(72U,3.4028234663852886e+38f);
     // HLSL: output_0.Store(76U,-3.4028234663852886e+38f);
     // HLSL: output_0.Store(80U,1.40129846432481707e-45f);
@@ -38,7 +40,7 @@ void computeMain()
     // HLSL: output_0.Store(92U,-0.0f);
     // HLSL: output_0.Store(96U,(1.0f / 0.0f));
     // HLSL: output_0.Store(100U,(-1.0f / 0.0f));
-    // HLSL: output_0.Store(104U,(0.0f / 0.0f));
+    // HLSL: output_0.Store(104U,asfloat(0x{{[7F]}}FC00000U));
     // HLSL: output_0.Store(108U,65504.0h);
     // HLSL: output_0.Store(110U,-65504.0h);
     // HLSL: output_0.Store(112U,5.9604644775390625e-08h);
