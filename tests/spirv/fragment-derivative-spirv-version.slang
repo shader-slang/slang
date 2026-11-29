@@ -1,8 +1,9 @@
 // Test for issue #14757: a fragment derivative (ddx/ddy/fwidth) must not raise the module to
 // SPIR-V 1.4 when `-profile spirv_1_3` is requested. The `fragmentprocessing` requirement lists
-// one alternative per stage; the NV-compute-derivatives alternative for the
-// raytracing/compute/mesh stages implies `_spirv_1_4`, and an entry point must take its version
-// only from its own stage's alternatives, not from stages it is not compiled for.
+// one alternative per stage; its NV-compute-derivatives alternative spans the
+// raytracing/compute/mesh stages, and the raytracing and mesh members imply `_spirv_1_4`, so an
+// entry point must take its version only from its own stage's alternatives, not from stages it
+// is not compiled for.
 
 // A fragment entry point that uses ddx/ddy/fwidth stays at the requested SPIR-V 1.3.
 //TEST:SIMPLE(filecheck=SPIRV13): -target spirv-asm -emit-spirv-directly -profile spirv_1_3 -entry fsMain

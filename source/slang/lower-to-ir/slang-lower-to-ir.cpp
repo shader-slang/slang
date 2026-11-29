@@ -16631,7 +16631,23 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
         SLANG_RELEASE_ASSERT(entryPointLayout->inferredCapabilityRequirements);
         CapabilitySet set{entryPointLayout->inferredCapabilityRequirements};
         lowerEntryPointShader64BitIndexingRequirement(builder, irFunc, set);
-        for (auto atomSet : set.getAtomSets())
+
+        // The inferred requirements are stage-agnostic (they must validate against every
+        // target), so a multi-stage requirement such as the `fragmentprocessing` capability
+        // behind `ddx` also carries alternatives for stages this entry point is not compiled
+        // for, and those alternatives can imply a higher version (the raytracing and mesh
+        // alternatives imply `_spirv_1_4` via SPV_KHR_ray_tracing and SPV_EXT_mesh_shader).
+        // We scope the version atoms to the entry point's own stage, mirroring the stage
+        // projection of `collectSemanticAccessorRequirement`, so an off-stage alternative
+        // cannot raise the module version; a requirement that names no stage survives under
+        // every stage.
+        auto versionedSet = set;
+        if (auto entryStage = entryPointLayout->profile.getStage();
+            entryStage != Stage::Unknown && !set.isEmpty())
+        {
+            versionedSet.join(CapabilitySet((CapabilityName)getAtomFromStage(entryStage)));
+        }
+        for (auto atomSet : versionedSet.getAtomSets())
         {
             for (auto atomVal : atomSet)
             {
