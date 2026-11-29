@@ -19695,6 +19695,7 @@ matrix<T, N, M> WaveShuffle(matrix<T, N, M> value, int lane)
 }
 
 /// @category wave
+/// Returns the number of lanes with a lower lane index whose `value` is true.
 __glsl_extension(GL_KHR_shader_subgroup_ballot)
 __spirv_version(1.3)
 [require(cuda_glsl_hlsl_metal_spirv, subgroup_ballot)]

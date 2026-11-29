@@ -13,7 +13,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 {
     int idx = int(dispatchThreadID.x);
 
+    // METAL: simd_prefix_exclusive_sum((uint)
     outputBuffer[idx] = int(WavePrefixCountBits(bool(idx & 5)));
 }
 
-// METAL: simd_prefix_exclusive_sum
