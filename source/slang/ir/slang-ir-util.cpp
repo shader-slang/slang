@@ -905,6 +905,11 @@ void getTypeNameHint(StringBuilder& sb, IRInst* type)
         getTypeNameHint(sb, type->getOperand(0));
         sb << ">";
         break;
+    case kIROp_OptionalType:
+        sb << "Optional<";
+        getTypeNameHint(sb, as<IROptionalType>(type)->getValueType());
+        sb << ">";
+        break;
     case kIROp_SubpassInputType:
         {
             auto subpassInputType = as<IRSubpassInputType>(type);
