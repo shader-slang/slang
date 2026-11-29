@@ -70,12 +70,13 @@ public:
     }
 
 protected:
-    SlangResult _invoke(glslang_CompileRequest_1_3& request);
+    SlangResult _invoke(glslang_CompileRequest_1_4& request);
 
     glslang_CompileFunc_1_0 m_compile_1_0 = nullptr;
     glslang_CompileFunc_1_1 m_compile_1_1 = nullptr;
     glslang_CompileFunc_1_2 m_compile_1_2 = nullptr;
     glslang_CompileFunc_1_3 m_compile_1_3 = nullptr;
+    glslang_CompileFunc_1_4 m_compile_1_4 = nullptr;
     glslang_ValidateSPIRVFunc m_validate = nullptr;
     glslang_DisassembleSPIRVFunc m_disassemble = nullptr;
     glslang_DisassembleSPIRVWithResultFunc m_disassembleWithResult = nullptr;
@@ -94,6 +95,7 @@ SlangResult GlslangDownstreamCompiler::init(ISlangSharedLibrary* library)
     m_compile_1_1 = (glslang_CompileFunc_1_1)library->findFuncByName("glslang_compile_1_1");
     m_compile_1_2 = (glslang_CompileFunc_1_2)library->findFuncByName("glslang_compile_1_2");
     m_compile_1_3 = (glslang_CompileFunc_1_3)library->findFuncByName("glslang_compile_1_3");
+    m_compile_1_4 = (glslang_CompileFunc_1_4)library->findFuncByName("glslang_compile_1_4");
     m_validate = (glslang_ValidateSPIRVFunc)library->findFuncByName("glslang_validateSPIRV");
     m_disassemble =
         (glslang_DisassembleSPIRVFunc)library->findFuncByName("glslang_disassembleSPIRV");
@@ -106,7 +108,7 @@ SlangResult GlslangDownstreamCompiler::init(ISlangSharedLibrary* library)
         (glslang_FreeLinkResultFunc)library->findFuncByName("glslang_freeLinkResult");
 
     if (m_compile_1_0 == nullptr && m_compile_1_1 == nullptr && m_compile_1_2 == nullptr &&
-        m_compile_1_3 == nullptr)
+        m_compile_1_3 == nullptr && m_compile_1_4 == nullptr)
     {
         return SLANG_FAIL;
     }
@@ -117,7 +119,11 @@ SlangResult GlslangDownstreamCompiler::init(ISlangSharedLibrary* library)
     m_desc = Desc(m_compilerType);
 
     Slang::String filename;
-    if (m_compile_1_3)
+    if (m_compile_1_4)
+    {
+        filename = Slang::SharedLibraryUtils::getSharedLibraryFileName((void*)m_compile_1_4);
+    }
+    else if (m_compile_1_3)
     {
         filename = Slang::SharedLibraryUtils::getSharedLibraryFileName((void*)m_compile_1_3);
     }
@@ -141,11 +147,11 @@ SlangResult GlslangDownstreamCompiler::init(ISlangSharedLibrary* library)
     return SLANG_OK;
 }
 
-SlangResult GlslangDownstreamCompiler::_invoke(glslang_CompileRequest_1_3& request)
+SlangResult GlslangDownstreamCompiler::_invoke(glslang_CompileRequest_1_4& request)
 {
     // A library predating _1_3 cannot carry the `-Xspirv-opt` flags, so fail rather than silently
     // drop them and emit unmodified SPIR-V.
-    if (request.spirvOptimizationFlagCount != 0 && !m_compile_1_3)
+    if (request.spirvOptimizationFlagCount != 0 && !m_compile_1_3 && !m_compile_1_4)
     {
         if (request.diagnosticFunc)
         {
@@ -156,11 +162,31 @@ SlangResult GlslangDownstreamCompiler::_invoke(glslang_CompileRequest_1_3& reque
         }
         return SLANG_FAIL;
     }
+    // Likewise, a library predating _1_4 always runs the exhaustive inliner, so fail rather than
+    // silently ignore `-spirv-inline`.
+    if (request.spirvInlineMode != 0 && !m_compile_1_4)
+    {
+        if (request.diagnosticFunc)
+        {
+            const char msg[] =
+                "error: -spirv-inline requires a newer slang-glslang library; the loaded version "
+                "always runs the exhaustive inliner.\n";
+            request.diagnosticFunc(msg, sizeof(msg) - 1, request.diagnosticUserData);
+        }
+        return SLANG_FAIL;
+    }
 
     int err = 1;
-    if (m_compile_1_3)
+    if (m_compile_1_4)
     {
-        err = m_compile_1_3(&request);
+        err = m_compile_1_4(&request);
+    }
+    else if (m_compile_1_3)
+    {
+        // Downgrade by slicing to the _1_3 base; a non-default inline mode was rejected above.
+        glslang_CompileRequest_1_3 downgraded = request;
+        downgraded.sizeInBytes = sizeof(downgraded);
+        err = m_compile_1_3(&downgraded);
     }
     else
     {
@@ -261,7 +287,7 @@ SlangResult GlslangDownstreamCompiler::compile(
 
     String sourcePath = ArtifactUtil::findPath(sourceArtifact);
 
-    glslang_CompileRequest_1_3 request;
+    glslang_CompileRequest_1_4 request;
     memset(&request, 0, sizeof(request));
     request.sizeInBytes = sizeof(request);
 
@@ -311,6 +337,7 @@ SlangResult GlslangDownstreamCompiler::compile(
 
     request.optimizationLevel = (unsigned)options.optimizationLevel;
     request.debugInfoType = (unsigned)options.debugInfoType;
+    request.spirvInlineMode = (unsigned)options.spirvInlineMode;
 
     request.entryPointName = options.entryPointName.begin();
 
@@ -482,7 +509,7 @@ SlangResult GlslangDownstreamCompiler::convert(
     auto outputFunc = [](void const* data, size_t size, void* userData)
     { (*(StringBuilder*)userData).append((char const*)data, (char const*)data + size); };
 
-    glslang_CompileRequest_1_3 request;
+    glslang_CompileRequest_1_4 request;
     memset(&request, 0, sizeof(request));
     request.sizeInBytes = sizeof(request);
 
@@ -513,7 +540,11 @@ SlangResult GlslangDownstreamCompiler::convert(
 SlangResult GlslangDownstreamCompiler::getVersionString(slang::IBlob** outVersionString)
 {
     uint64_t timestamp;
-    if (m_compile_1_3)
+    if (m_compile_1_4)
+    {
+        timestamp = SharedLibraryUtils::getSharedLibraryTimestamp((void*)m_compile_1_4);
+    }
+    else if (m_compile_1_3)
     {
         timestamp = SharedLibraryUtils::getSharedLibraryTimestamp((void*)m_compile_1_3);
     }
@@ -542,11 +573,13 @@ SlangResult GlslangDownstreamCompiler::getVersionString(slang::IBlob** outVersio
 
 SlangResult GlslangDownstreamCompiler::getPath(slang::IBlob** outPath)
 {
-    // All four m_compile_1_x symbols live in the same shared library, so any resolved one yields
+    // All the m_compile_1_x symbols live in the same shared library, so any resolved one yields
     // the same path; this fallback only needs to pick a non-null symbol -- the order is immaterial
     // for path recovery (unlike in _invoke, where it selects the best compile ABI).
     void* symbol = nullptr;
-    if (m_compile_1_3)
+    if (m_compile_1_4)
+        symbol = (void*)m_compile_1_4;
+    else if (m_compile_1_3)
         symbol = (void*)m_compile_1_3;
     else if (m_compile_1_2)
         symbol = (void*)m_compile_1_2;

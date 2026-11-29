@@ -3851,6 +3851,11 @@ static SlangResult createArtifactFromIR(
                 SLANG_ASSERT(!"Unhandled optimization level");
                 break;
             }
+            // `-spirv-inline`: which inlining pass the level's preset runs.
+            downstreamOptions.spirvInlineMode =
+                codeGenContext->getTargetProgram()
+                    ->getOptionSet()
+                    .getEnumOption<slang::SPIRVInlineMode>(CompilerOptionName::SPIRVInlineMode);
             auto downstreamStartTime = std::chrono::high_resolution_clock::now();
             if (SLANG_SUCCEEDED(compiler->compile(downstreamOptions, optimizedArtifact.writeRef())))
             {

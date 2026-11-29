@@ -163,6 +163,21 @@ static_assert(
     sizeof(glslang_CompileRequest_1_3) ==
     sizeof(glslang_CompileRequest_1_2) + sizeof(const char* const*) + sizeof(size_t));
 
+// 1.4 version
+struct glslang_CompileRequest_1_4 : public glslang_CompileRequest_1_3
+{
+    /// Set from 1.3
+    void set(const glslang_CompileRequest_1_3& in);
+
+    // The inlining pass of the SPIR-V optimizer's presets, a `slang::SPIRVInlineMode` value
+    // (`-spirv-inline`). Zero is the exhaustive inliner, which older versions always run.
+    unsigned spirvInlineMode;
+};
+
+// Like _1_3, _1_4 is copied/zeroed bytewise and must stay trivially copyable.
+static_assert(std::is_trivially_copyable<glslang_CompileRequest_1_4>::value);
+static_assert(std::is_base_of<glslang_CompileRequest_1_3, glslang_CompileRequest_1_4>::value);
+
 inline void glslang_CompileRequest_1_0::set(const glslang_CompileRequest_1_1& in)
 {
     SLANG_GLSLANG_COMPILE_REQUEST_1_0(SLANG_GLSLANG_FIELD_COPY)
@@ -189,6 +204,14 @@ inline void glslang_CompileRequest_1_3::set(const glslang_CompileRequest_1_2& in
     spirvOptimizationFlagCount = 0;
 }
 
+inline void glslang_CompileRequest_1_4::set(const glslang_CompileRequest_1_3& in)
+{
+    // As _1_3::set: copy the base, restore this struct's size, and zero what _1_4 adds.
+    static_cast<glslang_CompileRequest_1_3&>(*this) = in;
+    sizeInBytes = sizeof(*this);
+    spirvInlineMode = 0;
+}
+
 typedef struct glslang_LinkRequest_t
 {
     const uint32_t** modules;    // Input: array of pointers to SPIR-V modules
@@ -202,6 +225,7 @@ typedef int (*glslang_CompileFunc_1_0)(glslang_CompileRequest_1_0* request);
 typedef int (*glslang_CompileFunc_1_1)(glslang_CompileRequest_1_1* request);
 typedef int (*glslang_CompileFunc_1_2)(glslang_CompileRequest_1_2* request);
 typedef int (*glslang_CompileFunc_1_3)(glslang_CompileRequest_1_3* request);
+typedef int (*glslang_CompileFunc_1_4)(glslang_CompileRequest_1_4* request);
 typedef bool (*glslang_ValidateSPIRVFunc)(const uint32_t* contents, int contentsSize);
 typedef bool (*glslang_DisassembleSPIRVFunc)(const uint32_t* contents, int contentsSize);
 typedef bool (*glslang_DisassembleSPIRVWithResultFunc)(
