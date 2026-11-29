@@ -54,7 +54,9 @@
 
 // A mesh entry point using derivatives legitimately needs 1.4 from its own stage's alternative
 // (mesh implies SPV_EXT_mesh_shader): the stage projection must not lower it back to the
-// requested 1.3.
+// requested 1.3 — and the raise must be reported, not silent.
+//TEST:SIMPLE(filecheck=MESH14WARN): -target spirv-asm -emit-spirv-directly -profile spirv_1_3 -entry meshMain -stage mesh
+//MESH14WARN: E41012
 //TEST:SIMPLE(filecheck=MESH14): -target spirv-asm -emit-spirv-directly -profile spirv_1_3 -entry meshMain -stage mesh
 //MESH14: ; Version: 1.4
 
