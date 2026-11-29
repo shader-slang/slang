@@ -3117,6 +3117,17 @@ private:
                     layoutDecor->removeAndDeallocate();
                     continue;
                 }
+                // The interpolation mode is entry-interface state like the semantic it
+                // modifies: the hoisted entry parameter keeps its own copy (cloned in
+                // hoistEntryPointParameterFromStruct), so the now-plain struct must lose
+                // it too, or the WGSL emitter prints `@interpolate(flat)` on a member
+                // with no `@location`, which Tint and naga reject.
+                else if (auto interpolationModeDecor =
+                             key->findDecoration<IRInterpolationModeDecoration>())
+                {
+                    interpolationModeDecor->removeAndDeallocate();
+                    continue;
+                }
                 break;
             }
         }
