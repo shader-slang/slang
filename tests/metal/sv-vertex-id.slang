@@ -1,5 +1,10 @@
 // [[vertex_id]] counts from the base vertex, SV_VertexID counts from zero, and
 // SV_VulkanVertexID has the raw [[vertex_id]] semantics, so only SV_VertexID subtracts.
+//
+// Case prefixes name the dimension under test: UINT/HLSL/MIXED/BOTHINT the declared
+// types, VULKAN the raw Vulkan spelling, BOTH/BASEFIRST an explicit
+// SV_StartVertexLocation declared after/before the SV_VertexID, IDS both draw IDs
+// in one entry point, and VULKANBOTH the SV_VertexID/SV_VulkanVertexID differential.
 
 //TEST:SIMPLE(filecheck=UINT): -target metal -stage vertex -entry vertUint
 //TEST:SIMPLE(filecheck=HLSL): -target metal -stage vertex -entry vertMain
@@ -8,6 +13,8 @@
 //TEST:SIMPLE(filecheck=BASEFIRST): -target metal -stage vertex -entry vertBaseFirst
 //TEST:SIMPLE(filecheck=MIXED): -target metal -stage vertex -entry vertMixed
 //TEST:SIMPLE(filecheck=BOTHINT): -target metal -stage vertex -entry vertBothInt
+//TEST:SIMPLE(filecheck=IDS): -target metal -stage vertex -entry vertIds
+//TEST:SIMPLE(filecheck=VULKANBOTH): -target metal -stage vertex -entry vertVulkanBoth
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertUint
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertMain
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertVulkan
@@ -15,6 +22,8 @@
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertBaseFirst
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertMixed
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertBothInt
+//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertIds
+//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertVulkanBoth
 
 // METALLIB: result code = 0
 
@@ -79,4 +88,25 @@ float4 vertMixed(int i : SV_VertexID, uint base : SV_StartVertexLocation) : SV_P
 float4 vertBothInt(int i : SV_VertexID, int base : SV_StartVertexLocation) : SV_Position
 {
     return i + base;
+}
+
+// Both draw IDs rebase independently in one entry point.
+// IDS: vertIds(uint {{[^,]*}}vertex_id]], uint {{[^,]*}}instance_id]], uint {{[^,]*}}base_vertex]], uint {{[^,]*}}base_instance]])
+// IDS: i{{[0-9_]*}} - base_vertex{{[0-9_]*}} + (j{{[0-9_]*}} - base_instance{{[0-9_]*}})
+[shader("vertex")]
+float4 vertIds(uint i : SV_VertexID, uint j : SV_InstanceID) : SV_Position
+{
+    return i + j;
+}
+
+// Only the SV_VertexID parameter is rebased; the SV_VulkanVertexID use stays raw.
+// The two [[vertex_id]] attributes come from mapping both spellings to the same
+// attribute, unchanged from before the rebase.
+// VULKANBOTH: vertVulkanBoth(uint {{[^,]*}}vertex_id]], uint {{[^,]*}}vertex_id]], uint {{[^,]*}}base_vertex]])
+// VULKANBOTH-NOT: base_instance
+// VULKANBOTH: i{{[0-9_]*}} - base_vertex{{[0-9_]*}} + j{{[0-9_]*}}
+[shader("vertex")]
+float4 vertVulkanBoth(uint i : SV_VertexID, uint j : SV_VulkanVertexID) : SV_Position
+{
+    return i + j;
 }
