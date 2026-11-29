@@ -4486,8 +4486,8 @@ protected:
             }
         case SystemValueSemanticName::InstanceID:
             {
-                // [[instance_id]] includes the base instance; SV_InstanceID does not. Unlike the
-                // other special values, the normal path still runs after the special handler:
+                // [[instance_id]] includes the base instance; SV_InstanceID does not. Like
+                // SV_VertexID below, the normal path still runs after the special handler:
                 // it decorates and converts the parameter, and the handler only adds the
                 // subtraction.
                 result.isSpecial = true;
