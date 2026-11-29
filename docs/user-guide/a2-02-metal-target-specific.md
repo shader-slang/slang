@@ -63,8 +63,8 @@ Likewise, `SV_VertexID` counts from zero within a draw call, while Metal's `[[ve
 includes the base vertex; use `SV_VulkanVertexID` for direct access to `[[vertex_id]]`.
 The subtraction uses Metal's `[[base_vertex]]`, which is only specified for indexed draws
 (`drawIndexedPrimitives` with a `baseVertex` argument); for non-indexed draws with a
-`vertexStart` offset, `[[base_vertex]]` is not guaranteed to report the offset, so
-`SV_VertexID` may still include it there.
+`vertexStart` offset, the Metal Shading Language does not define what `[[base_vertex]]`
+reports, so `SV_VertexID` must be assumed to still include the offset there.
 
 Custom semantics are mapped to user attributes:
 

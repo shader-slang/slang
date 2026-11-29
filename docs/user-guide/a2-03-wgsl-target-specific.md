@@ -61,8 +61,9 @@ base instance on WGSL, unlike on D3D, SPIR-V and Metal. WGSL has no base-instanc
 subtract, and `SV_StartInstanceLocation` is not supported.
 Likewise, `@builtin(vertex_index)` counts from `firstVertex`, so `SV_VertexID` includes the base
 vertex on WGSL; WGSL has no base-vertex builtin to subtract, and `SV_StartVertexLocation` is not
-supported. To pass the base values yourself, supply them in a uniform or other shader parameter
-and subtract them from `SV_VertexID` / `SV_InstanceID` in shader code.
+supported. To get IDs that count from zero for either semantic, pass the base value yourself (a
+uniform or other shader parameter) and subtract it from `SV_VertexID` / `SV_InstanceID` in shader
+code.
 
 
 Supported HLSL features when targeting WGSL
