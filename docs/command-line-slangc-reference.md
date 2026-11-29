@@ -42,6 +42,7 @@ Exit codes:
 * [debug-level](#debug-level)
 * [file-system-type](#file-system-type)
 * [bitfield-packing-rules](#bitfield-packing-rules)
+* [spirv-inline-mode](#spirv-inline-mode)
 * [source-embed-style](#source-embed-style)
 * [target](#target-1)
 * [stage](#stage)
@@ -662,6 +663,14 @@ Generate SPIR-V output directly (default)
 <a id="spirv-core-grammar"></a>
 ### -spirv-core-grammar
 A path to a specific spirv.core.grammar.json to use when generating SPIR-V output 
+
+
+<a id="spirv-inline"></a>
+### -spirv-inline
+
+**-spirv-inline &lt;[spirv-inline-mode](#spirv-inline-mode)&gt;**
+
+Select the function inlining pass that the SPIR-V optimizer runs at [-O1](#o-1) and above. The value must be one of the [&lt;spirv-inline-mode&gt;](#spirv-inline-mode) values documented below; the default is exhaustive. The other passes of the optimization level are unchanged. Has no effect at [-O0](#o-1). 
 
 
 <a id="incomplete-library"></a>
@@ -1322,6 +1331,15 @@ Bitfield Packing Rules
 * `msvc` : Bits are packed LSB-first, and a new storage unit starts when the underlying type size changes. Use for MSVC-compatible bitfield packing on little-endian platforms. Zero-width bitfields are not supported. 
 * `legacy-msb-first-msvc` : Bits are packed MSB-first, and a new storage unit starts when the underlying type size changes. Not recommended; use only when the layout produced by [-msvc-style-bitfield-packing](#msvc-style-bitfield-packing) is required. This bit order differs from MSVC on little-endian platforms. 
 
+<a id="spirv-inline-mode"></a>
+## spirv-inline-mode
+
+SPIR-V Inline Mode 
+
+* `exhaustive` : Inline every function call (default). Each call site gets its own copy of the callee. 
+* `opaque` : Inline only calls that pass or return an image, a sampler or a sampled image. 
+* `none` : Don't run an inlining pass; functions stay functions. Slang still inlines the functions it always inlines, such as \[ForceInline\] functions. 
+
 <a id="source-embed-style"></a>
 ## source-embed-style
 
@@ -1974,6 +1992,7 @@ Available help categories for the [-h](#h) option
 * `debug-level` : Debug Level 
 * `file-system-type` : File System Type 
 * `bitfield-packing-rules` : Bitfield Packing Rules 
+* `spirv-inline-mode` : SPIR-V Inline Mode 
 * `source-embed-style` : Source Embed Style 
 * `target` : Target 
 * `stage` : Stage 
