@@ -45,6 +45,19 @@
 //TEST:SIMPLE(filecheck=REQ15): -target spirv-asm -emit-spirv-directly -profile spirv_1_3 -entry fsMainReq15
 //REQ15: ; Version: 1.5
 
+// A compute entry point using ddx takes its version only from its own stage's alternative: with
+// the NV compute-derivatives capability enabled, the module stays at the requested 1.3 — the
+// raytracing/mesh alternatives of the same requirement must not raise it.
+//TEST:SIMPLE(filecheck=COMP13): -target spirv-asm -emit-spirv-directly -profile spirv_1_3 -entry csMain -stage compute -capability GL_NV_compute_shader_derivatives
+//COMP13: ; Version: 1.3
+//COMP13-NOT: ; Version: 1.4
+
+// A mesh entry point using derivatives legitimately needs 1.4 from its own stage's alternative
+// (mesh implies SPV_EXT_mesh_shader): the stage projection must not lower it back to the
+// requested 1.3.
+//TEST:SIMPLE(filecheck=MESH14): -target spirv-asm -emit-spirv-directly -profile spirv_1_3 -entry meshMain -stage mesh
+//MESH14: ; Version: 1.4
+
 [shader("fragment")]
 float4 fsMain(float4 pos : SV_Position) : SV_Target
 {
@@ -82,4 +95,32 @@ float needsSpirv15(float x)
 float4 fsMainReq15(float4 pos : SV_Position) : SV_Target
 {
     return float4(needsSpirv15(pos.x), 0, 0, 1);
+}
+
+RWStructuredBuffer<float> outBuf;
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void csMain(uint3 tid : SV_DispatchThreadID)
+{
+    outBuf[0] = ddx(float(tid.x));
+}
+
+struct Vertex
+{
+    float4 pos : SV_Position;
+};
+
+[outputtopology("triangle")]
+[numthreads(4, 1, 1)]
+[shader("mesh")]
+void meshMain(
+    uint3 tid : SV_DispatchThreadID,
+    OutputVertices<Vertex, 3> verts,
+    OutputIndices<uint3, 1> triangles)
+{
+    float d = ddx(float(tid.x));
+    SetMeshOutputCounts(3, 1);
+    verts[tid.x % 3] = { float4(d, 0, 0, 1) };
+    triangles[0] = uint3(0, 1, 2);
 }
