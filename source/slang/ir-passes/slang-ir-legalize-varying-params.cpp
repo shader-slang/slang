@@ -4741,13 +4741,13 @@ protected:
     // [[instance_id]]) to read `var - base`, where `base` is the entry point's parameter for
     // `baseSemantic` (e.g. SV_StartInstanceLocation). Metal's ID attributes include the draw's
     // base offset while the D3D semantics Slang promises count from zero, so SV_InstanceID and
-    // SV_VertexID both need this rebase. A parameter the shader declared is reused, since Metal
-    // rejects two parameters carrying the same attribute; otherwise a `uint` parameter
-    // decorated `baseAttrName` is synthesized — the emitter reads the attribute from the
-    // decoration, so no layout is needed, and legalizeSystemValueParameters collected its work
-    // list before the loop, so the new parameter is never revisited. The uses are snapshotted
-    // before the subtraction is emitted, because the subtraction is itself a use and rewriting
-    // the live chain would redirect its own operand.
+    // SV_VertexID both need this rebase. A parameter the shader declared is reused rather than
+    // synthesized, so the signature never reads the same attribute twice; otherwise a `uint`
+    // parameter decorated `baseAttrName` is synthesized — the emitter reads the attribute from
+    // the decoration, so no layout is needed, and legalizeSystemValueParameters collected its
+    // work list before the loop, so the new parameter is never revisited. The uses are
+    // snapshotted before the subtraction is emitted, because the subtraction is itself a use
+    // and rewriting the live chain would redirect its own operand.
     void rebaseIdSystemValueOnBase(
         const EntryPointInfo& entryPoint,
         IRInst* var,
