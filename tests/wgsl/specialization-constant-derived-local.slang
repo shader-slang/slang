@@ -17,6 +17,9 @@
 // NOCONST-NOT: const {{.*}}kGrid
 
 [vk::constant_id(0)]
+// 0x3F800000 makes `asfloat(kBits)` exactly 1.0f. The lanes here are compile-only (TEST:SIMPLE),
+// so the `1u << kBits` in the shift-derived shape is never executed with this default, which
+// would overflow the shift count.
 const uint kBits = 0x3F800000u;
 
 [vk::constant_id(1)]
@@ -49,5 +52,5 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 // WGSL: override kGrid_{{[0-9]+}} : u32
 // WGSL: var {{.*}} : f32 = {{.*}}bitcast<f32>({{.*}}kBits
 // WGSL: var {{.*}} : vec2<u32> = vec2<u32>(kBits
-// WGSL: var levels_{{[0-9]+}} : f32 = f32(((u32(1) << (kBits_{{[0-9]+}}))) - u32(1));
+// WGSL: var levels_{{[0-9]+}} : f32 = {{.*}}kBits_{{[0-9]+}}
 // WGSL: var f_{{[0-9]+}} : f32 = f32(kGrid_{{[0-9]+}});

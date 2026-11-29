@@ -1,8 +1,8 @@
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-wgpu -compute -shaderobj -output-using-type
-//TEST(compute,vulkan):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-output-using-type -shaderobj
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type -shaderobj
 
-// Runtime companion to specialization-constant-derived-local.slang. `float((1u << kBits) - 1u)`
-// and `asfloat(kBits | 1u)` are override-expressions, and both values are read twice, so each is
+// Executable companion to specialization-constant-derived-local.slang. `float((1u << kBits) - 1u)`
+// and `asfloat(kF | 1u)` are override-expressions, and both values are read twice, so each is
 // bound to a name; each name must be a WGSL `var`, because a `const` initializer cannot hold an
 // override-expression. The wgpu lane validates the module through Tint and then runs it; the
 // vulkan lane runs the same values through the SPIR-V path to confirm the fix does not change
@@ -30,7 +30,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     outputBuffer[tid.x + 2] = asuint(b);
     outputBuffer[tid.x + 3] = asuint(b * 2.0);
 }
-// 255, 127, 0x3F800001, 0x40000001
+// 255, 127, 1065353217 (0x3F800001), 1073741825 (0x40000001)
 // BUF: {{^}}255{{$}}
 // BUF-NEXT: {{^}}127{{$}}
 // BUF-NEXT: {{^}}1065353217{{$}}
