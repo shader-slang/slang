@@ -5,6 +5,9 @@
 //TEST:SIMPLE(filecheck=FS): -target wgsl -stage fragment -entry fsMain
 // Validate the emitted WGSL through Tint (ignored where the downstream compiler is absent).
 //TEST:SIMPLE(filecheck=SPV): -target wgsl-spirv-asm -stage fragment -entry fsMain
+// Metal shares the legalization pass, so the plain struct must lose its stale attributes
+// there too.
+//TEST:SIMPLE(filecheck=MSL): -target metal -stage fragment -entry fsMain
 
 struct V
 {
@@ -27,3 +30,12 @@ float4 fsMain(V v) : SV_Target { return shade(v); }
 // FS: id_{{[0-9]+}} : u32,
 // The entry point's synthesized input struct keeps the interpolation mode and location.
 // FS: @interpolate(flat) @location(0) id_{{[0-9]+}} : u32
+
+// The hoisted-from struct is a plain struct in MSL too: no attributes on any member.
+// MSL: struct V_0
+// MSL-NOT: {{\[\[}}
+// MSL: float4 pos_{{[0-9]+}};
+// MSL-NOT: {{\[\[}}
+// MSL: uint id_{{[0-9]+}};
+// The entry point's synthesized input struct keeps the interpolation attribute.
+// MSL: {{\[\[}}flat{{\]\]}} uint id_{{[0-9]+}} {{\[\[}}user(ID){{\]\]}};

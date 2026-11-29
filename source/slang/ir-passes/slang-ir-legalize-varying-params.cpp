@@ -2884,9 +2884,13 @@ void depointerizeInputParams(IRFunc* entryPointFunc)
 // produce attributes the WGSL and Metal targets reject: `@interpolate(flat)` on a member
 // with no `@location` (Tint and naga both reject that), or a `@location` duplicated with
 // the entry input's own.
-static void removeInterfaceDecorationsFromFieldKey(IRInst* key)
+static void removeInterfaceDecorationsFromFieldKey(IRStructKey* key)
 {
-    // Some decorations appear twice, destroy all found
+    // A key can carry the same semantic twice: stage-io flattening moves all of the old
+    // key's decorations onto the new key and then re-adds the field's semantic whenever
+    // the field carries one. `findDecoration` returns only the first match, so the loop
+    // removes one decoration per iteration and re-finds from scratch until none remain;
+    // it is bounded by the number of decorations the key started with.
     for (;;)
     {
         if (auto semanticDecor = key->findDecoration<IRSemanticDecoration>())
@@ -2908,8 +2912,12 @@ static void removeInterfaceDecorationsFromFieldKey(IRInst* key)
     }
 }
 
-// Add `type` and every struct type reachable from it to `out`: the type itself if it is a
-// struct, plus anything nested inside it through struct fields, arrays, and pointers.
+// Add `type` and every struct type reachable from it to `out`: the type itself if it is
+// a struct, plus anything nested inside it. For non-struct types we recurse into every
+// operand that is itself a type, which covers structs nested in arrays, pointers, and
+// any other type wrapper without naming each opcode. Over-collecting is the safe
+// direction for the caller: an extra struct in the keep-set merely keeps its
+// decorations.
 static void collectStructTypesInType(IRInst* type, HashSet<IRStructType*>& out)
 {
     if (auto structType = as<IRStructType>(type))
@@ -2942,6 +2950,9 @@ public:
         for (auto entryPoint : entryPoints)
             legalizeEntryPoint(entryPoint);
         removeSemanticLayoutsFromLegalizedStructs();
+        // Entry-point signatures are final here: every legalization step that mutates
+        // them (hoisting, stage-in packing, output wrapping) has run, so the sweep
+        // derives its keep-set from the signatures that will be emitted.
         removeInterfaceDecorationsFromNonEntryPointStructs(entryPoints);
     }
 
@@ -3156,6 +3167,16 @@ private:
         // Metal and WGSL does not allow duplicate attributes to appear in the same shader.
         // If we emit our own struct with `[[color(0)]]`, all existing uses of `[[color(0)]]`
         // must be removed.
+        //
+        // This worklist and the signature-reachability sweep below it agree on every valid
+        // input: a struct lands here only when legalization unlinked it from an entry
+        // signature (fields hoisted to the entry point, or a struct flattened into a new
+        // one), and the only shape where the two would diverge — such a struct still
+        // appearing in another entry point's final signature — would require a
+        // system-value semantic on a struct parameter, which the frontend rejects. The
+        // return-type exclusion here matches the sweep's result-type reachability. The
+        // sweep remains the backstop for structs legalization never touched at all, for
+        // example a body-built struct keeping its source semantics.
         for (auto field : semanticInfoToRemove)
         {
             removeInterfaceDecorationsFromFieldKey(field->getKey());
@@ -3178,11 +3199,17 @@ private:
         for (auto entryPoint : entryPoints)
         {
             auto func = entryPoint.entryPointFunc;
+            // `legalizeEntryPoint` dereferences every function on this list before the
+            // sweep runs, so a null function cannot reach this point.
+            SLANG_ASSERT(func);
             collectStructTypesInType(func->getResultType(), structsUsedByEntryPoints);
             for (auto param : func->getParams())
                 collectStructTypesInType(param->getDataType(), structsUsedByEntryPoints);
         }
 
+        // Structs nested inside a live generic cannot appear in a final entry-point
+        // signature and are never emitted as declarations, so module scope is exhaustive
+        // here.
         for (auto inst : m_module->getGlobalInsts())
         {
             auto structType = as<IRStructType>(inst);
