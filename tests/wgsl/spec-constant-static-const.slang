@@ -31,7 +31,7 @@ static const int sh = (N << 1) + 3;
 // CHECK: fn f{{.*}}
 // CHECK: return i32(64) + N_0;
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
 int f()
@@ -58,6 +58,15 @@ void computeMain()
     outputBuffer[7] = b ? 1 : 0;
     // CHECK: [i32(8)] = {{.*}}N_0 << (u32(1)){{.*}} + i32(3);
     outputBuffer[8] = sh;
+    // A function-local initializer over `N` folds the same way as a module-scope `static const`:
+    // the arithmetic acquires a spec-const rate and hoists, so it is folded into the use.
+    // CHECK: [i32(9)] = i32(2) * N_0;
+    int local = 2 * N;
+    outputBuffer[9] = local;
+    // CHECK: [i32(10)] = N_0 * i32(2);
+    int localMul = N;
+    localMul *= 2;
+    outputBuffer[10] = localMul;
 }
 
 // BUF: 68
@@ -69,3 +78,5 @@ void computeMain()
 // BUF-NEXT: 4
 // BUF-NEXT: 1
 // BUF-NEXT: 11
+// BUF-NEXT: 8
+// BUF-NEXT: 8
