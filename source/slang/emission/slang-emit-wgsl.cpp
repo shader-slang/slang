@@ -846,9 +846,14 @@ void WGSLSourceEmitter::emitLayoutQualifiersImpl(IRVarLayout* layout)
 static bool isStaticConst(IRInst* inst)
 {
     // A specialization constant is emitted as an `override`, and an expression that reads one is
-    // an override-expression, which a WGSL `const` initializer cannot hold. Both the constant and
-    // the module-scope values computed from it (e.g. `kBits | 1u`) carry the spec-const rate, so
-    // this check comes before the module-scope test below.
+    // an override-expression, which a WGSL `const` initializer cannot hold. Only spec-const-capable
+    // integer-op chains (e.g. `(1u << kBits) - 1u`) are hoisted with the rate on their full type,
+    // so the test reads `getFullType()`, which keeps the rate, not `getDataType()`, which strips
+    // it. It precedes the module-scope test for the operand recursion below: a derived local
+    // (e.g. a `CastIntToFloat` of the hoisted chain) has a plain type, and that walk is what
+    // reaches the override and its hoisted chain, both module-scope and so otherwise classified
+    // const. Rate-less derivations over an override (aggregates, float ops) remain a known gap
+    // here: they still emit an invalid `const` initializer.
     if (isSpecConstRateType(inst->getFullType()))
         return false;
     if (inst->getParent()->getOp() == kIROp_ModuleInst)
@@ -896,9 +901,12 @@ void WGSLSourceEmitter::emitVarKeywordImpl(IRType* type, IRInst* varDecl)
         break;
     default:
         // A module-scope value is a constant, so (as for HLSL's `static const`) it is emitted as
-        // a WGSL `const` whatever its type. A WGSL `const` array may be indexed by a run-time
-        // value, and a `const` is not a variable, so it does not count against the 8192-byte
-        // limit on private variables that some implementations (e.g. WebKit) enforce.
+        // a WGSL `const` whatever its type — unless it reads a specialization constant, the
+        // `isStaticConst` exception above, in which case it binds to a `var`. This arm also names
+        // function-scope temporaries, where `var` is always valid WGSL. A WGSL `const` array may
+        // be indexed by a run-time value, and a `const` is not a variable, so it does not count
+        // against the 8192-byte limit on private variables that some implementations (e.g.
+        // WebKit) enforce.
         if (isStaticConst(varDecl))
             m_writer->emit("const");
         else
