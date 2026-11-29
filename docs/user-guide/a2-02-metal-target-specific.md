@@ -61,10 +61,10 @@ _Note_ that `SV_InstanceID` counts from zero within a draw call, as in D3D, whil
 `SV_VulkanInstanceID` for direct access to `[[instance_id]]`.
 Likewise, `SV_VertexID` counts from zero within a draw call, while Metal's `[[vertex_id]]`
 includes the base vertex; use `SV_VulkanVertexID` for direct access to `[[vertex_id]]`.
-The subtraction uses Metal's `[[base_vertex]]`, which is only specified for indexed draws
-(`drawIndexedPrimitives` with a `baseVertex` argument); for non-indexed draws with a
-`vertexStart` offset, the Metal Shading Language does not define what `[[base_vertex]]`
-reports, so `SV_VertexID` must be assumed to still include the offset there.
+The subtraction uses Metal's `[[base_vertex]]`, which the Metal Shading Language defines only
+for indexed draws (`drawIndexedPrimitives` with a `baseVertex` argument); for non-indexed
+draws with a `vertexStart` offset, `SV_VertexID` must be assumed to still include the offset
+there.
 
 Custom semantics are mapped to user attributes:
 
