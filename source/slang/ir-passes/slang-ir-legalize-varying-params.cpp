@@ -4559,10 +4559,18 @@ protected:
                 break;
             }
         case SystemValueSemanticName::VertexID:
+            {
+                // [[vertex_id]] includes the base vertex; SV_VertexID does not. Unlike the
+                // other special values, the normal path still runs after the special handler:
+                // it decorates and converts the parameter, and the handler only adds the
+                // subtraction.
+                result.isSpecial = true;
+                result.systemValueName = toSlice("vertex_id");
+                result.permittedTypes.add(builder.getBasicType(BaseType::UInt));
+                break;
+            }
         case SystemValueSemanticName::VulkanVertexID:
             {
-                // SV_VertexID still includes [[base_vertex]], the same mismatch SV_InstanceID
-                // corrects above.
                 result.systemValueName = toSlice("vertex_id");
                 result.permittedTypes.add(builder.getBasicType(BaseType::UInt));
                 break;
@@ -4777,6 +4785,42 @@ protected:
             auto baseRelativeInstanceId = svBuilder.emitSub(var->getFullType(), var, baseInstance);
             for (auto use : uses)
                 svBuilder.replaceOperand(use, baseRelativeInstanceId);
+        }
+        else if (info.systemValueNameEnum == SystemValueSemanticName::VertexID)
+        {
+            // `var` stays the [[vertex_id]] parameter; its uses read `var - base_vertex`.
+            // Snapshot the uses first so the subtraction's own operand is not redirected.
+            List<IRUse*> uses;
+            for (auto use = var->firstUse; use; use = use->nextUse)
+                uses.add(use);
+
+            // Reuse a declared SV_StartVertexLocation: Metal rejects a second [[base_vertex]].
+            IRInst* baseVertex =
+                findSystemValueParam(entryPoint, SystemValueSemanticName::StartVertexLocation);
+
+            IRBuilder svBuilder(builder.getModule());
+            svBuilder.setInsertBefore(entryPoint.entryPointFunc->getFirstOrdinaryInst());
+            if (!baseVertex)
+            {
+                // Already the permitted uint, and the emitter reads the attribute from the
+                // decoration, so it needs neither a layout nor its own legalization;
+                // legalizeSystemValueParameters collected its work list before this loop, so
+                // the new parameter is never revisited either.
+                baseVertex = svBuilder.emitParam(svBuilder.getUIntType());
+                svBuilder.addTargetSystemValueDecoration(baseVertex, toSlice("base_vertex"));
+                svBuilder.addNameHintDecoration(baseVertex, toSlice("base_vertex"));
+            }
+            if (baseVertex->getFullType() != var->getFullType())
+            {
+                // The front end only admits scalar integers for SV_VertexID, so this converts.
+                baseVertex = tryConvertValue(svBuilder, baseVertex, var->getFullType());
+                SLANG_ASSERT(baseVertex);
+            }
+            // The normal path still legalizes `var` (and a reused base declared after it) and
+            // redirects their uses here to the converted values.
+            auto baseRelativeVertexId = svBuilder.emitSub(var->getFullType(), var, baseVertex);
+            for (auto use : uses)
+                svBuilder.replaceOperand(use, baseRelativeVertexId);
         }
         else if (info.systemValueNameEnum == SystemValueSemanticName::GroupIndex)
         {
@@ -5371,6 +5415,8 @@ protected:
         case SystemValueSemanticName::VertexID:
         case SystemValueSemanticName::VulkanVertexID:
             {
+                // vertex_index includes firstVertex, and WGSL has no base_vertex builtin to
+                // subtract, so SV_VertexID cannot be made HLSL-accurate here.
                 result.systemValueName = toSlice("vertex_index");
                 result.permittedTypes.add(builder.getUIntType());
                 break;
