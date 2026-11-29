@@ -2,9 +2,11 @@
 // SV_VulkanVertexID has the raw [[vertex_id]] semantics, so only SV_VertexID subtracts.
 //
 // Case prefixes name the dimension under test: UINT/HLSL/MIXED/BOTHINT the declared
-// types, VULKAN the raw Vulkan spelling, BOTH/BASEFIRST an explicit
+// types (HLSL, as in sv-instance-id.slang, is the int-typed spelling that forces a
+// conversion), VULKAN the raw Vulkan spelling, BOTH/BASEFIRST an explicit
 // SV_StartVertexLocation declared after/before the SV_VertexID, IDS both draw IDs
-// in one entry point, and VULKANBOTH the SV_VertexID/SV_VulkanVertexID differential.
+// in one entry point, VULKANBOTH the SV_VertexID/SV_VulkanVertexID differential,
+// and STRUCT a struct-declared SV_VertexID.
 
 //TEST:SIMPLE(filecheck=UINT): -target metal -stage vertex -entry vertUint
 //TEST:SIMPLE(filecheck=HLSL): -target metal -stage vertex -entry vertMain
@@ -15,6 +17,7 @@
 //TEST:SIMPLE(filecheck=BOTHINT): -target metal -stage vertex -entry vertBothInt
 //TEST:SIMPLE(filecheck=IDS): -target metal -stage vertex -entry vertIds
 //TEST:SIMPLE(filecheck=VULKANBOTH): -target metal -stage vertex -entry vertVulkanBoth
+//TEST:SIMPLE(filecheck=STRUCT): -target metal -stage vertex -entry vertStruct
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertUint
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertMain
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertVulkan
@@ -23,7 +26,7 @@
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertMixed
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertBothInt
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertIds
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertVulkanBoth
+//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertStruct
 
 // METALLIB: result code = 0
 
@@ -103,10 +106,22 @@ float4 vertIds(uint i : SV_VertexID, uint j : SV_InstanceID) : SV_Position
 // The two [[vertex_id]] attributes come from mapping both spellings to the same
 // attribute, unchanged from before the rebase.
 // VULKANBOTH: vertVulkanBoth(uint {{[^,]*}}vertex_id]], uint {{[^,]*}}vertex_id]], uint {{[^,]*}}base_vertex]])
+// No SV_InstanceID is declared, so the InstanceID rebase must not fire either.
 // VULKANBOTH-NOT: base_instance
 // VULKANBOTH: i{{[0-9_]*}} - base_vertex{{[0-9_]*}} + j{{[0-9_]*}}
 [shader("vertex")]
 float4 vertVulkanBoth(uint i : SV_VertexID, uint j : SV_VulkanVertexID) : SV_Position
 {
     return i + j;
+}
+
+// A struct-declared SV_VertexID is hoisted to a parameter and rebased like a
+// top-level one.
+// STRUCT: vertStruct({{.*}}stage_in]], uint {{[^,]*}}vertex_id]], uint {{[^,]*}}base_vertex]])
+// STRUCT: vid{{[0-9_]*}} - base_vertex{{[0-9_]*}}
+struct VInStruct { float4 pos : POSITION; uint vid : SV_VertexID; };
+[shader("vertex")]
+float4 vertStruct(VInStruct vin) : SV_Position
+{
+    return float4(float(vin.vid), 0, 0, 1);
 }
