@@ -2483,6 +2483,41 @@ bool isZero(IRInst* inst)
     }
 }
 
+bool isAllZeroBitsConstant(IRInst* inst)
+{
+    switch (inst->getOp())
+    {
+    case kIROp_IntLit:
+        return as<IRIntLit>(inst)->getValue() == 0;
+    case kIROp_BoolLit:
+        return as<IRBoolLit>(inst)->getValue() == false;
+    case kIROp_FloatLit:
+        return bitCast<UInt64>(as<IRFloatLit>(inst)->getValue()) == 0;
+    // Converting a zero integer or positive zero yields zero bits; lowering keeps such a
+    // conversion explicit, as in `uint4 v = 0;`, until constant folding removes it.
+    case kIROp_IntCast:
+    case kIROp_FloatCast:
+    case kIROp_CastIntToFloat:
+    case kIROp_CastFloatToInt:
+        return isAllZeroBitsConstant(inst->getOperand(0));
+    case kIROp_MakeVector:
+    case kIROp_MakeVectorFromScalar:
+    case kIROp_MakeMatrix:
+    case kIROp_MakeMatrixFromScalar:
+    case kIROp_MakeArray:
+    case kIROp_MakeArrayFromElement:
+    case kIROp_MakeStruct:
+        for (UInt i = 0; i < inst->getOperandCount(); i++)
+        {
+            if (!isAllZeroBitsConstant(inst->getOperand(i)))
+                return false;
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool isOne(IRInst* inst)
 {
     switch (inst->getOp())

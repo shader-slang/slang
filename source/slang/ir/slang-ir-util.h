@@ -614,6 +614,15 @@ bool isGlobalOrUnknownMutableAddress(IRGlobalValueWithCode* parentFunc, IRInst* 
 
 bool isZero(IRInst* inst);
 
+/// Return true if `inst` is a constant whose representation is all zero bits: a zero integer,
+/// `false`, positive floating-point zero, a scalar conversion of any of those values, or an
+/// aggregate built entirely from all-zero constants.
+///
+/// Unlike `isZero`, the test is on bits rather than on numeric value, so negative zero is not
+/// accepted. A consumer can therefore replace the value by a zero-filled representation, such as
+/// SPIR-V `OpConstantNull` or storage that starts zeroed.
+bool isAllZeroBitsConstant(IRInst* inst);
+
 bool isOne(IRInst* inst);
 
 // Casts inst to IRPtrTypeBase, excluding UserPointer address space.
