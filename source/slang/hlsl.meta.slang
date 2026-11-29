@@ -19697,7 +19697,7 @@ matrix<T, N, M> WaveShuffle(matrix<T, N, M> value, int lane)
 /// @category wave
 __glsl_extension(GL_KHR_shader_subgroup_ballot)
 __spirv_version(1.3)
-[require(cuda_glsl_hlsl_spirv, subgroup_ballot)]
+[require(cuda_glsl_hlsl_metal_spirv, subgroup_ballot)]
 uint WavePrefixCountBits(bool value)
 {
     __target_switch
@@ -19705,6 +19705,7 @@ uint WavePrefixCountBits(bool value)
     case glsl:
         __intrinsic_asm "subgroupBallotExclusiveBitCount(subgroupBallot($0))";
     case hlsl: __intrinsic_asm "WavePrefixCountBits($0)";
+    case metal: __intrinsic_asm "simd_prefix_exclusive_sum((uint)($0))";
     case spirv:
         return spirv_asm
         {
