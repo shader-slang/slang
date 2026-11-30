@@ -5058,7 +5058,6 @@ attribute_syntax [__ConformanceID(id: int)] : ConformanceIDAttribute;
 __attributeTarget(InterfaceDecl)
 attribute_syntax [__RequiresExplicitConformanceIDs] : RequiresExplicitConformanceIDsAttribute;
 
-
 /// @experimental
 /// Mark an interface type for specialization only. Such interface types cannot be used for dynamic dispatch.
 __attributeTarget(InterfaceDecl)

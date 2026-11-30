@@ -4,8 +4,10 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 // Dynamic dispatch requires the conformances to be registered as type-conformance
-// components in the linkage; registering them without an explicit ID lets the
-// source attributes below provide the IDs.
+// components in the linkage. Registering them without an explicit ID is enough: each
+// component re-lowers this same module's InheritanceDecls, so the witness tables it
+// contributes already carry the [__ConformanceID(...)] decorations below, and the
+// automatic ID assignment pass keeps them.
 //TEST_INPUT: type_conformance PointLight:ILight
 //TEST_INPUT: type_conformance SpotLight:ILight
 //TEST_INPUT: type_conformance AmbientLight:ILight
