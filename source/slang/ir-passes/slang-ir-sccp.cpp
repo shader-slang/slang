@@ -841,6 +841,12 @@ struct SCCPContext
             v1,
             [](IRIntegerValue c0, IRIntegerValue c1) { return c0 ^ c1; });
     }
+    /// Fold a constant shift through the shared `MathIntOps` definition, so SCCP and the
+    /// front end agree on what a shift means. `shiftFunc` is `MathIntOps::lsh` or `rsh`,
+    /// `type` is the shift's result type, and the operands are typed from their own IR
+    /// types. When the shift count is negative or at least the operand width, the result
+    /// is target-defined; the fold then declines so the target compiler decides the value,
+    /// the same way `evalCast` leaves a target-defined conversion unfolded.
     template<typename TMathIntOpsFunc>
     LatticeVal evalShiftImpl(
         IRType* type,
@@ -867,10 +873,10 @@ struct SCCPContext
         case kIROp_UIntPtrType:
         case kIROp_BoolType:
             {
-                // A shift whose count is negative or at least the operand width has a
-                // target-defined value. MathIntOps flags such a count, and we leave the
-                // shift unfolded so the target compiler decides the value, the same way
-                // evalCast leaves a target-defined conversion unfolded.
+                // MathIntOps keys the shift's width and signedness off the result type,
+                // which matches the front end (it folds with the result type too); the
+                // operands are normalized from their own IR types. BoolType has width 1,
+                // so every count except 0 is oversized and declines as target-defined.
                 const MathIntValue valueToShift = MathIntValue::constructFromValue(
                     getMathIntTypeOfIRIntType(c0->getDataType()->getOp()),
                     c0->value.intVal);
@@ -879,8 +885,12 @@ struct SCCPContext
                     c1->value.intVal);
                 const MathIntResult res =
                     shiftFunc(getMathIntTypeOfIRIntType(type->getOp()), valueToShift, shiftCount);
+                // `Any` (not `None`) is the decline flavor: the rewrite step replaces
+                // only Constant values, so the shift survives SCCP as a live instruction.
                 if (res.flags & MathIntResult::TargetDefined)
                     return LatticeVal::getAny();
+                // `getSignedValue` reinterprets the two's-complement raw bits as the
+                // signed integer the IR constant holds, whatever the shift's signedness.
                 resultVal = getBuilder()->getIntValue(type, res.value.getSignedValue());
             }
             break;

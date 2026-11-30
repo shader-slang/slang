@@ -26,11 +26,11 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     // A shift whose count is at least the operand width has a target-defined
     // value, so it cannot feed a portable runtime assertion. A zero operand
     // keeps the countbits-of-zero coverage without an oversized count.
-    uint16_t smallShiftU16 = uint16_t(0) << 8;
-    int16_t smallShiftI16 = int16_t(0) << 8;
+    uint16_t shiftedZeroU16 = uint16_t(0) << 8;
+    int16_t shiftedZeroI16 = int16_t(0) << 8;
 
-    uint bitCountBigShiftU16 = countbits(smallShiftU16);
-    uint bitCountBigShiftI16 = countbits(smallShiftI16);
+    uint bitCountShiftedZeroU16 = countbits(shiftedZeroU16);
+    uint bitCountShiftedZeroI16 = countbits(shiftedZeroI16);
 
     outputBuffer[0] = true
         && (r1 == 1)
@@ -41,6 +41,6 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
         && (r6.x == 0 && r6.y == 1)
         && (r7.x == 0 && r7.y == 1 && r7.z == 2)
         && (r8.x == 0 && r8.y == 1 && r8.z == 2 && r8.w == 3)
-        && (bitCountBigShiftU16 == 0 && bitCountBigShiftI16 == 0)
+        && (bitCountShiftedZeroU16 == 0 && bitCountShiftedZeroI16 == 0)
         ;
 }
