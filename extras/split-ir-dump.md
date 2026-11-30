@@ -21,20 +21,20 @@ When debugging Slang compiler issues, `-dump-ir` output is invaluable but diffic
 
 ```bash
 # Method 1: Pipe directly to split script (recommended)
-build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv tests/your-test.slang | python extras/split-ir-dump.py
+build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv tests/your-test.slang 2>&1 | python extras/split-ir-dump.py
 
 # Method 2: Save to file first, then split
-build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv tests/your-test.slang > test.dump
+build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv tests/your-test.slang 2> test.dump
 python extras/split-ir-dump.py test.dump
 
 # Method 3: Redirect from file
 python extras/split-ir-dump.py < test.dump
 
 # For CUDA target
-build/Debug/bin/slangc.exe -dump-ir -target cuda -o tmp.cu tests/your-test.slang | python extras/split-ir-dump.py
+build/Debug/bin/slangc.exe -dump-ir -target cuda -o tmp.cu tests/your-test.slang 2>&1 | python extras/split-ir-dump.py
 ```
 
-**Important**: When using `-dump-ir` with targets like `spirv-asm`, always use `-o <file>` to redirect the compiled output. Otherwise, the SPIRV/CUDA code will be mixed with the IR dump on stdout.
+**Important**: When using `-dump-ir` with targets like `spirv-asm`, always use `-o <file>` to redirect the compiled output. The IR dump itself is written to **stderr**, so capture it with `2>` (or pipe it with `2>&1 |`); a plain `>` or `|` produces an empty capture.
 
 ### 2. Output Structure
 
@@ -45,6 +45,8 @@ This creates a directory `dump-000/` (or `dump-001/`, etc.) containing:
 - `002-AFTER-fixEntryPointCallsites.txt` - After first pass
 - `003-AFTER-replaceGlobalConstants.txt` - After second pass
 - ... (one file per compilation stage)
+
+Section numbers depend on the pipeline for your target and options (some passes are conditional, e.g. `specializeModule` is skipped under `-disable-specialization`), so treat the numbers in the examples below as illustrative: what stays stable is the order, with `specializeModule` running long before `checkGetStringHashInsts`.
 
 ### 3. Analyze with LLM
 
@@ -57,8 +59,8 @@ Read dump-000/032-AFTER-specializeModule.txt and explain what changed
 Or compare sections:
 
 ```
-Compare dump-000/031-AFTER-checkGetStringHashInsts.txt
-with dump-000/032-AFTER-specializeModule.txt and show what changed
+Compare dump-000/032-AFTER-specializeModule.txt
+with dump-000/033-AFTER-checkGetStringHashInsts.txt and show what changed
 ```
 
 ## Output Format
@@ -106,7 +108,7 @@ The Slang compiler provides several options for dumping IR:
 Dumps IR after every compilation pass. This is the most comprehensive option and generates output for all passes in the pipeline.
 
 ```bash
-slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py
+slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang 2>&1 | python extras/split-ir-dump.py
 ```
 
 ### `-dump-ir-before <pass-name>`
@@ -114,10 +116,10 @@ Dumps IR only before the specified pass. Can be specified multiple times for dif
 
 ```bash
 # Dump IR before the specializeModule pass
-slangc.exe -dump-ir-before specializeModule -target spirv-asm -o tmp.spv test.slang > before.dump
+slangc.exe -dump-ir-before specializeModule -target spirv-asm -o tmp.spv test.slang 2> before.dump
 
 # Dump before multiple passes (useful with split script)
-slangc.exe -dump-ir-before specializeModule -dump-ir-before eliminateDeadCode -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py
+slangc.exe -dump-ir-before specializeModule -dump-ir-before eliminateDeadCode -target spirv-asm -o tmp.spv test.slang 2>&1 | python extras/split-ir-dump.py
 ```
 
 ### `-dump-ir-after <pass-name>`
@@ -125,10 +127,10 @@ Dumps IR only after the specified pass. Can be specified multiple times for diff
 
 ```bash
 # Dump IR after the specializeModule pass
-slangc.exe -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang > after.dump
+slangc.exe -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang 2> after.dump
 
 # Dump after multiple passes (useful with split script)
-slangc.exe -dump-ir-after specializeModule -dump-ir-after eliminateDeadCode -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py
+slangc.exe -dump-ir-after specializeModule -dump-ir-after eliminateDeadCode -target spirv-asm -o tmp.spv test.slang 2>&1 | python extras/split-ir-dump.py
 ```
 
 ### Combining Options
@@ -137,10 +139,10 @@ You can combine `-dump-ir-before` and `-dump-ir-after` to dump IR around specifi
 ```bash
 # Dump IR before and after specializeModule to see exactly what it does
 # For just 2 sections, save directly to file instead of using split script
-slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang > specializeModule.dump
+slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang 2> specializeModule.dump
 
 # For multiple passes, use split script
-slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -dump-ir-before eliminateDeadCode -dump-ir-after eliminateDeadCode -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py
+slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -dump-ir-before eliminateDeadCode -dump-ir-after eliminateDeadCode -target spirv-asm -o tmp.spv test.slang 2>&1 | python extras/split-ir-dump.py
 ```
 
 **Tip**: Use selective dumping with `-dump-ir-before` and `-dump-ir-after` when you already know which pass is problematic. For just 1-2 passes, save directly to a file. For multiple passes, pipe to `split-ir-dump.py`.
@@ -149,11 +151,11 @@ slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -dum
 
 ### Find Which Pass Broke Something
 
-1. Generate and split dump: `slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py`
+1. Generate and split dump: `slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang 2>&1 | python extras/split-ir-dump.py`
 2. Use binary search through sections to find where IR becomes invalid
 3. Once you identify the problematic pass, use selective dumping to focus on it:
    ```bash
-   slangc.exe -dump-ir-before <pass-name> -dump-ir-after <pass-name> -target spirv-asm -o tmp.spv test.slang > pass.dump
+   slangc.exe -dump-ir-before <pass-name> -dump-ir-after <pass-name> -target spirv-asm -o tmp.spv test.slang 2> pass.dump
    ```
 4. Manually examine the dump to see BEFORE and AFTER sections
 
@@ -163,7 +165,7 @@ If you already know which pass to investigate:
 
 1. Use selective dumping to see only that pass:
    ```bash
-   slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang > specializeModule.dump
+   slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang 2> specializeModule.dump
    ```
 2. The dump contains only 2 sections: BEFORE and AFTER the pass
 3. Search for `### BEFORE` and `### AFTER` to compare the IR before and after the pass
@@ -188,7 +190,7 @@ cat dump-000/032-AFTER-specializeModule.txt
 
 **Better approach**: Use selective dumping from the start:
 ```bash
-slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang > specializeModule.dump
+slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang 2> specializeModule.dump
 ```
 
 ### Use with InstTrace
@@ -250,7 +252,7 @@ $ build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv tests/render/
 Results saved to: dump-000/
 
 # Method 2: From file
-$ build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang > test.dump
+$ build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang 2> test.dump
 $ python extras/split-ir-dump.py test.dump
 Results saved to: dump-001/
 
