@@ -1,0 +1,30 @@
+// The `uint64` `DescriptorHandle` constructor is gated on the `spirv` / `cuda` target families
+// (shader-slang/slang#14775 / #14776): the NV `uint64` handle encoding is SPIR-V-only, and the
+// GLSL text emitter cannot reconcile a `uint64` value with the `uint2` heap-index
+// representation — so on `-target glsl` the constructor must stay unavailable with a capability
+// diagnostic, exactly as on HLSL/WGSL/Metal. A regression that widens the declared requirement
+// back to a `glsl`-inclusive family would instead compile silently and emit ill-typed GLSL
+// (`0UL.x`). This test pins the diagnostic for both a non-encodable and an encodable kind.
+
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=BUF,exit-code=2):-target glsl -stage compute -entry bufferMain
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=TEX,exit-code=2):-target glsl -stage compute -entry textureMain
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void bufferMain()
+{
+    var buffer = RWStructuredBuffer<float>.Handle(0);
+//BUF: error[E36107]: unavailable features in entry point
+//BUF: not available in 'compute' stage for 'glsl' compilation target
+//BUF: see using of 'DescriptorHandle.init'
+}
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void textureMain()
+{
+    var handle = Texture2D<float>.Handle(uint64_t(0));
+//TEX: error[E36107]: unavailable features in entry point
+//TEX: not available in 'compute' stage for 'glsl' compilation target
+//TEX: see using of 'DescriptorHandle.init'
+}

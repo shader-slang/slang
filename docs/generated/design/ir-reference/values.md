@@ -314,7 +314,7 @@ The `DescriptorHandle<T>` conversions below *are* owned by this page.
 | `EnumCast` | `IREnumCast` | `value` | | `emitCast` table (Enum→Enum) | Casts between two enum types with the same underlying type. Enum-to-enum conversion written in Slang source does not reach this cell: the checker's explicit-coercion path for an enum target ([slang-check-conversion.cpp](../../../../source/slang/semantic-checking/slang-check-conversion.cpp) line 2328) first coerces the operand to the *target* enum's tag type and then wraps that tag in the target enum, so it builds two nested `BuiltinCastExpr` nodes and lowering emits a `CastEnumToInt` followed by a `CastIntToEnum`. The Enum→Enum cell is reached only where a single `emitCast` call already has both enum types in hand. |
 | `CastUInt2ToDescriptorHandle` | `IRCastUInt2ToDescriptorHandle` | `value` | | `DescriptorHandle<T>.__init(uint2)` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29158) | Packs a `uint2` as a descriptor handle. |
 | `CastDescriptorHandleToUInt2` | `IRCastDescriptorHandleToUInt2` | `value` | | `uint2.__init(DescriptorHandle<T>)` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29225) | Unpacks a descriptor handle to a `uint2`. |
-| `CastUInt64ToDescriptorHandle` | `IRCastUInt64ToDescriptorHandle` | `value` | | `DescriptorHandle<T>.__init(uint64_t)` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29165) | Packs a `uint64_t` as a descriptor handle. |
+| `CastUInt64ToDescriptorHandle` | `IRCastUInt64ToDescriptorHandle` | `value` | | `__castUInt64ToDescriptorHandle<T>`, the intrinsic the `DescriptorHandle<T>.__init(uint64_t)` constructor calls ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29709) | Packs a `uint64_t` as a descriptor handle. |
 | `CastDescriptorHandleToUInt64` | `IRCastDescriptorHandleToUInt64` | `value` | | `uint64_t.__init(DescriptorHandle<T>)` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29234) | Unpacks a descriptor handle to a `uint64_t`. |
 | `CastDescriptorHandleToResource` | `IRCastDescriptorHandleToResource` | `handle` | | `__castDescriptorHandleToResource<T>` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29430); also `MetalParameterBlockElementTypeLoweringPolicy::lowerLeafLogicalType` ([slang-ir-lower-buffer-element-type.cpp](../../../../source/slang/ir-passes/slang-ir-lower-buffer-element-type.cpp) line 3409) | Turns a descriptor handle into the resource it names. |
 | `CastResourceToDescriptorHandle` | `IRCastResourceToDescriptorHandle` | `resource` | | `MetalParameterBlockElementTypeLoweringPolicy::lowerLeafLogicalType` ([slang-ir-lower-buffer-element-type.cpp](../../../../source/slang/ir-passes/slang-ir-lower-buffer-element-type.cpp) line 3410) | The reverse direction; has no core-module spelling and is only produced by Metal parameter-block lowering. |
@@ -801,13 +801,17 @@ convert to and from it, and this page is their only full treatment —
 rather than repeating them.
 
 Two are the pack / unpack pair for a 64-bit handle:
-`CastUInt64ToDescriptorHandle` is the `DescriptorHandle<T>.__init(uint64_t)`
-constructor and `CastDescriptorHandleToUInt64` is the matching
+`CastUInt64ToDescriptorHandle` is produced by the `__castUInt64ToDescriptorHandle<T>`
+intrinsic that the `DescriptorHandle<T>.__init(uint64_t)` constructor calls, and
+`CastDescriptorHandleToUInt64` is the matching
 `uint64_t.__init(DescriptorHandle<T>)` extension, so user code writes
-an ordinary initialization and the IR gets a one-operand cast. They are
-gated on `spvBindlessTextureNV` and `cuda`, which is why the `uint2`
+an ordinary initialization and the IR gets a one-operand cast. The
+constructor is gated on the `spirv` and `cuda` target families, and
+imposes `spvBindlessTextureNV` per kind — only the NV-encodable
+texture/sampler kinds acquire it, via a `__requireCapability` inside
+the constructor body — which is why the `uint2`
 pair (`CastUInt2ToDescriptorHandle` / `CastDescriptorHandleToUInt2`)
-exists alongside them for the targets that spell a handle as two
+exists alongside them for the kinds and targets that spell a handle as two
 32-bit words.
 
 The other two convert between a handle and the resource it names.

@@ -2,9 +2,10 @@
 // texture/sampler kind really is a native `uint64` handle under `spvBindlessTextureNV`, so
 // constructing one from a `uint64` value on a plain `spirv_1_6` target keeps the truthful
 // `E41012 profile implicitly upgraded ... 'spvBindlessTextureNV'` warning (a hard E41013 error
-// under `-restrictive-capability-check`). The companion test `gh-14775-buffer-handle-no-false-nv-
-// warning.slang` pins the other half: non-encodable kinds (buffers, acceleration structures) are
-// `uint2` heap indices on every SPIR-V target and must not pick up the NV requirement.
+// under `-restrictive-capability-check`). The companion test
+// `gh-14775-buffer-handle-no-false-nv-warning.slang` pins the other half: non-encodable kinds
+// (structured buffers, acceleration structures) are `uint2` heap indices on every SPIR-V target
+// and must not pick up the NV requirement.
 
 //DIAGNOSTIC_TEST:SIMPLE(filecheck=WARN,exit-code=0):-target spirv -profile spirv_1_6 -stage compute -entry computeMain
 //DIAGNOSTIC_TEST:SIMPLE(filecheck=ERR,exit-code=2):-target spirv -profile spirv_1_6 -stage compute -entry computeMain -restrictive-capability-check
