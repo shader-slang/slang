@@ -6421,10 +6421,9 @@ static Expr* _checkHigherOrderInvokeExpr(
 
     if (rejectedCandidate && (!result || result->candidateExprs.getCount() == 0))
     {
-        semantics->getSink()->diagnose(
-            Diagnostics::NonStaticMemberFunctionNotAllowedAsDiffOperand{
-                .func = actions->getBaseFunctionDeclRef(semantics, rejectedCandidate).getDecl(),
-                .expr = rejectedCandidate});
+        semantics->getSink()->diagnose(Diagnostics::NonStaticMemberFunctionNotAllowedAsDiffOperand{
+            .func = actions->getBaseFunctionDeclRef(semantics, rejectedCandidate).getDecl(),
+            .expr = rejectedCandidate});
         return semantics->CreateErrorExpr(expr);
     }
 
