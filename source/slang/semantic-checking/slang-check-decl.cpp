@@ -5380,8 +5380,8 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
     baseType = baseType->getCanonicalType();
 
     auto baseDeclRefType = as<DeclRefType>(baseType);
-    auto interfaceDeclRef =
-        baseDeclRefType ? baseDeclRefType->getDeclRef().as<InterfaceDecl>() : DeclRef<InterfaceDecl>();
+    auto interfaceDeclRef = baseDeclRefType ? baseDeclRefType->getDeclRef().as<InterfaceDecl>()
+                                            : DeclRef<InterfaceDecl>();
 
     if (auto conformanceIDAttr = inheritanceDecl->findModifier<ConformanceIDAttribute>())
     {
@@ -5428,9 +5428,9 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
         if (interfaceDecl->findModifier<RequiresExplicitConformanceIDsAttribute>())
         {
             StringBuilder refinedInterfaceStr, baseInterfaceStr;
-            printDiagnosticArg(refinedInterfaceStr, DeclRefType::create(
-                                                       m_astBuilder,
-                                                       makeDeclRef(getParentDecl(inheritanceDecl))));
+            printDiagnosticArg(
+                refinedInterfaceStr,
+                DeclRefType::create(m_astBuilder, makeDeclRef(getParentDecl(inheritanceDecl))));
             printDiagnosticArg(baseInterfaceStr, baseType);
             getSink()->diagnose(Diagnostics::InterfaceRefinesRequiresExplicitConformanceId{
                 .refinedInterface = refinedInterfaceStr.produceString(),

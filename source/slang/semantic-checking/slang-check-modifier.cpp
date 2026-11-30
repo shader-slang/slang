@@ -687,8 +687,8 @@ Modifier* SemanticsVisitor::validateAttribute(
         const IRIntegerValue kMaxConformanceID = 0xFFFFFFFF;
         if (value->getValue() < 0 || value->getValue() > kMaxConformanceID)
         {
-            getSink()->diagnose(Diagnostics::InvalidConformanceIdValue{
-                .location = conformanceIDAttr->loc});
+            getSink()->diagnose(
+                Diagnostics::InvalidConformanceIdValue{.location = conformanceIDAttr->loc});
             return nullptr;
         }
 
