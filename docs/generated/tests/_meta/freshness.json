@@ -253,10 +253,10 @@
       "watched_paths_digest": "09168b7fa49b0664dbc3216f46ea8649191551f93e69bc1a00badd7941dc461b"
     },
     "design/ir-reference/values": {
-      "generated_at": "2026-11-30T09:26:15+00:00",
+      "generated_at": "2026-11-30T11:03:43+00:00",
       "model": "nanoclaw-slang-fixer",
-      "source_commit": "56600c662af259266c42047f5935b8eb87edbe35",
-      "source_doc_digest": "d20ac940cf4cf148af3eb0e7223be6963bdc63a072c30f1b129db1ddf1f77827",
+      "source_commit": "f59293c01338cfb584222b3dc9fadbda0935f8cd",
+      "source_doc_digest": "b561e5bf7c4280ca2eb4e043ff0330d7c438e5593e73236e61a2184eea1a232c",
       "watched_paths_digest": "1dec02fda73193affd8d4f8bd4812561a13b470616b18c5f503a2ce069de6c95"
     },
     "design/name-resolution/lookup": {
