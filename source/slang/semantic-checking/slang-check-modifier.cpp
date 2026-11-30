@@ -662,6 +662,38 @@ Modifier* SemanticsVisitor::validateAttribute(
 
         anyValueSizeAttr->size = int32_t(value->getValue());
     }
+    else if (auto conformanceIDAttr = as<ConformanceIDAttribute>(attr))
+    {
+        auto argCount = attr->args.getCount();
+        if (argCount != 1)
+        {
+            getSink()->diagnose(Diagnostics::AttributeArgumentCountMismatch{
+                .attrName = attr->keywordName,
+                .expected = "1",
+                .provided = (int64_t)argCount,
+                .attr = attr});
+            return nullptr;
+        }
+
+        // Both integer literals and enum tags must fold to a front-end constant here;
+        // `CheckIntegerConstantExpression` accepts enum-typed expressions directly.
+        auto value = checkConstantIntVal(attr->args[0]);
+        if (!value)
+            return nullptr;
+
+        // Conformance IDs are `uint32_t` at the IR level, and negative values are
+        // reserved (e.g. `-1` means "no explicit ID" on the API paths), so only the
+        // non-negative 32-bit range is valid.
+        const IRIntegerValue kMaxConformanceID = 0xFFFFFFFF;
+        if (value->getValue() < 0 || value->getValue() > kMaxConformanceID)
+        {
+            getSink()->diagnose(Diagnostics::InvalidConformanceIdValue{
+                .location = conformanceIDAttr->loc});
+            return nullptr;
+        }
+
+        conformanceIDAttr->value = value;
+    }
     else if (
         auto glslRequireShaderInputParameter = as<GLSLRequireShaderInputParameterAttribute>(attr))
     {

@@ -6007,6 +6007,41 @@ err(
     span { loc = "location", message = "Sequential ID '~id:Int' is assigned to both '~firstType' and '~secondType' for interface '~interfaceType', so dynamic dispatch on that ID is ambiguous. Give each conformance a distinct ID." }
 )
 
+err(
+    "conformance-requires-explicit-id",
+    50106,
+    "conformance to an interface requiring explicit IDs has no ID",
+    span { loc = "location", message = "Interface '~interfaceType' is marked [__RequiresExplicitConformanceIDs], so this conformance must attach an explicit ID with [__ConformanceID(...)]." }
+)
+
+err(
+    "interface-refines-requires-explicit-conformance-id",
+    50107,
+    "interface refines an interface that requires explicit conformance IDs",
+    span { loc = "location", message = "Interface '~refinedInterface' refines interface '~baseInterface', which is marked [__RequiresExplicitConformanceIDs]. Refining such an interface is not currently supported." }
+)
+
+err(
+    "duplicate-explicit-conformance-id",
+    50108,
+    "duplicate explicit conformance ID",
+    span { loc = "location", message = "Explicit conformance ID '~id:Int' is already used by another declared conformance to interface '~interfaceType'. Give each conformance a distinct ID." }
+)
+
+err(
+    "conformance-id-on-non-interface",
+    50109,
+    "conformance ID attribute on a non-interface base",
+    span { loc = "location", message = "[__ConformanceID(...)] can only be attached to a conformance to an interface, and '~baseType' is not an interface." }
+)
+
+err(
+    "invalid-conformance-id-value",
+    50110,
+    "invalid conformance ID value",
+    span { loc = "location", message = "The conformance ID given to [__ConformanceID(...)] must be a non-negative 32-bit integer or enum constant." }
+)
+
 standalone_note(
     "dynamic-dispatch-code-generated-here",
     50102,

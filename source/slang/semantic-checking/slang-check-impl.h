@@ -997,6 +997,12 @@ struct SharedSemanticsContext : public RefObject
     /// Needed for handling `__include`s.
     TranslationUnitRequest* m_translationUnitRequest = nullptr;
 
+    /// Explicit conformance IDs declared with `[__ConformanceID(...)]` in the module being
+    /// checked, keyed by the mangled name of the interface. The check on inheritance
+    /// declarations uses this for best-effort detection of two visible conformances to the
+    /// same interface that claim the same ID; it cannot catch collisions across modules.
+    Dictionary<String, Dictionary<UInt, SourceLoc>> m_declaredConformanceIDs;
+
     DiagnosticSink* getSink() { return m_sink; }
 
     CompilerOptionSet& getOptionSet() { return m_linkage->m_optionSet; }

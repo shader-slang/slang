@@ -836,6 +836,8 @@ struct SemanticsDeclBasesVisitor : public SemanticsDeclVisitorBase,
 
     void visitInheritanceDecl(InheritanceDecl* inheritanceDecl);
 
+    void checkConformanceIDRequirements(InheritanceDecl* inheritanceDecl);
+
     void visitThisTypeConstraintDecl(ThisTypeConstraintDecl* thisTypeConstraintDecl);
 
     /// Validate that `decl` isn't illegally inheriting from a type in another module.
@@ -5338,10 +5340,117 @@ void SemanticsDeclBasesVisitor::visitInheritanceDecl(InheritanceDecl* inheritanc
         }
     }
 
+    // Per-base attributes like `[__ConformanceID(...)]` are attached to the
+    // InheritanceDecl by the parser, but inheritance declarations are not routed
+    // through the generic declaration checking that resolves attributes, so
+    // they are resolved and validated here, after the base type is known.
+    checkModifiers(inheritanceDecl);
+
+    // The flattening above may already have checked synthetic inheritance
+    // declarations for the other elements of an `&` conjunction; this call
+    // covers this declaration, whose base is now the first flattened element.
+    checkConformanceIDRequirements(inheritanceDecl);
+
     // Note: we do not check whether the type being inherited from
     // is valid to use for inheritance here, because there could
     // be contextual factors that need to be taken into account
     // based on the declaration that is doing the inheriting.
+}
+
+// Checks the `[__ConformanceID(...)]` / `[__RequiresExplicitConformanceIDs]` rules from
+// shader-slang/slang#14783 on one checked inheritance declaration:
+//
+// * a conformance ID is only meaningful on a conformance to an interface,
+// * an interface marked `[__RequiresExplicitConformanceIDs]` rejects any conformance
+//   that lacks an explicit ID,
+// * an interface may not refine an interface marked `[__RequiresExplicitConformanceIDs]`
+//   (a first-pass restriction), and
+// * two visible conformances to one interface must not claim the same explicit ID
+//   (best-effort: only conformances checked in the same module are compared).
+//
+void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* inheritanceDecl)
+{
+    auto baseType = inheritanceDecl->base.type;
+    if (!baseType)
+        return;
+
+    // Resolve through transparent type aliases, so that a conformance spelled
+    // `struct S : [__ConformanceID(1)] MyAlias` (with `typedef ILight MyAlias`)
+    // is treated as a conformance to the interface itself.
+    baseType = baseType->getCanonicalType();
+
+    auto baseDeclRefType = as<DeclRefType>(baseType);
+    auto interfaceDeclRef =
+        baseDeclRefType ? baseDeclRefType->getDeclRef().as<InterfaceDecl>() : DeclRef<InterfaceDecl>();
+
+    if (auto conformanceIDAttr = inheritanceDecl->findModifier<ConformanceIDAttribute>())
+    {
+        if (!interfaceDeclRef)
+        {
+            StringBuilder baseTypeStr;
+            printDiagnosticArg(baseTypeStr, baseType);
+            getSink()->diagnose(Diagnostics::ConformanceIdOnNonInterface{
+                .baseType = baseTypeStr.produceString(),
+                .location = conformanceIDAttr->loc});
+            return;
+        }
+
+        // The attribute checker guarantees `value` is a folded constant; a failed check
+        // leaves the attribute unresolved, which never reaches this branch.
+        if (auto idVal = as<ConstantIntVal>(conformanceIDAttr->value))
+        {
+            auto id = UInt(idVal->getValue());
+            auto interfaceName = getMangledTypeName(getASTBuilder(), baseType);
+            auto& declaredIDs = getShared()->m_declaredConformanceIDs[interfaceName];
+            if (SourceLoc firstLoc; declaredIDs.tryGetValue(id, firstLoc))
+            {
+                StringBuilder interfaceTypeStr;
+                printDiagnosticArg(interfaceTypeStr, baseType);
+                getSink()->diagnose(Diagnostics::DuplicateExplicitConformanceId{
+                    .id = (int64_t)id,
+                    .interfaceType = interfaceTypeStr.produceString(),
+                    .location = conformanceIDAttr->loc});
+            }
+            else
+            {
+                declaredIDs[id] = conformanceIDAttr->loc;
+            }
+        }
+    }
+
+    if (!interfaceDeclRef)
+        return;
+    auto interfaceDecl = interfaceDeclRef.getDecl();
+
+    // An inheritance clause inside an `interface` declaration is a refinement.
+    if (as<InterfaceDecl>(getParentDecl(inheritanceDecl)))
+    {
+        if (interfaceDecl->findModifier<RequiresExplicitConformanceIDsAttribute>())
+        {
+            StringBuilder refinedInterfaceStr, baseInterfaceStr;
+            printDiagnosticArg(refinedInterfaceStr, DeclRefType::create(
+                                                       m_astBuilder,
+                                                       makeDeclRef(getParentDecl(inheritanceDecl))));
+            printDiagnosticArg(baseInterfaceStr, baseType);
+            getSink()->diagnose(Diagnostics::InterfaceRefinesRequiresExplicitConformanceId{
+                .refinedInterface = refinedInterfaceStr.produceString(),
+                .baseInterface = baseInterfaceStr.produceString(),
+                .location = inheritanceDecl->loc});
+        }
+        return;
+    }
+
+    if (interfaceDecl->findModifier<RequiresExplicitConformanceIDsAttribute>())
+    {
+        if (!inheritanceDecl->findModifier<ConformanceIDAttribute>())
+        {
+            StringBuilder interfaceTypeStr;
+            printDiagnosticArg(interfaceTypeStr, baseType);
+            getSink()->diagnose(Diagnostics::ConformanceRequiresExplicitId{
+                .interfaceType = interfaceTypeStr.produceString(),
+                .location = inheritanceDecl->loc});
+        }
+    }
 }
 
 void SemanticsDeclBasesVisitor::visitThisTypeConstraintDecl(
