@@ -2470,12 +2470,25 @@ static void parseOptionalInheritanceClause(Parser* parser, ContainerDecl* decl)
     {
         do
         {
+            // An inheritance clause supports per-base attributes (e.g.
+            // `[__ConformanceID(...)] ILight`) that attach to the conformance being
+            // declared rather than to the surrounding type. Parse them with a
+            // bracket-only loop so a base name can never be mistaken for a bareword
+            // modifier, and attach them to the InheritanceDecl we create for this
+            // base.
+            Modifier* baseModifiers = nullptr;
+            Modifier** baseModifierLink = &baseModifiers;
+            while (parser->tokenReader.peekTokenType() == TokenType::LBracket)
+                ParseSquareBracketAttributes(parser, &baseModifierLink);
+
             auto base = parser->ParseTypeExp();
 
             auto inheritanceDecl = parser->astBuilder->create<InheritanceDecl>();
             inheritanceDecl->loc = base.exp->loc;
             inheritanceDecl->nameAndLoc.name = getName(parser, "$inheritance");
             inheritanceDecl->base = base;
+            if (baseModifiers)
+                addModifier(inheritanceDecl, baseModifiers);
 
             AddMember(decl, inheritanceDecl);
 
