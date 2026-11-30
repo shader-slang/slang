@@ -29404,12 +29404,14 @@ struct DescriptorHandle<T:IOpaqueDescriptor> : IComparable
     /// buffer-shaped `_Texture` kinds (`Buffer<T>` / `RWBuffer<T>`, i.e. texel buffers) are
     /// encodable like any other `_Texture`. A declared
     /// `[require(spvBindlessTextureNV, ...)]` on this constructor would attach to *every* kind,
-    /// so `RWStructuredBuffer<float>.Handle(0)` — the scalar literal resolves to this constructor
-    /// ahead of the `uint2` one — inherited the NV *texture* capability and a plain-SPIR-V compile
-    /// emitted a false `E41012` profile-upgrade warning for a structured buffer that never uses
-    /// the NV representation (#14775). The requirement is instead imposed per kind and only on
-    /// the SPIR-V family; the declared requirements gate per target family, mirroring the `uint2`
-    /// constructor's gating.
+    /// so `RWStructuredBuffer<float>.Handle(0)` — the integer literal is viable for this
+    /// constructor by a plain widening conversion to the scalar `uint64_t` parameter, while the
+    /// `uint2` overload would require a splat of the scalar into a vector, a costlier conversion,
+    /// so overload resolution picks this one ahead of the `__init(uint2)` — inherited the NV
+    /// *texture* capability and a plain-SPIR-V compile emitted a false `E41012` profile-upgrade
+    /// warning for a structured buffer that never uses the NV representation (#14775). The
+    /// requirement is instead imposed per kind and only on the SPIR-V family; the declared
+    /// requirements gate per target family, mirroring the `uint2` constructor's gating.
     [ForceInline]
     [require(spirv, descriptor_handle)]
     [require(cuda, descriptor_handle)]
@@ -29419,7 +29421,12 @@ struct DescriptorHandle<T:IOpaqueDescriptor> : IComparable
         // late-capability pass diagnoses, and dead-branch elimination removes it once the
         // `__isBindlessTextureNVEncodable<T>()` guard folds false for a non-encodable kind. The
         // `__target_switch` keeps the requirement off the CUDA target, where `uint64` is the
-        // legitimate native representation for every kind.
+        // legitimate native representation for every kind. The requirement's arm must stay
+        // `case spirv:` — a target-switch arm's capability is inferred for the containing
+        // function, so a `case spvBindlessTextureNV:` arm would re-attach the NV capability to
+        // every caller of every kind, the very bug this constructor fixes (see
+        // `usesNativeSpirvDescriptorHandle` above for the same trap); the foldable kind guard is
+        // what makes the requirement conditional.
         __target_switch
         {
         case spirv:

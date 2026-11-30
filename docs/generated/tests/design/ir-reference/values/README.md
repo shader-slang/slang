@@ -301,7 +301,7 @@ collected separately at the end as **internal-source facts**; those are classifi
 **Descriptor-handle conversions**
 
 169. `DescriptorHandle<T>` is an opaque bindless handle, and six opcodes in three pairs convert to and from it.
-170. The 64-bit pack / unpack pair is gated on the `spirv` and `cuda` target families, with `spvBindlessTextureNV` imposed per kind (only the NV-encodable texture/sampler kinds acquire it), which is why the `uint2` pair exists alongside it for the kinds and targets that spell a handle as two 32-bit words.
+170. The 64-bit pack direction is gated on the `spirv` and `cuda` target families, with `spvBindlessTextureNV` imposed per kind (only the NV-encodable texture/sampler kinds acquire it); the unpack direction still blanket-requires the capability for every kind (shader-slang/slang#14777 tracks the mirror fix). The `uint2` pair exists alongside them for the kinds and targets that spell a handle as two 32-bit words.
 171. `CastDescriptorHandleToResource` has a core-module spelling so it can appear directly from user or core-module code, while `CastResourceToDescriptorHandle` has none.
 
 **Live-but-unproduced opcodes**
