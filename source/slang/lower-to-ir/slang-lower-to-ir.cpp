@@ -11309,6 +11309,23 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             irWitnessTable->moveToEnd();
         }
 
+        // An explicit conformance ID from a `[__ConformanceID(...)]` attribute on the
+        // inheritance declaration decorates the witness table directly, the same
+        // representation the API and command-line override paths use, so the
+        // automatic ID assignment pass will keep this ID and allocate around it.
+        // This must come after the block above, which only decorates an
+        // as-yet-undecorated table, and only applies to real witness tables — the
+        // synthesized-conformance path lowers to a plain intrinsic instead.
+        if (auto conformanceIDAttr = inheritanceDecl->findModifier<ConformanceIDAttribute>())
+        {
+            if (!irWitnessTable->findDecoration<IRSequentialIDDecoration>())
+            {
+                subBuilder->addSequentialIDDecoration(
+                    irWitnessTable,
+                    (uint32_t)getIntVal(conformanceIDAttr->value));
+            }
+        }
+
         return LoweredValInfo::simple(
             finishOuterGenerics(subBuilder, irWitnessTable, outerGeneric));
     }
