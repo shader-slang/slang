@@ -1,0 +1,51 @@
+// Test specifying conformance IDs at front-end compile time with the
+// [__ConformanceID] and [__RequiresExplicitConformanceIDs] attributes.
+
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
+
+//TEST_INPUT: set gOutputBuffer = out ubuffer(data=[0], stride=4)
+RWStructuredBuffer<float> gOutputBuffer;
+
+enum LightTypeID { Point = 1, Spot = 2 }
+
+[__RequiresExplicitConformanceIDs]
+[anyValueSize(16)]
+interface ILight
+{
+    float intensity();
+}
+
+struct PointLight : [__ConformanceID(LightTypeID.Point)] ILight
+{
+    float power;
+    __init(float power) { this.power = power; }
+    float intensity() { return power * 2.0; }
+}
+
+struct SpotLight
+{
+    float power;
+    __init(float power) { this.power = power; }
+}
+
+extension SpotLight : [__ConformanceID(LightTypeID.Spot)] ILight
+{
+    float intensity() { return power * 3.0; }
+}
+
+struct AmbientLight : [__ConformanceID(5)] ILight
+{
+    float power;
+    __init(float power) { this.power = power; }
+    float intensity() { return power * 5.0; }
+}
+
+[numthreads(1, 1, 1)]
+void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
+{
+    ILight l0 = createDynamicObject<ILight, PointLight>(uint(LightTypeID.Point), PointLight(1.0));
+    ILight l1 = createDynamicObject<ILight, SpotLight>(uint(LightTypeID.Spot), SpotLight(2.0));
+    ILight l2 = createDynamicObject<ILight, AmbientLight>(5, AmbientLight(3.0));
+    gOutputBuffer[0] = l0.intensity() + l1.intensity() + l2.intensity();
+    // CHECK: 23.0
+}
