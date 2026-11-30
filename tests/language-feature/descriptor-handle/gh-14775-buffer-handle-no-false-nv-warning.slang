@@ -17,8 +17,8 @@
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    //CHECK: OpEntryPoint
     //CHECK-NOT: BindlessTextureNV
+    //CHECK: OpEntryPoint
     var buffer = RWStructuredBuffer<float>.Handle(0);
     buffer[0] += 1.0f;
 }

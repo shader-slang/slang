@@ -29396,12 +29396,41 @@ struct DescriptorHandle<T:IOpaqueDescriptor> : IComparable
     __intrinsic_op($(kIROp_CastUInt2ToDescriptorHandle))
     __init(uint2 handleValue);
 
-    /// Constructor for uint64_t handles
+    /// Construct a handle from a `uint64` value. On CUDA every kind's `DescriptorHandle` is a
+    /// native `uint64`, and on the SPIR-V/GLSL targets exactly the NV-encodable texture/sampler
+    /// kinds are (under `spvBindlessTextureNV`); every other kind — buffers, acceleration
+    /// structures, texel buffers, `SubpassInput` — is a `uint2` heap index on every SPIR-V target,
+    /// and a `uint64` value converts to that representation instead. A declared
+    /// `[require(spvBindlessTextureNV, ...)]` on this constructor would attach to *every* kind, so
+    /// `RWStructuredBuffer<float>.Handle(0)` — the scalar literal resolves to this constructor
+    /// ahead of the `uint2` one — inherited the NV *texture* capability and a plain-SPIR-V
+    /// compile emitted a false `E41012` profile-upgrade warning for a buffer that never uses the
+    /// NV representation (#14775). The requirement is instead imposed by
+    /// `__requireCapability(spvBindlessTextureNV)`, guarded by the
+    /// `__isBindlessTextureNVEncodable<T>()` fold: the statement lowers to an IR instruction that
+    /// the late-capability pass diagnoses, and dead-branch elimination removes it once the guard
+    /// folds false for a non-encodable kind. The `__target_switch` keeps the requirement off the
+    /// CUDA target, where `uint64` is the legitimate native representation for every kind. The
+    /// declared requirements stay per target family, mirroring the `uint2` constructor's gating.
     [ForceInline]
-    [require(spvBindlessTextureNV, descriptor_handle)]
+    [require(glsl_spirv, descriptor_handle)]
     [require(cuda, descriptor_handle)]
-    __intrinsic_op($(kIROp_CastUInt64ToDescriptorHandle))
-    __init(uint64_t handleValue);
+    __init(uint64_t handleValue)
+    {
+        __target_switch
+        {
+        case spirv:
+        case glsl:
+            if (__isBindlessTextureNVEncodable<T>())
+            {
+                __requireCapability(spvBindlessTextureNV);
+            }
+            break;
+        default:
+            break;
+        }
+        return __castUInt64ToDescriptorHandle<T>(handleValue);
+    }
 
     [ForceInline]
     bool equals(DescriptorHandle<T> other)
@@ -29667,6 +29696,15 @@ T __makeCombinedTextureSamplerFromHandle<T, U>(U handle);
 
 __intrinsic_op($(kIROp_CastDescriptorHandleToResource))
 T __castDescriptorHandleToResource<T:IOpaqueDescriptor>(DescriptorHandle<T> ptr);
+
+// The `uint64` → `DescriptorHandle<T>` representation cast backing the `uint64` handle
+// constructor. It carries no capability requirement of its own: which kinds may use a `uint64`
+// handle, and on which targets, is the constructor's decision (see its comment for the
+// kind-conditional requirement), while this cast is representation-only — the SPIR-V emitter
+// forwards it when the handle's representation is `uint64` and bitcasts it to the `uint2` heap
+// index otherwise.
+__intrinsic_op($(kIROp_CastUInt64ToDescriptorHandle))
+DescriptorHandle<T> __castUInt64ToDescriptorHandle<T:IOpaqueDescriptor>(uint64_t handleValue);
 
 public enum BindlessDescriptorOptions
 {
