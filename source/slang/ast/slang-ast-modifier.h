@@ -1736,6 +1736,25 @@ class AnyValueSizeAttribute : public Attribute
     FIDDLE() int32_t size;
 };
 
+/// An attribute that specifies the conformance ID for the interface conformance it is
+/// attached to (an inheritance-clause base). The ID is a front-end compile-time constant,
+/// and decorates the conformance's witness table so that automatic ID assignment leaves it
+/// alone.
+FIDDLE()
+class ConformanceIDAttribute : public Attribute
+{
+    FIDDLE(...)
+    FIDDLE() IntVal* value;
+};
+
+/// An attribute that marks an interface so that every conformance to it must carry an
+/// explicit `[__ConformanceID(...)]` attribute; a conformance without one is diagnosed.
+FIDDLE()
+class RequiresExplicitConformanceIDsAttribute : public Attribute
+{
+    FIDDLE(...)
+};
+
 /// This is a stop-gap solution to break overload ambiguity in the core module.
 /// When there is a function overload ambiguity, the compiler will pick the one with higher rank
 /// specified by this attribute. An overload without this attribute will have a rank of 0.

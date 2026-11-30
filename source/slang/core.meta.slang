@@ -5043,6 +5043,23 @@ __attributeTarget(InterfaceDecl)
 attribute_syntax [anyValueSize(size:int)] : AnyValueSizeAttribute;
 
 /// @experimental
+/// Specify the conformance ID for the interface conformance being declared. Write this
+/// attribute immediately before the interface name in an inheritance clause, e.g.
+/// `struct PointLight : [__ConformanceID(LightTypeID.Point)] ILight`. The argument must
+/// be a front-end compile-time constant: either an integer or a value of an enum type.
+__attributeTarget(InheritanceDecl)
+attribute_syntax [__ConformanceID(id: int)] : ConformanceIDAttribute;
+
+/// @experimental
+/// Mark an interface so that every conformance declared for it must specify an explicit
+/// conformance ID with `[__ConformanceID(...)]`. A conformance without an explicit ID is
+/// diagnosed. The converse is not required: a conformance may specify an ID even when the
+/// interface lacks this attribute. Refining such an interface is not currently supported.
+__attributeTarget(InterfaceDecl)
+attribute_syntax [__RequiresExplicitConformanceIDs] : RequiresExplicitConformanceIDsAttribute;
+
+
+/// @experimental
 /// Mark an interface type for specialization only. Such interface types cannot be used for dynamic dispatch.
 __attributeTarget(InterfaceDecl)
 attribute_syntax [Specialize] : SpecializeAttribute;
