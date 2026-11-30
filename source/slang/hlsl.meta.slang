@@ -29402,16 +29402,17 @@ struct DescriptorHandle<T:IOpaqueDescriptor> : IComparable
     /// acceleration structures, `TextureBuffer`, `SubpassInput` — is a `uint2` heap index on every
     /// SPIR-V target, and a `uint64` value converts to that representation instead. The
     /// buffer-shaped `_Texture` kinds (`Buffer<T>` / `RWBuffer<T>`, i.e. texel buffers) are
-    /// encodable like any other `_Texture`. A declared
-    /// `[require(spvBindlessTextureNV, ...)]` on this constructor would attach to *every* kind,
-    /// so `RWStructuredBuffer<float>.Handle(0)` — the integer literal is viable for this
-    /// constructor by a plain widening conversion to the scalar `uint64_t` parameter, while the
-    /// `uint2` overload would require a splat of the scalar into a vector, a costlier conversion,
-    /// so overload resolution picks this one ahead of the `__init(uint2)` — inherited the NV
-    /// *texture* capability and a plain-SPIR-V compile emitted a false `E41012` profile-upgrade
-    /// warning for a structured buffer that never uses the NV representation (#14775). The
-    /// requirement is instead imposed per kind and only on the SPIR-V family; the declared
-    /// requirements gate per target family, mirroring the `uint2` constructor's gating.
+    /// encodable like any other `_Texture`. An integer literal such as the `0` in
+    /// `RWStructuredBuffer<float>.Handle(0)` is viable for this constructor by a plain widening
+    /// conversion to the scalar `uint64_t` parameter, while the `uint2` overload would require a
+    /// splat of the scalar into a vector, a costlier conversion — so overload resolution picks
+    /// this constructor for every kind, and it therefore cannot declare a kind-specific
+    /// capability: a declared `[require(spvBindlessTextureNV, ...)]` here attached the NV
+    /// *texture* capability to structured buffers, and a plain-SPIR-V compile emitted a false
+    /// `E41012` profile-upgrade warning for a kind that never uses the NV representation (#14775).
+    /// The requirement is instead imposed per kind and only on the SPIR-V family; the declared
+    /// requirements gate per target family by the same mechanism as the `uint2` constructor,
+    /// with a deliberately different family set (`spirv` / `cuda` here).
     [ForceInline]
     [require(spirv, descriptor_handle)]
     [require(cuda, descriptor_handle)]
