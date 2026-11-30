@@ -1068,7 +1068,8 @@ only the IR.
   name at a `SLANG_PASS` call site in `source/slang/slang-emit.cpp`
   (e.g. `specializeModule`; most pass implementations live under
   `source/slang/ir-passes/`). The match is exact and case-sensitive;
-  an unrecognized pass name silently produces no section.
+  an unrecognized pass name silently produces no new IR block and
+  no diagnostic.
   Beware: legalization passes that depend on the active target are
   internal; their snapshots are unstable across compiler revisions
   and tests anchored to them tend to bit-rot. Prefer the final text
