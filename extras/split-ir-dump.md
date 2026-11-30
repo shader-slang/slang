@@ -248,7 +248,7 @@ If you want to overwrite, manually delete the old directory first.
 
 ```bash
 # Method 1: Direct pipe (recommended)
-$ build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv tests/render/check-backend-support-on-ci.slang | python extras/split-ir-dump.py
+$ build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv tests/render/check-backend-support-on-ci.slang 2>&1 | python extras/split-ir-dump.py
 Results saved to: dump-000/
 
 # Method 2: From file
