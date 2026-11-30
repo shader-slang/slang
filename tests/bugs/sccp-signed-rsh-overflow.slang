@@ -8,8 +8,7 @@
 // (see 14778-sccp-shift-overflow.slang and issue #14778): SCCP declines to
 // fold them, so they have no language-defined runtime value to check here
 // and their regression coverage asserts the emitted shift stays live
-// instead. The cases this file used to check as folded constants
-// (`-1 >> 32`, `-1 >> 33`, `1 >> 32`) live there now.
+// instead.
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;

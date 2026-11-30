@@ -35,6 +35,7 @@ void computeMain()
 //CHECK_SPIRV: OpShiftRightLogical
 //CHECK_SPIRV: OpShiftRightArithmetic
 //CHECK_SPIRV: OpShiftLeftLogical
+//CHECK_SPIRV: OpShiftLeftLogical
 
 // The front end already refuses to fold this shift (it warns E30005), but
 // SCCP used to fold the lowered ConstexprShr to 0 anyway. After the fix the
@@ -53,9 +54,8 @@ void frontEndConstMain()
 //CHECK_FE: >> 64L
 
 // Oversized shifts in generic value parameters: the front end cannot fold
-// these, so only SCCP sees them. These cases used to be checked as runtime
-// values in sccp-signed-rsh-overflow.slang; the results are target-defined
-// now, so the regression coverage asserts the shifts stay live instead.
+// these, so only SCCP sees them. The results are target-defined, so the
+// regression coverage asserts the shifts stay live instead.
 //TEST:SIMPLE(filecheck=CHECK_RSH):-target hlsl -entry rshOverflowMain -stage compute
 
 struct RshTest<let V : int, let S : int>
