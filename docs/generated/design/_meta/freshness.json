@@ -163,10 +163,10 @@
       "watched_paths_digest": "fc1be7181a600580a7302abe6daad827bab78a630769ceed21fea8ce8e0b5c0a"
     },
     "ir-reference/values.md": {
-      "generated_at": "2026-11-03T08:34:29+00:00",
-      "model": "claude-sonnet-5-5",
-      "source_commit": "801b9e6e57d41f5cef1a5d54c0eeff9e0db4fee6",
-      "watched_paths_digest": "9a5285aec84d075ab81dd3b3d93d9ff76bceb2489619b15eb6cd1ddf30f0c7ac"
+      "generated_at": "2026-11-30T07:46:00+00:00",
+      "model": "nanoclaw-slang-fixer",
+      "source_commit": "c813dec9f1475d64be48e2775ce4cc2b0b6f2f4f",
+      "watched_paths_digest": "95bfbee71dbb699f4db56fcbc840d56620c67789c2fe76a7c7a3b62c3e54a0e0"
     },
     "name-resolution/index.md": {
       "generated_at": "2026-11-03T06:53:07+00:00",
