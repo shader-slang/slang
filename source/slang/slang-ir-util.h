@@ -15,9 +15,11 @@ struct IRCloneEnv;
 /// type. Shader specialization can retain only the name string after the type is eliminated.
 IRInst* preserveLambdaDebugInfo(IRInst* type, IRStringLit* name);
 
-/// Returns a stable identity for a concrete nominal or intrinsic type, or false for local-only types.
-/// Specialization operands remain IR values until this query, so erased enums use their actual
-/// runtime type. Display names and addresses of compiler objects never participate in identity.
+/// Returns a stable identity for a concrete nominal or intrinsic type, or false for local-only
+/// types. Specialization operands remain IR values until `finalizeSpecialization` resolves them
+/// with this query, so erased enums use their actual runtime type, while arguments are encoded
+/// before later lowering changes their representation. Display names and addresses of compiler
+/// objects never participate in identity.
 bool getRuntimeTypeMangledName(IRInst* type, String& outName);
 
 /// Encodes concrete specialization arguments using nominal linkage and complete IR operands.

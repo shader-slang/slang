@@ -1930,7 +1930,9 @@ local insts = {
 				RuntimeTypeIdentity = {
 					-- The unobfuscated declaration mangle followed by specialization groups.
 					-- Each group is an integer argument count followed by that many IR operands.
-					-- Keeping operands allows ordinary specialization and lowering to resolve them.
+					-- Keeping operands lets ordinary specialization substitute them. Once specialization
+					-- is complete, finalizeSpecialization folds the concrete operands into a single
+					-- identity string, before later passes lower the arguments (e.g. packs to structs).
 					struct_name = "RuntimeTypeIdentityDecoration",
 					min_operands = 1,
 				},
