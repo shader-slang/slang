@@ -14061,16 +14061,17 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             }
         }
 
-        // A property getter whose result type is `Optional<T>` is always force-inlined:
-        // whether the returned value feeds an `if(let)` branch is not visible at the getter's
-        // definition, and a call boundary hides the constant discriminant from the
-        // function-local folding that eliminates that branch. A surviving branch then trips
-        // target uniformity analysis (e.g. Tint's composite-value analysis) once the value
-        // flows from a varying entry parameter. The rule keys on the declared result type
-        // only, so a getter whose result is a generic parameter that later specializes to
-        // `Optional<T>` stays a call. An explicit `[ForceInline]` already produces this
-        // decoration through the modifier lowering below, so it is not stacked here, and an
-        // explicit `[noinline]` keeps the getter call-shaped as the user intended.
+        // A property or subscript getter whose result type is `Optional<T>` is always
+        // force-inlined: whether the returned value feeds an `if(let)` branch is not visible
+        // at the getter's definition, and a call boundary hides the constant discriminant
+        // from the function-local folding that eliminates that branch. A surviving branch
+        // then trips target uniformity analysis (e.g. Tint's composite-value analysis) once
+        // the value flows from a varying entry parameter. The rule keys on the declared
+        // result type only, so a getter whose result is a generic parameter that later
+        // specializes to `Optional<T>` stays a call. An explicit `[ForceInline]` already
+        // produces this decoration through the modifier lowering below, so it is not stacked
+        // here, and an explicit `[noinline]` keeps the getter call-shaped as the user
+        // intended.
         if (as<GetterDecl>(decl))
         {
             if (!decl->findModifier<ForceInlineAttribute>() &&
