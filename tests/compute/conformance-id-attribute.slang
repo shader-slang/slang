@@ -66,6 +66,19 @@ struct LoudLight : [__ConformanceID(9)] ILoud
 
 //TEST_INPUT: type_conformance LoudLight:ILoud
 
+// A single type may conform to multiple interfaces, carrying a distinct
+// explicit conformance ID on each base of its inheritance clause.
+struct DualLight : [__ConformanceID(11)] ILight, [__ConformanceID(13)] ILoud
+{
+    float power;
+    __init(float power) { this.power = power; }
+    float intensity() { return power * 11.0; }
+    float volume() { return power * 13.0; }
+}
+
+//TEST_INPUT: type_conformance DualLight:ILight
+//TEST_INPUT: type_conformance DualLight:ILoud
+
 [numthreads(1, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 {
@@ -73,6 +86,10 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     ILight l1 = createDynamicObject<ILight, SpotLight>(uint(LightTypeID.Spot), SpotLight(2.0));
     ILight l2 = createDynamicObject<ILight, AmbientLight>(5, AmbientLight(3.0));
     ILoud l3 = createDynamicObject<ILoud, LoudLight>(9, LoudLight(4.0));
-    gOutputBuffer[0] = l0.intensity() + l1.intensity() + l2.intensity() + l3.volume();
-    // CHECK: 51.0
+    ILight l4 = createDynamicObject<ILight, DualLight>(11, DualLight(2.0));
+    ILoud l5 = createDynamicObject<ILoud, DualLight>(13, DualLight(2.0));
+    gOutputBuffer[0] =
+        l0.intensity() + l1.intensity() + l2.intensity() + l3.volume() + l4.intensity() +
+        l5.volume();
+    // CHECK: 99.0
 }
