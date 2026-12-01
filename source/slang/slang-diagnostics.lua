@@ -6071,6 +6071,13 @@ err(
     span { loc = "location", message = "Interface '~interfaceType' requires an explicit conformance ID, but this base is a later element of an `&` conjunction, which cannot carry [__ConformanceID(...)]. Name the interface as the first element of the conjunction, or in its own inheritance clause." }
 )
 
+err(
+    "conformance-id-on-alias",
+    50115,
+    "conformance ID attribute on a link-time type alias",
+    span { loc = "location", message = "[__ConformanceID(...)] cannot be attached to the conformance of a link-time type alias: '~aliasType' delegates its conformance to the aliased implementation, whose witness table carries that implementation's own ID. Attach the attribute to the implementation's conformance instead." }
+)
+
 standalone_note(
     "dynamic-dispatch-code-generated-here",
     50102,

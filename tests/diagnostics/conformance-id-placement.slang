@@ -55,6 +55,18 @@ struct WithConjunction : IOther & IStrict
     float g() { return 0.0; }
 }
 
+// A link-time alias delegates its conformance to the aliased implementation's witness
+// table, which carries that implementation's own ID, so an attribute here would never
+// materialize.
+struct Impl : IBase
+{
+    float f() { return 0.0; }
+}
+
+struct Alias : [__ConformanceID(9)] IBase = Impl;
+//CHECK:        ^^^^^^^^^^^^^^^ conformance ID attribute on a link-time type alias
+//CHECK:        ^^^^^^^^^^^^^^^ [__ConformanceID(...)] cannot be attached to the conformance of a link-time type alias: 'Alias' delegates its conformance to the aliased implementation, whose witness table carries that implementation's own ID. Attach the attribute to the implementation's conformance instead.
+
 // The diagnosed IDs above are not recorded in the duplicate-ID map, so the first real
 // conformance may use the value the refinement tried to claim.
 struct RealImpl : [__ConformanceID(3)] IBase

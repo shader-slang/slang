@@ -5438,6 +5438,16 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
     bool isRefinement =
         parentInterfaceDecl || parentIsExtensionOfInterface || parentIsGenericExtension;
 
+    // A link-time alias `struct Foo : IFoo = Impl` delegates its conformance to the
+    // aliased implementation's witness table, which carries that implementation's own
+    // ID; lowering emits a symbol alias for that table, so an attribute on this base
+    // would never materialize.
+    bool parentIsLinkTimeAlias = false;
+    if (auto aggParentDecl = as<AggTypeDecl>(parentDecl))
+    {
+        parentIsLinkTimeAlias = (bool)aggParentDecl->aliasedType.type;
+    }
+
     if (auto conformanceIDAttr = inheritanceDecl->findModifier<ConformanceIDAttribute>())
     {
         if (!interfaceDeclRef)
@@ -5461,6 +5471,21 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
             printDiagnosticArg(interfaceTypeStr, baseType);
             getSink()->diagnose(Diagnostics::ConformanceIdOnRefinement{
                 .interfaceType = interfaceTypeStr.produceString(),
+                .location = conformanceIDAttr->loc});
+            return;
+        }
+
+        // A link-time alias delegates to the aliased implementation's witness table,
+        // which already carries that implementation's own explicit or automatic ID; the
+        // alias's ID belongs to the implementation, not to this clause.
+        if (parentIsLinkTimeAlias)
+        {
+            StringBuilder aliasTypeStr;
+            printDiagnosticArg(
+                aliasTypeStr,
+                DeclRefType::create(m_astBuilder, makeDeclRef(parentDecl)));
+            getSink()->diagnose(Diagnostics::ConformanceIdOnAlias{
+                .aliasType = aliasTypeStr.produceString(),
                 .location = conformanceIDAttr->loc});
             return;
         }
@@ -5515,6 +5540,12 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
     if (!interfaceDeclRef)
         return;
     auto interfaceDecl = interfaceDeclRef.getDecl();
+
+    // A link-time alias's ID comes from the aliased implementation's own conformance,
+    // which the implementation's clause is responsible for attributing, so the
+    // missing-ID rule does not apply to the alias clause itself.
+    if (parentIsLinkTimeAlias)
+        return;
 
     if (isRefinement)
     {
