@@ -127,9 +127,9 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     // `getUnspecializedFunc`), and one lookup is enough.
     //
     // A call can already target a specialization when its caller is processed because:
-    // - the work list holds a callee without pointer arguments at most once per module, so a
-    //   caller
-    //   is processed again after its calls were rewritten (e.g. `f` called three times in
+    // - the work list holds a callee without pointer arguments at most once per module, and a
+    //   caller's fixpoint loop re-encounters a call after an earlier iteration of the same
+    //   visit rewrote it (e.g. `f`'s call to `Span.load` in
     //   tests/wgsl/address-space-specialization-dedup.slang);
     // - a caller is processed again when a callee's result address space changes;
     // - a function that was processed before it is cloned passes its rewritten calls on to the
@@ -231,7 +231,8 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     // a common shared-helper shape — so its cost matters: each run is bounded by the
     // callee's reachable call graph over direct `IRCall`→`IRFunc` edges (a specialized
     // clone counts as its own function), the same edge set the module-level recursion
-    // validation walks.
+    // validation walks; because the no-pointer-arg branch leaves the call unmapped, the
+    // probe repeats on every fixpoint iteration of its caller.
     static bool canReachFunc(IRFunc* from, IRFunc* target)
     {
         HashSet<IRFunc*> visited;
@@ -811,7 +812,7 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                 workList.add(f);
             // Each round refills from only that round's result-type changes: keeping the
             // pending set past the refill would re-add the same functions forever once any
-            // result type has changed, and the loop below never exits.
+            // result type has changed, and the drain loop never exits.
             newWorkList.clear();
         }
 
