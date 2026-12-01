@@ -36,8 +36,9 @@ On non-Windows platforms (Linux/macOS), run cmake directly to build:
 cmake --preset default
 
 # Configure with visual studio 2022 settings (Preferred on Windows)
-# On Windows, include -DSLANG_IGNORE_ABORT_MSG=ON to suppress
-# modal abort dialogs during unattended/LLM-driven builds.
+# On Windows, include -DSLANG_IGNORE_ABORT_MSG=ON so that CRT assertions,
+# abort() and crashes print to stderr and exit instead of opening modal
+# dialogs during unattended/LLM-driven builds and test runs.
 # Use -DSLANG_EMBED_CORE_MODULE=OFF to keep core module compilation separate
 # from C++ source compilation. This way errors in *.meta.slang files (e.g.
 # hlsl.meta.slang) do not break the C++ compile — slangc and slang-test still
@@ -528,8 +529,14 @@ On Windows, assertion failures normally open a modal dialog that blocks executio
 | `release-assert-only` | Skip debug-only assertions (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`) and continue; `SLANG_RELEASE_ASSERT` still fires           |
 | _(unset)_             | Throws an exception                                                                                                            |
 
-The behavior on Windows after an exception is thrown is controlled by the CMake option `SLANG_IGNORE_ABORT_MSG`.
-This option is highly recommended for unattended automation with LLM workflow; it bakes the behavior into all built executables at compile time.
+On Windows, the CMake option `SLANG_IGNORE_ABORT_MSG` links an initializer into every executable and DLL
+that `slang_add_target` builds. It makes CRT assertions (`_ASSERTE`, STL debug checks, debug-heap checks such
+as `__acrt_first_block == header`), `assert()`, `abort()` and uncaught exceptions print a message naming the
+failing module to stderr and exit at once, instead of opening a modal dialog that blocks until someone clicks
+it. A crash such as an access violation exits with the exception code as its exit code, without the Windows
+Error Reporting or just-in-time debugger dialog. A CRT assertion still breaks into an attached debugger. The
+`system` mode above goes through `assert()`, so with this option it prints and exits as well. The option is
+highly recommended for unattended automation with LLM workflow; toggling it only relinks binaries.
 
 #### RTX Remix Testing
 
