@@ -108,3 +108,15 @@ struct GenStrict<T> : IStrict
 {
     float g() { return 0.0; }
 }
+
+// A conformance nested inside a generic container, at any depth, shares the same
+// hazard: one declaration, many instantiations.
+struct Outer<T>
+{
+    struct Plain : [__ConformanceID(1)] IBase
+    //CHECK:        ^^^^^^^^^^^^^^^ conformance ID attribute on a generic conformance
+    //CHECK:        ^^^^^^^^^^^^^^^ [__ConformanceID(...)] is not supported on a generic conformance yet: every instantiation would share ID '1', which cannot identify one of them. Use a non-generic conformance, or let this one receive an automatically assigned ID.
+    {
+        float f() { return 0.0; }
+    }
+}

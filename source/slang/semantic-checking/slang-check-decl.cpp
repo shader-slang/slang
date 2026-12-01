@@ -5486,17 +5486,20 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
         parentIsLinkTimeAlias = (bool)aggParentDecl->aliasedType.type;
     }
 
-    // Whether this conformance is declared inside a generic (a generic aggregate or a
-    // generic `extension`); both the attribute rules and the missing-ID rule below need
-    // it. The raw `parentDecl` chain is used because `getParentDecl` skips `GenericDecl`
-    // wrappers.
+    // Whether this conformance is declared inside a generic at any nesting depth (a
+    // generic aggregate, a generic `extension`, or any type nested inside one): both
+    // the attribute rules and the missing-ID rule below need it, and any generic
+    // ancestor shares the same hazard — one declaration, many instantiations, so the
+    // ID cannot identify a single one. The raw `parentDecl` chain is used because
+    // `getParentDecl` skips `GenericDecl` wrappers.
     bool isGenericConformance = false;
+    for (auto ancestor = inheritanceDecl->parentDecl; ancestor; ancestor = ancestor->parentDecl)
     {
-        auto rawParentDecl = inheritanceDecl->parentDecl;
-        isGenericConformance =
-            (bool)(rawParentDecl &&
-                   (as<GenericDecl>(rawParentDecl) ||
-                    (rawParentDecl->parentDecl && as<GenericDecl>(rawParentDecl->parentDecl))));
+        if (as<GenericDecl>(ancestor))
+        {
+            isGenericConformance = true;
+            break;
+        }
     }
 
     if (auto conformanceIDAttr = inheritanceDecl->findModifier<ConformanceIDAttribute>())
