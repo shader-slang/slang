@@ -1,11 +1,15 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_AUTO, exit-code=2): -target cpp -entry autoEntry -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_EXPLICIT, exit-code=2): -target cpp -entry explicitEntry -stage compute
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_MUTUAL, exit-code=2): -target cpp -entry mutualEntry -stage compute
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_SPIRV, exit-code=2): -target spirv -entry autoEntry -stage compute
 
 // A force-inlined function's body is expanded at each call site, so a recursion cycle it
 // takes part in never terminates the inline fixpoint. CPU codegen otherwise allows
 // recursion, so this is diagnosed specifically for force-inlined functions: the
 // auto-decorated `Optional<T>` getter in the first case, an explicit `[ForceInline]` in
-// the second (which hung the compiler on CPU targets before the diagnosis existed).
+// the second (which hung the compiler on CPU targets before the diagnosis existed), a
+// mutually-recursive pair in the third (exercising the cross-function walk), and the
+// non-CPU target in the fourth (the general recursion diagnosis covers it there).
 
 groupshared float g_sink;
 
@@ -16,6 +20,8 @@ struct AutoDecorated
         get { return uv; }
 //CHECK_AUTO:        ^^ force-inlined function cannot be recursive
 //CHECK_AUTO:        ^^ recursion detected in call to 'AutoDecorated.uv.get', but the callee is force-inlined: its body is expanded at each call site, so a force-inlined function cannot take part in a recursion cycle.
+//CHECK_SPIRV:       ^^ recursion not allowed
+//CHECK_SPIRV:       ^^ recursion detected in call to 'AutoDecorated.uv.get', but the current code generation target does not allow recursion.
     }
 };
 
@@ -47,4 +53,31 @@ void explicitEntry(uint3 tid : SV_DispatchThreadID)
 {
     ExplicitDecorated e;
     g_sink += e.uv.x;
+}
+
+struct MutualA
+{
+    property Optional<float2> first
+    {
+        get { return theOther(); }
+//CHECK_MUTUAL:              ^ force-inlined function cannot be recursive
+//CHECK_MUTUAL:              ^ recursion detected in call to 'MutualA.theOther', but the callee is force-inlined: its body is expanded at each call site, so a force-inlined function cannot take part in a recursion cycle.
+    }
+
+    [ForceInline]
+    Optional<float2> theOther()
+    {
+        return first;
+    }
+};
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void mutualEntry(uint3 tid : SV_DispatchThreadID)
+{
+    MutualA m;
+    if (let x = m.first)
+    {
+        g_sink += x.x;
+    }
 }

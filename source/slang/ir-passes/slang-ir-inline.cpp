@@ -33,6 +33,10 @@ struct InliningPassBase
 
     HashSet<IRInst*>* m_modifiedFuncs = nullptr;
 
+    /// The functions whose expansion produced each call instruction, used to refuse
+    /// re-entering a callee that the expansion already contains.
+    Dictionary<IRInst*, List<IRFunc*>> m_expansionAncestry;
+
     /// Initialize an inlining pass to operate on the given `module`
     InliningPassBase(IRModule* module)
         : m_module(module)
@@ -148,6 +152,13 @@ struct InliningPassBase
         if (!canInline(call, callSite))
             return false;
 
+        // A callee is never inlined into an expansion it already belongs to. Every pass
+        // here is a fixpoint, and re-entering a callee through a call it produced would
+        // regenerate the same body — and the same call — without terminating. Recursion
+        // is diagnosed by the recursion check, not expanded here.
+        if (isOnExpansionStack(call, callSite.callee))
+            return false;
+
         // If we've decided that we *can* inline the given call
         // site, we next need to check if we *should*. The rules
         // for when we should inline may vary by subclass,
@@ -171,13 +182,25 @@ struct InliningPassBase
 
     // Every subclas of `InliningPassBase` should provide its own
     // definition of `shouldInline`. We define a default implementation
-    // here for the benefit of passes that might implement their
-    // own logic for deciding what to inline, bypassing `considerCallSite`.
+    // here for the benefit of passes that might implement their own
+    // logic for deciding what to inline, bypassing `considerCallSite`.
 
     /// Determine whether `callSite` should be inlined.
     virtual bool shouldInline(CallSiteInfo const& callSite)
     {
         SLANG_UNUSED(callSite);
+        return false;
+    }
+
+    /// True if `callee` is already part of the expansion that produced `call`: the call
+    /// either sits in `callee`'s own body, or was introduced by inlining `callee`
+    /// (directly or transitively) into the current function.
+    bool isOnExpansionStack(IRCall* call, IRFunc* callee)
+    {
+        if (getParentFunc(call) == callee)
+            return true;
+        if (List<IRFunc*>* ancestry = m_expansionAncestry.tryGetValue(call))
+            return ancestry->contains(callee);
         return false;
     }
 
@@ -435,6 +458,17 @@ struct InliningPassBase
         IRCall* call = callSite.call;
         IRFunc* callee = callSite.callee;
 
+        // Capture the ancestry of the call being inlined up front: `call` is deallocated
+        // below (so its entry is dropped now, before a later instruction can reuse its
+        // address), and every call introduced by this expansion inherits this ancestry
+        // plus the callee itself.
+        List<IRFunc*> ancestry;
+        if (List<IRFunc*>* capturedAncestry = m_expansionAncestry.tryGetValue(call))
+        {
+            ancestry = *capturedAncestry;
+            m_expansionAncestry.remove(call);
+        }
+
         // We will use the existing IR cloning infrastructure to clone
         // the body of the callee, but we need to establish an
         // environment for cloning in which any parameters of
@@ -554,6 +588,27 @@ struct InliningPassBase
         }
 
         inlineFuncBody(callSite, &env, &builder);
+
+        // Record the ancestry of every call this expansion introduced, so a later round
+        // of the fixpoint cannot re-enter a function this expansion already contains.
+        if (ancestry.indexOf(callee) == Index(-1))
+            ancestry.add(callee);
+        for (auto block : callee->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                auto innerCall = as<IRCall>(inst);
+                if (!innerCall)
+                    continue;
+                IRInst* clonedInst = nullptr;
+                if (!env.mapOldValToNew.tryGetValue(innerCall, clonedInst))
+                    continue;
+                auto clonedCall = as<IRCall>(clonedInst);
+                if (!clonedCall)
+                    continue;
+                m_expansionAncestry.set(clonedCall, ancestry);
+            }
+        }
     }
 
     // When instructions are cloned, with cloneInst no sourceLoc information is copied over by
