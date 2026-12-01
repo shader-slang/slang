@@ -5703,7 +5703,7 @@ err(
     "type-not-supported-in-native-signature",
     41037,
     "type is not supported in a native function signature",
-    span { loc = "location", message = "'~func:IRInst' cannot use '~type:IRInst' as a ~position; only plain-old-data types and [COM] interfaces can cross a [DllImport] or [DllExport] boundary, and a String only as an input parameter" }
+    span { loc = "location", message = "'~func:IRInst' cannot use '~type:IRInst' as a ~position; only plain-old-data types and [COM] interfaces can cross a native boundary such as a [DllImport] or [DllExport] function or a [COM] interface method, and a String only as an input parameter" }
 )
 
 warning(

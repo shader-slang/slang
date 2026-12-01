@@ -1,10 +1,13 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target host-cpp -entry main -stage compute
 
-// A `[DllImport]` or `[DllExport]` signature rejects managed types, whose lifetime native code
-// cannot honor: a `String` anywhere except a by-value input parameter, and any class, resource,
-// unsized array, or aggregate or pointer that contains a managed type. Each diagnostic points at
-// the function's declaration line, which follows its attribute.
-// `dll-import-plain-data-signature.slang` covers the accepted forms.
+// A `[DllImport]` or `[DllExport]` signature, and a `[COM]` interface method implemented in Slang,
+// rejects managed types, whose lifetime native code cannot honor: a `String` anywhere except a
+// by-value input parameter, and any class, resource, ordinary interface, unsized array, or
+// aggregate or pointer that contains a managed type. A `[COM]` interface is accepted on its own,
+// but not inside an aggregate, where copying its bytes would skip its reference count. Each
+// diagnostic points at the function's declaration line, which follows its attribute.
+// `dll-import-plain-data-signature.slang` and `dll-export-com-interface-cpp-target.slang` cover
+// the accepted forms.
 
 struct Named
 {
@@ -23,6 +26,44 @@ struct ListNode
 {
     ListNode* next;
     String name;
+}
+
+interface IValue
+{
+    int getValue();
+}
+
+struct ValueImpl : IValue
+{
+    int getValue() { return 1; }
+}
+
+[COM("6F1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D")]
+interface IThing
+{
+    int getValue();
+}
+
+struct ThingHolder
+{
+    IThing thing;
+    int id;
+}
+
+[COM("7A2C3D4E-5F60-4B7C-9D8E-0F1A2B3C4D5E")]
+interface INamed
+{
+    String getName();
+}
+
+class NamedObject : INamed
+{
+    // CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+2]]:
+    // CHECK-DAG: 'NamedObject.getName' cannot use 'string' as a result;
+    String getName()
+    {
+        return "x";
+    }
 }
 
 // CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
@@ -89,6 +130,19 @@ void importUnsized(inout int values[]);
 [DllImport("native", "importList")]
 void importList(ListNode* head);
 
+// CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importValue' cannot use 'IValue' as a parameter;
+[DllImport("native", "importValue")]
+int importValue(IValue value);
+
+// CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importThingHolder' cannot use '{{.*}}' as a parameter;
+[DllImport("native", "importThingHolder")]
+int importThingHolder(ThingHolder* holder);
+
+[DllImport("native", "importNamedObject")]
+void importNamedObject(INamed named);
+
 RWStructuredBuffer<int> gBuffer;
 
 export __extern_cpp int main()
@@ -106,5 +160,9 @@ export __extern_cpp int main()
     importNamedTuple(makeTuple(1, values[0]));
     importUnsized(unsized);
     importList(nullptr);
+    ValueImpl value;
+    importValue(value);
+    importThingHolder(nullptr);
+    importNamedObject(new NamedObject());
     return 0;
 }

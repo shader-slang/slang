@@ -2,6 +2,7 @@
 #include "slang-ir-marshal-native-call.h"
 
 #include "slang/ir/slang-ir-insts.h"
+#include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
 #include "slang/slang-rich-diagnostics.h"
 
@@ -42,14 +43,19 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
 /// Returns whether a value of `type` is plain old data for a native call: its bytes mean the
 /// same thing to native code, and copying them neither creates nor ends any ownership.
 ///
-/// For example, `float3`, `NativeString`, `int*`, `Tuple<int, float>`, and
-/// `struct { int a; float b[4]; }` qualify, while `String`, a class, a resource, a COM pointer, an
-/// unsized array, and any struct, tuple, or array containing one of them do not.
+/// For example, `float3`, `NativeString`, `int*`, `Tuple<int, float>`,
+/// `struct { int a; float b[4]; }`, and `NativeRef<I>` for a `[COM]` interface `I` qualify, while
+/// `String`, a class, a resource, a reference-counted COM pointer, an unsized array, and any
+/// struct, tuple, or array containing one of them do not.
 ///
-/// `typesInProgress` holds the aggregates whose classification is under way. A self-referential
-/// type such as `struct Node { int value; Node* next; }` reaches `Node` again through the pointer;
-/// that occurrence adds no new element types, so it counts as plain data and the recursion stops.
-static bool isPlainOldDataForNativeCall(IRType* type, HashSet<IRType*>& typesInProgress)
+/// `visitedAggregates` holds every struct and tuple this classification has reached, and a
+/// revisit returns `true` without recursing. If the aggregate is still being classified, as
+/// `Node` is when `struct Node { int value; Node* next; }` reaches it again through `next`, the
+/// revisit adds no new element types. If its classification has finished, it was plain data,
+/// because the first non-plain element type ends the whole classification with `false`. Each
+/// aggregate is therefore classified once, even when several fields share it, as in
+/// `struct Pair { Node* a; Node* b; }`.
+static bool isPlainOldDataForNativeCall(IRType* type, HashSet<IRType*>& visitedAggregates)
 {
     if (as<IRBasicType>(type))
         return true;
@@ -57,48 +63,49 @@ static bool isPlainOldDataForNativeCall(IRType* type, HashSet<IRType*>& typesInP
     {
     case kIROp_NativeStringType:
         return true;
+    case kIROp_NativePtrType:
+        // `NativeRef<I>` is a raw `I*` that holds no reference, such as
+        // `SlangDesc::slangGlobalSession` in `gfx.slang`. `lowerComInterfaces` also rewrites a
+        // `[COM]` interface to it for targets without `ComPtr`, such as `-target cpp`.
+        return isComInterfaceType(type);
     case kIROp_VectorType:
     case kIROp_MatrixType:
-        return isPlainOldDataForNativeCall((IRType*)type->getOperand(0), typesInProgress);
+        return isPlainOldDataForNativeCall((IRType*)type->getOperand(0), visitedAggregates);
     case kIROp_PtrType:
         {
             // A raw pointer is plain data only if native code can use what it points to.
             auto valueType = as<IRPtrTypeBase>(type)->getValueType();
             return as<IRVoidType>(valueType) ||
-                   isPlainOldDataForNativeCall(valueType, typesInProgress);
+                   isPlainOldDataForNativeCall(valueType, visitedAggregates);
         }
     case kIROp_ArrayType:
         return isPlainOldDataForNativeCall(
             as<IRArrayType>(type)->getElementType(),
-            typesInProgress);
+            visitedAggregates);
     case kIROp_UnsizedArrayType:
         // An unsized array has no size that native code could agree on. A trailing unsized
         // member could later map to a C flexible array member, but no form is supported yet.
         return false;
     case kIROp_StructType:
-    case kIROp_TupleType:
+        if (!visitedAggregates.add(type))
+            return true;
+        for (auto field : as<IRStructType>(type)->getFields())
         {
-            if (!typesInProgress.add(type))
-                return true;
-            bool result = true;
-            if (auto structType = as<IRStructType>(type))
-            {
-                for (auto field : structType->getFields())
-                    result = result &&
-                             isPlainOldDataForNativeCall(field->getFieldType(), typesInProgress);
-            }
-            else
-            {
-                // The DLL passes run before `lowerTuples`, so a tuple is still a tuple here; its
-                // operands are its element types.
-                for (UInt i = 0; i < type->getOperandCount(); ++i)
-                    result =
-                        result &&
-                        isPlainOldDataForNativeCall((IRType*)type->getOperand(i), typesInProgress);
-            }
-            typesInProgress.remove(type);
-            return result;
+            if (!isPlainOldDataForNativeCall(field->getFieldType(), visitedAggregates))
+                return false;
         }
+        return true;
+    case kIROp_TupleType:
+        // The native-call checks run before `lowerTuples`, so a tuple is still a tuple here; its
+        // operands are its element types.
+        if (!visitedAggregates.add(type))
+            return true;
+        for (UInt i = 0; i < type->getOperandCount(); ++i)
+        {
+            if (!isPlainOldDataForNativeCall((IRType*)type->getOperand(i), visitedAggregates))
+                return false;
+        }
+        return true;
     default:
         return false;
     }
@@ -107,18 +114,25 @@ static bool isPlainOldDataForNativeCall(IRType* type, HashSet<IRType*>& typesInP
 /// Returns whether a value of `type` is plain old data for a native call.
 static bool isPlainOldDataForNativeCall(IRType* type)
 {
-    HashSet<IRType*> typesInProgress;
-    return isPlainOldDataForNativeCall(type, typesInProgress);
+    HashSet<IRType*> visitedAggregates;
+    return isPlainOldDataForNativeCall(type, visitedAggregates);
 }
 
-/// Returns whether `type` is a `[COM]` interface or a `ComPtr` to one, which a native signature
-/// accepts because COM reference counting defines its ownership.
-static bool isComInterfaceForNativeCall(IRType* type)
+/// Returns whether a parameter or result of `type` can cross a native boundary as a whole
+/// value: either it is plain old data, or it is a `[COM]` interface, whose ownership COM
+/// reference counting defines. A `[COM]` interface is spelled as the interface itself in a
+/// `[COM]` method before `lowerComInterfaces`, and as `ComPtr<I>` or `NativeRef<I>` after it.
+/// `isComInterfaceType` accepts only interfaces with `IRComInterfaceDecoration`, so an ordinary
+/// interface such as `interface IValue { int getValue(); }` is rejected as the managed
+/// existential it is.
+static bool isValueTypeValidForNativeCall(IRType* type)
 {
-    return type->getOp() == kIROp_InterfaceType || type->getOp() == kIROp_ComPtrType;
+    return isPlainOldDataForNativeCall(type) || isComInterfaceType(type);
 }
 
-bool NativeCallMarshallingContext::isFunctionSignatureValidForNativeCall(IRFunc* func)
+bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
+    IRFunc* func,
+    UInt firstCheckedParamIndex)
 {
     bool isSupported = true;
     auto funcType = func->getDataType();
@@ -132,7 +146,7 @@ bool NativeCallMarshallingContext::isFunctionSignatureValidForNativeCall(IRFunc*
         isSupported = false;
     };
 
-    for (UInt i = 0; i < funcType->getParamCount(); ++i)
+    for (UInt i = firstCheckedParamIndex; i < funcType->getParamCount(); ++i)
     {
         auto paramType = funcType->getParamType(i);
         if (auto ptrType = as<IRPtrTypeBase>(paramType);
@@ -141,21 +155,32 @@ bool NativeCallMarshallingContext::isFunctionSignatureValidForNativeCall(IRFunc*
             // `out`, `inout`, `ref`, and `__constref` pass the address of the caller's storage,
             // so native code reads and writes the pointee directly.
             auto valueType = ptrType->getValueType();
-            if (!isPlainOldDataForNativeCall(valueType) && !isComInterfaceForNativeCall(valueType))
+            if (!isValueTypeValidForNativeCall(valueType))
                 diagnose(valueType, "by-reference parameter");
         }
         else if (
-            !isPlainOldDataForNativeCall(paramType) && !isComInterfaceForNativeCall(paramType) &&
-            paramType->getOp() != kIROp_StringType)
+            !isValueTypeValidForNativeCall(paramType) && paramType->getOp() != kIROp_StringType)
         {
             diagnose(paramType, "parameter");
         }
     }
 
     auto resultType = funcType->getResultType();
-    if (!isPlainOldDataForNativeCall(resultType) && !isComInterfaceForNativeCall(resultType))
+    if (!isValueTypeValidForNativeCall(resultType))
         diagnose(resultType, "result");
     return isSupported;
+}
+
+bool NativeCallMarshallingContext::isFunctionSignatureValidForNativeCall(IRFunc* func)
+{
+    return areParamsAndResultValidForNativeCall(func, 0);
+}
+
+bool NativeCallMarshallingContext::isComMethodSignatureValidForNativeCall(IRFunc* implFunc)
+{
+    // A `[COM]` method's implementation takes its receiver as the first parameter.
+    SLANG_ASSERT(implFunc->getParamCount() >= 1);
+    return areParamsAndResultValidForNativeCall(implFunc, 1);
 }
 
 IRFuncType* NativeCallMarshallingContext::getNativeFuncType(
@@ -288,7 +313,9 @@ void NativeCallMarshallingContext::marshalManagedValueToNativeResultValue(
         break;
     case kIROp_StringType:
     case kIROp_ClassType:
-        SLANG_UNREACHABLE("isFunctionSignatureValidForNativeCall rejects managed native results.");
+        SLANG_UNREACHABLE(
+            "isFunctionSignatureValidForNativeCall and isComMethodSignatureValidForNativeCall "
+            "reject managed native results.");
         break;
     case kIROp_InterfaceType:
         {
