@@ -793,6 +793,10 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
             workList.clear();
             for (auto f : newWorkList)
                 workList.add(f);
+            // Each round refills from only that round's result-type changes: keeping the
+            // pending set past the refill would re-add the same functions forever once any
+            // result type has changed, and the loop below never exits.
+            newWorkList.clear();
         }
 
         applyAddressSpaceToInstType();
