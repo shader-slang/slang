@@ -55,6 +55,16 @@ struct WithConjunction : IOther & IStrict
     float g() { return 0.0; }
 }
 
+// The FIRST element of the conjunction is the original clause, where an attribute
+// can be spelled, so it gets the ordinary missing-ID error — not the
+// conjunction-element message.
+struct FirstConj : IStrict & IOther
+//CHECK:                   ^ conformance to an interface requiring explicit IDs has no ID
+//CHECK:                   ^ Interface 'IStrict' is marked [__RequiresExplicitConformanceIDs], so this conformance must attach an explicit ID with [__ConformanceID(...)].
+{
+    float g() { return 0.0; }
+}
+
 // A link-time alias delegates its conformance to the aliased implementation's witness
 // table, which carries that implementation's own ID, so an attribute here would never
 // materialize.

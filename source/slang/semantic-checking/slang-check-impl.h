@@ -1008,6 +1008,13 @@ struct SharedSemanticsContext : public RefObject
     /// ID; it cannot catch collisions across modules.
     Dictionary<String, Dictionary<UInt, SourceLoc>> m_declaredConformanceIDsByInterfaceName;
 
+    /// The synthetic `&`-conjunction element currently being checked by the bases
+    /// visitor's flattening loop, or null. Only these elements cannot carry a per-base
+    /// attribute; the original declaration (the first element) can, even though its
+    /// base is rewritten to a syntax-less type too. Lives on the shared context so the
+    /// fresh visitor instances that `ensureDecl` creates can see it.
+    InheritanceDecl* m_flattenedConjunctionElement = nullptr;
+
     DiagnosticSink* getSink() { return m_sink; }
 
     CompilerOptionSet& getOptionSet() { return m_linkage->m_optionSet; }

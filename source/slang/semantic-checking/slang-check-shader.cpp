@@ -3462,7 +3462,10 @@ RefPtr<ComponentType> createUnspecializedGlobalComponentType(FrontEndCompileRequ
         // A created component can still carry diagnostics, e.g. a
         // conformanceIdOverride that conflicts with an explicit
         // [__ConformanceID(...)] in the source, so report the blob on success
-        // too, not only when creation fails.
+        // too, not only when creation fails. The blob carries no severities, so
+        // every line is reported as an error; the only producer today is an
+        // error, and treating a hypothetical warning as an error here fails the
+        // compile rather than dropping the message.
         if (diagnostics)
         {
             compileRequest->getSink()->diagnoseRaw(

@@ -5335,7 +5335,17 @@ void SemanticsDeclBasesVisitor::visitInheritanceDecl(InheritanceDecl* inheritanc
                 newInheritance->loc = inheritanceDecl->loc;
                 newInheritance->parentDecl = parentDecl;
                 parentDecl->addDirectMemberDecl(newInheritance);
+                // Mark this declaration while it is checked, so
+                // `checkConformanceIDRequirements` can tell it apart from the original
+                // declaration: both have a syntax-less base after flattening, but only
+                // these elements cannot carry a per-base attribute. The flag lives on
+                // the shared context because `ensureDecl` runs this declaration
+                // through fresh visitor instances.
+                auto sharedContext = getShared();
+                auto previousFlattenedElement = sharedContext->m_flattenedConjunctionElement;
+                sharedContext->m_flattenedConjunctionElement = newInheritance;
                 ensureDecl(newInheritance, DeclCheckState::ReadyForLookup);
+                sharedContext->m_flattenedConjunctionElement = previousFlattenedElement;
             }
         }
     }
@@ -5595,12 +5605,12 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
         {
             StringBuilder interfaceTypeStr;
             printDiagnosticArg(interfaceTypeStr, baseType);
-            // A base with no syntax behind it is a later element of an `&` conjunction,
-            // flattened into its own declaration by the checker. The parser binds a
-            // per-base attribute to the first element's clause only, so there is no
-            // spelling that could satisfy the requirement here — say that instead of
-            // the generic missing-ID error.
-            if (!inheritanceDecl->base.exp)
+            // A synthetic declaration created by the flattening loop above is a later
+            // element of an `&` conjunction: the parser binds a per-base attribute to
+            // the first element's clause only, so there is no spelling that could
+            // satisfy the requirement here — say that instead of the generic
+            // missing-ID error.
+            if (getShared()->m_flattenedConjunctionElement == inheritanceDecl)
             {
                 getSink()->diagnose(Diagnostics::ConformanceIdUnavailableOnConjunction{
                     .interfaceType = interfaceTypeStr.produceString(),
