@@ -4419,7 +4419,9 @@ struct TypeFlowSpecializationContext
     // info for them yet (not ready to propagate). The caller should skip adding
     // the propagation edge in this case.
     //
-    // `callSiteMask` is the callee's signature as the call site sees it.
+    // `callSiteMask` is the callee's signature as a dispatched call site sees it, which locates the
+    // payload parameters. It is null for a direct call, which sees the callee's own signature and
+    // so has no payload parameters.
     //
     IRInst* maybeGetBoundFunc(
         IRInst* callee,
@@ -4468,12 +4470,16 @@ struct TypeFlowSpecializationContext
             // (iv) Payload parameter: the callee sees its declared payload type there, whatever
             //     the caller passes, so there is nothing to specialize on.
             //
-            const auto [maskDirection, maskValueType] =
-                splitParameterDirectionAndType(callSiteMask->getParamType(argIndex));
+            bool isPayloadParam = false;
+            if (callSiteMask)
+            {
+                const auto [maskDirection, maskValueType] =
+                    splitParameterDirectionAndType(callSiteMask->getParamType(argIndex));
+                isPayloadParam = hasPayloadPosition(maskValueType, paramType);
+            }
 
             if (isConcreteType(paramType) || paramDirection == ParameterDirectionInfo::Kind::Out ||
-                paramType->getOp() == kIROp_FuncType ||
-                hasPayloadPosition(maskValueType, paramType))
+                paramType->getOp() == kIROp_FuncType || isPayloadParam)
             {
                 IRBuilder builder(module);
                 bindings.add(builder.getVoidValue());
@@ -4986,13 +4992,10 @@ struct TypeFlowSpecializationContext
                 return none();
 
             // A direct call sees the callee's own signature, so it has no payload positions.
-            auto calleeFuncType = cast<IRFuncType>(resolvedCallee->getDataType());
-            auto paramInfos = convertArgInfosToParamInfos(calleeFuncType);
-            if (auto boundCallee = maybeGetBoundFunc(
-                    resolvedCallee,
-                    maybeExpandFuncType(calleeFuncType),
-                    paramInfos,
-                    workQueue))
+            auto paramInfos =
+                convertArgInfosToParamInfos(cast<IRFuncType>(resolvedCallee->getDataType()));
+            if (auto boundCallee =
+                    maybeGetBoundFunc(resolvedCallee, nullptr, paramInfos, workQueue))
                 propagateToCallSite(boundCallee);
         }
 

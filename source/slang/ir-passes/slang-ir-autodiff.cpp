@@ -1021,14 +1021,16 @@ bool canTypeBeStored(IRInst* type)
     case kIROp_AttributedType:
         return canTypeBeStored(type->getOperand(0));
     case kIROp_TupleType:
-        for (UIndex i = 0; i < type->getOperandCount(); i++)
         {
-            if (as<IRTupleNameType>(type->getOperand(i)))
-                continue;
-            if (!canTypeBeStored(type->getOperand(i)))
-                return false;
+            // The name sentinel of an autodiff context tuple is not an element.
+            UIndex elementCount = type->getOperandCount() - (findTupleNameSentinel(type) ? 1 : 0);
+            for (UIndex i = 0; i < elementCount; i++)
+            {
+                if (!canTypeBeStored(type->getOperand(i)))
+                    return false;
+            }
+            return true;
         }
-        return true;
     default:
         return false;
     }

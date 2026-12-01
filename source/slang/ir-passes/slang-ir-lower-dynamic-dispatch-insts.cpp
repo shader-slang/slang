@@ -779,8 +779,9 @@ struct UntaggedUnionLoweringContext : public InstPassBase
     // Returns true if `type` holds a dynamically dispatched interface through tuples and arrays.
     // A payload that crosses a dispatched call never holds one, because type-flow gives those
     // positions a tagged union (see `getPayloadType`). Type-flow does not yet do the same for a
-    // tuple or array of interfaces that is itself stored in an existential, so we cannot lower
-    // that case. Struct fields of interface type are left to existential lowering.
+    // tuple or array of interfaces that is itself stored in an existential, such as an `IBar[2]`
+    // that conforms to `IFoo` through an extension, so we cannot pack such a payload. Struct fields
+    // of interface type are left to existential lowering.
     //
     static bool holdsInterfaceThroughTuplesOrArrays(IRType* type)
     {
@@ -804,8 +805,14 @@ struct UntaggedUnionLoweringContext : public InstPassBase
     {
         for (UInt i = 0; i < untaggedUnionType->getSet()->getCount(); i++)
         {
-            if (auto type = as<IRType>(untaggedUnionType->getSet()->getElement(i)))
-                SLANG_RELEASE_ASSERT(!holdsInterfaceThroughTuplesOrArrays(type));
+            auto type = as<IRType>(untaggedUnionType->getSet()->getElement(i));
+            if (type && holdsInterfaceThroughTuplesOrArrays(type))
+            {
+                sink->diagnose(Diagnostics::TypeCannotBePackedIntoAnyValue{
+                    .type = type,
+                    .location = type->sourceLoc,
+                });
+            }
         }
 
         // `none` has no payload, so a set with one real type needs no AnyValue container. For
