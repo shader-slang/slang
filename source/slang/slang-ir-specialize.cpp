@@ -3796,6 +3796,40 @@ bool specializeChildInsts(SpecializationContext* context, IRInst* rootInst)
     return context ? context->specializeChildInsts(rootInst) : false;
 }
 
+/// Replace the specialization operands of `inst`'s runtime type identity with the identity string
+/// they encode, so that the identity no longer depends on how later passes lower the arguments.
+///
+/// Consider `ValuePackType<1>`, where the type is declared as
+/// `struct ValuePackType<let Head : int, let each Tail : int>`. Specialization records the identity
+/// of the specialized struct as `RuntimeTypeIdentity("_ST...ValuePackType...", 2, 1,
+/// makeValuePack)` with an empty value pack as the last argument. `lowerTuples` later rewrites
+/// every value pack into a `makeStruct` of a lowered tuple struct, which leaves the identity
+/// unencodable (a `makeStruct` has no runtime identity), and type legalization then removes the
+/// empty struct, leaving the decoration with an operand that has no legal value. Once
+/// specialization is complete the arguments are concrete, so we encode them while they still have
+/// their source-level shape.
+///
+/// An argument without a stable identity, such as a parameter of a generic that was not
+/// specialized, cannot be encoded; the identity keeps its operands, and the type has no runtime
+/// name, as before.
+static void resolveRuntimeTypeIdentity(IRInst* inst)
+{
+    auto identity = inst->findDecoration<IRRuntimeTypeIdentityDecoration>();
+    if (!identity || identity->getOperandCount() == 1)
+        return;
+
+    String name;
+    if (!getRuntimeTypeMangledName(inst, name))
+        return;
+
+    IRBuilder builder(inst);
+    identity->removeAndDeallocate();
+    builder.addDecoration(
+        inst,
+        kIROp_RuntimeTypeIdentityDecoration,
+        builder.getStringValue(name.getUnownedSlice()));
+}
+
 void finalizeSpecialization(IRModule* module)
 {
     auto moduleInst = module->getModuleInst();
@@ -3803,6 +3837,8 @@ void finalizeSpecialization(IRModule* module)
     for (auto inst = moduleInst->getFirstChild(); inst; inst = next)
     {
         next = inst->getNextInst();
+
+        resolveRuntimeTypeIdentity(inst);
 
         switch (inst->getOp())
         {

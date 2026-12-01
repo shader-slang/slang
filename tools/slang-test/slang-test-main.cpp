@@ -1879,6 +1879,28 @@ static SlangResult _extractSlangCTestRequirements(
     return SLANG_OK;
 }
 
+/// Records the RHI API that a `slangi` command line selects with `-api <name>` as the test's
+/// explicit render API, so that an HGVM interpreter test is ignored when its API is unavailable or
+/// disabled, exactly like a render-test test that selects an API with `-<name>`. Consider
+/// `// TEST:INTERPRET(hgvm): -api cuda`: on a machine without CUDA the test is reported as ignored
+/// instead of failing with a missing NVRTC. `-api default` lets HGVM choose a device at run time,
+/// so it records no requirement.
+static SlangResult _extractSlangiTestRequirements(
+    const CommandLine& cmdLine,
+    TestRequirements* ioRequirements)
+{
+    String apiName;
+    if (SLANG_FAILED(_extractArg(cmdLine, "-api", apiName)) || apiName == "default")
+    {
+        return SLANG_OK;
+    }
+
+    const RenderApiType renderApiType = RenderApiUtil::findApiTypeByName(apiName.getUnownedSlice());
+    ioRequirements->explicitRenderApi = renderApiType;
+    ioRequirements->addUsedRenderApi(renderApiType);
+    return SLANG_OK;
+}
+
 static SlangResult _extractReflectionTestRequirements(
     const CommandLine& cmdLine,
     TestRequirements* ioRequirements)
@@ -1901,7 +1923,7 @@ static SlangResult _extractTestRequirements(const CommandLine& cmdLine, TestRequ
     }
     else if (exeName == "slangi" || exeName == "slang")
     {
-        return SLANG_OK;
+        return _extractSlangiTestRequirements(cmdLine, ioInfo);
     }
     else if (exeName == "slang-reflection-test")
     {
@@ -6309,6 +6331,14 @@ static void _calcSynthesizedTests(
     for (const auto& srcTest : srcTests)
     {
         const auto& requirements = srcTest.requirements;
+
+        // A synthesized test retargets a render-test command line by appending render-test's
+        // `-<api>` flag (and dropping `-cpu` for CUDA). An interpreter test selects its API with
+        // slangi's `-api <name>` instead, which that rewrite cannot retarget.
+        if (srcTest.options.command == "INTERPRET")
+        {
+            continue;
+        }
 
         // Render tests use renderApis...
         // If it's an explicit test, we don't synth from it now

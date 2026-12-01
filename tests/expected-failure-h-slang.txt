@@ -213,10 +213,6 @@ tests/language-feature/tuple/tuple-expand.slang.2 syn (wgpu)
 tests/language-feature/tuple/tuple-expand.slang.3 syn (dx12)
 tests/optimization/buffer-load-defer-user-pointer.slang.2
 
-# static_assert condition is not a compile-time constant. (2 tests)
-tests/standard-library/runtime/resource/bindless-textures.slang
-tests/standard-library/runtime/resource/bindless-textures.slang.1
-
 # Ambiguous reference to a global resource declaration. (4 tests)
 tests/language-feature/descriptor-handle/byte-address-buffer-handle.slang
 tests/slang-extension/dynamic-resource-gl.slang.1
@@ -248,7 +244,7 @@ tests/cooperative-vector/subscript-in-func.slang (vk)
 tests/numerics/differentiable-cooperative-vector-runtime.slang (cpu)
 
 # Output no longer matches the test's CHECK lines (mostly Metal, generated capability,
-# and CUDA code-generation tests). (156 tests)
+# and CUDA code-generation tests). (155 tests)
 tests/autodiff/autodiff-higher-order-struct.slang
 tests/autodiff/bwd-fwd-out-projection.slang.1 (cpu)
 tests/autodiff/cuda-expand-param-context-live.slang.3
@@ -309,7 +305,6 @@ tests/generated/capabilities/texture/types/gen-types-metal-wtexture2darray.slang
 tests/generated/capabilities/texture/types/gen-types-metal-wtexture3d.slang
 tests/glsl-intrinsic/point-coord.slang.2
 tests/glsl/layout-qualifier-exprs.slang.1
-tests/hgbc/generic-pack-type-reflection-name.slang
 tests/hlsl-intrinsic/matrix-cast-to-vector.slang (dx12)
 tests/hlsl-intrinsic/matrix-cast-to-vector.slang.1 (dx12)
 tests/hlsl-intrinsic/min-max-builtin-arithmetic-shaped.slang.12
@@ -463,4 +458,4 @@ tests/reflection/texture-resource-type.slang
 # 32-bit shift amount to five bits, so `x << 32` is `x`, but Slang's CUDA output emits a raw C++
 # shift and PTX returns zero. Masking in the CUDA backend would change existing CUDA shader
 # behavior, so the difference is documented instead. (1 test)
-tests/standard-library/hgbc/host-device-math-consistency.slang.1
+tests/standard-library/hgbc/host-device-math-consistency.slang.1 (cuda)
