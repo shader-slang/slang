@@ -17,6 +17,11 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     HashSet<IRFunc*> functionsToConsiderRemoving;
     DiagnosticSink* sink = nullptr;
 
+    // Whether to run the local-pointer-slot reconciliation pre-pass. Kept apart from `sink`
+    // (which every caller can pass) because only SPIR-V's logical/physical pointer split
+    // needs it; the pre-pass would silently retype slots on targets that do not model it.
+    bool reconcileSlots = false;
+
     // Reconciled contained address space of each local pointer slot (`Var`/`DebugVar`). A
     // load of one slot stored into another resolves to the source slot's *reconciled* space
     // (see `getStoredValueAddrSpace`), so the slot-reconciliation fixpoint converges
@@ -39,8 +44,12 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     AddressSpaceContext(
         IRModule* inModule,
         InitialAddressSpaceAssigner* inAddrSpaceAssigner,
-        DiagnosticSink* inSink)
-        : module(inModule), addrSpaceAssigner(inAddrSpaceAssigner), sink(inSink)
+        DiagnosticSink* inSink,
+        bool inReconcileSlots)
+        : module(inModule)
+        , addrSpaceAssigner(inAddrSpaceAssigner)
+        , sink(inSink)
+        , reconcileSlots(inReconcileSlots)
     {
     }
 
@@ -753,15 +762,14 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         // through derived pointer ops, phi/block parameters, calls, and returns via the
         // existing machinery, rather than leaving stale `Device` types on the users.
         //
-        // Gated to the SPIR-V path (the only caller that passes a `sink`). This pre-pass — and
-        // its `InconsistentPointerAddressSpace` conflict diagnostic — targets the logical-
-        // `StorageBuffer`-vs-physical-`Device` slot mismatch that only SPIR-V's split of logical
-        // and physical pointers makes ill-typed. The other callers (Metal/WGSL/GLSL legalization)
-        // pass no sink; their targets do not model that split, so retyping slots there would be a
-        // silent, undiagnosed change to their address-space handling with no correctness benefit.
-        // A caller that wants slot reconciliation (and the conflict diagnostic) must opt in with a
-        // sink.
-        if (sink)
+        // Gated to the SPIR-V path (the only caller that opts in with `reconcileSlots`). This
+        // pre-pass — and its `InconsistentPointerAddressSpace` conflict diagnostic — targets
+        // the logical-`StorageBuffer`-vs-physical-`Device` slot mismatch that only SPIR-V's
+        // split of logical and physical pointers makes ill-typed. The other callers
+        // (Metal/WGSL/GLSL legalization) do not opt in; their targets do not model that
+        // split, so retyping slots there would be a silent, undiagnosed change to their
+        // address-space handling with no correctness benefit.
+        if (reconcileSlots)
             reconcilePointerSlots();
 
         HashSet<IRFunc*> newWorkList;
@@ -801,9 +809,10 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
 void specializeAddressSpace(
     IRModule* module,
     InitialAddressSpaceAssigner* addrSpaceAssigner,
-    DiagnosticSink* sink)
+    DiagnosticSink* sink,
+    bool reconcileSlots)
 {
-    AddressSpaceContext context(module, addrSpaceAssigner, sink);
+    AddressSpaceContext context(module, addrSpaceAssigner, sink, reconcileSlots);
     context.processModule();
 }
 

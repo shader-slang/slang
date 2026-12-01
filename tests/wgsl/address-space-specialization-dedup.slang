@@ -24,8 +24,8 @@
 // DISTINCT-NOT: fn Span_load_{{[0-9]+}}(
 
 // A caller that takes a pointer is itself specialized: `accumulate` is cloned for the
-// function-space `acc`. `viaLocal` is processed twice, and on its second visit its call already
-// targets that clone, which must be reused rather than cloned again. The clone's `Span_load`
+// function-space `acc`. `computeMainCloned` and `viaLocal` each call `accumulate` once, and
+// `viaLocal`'s call already targets that clone on its single visit; the clone's `Span_load`
 // call must reuse the one `Span_load` that `f` also calls.
 
 // CLONED-COUNT-1: fn accumulate_{{[0-9]+}}(
