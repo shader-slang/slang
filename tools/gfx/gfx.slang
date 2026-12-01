@@ -1114,9 +1114,9 @@ public struct GraphicsPipelineStateDesc
 
     public __init()
     {
-        program = {IShaderProgram()};
-        inputLayout = {IInputLayout()};
-        framebufferLayout = {IFramebufferLayout()};
+        program = __default<NativeRef<IShaderProgram>>();
+        inputLayout = __default<NativeRef<IInputLayout>>();
+        framebufferLayout = __default<NativeRef<IFramebufferLayout>>();
         primitiveType = PrimitiveType::Triangle;
         depthStencil = {};
         rasterizer = {};
