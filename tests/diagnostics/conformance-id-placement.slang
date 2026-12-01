@@ -65,6 +65,13 @@ struct FirstConj : IStrict & IOther
     float g() { return 0.0; }
 }
 
+// An attribute on the FIRST element of a conjunction is legal and satisfies the
+// requirement: this struct must compile with no diagnostic.
+struct PosConj : [__ConformanceID(1)] IStrict & IOther
+{
+    float g() { return 0.0; }
+}
+
 // A link-time alias delegates its conformance to the aliased implementation's witness
 // table, which carries that implementation's own ID, so an attribute here would never
 // materialize.
