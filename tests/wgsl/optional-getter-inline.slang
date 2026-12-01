@@ -1,6 +1,7 @@
 //TEST:SIMPLE(filecheck=WITH_UV): -target wgsl -stage fragment -entry withUVEntry
 //TEST:SIMPLE(filecheck=WITHOUT_UV): -target wgsl -stage fragment -entry withoutUVEntry
 //TEST:SIMPLE(filecheck=PLAIN_GETTER): -target wgsl -stage fragment -entry plainGetterEntry
+//TEST:SIMPLE(filecheck=NOINLINE_GETTER): -target wgsl -stage fragment -entry noinlineGetterEntry
 //TEST:SIMPLE(filecheck=WITH_UV_HLSL): -target hlsl -stage fragment -entry withUVEntry
 
 // A property getter whose result type is `Optional<T>` is always force-inlined, so the
@@ -35,6 +36,17 @@ struct PlainFragInput
     }
 }
 
+struct NoInlineFragInput
+{
+    Optional<float2> uv;
+
+    property Optional<float2> uvValue
+    {
+        [noinline]
+        get { return uv; }
+    }
+}
+
 Texture2D texture01;
 SamplerState sampler;
 
@@ -66,6 +78,16 @@ float4 plainGetterEntry(PlainFragInput input) : SV_Target
     return float4(input.tintValue, 1);
 }
 
+[shader("fragment")]
+float4 noinlineGetterEntry(NoInlineFragInput input) : SV_Target
+{
+    if (let uv = input.uvValue)
+    {
+        return texture01.Sample(sampler, uv);
+    }
+    return float4(0);
+}
+
 // The `bUv=true` specialization calls `textureSample` with the field directly; anchored at
 // the struct definition, the `NOT` checks cover the whole module from there to the end.
 // WITH_UV: struct ConditionalFragInput_0
@@ -85,6 +107,13 @@ float4 plainGetterEntry(PlainFragInput input) : SV_Target
 // function is emitted and the entry point calls it instead of reading the field inline.
 // PLAIN_GETTER: fn PlainFragInput_tintValue_get_0( this_0 : PlainFragInput_0) -> vec3<f32>
 // PLAIN_GETTER: PlainFragInput_tintValue_get_0(
+
+// An explicit `[noinline]` wins over the auto force-inline grant, so the
+// `Optional<T>` getter stays call-shaped and its discriminant branch survives —
+// the decided user-intent priority, pinned as this entry's expected output.
+// NOINLINE_GETTER: fn NoInlineFragInput_uvValue_get_0( this_0 : NoInlineFragInput_0) -> _slang_Optional_vectorx3Cfloatx2C2x3E_0
+// NOINLINE_GETTER: NoInlineFragInput_uvValue_get_0(
+// NOINLINE_GETTER: if(
 
 // The auto-inlined getter folds on the HLSL target the same way: the sample reads the
 // field directly with no branch around it.

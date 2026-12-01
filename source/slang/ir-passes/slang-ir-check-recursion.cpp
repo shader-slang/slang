@@ -168,7 +168,8 @@ void checkForRecursiveFunctions(IRModule* module, TargetRequest* target, Diagnos
             {
                 // CPU codegen allows recursion, but a force-inlined callee's body is expanded
                 // at each call site, so a recursion cycle among force-inlined functions never
-                // terminates the inline fixpoint. Those cycles are diagnosed on every target.
+                // terminates the inline fixpoint. Those cycles are diagnosed here too, on
+                // CPU targets; other targets catch them in the general walk above.
                 checkFunctionRecursion(
                     checkedFuncsForRecursionDetection,
                     as<IRFunc>(globalInst),
