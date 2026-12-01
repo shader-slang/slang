@@ -37,8 +37,9 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     // the drain loop in `processModule` re-evaluates its bound while items are appended.
     HashSet<IRFunc*> nonPointerCallEnqueued;
 
-    // Set once the pass has diagnosed a recursion cycle. These targets do not allow
-    // recursion at all, and one diagnosis is enough for a compile that is going to fail.
+    // Set once the pass has diagnosed a recursion cycle. The targets that use this pass do
+    // not allow recursion at all, and one diagnosis is enough for a compile that is going
+    // to fail.
     bool diagnosedRecursionCycle = false;
 
     AddressSpaceContext(
@@ -51,6 +52,9 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         , sink(inSink)
         , reconcileSlots(inReconcileSlots)
     {
+        // Slot reconciliation without a sink would silently skip the conflict diagnostic
+        // it exists to report.
+        SLANG_ASSERT(!reconcileSlots || sink);
     }
 
     AddressSpace getAddressSpaceFromVarType(IRInst* type)
@@ -123,7 +127,8 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     // `getUnspecializedFunc`), and one lookup is enough.
     //
     // A call can already target a specialization when its caller is processed because:
-    // - the work list holds a callee once per call site without pointer arguments, so a caller
+    // - the work list holds a callee without pointer arguments at most once per module, so a
+    //   caller
     //   is processed again after its calls were rewritten (e.g. `f` called three times in
     //   tests/wgsl/address-space-specialization-dedup.slang);
     // - a caller is processed again when a callee's result address space changes;
@@ -222,7 +227,11 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     // True if `target` is reachable from `from` by following direct calls (`from` itself
     // counts). Used to confirm that a refused re-enqueue closes a call-graph cycle before
     // diagnosing it: a cycle needs the caller to call the refused callee and that callee to
-    // reach back to the caller.
+    // reach back to the caller. The query runs once per duplicate no-pointer-arg call site —
+    // a common shared-helper shape — so its cost matters: each run is bounded by the
+    // callee's reachable call graph over direct `IRCall`→`IRFunc` edges (a specialized
+    // clone counts as its own function), the same edge set the module-level recursion
+    // validation walks.
     static bool canReachFunc(IRFunc* from, IRFunc* target)
     {
         HashSet<IRFunc*> visited;
@@ -370,10 +379,15 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                                 }
                                 if (!hasSpecializableArg)
                                 {
-                                    // Enqueue each callee at most once per module; a repeat
-                                    // enqueue would mean re-processing a body that has not
-                                    // changed, and a recursive callee would re-feed this
-                                    // worklist forever.
+                                    // Enqueue each callee at most once per module. This is
+                                    // sound because a callee reached through this branch has
+                                    // no specializable pointer arguments, so nothing any
+                                    // caller does can change its outcome: cross-function
+                                    // updates flow only through the result-type-change
+                                    // refill path below, which this bound deliberately does
+                                    // not gate. Re-enqueuing would only re-process a body
+                                    // that has not changed — and a recursive callee would
+                                    // re-feed this worklist forever.
                                     if (nonPointerCallEnqueued.add(callee))
                                     {
                                         workList.add(callee);
@@ -384,9 +398,11 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                                     {
                                         // The refused enqueue closes a call-graph cycle:
                                         // `func` calls `callee`, which reaches back to
-                                        // `func`. The front-end check would have rejected
-                                        // it had it not been disabled, and these targets do
-                                        // not allow recursion, so diagnose it here.
+                                        // `func`. The non-essential recursion validation
+                                        // (`checkForRecursiveFunctions`) would have
+                                        // rejected it had it not been disabled, and the
+                                        // targets that use this pass do not allow
+                                        // recursion, so diagnose it here.
                                         sink->diagnose(Diagnostics::UnsupportedRecursion{
                                             .callee = callee,
                                             .location = callInst->sourceLoc});

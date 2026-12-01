@@ -37,16 +37,18 @@ struct NoOpInitialAddressSpaceAssigner : public InitialAddressSpaceAssigner
 /// based on the address space of the arguments.
 ///
 /// When `sink` is non-null, the pass reports a recursion cycle it detects while bounding its
-/// work list (the front-end check reports the same error unless it was disabled), and — only
-/// when `reconcileSlots` is also set — runs the local-pointer-slot reconciliation pre-pass and
-/// reports `inconsistent-pointer-address-space` if a single local pointer slot is written
-/// pointer values in two different concrete address spaces. Only the SPIR-V legalizer opts
-/// into slot reconciliation; the other backends' targets do not model the logical/physical
-/// pointer split that pre-pass targets, so their behavior is unchanged.
+/// work list (the non-essential recursion validation, `checkForRecursiveFunctions`, reports
+/// the same error unless it was disabled), and — only when `reconcileSlots` is also set —
+/// runs the local-pointer-slot reconciliation pre-pass and reports
+/// `inconsistent-pointer-address-space` if a single local pointer slot is written pointer
+/// values in two different concrete address spaces. Only the SPIR-V legalizer opts into slot
+/// reconciliation; the other backends' targets do not model the logical/physical pointer
+/// split that pre-pass targets, so their behavior is unchanged. Slot reconciliation requires
+/// a sink, so that the conflicts it finds are always reported.
 void specializeAddressSpace(
     IRModule* module,
     InitialAddressSpaceAssigner* addrSpaceAssigner,
-    DiagnosticSink* sink = nullptr,
+    DiagnosticSink* sink,
     bool reconcileSlots = false);
 
 /// Traverse the user graph of the initial insts and fix up address spaces to make sure they are

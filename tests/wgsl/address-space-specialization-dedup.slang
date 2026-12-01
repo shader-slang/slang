@@ -7,11 +7,12 @@
 // (#13643). `f`, `g` and `h` each pass `Span.load` a pointer into the uniform address space, so
 // they must all share one `Span_load`. A callee is enqueued through the no-pointer-arg path at
 // most once per module (the bound that keeps a recursive call graph from re-feeding the work
-// list forever), so each of `f`, `g` and `h` is processed once, and a visit that re-encounters
-// an already-rewritten call must key it on `Span.load` and reuse the existing `Span_load`. The
-// call counts differ on purpose: an unwanted copy made on a later visit is only emitted if
-// some caller still calls it after the pass, and with unequal call counts `f`, `g` and `h`
-// would each end up calling a different copy.
+// list forever), so each of `f`, `g` and `h` is processed once and its duplicate call sites
+// refuse their re-enqueues; a visit whose call is already rewritten must key it on
+// `Span.load` and reuse the existing `Span_load`. The call counts differ on purpose: a
+// specialization created from a duplicate key would only be emitted if some caller still
+// calls it after the pass, and with unequal call counts `f`, `g` and `h` would each end up
+// calling a different copy.
 
 // SAME-COUNT-1: fn Span_load_{{[0-9]+}}(
 // SAME-NOT: fn Span_load_{{[0-9]+}}(
@@ -25,8 +26,8 @@
 
 // A caller that takes a pointer is itself specialized: `accumulate` is cloned for the
 // function-space `acc`. `computeMainCloned` and `viaLocal` each call `accumulate` once, and
-// `viaLocal`'s call already targets that clone on its single visit; the clone's `Span_load`
-// call must reuse the one `Span_load` that `f` also calls.
+// `viaLocal`'s call targets that clone once its own visit rewrites it through the key lookup;
+// the clone's `Span_load` call must reuse the one `Span_load` that `f` also calls.
 
 // CLONED-COUNT-1: fn accumulate_{{[0-9]+}}(
 // CLONED-NOT: fn accumulate_{{[0-9]+}}(
