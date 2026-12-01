@@ -443,15 +443,13 @@ public:
     Address emitBox(
         Address resultAddress,
         Address valueAddress,
-        Address payloadTypeAddress,
-        uint32_t payloadByteSize,
-        uint32_t payloadByteAlignment,
-        ConstArrayView<uint32_t> managedLeafOffsets);
+        const TypeDescriptor* boxDescriptor,
+        uint32_t payloadByteAlignment);
     Address emitUnbox(
         HGBCOpcode opcode,
         Address resultAddress,
         Address sourceAddress,
-        Address payloadTypeAddress,
+        const TypeDescriptor* boxDescriptor,
         uint32_t payloadByteSize,
         uint32_t caseTag,
         ConstArrayView<uint32_t> managedLeafOffsets);
@@ -469,21 +467,17 @@ public:
     /// Emits one complete AllocateObject record from resolved operands.
     Address emitAllocateObject(
         Address resultAddress,
-        Address classTypeAddress,
+        const TypeDescriptor* descriptor,
         uint32_t allocationByteSize,
-        uint32_t allocationByteAlignment,
-        uint32_t managedLeafOffsetsByteOffset,
-        ConstArrayView<uint32_t> elements);
+        uint32_t allocationByteAlignment);
 
     /// Emits one complete AllocateRuntimeArray record from resolved operands.
     Address emitAllocateRuntimeArray(
         Address resultAddress,
         Address elementCountAddress,
-        Address runtimeArrayTypeAddress,
-        uint32_t elementByteStride,
+        const TypeDescriptor* descriptor,
         uint32_t elementByteAlignment,
-        ScalarType countScalarType,
-        ConstArrayView<uint32_t> elements);
+        ScalarType countScalarType);
 
     /// Emits one complete MakeAggregate record from resolved operands.
     Address emitMakeAggregate(

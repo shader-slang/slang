@@ -1,13 +1,16 @@
 #pragma once
 
+#include "core/slang-array-view.h"
 #include "core/slang-basic.h"
 #include "slang-hgbc-format.h"
 #include "slang-hgvm-events.h"
 #include "slang-hgvm-invocation.h"
 
+#include <atomic>
 #include <cstddef>
 #include <limits>
 #include <type_traits>
+#include <utility>
 
 namespace Slang::HGVM
 {
@@ -19,7 +22,8 @@ static constexpr uint64_t kFramePayloadLimit = uint64_t(UINT32_MAX) + 1;
 static constexpr uint32_t kStorageBaseAlignment = 64;
 static constexpr uint32_t kInvalidInstructionWordOffset = 0xffffffffu;
 
-struct HeapObject;
+struct ObjectHeader;
+struct TypeDescriptor;
 
 /// Identifies how the payload of an `Address` locates its bytes.
 ///
@@ -110,7 +114,7 @@ struct Address
         return makeTagged(Tag::Native, rawPointer);
     }
 
-    static Address fromObject(HeapObject* object) { return fromNativePointer(object); }
+    static Address fromObject(ObjectHeader* object) { return fromNativePointer(object); }
 
     /// Decodes the address-space tag without inspecting the addressed value.
     ///
@@ -155,7 +159,7 @@ struct Address
         return reinterpret_cast<void*>(uintptr_t(getUnsignedPayload()));
     }
 
-    HeapObject* getObject() const { return static_cast<HeapObject*>(getNativePointer()); }
+    ObjectHeader* getObject() const { return static_cast<ObjectHeader*>(getNativePointer()); }
 
     explicit operator bool() const { return value != 0; }
 
@@ -209,11 +213,12 @@ static_assert(sizeof(StringValue) == 24);
 static_assert(offsetof(StringValue, owner) == 16);
 static_assert(std::is_trivially_copyable_v<StringValue>);
 
-/// Identifies the concrete interpreter object behind a heap `Address` without C++ RTTI.
+/// Classifies the interpreter representation of a managed HGVM type without C++ RTTI.
 ///
 /// Consider a staged buffer-dimensions operation: its record already says `StructuredBuffer`, so
-/// execution checks this compact tag in debug builds and casts directly to the corresponding C++
-/// type instead of looking up an HGBC type.
+/// execution checks the object's `TypeDescriptor::kind` in debug builds and casts directly to the
+/// corresponding C++ type instead of looking up an HGBC type. The same classification describes
+/// the static type of a managed value slot for staging and the debugger.
 enum class HeapObjectKind : uint32_t
 {
     StructuredBuffer,
@@ -231,26 +236,212 @@ enum class HeapObjectKind : uint32_t
     RayAccelerationStructure,
 };
 
-/// Provides the common tagged base for program-visible managed HGVM heap objects.
+static constexpr uint32_t kHeapObjectKindCount =
+    uint32_t(HeapObjectKind::RayAccelerationStructure) + 1;
+
+class ManagedHeap;
+
+/// Begins every HGVM heap object, so that any engine finds the reference count and the dynamic
+/// type of an object at the same offsets from its address.
 ///
-/// For example, a runtime-created structured buffer and texture both use `RefObject`'s atomic
-/// reference count, while `kind` lets trusted staged operations assert that they selected the
-/// matching concrete representation. Interpreter-owned const objects use a separate inline base.
-struct HeapObject : RefObject
+/// Consider a class instance referenced from two frame slots: both slots hold the native address
+/// of this header, `rc` is two, and `type` names the class's descriptor. When the second
+/// reference is released, `rc` reaches zero and the descriptor's `destroy` releases the
+/// instance's managed fields and frees its storage.
+///
+/// A positive count is a local-mode count that only the owning thread touches, so it changes
+/// through a relaxed load and a relaxed store rather than an atomic read-modify-write; both compile
+/// to ordinary loads and stores. Negative counts are reserved for a shared mode that stores `-n`
+/// and changes only through atomic read-modify-write, and zero is reserved as well. Keeping the
+/// field a `std::atomic` makes both modes well-defined C++ without an atomic view of a plain
+/// integer.
+struct ObjectHeader
 {
-    explicit HeapObject(HeapObjectKind objectKind)
-        : kind(objectKind)
+    explicit ObjectHeader(const TypeDescriptor* objectType)
+        : rc(1), type(objectType)
     {
     }
+    ObjectHeader(const ObjectHeader&) = delete;
+    ObjectHeader& operator=(const ObjectHeader&) = delete;
 
-    HeapObjectKind kind;
-#if SLANG_ENABLE_HGVM_EVENT_TRACKING
-    ~HeapObject() override;
-    RefPtr<EventTracker> eventTracker;
-    uint64_t trackedByteSize = 0;
-    HGBCId trackedTypeId = 0;
-    EventOrigin allocationOrigin;
-#endif
+    std::atomic<int64_t> rc;
+    const TypeDescriptor* type;
+};
+
+static_assert(std::is_standard_layout_v<ObjectHeader>);
+static_assert(std::atomic<int64_t>::is_always_lock_free);
+static_assert(offsetof(ObjectHeader, rc) == 0);
+static_assert(offsetof(ObjectHeader, type) == 8);
+static_assert(sizeof(ObjectHeader) == 16);
+
+/// Releases everything an object owns and frees its storage after its count reaches zero.
+using DestroyObjectFunc = void (*)(ObjectHeader* object) noexcept;
+
+/// Lists the offsets of the fields inside an object that each hold one owning reference.
+///
+/// The offsets live in the owning `ManagedHeap`'s descriptor storage, so a descriptor stays a
+/// trivially copyable value.
+struct ManagedFieldOffsets
+{
+    const uint32_t* offsets;
+    uint32_t count;
+
+    ConstArrayView<uint32_t> getView() const { return makeConstArrayView(offsets, Index(count)); }
+};
+
+/// Describes the fields of a class instance, which follow the header in the same allocation.
+struct ClassObjectLayout
+{
+    /// Object-relative offsets of the reference-holding fields.
+    ManagedFieldOffsets managedFields;
+};
+
+/// Describes the payload of a box, which follows the header in the same allocation.
+struct BoxObjectLayout
+{
+    uint32_t payloadByteOffset;
+    uint32_t payloadByteSize;
+    /// Payload-relative offsets of the reference-holding fields.
+    ManagedFieldOffsets managedFields;
+};
+
+/// Describes the elements of a runtime array, which follow the header in the same allocation.
+struct RuntimeArrayObjectLayout
+{
+    /// Places the first element after the header, aligned for the element type.
+    uint32_t payloadByteOffset;
+    uint32_t elementByteStride;
+    /// Element-relative offsets of the reference-holding fields.
+    ManagedFieldOffsets elementManagedFields;
+};
+
+/// Describes one dynamic object type for operations that receive only an object reference.
+///
+/// Consider `class Holder { Counter child; uint count; }`: every `Holder` instance points at the
+/// same descriptor, whose class layout lists the offset of `child`, so destroying an instance
+/// releases `child` without per-object metadata. A texture instead points at a descriptor whose
+/// `destroy` runs the C++ destructor of its interpreter wrapper and has no layout. Only classes,
+/// boxes, and runtime arrays have a layout, and `kind` selects which member of the layout union
+/// is active; the accessors assert that selection. Every descriptor belongs to one VM's
+/// `ManagedHeap`, which outlives all objects of that VM.
+struct TypeDescriptor
+{
+    DestroyObjectFunc destroy = nullptr;
+    HeapObjectKind kind = HeapObjectKind::Class;
+    ManagedHeap* heap = nullptr;
+    /// Names the canonical staged type of a class or runtime array, or the payload type of a box.
+    /// Programs that load the same type share it; host objects leave it null.
+    Address typeAddress;
+
+    const ClassObjectLayout& getClassLayout() const
+    {
+        SLANG_ASSERT(kind == HeapObjectKind::Class);
+        return classLayout;
+    }
+    const BoxObjectLayout& getBoxLayout() const
+    {
+        SLANG_ASSERT(kind == HeapObjectKind::Box);
+        return boxLayout;
+    }
+    const RuntimeArrayObjectLayout& getRuntimeArrayLayout() const
+    {
+        SLANG_ASSERT(kind == HeapObjectKind::RuntimeArray);
+        return runtimeArrayLayout;
+    }
+
+    union
+    {
+        ClassObjectLayout classLayout = {};
+        BoxObjectLayout boxLayout;
+        RuntimeArrayObjectLayout runtimeArrayLayout;
+    };
+};
+
+/// Destroys an object whose count has reached zero, deferring deep chains to a worklist.
+void destroyObject(ObjectHeader* object) noexcept;
+
+// The VM does not run on multiple threads yet, so every object is in local mode and reference
+// counting needs no atomic read-modify-write. In local mode the count is positive and only the
+// thread that owns the object changes it, through a relaxed load followed by a relaxed store,
+// which compile to ordinary loads and stores. The negative shared mode is reserved and not yet
+// enabled; see `ObjectHeader` for the encoding. The assertions below catch any count outside
+// local mode.
+
+/// Adds one reference to a local-mode object.
+SLANG_FORCE_INLINE void retainObject(ObjectHeader* object)
+{
+    int64_t count = object->rc.load(std::memory_order_relaxed);
+    SLANG_ASSERT(count > 0 && "HGVM retained an object that is not in local mode");
+    object->rc.store(count + 1, std::memory_order_relaxed);
+}
+
+/// Drops one reference to a local-mode object and destroys the object at the last reference.
+SLANG_FORCE_INLINE void releaseObject(ObjectHeader* object)
+{
+    int64_t count = object->rc.load(std::memory_order_relaxed);
+    SLANG_ASSERT(count > 0 && "HGVM released an object that is not in local mode");
+    object->rc.store(count - 1, std::memory_order_relaxed);
+    if (count == 1)
+        destroyObject(object);
+}
+
+/// Holds one counted reference to a heap object from C++ code, such as a pending GPU batch.
+///
+/// For example, `HeapRef<Texture2DObject>(texture)` retains `texture` until the reference is
+/// destroyed, while `HeapRef<Texture2DObject>::adopt(allocateTexture())` takes over the
+/// allocation's initial reference without retaining it again. As with `RefPtr`, a raw pointer
+/// converts implicitly and is retained, so `leases.add(buffer)` keeps `buffer` alive.
+template<typename T = ObjectHeader>
+class HeapRef
+{
+public:
+    HeapRef() = default;
+    HeapRef(T* object)
+        : m_object(object)
+    {
+        if (m_object)
+            retainObject(m_object);
+    }
+    HeapRef(const HeapRef& other)
+        : HeapRef(other.m_object)
+    {
+    }
+    HeapRef(HeapRef&& other) noexcept
+        : m_object(other.m_object)
+    {
+        other.m_object = nullptr;
+    }
+    ~HeapRef() { reset(); }
+
+    HeapRef& operator=(HeapRef other) noexcept
+    {
+        std::swap(m_object, other.m_object);
+        return *this;
+    }
+
+    /// Takes over one existing reference to `object`.
+    static HeapRef adopt(T* object)
+    {
+        HeapRef result;
+        result.m_object = object;
+        return result;
+    }
+
+    void reset()
+    {
+        if (T* object = m_object)
+        {
+            m_object = nullptr;
+            releaseObject(object);
+        }
+    }
+
+    T* get() const { return m_object; }
+    T* operator->() const { return m_object; }
+    explicit operator bool() const { return m_object != nullptr; }
+
+private:
+    T* m_object = nullptr;
 };
 
 /// Distinguishes fixed-width scalar and aggregate data from variable-sized binary literal bytes.

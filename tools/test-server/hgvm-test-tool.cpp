@@ -210,6 +210,13 @@ SlangResult HGVMTestTool::execute(
             error);
         if (SLANG_FAILED(result) || options.reportCheckpointIntermediates)
             runtime->prependDebugMessages(error);
+        if (SLANG_SUCCEEDED(result))
+        {
+            // Closing explicitly reports objects that the program failed to release.
+            String closeError;
+            result = runtime->getVirtualMachine()->close(closeError);
+            error.append(closeError);
+        }
     }
 
     String waitError;

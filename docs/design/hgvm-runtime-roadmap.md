@@ -1,6 +1,7 @@
 # HGVM Runtime, Interop, and AOT Roadmap
 
-Status: design agreed on 20 November 2026. Phase 0a is implemented; later phases are not. Each
+Status: design agreed on 20 November 2026. Phase 0a and step 0b-1 of Phase 0b are implemented;
+later steps are not. Each
 phase below lists its deliverables, the HGBC opcodes it deletes, and its acceptance criteria, so the
 roadmap can be executed phase by phase. Decisions marked _settled_ were confirmed in design
 discussion; items under [Open questions](#open-questions) still need a decision before the phase
@@ -35,7 +36,7 @@ ahead-of-time (AOT) compiler only has to translate a small instruction set.
 +------------------------------------------------------------------------------------+
 +------------------------------------ VM core ISA -----------------------------------+
 | arithmetic, control flow, memory (T* values are raw host addresses),               |
-| Call / CallNative / CallNativeIndirect, Retain / Release / FixLifetime,            |
+| Call / CallNative / CallNativeIndirect, Retain / Release / FreeObject,             |
 | object allocation and free, PlatformSwitch, IMPT / EXPT sections,                  |
 | EMBD shader-module data, debug instructions                                        |
 +------------------------------------------------------------------------------------+
@@ -215,9 +216,18 @@ The compiler, not the stager, owns reference counting, because the AOT compiler 
 must execute identical ownership operations and because only Slang IR knows ownership semantics
 well enough to optimize them.
 
-- New instructions `OpRetain`, `OpRelease`, `OpFixLifetime`, `OpFreeObject`, and later
-  `OpIsUnique`. Struct values are released field by field in IR; HGBC `OpRelease` applies to one
-  reference (class, String, Box, RuntimeArray, COM reference).
+- New instructions `OpRetain`, `OpRelease`, `OpFreeObject`, and later `OpIsUnique`. Struct values
+  are released field by field in IR; HGBC `OpRelease` applies to one reference (class, String,
+  Box, RuntimeArray, COM reference).
+- Slang IR also gets `KeepAliveUntilHere`, which has no HGBC counterpart. `keepAliveUntilHere %x`
+  marks the earliest point at which `%x`'s lifetime may end: it acts as a use of `%x`, does not
+  change any count, and no release of `%x` may move above it. Lower-to-IR emits it at the end of a
+  named local's scope, because only lower-to-IR still knows scopes while retain and release are
+  inserted much later, and Phase 1 emits it after the last use of a raw `T*` derived from a heap
+  object. The ownership pass places each release after it and then removes it, so HGBC carries
+  only the final release positions, which both engines execute verbatim. A retain/release pair
+  could not express the same constraint: the optimizer would remove the pair as redundant, or keep
+  it at a runtime cost.
 - Conventions recorded in function signatures: parameters are borrowed (+0), results are owned
   (+1), and a `consuming` parameter transfers ownership.
 - The insertion and optimization pass runs late in the IR pipeline, after a reserved slot for
@@ -235,8 +245,14 @@ well enough to optimize them.
   threads without a VM execution context (foreign threads, the Python garbage collector) enqueue
   the object for a VM thread. Thread-affine resources are handled by their library, for example a
   window's `__deinit` posts destruction to the main thread.
-- `this` must not escape from `__deinit`, checked at compile time, so the runtime needs no
-  resurrection handling.
+- `__deinit` may use `this` freely, including through temporary retains, but `this` must not
+  outlive it, as in Swift. A destroy function sets the count to one before calling `__deinit`, so
+  temporary retains and releases never reach zero again, and checks afterwards that the count is
+  still one. Otherwise the program has kept a reference to the object, and the VM reports a
+  runtime error naming the class (the interpreter fails the invocation and AOT code traps) and
+  leaks the object instead of freeing it. A deinit therefore runs at most once, and objects are
+  never resurrected. A compile-time check would be either too conservative or unsound without a
+  borrow checker, and the runtime check can later be relaxed without breaking programs.
 - Deep releases switch from recursion to a thread-local worklist past a depth threshold.
 - There is no cycle collector; cycles leak until `weak` references exist.
 - VM close releases outstanding host-held values explicitly; it does not sweep the heap.
@@ -275,19 +291,28 @@ Every heap object uses one header:
 
 ```c
 struct ObjectHeader {
-    uint64_t rc;                  // count; negative means shared (atomic) mode; room for weak side table
+    int64_t rc;                   // count; negative means shared (atomic) mode; room for weak side table
     const TypeDescriptor* type;   // compiler-generated, in the program's read-only data
 };
 ```
+
+In C++ the count is a `std::atomic<int64_t>`. A positive count is in local mode: only the owning
+thread touches it, through a relaxed load followed by a relaxed store, which compile to ordinary
+loads and stores. A relaxed `fetch_add` would not do, because an atomic read-modify-write is costly
+whatever its memory order. Shared mode stores `-n` and changes only through atomic
+read-modify-write; zero is reserved. Keeping the field atomic makes both modes well-defined C++
+without an atomic view of a plain integer. Swift's runtime uses the same pattern.
 
 `TypeDescriptor` holds the destroy function, a mark-shared function, the canonical type identity
 (the address-based identity already used by Python interop), the parent class, size and alignment,
 and the debug layout. The type pointer is required because classes can inherit (a `Base` reference
 may hold a `Derived`), downcasts need the dynamic type, publishing to another thread must find each
 object's mark-shared function, foreign-thread releases have no static type, and the debugger
-inspects arbitrary objects. The C++ virtual table pointer, `HeapObjectKind`, the per-object copy of
-`managedLeafOffsets`, and the debug-only event-tracking fields (moved to a side table keyed by
-address) are removed. The AOT compiler still calls destroy directly for classes without subclasses
+inspects arbitrary objects. The C++ virtual table pointer, the per-object `HeapObjectKind` tag, the
+per-object copy of `managedLeafOffsets`, and the debug-only event-tracking fields (moved to a side
+table keyed by address) are removed. `HeapObjectKind` remains as a classification of the
+interpreter representation, held by the descriptor, and shrinks as Phases 2 and 4 move host
+objects into libraries. The AOT compiler still calls destroy directly for classes without subclasses
 in the linked program, and objects that do not escape can be stack-allocated or scalar-replaced.
 
 ### Interface values and boxing
@@ -507,9 +532,10 @@ Implementation notes:
 
 Deliverables:
 
-- `OpRetain`, `OpRelease`, `OpFixLifetime`, `OpFreeObject`; ownership conventions in signatures;
-  the late IR pass that inserts and optimizes them.
-- `__deinit` in the front end, compiler-generated destroy functions, the `this`-escape check.
+- `OpRetain`, `OpRelease`, `OpFreeObject`, and the IR-only `KeepAliveUntilHere`; ownership
+  conventions in signatures; the late IR pass that inserts and optimizes them.
+- `__deinit` in the front end, compiler-generated destroy functions, the runtime `this`-escape
+  check.
 - Unified object header and `TypeDescriptor`; Box uses descriptor copy/destroy functions.
 - Boxing improvements: class-as-box, borrowed payload access, copy-on-write with `OpIsUnique`.
 - The stager stops inserting ownership operations; `OwningSlot` cleanup is deleted.
@@ -517,6 +543,44 @@ Deliverables:
 Acceptance: tests pin deinit order (FIFO by release), lexical lifetimes of guard objects, last-use
 release of plain values, deep-list release without stack overflow, and boxing without extra
 allocation for classes.
+
+Steps, each a separate change:
+
+1. **0b-1, unified object header (runtime only).** `ObjectHeader` and `TypeDescriptor` replace
+   `HeapObject : RefObject`; destruction runs through the descriptor; deep releases use a
+   worklist; the VM can report objects that are still alive when it closes.
+2. **0b-2, compiler-owned reference counting.** `OpRetain`, `OpRelease`, `OpFreeObject`, signature
+   conventions, the late ownership pass, and compiler-generated destroy functions for classes, box
+   payloads, and runtime-array elements. The stager stops inserting ownership operations and
+   `OwningSlot` is deleted. This step cannot be split, because either the stager or the compiler
+   owns reference counting. After it, descriptors no longer need managed-field offsets, except that
+   `discoverRayArguments` keeps scanning the staged ones to find ray-tracing resources until
+   Phase 4 replaces `DispatchRays`.
+3. **0b-3, `__deinit`.** The front-end feature, the runtime escape check, and lexical lifetimes
+   through `KeepAliveUntilHere`, which first has an observable effect here.
+4. **0b-4, boxing improvements.** Class-as-box, borrowed payload access, `OpIsUnique` and
+   copy-on-write.
+5. Optionally, **0b-5, ownership optimizations** such as borrow inference and `consuming`.
+
+Implementation notes for 0b-1:
+
+- `ObjectHeader` and `TypeDescriptor` are in `slang-hgvm-types.h`. `ManagedHeap`
+  (`slang-hgvm-heap.h`) allocates and frees every heap object of a VM, so live counts and
+  allocation events are kept in one place. It also owns every descriptor, and it limits
+  nested destruction to `ManagedHeap::kMaxDestroyDepth` levels, queueing deeper objects for the
+  outermost destruction to finish.
+- A descriptor's layout is a union selected by its kind: a class lists its reference-holding field
+  offsets, a box adds the payload's offset and size, and a runtime array has the first element's
+  offset, the element stride, and the element's field offsets. Host objects have no layout.
+- Host objects derive from `ObjectHeader` and share one descriptor per kind, whose destroy runs
+  the C++ destructor. Class instances, boxes, and runtime arrays are a header followed by their
+  fields, payload, or elements in one allocation. Staging creates one descriptor per class, box payload type, and runtime-array
+  type, publishes it when the program commits, and stores it in the allocation record.
+- Until 0b-2, destruction and copying of classes, boxes, and runtime arrays read the field offsets
+  in the descriptor's layout.
+- `Desc::reportLeakedObjects` makes `close` fail when objects are still alive after the VM has
+  released everything it owns. slangi and the test server enable it and close the VM after a
+  successful run, so every HGVM test also checks that its program released all of its objects.
 
 ### Phase 1: interop core
 
@@ -714,6 +778,7 @@ Both are fixed on master by shader-slang/slang#14679.
 | Staging and execution         | `source/slang-hgvm/slang-hgvm-interpreter.cpp`, `slang-hgvm-staged-records.h`, `slang-hgvm-staged-record-builder.*` |
 | Addresses and heap objects    | `source/slang-hgvm/slang-hgvm-types.h`                                                                              |
 | Frame stack                   | `source/slang-hgvm/slang-hgvm-frame-stack.h`, `slang-hgvm-frame-stack.cpp`                                          |
+| Object lifetimes              | `source/slang-hgvm/slang-hgvm-heap.h`, `slang-hgvm-heap.cpp`                                                        |
 | Host services (to be removed) | `source/slang-hgvm/slang-hgvm.h` (`IHGVMHostServices`)                                                              |
 | WASM bridge                   | `source/slangvm-wasm/slangvm-browser-call.cpp`, `slangvm-browser-host.cpp`, `javascript/slangvm/src/`               |
 | Runtime libraries             | `source/standard-modules/host/runtime/`                                                                             |

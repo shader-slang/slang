@@ -1052,30 +1052,24 @@ Address StagedRecordBuilder::emitParameter(
 Address StagedRecordBuilder::emitBox(
     Address resultAddress,
     Address valueAddress,
-    Address payloadTypeAddress,
-    uint32_t payloadByteSize,
-    uint32_t payloadByteAlignment,
-    ConstArrayView<uint32_t> managedLeafOffsets)
+    const TypeDescriptor* boxDescriptor,
+    uint32_t payloadByteAlignment)
 {
     StagedRecord::Box record;
-    record.header = makeHeader(
-        uint32_t(HGBCOpcode::Box),
-        1,
-        StagedRecord::getByteSize<StagedRecord::Box, uint32_t>(managedLeafOffsets.getCount()));
+    record.header =
+        makeHeader(uint32_t(HGBCOpcode::Box), 1, StagedRecord::getByteSize<StagedRecord::Box>());
     record.header.resultAddress = resultAddress;
     record.valueAddress = valueAddress;
-    record.payloadTypeAddress = payloadTypeAddress;
-    record.payloadByteSize = payloadByteSize;
+    record.boxDescriptor = boxDescriptor;
     record.payloadByteAlignment = payloadByteAlignment;
-    record.managedLeafCount = uint32_t(managedLeafOffsets.getCount());
-    return emitRecord(record, managedLeafOffsets);
+    return emitRecord(record);
 }
 
 Address StagedRecordBuilder::emitUnbox(
     HGBCOpcode opcode,
     Address resultAddress,
     Address sourceAddress,
-    Address payloadTypeAddress,
+    const TypeDescriptor* boxDescriptor,
     uint32_t payloadByteSize,
     uint32_t caseTag,
     ConstArrayView<uint32_t> managedLeafOffsets)
@@ -1087,7 +1081,7 @@ Address StagedRecordBuilder::emitUnbox(
         StagedRecord::getByteSize<StagedRecord::Unbox, uint32_t>(managedLeafOffsets.getCount()));
     record.header.resultAddress = resultAddress;
     record.sourceAddress = sourceAddress;
-    record.payloadTypeAddress = payloadTypeAddress;
+    record.boxDescriptor = boxDescriptor;
     record.payloadByteSize = payloadByteSize;
     record.caseTag = caseTag;
     record.managedLeafCount = uint32_t(managedLeafOffsets.getCount());
@@ -1145,49 +1139,40 @@ Address StagedRecordBuilder::emitConvertTaggedUnion(
 
 Address StagedRecordBuilder::emitAllocateObject(
     Address resultAddress,
-    Address classTypeAddress,
+    const TypeDescriptor* descriptor,
     uint32_t allocationByteSize,
-    uint32_t allocationByteAlignment,
-    uint32_t managedLeafOffsetsByteOffset,
-    ConstArrayView<uint32_t> elements)
+    uint32_t allocationByteAlignment)
 {
     StagedRecord::AllocateObject record;
     record.header = makeHeader(
         uint32_t(HGBCOpcode::AllocateObject),
         0,
-        StagedRecord::getByteSize<StagedRecord::AllocateObject, uint32_t>(elements.getCount()));
-    record.managedLeafCount = uint32_t(elements.getCount());
-    record.classTypeAddress = classTypeAddress;
+        StagedRecord::getByteSize<StagedRecord::AllocateObject>());
+    record.descriptor = descriptor;
     record.allocationByteSize = allocationByteSize;
     record.allocationByteAlignment = allocationByteAlignment;
-    record.managedLeafOffsetsByteOffset = managedLeafOffsetsByteOffset;
     record.header.resultAddress = resultAddress;
-    return emitRecord(record, elements);
+    return emitRecord(record);
 }
 
 Address StagedRecordBuilder::emitAllocateRuntimeArray(
     Address resultAddress,
     Address elementCountAddress,
-    Address runtimeArrayTypeAddress,
-    uint32_t elementByteStride,
+    const TypeDescriptor* descriptor,
     uint32_t elementByteAlignment,
-    ScalarType countScalarType,
-    ConstArrayView<uint32_t> elements)
+    ScalarType countScalarType)
 {
     StagedRecord::AllocateRuntimeArray record;
     record.header = makeHeader(
         uint32_t(HGBCOpcode::AllocateRuntimeArray),
         1,
-        StagedRecord::getByteSize<StagedRecord::AllocateRuntimeArray, uint32_t>(
-            elements.getCount()));
-    record.elementManagedLeafCount = uint32_t(elements.getCount());
+        StagedRecord::getByteSize<StagedRecord::AllocateRuntimeArray>());
     record.elementCountAddress = elementCountAddress;
-    record.runtimeArrayTypeAddress = runtimeArrayTypeAddress;
-    record.elementByteStride = elementByteStride;
+    record.descriptor = descriptor;
     record.elementByteAlignment = elementByteAlignment;
     record.countScalarType = countScalarType;
     record.header.resultAddress = resultAddress;
-    return emitRecord(record, elements);
+    return emitRecord(record);
 }
 
 Address StagedRecordBuilder::emitMakeAggregate(

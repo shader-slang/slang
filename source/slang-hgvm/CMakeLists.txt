@@ -42,6 +42,8 @@ slang_add_target(
         ${CMAKE_CURRENT_SOURCE_DIR}/slang-hgvm-buffer-pool.h
         ${CMAKE_CURRENT_SOURCE_DIR}/slang-hgvm-frame-stack.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/slang-hgvm-frame-stack.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/slang-hgvm-heap.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/slang-hgvm-heap.h
         ${CMAKE_CURRENT_SOURCE_DIR}/slang-hgvm-interpreter.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/slang-hgvm-interpreter.h
         ${CMAKE_CURRENT_SOURCE_DIR}/slang-hgvm-types.h

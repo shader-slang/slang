@@ -114,7 +114,7 @@ void DeviceState::buildRayAccelerationStructure(
         for (uint32_t i = 0; i < inputs->elementCount; ++i)
         {
             Address input =
-                Address::fromNativePointer(inputs->payload + i * inputs->elementByteStride);
+                Address::fromNativePointer(inputs->getPayload() + i * inputs->getElementByteStride());
             if (!interpreter.readValueAt<Address>(input, record.fieldOffsets[0]))
                 fail(
                     "HGVM ray scene instances require a built bottom-level acceleration structure");
@@ -180,11 +180,11 @@ void DeviceState::buildRayAccelerationStructure(
         // initialized triangle explicitly instead of asking List to default-create slots;
         // `List` default-constructs its elements, so this one array stays a `std::vector`.
         std::vector<rhi::AccelerationStructureBuildInput> geometries;
-        List<RefPtr<StructuredBufferObject>> leases;
+        List<HeapRef<StructuredBufferObject>> leases;
         for (uint32_t i = 0; i < inputs->elementCount; ++i)
         {
             Address input =
-                Address::fromNativePointer(inputs->payload + i * inputs->elementByteStride);
+                Address::fromNativePointer(inputs->getPayload() + i * inputs->getElementByteStride());
             if (record.inputKind == HGBCAccelerationStructureInputKind::AABBs)
             {
                 if (!interpreter.readValueAt<Address>(input, record.fieldOffsets[0]))

@@ -30,7 +30,7 @@
 
 namespace Slang::HGVM
 {
-struct HeapObject;
+struct ObjectHeader;
 enum class HeapObjectKind : uint32_t;
 class EventTracker;
 class InterpreterCore;
@@ -307,8 +307,14 @@ public:
     /// Pass this value to the corresponding completion event immediately after the call returns.
     void beginOperation(uint64_t& outStartTimeNanoseconds) noexcept;
 
-    void trackHeapAlloc(HeapObject* object, uint64_t byteSize) noexcept;
-    void trackHeapFree(const HeapObject* object, uint64_t byteSize) noexcept;
+    /// Records the size, type, and origin of a new object until `trackHeapFree` reports it.
+    void trackHeapAlloc(
+        const ObjectHeader* object,
+        HeapObjectKind kind,
+        uint64_t byteSize) noexcept;
+    /// Reports the release of an object that `trackHeapAlloc` recorded. The object's storage may
+    /// already be freed, so only its address identifies it.
+    void trackHeapFree(const ObjectHeader* object, HeapObjectKind kind) noexcept;
     void trackPayloadAlloc(const void* address, uint64_t byteSize, uint32_t alignment) noexcept;
     void trackPayloadFree(const void* address) noexcept;
     void trackModuleLoad(
@@ -402,6 +408,14 @@ private:
     uint64_t m_nextBatchId = 1;
     uint64_t m_nextExecutionId = 1;
     Dictionary<const void*, RefPtr<TrackedPipelineDescription>> m_pipelineDescriptions;
+    /// Describes one live tracked object so that its free event repeats its allocation identity.
+    struct TrackedHeapAllocation
+    {
+        uint64_t byteSize = 0;
+        HGBCId typeId = 0;
+        EventOrigin origin;
+    };
+    Dictionary<const ObjectHeader*, TrackedHeapAllocation> m_heapAllocations;
     rhi::IDevice* m_device;
     uint64_t m_timestampFrequency = 0;
     List<ComPtr<rhi::IQueryPool>> m_freeQueryPools;

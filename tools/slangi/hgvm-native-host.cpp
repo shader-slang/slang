@@ -819,6 +819,9 @@ SlangResult NativeHGVMRuntime::create(
     desc.debugMessages = &environment->m_impl->debugCallback;
     desc.enableEventTracking = eventSink != nullptr;
     desc.eventSink = eventSink;
+    // slangi and the test server close the VM explicitly after a successful run, so every HGVM
+    // test also checks that the program released all of its objects.
+    desc.reportLeakedObjects = true;
     if (enableDebugging)
     {
         runtime->m_impl->debugSession = new DebugSession(desc);
@@ -896,6 +899,7 @@ SlangResult executeNativeHGBCProgram(
         runtime->prependDebugMessages(outError);
         return callResult;
     }
+    SLANG_RETURN_ON_FAIL(runtime->getVirtualMachine()->close(outError));
 
     // RHI delivers successful shader compiler diagnostics through its debug callback too.
     // Checkpoint reports must reach the caller even when execution succeeds.

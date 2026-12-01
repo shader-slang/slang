@@ -94,8 +94,8 @@ SLANG_UNIT_TEST(hgvmStagedRecordOperands)
     StagedRecord::TypeInfo type;
     type.kind = TypeKind::Struct;
     type.byteSize = 8;
-    Address fieldNameAddress = Address::makeAbsoluteInstruction(
-        builder.appendAlignedBytes(literal, sizeof(literal)));
+    Address fieldNameAddress =
+        Address::makeAbsoluteInstruction(builder.appendAlignedBytes(literal, sizeof(literal)));
     StagedRecord::StructFieldInfo fields[] = {{values[0], fieldNameAddress, sizeof(literal), 4}};
     Address typeAddress = builder.emitTypeInfo(type, makeArrayView(fields), {});
     builder.finalize();
@@ -291,33 +291,29 @@ SLANG_UNIT_TEST(hgvmStagedRecordCanonicalTypes)
     Address type = Address::makeAbsoluteInstruction(256);
     Address arrayType = Address::makeAbsoluteInstruction(512);
     Address slot = Address::makeRelativeFrame(8);
-    uint32_t managedOffsets[] = {0};
-    Address box = builder.emitBox(slot, slot, type, 8, 8, makeArrayView(managedOffsets));
+    TypeDescriptor boxDescriptor;
+    boxDescriptor.kind = HeapObjectKind::Box;
+    boxDescriptor.typeAddress = type;
+    TypeDescriptor arrayDescriptor;
+    arrayDescriptor.kind = HeapObjectKind::RuntimeArray;
+    arrayDescriptor.typeAddress = arrayType;
+    Address box = builder.emitBox(slot, slot, &boxDescriptor, 8);
     Address field = builder.emitFieldExtract(slot, slot, 16, 8, type);
-    Address allocation = builder.emitAllocateRuntimeArray(
-        slot,
-        slot,
-        arrayType,
-        8,
-        8,
-        ScalarType::UInt32,
-        makeArrayView(managedOffsets));
+    Address allocation =
+        builder.emitAllocateRuntimeArray(slot, slot, &arrayDescriptor, 8, ScalarType::UInt32);
     StagedRecord::TaggedUnionCase cases[] = {{0, {}}, {1, type}};
     Address tagged = builder.emitMakeTaggedUnion(slot, slot, slot, makeArrayView(cases));
     builder.finalize();
 
     const auto* boxRecord =
         storage.getRecord<StagedRecord::Box>(uint32_t(box.getUnsignedPayload()));
-    SLANG_CHECK(boxRecord->payloadTypeAddress.value == type.value);
-    SLANG_CHECK(boxRecord->getManagedLeafOffsets().getCount() == 1);
-    SLANG_CHECK(boxRecord->getManagedLeafOffsets()[0] == 0);
+    SLANG_CHECK(boxRecord->boxDescriptor == &boxDescriptor);
     SLANG_CHECK(
         storage.getRecord<StagedRecord::FieldExtract>(uint32_t(field.getUnsignedPayload()))
             ->classTypeAddress.value == type.value);
     const auto* arrayRecord = storage.getRecord<StagedRecord::AllocateRuntimeArray>(
         uint32_t(allocation.getUnsignedPayload()));
-    SLANG_CHECK(arrayRecord->runtimeArrayTypeAddress.value == arrayType.value);
-    SLANG_CHECK(arrayRecord->getManagedLeafOffsets().getCount() == 1);
+    SLANG_CHECK(arrayRecord->descriptor == &arrayDescriptor);
     const auto* taggedRecord =
         storage.getRecord<StagedRecord::MakeTaggedUnion>(uint32_t(tagged.getUnsignedPayload()));
     SLANG_CHECK(!taggedRecord->getCases()[0].payloadTypeAddress);
