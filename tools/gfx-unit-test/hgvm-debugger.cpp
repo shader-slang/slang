@@ -738,11 +738,11 @@ SLANG_UNIT_TEST(hgvmDebuggerTextureMips)
     {
         List<uint8_t> bytes;
         bool failWrites = false;
-        SlangResult write(std::span<const uint8_t> source) override
+        SlangResult write(ConstArrayView<uint8_t> source) override
         {
             if (failWrites)
                 return SLANG_FAIL;
-            bytes.addRange(source.data(), Index(source.size()));
+            bytes.addRange(source.getBuffer(), Index(size_t(source.getCount())));
             return SLANG_OK;
         }
     };
@@ -787,7 +787,8 @@ SLANG_UNIT_TEST(hgvmDebuggerTextureMips)
                     SLANG_SUCCEEDED(session.exportTextureMip(mips[mip].reference, writer, error)));
                 DecodedTextureImage image;
                 std::string decodeError;
-                SLANG_CHECK_ABORT(decodeTextureEXR(asByteSpan(writer.bytes), image, decodeError));
+                SLANG_CHECK_ABORT(
+                    decodeTextureEXR(writer.bytes.getArrayView(), image, decodeError));
                 SLANG_CHECK(image.width == Math::Max(1u, 7u >> mip));
                 SLANG_CHECK(image.height == Math::Max(1u, 3u >> mip));
                 for (Index i = 0; i < image.rgba.getCount(); i += 4)
@@ -858,14 +859,14 @@ SLANG_UNIT_TEST(hgvmTextureEXRFormats)
                 memcpy(bytes + y * layout.rowPitch + x * pixelSize, test.pixel, pixelSize);
         List<uint8_t> exr;
         std::string error;
-        SLANG_CHECK_ABORT(encodeTextureEXR(info, layout, bytes, exr, error));
+        SLANG_CHECK_ABORT(encodeTextureEXR(info, layout, makeConstArrayView(bytes), exr, error));
         DecodedTextureImage image;
-        SLANG_CHECK_ABORT(decodeTextureEXR(asByteSpan(exr), image, error));
+        SLANG_CHECK_ABORT(decodeTextureEXR(exr.getArrayView(), image, error));
         SLANG_CHECK(image.width == 2 && image.height == 2);
         for (Index i = 0; i < image.rgba.getCount(); ++i)
             SLANG_CHECK(Math::Abs(image.rgba[i] - test.expected[i % 4]) < 0.00001f);
         info.format = rhi::Format::RGB10A2Unorm;
-        SLANG_CHECK(!encodeTextureEXR(info, layout, bytes, exr, error));
+        SLANG_CHECK(!encodeTextureEXR(info, layout, makeConstArrayView(bytes), exr, error));
         SLANG_CHECK(error.find("not supported") != std::string::npos);
     }
 }

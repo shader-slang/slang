@@ -4,7 +4,6 @@
 
 #include "slang-hgvm.h"
 
-#include <span>
 #include <string>
 
 namespace Slang::HGVM
@@ -30,20 +29,8 @@ class SequentialByteWriter
 {
 public:
     virtual ~SequentialByteWriter() = default;
-    virtual SlangResult write(std::span<const uint8_t> bytes) = 0;
+    virtual SlangResult write(ConstArrayView<uint8_t> bytes) = 0;
 };
-
-/// Views the bytes of `bytes` as a span, the form taken by `SequentialByteWriter` and the codecs.
-inline std::span<const uint8_t> asByteSpan(const List<uint8_t>& bytes)
-{
-    return {bytes.getBuffer(), size_t(bytes.getCount())};
-}
-
-/// Views the bytes of `bytes` as a writable span.
-inline std::span<uint8_t> asByteSpan(List<uint8_t>& bytes)
-{
-    return {bytes.getBuffer(), size_t(bytes.getCount())};
-}
 
 /// A decoded, tightly packed, row-major RGBA32Float image.
 struct DecodedTextureImage
@@ -68,7 +55,7 @@ bool encodeTextureImage(
     HGBCImageCodec codec,
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
-    std::span<const uint8_t> source,
+    ConstArrayView<uint8_t> source,
     SequentialByteWriter& destination,
     uint64_t& outBytesProduced,
     std::string& outError);
@@ -76,7 +63,7 @@ bool encodeTextureImage(
 /// Decodes single-part scanline RGB/RGBA EXRs with FLOAT or HALF channels into linear RGBA32Float.
 /// Accepts sequential increasing-Y chunks, including ZIP and PIZ; missing alpha is one.
 bool decodeTextureEXR(
-    std::span<const uint8_t> source,
+    ConstArrayView<uint8_t> source,
     DecodedTextureImage& outImage,
     std::string& outError);
 
@@ -91,7 +78,7 @@ bool decodeTextureEXR(
 bool encodeTexturePNG(
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
-    std::span<const uint8_t> source,
+    ConstArrayView<uint8_t> source,
     List<uint8_t>& outPNG,
     std::string& outError);
 
@@ -99,7 +86,7 @@ bool encodeTexturePNG(
 bool encodeTexturePNG(
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
-    std::span<const uint8_t> source,
+    ConstArrayView<uint8_t> source,
     SequentialByteWriter& destination,
     uint64_t& outBytesProduced,
     std::string& outError);
@@ -109,7 +96,7 @@ bool encodeTexturePNG(
 bool encodeTextureEXR(
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
-    std::span<const uint8_t> source,
+    ConstArrayView<uint8_t> source,
     List<uint8_t>& outEXR,
     std::string& outError);
 
@@ -117,7 +104,7 @@ bool encodeTextureEXR(
 bool encodeTextureEXR(
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
-    std::span<const uint8_t> source,
+    ConstArrayView<uint8_t> source,
     SequentialByteWriter& destination,
     uint64_t& outBytesProduced,
     std::string& outError);

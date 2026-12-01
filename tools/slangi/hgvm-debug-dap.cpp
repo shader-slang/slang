@@ -294,9 +294,9 @@ class DAPAdapter : public IDebugSessionListener
         struct FileWriter : SequentialByteWriter
         {
             FileStream stream;
-            SlangResult write(std::span<const uint8_t> bytes) override
+            SlangResult write(ConstArrayView<uint8_t> bytes) override
             {
-                return stream.write(bytes.data(), bytes.size());
+                return stream.write(bytes.getBuffer(), size_t(bytes.getCount()));
             }
         } writer;
         if (SLANG_FAILED(

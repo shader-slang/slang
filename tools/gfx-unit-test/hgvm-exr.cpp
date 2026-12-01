@@ -16,13 +16,13 @@ namespace
 // Models a forward-only transport that splits even header fields across reads.
 struct ShortEXRReader : SequentialByteReader
 {
-    std::span<const uint8_t> bytes;
+    ConstArrayView<uint8_t> bytes;
     size_t offset = 0;
 
     SlangResult read(void* destination, size_t capacity, size_t& count) override
     {
-        count = std::min({capacity, bytes.size() - offset, size_t(7)});
-        memcpy(destination, bytes.data() + offset, count);
+        count = std::min({capacity, size_t(bytes.getCount()) - offset, size_t(7)});
+        memcpy(destination, bytes.getBuffer() + offset, count);
         offset += count;
         return SLANG_OK;
     }
@@ -87,7 +87,7 @@ SLANG_UNIT_TEST(hgvmEXRCompressedScanlines)
                 const uint8_t nextRecord[] = {0x12, 0x34, 0x56, 0x78};
                 bytes.addRange(nextRecord, SLANG_COUNT_OF(nextRecord));
                 ShortEXRReader reader;
-                reader.bytes = asByteSpan(bytes);
+                reader.bytes = bytes.getArrayView();
                 DecodedTextureImage image;
                 std::string error;
                 uint64_t consumed = 0;
@@ -100,10 +100,8 @@ SLANG_UNIT_TEST(hgvmEXRCompressedScanlines)
                         SLANG_CHECK(image.rgba[i * 4 + c] == planes[2 - c][i]);
                     SLANG_CHECK(image.rgba[i * 4 + 3] == (channelCount == 4 ? planes[3][i] : 1.0f));
                 }
-                SLANG_CHECK(!decodeTextureEXR(
-                    std::span<const uint8_t>(bytes.getBuffer(), size - 1),
-                    image,
-                    error));
+                SLANG_CHECK(
+                    !decodeTextureEXR(bytes.getArrayView(0, Index(size - 1)), image, error));
                 SLANG_CHECK(!error.empty());
             }
         }
@@ -117,11 +115,11 @@ struct ImageTestWriter : SequentialByteWriter
     List<uint8_t> bytes;
     bool failWrites = false;
 
-    SlangResult write(std::span<const uint8_t> data) override
+    SlangResult write(ConstArrayView<uint8_t> data) override
     {
         if (failWrites)
             return SLANG_FAIL;
-        bytes.addRange(data.data(), Index(data.size()));
+        bytes.addRange(data.getBuffer(), Index(size_t(data.getCount())));
         return SLANG_OK;
     }
 };
@@ -177,7 +175,7 @@ SLANG_UNIT_TEST(hgvmLDRImageCodecs)
                 codec,
                 info,
                 layout,
-                asByteSpan(pixels),
+                pixels.getArrayView(),
                 writer,
                 produced,
                 error));
@@ -192,7 +190,7 @@ SLANG_UNIT_TEST(hgvmLDRImageCodecs)
             writer.bytes.addRange(encoded);
             writer.bytes.add(0x42);
             ShortEXRReader reader;
-            reader.bytes = asByteSpan(writer.bytes);
+            reader.bytes = writer.bytes.getArrayView();
             for (int imageIndex = 0; imageIndex < 2; ++imageIndex)
             {
                 DecodedTextureImage decoded;
@@ -226,14 +224,14 @@ SLANG_UNIT_TEST(hgvmLDRImageCodecs)
             for (size_t length : {size_t(0), size_t(1), encodedSize / 2, encodedSize - 1})
             {
                 ShortEXRReader truncated;
-                truncated.bytes = std::span<const uint8_t>(encoded.getBuffer(), length);
+                truncated.bytes = encoded.getArrayView(0, Index(length));
                 DecodedTextureImage decoded;
                 uint64_t consumed = 0;
                 SLANG_CHECK(!decodeTextureImage(codec, truncated, decoded, consumed, error));
                 SLANG_CHECK(!error.empty());
             }
             ShortEXRReader mismatched;
-            mismatched.bytes = asByteSpan(encoded);
+            mismatched.bytes = encoded.getArrayView();
             DecodedTextureImage decoded;
             uint64_t consumed = 0;
             SLANG_CHECK(!decodeTextureImage(
@@ -244,8 +242,14 @@ SLANG_UNIT_TEST(hgvmLDRImageCodecs)
                 error));
             ImageTestWriter failingWriter;
             failingWriter.failWrites = true;
-            SLANG_CHECK(
-                !encodeTextureImage(codec, info, layout, pixels, failingWriter, produced, error));
+            SLANG_CHECK(!encodeTextureImage(
+                codec,
+                info,
+                layout,
+                pixels.getArrayView(),
+                failingWriter,
+                produced,
+                error));
         }
     }
 }

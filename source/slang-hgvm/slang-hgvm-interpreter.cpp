@@ -268,15 +268,15 @@ struct RuntimeArrayObject : HeapObject
         uint32_t inElementCount,
         uint32_t inElementByteStride,
         uint32_t elementByteAlignment,
-        std::span<const uint32_t> inElementManagedLeafOffsets)
+        ConstArrayView<uint32_t> inElementManagedLeafOffsets)
         : HeapObject(kKind)
         , typeAddress(inTypeAddress)
         , elementCount(inElementCount)
         , elementByteStride(inElementByteStride)
     {
         elementManagedLeafOffsets.addRange(
-            inElementManagedLeafOffsets.data(),
-            Index(inElementManagedLeafOffsets.size()));
+            inElementManagedLeafOffsets.getBuffer(),
+            Index(size_t(inElementManagedLeafOffsets.getCount())));
         uint64_t byteSize = uint64_t(elementCount) * elementByteStride;
         SLANG_RELEASE_ASSERT(byteSize <= std::numeric_limits<uint32_t>::max());
         payloadByteSize = uint32_t(byteSize);
@@ -396,11 +396,11 @@ struct ByteStreamObject : HeapObject, SequentialByteReader, SequentialByteWriter
         return stream->read(destination, capacity, outByteCount);
     }
 
-    SlangResult write(std::span<const uint8_t> bytes) override
+    SlangResult write(ConstArrayView<uint8_t> bytes) override
     {
         if (closed || access != Access::Write || !stream)
             return SLANG_E_NOT_AVAILABLE;
-        return stream->write(bytes.data(), bytes.size());
+        return stream->write(bytes.getBuffer(), size_t(bytes.getCount()));
     }
 
     Access access = Access::Read;
@@ -6352,7 +6352,7 @@ DESTINATION_TYPE fragmentMain(
         uploadBufferBytes(
             destination,
             uint64_t(destinationOffset) * destination->elementStride,
-            uploadBytes);
+            uploadBytes.getArrayView());
     }
 
     /// Reads one contiguous device range and converts it into canonical host elements.
@@ -6387,7 +6387,10 @@ DESTINATION_TYPE fragmentMain(
             fail("HGVM array-copy readback is too large for host staging");
         List<uint8_t> readbackBytes;
         readbackBytes.setCount(Index(readbackByteSize));
-        readBufferBytes(source, uint64_t(sourceOffset) * source->elementStride, readbackBytes);
+        readBufferBytes(
+            source,
+            uint64_t(sourceOffset) * source->elementStride,
+            readbackBytes.getArrayView());
         for (uint32_t elementIndex = 0; elementIndex < elementCount; ++elementIndex)
         {
             const uint8_t* sourceElement =
@@ -6474,14 +6477,16 @@ DESTINATION_TYPE fragmentMain(
     void uploadBufferBytes(
         StructuredBufferObject* buffer,
         uint64_t byteOffset,
-        std::span<const uint8_t> bytes)
+        ConstArrayView<uint8_t> bytes)
     {
         const rhi::BufferDesc& desc = buffer->resource->getDesc();
-        if (byteOffset > desc.size || bytes.size() > desc.size - byteOffset)
+        if (byteOffset > desc.size || size_t(bytes.getCount()) > desc.size - byteOffset)
             fail("HGVM byte-stream buffer destination is out of range");
-        if (SLANG_FAILED(
-                getPendingCommandEncoder()
-                    ->uploadBufferData(buffer->resource, byteOffset, bytes.size(), bytes.data())))
+        if (SLANG_FAILED(getPendingCommandEncoder()->uploadBufferData(
+                buffer->resource,
+                byteOffset,
+                size_t(bytes.getCount()),
+                bytes.getBuffer())))
         {
             fail("HGVM RHI failed to upload byte-stream data");
         }
@@ -6490,7 +6495,7 @@ DESTINATION_TYPE fragmentMain(
     }
 
     /// Uploads one tightly packed physical-format payload into a complete 2D texture.
-    void uploadTextureBytes(Texture2DObject* texture, std::span<const uint8_t> bytes)
+    void uploadTextureBytes(Texture2DObject* texture, ConstArrayView<uint8_t> bytes)
     {
         const rhi::TextureDesc& desc = texture->resource->getDesc();
         const rhi::FormatInfo& formatInfo = rhi::getRHI()->getFormatInfo(desc.format);
@@ -6504,15 +6509,16 @@ DESTINATION_TYPE fragmentMain(
 
         uint64_t rowPitch = uint64_t(desc.size.width) * formatInfo.blockSizeInBytes;
         uint64_t expectedByteCount = rowPitch * desc.size.height;
-        if (expectedByteCount != bytes.size() || rowPitch > std::numeric_limits<size_t>::max())
+        if (expectedByteCount != size_t(bytes.getCount()) ||
+            rowPitch > std::numeric_limits<size_t>::max())
         {
             fail("HGVM raw texture payload does not match its physical allocation");
         }
 
         rhi::SubresourceData data = {};
-        data.data = bytes.data();
+        data.data = bytes.getBuffer();
         data.rowPitch = size_t(rowPitch);
-        data.slicePitch = bytes.size();
+        data.slicePitch = size_t(bytes.getCount());
         if (SLANG_FAILED(getPendingCommandEncoder()->uploadTextureData(
                 texture->resource,
                 {0, 1, 0, 1},
@@ -6525,7 +6531,7 @@ DESTINATION_TYPE fragmentMain(
         }
         pendingBatch.holds.textures.add(texture->resource);
         finishDeviceOperation();
-        pendingRawTextureUploadBytes += bytes.size();
+        pendingRawTextureUploadBytes += size_t(bytes.getCount());
         if (pendingRawTextureUploadBytes >= 256ull * 1024ull * 1024ull)
             submitAndWait();
     }
@@ -6534,17 +6540,17 @@ DESTINATION_TYPE fragmentMain(
     void readBufferBytes(
         StructuredBufferObject* buffer,
         uint64_t byteOffset,
-        std::span<uint8_t> destination)
+        ArrayView<uint8_t> destination)
     {
         const rhi::BufferDesc& desc = buffer->resource->getDesc();
-        if (byteOffset > desc.size || destination.size() > desc.size - byteOffset)
+        if (byteOffset > desc.size || size_t(destination.getCount()) > desc.size - byteOffset)
             fail("HGVM byte-stream buffer source is out of range");
         submitAndWait();
         if (SLANG_FAILED(device->readBuffer(
                 buffer->resource,
                 byteOffset,
-                destination.size(),
-                destination.data())))
+                size_t(destination.getCount()),
+                destination.getBuffer())))
         {
             fail("HGVM RHI failed to read byte-stream buffer data");
         }
@@ -6629,7 +6635,7 @@ DESTINATION_TYPE fragmentMain(
         info.height = layout.size.height;
         info.depth = layout.size.depth;
         info.mipCount = 1;
-        std::span<const uint8_t> source(
+        ConstArrayView<uint8_t> source(
             static_cast<const uint8_t*>(readback->getBufferPointer()),
             readback->getBufferSize());
         uint64_t byteCount = 0;
@@ -7601,7 +7607,7 @@ struct InterpreterState
             deviceState->readBufferBytes(
                 buffer,
                 (uint64_t(start) + first) * info.deviceStride,
-                {deviceBytes.getBuffer(), size_t(deviceBytes.getCount())});
+                deviceBytes.getArrayView());
             for (uint32_t i = 0; i < chunkCount; ++i)
                 for (const auto& operation : *operations)
                 {
@@ -9490,7 +9496,8 @@ struct InterpreterState
             {
                 readStreamExactly(stream, bytes, byteCount);
             }
-            else if (SLANG_FAILED(stream->write({bytes, byteCount})))
+            else if (SLANG_FAILED(stream->write(
+                         makeConstArrayView(static_cast<const uint8_t*>(bytes), Index(byteCount)))))
             {
                 fail("HGVM failed to write output byte stream: " + stream->path);
             }
@@ -9504,14 +9511,14 @@ struct InterpreterState
                 List<uint8_t> bytes;
                 bytes.setCount(Index(byteCount));
                 readStreamExactly(stream, bytes.getBuffer(), size_t(bytes.getCount()));
-                deviceState->uploadBufferBytes(buffer, byteOffset, asByteSpan(bytes));
+                deviceState->uploadBufferBytes(buffer, byteOffset, bytes.getArrayView());
             }
             else
             {
                 List<uint8_t> bytes;
                 bytes.setCount(Index(byteCount));
-                deviceState->readBufferBytes(buffer, byteOffset, asByteSpan(bytes));
-                if (SLANG_FAILED(stream->write(asByteSpan(bytes))))
+                deviceState->readBufferBytes(buffer, byteOffset, bytes.getArrayView());
+                if (SLANG_FAILED(stream->write(bytes.getArrayView())))
                     fail("HGVM failed to write output byte stream: " + stream->path);
             }
         }
@@ -9526,7 +9533,7 @@ struct InterpreterState
             List<uint8_t> bytes;
             bytes.setCount(Index(byteCount));
             readStreamExactly(stream, bytes.getBuffer(), size_t(bytes.getCount()));
-            deviceState->uploadTextureBytes(texture, asByteSpan(bytes));
+            deviceState->uploadTextureBytes(texture, bytes.getArrayView());
         }
         writeValue(record.header.resultAddress, byteCount);
         advance(header);
@@ -10577,7 +10584,7 @@ struct InterpreterState
             elementCount,
             record.elementByteStride,
             record.elementByteAlignment,
-            std::span<const uint32_t>(
+            ConstArrayView<uint32_t>(
                 managedLeafOffsets.getBuffer(),
                 managedLeafOffsets.getCount()));
         writeValue(record.header.resultAddress, Address::fromObject(object));
