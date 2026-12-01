@@ -16152,7 +16152,35 @@ struct TypeConformanceIRGenContext
         builder->addDynamicDispatchWitnessDecoration(witness);
         if (conformanceIdOverride != -1)
         {
-            builder->addSequentialIDDecoration(witness, conformanceIdOverride);
+            // A witness lowered here can already carry a `SequentialIDDecoration` from a
+            // `[__ConformanceID(...)]` attribute in the source module (the witness is
+            // lowered through the same `visitInheritanceDecl` path). The two are both
+            // explicit sources of the same ID, so they must agree: at link time the
+            // linker keeps whichever definition it picks and drops the other, which
+            // would silently mis-dispatch, so diagnose a conflict instead of racing.
+            if (auto existing = witness->findDecoration<IRSequentialIDDecoration>())
+            {
+                if (getIntVal(existing->getOperand(0)) != conformanceIdOverride)
+                {
+                    auto witnessTable = cast<IRWitnessTable>(witness);
+                    StringBuilder concreteTypeStr, interfaceTypeStr;
+                    printDiagnosticArg(concreteTypeStr, witnessTable->getConcreteType());
+                    printDiagnosticArg(
+                        interfaceTypeStr,
+                        cast<IRWitnessTableType>(witnessTable->getDataType())
+                            ->getConformanceType());
+                    sink->diagnose(Diagnostics::ConflictingExplicitConformanceId{
+                        .concreteType = concreteTypeStr.produceString(),
+                        .interfaceType = interfaceTypeStr.produceString(),
+                        .sourceId = (int64_t)getIntVal(existing->getOperand(0)),
+                        .overrideId = (int64_t)conformanceIdOverride,
+                        .location = witness->sourceLoc});
+                }
+            }
+            else
+            {
+                builder->addSequentialIDDecoration(witness, conformanceIdOverride);
+            }
         }
         module->buildMangledNameToGlobalInstMap();
         return module;

@@ -4809,7 +4809,10 @@ struct ISession : public ISlangUnknown
         also given the opportunity to specify the dispatch ID of the implementation type. If
         `conformanceIdOverride` is -1, there will be no override behavior and Slang will
         automatically assign IDs to implementation types. The automatically assigned IDs can be
-        queried via `ISession::getTypeConformanceWitnessSequentialID`.
+        queried via `ISession::getTypeConformanceWitnessSequentialID`. If the conformance's
+        declaration already specifies an explicit ID with a `[__ConformanceID(...)]` attribute,
+        the override must specify the same value: a conflicting value is diagnosed instead of
+        silently preferring either source.
 
         Returns SLANG_OK if succeeds, or SLANG_FAIL if `type` does not conform to `interfaceType`.
     */
