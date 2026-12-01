@@ -6078,6 +6078,13 @@ err(
     span { loc = "location", message = "[__ConformanceID(...)] cannot be attached to the conformance of a link-time type alias: '~aliasType' delegates its conformance to the aliased implementation, whose witness table carries that implementation's own ID. Attach the attribute to the implementation's conformance instead." }
 )
 
+err(
+    "generic-conformance-requires-explicit-id",
+    50116,
+    "generic conformance to an interface requiring explicit IDs",
+    span { loc = "location", message = "Interface '~interfaceType' requires an explicit conformance ID, but this conformance is generic: each instantiation would need its own distinct ID, which a generic conformance cannot spell. Conform with a non-generic type instead." }
+)
+
 standalone_note(
     "dynamic-dispatch-code-generated-here",
     50102,

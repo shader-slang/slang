@@ -90,3 +90,21 @@ struct RealImpl : [__ConformanceID(3)] IBase
 {
     float f() { return 0.0; }
 }
+
+// A refinement base that carries an attribute gets the ID-on-refinement error and not
+// the requires-explicit refinement ban — most specific error first.
+interface IRefinedStrict : [__ConformanceID(4)] IStrict
+//CHECK:                    ^^^^^^^^^^^^^^^ conformance ID attribute on an interface refinement
+//CHECK:                    ^^^^^^^^^^^^^^^ [__ConformanceID(...)] can only be attached to a conformance that produces its own witness table, but 'IStrict' is being refined here, so the ID would have no effect. Attach the ID to the types that conform to 'IStrict' instead.
+{
+}
+
+// A generic conformance to a requires-explicit interface has no in-fix spelling —
+// attaching an attribute triggers the generic ban, leaving it off triggers the
+// missing-ID rule — so it gets the dedicated combination message.
+struct GenStrict<T> : IStrict
+//CHECK:              ^^^^^^^ generic conformance to an interface requiring explicit IDs
+//CHECK:              ^^^^^^^ Interface 'IStrict' requires an explicit conformance ID, but this conformance is generic: each instantiation would need its own distinct ID, which a generic conformance cannot spell. Conform with a non-generic type instead.
+{
+    float g() { return 0.0; }
+}

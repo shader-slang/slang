@@ -11326,10 +11326,15 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         // [0, 0xFFFFFFFF] before storing it.
         if (auto conformanceIDAttr = inheritanceDecl->findModifier<ConformanceIDAttribute>())
         {
-            // The attribute checker guarantees a folded constant; the guard mirrors the
-            // checker-side one because a module deserialized from a `.slang-module` file
-            // is not re-checked before its AST is lowered.
-            if (auto idVal = as<ConstantIntVal>(conformanceIDAttr->id))
+            // The attribute checker guarantees a folded, in-range constant; the guard
+            // mirrors the checker-side one because a module deserialized from a
+            // `.slang-module` file is not re-checked before its AST is lowered, and the
+            // release assert keeps a malformed deserialized attribute loud instead of
+            // silently switching the conformance to an auto-assigned ID or truncating
+            // an out-of-range value.
+            auto idVal = as<ConstantIntVal>(conformanceIDAttr->id);
+            SLANG_RELEASE_ASSERT(
+                idVal && idVal->getValue() >= 0 && idVal->getValue() <= 0xFFFFFFFF);
             {
                 if (!irWitnessTable->findDecoration<IRSequentialIDDecoration>())
                 {

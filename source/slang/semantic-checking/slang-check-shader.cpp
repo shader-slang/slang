@@ -3463,9 +3463,11 @@ RefPtr<ComponentType> createUnspecializedGlobalComponentType(FrontEndCompileRequ
         // conformanceIdOverride that conflicts with an explicit
         // [__ConformanceID(...)] in the source, so report the blob on success
         // too, not only when creation fails. The blob carries no severities, so
-        // every line is reported as an error; the only producer today is an
-        // error, and treating a hypothetical warning as an error here fails the
-        // compile rather than dropping the message.
+        // every line is reported as an error; the only message component
+        // creation is known to produce today is the conflict error, and if a
+        // future warning is ever emitted on this path it will fail the compile
+        // here rather than be dropped — revisit severity-aware reporting if
+        // that happens.
         if (diagnostics)
         {
             compileRequest->getSink()->diagnoseRaw(

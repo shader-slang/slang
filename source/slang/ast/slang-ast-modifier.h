@@ -1737,9 +1737,9 @@ class AnyValueSizeAttribute : public Attribute
 };
 
 /// An attribute that specifies the conformance ID for the interface conformance it is
-/// attached to (an inheritance-clause base). The ID is a front-end compile-time constant,
-/// and decorates the conformance's witness table so that automatic ID assignment leaves it
-/// alone.
+/// attached to (an inheritance-clause base). The ID is a front-end compile-time constant;
+/// lowering attaches it to the conformance's witness table as a sequential-ID decoration,
+/// so automatic ID assignment keeps it and allocates around it.
 FIDDLE()
 class ConformanceIDAttribute : public Attribute
 {

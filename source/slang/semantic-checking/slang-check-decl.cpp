@@ -5375,7 +5375,11 @@ static const char kConformanceIDAttributeSpelling[] = "__ConformanceID";
 // checked `ConformanceIDAttribute` once its argument folds cleanly; a failed check
 // leaves an unresolved attribute in place whose own argument error has already been
 // diagnosed. Both spellings count as an attempt to give this conformance an explicit
-// ID, which is why the missing-ID error is suppressed when this returns true.
+// ID, which is why the missing-ID error is suppressed when this returns true. The
+// text match against the registered spelling is deliberate: keeping the unresolved
+// form as the attribute's identity after a failed check follows the established
+// keyword-name-matching pattern (e.g. the `"UnscopedEnum"` match in slang-syntax.cpp),
+// and the cascade test backstops a rename of the spelling.
 static bool hasExplicitConformanceIDAttempt(InheritanceDecl* inheritanceDecl)
 {
     if (inheritanceDecl->findModifier<ConformanceIDAttribute>())
@@ -5406,6 +5410,12 @@ static bool hasExplicitConformanceIDAttempt(InheritanceDecl* inheritanceDecl)
 // * two visible conformances to one interface must not claim the same explicit ID
 //   (best-effort: only conformances checked in the same module are compared).
 //
+// Each declaration is diagnosed at most once, most-specific rule first: e.g. a
+// refinement base that carries an attribute gets the ID-on-refinement error and not
+// the requires-explicit refinement ban, and a generic conformance to a
+// requires-explicit interface gets the dedicated combination message and not the
+// generic ban.
+//
 void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* inheritanceDecl)
 {
     auto baseType = inheritanceDecl->base.type;
@@ -5425,13 +5435,16 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
 
     // An inheritance clause inside an `interface` declaration, or inside an `extension`
     // that refines an interface, is a *refinement*: it adds requirements to the
-    // interface(s) being refined and does not produce a witness table of its own
-    // (lowering emits an interface-requirement key for the direct-interface shape), so
-    // none of the conformance-ID rules about explicit IDs apply to it. A valid
-    // extension of an interface is always the generic form `extension<T : ...> T`
-    // (the checker rejects the non-generic spelling), and a generic extension of a
-    // constrained target makes every conforming type satisfy the base at once — the
-    // same refinement shape with no place to spell per-type IDs.
+    // interface(s) being refined and lowering never builds a witness table for it (a
+    // refinement base lowers to a requirement entry inside the refining interface's own
+    // IR — see `visitInheritanceDecl` in slang-lower-to-ir.cpp, which returns an
+    // interface-requirement key for the interface-parent shape), so there is nowhere
+    // for an explicit ID to materialize and none of the conformance-ID rules about
+    // explicit IDs apply. A valid extension of an interface is always the generic form
+    // `extension<T : ...> T` (the checker rejects the non-generic spelling), and a
+    // generic extension of a constrained target makes every conforming type satisfy
+    // the base at once — the same refinement shape with no place to spell per-type
+    // IDs.
     auto parentInterfaceDecl = as<InterfaceDecl>(parentDecl);
     bool parentIsExtensionOfInterface = false;
     bool parentIsGenericExtension = false;
@@ -5451,6 +5464,10 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
                        as<GenericDecl>(parentExtensionDecl->parentDecl) &&
                        targetDeclRefType->getDeclRef().as<GenericTypeParamDecl>());
         }
+        // The target type is resolved by the extension's own checking, which the
+        // inheritance-info builder can reach before this visitor runs; until then it
+        // is null, and an unresolved generic extension is treated as a refinement so
+        // the more restrictive rule fires in that window.
         parentIsGenericExtension =
             parentIsGenericExtension || (bool)(parentExtensionDecl->parentDecl &&
                                                as<GenericDecl>(parentExtensionDecl->parentDecl) &&
@@ -5467,6 +5484,19 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
     if (auto aggParentDecl = as<AggTypeDecl>(parentDecl))
     {
         parentIsLinkTimeAlias = (bool)aggParentDecl->aliasedType.type;
+    }
+
+    // Whether this conformance is declared inside a generic (a generic aggregate or a
+    // generic `extension`); both the attribute rules and the missing-ID rule below need
+    // it. The raw `parentDecl` chain is used because `getParentDecl` skips `GenericDecl`
+    // wrappers.
+    bool isGenericConformance = false;
+    {
+        auto rawParentDecl = inheritanceDecl->parentDecl;
+        isGenericConformance =
+            (bool)(rawParentDecl &&
+                   (as<GenericDecl>(rawParentDecl) ||
+                    (rawParentDecl->parentDecl && as<GenericDecl>(rawParentDecl->parentDecl))));
     }
 
     if (auto conformanceIDAttr = inheritanceDecl->findModifier<ConformanceIDAttribute>())
@@ -5513,30 +5543,23 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
 
         // A generic conformance has one declaration but many instantiations, and the ID
         // would be shared by all of them, so it cannot identify a single one. Banned in
-        // this first pass, like refining a requires-explicit interface. The raw
-        // `parentDecl` chain is used because `getParentDecl` skips `GenericDecl`
-        // wrappers, and both a generic aggregate and a generic `extension` sit inside
-        // one.
-        auto rawParentDecl = inheritanceDecl->parentDecl;
-        if (rawParentDecl &&
-            (as<GenericDecl>(rawParentDecl) ||
-             (rawParentDecl->parentDecl && as<GenericDecl>(rawParentDecl->parentDecl))))
+        // this first pass, like refining a requires-explicit interface.
+        if (isGenericConformance)
         {
             auto idVal = as<ConstantIntVal>(conformanceIDAttr->id);
-            SLANG_ASSERT(idVal);
+            SLANG_RELEASE_ASSERT(idVal);
             getSink()->diagnose(Diagnostics::ConformanceIdOnGenericConformance{
-                .id = idVal ? (int64_t)idVal->getValue() : 0,
+                .id = (int64_t)idVal->getValue(),
                 .location = conformanceIDAttr->loc});
             return;
         }
 
         // The attribute checker guarantees `id` is a folded constant; a failed check
-        // leaves the attribute unresolved, which never reaches this branch. The assert
-        // makes that invariant loud if a future path violates it, instead of silently
-        // dropping this conformance out of the duplicate-ID check.
+        // leaves the attribute unresolved, which never reaches this branch. The release
+        // assert makes that invariant loud if a future path violates it, instead of
+        // silently dropping this conformance out of the duplicate-ID check.
         auto idVal = as<ConstantIntVal>(conformanceIDAttr->id);
-        SLANG_ASSERT(idVal);
-        if (idVal)
+        SLANG_RELEASE_ASSERT(idVal);
         {
             auto id = UInt(idVal->getValue());
             auto interfaceName = getMangledTypeName(getASTBuilder(), baseType);
@@ -5573,7 +5596,11 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
         if (interfaceDecl->findModifier<RequiresExplicitConformanceIDsAttribute>())
         {
             // Print the refining interface itself: for a parent `interface` that is its
-            // declaration; for an `extension` it is the target type being refined.
+            // declaration; for an `extension` it is the target type being refined, with
+            // the extension's own name as the fallback when the target is not resolved
+            // yet (the inheritance-info builder can reach an extension's inheritance
+            // declarations before the extension's own checking has translated its
+            // target type).
             StringBuilder refinedInterfaceStr, baseInterfaceStr;
             if (parentInterfaceDecl)
             {
@@ -5581,14 +5608,17 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
                     refinedInterfaceStr,
                     DeclRefType::create(m_astBuilder, makeDeclRef(parentInterfaceDecl)));
             }
-            else
+            else if (as<ExtensionDecl>(parentDecl)->targetType.type)
             {
-                // For an extension refinement this is the target being refined: an
-                // interface for the (rejected) direct spelling, or the generic
-                // parameter for the `extension<T : ...> T` form.
                 printDiagnosticArg(
                     refinedInterfaceStr,
                     as<ExtensionDecl>(parentDecl)->targetType.type);
+            }
+            else
+            {
+                printDiagnosticArg(
+                    refinedInterfaceStr,
+                    DeclRefType::create(m_astBuilder, makeDeclRef(parentDecl)));
             }
             printDiagnosticArg(baseInterfaceStr, baseType);
             getSink()->diagnose(Diagnostics::InterfaceRefinesRequiresExplicitConformanceId{
@@ -5605,12 +5635,22 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
         {
             StringBuilder interfaceTypeStr;
             printDiagnosticArg(interfaceTypeStr, baseType);
+            // A generic conformance to a requires-explicit interface has no in-fix
+            // spelling: attaching an attribute triggers the generic-conformance ban,
+            // and leaving it off triggers this missing-ID rule, so the combination gets
+            // a dedicated message rather than two errors that each advise the other.
+            if (isGenericConformance)
+            {
+                getSink()->diagnose(Diagnostics::GenericConformanceRequiresExplicitId{
+                    .interfaceType = interfaceTypeStr.produceString(),
+                    .location = inheritanceDecl->loc});
+            }
             // A synthetic declaration created by the flattening loop above is a later
             // element of an `&` conjunction: the parser binds a per-base attribute to
             // the first element's clause only, so there is no spelling that could
             // satisfy the requirement here — say that instead of the generic
             // missing-ID error.
-            if (getShared()->m_flattenedConjunctionElement == inheritanceDecl)
+            else if (getShared()->m_flattenedConjunctionElement == inheritanceDecl)
             {
                 getSink()->diagnose(Diagnostics::ConformanceIdUnavailableOnConjunction{
                     .interfaceType = interfaceTypeStr.produceString(),

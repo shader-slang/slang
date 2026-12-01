@@ -525,3 +525,117 @@ SLANG_UNIT_TEST(typeConformanceBinaryModuleTransitiveNonExported, NoRenderApi)
         SLANG_CHECK(code != nullptr);
     }
 }
+
+// Verify that a source-declared [__ConformanceID] survives serialization: the ID
+// round-trips as the attribute's folded constant, so a conformance reloaded from a
+// binary module still carries its explicit ID (an API override for it must agree,
+// and the lowering-side guard asserts the folded constant rather than silently
+// dropping the ID).
+SLANG_UNIT_TEST(typeConformanceIDBinaryModule, NoRenderApi)
+{
+    const char* fooSource = R"(
+        module foo;
+        public interface IFoo {
+            uint get();
+        }
+        public struct FooID : [__ConformanceID(7)] IFoo {
+            uint get() { return 7; }
+        }
+    )";
+
+    ComPtr<slang::IGlobalSession> globalSession;
+    SLANG_CHECK(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
+
+    slang::TargetDesc targetDesc = {};
+    targetDesc.format = SLANG_SPIRV;
+    targetDesc.profile = globalSession->findProfile("spirv_1_5");
+
+    ComPtr<ISlangBlob> fooBlob;
+    {
+        ComPtr<ISlangFileSystemExt> fs = ComPtr<ISlangFileSystemExt>(new MemoryFileSystem());
+        auto& memFS = *static_cast<MemoryFileSystem*>(fs.get());
+        memFS.saveFile("foo.slang", fooSource, strlen(fooSource));
+
+        slang::SessionDesc sessionDesc = {};
+        sessionDesc.targetCount = 1;
+        sessionDesc.targets = &targetDesc;
+        sessionDesc.fileSystem = fs;
+        const char* searchPaths[] = {"."};
+        sessionDesc.searchPathCount = 1;
+        sessionDesc.searchPaths = searchPaths;
+
+        ComPtr<slang::ISession> session;
+        SLANG_CHECK(globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);
+
+        ComPtr<ISlangBlob> diagnostics;
+        auto fooModule = session->loadModule("foo", diagnostics.writeRef());
+        SLANG_CHECK(fooModule != nullptr);
+        SLANG_CHECK(fooModule->serialize(fooBlob.writeRef()) == SLANG_OK);
+    }
+
+    {
+        ComPtr<ISlangFileSystemExt> fs = ComPtr<ISlangFileSystemExt>(new MemoryFileSystem());
+        auto& memFS = *static_cast<MemoryFileSystem*>(fs.get());
+        memFS.saveFileBlob("foo.slang-module", fooBlob);
+
+        slang::SessionDesc sessionDesc = {};
+        sessionDesc.targetCount = 1;
+        sessionDesc.targets = &targetDesc;
+        sessionDesc.fileSystem = fs;
+        const char* searchPaths[] = {"."};
+        sessionDesc.searchPathCount = 1;
+        sessionDesc.searchPaths = searchPaths;
+
+        ComPtr<slang::ISession> session;
+        SLANG_CHECK(globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);
+
+        ComPtr<ISlangBlob> diagnostics;
+        auto fooModule = session->loadModule("foo", diagnostics.writeRef());
+        SLANG_CHECK(fooModule != nullptr);
+
+        auto layout = fooModule->getLayout();
+        SLANG_CHECK(layout != nullptr);
+        auto ifoo = layout->findTypeByName("IFoo");
+        auto fooID = layout->findTypeByName("FooID");
+        SLANG_CHECK(ifoo != nullptr);
+        SLANG_CHECK(fooID != nullptr);
+
+        // A conflicting override is diagnosed only when the witness already carries the
+        // source-declared decoration, so this doubles as proof that the ID round-tripped.
+        {
+            ComPtr<slang::ITypeConformance> conformance;
+            SLANG_CHECK(
+                session->createTypeConformanceComponentType(
+                    fooID,
+                    ifoo,
+                    conformance.writeRef(),
+                    8,
+                    diagnostics.writeRef()) == SLANG_OK);
+            SLANG_CHECK(conformance != nullptr);
+            SLANG_CHECK(diagnostics != nullptr);
+            auto diagnosticsText = UnownedStringSlice((const char*)diagnostics->getBufferPointer());
+            SLANG_CHECK(
+                diagnosticsText.indexOf(toSlice("conflicting explicit conformance IDs")) != -1);
+        }
+
+        // An override that agrees with the round-tripped source ID is a no-op.
+        {
+            ComPtr<slang::ITypeConformance> conformance;
+            SLANG_CHECK(
+                session->createTypeConformanceComponentType(
+                    fooID,
+                    ifoo,
+                    conformance.writeRef(),
+                    7,
+                    diagnostics.writeRef()) == SLANG_OK);
+            SLANG_CHECK(conformance != nullptr);
+            if (diagnostics != nullptr)
+            {
+                auto diagnosticsText =
+                    UnownedStringSlice((const char*)diagnostics->getBufferPointer());
+                SLANG_CHECK(
+                    diagnosticsText.indexOf(toSlice("conflicting explicit conformance IDs")) == -1);
+            }
+        }
+    }
+}
