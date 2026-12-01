@@ -1744,7 +1744,11 @@ FIDDLE()
 class ConformanceIDAttribute : public Attribute
 {
     FIDDLE(...)
-    FIDDLE() IntVal* value;
+
+    /// The folded ID: null until attribute validation succeeds, then a constant in
+    /// [0, 0xFFFFFFFF] (non-negative because negative IDs are reserved, e.g. -1 means
+    /// "no explicit ID" on the API paths).
+    FIDDLE() IntVal* id;
 };
 
 /// An attribute that marks an interface so that every conformance to it must carry an

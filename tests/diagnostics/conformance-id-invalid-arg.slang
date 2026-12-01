@@ -27,7 +27,14 @@ struct B : [__ConformanceID(1, 2)] ILight
 // Negative values are reserved (e.g. -1 means "no explicit ID" on the API paths).
 struct C : [__ConformanceID(-3)] ILight
 //CHECK:    ^^^^^^^^^^^^^^^ invalid conformance ID value
-//CHECK:    ^^^^^^^^^^^^^^^ The conformance ID given to [__ConformanceID(...)] must be a non-negative 32-bit integer or enum constant.
+//CHECK:    ^^^^^^^^^^^^^^^ The conformance ID given to [__ConformanceID(...)] must be a compile-time constant expression of integer or enum type, in the non-negative 32-bit range.
+{
+    float intensity() { return 0.0; }
+}
+
+// Values above the 32-bit range are rejected rather than truncated at lowering.
+struct E : [__ConformanceID(0x100000000)] ILight
+//CHECK:    ^^^^^^^^^^^^^^^ invalid conformance ID value
 {
     float intensity() { return 0.0; }
 }

@@ -6040,7 +6040,35 @@ err(
     "invalid-conformance-id-value",
     50110,
     "invalid conformance ID value",
-    span { loc = "location", message = "The conformance ID given to [__ConformanceID(...)] must be a non-negative 32-bit integer or enum constant." }
+    span { loc = "location", message = "The conformance ID given to [__ConformanceID(...)] must be a compile-time constant expression of integer or enum type, in the non-negative 32-bit range." }
+)
+
+err(
+    "conflicting-explicit-conformance-id",
+    50111,
+    "conflicting explicit conformance IDs",
+    span { loc = "location", message = "Conformance of '~concreteType' to interface '~interfaceType' is given explicit ID '~sourceId:Int' with [__ConformanceID(...)] and ID '~overrideId:Int' by the API or `-conformance` option. The two explicit sources of the same ID must agree; remove one or make them match." }
+)
+
+err(
+    "conformance-id-on-refinement",
+    50112,
+    "conformance ID attribute on an interface refinement",
+    span { loc = "location", message = "[__ConformanceID(...)] can only be attached to a conformance that produces its own witness table, but '~interfaceType' is being refined here, so the ID would have no effect. Attach the ID to the types that conform to '~interfaceType' instead." }
+)
+
+err(
+    "conformance-id-on-generic-conformance",
+    50113,
+    "conformance ID attribute on a generic conformance",
+    span { loc = "location", message = "[__ConformanceID(...)] is not supported on a generic conformance yet: every instantiation would share ID '~id:Int', which cannot identify one of them. Use a non-generic conformance, or let this one receive an automatically assigned ID." }
+)
+
+err(
+    "conformance-id-unavailable-on-conjunction",
+    50114,
+    "explicit conformance ID unavailable on a conjunction element",
+    span { loc = "location", message = "Interface '~interfaceType' requires an explicit conformance ID, but this base is a later element of an `&` conjunction, which cannot carry [__ConformanceID(...)]. Name the interface as the first element of the conjunction, or in its own inheritance clause." }
 )
 
 standalone_note(

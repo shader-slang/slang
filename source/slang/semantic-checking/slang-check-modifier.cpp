@@ -675,8 +675,10 @@ Modifier* SemanticsVisitor::validateAttribute(
             return nullptr;
         }
 
-        // Both integer literals and enum tags must fold to a front-end constant here;
-        // `CheckIntegerConstantExpression` accepts enum-typed expressions directly.
+        // The argument may be any expression of integer or enum type that folds to a
+        // front-end compile-time constant here (a literal, arithmetic like `2+3`, a
+        // `const int` value, or an enum tag); `checkConstantIntVal` accepts enum-typed
+        // expressions directly.
         auto value = checkConstantIntVal(attr->args[0]);
         if (!value)
             return nullptr;
@@ -692,7 +694,7 @@ Modifier* SemanticsVisitor::validateAttribute(
             return nullptr;
         }
 
-        conformanceIDAttr->value = value;
+        conformanceIDAttr->id = value;
     }
     else if (
         auto glslRequireShaderInputParameter = as<GLSLRequireShaderInputParameterAttribute>(attr))

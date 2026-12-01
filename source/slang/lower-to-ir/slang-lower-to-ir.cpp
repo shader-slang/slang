@@ -11310,19 +11310,33 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         }
 
         // An explicit conformance ID from a `[__ConformanceID(...)]` attribute on the
-        // inheritance declaration decorates the witness table directly, the same
-        // representation the API and command-line override paths use, so the
-        // automatic ID assignment pass will keep this ID and allocate around it.
-        // This must come after the block above, which only decorates an
-        // as-yet-undecorated table, and only applies to real witness tables — the
-        // synthesized-conformance path lowers to a plain intrinsic instead.
+        // inheritance declaration decorates the witness table directly, using the same
+        // representation the API and command-line override paths use, so the automatic
+        // ID assignment pass keeps this ID and allocates around it.
+        //
+        // This must stay after the `!hasDecorationOrChild()` block above: that block
+        // links the table and fills its entries, but only runs on a table that has no
+        // decoration or child yet — an ID decoration added earlier would make its guard
+        // true and silently skip both the linkage name and every entry. Only a
+        // user-written inheritance declaration can reach here with an attribute (the
+        // checker's `&`-conjunction flattening creates modifier-less decls), and the
+        // `findDecoration` check keeps a table re-lowered for a type-conformance
+        // component from being decorated twice. The `(uint32_t)` cast is lossless
+        // because the attribute checker range-checked the folded value to
+        // [0, 0xFFFFFFFF] before storing it.
         if (auto conformanceIDAttr = inheritanceDecl->findModifier<ConformanceIDAttribute>())
         {
-            if (!irWitnessTable->findDecoration<IRSequentialIDDecoration>())
+            // The attribute checker guarantees a folded constant; the guard mirrors the
+            // checker-side one because a module deserialized from a `.slang-module` file
+            // is not re-checked before its AST is lowered.
+            if (auto idVal = as<ConstantIntVal>(conformanceIDAttr->id))
             {
-                subBuilder->addSequentialIDDecoration(
-                    irWitnessTable,
-                    (uint32_t)getIntVal(conformanceIDAttr->value));
+                if (!irWitnessTable->findDecoration<IRSequentialIDDecoration>())
+                {
+                    subBuilder->addSequentialIDDecoration(
+                        irWitnessTable,
+                        (uint32_t)idVal->getValue());
+                }
             }
         }
 

@@ -1,0 +1,63 @@
+// Test that [__ConformanceID(...)] is diagnosed on positions where the ID can never
+// identify a single runtime conformance: an interface refinement, a generic
+// conformance, and a generic extension — and that a requires-explicit interface as a
+// later `&` conjunction element gets a message naming the workaround instead of the
+// generic missing-ID error.
+
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+
+interface IBase
+{
+    float f();
+}
+
+// A refinement does not produce a witness table of its own, so the ID would have no
+// effect on runtime dispatch.
+interface IRefined : [__ConformanceID(3)] IBase
+//CHECK:              ^^^^^^^^^^^^^^^ conformance ID attribute on an interface refinement
+//CHECK:              ^^^^^^^^^^^^^^^ [__ConformanceID(...)] can only be attached to a conformance that produces its own witness table, but 'IBase' is being refined here, so the ID would have no effect. Attach the ID to the types that conform to 'IBase' instead.
+{
+}
+
+// An explicit ID on a generic conformance would be shared by every instantiation, so
+// it cannot identify a single one.
+struct GenImpl<T> : [__ConformanceID(1)] IBase
+//CHECK:             ^^^^^^^^^^^^^^^ conformance ID attribute on a generic conformance
+//CHECK:             ^^^^^^^^^^^^^^^ [__ConformanceID(...)] is not supported on a generic conformance yet: every instantiation would share ID '1', which cannot identify one of them. Use a non-generic conformance, or let this one receive an automatically assigned ID.
+{
+    float f() { return 0.0; }
+}
+
+// A generic extension of an interface is a refinement too: it makes every conforming
+// type satisfy the refined interface at once, with no single witness table of its
+// own, so the ID has no effect.
+extension<T : IRefined> T : [__ConformanceID(4)] IBase
+//CHECK:                     ^^^^^^^^^^^^^^^ conformance ID attribute on an interface refinement
+//CHECK:                     ^^^^^^^^^^^^^^^ [__ConformanceID(...)] can only be attached to a conformance that produces its own witness table, but 'IBase' is being refined here, so the ID would have no effect. Attach the ID to the types that conform to 'IBase' instead.
+{
+    float f() { return 0.0; }
+}
+
+// A requires-explicit interface cannot be a later `&` element: no attribute position
+// exists for it, so the diagnostic says where to spell the ID instead.
+[__RequiresExplicitConformanceIDs]
+interface IStrict
+{
+    float g();
+}
+
+interface IOther { }
+
+struct WithConjunction : IOther & IStrict
+//CHECK:                        ^ explicit conformance ID unavailable on a conjunction element
+//CHECK:                        ^ Interface 'IStrict' requires an explicit conformance ID, but this base is a later element of an `&` conjunction, which cannot carry [__ConformanceID(...)]. Name the interface as the first element of the conjunction, or in its own inheritance clause.
+{
+    float g() { return 0.0; }
+}
+
+// The diagnosed IDs above are not recorded in the duplicate-ID map, so the first real
+// conformance may use the value the refinement tried to claim.
+struct RealImpl : [__ConformanceID(3)] IBase
+{
+    float f() { return 0.0; }
+}

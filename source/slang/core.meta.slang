@@ -5046,7 +5046,12 @@ attribute_syntax [anyValueSize(size:int)] : AnyValueSizeAttribute;
 /// Specify the conformance ID for the interface conformance being declared. Write this
 /// attribute immediately before the interface name in an inheritance clause, e.g.
 /// `struct PointLight : [__ConformanceID(LightTypeID.Point)] ILight`. The argument must
-/// be a front-end compile-time constant: either an integer or a value of an enum type.
+/// be a compile-time constant expression of integer or enum type (a literal, arithmetic
+/// over constants, a `const` value, or an enum tag), in the non-negative 32-bit range.
+/// The attribute binds to the base it precedes; a later element of an `&` conjunction
+/// cannot carry one, so name such an interface as the first element or in its own
+/// clause. If the same conformance also receives an explicit ID through the API's
+/// `conformanceIdOverride` or the `-conformance` option, the two values must agree.
 __attributeTarget(InheritanceDecl)
 attribute_syntax [__ConformanceID(id: int)] : ConformanceIDAttribute;
 

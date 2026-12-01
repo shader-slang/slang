@@ -2268,6 +2268,8 @@ public:
     // Adding or removing AST classes changes the sequential `ASTNodeType` values. We raise the
     // minimum supported version when those values change so older modules are rejected before
     // their node IDs can be decoded as different AST classes.
+    // 46: added ConformanceIDAttribute and RequiresExplicitConformanceIDsAttribute
+    //     (ASTNodeType values changed).
     const static UInt k_minSupportedModuleVersion = 46;
     const static UInt k_maxSupportedModuleVersion = 46;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);

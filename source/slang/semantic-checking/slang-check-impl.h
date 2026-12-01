@@ -998,10 +998,15 @@ struct SharedSemanticsContext : public RefObject
     TranslationUnitRequest* m_translationUnitRequest = nullptr;
 
     /// Explicit conformance IDs declared with `[__ConformanceID(...)]` in the module being
-    /// checked, keyed by the mangled name of the interface. The check on inheritance
-    /// declarations uses this for best-effort detection of two visible conformances to the
-    /// same interface that claim the same ID; it cannot catch collisions across modules.
-    Dictionary<String, Dictionary<UInt, SourceLoc>> m_declaredConformanceIDs;
+    /// checked. The outer key is the mangled name of the *interface type* (not the
+    /// `InterfaceDecl`), so two specializations of one generic interface are separate ID
+    /// spaces while alias spellings of one interface share one space (the bases visitor
+    /// canonicalizes before registering). The inner dictionary maps each declared ID to
+    /// the location that first used it, for the duplicate diagnostic's "first declared
+    /// here" note. The check on inheritance declarations uses this for best-effort
+    /// detection of two visible conformances to the same interface that claim the same
+    /// ID; it cannot catch collisions across modules.
+    Dictionary<String, Dictionary<UInt, SourceLoc>> m_declaredConformanceIDsByInterfaceName;
 
     DiagnosticSink* getSink() { return m_sink; }
 
