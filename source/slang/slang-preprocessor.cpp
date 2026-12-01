@@ -369,8 +369,12 @@ struct InputStreamStack
             auto token = m_top->readToken();
             if (token.getTypeTag() != TokenType::EndOfFile)
             {
-                token = token.withFlags(token.getFlags() | m_pendingFlags);
-                m_pendingFlags = 0;
+                // We avoid reconstructing an unchanged occurrence when no flags are pending.
+                if (m_pendingFlags != 0)
+                {
+                    token = token.withFlags(token.getFlags() | m_pendingFlags);
+                    m_pendingFlags = 0;
+                }
                 return token;
             }
 
@@ -449,7 +453,11 @@ struct InputStreamStack
             SLANG_ASSERT(top);
             auto token = top->peekToken();
             if (token.getTypeTag() != TokenType::EndOfFile)
-                return token.withFlags(token.getFlags() | pendingFlags);
+            {
+                if (pendingFlags != 0)
+                    token = token.withFlags(token.getFlags() | pendingFlags);
+                return token;
+            }
 
             pendingFlags |= top->getTrailingFlags();
 
@@ -867,8 +875,11 @@ private:
         auto token = m_currentOpStreams.readToken();
         if (!token.is<EndOfFileToken>())
         {
-            token = token.withFlags(token.getFlags() | m_pendingFlags);
-            m_pendingFlags = 0;
+            if (m_pendingFlags != 0)
+            {
+                token = token.withFlags(token.getFlags() | m_pendingFlags);
+                m_pendingFlags = 0;
+            }
         }
         return token;
     }
