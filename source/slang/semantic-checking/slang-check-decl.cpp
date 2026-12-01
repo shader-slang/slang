@@ -15487,11 +15487,26 @@ void SemanticsDeclBodyVisitor::visitParamDecl(ParamDecl* paramDecl)
     // not supplied.
     if (auto initExpr = paramDecl->initExpr)
     {
-        // We must check the expression and coerce it to the
-        // actual type of the parameter.
-        //
-        initExpr = CheckTerm(initExpr);
-        initExpr = coerce(CoercionSite::Initializer, typeExpr.type, initExpr, getSink());
+        // A parameter whose default value is a member's initializer takes the member's checked
+        // initializer, so the expression is checked, and diagnosed, once. If the member is still
+        // being checked, as when its initializer constructs the struct, the parameter checks the
+        // expression itself.
+        auto defaultModifier = paramDecl->findModifier<MemberInitializerDefaultModifier>();
+        if (defaultModifier)
+            ensureDecl(defaultModifier->member, DeclCheckState::DefinitionChecked);
+        if (defaultModifier &&
+            defaultModifier->member->isChecked(DeclCheckState::DefinitionChecked))
+        {
+            initExpr = defaultModifier->member->initExpr;
+        }
+        else
+        {
+            // We must check the expression and coerce it to the
+            // actual type of the parameter.
+            //
+            initExpr = CheckTerm(initExpr);
+            initExpr = coerce(CoercionSite::Initializer, typeExpr.type, initExpr, getSink());
+        }
         paramDecl->initExpr = initExpr;
 
         // TODO: a default argument expression needs to
@@ -22121,7 +22136,21 @@ bool SemanticsDeclAttributesVisitor::_synthesizeCtorSignature(StructDecl* struct
         }
 
         if (!stopProcessingDefaultValues)
+        {
             ctorParam->initExpr = _getParamDefaultValue(this, member);
+
+            // If the default value is `member`'s own initializer and the parameter has the
+            // member's type, the parameter reuses the member's checked initializer; see
+            // `MemberInitializerDefaultModifier`. An atomic member's parameter takes the element
+            // type instead, so its default value is still checked against that type.
+            if (ctorParam->initExpr && ctorParam->initExpr == member->initExpr &&
+                ctorParam->type.type == member->type.type)
+            {
+                auto defaultModifier = m_astBuilder->create<MemberInitializerDefaultModifier>();
+                defaultModifier->member = member;
+                addModifier(ctorParam, defaultModifier);
+            }
+        }
 
         if (!ctorParam->initExpr)
             stopProcessingDefaultValues = true;

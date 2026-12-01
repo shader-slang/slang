@@ -95,6 +95,20 @@ class IsOverridingModifier : public Modifier
     FIDDLE() Decl* overridedDecl = nullptr;
 };
 
+// Marks a parameter of a synthesized member-wise constructor whose default value is the
+// initializer of `member`, as for `x` in `struct S { int2 x = {1, 2}; }`. The constructor's
+// signature is synthesized before `member` is checked, so the parameter starts out sharing the
+// member's unchecked initializer expression; checking that expression a second time for the
+// parameter would report each of its diagnostics twice, so the parameter takes the member's
+// checked initializer instead.
+FIDDLE()
+class MemberInitializerDefaultModifier : public Modifier
+{
+    FIDDLE(...)
+
+    FIDDLE() VarDeclBase* member = nullptr;
+};
+
 FIDDLE()
 class RequireModifier : public Modifier
 {
