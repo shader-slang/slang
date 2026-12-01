@@ -5,6 +5,12 @@
 
 namespace Slang
 {
+static bool isForceInlinedFunc(IRFunc* func)
+{
+    return func->findDecoration<IRForceInlineDecoration>() != nullptr ||
+           func->findDecoration<IRUnsafeForceInlineEarlyDecoration>() != nullptr;
+}
+
 bool checkTypeRecursionImpl(
     HashSet<IRInst*>& checkedTypes,
     HashSet<IRInst*>& stack,
@@ -81,7 +87,8 @@ bool checkFunctionRecursionImpl(
     HashSet<IRFunc*>& checkedFuncs,
     HashSet<IRFunc*>& callStack,
     IRFunc* func,
-    DiagnosticSink* sink)
+    DiagnosticSink* sink,
+    bool forceInlinedRecursionOnly)
 {
     for (auto block : func->getBlocks())
     {
@@ -93,28 +100,51 @@ bool checkFunctionRecursionImpl(
             auto callee = as<IRFunc>(callInst->getCallee());
             if (!callee)
                 continue;
+            // CPU codegen allows recursion, so the walk only follows force-inlined callees: a
+            // cycle found this way consists entirely of force-inlined functions, the one shape
+            // whose body expansion never terminates.
+            if (forceInlinedRecursionOnly && !isForceInlinedFunc(callee))
+                continue;
             if (!callStack.add(callee))
             {
-                sink->diagnose(Diagnostics::UnsupportedRecursion{
-                    .callee = callee,
-                    .location = callInst->sourceLoc});
+                if (forceInlinedRecursionOnly)
+                {
+                    sink->diagnose(Diagnostics::ForceInlinedFunctionCannotBeRecursive{
+                        .callee = callee,
+                        .location = callInst->sourceLoc});
+                }
+                else
+                {
+                    sink->diagnose(Diagnostics::UnsupportedRecursion{
+                        .callee = callee,
+                        .location = callInst->sourceLoc});
+                }
                 return false;
             }
             if (checkedFuncs.add(callee))
-                checkFunctionRecursionImpl(checkedFuncs, callStack, callee, sink);
+                checkFunctionRecursionImpl(
+                    checkedFuncs,
+                    callStack,
+                    callee,
+                    sink,
+                    forceInlinedRecursionOnly);
             callStack.remove(callee);
         }
     }
     return true;
 }
 
-void checkFunctionRecursion(HashSet<IRFunc*>& checkedFuncs, IRFunc* func, DiagnosticSink* sink)
+void checkFunctionRecursion(
+    HashSet<IRFunc*>& checkedFuncs,
+    IRFunc* func,
+    DiagnosticSink* sink,
+    bool forceInlinedRecursionOnly)
 {
     HashSet<IRFunc*> callStack;
     if (checkedFuncs.add(func))
     {
         callStack.add(func);
-        checkFunctionRecursionImpl(checkedFuncs, callStack, func, sink);
+        checkFunctionRecursionImpl(checkedFuncs, callStack, func, sink, forceInlinedRecursionOnly);
     }
 }
 
@@ -127,10 +157,24 @@ void checkForRecursiveFunctions(IRModule* module, TargetRequest* target, Diagnos
         {
         case kIROp_Func:
             if (!isCPUTarget(target))
+            {
                 checkFunctionRecursion(
                     checkedFuncsForRecursionDetection,
                     as<IRFunc>(globalInst),
-                    sink);
+                    sink,
+                    false);
+            }
+            else if (isForceInlinedFunc(as<IRFunc>(globalInst)))
+            {
+                // CPU codegen allows recursion, but a force-inlined callee's body is expanded
+                // at each call site, so a recursion cycle among force-inlined functions never
+                // terminates the inline fixpoint. Those cycles are diagnosed on every target.
+                checkFunctionRecursion(
+                    checkedFuncsForRecursionDetection,
+                    as<IRFunc>(globalInst),
+                    sink,
+                    true);
+            }
             break;
         default:
             break;
