@@ -8,7 +8,6 @@
 #include "slang-hgvm-execution-mode.h"
 #include "slang-hgvm-invocation.h"
 
-#include <memory>
 
 namespace rhi
 {
@@ -86,6 +85,8 @@ public:
     /// For example, destroying the owning `HGVM::Interpreter` also destroys this cache without
     /// requiring every caller to release staged programs individually.
     ~InterpreterCore();
+    InterpreterCore(const InterpreterCore&) = delete;
+    InterpreterCore& operator=(const InterpreterCore&) = delete;
 
     SlangResult bindFunction(
         Program* program,
@@ -162,7 +163,7 @@ private:
         String& outError);
 
     struct Impl;
-    std::unique_ptr<Impl> m_impl;
+    RefPtr<Impl> m_impl;
 };
 
 } // namespace Slang::HGVM

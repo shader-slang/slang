@@ -177,7 +177,8 @@ void DeviceState::buildRayAccelerationStructure(
     else
     {
         // The RHI input is a tagged union without a default constructor. Construct each
-        // initialized triangle explicitly instead of asking List to default-create slots.
+        // initialized triangle explicitly instead of asking List to default-create slots;
+        // `List` default-constructs its elements, so this one array stays a `std::vector`.
         std::vector<rhi::AccelerationStructureBuildInput> geometries;
         List<RefPtr<StructuredBufferObject>> leases;
         for (uint32_t i = 0; i < inputs->elementCount; ++i)
@@ -312,19 +313,20 @@ ComPtr<rhi::IAccelerationStructure> DeviceState::realizeRayAccelerationStructure
     }
     auto nativeType = rhi::getAccelerationStructureInstanceDescType(device);
     size_t stride = rhi::getAccelerationStructureInstanceDescSize(nativeType);
-    std::vector<uint8_t> nativeInstances(size_t(instances.getCount()) * stride);
+    List<uint8_t> nativeInstances;
+    nativeInstances.setCount(instances.getCount() * Index(stride));
     rhi::convertAccelerationStructureInstanceDescs(
         size_t(instances.getCount()),
         nativeType,
-        nativeInstances.data(),
+        nativeInstances.getBuffer(),
         stride,
         instances.getBuffer(),
         sizeof(rhi::AccelerationStructureInstanceDescGeneric));
     rhi::BufferDesc bufferDesc;
-    bufferDesc.size = nativeInstances.size();
+    bufferDesc.size = nativeInstances.getCount();
     bufferDesc.usage = rhi::BufferUsage::AccelerationStructureBuildInput;
     bufferDesc.defaultState = rhi::ResourceState::AccelerationStructureBuildInput;
-    auto buffer = device->createBuffer(bufferDesc, nativeInstances.data());
+    auto buffer = device->createBuffer(bufferDesc, nativeInstances.getBuffer());
     if (!buffer)
         fail("HGVM failed to allocate native ray scene instances");
     pendingBatch.holds.buffers.add(buffer);

@@ -6,7 +6,6 @@
 #include "slang-hgvm/slang-hgvm-debug-session.h"
 #include "slang-hgvm/slang-hgvm.h"
 
-#include <memory>
 #include <slang.h>
 
 namespace SlangITool
@@ -26,6 +25,10 @@ public:
 
     ~NativeHGVMEnvironment();
 
+    NativeHGVMEnvironment(const NativeHGVMEnvironment&) = delete;
+
+    NativeHGVMEnvironment& operator=(const NativeHGVMEnvironment&) = delete;
+
     /// Waits for work submitted by the current test before its program-owned state is released.
     SlangResult waitForIdle(Slang::String& outError);
 
@@ -33,7 +36,7 @@ private:
     friend class NativeHGVMRuntime;
 
     struct Impl;
-    std::unique_ptr<Impl> m_impl;
+    Slang::RefPtr<Impl> m_impl;
 
     NativeHGVMEnvironment();
 };
@@ -83,6 +86,10 @@ public:
 
     ~NativeHGVMRuntime();
 
+    NativeHGVMRuntime(const NativeHGVMRuntime&) = delete;
+
+    NativeHGVMRuntime& operator=(const NativeHGVMRuntime&) = delete;
+
     Slang::HGVM::Program* getProgram() const;
     Slang::HGVirtualMachine* getVirtualMachine() const;
     Slang::HGVM::DebugSession* getDebugSession() const;
@@ -90,7 +97,7 @@ public:
 
 private:
     struct Impl;
-    std::unique_ptr<Impl> m_impl;
+    Slang::RefPtr<Impl> m_impl;
 
     NativeHGVMRuntime();
 };

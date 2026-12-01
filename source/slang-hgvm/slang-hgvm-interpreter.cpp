@@ -29,7 +29,6 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -269,15 +268,15 @@ struct RuntimeArrayObject : HeapObject
         uint32_t inElementCount,
         uint32_t inElementByteStride,
         uint32_t elementByteAlignment,
-        std::span<const uint32_t> inElementManagedLeafOffsets)
+        ConstArrayView<uint32_t> inElementManagedLeafOffsets)
         : HeapObject(kKind)
         , typeAddress(inTypeAddress)
         , elementCount(inElementCount)
         , elementByteStride(inElementByteStride)
-        , elementManagedLeafOffsets(
-              inElementManagedLeafOffsets.begin(),
-              inElementManagedLeafOffsets.end())
     {
+        elementManagedLeafOffsets.addRange(
+            inElementManagedLeafOffsets.getBuffer(),
+            Index(size_t(inElementManagedLeafOffsets.getCount())));
         uint64_t byteSize = uint64_t(elementCount) * elementByteStride;
         SLANG_RELEASE_ASSERT(byteSize <= std::numeric_limits<uint32_t>::max());
         payloadByteSize = uint32_t(byteSize);
@@ -313,7 +312,7 @@ struct RuntimeArrayObject : HeapObject
     uint32_t payloadByteSize = 0;
     uint32_t elementCount = 0;
     uint32_t elementByteStride = 0;
-    std::vector<uint32_t> elementManagedLeafOffsets;
+    List<uint32_t> elementManagedLeafOffsets;
 };
 
 /// Owns one immutable concrete value after its static type has been erased from a stack slot.
@@ -397,11 +396,11 @@ struct ByteStreamObject : HeapObject, SequentialByteReader, SequentialByteWriter
         return stream->read(destination, capacity, outByteCount);
     }
 
-    SlangResult write(std::span<const uint8_t> bytes) override
+    SlangResult write(ConstArrayView<uint8_t> bytes) override
     {
         if (closed || access != Access::Write || !stream)
             return SLANG_E_NOT_AVAILABLE;
-        return stream->write(bytes.data(), bytes.size());
+        return stream->write(bytes.getBuffer(), size_t(bytes.getCount()));
     }
 
     Access access = Access::Read;
@@ -894,7 +893,7 @@ struct ConstObjectLayout
 
 /// Keeps reusable runtime layout facts independent of any program's HGBC IDs.
 /// Field selectors and source type IDs live in each stager's local binding instead.
-struct CanonicalLayout
+struct CanonicalLayout : RefObject
 {
     struct Field
     {
@@ -911,14 +910,14 @@ struct CanonicalLayout
     uint32_t elementByteStride = 0;
     uint32_t elementCount = 0;
     uint32_t matrixLayout = 0;
-    std::vector<Field> fieldLayouts;
-    std::vector<uint32_t> managedLeafOffsets;
+    List<Field> fieldLayouts;
+    List<uint32_t> managedLeafOffsets;
     uint32_t allocationByteSize = 0;
     uint32_t allocationByteAlignment = 1;
     uint32_t managedLeafOffsetsByteOffset = 0;
-    std::vector<uint32_t> objectManagedLeafOffsets;
+    List<uint32_t> objectManagedLeafOffsets;
     uint32_t elementByteAlignment = 1;
-    std::vector<uint32_t> elementManagedLeafOffsets;
+    List<uint32_t> elementManagedLeafOffsets;
     HostValueType hostType;
     bool hostValueSupported = false;
     bool complete = false;
@@ -930,14 +929,14 @@ struct CanonicalLayout
 struct SharedStagingContext : RefObject
 {
     StagedRecordStorage storage;
-    std::unordered_map<std::string, std::shared_ptr<CanonicalLayout>> types;
-    std::unordered_map<uint64_t, std::shared_ptr<CanonicalLayout>> typesByAddress;
+    Dictionary<std::string, RefPtr<CanonicalLayout>> types;
+    Dictionary<uint64_t, RefPtr<CanonicalLayout>> typesByAddress;
 
     const CanonicalLayout& findType(Address address) const
     {
-        auto found = typesByAddress.find(address.value);
-        SLANG_RELEASE_ASSERT(found != typesByAddress.end());
-        return *found->second;
+        auto found = typesByAddress.tryGetValue(address.value);
+        SLANG_RELEASE_ASSERT(found);
+        return **found;
     }
 };
 
@@ -1022,10 +1021,10 @@ public:
     LiteralSegment literals;
     RefPtr<DebugMap> debugMap;
     RefPtr<SharedStagingContext> staging;
-    std::unordered_map<HGBCId, Address> typeBindings;
+    Dictionary<HGBCId, Address> typeBindings;
     uint32_t firstWordOffset = 0;
     uint32_t endWordOffset = 0;
-    std::unordered_map<HGBCId, Address> functionAddresses;
+    Dictionary<HGBCId, Address> functionAddresses;
     List<ConstObjectLayout> constObjectLayouts;
     uint32_t constHeapByteSize = 0;
     Dictionary<uint32_t, List<Address>> debugOwnedSlots;
@@ -1344,8 +1343,8 @@ public:
         program->firstWordOffset = uint32_t(staging->storage.getWordCount());
         m_sourceProgram = sourceProgram;
         m_program = program;
-        m_builder = std::make_unique<StagedRecordBuilder>(program->staging->storage);
-        m_debugMapBuilder = std::make_unique<DebugMapBuilder>(sourceProgram);
+        m_builder = new StagedRecordBuilder(program->staging->storage);
+        m_debugMapBuilder = new DebugMapBuilder(sourceProgram);
         program->debugMap = m_debugMapBuilder->getDebugMap();
 
         stageTypes();
@@ -1361,7 +1360,7 @@ public:
         {
             for (const auto& pair : m_typeLayouts)
             {
-                const auto& source = pair.second;
+                const TypeLayout& source = *pair.second;
                 DebugTypeLayout layout;
                 layout.kind = source.kind;
                 layout.heapKind = source.heapObjectKind;
@@ -1384,7 +1383,7 @@ public:
         }
         program->endWordOffset = m_builder->getWordOffset();
         for (const auto& pair : m_typeLayouts)
-            program->typeBindings.emplace(pair.first, pair.second.typeInfoAddress);
+            program->typeBindings.add(pair.first, pair.second->typeInfoAddress);
         if (program->endWordOffset >= kInstructionPayloadLimit)
             fail("HGVM staged instruction stack exceeds its 32-bit offset space");
 
@@ -1397,13 +1396,15 @@ public:
     /// Reserve before merging nodes so an allocation failure leaves the committed maps intact.
     void commit()
     {
-        SLANG_RELEASE_ASSERT(m_pendingTypeAliases.empty());
+        SLANG_RELEASE_ASSERT(m_pendingTypeAliases.getCount() == 0);
         auto& shared = *m_program->staging;
-        shared.types.reserve(shared.types.size() + m_pendingTypes.size());
+        shared.types.reserve(Index(shared.types.getCount() + m_pendingTypes.getCount()));
         shared.typesByAddress.reserve(
-            shared.typesByAddress.size() + m_pendingTypesByAddress.size());
-        shared.types.merge(m_pendingTypes);
-        shared.typesByAddress.merge(m_pendingTypesByAddress);
+            Index(shared.typesByAddress.getCount() + m_pendingTypesByAddress.getCount()));
+        for (const auto& pair : m_pendingTypes)
+            shared.types.addIfNotExists(pair.first, pair.second);
+        for (const auto& pair : m_pendingTypesByAddress)
+            shared.typesByAddress.addIfNotExists(pair.first, pair.second);
         m_builder->finalize();
     }
 
@@ -1462,7 +1463,7 @@ private:
     {
         HGBCId valueTypeId = 0;
         HGBCId elementTypeId = 0;
-        std::vector<FieldLayout> fields;
+        List<FieldLayout> fields;
     };
 
     /// Names one frame slot whose heap-handle leaves must be released on every function exit.
@@ -1489,24 +1490,25 @@ private:
     HGVM::Program* m_sourceProgram = nullptr;
     RefPtr<StagedProgram> m_program;
     bool m_preserveDebugScopes = false;
-    std::unique_ptr<DebugMapBuilder> m_debugMapBuilder;
-    std::unique_ptr<StagedRecordBuilder> m_builder;
+    RefPtr<DebugMapBuilder> m_debugMapBuilder;
+    RefPtr<StagedRecordBuilder> m_builder;
     FrameLayoutBuilder m_frameLayout;
-    std::unordered_map<HGBCId, StagedValueInfo> m_values;
-    std::unordered_map<HGBCId, StagedValueInfo> m_debugVariables;
-    std::unordered_map<HGBCId, TypeLayout> m_typeLayouts;
-    std::unordered_map<HGBCId, bool> m_typesBeingStaged;
-    std::unordered_map<HGBCId, std::string> m_typeKeys;
-    std::unordered_map<std::string, std::shared_ptr<CanonicalLayout>> m_pendingTypes;
-    std::unordered_map<uint64_t, std::shared_ptr<CanonicalLayout>> m_pendingTypesByAddress;
-    std::unordered_map<uint64_t, std::vector<HGBCId>> m_pendingTypeAliases;
-    std::unordered_map<HGBCId, Address> m_variableStorageAddresses;
-    std::unordered_map<HGBCId, uint32_t> m_blockProgramCounters;
-    std::vector<BranchFixup> m_branchFixups;
-    std::vector<ConditionalFixup> m_conditionalFixups;
-    std::vector<CallFixup> m_callFixups;
-    std::vector<OwningSlot> m_owningSlots;
-    std::unordered_map<HGBCId, uint32_t> m_constObjectLayoutIndices;
+    Dictionary<HGBCId, StagedValueInfo> m_values;
+    Dictionary<HGBCId, StagedValueInfo> m_debugVariables;
+    // Type layouts are boxed because callers hold references to them while staging inserts more.
+    Dictionary<HGBCId, RefPtr<TypeLayout>> m_typeLayouts;
+    HashSet<HGBCId> m_typesBeingStaged;
+    Dictionary<HGBCId, std::string> m_typeKeys;
+    Dictionary<std::string, RefPtr<CanonicalLayout>> m_pendingTypes;
+    Dictionary<uint64_t, RefPtr<CanonicalLayout>> m_pendingTypesByAddress;
+    Dictionary<uint64_t, List<HGBCId>> m_pendingTypeAliases;
+    Dictionary<HGBCId, Address> m_variableStorageAddresses;
+    Dictionary<HGBCId, uint32_t> m_blockProgramCounters;
+    List<BranchFixup> m_branchFixups;
+    List<ConditionalFixup> m_conditionalFixups;
+    List<CallFixup> m_callFixups;
+    List<OwningSlot> m_owningSlots;
+    Dictionary<HGBCId, uint32_t> m_constObjectLayoutIndices;
 
     /// Returns the in-place C++ layout associated with one staged embedded-object kind.
     ///
@@ -1651,12 +1653,11 @@ private:
     /// Missing nominal metadata makes the type local to its retained Program, not structural.
     std::string getTypeKey(HGBCId typeId)
     {
-        auto found = m_typeKeys.find(typeId);
-        if (found != m_typeKeys.end())
+        if (const std::string* found = m_typeKeys.tryGetValue(typeId))
         {
-            if (found->second.empty())
+            if (found->empty())
                 fail("HGVM structural type identity contains an unsupported cycle");
-            return found->second;
+            return *found;
         }
         const auto& record = getTypeRecord(typeId);
         std::string key;
@@ -1673,7 +1674,7 @@ private:
         }
         else
         {
-            m_typeKeys.emplace(typeId, std::string());
+            m_typeKeys.addIfNotExists(typeId, std::string());
             key = "T" + getTypeDefinition(record);
         }
         m_typeKeys[typeId] = key;
@@ -1689,7 +1690,7 @@ private:
         layout.definition = getTypeDefinition(record);
         layout.fieldLayouts.clear();
         for (const auto& field : layout.fields)
-            layout.fieldLayouts.push_back({field.byteOffset, field.byteSize});
+            layout.fieldLayouts.add({field.byteOffset, field.byteSize});
         auto name = m_sourceProgram->getSlangTypeName(typeId);
         layout.hostType.name = name ? String(name->c_str()) : String("anonymous");
         layout.hostType.byteSize = layout.byteSize;
@@ -1705,23 +1706,23 @@ private:
         layout.hostValueSupported = false;
         auto& entry = m_pendingTypes[getTypeKey(typeId)];
         if (!entry)
-            entry = std::make_shared<CanonicalLayout>();
+            entry = new CanonicalLayout();
         *entry = static_cast<const CanonicalLayout&>(layout);
         m_pendingTypesByAddress[layout.typeInfoAddress.value] = entry;
         if (complete)
         {
             // Recursive HGBC aliases can observe the fixed handle before its payload has been
             // laid out. Complete those local bindings together, before staging instructions.
-            auto aliases = m_pendingTypeAliases.find(layout.typeInfoAddress.value);
-            if (aliases != m_pendingTypeAliases.end())
+            List<HGBCId> aliases;
+            if (m_pendingTypeAliases.tryGetValue(layout.typeInfoAddress.value, aliases))
             {
-                for (HGBCId aliasId : aliases->second)
+                m_pendingTypeAliases.remove(layout.typeInfoAddress.value);
+                for (HGBCId aliasId : aliases)
                 {
-                    auto& alias = m_typeLayouts.at(aliasId);
+                    TypeLayout& alias = *m_typeLayouts.getValue(aliasId);
                     static_cast<CanonicalLayout&>(alias) = *entry;
                     bindFieldLayouts(aliasId, alias, *entry);
                 }
-                m_pendingTypeAliases.erase(aliases);
             }
         }
     }
@@ -1732,10 +1733,11 @@ private:
         if (record.opcode != HGBCOpcode::StructType && record.opcode != HGBCOpcode::ClassType)
             return;
         size_t fieldCount = (record.operands.size() - 1) / 2;
-        SLANG_RELEASE_ASSERT(!canonical.complete || fieldCount == canonical.fieldLayouts.size());
+        SLANG_RELEASE_ASSERT(
+            !canonical.complete || fieldCount == size_t(canonical.fieldLayouts.getCount()));
         layout.fields.clear();
         for (size_t i = 0; i < fieldCount; ++i)
-            layout.fields.push_back(
+            layout.fields.add(
                 {record.operands[1 + i * 2],
                  record.operands[2 + i * 2],
                  canonical.complete ? canonical.fieldLayouts[i].byteOffset : 0,
@@ -1755,7 +1757,7 @@ private:
         static_cast<CanonicalLayout&>(layout) = canonical;
         bindFieldLayouts(typeId, layout, canonical);
         if (!canonical.complete)
-            m_pendingTypeAliases[canonical.typeInfoAddress.value].push_back(typeId);
+            m_pendingTypeAliases[canonical.typeInfoAddress.value].add(typeId);
         if (hasHGBCOpcodeFlag(record.opcode, HGBCOpcodeFlags::AddressType) ||
             record.opcode == HGBCOpcode::DeferType ||
             record.opcode == HGBCOpcode::DescriptorHandleType)
@@ -1779,9 +1781,7 @@ private:
         default:
             break;
         }
-        auto inserted = m_typeLayouts.emplace(typeId, std::move(layout));
-        SLANG_RELEASE_ASSERT(inserted.second);
-        TypeLayout& bound = inserted.first->second;
+        TypeLayout& bound = addTypeLayout(typeId, std::move(layout));
         // Bind children even on a cache hit: later instructions still select fields using IDs
         // scoped to this program. Publishing the parent first permits recursive class handles.
         for (size_t i = 1; i < record.operands.size(); ++i)
@@ -1789,6 +1789,18 @@ private:
                 getTypeRecord(record.operands[i]).opcode != HGBCOpcode::VoidType)
                 getTypeLayout(record.operands[i]);
         return bound;
+    }
+
+    /// Stores `layout` as the layout of `typeId` and returns the stored layout.
+    ///
+    /// Layouts are boxed because staging keeps references to them while it lays out further
+    /// types, and inserting into the dictionary may move its unboxed values.
+    TypeLayout& addTypeLayout(HGBCId typeId, TypeLayout&& layout)
+    {
+        RefPtr<TypeLayout> boxed = new TypeLayout(std::move(layout));
+        bool added = m_typeLayouts.addIfNotExists(typeId, boxed);
+        SLANG_RELEASE_ASSERT(added);
+        return *boxed;
     }
 
     /// Calculates and stores one scalar, address, aggregate, or managed VM layout exactly once.
@@ -1801,20 +1813,16 @@ private:
     /// operation returns them.
     const TypeLayout& getTypeLayout(HGBCId typeId)
     {
-        auto found = m_typeLayouts.find(typeId);
-        if (found != m_typeLayouts.end())
-            return found->second;
+        if (auto found = m_typeLayouts.tryGetValue(typeId))
+            return **found;
 
         const auto key = getTypeKey(typeId);
-        auto pending = m_pendingTypes.find(key);
-        if (pending != m_pendingTypes.end())
-            return bindTypeLayout(typeId, *pending->second);
-        auto committed = m_program->staging->types.find(key);
-        if (committed != m_program->staging->types.end())
-            return bindTypeLayout(typeId, *committed->second);
+        if (auto pending = m_pendingTypes.tryGetValue(key))
+            return bindTypeLayout(typeId, **pending);
+        if (auto committed = m_program->staging->types.tryGetValue(key))
+            return bindTypeLayout(typeId, **committed);
 
-        auto visiting = m_typesBeingStaged.emplace(typeId, true);
-        if (!visiting.second)
+        if (!m_typesBeingStaged.add(typeId))
             fail("HGVM value type contains an unsupported inline cycle");
 
         TypeLayout layout;
@@ -1852,7 +1860,7 @@ private:
                     layout.heapObjectKind = HeapObjectKind::Box;
                     layout.byteSize = sizeof(Address);
                     layout.byteAlignment = alignof(Address);
-                    layout.managedLeafOffsets.push_back(0);
+                    layout.managedLeafOffsets.add(0);
                     break;
                 case HGBCOpcode::TaggedUnionType:
                     // The payload layout is held by its box, so recursive alternatives do not
@@ -1860,13 +1868,13 @@ private:
                     layout.kind = TypeKind::TaggedUnion;
                     layout.byteSize = sizeof(TaggedUnionValue);
                     layout.byteAlignment = alignof(TaggedUnionValue);
-                    layout.managedLeafOffsets.push_back(offsetof(TaggedUnionValue, payload));
+                    layout.managedLeafOffsets.add(offsetof(TaggedUnionValue, payload));
                     break;
                 case HGBCOpcode::GraphicsDrawType:
                     layout.kind = TypeKind::Struct;
                     layout.byteSize = sizeof(GraphicsDrawValue);
                     layout.byteAlignment = alignof(GraphicsDrawValue);
-                    layout.managedLeafOffsets.push_back(offsetof(GraphicsDrawValue, indices));
+                    layout.managedLeafOffsets.add(offsetof(GraphicsDrawValue, indices));
                     break;
                 case HGBCOpcode::GraphicsDrawParametersType:
                     layout.kind = TypeKind::Struct;
@@ -1878,7 +1886,7 @@ private:
                         layout.kind = TypeKind::String;
                         layout.byteSize = uint32_t(sizeof(StringValue));
                         layout.byteAlignment = uint32_t(alignof(StringValue));
-                        layout.managedLeafOffsets.push_back(uint32_t(offsetof(StringValue, owner)));
+                        layout.managedLeafOffsets.add(uint32_t(offsetof(StringValue, owner)));
                     }
                     break;
                 case HGBCOpcode::ByteStreamType:
@@ -1887,7 +1895,7 @@ private:
                         layout.heapObjectKind = HeapObjectKind::ByteStream;
                         layout.byteSize = uint32_t(sizeof(Address));
                         layout.byteAlignment = uint32_t(alignof(Address));
-                        layout.managedLeafOffsets.push_back(0);
+                        layout.managedLeafOffsets.add(0);
                     }
                     break;
                 case HGBCOpcode::TimerType:
@@ -1896,7 +1904,7 @@ private:
                         layout.heapObjectKind = HeapObjectKind::Timer;
                         layout.byteSize = uint32_t(sizeof(Address));
                         layout.byteAlignment = uint32_t(alignof(Address));
-                        layout.managedLeafOffsets.push_back(0);
+                        layout.managedLeafOffsets.add(0);
                     }
                     break;
                 case HGBCOpcode::RaytracingPipelineType:
@@ -1904,7 +1912,7 @@ private:
                     layout.heapObjectKind = HeapObjectKind::RaytracingPipeline;
                     layout.byteSize = uint32_t(sizeof(Address));
                     layout.byteAlignment = uint32_t(alignof(Address));
-                    layout.managedLeafOffsets.push_back(0);
+                    layout.managedLeafOffsets.add(0);
                     break;
                 case HGBCOpcode::RaytracingAccelerationStructureType:
                 case HGBCOpcode::RaytracingBottomLevelAccelerationStructureType:
@@ -1912,7 +1920,7 @@ private:
                     layout.heapObjectKind = HeapObjectKind::RayAccelerationStructure;
                     layout.byteSize = uint32_t(sizeof(Address));
                     layout.byteAlignment = uint32_t(alignof(Address));
-                    layout.managedLeafOffsets.push_back(0);
+                    layout.managedLeafOffsets.add(0);
                     break;
                 case HGBCOpcode::DeferType:
                     {
@@ -1926,7 +1934,7 @@ private:
                         getTypeLayout(layout.valueTypeId);
                         layout.byteSize = uint32_t(sizeof(Address));
                         layout.byteAlignment = uint32_t(alignof(Address));
-                        layout.managedLeafOffsets.push_back(0);
+                        layout.managedLeafOffsets.add(0);
                     }
                     break;
                 case HGBCOpcode::StructuredBufferType:
@@ -1939,7 +1947,7 @@ private:
                         getTypeLayout(layout.elementTypeId);
                         layout.byteSize = uint32_t(sizeof(Address));
                         layout.byteAlignment = uint32_t(alignof(Address));
-                        layout.managedLeafOffsets.push_back(0);
+                        layout.managedLeafOffsets.add(0);
                     }
                     break;
                 case HGBCOpcode::DescriptorHandleType:
@@ -1975,7 +1983,7 @@ private:
                                 : DescriptorAccess::Read;
                         layout.byteSize = uint32_t(sizeof(Address));
                         layout.byteAlignment = uint32_t(alignof(Address));
-                        layout.managedLeafOffsets.push_back(0);
+                        layout.managedLeafOffsets.add(0);
                     }
                     break;
                 case HGBCOpcode::Texture2DType:
@@ -1990,7 +1998,7 @@ private:
                         getTypeLayout(layout.elementTypeId);
                         layout.byteSize = uint32_t(sizeof(Address));
                         layout.byteAlignment = uint32_t(alignof(Address));
-                        layout.managedLeafOffsets.push_back(0);
+                        layout.managedLeafOffsets.add(0);
                     }
                     break;
                 case HGBCOpcode::WindowType:
@@ -1999,7 +2007,7 @@ private:
                         layout.heapObjectKind = HeapObjectKind::Window;
                         layout.byteSize = uint32_t(sizeof(Address));
                         layout.byteAlignment = uint32_t(alignof(Address));
-                        layout.managedLeafOffsets.push_back(0);
+                        layout.managedLeafOffsets.add(0);
                     }
                     break;
                 case HGBCOpcode::SurfaceType:
@@ -2009,7 +2017,7 @@ private:
                         layout.heapObjectKind = HeapObjectKind::Surface;
                         layout.byteSize = uint32_t(sizeof(Address));
                         layout.byteAlignment = uint32_t(alignof(Address));
-                        layout.managedLeafOffsets.push_back(0);
+                        layout.managedLeafOffsets.add(0);
                     }
                     break;
                 case HGBCOpcode::ClassType:
@@ -2025,7 +2033,7 @@ private:
                         layout.heapObjectKind = HeapObjectKind::Class;
                         layout.byteSize = uint32_t(sizeof(Address));
                         layout.byteAlignment = uint32_t(alignof(Address));
-                        layout.managedLeafOffsets.push_back(0);
+                        layout.managedLeafOffsets.add(0);
 
                         StagedRecord::TypeInfo typeInfo;
                         List<StagedRecord::StructFieldInfo> typeFields;
@@ -2038,12 +2046,10 @@ private:
                             typeInfo,
                             typeFields.getArrayView(),
                             makeConstArrayView(
-                                layout.managedLeafOffsets.data(),
-                                Index(layout.managedLeafOffsets.size())));
+                                layout.managedLeafOffsets.getBuffer(),
+                                Index(layout.managedLeafOffsets.getCount())));
 
-                        auto inserted = m_typeLayouts.emplace(typeId, std::move(layout));
-                        SLANG_ASSERT(inserted.second);
-                        TypeLayout& classLayout = inserted.first->second;
+                        TypeLayout& classLayout = addTypeLayout(typeId, std::move(layout));
                         publishTypeLayout(typeId, classLayout, false);
 
                         auto classTypeRecordIt =
@@ -2070,15 +2076,14 @@ private:
                             uint64_t fieldEnd = uint64_t(fieldOffset) + fieldType.byteSize;
                             if (fieldEnd > std::numeric_limits<uint32_t>::max())
                                 fail("HGVM class allocation layout exceeds its size limit");
-                            classLayout.fields.push_back(
+                            classLayout.fields.add(
                                 {classTypeRecord.operands[fieldIndex * 2 + 1],
                                  fieldTypeId,
                                  fieldOffset,
                                  fieldType.byteSize});
                             for (uint32_t leafOffset : fieldType.managedLeafOffsets)
                             {
-                                classLayout.objectManagedLeafOffsets.push_back(
-                                    fieldOffset + leafOffset);
+                                classLayout.objectManagedLeafOffsets.add(fieldOffset + leafOffset);
                             }
                             classLayout.allocationByteSize = uint32_t(fieldEnd);
                             if (fieldType.byteAlignment > classLayout.allocationByteAlignment)
@@ -2093,7 +2098,7 @@ private:
                             uint32_t(alignof(uint32_t)));
                         uint64_t allocationEnd =
                             uint64_t(classLayout.managedLeafOffsetsByteOffset) +
-                            uint64_t(classLayout.objectManagedLeafOffsets.size()) *
+                            uint64_t(classLayout.objectManagedLeafOffsets.getCount()) *
                                 sizeof(uint32_t);
                         if (allocationEnd > std::numeric_limits<uint32_t>::max())
                             fail("HGVM class allocation layout exceeds its size limit");
@@ -2101,7 +2106,7 @@ private:
                             uint32_t(allocationEnd),
                             classLayout.allocationByteAlignment);
                         publishTypeLayout(typeId, classLayout);
-                        m_typesBeingStaged.erase(typeId);
+                        m_typesBeingStaged.remove(typeId);
                         return classLayout;
                     }
                 case HGBCOpcode::RuntimeArrayType:
@@ -2116,7 +2121,7 @@ private:
                         layout.elementTypeId = typeRecord.operands[1];
                         layout.byteSize = uint32_t(sizeof(Address));
                         layout.byteAlignment = uint32_t(alignof(Address));
-                        layout.managedLeafOffsets.push_back(0);
+                        layout.managedLeafOffsets.add(0);
 
                         StagedRecord::TypeInfo typeInfo;
                         List<StagedRecord::StructFieldInfo> typeFields;
@@ -2129,12 +2134,10 @@ private:
                             typeInfo,
                             typeFields.getArrayView(),
                             makeConstArrayView(
-                                layout.managedLeafOffsets.data(),
-                                Index(layout.managedLeafOffsets.size())));
+                                layout.managedLeafOffsets.getBuffer(),
+                                Index(layout.managedLeafOffsets.getCount())));
 
-                        auto inserted = m_typeLayouts.emplace(typeId, std::move(layout));
-                        SLANG_ASSERT(inserted.second);
-                        TypeLayout& arrayLayout = inserted.first->second;
+                        TypeLayout& arrayLayout = addTypeLayout(typeId, std::move(layout));
                         publishTypeLayout(typeId, arrayLayout, false);
 
                         const TypeLayout& elementLayout = getTypeLayout(arrayLayout.elementTypeId);
@@ -2143,7 +2146,7 @@ private:
                         arrayLayout.elementByteAlignment = elementLayout.byteAlignment;
                         arrayLayout.elementManagedLeafOffsets = elementLayout.managedLeafOffsets;
                         publishTypeLayout(typeId, arrayLayout);
-                        m_typesBeingStaged.erase(typeId);
+                        m_typesBeingStaged.remove(typeId);
                         return arrayLayout;
                     }
                 case HGBCOpcode::ArrayType:
@@ -2171,7 +2174,7 @@ private:
                         {
                             uint32_t elementOffset = elementIndex * layout.elementByteStride;
                             for (uint32_t leafOffset : elementLayout.managedLeafOffsets)
-                                layout.managedLeafOffsets.push_back(elementOffset + leafOffset);
+                                layout.managedLeafOffsets.add(elementOffset + leafOffset);
                         }
                     }
                     break;
@@ -2247,13 +2250,13 @@ private:
                             uint64_t fieldEnd = uint64_t(fieldOffset) + fieldType.byteSize;
                             if (fieldEnd > std::numeric_limits<uint32_t>::max())
                                 fail("HGVM struct layout exceeds its size limit");
-                            layout.fields.push_back(
+                            layout.fields.add(
                                 {structTypeRecord.operands[fieldIndex * 2 + 1],
                                  fieldTypeId,
                                  fieldOffset,
                                  fieldType.byteSize});
                             for (uint32_t leafOffset : fieldType.managedLeafOffsets)
-                                layout.managedLeafOffsets.push_back(fieldOffset + leafOffset);
+                                layout.managedLeafOffsets.add(fieldOffset + leafOffset);
                             layout.byteSize = uint32_t(fieldEnd);
                             if (fieldType.byteAlignment > layout.byteAlignment)
                                 layout.byteAlignment = fieldType.byteAlignment;
@@ -2262,7 +2265,7 @@ private:
                         // Empty structs need an addressable inline representation even though they
                         // have no fields. One byte matches the usual value-type convention and
                         // keeps frame allocation independent of special zero-sized slots.
-                        if (layout.fields.empty())
+                        if (layout.fields.getCount() == 0)
                             layout.byteSize = 1;
                         layout.byteSize = alignByteOffset(layout.byteSize, layout.byteAlignment);
                     }
@@ -2306,8 +2309,8 @@ private:
             break;
         case TypeKind::Struct:
             {
-                typeInfo.fieldCount = uint32_t(layout.fields.size());
-                if (!layout.fields.empty())
+                typeInfo.fieldCount = uint32_t(layout.fields.getCount());
+                if (layout.fields.getCount() != 0)
                 {
 
                     for (const FieldLayout& field : layout.fields)
@@ -2331,21 +2334,20 @@ private:
             break;
         }
         typeInfo.matrixLayout = layout.matrixLayout;
-        typeInfo.managedLeafCount = uint32_t(layout.managedLeafOffsets.size());
+        typeInfo.managedLeafCount = uint32_t(layout.managedLeafOffsets.getCount());
         typeInfo.byteSize = layout.byteSize;
         typeInfo.byteAlignment = layout.byteAlignment;
         layout.typeInfoAddress = m_builder->emitTypeInfo(
             typeInfo,
             typeFields.getArrayView(),
             makeConstArrayView(
-                layout.managedLeafOffsets.data(),
-                Index(layout.managedLeafOffsets.size())));
+                layout.managedLeafOffsets.getBuffer(),
+                Index(layout.managedLeafOffsets.getCount())));
 
-        m_typesBeingStaged.erase(typeId);
-        auto inserted = m_typeLayouts.emplace(typeId, std::move(layout));
-        SLANG_ASSERT(inserted.second);
-        publishTypeLayout(typeId, inserted.first->second);
-        return inserted.first->second;
+        m_typesBeingStaged.remove(typeId);
+        TypeLayout& completed = addTypeLayout(typeId, std::move(layout));
+        publishTypeLayout(typeId, completed);
+        return completed;
     }
 
     /// Classifies values that may outlive an invocation using their complete payload types.
@@ -2359,7 +2361,7 @@ private:
     {
         for (auto& pair : m_typeLayouts)
         {
-            TypeLayout& layout = pair.second;
+            TypeLayout& layout = *pair.second;
             SLANG_RELEASE_ASSERT(layout.complete);
             layout.hostValueSupported = layout.kind != TypeKind::Address;
         }
@@ -2370,27 +2372,27 @@ private:
             changed = false;
             for (auto& pair : m_typeLayouts)
             {
-                TypeLayout& layout = pair.second;
+                TypeLayout& layout = *pair.second;
                 if (!layout.hostValueSupported)
                     continue;
                 for (const auto& field : layout.fields)
-                    layout.hostValueSupported &= m_typeLayouts.at(field.typeId).hostValueSupported;
+                    layout.hostValueSupported &=
+                        m_typeLayouts.getValue(field.typeId)->hostValueSupported;
                 if (layout.elementTypeId)
                     layout.hostValueSupported &=
-                        m_typeLayouts.at(layout.elementTypeId).hostValueSupported;
+                        m_typeLayouts.getValue(layout.elementTypeId)->hostValueSupported;
                 if (layout.valueTypeId)
                     layout.hostValueSupported &=
-                        m_typeLayouts.at(layout.valueTypeId).hostValueSupported;
+                        m_typeLayouts.getValue(layout.valueTypeId)->hostValueSupported;
                 changed |= !layout.hostValueSupported;
             }
         } while (changed);
 
         for (const auto& pair : m_typeLayouts)
         {
-            const TypeLayout& layout = pair.second;
-            auto pending = m_pendingTypesByAddress.find(layout.typeInfoAddress.value);
-            if (pending != m_pendingTypesByAddress.end())
-                pending->second->hostValueSupported = layout.hostValueSupported;
+            const TypeLayout& layout = *pair.second;
+            if (auto pending = m_pendingTypesByAddress.tryGetValue(layout.typeInfoAddress.value))
+                (*pending)->hostValueSupported = layout.hostValueSupported;
             else
                 SLANG_RELEASE_ASSERT(
                     m_program->staging->findType(layout.typeInfoAddress).hostValueSupported ==
@@ -2453,11 +2455,11 @@ private:
     ///
     /// For example, an `OpAdd` operand may resolve to immutable literal storage or a frame-relative
     /// result slot. Missing IDs are validator or stager bugs and are not revalidated here.
-    const StagedValueInfo& getValue(HGBCId valueId) const
+    StagedValueInfo getValue(HGBCId valueId) const
     {
-        auto found = m_values.find(valueId);
-        SLANG_RELEASE_ASSERT(found != m_values.end());
-        return found->second;
+        const StagedValueInfo* found = m_values.tryGetValue(valueId);
+        SLANG_RELEASE_ASSERT(found);
+        return *found;
     }
 
     /// Returns the immutable byte payload retained for one validated literal operand.
@@ -2466,9 +2468,9 @@ private:
     /// can participate in calls, but module realization needs the original UTF-8 bytes directly.
     /// The validator has already established that embedded descriptors use literal operands, and
     /// string and binary literal bytes live in the program's `LiteralSegment`.
-    const StagedValueInfo& getLiteralPayload(HGBCId valueId) const
+    StagedValueInfo getLiteralPayload(HGBCId valueId) const
     {
-        const StagedValueInfo& value = getValue(valueId);
+        StagedValueInfo value = getValue(valueId);
         SLANG_ASSERT(value.literalPayloadAddress.getKind() == AddressKind::Native);
         return value;
     }
@@ -2508,7 +2510,7 @@ private:
         HGBCId resultId = HGBC::getResultId(sourceRecord);
         int typeOperandIndex = HGBC::getTypeOperandIndex(sourceRecord.opcode);
         HGBCId typeId = typeOperandIndex >= 0 ? sourceRecord.operands[size_t(typeOperandIndex)] : 0;
-        m_values.emplace(
+        m_values.add(
             resultId,
             StagedValueInfo{
                 kind,
@@ -2553,7 +2555,7 @@ private:
 
         HGBCId resultId = HGBC::getResultId(sourceRecord);
         HGBCId typeId = sourceRecord.operands[0];
-        auto inserted = m_values.emplace(
+        bool inserted = m_values.addIfNotExists(
             resultId,
             StagedValueInfo{
                 ValueKind::String,
@@ -2563,7 +2565,7 @@ private:
                 uint32_t(sizeof(StringValue)),
                 payloadAddress,
                 payloadByteSize});
-        SLANG_ASSERT(inserted.second);
+        SLANG_ASSERT(inserted);
     }
 
     /// Converts every current LITR opcode into immutable width-aware staged storage.
@@ -2790,11 +2792,11 @@ private:
             uint32_t layoutIndex = uint32_t(m_program->constObjectLayouts.getCount());
             m_program->constObjectLayouts.add(
                 {lazyKind, byteOffset, kInvalidInstructionWordOffset});
-            auto layoutInserted = m_constObjectLayoutIndices.emplace(resultId, layoutIndex);
-            SLANG_ASSERT(layoutInserted.second);
+            bool layoutInserted = m_constObjectLayoutIndices.addIfNotExists(resultId, layoutIndex);
+            SLANG_ASSERT(layoutInserted);
 
             Address address = Address::makeConstHeap(byteOffset);
-            auto inserted = m_values.emplace(
+            bool inserted = m_values.addIfNotExists(
                 resultId,
                 StagedValueInfo{
                     ValueKind::ConstObject,
@@ -2802,7 +2804,7 @@ private:
                     typeId,
                     address,
                     storageLayout.byteSize});
-            SLANG_ASSERT(inserted.second);
+            SLANG_ASSERT(inserted);
         }
 
         for (const HGBC::Record& record : records)
@@ -2922,9 +2924,8 @@ private:
                 break;
             }
 
-            auto layoutIndex = m_constObjectLayoutIndices.find(HGBC::getResultId(record));
-            SLANG_ASSERT(layoutIndex != m_constObjectLayoutIndices.end());
-            ConstObjectLayout& objectLayout = m_program->constObjectLayouts[layoutIndex->second];
+            uint32_t layoutIndex = m_constObjectLayoutIndices.getValue(HGBC::getResultId(record));
+            ConstObjectLayout& objectLayout = m_program->constObjectLayouts[layoutIndex];
             SLANG_ASSERT(
                 objectLayout.kind == lazyKind &&
                 objectLayout.descriptorWordOffset == kInvalidInstructionWordOffset);
@@ -2996,7 +2997,7 @@ private:
             kind = ValueKind::String;
             break;
         }
-        auto inserted = m_values.emplace(
+        bool inserted = m_values.addIfNotExists(
             resultId,
             StagedValueInfo{
                 kind,
@@ -3004,19 +3005,20 @@ private:
                 valueTypeId,
                 address,
                 resultLayout.byteSize});
-        SLANG_RELEASE_ASSERT(inserted.second);
-        if (!isAddressResult && !resultLayout.managedLeafOffsets.empty())
-            m_owningSlots.push_back({address, typeId});
+        SLANG_RELEASE_ASSERT(inserted);
+        if (!isAddressResult && resultLayout.managedLeafOffsets.getCount() != 0)
+            m_owningSlots.add({address, typeId});
 
         if (record.opcode == HGBCOpcode::Var)
         {
             SLANG_ASSERT(isAddressResult);
             Address storageAddress =
                 m_frameLayout.allocate(valueLayout.byteSize, valueLayout.byteAlignment);
-            auto storageInserted = m_variableStorageAddresses.emplace(resultId, storageAddress);
-            SLANG_ASSERT(storageInserted.second);
-            if (!valueLayout.managedLeafOffsets.empty())
-                m_owningSlots.push_back({storageAddress, valueTypeId});
+            bool storageInserted =
+                m_variableStorageAddresses.addIfNotExists(resultId, storageAddress);
+            SLANG_ASSERT(storageInserted);
+            if (valueLayout.managedLeafOffsets.getCount() != 0)
+                m_owningSlots.add({storageAddress, valueTypeId});
         }
     }
 
@@ -3177,7 +3179,7 @@ private:
                         value.byteSize = layout.byteSize;
                         value.address =
                             m_frameLayout.allocate(layout.byteSize, layout.byteAlignment);
-                        m_debugVariables.emplace(record.operands[0], value);
+                        m_debugVariables.addIfNotExists(record.operands[0], value);
                     }
                     continue;
                 }
@@ -3198,11 +3200,11 @@ private:
     {
         if (record.operands.size() < 2)
             return;
-        auto variable = m_debugVariables.find(record.operands[0]);
-        if (variable == m_debugVariables.end())
+        StagedValueInfo variable;
+        if (!m_debugVariables.tryGetValue(record.operands[0], variable))
             fail("HGVM debug update has no variable declaration in this function");
         const auto& source = getValue(record.operands[1]);
-        HGBCId type = variable->second.typeId;
+        HGBCId type = variable.typeId;
         uint64_t offset = 0;
         List<StagedRecord::DebugElementOffset> elements;
         for (size_t i = 2; i + 1 < record.operands.size(); i += 2)
@@ -3244,13 +3246,13 @@ private:
             type = selectedType;
         }
         if (getTypeLayout(type).byteSize != source.byteSize ||
-            offset + source.byteSize > variable->second.byteSize)
+            offset + source.byteSize > variable.byteSize)
             fail("HGVM debug update has an inconsistent value layout");
         m_builder->emitDebugValue(
-            variable->second.address,
+            variable.address,
             source.address,
             source.byteSize,
-            variable->second.byteSize,
+            variable.byteSize,
             uint32_t(offset),
             elements.getArrayView());
     }
@@ -3608,13 +3610,10 @@ private:
     void stageVar(const HGBC::Record& record)
     {
         HGBCId resultId = HGBC::getResultId(record);
-        auto storage = m_variableStorageAddresses.find(resultId);
-        SLANG_ASSERT(storage != m_variableStorageAddresses.end());
-        SLANG_ASSERT(storage->second.getKind() == AddressKind::FrameRelative);
+        Address storage = m_variableStorageAddresses.getValue(resultId);
+        SLANG_ASSERT(storage.getKind() == AddressKind::FrameRelative);
 
-        m_builder->emitVar(
-            getValue(resultId).address,
-            uint32_t(storage->second.getUnsignedPayload()));
+        m_builder->emitVar(getValue(resultId).address, uint32_t(storage.getUnsignedPayload()));
     }
 
     /// Emits explicit retain or release records for every managed leaf in one staged value.
@@ -3858,14 +3857,14 @@ private:
     {
         const TypeLayout& layout = getTypeLayout(record.operands[0]);
         SLANG_ASSERT(layout.kind == TypeKind::Struct);
-        SLANG_ASSERT(record.operands.size() == layout.fields.size() + 2);
+        SLANG_ASSERT(record.operands.size() == size_t(layout.fields.getCount()) + 2);
 
         Address resultAddress = getValue(HGBC::getResultId(record)).address;
         stageReleaseValue(resultAddress, layout);
 
         List<StagedRecord::AggregateElementCopy> elements;
 
-        for (size_t fieldIndex = 0; fieldIndex < layout.fields.size(); ++fieldIndex)
+        for (size_t fieldIndex = 0; fieldIndex < layout.fields.getCount(); ++fieldIndex)
         {
             const FieldLayout& field = layout.fields[fieldIndex];
             StagedRecord::AggregateElementCopy copy;
@@ -3959,7 +3958,7 @@ private:
         m_builder->emitParameter(
             value.address,
             value.byteSize,
-            {layout.managedLeafOffsets.data(), Index(layout.managedLeafOffsets.size())});
+            {layout.managedLeafOffsets.getBuffer(), Index(layout.managedLeafOffsets.getCount())});
     }
 
     /// Stages one complete class allocation with the ownership map needed by its destructor.
@@ -3981,8 +3980,8 @@ private:
             layout.allocationByteSize,
             layout.allocationByteAlignment,
             layout.managedLeafOffsetsByteOffset,
-            {layout.objectManagedLeafOffsets.data(),
-             Index(layout.objectManagedLeafOffsets.size())});
+            {layout.objectManagedLeafOffsets.getBuffer(),
+             Index(layout.objectManagedLeafOffsets.getCount())});
         m_debugMapBuilder->setRecordType(
             uint32_t(stagedAddress.getUnsignedPayload()),
             record.operands[0]);
@@ -4011,8 +4010,8 @@ private:
                     payloadLayout.typeInfoAddress,
                     payloadLayout.byteSize,
                     payloadLayout.byteAlignment,
-                    {payloadLayout.managedLeafOffsets.data(),
-                     Index(payloadLayout.managedLeafOffsets.size())});
+                    {payloadLayout.managedLeafOffsets.getBuffer(),
+                     Index(payloadLayout.managedLeafOffsets.getCount())});
             }
             break;
         case HGBCOpcode::Unbox:
@@ -4029,8 +4028,8 @@ private:
                     layout ? layout->byteSize : 0,
                     record.opcode == HGBCOpcode::ExtractTaggedUnion ? record.operands[3] : 0,
                     layout ? makeConstArrayView(
-                                 layout->managedLeafOffsets.data(),
-                                 Index(layout->managedLeafOffsets.size()))
+                                 layout->managedLeafOffsets.getBuffer(),
+                                 Index(layout->managedLeafOffsets.getCount()))
                            : ConstArrayView<uint32_t>{});
             }
             break;
@@ -4110,8 +4109,8 @@ private:
             layout.elementByteStride,
             layout.elementByteAlignment,
             count.scalarType,
-            {layout.elementManagedLeafOffsets.data(),
-             Index(layout.elementManagedLeafOffsets.size())});
+            {layout.elementManagedLeafOffsets.getBuffer(),
+             Index(layout.elementManagedLeafOffsets.getCount())});
         m_debugMapBuilder->setRecordType(
             uint32_t(stagedAddress.getUnsignedPayload()),
             record.operands[0]);
@@ -4279,7 +4278,7 @@ private:
         default:
             SLANG_UNREACHABLE("non-readback operation reached readback staging");
         }
-        if (!valueLayout->managedLeafOffsets.empty())
+        if (valueLayout->managedLeafOffsets.getCount() != 0)
             fail("HGVM buffer readback does not support resource-containing elements yet");
 
         Address stagedAddress = m_builder->emitReadBackBufferElement(
@@ -4303,7 +4302,7 @@ private:
     void stageWaitDefer(const HGBC::Record& record)
     {
         const TypeLayout& resultLayout = getTypeLayout(record.operands[0]);
-        if (!resultLayout.managedLeafOffsets.empty())
+        if (resultLayout.managedLeafOffsets.getCount() != 0)
             fail("HGVM deferred readback does not support resource-containing results yet");
 
         m_builder->emitWaitDefer(
@@ -4372,7 +4371,7 @@ private:
     void stagePollInputEvent(const HGBC::Record& record)
     {
         const TypeLayout& resultLayout = getTypeLayout(record.operands[0]);
-        SLANG_ASSERT(resultLayout.kind == TypeKind::Struct && resultLayout.fields.size() == 6);
+        SLANG_ASSERT(resultLayout.kind == TypeKind::Struct && resultLayout.fields.getCount() == 6);
         uint32_t fieldByteOffsets[6];
         for (uint32_t fieldIndex = 0; fieldIndex < 6; ++fieldIndex)
             fieldByteOffsets[fieldIndex] = resultLayout.fields[fieldIndex].byteOffset;
@@ -4554,9 +4553,8 @@ private:
     void stageByteStreamOperation(const HGBC::Record& record)
     {
         Address resultAddress;
-        auto result = m_values.find(HGBC::getResultId(record));
-        if (result != m_values.end())
-            resultAddress = result->second.address;
+        if (const StagedValueInfo* result = m_values.tryGetValue(HGBC::getResultId(record)))
+            resultAddress = result->address;
         ScalarType resultType = ScalarType::UInt32;
         if (record.opcode == HGBCOpcode::ByteStreamGetSize)
             resultType = getNumericLayout(record.operands[0]).scalarType;
@@ -4724,11 +4722,10 @@ private:
         for (size_t i = 3; i < record.operands.size(); ++i)
             arguments.add(getValue(record.operands[i]).address);
         Address resultAddress;
-        auto result = m_values.find(HGBC::getResultId(record));
-        if (result != m_values.end())
-            resultAddress = result->second.address;
+        if (const StagedValueInfo* result = m_values.tryGetValue(HGBC::getResultId(record)))
+            resultAddress = result->address;
         Address callAddress = m_builder->emitCall(resultAddress, arguments.getArrayView());
-        m_callFixups.push_back({uint32_t(callAddress.getUnsignedPayload()), targetFunctionId});
+        m_callFixups.add({uint32_t(callAddress.getUnsignedPayload()), targetFunctionId});
     }
 
     /// Lowers a return value to a sized raw store followed by an ordinary void-shaped `OpReturn`.
@@ -4769,7 +4766,7 @@ private:
     void stageBranch(const HGBC::Record& record)
     {
         Address address = m_builder->emitBranch();
-        m_branchFixups.push_back({uint32_t(address.getUnsignedPayload()), record.operands[0]});
+        m_branchFixups.add({uint32_t(address.getUnsignedPayload()), record.operands[0]});
     }
 
     /// Emits a conditional branch with two direct-PC fields to patch after block emission.
@@ -4779,7 +4776,7 @@ private:
     void stageConditionalBranch(const HGBC::Record& record)
     {
         Address address = m_builder->emitBranchConditional(getValue(record.operands[0]).address);
-        m_conditionalFixups.push_back(
+        m_conditionalFixups.add(
             {uint32_t(address.getUnsignedPayload()), record.operands[1], record.operands[2]});
     }
 
@@ -4791,22 +4788,22 @@ private:
     {
         for (BranchFixup& fixup : m_branchFixups)
         {
-            auto target = m_blockProgramCounters.find(fixup.targetBlockId);
-            SLANG_RELEASE_ASSERT(target != m_blockProgramCounters.end());
+            const uint32_t* target = m_blockProgramCounters.tryGetValue(fixup.targetBlockId);
+            SLANG_RELEASE_ASSERT(target);
             m_builder->patchBranchTarget(
                 Address::makeAbsoluteInstruction(fixup.programCounter),
-                target->second);
+                *target);
         }
         for (ConditionalFixup& fixup : m_conditionalFixups)
         {
-            auto trueTarget = m_blockProgramCounters.find(fixup.trueBlockId);
-            auto falseTarget = m_blockProgramCounters.find(fixup.falseBlockId);
-            SLANG_RELEASE_ASSERT(trueTarget != m_blockProgramCounters.end());
-            SLANG_RELEASE_ASSERT(falseTarget != m_blockProgramCounters.end());
+            const uint32_t* trueTarget = m_blockProgramCounters.tryGetValue(fixup.trueBlockId);
+            const uint32_t* falseTarget = m_blockProgramCounters.tryGetValue(fixup.falseBlockId);
+            SLANG_RELEASE_ASSERT(trueTarget);
+            SLANG_RELEASE_ASSERT(falseTarget);
             m_builder->patchConditionalTargets(
                 Address::makeAbsoluteInstruction(fixup.programCounter),
-                trueTarget->second,
-                falseTarget->second);
+                *trueTarget,
+                *falseTarget);
         }
     }
 
@@ -4818,11 +4815,12 @@ private:
     {
         for (CallFixup& fixup : m_callFixups)
         {
-            auto target = m_program->functionAddresses.find(fixup.targetFunctionId);
-            SLANG_ASSERT(target != m_program->functionAddresses.end());
+            const Address* target =
+                m_program->functionAddresses.tryGetValue(fixup.targetFunctionId);
+            SLANG_ASSERT(target);
             m_builder->patchCallTarget(
                 Address::makeAbsoluteInstruction(fixup.programCounter),
-                target->second);
+                *target);
         }
     }
 
@@ -4864,7 +4862,7 @@ private:
 
         for (const HGBC::Block& block : function.blocks)
         {
-            m_blockProgramCounters.emplace(block.id, m_builder->getWordOffset());
+            m_blockProgramCounters.addIfNotExists(block.id, m_builder->getWordOffset());
             m_debugMapBuilder->beginBlock(m_builder->getWordOffset());
             for (size_t recordIndex : block.recordIndices)
             {
@@ -4885,7 +4883,7 @@ private:
                     if (m_preserveDebugScopes && record.opcode == HGBCOpcode::DebugVariable)
                         m_debugMapBuilder->addVariable(
                             record,
-                            uint32_t(m_debugVariables.at(record.operands[0])
+                            uint32_t(m_debugVariables.getValue(record.operands[0])
                                          .address.getUnsignedPayload()),
                             m_builder->getWordOffset());
                     if (m_preserveDebugScopes && record.opcode == HGBCOpcode::DebugValue)
@@ -5127,8 +5125,7 @@ private:
         }
 
         patchBranches();
-        uint32_t entryProgramCounter =
-            m_blockProgramCounters.find(function.blocks.front().id)->second;
+        uint32_t entryProgramCounter = m_blockProgramCounters.getValue(function.blocks.front().id);
         uint32_t exitProgramCounter = m_builder->getWordOffset();
         m_debugMapBuilder->endFunction(entryProgramCounter, exitProgramCounter);
         m_debugMapBuilder->clearSourceLocation(exitProgramCounter);
@@ -5371,10 +5368,7 @@ struct DeviceState
     bool synchronousGPUOperations = false;
 
     /// Returns the position in the slang-rhi message log before a pipeline-creation step.
-    size_t getDebugMessageMark() const
-    {
-        return debugMessages ? debugMessages->getMark() : 0;
-    }
+    size_t getDebugMessageMark() const { return debugMessages ? debugMessages->getMark() : 0; }
 
     /// Fails with `summary` followed by the compiler output that explains it.
     ///
@@ -5526,7 +5520,7 @@ struct DeviceState
             slang::ProgramLayout* lookupLayout = entryPoint->typeLookupComponent->getLayout();
             SLANG_ASSERT(lookupLayout);
 
-            std::vector<slang::SpecializationArg> specializationArguments;
+            List<slang::SpecializationArg> specializationArguments;
             specializationArguments.reserve(size_t(entryPoint->specializationArguments.getCount()));
             for (const SlangEntryPointObject::SpecializationArgument& argument :
                  entryPoint->specializationArguments)
@@ -5544,13 +5538,13 @@ struct DeviceState
                                 argument.value.getBuffer() + "' for entry point '" +
                                 entryPoint->module->name.getBuffer() + "." +
                                 entryPoint->name.getBuffer() + "' at argument " +
-                                std::to_string(specializationArguments.size()));
+                                std::to_string(specializationArguments.getCount()));
                         }
-                        specializationArguments.push_back(slang::SpecializationArg::fromType(type));
+                        specializationArguments.add(slang::SpecializationArg::fromType(type));
                     }
                     break;
                 case HGBCSpecializationArgKind::Expr:
-                    specializationArguments.push_back(
+                    specializationArguments.add(
                         slang::SpecializationArg::fromExpr(argument.value.getBuffer()));
                     break;
                 default:
@@ -5561,8 +5555,8 @@ struct DeviceState
             ComPtr<slang::IComponentType> specializedEntryPoint;
             diagnostics.setNull();
             result = checkedEntryPoint->specialize(
-                specializationArguments.data(),
-                SlangInt(specializationArguments.size()),
+                specializationArguments.getBuffer(),
+                SlangInt(specializationArguments.getCount()),
                 specializedEntryPoint.writeRef(),
                 diagnostics.writeRef());
             if (SLANG_FAILED(result) || !specializedEntryPoint)
@@ -6313,7 +6307,7 @@ DESTINATION_TYPE fragmentMain(
         validateArrayCopyRange(source->elementCount, sourceOffset, elementCount, "source");
         if (elementCount == 0)
             return;
-        if (!source->elementManagedLeafOffsets.empty())
+        if (source->elementManagedLeafOffsets.getCount() != 0)
             fail("HGVM cannot copy managed runtime-array elements into device memory");
         if (!rhi::is_set(destination->resource->getDesc().usage, rhi::BufferUsage::CopyDestination))
         {
@@ -6328,13 +6322,15 @@ DESTINATION_TYPE fragmentMain(
         uint64_t uploadByteSize = uint64_t(elementCount) * destination->elementStride;
         if (uploadByteSize > std::numeric_limits<size_t>::max())
             fail("HGVM array-copy upload is too large for host staging");
-        std::vector<uint8_t> uploadBytes(size_t(uploadByteSize), 0);
+        List<uint8_t> uploadBytes;
+        uploadBytes.setCount(Index(uploadByteSize));
+        std::memset(uploadBytes.getBuffer(), 0, size_t(uploadByteSize));
         for (uint32_t elementIndex = 0; elementIndex < elementCount; ++elementIndex)
         {
             const uint8_t* sourceElement =
                 source->payload + uint64_t(sourceOffset + elementIndex) * source->elementByteStride;
             uint8_t* destinationElement =
-                uploadBytes.data() + uint64_t(elementIndex) * destination->elementStride;
+                uploadBytes.getBuffer() + uint64_t(elementIndex) * destination->elementStride;
             for (const LayoutConversionOperation& operation : converter->operations)
             {
                 SLANG_ASSERT(
@@ -6356,7 +6352,7 @@ DESTINATION_TYPE fragmentMain(
         uploadBufferBytes(
             destination,
             uint64_t(destinationOffset) * destination->elementStride,
-            uploadBytes);
+            uploadBytes.getArrayView());
     }
 
     /// Reads one contiguous device range and converts it into canonical host elements.
@@ -6376,7 +6372,7 @@ DESTINATION_TYPE fragmentMain(
         validateArrayCopyRange(source->elementCount, sourceOffset, elementCount, "source");
         if (elementCount == 0)
             return;
-        if (!destination->elementManagedLeafOffsets.empty())
+        if (destination->elementManagedLeafOffsets.getCount() != 0)
             fail("HGVM cannot copy device memory into managed runtime-array elements");
         if (!rhi::is_set(source->resource->getDesc().usage, rhi::BufferUsage::CopySource))
             fail("HGVM runtime-array readback requires CopySource buffer usage");
@@ -6389,12 +6385,16 @@ DESTINATION_TYPE fragmentMain(
         uint64_t readbackByteSize = uint64_t(elementCount) * source->elementStride;
         if (readbackByteSize > std::numeric_limits<size_t>::max())
             fail("HGVM array-copy readback is too large for host staging");
-        std::vector<uint8_t> readbackBytes(static_cast<size_t>(readbackByteSize));
-        readBufferBytes(source, uint64_t(sourceOffset) * source->elementStride, readbackBytes);
+        List<uint8_t> readbackBytes;
+        readbackBytes.setCount(Index(readbackByteSize));
+        readBufferBytes(
+            source,
+            uint64_t(sourceOffset) * source->elementStride,
+            readbackBytes.getArrayView());
         for (uint32_t elementIndex = 0; elementIndex < elementCount; ++elementIndex)
         {
             const uint8_t* sourceElement =
-                readbackBytes.data() + uint64_t(elementIndex) * source->elementStride;
+                readbackBytes.getBuffer() + uint64_t(elementIndex) * source->elementStride;
             uint8_t* destinationElement =
                 destination->payload +
                 uint64_t(destinationOffset + elementIndex) * destination->elementByteStride;
@@ -6477,14 +6477,16 @@ DESTINATION_TYPE fragmentMain(
     void uploadBufferBytes(
         StructuredBufferObject* buffer,
         uint64_t byteOffset,
-        std::span<const uint8_t> bytes)
+        ConstArrayView<uint8_t> bytes)
     {
         const rhi::BufferDesc& desc = buffer->resource->getDesc();
-        if (byteOffset > desc.size || bytes.size() > desc.size - byteOffset)
+        if (byteOffset > desc.size || size_t(bytes.getCount()) > desc.size - byteOffset)
             fail("HGVM byte-stream buffer destination is out of range");
-        if (SLANG_FAILED(
-                getPendingCommandEncoder()
-                    ->uploadBufferData(buffer->resource, byteOffset, bytes.size(), bytes.data())))
+        if (SLANG_FAILED(getPendingCommandEncoder()->uploadBufferData(
+                buffer->resource,
+                byteOffset,
+                size_t(bytes.getCount()),
+                bytes.getBuffer())))
         {
             fail("HGVM RHI failed to upload byte-stream data");
         }
@@ -6493,7 +6495,7 @@ DESTINATION_TYPE fragmentMain(
     }
 
     /// Uploads one tightly packed physical-format payload into a complete 2D texture.
-    void uploadTextureBytes(Texture2DObject* texture, std::span<const uint8_t> bytes)
+    void uploadTextureBytes(Texture2DObject* texture, ConstArrayView<uint8_t> bytes)
     {
         const rhi::TextureDesc& desc = texture->resource->getDesc();
         const rhi::FormatInfo& formatInfo = rhi::getRHI()->getFormatInfo(desc.format);
@@ -6507,15 +6509,16 @@ DESTINATION_TYPE fragmentMain(
 
         uint64_t rowPitch = uint64_t(desc.size.width) * formatInfo.blockSizeInBytes;
         uint64_t expectedByteCount = rowPitch * desc.size.height;
-        if (expectedByteCount != bytes.size() || rowPitch > std::numeric_limits<size_t>::max())
+        if (expectedByteCount != size_t(bytes.getCount()) ||
+            rowPitch > std::numeric_limits<size_t>::max())
         {
             fail("HGVM raw texture payload does not match its physical allocation");
         }
 
         rhi::SubresourceData data = {};
-        data.data = bytes.data();
+        data.data = bytes.getBuffer();
         data.rowPitch = size_t(rowPitch);
-        data.slicePitch = bytes.size();
+        data.slicePitch = size_t(bytes.getCount());
         if (SLANG_FAILED(getPendingCommandEncoder()->uploadTextureData(
                 texture->resource,
                 {0, 1, 0, 1},
@@ -6528,7 +6531,7 @@ DESTINATION_TYPE fragmentMain(
         }
         pendingBatch.holds.textures.add(texture->resource);
         finishDeviceOperation();
-        pendingRawTextureUploadBytes += bytes.size();
+        pendingRawTextureUploadBytes += size_t(bytes.getCount());
         if (pendingRawTextureUploadBytes >= 256ull * 1024ull * 1024ull)
             submitAndWait();
     }
@@ -6537,17 +6540,17 @@ DESTINATION_TYPE fragmentMain(
     void readBufferBytes(
         StructuredBufferObject* buffer,
         uint64_t byteOffset,
-        std::span<uint8_t> destination)
+        ArrayView<uint8_t> destination)
     {
         const rhi::BufferDesc& desc = buffer->resource->getDesc();
-        if (byteOffset > desc.size || destination.size() > desc.size - byteOffset)
+        if (byteOffset > desc.size || size_t(destination.getCount()) > desc.size - byteOffset)
             fail("HGVM byte-stream buffer source is out of range");
         submitAndWait();
         if (SLANG_FAILED(device->readBuffer(
                 buffer->resource,
                 byteOffset,
-                destination.size(),
-                destination.data())))
+                size_t(destination.getCount()),
+                destination.getBuffer())))
         {
             fail("HGVM RHI failed to read byte-stream buffer data");
         }
@@ -6566,7 +6569,7 @@ DESTINATION_TYPE fragmentMain(
         }
 
         rhi::SubresourceData data = {};
-        data.data = image.rgba.data();
+        data.data = image.rgba.getBuffer();
         data.rowPitch = size_t(image.width) * sizeof(float) * 4;
         data.slicePitch = data.rowPitch * image.height;
         if (SLANG_FAILED(getPendingCommandEncoder()->uploadTextureData(
@@ -6632,7 +6635,7 @@ DESTINATION_TYPE fragmentMain(
         info.height = layout.size.height;
         info.depth = layout.size.depth;
         info.mipCount = 1;
-        std::span<const uint8_t> source(
+        ConstArrayView<uint8_t> source(
             static_cast<const uint8_t*>(readback->getBufferPointer()),
             readback->getBufferSize());
         uint64_t byteCount = 0;
@@ -6672,12 +6675,13 @@ DESTINATION_TYPE fragmentMain(
         SLANG_ASSERT(converter && converter->sourceLayout && converter->destinationLayout);
         SLANG_ASSERT(converter->sourceLayout->byteStride == buffer->elementStride);
         submitAndWait();
-        std::vector<uint8_t> deviceData(buffer->elementStride);
+        List<uint8_t> deviceData;
+        deviceData.setCount(Index(buffer->elementStride));
         if (SLANG_FAILED(device->readBuffer(
                 buffer->resource,
                 uint64_t(index) * buffer->elementStride,
                 buffer->elementStride,
-                deviceData.data())))
+                deviceData.getBuffer())))
         {
             fail("HGVM RHI failed to read a structured-buffer element");
         }
@@ -6685,14 +6689,15 @@ DESTINATION_TYPE fragmentMain(
         for (const LayoutConversionOperation& operation : converter->operations)
         {
             SLANG_ASSERT(
-                operation.sourceByteOffset <= deviceData.size() &&
-                operation.sourceByteSize <= deviceData.size() - operation.sourceByteOffset);
+                operation.sourceByteOffset <= uint64_t(deviceData.getCount()) &&
+                operation.sourceByteSize <=
+                    uint64_t(deviceData.getCount()) - operation.sourceByteOffset);
             SLANG_ASSERT(
                 operation.destinationByteOffset <= resultByteSize &&
                 operation.destinationByteSize <= resultByteSize - operation.destinationByteOffset);
             copyScalarFromDevice(
                 operation.scalarType,
-                deviceData.data() + operation.sourceByteOffset,
+                deviceData.getBuffer() + operation.sourceByteOffset,
                 operation.sourceByteSize,
                 destinationBytes + operation.destinationByteOffset,
                 operation.destinationByteSize);
@@ -7266,8 +7271,8 @@ private:
         slang::TypeLayoutReflection* targetLayout,
         Address typeInfoAddress,
         uint32_t sourceByteOffset,
-        std::vector<uint32_t>& sourceDereferenceOffsets,
-        std::vector<uint32_t>& cursorPath,
+        List<uint32_t>& sourceDereferenceOffsets,
+        List<uint32_t>& cursorPath,
         LayoutConverterObject* converter);
 
     /// Flattens one reflected device/host conversion into reusable scalar operations.
@@ -7602,7 +7607,7 @@ struct InterpreterState
             deviceState->readBufferBytes(
                 buffer,
                 (uint64_t(start) + first) * info.deviceStride,
-                {deviceBytes.getBuffer(), size_t(deviceBytes.getCount())});
+                deviceBytes.getArrayView());
             for (uint32_t i = 0; i < chunkCount; ++i)
                 for (const auto& operation : *operations)
                 {
@@ -7989,7 +7994,7 @@ struct InterpreterState
         if (programInstance->typeLookupComponent)
             return programInstance->typeLookupComponent;
 
-        std::vector<slang::IComponentType*> modules;
+        List<slang::IComponentType*> modules;
         for (const ConstObjectLayout& layout : program->constObjectLayouts)
         {
             if (layout.kind != LazyObjectKind::SlangModule)
@@ -7998,20 +8003,20 @@ struct InterpreterState
                 readConstObject<SlangModuleObject>(Address::makeConstHeap(layout.byteOffset));
             slang::IComponentType* component = module->module;
             if (std::find(modules.begin(), modules.end(), component) == modules.end())
-                modules.push_back(component);
+                modules.add(component);
         }
 
-        SLANG_ASSERT(!modules.empty() && programInstance->slangSession);
-        if (modules.size() == 1)
+        SLANG_ASSERT(modules.getCount() != 0 && programInstance->slangSession);
+        if (modules.getCount() == 1)
         {
-            programInstance->typeLookupComponent = modules.front();
+            programInstance->typeLookupComponent = modules.getFirst();
             return programInstance->typeLookupComponent;
         }
 
         ComPtr<ISlangBlob> diagnostics;
         SlangResult result = programInstance->slangSession->createCompositeComponentType(
-            modules.data(),
-            SlangInt(modules.size()),
+            modules.getBuffer(),
+            SlangInt(modules.getCount()),
             programInstance->typeLookupComponent.writeRef(),
             diagnostics.writeRef());
         if (SLANG_FAILED(result) || !programInstance->typeLookupComponent)
@@ -8224,8 +8229,8 @@ struct InterpreterState
                 return;
             case HGBCLayoutDomain::ShaderObject:
                 {
-                    std::vector<uint32_t> sourceDereferenceOffsets;
-                    std::vector<uint32_t> cursorPath;
+                    List<uint32_t> sourceDereferenceOffsets;
+                    List<uint32_t> cursorPath;
                     deviceState->appendShaderBindingOperations(
                         *this,
                         object->destinationLayout->reflectedLayout,
@@ -9491,7 +9496,8 @@ struct InterpreterState
             {
                 readStreamExactly(stream, bytes, byteCount);
             }
-            else if (SLANG_FAILED(stream->write({bytes, byteCount})))
+            else if (SLANG_FAILED(stream->write(
+                         makeConstArrayView(static_cast<const uint8_t*>(bytes), Index(byteCount)))))
             {
                 fail("HGVM failed to write output byte stream: " + stream->path);
             }
@@ -9502,15 +9508,17 @@ struct InterpreterState
                 readHeapObject<DeviceState::StructuredBufferObject>(record.endpointAddress);
             if (isRead)
             {
-                std::vector<uint8_t> bytes(byteCount);
-                readStreamExactly(stream, bytes.data(), bytes.size());
-                deviceState->uploadBufferBytes(buffer, byteOffset, bytes);
+                List<uint8_t> bytes;
+                bytes.setCount(Index(byteCount));
+                readStreamExactly(stream, bytes.getBuffer(), size_t(bytes.getCount()));
+                deviceState->uploadBufferBytes(buffer, byteOffset, bytes.getArrayView());
             }
             else
             {
-                std::vector<uint8_t> bytes(byteCount);
-                deviceState->readBufferBytes(buffer, byteOffset, bytes);
-                if (SLANG_FAILED(stream->write(bytes)))
+                List<uint8_t> bytes;
+                bytes.setCount(Index(byteCount));
+                deviceState->readBufferBytes(buffer, byteOffset, bytes.getArrayView());
+                if (SLANG_FAILED(stream->write(bytes.getArrayView())))
                     fail("HGVM failed to write output byte stream: " + stream->path);
             }
         }
@@ -9522,9 +9530,10 @@ struct InterpreterState
                 fail("HGVM byte-stream texture uploads require a zero byte offset");
             DeviceState::Texture2DObject* texture =
                 readHeapObject<DeviceState::Texture2DObject>(record.endpointAddress);
-            std::vector<uint8_t> bytes(byteCount);
-            readStreamExactly(stream, bytes.data(), bytes.size());
-            deviceState->uploadTextureBytes(texture, bytes);
+            List<uint8_t> bytes;
+            bytes.setCount(Index(byteCount));
+            readStreamExactly(stream, bytes.getBuffer(), size_t(bytes.getCount()));
+            deviceState->uploadTextureBytes(texture, bytes.getArrayView());
         }
         writeValue(record.header.resultAddress, byteCount);
         advance(header);
@@ -10575,7 +10584,7 @@ struct InterpreterState
             elementCount,
             record.elementByteStride,
             record.elementByteAlignment,
-            std::span<const uint32_t>(
+            ConstArrayView<uint32_t>(
                 managedLeafOffsets.getBuffer(),
                 managedLeafOffsets.getCount()));
         writeValue(record.header.resultAddress, Address::fromObject(object));
@@ -10635,7 +10644,7 @@ struct InterpreterState
             destination->payload + uint64_t(destinationOffset) * destination->elementByteStride;
         const uint8_t* sourceBytes =
             source->payload + uint64_t(sourceOffset) * source->elementByteStride;
-        if (source->elementManagedLeafOffsets.empty())
+        if (source->elementManagedLeafOffsets.getCount() == 0)
         {
             std::memmove(destinationBytes, sourceBytes, size_t(byteCount));
             return;
@@ -12256,8 +12265,8 @@ void DeviceState::appendShaderBindingOperations(
     slang::TypeLayoutReflection* targetLayout,
     Address typeInfoAddress,
     uint32_t sourceByteOffset,
-    std::vector<uint32_t>& sourceDereferenceOffsets,
-    std::vector<uint32_t>& cursorPath,
+    List<uint32_t>& sourceDereferenceOffsets,
+    List<uint32_t>& cursorPath,
     LayoutConverterObject* converter)
 {
     SLANG_ASSERT(targetLayout && converter);
@@ -12270,7 +12279,7 @@ void DeviceState::appendShaderBindingOperations(
         fail("HGVM boxed union values cannot be bound directly to device shaders");
     case TypeKind::Address:
         {
-            sourceDereferenceOffsets.push_back(sourceByteOffset);
+            sourceDereferenceOffsets.add(sourceByteOffset);
             appendShaderBindingOperations(
                 interpreter,
                 targetLayout,
@@ -12279,7 +12288,7 @@ void DeviceState::appendShaderBindingOperations(
                 sourceDereferenceOffsets,
                 cursorPath,
                 converter);
-            sourceDereferenceOffsets.pop_back();
+            sourceDereferenceOffsets.removeLast();
         }
         break;
     case TypeKind::Array:
@@ -12293,7 +12302,7 @@ void DeviceState::appendShaderBindingOperations(
                 uint64_t childByteOffset = uint64_t(sourceByteOffset) +
                                            uint64_t(elementIndex) * typeInfo.elementByteStride;
                 SLANG_ASSERT(childByteOffset <= std::numeric_limits<uint32_t>::max());
-                cursorPath.push_back(elementIndex);
+                cursorPath.add(elementIndex);
                 appendShaderBindingOperations(
                     interpreter,
                     targetElementLayout,
@@ -12302,7 +12311,7 @@ void DeviceState::appendShaderBindingOperations(
                     sourceDereferenceOffsets,
                     cursorPath,
                     converter);
-                cursorPath.pop_back();
+                cursorPath.removeLast();
             }
         }
         break;
@@ -12323,7 +12332,7 @@ void DeviceState::appendShaderBindingOperations(
                 SLANG_ASSERT(targetField->getTypeLayout());
                 uint64_t childByteOffset = uint64_t(sourceByteOffset) + field.sourceByteOffset;
                 SLANG_ASSERT(childByteOffset <= std::numeric_limits<uint32_t>::max());
-                cursorPath.push_back(targetFieldIndex);
+                cursorPath.add(targetFieldIndex);
                 appendShaderBindingOperations(
                     interpreter,
                     targetField->getTypeLayout(),
@@ -12332,7 +12341,7 @@ void DeviceState::appendShaderBindingOperations(
                     sourceDereferenceOffsets,
                     cursorPath,
                     converter);
-                cursorPath.pop_back();
+                cursorPath.removeLast();
             }
         }
         break;
@@ -12388,9 +12397,9 @@ void DeviceState::appendShaderBindingOperations(
             operation.sourceByteOffset = sourceByteOffset;
             operation.sourceDereferenceOffset =
                 uint32_t(converter->sourceDereferenceOffsets.getCount());
-            operation.sourceDereferenceCount = uint32_t(sourceDereferenceOffsets.size());
+            operation.sourceDereferenceCount = uint32_t(sourceDereferenceOffsets.getCount());
             operation.cursorPathOffset = uint32_t(converter->cursorPathIndices.getCount());
-            operation.cursorPathCount = uint32_t(cursorPath.size());
+            operation.cursorPathCount = uint32_t(cursorPath.getCount());
             for (uint32_t offset : sourceDereferenceOffsets)
                 converter->sourceDereferenceOffsets.add(offset);
             for (uint32_t index : cursorPath)
@@ -13308,7 +13317,7 @@ struct ExecutionContext
     FrameStackKind frameStackKind = FrameStackKind::Default;
     size_t frameStackByteLimit = 0;
     size_t frameStackSegmentSize = 0;
-    std::unique_ptr<FrameStack> frameStack;
+    RefPtr<FrameStack> frameStack;
 
     /// The invocation currently executing on this context, or null between invocations. Debugger
     /// queries made from a stopped callback inspect this invocation.
@@ -13319,7 +13328,7 @@ struct ExecutionContext
 ///
 /// For example, the second invocation of the same source `main` finds its `Program*` in `programs`
 /// and creates only a small fresh `InterpreterState`.
-struct InterpreterCore::Impl
+struct InterpreterCore::Impl : RefObject
 {
     RefPtr<VMControlBlock> lifetime = new VMControlBlock;
     RefPtr<SharedStagingContext> staging = new SharedStagingContext;
@@ -13334,7 +13343,7 @@ struct InterpreterCore::Impl
     RefPtr<IHGVMHostServices> hostServices;
     ComPtr<ISlangFileSystem> fileSystem;
     String workingDirectory;
-    std::unordered_map<HGVM::Program*, RefPtr<ProgramInstance>> programs;
+    Dictionary<HGVM::Program*, RefPtr<ProgramInstance>> programs;
 
     /// Returns a cached staged program or creates it from validated HGBC.
     ///
@@ -13342,9 +13351,8 @@ struct InterpreterCore::Impl
     /// the same immutable instruction stack without walking HGBC records.
     RefPtr<ProgramInstance> getOrStageProgram(HGVM::Program* sourceProgram)
     {
-        auto found = programs.find(sourceProgram);
-        if (found != programs.end())
-            return found->second;
+        if (auto found = programs.tryGetValue(sourceProgram))
+            return *found;
 
         Stager stager;
         RefPtr<ProgramInstance> instance = new ProgramInstance;
@@ -13354,12 +13362,12 @@ struct InterpreterCore::Impl
         try
         {
             debugMaps.add(debugMap->getProgramId(), debugMap);
-            programs.emplace(sourceProgram, instance);
+            programs.add(sourceProgram, instance);
             stager.commit();
         }
         catch (...)
         {
-            programs.erase(sourceProgram);
+            programs.remove(sourceProgram);
             debugMaps.remove(debugMap->getProgramId());
             throw;
         }
@@ -13460,7 +13468,7 @@ SlangResult InterpreterCore::close(String& outError)
     if (m_impl->deviceState.eventTracker)
         m_impl->deviceState.eventTracker->m_interpreter = nullptr;
 #endif
-    m_impl.reset();
+    m_impl = nullptr;
     return result;
 }
 
@@ -13489,7 +13497,7 @@ SlangResult InterpreterCore::bindFunction(
         auto program = instance->program;
         RefPtr<NativeFunctionState> state = new NativeFunctionState(m_impl->lifetime);
         state->programInstance = instance;
-        state->entry = program->functionAddresses.at(functionId);
+        state->entry = program->functionAddresses.getValue(functionId);
         state->name = String(functionId);
         for (const auto& exported : sourceProgram->getIndex().exports)
             if (exported.second == functionId)
@@ -13499,13 +13507,13 @@ SlangResult InterpreterCore::bindFunction(
             }
         for (HGBCId typeId : signature.parameterTypes)
         {
-            auto binding = program->typeBindings.find(typeId);
-            if (binding == program->typeBindings.end())
+            const Address* binding = program->typeBindings.tryGetValue(typeId);
+            if (!binding)
                 return hostInvocationError(
                     outError,
                     "HGVM host parameters require supported value types",
                     SLANG_E_INVALID_ARG);
-            const auto& layout = program->staging->findType(binding->second);
+            const auto& layout = program->staging->findType(*binding);
             if (!layout.hostValueSupported &&
                 layout.hostType.kind != HostValueType::Kind::HostObject)
                 return hostInvocationError(
@@ -13513,23 +13521,22 @@ SlangResult InterpreterCore::bindFunction(
                     "HGVM host parameters require supported owning values or host objects",
                     SLANG_E_INVALID_ARG);
             state->parameters.add(layout.hostType);
-            state->parameterTypes.add(binding->second);
+            state->parameterTypes.add(*binding);
         }
-        auto resultBinding = program->typeBindings.find(signature.resultType);
-        if (resultBinding != program->typeBindings.end())
+        if (const Address* resultBinding = program->typeBindings.tryGetValue(signature.resultType))
         {
-            const auto& layout = program->staging->findType(resultBinding->second);
+            const auto& layout = program->staging->findType(*resultBinding);
             if (!layout.hostValueSupported)
                 return hostInvocationError(
                     outError,
                     "HGVM host results require supported owning values without borrowed references",
                     SLANG_E_INVALID_ARG);
-            state->resultTypeAddress = resultBinding->second;
+            state->resultTypeAddress = *resultBinding;
             state->resultType = layout.hostType;
             state->resultAlignment = layout.byteAlignment;
             state->resultManagedLeafOffsets.addRange(
-                layout.managedLeafOffsets.data(),
-                Index(layout.managedLeafOffsets.size()));
+                layout.managedLeafOffsets.getBuffer(),
+                Index(layout.managedLeafOffsets.getCount()));
         }
         else
         {

@@ -6,7 +6,6 @@
 #include "core/slang-std-writers.h"
 #include "slangi-options.h"
 
-#include <memory>
 
 namespace slang
 {
@@ -17,11 +16,13 @@ namespace TestServer
 {
 
 /// Compiles and executes HGVM tests while retaining compiler sessions and the native RHI host.
-class HGVMTestTool
+class HGVMTestTool : public Slang::RefObject
 {
 public:
     HGVMTestTool();
-    ~HGVMTestTool();
+    ~HGVMTestTool() override;
+    HGVMTestTool(const HGVMTestTool&) = delete;
+    HGVMTestTool& operator=(const HGVMTestTool&) = delete;
 
     SlangResult execute(
         Slang::StdWriters* stdWriters,
@@ -30,7 +31,7 @@ public:
 
 private:
     struct Impl;
-    std::unique_ptr<Impl> m_impl;
+    Slang::RefPtr<Impl> m_impl;
 };
 
 } // namespace TestServer

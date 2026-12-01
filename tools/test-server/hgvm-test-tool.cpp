@@ -53,7 +53,7 @@ String getSourceDirectory(UnownedStringSlice fileName)
 
 } // namespace
 
-struct HGVMTestTool::Impl
+struct HGVMTestTool::Impl : RefObject
 {
     RefPtr<SlangITool::HGBCCompiler> compiler;
     List<EnvironmentEntry> environments;

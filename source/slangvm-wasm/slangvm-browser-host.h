@@ -12,6 +12,8 @@ class BrowserHostServices : public IHGVMHostServices
 public:
     BrowserHostServices(rhi::IDevice* device, emscripten::val host);
     ~BrowserHostServices();
+    BrowserHostServices(const BrowserHostServices&) = delete;
+    BrowserHostServices& operator=(const BrowserHostServices&) = delete;
 
     /// Wraps a canvas registered by the JavaScript package as a typed HGVM Window.
     SlangResult adoptWindow(uint32_t id, RefPtr<HGVMHostObject>& outWindow, String& outError);
@@ -48,6 +50,6 @@ public:
 
 private:
     struct Impl;
-    std::unique_ptr<Impl> m_impl;
+    RefPtr<Impl> m_impl;
 };
 } // namespace Slang::HGVM

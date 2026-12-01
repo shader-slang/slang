@@ -1242,8 +1242,8 @@ private:
             Visiting,
             Complete,
         };
-        std::unordered_map<HGBCId, State> states;
-        std::unordered_map<HGBCId, size_t> slotCounts;
+        Dictionary<HGBCId, State> states;
+        Dictionary<HGBCId, size_t> slotCounts;
         std::function<bool(HGBCId, size_t&)> validate = [&](HGBCId typeId,
                                                             size_t& outSlotCount) -> bool
         {
@@ -1256,7 +1256,10 @@ private:
                 return true;
             }
 
-            State& state = states[typeId];
+            // Recursive validation adds entries, which may move dictionary values, so the state
+            // is read and written by key rather than through a reference.
+            State state = State::Unvisited;
+            states.tryGetValue(typeId, state);
             if (state == State::Visiting)
                 return fail(*record, "participates in a recursive-by-value aggregate layout");
             if (state == State::Complete)
@@ -1264,7 +1267,7 @@ private:
                 outSlotCount = slotCounts[typeId];
                 return true;
             }
-            state = State::Visiting;
+            states[typeId] = State::Visiting;
 
             size_t slotCount = 0;
             if (isArray)
@@ -1296,7 +1299,7 @@ private:
                 }
             }
 
-            state = State::Complete;
+            states[typeId] = State::Complete;
             slotCounts[typeId] = slotCount;
             outSlotCount = slotCount;
             return true;
@@ -2067,7 +2070,7 @@ private:
         const auto* source = m_program.findTaggedUnionType(getValueTypeId(record.operands[2]));
         if (!source || !destination)
             return fail(record, "source and destination must be tagged union types");
-        std::unordered_set<uint32_t> mappedTags;
+        HashSet<uint32_t> mappedTags;
         for (size_t i = 3; i < record.operands.size(); i += 2)
         {
             uint32_t sourceTag = record.operands[i];
@@ -2078,7 +2081,7 @@ private:
             {
                 return fail(record, "case map references a tag not declared by its union type");
             }
-            if (!mappedTags.insert(sourceTag).second)
+            if (!mappedTags.add(sourceTag))
                 return fail(record, "case map contains a source tag more than once");
             if (source->cases[sourceIt->second].payloadTypeId !=
                 destination->cases[destinationIt->second].payloadTypeId)

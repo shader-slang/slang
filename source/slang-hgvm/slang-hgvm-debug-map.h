@@ -181,7 +181,7 @@ private:
 
 /// Translates optional HGBC debug records while the stager emits native records.
 /// Malformed optional debug entries produce unavailable locations, never execution failures.
-class DebugMapBuilder
+class DebugMapBuilder : public RefObject
 {
 public:
     explicit DebugMapBuilder(Program* program);

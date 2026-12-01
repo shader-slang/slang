@@ -65,7 +65,7 @@ struct BrowserSurface : HGVMHostObject
 };
 } // namespace
 
-struct BrowserHostServices::Impl
+struct BrowserHostServices::Impl : RefObject
 {
     Impl(rhi::IDevice* device, val host)
         : device(device), host(host), blitter(device)

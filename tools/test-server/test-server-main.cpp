@@ -207,7 +207,7 @@ protected:
 
     RefPtr<JSONRPCConnection> m_connection; ///< RPC connection, recieves calls to execute and
                                             ///< returns results via JSON-RPC
-    std::unique_ptr<HGVMTestTool> m_hgvmTestTool;
+    RefPtr<HGVMTestTool> m_hgvmTestTool;
 };
 
 /* !!!!!!!!!!!!!!!!!!!!!!!!!!!! TestServer !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! */
@@ -330,7 +330,7 @@ SlangResult TestServer::init(int argc, const char* const* argv)
 
 TestServer::~TestServer()
 {
-    m_hgvmTestTool.reset();
+    m_hgvmTestTool = nullptr;
     for (auto& [_, value] : m_unitTestModules)
         value->destroy();
 }
@@ -684,7 +684,7 @@ SlangResult TestServer::_executeTool(const JSONRPCCall& call)
             else
             {
                 if (!m_hgvmTestTool)
-                    m_hgvmTestTool = std::make_unique<HGVMTestTool>();
+                    m_hgvmTestTool = new HGVMTestTool();
                 funcRes = m_hgvmTestTool->execute(&stdWriters, session, options);
             }
         }

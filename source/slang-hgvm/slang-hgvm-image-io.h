@@ -4,9 +4,7 @@
 
 #include "slang-hgvm.h"
 
-#include <span>
 #include <string>
-#include <vector>
 
 namespace Slang::HGVM
 {
@@ -31,7 +29,7 @@ class SequentialByteWriter
 {
 public:
     virtual ~SequentialByteWriter() = default;
-    virtual SlangResult write(std::span<const uint8_t> bytes) = 0;
+    virtual SlangResult write(ConstArrayView<uint8_t> bytes) = 0;
 };
 
 /// A decoded, tightly packed, row-major RGBA32Float image.
@@ -39,7 +37,7 @@ struct DecodedTextureImage
 {
     uint32_t width = 0;
     uint32_t height = 0;
-    std::vector<float> rgba;
+    List<float> rgba;
 };
 
 /// Decodes exactly one EXR, PNG, JPEG, or BMP, leaving subsequent stream records untouched.
@@ -57,7 +55,7 @@ bool encodeTextureImage(
     HGBCImageCodec codec,
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
-    std::span<const uint8_t> source,
+    ConstArrayView<uint8_t> source,
     SequentialByteWriter& destination,
     uint64_t& outBytesProduced,
     std::string& outError);
@@ -65,7 +63,7 @@ bool encodeTextureImage(
 /// Decodes single-part scanline RGB/RGBA EXRs with FLOAT or HALF channels into linear RGBA32Float.
 /// Accepts sequential increasing-Y chunks, including ZIP and PIZ; missing alpha is one.
 bool decodeTextureEXR(
-    std::span<const uint8_t> source,
+    ConstArrayView<uint8_t> source,
     DecodedTextureImage& outImage,
     std::string& outError);
 
@@ -80,15 +78,15 @@ bool decodeTextureEXR(
 bool encodeTexturePNG(
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
-    std::span<const uint8_t> source,
-    std::vector<uint8_t>& outPNG,
+    ConstArrayView<uint8_t> source,
+    List<uint8_t>& outPNG,
     std::string& outError);
 
 /// Encodes a texture to a forward-only destination without retaining the complete PNG.
 bool encodeTexturePNG(
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
-    std::span<const uint8_t> source,
+    ConstArrayView<uint8_t> source,
     SequentialByteWriter& destination,
     uint64_t& outBytesProduced,
     std::string& outError);
@@ -98,15 +96,15 @@ bool encodeTexturePNG(
 bool encodeTextureEXR(
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
-    std::span<const uint8_t> source,
-    std::vector<uint8_t>& outEXR,
+    ConstArrayView<uint8_t> source,
+    List<uint8_t>& outEXR,
     std::string& outError);
 
 /// Encodes a texture to a forward-only destination using at most one scanline of scratch data.
 bool encodeTextureEXR(
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
-    std::span<const uint8_t> source,
+    ConstArrayView<uint8_t> source,
     SequentialByteWriter& destination,
     uint64_t& outBytesProduced,
     std::string& outError);
