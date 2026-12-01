@@ -46,7 +46,7 @@ public:
     }
 
     uint64_t getOffset() const { return m_offset; }
-    const std::vector<uint8_t>& getBytes() const { return m_bytes; }
+    const List<uint8_t>& getBytes() const { return m_bytes; }
 
     bool readBytes(void* destination, size_t size)
     {
@@ -60,7 +60,7 @@ public:
             {
                 return false;
             }
-            m_bytes.insert(m_bytes.end(), output, output + readCount);
+            m_bytes.addRange(output, Index(readCount));
             output += readCount;
             remaining -= readCount;
             m_offset += readCount;
@@ -147,7 +147,7 @@ public:
 private:
     SequentialByteReader& m_reader;
     uint64_t m_offset = 0;
-    std::vector<uint8_t> m_bytes;
+    List<uint8_t> m_bytes;
 };
 
 /// Adapts an immutable byte span to the same short-read contract used by files and sockets.
@@ -177,19 +177,19 @@ private:
 class VectorSequentialWriter : public SequentialByteWriter
 {
 public:
-    explicit VectorSequentialWriter(std::vector<uint8_t>& bytes)
+    explicit VectorSequentialWriter(List<uint8_t>& bytes)
         : m_bytes(bytes)
     {
     }
 
     SlangResult write(std::span<const uint8_t> bytes) override
     {
-        m_bytes.insert(m_bytes.end(), bytes.begin(), bytes.end());
+        m_bytes.addRange(bytes.data(), Index(bytes.size()));
         return SLANG_OK;
     }
 
 private:
-    std::vector<uint8_t>& m_bytes;
+    List<uint8_t>& m_bytes;
 };
 
 void setDecodeError(std::string& outError, const char* detail)
@@ -314,7 +314,7 @@ bool decodeTextureEXRImpl(
         return false;
     }
     EXRVersion version{};
-    if (ParseEXRVersionFromMemory(&version, reader.getBytes().data(), 8) != TINYEXR_SUCCESS ||
+    if (ParseEXRVersionFromMemory(&version, reader.getBytes().getBuffer(), 8) != TINYEXR_SUCCESS ||
         version.tiled || version.non_image || version.multipart)
     {
         setDecodeError(outError, "only single-part scanline EXR images are supported");
@@ -342,8 +342,8 @@ bool decodeTextureEXRImpl(
     if (ParseEXRHeaderFromMemory(
             &decoded.header,
             &version,
-            bytes.data(),
-            bytes.size(),
+            bytes.getBuffer(),
+            size_t(bytes.getCount()),
             &decoded.error) != TINYEXR_SUCCESS)
     {
         setDecodeError(outError, decoded.error);
@@ -394,7 +394,8 @@ bool decodeTextureEXRImpl(
     // Use the pinned codec's block-size definition rather than duplicating its compression table.
     uint32_t rowsPerChunk = uint32_t(tinyexr::NumScanlines(header.compression_type));
     size_t chunkCount = size_t((uint64_t(height) + rowsPerChunk - 1) / rowsPerChunk);
-    std::vector<uint64_t> offsets(chunkCount);
+    List<uint64_t> offsets;
+    offsets.setCount(Index(chunkCount));
     for (auto& offset : offsets)
     {
         if (!reader.readUInt64(offset))
@@ -423,8 +424,8 @@ bool decodeTextureEXRImpl(
     if (LoadEXRImageFromMemory(
             &decoded.image,
             &header,
-            bytes.data(),
-            bytes.size(),
+            bytes.getBuffer(),
+            size_t(bytes.getCount()),
             &decoded.error) != TINYEXR_SUCCESS)
     {
         setDecodeError(outError, decoded.error);
@@ -433,7 +434,7 @@ bool decodeTextureEXRImpl(
     outImage.width = uint32_t(width);
     outImage.height = uint32_t(height);
     size_t pixelCount = size_t(width * height);
-    outImage.rgba.resize(pixelCount * 4);
+    outImage.rgba.setCount(Index(pixelCount * 4));
     for (size_t pixel = 0; pixel < pixelCount; ++pixel)
     {
         for (int component = 0; component < 4; ++component)
@@ -469,35 +470,35 @@ void writeImageData(void* context, void* data, int size)
     output.byteCount += bytes.size();
 }
 
-void appendUInt32LE(std::vector<uint8_t>& output, uint32_t value)
+void appendUInt32LE(List<uint8_t>& output, uint32_t value)
 {
-    output.push_back(uint8_t(value));
-    output.push_back(uint8_t(value >> 8));
-    output.push_back(uint8_t(value >> 16));
-    output.push_back(uint8_t(value >> 24));
+    output.add(uint8_t(value));
+    output.add(uint8_t(value >> 8));
+    output.add(uint8_t(value >> 16));
+    output.add(uint8_t(value >> 24));
 }
 
-void appendUInt64LE(std::vector<uint8_t>& output, uint64_t value)
+void appendUInt64LE(List<uint8_t>& output, uint64_t value)
 {
     appendUInt32LE(output, uint32_t(value));
     appendUInt32LE(output, uint32_t(value >> 32));
 }
 
-void appendFloat32LE(std::vector<uint8_t>& output, float value)
+void appendFloat32LE(List<uint8_t>& output, float value)
 {
     uint32_t bits = 0;
     memcpy(&bits, &value, sizeof(bits));
     appendUInt32LE(output, bits);
 }
 
-void appendNullTerminated(std::vector<uint8_t>& output, std::string_view value)
+void appendNullTerminated(List<uint8_t>& output, std::string_view value)
 {
-    output.insert(output.end(), value.begin(), value.end());
-    output.push_back(0);
+    output.addRange(reinterpret_cast<const uint8_t*>(value.data()), Index(value.size()));
+    output.add(0);
 }
 
 void appendEXRAttribute(
-    std::vector<uint8_t>& output,
+    List<uint8_t>& output,
     std::string_view name,
     std::string_view type,
     std::span<const uint8_t> value)
@@ -505,7 +506,7 @@ void appendEXRAttribute(
     appendNullTerminated(output, name);
     appendNullTerminated(output, type);
     appendUInt32LE(output, uint32_t(value.size()));
-    output.insert(output.end(), value.begin(), value.end());
+    output.addRange(value.data(), Index(value.size()));
 }
 
 /// Accepts only unpacked formats whose component order and width are known here.
@@ -630,8 +631,13 @@ bool decodeTextureImage(
     int width, height, channels;
     const auto& bytes = reader.getBytes();
     // Loading bytes rather than stbi_loadf avoids stb's implicit LDR-to-HDR gamma transform.
-    stbi_uc* pixels =
-        stbi_load_from_memory(bytes.data(), int(bytes.size()), &width, &height, &channels, 4);
+    stbi_uc* pixels = stbi_load_from_memory(
+        bytes.getBuffer(),
+        int(bytes.getCount()),
+        &width,
+        &height,
+        &channels,
+        4);
     if (!pixels)
     {
         setDecodeError(outError, stbi_failure_reason());
@@ -639,8 +645,8 @@ bool decodeTextureImage(
     }
     outImage.width = uint32_t(width);
     outImage.height = uint32_t(height);
-    outImage.rgba.resize(size_t(width) * size_t(height) * 4);
-    for (size_t i = 0; i < outImage.rgba.size(); ++i)
+    outImage.rgba.setCount(Index(width) * Index(height) * 4);
+    for (Index i = 0; i < outImage.rgba.getCount(); ++i)
         outImage.rgba[i] = float(pixels[i]) / 255.0f;
     stbi_image_free(pixels);
     outBytesConsumed = reader.getOffset();
@@ -670,7 +676,7 @@ bool encodeTexturePNG(
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
     std::span<const uint8_t> source,
-    std::vector<uint8_t>& outPNG,
+    List<uint8_t>& outPNG,
     std::string& outError)
 {
     outPNG.clear();
@@ -724,7 +730,8 @@ bool encodeTextureImage(
 
     size_t width = layout.size.width;
     size_t height = layout.size.height;
-    std::vector<uint8_t> rgba(width * height * 4);
+    List<uint8_t> rgba;
+    rgba.setCount(Index(width * height * 4));
     if (info.format == rhi::Format::RGBA8Unorm || info.format == rhi::Format::RGBA8UnormSrgb)
     {
         size_t sourceRowSize = width * 4;
@@ -736,7 +743,7 @@ bool encodeTextureImage(
         for (size_t row = 0; row < height; ++row)
         {
             memcpy(
-                rgba.data() + row * sourceRowSize,
+                rgba.getBuffer() + row * sourceRowSize,
                 source.data() + row * layout.rowPitch,
                 sourceRowSize);
         }
@@ -785,7 +792,7 @@ bool encodeTextureImage(
             int(width),
             int(height),
             4,
-            rgba.data(),
+            rgba.getBuffer(),
             int(width * 4));
         break;
     case HGBCImageCodec::JPEG:
@@ -795,7 +802,7 @@ bool encodeTextureImage(
             int(width),
             int(height),
             4,
-            rgba.data(),
+            rgba.getBuffer(),
             90);
         break;
     case HGBCImageCodec::BMP:
@@ -805,7 +812,7 @@ bool encodeTextureImage(
             int(width),
             int(height),
             4,
-            rgba.data());
+            rgba.getBuffer());
         break;
     default:
         outError = "Unsupported image codec";
@@ -824,7 +831,7 @@ bool encodeTextureEXR(
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
     std::span<const uint8_t> source,
-    std::vector<uint8_t>& outEXR,
+    List<uint8_t>& outEXR,
     std::string& outError)
 {
     outEXR.clear();
@@ -884,21 +891,21 @@ bool encodeTextureEXR(
     // The complete header and offset table are bounded by image height and must precede the first
     // scanline in EXR. Pixel payload remains row-streamed below rather than retaining the complete
     // encoded image.
-    std::vector<uint8_t> header;
+    List<uint8_t> header;
     appendUInt32LE(header, 20000630);
     appendUInt32LE(header, 2);
 
-    std::vector<uint8_t> channels;
+    List<uint8_t> channels;
     for (std::string_view channelName : {"A", "B", "G", "R"})
     {
         appendNullTerminated(channels, channelName);
         appendUInt32LE(channels, 2);
-        channels.insert(channels.end(), {0, 0, 0, 0});
+        appendUInt32LE(channels, 0);
         appendUInt32LE(channels, 1);
         appendUInt32LE(channels, 1);
     }
-    channels.push_back(0);
-    appendEXRAttribute(header, "channels", "chlist", channels);
+    channels.add(0);
+    appendEXRAttribute(header, "channels", "chlist", asByteSpan(channels));
 
     const uint8_t noCompression = 0;
     appendEXRAttribute(
@@ -907,47 +914,47 @@ bool encodeTextureEXR(
         "compression",
         std::span<const uint8_t>(&noCompression, 1));
 
-    std::vector<uint8_t> window;
+    List<uint8_t> window;
     appendUInt32LE(window, 0);
     appendUInt32LE(window, 0);
     appendUInt32LE(window, uint32_t(width - 1));
     appendUInt32LE(window, uint32_t(height - 1));
-    appendEXRAttribute(header, "dataWindow", "box2i", window);
-    appendEXRAttribute(header, "displayWindow", "box2i", window);
+    appendEXRAttribute(header, "dataWindow", "box2i", asByteSpan(window));
+    appendEXRAttribute(header, "displayWindow", "box2i", asByteSpan(window));
 
     const uint8_t increasingY = 0;
     appendEXRAttribute(header, "lineOrder", "lineOrder", std::span<const uint8_t>(&increasingY, 1));
 
-    std::vector<uint8_t> floatAttribute;
+    List<uint8_t> floatAttribute;
     appendFloat32LE(floatAttribute, 1.0f);
-    appendEXRAttribute(header, "pixelAspectRatio", "float", floatAttribute);
+    appendEXRAttribute(header, "pixelAspectRatio", "float", asByteSpan(floatAttribute));
 
-    std::vector<uint8_t> screenWindowCenter;
+    List<uint8_t> screenWindowCenter;
     appendFloat32LE(screenWindowCenter, 0.0f);
     appendFloat32LE(screenWindowCenter, 0.0f);
-    appendEXRAttribute(header, "screenWindowCenter", "v2f", screenWindowCenter);
-    appendEXRAttribute(header, "screenWindowWidth", "float", floatAttribute);
-    header.push_back(0);
+    appendEXRAttribute(header, "screenWindowCenter", "v2f", asByteSpan(screenWindowCenter));
+    appendEXRAttribute(header, "screenWindowWidth", "float", asByteSpan(floatAttribute));
+    header.add(0);
 
-    uint64_t scanlineOffset = uint64_t(header.size()) + uint64_t(height) * sizeof(uint64_t);
+    uint64_t scanlineOffset = uint64_t(header.getCount()) + uint64_t(height) * sizeof(uint64_t);
     for (size_t row = 0; row < height; ++row)
     {
         appendUInt64LE(header, scanlineOffset);
         scanlineOffset += chunkSize;
     }
 
-    if (SLANG_FAILED(destination.write(header)))
+    if (SLANG_FAILED(destination.write(asByteSpan(header))))
     {
         outError = "Failed to write the EXR header";
         return false;
     }
-    outBytesProduced = header.size();
+    outBytesProduced = size_t(header.getCount());
 
     static constexpr size_t channelOrder[] = {3, 2, 1, 0};
     for (size_t row = 0; row < height; ++row)
     {
-        std::vector<uint8_t> scanline;
-        scanline.reserve(chunkSize);
+        List<uint8_t> scanline;
+        scanline.reserve(Index(chunkSize));
         appendUInt32LE(scanline, uint32_t(row));
         appendUInt32LE(scanline, uint32_t(scanlineSize));
         const uint8_t* sourceRow = source.data() + row * layout.rowPitch;
@@ -959,13 +966,13 @@ bool encodeTextureEXR(
                 appendFloat32LE(scanline, readEXRComponent(pixel, channel, componentSize, format));
             }
         }
-        SLANG_ASSERT(scanline.size() == chunkSize);
-        if (SLANG_FAILED(destination.write(scanline)))
+        SLANG_ASSERT(size_t(scanline.getCount()) == chunkSize);
+        if (SLANG_FAILED(destination.write(asByteSpan(scanline))))
         {
             outError = "Failed to write an EXR scanline";
             return false;
         }
-        outBytesProduced += scanline.size();
+        outBytesProduced += size_t(scanline.getCount());
     }
     return true;
 }

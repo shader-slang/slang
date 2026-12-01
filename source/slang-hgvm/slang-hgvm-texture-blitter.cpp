@@ -34,7 +34,7 @@ SlangResult failWithDiagnostics(
 } // namespace
 
 /// Converts an arbitrary graph render target into the active surface format.
-struct TextureBlitter::Impl
+struct TextureBlitter::Impl : RefObject
 {
 public:
     explicit Impl(rhi::IDevice* device)

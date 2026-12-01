@@ -261,19 +261,16 @@ private:
 
 } // namespace
 
-std::unique_ptr<FrameStack> createFrameStack(
-    FrameStackKind kind,
-    size_t byteLimit,
-    size_t segmentByteSize)
+RefPtr<FrameStack> createFrameStack(FrameStackKind kind, size_t byteLimit, size_t segmentByteSize)
 {
     SLANG_RELEASE_ASSERT(byteLimit);
     if (kind == FrameStackKind::Default)
         kind = SLANG_WASM ? FrameStackKind::Segmented : FrameStackKind::Reserved;
 #if !SLANG_WASM
     if (kind == FrameStackKind::Reserved)
-        return std::make_unique<ReservedFrameStack>(byteLimit);
+        return new ReservedFrameStack(byteLimit);
 #endif
-    return std::make_unique<SegmentedFrameStack>(byteLimit, segmentByteSize);
+    return new SegmentedFrameStack(byteLimit, segmentByteSize);
 }
 
 } // namespace Slang::HGVM

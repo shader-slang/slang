@@ -27,7 +27,7 @@ void appendDiagnostics(slang::IBlob* diagnostics, String& outDiagnostics)
 
 } // namespace
 
-struct HGBCCompiler::Impl
+struct HGBCCompiler::Impl : RefObject
 {
     ComPtr<slang::IGlobalSession> globalSession;
     ComPtr<ISlangFileSystemExt> fileSystem;

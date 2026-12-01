@@ -419,7 +419,7 @@ List<uint8_t> DeviceState::bindRayRecord(
         LayoutConverterObject converter(0);
         converter.sourceLayout = &hostLayout;
         converter.destinationLayout = &deviceLayout;
-        std::vector<uint32_t> dereferences, path;
+        List<uint32_t> dereferences, path;
         appendShaderBindingOperations(
             interpreter,
             cursor.getTypeLayout(),

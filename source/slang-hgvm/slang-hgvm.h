@@ -4,7 +4,6 @@
 #include "slang-hgvm-execution-mode.h"
 #include "slang-hgvm-invocation.h"
 
-#include <memory>
 #include <mutex>
 #include <optional>
 #include <slang-com-ptr.h>
@@ -12,7 +11,6 @@
 #include <slang-rhi.h>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace Slang::HGVM
 {
@@ -57,7 +55,7 @@ public:
 
 private:
     std::string m_name;
-    std::vector<uint8_t> m_data;
+    List<uint8_t> m_data;
     HGBC::Program m_decodedProgram;
 };
 
@@ -313,6 +311,8 @@ class Interpreter : public RefObject
 public:
     explicit Interpreter(const Desc& desc = {});
     ~Interpreter();
+    Interpreter(const Interpreter&) = delete;
+    Interpreter& operator=(const Interpreter&) = delete;
 
     /// Resolves a concrete host function and its canonical signature once. The VM retains its
     /// loaded execution context until close, independently of module and function facades.
@@ -412,7 +412,7 @@ public:
 
 private:
     struct Impl;
-    std::unique_ptr<Impl> m_impl;
+    RefPtr<Impl> m_impl;
 };
 
 } // namespace Slang::HGVM

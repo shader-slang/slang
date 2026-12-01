@@ -213,12 +213,13 @@ SlangResult Program::load(
     RefPtr<Program> program = new Program();
     program->m_name = std::move(name);
     const uint8_t* bytes = static_cast<const uint8_t*>(data);
-    program->m_data.assign(bytes, bytes + size);
+    program->m_data.clear();
+    program->m_data.addRange(bytes, Index(size));
 
     std::string parseError;
     if (!HGBC::readProgram(
-            program->m_data.data(),
-            program->m_data.size(),
+            program->m_data.getBuffer(),
+            size_t(program->m_data.getCount()),
             program->m_decodedProgram,
             &parseError))
     {
@@ -466,7 +467,7 @@ std::optional<std::string> Program::getSlangTypeName(HGBCId typeId) const
     }
 }
 
-struct Interpreter::Impl
+struct Interpreter::Impl : RefObject
 {
     explicit Impl(const Desc& desc)
         : interpreterCore(makeInterpreterCoreDesc(desc))

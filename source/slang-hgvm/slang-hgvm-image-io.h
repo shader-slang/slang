@@ -6,7 +6,6 @@
 
 #include <span>
 #include <string>
-#include <vector>
 
 namespace Slang::HGVM
 {
@@ -34,12 +33,24 @@ public:
     virtual SlangResult write(std::span<const uint8_t> bytes) = 0;
 };
 
+/// Views the bytes of `bytes` as a span, the form taken by `SequentialByteWriter` and the codecs.
+inline std::span<const uint8_t> asByteSpan(const List<uint8_t>& bytes)
+{
+    return {bytes.getBuffer(), size_t(bytes.getCount())};
+}
+
+/// Views the bytes of `bytes` as a writable span.
+inline std::span<uint8_t> asByteSpan(List<uint8_t>& bytes)
+{
+    return {bytes.getBuffer(), size_t(bytes.getCount())};
+}
+
 /// A decoded, tightly packed, row-major RGBA32Float image.
 struct DecodedTextureImage
 {
     uint32_t width = 0;
     uint32_t height = 0;
-    std::vector<float> rgba;
+    List<float> rgba;
 };
 
 /// Decodes exactly one EXR, PNG, JPEG, or BMP, leaving subsequent stream records untouched.
@@ -81,7 +92,7 @@ bool encodeTexturePNG(
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
     std::span<const uint8_t> source,
-    std::vector<uint8_t>& outPNG,
+    List<uint8_t>& outPNG,
     std::string& outError);
 
 /// Encodes a texture to a forward-only destination without retaining the complete PNG.
@@ -99,7 +110,7 @@ bool encodeTextureEXR(
     const TextureInfo& info,
     const rhi::SubresourceLayout& layout,
     std::span<const uint8_t> source,
-    std::vector<uint8_t>& outEXR,
+    List<uint8_t>& outEXR,
     std::string& outError);
 
 /// Encodes a texture to a forward-only destination using at most one scanline of scratch data.

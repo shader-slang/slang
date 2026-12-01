@@ -45,17 +45,17 @@ SLANG_UNIT_TEST(hgvmEXRCompressedScanlines)
             for (int storageType : {TINYEXR_PIXELTYPE_HALF, TINYEXR_PIXELTYPE_FLOAT})
             {
                 constexpr int width = 19, height = 35;
-                std::vector<float> planes[4];
+                List<float> planes[4];
                 unsigned char* planePointers[4];
                 EXRChannelInfo channels[4] = {};
                 int types[4], requestedTypes[4];
                 const char* names[] = {"B", "G", "R", "A"};
                 for (int c = 0; c < channelCount; ++c)
                 {
-                    planes[c].resize(width * height);
+                    planes[c].setCount(width * height);
                     for (int i = 0; i < width * height; ++i)
                         planes[c][i] = float((i % 31) - 4 + c * 32) / 16.0f;
-                    planePointers[c] = reinterpret_cast<unsigned char*>(planes[c].data());
+                    planePointers[c] = reinterpret_cast<unsigned char*>(planes[c].getBuffer());
                     strcpy(channels[c].name, names[c]);
                     channels[c].x_sampling = channels[c].y_sampling = 1;
                     types[c] = TINYEXR_PIXELTYPE_FLOAT;
@@ -80,12 +80,14 @@ SLANG_UNIT_TEST(hgvmEXRCompressedScanlines)
                 if (codecError)
                     FreeEXRErrorMessage(codecError);
                 SLANG_CHECK_ABORT(size > 0);
-                std::vector<uint8_t> bytes(encoded, encoded + size);
+                List<uint8_t> bytes;
+                bytes.addRange(encoded, Index(size));
                 free(encoded);
                 // The decoder must leave the following stream record untouched.
-                bytes.insert(bytes.end(), {0x12, 0x34, 0x56, 0x78});
+                const uint8_t nextRecord[] = {0x12, 0x34, 0x56, 0x78};
+                bytes.addRange(nextRecord, SLANG_COUNT_OF(nextRecord));
                 ShortEXRReader reader;
-                reader.bytes = bytes;
+                reader.bytes = asByteSpan(bytes);
                 DecodedTextureImage image;
                 std::string error;
                 uint64_t consumed = 0;
@@ -99,7 +101,7 @@ SLANG_UNIT_TEST(hgvmEXRCompressedScanlines)
                     SLANG_CHECK(image.rgba[i * 4 + 3] == (channelCount == 4 ? planes[3][i] : 1.0f));
                 }
                 SLANG_CHECK(!decodeTextureEXR(
-                    std::span<const uint8_t>(bytes.data(), size - 1),
+                    std::span<const uint8_t>(bytes.getBuffer(), size - 1),
                     image,
                     error));
                 SLANG_CHECK(!error.empty());
@@ -112,14 +114,14 @@ namespace
 {
 struct ImageTestWriter : SequentialByteWriter
 {
-    std::vector<uint8_t> bytes;
+    List<uint8_t> bytes;
     bool failWrites = false;
 
     SlangResult write(std::span<const uint8_t> data) override
     {
         if (failWrites)
             return SLANG_FAIL;
-        bytes.insert(bytes.end(), data.begin(), data.end());
+        bytes.addRange(data.data(), Index(data.size()));
         return SLANG_OK;
     }
 };
@@ -135,8 +137,11 @@ SLANG_UNIT_TEST(hgvmLDRImageCodecs)
         rhi::SubresourceLayout layout = {};
         layout.size = {width, height, 1};
         layout.rowPitch = width * pixelSize + 16;
-        std::vector<uint8_t> pixels(layout.rowPitch * height, 0xcc);
-        std::vector<float> expected(width * height * 4);
+        List<uint8_t> pixels;
+        pixels.setCount(Index(layout.rowPitch * height));
+        memset(pixels.getBuffer(), 0xcc, size_t(pixels.getCount()));
+        List<float> expected;
+        expected.setCount(width * height * 4);
         for (uint32_t y = 0; y < height; ++y)
         {
             for (uint32_t x = 0; x < width; ++x)
@@ -150,7 +155,7 @@ SLANG_UNIT_TEST(hgvmLDRImageCodecs)
                     expected[(y * width + x) * 4 + c] = float(value) / 255.0f;
                     if (format == rhi::Format::RGBA32Float)
                         memcpy(
-                            pixels.data() + y * layout.rowPitch + x * pixelSize + c * 4,
+                            pixels.getBuffer() + y * layout.rowPitch + x * pixelSize + c * 4,
                             &rgba[c],
                             4);
                     else
@@ -168,29 +173,35 @@ SLANG_UNIT_TEST(hgvmLDRImageCodecs)
             ImageTestWriter writer;
             uint64_t produced = 0;
             std::string error;
-            SLANG_CHECK_ABORT(
-                encodeTextureImage(codec, info, layout, pixels, writer, produced, error));
-            SLANG_CHECK(produced == writer.bytes.size() && produced > 0);
+            SLANG_CHECK_ABORT(encodeTextureImage(
+                codec,
+                info,
+                layout,
+                asByteSpan(pixels),
+                writer,
+                produced,
+                error));
+            SLANG_CHECK(produced == uint64_t(writer.bytes.getCount()) && produced > 0);
             if (codec == HGBCImageCodec::JPEG)
             {
                 // EOI-looking bytes in metadata must not terminate the sequential image frame.
                 const uint8_t app[] = {0xff, 0xe1, 0, 6, 0xff, 0xd9, 0xff, 0xd8};
-                writer.bytes.insert(writer.bytes.begin() + 2, std::begin(app), std::end(app));
+                writer.bytes.insertRange(2, app, SLANG_COUNT_OF(app));
             }
-            auto encoded = writer.bytes;
-            writer.bytes.insert(writer.bytes.end(), encoded.begin(), encoded.end());
-            writer.bytes.push_back(0x42);
+            List<uint8_t> encoded = writer.bytes;
+            writer.bytes.addRange(encoded);
+            writer.bytes.add(0x42);
             ShortEXRReader reader;
-            reader.bytes = writer.bytes;
+            reader.bytes = asByteSpan(writer.bytes);
             for (int imageIndex = 0; imageIndex < 2; ++imageIndex)
             {
                 DecodedTextureImage decoded;
                 uint64_t consumed = 0;
                 SLANG_CHECK_ABORT(decodeTextureImage(codec, reader, decoded, consumed, error));
-                SLANG_CHECK(consumed == encoded.size());
-                SLANG_CHECK(reader.offset == encoded.size() * (imageIndex + 1));
+                SLANG_CHECK(consumed == uint64_t(encoded.getCount()));
+                SLANG_CHECK(reader.offset == size_t(encoded.getCount()) * (imageIndex + 1));
                 SLANG_CHECK(decoded.width == width && decoded.height == height);
-                for (size_t i = 0; i < expected.size(); ++i)
+                for (Index i = 0; i < expected.getCount(); ++i)
                 {
                     if (codec == HGBCImageCodec::JPEG)
                     {
@@ -211,17 +222,18 @@ SLANG_UNIT_TEST(hgvmLDRImageCodecs)
             }
             // Reject truncated data and a mismatched explicit format instead of accepting a
             // partial image or silently switching codecs based on its signature.
-            for (size_t length : {size_t(0), size_t(1), encoded.size() / 2, encoded.size() - 1})
+            size_t encodedSize = size_t(encoded.getCount());
+            for (size_t length : {size_t(0), size_t(1), encodedSize / 2, encodedSize - 1})
             {
                 ShortEXRReader truncated;
-                truncated.bytes = std::span<const uint8_t>(encoded.data(), length);
+                truncated.bytes = std::span<const uint8_t>(encoded.getBuffer(), length);
                 DecodedTextureImage decoded;
                 uint64_t consumed = 0;
                 SLANG_CHECK(!decodeTextureImage(codec, truncated, decoded, consumed, error));
                 SLANG_CHECK(!error.empty());
             }
             ShortEXRReader mismatched;
-            mismatched.bytes = encoded;
+            mismatched.bytes = asByteSpan(encoded);
             DecodedTextureImage decoded;
             uint64_t consumed = 0;
             SLANG_CHECK(!decodeTextureImage(

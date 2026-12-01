@@ -590,10 +590,10 @@ private:
     TextureBlitter m_blitter;
 };
 
-struct PlatformScope
+struct PlatformScope : RefObject
 {
     PlatformScope() { platform::Application::init(); }
-    ~PlatformScope() { platform::Application::dispose(); }
+    ~PlatformScope() override { platform::Application::dispose(); }
 };
 
 rhi::DeviceType getRhiDeviceType(RenderApiType api)
@@ -626,10 +626,10 @@ rhi::DeviceType getRhiDeviceType(RenderApiType api)
 
 } // namespace
 
-struct NativeHGVMEnvironment::Impl
+struct NativeHGVMEnvironment::Impl : RefObject
 {
     DebugMessageLog debugCallback;
-    std::unique_ptr<PlatformScope> platformScope;
+    RefPtr<PlatformScope> platformScope;
     ComPtr<rhi::IDevice> device;
     RefPtr<NativeHostServices> host;
 };
@@ -661,7 +661,7 @@ SlangResult NativeHGVMEnvironment::create(
 {
     outEnvironment = nullptr;
     RefPtr<NativeHGVMEnvironment> environment = new NativeHGVMEnvironment;
-    environment->m_impl->platformScope = std::make_unique<PlatformScope>();
+    environment->m_impl->platformScope = new PlatformScope();
     rhi::DeviceDesc deviceDesc = {};
     deviceDesc.deviceType = getRhiDeviceType(api);
     deviceDesc.debugCallback = &environment->m_impl->debugCallback;
@@ -701,7 +701,7 @@ SlangResult NativeHGVMEnvironment::create(
     return SLANG_OK;
 }
 
-struct NativeHGVMRuntime::Impl
+struct NativeHGVMRuntime::Impl : RefObject
 {
     RefPtr<NativeHGVMEnvironment> environment;
     RefPtr<Program> program;

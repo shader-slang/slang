@@ -5,7 +5,6 @@
 #include "slang-com-ptr.h"
 #include "slang.h"
 
-#include <memory>
 
 namespace Slang::HGVM
 {
@@ -22,6 +21,8 @@ public:
         slang::IGlobalSession* globalSession,
         ISlangFileSystemExt* fileSystem = nullptr);
     ~HGBCCompiler();
+    HGBCCompiler(const HGBCCompiler&) = delete;
+    HGBCCompiler& operator=(const HGBCCompiler&) = delete;
 
     /// Compiles `sourcePath` to HGBC, appending compiler messages to `outDiagnostics`.
     ///
@@ -43,7 +44,7 @@ public:
 
 private:
     struct Impl;
-    std::unique_ptr<Impl> m_impl;
+    RefPtr<Impl> m_impl;
 };
 
 /// Compiles selected host entry points to HGBC using a temporary compiler instance.

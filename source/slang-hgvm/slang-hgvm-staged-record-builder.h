@@ -74,7 +74,7 @@ private:
 /// Consider format("{}", value): the stager classifies value, then emitFormatString writes
 /// its prefix, argument array, and padding together. All references retained during staging
 /// are word addresses, so reallocating the byte buffer cannot invalidate a pending fixup.
-class StagedRecordBuilder
+class StagedRecordBuilder : public RefObject
 {
 public:
     /// Begins an append transaction after the existing committed records.

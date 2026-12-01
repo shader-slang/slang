@@ -3,7 +3,6 @@
 #include "core/slang-basic.h"
 #include "slang-hgvm-execution-mode.h"
 
-#include <memory>
 
 namespace Slang::HGVM
 {
@@ -19,10 +18,10 @@ namespace Slang::HGVM
 /// fits the current chunk of storage and otherwise asks the implementation for more storage.
 /// When the configured byte limit would be exceeded, `push` returns null and the caller reports a
 /// stack overflow; the stack never grows without bound.
-class FrameStack
+class FrameStack : public RefObject
 {
 public:
-    virtual ~FrameStack() = default;
+    ~FrameStack() override = default;
 
     /// Reserves `byteSize` bytes aligned to `alignment` and returns their stable address, or null
     /// when the stack limit would be exceeded. The bytes are not initialized.
@@ -80,9 +79,6 @@ protected:
 
 /// Creates a frame stack of the requested kind. `segmentByteSize` applies to segmented stacks
 /// only and is the size of each newly allocated segment unless a single frame needs more.
-std::unique_ptr<FrameStack> createFrameStack(
-    FrameStackKind kind,
-    size_t byteLimit,
-    size_t segmentByteSize);
+RefPtr<FrameStack> createFrameStack(FrameStackKind kind, size_t byteLimit, size_t segmentByteSize);
 
 } // namespace Slang::HGVM
