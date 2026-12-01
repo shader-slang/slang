@@ -21,7 +21,7 @@ Address findAllocatedClass(InterpreterCore& interpreter, uint64_t programId)
             if ((record->opcodeAndFlags & StagedRecord::kOpcodeMask) ==
                 uint32_t(HGBCOpcode::AllocateObject))
                 return reinterpret_cast<const StagedRecord::AllocateObject*>(record)
-                    ->classTypeAddress;
+                    ->descriptor->typeAddress;
             pc += record->recordWordCount;
         }
     }

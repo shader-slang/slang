@@ -73,46 +73,37 @@ void EventTracker::emit(TrackingEvent& event, const EventOrigin* origin) noexcep
     m_sink->onEvent(event);
 }
 
-void EventTracker::trackHeapAlloc(HeapObject* object, uint64_t byteSize) noexcept
+void EventTracker::trackHeapAlloc(
+    const ObjectHeader* object,
+    HeapObjectKind kind,
+    uint64_t byteSize) noexcept
 {
     if (!m_enabled)
         return;
     EventOrigin origin = captureOrigin();
     auto debugMap = m_interpreter ? m_interpreter->getDebugMap(origin.programId) : nullptr;
     HGBCId typeId = debugMap ? debugMap->findRecordType(origin.recordWordOffset) : 0;
-#if SLANG_ENABLE_HGVM_EVENT_TRACKING
-    object->eventTracker = this;
-    object->trackedByteSize = byteSize;
-    object->trackedTypeId = typeId;
-    object->allocationOrigin = origin;
-#endif
+    m_heapAllocations[object] = {byteSize, typeId, origin};
     TrackingEvent event{};
     event.kind = TrackingEventKind::HeapAlloc;
-    event.heap = {object, byteSize, object->kind, typeId};
+    event.heap = {object, byteSize, kind, typeId};
     event.allocationOrigin = origin;
     emit(event, &origin);
 }
 
-void EventTracker::trackHeapFree(const HeapObject* object, uint64_t byteSize) noexcept
+void EventTracker::trackHeapFree(const ObjectHeader* object, HeapObjectKind kind) noexcept
 {
     if (!m_enabled)
         return;
+    TrackedHeapAllocation allocation;
+    m_heapAllocations.tryGetValue(object, allocation);
+    m_heapAllocations.remove(object);
     TrackingEvent event{};
     event.kind = TrackingEventKind::HeapFree;
-    event.heap = {object, byteSize, object->kind};
-#if SLANG_ENABLE_HGVM_EVENT_TRACKING
-    event.heap.typeId = object->trackedTypeId;
-    event.allocationOrigin = object->allocationOrigin;
-#endif
+    event.heap = {object, allocation.byteSize, kind, allocation.typeId};
+    event.allocationOrigin = allocation.origin;
     emit(event);
 }
-
-#if SLANG_ENABLE_HGVM_EVENT_TRACKING
-HeapObject::~HeapObject()
-{
-    SLANG_HGVM_TRACK(eventTracker.get(), trackHeapFree(this, trackedByteSize));
-}
-#endif
 
 void EventTracker::trackPayloadAlloc(
     const void* address,

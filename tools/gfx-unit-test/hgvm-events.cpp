@@ -2,6 +2,7 @@
 #include "hgvm-test-helpers.h"
 #include "slang-hgvm/slang-hgvm-debug-map.h"
 #include "slang-hgvm/slang-hgvm-events.h"
+#include "slang-hgvm/slang-hgvm-heap.h"
 #include "slang-hgvm/slang-hgvm-interpreter.h"
 #include "slang-hgvm/slang-hgvm-staged-record-builder.h"
 #include "slang-hgvm/slang-hgvm-types.h"
@@ -474,8 +475,9 @@ SLANG_UNIT_TEST(hgvmEventsClassStorage)
 #if SLANG_ENABLE_HGVM_EVENT_TRACKING
         if (enabled)
         {
-            // An empty class still has an object header. Each Holder adds two 24-byte Fields,
-            // a 12-byte array, two four-byte cleanup offsets, and four bytes of tail padding.
+            // An empty class is exactly its 16-byte object header. Each Holder adds two 24-byte
+            // Fields, a 12-byte array, and four bytes of tail padding; its cleanup offsets live
+            // in the class descriptor rather than in each instance.
             List<uint64_t> sizes;
             for (const auto& event : sink->events)
             {
@@ -489,8 +491,8 @@ SLANG_UNIT_TEST(hgvmEventsClassStorage)
             SLANG_CHECK_ABORT(sizes.getCount() == 6);
             for (Index i = 0; i < sizes.getCount(); i += 3)
             {
-                SLANG_CHECK(sizes[i + 1] >= sizeof(HeapObject));
-                SLANG_CHECK(sizes[i] == sizes[i + 1] + 72);
+                SLANG_CHECK(sizes[i + 1] == sizeof(ObjectHeader));
+                SLANG_CHECK(sizes[i] == sizes[i + 1] + 64);
                 SLANG_CHECK(sizes[i + 2] == sizes[i]);
             }
             SLANG_CHECK(sink->count(TrackingEventKind::HeapFree) == sizes.getCount());
@@ -1036,8 +1038,8 @@ SLANG_UNIT_TEST(hgvmEventsDisabled)
     uint64_t start = 123;
     disabled.beginOperation(start);
     SLANG_CHECK(start == 123);
-    disabled.trackHeapAlloc(nullptr, 8);
-    disabled.trackHeapFree(nullptr, 8);
+    disabled.trackHeapAlloc(nullptr, HeapObjectKind::Timer, 8);
+    disabled.trackHeapFree(nullptr, HeapObjectKind::Timer);
     disabled.trackPayloadAlloc(nullptr, 8, 8);
     disabled.trackPayloadFree(nullptr);
     disabled.trackModuleLoad(nullptr, nullptr, 0, TrackedModuleFormat::IR, SLANG_FAIL, start);
@@ -1059,7 +1061,7 @@ SLANG_UNIT_TEST(hgvmEventsDisabled)
     EventTracker noSink(true, nullptr);
     noSink.beginOperation(start);
     SLANG_CHECK(start == 123);
-    noSink.trackHeapAlloc(nullptr, 0);
+    noSink.trackHeapAlloc(nullptr, HeapObjectKind::Timer, 0);
 }
 
 SLANG_UNIT_TEST(hgvmEventsDirectCall)
@@ -1216,11 +1218,18 @@ SLANG_UNIT_TEST(hgvmEventsInterpreterDebugMaps)
     }
     SLANG_CHECK(!tracker->getInterpreter());
     // A late free still reaches the receiver without borrowing the destroyed interpreter.
-    RefPtr<HeapObject> object = new HeapObject(HeapObjectKind::Timer);
-    tracker->trackHeapAlloc(object, sizeof(HeapObject));
-    object = nullptr;
+    ObjectHeader object(nullptr);
+    tracker->trackHeapAlloc(&object, HeapObjectKind::Timer, sizeof(ObjectHeader));
+    tracker->trackHeapFree(&object, HeapObjectKind::Timer);
     SLANG_CHECK(sink->events.getLast().kind == TrackingEventKind::HeapFree);
+    SLANG_CHECK(sink->events.getLast().heap.byteSize == sizeof(ObjectHeader));
     SLANG_CHECK(sink->valid && sink->heap.getCount() == 0);
+}
+
+/// Frees a bare object header created by its heap.
+static void deleteTestObject(ObjectHeader* object) noexcept
+{
+    object->type->heap->freeObject(object);
 }
 
 SLANG_UNIT_TEST(hgvmEventsLifetimeAndFailure)
@@ -1228,27 +1237,30 @@ SLANG_UNIT_TEST(hgvmEventsLifetimeAndFailure)
     bool destroyed = false;
     RefPtr<RecordingEventSink> sink = new RecordingEventSink;
     sink->destroyed = &destroyed;
-    RefPtr<EventTracker> tracker = new EventTracker(true, sink);
-    RefPtr<HeapObject> object = new HeapObject(HeapObjectKind::Timer);
-    tracker->trackHeapAlloc(object, sizeof(HeapObject));
-    uint64_t start = 0;
-    tracker->beginOperation(start);
-    tracker->trackPipelineCreation(nullptr, TrackedPipelineKind::Compute, SLANG_FAIL, start);
-    SLANG_CHECK(sink->events.getLast().pipeline.result == SLANG_FAIL);
-    SLANG_CHECK(!sink->events.getLast().pipeline.pipeline);
-    tracker = nullptr;
-    SLANG_CHECK(!destroyed);
-    object = nullptr;
-    SLANG_CHECK(sink->valid && sink->heap.getCount() == 0);
-    // A second registration is the sole owner of the tracker and sink at destruction time.
-    tracker = new EventTracker(true, sink);
-    sink->events.clear();
-    object = new HeapObject(HeapObjectKind::Timer);
-    tracker->trackHeapAlloc(object, sizeof(HeapObject));
-    tracker = nullptr;
-    sink = nullptr;
-    SLANG_CHECK(!destroyed);
-    object = nullptr;
+    {
+        ManagedHeap heap;
+        heap.registerHostType(HeapObjectKind::Timer, &deleteTestObject);
+        heap.eventTracker = new EventTracker(true, sink);
+        uint64_t start = 0;
+        heap.eventTracker->beginOperation(start);
+        heap.eventTracker
+            ->trackPipelineCreation(nullptr, TrackedPipelineKind::Compute, SLANG_FAIL, start);
+        SLANG_CHECK(sink->events.getLast().pipeline.result == SLANG_FAIL);
+        SLANG_CHECK(!sink->events.getLast().pipeline.pipeline);
+
+        // The heap retains its tracker, and the tracker retains its sink, so an object released
+        // after the caller dropped the sink still reports its free event.
+        auto object =
+            heap.createObject<ObjectHeader>(heap.getHostDescriptor(HeapObjectKind::Timer));
+        RecordingEventSink* receiver = sink;
+        sink = nullptr;
+        SLANG_CHECK(!destroyed);
+        releaseObject(object);
+        SLANG_CHECK(receiver->events.getLast().kind == TrackingEventKind::HeapFree);
+        SLANG_CHECK(receiver->valid && receiver->heap.getCount() == 0);
+        SLANG_CHECK(heap.getLiveObjectCount() == 0);
+        SLANG_CHECK(!destroyed);
+    }
     SLANG_CHECK(destroyed);
 }
 #endif

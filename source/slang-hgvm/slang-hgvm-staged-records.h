@@ -632,56 +632,37 @@ struct Branch
     uint32_t targetProgramCounter = 0;
 };
 
-/// Describes one class allocation followed by its object-relative managed-leaf offsets.
+/// Describes one class allocation by its descriptor and complete allocation layout.
 ///
-/// Consider `new Holder()` where `Holder` contains a `Counter` and a resource: the fixed prefix
-/// records the complete allocation layout and two trailing offsets. Execution copies those offsets
-/// after the object's fields so its reference-counted destruction is independent of the staged
-/// program.
+/// Consider `new Holder()` where `Holder` contains a `Counter` and a resource: the record names
+/// `Holder`'s descriptor, whose object-relative managed-leaf offsets let reference-counted
+/// destruction run without the staged program.
 struct AllocateObject
 {
     Header header;
-    Address classTypeAddress;
+    const TypeDescriptor* descriptor = nullptr;
     uint32_t allocationByteSize = 0;
     uint32_t allocationByteAlignment = 1;
-    uint32_t managedLeafOffsetsByteOffset = 0;
-    uint32_t managedLeafCount = 0;
-    /// Returns the managedLeafOffsets stored immediately after this record.
-    ConstArrayView<uint32_t> getManagedLeafOffsets() const
-    {
-        return getTail<uint32_t>(this, managedLeafCount);
-    }
-
-    /// Returns one managedLeafOffset by its logical index.
-    const uint32_t* getManagedLeafOffset(uint32_t index) const
-    {
-        SLANG_RELEASE_ASSERT(index < managedLeafCount);
-        return &getManagedLeafOffsets()[index];
-    }
 };
 
-/// Boxes a concrete value using its staged layout and trailing managed-leaf offsets.
+/// Boxes a concrete value using the box descriptor of its payload type.
 struct Box
 {
     Header header;
     Address valueAddress;
-    Address payloadTypeAddress;
-    uint32_t payloadByteSize = 0;
+    const TypeDescriptor* boxDescriptor = nullptr;
     uint32_t payloadByteAlignment = 1;
-    uint32_t managedLeafCount = 0;
-
-    ConstArrayView<uint32_t> getManagedLeafOffsets() const
-    {
-        return getTail<uint32_t>(this, managedLeafCount);
-    }
 };
 
 /// Extracts an owned concrete copy after checking its actual type and, when present, union case.
+///
+/// `boxDescriptor` is the box descriptor of the expected payload type, so a box of any other type
+/// has a different descriptor. The trailing managed-leaf offsets retain the copied references.
 struct Unbox
 {
     Header header;
     Address sourceAddress;
-    Address payloadTypeAddress;
+    const TypeDescriptor* boxDescriptor = nullptr;
     uint32_t payloadByteSize = 0;
     uint32_t caseTag = 0;
     uint32_t managedLeafCount = 0;
@@ -739,28 +720,16 @@ struct ConvertTaggedUnion
     }
 };
 
-/// Describes one runtime-array allocation followed by the managed leaves within one element.
+/// Describes one runtime-array allocation by the array type's descriptor.
+///
+/// The descriptor holds the element stride and the managed leaves within one element.
 struct AllocateRuntimeArray
 {
     Header header;
     Address elementCountAddress;
-    Address runtimeArrayTypeAddress;
-    uint32_t elementByteStride = 0;
+    const TypeDescriptor* descriptor = nullptr;
     uint32_t elementByteAlignment = 1;
-    uint32_t elementManagedLeafCount = 0;
     ScalarType countScalarType = ScalarType::UInt32;
-    /// Returns the managedLeafOffsets stored immediately after this record.
-    ConstArrayView<uint32_t> getManagedLeafOffsets() const
-    {
-        return getTail<uint32_t>(this, elementManagedLeafCount);
-    }
-
-    /// Returns one managedLeafOffset by its logical index.
-    const uint32_t* getManagedLeafOffset(uint32_t index) const
-    {
-        SLANG_RELEASE_ASSERT(index < elementManagedLeafCount);
-        return &getManagedLeafOffsets()[index];
-    }
 };
 
 /// Reads the immutable element count stored in one runtime-array object.

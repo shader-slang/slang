@@ -39,6 +39,7 @@ InterpreterCore::Desc makeInterpreterCoreDesc(const Desc& desc)
     result.frameStackKind = desc.frameStackKind;
     result.frameStackByteLimit = desc.frameStackByteLimit;
     result.frameStackSegmentSize = desc.frameStackSegmentSize;
+    result.reportLeakedObjects = desc.reportLeakedObjects;
     return result;
 }
 

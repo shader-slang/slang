@@ -122,14 +122,14 @@ static void discoverRayArguments(
             if (!handle)
                 continue;
             auto* object = handle.getObject();
-            if (object->kind == HeapObjectKind::RaytracingPipeline)
+            if (object->type->kind == HeapObjectKind::RaytracingPipeline)
             {
                 // Multiple trackers will require graph traversal and a column prefix per tracker.
                 if (tracker && tracker != object)
                     fail("HGVM ray dispatch supports exactly one captured tracker");
                 tracker = static_cast<RaytracingPipelineObject*>(object);
             }
-            else if (object->kind == HeapObjectKind::RayAccelerationStructure)
+            else if (object->type->kind == HeapObjectKind::RayAccelerationStructure)
             {
                 auto* scene = static_cast<DeviceState::RayAccelerationStructureObject*>(object);
                 if (!scene->topLevel || !scene->version)
@@ -379,7 +379,7 @@ List<uint8_t> DeviceState::bindRayRecord(
     uint32_t entryPointIndex,
     ConstArrayView<StagedRecord::RayShaderArgument> arguments,
     HGBCRayStageRole role,
-    Dictionary<HeapObject*, DescriptorAccess>& resources)
+    Dictionary<ObjectHeader*, DescriptorAccess>& resources)
 {
     auto root = device->createRootShaderObject(pipeline->program);
     auto entry = root ? root->getEntryPoint(entryPointIndex) : nullptr;
@@ -619,7 +619,7 @@ void DeviceState::executeRayDispatch(
     } bindingScope{*this};
     rayBindingTracker = tracker;
     rayBindingStride = rayTypeCount ? rayTypeCount : 1;
-    Dictionary<HeapObject*, DescriptorAccess> resources;
+    Dictionary<ObjectHeader*, DescriptorAccess> resources;
     List<List<uint8_t>> recordBytes;
     recordBytes.add(bindRayRecord(
         interpreter,

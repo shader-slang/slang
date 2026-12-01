@@ -303,6 +303,9 @@ struct Desc
     size_t frameStackByteLimit = size_t(64) * 1024 * 1024;
     /// Size of each segment of a segmented frame stack.
     size_t frameStackSegmentSize = size_t(256) * 1024;
+    /// Makes `close` fail when objects are still alive after the VM released every value it
+    /// owns. Reference cycles are never freed, so a test harness enables this to detect leaks.
+    bool reportLeakedObjects = false;
 };
 
 /// Stages and executes host graph code using the HGVM interpreter.

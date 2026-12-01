@@ -11,6 +11,7 @@
 #include "slang-hgvm-buffer-pool.h"
 #include "slang-hgvm-debug-map.h"
 #include "slang-hgvm-frame-stack.h"
+#include "slang-hgvm-heap.h"
 #include "slang-hgvm-image-io.h"
 #include "slang-hgvm-resource.h"
 #include "slang-hgvm-staged-record-builder.h"
@@ -36,38 +37,6 @@ namespace Slang::HGVM
 {
 namespace
 {
-
-/// Allocates HGVM storage whose alignment is determined by staged type metadata.
-///
-/// `AlignedAllocator` accepts its alignment as a template argument, but class and runtime-array
-/// layouts provide it at runtime. Keep this allocation paired with the allocator selected by the
-/// core library so mimalloc-enabled builds do not cross allocator boundaries.
-void* allocateAlignedStorage(size_t size, size_t alignment)
-{
-#if defined(SLANG_ENABLE_MIMALLOC)
-    void* result = mi_malloc_aligned(size, alignment);
-#elif SLANG_WINDOWS_FAMILY
-    void* result = _aligned_malloc(size, alignment);
-#elif defined(__CYGWIN__)
-    void* result = aligned_alloc(alignment, size);
-#else
-    void* result = nullptr;
-    if (posix_memalign(&result, alignment, size) != 0)
-        return nullptr;
-#endif
-    return result;
-}
-
-void deallocateAlignedStorage(void* storage)
-{
-#if defined(SLANG_ENABLE_MIMALLOC)
-    mi_free(storage);
-#elif SLANG_WINDOWS_FAMILY
-    _aligned_free(storage);
-#else
-    free(storage);
-#endif
-}
 
 /// Tracks separately owned array storage independently of its managed object header.
 void* allocateAlignedPayload(EventTracker* events, size_t size, size_t alignment)
@@ -97,12 +66,34 @@ void releaseManagedFields(uint8_t* bytes, ConstArrayView<uint32_t> offsets)
         {
             Address empty;
             std::memcpy(bytes + offset, &empty, sizeof(empty));
-            child.getObject()->releaseReference();
+            releaseObject(child.getObject());
         }
     }
 }
 
-/// Shared storage and ownership for boxed values and values retained by native callers.
+/// Retains each owning field of a value that was just copied into `bytes`.
+void retainManagedFields(const uint8_t* bytes, ConstArrayView<uint32_t> offsets)
+{
+    for (uint32_t offset : offsets)
+    {
+        Address child;
+        std::memcpy(&child, bytes + offset, sizeof(child));
+        if (child)
+            retainObject(child.getObject());
+    }
+}
+
+/// Destroys an object whose interpreter representation is the C++ class `T`, such as a texture
+/// wrapper or a runtime array, and reports the freed storage to the object's heap.
+template<typename T>
+void deleteCppObject(ObjectHeader* header) noexcept
+{
+    static_assert(std::is_base_of_v<ObjectHeader, T>);
+    SLANG_ASSERT(header->type->kind == T::kKind);
+    header->type->heap->freeObject(static_cast<T*>(header));
+}
+
+/// Owns the storage of a value retained by a native caller, such as an invocation result.
 /// Each leaf owns one reference even when several leaves refer to the same object.
 struct OwnedPayload
 {
@@ -134,13 +125,7 @@ struct OwnedPayload
     {
         SLANG_RELEASE_ASSERT(payload);
         std::memcpy(payload, source, payloadByteSize);
-        for (uint32_t offset : managedLeafOffsets)
-        {
-            Address child;
-            std::memcpy(&child, payload + offset, sizeof(child));
-            if (child)
-                child.getObject()->addReference();
-        }
+        retainManagedFields(payload, managedLeafOffsets.getArrayView());
     }
 
     void clear()
@@ -172,182 +157,174 @@ struct OwnedPayload
 struct DeviceState;
 
 
-/// Owns one allocation containing the class header, aligned fields, and managed-leaf offsets.
+/// Owns one allocation containing the object header followed by the class's aligned fields.
 ///
 /// Consider `class Holder { Counter child; uint count; }`: ordinary values contain only the
-/// managed address of this object. Staged field offsets address the `Counter` handle and `count`
-/// directly from that base. A trailing table lets destruction release the child without retaining
-/// staging metadata or allocating a separate vector for each instance.
-struct ClassObject final : HeapObject
+/// native address of this header. Staged field offsets address the `Counter` handle and `count`
+/// directly from that address. The class's descriptor lists the `child` offset, so destruction
+/// releases the child without per-object metadata.
+struct ClassObject final : ObjectHeader
 {
     static constexpr HeapObjectKind kKind = HeapObjectKind::Class;
 
-    /// Constructs a zeroed instance using the complete layout computed during staging.
-    static ClassObject* create(EventTracker* events, const StagedRecord::AllocateObject& record)
+    explicit ClassObject(const TypeDescriptor* classType)
+        : ObjectHeader(classType)
     {
-        SLANG_ASSERT(record.allocationByteAlignment >= alignof(ClassObject));
-        SLANG_ASSERT(record.managedLeafOffsetsByteOffset >= sizeof(ClassObject));
-        SLANG_ASSERT(
-            uint64_t(record.managedLeafOffsetsByteOffset) +
-                uint64_t(record.managedLeafCount) * sizeof(uint32_t) <=
-            record.allocationByteSize);
-        void* storage =
-            allocateAlignedStorage(record.allocationByteSize, record.allocationByteAlignment);
-        SLANG_RELEASE_ASSERT(storage);
-        ClassObject* object = ::new (storage) ClassObject(
-            record.classTypeAddress,
-            record.managedLeafOffsetsByteOffset,
-            record.managedLeafCount);
-        auto* bytes = static_cast<uint8_t*>(storage);
+    }
+
+    /// Constructs a zeroed instance using the complete layout computed during staging.
+    static ClassObject* create(const StagedRecord::AllocateObject& record)
+    {
+        const TypeDescriptor* type = record.descriptor;
+        SLANG_ASSERT(type && type->kind == kKind);
+        ClassObject* object = type->heap->createSizedObject<ClassObject>(
+            type,
+            record.allocationByteSize,
+            record.allocationByteAlignment);
         std::memset(
-            bytes + sizeof(ClassObject),
+            reinterpret_cast<uint8_t*>(object) + sizeof(ClassObject),
             0,
             record.allocationByteSize - sizeof(ClassObject));
-        if (record.managedLeafCount)
-            std::memcpy(
-                bytes + record.managedLeafOffsetsByteOffset,
-                record.getManagedLeafOffsets().getBuffer(),
-                size_t(record.managedLeafCount) * sizeof(uint32_t));
-        object->addReference();
-        SLANG_HGVM_TRACK(events, trackHeapAlloc(object, record.allocationByteSize));
         return object;
     }
 
-    ~ClassObject() override
+    /// Releases the managed fields that the class layout lists and frees the allocation.
+    static void destroy(ObjectHeader* header) noexcept
     {
-        auto* bytes = reinterpret_cast<const uint8_t*>(this);
-        for (uint32_t i = 0; i < managedLeafCount; ++i)
-        {
-            uint32_t leafOffset;
-            std::memcpy(
-                &leafOffset,
-                bytes + managedLeafOffsetsByteOffset + size_t(i) * sizeof(uint32_t),
-                sizeof(leafOffset));
-            SLANG_ASSERT(leafOffset >= sizeof(ClassObject));
-            SLANG_ASSERT(uint64_t(leafOffset) + sizeof(Address) <= managedLeafOffsetsByteOffset);
-            Address handle;
-            std::memcpy(&handle, bytes + leafOffset, sizeof(handle));
-            if (handle)
-                handle.getObject()->releaseReference();
-        }
+        const ClassObjectLayout& layout = header->type->getClassLayout();
+        releaseManagedFields(reinterpret_cast<uint8_t*>(header), layout.managedFields.getView());
+        header->type->heap->freeObject(static_cast<ClassObject*>(header));
     }
-
-    /// Pairs the factory's aligned allocation with deletion through RefObject's virtual destructor.
-    static void operator delete(void* storage) noexcept { deallocateAlignedStorage(storage); }
-
-    Address typeAddress;
-
-private:
-    ClassObject(
-        Address inTypeAddress,
-        uint32_t inManagedLeafOffsetsByteOffset,
-        uint32_t inManagedLeafCount)
-        : HeapObject(kKind)
-        , typeAddress(inTypeAddress)
-        , managedLeafOffsetsByteOffset(inManagedLeafOffsetsByteOffset)
-        , managedLeafCount(inManagedLeafCount)
-    {
-    }
-
-    uint32_t managedLeafOffsetsByteOffset = 0;
-    uint32_t managedLeafCount = 0;
 };
 
 /// Owns the runtime-sized element payload behind one `RuntimeArray<T>` handle.
 ///
-/// The element layout is fixed while the count is selected by `alloc`. Managed-leaf offsets are
-/// relative to one element, so destruction needs metadata proportional to `T`, not to the runtime
-/// element count.
-struct RuntimeArrayObject : HeapObject
+/// The element layout is fixed while the count is selected by `alloc`. The array type's
+/// descriptor holds the element stride and the element-relative managed-leaf offsets, so
+/// destruction needs metadata proportional to `T`, not to the runtime element count.
+struct RuntimeArrayObject : ObjectHeader
 {
     static constexpr HeapObjectKind kKind = HeapObjectKind::RuntimeArray;
 
     RuntimeArrayObject(
-        EventTracker* events,
-        Address inTypeAddress,
+        const TypeDescriptor* arrayType,
         uint32_t inElementCount,
-        uint32_t inElementByteStride,
-        uint32_t elementByteAlignment,
-        ConstArrayView<uint32_t> inElementManagedLeafOffsets)
-        : HeapObject(kKind)
-        , typeAddress(inTypeAddress)
-        , elementCount(inElementCount)
-        , elementByteStride(inElementByteStride)
+        uint32_t elementByteAlignment)
+        : ObjectHeader(arrayType), elementCount(inElementCount)
     {
-        elementManagedLeafOffsets.addRange(
-            inElementManagedLeafOffsets.getBuffer(),
-            Index(size_t(inElementManagedLeafOffsets.getCount())));
-        uint64_t byteSize = uint64_t(elementCount) * elementByteStride;
+        uint64_t byteSize =
+            uint64_t(elementCount) * arrayType->getRuntimeArrayLayout().elementByteStride;
         SLANG_RELEASE_ASSERT(byteSize <= std::numeric_limits<uint32_t>::max());
         payloadByteSize = uint32_t(byteSize);
         uint32_t allocationByteSize = payloadByteSize ? payloadByteSize : 1;
         uint32_t allocationAlignment =
             elementByteAlignment < alignof(void*) ? uint32_t(alignof(void*)) : elementByteAlignment;
         payload = static_cast<uint8_t*>(
-            allocateAlignedPayload(events, allocationByteSize, allocationAlignment));
-        SLANG_RELEASE_ASSERT(payload);
+            arrayType->heap->allocatePayload(allocationByteSize, allocationAlignment));
         std::memset(payload, 0, allocationByteSize);
     }
 
     ~RuntimeArrayObject()
     {
+        const uint32_t stride = getElementByteStride();
         for (uint32_t elementIndex = 0; elementIndex < elementCount; ++elementIndex)
         {
-            uint32_t elementOffset = elementIndex * elementByteStride;
-            for (uint32_t leafOffset : elementManagedLeafOffsets)
+            uint32_t elementOffset = elementIndex * stride;
+            for (uint32_t fieldOffset : getElementManagedFields())
             {
                 SLANG_ASSERT(
-                    uint64_t(elementOffset) + leafOffset + sizeof(Address) <= payloadByteSize);
+                    uint64_t(elementOffset) + fieldOffset + sizeof(Address) <= payloadByteSize);
                 Address handle;
-                std::memcpy(&handle, payload + elementOffset + leafOffset, sizeof(handle));
+                std::memcpy(&handle, payload + elementOffset + fieldOffset, sizeof(handle));
                 if (handle)
-                    handle.getObject()->releaseReference();
+                    releaseObject(handle.getObject());
             }
         }
-        deallocateAlignedPayload(SLANG_HGVM_TRACKER(eventTracker), payload);
+        type->heap->freePayload(payload);
     }
 
-    Address typeAddress;
+    uint32_t getElementByteStride() const
+    {
+        return type->getRuntimeArrayLayout().elementByteStride;
+    }
+
+    /// Returns the element-relative offsets of the reference-holding fields of one element.
+    ConstArrayView<uint32_t> getElementManagedFields() const
+    {
+        return type->getRuntimeArrayLayout().elementManagedFields.getView();
+    }
+
+    /// Returns whether `other`'s elements have the same stride and reference-holding fields.
+    bool hasSameElementLayout(const RuntimeArrayObject* other) const
+    {
+        auto fields = getElementManagedFields();
+        auto otherFields = other->getElementManagedFields();
+        if (getElementByteStride() != other->getElementByteStride() ||
+            fields.getCount() != otherFields.getCount())
+            return false;
+        for (Index i = 0; i < fields.getCount(); ++i)
+            if (fields[i] != otherFields[i])
+                return false;
+        return true;
+    }
+
+
     uint8_t* payload = nullptr;
     uint32_t payloadByteSize = 0;
     uint32_t elementCount = 0;
-    uint32_t elementByteStride = 0;
-    List<uint32_t> elementManagedLeafOffsets;
 };
 
 /// Owns one immutable concrete value after its static type has been erased from a stack slot.
 ///
 /// Consider an interface containing `struct S { Texture2D<float> image; }`: the stack owns this
-/// object, and this object owns the texture at S's concrete managed offset. Keeping the staged
-/// program alive preserves literal string storage without retaining
-/// a stack frame. RefObject avoids coupling the allocation header to StagedProgram's definition.
-struct BoxObject final : HeapObject, OwnedPayload
+/// object, and this object owns the texture at S's concrete managed offset. The payload follows
+/// the header in the same allocation; the box descriptor of `S` records where the payload starts,
+/// how large it is, and which offsets own references.
+struct BoxObject final : ObjectHeader
 {
     static constexpr HeapObjectKind kKind = HeapObjectKind::Box;
 
-    BoxObject(
-        EventTracker* events,
-        RefObject* program,
-        const StagedRecord::Box& record,
+    /// Copies `source` into a new box of `boxType` and retains the references it contains.
+    static BoxObject* create(
+        const TypeDescriptor* boxType,
+        uint32_t payloadByteAlignment,
         const void* source)
-        : HeapObject(kKind), typeScope(program), payloadTypeAddress(record.payloadTypeAddress)
     {
-        initialize(
-            events,
-            record.payloadByteSize,
-            record.payloadByteAlignment,
-            record.getManagedLeafOffsets());
-        copyRetaining(source);
+        const BoxObjectLayout& layout = boxType->getBoxLayout();
+        uint32_t allocationByteAlignment = payloadByteAlignment > alignof(BoxObject)
+                                               ? payloadByteAlignment
+                                               : uint32_t(alignof(BoxObject));
+        BoxObject* object = boxType->heap->createSizedObject<BoxObject>(
+            boxType,
+            layout.payloadByteOffset + layout.payloadByteSize,
+            allocationByteAlignment);
+        uint8_t* payload = object->getPayload();
+        std::memcpy(payload, source, layout.payloadByteSize);
+        retainManagedFields(payload, layout.managedFields.getView());
+        return object;
     }
 
-    ~BoxObject() override
+    /// Releases the references in the payload and frees the allocation.
+    static void destroy(ObjectHeader* header) noexcept
     {
-        // Release payload leaves while the originating program and event tracker remain alive.
-        clear();
+        auto box = static_cast<BoxObject*>(header);
+        releaseManagedFields(
+            box->getPayload(),
+            header->type->getBoxLayout().managedFields.getView());
+        header->type->heap->freeObject(box);
     }
 
-    RefPtr<RefObject> typeScope;
-    Address payloadTypeAddress;
+    uint8_t* getPayload()
+    {
+        return reinterpret_cast<uint8_t*>(this) + type->getBoxLayout().payloadByteOffset;
+    }
+
+    uint32_t getPayloadByteSize() const { return type->getBoxLayout().payloadByteSize; }
+
+    explicit BoxObject(const TypeDescriptor* boxType)
+        : ObjectHeader(boxType)
+    {
+    }
 };
 
 /// Owns the variable-sized bytes produced by a runtime string operation.
@@ -355,12 +332,12 @@ struct BoxObject final : HeapObject, OwnedPayload
 /// For example, `format("item {}", 3)` creates one immutable object containing `"item 3"`; the
 /// returned `StringValue` transfers the object's initial program reference into its result slot.
 /// Literal strings do not allocate this object because their bytes already live in the program.
-struct StringObject : HeapObject
+struct StringObject : ObjectHeader
 {
     static constexpr HeapObjectKind kKind = HeapObjectKind::String;
 
-    explicit StringObject(std::string text)
-        : HeapObject(kKind), bytes(std::move(text))
+    StringObject(const TypeDescriptor* stringType, std::string text)
+        : ObjectHeader(stringType), bytes(std::move(text))
     {
     }
 
@@ -373,7 +350,7 @@ struct StringObject : HeapObject
 /// `read`, leaves `stream` at the first image boundary, and the second decode continues there.
 /// Local paths use a true file stream so multi-gigabyte assets stay bounded in host memory. A
 /// whole-file blob remains only as a fallback for virtual `ISlangFileSystem` implementations.
-struct ByteStreamObject : HeapObject, SequentialByteReader, SequentialByteWriter
+struct ByteStreamObject : ObjectHeader, SequentialByteReader, SequentialByteWriter
 {
     static constexpr HeapObjectKind kKind = HeapObjectKind::ByteStream;
 
@@ -383,8 +360,8 @@ struct ByteStreamObject : HeapObject, SequentialByteReader, SequentialByteWriter
         Write,
     };
 
-    ByteStreamObject()
-        : HeapObject(kKind)
+    explicit ByteStreamObject(const TypeDescriptor* streamType)
+        : ObjectHeader(streamType)
     {
     }
 
@@ -417,12 +394,12 @@ struct ByteStreamObject : HeapObject, SequentialByteReader, SequentialByteWriter
 /// Consider `Timer timer = createTimer()`: ordinary HGVM copies share this managed object, so
 /// `resetTimer(timer)` changes the origin observed by every alias without storing native clock
 /// state in fixed-width frame slots.
-struct TimerObject : HeapObject
+struct TimerObject : ObjectHeader
 {
     static constexpr HeapObjectKind kKind = HeapObjectKind::Timer;
 
-    TimerObject()
-        : HeapObject(kKind), resetTime(std::chrono::steady_clock::now())
+    explicit TimerObject(const TypeDescriptor* timerType)
+        : ObjectHeader(timerType), resetTime(std::chrono::steady_clock::now())
     {
     }
 
@@ -433,12 +410,12 @@ struct TimerObject : HeapObject
 ///
 /// Consider `Window window = createWindow(...)`: the result slot contains an `Address` to this
 /// wrapper, while `object` independently retains the platform window supplied by the host service.
-struct WindowObject : HeapObject
+struct WindowObject : ObjectHeader
 {
     static constexpr HeapObjectKind kKind = HeapObjectKind::Window;
 
-    WindowObject()
-        : HeapObject(kKind)
+    explicit WindowObject(const TypeDescriptor* windowType)
+        : ObjectHeader(windowType)
     {
     }
 
@@ -449,12 +426,12 @@ struct WindowObject : HeapObject
 ///
 /// For example, `Surface<RGBA8UnormSrgb>` can retain a native BGRA8 sRGB swap chain here. HGBC
 /// keeps the logical format in the staged create record; channel byte order remains host-private.
-struct SurfaceObject : HeapObject
+struct SurfaceObject : ObjectHeader
 {
     static constexpr HeapObjectKind kKind = HeapObjectKind::Surface;
 
-    SurfaceObject()
-        : HeapObject(kKind)
+    explicit SurfaceObject(const TypeDescriptor* surfaceType)
+        : ObjectHeader(surfaceType)
     {
     }
 
@@ -818,12 +795,12 @@ static constexpr uint32_t kAsyncReadbackBufferByteSize = 64;
 /// applies the already resolved converter. Copies of `pending` share this object through ordinary
 /// program reference-counting, so a later wait reuses the captured bytes without another device
 /// transfer.
-struct DeferredReadbackObject : HeapObject
+struct DeferredReadbackObject : ObjectHeader
 {
     static constexpr HeapObjectKind kKind = HeapObjectKind::DeferredReadback;
 
-    DeferredReadbackObject()
-        : HeapObject(kKind)
+    explicit DeferredReadbackObject(const TypeDescriptor* readbackType)
+        : ObjectHeader(readbackType)
     {
     }
 
@@ -838,25 +815,18 @@ struct DeferredReadbackObject : HeapObject
     bool resolved = false;
 };
 
-/// Allocates fixed-size interpreter heap objects and transfers their initial owning reference.
+/// Allocates a host object whose interpreter representation is the C++ class `T` and transfers
+/// its initial owning reference.
 ///
 /// Consider an `RWStructuredBuffer<uint>` allocation and a byte-stream allocation: both reach this
 /// helper even though their payloads differ. Keeping that choice here makes a later allocator
-/// change independent of their evaluators. Variable-size classes use `ClassObject::create`, while
-/// const-heap objects are placement-constructed in their precomputed `ProgramInstance` storage.
+/// change independent of their evaluators. Classes and boxes use their own `create` functions,
+/// while const-heap objects are placement-constructed in their precomputed `ProgramInstance`
+/// storage.
 template<typename T, typename... TArgs>
-T* allocateHeapObject(EventTracker* events, TArgs&&... args)
+T* allocateHeapObject(ManagedHeap& heap, TArgs&&... args)
 {
-    static_assert(std::is_base_of_v<HeapObject, T>);
-    // TODO(HGVM workaround): `RefObject::releaseReference` destroys objects with `delete`, so the
-    // initial implementation uses the matching ordinary allocation. Add paired allocation and
-    // destruction hooks here before routing these small wrappers through mimalloc explicitly.
-    T* object = new T(std::forward<TArgs>(args)...);
-    // `RefObject` starts at zero. This increment creates the owning program reference that the raw
-    // pointer transfers to a stack or aggregate leaf containing a heap `Address`.
-    object->addReference();
-    SLANG_HGVM_TRACK(events, trackHeapAlloc(object, sizeof(T)));
-    return object;
+    return heap.createObject<T>(heap.getHostDescriptor(T::kKind), std::forward<TArgs>(args)...);
 }
 
 /// Describes one staged value while HGBC IDs are being replaced with direct logical addresses.
@@ -914,7 +884,6 @@ struct CanonicalLayout : RefObject
     List<uint32_t> managedLeafOffsets;
     uint32_t allocationByteSize = 0;
     uint32_t allocationByteAlignment = 1;
-    uint32_t managedLeafOffsetsByteOffset = 0;
     List<uint32_t> objectManagedLeafOffsets;
     uint32_t elementByteAlignment = 1;
     List<uint32_t> elementManagedLeafOffsets;
@@ -928,6 +897,8 @@ struct CanonicalLayout : RefObject
 /// Native record pointers are borrowed until the next load; word addresses remain stable.
 struct SharedStagingContext : RefObject
 {
+    /// Owns the descriptors that staged records name; it outlives this context.
+    ManagedHeap* heap = nullptr;
     StagedRecordStorage storage;
     Dictionary<std::string, RefPtr<CanonicalLayout>> types;
     Dictionary<uint64_t, RefPtr<CanonicalLayout>> typesByAddress;
@@ -1180,7 +1151,7 @@ struct RayShaderArgumentValue : RefObject
     uint32_t parameterIndex = 0;
     HGBCRayStageRole stage = HGBCRayStageRole::ClosestHit;
     HGBCId typeId = 0;
-    List<RefPtr<HeapObject>> resources;
+    List<HeapRef<>> resources;
 };
 
 /// Keeps code identity separate from the owned values supplied to one table registration.
@@ -1196,12 +1167,12 @@ struct RayShaderRegistration : RefObject
 };
 
 /// Stores one application's mutable registry, independently of any native pipeline or scene.
-struct RaytracingPipelineObject : HeapObject
+struct RaytracingPipelineObject : ObjectHeader
 {
     static constexpr HeapObjectKind kKind = HeapObjectKind::RaytracingPipeline;
 
-    explicit RaytracingPipelineObject(uint32_t count)
-        : HeapObject(kKind), rayTypeCount(count)
+    RaytracingPipelineObject(const TypeDescriptor* pipelineType, uint32_t count)
+        : ObjectHeader(pipelineType), rayTypeCount(count)
     {
         misses.setCount(count);
     }
@@ -1405,6 +1376,9 @@ public:
             shared.types.addIfNotExists(pair.first, pair.second);
         for (const auto& pair : m_pendingTypesByAddress)
             shared.typesByAddress.addIfNotExists(pair.first, pair.second);
+        for (const auto& pair : m_pendingDescriptors)
+            shared.heap->publishProgramDescriptor(pair.second);
+        m_pendingDescriptors.clear();
         m_builder->finalize();
     }
 
@@ -1508,6 +1482,98 @@ private:
     List<ConditionalFixup> m_conditionalFixups;
     List<CallFixup> m_callFixups;
     List<OwningSlot> m_owningSlots;
+    /// Holds descriptors created by this staging transaction until `commit` publishes them.
+    /// Descriptors live in the VM heap's storage; until commit only this map refers to them.
+    Dictionary<uint64_t, TypeDescriptor*> m_pendingDescriptors;
+
+    /// Returns the descriptor of a class, box payload, or runtime-array type, creating it in this
+    /// staging transaction when no committed program has published it.
+    ///
+    /// Consider two programs that both allocate `Holder`: the first program's staging creates the
+    /// descriptor and publishes it at commit, and the second program's staging finds it, so
+    /// instances from both programs share one dynamic type.
+    TypeDescriptor* findOrCreateProgramDescriptor(
+        HeapObjectKind kind,
+        Address typeAddress,
+        bool& outCreated)
+    {
+        ManagedHeap& heap = *m_program->staging->heap;
+        outCreated = false;
+        if (TypeDescriptor* committed = heap.findProgramDescriptor(kind, typeAddress))
+            return committed;
+        uint64_t key = ManagedHeap::getProgramDescriptorKey(kind, typeAddress);
+        TypeDescriptor* pending = nullptr;
+        if (m_pendingDescriptors.tryGetValue(key, pending))
+            return pending;
+        pending = heap.createProgramDescriptor(kind, typeAddress);
+        m_pendingDescriptors.add(key, pending);
+        outCreated = true;
+        return pending;
+    }
+
+    /// Copies a staged layout's offset list into the VM heap's descriptor storage.
+    ManagedFieldOffsets copyManagedFieldOffsets(const List<uint32_t>& offsets)
+    {
+        return m_program->staging->heap->copyManagedFieldOffsets(offsets.getArrayView());
+    }
+
+    /// Returns the descriptor shared by every instance of the class laid out by `layout`.
+    const TypeDescriptor* getClassDescriptor(const TypeLayout& layout)
+    {
+        SLANG_ASSERT(
+            layout.kind == TypeKind::HeapObject && layout.heapObjectKind == HeapObjectKind::Class);
+        bool created = false;
+        TypeDescriptor* descriptor =
+            findOrCreateProgramDescriptor(HeapObjectKind::Class, layout.typeInfoAddress, created);
+        if (created)
+        {
+            descriptor->destroy = &ClassObject::destroy;
+            descriptor->classLayout.managedFields =
+                copyManagedFieldOffsets(layout.objectManagedLeafOffsets);
+        }
+        return descriptor;
+    }
+
+    /// Returns the descriptor shared by every box whose payload has the type of `payloadLayout`.
+    const TypeDescriptor* getBoxDescriptor(const TypeLayout& payloadLayout)
+    {
+        bool created = false;
+        TypeDescriptor* descriptor = findOrCreateProgramDescriptor(
+            HeapObjectKind::Box,
+            payloadLayout.typeInfoAddress,
+            created);
+        if (created)
+        {
+            descriptor->destroy = &BoxObject::destroy;
+            descriptor->boxLayout.payloadByteOffset =
+                alignByteOffset(uint32_t(sizeof(BoxObject)), payloadLayout.byteAlignment);
+            descriptor->boxLayout.payloadByteSize = payloadLayout.byteSize;
+            descriptor->boxLayout.managedFields =
+                copyManagedFieldOffsets(payloadLayout.managedLeafOffsets);
+        }
+        return descriptor;
+    }
+
+    /// Returns the descriptor shared by every runtime array laid out by `layout`.
+    const TypeDescriptor* getRuntimeArrayDescriptor(const TypeLayout& layout)
+    {
+        SLANG_ASSERT(
+            layout.kind == TypeKind::HeapObject &&
+            layout.heapObjectKind == HeapObjectKind::RuntimeArray);
+        bool created = false;
+        TypeDescriptor* descriptor = findOrCreateProgramDescriptor(
+            HeapObjectKind::RuntimeArray,
+            layout.typeInfoAddress,
+            created);
+        if (created)
+        {
+            descriptor->destroy = &deleteCppObject<RuntimeArrayObject>;
+            descriptor->runtimeArrayLayout.elementByteStride = layout.elementByteStride;
+            descriptor->runtimeArrayLayout.elementManagedFields =
+                copyManagedFieldOffsets(layout.elementManagedLeafOffsets);
+        }
+        return descriptor;
+    }
     Dictionary<HGBCId, uint32_t> m_constObjectLayoutIndices;
 
     /// Returns the in-place C++ layout associated with one staged embedded-object kind.
@@ -2090,20 +2156,11 @@ private:
                                 classLayout.allocationByteAlignment = fieldType.byteAlignment;
                         }
 
-                        // Both field access and destruction use offsets from the object base.
-                        // Copy the destruction table after the fields so instances can outlive
-                        // their staging metadata without owning another allocation.
-                        classLayout.managedLeafOffsetsByteOffset = alignByteOffset(
-                            classLayout.allocationByteSize,
-                            uint32_t(alignof(uint32_t)));
-                        uint64_t allocationEnd =
-                            uint64_t(classLayout.managedLeafOffsetsByteOffset) +
-                            uint64_t(classLayout.objectManagedLeafOffsets.getCount()) *
-                                sizeof(uint32_t);
-                        if (allocationEnd > std::numeric_limits<uint32_t>::max())
-                            fail("HGVM class allocation layout exceeds its size limit");
+                        // Field access and destruction both use offsets from the object header.
+                        // The class descriptor holds the destruction table, so instances carry no
+                        // per-object metadata after their fields.
                         classLayout.allocationByteSize = alignByteOffset(
-                            uint32_t(allocationEnd),
+                            classLayout.allocationByteSize,
                             classLayout.allocationByteAlignment);
                         publishTypeLayout(typeId, classLayout);
                         m_typesBeingStaged.remove(typeId);
@@ -3976,12 +4033,9 @@ private:
 
         Address stagedAddress = m_builder->emitAllocateObject(
             resultAddress,
-            layout.typeInfoAddress,
+            getClassDescriptor(layout),
             layout.allocationByteSize,
-            layout.allocationByteAlignment,
-            layout.managedLeafOffsetsByteOffset,
-            {layout.objectManagedLeafOffsets.getBuffer(),
-             Index(layout.objectManagedLeafOffsets.getCount())});
+            layout.allocationByteAlignment);
         m_debugMapBuilder->setRecordType(
             uint32_t(stagedAddress.getUnsignedPayload()),
             record.operands[0]);
@@ -4007,11 +4061,8 @@ private:
                 stagedAddress = m_builder->emitBox(
                     resultAddress,
                     getValue(record.operands[3]).address,
-                    payloadLayout.typeInfoAddress,
-                    payloadLayout.byteSize,
-                    payloadLayout.byteAlignment,
-                    {payloadLayout.managedLeafOffsets.getBuffer(),
-                     Index(payloadLayout.managedLeafOffsets.getCount())});
+                    getBoxDescriptor(payloadLayout),
+                    payloadLayout.byteAlignment);
             }
             break;
         case HGBCOpcode::Unbox:
@@ -4024,7 +4075,7 @@ private:
                     record.opcode,
                     resultAddress,
                     getValue(record.operands[2]).address,
-                    layout ? layout->typeInfoAddress : Address{},
+                    layout ? getBoxDescriptor(*layout) : nullptr,
                     layout ? layout->byteSize : 0,
                     record.opcode == HGBCOpcode::ExtractTaggedUnion ? record.operands[3] : 0,
                     layout ? makeConstArrayView(
@@ -4105,12 +4156,9 @@ private:
         Address stagedAddress = m_builder->emitAllocateRuntimeArray(
             resultAddress,
             count.address,
-            layout.typeInfoAddress,
-            layout.elementByteStride,
+            getRuntimeArrayDescriptor(layout),
             layout.elementByteAlignment,
-            count.scalarType,
-            {layout.elementManagedLeafOffsets.getBuffer(),
-             Index(layout.elementManagedLeafOffsets.getCount())});
+            count.scalarType);
         m_debugMapBuilder->setRecordType(
             uint32_t(stagedAddress.getUnsignedPayload()),
             record.operands[0]);
@@ -5170,12 +5218,12 @@ struct DeviceState
     /// Consider `RWStructuredBuffer<uint>::alloc(4)`: the program's heap `Address` points to this
     /// wrapper, while `resource` owns the backend allocation and dimensions/readback use the cached
     /// element count and stride without consulting HGBC.
-    struct StructuredBufferObject : HeapObject
+    struct StructuredBufferObject : ObjectHeader
     {
         static constexpr HeapObjectKind kKind = HeapObjectKind::StructuredBuffer;
 
-        StructuredBufferObject()
-            : HeapObject(kKind)
+        explicit StructuredBufferObject(const TypeDescriptor* bufferType)
+            : ObjectHeader(bufferType)
         {
         }
 
@@ -5199,12 +5247,12 @@ struct DeviceState
     ///
     /// Consider `allocateTexture2D<float4>(64, 32)`: the program's heap `Address` points to this
     /// wrapper and copies retain it, while `resource` owns the single RHI texture allocation.
-    struct Texture2DObject : HeapObject
+    struct Texture2DObject : ObjectHeader
     {
         static constexpr HeapObjectKind kKind = HeapObjectKind::Texture2D;
 
-        Texture2DObject()
-            : HeapObject(kKind)
+        explicit Texture2DObject(const TypeDescriptor* textureType)
+            : ObjectHeader(textureType)
         {
         }
 
@@ -5216,11 +5264,11 @@ struct DeviceState
 
     /// Keeps logical scene topology independent of the tracker used to trace it.
     /// TLAS builds snapshot native BLAS versions; rebuilding a BLAS does not mutate old scenes.
-    struct RayAccelerationStructureObject : HeapObject
+    struct RayAccelerationStructureObject : ObjectHeader
     {
         static constexpr HeapObjectKind kKind = HeapObjectKind::RayAccelerationStructure;
-        explicit RayAccelerationStructureObject(bool isTopLevel)
-            : HeapObject(kKind), topLevel(isTopLevel)
+        RayAccelerationStructureObject(const TypeDescriptor* structureType, bool isTopLevel)
+            : ObjectHeader(structureType), topLevel(isTopLevel)
         {
         }
         bool topLevel;
@@ -5267,7 +5315,7 @@ struct DeviceState
     {
         // Retain the lease, not just IBuffer: recycling must wait for GPU completion as well as
         // the last program alias. Raw holds below are reserved for internal non-pooled buffers.
-        List<RefPtr<StructuredBufferObject>> bufferLeases;
+        List<HeapRef<StructuredBufferObject>> bufferLeases;
         List<ComPtr<rhi::IBuffer>> buffers;
         List<ComPtr<rhi::ITexture>> textures;
         List<ComPtr<rhi::ITextureView>> textureViews;
@@ -5362,6 +5410,8 @@ struct DeviceState
     ComPtr<rhi::IDevice> device;
     /// Receives the device's slang-rhi messages; see `failPipelineCreation`.
     DebugMessageLog* debugMessages = nullptr;
+    /// Allocates and counts the VM's heap objects; owned by the interpreter core.
+    ManagedHeap* heap = nullptr;
 #if SLANG_ENABLE_HGVM_EVENT_TRACKING
     RefPtr<EventTracker> eventTracker;
 #endif
@@ -5764,7 +5814,7 @@ struct DeviceState
     /// memory, unordered-access state, and every usage bit. A 2D texture follows the other switch
     /// arm with its explicit format. This method never derives resource semantics from an HGBC
     /// result type.
-    HeapObject* allocateResource(
+    ObjectHeader* allocateResource(
         const StagedRecord::AllocateResource& record,
         TypeLayoutObject* layout,
         uint32_t widthOrElementCount,
@@ -5838,8 +5888,7 @@ struct DeviceState
             }
             if (!resource)
                 fail("HGVM RHI failed to create a buffer");
-            StructuredBufferObject* object =
-                allocateHeapObject<StructuredBufferObject>(SLANG_HGVM_TRACKER(eventTracker));
+            StructuredBufferObject* object = allocateHeapObject<StructuredBufferObject>(*heap);
             object->resource = std::move(resource);
             object->pool = bufferPool;
             object->allocationDesc = desc;
@@ -5893,8 +5942,7 @@ struct DeviceState
             trackTextureCreation(resource.get(), desc, resource ? SLANG_OK : SLANG_FAIL));
         if (!resource)
             fail("HGVM RHI failed to create a texture");
-        Texture2DObject* object =
-            allocateHeapObject<Texture2DObject>(SLANG_HGVM_TRACKER(eventTracker));
+        Texture2DObject* object = allocateHeapObject<Texture2DObject>(*heap);
         object->resource = std::move(resource);
         return object;
     }
@@ -5918,8 +5966,7 @@ struct DeviceState
     {
         if (!resource)
             fail("HGVM cannot wrap a null texture");
-        Texture2DObject* object =
-            allocateHeapObject<Texture2DObject>(SLANG_HGVM_TRACKER(eventTracker));
+        Texture2DObject* object = allocateHeapObject<Texture2DObject>(*heap);
         object->resource = std::move(resource);
         return object;
     }
@@ -6307,7 +6354,7 @@ DESTINATION_TYPE fragmentMain(
         validateArrayCopyRange(source->elementCount, sourceOffset, elementCount, "source");
         if (elementCount == 0)
             return;
-        if (source->elementManagedLeafOffsets.getCount() != 0)
+        if (source->getElementManagedFields().getCount())
             fail("HGVM cannot copy managed runtime-array elements into device memory");
         if (!rhi::is_set(destination->resource->getDesc().usage, rhi::BufferUsage::CopyDestination))
         {
@@ -6316,7 +6363,7 @@ DESTINATION_TYPE fragmentMain(
         SLANG_ASSERT(converter && converter->sourceLayout && converter->destinationLayout);
         SLANG_ASSERT(converter->sourceLayout->domain == HGBCLayoutDomain::Host);
         SLANG_ASSERT(converter->destinationLayout->domain == HGBCLayoutDomain::DeviceMemory);
-        SLANG_ASSERT(converter->sourceLayout->byteStride == source->elementByteStride);
+        SLANG_ASSERT(converter->sourceLayout->byteStride == source->getElementByteStride());
         SLANG_ASSERT(converter->destinationLayout->byteStride == destination->elementStride);
 
         uint64_t uploadByteSize = uint64_t(elementCount) * destination->elementStride;
@@ -6327,16 +6374,16 @@ DESTINATION_TYPE fragmentMain(
         std::memset(uploadBytes.getBuffer(), 0, size_t(uploadByteSize));
         for (uint32_t elementIndex = 0; elementIndex < elementCount; ++elementIndex)
         {
-            const uint8_t* sourceElement =
-                source->payload + uint64_t(sourceOffset + elementIndex) * source->elementByteStride;
+            const uint8_t* sourceElement = source->payload + uint64_t(sourceOffset + elementIndex) *
+                                                                 source->getElementByteStride();
             uint8_t* destinationElement =
                 uploadBytes.getBuffer() + uint64_t(elementIndex) * destination->elementStride;
             for (const LayoutConversionOperation& operation : converter->operations)
             {
                 SLANG_ASSERT(
-                    operation.sourceByteOffset <= source->elementByteStride &&
+                    operation.sourceByteOffset <= source->getElementByteStride() &&
                     operation.sourceByteSize <=
-                        source->elementByteStride - operation.sourceByteOffset);
+                        source->getElementByteStride() - operation.sourceByteOffset);
                 SLANG_ASSERT(
                     operation.destinationByteOffset <= destination->elementStride &&
                     operation.destinationByteSize <=
@@ -6372,7 +6419,7 @@ DESTINATION_TYPE fragmentMain(
         validateArrayCopyRange(source->elementCount, sourceOffset, elementCount, "source");
         if (elementCount == 0)
             return;
-        if (destination->elementManagedLeafOffsets.getCount() != 0)
+        if (destination->getElementManagedFields().getCount())
             fail("HGVM cannot copy device memory into managed runtime-array elements");
         if (!rhi::is_set(source->resource->getDesc().usage, rhi::BufferUsage::CopySource))
             fail("HGVM runtime-array readback requires CopySource buffer usage");
@@ -6380,7 +6427,8 @@ DESTINATION_TYPE fragmentMain(
         SLANG_ASSERT(converter->sourceLayout->domain == HGBCLayoutDomain::DeviceMemory);
         SLANG_ASSERT(converter->destinationLayout->domain == HGBCLayoutDomain::Host);
         SLANG_ASSERT(converter->sourceLayout->byteStride == source->elementStride);
-        SLANG_ASSERT(converter->destinationLayout->byteStride == destination->elementByteStride);
+        SLANG_ASSERT(
+            converter->destinationLayout->byteStride == destination->getElementByteStride());
 
         uint64_t readbackByteSize = uint64_t(elementCount) * source->elementStride;
         if (readbackByteSize > std::numeric_limits<size_t>::max())
@@ -6397,17 +6445,17 @@ DESTINATION_TYPE fragmentMain(
                 readbackBytes.getBuffer() + uint64_t(elementIndex) * source->elementStride;
             uint8_t* destinationElement =
                 destination->payload +
-                uint64_t(destinationOffset + elementIndex) * destination->elementByteStride;
-            std::memset(destinationElement, 0, destination->elementByteStride);
+                uint64_t(destinationOffset + elementIndex) * destination->getElementByteStride();
+            std::memset(destinationElement, 0, destination->getElementByteStride());
             for (const LayoutConversionOperation& operation : converter->operations)
             {
                 SLANG_ASSERT(
                     operation.sourceByteOffset <= source->elementStride &&
                     operation.sourceByteSize <= source->elementStride - operation.sourceByteOffset);
                 SLANG_ASSERT(
-                    operation.destinationByteOffset <= destination->elementByteStride &&
+                    operation.destinationByteOffset <= destination->getElementByteStride() &&
                     operation.destinationByteSize <=
-                        destination->elementByteStride - operation.destinationByteOffset);
+                        destination->getElementByteStride() - operation.destinationByteOffset);
                 copyScalarFromDevice(
                     operation.scalarType,
                     sourceElement + operation.sourceByteOffset,
@@ -6807,8 +6855,7 @@ DESTINATION_TYPE fragmentMain(
         // `wait()` can depend on a command buffer that is already visible to the device.
         poolSlot.completionFenceValue = submitPendingCommands();
 
-        DeferredReadbackObject* deferred =
-            allocateHeapObject<DeferredReadbackObject>(SLANG_HGVM_TRACKER(eventTracker));
+        DeferredReadbackObject* deferred = allocateHeapObject<DeferredReadbackObject>(*heap);
         deferred->deviceState = this;
         deferred->readbackPoolSlotIndex = poolSlotIndex;
         deferred->converter = converter;
@@ -6894,7 +6941,7 @@ DESTINATION_TYPE fragmentMain(
         uint32_t entryPointIndex,
         ConstArrayView<StagedRecord::RayShaderArgument> arguments,
         HGBCRayStageRole role,
-        Dictionary<HeapObject*, DescriptorAccess>& resources);
+        Dictionary<ObjectHeader*, DescriptorAccess>& resources);
     ComPtr<rhi::IAccelerationStructure> buildNativeRayAccelerationStructure(
         rhi::ICommandEncoder* encoder,
         const rhi::AccelerationStructureBuildDesc& build,
@@ -7250,7 +7297,7 @@ private:
         Address sourceAddress,
         const ShaderBindingOperation& operation,
         rhi::ICommandEncoder* encoder,
-        Dictionary<HeapObject*, DescriptorAccess>& resources);
+        Dictionary<ObjectHeader*, DescriptorAccess>& resources);
 
     /// Resolves one flattened binding operation's source after any pointer dereferences.
     Address resolveShaderBindingSourceAddress(
@@ -7357,7 +7404,7 @@ struct InterpreterState
     uint64_t* nextDebugCallId = nullptr;
     bool debugStopped = false;
     bool debugHeapReady = false;
-    HashSet<HeapObject*> debugObjects;
+    HashSet<ObjectHeader*> debugObjects;
     List<DebugMemoryRegion> debugMemory;
 
     void enterDebugCall(DebugInstructionAddress site, Address callee)
@@ -7383,7 +7430,7 @@ struct InterpreterState
         if (debugHeapReady)
             return;
         debugHeapReady = true;
-        List<HeapObject*> pending;
+        List<ObjectHeader*> pending;
         auto visit = [&](const uint8_t* bytes)
         {
             Address address;
@@ -7398,31 +7445,32 @@ struct InterpreterState
         for (Index i = 0; i < pending.getCount(); ++i)
         {
             auto object = pending[i];
-            if (object->kind == HeapObjectKind::Class)
+            if (object->type->kind == HeapObjectKind::Class)
             {
-                auto instance = static_cast<ClassObject*>(object);
-                const auto& layout = program->staging->findType(instance->typeAddress);
+                const auto& layout = program->staging->findType(object->type->typeAddress);
                 auto bytes = reinterpret_cast<const uint8_t*>(object);
                 debugMemory.add({bytes, layout.allocationByteSize});
-                for (auto offset : layout.objectManagedLeafOffsets)
+                for (auto offset : object->type->getClassLayout().managedFields.getView())
                     visit(bytes + offset);
             }
-            else if (object->kind == HeapObjectKind::RuntimeArray)
+            else if (object->type->kind == HeapObjectKind::RuntimeArray)
             {
                 auto array = static_cast<RuntimeArrayObject*>(object);
                 debugMemory.add({array->payload, array->payloadByteSize});
                 for (uint32_t element = 0; element < array->elementCount; ++element)
-                    for (auto offset : array->elementManagedLeafOffsets)
-                        visit(array->payload + size_t(element) * array->elementByteStride + offset);
+                    for (auto offset : array->getElementManagedFields())
+                        visit(
+                            array->payload + size_t(element) * array->getElementByteStride() +
+                            offset);
             }
-            else if (object->kind == HeapObjectKind::Box)
+            else if (object->type->kind == HeapObjectKind::Box)
             {
                 auto box = static_cast<BoxObject*>(object);
-                debugMemory.add({box->payload, box->payloadByteSize});
-                for (uint32_t offset : box->managedLeafOffsets)
-                    visit(box->payload + offset);
+                debugMemory.add({box->getPayload(), box->getPayloadByteSize()});
+                for (uint32_t offset : box->type->getBoxLayout().managedFields.getView())
+                    visit(box->getPayload() + offset);
             }
-            else if (object->kind == HeapObjectKind::String)
+            else if (object->type->kind == HeapObjectKind::String)
             {
                 const auto& bytes = static_cast<StringObject*>(object)->bytes;
                 debugMemory.add({reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()});
@@ -7490,12 +7538,12 @@ struct InterpreterState
         return true;
     }
 
-    HeapObject* findDebugObject(DebugCallId call, Address address)
+    ObjectHeader* findDebugObject(DebugCallId call, Address address)
     {
         if (!findDebugCall(call) || !address.value || (address.value >> kAddressTagShift) != 0)
             return nullptr;
         collectDebugHeap();
-        auto object = reinterpret_cast<HeapObject*>(uintptr_t(address.value));
+        auto object = reinterpret_cast<ObjectHeader*>(uintptr_t(address.value));
         return debugObjects.contains(object) ? object : nullptr;
     }
 
@@ -7503,7 +7551,7 @@ struct InterpreterState
     DeviceState::StructuredBufferObject* findDebugBuffer(DebugCallId call, Address address)
     {
         auto object = findDebugObject(call, address);
-        return object && object->kind == HeapObjectKind::StructuredBuffer
+        return object && object->type->kind == HeapObjectKind::StructuredBuffer
                    ? static_cast<DeviceState::StructuredBufferObject*>(object)
                    : nullptr;
     }
@@ -7869,10 +7917,10 @@ struct InterpreterState
     template<typename T>
     T* readHeapObjectAt(Address address, uint32_t relativeByteOffset)
     {
-        static_assert(std::is_base_of_v<HeapObject, T>);
+        static_assert(std::is_base_of_v<ObjectHeader, T>);
         Address heapAddress = readValueAt<Address>(address, relativeByteOffset);
-        HeapObject* object = heapAddress.getObject();
-        SLANG_ASSERT(object && object->kind == T::kKind);
+        ObjectHeader* object = heapAddress.getObject();
+        SLANG_ASSERT(object && object->type->kind == T::kKind);
         return static_cast<T*>(object);
     }
 
@@ -7884,11 +7932,11 @@ struct InterpreterState
             fail("HGVM class field access through a null object");
         if (handle.getKind() != AddressKind::Native)
             fail("HGVM class value does not contain a heap address");
-        HeapObject* object = handle.getObject();
-        if (!object || object->kind != HeapObjectKind::Class)
+        ObjectHeader* object = handle.getObject();
+        if (!object || object->type->kind != HeapObjectKind::Class)
             fail("HGVM class value contains a different heap-object kind");
         ClassObject* classObject = static_cast<ClassObject*>(object);
-        if (classObject->typeAddress.value != expectedTypeAddress.value)
+        if (classObject->type->typeAddress.value != expectedTypeAddress.value)
             fail("HGVM class value contains a different class type");
     }
 
@@ -7899,11 +7947,11 @@ struct InterpreterState
             fail("HGVM runtime array access through a null object");
         if (handle.getKind() != AddressKind::Native)
             fail("HGVM runtime array value does not contain a heap address");
-        HeapObject* object = handle.getObject();
-        if (!object || object->kind != HeapObjectKind::RuntimeArray)
+        ObjectHeader* object = handle.getObject();
+        if (!object || object->type->kind != HeapObjectKind::RuntimeArray)
             fail("HGVM runtime array value contains a different heap-object kind");
         RuntimeArrayObject* arrayObject = static_cast<RuntimeArrayObject*>(object);
-        if (arrayObject->typeAddress.value != expectedTypeAddress.value)
+        if (arrayObject->type->typeAddress.value != expectedTypeAddress.value)
             fail("HGVM runtime array value contains a different element type");
         return arrayObject;
     }
@@ -7929,8 +7977,8 @@ struct InterpreterState
         StringValue value = readValue<StringValue>(address);
         if (value.owner)
         {
-            HeapObject* baseObject = value.owner.getObject();
-            SLANG_ASSERT(baseObject && baseObject->kind == StringObject::kKind);
+            ObjectHeader* baseObject = value.owner.getObject();
+            SLANG_ASSERT(baseObject && baseObject->type->kind == StringObject::kKind);
             StringObject* object = static_cast<StringObject*>(baseObject);
             SLANG_ASSERT(object->bytes.size() == value.byteCount);
             return std::string_view(object->bytes.data(), object->bytes.size());
@@ -8543,7 +8591,7 @@ struct InterpreterState
             Address handle = readValue<Address>(record.baseAddress);
             RuntimeArrayObject* object =
                 getRuntimeArrayObject(handle, record.runtimeArrayTypeAddress);
-            SLANG_ASSERT(object->elementByteStride == record.elementByteStride);
+            SLANG_ASSERT(object->getElementByteStride() == record.elementByteStride);
             baseAddress = Address::fromNativePointer(object->payload);
             elementCount = object->elementCount;
         }
@@ -9059,9 +9107,8 @@ struct InterpreterState
 
         if (text.size() > std::numeric_limits<uint32_t>::max())
             fail("Formatted string exceeds the supported byte count");
-        StringObject* object = allocateHeapObject<StringObject>(
-            SLANG_HGVM_TRACKER(deviceState->eventTracker),
-            std::move(text));
+        StringObject* object =
+            allocateHeapObject<StringObject>(*deviceState->heap, std::move(text));
         StringValue result;
         result.byteCount = uint32_t(object->bytes.size());
         result.owner = Address::fromObject(object);
@@ -9114,8 +9161,7 @@ struct InterpreterState
         {
         case HGBCOpcode::CreateTimer:
             {
-                TimerObject* timer =
-                    allocateHeapObject<TimerObject>(SLANG_HGVM_TRACKER(deviceState->eventTracker));
+                TimerObject* timer = allocateHeapObject<TimerObject>(*deviceState->heap);
                 writeValue(record.header.resultAddress, Address::fromObject(timer));
             }
             break;
@@ -9205,8 +9251,8 @@ struct InterpreterState
                     sizeof(handle));
                 if (!handle)
                     continue;
-                HeapObject* object = handle.getObject();
-                if (object->kind == HeapObjectKind::RaytracingPipeline)
+                ObjectHeader* object = handle.getObject();
+                if (object->type->kind == HeapObjectKind::RaytracingPipeline)
                 {
                     if (object != owner)
                         fail("HGVM ray registration supports one tracker; a callback captured "
@@ -9227,9 +9273,7 @@ struct InterpreterState
             uint32_t count = readValue<uint32_t>(record.rayTypeCountAddress);
             if (!count || count > 15)
                 fail("HGVM ray trackers require between one and fifteen ray slots");
-            auto* tracker = allocateHeapObject<RaytracingPipelineObject>(
-                SLANG_HGVM_TRACKER(deviceState->eventTracker),
-                count);
+            auto* tracker = allocateHeapObject<RaytracingPipelineObject>(*deviceState->heap, count);
             writeValue(record.header.resultAddress, Address::fromObject(tracker));
             advance(header);
             return;
@@ -9274,8 +9318,7 @@ struct InterpreterState
         if (workingDirectory.getLength() && !Path::isAbsolute(path))
             path = Path::combine(workingDirectory, path);
 
-        ByteStreamObject* object =
-            allocateHeapObject<ByteStreamObject>(SLANG_HGVM_TRACKER(deviceState->eventTracker));
+        ByteStreamObject* object = allocateHeapObject<ByteStreamObject>(*deviceState->heap);
         object->path = path.getBuffer();
         bool isDirectOSFileSystem = fileSystem == OSFileSystem::getLoadSingleton() ||
                                     fileSystem == OSFileSystem::getExtSingleton() ||
@@ -9297,7 +9340,7 @@ struct InterpreterState
                     fileSystem->loadFile(object->path.c_str(), object->inputContents.writeRef())) ||
                 !object->inputContents)
             {
-                object->releaseReference();
+                releaseObject(object);
                 fail("HGVM failed to open input byte stream: " + object->path);
             }
             else
@@ -9326,7 +9369,7 @@ struct InterpreterState
                     fileSystem->castAs(ISlangMutableFileSystem::getTypeGuid()));
                 if (!mutableFileSystem)
                 {
-                    object->releaseReference();
+                    releaseObject(object);
                     fail("HGVM output byte streams require a mutable file system");
                 }
                 object->mutableFileSystem = mutableFileSystem;
@@ -10367,51 +10410,47 @@ struct InterpreterState
             header.recordWordCount >=
             StagedRecord::getRecordWordCount<StagedRecord::AllocateObject>());
         const auto& record = readRecord<StagedRecord::AllocateObject>(programCounter);
-        size_t expectedWordCount =
-            StagedRecord::getByteSize<StagedRecord::AllocateObject, uint32_t>(
-                record.managedLeafCount) /
-            sizeof(uint32_t);
-        SLANG_ASSERT(header.recordWordCount == expectedWordCount);
-        ClassObject* object =
-            ClassObject::create(SLANG_HGVM_TRACKER(deviceState->eventTracker), record);
+        ClassObject* object = ClassObject::create(record);
         writeValue(record.header.resultAddress, Address::fromObject(object));
         advance(header);
     }
 
-    /// Checks the allocation's canonical type before interpreting any erased payload bytes.
+    /// Checks the box's payload type before interpreting any erased payload bytes.
+    ///
+    /// A box's descriptor names its payload's canonical type, so comparing that type address
+    /// accepts exactly the boxes whose payload has the expected type.
     BoxObject* getBoxObject(Address handle, Address payloadTypeAddress)
     {
         if (!handle)
             fail("HGVM cannot extract an empty box");
         SLANG_RELEASE_ASSERT(handle.getKind() == AddressKind::Native);
-        HeapObject* object = handle.getObject();
-        SLANG_RELEASE_ASSERT(object->kind == HeapObjectKind::Box);
-        auto box = static_cast<BoxObject*>(object);
-        if (box->payloadTypeAddress.value != payloadTypeAddress.value)
+        ObjectHeader* object = handle.getObject();
+        SLANG_RELEASE_ASSERT(object->type->kind == HeapObjectKind::Box);
+        if (object->type->typeAddress.value != payloadTypeAddress.value)
             fail("HGVM boxed payload has a different concrete type");
-        return box;
+        return static_cast<BoxObject*>(object);
     }
 
     /// Replaces one owning box slot, retaining the replacement before an aliased old owner dies.
     void replaceBoxHandle(Address destination, Address value)
     {
         if (value)
-            value.getObject()->addReference();
+            retainObject(value.getObject());
         Address previous = readValue<Address>(destination);
         writeValue(destination, value);
         if (previous)
-            previous.getObject()->releaseReference();
+            releaseObject(previous.getObject());
     }
 
     /// Replaces the entire discriminant/payload pair after construction or conversion succeeds.
     void replaceTaggedUnion(Address destination, const TaggedUnionValue& value)
     {
         if (value.payload)
-            value.payload.getObject()->addReference();
+            retainObject(value.payload.getObject());
         TaggedUnionValue previous = readValue<TaggedUnionValue>(destination);
         writeValue(destination, value);
         if (previous.payload)
-            previous.payload.getObject()->releaseReference();
+            releaseObject(previous.payload.getObject());
     }
 
     /// Reads a semantic tagged value; zeroed storage never denotes an active first case.
@@ -10427,17 +10466,15 @@ struct InterpreterState
     void executeBox(const StagedRecord::Header& header)
     {
         const auto& record = readRecord<StagedRecord::Box>(programCounter);
-        auto source = resolveAddress<const uint8_t>(record.valueAddress, record.payloadByteSize);
-        BoxObject* object = allocateHeapObject<BoxObject>(
-            SLANG_HGVM_TRACKER(deviceState->eventTracker),
-            SLANG_HGVM_TRACKER(deviceState->eventTracker),
-            program.Ptr(),
-            record,
-            source.get());
+        auto source = resolveAddress<const uint8_t>(
+            record.valueAddress,
+            record.boxDescriptor->getBoxLayout().payloadByteSize);
+        BoxObject* object =
+            BoxObject::create(record.boxDescriptor, record.payloadByteAlignment, source.get());
         Address previous = readValue<Address>(record.header.resultAddress);
         writeValue(record.header.resultAddress, Address::fromObject(object));
         if (previous)
-            previous.getObject()->releaseReference();
+            releaseObject(previous.getObject());
         advance(header);
     }
 
@@ -10456,7 +10493,7 @@ struct InterpreterState
         else
             handle = readValue<Address>(record.sourceAddress);
 
-        if (!record.payloadTypeAddress)
+        if (!record.boxDescriptor)
         {
             SLANG_RELEASE_ASSERT(opcode == HGBCOpcode::ExtractTaggedUnion);
             if (handle)
@@ -10467,25 +10504,26 @@ struct InterpreterState
 
         // A concrete result may itself own the source box (for example after repeated loop
         // execution). Keep its immutable bytes alive until every copied reference is retained.
-        RefPtr<BoxObject> box = getBoxObject(handle, record.payloadTypeAddress);
-        SLANG_RELEASE_ASSERT(box->payloadByteSize == record.payloadByteSize);
+        BoxObject* boxObject = getBoxObject(handle, record.boxDescriptor->typeAddress);
+        SLANG_RELEASE_ASSERT(boxObject->type == record.boxDescriptor);
+        HeapRef<BoxObject> box(boxObject);
         auto destination =
             resolveAddress<uint8_t>(record.header.resultAddress, record.payloadByteSize);
         for (uint32_t offset : record.getManagedLeafOffsets())
         {
             Address child;
-            std::memcpy(&child, box->payload + offset, sizeof(child));
+            std::memcpy(&child, box->getPayload() + offset, sizeof(child));
             if (child)
-                child.getObject()->addReference();
+                retainObject(child.getObject());
         }
         for (uint32_t offset : record.getManagedLeafOffsets())
         {
             Address previous;
             std::memcpy(&previous, destination.get() + offset, sizeof(previous));
             if (previous)
-                previous.getObject()->releaseReference();
+                releaseObject(previous.getObject());
         }
-        std::memcpy(destination.get(), box->payload, record.payloadByteSize);
+        std::memcpy(destination.get(), box->getPayload(), record.payloadByteSize);
         advance(header);
     }
 
@@ -10549,11 +10587,6 @@ struct InterpreterState
             header.recordWordCount >=
             StagedRecord::getRecordWordCount<StagedRecord::AllocateRuntimeArray>());
         const auto& record = readRecord<StagedRecord::AllocateRuntimeArray>(programCounter);
-        size_t expectedWordCount =
-            StagedRecord::getByteSize<StagedRecord::AllocateRuntimeArray, uint32_t>(
-                record.elementManagedLeafCount) /
-            sizeof(uint32_t);
-        SLANG_ASSERT(header.recordWordCount == expectedWordCount);
 
         uint32_t elementCount = 0;
         if (record.countScalarType == ScalarType::Int32)
@@ -10570,23 +10603,16 @@ struct InterpreterState
             if (elementCount > uint32_t(std::numeric_limits<int32_t>::max()))
                 fail("HGVM runtime array element count exceeds getCount() range");
         }
-        if (uint64_t(elementCount) * record.elementByteStride >
+        if (uint64_t(elementCount) * record.descriptor->getRuntimeArrayLayout().elementByteStride >
             std::numeric_limits<uint32_t>::max())
         {
             fail("HGVM runtime array allocation exceeds its byte-size limit");
         }
 
-        auto managedLeafOffsets = record.getManagedLeafOffsets();
-        RuntimeArrayObject* object = allocateHeapObject<RuntimeArrayObject>(
-            SLANG_HGVM_TRACKER(deviceState->eventTracker),
-            SLANG_HGVM_TRACKER(deviceState->eventTracker),
-            record.runtimeArrayTypeAddress,
+        RuntimeArrayObject* object = record.descriptor->heap->createObject<RuntimeArrayObject>(
+            record.descriptor,
             elementCount,
-            record.elementByteStride,
-            record.elementByteAlignment,
-            ConstArrayView<uint32_t>(
-                managedLeafOffsets.getBuffer(),
-                managedLeafOffsets.getCount()));
+            record.elementByteAlignment);
         writeValue(record.header.resultAddress, Address::fromObject(object));
         advance(header);
     }
@@ -10623,8 +10649,7 @@ struct InterpreterState
             sourceOffset,
             elementCount,
             "source");
-        if (destination->elementByteStride != source->elementByteStride ||
-            destination->elementManagedLeafOffsets != source->elementManagedLeafOffsets)
+        if (!destination->hasSameElementLayout(source))
         {
             fail("HGVM runtime-array copy requires identical element layouts");
         }
@@ -10639,12 +10664,12 @@ struct InterpreterState
             fail("HGVM array copy does not permit overlapping ranges in one runtime array");
         }
 
-        uint64_t byteCount = uint64_t(elementCount) * source->elementByteStride;
-        uint8_t* destinationBytes =
-            destination->payload + uint64_t(destinationOffset) * destination->elementByteStride;
+        uint64_t byteCount = uint64_t(elementCount) * source->getElementByteStride();
+        uint8_t* destinationBytes = destination->payload + uint64_t(destinationOffset) *
+                                                               destination->getElementByteStride();
         const uint8_t* sourceBytes =
-            source->payload + uint64_t(sourceOffset) * source->elementByteStride;
-        if (source->elementManagedLeafOffsets.getCount() == 0)
+            source->payload + uint64_t(sourceOffset) * source->getElementByteStride();
+        if (source->getElementManagedFields().getCount() == 0)
         {
             std::memmove(destinationBytes, sourceBytes, size_t(byteCount));
             return;
@@ -10653,24 +10678,24 @@ struct InterpreterState
         for (uint32_t elementIndex = 0; elementIndex < elementCount; ++elementIndex)
         {
             uint8_t* destinationElement =
-                destinationBytes + uint64_t(elementIndex) * destination->elementByteStride;
+                destinationBytes + uint64_t(elementIndex) * destination->getElementByteStride();
             const uint8_t* sourceElement =
-                sourceBytes + uint64_t(elementIndex) * source->elementByteStride;
-            for (uint32_t leafOffset : source->elementManagedLeafOffsets)
+                sourceBytes + uint64_t(elementIndex) * source->getElementByteStride();
+            for (uint32_t fieldOffset : source->getElementManagedFields())
             {
                 Address handle;
-                std::memcpy(&handle, sourceElement + leafOffset, sizeof(handle));
+                std::memcpy(&handle, sourceElement + fieldOffset, sizeof(handle));
                 if (handle)
-                    handle.getObject()->addReference();
+                    retainObject(handle.getObject());
             }
-            for (uint32_t leafOffset : destination->elementManagedLeafOffsets)
+            for (uint32_t fieldOffset : destination->getElementManagedFields())
             {
                 Address handle;
-                std::memcpy(&handle, destinationElement + leafOffset, sizeof(handle));
+                std::memcpy(&handle, destinationElement + fieldOffset, sizeof(handle));
                 if (handle)
-                    handle.getObject()->releaseReference();
+                    releaseObject(handle.getObject());
             }
-            std::memcpy(destinationElement, sourceElement, destination->elementByteStride);
+            std::memcpy(destinationElement, sourceElement, destination->getElementByteStride());
         }
     }
 
@@ -10771,7 +10796,7 @@ struct InterpreterState
         uint32_t height = readPositiveResourceExtent(record.heightAddress);
         uint32_t depth = readPositiveResourceExtent(record.depthAddress);
         TypeLayoutObject* layout = readConstObject<TypeLayoutObject>(record.layoutAddress);
-        HeapObject* object =
+        ObjectHeader* object =
             deviceState->allocateResource(record, layout, widthOrElementCount, height, depth);
         writeValue(record.header.resultAddress, Address::fromObject(object));
         advance(header);
@@ -10830,8 +10855,7 @@ struct InterpreterState
         {
             fail("HGVM host returned an invalid Window object");
         }
-        WindowObject* window =
-            allocateHeapObject<WindowObject>(SLANG_HGVM_TRACKER(deviceState->eventTracker));
+        WindowObject* window = allocateHeapObject<WindowObject>(*deviceState->heap);
         window->object = std::move(hostWindow);
         writeValue(record.header.resultAddress, Address::fromObject(window));
         advance(header);
@@ -10951,8 +10975,7 @@ struct InterpreterState
         {
             fail("HGVM host returned an invalid Surface object");
         }
-        SurfaceObject* surface =
-            allocateHeapObject<SurfaceObject>(SLANG_HGVM_TRACKER(deviceState->eventTracker));
+        SurfaceObject* surface = allocateHeapObject<SurfaceObject>(*deviceState->heap);
         surface->object = std::move(hostSurface);
         writeValue(record.header.resultAddress, Address::fromObject(surface));
         advance(header);
@@ -11246,7 +11269,7 @@ struct InterpreterState
         if (record.indices)
         {
             value.indices = readValue<Address>(record.indices);
-            readHeapObject<DeviceState::StructuredBufferObject>(record.indices)->addReference();
+            retainObject(readHeapObject<DeviceState::StructuredBufferObject>(record.indices));
         }
         writeValue(header.resultAddress, value);
         advance(header);
@@ -11355,7 +11378,7 @@ struct InterpreterState
         {
             Address object = readValue<Address>(destination.addByteOffset(leafOffset));
             if (object)
-                object.getObject()->addReference();
+                retainObject(object.getObject());
         }
     }
 
@@ -11469,12 +11492,12 @@ struct InterpreterState
         {
             if (opcode == StagedRecord::InternalOpcode::IncRef)
             {
-                heapAddress.getObject()->addReference();
+                retainObject(heapAddress.getObject());
             }
             else
             {
                 writeValue(targetAddress, Address{});
-                heapAddress.getObject()->releaseReference();
+                releaseObject(heapAddress.getObject());
             }
         }
         advance(header);
@@ -11799,7 +11822,7 @@ struct InterpreterState
                             readRecord<StagedRecord::AllocRayAccelerationStructure>(programCounter);
                         auto* structure =
                             allocateHeapObject<DeviceState::RayAccelerationStructureObject>(
-                                SLANG_HGVM_TRACKER(deviceState->eventTracker),
+                                *deviceState->heap,
                                 record.topLevel);
                         writeValue(record.header.resultAddress, Address::fromObject(structure));
                         advance(header);
@@ -12516,7 +12539,7 @@ void DeviceState::prepareDescriptorResource(
     Address sourceAddress,
     const ShaderBindingOperation& operation,
     rhi::ICommandEncoder* encoder,
-    Dictionary<HeapObject*, DescriptorAccess>& resources)
+    Dictionary<ObjectHeader*, DescriptorAccess>& resources)
 {
     if (operation.mode != ShaderBindingMode::DescriptorHandle)
         return;
@@ -12526,8 +12549,8 @@ void DeviceState::prepareDescriptorResource(
     if (!handle)
         return;
     auto* object = handle.getObject();
-    SLANG_RELEASE_ASSERT(object->kind == typeInfo.heapObjectKind);
-    if (object->kind == HeapObjectKind::RayAccelerationStructure)
+    SLANG_RELEASE_ASSERT(object->type->kind == typeInfo.heapObjectKind);
+    if (object->type->kind == HeapObjectKind::RayAccelerationStructure)
     {
         getAccelerationStructureDescriptorHandle(
             static_cast<RayAccelerationStructureObject*>(object));
@@ -12542,7 +12565,7 @@ void DeviceState::prepareDescriptorResource(
     auto state = typeInfo.descriptorAccess == DescriptorAccess::Read
                      ? rhi::ResourceState::ShaderResource
                      : rhi::ResourceState::UnorderedAccess;
-    if (object->kind == HeapObjectKind::Texture2D)
+    if (object->type->kind == HeapObjectKind::Texture2D)
     {
         auto* texture = static_cast<Texture2DObject*>(object);
         getTextureDescriptorHandle(texture, typeInfo.descriptorAccess);
@@ -12550,7 +12573,7 @@ void DeviceState::prepareDescriptorResource(
     }
     else
     {
-        SLANG_RELEASE_ASSERT(object->kind == HeapObjectKind::StructuredBuffer);
+        SLANG_RELEASE_ASSERT(object->type->kind == HeapObjectKind::StructuredBuffer);
         auto* buffer = static_cast<StructuredBufferObject*>(object);
         getBufferDescriptorHandle(buffer, typeInfo.descriptorAccess);
         encoder->setBufferState(buffer->resource, state);
@@ -12569,7 +12592,7 @@ void DeviceState::prepareDescriptorResources(
     ConstArrayView<StagedRecord::DispatchArgument> arguments,
     rhi::ICommandEncoder* encoder)
 {
-    Dictionary<HeapObject*, DescriptorAccess> resources;
+    Dictionary<ObjectHeader*, DescriptorAccess> resources;
     for (const auto& argument : arguments)
     {
         LayoutConverterObject* converter =
@@ -12616,8 +12639,9 @@ void DeviceState::bindComputeLeaf(
                     StructuredBufferObject* buffer = nullptr;
                     if (heapAddress)
                     {
-                        HeapObject* object = heapAddress.getObject();
-                        SLANG_ASSERT(object && object->kind == HeapObjectKind::StructuredBuffer);
+                        ObjectHeader* object = heapAddress.getObject();
+                        SLANG_ASSERT(
+                            object && object->type->kind == HeapObjectKind::StructuredBuffer);
                         buffer = static_cast<StructuredBufferObject*>(object);
                     }
 
@@ -12646,7 +12670,7 @@ void DeviceState::bindComputeLeaf(
                     Address handle =
                         interpreter.readValueAt<Address>(sourceAddress, sourceByteOffset);
                     SLANG_RELEASE_ASSERT(
-                        !handle || handle.getObject()->kind == HeapObjectKind::Texture2D);
+                        !handle || handle.getObject()->type->kind == HeapObjectKind::Texture2D);
                     auto* texture =
                         handle ? static_cast<Texture2DObject*>(handle.getObject()) : nullptr;
                     if (operation.mode == ShaderBindingMode::DescriptorHandle)
@@ -13328,8 +13352,37 @@ struct ExecutionContext
 ///
 /// For example, the second invocation of the same source `main` finds its `Program*` in `programs`
 /// and creates only a small fresh `InterpreterState`.
+/// Registers the C++ destroy function of every host object kind with a VM's heap.
+void registerHostObjectTypes(ManagedHeap& heap)
+{
+    heap.registerHostType(
+        HeapObjectKind::StructuredBuffer,
+        &deleteCppObject<DeviceState::StructuredBufferObject>);
+    heap.registerHostType(
+        HeapObjectKind::Texture2D,
+        &deleteCppObject<DeviceState::Texture2DObject>);
+    heap.registerHostType(HeapObjectKind::String, &deleteCppObject<StringObject>);
+    heap.registerHostType(HeapObjectKind::ByteStream, &deleteCppObject<ByteStreamObject>);
+    heap.registerHostType(
+        HeapObjectKind::DeferredReadback,
+        &deleteCppObject<DeferredReadbackObject>);
+    heap.registerHostType(HeapObjectKind::Timer, &deleteCppObject<TimerObject>);
+    heap.registerHostType(HeapObjectKind::Window, &deleteCppObject<WindowObject>);
+    heap.registerHostType(HeapObjectKind::Surface, &deleteCppObject<SurfaceObject>);
+    heap.registerHostType(
+        HeapObjectKind::RaytracingPipeline,
+        &deleteCppObject<RaytracingPipelineObject>);
+    heap.registerHostType(
+        HeapObjectKind::RayAccelerationStructure,
+        &deleteCppObject<DeviceState::RayAccelerationStructureObject>);
+}
+
 struct InterpreterCore::Impl : RefObject
 {
+    // Every object of this VM names a descriptor owned by `heap`, and the members below may own
+    // objects, so `heap` is declared first and destroyed last.
+    ManagedHeap heap;
+    bool reportLeakedObjects = false;
     RefPtr<VMControlBlock> lifetime = new VMControlBlock;
     RefPtr<SharedStagingContext> staging = new SharedStagingContext;
     ExecutionContext mainContext;
@@ -13397,6 +13450,10 @@ InterpreterCore::InterpreterCore(const Desc& desc)
     : m_impl(new Impl)
 {
     m_impl->lifetime->core = this;
+    registerHostObjectTypes(m_impl->heap);
+    m_impl->staging->heap = &m_impl->heap;
+    m_impl->deviceState.heap = &m_impl->heap;
+    m_impl->reportLeakedObjects = desc.reportLeakedObjects;
     m_impl->stepControl = desc.stepControl;
     m_impl->debugHandler = desc.debugHandler;
     m_impl->deviceState.device = desc.device;
@@ -13413,6 +13470,7 @@ InterpreterCore::InterpreterCore(const Desc& desc)
 #if SLANG_ENABLE_HGVM_EVENT_TRACKING
     m_impl->deviceState.eventTracker =
         new EventTracker(desc.enableEventTracking, desc.eventSink, desc.device, this);
+    m_impl->heap.eventTracker = m_impl->deviceState.eventTracker;
 #endif
     m_impl->deviceState.bufferPool = new BufferPool(
         desc.bufferPoolByteLimit,
@@ -13464,6 +13522,13 @@ SlangResult InterpreterCore::close(String& outError)
     }
     // Const heaps and resource objects may borrow device and event services during destruction.
     m_impl->programs.clear();
+    if (m_impl->reportLeakedObjects && m_impl->heap.getLiveObjectCount() != 0 &&
+        SLANG_SUCCEEDED(result))
+    {
+        outError = "HGVM closed with " + String(m_impl->heap.getLiveObjectCount()) +
+                   " objects still alive; objects in a reference cycle are never freed";
+        result = SLANG_FAIL;
+    }
 #if SLANG_ENABLE_HGVM_EVENT_TRACKING
     if (m_impl->deviceState.eventTracker)
         m_impl->deviceState.eventTracker->m_interpreter = nullptr;
@@ -13591,7 +13656,7 @@ SlangResult InterpreterCore::invoke(
 
     List<ValueView> transfers;
     List<Address> hostAddresses;
-    List<RefPtr<WindowObject>> hostWindows;
+    List<HeapRef<WindowObject>> hostWindows;
     hostAddresses.setCount(arguments.getCount());
     hostWindows.setCount(arguments.getCount());
     for (Index i = 0; i < arguments.getCount(); ++i)
@@ -13647,10 +13712,10 @@ SlangResult InterpreterCore::invoke(
                     "HGVM host object type or owner does not match the invocation",
                     SLANG_E_INVALID_ARG);
             SLANG_RELEASE_ASSERT(expected.hostObjectKind == HGVMHostObjectKind::Window);
-            hostWindows[i].attach(allocateHeapObject<WindowObject>(
-                SLANG_HGVM_TRACKER(m_impl->deviceState.eventTracker)));
+            hostWindows[i] =
+                HeapRef<WindowObject>::adopt(allocateHeapObject<WindowObject>(m_impl->heap));
             hostWindows[i]->object = argument.hostObject;
-            hostAddresses[i] = Address::fromObject(hostWindows[i].Ptr());
+            hostAddresses[i] = Address::fromObject(hostWindows[i].get());
             bytes = &hostAddresses[i];
         }
         else
@@ -13889,29 +13954,29 @@ bool InterpreterCore::getDebugObject(
         return false;
     // Debug descriptors use the active program's HGBC IDs. An object from another program can
     // be inspected with any local binding to its canonical type; unbound types stay opaque.
-    if (object->kind == HeapObjectKind::Class)
+    if (object->type->kind == HeapObjectKind::Class)
     {
-        if (!state->findLocalType(static_cast<ClassObject*>(object)->typeAddress, type))
+        if (!state->findLocalType(object->type->typeAddress, type))
             return false;
         data = address;
         count = 0;
         return true;
     }
-    if (object->kind == HeapObjectKind::RuntimeArray)
+    if (object->type->kind == HeapObjectKind::RuntimeArray)
     {
         auto array = static_cast<RuntimeArrayObject*>(object);
-        if (!state->findLocalType(array->typeAddress, type))
+        if (!state->findLocalType(array->type->typeAddress, type))
             return false;
         data = Address::fromNativePointer(array->payload);
         count = array->elementCount;
         return true;
     }
-    if (object->kind == HeapObjectKind::Box)
+    if (object->type->kind == HeapObjectKind::Box)
     {
         auto box = static_cast<BoxObject*>(object);
-        if (!state->findLocalType(box->payloadTypeAddress, type))
+        if (!state->findLocalType(box->type->typeAddress, type))
             return false;
-        data = Address::fromNativePointer(box->payload);
+        data = Address::fromNativePointer(box->getPayload());
         count = 0;
         return true;
     }
@@ -13954,7 +14019,7 @@ bool InterpreterCore::getDebugTextureInfo(DebugCallId call, Address address, Tex
 {
     auto state = m_impl ? m_impl->mainContext.activeState : nullptr;
     auto object = state ? state->findDebugObject(call, address) : nullptr;
-    if (!object || object->kind != HeapObjectKind::Texture2D)
+    if (!object || object->type->kind != HeapObjectKind::Texture2D)
         return false;
     info = DeviceState::getTextureInfo(static_cast<DeviceState::Texture2DObject*>(object));
     return true;
@@ -13972,7 +14037,7 @@ SlangResult InterpreterCore::exportDebugTextureMip(
     {
         auto state = m_impl ? m_impl->mainContext.activeState : nullptr;
         auto object = state ? state->findDebugObject(call, address) : nullptr;
-        if (!object || object->kind != HeapObjectKind::Texture2D)
+        if (!object || object->type->kind != HeapObjectKind::Texture2D)
             fail("Cannot read this texture (null or no longer live).");
         m_impl->deviceState.encodeTextureMip(
             HGBCImageCodec::EXR,
@@ -13998,16 +14063,16 @@ bool InterpreterCore::getDebugObjectProperties(
     properties.clear();
     auto state = m_impl ? m_impl->mainContext.activeState : nullptr;
     auto object = state ? state->findDebugObject(call, address) : nullptr;
-    if (!object || object->kind != expectedKind)
+    if (!object || object->type->kind != expectedKind)
         return false;
-    switch (object->kind)
+    switch (object->type->kind)
     {
     case HeapObjectKind::Box:
         {
             auto box = static_cast<BoxObject*>(object);
-            const auto& layout = state->program->staging->findType(box->payloadTypeAddress);
+            const auto& layout = state->program->staging->findType(box->type->typeAddress);
             properties.add({"payloadType", layout.hostType.name});
-            properties.add({"bytes", String(box->payloadByteSize)});
+            properties.add({"bytes", String(box->getPayloadByteSize())});
             break;
         }
     case HeapObjectKind::StructuredBuffer:
@@ -14040,7 +14105,7 @@ bool InterpreterCore::getDebugObjectProperties(
     case HeapObjectKind::Window:
     case HeapObjectKind::Surface:
         {
-            HGVMHostObject* hostObject = object->kind == HeapObjectKind::Window
+            HGVMHostObject* hostObject = object->type->kind == HeapObjectKind::Window
                                              ? static_cast<WindowObject*>(object)->object.get()
                                              : static_cast<SurfaceObject*>(object)->object.get();
             hostObject->getOwner()->getDebugProperties(hostObject, properties);
@@ -14080,7 +14145,7 @@ bool InterpreterCore::readDebugString(
     if (value.owner)
     {
         auto object = state->findDebugObject(call, value.owner);
-        if (!object || object->kind != HeapObjectKind::String)
+        if (!object || object->type->kind != HeapObjectKind::String)
             return false;
         const auto& string = static_cast<StringObject*>(object)->bytes;
         bytes = Address::fromNativePointer(const_cast<char*>(string.data()));
