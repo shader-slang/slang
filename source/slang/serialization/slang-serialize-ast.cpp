@@ -709,7 +709,16 @@ public:
     ///
     Decl* findExportedDeclByMangledName(UnownedStringSlice const& mangledName);
 
+    /// Read every exported declaration, after which `findExportedDeclByMangledName()` only looks
+    /// up declarations that have already been read; see
+    /// `prepareSerializedExportsForConcurrentReads()`.
+    ///
+    void prepareExportsForConcurrentReads();
+
 private:
+    /// Get the declaration that was read from `fossilizedDecl`, without reading anything.
+    Decl* _findReadFossilizedDecl(Fossilized<Decl>* fossilizedDecl) const;
+
     Linkage* _linkage = nullptr;
     ASTBuilder* _astBuilder = nullptr;
     DiagnosticSink* _sink = nullptr;
@@ -717,6 +726,9 @@ private:
     SourceLoc _requestingSourceLoc;
     Fossilized<ASTModuleInfo> const* _fossilizedModuleInfo;
     ComPtr<ISlangBlob> _blobHoldingSerializedData;
+
+    /// Set by `prepareExportsForConcurrentReads()`.
+    bool _areAllExportsRead = false;
 
     //
     // The actual cache for the mapping from fossilized declaration pointers
@@ -2186,6 +2198,16 @@ Decl* ASTSerialReadContext::findExportedDeclByMangledName(UnownedStringSlice con
     if (!found)
         return nullptr;
 
+    // Once every export has been read, the module may be shared by several
+    // global sessions, so the lookup must not modify this context.
+    //
+    if (_areAllExportsRead)
+    {
+        auto decl = _findReadFossilizedDecl(*found);
+        SLANG_RELEASE_ASSERT(decl);
+        return decl;
+    }
+
     // If the given `mangledName` does indeed map to a pointer to
     // a fossilized declaration, then we will read the declaration
     // on-demand before returing it.
@@ -2198,6 +2220,35 @@ Decl* ASTSerialReadContext::findExportedDeclByMangledName(UnownedStringSlice con
     //
     auto decl = readFossilizedDecl(*found);
     return decl;
+}
+
+void ASTSerialReadContext::prepareExportsForConcurrentReads()
+{
+    auto& exports = _fossilizedModuleInfo->mapMangledNameToDecl;
+    auto entries = exports.getBuffer();
+    for (Index i = 0; i < exports.getElementCount(); ++i)
+        readFossilizedDecl(entries[i].value);
+    _areAllExportsRead = true;
+}
+
+Decl* ASTSerialReadContext::_findReadFossilizedDecl(Fossilized<Decl>* fossilizedDecl) const
+{
+    // `readFossilizedDecl()` reads a declaration through a pseudo-pointer to its variant
+    // content, so the read context records the declaration under the address of that content.
+    //
+    Fossil::AnyValPtr contentValPtr = getVariantContentPtr(fossilizedDecl);
+    return (Decl*)_readContext.findCompletelyReadObject(contentValPtr.get());
+}
+
+void ModuleDecl::prepareSerializedExportsForConcurrentReads()
+{
+    if (!isUsingOnDemandDeserializationForExports())
+        return;
+
+    auto sharedContext =
+        as<ASTSerialReadContext>(_directMemberDecls.onDemandDeserialization.context);
+    SLANG_RELEASE_ASSERT(sharedContext);
+    sharedContext->prepareExportsForConcurrentReads();
 }
 
 Decl* ContainerDeclDirectMemberDecls::_readSerializedDeclsOfName(Name* name) const

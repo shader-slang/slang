@@ -407,10 +407,7 @@ Decl* ContainerDecl::getPrevDirectMemberDeclWithSameName(Decl* decl)
 
 void ContainerDecl::addDirectMemberDecl(Decl* decl)
 {
-    if (isUsingOnDemandDeserializationForDirectMembers())
-    {
-        SLANG_UNEXPECTED("this operation shouldn't be performed on deserialized declarations");
-    }
+    _checkDirectMemberDeclsCanBeModified();
 
     if (!decl)
         return;
@@ -427,6 +424,27 @@ List<Decl*> const& ContainerDecl::getTransparentDirectMemberDecls()
 bool ContainerDecl::isUsingOnDemandDeserializationForDirectMembers()
 {
     return _directMemberDecls.isUsingOnDemandDeserialization();
+}
+
+void ContainerDecl::prepareDirectMemberDeclsForConcurrentReads()
+{
+    // Reading the full member list ends on-demand deserialization for this container (see
+    // `ContainerDeclDirectMemberDecls::_readAllSerializedDecls`), after which every query is
+    // answered from the accelerators that we build here.
+    _directMemberDecls.getDecls();
+    _ensureLookupAcceleratorsAreValid();
+}
+
+void ContainerDecl::_checkDirectMemberDeclsCanBeModified()
+{
+    // The members of a deserialized container may not all have been read yet, and the members of
+    // a container owned by a frozen AST builder are shared by several global sessions (see
+    // `ASTBuilder::isFrozen()`); in both cases the list of members must not change.
+    if (isUsingOnDemandDeserializationForDirectMembers() || getASTBuilder()->isFrozen())
+    {
+        SLANG_UNEXPECTED("this operation shouldn't be performed on deserialized or shared builtin "
+                         "declarations");
+    }
 }
 
 bool ModuleDecl::isUsingOnDemandDeserializationForExports()
@@ -453,10 +471,7 @@ void ContainerDecl::
     _removeDirectMemberConstructorDeclBecauseSynthesizedAnotherDefaultConstructorInstead(
         ConstructorDecl* decl)
 {
-    if (isUsingOnDemandDeserializationForDirectMembers())
-    {
-        SLANG_UNEXPECTED("this operation shouldn't be performed on deserialized declarations");
-    }
+    _checkDirectMemberDeclsCanBeModified();
 
     SLANG_ASSERT(decl);
 
@@ -470,10 +485,7 @@ void ContainerDecl::
         VarDecl* oldDecl,
         PropertyDecl* newDecl)
 {
-    if (isUsingOnDemandDeserializationForDirectMembers())
-    {
-        SLANG_UNEXPECTED("this operation shouldn't be performed on deserialized declarations");
-    }
+    _checkDirectMemberDeclsCanBeModified();
 
     SLANG_ASSERT(oldDecl);
     SLANG_ASSERT(newDecl);
@@ -489,10 +501,7 @@ void ContainerDecl::_insertDirectMemberDeclAtIndexForBitfieldPropertyBackingMemb
     Index index,
     VarDecl* backingVarDecl)
 {
-    if (isUsingOnDemandDeserializationForDirectMembers())
-    {
-        SLANG_UNEXPECTED("this operation shouldn't be performed on deserialized declarations");
-    }
+    _checkDirectMemberDeclsCanBeModified();
 
     SLANG_ASSERT(backingVarDecl);
     SLANG_ASSERT(index >= 0 && index <= getDirectMemberDeclCount());

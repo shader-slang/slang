@@ -488,6 +488,9 @@ protected:
     Val* defaultResolveImpl();
 
 private:
+    /// Resolve a value owned by a frozen AST builder; see `ASTBuilder::isFrozen()`.
+    Val* _resolveFrozenVal();
+
     mutable Val* m_resolvedVal = nullptr;
     mutable Index m_resolvedValEpoch = 0;
 };

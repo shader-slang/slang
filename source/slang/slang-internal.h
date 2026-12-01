@@ -8,6 +8,11 @@ namespace Slang
 struct GlobalSessionInternalDesc
 {
     bool isBootstrap = false;
+
+    /// Load the builtin modules into the new global session itself, instead of sharing the
+    /// frozen builtin modules of a template session (see
+    /// `Session::createWithSharedBuiltinModules`).
+    bool disableSharedBuiltinModules = false;
 };
 } // namespace Slang
 

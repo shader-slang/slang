@@ -1869,6 +1869,31 @@ CapabilitySet CapabilitySetVal::thaw() const
     if (cachedThawedCapabilitySet.has_value())
         return cachedThawedCapabilitySet.value();
 
+    // A value owned by a frozen AST builder is read concurrently by every global session that
+    // shares the builtin modules, so its own cache is never written once the builder is frozen.
+    // Instead, the AST builder that the current thread is checking with (which belongs to a
+    // single session) caches the result.
+    if (const_cast<CapabilitySetVal*>(this)->getASTBuilder()->isFrozen())
+    {
+        auto sessionASTBuilder = getCurrentASTBuilder();
+        if (!sessionASTBuilder || sessionASTBuilder->isFrozen())
+            return _thawUncached();
+
+        auto& cache = sessionASTBuilder->m_thawedCapabilitySetCache;
+        if (auto found = cache.tryGetValue(this))
+            return *found;
+        auto result = _thawUncached();
+        cache.add(this, result);
+        return result;
+    }
+
+    auto result = _thawUncached();
+    cachedThawedCapabilitySet = result;
+    return result;
+}
+
+CapabilitySet CapabilitySetVal::_thawUncached() const
+{
     SLANG_PROFILE_CAPABILITY_SETS;
 
     CapabilitySet result;
@@ -1913,7 +1938,6 @@ CapabilitySet CapabilitySetVal::thaw() const
         }
     }
 
-    cachedThawedCapabilitySet = result;
     return result;
 }
 
@@ -1986,10 +2010,19 @@ CapabilitySet CapabilitySetVal::thaw() const
     }
 
     auto result = astBuilder->getOrCreate<CapabilitySetVal>(targetSetVals);
-    result->cachedThawedCapabilitySet = *this;
+
+    // Capability values never refer to declarations, so `result` usually belongs to the root AST
+    // builder of the session. When that builder is frozen and shared by several global sessions
+    // (see `ASTBuilder::isFrozen()`), the node must not be modified, and its thawed form is
+    // instead cached by the requesting builder (see `CapabilitySetVal::thaw()`).
+    if (!result->getASTBuilder()->isFrozen())
+        result->cachedThawedCapabilitySet = *this;
+    else if (!astBuilder->isFrozen())
+        astBuilder->m_thawedCapabilitySetCache.set(result, *this);
 
     // Cache the result for future lookups
-    astBuilder->m_capabilitySetCache.add(*this, result);
+    if (!astBuilder->isFrozen())
+        astBuilder->m_capabilitySetCache.add(*this, result);
 
     return result;
 }

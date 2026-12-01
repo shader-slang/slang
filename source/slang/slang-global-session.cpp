@@ -8,6 +8,7 @@
 #include "slang-compiler.h"
 #include "slang-doc-ast.h"
 #include "slang-doc-markdown-writer.h"
+#include "slang-internal.h"
 #include "slang-options.h"
 #include "slang-rich-diagnostics.h"
 #include "slang/parser/slang-parser.h"
@@ -16,6 +17,8 @@
 #include "slang/serialization/slang-serialize-container.h"
 #include "slang/serialization/slang-serialize-ir.h"
 
+#include <new>
+
 extern Slang::String get_slang_cuda_prelude();
 extern Slang::String get_slang_cpp_prelude();
 extern Slang::String get_slang_hlsl_prelude();
@@ -23,7 +26,7 @@ extern Slang::String get_slang_hlsl_prelude();
 namespace Slang
 {
 
-void Session::init()
+void Session::_initSessionState()
 {
     SLANG_ASSERT(BaseTypeInfo::check());
 
@@ -55,6 +58,29 @@ void Session::init()
 
     // Set up the command line options
     initCommandOptions(m_commandOptions);
+
+    {
+        for (Index i = 0; i < Index(SourceLanguage::CountOf); ++i)
+        {
+            m_defaultDownstreamCompilers[i] = PassThroughMode::None;
+        }
+        m_defaultDownstreamCompilers[Index(SourceLanguage::C)] = PassThroughMode::GenericCCpp;
+        m_defaultDownstreamCompilers[Index(SourceLanguage::CPP)] = PassThroughMode::GenericCCpp;
+        m_defaultDownstreamCompilers[Index(SourceLanguage::CUDA)] = PassThroughMode::NVRTC;
+    }
+
+    // Set up default prelude code for target languages that need a prelude
+    m_languagePreludes[Index(SourceLanguage::CUDA)] = get_slang_cuda_prelude();
+    m_languagePreludes[Index(SourceLanguage::CPP)] = get_slang_cpp_prelude();
+    m_languagePreludes[Index(SourceLanguage::HLSL)] = get_slang_hlsl_prelude();
+
+    if (!spirvCoreGrammarInfo)
+        spirvCoreGrammarInfo = SPIRVCoreGrammarInfo::getEmbeddedVersion();
+}
+
+void Session::init()
+{
+    _initSessionState();
 
     // Create the root AST builder that will be used when
     // loading the builtin modules, and which will serve as
@@ -111,24 +137,241 @@ void Session::init()
 
     glslModuleName = getNameObj("glsl");
     neuralModuleName = getNameObj("neural");
+}
 
+void Session::_initWithSharedBuiltinModules()
+{
+    auto templateSession = m_sharedBuiltinModules.templateSession;
+    SLANG_ASSERT(templateSession);
+
+    // Names that appear in the builtin modules must be the same `Name` objects in this session
+    // as in the template session, because the builtin AST and the tables that index it (such as
+    // the module map of the builtin linkage) refer to the template's names.
+    namePool.setFrozenBasePool(&templateSession->namePool);
+
+    _initSessionState();
+
+    m_rootASTBuilder = new DerivedSessionASTBuilder(
+        this,
+        templateSession->getSharedASTBuilder()->getInnerASTBuilder());
+    setCurrentASTBuilder(m_rootASTBuilder);
+
+    // Source locations in the builtin modules belong to the template's builtin source manager,
+    // which no longer changes, so locations allocated by this session's source managers start
+    // after all of them.
+    builtinSourceManager.initialize(&templateSession->builtinSourceManager, nullptr);
+
+    // The builtin linkage, the language scopes, and the modules they refer to are all part of
+    // the frozen builtin state; this session only reads them. Operations that would modify them,
+    // such as loading another builtin module, fail on this session.
+    m_builtinLinkage = templateSession->m_builtinLinkage;
+    baseLanguageScope = templateSession->baseLanguageScope;
+    coreLanguageScope = templateSession->coreLanguageScope;
+    hlslLanguageScope = templateSession->hlslLanguageScope;
+    slangLanguageScope = templateSession->slangLanguageScope;
+    glslLanguageScope = templateSession->glslLanguageScope;
+    baseModuleDecl = templateSession->baseModuleDecl;
+    coreModules = templateSession->coreModules;
+
+    glslModuleName = getNameObj("glsl");
+    neuralModuleName = getNameObj("neural");
+}
+
+//
+// Sharing builtin modules between global sessions
+//
+
+namespace
+{
+/// The template sessions whose builtin modules are currently shared, indexed by whether the
+/// modules include the GLSL module.
+///
+/// We count the users of each template session in this registry, under its mutex, instead of
+/// relying on the reference count of the template session. A global session that is being
+/// created therefore never picks up a template session whose last user is concurrently
+/// releasing it.
+struct SharedBuiltinModulesRegistry
+{
+    struct Entry
     {
-        for (Index i = 0; i < Index(SourceLanguage::CountOf); ++i)
-        {
-            m_defaultDownstreamCompilers[i] = PassThroughMode::None;
-        }
-        m_defaultDownstreamCompilers[Index(SourceLanguage::C)] = PassThroughMode::GenericCCpp;
-        m_defaultDownstreamCompilers[Index(SourceLanguage::CPP)] = PassThroughMode::GenericCCpp;
-        m_defaultDownstreamCompilers[Index(SourceLanguage::CUDA)] = PassThroughMode::NVRTC;
+        Session* templateSession = nullptr;
+        Index userCount = 0;
+    };
+
+    std::mutex mutex;
+    Entry entries[2];
+};
+
+SharedBuiltinModulesRegistry& getSharedBuiltinModulesRegistry()
+{
+    // The registry is never destroyed, because a global session that is still alive during
+    // static destruction must still be able to release its template session.
+    alignas(SharedBuiltinModulesRegistry) static unsigned char
+        storage[sizeof(SharedBuiltinModulesRegistry)];
+    static SharedBuiltinModulesRegistry* registry = new (storage) SharedBuiltinModulesRegistry();
+    return *registry;
+}
+} // namespace
+
+/// Get the template session that owns the frozen builtin modules described by `desc`, creating
+/// it if needed, and count one more user of it.
+static SlangResult _acquireBuiltinTemplateSession(
+    SlangGlobalSessionDesc const& desc,
+    Session*& outTemplateSession)
+{
+    auto& registry = getSharedBuiltinModulesRegistry();
+
+    // We hold the lock while creating a template session, so that concurrent requests for the
+    // same builtin modules wait for it instead of each creating their own.
+    std::lock_guard<std::mutex> lock(registry.mutex);
+
+    auto& entry = registry.entries[desc.enableGLSL ? 1 : 0];
+    if (!entry.templateSession)
+    {
+        // The template session loads its builtin modules exactly as an ordinary global session
+        // with the same description would.
+        SlangGlobalSessionDesc templateDesc = {};
+        templateDesc.apiVersion = desc.apiVersion;
+        templateDesc.enableGLSL = desc.enableGLSL;
+        GlobalSessionInternalDesc templateInternalDesc = {};
+        templateInternalDesc.disableSharedBuiltinModules = true;
+
+        ComPtr<slang::IGlobalSession> templateGlobalSession;
+        SLANG_RETURN_ON_FAIL(slang_createGlobalSessionImpl(
+            &templateDesc,
+            &templateInternalDesc,
+            templateGlobalSession.writeRef()));
+
+        auto templateSession = static_cast<Session*>(templateGlobalSession.get());
+        templateSession->freezeBuiltinModulesForSharing();
+
+        entry.templateSession = templateSession;
+        templateGlobalSession.detach();
     }
 
-    // Set up default prelude code for target languages that need a prelude
-    m_languagePreludes[Index(SourceLanguage::CUDA)] = get_slang_cuda_prelude();
-    m_languagePreludes[Index(SourceLanguage::CPP)] = get_slang_cpp_prelude();
-    m_languagePreludes[Index(SourceLanguage::HLSL)] = get_slang_hlsl_prelude();
+    entry.userCount++;
+    outTemplateSession = entry.templateSession;
+    return SLANG_OK;
+}
 
-    if (!spirvCoreGrammarInfo)
-        spirvCoreGrammarInfo = SPIRVCoreGrammarInfo::getEmbeddedVersion();
+/// Count one less user of the template session that owns the frozen builtin modules described
+/// by `enableGLSL`, and destroy the template session if it has no users left.
+static void _releaseBuiltinTemplateSession(Session* templateSession, bool enableGLSL)
+{
+    auto& registry = getSharedBuiltinModulesRegistry();
+
+    Session* templateSessionToDestroy = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(registry.mutex);
+
+        auto& entry = registry.entries[enableGLSL ? 1 : 0];
+        SLANG_RELEASE_ASSERT(entry.templateSession == templateSession && entry.userCount > 0);
+        if (--entry.userCount == 0)
+        {
+            templateSessionToDestroy = entry.templateSession;
+            entry.templateSession = nullptr;
+        }
+    }
+
+    // Destroying the template session can take a while, and does not need the lock.
+    if (templateSessionToDestroy)
+        static_cast<slang::IGlobalSession*>(templateSessionToDestroy)->release();
+}
+
+Session::SharedBuiltinModulesLease::~SharedBuiltinModulesLease()
+{
+    if (templateSession)
+        _releaseBuiltinTemplateSession(templateSession, enableGLSL);
+}
+
+SlangResult Session::createWithSharedBuiltinModules(
+    SlangGlobalSessionDesc const& desc,
+    slang::IGlobalSession** outGlobalSession)
+{
+    Session* templateSession = nullptr;
+    SLANG_RETURN_ON_FAIL(_acquireBuiltinTemplateSession(desc, templateSession));
+
+    // The new session takes over the user count immediately, so that the template session is
+    // released even if initialization fails.
+    Session* session = new Session();
+    ComPtr<slang::IGlobalSession> result(session);
+    session->m_sharedBuiltinModules.templateSession = templateSession;
+    session->m_sharedBuiltinModules.enableGLSL = desc.enableGLSL;
+
+    session->_initWithSharedBuiltinModules();
+
+    *outGlobalSession = result.detach();
+    return SLANG_OK;
+}
+
+void Session::freezeBuiltinModulesForSharing()
+{
+    SLANG_ASSERT(!sharesBuiltinModules());
+
+    auto builtinASTBuilder = m_rootASTBuilder.get();
+    SLANG_AST_BUILDER_RAII(builtinASTBuilder);
+
+    // Reading the AST of a builtin module on demand modifies the module, so we read all of it
+    // now. Exported declarations are read first, so that every declaration that a lookup by
+    // mangled name could return is among the containers visited below.
+    for (auto& [moduleName, module] : m_builtinLinkage->mapNameToLoadedModules)
+        module->getModuleDecl()->prepareSerializedExportsForConcurrentReads();
+
+    // We visit every container that the builder owns, rather than walking the declaration tree,
+    // because not every container is a direct member of another (for example, the inner
+    // declaration of a generic is not). Reading the members of a container can allocate further
+    // containers, which the visit then reaches as well.
+    builtinASTBuilder->forEachContainerDecl(
+        [&](ContainerDecl* containerDecl)
+        {
+            containerDecl->prepareDirectMemberDeclsForConcurrentReads();
+
+            // A builtin generic caches the arguments that refer to it from within its own body.
+            if (auto genericDecl = as<GenericDecl>(containerDecl))
+                getDefaultSubstitutionArgs(builtinASTBuilder, nullptr, genericDecl);
+        });
+
+    // The keyword declarations of the base language module are created directly instead of
+    // being deserialized, so unlike deserialized builtin declarations (see
+    // `ASTSerialReadContext::_cleanUpASTNode`) they have not been marked as fully checked. They
+    // have nothing to check, and marking them means that semantic checking never needs to
+    // modify them.
+    baseModuleDecl->checkState = DeclCheckState::CapabilityChecked;
+    for (auto memberDecl : baseModuleDecl->getDirectMemberDecls())
+        memberDecl->checkState = DeclCheckState::CapabilityChecked;
+
+    getSharedASTBuilder()->createLazyBuiltinState();
+
+    // Every `Val` caches its resolution and capability sets cache their thawed form. We fill in
+    // these caches for every value of the builtin modules, repeating until the steps stop
+    // creating new values.
+    List<Val*> builtinVals;
+    Count preparedValCount = 0;
+    while (Count(builtinASTBuilder->m_cachedNodes.getCount()) != preparedValCount)
+    {
+        builtinVals.clear();
+        for (auto& [valKey, val] : builtinASTBuilder->m_cachedNodes)
+            builtinVals.add(val);
+        preparedValCount = builtinVals.getCount();
+
+        for (auto val : builtinVals)
+        {
+            val->resolve();
+            if (auto capabilitySetVal = as<CapabilitySetVal>(val))
+                capabilitySetVal->thaw();
+        }
+    }
+
+    // Linking against the IR of a builtin module uses an acceleration structure that is built on
+    // first use; building it now means that linking only reads the module.
+    for (auto& [moduleName, module] : m_builtinLinkage->mapNameToLoadedModules)
+    {
+        if (auto irModule = module->getIRModule())
+            irModule->_ensureLinkingInfo();
+    }
+
+    namePool.freeze();
+    builtinASTBuilder->freeze();
 }
 
 Session::~Session()
@@ -236,6 +479,19 @@ void Session::_initCodeGenTransitionMap()
 
 void Session::addBuiltins(char const* sourcePath, char const* source)
 {
+    // The builtin scopes of a session that shares its builtin modules are shared with other
+    // sessions and cannot be extended (see `sharesBuiltinModules()`). Such a session can be
+    // avoided by setting `SLANG_DISABLE_SHARED_BUILTINS=1`.
+    if (sharesBuiltinModules())
+    {
+        SLANG_ASSERT_FAILURE("addBuiltins is not supported by a session with shared builtins");
+        fprintf(
+            stderr,
+            "warning: addBuiltins ignored because builtin modules are shared between global "
+            "sessions; set SLANG_DISABLE_SHARED_BUILTINS=1 to disable sharing.\n");
+        return;
+    }
+
     auto sourceBlob = StringBlob::moveCreate(String(source));
 
     // TODO(tfoley): Add ability to directly new builtins to the appropriate scope
@@ -412,6 +668,10 @@ SlangResult Session::compileBuiltinModule(
     slang::BuiltinModuleName moduleName,
     slang::CompileCoreModuleFlags compileFlags)
 {
+    // The builtin modules of this session are frozen and shared with other sessions.
+    if (sharesBuiltinModules())
+        return SLANG_E_NOT_AVAILABLE;
+
     SLANG_AST_BUILDER_RAII(m_builtinLinkage->getASTBuilder());
 
 #ifdef _DEBUG
@@ -491,6 +751,9 @@ SlangResult Session::loadBuiltinModule(
 {
     SLANG_PROFILE;
 
+    // The builtin modules of this session are frozen and shared with other sessions.
+    if (sharesBuiltinModules())
+        return SLANG_E_NOT_AVAILABLE;
 
     SLANG_AST_BUILDER_RAII(m_builtinLinkage->getASTBuilder());
 
@@ -534,6 +797,22 @@ SlangResult Session::saveBuiltinModule(
     SlangArchiveType archiveType,
     ISlangBlob** outBlob)
 {
+    // Serializing a module fills in lazily-built lookup tables of the module, which must not
+    // happen to builtin modules that other sessions share. A private global session with the
+    // same description loads identical builtin modules, so we serialize its copy instead.
+    if (sharesBuiltinModules())
+    {
+        SlangGlobalSessionDesc desc = {};
+        desc.enableGLSL = m_sharedBuiltinModules.enableGLSL;
+        GlobalSessionInternalDesc internalDesc = {};
+        internalDesc.disableSharedBuiltinModules = true;
+
+        ComPtr<slang::IGlobalSession> privateSession;
+        SLANG_RETURN_ON_FAIL(
+            slang_createGlobalSessionImpl(&desc, &internalDesc, privateSession.writeRef()));
+        return privateSession->saveBuiltinModule(moduleTag, archiveType, outBlob);
+    }
+
     // If no builtin modules have been loaded, then there is
     // nothing to save, and we fail immediately.
     //

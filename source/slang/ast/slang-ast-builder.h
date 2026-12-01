@@ -8,6 +8,8 @@
 #include "slang-ast-support-types.h"
 #include "slang/ir/slang-ir.h"
 
+#include <memory>
+#include <mutex>
 #include <type_traits>
 
 namespace Slang
@@ -90,11 +92,29 @@ public:
         return m_thisTypeName;
     }
 
+    /// Create every builtin type and name that this shared builder would otherwise create
+    /// lazily on first use.
+    ///
+    /// We call this before freezing a global session's builtin modules for sharing (see
+    /// `Session::freezeBuiltinModulesForSharing`): once frozen, this shared builder is reachable
+    /// from several threads through the frozen root AST builder, so its lazily-filled fields
+    /// must already be filled in.
+    void createLazyBuiltinState();
+
 private:
     friend class RootASTBuilder;
+    friend class DerivedSessionASTBuilder;
 
     /// Initialize a shared AST builder owned by the given `rootASTBuilder`.
     SharedASTBuilder(Session* globalSession, RootASTBuilder* rootASTBuilder);
+
+    /// Initialize the shared AST builder of a global session that shares the frozen builtin
+    /// modules described by `frozenBuiltins`.
+    ///
+    /// The new shared builder starts with every builtin type and declaration that
+    /// `frozenBuiltins` has recorded, and reports the frozen root AST builder that owns the
+    /// builtin modules as its inner builder, but it uses the name pool and epoch of `session`.
+    SharedASTBuilder(Session* session, SharedASTBuilder const& frozenBuiltins);
 
 protected:
     // State shared between ASTBuilders
@@ -216,6 +236,8 @@ struct ValKeyEqual
 class ASTBuilder : public RefObject
 {
     friend class SharedASTBuilder;
+    friend class DerivedSessionASTBuilder;
+    friend class CapabilitySetVal;
     friend struct CapabilitySet;
 
 public:
@@ -246,6 +268,7 @@ public:
     template<typename T>
     T* createImpl()
     {
+        FrozenBuilderAllocationLock lock(this, IsBaseOf<Val, T>::Value);
         auto alloced = m_arena.allocate(sizeof(T));
         memset(alloced, 0, sizeof(T));
         auto result = _initAndAdd(new (alloced) T);
@@ -255,6 +278,7 @@ public:
     template<typename T, typename... TArgs>
     T* createImpl(TArgs&&... args)
     {
+        FrozenBuilderAllocationLock lock(this, IsBaseOf<Val, T>::Value);
         auto alloced = m_arena.allocate(sizeof(T));
         memset(alloced, 0, sizeof(T));
         auto result = _initAndAdd(new (alloced) T(std::forward<TArgs>(args)...));
@@ -952,10 +976,90 @@ public:
     ///
     bool isDescendentOf(ASTBuilder* ancestor);
 
+    /// Is this builder frozen?
+    ///
+    /// A frozen builder owns the AST of builtin modules that several global sessions share
+    /// (see `Session::freezeBuiltinModulesForSharing`). The nodes it allocated before freezing
+    /// are immutable from then on, and threads working on behalf of different global sessions
+    /// read them concurrently without synchronization.
+    ///
+    /// A frozen builder can still be asked to create a new `Val` whose operands it owns. For
+    /// example, the first time any session refers to `vector<float, 5>`, the type is created
+    /// here, because the builtin `vector` declaration and `float` type both belong to this
+    /// builder. Such creations happen under a lock and go into a separate cache (see
+    /// `_getOrCreateValInFrozenBuilder`), so each value still has exactly one canonical node.
+    ///
+    bool isFrozen() const { return m_frozenState != nullptr; }
+
+    /// Freeze this builder; see `isFrozen()`.
+    ///
+    /// The caller must have finished every lazy computation that would otherwise write to the
+    /// nodes of this builder (see `Session::freezeBuiltinModulesForSharing`).
+    void freeze();
+
+    /// Call `visit` on every `ContainerDecl` that this builder has allocated, including those
+    /// allocated while `visit` runs.
+    template<typename TVisit>
+    void forEachContainerDecl(TVisit const& visit)
+    {
+        // A container owns the list of its members, so `_initAndAdd` records every container in
+        // `m_dtorNodes`.
+        static_assert(!std::is_trivially_destructible<ContainerDecl>::value);
+        for (Index i = 0; i < m_dtorNodes.getCount(); ++i)
+        {
+            if (auto containerDecl = as<ContainerDecl>(m_dtorNodes[i]))
+                visit(containerDecl);
+        }
+    }
+
 private:
     Val* _getOrCreateImplSlowPath(ValNodeDesc&& desc);
     ASTBuilder* _findAppropriateASTBuilderForVal(ValNodeDesc const& desc);
     Val* _getOrCreateValDirectly(ValNodeDesc&& desc);
+
+    /// Find or create the `Val` described by `desc` in this frozen builder.
+    ///
+    /// The frozen `m_cachedNodes` dictionary has already been searched; this function looks for
+    /// (and otherwise creates) the value among those created since the builder was frozen.
+    Val* _getOrCreateValInFrozenBuilder(ValNodeDesc&& desc);
+
+    /// State that exists only once a builder has been frozen.
+    struct FrozenState
+    {
+        /// Serializes all allocation and caching in the frozen builder. The mutex is recursive
+        /// because initializing a new node can create the nodes it depends on (for example, a
+        /// new `Decl` gets a `DirectDeclRef`).
+        std::recursive_mutex mutex;
+
+        /// `Val`s created after freezing; see `isFrozen()`.
+        Dictionary<ValKey, Val*, Hash<ValKey>, ValKeyEqual> valsCreatedAfterFreeze;
+    };
+
+    /// Holds the lock of a frozen builder for the duration of a node allocation, and does
+    /// nothing for a builder that is not frozen.
+    struct FrozenBuilderAllocationLock
+    {
+        FrozenBuilderAllocationLock(ASTBuilder* builder, bool isCreatingVal)
+            : m_mutex(builder->m_frozenState ? &builder->m_frozenState->mutex : nullptr)
+        {
+            if (!m_mutex)
+                return;
+
+            // The nodes of a frozen builder represent builtin modules that are already fully
+            // checked, so the only new nodes they need are `Val`s that canonicalize values
+            // built from them (see `isFrozen()`).
+            SLANG_ASSERT(isCreatingVal);
+            SLANG_UNUSED(isCreatingVal);
+            m_mutex->lock();
+        }
+        ~FrozenBuilderAllocationLock()
+        {
+            if (m_mutex)
+                m_mutex->unlock();
+        }
+
+        std::recursive_mutex* m_mutex;
+    };
 
 protected:
     /// Default constructor.
@@ -1027,7 +1131,14 @@ protected:
     /// Cache for CapabilitySet::freeze() to avoid recreating identical CapabilitySetVal objects
     Dictionary<CapabilitySet, CapabilitySetVal*> m_capabilitySetCache;
 
+    /// Cache for `CapabilitySetVal::thaw()` of values that belong to a frozen builder, which
+    /// cannot cache the result on the value itself (see `ASTBuilder::isFrozen()`).
+    Dictionary<CapabilitySetVal const*, CapabilitySet> m_thawedCapabilitySetCache;
+
     MemoryArena m_arena;
+
+    /// Non-null once this builder has been frozen; see `isFrozen()`.
+    std::unique_ptr<FrozenState> m_frozenState;
 };
 
 /// An `ASTBuilder` that is at the root of its own hierarchy.
@@ -1046,6 +1157,32 @@ public:
     /// Construct a root AST builder for the given `globalSession`.
     ///
     RootASTBuilder(Session* globalSession);
+
+private:
+    SharedASTBuilder m_sharedASTBuilderStorage;
+};
+
+/// The root of the AST builder hierarchy of a global session that shares its builtin modules
+/// with other global sessions.
+///
+/// Consider a process with two global sessions that share builtin modules. The AST of those
+/// modules belongs to one frozen `RootASTBuilder` (see `ASTBuilder::isFrozen()`), and each
+/// session has its own `DerivedSessionASTBuilder`, which is a child of the frozen builder. The
+/// AST builder of every linkage that a session creates is in turn a child of the session's
+/// `DerivedSessionASTBuilder`.
+///
+/// A `DerivedSessionASTBuilder` owns the `SharedASTBuilder` of its session, which ties AST
+/// building to the session's name pool and epoch. That shared builder reports the frozen
+/// builder as its inner builder, so a `Val` whose operands all come from the builtin modules is
+/// still created and cached by the frozen builder, giving it a single canonical node across all
+/// of the sessions.
+///
+class DerivedSessionASTBuilder : public ASTBuilder
+{
+public:
+    /// Construct the root AST builder of `globalSession`, which shares the builtin modules owned
+    /// by the frozen `builtinASTBuilder`.
+    DerivedSessionASTBuilder(Session* globalSession, RootASTBuilder* builtinASTBuilder);
 
 private:
     SharedASTBuilder m_sharedASTBuilderStorage;
