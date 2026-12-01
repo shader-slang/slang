@@ -2811,6 +2811,17 @@ local insts = {
 			{
 				DisallowSpecializationWithExistentialsDecoration = { },
 			},
+			{
+				ConstantFoldFailureDiagnosed = {
+                                        -- Marks that the constant fold failure of this IR instruction
+                                        -- has been diagnosed. This avoids diagnosing the same issue by
+                                        -- successive SCCP passes.
+                                        --
+                                        -- For example,
+                                        -- 'div(-9223372036854775808 : Int64, -1 : Int64)' has a target-defined
+                                        -- result and cannot be constant-folded by target-independent passes.
+                                },
+			},
 		},
 	},
 	-- Decoration
