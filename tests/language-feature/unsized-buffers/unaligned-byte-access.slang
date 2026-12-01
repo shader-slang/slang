@@ -1,11 +1,11 @@
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -cpu -compute -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -cuda -compute -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -llvm -compute -output-using-type
-//TEST(compute,metal):COMPARE_COMPUTE(filecheck-buffer=CHECK): -metal -compute -output-using-type
+//TEST(compute):COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -compute -output-using-type
+//TEST(compute):COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK): -compute -output-using-type
+//TEST(compute):COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK): -compute -output-using-type
+//TEST(compute,metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHECK): -compute -output-using-type
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -validate-ir -DUSE_UINT2=1
 //TEST:SIMPLE(filecheck=WGSL-SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir -DUSE_UINT2=1
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -wgpu -compute -output-using-type -xslang -DUSE_UINT2=1
+//TEST(compute):COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=CHECK): -compute -output-using-type -xslang -DUSE_UINT2=1
 
 // Byte-address loads and stores require only four-byte alignment for eight-byte values. Converting to
 // an unsized view must preserve this contract when it omits the byte count.
