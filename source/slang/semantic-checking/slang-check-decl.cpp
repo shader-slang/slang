@@ -5431,9 +5431,20 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
         {
             parentIsExtensionOfInterface =
                 (bool)targetDeclRefType->getDeclRef().as<InterfaceDecl>();
+            // The `extension<T : ...> T` form refines the interfaces its parameter is
+            // constrained to, with no witness table of its own. A generic extension of
+            // a concrete type (`extension<T> Foo<T> : ...`) instead declares a normal
+            // per-instantiation conformance, which the generic-conformance rule below
+            // is responsible for.
+            parentIsGenericExtension =
+                (bool)(parentExtensionDecl->parentDecl &&
+                       as<GenericDecl>(parentExtensionDecl->parentDecl) &&
+                       targetDeclRefType->getDeclRef().as<GenericTypeParamDecl>());
         }
-        parentIsGenericExtension = (bool)(parentExtensionDecl->parentDecl &&
-                                          as<GenericDecl>(parentExtensionDecl->parentDecl));
+        parentIsGenericExtension =
+            parentIsGenericExtension || (bool)(parentExtensionDecl->parentDecl &&
+                                               as<GenericDecl>(parentExtensionDecl->parentDecl) &&
+                                               parentExtensionDecl->targetType.type == nullptr);
     }
     bool isRefinement =
         parentInterfaceDecl || parentIsExtensionOfInterface || parentIsGenericExtension;

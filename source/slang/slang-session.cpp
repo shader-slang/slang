@@ -1014,7 +1014,11 @@ SLANG_NO_THROW SlangResult SLANG_MCALL Linkage::createTypeConformanceComponentTy
     SLANG_AST_BUILDER_RAII(getASTBuilder());
 
     RefPtr<TypeConformance> result;
-    DiagnosticSink sink;
+    // A source manager is needed to render located diagnostics: the conformance
+    // component's IR generation can diagnose problems (e.g. a conformanceIdOverride
+    // conflicting with a source-declared [__ConformanceID(...)]) whose locations point
+    // into the module's source.
+    DiagnosticSink sink(getSourceManager(), nullptr);
     applySettingsToDiagnosticSink(&sink, &sink, m_optionSet);
 
     SLANG_EXCEPTION_TRY

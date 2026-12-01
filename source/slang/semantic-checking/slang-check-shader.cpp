@@ -3459,6 +3459,16 @@ RefPtr<ComponentType> createUnspecializedGlobalComponentType(FrontEndCompileRequ
             conformanceComponent.writeRef(),
             sequentialId,
             diagnostics.writeRef());
+        // A created component can still carry diagnostics, e.g. a
+        // conformanceIdOverride that conflicts with an explicit
+        // [__ConformanceID(...)] in the source, so report the blob on success
+        // too, not only when creation fails.
+        if (diagnostics)
+        {
+            compileRequest->getSink()->diagnoseRaw(
+                Severity::Error,
+                UnownedStringSlice((char*)diagnostics->getBufferPointer()));
+        }
         if (!conformanceComponent)
         {
             // If we failed to create the conformance component, then
@@ -3466,12 +3476,6 @@ RefPtr<ComponentType> createUnspecializedGlobalComponentType(FrontEndCompileRequ
             //
             compileRequest->getSink()->diagnose(
                 Diagnostics::CannotCreateTypeConformance{.conformance = stringValue});
-            if (diagnostics)
-            {
-                compileRequest->getSink()->diagnoseRaw(
-                    Severity::Error,
-                    UnownedStringSlice((char*)diagnostics->getBufferPointer()));
-            }
             continue;
         }
         conformanceComponents.add(static_cast<TypeConformance*>(conformanceComponent.get()));
