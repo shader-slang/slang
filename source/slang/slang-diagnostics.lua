@@ -6025,7 +6025,8 @@ err(
     "duplicate-explicit-conformance-id",
     50108,
     "duplicate explicit conformance ID",
-    span { loc = "location", message = "Explicit conformance ID '~id:Int' is already used by another declared conformance to interface '~interfaceType'. Give each conformance a distinct ID." }
+    span { loc = "location", message = "Explicit conformance ID '~id:Int' is already used by another declared conformance to interface '~interfaceType'. Give each conformance a distinct ID." },
+    note { message = "the first conformance to use ID '~id:Int' on interface '~interfaceType' is here", span { loc = "firstLocation" } }
 )
 
 err(

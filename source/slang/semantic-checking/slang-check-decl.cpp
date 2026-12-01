@@ -5341,10 +5341,9 @@ void SemanticsDeclBasesVisitor::visitInheritanceDecl(InheritanceDecl* inheritanc
     }
 
     // Per-base attributes like `[__ConformanceID(...)]` are attached to the
-    // InheritanceDecl by the parser, but inheritance declarations are not routed
-    // through the generic declaration checking that resolves attributes, so
-    // they are resolved and validated here, after the base type is known.
-    checkModifiers(inheritanceDecl);
+    // InheritanceDecl by the parser and resolved by the generic modifier-checking
+    // pass, which runs before this visitor; `checkConformanceIDRequirements`
+    // below relies on that resolution having happened.
 
     // The flattening above may already have checked synthetic inheritance
     // declarations for the other elements of an `&` conjunction; this call
@@ -5409,7 +5408,8 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
                 getSink()->diagnose(Diagnostics::DuplicateExplicitConformanceId{
                     .id = (int64_t)id,
                     .interfaceType = interfaceTypeStr.produceString(),
-                    .location = conformanceIDAttr->loc});
+                    .location = conformanceIDAttr->loc,
+                    .firstLocation = firstLoc});
             }
             else
             {
@@ -5442,7 +5442,21 @@ void SemanticsDeclBasesVisitor::checkConformanceIDRequirements(InheritanceDecl* 
 
     if (interfaceDecl->findModifier<RequiresExplicitConformanceIDsAttribute>())
     {
-        if (!inheritanceDecl->findModifier<ConformanceIDAttribute>())
+        // The concrete `ConformanceIDAttribute` only replaces the parsed attribute
+        // once its argument has checked cleanly; a failed check leaves an
+        // unresolved attribute in place, and its own error has already been
+        // diagnosed, so the missing-ID error would only pile noise onto it.
+        bool hasExplicitIDAttr = false;
+        for (auto attr : inheritanceDecl->getModifiersOfType<AttributeBase>())
+        {
+            if (attr->keywordName &&
+                attr->keywordName->text.getUnownedSlice() == toSlice("__ConformanceID"))
+            {
+                hasExplicitIDAttr = true;
+                break;
+            }
+        }
+        if (!hasExplicitIDAttr)
         {
             StringBuilder interfaceTypeStr;
             printDiagnosticArg(interfaceTypeStr, baseType);

@@ -16,6 +16,7 @@ struct A : [__ConformanceID(7)] ILight
 struct B : [__ConformanceID(7)] ILight
 //CHECK:    ^^^^^^^^^^^^^^^ duplicate explicit conformance ID
 //CHECK:    ^^^^^^^^^^^^^^^ Explicit conformance ID '7' is already used by another declared conformance to interface 'ILight'. Give each conformance a distinct ID.
+//CHECK: the first conformance to use ID '7' on interface 'ILight' is here
 {
     float intensity() { return 0.0; }
 }
