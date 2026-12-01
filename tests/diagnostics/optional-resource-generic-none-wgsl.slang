@@ -6,15 +6,10 @@
 // just on SPIR-V/GLSL.
 //
 // The diagnostic points at the subscript call site, not at the `none` in the
-// getter. On WGSL the getter call is rebuilt by type legalization, and once the
-// rebuilt call carries the source location the user wrote, the inlining in the
-// post-legalization specializeResourceUsage pass attributes the cloned
-// instructions to the call site (its documented call-site-first preference)
-// instead of falling back to each cloned instruction's own location. This is
-// not the MandatoryEarlyInliningPass, which runs before target legalization.
-// The SPIR-V and GLSL siblings still pin `none`: their getter call does not go
-// through the same rebuild, so the inliner keeps falling back to the cloned
-// instruction's own location there.
+// getter. The accessor returning `Optional<T>` is auto force-inlined at lowering
+// on every target, so the default construction materializes in the caller and the
+// diagnostic lands on the expression whose evaluation needs the opaque local —
+// the same location the SPIR-V and GLSL siblings pin.
 
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target wgsl
 

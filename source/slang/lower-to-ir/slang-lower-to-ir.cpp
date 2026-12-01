@@ -14068,13 +14068,17 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         // then trips target uniformity analysis (e.g. Tint's composite-value analysis) once
         // the value flows from a varying entry parameter. The rule keys on the declared
         // result type only, so a getter whose result is a generic parameter that later
-        // specializes to `Optional<T>` stays a call. An explicit `[ForceInline]` already
-        // produces this decoration through the modifier lowering below, so it is not stacked
-        // here, and an explicit `[noinline]` keeps the getter call-shaped as the user
-        // intended.
+        // specializes to `Optional<T>` stays a call. An explicit inline attribute on the
+        // accessor itself — `[ForceInline]`, `[__unsafeForceInlineEarly]`, or `[noinline]` —
+        // already decides the question and is not overridden here (the modifier lowering
+        // below adds the decoration from the first two; `[noinline]` keeps the getter
+        // call-shaped as the user intended). Attributes on the enclosing property or
+        // subscript declaration are not resolved; only accessor-level attributes are
+        // consulted, matching the setter rule above.
         if (as<GetterDecl>(decl))
         {
             if (!decl->findModifier<ForceInlineAttribute>() &&
+                !decl->findModifier<UnsafeForceInlineEarlyAttribute>() &&
                 !decl->findModifier<NoInlineAttribute>() && as<IROptionalType>(info.resultType))
             {
                 getBuilder()->addForceInlineDecoration(irFunc);

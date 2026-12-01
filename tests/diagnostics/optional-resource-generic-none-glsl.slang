@@ -2,6 +2,11 @@
 // `kIROp_DefaultConstruct` rejection is gated on `isKhronosTarget(target)`, which
 // covers both SPIR-V and GLSL. GLSL has a distinct emit path (slang-emit-glsl.cpp)
 // and could regress independently, so pin the diagnostic for `-target glsl` too.
+//
+// The accessor returning `Optional<T>` is auto force-inlined, so the default
+// construction materializes in the caller and the diagnostic lands on the
+// expression whose evaluation needs the opaque local rather than on the `none` —
+// the same location the SPIR-V sibling pins.
 
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target glsl
 

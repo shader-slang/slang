@@ -2,14 +2,19 @@
 //TEST:SIMPLE(filecheck=WITHOUT_UV): -target wgsl -stage fragment -entry withoutUVEntry
 //TEST:SIMPLE(filecheck=PLAIN_GETTER): -target wgsl -stage fragment -entry plainGetterEntry
 //TEST:SIMPLE(filecheck=NOINLINE_GETTER): -target wgsl -stage fragment -entry noinlineGetterEntry
+//TEST:SIMPLE(filecheck=FORCED_GETTER): -target wgsl -stage fragment -entry forcedGetterEntry
+//TEST:SIMPLE(filecheck=GENERIC_GETTER): -target wgsl -stage fragment -entry genericGetterEntry
 //TEST:SIMPLE(filecheck=WITH_UV_HLSL): -target hlsl -stage fragment -entry withUVEntry
 
-// A property getter whose result type is `Optional<T>` is always force-inlined, so the
+// A property getter returning `Optional<T>` is always force-inlined, so the
 // constant discriminant of a `Conditional<T, true>` specialization reaches the `if(let)`
 // branch site and the branch folds away — otherwise Tint's composite-value uniformity
 // analysis taints the whole `Optional` struct from the varying entry parameter and
-// rejects `textureSample` under the surviving branch. The `PLAIN_GETTER` entry pins the
-// rule's boundary: a getter returning a plain (non-`Optional`) type stays a call.
+// rejects `textureSample` under the surviving branch. The `PLAIN_GETTER`,
+// `NOINLINE_GETTER`, `FORCED_GETTER`, and `GENERIC_GETTER` entries pin the rule's
+// boundary: a non-`Optional` getter, an explicit `[noinline]`, and a getter whose
+// declared result is a generic parameter all stay call-shaped, while an explicit
+// `[ForceInline]` folds like the auto case.
 
 interface IOptionalInterface
 {
@@ -44,6 +49,27 @@ struct NoInlineFragInput
     {
         [noinline]
         get { return uv; }
+    }
+}
+
+struct ForcedFragInput
+{
+    Optional<float2> uv;
+
+    property Optional<float2> uvValue
+    {
+        [ForceInline]
+        get { return uv; }
+    }
+}
+
+struct Box<T>
+{
+    T v;
+
+    property T item
+    {
+        get { return v; }
     }
 }
 
@@ -88,6 +114,26 @@ float4 noinlineGetterEntry(NoInlineFragInput input) : SV_Target
     return float4(0);
 }
 
+[shader("fragment")]
+float4 forcedGetterEntry(ForcedFragInput input) : SV_Target
+{
+    if (let uv = input.uvValue)
+    {
+        return texture01.Sample(sampler, uv);
+    }
+    return float4(0);
+}
+
+[shader("fragment")]
+float4 genericGetterEntry(Box<Conditional<float2, true>> input) : SV_Target
+{
+    if (let uv = input.item.get())
+    {
+        return texture01.Sample(sampler, uv);
+    }
+    return float4(0);
+}
+
 // The `bUv=true` specialization calls `textureSample` with the field directly; anchored at
 // the struct definition, the `NOT` checks cover the whole module from there to the end.
 // WITH_UV: struct ConditionalFragInput_0
@@ -109,11 +155,21 @@ float4 noinlineGetterEntry(NoInlineFragInput input) : SV_Target
 // PLAIN_GETTER: PlainFragInput_tintValue_get_0(
 
 // An explicit `[noinline]` wins over the auto force-inline grant, so the
-// `Optional<T>` getter stays call-shaped and its discriminant branch survives —
-// the decided user-intent priority, pinned as this entry's expected output.
+// `Optional<T>` getter stays call-shaped — the decided user-intent priority, pinned
+// by the getter's own function and call surviving in the emitted WGSL.
 // NOINLINE_GETTER: fn NoInlineFragInput_uvValue_get_0( this_0 : NoInlineFragInput_0) -> _slang_Optional_vectorx3Cfloatx2C2x3E_0
 // NOINLINE_GETTER: NoInlineFragInput_uvValue_get_0(
-// NOINLINE_GETTER: if(
+
+// An explicit `[ForceInline]` and the auto grant produce the same result: the getter
+// is inlined and disappears from the emitted code (no getter function survives).
+// FORCED_GETTER-NOT: ForcedFragInput_uvValue_get_0
+// FORCED_GETTER: textureSample
+
+// A getter whose declared result is a generic parameter stays a call even when the
+// type argument specializes to something `Optional`-like: the rule keys on the
+// declared result type (the parameter `T`, here), so `Box_item_get_0` survives.
+// GENERIC_GETTER: fn Box_item_get_0( this_0 : Box_0) -> vec2<f32>
+// GENERIC_GETTER: Box_item_get_0(
 
 // The auto-inlined getter folds on the HLSL target the same way: the sample reads the
 // field directly with no branch around it.
