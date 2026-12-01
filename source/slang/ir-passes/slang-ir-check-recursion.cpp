@@ -94,8 +94,6 @@ void checkFunctionRecursionImpl(
     DiagnosticSink* sink,
     bool forceInlinedRecursionOnly)
 {
-    // This function returns nothing: after a recursion cycle is diagnosed it stops scanning
-    // the current function, but the module-level walk continues with the next function.
     for (auto block : func->getBlocks())
     {
         for (auto inst : block->getChildren())

@@ -161,7 +161,9 @@ float4 genericGetterEntry(Box<Conditional<float2, true>> input) : SV_Target
 // NOINLINE_GETTER: NoInlineFragInput_uvValue_get_0(
 
 // An explicit `[ForceInline]` and the auto grant produce the same result: the getter
-// is inlined and disappears from the emitted code (no getter function survives).
+// is inlined and disappears from the emitted code — anchored at the first emitted
+// line, the `NOT` covers the whole module.
+// FORCED_GETTER: var texture01_0 : texture_2d<f32>;
 // FORCED_GETTER-NOT: ForcedFragInput_uvValue_get_0
 // FORCED_GETTER: textureSample
 
