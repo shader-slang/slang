@@ -12,8 +12,6 @@ struct TextureArray<T>
     __subscript() -> Optional<T>
     {
         get { return none; }
-//CHECK:             ^^^^ opaque type in local variable is not supported for Khronos targets
-//CHECK:             ^^^^ a resource or other opaque-typed value ('Texture2D') cannot be placed in a function-local variable for Khronos targets (SPIR-V/GLSL) or WGSL; this usually comes from selecting a resource with control flow (e.g. a '?:' or 'if'/'else') or returning one from a function
     }
 }
 
@@ -24,4 +22,6 @@ TextureArray<Texture2D> textures;
 float4 fs_main() : SV_Target
 {
     return textures[].value.Load(int3(0));
+//CHECK:           ^ opaque type in local variable is not supported for Khronos targets
+//CHECK:           ^ a resource or other opaque-typed value ('Texture2D') cannot be placed in a function-local variable for Khronos targets (SPIR-V/GLSL) or WGSL; this usually comes from selecting a resource with control flow (e.g. a '?:' or 'if'/'else') or returning one from a function
 }

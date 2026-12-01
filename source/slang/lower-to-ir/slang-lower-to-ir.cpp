@@ -14061,15 +14061,20 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             }
         }
 
-        // A getter returning `Optional<T>` is the source of the boolean discriminant that
-        // `if(let)` branches on, so it is force-inlined like a setter: the specialized
-        // constant `hasValue` reaches the branch site only through inlining, and otherwise
-        // the surviving branch trips target uniformity analysis (e.g. Tint's composite-value
-        // analysis) when the value flows from a varying entry parameter.
+        // A property getter whose result type is `Optional<T>` is always force-inlined:
+        // whether the returned value feeds an `if(let)` branch is not visible at the getter's
+        // definition, and a call boundary hides the constant discriminant from the
+        // function-local folding that eliminates that branch. A surviving branch then trips
+        // target uniformity analysis (e.g. Tint's composite-value analysis) once the value
+        // flows from a varying entry parameter. The rule keys on the declared result type
+        // only, so a getter whose result is a generic parameter that later specializes to
+        // `Optional<T>` stays a call. An explicit `[ForceInline]` already produces this
+        // decoration through the modifier lowering below, so it is not stacked here, and an
+        // explicit `[noinline]` keeps the getter call-shaped as the user intended.
         if (as<GetterDecl>(decl))
         {
             if (!decl->findModifier<ForceInlineAttribute>() &&
-                as<IROptionalType>(info.resultType) && as<IRFunc>(irFunc))
+                !decl->findModifier<NoInlineAttribute>() && as<IROptionalType>(info.resultType))
             {
                 getBuilder()->addForceInlineDecoration(irFunc);
             }
