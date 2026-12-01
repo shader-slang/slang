@@ -158,7 +158,7 @@ option(SLANG_ENABLE_IR_BREAK_ALLOC "Enable _debugUID on IR allocation")
 option(
     SLANG_IGNORE_ABORT_MSG
     "Ignore the system modal assert dialog while running build tools to help LLM workflow."
-    OFF
+    ON
 )
 if(SLANG_IGNORE_ABORT_MSG)
     add_compile_definitions(SLANG_IGNORE_ABORT_MSG=1)
