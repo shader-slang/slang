@@ -207,7 +207,23 @@ public:
     TestReporter* getTestReporter();
     SlangResult createLanguageServerJSONRPCConnection(Slang::RefPtr<Slang::JSONRPCConnection>& out);
 
-    std::mutex mutex;
+    enum class LockUse
+    {
+        Shared,
+        Requirements,
+        LanguageServer,
+        Executable,
+        Launch,
+        Count,
+    };
+
+    [[nodiscard]] std::unique_lock<std::mutex> lockContext(LockUse use);
+    bool usesNarrowContextLocks() const { return m_narrowContextLocks; }
+    SlangResult createTestToolProcess(
+        const Slang::CommandLine& command,
+        Slang::Process::Flags flags,
+        Slang::RefPtr<Slang::Process>& out);
+
     Slang::RefPtr<Slang::JSONRPCConnection> m_languageServerConnection;
 
     bool isRetry = false;
@@ -241,6 +257,19 @@ protected:
         InnerMainFunc m_func;
         CleanDeviceCacheFunc m_cleanDeviceCacheFunc;
     };
+
+    struct ContextLockTiming
+    {
+        std::atomic<int64_t> count{0};
+        std::atomic<int64_t> waitNs{0};
+    };
+
+    std::mutex m_contextMutex;
+    std::mutex m_languageServerMutex;
+    std::mutex m_processLaunchMutex;
+    ContextLockTiming m_contextLockTimings[int(LockUse::Count)];
+    bool m_narrowContextLocks = false;
+    bool m_profileContextLocks = false;
 
     Slang::List<Slang::RefPtr<Slang::JSONRPCConnection>> m_jsonRpcConnections;
     /// Parallel to m_jsonRpcConnections: requests served by each thread's CURRENT server.

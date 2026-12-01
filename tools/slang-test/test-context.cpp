@@ -7,8 +7,10 @@
 #include "core/slang-string-util.h"
 #include "core/slang-test-tool-util.h"
 
+#include <chrono>
 #include <stdio.h>
 #include <stdlib.h>
+#include <thread>
 
 using namespace Slang;
 
@@ -22,6 +24,14 @@ static constexpr Int kMaxRPCConnectionTimeoutInMs = 24 * 60 * 60 * 1000;
 
 TestContext::TestContext()
 {
+    StringBuilder lockSetting;
+    PlatformUtil::getEnvironmentVariable(
+        UnownedStringSlice::fromLiteral("SLANG_TEST_CONTEXT_LOCKS"),
+        lockSetting);
+    const auto lockMode = lockSetting.getUnownedSlice();
+    m_narrowContextLocks = lockMode == "narrow";
+    m_profileContextLocks = m_narrowContextLocks || lockMode == "baseline";
+
     /// If we are testing on arm, debug, we may want to increase the connection timeout.
 #if (SLANG_PROCESSOR_ARM || SLANG_PROCESSOR_ARM_64) && defined(_DEBUG)
     // 10 mins(!). This seems to be the order of time needed for timeout on a CI ARM test system on
@@ -134,14 +144,113 @@ Result TestContext::init(const char* inExePath)
     return SLANG_OK;
 }
 
+std::unique_lock<std::mutex> TestContext::lockContext(LockUse use)
+{
+    auto* mutex = &m_contextMutex;
+    if (m_narrowContextLocks)
+    {
+        if (use == LockUse::Requirements || use == LockUse::Executable)
+            return {};
+        if (use == LockUse::LanguageServer)
+            mutex = &m_languageServerMutex;
+        if (use == LockUse::Launch)
+            mutex = &m_processLaunchMutex;
+    }
+    else if (use == LockUse::Launch)
+    {
+        return {};
+    }
+    if (!m_profileContextLocks)
+        return std::unique_lock<std::mutex>(*mutex);
+
+    using Clock = std::chrono::steady_clock;
+    const auto start = Clock::now();
+    std::unique_lock<std::mutex> lock(*mutex);
+    const auto elapsed =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
+    auto& timing = m_contextLockTimings[int(use)];
+    timing.count.fetch_add(1, std::memory_order_relaxed);
+    timing.waitNs.fetch_add(elapsed, std::memory_order_relaxed);
+    return lock;
+}
+
+SlangResult TestContext::createTestToolProcess(
+    const CommandLine& command,
+    Process::Flags flags,
+    RefPtr<Process>& out)
+{
+    // Keep creation of child pipes and process launch together. The caller waits for the
+    // process outside this lock.
+    auto lock = lockContext(LockUse::Launch);
+    return Process::create(command, flags, out);
+}
+
 TestContext::~TestContext()
 {
+    if (m_profileContextLocks)
+    {
+        const char* names[] = {"shared", "requirements", "language_server", "executable", "launch"};
+        static_assert(SLANG_COUNT_OF(names) == int(LockUse::Count));
+        for (int i = 0; i < int(LockUse::Count); ++i)
+        {
+            const auto& timing = m_contextLockTimings[i];
+            fprintf(
+                stderr,
+                "SLANG_TEST_CONTEXT_LOCK mode=%s use=%s count=%lld wait_ns=%lld\n",
+                m_narrowContextLocks ? "narrow" : "baseline",
+                names[i],
+                static_cast<long long>(timing.count.load(std::memory_order_relaxed)),
+                static_cast<long long>(timing.waitNs.load(std::memory_order_relaxed)));
+        }
+    }
+
     if (m_languageServerConnection)
     {
         m_languageServerConnection->sendCall(
             LanguageServerProtocol::ExitParams::methodName,
             JSONValue::makeInt(0));
     }
+
+    StringBuilder setting;
+    PlatformUtil::getEnvironmentVariable(
+        UnownedStringSlice::fromLiteral("SLANG_TEST_SERVER_SHUTDOWN"),
+        setting);
+    const auto mode = setting.getUnownedSlice();
+    const bool parallel = mode == "parallel";
+    if (!parallel && mode != "serial")
+        return;
+
+    Index serverCount = 0;
+    for (const auto& connection : m_jsonRpcConnections)
+        serverCount += connection != nullptr;
+
+    using Clock = std::chrono::steady_clock;
+    const auto start = Clock::now();
+    if (parallel && serverCount > 1)
+    {
+        List<std::thread> threads;
+        threads.reserve(serverCount);
+        // The runner threads have joined. Each shutdown thread owns the work on one connection
+        // while the context keeps the references alive until all shutdown threads have joined.
+        for (const auto& connection : m_jsonRpcConnections)
+        {
+            if (connection)
+                threads.add(std::thread([rpc = connection.Ptr()] { rpc->disconnect(); }));
+        }
+        for (auto& thread : threads)
+            thread.join();
+    }
+
+    // This releases the connection references in the same order as the list destructor.
+    m_jsonRpcConnections.clearAndDeallocate();
+    const auto elapsed =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
+    fprintf(
+        stderr,
+        "SLANG_TEST_SERVER_TEARDOWN mode=%s servers=%lld elapsed_ns=%lld\n",
+        parallel ? "parallel" : "serial",
+        static_cast<long long>(serverCount),
+        static_cast<long long>(elapsed));
 }
 
 TestContext::InnerMainFunc TestContext::getInnerMainFunc(const String& dirPath, const String& name)
@@ -206,7 +315,7 @@ TestContext::CleanDeviceCacheFunc TestContext::getCleanDeviceCacheFunc(const Str
 
 DownstreamCompilerSet* TestContext::getCompilerSet()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    auto lock = lockContext(LockUse::Shared);
     if (!compilerSet)
     {
         compilerSet = new DownstreamCompilerSet;
@@ -251,7 +360,7 @@ SlangResult TestContext::_createJSONRPCConnection(RefPtr<JSONRPCConnection>& out
         }
 #endif
 
-        SLANG_RETURN_ON_FAIL(Process::create(
+        SLANG_RETURN_ON_FAIL(createTestToolProcess(
             cmdLine,
             Process::Flag::AttachDebugger | Process::Flag::DisableStdErrRedirection,
             process));
@@ -283,7 +392,8 @@ SlangResult TestContext::createLanguageServerJSONRPCConnection(RefPtr<JSONRPCCon
         cmdLine.setExecutableLocation(ExecutableLocation(exeDirectoryPath, "slangd"));
         cmdLine.addArg("-periodic-diagnostic-update");
         cmdLine.addArg("false");
-        SLANG_RETURN_ON_FAIL(Process::create(cmdLine, Process::Flag::AttachDebugger, process));
+        SLANG_RETURN_ON_FAIL(
+            createTestToolProcess(cmdLine, Process::Flag::AttachDebugger, process));
     }
 
     Stream* writeStream = process->getStream(StdStreamType::In);
