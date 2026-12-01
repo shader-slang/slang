@@ -48,9 +48,9 @@ public:
     /// Creates an unpublished descriptor of a class, box payload, or runtime-array type.
     ///
     /// The descriptor lives until the heap is destroyed. A staging transaction publishes it with
-    /// `publishProgramDescriptor` when it commits; a failed transaction leaves it unpublished, so
+    /// `publishTypeDescriptor` when it commits; a failed transaction leaves it unpublished, so
     /// no later lookup finds it.
-    TypeDescriptor* createProgramDescriptor(HeapObjectKind kind, Address typeAddress);
+    TypeDescriptor* createTypeDescriptor(HeapObjectKind kind, Address typeAddress);
 
     /// Copies `offsets` into descriptor storage owned by this heap.
     ManagedFieldOffsets copyManagedFieldOffsets(ConstArrayView<uint32_t> offsets);
@@ -60,13 +60,13 @@ public:
     /// For example, a second program that allocates the class `Holder` finds the descriptor that
     /// the first program's staging published under `Holder`'s canonical type address, so objects
     /// from both programs share one dynamic type.
-    TypeDescriptor* findProgramDescriptor(HeapObjectKind kind, Address typeAddress) const;
+    TypeDescriptor* findTypeDescriptor(HeapObjectKind kind, Address typeAddress) const;
 
     /// Publishes a descriptor created by a staging transaction once that transaction commits.
-    void publishProgramDescriptor(TypeDescriptor* descriptor);
+    void publishTypeDescriptor(TypeDescriptor* descriptor);
 
-    /// Returns the key that identifies a program descriptor by its kind and canonical type.
-    static uint64_t getProgramDescriptorKey(HeapObjectKind kind, Address typeAddress);
+    /// Returns the key that identifies a type descriptor by its kind and canonical type.
+    static uint64_t getTypeDescriptorKey(HeapObjectKind kind, Address typeAddress);
 
     /// Allocates `byteSize` bytes aligned to `byteAlignment` and constructs a `T` at their start.
     ///
@@ -96,7 +96,7 @@ public:
             deallocateAlignedStorage(storage);
             throw;
         }
-        noteAllocated(object, byteSize);
+        logObjectAllocation(object, byteSize);
         return object;
     }
 
@@ -119,14 +119,8 @@ public:
         void* storage = object;
         object->~T();
         deallocateAlignedStorage(storage);
-        noteFreed(header, type);
+        logObjectFree(header, type);
     }
-
-    /// Allocates storage owned by an object, such as the elements of a runtime array.
-    void* allocatePayload(size_t byteSize, size_t byteAlignment);
-
-    /// Frees storage returned by `allocatePayload`.
-    void freePayload(void* payload) noexcept;
 
     /// Returns the number of objects that have been allocated and not yet freed.
     int64_t getLiveObjectCount() const { return m_liveObjectCount; }
@@ -142,13 +136,13 @@ public:
 #endif
 
 private:
-    void noteAllocated(const ObjectHeader* object, uint64_t byteSize) noexcept;
-    void noteFreed(const ObjectHeader* object, const TypeDescriptor* type) noexcept;
+    void logObjectAllocation(const ObjectHeader* object, uint64_t byteSize) noexcept;
+    void logObjectFree(const ObjectHeader* object, const TypeDescriptor* type) noexcept;
 
     TypeDescriptor m_hostDescriptors[kHeapObjectKindCount];
-    /// Holds program descriptors and their field-offset tables until the heap is destroyed.
+    /// Holds type descriptors and their field-offset tables until the heap is destroyed.
     MemoryArena m_descriptorStorage;
-    Dictionary<uint64_t, TypeDescriptor*> m_programDescriptors;
+    Dictionary<uint64_t, TypeDescriptor*> m_typeDescriptors;
     int64_t m_liveObjectCount = 0;
     uint32_t m_destroyDepth = 0;
     List<ObjectHeader*> m_deferredDestroys;

@@ -58,7 +58,7 @@ const TypeDescriptor* ManagedHeap::getHostDescriptor(HeapObjectKind kind) const
     return descriptor;
 }
 
-uint64_t ManagedHeap::getProgramDescriptorKey(HeapObjectKind kind, Address typeAddress)
+uint64_t ManagedHeap::getTypeDescriptorKey(HeapObjectKind kind, Address typeAddress)
 {
     // Staged type addresses keep their payload in the low 32 bits and their tag in the high byte,
     // so bits 48 to 55 are free to hold the kind.
@@ -66,7 +66,7 @@ uint64_t ManagedHeap::getProgramDescriptorKey(HeapObjectKind kind, Address typeA
     return typeAddress.value | (uint64_t(kind) << 48);
 }
 
-TypeDescriptor* ManagedHeap::createProgramDescriptor(HeapObjectKind kind, Address typeAddress)
+TypeDescriptor* ManagedHeap::createTypeDescriptor(HeapObjectKind kind, Address typeAddress)
 {
     SLANG_ASSERT(
         kind == HeapObjectKind::Class || kind == HeapObjectKind::Box ||
@@ -87,46 +87,23 @@ ManagedFieldOffsets ManagedHeap::copyManagedFieldOffsets(ConstArrayView<uint32_t
     return result;
 }
 
-TypeDescriptor* ManagedHeap::findProgramDescriptor(HeapObjectKind kind, Address typeAddress) const
+TypeDescriptor* ManagedHeap::findTypeDescriptor(HeapObjectKind kind, Address typeAddress) const
 {
     TypeDescriptor* descriptor = nullptr;
-    m_programDescriptors.tryGetValue(getProgramDescriptorKey(kind, typeAddress), descriptor);
+    m_typeDescriptors.tryGetValue(getTypeDescriptorKey(kind, typeAddress), descriptor);
     return descriptor;
 }
 
-void ManagedHeap::publishProgramDescriptor(TypeDescriptor* descriptor)
+void ManagedHeap::publishTypeDescriptor(TypeDescriptor* descriptor)
 {
     SLANG_ASSERT(descriptor && descriptor->heap == this && descriptor->destroy);
-    bool added = m_programDescriptors.addIfNotExists(
-        getProgramDescriptorKey(descriptor->kind, descriptor->typeAddress),
+    bool added = m_typeDescriptors.addIfNotExists(
+        getTypeDescriptorKey(descriptor->kind, descriptor->typeAddress),
         descriptor);
     SLANG_RELEASE_ASSERT(added && "HGVM published one type descriptor twice");
 }
 
-void* ManagedHeap::allocatePayload(size_t byteSize, size_t byteAlignment)
-{
-    void* payload = allocateAlignedStorage(byteSize, byteAlignment);
-    if (!payload)
-        throw Exception("HGVM could not allocate an object payload");
-#if SLANG_ENABLE_HGVM_EVENT_TRACKING
-    SLANG_HGVM_TRACK(
-        eventTracker.get(),
-        trackPayloadAlloc(payload, byteSize, uint32_t(byteAlignment)));
-#endif
-    return payload;
-}
-
-void ManagedHeap::freePayload(void* payload) noexcept
-{
-    if (!payload)
-        return;
-#if SLANG_ENABLE_HGVM_EVENT_TRACKING
-    SLANG_HGVM_TRACK(eventTracker.get(), trackPayloadFree(payload));
-#endif
-    deallocateAlignedStorage(payload);
-}
-
-void ManagedHeap::noteAllocated(const ObjectHeader* object, uint64_t byteSize) noexcept
+void ManagedHeap::logObjectAllocation(const ObjectHeader* object, uint64_t byteSize) noexcept
 {
     SLANG_ASSERT(object->type && object->type->heap == this);
     ++m_liveObjectCount;
@@ -137,7 +114,7 @@ void ManagedHeap::noteAllocated(const ObjectHeader* object, uint64_t byteSize) n
 #endif
 }
 
-void ManagedHeap::noteFreed(const ObjectHeader* object, const TypeDescriptor* type) noexcept
+void ManagedHeap::logObjectFree(const ObjectHeader* object, const TypeDescriptor* type) noexcept
 {
     SLANG_ASSERT(m_liveObjectCount > 0);
     --m_liveObjectCount;

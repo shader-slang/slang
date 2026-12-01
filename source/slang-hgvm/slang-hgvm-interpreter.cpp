@@ -197,36 +197,46 @@ struct ClassObject final : ObjectHeader
     }
 };
 
-/// Owns the runtime-sized element payload behind one `RuntimeArray<T>` handle.
+/// Owns the runtime-sized elements of one `RuntimeArray<T>` handle.
 ///
-/// The element layout is fixed while the count is selected by `alloc`. The array type's
-/// descriptor holds the element stride and the element-relative managed-leaf offsets, so
+/// The element layout is fixed while the count is selected by `alloc`. The elements follow the
+/// header in the same allocation, at the payload offset that the array type's descriptor records
+/// together with the element stride and the element-relative managed-field offsets, so
 /// destruction needs metadata proportional to `T`, not to the runtime element count.
 struct RuntimeArrayObject : ObjectHeader
 {
     static constexpr HeapObjectKind kKind = HeapObjectKind::RuntimeArray;
 
-    RuntimeArrayObject(
-        const TypeDescriptor* arrayType,
-        uint32_t inElementCount,
-        uint32_t elementByteAlignment)
+    RuntimeArrayObject(const TypeDescriptor* arrayType, uint32_t inElementCount)
         : ObjectHeader(arrayType), elementCount(inElementCount)
     {
-        uint64_t byteSize =
-            uint64_t(elementCount) * arrayType->getRuntimeArrayLayout().elementByteStride;
-        SLANG_RELEASE_ASSERT(byteSize <= std::numeric_limits<uint32_t>::max());
-        payloadByteSize = uint32_t(byteSize);
-        uint32_t allocationByteSize = payloadByteSize ? payloadByteSize : 1;
-        uint32_t allocationAlignment =
-            elementByteAlignment < alignof(void*) ? uint32_t(alignof(void*)) : elementByteAlignment;
-        payload = static_cast<uint8_t*>(
-            arrayType->heap->allocatePayload(allocationByteSize, allocationAlignment));
-        std::memset(payload, 0, allocationByteSize);
+        payloadByteSize = getPayloadByteSize(arrayType, elementCount);
+        std::memset(getPayload(), 0, payloadByteSize);
+    }
+
+    /// Allocates a zeroed array of `elementCount` elements whose type is `arrayType`.
+    static RuntimeArrayObject* create(
+        const TypeDescriptor* arrayType,
+        uint32_t elementCount,
+        uint32_t elementByteAlignment)
+    {
+        const RuntimeArrayObjectLayout& layout = arrayType->getRuntimeArrayLayout();
+        size_t allocationByteSize =
+            size_t(layout.payloadByteOffset) + getPayloadByteSize(arrayType, elementCount);
+        size_t allocationByteAlignment = elementByteAlignment > alignof(RuntimeArrayObject)
+                                             ? elementByteAlignment
+                                             : alignof(RuntimeArrayObject);
+        return arrayType->heap->createSizedObject<RuntimeArrayObject>(
+            arrayType,
+            allocationByteSize,
+            allocationByteAlignment,
+            elementCount);
     }
 
     ~RuntimeArrayObject()
     {
         const uint32_t stride = getElementByteStride();
+        uint8_t* payload = getPayload();
         for (uint32_t elementIndex = 0; elementIndex < elementCount; ++elementIndex)
         {
             uint32_t elementOffset = elementIndex * stride;
@@ -240,7 +250,12 @@ struct RuntimeArrayObject : ObjectHeader
                     releaseObject(handle.getObject());
             }
         }
-        type->heap->freePayload(payload);
+    }
+
+    /// Returns the first element, which follows the header in the same allocation.
+    uint8_t* getPayload()
+    {
+        return reinterpret_cast<uint8_t*>(this) + type->getRuntimeArrayLayout().payloadByteOffset;
     }
 
     uint32_t getElementByteStride() const
@@ -269,9 +284,18 @@ struct RuntimeArrayObject : ObjectHeader
     }
 
 
-    uint8_t* payload = nullptr;
     uint32_t payloadByteSize = 0;
     uint32_t elementCount = 0;
+
+private:
+    /// Returns the byte size of `elementCount` elements of `arrayType`, which must fit in 32 bits.
+    static uint32_t getPayloadByteSize(const TypeDescriptor* arrayType, uint32_t elementCount)
+    {
+        uint64_t byteSize =
+            uint64_t(elementCount) * arrayType->getRuntimeArrayLayout().elementByteStride;
+        SLANG_RELEASE_ASSERT(byteSize <= std::numeric_limits<uint32_t>::max());
+        return uint32_t(byteSize);
+    }
 };
 
 /// Owns one immutable concrete value after its static type has been erased from a stack slot.
@@ -1377,7 +1401,7 @@ public:
         for (const auto& pair : m_pendingTypesByAddress)
             shared.typesByAddress.addIfNotExists(pair.first, pair.second);
         for (const auto& pair : m_pendingDescriptors)
-            shared.heap->publishProgramDescriptor(pair.second);
+            shared.heap->publishTypeDescriptor(pair.second);
         m_pendingDescriptors.clear();
         m_builder->finalize();
     }
@@ -1492,20 +1516,20 @@ private:
     /// Consider two programs that both allocate `Holder`: the first program's staging creates the
     /// descriptor and publishes it at commit, and the second program's staging finds it, so
     /// instances from both programs share one dynamic type.
-    TypeDescriptor* findOrCreateProgramDescriptor(
+    TypeDescriptor* findOrCreateTypeDescriptor(
         HeapObjectKind kind,
         Address typeAddress,
         bool& outCreated)
     {
         ManagedHeap& heap = *m_program->staging->heap;
         outCreated = false;
-        if (TypeDescriptor* committed = heap.findProgramDescriptor(kind, typeAddress))
+        if (TypeDescriptor* committed = heap.findTypeDescriptor(kind, typeAddress))
             return committed;
-        uint64_t key = ManagedHeap::getProgramDescriptorKey(kind, typeAddress);
+        uint64_t key = ManagedHeap::getTypeDescriptorKey(kind, typeAddress);
         TypeDescriptor* pending = nullptr;
         if (m_pendingDescriptors.tryGetValue(key, pending))
             return pending;
-        pending = heap.createProgramDescriptor(kind, typeAddress);
+        pending = heap.createTypeDescriptor(kind, typeAddress);
         m_pendingDescriptors.add(key, pending);
         outCreated = true;
         return pending;
@@ -1524,7 +1548,7 @@ private:
             layout.kind == TypeKind::HeapObject && layout.heapObjectKind == HeapObjectKind::Class);
         bool created = false;
         TypeDescriptor* descriptor =
-            findOrCreateProgramDescriptor(HeapObjectKind::Class, layout.typeInfoAddress, created);
+            findOrCreateTypeDescriptor(HeapObjectKind::Class, layout.typeInfoAddress, created);
         if (created)
         {
             descriptor->destroy = &ClassObject::destroy;
@@ -1538,10 +1562,8 @@ private:
     const TypeDescriptor* getBoxDescriptor(const TypeLayout& payloadLayout)
     {
         bool created = false;
-        TypeDescriptor* descriptor = findOrCreateProgramDescriptor(
-            HeapObjectKind::Box,
-            payloadLayout.typeInfoAddress,
-            created);
+        TypeDescriptor* descriptor =
+            findOrCreateTypeDescriptor(HeapObjectKind::Box, payloadLayout.typeInfoAddress, created);
         if (created)
         {
             descriptor->destroy = &BoxObject::destroy;
@@ -1561,13 +1583,15 @@ private:
             layout.kind == TypeKind::HeapObject &&
             layout.heapObjectKind == HeapObjectKind::RuntimeArray);
         bool created = false;
-        TypeDescriptor* descriptor = findOrCreateProgramDescriptor(
+        TypeDescriptor* descriptor = findOrCreateTypeDescriptor(
             HeapObjectKind::RuntimeArray,
             layout.typeInfoAddress,
             created);
         if (created)
         {
             descriptor->destroy = &deleteCppObject<RuntimeArrayObject>;
+            descriptor->runtimeArrayLayout.payloadByteOffset =
+                alignByteOffset(uint32_t(sizeof(RuntimeArrayObject)), layout.elementByteAlignment);
             descriptor->runtimeArrayLayout.elementByteStride = layout.elementByteStride;
             descriptor->runtimeArrayLayout.elementManagedFields =
                 copyManagedFieldOffsets(layout.elementManagedLeafOffsets);
@@ -6374,8 +6398,9 @@ DESTINATION_TYPE fragmentMain(
         std::memset(uploadBytes.getBuffer(), 0, size_t(uploadByteSize));
         for (uint32_t elementIndex = 0; elementIndex < elementCount; ++elementIndex)
         {
-            const uint8_t* sourceElement = source->payload + uint64_t(sourceOffset + elementIndex) *
-                                                                 source->getElementByteStride();
+            const uint8_t* sourceElement =
+                source->getPayload() +
+                uint64_t(sourceOffset + elementIndex) * source->getElementByteStride();
             uint8_t* destinationElement =
                 uploadBytes.getBuffer() + uint64_t(elementIndex) * destination->elementStride;
             for (const LayoutConversionOperation& operation : converter->operations)
@@ -6444,7 +6469,7 @@ DESTINATION_TYPE fragmentMain(
             const uint8_t* sourceElement =
                 readbackBytes.getBuffer() + uint64_t(elementIndex) * source->elementStride;
             uint8_t* destinationElement =
-                destination->payload +
+                destination->getPayload() +
                 uint64_t(destinationOffset + elementIndex) * destination->getElementByteStride();
             std::memset(destinationElement, 0, destination->getElementByteStride());
             for (const LayoutConversionOperation& operation : converter->operations)
@@ -7456,11 +7481,11 @@ struct InterpreterState
             else if (object->type->kind == HeapObjectKind::RuntimeArray)
             {
                 auto array = static_cast<RuntimeArrayObject*>(object);
-                debugMemory.add({array->payload, array->payloadByteSize});
+                debugMemory.add({array->getPayload(), array->payloadByteSize});
                 for (uint32_t element = 0; element < array->elementCount; ++element)
                     for (auto offset : array->getElementManagedFields())
                         visit(
-                            array->payload + size_t(element) * array->getElementByteStride() +
+                            array->getPayload() + size_t(element) * array->getElementByteStride() +
                             offset);
             }
             else if (object->type->kind == HeapObjectKind::Box)
@@ -8592,7 +8617,7 @@ struct InterpreterState
             RuntimeArrayObject* object =
                 getRuntimeArrayObject(handle, record.runtimeArrayTypeAddress);
             SLANG_ASSERT(object->getElementByteStride() == record.elementByteStride);
-            baseAddress = Address::fromNativePointer(object->payload);
+            baseAddress = Address::fromNativePointer(object->getPayload());
             elementCount = object->elementCount;
         }
         else
@@ -9534,7 +9559,7 @@ struct InterpreterState
             {
                 fail("HGVM byte-stream runtime-array transfer is out of range");
             }
-            uint8_t* bytes = array->payload + byteOffset;
+            uint8_t* bytes = array->getPayload() + byteOffset;
             if (isRead)
             {
                 readStreamExactly(stream, bytes, byteCount);
@@ -10609,7 +10634,7 @@ struct InterpreterState
             fail("HGVM runtime array allocation exceeds its byte-size limit");
         }
 
-        RuntimeArrayObject* object = record.descriptor->heap->createObject<RuntimeArrayObject>(
+        RuntimeArrayObject* object = RuntimeArrayObject::create(
             record.descriptor,
             elementCount,
             record.elementByteAlignment);
@@ -10665,10 +10690,11 @@ struct InterpreterState
         }
 
         uint64_t byteCount = uint64_t(elementCount) * source->getElementByteStride();
-        uint8_t* destinationBytes = destination->payload + uint64_t(destinationOffset) *
-                                                               destination->getElementByteStride();
+        uint8_t* destinationBytes =
+            destination->getPayload() +
+            uint64_t(destinationOffset) * destination->getElementByteStride();
         const uint8_t* sourceBytes =
-            source->payload + uint64_t(sourceOffset) * source->getElementByteStride();
+            source->getPayload() + uint64_t(sourceOffset) * source->getElementByteStride();
         if (source->getElementManagedFields().getCount() == 0)
         {
             std::memmove(destinationBytes, sourceBytes, size_t(byteCount));
@@ -13967,7 +13993,7 @@ bool InterpreterCore::getDebugObject(
         auto array = static_cast<RuntimeArrayObject*>(object);
         if (!state->findLocalType(array->type->typeAddress, type))
             return false;
-        data = Address::fromNativePointer(array->payload);
+        data = Address::fromNativePointer(array->getPayload());
         count = array->elementCount;
         return true;
     }

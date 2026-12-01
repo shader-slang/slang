@@ -279,8 +279,9 @@ void testInterpreterEvents(UnitTestContext* context, rhi::DeviceType api)
         if (enabled)
         {
             SLANG_CHECK(sink->count(TrackingEventKind::HeapAlloc) > 0);
-            // Only the two runtime arrays have separate storage; classes include their fields.
-            SLANG_CHECK(sink->count(TrackingEventKind::PayloadAlloc) == 2);
+            // Classes and runtime arrays keep their fields or elements in the object's own
+            // allocation, so no object allocates separate payload storage.
+            SLANG_CHECK(sink->count(TrackingEventKind::PayloadAlloc) == 0);
             SLANG_CHECK(sink->count(TrackingEventKind::ModuleLoad) == 2);
             SLANG_CHECK(sink->count(TrackingEventKind::PipelineCreation) == 2);
             SLANG_CHECK(sink->count(TrackingEventKind::Dispatch) == 4);

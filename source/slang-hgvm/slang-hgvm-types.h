@@ -305,9 +305,11 @@ struct BoxObjectLayout
     ManagedFieldOffsets managedFields;
 };
 
-/// Describes the elements of a runtime array, which live in a separate payload allocation.
+/// Describes the elements of a runtime array, which follow the header in the same allocation.
 struct RuntimeArrayObjectLayout
 {
+    /// Places the first element after the header, aligned for the element type.
+    uint32_t payloadByteOffset;
     uint32_t elementByteStride;
     /// Element-relative offsets of the reference-holding fields.
     ManagedFieldOffsets elementManagedFields;

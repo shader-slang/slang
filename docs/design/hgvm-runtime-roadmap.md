@@ -565,16 +565,16 @@ Steps, each a separate change:
 Implementation notes for 0b-1:
 
 - `ObjectHeader` and `TypeDescriptor` are in `slang-hgvm-types.h`. `ManagedHeap`
-  (`slang-hgvm-heap.h`) allocates and frees every heap object and object payload of a VM, so live
-  counts and allocation events are kept in one place. It also owns every descriptor, and it limits
+  (`slang-hgvm-heap.h`) allocates and frees every heap object of a VM, so live counts and
+  allocation events are kept in one place. It also owns every descriptor, and it limits
   nested destruction to `ManagedHeap::kMaxDestroyDepth` levels, queueing deeper objects for the
   outermost destruction to finish.
 - A descriptor's layout is a union selected by its kind: a class lists its reference-holding field
-  offsets, a box adds the payload's offset and size, and a runtime array has the element stride and
-  the element's field offsets. Host objects have no layout.
+  offsets, a box adds the payload's offset and size, and a runtime array has the first element's
+  offset, the element stride, and the element's field offsets. Host objects have no layout.
 - Host objects derive from `ObjectHeader` and share one descriptor per kind, whose destroy runs
-  the C++ destructor. Class instances and boxes are a header followed by their fields or payload
-  in one allocation. Staging creates one descriptor per class, box payload type, and runtime-array
+  the C++ destructor. Class instances, boxes, and runtime arrays are a header followed by their
+  fields, payload, or elements in one allocation. Staging creates one descriptor per class, box payload type, and runtime-array
   type, publishes it when the program commits, and stores it in the allocation record.
 - Until 0b-2, destruction and copying of classes, boxes, and runtime arrays read the field offsets
   in the descriptor's layout.
