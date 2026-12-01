@@ -5,12 +5,13 @@
 
 // Address-space specialization must reuse a specialization when a caller is processed again
 // (#13643). `f`, `g` and `h` each pass `Span.load` a pointer into the uniform address space, so
-// they must all share one `Span_load`. Each call site without pointer arguments puts its callee on
-// the work list again, so `f` is processed three times, `g` twice and `h` once, and every later
-// visit must key its already-rewritten call on `Span.load` and reuse the existing `Span_load`.
-// The call counts differ on purpose: an unwanted copy made on a later visit is only emitted if
-// some caller still calls it after the pass, and with unequal counts `f`, `g` and `h` would each
-// end up calling a different copy.
+// they must all share one `Span_load`. A callee is enqueued through the no-pointer-arg path at
+// most once per module (the bound that keeps a recursive call graph from re-feeding the work
+// list forever), so each of `f`, `g` and `h` is processed once, and a visit that re-encounters
+// an already-rewritten call must key it on `Span.load` and reuse the existing `Span_load`. The
+// call counts differ on purpose: an unwanted copy made on a later visit is only emitted if
+// some caller still calls it after the pass, and with unequal call counts `f`, `g` and `h`
+// would each end up calling a different copy.
 
 // SAME-COUNT-1: fn Span_load_{{[0-9]+}}(
 // SAME-NOT: fn Span_load_{{[0-9]+}}(

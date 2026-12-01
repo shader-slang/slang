@@ -19,6 +19,14 @@ float helper(float x)
     if (x <= 0)
         return 0;
     return helper(x - 1) * 0.5;
+//CHECK_WGSL:    ^ recursion not allowed
+//CHECK_WGSL:    ^ recursion detected in call to 'helper', but the current code generation target does not allow recursion.
+//CHECK_GLSL:    ^ recursion not allowed
+//CHECK_GLSL:    ^ recursion detected in call to 'helper', but the current code generation target does not allow recursion.
+//CHECK_METAL:   ^ recursion not allowed
+//CHECK_METAL:   ^ recursion detected in call to 'helper', but the current code generation target does not allow recursion.
+//CHECK_DEFAULT: ^ recursion not allowed
+//CHECK_DEFAULT: ^ recursion detected in call to 'helper', but the current code generation target does not allow recursion.
 }
 
 [shader("compute")]
@@ -27,10 +35,6 @@ void selfEntry(uint3 tid : SV_DispatchThreadID)
 {
     g_sink += helper(3);
 }
-//CHECK_WGSL: error
-//CHECK_GLSL: error
-//CHECK_METAL: error
-//CHECK_DEFAULT: error
 
 float ping(int n);
 float pong(int n)
@@ -38,6 +42,8 @@ float pong(int n)
     if (n <= 0)
         return 0;
     return ping(n - 1) * 0.5;
+//CHECK_MUTUAL:^ recursion not allowed
+//CHECK_MUTUAL:^ recursion detected in call to 'ping', but the current code generation target does not allow recursion.
 }
 float ping(int n)
 {
@@ -52,4 +58,3 @@ void mutualEntry(uint3 tid : SV_DispatchThreadID)
 {
     g_sink += ping(3);
 }
-//CHECK_MUTUAL: error

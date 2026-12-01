@@ -27,6 +27,15 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     // spaces, so the fixpoint diagnoses each exactly once.
     HashSet<IRInst*> diagnosedAddrSpaceConflicts;
 
+    // Functions already enqueued through the non-pointer-arg call path. Each is enqueued at
+    // most once per module so a recursive call graph cannot re-feed the worklist forever:
+    // the drain loop in `processModule` re-evaluates its bound while items are appended.
+    HashSet<IRFunc*> nonPointerCallEnqueued;
+
+    // Set once the pass has diagnosed a recursion cycle. These targets do not allow
+    // recursion at all, and one diagnosis is enough for a compile that is going to fail.
+    bool diagnosedRecursionCycle = false;
+
     AddressSpaceContext(
         IRModule* inModule,
         InitialAddressSpaceAssigner* inAddrSpaceAssigner,
@@ -201,6 +210,39 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         return joined;
     }
 
+    // True if `target` is reachable from `from` by following direct calls (`from` itself
+    // counts). Used to confirm that a refused re-enqueue closes a call-graph cycle before
+    // diagnosing it: a cycle needs the caller to call the refused callee and that callee to
+    // reach back to the caller.
+    static bool canReachFunc(IRFunc* from, IRFunc* target)
+    {
+        HashSet<IRFunc*> visited;
+        List<IRFunc*> work;
+        work.add(from);
+        while (work.getCount())
+        {
+            auto func = work.getLast();
+            work.removeLast();
+            if (!visited.add(func))
+                continue;
+            if (func == target)
+                return true;
+            for (auto block : func->getBlocks())
+            {
+                for (auto inst : block->getChildren())
+                {
+                    auto callInst = as<IRCall>(inst);
+                    if (!callInst)
+                        continue;
+                    auto callee = as<IRFunc>(callInst->getCallee());
+                    if (callee)
+                        work.add(callee);
+                }
+            }
+        }
+        return false;
+    }
+
     // Return true if the address space of the function return type is changed.
     bool processFunction(IRFunc* func)
     {
@@ -319,7 +361,28 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                                 }
                                 if (!hasSpecializableArg)
                                 {
-                                    workList.add(callee);
+                                    // Enqueue each callee at most once per module; a repeat
+                                    // enqueue would mean re-processing a body that has not
+                                    // changed, and a recursive callee would re-feed this
+                                    // worklist forever.
+                                    if (nonPointerCallEnqueued.add(callee))
+                                    {
+                                        workList.add(callee);
+                                    }
+                                    else if (
+                                        !diagnosedRecursionCycle && sink &&
+                                        canReachFunc(callee, func))
+                                    {
+                                        // The refused enqueue closes a call-graph cycle:
+                                        // `func` calls `callee`, which reaches back to
+                                        // `func`. The front-end check would have rejected
+                                        // it had it not been disabled, and these targets do
+                                        // not allow recursion, so diagnose it here.
+                                        sink->diagnose(Diagnostics::UnsupportedRecursion{
+                                            .callee = callee,
+                                            .location = callInst->sourceLoc});
+                                        diagnosedRecursionCycle = true;
+                                    }
                                     break;
                                 }
                                 // If callee doesn't have a body, don't specialize.
