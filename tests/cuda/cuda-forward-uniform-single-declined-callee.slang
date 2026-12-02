@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute -line-directive-mode none
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK_RT):-cuda -compute -output-using-type -shaderobj
+//TEST(compute):COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK_RT):-compute -output-using-type -shaderobj
 
 // The only helper is one the pass does not rewrite, so no call site is rebuilt and the aggregate
 // reaches it by value, as on master, with no Slang-emitted temporary.

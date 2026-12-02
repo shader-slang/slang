@@ -905,6 +905,11 @@ void getTypeNameHint(StringBuilder& sb, IRInst* type)
         getTypeNameHint(sb, type->getOperand(0));
         sb << ">";
         break;
+    case kIROp_OptionalType:
+        sb << "Optional<";
+        getTypeNameHint(sb, as<IROptionalType>(type)->getValueType());
+        sb << ">";
+        break;
     case kIROp_SubpassInputType:
         {
             auto subpassInputType = as<IRSubpassInputType>(type);
@@ -3330,6 +3335,14 @@ void legalizeDefUse(IRGlobalValueWithCode* func, TargetProgram* target)
                                 builder.setInsertBefore(use->getUser());
                                 IRCloneEnv env;
                                 auto clonedInst = Slang::cloneInst(&env, &builder, inst);
+
+                                // A hoistable clone (e.g. a type) is placed next to its
+                                // operands, not at the insert point. If it still does not
+                                // reach the use, rerunning would loop forever.
+                                if (!isInstAvailableAtBlock(*dom, clonedInst, userBlock))
+                                    SLANG_UNEXPECTED("legalizeDefUse: cannot make a hoistable inst "
+                                                     "available at its use site");
+
                                 builder.replaceOperand(use, clonedInst);
 
                                 // If any operands of the gep inst is not defined at the use site,
