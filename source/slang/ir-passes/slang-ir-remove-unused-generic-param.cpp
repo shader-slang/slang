@@ -39,6 +39,17 @@ struct RemoveUnusedGenericParamContext : InstPassBase
                 if (returnVal->findDecoration<IRTargetIntrinsicDecoration>())
                     continue;
 
+                // A nominal type with a runtime identity is a distinct type for every
+                // specialization, even when its body does not mention a parameter. Consider:
+                //
+                //     struct Outer<T> { struct Inner {} }
+                //
+                // `Outer<int>.Inner` and `Outer<float>.Inner` have different runtime identities,
+                // and `__index_of_type_in_pack` must tell them apart. Removing `T` would merge
+                // them into one struct, so every parameter of such a generic is part of the type.
+                if (genInst->findDecoration<IRRuntimeTypeIdentityDecoration>())
+                    continue;
+
                 List<UInt> paramToPreserve;
                 UInt id = 0;
                 List<IRInst*> paramsToRemove;
