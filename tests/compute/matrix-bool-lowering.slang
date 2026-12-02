@@ -7,7 +7,7 @@
 // instead of being legalized to vector arrays.
 
 //TEST_INPUT:ubuffer(data=[1 0], stride=4):name inputBuffer
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> inputBuffer;
 RWStructuredBuffer<int> outputBuffer;
 
@@ -77,6 +77,11 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     bool2x2 eq_mat = mat1 == bool2x2(trueVal, falseVal, falseVal, trueVal);
     bool2x2 or_mat = mat1 || bool2x2(trueVal, trueVal, falseVal, falseVal);
     bool2x2 xor_mat = mat1 ^ bool2x2(trueVal, trueVal, falseVal, falseVal);
+
+    // Bitwise-not on a bool matrix must be elementwise logical-not, matching
+    // the SPIR-V (OpLogicalNot) and LLVM paths
+    bool2x2 tilde_mat = ~mat1;
+    bool2 tilde_vec = ~bool2(trueVal, falseVal);
 
     // Test element assignment
     mat1[0][1] = trueVal;
@@ -158,4 +163,10 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     // (-1; the buffer dump prints negative ints as unsigned hex)
     outputBuffer[25] = mat2[1][2];
     // CHECK-NEXT: 1
+    outputBuffer[26] = int(tilde_mat[0][0]);
+    // CHECK-NEXT: 0
+    outputBuffer[27] = int(tilde_mat[0][1]);
+    // CHECK-NEXT: 1
+    outputBuffer[28] = int(tilde_vec[0]);
+    // CHECK-NEXT: 0
 }
