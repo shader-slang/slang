@@ -6,6 +6,7 @@
 #include "core/slang-shared-library.h"
 #include "core/slang-string-util.h"
 #include "core/slang-test-tool-util.h"
+#include "test-wall-clock.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -142,6 +143,12 @@ TestContext::~TestContext()
             LanguageServerProtocol::ExitParams::methodName,
             JSONValue::makeInt(0));
     }
+
+    if (isTestWallClockDiagnosticEnabled())
+    {
+        TestWallClock::Stage shutdown("server-shutdown");
+        m_jsonRpcConnections.clearAndDeallocate();
+    }
 }
 
 TestContext::InnerMainFunc TestContext::getInnerMainFunc(const String& dirPath, const String& name)
@@ -206,7 +213,7 @@ TestContext::CleanDeviceCacheFunc TestContext::getCleanDeviceCacheFunc(const Str
 
 DownstreamCompilerSet* TestContext::getCompilerSet()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    auto lock = TestWallClock::lockContext(mutex);
     if (!compilerSet)
     {
         compilerSet = new DownstreamCompilerSet;
@@ -230,6 +237,7 @@ DownstreamCompilerSet* TestContext::getCompilerSet()
 
 SlangResult TestContext::_createJSONRPCConnection(RefPtr<JSONRPCConnection>& out)
 {
+    TestWallClock::Scope startup(TestWallClock::Work::ServerStartup);
     RefPtr<Process> process;
 
     {

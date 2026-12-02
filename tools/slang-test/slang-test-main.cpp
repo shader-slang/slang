@@ -14,6 +14,7 @@
 #include "core/slang-std-writers.h"
 #include "core/slang-string-escape-util.h"
 #include "core/slang-string-util.h"
+#include "core/slang-test-diagnostics.h"
 #include "core/slang-test-tool-util.h"
 #include "core/slang-token-reader.h"
 #include "core/slang-type-text-util.h"
@@ -37,6 +38,7 @@
 #include "test-output-path-util.h"
 #include "test-reporter.h"
 #include "test-target-util.h"
+#include "test-wall-clock.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
@@ -51,6 +53,7 @@
 #include "slang-cpp-types.h"
 
 #include <atomic>
+#include <chrono>
 #include <thread>
 
 #if SLANG_UNIX_FAMILY
@@ -63,6 +66,23 @@ SLANG_RHI_EXPORT_AGILITY_SDK
 #endif
 
 using namespace Slang;
+namespace WallClock = Slang::TestWallClock;
+
+// Helper function to check if phase-level timing is enabled
+static bool isPhaseTimingEnabled()
+{
+    static bool enabled = Slang::isTestTimingPhaseDiagnosticEnabled();
+    return enabled;
+}
+
+// Helper to output phase timing (only when timing-phases is enabled)
+static void reportPhaseTiming(const char* phaseName, double durationMs)
+{
+    if (isPhaseTimingEnabled())
+    {
+        fprintf(stderr, "[TIMING] %s completed: %.3fms\n", phaseName, durationMs);
+    }
+}
 
 // Constants for slang-test specific options
 static const char* kPreserveEmbeddedSourceOption = "-preserve-embedded-source";
@@ -1258,7 +1278,8 @@ Result spawnAndWaitExe(
     const CommandLine& cmdLine,
     ExecuteResult& outRes)
 {
-    std::lock_guard<std::mutex> lock(context->mutex);
+    auto lock = WallClock::lockContext(context->mutex);
+    WallClock::Scope child(WallClock::Work::Process);
 
     const auto& options = context->options;
 
@@ -1271,7 +1292,23 @@ Result spawnAndWaitExe(
             commandLine.begin());
     }
 
+    const bool phaseTimingEnabled = isPhaseTimingEnabled();
+    std::chrono::steady_clock::time_point execStartTime;
+    if (phaseTimingEnabled)
+    {
+        execStartTime = std::chrono::steady_clock::now();
+    }
     Result res = ProcessUtil::execute(cmdLine, outRes);
+    if (phaseTimingEnabled)
+    {
+        auto execEndTime = std::chrono::steady_clock::now();
+        auto execDurationMs =
+            std::chrono::duration_cast<std::chrono::microseconds>(execEndTime - execStartTime)
+                .count() /
+            1000.0;
+        reportPhaseTiming("exe:process-execute", execDurationMs);
+    }
+
     if (SLANG_FAILED(res))
     {
         //        fprintf(stderr, "failed to run test '%S'\n", testPath.ToWString());
@@ -1290,7 +1327,8 @@ Result spawnAndWaitSharedLibrary(
     const CommandLine& cmdLine,
     ExecuteResult& outRes)
 {
-    std::lock_guard<std::mutex> lock(context->mutex);
+    auto lock = WallClock::lockContext(context->mutex);
+    WallClock::Scope local(WallClock::Work::InProcess);
 
     const auto& options = context->options;
     String exeName = Path::getFileNameWithoutExt(cmdLine.m_executableLocation.m_pathOrName);
@@ -1316,7 +1354,23 @@ Result spawnAndWaitSharedLibrary(
             testCmdLine.toString().getBuffer());
     }
 
+    const bool phaseTimingEnabled = isPhaseTimingEnabled();
+    std::chrono::steady_clock::time_point lookupStartTime;
+    if (phaseTimingEnabled)
+    {
+        lookupStartTime = std::chrono::steady_clock::now();
+    }
     auto func = context->getInnerMainFunc(context->options.binDir, exeName);
+    if (phaseTimingEnabled)
+    {
+        auto lookupEndTime = std::chrono::steady_clock::now();
+        auto lookupDurationMs =
+            std::chrono::duration_cast<std::chrono::microseconds>(lookupEndTime - lookupStartTime)
+                .count() /
+            1000.0;
+        reportPhaseTiming("sharedlib:function-lookup", lookupDurationMs);
+    }
+
     if (func)
     {
         StringBuilder stdErrorString;
@@ -1352,8 +1406,22 @@ Result spawnAndWaitSharedLibrary(
             args.add(cmdArg.getBuffer());
         }
 
+        std::chrono::steady_clock::time_point execStartTime;
+        if (phaseTimingEnabled)
+        {
+            execStartTime = std::chrono::steady_clock::now();
+        }
         SlangResult res =
             func(&stdWriters, context->getSession(), int(args.getCount()), args.begin());
+        if (phaseTimingEnabled)
+        {
+            auto execEndTime = std::chrono::steady_clock::now();
+            auto execDurationMs =
+                std::chrono::duration_cast<std::chrono::microseconds>(execEndTime - execStartTime)
+                    .count() /
+                1000.0;
+            reportPhaseTiming("sharedlib:execution", execDurationMs);
+        }
 
         StdWriters::setSingleton(prevStdWriters);
 
@@ -1376,7 +1444,8 @@ Result spawnAndWaitProxy(
     const CommandLine& inCmdLine,
     ExecuteResult& outRes)
 {
-    std::lock_guard<std::mutex> lock(context->mutex);
+    auto lock = WallClock::lockContext(context->mutex);
+    WallClock::Scope local(WallClock::Work::InProcess);
 
     // Get the name of the thing to execute
     String exeName = Path::getFileNameWithoutExt(inCmdLine.m_executableLocation.m_pathOrName);
@@ -1597,6 +1666,7 @@ static RPCAttemptOutcome _executeRPCOnce(
     }
 
     const int requestOrdinal = context->advanceRPCRequestOrdinal();
+    WallClock::Scope rpc(WallClock::Work::RpcClient);
 
     // Execute
     if (SLANG_FAILED(rpcConnection->sendCall(method, rttiInfo, args)))
@@ -1632,8 +1702,11 @@ static RPCAttemptOutcome _executeRPCOnce(
     }
 
     // Wait for the result
-    const bool waitFailed =
-        SLANG_FAILED(rpcConnection->waitForResult(context->connectionTimeOutInMs));
+    bool waitFailed;
+    {
+        WallClock::Scope wait(WallClock::Work::RpcWait);
+        waitFailed = SLANG_FAILED(rpcConnection->waitForResult(context->connectionTimeOutInMs));
+    }
 
     if (waitFailed || !rpcConnection->hasMessage())
     {
@@ -1833,6 +1906,8 @@ Result spawnAndWaitTestServer(
     const CommandLine& inCmdLine,
     ExecuteResult& outRes)
 {
+    SLANG_UNUSED(testPath);
+
     String exeName = Path::getFileNameWithoutExt(inCmdLine.m_executableLocation.m_pathOrName);
 
     // This is a test tool execution
@@ -2422,7 +2497,7 @@ ToolReturnCode spawnAndWait(
 {
     if (context->isCollectingRequirements())
     {
-        std::lock_guard<std::mutex> lock(context->mutex);
+        auto lock = WallClock::lockContext(context->mutex);
         // If we just want info... don't bother running anything
         const SlangResult res = _extractTestRequirements(cmdLine, context->getTestRequirements());
         // Keep compiler happy on release
@@ -2745,6 +2820,7 @@ static SlangResult _createArtifactFromHexDump(
 
 static SlangResult _executeBinaryFile(const UnownedStringSlice& fileName, ExecuteResult& outExeRes)
 {
+    WallClock::Scope child(WallClock::Work::Process);
     CommandLine cmdLine;
 
 #if SLANG_LINUX_FAMILY
@@ -2922,7 +2998,7 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
     // If we are just collecting requirements, say it passed
     if (context->isCollectingRequirements())
     {
-        std::lock_guard<std::mutex> lock(context->mutex);
+        auto lock = WallClock::lockContext(context->mutex);
         context->getTestRequirements()->addUsedBackEnd(SLANG_PASS_THROUGH_GENERIC_C_CPP);
         return TestResult::Pass;
     }
@@ -3060,7 +3136,8 @@ static bool receivedNullResult(JSONRPCConnection* connection)
 TestResult runLanguageServerTest(TestContext* context, TestInput& input)
 {
     // We don't support running language server tests in parallel yet.
-    std::lock_guard lock(context->mutex);
+    auto lock = WallClock::lockContext(context->mutex);
+    WallClock::Scope languageServer(WallClock::Work::LanguageServer);
 
     if (!context->m_languageServerConnection)
     {
@@ -4378,7 +4455,7 @@ static TestResult runCPPCompilerSharedLibrary(TestContext* context, TestInput& i
     IDownstreamCompiler* compiler = context->getDefaultCompiler(SLANG_SOURCE_LANGUAGE_CPP);
     if (!compiler)
     {
-        std::lock_guard<std::mutex> lock(context->mutex);
+        auto lock = WallClock::lockContext(context->mutex);
         return TestResult::Ignored;
     }
 
@@ -4534,7 +4611,7 @@ static TestResult runCPPCompilerExecute(TestContext* context, TestInput& input)
     // If we are just collecting requirements, say it passed
     if (context->isCollectingRequirements())
     {
-        std::lock_guard<std::mutex> lock(context->mutex);
+        auto lock = WallClock::lockContext(context->mutex);
         context->getTestRequirements()->addUsedBackEnd(SLANG_PASS_THROUGH_GENERIC_C_CPP);
         return TestResult::Pass;
     }
@@ -6534,12 +6611,15 @@ TestResult runTest(
     String const& testName,
     TestOptions const& testOptions)
 {
+    const bool collectingRequirements = context->isCollectingRequirements();
+    WallClock::Scope requirements(
+        collectingRequirements ? WallClock::Work::Requirements : WallClock::Work::Count);
     // Diagnostic tests validate front-end diagnostics that slangc emits before any backend
     // runs, so they normally need no backend and run everywhere. The exception is
     // `-emit-cpu-via-llvm`, which forces the slang-llvm backend before the diagnostic is
     // reached; capture that here too. This branch returns before the general
     // `_extractSlangCTestRequirements` path runs, so the two checks stay disjoint.
-    if (context->isCollectingRequirements() && testOptions.type == TestOptions::Diagnostic)
+    if (collectingRequirements && testOptions.type == TestOptions::Diagnostic)
     {
         if (_hasOption(testOptions.args, "-emit-cpu-via-llvm"))
         {
@@ -7144,6 +7224,7 @@ static String _getTestOutputStem(
 
 static SlangResult _runTestsOnFile(TestContext* context, String filePath)
 {
+    WallClock::Scope preparation(WallClock::Work::FilePreparation);
     // Gather a list of tests to run
     FileTestList testList;
 
@@ -7271,6 +7352,7 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
     // _hasRunnableApiTest).
     const bool fileHasRunnableApiTest =
         !context->options.compileTest && _hasRunnableApiTest(context, testList.tests);
+    preparation.finish();
 
     // We have found a test to run!
     for (Index orderIdx = 0; orderIdx < testOrder.getCount(); orderIdx++)
@@ -7595,7 +7677,7 @@ void getFilesInDirectory(String directoryPath, List<String>& files)
 }
 
 template<typename F>
-void runTestsInParallel(TestContext* context, int count, const F& f)
+void runTestsInParallel(TestContext* context, const char* batch, int count, const F& f)
 {
     auto originalReporter = context->getTestReporter();
 
@@ -7604,6 +7686,8 @@ void runTestsInParallel(TestContext* context, int count, const F& f)
     if (context->options.defaultSpawnType == SpawnType::UseTestServer ||
         context->options.defaultSpawnType == SpawnType::UseFullyIsolatedTestServer)
     {
+        WallClock::Stage prestart(
+            strcmp(batch, "files") == 0 ? "file-server-prewarm" : "unit-server-prewarm");
         for (int threadId = 0; threadId < context->options.serverCount; threadId++)
         {
             context->setThreadIndex(threadId);
@@ -7615,6 +7699,7 @@ void runTestsInParallel(TestContext* context, int count, const F& f)
     consumePtr = 0;
     auto threadFunc = [&](int threadId)
     {
+        WallClock::Worker worker(batch, threadId);
         TestReporter reporter;
         reporter.init(context->options, true);
         TestReporter::SuiteScope suiteScope(&reporter, "tests");
@@ -7630,7 +7715,7 @@ void runTestsInParallel(TestContext* context, int count, const F& f)
             f(index);
         } while (true);
         {
-            std::lock_guard<std::mutex> lock(context->mutex);
+            auto lock = WallClock::lockContext(context->mutex);
             originalReporter->consolidateWith(&reporter);
         }
         context->setTestReporter(nullptr);
@@ -7647,6 +7732,7 @@ void runTestsInParallel(TestContext* context, int count, const F& f)
 
 void runTestsInDirectory(TestContext* context)
 {
+    WallClock::Stage discovery("discovery");
     List<String> files;
     getFilesInDirectory(context->options.testDir, files);
 
@@ -7709,6 +7795,8 @@ void runTestsInDirectory(TestContext* context)
             { return getPrefixIndex(a) < getPrefixIndex(b); });
     }
 
+    discovery.finish();
+    WallClock::Stage execution("files");
     auto processFile = [&](String file)
     {
         if (shouldRunTest(context, file))
@@ -7745,6 +7833,7 @@ void runTestsInDirectory(TestContext* context)
     }
     if (!useMultiThread)
     {
+        WallClock::Worker worker("files", 0);
         for (auto file : files)
         {
             processFile(file);
@@ -7754,6 +7843,7 @@ void runTestsInDirectory(TestContext* context)
     {
         runTestsInParallel(
             context,
+            "files",
             (int)files.getCount(),
             [&](int index) { processFile(files[index]); });
     }
@@ -8011,11 +8101,13 @@ static SlangResult runUnitTestModule(
     {
         runTestsInParallel(
             context,
+            context->isRetry ? "unit-retry" : "units",
             (int)tests.getCount(),
             [&](int index) { runUnitTest(tests[index]); });
     }
     else
     {
+        WallClock::Worker worker(context->isRetry ? "unit-retry" : "units", 0);
         auto reporter = TestReporter::get();
 
         testModule->setTestReporter(reporter);
@@ -8050,6 +8142,7 @@ static void cleanupRenderTestDeviceCache(TestContext& context)
 
 SlangResult innerMain(int argc, char** argv)
 {
+    WallClock::Stage startup("startup");
     auto stdWriters = StdWriters::initDefaultSingleton();
 
     // The context holds useful things used during testing
@@ -8225,6 +8318,7 @@ SlangResult innerMain(int argc, char** argv)
         TestReporter reporter;
         SLANG_RETURN_ON_FAIL(reporter.init(options));
         context.setTestReporter(&reporter);
+        startup.finish();
 
         _getAvailableRenderApiFlags(&context);
 
@@ -8311,6 +8405,7 @@ SlangResult innerMain(int argc, char** argv)
         SLANG_RETURN_ON_FAIL(reporter.init(options));
 
         context.setTestReporter(&reporter);
+        startup.finish();
 
         {
             TestReporter::SuiteScope suiteScope(&reporter, "tests");
@@ -8342,6 +8437,7 @@ SlangResult innerMain(int argc, char** argv)
                 }
 
                 // Run the unit tests
+                WallClock::Stage units(isRetry ? "unit-retry" : "units");
                 {
                     TestOptions testOptions;
                     testOptions.categories.add(unitTestCategory);
@@ -8359,6 +8455,7 @@ SlangResult innerMain(int argc, char** argv)
             TestReporter::set(nullptr);
         }
 
+        WallClock::Stage retries("file-retry");
         // If we have a couple failed tests, they maybe intermittent failures due to parallel
         // excution or driver instability. We can try running them again. Debug build has more
         // instability at this moment, so we allow more retries.
@@ -8399,6 +8496,7 @@ SlangResult innerMain(int argc, char** argv)
                     printf(
                         "Retrying %d failed tests...\n",
                         (int)context.failedFileTests.getCount());
+                WallClock::Worker worker("file-retry", 0);
                 for (auto& test : context.failedFileTests)
                 {
                     context.isRetry = true;
@@ -8432,11 +8530,17 @@ SlangResult innerMain(int argc, char** argv)
         // reconcilePendingRetries() directly, so moving this above the retry loop -- where it would
         // count deferrals the retry was about to redeem -- or dropping it entirely would not fail
         // any of them. It has to run after the last retry and before outputSummary().
+        retries.finish();
+        WallClock::Stage summary("summary");
         reporter.reconcilePendingRetries();
 
         reporter.outputSummary();
+        summary.finish();
 
-        cleanupRenderTestDeviceCache(context);
+        {
+            WallClock::Stage cleanup("render-cache-cleanup");
+            cleanupRenderTestDeviceCache(context);
+        }
 
         // An abort is a failure in its own right, whatever ended up recorded.
         //
@@ -8454,6 +8558,7 @@ SlangResult innerMain(int argc, char** argv)
 
 int main(int argc, char** argv)
 {
+    WallClock::Stage total("total");
 #if SLANG_UNIX_FAMILY
     // Ignore SIGPIPE so that writing to a broken pipe (e.g. a crashed test-server)
     // returns EPIPE instead of killing this process (exit code 141).
@@ -8465,8 +8570,11 @@ int main(int argc, char** argv)
 
     // Fallback: run without cleanup if context initialization fails
     SlangResult res = innerMain(argc, argv);
-    slang::shutdown();
-    Slang::RttiInfo::deallocateAll();
+    {
+        WallClock::Stage cleanup("global-cleanup");
+        slang::shutdown();
+        Slang::RttiInfo::deallocateAll();
+    }
 
 #ifdef _MSC_VER
     _CrtDumpMemoryLeaks();
