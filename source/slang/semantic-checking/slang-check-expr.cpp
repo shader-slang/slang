@@ -5252,11 +5252,14 @@ Expr* SemanticsExprVisitor::convertToLogicOperatorExpr(InvokeExpr* expr)
             // We only use short-circuiting in scalar input, will fall back
             // to non-short-circuiting in vector input.
             bool shortCircuitSupport = true;
+            bool hasMatrixArg = false;
             for (auto& arg : expr->arguments)
             {
                 if (!as<BasicExpressionType>(arg->type.type))
                 {
                     shortCircuitSupport = false;
+                    if (as<MatrixExpressionType>(arg->type.type))
+                        hasMatrixArg = true;
                 }
             }
 
@@ -5264,16 +5267,18 @@ Expr* SemanticsExprVisitor::convertToLogicOperatorExpr(InvokeExpr* expr)
             {
                 // Matrix `&&`/`||` resolve to the elementwise operators, which evaluate both
                 // operands and do not short-circuit, unlike the scalar forms; warn at the use
-                // site so the semantic difference is visible.
-                for (auto& arg : expr->arguments)
+                // site so the semantic difference is visible. Vector operands take the same
+                // elementwise path but are deliberately not warned: elementwise vector `&&`/`||`
+                // is a long-established idiom, while matrix operands were only just made
+                // usable. The warning sits below the `m_shouldShortCircuitLogicExpr` early
+                // return, so it fires only on the primary checking pass and not in
+                // checker-internal re-checks, which would produce duplicate diagnostics.
+                // One warning per operator site suffices, hence the hasMatrixArg flag.
+                if (hasMatrixArg)
                 {
-                    if (as<MatrixExpressionType>(arg->type.type))
-                    {
-                        getSink()->diagnose(Diagnostics::LogicalOperatorOnMatrixDoesNotShortCircuit{
-                            .name = varExpr->name,
-                            .expr = expr});
-                        break;
-                    }
+                    getSink()->diagnose(Diagnostics::LogicalOperatorOnMatrixDoesNotShortCircuit{
+                        .name = varExpr->name,
+                        .expr = expr});
                 }
                 return nullptr;
             }
