@@ -5192,14 +5192,16 @@ extension _Texture<T,Shape,isArray,0,sampleCount,0,isShadow,isCombined,format>
 //@public:
     [__readNone]
     [ForceInline]
-    // Static requirement is plain `texture_sm_4_1`, not the `_samplerless` alias: this block
-    // is generic over `isCombined`, and a *combined* sampler's GLSL `texelFetch` needs no
-    // `GL_EXT_samplerless_texture_functions`. The samplerless atom here would spuriously fire
-    // `warning[E41012]` under an explicit `-profile` (#11874); the extension is added at emit
-    // time for the bare case only, via the `isCombined`-gated `__requireTargetExtension` below.
-    // (The two `hlsl_spirv`-only sparse-fetch `Load` overloads below keep the alias -- they
-    // have no GLSL path, so the samplerless atom is inert there.)
-    [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+    // The static requirement is `texture_sm_4_0`: a non-multisample texture `Load` is an
+    // SM 4.0 operation in D3D, and the atom's `_GLSL_150` term is also the floor that GLSL
+    // `texelFetch` needs in this block, so no target in the set requires more. The
+    // multisample `Load` overloads below are SM 4.1 operations and keep `texture_sm_4_1`.
+    // The GLSL samplerless extension is not part of this static requirement: it is added
+    // at emit time for the bare case only, via the `isCombined`-gated
+    // `__requireTargetExtension` in the `case glsl:` body. The two `hlsl_spirv`-only
+    // sparse-fetch `Load` overloads below keep the `_samplerless` alias, which is inert
+    // there because they have no GLSL path.
+    [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_0)]
     T Load(vector<int, Shape.dimensions+isArray+1> location)
     {
         __target_switch
@@ -5358,7 +5360,7 @@ extension _Texture<T,Shape,isArray,0,sampleCount,0,isShadow,isCombined,format>
 
     [__readNone]
     [ForceInline]
-    [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+    [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_0)]
     T Load(vector<int, Shape.dimensions+isArray+1> location, constexpr vector<int, Shape.planeDimensions> offset)
     {
         __target_switch
@@ -20983,7 +20985,7 @@ for (int aa = 0; aa < kBaseBufferAccessLevelCount; ++aa)
     char const* glslLoadFuncName = (isReadOnly) ? "texelFetch" : "imageLoad";
     char const* spvLoadInstName = (isReadOnly) ? "OpImageFetch" : "OpImageRead";
     char const* requireToSetQuery = (isReadOnly) ? "[require(glsl_hlsl_metal_spirv, texture_size)]" : "[require(glsl_hlsl_metal_spirv, image_size)]";
-    char const* requireToSet = (isReadOnly) ? "[require(glsl_hlsl_metal_spirv, texture_sm_4_1)]" : "[require(glsl_hlsl_metal_spirv, texture_sm_4_1_compute_fragment)]";
+    char const* requireToSet = (isReadOnly) ? "[require(glsl_hlsl_metal_spirv, texture_sm_4_0)]" : "[require(glsl_hlsl_metal_spirv, texture_sm_4_1_compute_fragment)]";
     char const* requireToSet_onlyHLSL = (isReadOnly) ? "[require(hlsl, texture_sm_4_1)]" : "[require(hlsl, texture_sm_4_1_compute_fragment)]";
 $}
 
