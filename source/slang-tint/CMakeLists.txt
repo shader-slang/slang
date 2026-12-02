@@ -14,7 +14,6 @@ if(SLANG_TINT_DAWN_PACKAGE_DIR)
         # The version script and the exported symbols list in this directory are not sources.
         EXPLICIT_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/slang-tint.cpp
         LINK_WITH_PRIVATE slang_tint_dawn_library
-        INCLUDE_DIRECTORIES_PRIVATE ${slang_SOURCE_DIR}/external
         EXTRA_COMPILE_DEFINITIONS_PRIVATE
             # Dawn compiles Tint with these, and the Tint headers change the layout of some
             # types according to them, so they must match the release package.
@@ -35,8 +34,8 @@ if(SLANG_TINT_DAWN_PACKAGE_DIR)
         PRIVATE
             ${SLANG_TINT_DAWN_PACKAGE_DIR}/include
             ${SLANG_TINT_DAWN_PACKAGE_DIR}/include/src/tint
-            # The Dawn packages do not have src/utils/compiler.h.
-            ${slang_SOURCE_DIR}/external/slang-tint-headers/dawn
+            # The Dawn packages do not have src/utils/compiler.h, so we fetch it separately.
+            ${SLANG_TINT_DAWN_UTILS_INCLUDE_DIR}
     )
     if(MSVC)
         # The headers of Tint use __VA_OPT__, which needs the standard-conforming preprocessor.

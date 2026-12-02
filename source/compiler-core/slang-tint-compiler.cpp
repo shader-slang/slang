@@ -1,7 +1,7 @@
 #include "slang-tint-compiler.h"
 
 #include "slang-artifact-associated-impl.h"
-#include "slang-tint-headers/slang-tint.h"
+#include "slang-tint/slang-tint.h"
 
 namespace Slang
 {

@@ -6,11 +6,18 @@
 #
 # To change the version of Tint, change `slang_tint_dawn_release_tag` and
 # `slang_tint_dawn_commit`, change the hashes below to the `digest` of each asset of the release,
-# and copy external/slang-tint-headers/dawn/src/utils/compiler.h again from that commit.
+# and the hash of `src/utils/compiler.h` of that commit.
 # A new version of Tint can need changes in source/slang-tint/slang-tint.cpp, because the C++
 # interface of Tint is not stable.
 set(slang_tint_dawn_release_tag "v20261201.210833")
 set(slang_tint_dawn_commit "55d0e94a63fa660f155e43702e4671d2e625346d")
+
+# The public header tint/tint.h of the packages includes src/tint/utils/macros/compiler.h, and that
+# file includes src/utils/compiler.h of Dawn. The packages do not have the last one, so we fetch
+# it from the commit of the release.
+set(slang_tint_dawn_compiler_header_hash
+    "da2f06fe146a5ac645e0b7f74a697895f107debd337f1f7ee59e2679f83d834a"
+)
 
 # Returns the name of the package asset (without "Dawn-<commit>-" and "-Release.tar.gz") and its
 # SHA-256 hash for the platform that we build for, or an empty name if the Dawn project does not
@@ -116,8 +123,54 @@ function(_slang_tint_download_and_extract url hash extract_dir out_ok)
     set(${out_ok} TRUE PARENT_SCOPE)
 endfunction()
 
-# Sets SLANG_TINT_DAWN_PACKAGE_DIR to the root of the Dawn release package, and creates the imported
-# target `slang_tint_dawn_library` for the library of the package. Both are unset if there is no
+# Sets `${out_include_dir}` to an include directory that has src/utils/compiler.h, and `${out_ok}`
+# to TRUE or FALSE. A package that has the header (a future package can have it) is used as it is.
+# Otherwise we download the header of the pinned Dawn commit, and check its SHA-256 hash.
+function(
+    _slang_tint_get_dawn_compiler_header
+    package_root
+    out_include_dir
+    out_ok
+)
+    set(${out_ok} FALSE PARENT_SCOPE)
+    if(EXISTS "${package_root}/include/src/utils/compiler.h")
+        set(${out_include_dir} "${package_root}/include" PARENT_SCOPE)
+        set(${out_ok} TRUE PARENT_SCOPE)
+        return()
+    endif()
+
+    set(include_dir
+        "${CMAKE_BINARY_DIR}/dawn-tint/utils-${slang_tint_dawn_commit}"
+    )
+    set(header "${include_dir}/src/utils/compiler.h")
+    if(NOT EXISTS "${header}")
+        set(url
+            "https://raw.githubusercontent.com/google/dawn/${slang_tint_dawn_commit}/src/utils/compiler.h"
+        )
+        message(STATUS "slang-tint: downloading ${url}")
+        file(
+            DOWNLOAD "${url}" "${header}"
+            EXPECTED_HASH SHA256=${slang_tint_dawn_compiler_header_hash}
+            STATUS status
+        )
+        list(GET status 0 status_code)
+        list(GET status 1 status_string)
+        if(NOT status_code EQUAL 0)
+            file(REMOVE "${header}")
+            message(
+                STATUS
+                "slang-tint: unable to download ${url}: ${status_string}"
+            )
+            return()
+        endif()
+    endif()
+    set(${out_include_dir} "${include_dir}" PARENT_SCOPE)
+    set(${out_ok} TRUE PARENT_SCOPE)
+endfunction()
+
+# Sets SLANG_TINT_DAWN_PACKAGE_DIR to the root of the Dawn release package, SLANG_TINT_DAWN_UTILS_INCLUDE_DIR
+# to the include directory with src/utils/compiler.h, and creates the imported
+# target `slang_tint_dawn_library` for the library of the package. All of them are unset if there is no
 # package.
 #
 # SLANG_TINT_FLAVOR selects the behavior:
@@ -131,6 +184,7 @@ endfunction()
 # such a package.
 function(fetch_dawn_package_for_slang_tint)
     set(SLANG_TINT_DAWN_PACKAGE_DIR "" PARENT_SCOPE)
+    set(SLANG_TINT_DAWN_UTILS_INCLUDE_DIR "" PARENT_SCOPE)
     if(SLANG_TINT_FLAVOR STREQUAL "DISABLE")
         return()
     endif()
@@ -202,6 +256,15 @@ function(fetch_dawn_package_for_slang_tint)
         return()
     endif()
 
+    _slang_tint_get_dawn_compiler_header("${package_root}" utils_include_dir ok)
+    if(NOT ok)
+        message(
+            ${failure_type}
+            "slang-tint: unable to get src/utils/compiler.h of Dawn, so Slang is built without Tint."
+        )
+        return()
+    endif()
+
     add_library(slang_tint_dawn_library STATIC IMPORTED GLOBAL)
     set_target_properties(
         slang_tint_dawn_library
@@ -221,5 +284,6 @@ function(fetch_dawn_package_for_slang_tint)
         )
     endif()
     set(SLANG_TINT_DAWN_PACKAGE_DIR "${package_root}" PARENT_SCOPE)
+    set(SLANG_TINT_DAWN_UTILS_INCLUDE_DIR "${utils_include_dir}" PARENT_SCOPE)
     message(STATUS "slang-tint: using the Dawn package in ${package_root}")
 endfunction()

@@ -5,7 +5,7 @@
 // `slang-tint.h`) lets Slang load the library at run time without any C++ ABI coupling
 // to Tint, so the Tint version can change without a change to the Slang binaries.
 
-#include "slang-tint-headers/slang-tint.h"
+#include "slang-tint.h"
 
 #include "tint/tint.h"
 

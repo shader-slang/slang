@@ -24,7 +24,7 @@ kinds of content, and it helps to know which is which:
   `WindowsToolchain`.
 - **Vendored headers (checked in, not submodules)** — small header sets copied
   directly into the tree: `dxc/` (`dxcapi.h`, `WinAdapter.h`), `stb/`, `spirv/`
-  (`spirv.h`), `slang-tint-headers/`, `glext.h`, `wglext.h`, `renderdoc_app.h`.
+  (`spirv.h`), `glext.h`, `wglext.h`, `renderdoc_app.h`.
 - **Pre-generated and committed** — `glslang-generated/` and
   `spirv-tools-generated/`. These are checked in, but they are _not_ produced by
   the Slang build; they are generated out-of-band by the maintainer scripts
@@ -69,7 +69,7 @@ kinds of content, and it helps to know which is which:
 
 Vendored headers not in the table above are used directly by their consumers
 and have no dedicated option: `stb/` (image I/O for examples), `spirv/`
-(`spirv.h`), `slang-tint-headers/`, `glext.h` / `wglext.h` (OpenGL extension
+(`spirv.h`), `glext.h` / `wglext.h` (OpenGL extension
 headers), and `renderdoc_app.h` (the RenderDoc in-application API).
 
 ## Licenses
@@ -144,7 +144,7 @@ A few edges carry caveats the diagram abbreviates: the `slang-glslang` shared
 library is loaded at runtime by `source/compiler-core` (by name, via
 `loadSharedLibrary`), not linked into the compiler; `mimalloc` is one checkout
 shared between Slang and SPIRV-Tools; `slang-tint` is likewise loaded at runtime
-by `source/compiler-core` (via `slang-tint-headers/`); `slang-rhi` fetches its
+by `source/compiler-core` (via `source/slang-tint/slang-tint.h`); `slang-rhi` fetches its
 own Metal C++ archive separately from the vendored `metal-cpp`; and the
 `*-generated/` directories are committed inputs compiled into the glslang /
 SPIRV-Tools build rather than build products.
