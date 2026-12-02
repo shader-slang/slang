@@ -2255,6 +2255,22 @@ static IRFunc* getHostOnlyFunction(IRInst* inst)
     return func && func->findDecoration<IRHostOnlyDecoration>() ? func : nullptr;
 }
 
+// Remove the ReflectionName decorations of `inst` and of every instruction nested in it.
+//
+// A ReflectionName records the source spelling of a type, such as `Foo<T>`, for host
+// reflection; only HGBC emission reads it. Consider `Foo<T>` used with dynamic dispatch in a
+// shader: lowering replaces `T` with a synthesized AnyValue struct, which has no source name,
+// so the name of `Foo<AnyValue8>` never folds to a string and emission meets an unfolded
+// StringFormat. A device program has no host reflection to serve, so we drop the decorations
+// before specialization copies them.
+static void stripHostReflectionNames(IRInst* inst)
+{
+    while (auto decoration = inst->findDecoration<IRReflectionNameDecoration>())
+        decoration->removeAndDeallocate();
+    for (auto child : inst->getChildren())
+        stripHostReflectionNames(child);
+}
+
 // Select the executable device program before any entry-point lowering. Consider a
 // shader lambda inside Object<Geometry<T>>: its conformance can bring in an unused
 // specialization of Geometry.build, whose host body calls further host entry points.
@@ -2595,7 +2611,10 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
 
     bool isDeviceProgram = target != CodeGenTarget::HGBC && !isHeterogeneousTarget(target);
     if (isDeviceProgram)
+    {
         stripHostOnlyDefinitions(state->irModule, irEntryPoints, codeGenContext->getSink());
+        stripHostReflectionNames(state->irModule->getModuleInst());
+    }
 
     // Specialize target_switch branches to use the best branch for the target.
     specializeTargetSwitch(targetReq, state->irModule, codeGenContext->getSink());

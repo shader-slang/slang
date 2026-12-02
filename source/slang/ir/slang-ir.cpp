@@ -10031,6 +10031,10 @@ bool IRInst::mightHaveSideEffects(
     case kIROp_MakeTensorView:
     case kIROp_TorchTensorGetView:
     case kIROp_GetStringHash:
+    // Reflection-name computations only format strings from their operands.
+    case kIROp_StringFormat:
+    case kIROp_FormatGenericArgReflectionNameList:
+    case kIROp_ReflectionNameOf:
     case kIROp_AllocateOpaqueHandle:
     case kIROp_GetArrayLength:
     case kIROp_ResolveVaryingInputRef:
