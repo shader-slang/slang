@@ -2553,6 +2553,13 @@ warning(
     span { loc = "typeDecl:Decl", message = "cannot synthesize a complete '~methodName:Name' for type '~typeDecl' because its 'Differential' type contains fields that are not differentiable. Provide a user-defined '~methodName:Name' implementation." }
 )
 
+warning(
+    "logical-operator-on-matrix-does-not-short-circuit",
+    30124,
+    "'~name:Name' on matrix operands does not short-circuit",
+    span { loc = "expr:Expr", message = "'~name' on matrix operands evaluates both operands elementwise and does not short-circuit" }
+)
+
 err(
     "forward-reference-in-generic-default-initializer",
     30122,

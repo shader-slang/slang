@@ -1,5 +1,5 @@
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -compute
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-cuda -compute
+//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -compute -Xslang -warnings-disable -Xslang 30124
+//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-cuda -compute -Xslang -warnings-disable -Xslang 30124
 
 // Companion of the matrix-bool-lowering tests under tests/{glsl,metal,wgsl,spirv}:
 // bool matrix construction, logical and comparison operators, and reductions on

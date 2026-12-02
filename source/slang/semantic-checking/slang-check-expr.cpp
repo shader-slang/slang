@@ -5262,6 +5262,19 @@ Expr* SemanticsExprVisitor::convertToLogicOperatorExpr(InvokeExpr* expr)
 
             if (!shortCircuitSupport)
             {
+                // Matrix `&&`/`||` resolve to the elementwise operators, which evaluate both
+                // operands and do not short-circuit, unlike the scalar forms; warn at the use
+                // site so the semantic difference is visible.
+                for (auto& arg : expr->arguments)
+                {
+                    if (as<MatrixExpressionType>(arg->type.type))
+                    {
+                        getSink()->diagnose(Diagnostics::LogicalOperatorOnMatrixDoesNotShortCircuit{
+                            .name = varExpr->name,
+                            .expr = expr});
+                        break;
+                    }
+                }
                 return nullptr;
             }
 
