@@ -72,7 +72,7 @@ struct ByteAddressBufferLegalizationContext
         // ByteAddressBuffer types directly.
         for (auto param : m_replacedByteAddressBufferParams)
         {
-            removeDeadElementAccesses(param);
+            removeDeadViews(param);
 
             // Only remove if it has no uses (its uses should have been replaced)
             if (!param->hasUses())
@@ -140,8 +140,9 @@ struct ByteAddressBufferLegalizationContext
         }
     }
 
-    // Remove the element accesses of `inst` that have no uses, including nested
-    // accesses into arrays of arrays.
+    // Remove the views of `inst` that have no uses, including nested views:
+    // element accesses into arrays of buffers, and conversions to the unsized
+    // buffer types.
     //
     // Consider a load from `arr[i]`, where `arr` is a global array of byte-address
     // buffers. `getEquivalentStructuredBuffer` indexes the equivalent
@@ -149,15 +150,30 @@ struct ByteAddressBufferLegalizationContext
     // `getElement(arr, i)` loses its last use when the load is replaced. The dead
     // access still uses `arr`, so it would keep the replaced parameter alive.
     //
-    void removeDeadElementAccesses(IRInst* inst)
+    // A conversion to an unsized buffer type behaves the same way. Passing a
+    // sized buffer to a function that takes `__UnsizedByteAddressBuffer`
+    // materializes a `sizedBufferToUnsizedBuffer(%buffer)` view at the call
+    // site; once the loads are translated, `getEquivalentStructuredBuffer`
+    // builds a new view over the equivalent structured buffer, and the original
+    // conversion loses its last use. The dead conversion still uses `%buffer`,
+    // so it would keep the replaced parameter alive, and `-preserve-params`
+    // would then force backends to emit that parameter's byte-address type,
+    // which SPIR-V has no representation for.
+    //
+    void removeDeadViews(IRInst* inst)
     {
-        traverseUsers<IRGetElement>(
+        traverseUsers(
             inst,
-            [&](IRGetElement* elementAccess)
+            [&](IRInst* user)
             {
-                removeDeadElementAccesses(elementAccess);
-                if (!elementAccess->hasUses())
-                    elementAccess->removeAndDeallocate();
+                if (user->getOp() != kIROp_GetElement &&
+                    user->getOp() != kIROp_SizedBufferToUnsizedBuffer)
+                {
+                    return;
+                }
+                removeDeadViews(user);
+                if (!user->hasUses())
+                    user->removeAndDeallocate();
             });
     }
 
