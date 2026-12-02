@@ -385,8 +385,9 @@ static int _advance(Lexer* lexer)
             }
         }
 
-        // If we encounter a \0, return kEOF, and move stream cursor to the end.
-        if (c == 0 || isInvalidStream)
+        // An invalid stream means the input ended in the middle of a multi-byte UTF-8
+        // sequence, so the cursor is already at the end of input here.
+        if (isInvalidStream)
         {
             lexer->m_cursor = lexer->m_end;
         }
