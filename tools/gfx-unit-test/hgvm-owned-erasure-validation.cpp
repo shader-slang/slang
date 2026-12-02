@@ -267,7 +267,7 @@ void checkErasureValidation(const HGBC::Program& source, const char* expectedErr
 
 } // namespace
 
-SLANG_UNIT_TEST(hgvmOwnedErasureValidation)
+SLANG_UNIT_TEST(hgvmOwnedErasureValidation, NoRenderApi)
 {
     const auto source = makeErasureValidationProgram();
     checkErasureValidation(source);

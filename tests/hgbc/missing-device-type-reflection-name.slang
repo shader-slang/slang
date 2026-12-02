@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK): -target hgbc -entry main
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hgbc -entry main
 
 [host]
 void main()
@@ -7,5 +7,5 @@ void main()
     // reflection name, HGVM cannot ask Slang for its structured-buffer layout.
     RWStructuredBuffer<Optional<float>> values =
         RWStructuredBuffer<Optional<float>>::alloc(1);
-    // CHECK: error[E56006]: HGBC target does not support device-memory aggregate types without reflection names yet
+    // CHECK: error[E56051]: HGBC target does not support device-memory aggregate types without reflection names yet
 }

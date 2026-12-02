@@ -5,7 +5,7 @@
 using namespace Slang;
 using namespace Slang::HGVM;
 
-SLANG_UNIT_TEST(hgvmCompilerVirtualFileSystem)
+SLANG_UNIT_TEST(hgvmCompilerVirtualFileSystem, NoRenderApi)
 {
     // Neither source exists on the OS filesystem. Import resolution and source canonicalization
     // must both use the supplied filesystem, as they do for fetched browser modules.

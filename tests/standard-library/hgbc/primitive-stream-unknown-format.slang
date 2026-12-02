@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK): -target hgbc -entry main
+// DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hgbc -entry main
 
 import slang.runtime.raster.primitive_stream;
 import slang.runtime.raster.render_targets;
@@ -21,6 +21,6 @@ void main(RWTexture2D<float4> target)
                              return output;
                          });
     stream.draw(RenderTargets(target), (Varyings v) => float4(1, 0, 0, 1));
-    // CHECK: error[E56006]: HGBC target does not support color targets with a statically known
+    // CHECK: error[E56051]: HGBC target does not support color targets with a statically known
     // texture format yet
 }

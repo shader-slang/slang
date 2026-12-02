@@ -3,7 +3,7 @@
 
 #include "slang-compiler.h"
 #include "slang-rich-diagnostics.h"
-#include "slang-type-layout.h"
+#include "slang/layout-and-binding/slang-type-layout.h"
 
 namespace Slang
 {
@@ -16,6 +16,7 @@ TargetProgram::TargetProgram(ComponentType* componentType, TargetRequest* target
     : m_program(componentType), m_targetReq(targetReq)
 {
     m_entryPointResults.setCount(componentType->getEntryPointCount());
+    composeDownstreamArgs();
     m_optionSet.overrideWith(m_program->getOptionSet());
     m_optionSet.inheritFrom(targetReq->getOptionSet());
 }
@@ -24,6 +25,18 @@ const TargetEntryPoint& TargetProgram::getEntryPoint(Index index) const
 {
     SLANG_RELEASE_ASSERT(m_layout && index >= 0 && index < m_layout->entryPoints.getCount());
     return m_layout->entryPoints[index];
+}
+
+void TargetProgram::composeDownstreamArgs()
+{
+    CompilerOptionSet* lowerLevels[] = {
+        &m_targetReq->getLinkage()->m_optionSet,
+        &m_targetReq->getOptionSet()};
+    for (auto level : lowerLevels)
+    {
+        if (auto args = level->options.tryGetValue(CompilerOptionName::DownstreamArgs))
+            m_optionSet.appendLevelLocal(CompilerOptionName::DownstreamArgs, *args);
+    }
 }
 
 IArtifact* TargetProgram::_createWholeProgramResult(

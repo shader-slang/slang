@@ -262,7 +262,7 @@ struct Events : IEventSink
 };
 } // namespace
 
-SLANG_UNIT_TEST(hgvmOwnedErasureRuntime)
+SLANG_UNIT_TEST(hgvmOwnedErasureRuntime, NoRenderApi)
 {
     struct TestCase
     {
@@ -314,7 +314,7 @@ SLANG_UNIT_TEST(hgvmOwnedErasureRuntime)
     }
 }
 
-SLANG_UNIT_TEST(hgvmOwnedErasureCancellation)
+SLANG_UNIT_TEST(hgvmOwnedErasureCancellation, NoRenderApi)
 {
     auto program = makeProgram(Failure::None);
     RefPtr<Events> events = new Events;

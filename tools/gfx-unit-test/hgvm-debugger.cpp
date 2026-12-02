@@ -72,7 +72,7 @@ struct AllocationCounter : IEventSink
 };
 } // namespace
 
-SLANG_UNIT_TEST(hgvmDebuggerRecordControl)
+SLANG_UNIT_TEST(hgvmDebuggerRecordControl, NoRenderApi)
 {
     auto program = compileHGVMTestProgram(
         unitTestContext->slangGlobalSession,
@@ -144,7 +144,7 @@ SLANG_UNIT_TEST(hgvmDebuggerRecordControl)
     SLANG_CHECK(control.stops.getCount() == 1 && output->text.getLength() == 0);
 }
 
-SLANG_UNIT_TEST(hgvmDebuggerManagedSourceBreakpoint)
+SLANG_UNIT_TEST(hgvmDebuggerManagedSourceBreakpoint, NoRenderApi)
 {
     auto program = compileHGVMTestProgram(
         unitTestContext->slangGlobalSession,
@@ -196,7 +196,7 @@ SLANG_UNIT_TEST(hgvmDebuggerManagedSourceBreakpoint)
     SLANG_CHECK(output->text == "7\n");
 }
 
-SLANG_UNIT_TEST(hgvmDebuggerInlineControlFlow)
+SLANG_UNIT_TEST(hgvmDebuggerInlineControlFlow, NoRenderApi)
 {
     auto program = compileHGVMTestProgram(
         unitTestContext->slangGlobalSession,
@@ -261,7 +261,7 @@ SLANG_UNIT_TEST(hgvmDebuggerInlineControlFlow)
     SLANG_CHECK(listener.traces.getCount() == 6);
 }
 
-SLANG_UNIT_TEST(hgvmDebuggerCancellationAndFailure)
+SLANG_UNIT_TEST(hgvmDebuggerCancellationAndFailure, NoRenderApi)
 {
     auto program = compileHGVMTestProgram(
         unitTestContext->slangGlobalSession,
@@ -312,7 +312,7 @@ SLANG_UNIT_TEST(hgvmDebuggerCancellationAndFailure)
     SLANG_CHECK(control.stops.getCount() == 1);
 }
 
-SLANG_UNIT_TEST(hgvmDebuggerRecursiveCalls)
+SLANG_UNIT_TEST(hgvmDebuggerRecursiveCalls, NoRenderApi)
 {
     // Slang currently rejects source recursion for HGBC, but recursive HGBC is valid. Retarget
     // this same-signature call in the serialized program to exercise the interpreter contract.
@@ -393,7 +393,7 @@ SLANG_UNIT_TEST(hgvmDebuggerRecursiveCalls)
     SLANG_CHECK(finish.stops == 3);
 }
 
-SLANG_UNIT_TEST(hgvmDebuggerTemporaryBreakpoints)
+SLANG_UNIT_TEST(hgvmDebuggerTemporaryBreakpoints, NoRenderApi)
 {
     // Inspect record bits from ordinary program output while nexti is running through work.
     // This verifies that stepping installs a real continuation breakpoint, not just the same
@@ -511,7 +511,7 @@ SLANG_UNIT_TEST(hgvmDebuggerTemporaryBreakpoints)
     SLANG_CHECK(!(record->opcodeAndFlags & StagedRecord::kBreakpointBit));
 }
 
-SLANG_UNIT_TEST(hgvmDebuggerNestedInlineSiblings)
+SLANG_UNIT_TEST(hgvmDebuggerNestedInlineSiblings, NoRenderApi)
 {
     for (const char* attribute : {"ForceInline", "__unsafeForceInlineEarly"})
     {
@@ -565,7 +565,7 @@ SLANG_UNIT_TEST(hgvmDebuggerNestedInlineSiblings)
     }
 }
 
-SLANG_UNIT_TEST(hgvmDebuggerGPUExecutionModes)
+SLANG_UNIT_TEST(hgvmDebuggerGPUExecutionModes, Vulkan)
 {
 #if SLANG_ENABLE_HGVM_EVENT_TRACKING
     if (!(unitTestContext->enabledApis & RenderApiFlag::Vulkan))
@@ -692,7 +692,7 @@ SLANG_UNIT_TEST(hgvmDebuggerGPUExecutionModes)
 #endif
 }
 
-SLANG_UNIT_TEST(hgvmDebuggerTextureMips)
+SLANG_UNIT_TEST(hgvmDebuggerTextureMips, Vulkan)
 {
     if (!(unitTestContext->enabledApis & RenderApiFlag::Vulkan))
     {
@@ -827,7 +827,7 @@ SLANG_UNIT_TEST(hgvmDebuggerTextureMips)
     SLANG_CHECK(output->text == "7\n8\n");
 }
 
-SLANG_UNIT_TEST(hgvmTextureEXRFormats)
+SLANG_UNIT_TEST(hgvmTextureEXRFormats, NoRenderApi)
 {
     struct Case
     {

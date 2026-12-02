@@ -194,18 +194,18 @@ void testAccelerationBuildEvents(UnitTestContext* context, rhi::DeviceType api)
 }
 } // namespace
 
-SLANG_UNIT_TEST(hgvmAccelerationBuildEventsVulkan)
+SLANG_UNIT_TEST(hgvmAccelerationBuildEventsVulkan, Vulkan)
 {
     testAccelerationBuildEvents(unitTestContext, rhi::DeviceType::Vulkan);
 }
 
-SLANG_UNIT_TEST(hgvmAccelerationBuildEventsD3D12)
+SLANG_UNIT_TEST(hgvmAccelerationBuildEventsD3D12, D3D12)
 {
     testAccelerationBuildEvents(unitTestContext, rhi::DeviceType::D3D12);
 }
 #endif
 
-SLANG_UNIT_TEST(hgvmRayAccelerationInvalidArguments)
+SLANG_UNIT_TEST(hgvmRayAccelerationInvalidArguments, Vulkan)
 {
     if (!(unitTestContext->enabledApis & RenderApiFlag::Vulkan))
     {

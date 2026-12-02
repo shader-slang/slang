@@ -100,7 +100,7 @@ RefPtr<Program> compileManagedInvocationProgram(slang::IGlobalSession* global, c
 }
 } // namespace
 
-SLANG_UNIT_TEST(hgvmManagedValueInvocation)
+SLANG_UNIT_TEST(hgvmManagedValueInvocation, NoRenderApi)
 {
     auto producer = compileManagedInvocationProgram(
         unitTestContext->slangGlobalSession,
@@ -212,7 +212,7 @@ SLANG_UNIT_TEST(hgvmManagedValueInvocation)
     SLANG_CHECK(events->valid);
 }
 
-SLANG_UNIT_TEST(hgvmManagedValueCancellation)
+SLANG_UNIT_TEST(hgvmManagedValueCancellation, NoRenderApi)
 {
     struct Control : IStepControl
     {
@@ -270,7 +270,7 @@ SLANG_UNIT_TEST(hgvmManagedValueCancellation)
     SLANG_CHECK(events->valid);
 }
 
-SLANG_UNIT_TEST(hgvmManagedValueKinds)
+SLANG_UNIT_TEST(hgvmManagedValueKinds, NoRenderApi)
 {
     struct TestCase
     {
@@ -343,7 +343,7 @@ SLANG_UNIT_TEST(hgvmManagedValueKinds)
     }
 }
 
-SLANG_UNIT_TEST(hgvmManagedResourceValueKinds)
+SLANG_UNIT_TEST(hgvmManagedResourceValueKinds, NoRenderApi)
 {
     // Opaque null handles exercise binding and cross-program type identity without requiring
     // a device or host service. Live object ownership is covered by the timer and GPU tests.
@@ -399,7 +399,7 @@ SLANG_UNIT_TEST(hgvmManagedResourceValueKinds)
     }
 }
 
-SLANG_UNIT_TEST(hgvmManagedGPUValueInvocation)
+SLANG_UNIT_TEST(hgvmManagedGPUValueInvocation, Vulkan)
 {
     if (!(unitTestContext->enabledApis & RenderApiFlag::Vulkan))
     {
@@ -606,7 +606,7 @@ SLANG_UNIT_TEST(hgvmManagedGPUValueInvocation)
     SLANG_CHECK(events->valid);
 }
 
-SLANG_UNIT_TEST(hgvmManagedTextureValueInvocation)
+SLANG_UNIT_TEST(hgvmManagedTextureValueInvocation, Vulkan)
 {
     if (!(unitTestContext->enabledApis & RenderApiFlag::Vulkan))
     {
@@ -717,7 +717,7 @@ SLANG_UNIT_TEST(hgvmManagedTextureValueInvocation)
     SLANG_CHECK(events->valid);
 }
 
-SLANG_UNIT_TEST(hgvmManagedValueRejectsBorrowedFields)
+SLANG_UNIT_TEST(hgvmManagedValueRejectsBorrowedFields, NoRenderApi)
 {
     const char* types[] = {"Borrowed", "RuntimeArray<Borrowed>", "Wrapper"};
     for (const char* type : types)
@@ -744,7 +744,7 @@ SLANG_UNIT_TEST(hgvmManagedValueRejectsBorrowedFields)
     }
 }
 
-SLANG_UNIT_TEST(hgvmHostWindowInvocation)
+SLANG_UNIT_TEST(hgvmHostWindowInvocation, NoRenderApi)
 {
     struct Host : IHGVMHostServices
     {
@@ -819,7 +819,7 @@ SLANG_UNIT_TEST(hgvmHostWindowInvocation)
     SLANG_CHECK(SLANG_FAILED((*function)(makeArrayView(args), value, error)));
 }
 
-SLANG_UNIT_TEST(hgvmSurfaceWaitInvocation)
+SLANG_UNIT_TEST(hgvmSurfaceWaitInvocation, NoRenderApi)
 {
     struct Host : IHGVMHostServices
     {
@@ -912,7 +912,7 @@ SLANG_UNIT_TEST(hgvmSurfaceWaitInvocation)
     SLANG_CHECK(window->debugGetReferenceCount() == references);
 }
 
-SLANG_UNIT_TEST(hgvmScalarInvocation)
+SLANG_UNIT_TEST(hgvmScalarInvocation, NoRenderApi)
 {
     auto program = compileHGVMTestProgram(unitTestContext->slangGlobalSession, R"(
         [noinline] int nested(int a)
@@ -971,7 +971,7 @@ SLANG_UNIT_TEST(hgvmScalarInvocation)
     SLANG_CHECK(a == -10);
 }
 
-SLANG_UNIT_TEST(hgvmInvocationFailureRecovery)
+SLANG_UNIT_TEST(hgvmInvocationFailureRecovery, NoRenderApi)
 {
     auto program = compileHGVMTestProgram(unitTestContext->slangGlobalSession, R"(
         [host] int main(int divisor) { return 24 / divisor; }
@@ -995,7 +995,7 @@ SLANG_UNIT_TEST(hgvmInvocationFailureRecovery)
     SLANG_CHECK(result == 8);
 }
 
-SLANG_UNIT_TEST(hgvmInvocationRejectsReentry)
+SLANG_UNIT_TEST(hgvmInvocationRejectsReentry, NoRenderApi)
 {
     struct Sink : IHGVMOutputSink
     {
@@ -1030,7 +1030,7 @@ SLANG_UNIT_TEST(hgvmInvocationRejectsReentry)
     SLANG_CHECK(sink->rejected);
 }
 
-SLANG_UNIT_TEST(hgvmBoundFunctionCallable)
+SLANG_UNIT_TEST(hgvmBoundFunctionCallable, NoRenderApi)
 {
     auto program = compileHGVMTestProgram(unitTestContext->slangGlobalSession, R"(
         [host] int main(int divisor) { return 24 / divisor; }
@@ -1091,7 +1091,7 @@ SLANG_UNIT_TEST(hgvmBoundFunctionCallable)
     }
 }
 
-SLANG_UNIT_TEST(hgvmOwnedValueInvocation)
+SLANG_UNIT_TEST(hgvmOwnedValueInvocation, NoRenderApi)
 {
     auto producer = compileHGVMTestProgram(
         unitTestContext->slangGlobalSession,
@@ -1196,7 +1196,7 @@ SLANG_UNIT_TEST(hgvmOwnedValueInvocation)
         SLANG_FAILED(interpreter.invoke(lengthSquared, makeArrayView(foreign), unused, error)));
 }
 
-SLANG_UNIT_TEST(hgvmOwnedLargeAndEmptyValues)
+SLANG_UNIT_TEST(hgvmOwnedLargeAndEmptyValues, NoRenderApi)
 {
     auto large = compileHGVMTestProgram(unitTestContext->slangGlobalSession, R"(
         struct Large { bool enabled; float values[33]; float3 direction; }
@@ -1235,7 +1235,7 @@ SLANG_UNIT_TEST(hgvmOwnedLargeAndEmptyValues)
 }
 
 #if SLANG_ENABLE_HGVM_EVENT_TRACKING
-SLANG_UNIT_TEST(hgvmOwnedValueRejectsEventReentry)
+SLANG_UNIT_TEST(hgvmOwnedValueRejectsEventReentry, NoRenderApi)
 {
     struct Sink : IEventSink
     {

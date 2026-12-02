@@ -242,11 +242,11 @@ void testBufferPool(UnitTestContext* context, rhi::DeviceType api)
 }
 } // namespace
 
-SLANG_UNIT_TEST(hgvmBufferPoolVulkan)
+SLANG_UNIT_TEST(hgvmBufferPoolVulkan, Vulkan)
 {
     testBufferPool(unitTestContext, rhi::DeviceType::Vulkan);
 }
-SLANG_UNIT_TEST(hgvmBufferPoolCUDA)
+SLANG_UNIT_TEST(hgvmBufferPoolCUDA, CUDA)
 {
     testBufferPool(unitTestContext, rhi::DeviceType::CUDA);
 }

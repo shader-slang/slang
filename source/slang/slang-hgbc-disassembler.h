@@ -1,7 +1,7 @@
 // slang-hgbc-disassembler.h
 #pragma once
 
-#include "../core/slang-basic.h"
+#include "core/slang-basic.h"
 
 #include <span>
 struct ISlangBlob;

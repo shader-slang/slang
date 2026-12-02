@@ -416,7 +416,7 @@ void testInterpreterEvents(UnitTestContext* context, rhi::DeviceType api)
 }
 } // namespace
 
-SLANG_UNIT_TEST(hgvmEventsClassStorage)
+SLANG_UNIT_TEST(hgvmEventsClassStorage, NoRenderApi)
 {
     const char* source = R"(
         class Empty { __init() {} }
@@ -508,7 +508,7 @@ SLANG_UNIT_TEST(hgvmEventsClassStorage)
     }
 }
 
-SLANG_UNIT_TEST(hgvmEventsClassFailureCleanup)
+SLANG_UNIT_TEST(hgvmEventsClassFailureCleanup, NoRenderApi)
 {
     auto program = compileHGVMTestProgram(unitTestContext->slangGlobalSession, R"(
         class Node { Node next; __init() {} }
@@ -540,7 +540,7 @@ SLANG_UNIT_TEST(hgvmEventsClassFailureCleanup)
 #endif
 }
 
-SLANG_UNIT_TEST(hgvmRayRegistryOwnership)
+SLANG_UNIT_TEST(hgvmRayRegistryOwnership, Vulkan)
 {
     if (!(unitTestContext->enabledApis & RenderApiFlag::Vulkan))
     {
@@ -660,7 +660,7 @@ SLANG_UNIT_TEST(hgvmRayRegistryOwnership)
     SLANG_CHECK(sink->valid && sink->heap.getCount() == 0);
 }
 
-SLANG_UNIT_TEST(hgvmRayRegistryInvalidArguments)
+SLANG_UNIT_TEST(hgvmRayRegistryInvalidArguments, Vulkan)
 {
     if (!(unitTestContext->enabledApis & RenderApiFlag::Vulkan))
     {
@@ -776,7 +776,7 @@ SLANG_UNIT_TEST(hgvmRayRegistryInvalidArguments)
     }
 }
 
-SLANG_UNIT_TEST(hgvmRayDispatchInvalidArguments)
+SLANG_UNIT_TEST(hgvmRayDispatchInvalidArguments, Vulkan)
 {
     if (!(unitTestContext->enabledApis & RenderApiFlag::Vulkan))
     {
@@ -927,7 +927,7 @@ SLANG_UNIT_TEST(hgvmRayDispatchInvalidArguments)
     }
 }
 
-SLANG_UNIT_TEST(hgvmRayDispatchPipelineReuse)
+SLANG_UNIT_TEST(hgvmRayDispatchPipelineReuse, Vulkan)
 {
     if (!(unitTestContext->enabledApis & RenderApiFlag::Vulkan))
     {
@@ -1008,7 +1008,7 @@ SLANG_UNIT_TEST(hgvmRayDispatchPipelineReuse)
 #endif
 }
 
-SLANG_UNIT_TEST(hgvmEventsCompileOut)
+SLANG_UNIT_TEST(hgvmEventsCompileOut, NoRenderApi)
 {
     int evaluated = 0;
     EventTracker* tracker = nullptr;
@@ -1021,7 +1021,7 @@ SLANG_UNIT_TEST(hgvmEventsCompileOut)
 #endif
 }
 
-SLANG_UNIT_TEST(hgvmEventsDisabled)
+SLANG_UNIT_TEST(hgvmEventsDisabled, NoRenderApi)
 {
     RefPtr<RecordingEventSink> sink = new RecordingEventSink;
     EventTracker disabled(false, sink);
@@ -1065,7 +1065,7 @@ SLANG_UNIT_TEST(hgvmEventsDisabled)
     noSink.trackHeapAlloc(nullptr, HeapObjectKind::Timer, 0);
 }
 
-SLANG_UNIT_TEST(hgvmEventsDirectCall)
+SLANG_UNIT_TEST(hgvmEventsDirectCall, NoRenderApi)
 {
     // The event implementation is available even when interpreter instrumentation is compiled out.
     RefPtr<RecordingEventSink> sink = new RecordingEventSink;
@@ -1095,7 +1095,7 @@ SLANG_UNIT_TEST(hgvmEventsDirectCall)
         sink->events[2].buffer.durationNanoseconds <= sink->events[2].timestampNanoseconds - start);
 }
 
-SLANG_UNIT_TEST(hgvmEventsCompletionWithoutTimestamps)
+SLANG_UNIT_TEST(hgvmEventsCompletionWithoutTimestamps, NoRenderApi)
 {
     RefPtr<RecordingEventSink> sink = new RecordingEventSink;
     // A tracker without a timestamp device exercises completion independently of query support.
@@ -1135,7 +1135,7 @@ SLANG_UNIT_TEST(hgvmEventsCompletionWithoutTimestamps)
     SLANG_CHECK(sink->events.getCount() == count + 1);
 }
 
-SLANG_UNIT_TEST(hgvmEventsAccelerationBuildWithoutTimestamps)
+SLANG_UNIT_TEST(hgvmEventsAccelerationBuildWithoutTimestamps, NoRenderApi)
 {
     RefPtr<RecordingEventSink> sink = new RecordingEventSink;
     EventTracker tracker(true, sink);
@@ -1172,7 +1172,7 @@ SLANG_UNIT_TEST(hgvmEventsAccelerationBuildWithoutTimestamps)
 }
 
 #if SLANG_ENABLE_HGVM_EVENT_TRACKING
-SLANG_UNIT_TEST(hgvmEventsInterpreterDebugMaps)
+SLANG_UNIT_TEST(hgvmEventsInterpreterDebugMaps, NoRenderApi)
 {
     auto program = compileHGVMTestProgram(
         unitTestContext->slangGlobalSession,
@@ -1233,7 +1233,7 @@ static void deleteTestObject(ObjectHeader* object) noexcept
     object->type->heap->freeObject(object);
 }
 
-SLANG_UNIT_TEST(hgvmEventsLifetimeAndFailure)
+SLANG_UNIT_TEST(hgvmEventsLifetimeAndFailure, NoRenderApi)
 {
     bool destroyed = false;
     RefPtr<RecordingEventSink> sink = new RecordingEventSink;
@@ -1266,7 +1266,7 @@ SLANG_UNIT_TEST(hgvmEventsLifetimeAndFailure)
 }
 #endif
 
-SLANG_UNIT_TEST(hgvmEventsPipelineNames)
+SLANG_UNIT_TEST(hgvmEventsPipelineNames, NoRenderApi)
 {
     auto program = compileHGVMTestProgram(
         unitTestContext->slangGlobalSession,
@@ -1323,7 +1323,7 @@ SLANG_UNIT_TEST(hgvmEventsPipelineNames)
     SLANG_CHECK(!tracker.findPipelineOrigin(nullptr));
 }
 
-SLANG_UNIT_TEST(hgvmEventsDebugMap)
+SLANG_UNIT_TEST(hgvmEventsDebugMap, NoRenderApi)
 {
     RefPtr<DebugMap> debugMap;
     uint32_t firstLocation = UINT32_MAX;
@@ -1474,7 +1474,7 @@ SLANG_UNIT_TEST(hgvmEventsDebugMap)
     }
 }
 
-SLANG_UNIT_TEST(hgvmEventsLambdaLocations)
+SLANG_UNIT_TEST(hgvmEventsLambdaLocations, D3D12 | Vulkan)
 {
     const char* source =
         "[shader(\"compute\")] [numthreads(1,1,1)] void probe<T>() {}\n"
@@ -1649,21 +1649,21 @@ static void testSurfaceWaitSubmissions(UnitTestContext* context, rhi::DeviceType
     SLANG_CHECK(host->waits == 1 && host->acquisitions == 1 && host->presentations == 1);
 }
 
-SLANG_UNIT_TEST(hgvmSurfaceWaitSubmissionsVulkan)
+SLANG_UNIT_TEST(hgvmSurfaceWaitSubmissionsVulkan, Vulkan)
 {
     testSurfaceWaitSubmissions(unitTestContext, rhi::DeviceType::Vulkan);
 }
-SLANG_UNIT_TEST(hgvmSurfaceWaitSubmissionsD3D12)
+SLANG_UNIT_TEST(hgvmSurfaceWaitSubmissionsD3D12, D3D12)
 {
     testSurfaceWaitSubmissions(unitTestContext, rhi::DeviceType::D3D12);
 }
 #endif
 
-SLANG_UNIT_TEST(hgvmEventsVulkan)
+SLANG_UNIT_TEST(hgvmEventsVulkan, Vulkan)
 {
     testInterpreterEvents(unitTestContext, rhi::DeviceType::Vulkan);
 }
-SLANG_UNIT_TEST(hgvmEventsD3D12)
+SLANG_UNIT_TEST(hgvmEventsD3D12, D3D12)
 {
     testInterpreterEvents(unitTestContext, rhi::DeviceType::D3D12);
 }

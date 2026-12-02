@@ -14,7 +14,7 @@ using namespace Slang;
 // Reloaded modules need inheritance witnesses computed by reflection, outside compilation's
 // AST builder scope. Compile in a different global session so its cached witnesses cannot hide
 // a missing scope in the reflection API, then destroy that session before using the binary.
-SLANG_UNIT_TEST(reflectionSubtypeAfterModuleReload)
+SLANG_UNIT_TEST(reflectionSubtypeAfterModuleReload, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(slang::createGlobalSession(globalSession.writeRef())));
@@ -119,7 +119,7 @@ static void printRefl(slang::ISession* session, slang::DeclReflection* refl, uns
 
 // Test that the reflection API provides correct info about entry point and ordinary functions.
 
-SLANG_UNIT_TEST(declTreeReflection)
+SLANG_UNIT_TEST(declTreeReflection, NoRenderApi)
 {
     // Source for a module that contains an undecorated entrypoint.
     const char* userSourceBody = R"(

@@ -7,7 +7,7 @@ using namespace Slang;
 using namespace Slang::HGVM;
 using namespace SlangITool;
 
-SLANG_UNIT_TEST(hgvmEventDisplayStyles)
+SLANG_UNIT_TEST(hgvmEventDisplayStyles, NoRenderApi)
 {
     EventText text;
     text << EventTextStyle::Label << "dispatch";
@@ -30,7 +30,7 @@ SLANG_UNIT_TEST(hgvmEventDisplayStyles)
     SLANG_CHECK(multiline.render(true) == "\x1b[36mfirst\x1b[0m\n\x1b[36msecond\x1b[0m\n");
 }
 
-SLANG_UNIT_TEST(hgvmEventDisplayClipping)
+SLANG_UNIT_TEST(hgvmEventDisplayClipping, NoRenderApi)
 {
     EventText text;
     text << EventTextStyle::Label << "abc" << EventTextStyle::Type << "defghi";
@@ -46,23 +46,26 @@ SLANG_UNIT_TEST(hgvmEventDisplayClipping)
     // A two-byte accented letter takes one column; a CJK character takes two. Neither
     // may be split when a long pipeline name is clipped at the terminal's right edge.
     EventText unicode;
-    unicode << EventTextStyle::Type << "\xc3\xa9\xe7\x95\x8c" << "abcdef";
+    unicode << EventTextStyle::Type << "\xc3\xa9\xe7\x95\x8c"
+            << "abcdef";
     length = unicode.getText().getLength();
     SLANG_CHECK(unicode.render(false, 0, length, 6) == "\xc3\xa9\xe7\x95\x8c...");
     SLANG_CHECK(unicode.render(false, 0, length, 5) == "\xc3\xa9...");
     SLANG_CHECK(unicode.render(false, 0, length, 2) == "\xc3\xa9");
 
     EventText combining;
-    combining << "e\xcc\x81" << "abcde";
+    combining << "e\xcc\x81"
+              << "abcde";
     SLANG_CHECK(combining.render(false, 0, combining.getText().getLength(), 4) == "e\xcc\x81...");
 
     EventText controls;
-    controls << "a\t\x1b" << "b\r";
+    controls << "a\t\x1b"
+             << "b\r";
     SLANG_CHECK(controls.render(false) == "a  b ");
     SLANG_CHECK(controls.render(false, 0, controls.getText().getLength(), 5) == "a  b ");
 }
 
-SLANG_UNIT_TEST(hgvmEventDisplayNames)
+SLANG_UNIT_TEST(hgvmEventDisplayNames, NoRenderApi)
 {
     auto program = compileHGVMTestProgram(
         unitTestContext->slangGlobalSession,

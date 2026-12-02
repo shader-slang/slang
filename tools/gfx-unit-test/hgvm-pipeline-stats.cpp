@@ -7,7 +7,7 @@ using namespace Slang;
 using namespace Slang::HGVM;
 using namespace SlangITool;
 
-SLANG_UNIT_TEST(hgvmPipelineShaderDisplay)
+SLANG_UNIT_TEST(hgvmPipelineShaderDisplay, NoRenderApi)
 {
     auto program = compileHGVMTestProgram(
         unitTestContext->slangGlobalSession,
@@ -70,7 +70,7 @@ SLANG_UNIT_TEST(hgvmPipelineShaderDisplay)
         }
 }
 
-SLANG_UNIT_TEST(hgvmPipelineStatsIdentity)
+SLANG_UNIT_TEST(hgvmPipelineStatsIdentity, NoRenderApi)
 {
     RefPtr<HGVMStatsSink> sink = new HGVMStatsSink;
     HGVMStatsSnapshot totals;
@@ -125,7 +125,7 @@ SLANG_UNIT_TEST(hgvmPipelineStatsIdentity)
     }
 }
 
-SLANG_UNIT_TEST(hgvmAccelerationBuildStats)
+SLANG_UNIT_TEST(hgvmAccelerationBuildStats, D3D12 | Vulkan)
 {
     for (bool timed : {false, true})
     {
@@ -280,12 +280,12 @@ void testRayPipelineStats(UnitTestContext* context, rhi::DeviceType api)
 }
 } // namespace
 
-SLANG_UNIT_TEST(hgvmPipelineStatsRayVulkan)
+SLANG_UNIT_TEST(hgvmPipelineStatsRayVulkan, Vulkan)
 {
     testRayPipelineStats(unitTestContext, rhi::DeviceType::Vulkan);
 }
 
-SLANG_UNIT_TEST(hgvmPipelineStatsRayD3D12)
+SLANG_UNIT_TEST(hgvmPipelineStatsRayD3D12, D3D12)
 {
     testRayPipelineStats(unitTestContext, rhi::DeviceType::D3D12);
 }

@@ -2,10 +2,10 @@
 
 #include "slang-hgbc-disassembler.h"
 
-#include "../compiler-core/slang-diagnostic-sink.h"
-#include "../core/slang-blob.h"
-#include "../core/slang-dictionary.h"
-#include "../core/slang-writer.h"
+#include "compiler-core/slang-diagnostic-sink.h"
+#include "core/slang-blob.h"
+#include "core/slang-dictionary.h"
+#include "core/slang-writer.h"
 #include "slang-hgbc.h"
 
 namespace Slang
