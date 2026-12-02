@@ -926,6 +926,9 @@ public:
 
     MemoryArena& getMemoryArena() { return m_arena; }
 
+    /// The pool for lexical data referenced by nodes created by this builder.
+    TokenPool* getTokenPool();
+
     /// Get the shared AST builder
     SharedASTBuilder* getSharedASTBuilder() { return m_sharedASTBuilder; }
 
@@ -1028,6 +1031,7 @@ protected:
     Dictionary<CapabilitySet, CapabilitySetVal*> m_capabilitySetCache;
 
     MemoryArena m_arena;
+    RefPtr<TokenPool> m_tokenPool;
 };
 
 /// An `ASTBuilder` that is at the root of its own hierarchy.

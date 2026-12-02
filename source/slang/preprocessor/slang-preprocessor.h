@@ -47,6 +47,9 @@ struct PreprocessorDesc
     /// Required: source manager to use when loading source files
     SourceManager* sourceManager = nullptr;
 
+    /// The caller's pool, which must outlive the returned tokens.
+    TokenPool* tokenPool = nullptr;
+
     /// Optional: include system to use when resolving `#include` directives
     IncludeSystem* includeSystem = nullptr;
 
@@ -99,6 +102,7 @@ TokenList preprocessSource(
     IncludeSystem* includeSystem,
     Dictionary<String, String> const& defines,
     Linkage* linkage,
+    TokenPool* tokenPool,
     SourceLanguageDirective& outSourceLanguageDirective,
     SlangLanguageVersion& outLanguageVersion,
     PreprocessorHandler* handler = nullptr);

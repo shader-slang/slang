@@ -245,7 +245,7 @@ SlangResult DocMarkupExtractor::_extractMarkup(
             // We should only have a single line
             SLANG_ASSERT(foundMarkup.range.getCount() == 1);
 
-            const auto& tok = info.tokenList->m_tokens[foundMarkup.range.start];
+            const auto& tok = (*info.tokenList)[foundMarkup.range.start];
             uint32_t offset = sourceView->getRange().getOffset(tok.getLoc());
 
             const UnownedStringSlice startLine = sourceFile->getLineContainingOffset(offset);
@@ -269,14 +269,14 @@ SlangResult DocMarkupExtractor::_extractMarkup(
 
                 if (i == 0)
                 {
-                    if (startLine.isMemoryContained(line.begin()))
+                    // This indentation rule applies when the spelling still matches the
+                    // file byte for byte. We use the location because the pool owns the spelling.
+                    const auto* commentStart = sourceFile->getContent().begin() + offset;
+                    if (content.getLength() == tok.getSpellingRange().getSize() &&
+                        startLine.isMemoryContained(commentStart))
                     {
-                        // For now we'll ignore tabs, and that the indent amount is, the amount of
-                        // *byte* NOTE! This is only appropriate for ASCII without tabs.
                         maxIndent =
-                            _calcIndent(UnownedStringSlice(startLine.begin(), line.begin()));
-
-                        // Let's strip the start stuff
+                            _calcIndent(UnownedStringSlice(startLine.begin(), commentStart));
                         line = removeStart(foundMarkup.type, line);
                     }
                 }
@@ -325,7 +325,7 @@ SlangResult DocMarkupExtractor::_extractMarkup(
             const auto& range = foundMarkup.range;
             for (Index i = range.start; i < range.end; ++i)
             {
-                const auto& tok = info.tokenList->m_tokens[i];
+                const auto& tok = (*info.tokenList)[i];
                 UnownedStringSlice line = tok.getLogicalSpelling();
                 line = removeStart(foundMarkup.type, line);
 
@@ -374,10 +374,10 @@ Index DocMarkupExtractor::_findStartIndex(const FindInfo& info, Location locatio
 
     Index direction = isBefore(location) ? -1 : 1;
 
-    const Index count = toks.m_tokens.getCount();
+    const Index count = toks.getCount();
     for (Index i = tokIndex; i >= 0 && i < count; i += direction)
     {
-        const Lexeme& tok = toks.m_tokens[i];
+        const Lexeme& tok = toks[i];
 
         switch (tok.getTypeTag())
         {
@@ -527,7 +527,7 @@ SlangResult DocMarkupExtractor::_findMarkup(
 {
     out.reset();
 
-    const auto& toks = info.tokenList->m_tokens;
+    const auto& toks = *info.tokenList;
 
     // The starting token index
     Index startIndex = _findStartIndex(info, location);
@@ -883,7 +883,7 @@ SlangResult DocMarkupExtractor::extract(
         LexemeList tokens;
         List<MarkupVisibility> lineVisibility;
 
-        MemoryArena memoryArena(4096);
+        RefPtr<TokenPool> tokenPool;
 
         NamePool namePool;
 
@@ -914,12 +914,13 @@ SlangResult DocMarkupExtractor::extract(
                 viewIndex = entry.viewIndex;
                 sourceView = outViews[viewIndex];
 
-                // Make all memory free again
-                memoryArena.reset();
+                // The markup copied out of the previous view no longer needs its lexemes.
+                tokens.clear();
+                tokenPool = new TokenPool();
 
                 // Run the lexer
                 Lexer lexer;
-                lexer.initialize(sourceView, sink, &namePool, &memoryArena);
+                lexer.initialize(sourceView, sink, &namePool, tokenPool);
 
                 // Lex everything
                 tokens = lexer.lexAllMarkupLexemes();
@@ -945,8 +946,7 @@ SlangResult DocMarkupExtractor::extract(
             dst.visibilty = lineVisibility[lineIndex];
 
             // Okay, lets find the token index with a binary chop
-            Index tokenIndex =
-                _findTokenIndex(loc, tokens.m_tokens.getBuffer(), tokens.m_tokens.getCount());
+            Index tokenIndex = _findTokenIndex(loc, tokens.getBuffer(), tokens.getCount());
             if (tokenIndex >= 0 && lineIndex >= 0)
             {
                 FindInfo findInfo;

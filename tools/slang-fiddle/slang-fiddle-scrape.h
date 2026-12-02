@@ -30,9 +30,7 @@ class TokenWithTriviaNode : public RefObject
 public:
     TokenType getType() const { return token.getTypeTag(); }
 
-    List<Token> leadingTrivia;
     Token token;
-    List<Token> trailingTrivia;
     Count skipCount = 0;
 };
 
@@ -59,10 +57,14 @@ public:
 
     Count getSkipCount() const { return node ? node->skipCount : 0; }
 
-    void setType(TokenType type) const { node->token.setTypeTag(type); }
+    void splitRightShift() const
+    {
+        auto token = node->token.as<OpRshToken>();
+        node->token = token.getPool()->splitRightShift(token);
+    }
 
-    List<Token> const& getLeadingTrivia() const { return node->leadingTrivia; }
-    List<Token> const& getTrailingTrivia() const { return node->trailingTrivia; }
+    TriviaList getLeadingTrivia() const { return node->token.getLeadingTrivia(); }
+    TriviaList getTrailingTrivia() const { return node->token.getTrailingTrivia(); }
 
     operator TokenWithTriviaNode*() { return node; }
 
@@ -168,6 +170,7 @@ class LogicalNamespaceBase : public LogicalContainerDecl
 class LogicalModule : public LogicalNamespaceBase
 {
 public:
+    TokenPool tokenPool;
 };
 
 class LogicalNamespace : public LogicalNamespaceBase
@@ -356,7 +359,6 @@ RefPtr<SourceUnit> parseSourceUnit(
     LogicalModule* logicalModule,
     NamePool* namePool,
     DiagnosticSink* sink,
-    SourceManager* sourceManager,
     String outputFileName);
 
 bool hasAnyFiddleInvocations(SourceUnit* sourceUnit);

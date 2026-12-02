@@ -1215,6 +1215,7 @@ Expr* Linkage::parseTermString(String typeStr, Scope* scope)
         nullptr,
         Dictionary<String, String>(),
         this,
+        getASTBuilder()->getTokenPool(),
         ignoredSourceLanguageDirective,
         languageVersion);
 
@@ -2368,6 +2369,7 @@ Linkage::IncludeResult Linkage::findAndIncludeFile(
         &includeSystem,
         combinedPreprocessorDefinitions,
         this,
+        module->getASTBuilder()->getTokenPool(),
         &preprocessorHandler);
 
     for (auto& segment : preprocessed)

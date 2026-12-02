@@ -829,14 +829,7 @@ void ASTSerialWriteContext::handleToken(ASTSerializer const& serializer, Token& 
     serialize(serializer, type);
     serialize(serializer, loc);
 
-    // The flags stored in a `Token` have one bit
-    // (`TokenFlag::Name`) that we don't want
-    // to have read in on the other side, because
-    // it relates to some aspects of the underlying
-    // in-memory representation that don't actually
-    // relate to the semantic *value* we are serializing.
-
-    TokenFlags flags = TokenFlags(value.getFlags() & ~TokenFlag::Name);
+    auto flags = value.getFlags();
     serialize(serializer, flags);
 
     // The wire record stores the logical spelling in the same form for every token.
@@ -861,9 +854,14 @@ void ASTSerialReadContext::handleToken(ASTSerializer const& serializer, Token& v
     String content;
     serialize(serializer, content);
 
-    // The token borrows its spelling, so we keep the text in the builder's name pool.
+    if (type == TokenType::Unknown)
+    {
+        value = Token();
+        return;
+    }
+
     auto name = _astBuilder->getNamePool()->getName(content);
-    value = Token(type, name, loc, flags);
+    value = _astBuilder->getTokenPool()->createToken(type, name, loc, flags);
 }
 
 //

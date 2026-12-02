@@ -13696,7 +13696,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 //
                 if (targetMod->targetToken.getTypeTag() == TokenType::Unknown)
                     return;
-                else if (!targetMod->targetToken.hasContent())
+                else if (!targetMod->targetToken.hasLogicalSpelling())
                     return;
             }
         }

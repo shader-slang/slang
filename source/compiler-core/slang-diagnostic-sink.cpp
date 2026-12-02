@@ -70,6 +70,11 @@ void printDiagnosticArg(StringBuilder& sb, Token const& token)
     sb << token.getLogicalSpelling();
 }
 
+void printDiagnosticArg(StringBuilder& sb, Lexeme const& lexeme)
+{
+    sb << lexeme.getLogicalSpelling();
+}
+
 SourceLoc getDiagnosticPos(Token const& token)
 {
     return token.getLoc();

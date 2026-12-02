@@ -413,6 +413,7 @@ List<PreprocessedSegment> preprocessSourceSegments(
     IncludeSystem* includeSystem,
     Dictionary<String, String> const& preprocessorDefinitions,
     Linkage* linkage,
+    TokenPool* tokenPool,
     PreprocessorHandler* preprocessorHandler);
 
 /// Parse all segments into one translation unit using its already-resolved effective language.

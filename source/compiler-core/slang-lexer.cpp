@@ -1,9 +1,9 @@
 // slang-lexer.cpp
 #include "slang-lexer.h"
 
-// This file implements the lexer/scanner, which is responsible for taking a raw stream of
-// input bytes and turning it into semantically useful tokens.
-//
+// The lexer recognizes raw tokens and trivia in the input byte stream. Token
+// reads group those lexemes for the parser while preserving the comments and
+// whitespace between raw tokens.
 
 #include "core/slang-char-encode.h"
 #include "core/slang-string-escape-util.h"
@@ -21,11 +21,6 @@
 
 namespace Slang
 {
-Token TokenReader::getEndOfFileToken()
-{
-    return Token(TokenType::EndOfFile, UnownedStringSlice::fromLiteral(""), SourceLoc());
-}
-
 const Token* TokenList::begin() const
 {
     SLANG_ASSERT(m_tokens.getCount());
@@ -44,13 +39,33 @@ TokenSpan::TokenSpan()
 {
 }
 
-TokenReader::TokenReader()
-    : m_cursor(nullptr), m_end(nullptr)
+TokenReader::TokenReader(Token const* begin, Token const* end)
+    : m_cursor(begin), m_end(end)
 {
+    SLANG_RELEASE_ASSERT(begin);
+    SLANG_RELEASE_ASSERT(end);
+    auto endToken = *end;
+    m_endOfFile = endToken;
+    if (!endToken.is<EndOfFileToken>())
+    {
+        // Macro arguments can end at a comma or closing parenthesis in a larger
+        // stream. The reader uses that delimiter's location for diagnostics on
+        // missing input while it reports EOF to clients parsing the argument.
+        auto pool = endToken.getPool();
+        SLANG_RELEASE_ASSERT(pool);
+        auto lexeme = pool->createLexeme(
+            TokenType::EndOfFile,
+            endToken.getPhysicalSpelling(),
+            endToken.getLogicalSpelling(),
+            endToken.getLoc(),
+            endToken.getFlags(),
+            endToken.getNameOrNull());
+        m_endOfFile = pool->createToken(lexeme.as<RawToken>());
+    }
     _updateLookaheadToken();
 }
 
-Token& TokenReader::peekToken()
+const Token& TokenReader::peekToken() const
 {
     return m_nextToken;
 }
@@ -76,24 +91,7 @@ Token TokenReader::advanceToken()
 
 void TokenReader::_updateLookaheadToken()
 {
-    // We assume here that we can read a token from a non-null `m_cursor`
-    // *even* in the case where `m_cursor == m_end`, because the invariant
-    // for lists of tokens is that they should be terminated with and
-    // end-of-file token, so that there is always a token "one past the end."
-    //
-    m_nextToken = m_cursor ? *m_cursor : getEndOfFileToken();
-
-    // If the token we read came from the end of the sub-sequence we are
-    // reading, then we will change the token type to an end-of-file token
-    // so that code that reads from the sequence and expects a terminating
-    // EOF will find it.
-    //
-    // TODO: We might eventually want a way to look at the actual token type
-    // and not just use EOF in all cases: e.g., when emitting diagnostic
-    // messages that include the token that is seen.
-    //
-    if (m_cursor == m_end)
-        m_nextToken.setTypeTag(TokenType::EndOfFile);
+    m_nextToken = m_cursor == m_end ? m_endOfFile : *m_cursor;
 }
 
 // Lexer
@@ -102,12 +100,16 @@ void Lexer::initialize(
     SourceView* sourceView,
     DiagnosticSink* sink,
     NamePool* namePool,
-    MemoryArena* memoryArena)
+    TokenPool* tokenPool)
 {
     m_sourceView = sourceView;
     m_sink = sink;
     m_namePool = namePool;
-    m_memoryArena = memoryArena;
+    SLANG_RELEASE_ASSERT(tokenPool);
+    m_tokenPool = tokenPool;
+    m_leadingTrivia.clear();
+    m_trailingTrivia.clear();
+    m_pendingNewline = {};
 
     auto content = sourceView->getContent();
 
@@ -125,8 +127,6 @@ void Lexer::initialize(
     m_tokenFlags = TokenFlag::AtStartOfLine | TokenFlag::AfterWhitespace;
     m_lexerFlags = 0;
 }
-
-Lexer::~Lexer() {}
 
 enum
 {
@@ -334,7 +334,7 @@ static int _advance(Lexer* lexer)
                 lexer->m_cursor++;
                 _handleNewLineInner(lexer, d);
 
-                lexer->m_tokenFlags |= TokenFlag::ScrubbingNeeded;
+                lexer->m_hasLineSplice = true;
 
                 // Now try again, looking at the character after the
                 // escaped newline.
@@ -1965,6 +1965,61 @@ String getFileNameTokenValue(Token const& token)
     return String(content.begin() + 1, content.end() - 1);
 }
 
+/// Returns the first byte after a line splice at `cursor`, or `cursor` if there is none.
+static const char* _getLineSpliceEnd(const char* cursor, const char* end)
+{
+    if (end - cursor < 2 || cursor[0] != '\\')
+        return cursor;
+
+    const auto newline = cursor[1];
+    if (newline != '\r' && newline != '\n')
+        return cursor;
+
+    cursor += 2;
+    if (cursor != end && (newline ^ *cursor) == ('\r' ^ '\n'))
+        ++cursor;
+    return cursor;
+}
+
+/// Read one trivia lexeme, or return `Unknown` without consuming the next raw token.
+static TokenType _tryLexTrivia(Lexer* lexer)
+{
+    // The raw byte is enough for ordinary ASCII. A backslash can splice a
+    // newline, and malformed UTF-8 can recover as a space. We use logical
+    // lookahead in those cases so trivia agrees with raw-token recognition.
+    const auto byte = _peekRaw(lexer);
+    const auto character = (byte == '\\' || isUtf8LeadingByte(Byte(byte))) ? _peek(lexer) : byte;
+    switch (character)
+    {
+    case '\r':
+    case '\n':
+        _handleNewLine(lexer);
+        return TokenType::NewLine;
+
+    case ' ':
+    case '\t':
+        _lexHorizontalSpace(lexer);
+        return TokenType::WhiteSpace;
+
+    case '/':
+        switch (_peek(lexer, 1))
+        {
+        case '/':
+            _advance(lexer);
+            _advance(lexer);
+            _lexLineComment(lexer);
+            return TokenType::LineComment;
+        case '*':
+            _advance(lexer);
+            _advance(lexer);
+            _lexBlockComment(lexer);
+            return TokenType::BlockComment;
+        }
+        break;
+    }
+    return TokenType::Unknown;
+}
+
 static TokenType _lexTokenImpl(Lexer* lexer)
 {
     int nextCodePoint = _peek(lexer);
@@ -1975,16 +2030,6 @@ static TokenType _lexTokenImpl(Lexer* lexer)
 
     case kEOF:
         return TokenType::EndOfFile;
-
-    case '\r':
-    case '\n':
-        _handleNewLine(lexer);
-        return TokenType::NewLine;
-
-    case ' ':
-    case '\t':
-        _lexHorizontalSpace(lexer);
-        return TokenType::WhiteSpace;
 
     case '.':
         _advance(lexer);
@@ -2229,14 +2274,6 @@ static TokenType _lexTokenImpl(Lexer* lexer)
         case '=':
             _advance(lexer);
             return TokenType::OpDivAssign;
-        case '/':
-            _advance(lexer);
-            _lexLineComment(lexer);
-            return TokenType::LineComment;
-        case '*':
-            _advance(lexer);
-            _lexBlockComment(lexer);
-            return TokenType::BlockComment;
         default:
             return TokenType::OpDiv;
         }
@@ -2472,187 +2509,177 @@ static TokenType _lexTokenImpl(Lexer* lexer)
     }
 }
 
-Token Lexer::lexToken()
+Lexeme Lexer::readLexeme()
 {
+    return _readLexeme(LexemeReadMode::Any);
+}
+
+Lexeme Lexer::_readLexeme(LexemeReadMode mode)
+{
+    const char* start = m_cursor;
+    m_hasLineSplice = false;
+
+    // The token reader can stop between a run of trivia and the next raw
+    // token without diagnosing or consuming any bytes from that token.
+    auto kind = TokenType::Unknown;
+    if (mode != LexemeReadMode::RawToken)
+        kind = _tryLexTrivia(this);
+    if (kind == TokenType::Unknown)
+    {
+        if (mode == LexemeReadMode::Trivia)
+            return {};
+        kind = _lexTokenImpl(this);
+    }
+
+    const auto flags = m_tokenFlags;
+    switch (kind)
+    {
+    case TokenType::NewLine:
+        m_tokenFlags = TokenFlag::AtStartOfLine | TokenFlag::AfterWhitespace;
+        break;
+    case TokenType::WhiteSpace:
+    case TokenType::BlockComment:
+    case TokenType::LineComment:
+        m_tokenFlags |= TokenFlag::AfterWhitespace;
+        break;
+    default:
+        m_tokenFlags = 0;
+        break;
+    }
+
+    const UnownedStringSlice physical(start, m_cursor);
+    UnownedStringSlice logical = physical;
+    if (m_hasLineSplice)
+        logical = _getLogicalSpelling(physical);
+
+    Name* name = nullptr;
+    if (m_namePool && (kind == TokenType::Identifier || kind == TokenType::CompletionRequest))
+        name = m_namePool->getName(logical);
+    return m_tokenPool
+        ->createLexeme(kind, physical, logical, _getSourceLoc(*this, start), flags, name);
+}
+
+UnownedStringSlice Lexer::_getLogicalSpelling(UnownedStringSlice physical)
+{
+    // We reserve as many bytes as the input uses. Removing line splices can
+    // only shorten the spelling and the pool copies the result before the next read.
+    m_logicalSpellingScratch.setCount(physical.getLength());
+    char* begin = m_logicalSpellingScratch.getBuffer();
+    char* output = begin;
+    for (const char* read = physical.begin(); read < physical.end();)
+    {
+        const auto spliceEnd = _getLineSpliceEnd(read, physical.end());
+        if (spliceEnd != read)
+            read = spliceEnd;
+        else
+            *output++ = *read++;
+    }
+    return UnownedStringSlice(begin, output);
+}
+
+Token Lexer::readToken()
+{
+    return _readToken(false);
+}
+
+Token Lexer::readTokenWithNewlines()
+{
+    return _readToken(true);
+}
+
+Token Lexer::_readToken(bool shouldReturnNewlines)
+{
+    // Consider a token followed by two newlines. Both newlines must appear
+    // in the preprocessor's input stream. The first trails the token and the
+    // second leads the next token. We remember the first for the next read,
+    // and retain the leading trivia across reads that report a newline.
+    if (m_pendingNewline)
+    {
+        auto newline = m_pendingNewline;
+        m_pendingNewline = {};
+        return _makeDirectiveEnd(newline);
+    }
+
+    while (auto trivia = _readLexeme(LexemeReadMode::Trivia))
+    {
+        m_leadingTrivia.add(trivia.getObject());
+        if (shouldReturnNewlines && trivia.is<NewLineTrivia>())
+            return _makeDirectiveEnd(trivia.as<NewLineTrivia>());
+    }
+
+    auto raw = _readLexeme(LexemeReadMode::RawToken).as<RawToken>();
+    if (!raw.is<RawEndOfFile>())
+    {
+        while (auto trivia = _readLexeme(LexemeReadMode::Trivia))
+        {
+            m_trailingTrivia.add(trivia.getObject());
+            if (trivia.is<NewLineTrivia>())
+            {
+                if (shouldReturnNewlines)
+                    m_pendingNewline = trivia.as<NewLineTrivia>();
+                break;
+            }
+        }
+    }
+
+    auto token = m_tokenPool->createToken(
+        raw,
+        m_leadingTrivia.getArrayView(),
+        m_trailingTrivia.getArrayView());
+    m_leadingTrivia.clear();
+    m_trailingTrivia.clear();
+    return token;
+}
+
+Token Lexer::_makeDirectiveEnd(NewLineTrivia newline)
+{
+    // The stream uses a distinct token kind for the delimiter. It still
+    // describes the same input bytes as the newline attached to a token.
+    auto delimiter = m_tokenPool->createLexeme(
+        TokenType::EndOfDirective,
+        newline.getPhysicalSpelling(),
+        newline.getLogicalSpelling(),
+        newline.getLoc(),
+        newline.getFlags());
+    return m_tokenPool->createToken(delimiter.as<RawToken>());
+}
+
+TokenList Lexer::readAllTokens()
+{
+    TokenList result;
     for (;;)
     {
-        Token token;
-        token.setLoc(_getSourceLoc(this));
-
-        char const* textBegin = m_cursor;
-
-        auto tokenType = _lexTokenImpl(this);
-
-        // The flags on the token we just lexed will be based
-        // on the current state of the lexer.
-        //
-        auto tokenFlags = m_tokenFlags;
-        //
-        // Depending on what kind of token we just lexed, the
-        // flags that will be used for the *next* token might
-        // need to be updated.
-        //
-        switch (tokenType)
-        {
-        case TokenType::NewLine:
-            {
-                // If we just reached the end of a line, then the next token
-                // should count as being at the start of a line, and also after
-                // whitespace.
-                //
-                m_tokenFlags = TokenFlag::AtStartOfLine | TokenFlag::AfterWhitespace;
-                break;
-            }
-
-        case TokenType::WhiteSpace:
-        case TokenType::BlockComment:
-        case TokenType::LineComment:
-            {
-                // True horizontal whitespace and comments both count as whitespace.
-                //
-                // Note that a line comment does not include the terminating newline,
-                // we do not need to set `AtStartOfLine` here.
-                //
-                m_tokenFlags |= TokenFlag::AfterWhitespace;
-                break;
-            }
-
-        default:
-            {
-                // If we read some token other then the above cases, then we are
-                // neither after whitespace nor at the start of a line.
-                //
-                m_tokenFlags = 0;
-                break;
-            }
-        }
-
-        token.setTypeTag(tokenType);
-        token.setFlags(tokenFlags);
-
-        char const* textEnd = m_cursor;
-
-        // Note(tfoley): `StringBuilder::Append()` seems to crash when appending zero bytes
-        if (textEnd != textBegin)
-        {
-            // "scrubbing" token value here to remove escaped newlines...
-            //
-            // Only perform this work if we encountered an escaped newline
-            // while lexing this token (e.g., keep a flag on the lexer), or
-            // do it on-demand when the actual value of the token is needed.
-            if (tokenFlags & TokenFlag::ScrubbingNeeded)
-            {
-                // Allocate space that will always be more than enough for stripped contents
-                char* startDst = (char*)m_memoryArena->allocateUnaligned(textEnd - textBegin);
-                char* dst = startDst;
-
-                auto tt = textBegin;
-                while (tt != textEnd)
-                {
-                    char c = *tt++;
-                    if (c == '\\')
-                    {
-                        char d = *tt;
-                        switch (d)
-                        {
-                        case '\r':
-                        case '\n':
-                            {
-                                tt++;
-                                char e = *tt;
-                                if ((d ^ e) == ('\r' ^ '\n'))
-                                {
-                                    tt++;
-                                }
-                            }
-                            continue;
-
-                        default:
-                            break;
-                        }
-                    }
-                    *dst++ = c;
-                }
-                token.setLogicalSpelling(UnownedStringSlice(startDst, dst));
-            }
-            else
-            {
-                token.setLogicalSpelling(UnownedStringSlice(textBegin, textEnd));
-            }
-        }
-
-        if (m_namePool)
-        {
-            if (tokenType == TokenType::Identifier || tokenType == TokenType::CompletionRequest)
-            {
-                token.setName(m_namePool->getName(token.getLogicalSpelling()));
-            }
-        }
-
-        return token;
+        auto token = readToken();
+        result.add(token);
+        if (token.is<EndOfFileToken>())
+            return result;
     }
 }
 
-TokenList Lexer::lexAllSemanticTokens()
+LexemeList Lexer::readAllLexemes()
 {
-    TokenList tokenList;
+    LexemeList result;
     for (;;)
     {
-        Token token = lexToken();
-
-        // We are only interested intokens that are semantically
-        // significant, so we will skip over forms of whitespace
-        // and comments.
-        //
-        switch (token.getTypeTag())
-        {
-        default:
-            break;
-
-        case TokenType::WhiteSpace:
-        case TokenType::BlockComment:
-        case TokenType::LineComment:
-        case TokenType::NewLine:
-            continue;
-        }
-
-        tokenList.add(token);
-        if (token.getTypeTag() == TokenType::EndOfFile)
-            return tokenList;
+        auto lexeme = readLexeme();
+        result.add(lexeme);
+        if (lexeme.is<RawEndOfFile>())
+            return result;
     }
 }
 
 LexemeList Lexer::lexAllMarkupLexemes()
 {
-    LexemeList tokenList;
+    // The markup search only needs comments and the raw tokens used to find
+    // declarations. It uses the file's line map for the positions of line breaks.
+    LexemeList result;
     for (;;)
     {
-        Token token = lexToken();
-        switch (token.getTypeTag())
-        {
-        default:
-            break;
-
-        case TokenType::WhiteSpace:
-        case TokenType::NewLine:
-            continue;
-        }
-
-        tokenList.add(token);
-        if (token.getTypeTag() == TokenType::EndOfFile)
-            return tokenList;
-    }
-}
-
-TokenList Lexer::lexAllTokens()
-{
-    TokenList tokenList;
-    for (;;)
-    {
-        Token token = lexToken();
-        tokenList.add(token);
-        if (token.getTypeTag() == TokenType::EndOfFile)
-            return tokenList;
+        auto lexeme = readLexeme();
+        if (lexeme.is<RawToken>() || lexeme.is<CommentTrivia>())
+            result.add(lexeme);
+        if (lexeme.is<RawEndOfFile>())
+            return result;
     }
 }
 
@@ -2668,29 +2695,27 @@ TokenList Lexer::lexAllTokens()
 
     DiagnosticSink sink(&sourceManager, nullptr);
 
-    MemoryArena arena;
-
+    TokenPool tokenPool;
     NamePool namePool;
+    lexer.initialize(sourceView, &sink, &namePool, &tokenPool);
 
-    lexer.initialize(sourceView, &sink, &namePool, &arena);
-
-    Token tok = lexer.lexToken();
-
-    if (tok.getTypeTag() == TokenType::Invalid)
+    const auto lexeme = lexer.readLexeme();
+    if (lexeme.getTypeTag() == TokenType::Invalid)
     {
         return UnownedStringSlice();
     }
 
-    const int offset = sourceView->getRange().getOffset(tok.getLoc());
+    const Index offset = sourceView->getRange().getOffset(lexeme.getLoc());
+    // The underline uses the lexeme's logical length. The returned slice
+    // must refer to `in` because `tokenPool` is local to this call.
+    const Index length = lexeme.getLogicalSpellingLength();
 
     if (offset < 0 || offset >= in.getLength())
         return UnownedStringSlice();
-    if (Index(offset + tok.getLogicalSpellingLength()) > in.getLength())
+    if (offset + length > in.getLength())
         return UnownedStringSlice();
 
-    return UnownedStringSlice(
-        in.begin() + offset,
-        in.begin() + offset + tok.getLogicalSpellingLength());
+    return UnownedStringSlice(in.begin() + offset, length);
 }
 
 SourceLoc Lexer::findNextLineEnd(SourceLoc from, UInt& lineCount) const
