@@ -2453,8 +2453,18 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
 
     initializeTranslationDictionary(context->getModule());
 
+    // Each entry point is specialized from its record in the target's program layout. A request
+    // that reaches code generation without asking for reflection, such as `slangc -target
+    // host-cpp -entry main`, has not computed that layout yet. If computing it reports errors,
+    // no entry point is linked and those errors fail the compilation.
     List<IRFunc*> irEntryPoints;
-    for (auto entryPointIndex : codeGenContext->getEntryPointIndices())
+    auto entryPointIndices = codeGenContext->getEntryPointIndices();
+    if (entryPointIndices.getCount() &&
+        !targetProgram->getOrCreateLayout(codeGenContext->getSink()))
+    {
+        entryPointIndices.clear();
+    }
+    for (auto entryPointIndex : entryPointIndices)
     {
         // An entry point that cannot be specialized has been reported and is left out.
         if (auto irEntryPoint = specializeIRForEntryPoint(
