@@ -294,7 +294,12 @@ SlangResult TestContext::createLanguageServerJSONRPCConnection(RefPtr<JSONRPCCon
         cmdLine.setExecutableLocation(ExecutableLocation(exeDirectoryPath, "slangd"));
         cmdLine.addArg("-periodic-diagnostic-update");
         cmdLine.addArg("false");
-        SLANG_RETURN_ON_FAIL(Process::create(cmdLine, Process::Flag::AttachDebugger, process));
+        // The RPC diagnostics write to stderr. Inherit the runner's stderr so a full
+        // diagnostics pipe cannot block the server while the runner waits for a reply.
+        SLANG_RETURN_ON_FAIL(Process::create(
+            cmdLine,
+            Process::Flag::AttachDebugger | Process::Flag::DisableStdErrRedirection,
+            process));
     }
 
     Stream* writeStream = process->getStream(StdStreamType::In);

@@ -108,8 +108,8 @@ SLANG_TEST_DIAGNOSTICS=timing-phases ./build/Debug/bin/slang-test -use-test-serv
 SLANG_TEST_DIAGNOSTICS=wall-clock ./build/Release/bin/slang-test -use-test-server -server-count 4
 ```
 
-Diagnostics are written to stderr. The test server inherits the runner's stderr, so
-phase timing lines show up next to the runner-side timing summary.
+Diagnostics are written to stderr. The test server and language server inherit the
+runner's stderr, so their diagnostics appear alongside the runner's output.
 
 The `wall-clock` records use nanoseconds and process IDs. Main-thread stage durations are
 wall time. The `*-server-prewarm` stages are included in the file or unit stage.
