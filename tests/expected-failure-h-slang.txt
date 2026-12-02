@@ -144,13 +144,14 @@ tests/numerics/codegen.slang.8
 tests/spirv/specialization-constant.slang
 
 # Assert in slang-ir-autodiff-fwd.cpp:
-# diffCalleeType->getParamCount() == origCall->getArgCount(). (28 tests)
+# diffCalleeType->getParamCount() == origCall->getArgCount(). (29 tests)
 tests/autodiff/autodiff-higher-order-generic.slang
 tests/autodiff/bwd-fwd-out-inout-pair.slang (cpu)
 tests/autodiff/custom-diff-fwd-diff.slang (dx11)
 tests/autodiff/custom-diff-fwd-diff.slang.2 syn (wgpu)
 tests/autodiff/custom-diff-fwd-diff.slang.3 syn (dx12)
 tests/autodiff/diff-ptr-type-custom.slang (vk)
+tests/autodiff/diff-ptr-type-custom.slang (cpu)
 tests/autodiff/high-order-backward-diff-1.slang (cpu)
 tests/autodiff/high-order-backward-diff-1.slang.1 (dx11)
 tests/autodiff/high-order-backward-diff-1.slang.2 (vk)
@@ -219,9 +220,10 @@ tests/slang-extension/dynamic-resource-gl.slang.1
 tests/spirv/nonuniform-bindless-resource-fn-arg.slang
 tests/spirv/nonuniform-resource-operands.slang
 
-# The test program throws an unhandled exception at run time. (22 tests)
+# The test program throws an unhandled exception at run time. (23 tests)
 tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang (dx12)
 tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang.1 (vk)
+tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang (cpu)
 tests/autodiff/coopvec-exp10.slang (cpu)
 tests/autodiff/coopvec-exp10.slang.1 (vk)
 tests/autodiff/coopvec-subscript-double.slang (cpu)
