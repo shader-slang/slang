@@ -106,30 +106,30 @@ runs:
         echo "$smokeResult"
         echo "$supportedBackends"
 
-        # Check if the output contains "llvm" (case-insensitive)
-        if echo "$supportedBackends" | grep -qi "llvm"; then
-          echo "✅ LLVM backend support detected"
-        else
-          echo "❌ ERROR: LLVM backend support not detected - this is required to run the filecheck!"
-        fi
+        # Check that each backend is available. A backend is a downstream
+        # compiler or tool (the "Supported backends:" line).
+        check_backend_support() {
+          local backend
+          for backend in "$@"; do
+            if echo "$supportedBackends" | grep -qiw "${backend}"; then
+              echo "✅ ${backend} backend support detected"
+            else
+              echo "❌ ${backend} backend support not detected"
+              exit 1
+            fi
+          done
+        }
 
-        # Check the backend that an API needs, and then the API. A backend is a
-        # downstream compiler that the API compiles with (the "Supported
-        # backends:" line). An API is a runtime environment that runs the tests
-        # (the "Check <api>: Supported" lines). Each argument is
-        # "<backend>:<api>", where <api> can list several names of the API, such
-        # as "vk,vulkan".
+        # Check the backend that an API needs, and then the API. An API is a
+        # runtime environment that runs the tests (the "Check <api>: Supported"
+        # lines). Each argument is "<backend>:<api>", where <api> can list
+        # several names of the API, such as "vk,vulkan".
         check_backend_and_api_support() {
           local spec backend api
           for spec in "$@"; do
             backend="${spec%%:*}"
             api="${spec#*:}"
-            if echo "$supportedBackends" | grep -qiw "${backend}"; then
-              echo "✅ ${backend} backend support detected (needed by ${api})"
-            else
-              echo "❌ ${backend} backend support not detected (needed by ${api})"
-              exit 1
-            fi
+            check_backend_support "${backend}"
             if echo "$smokeResult" | grep -qi "${api}: Supported"; then
               echo "✅ ${api} API support detected"
             else
@@ -144,6 +144,10 @@ runs:
           # macOS runs the (cpu) and (llvm) tests as well as the Metal tests,
           # so it needs all three.
           check_backend_and_api_support "metal:mtl,metal" "genericcpp:cpu" "llvm:llvm"
+
+          # The generic C++ compiler (genericcpp) is clang on macOS, so check clang
+          # itself as well.
+          check_backend_support clang
 
           # Structured environment dump (matches Linux print-env-info format)
           echo "ENV_INFO_START"
@@ -164,6 +168,30 @@ runs:
           # both. The GPU APIs are not checked, because the runner can have a
           # software device, such as WARP on Windows.
           check_backend_and_api_support "genericcpp:cpu" "llvm:llvm"
+
+          # The job also needs the other backends, because the tests that
+          # compile to a target but do not run it (for example SIMPLE tests with
+          # -target spirv) use them to validate the output. A test whose backend
+          # is missing is ignored, so a missing backend must fail the job here.
+          # These backends are not required, because the runners do not have
+          # them:
+          # - nvrtc (CUDA toolkit) and metal (macOS only) are on no nogpu runner.
+          # - fxc exists on Windows only.
+          # - dxc has no prebuilt binary on Linux aarch64.
+          # - tint is built for Windows x86_64 only.
+          nogpu_backends=(glslang spirv-dis spirv-opt)
+          if [[ "${{ inputs.os }}" == "windows" ]]; then
+            nogpu_backends+=(fxc dxc clang)
+            if [[ "${{ inputs.platform }}" == "x86_64" ]]; then
+              nogpu_backends+=(tint)
+            fi
+          else
+            nogpu_backends+=(gcc clang)
+            if [[ "${{ inputs.platform }}" == "x86_64" ]]; then
+              nogpu_backends+=(dxc)
+            fi
+          fi
+          check_backend_support "${nogpu_backends[@]}"
         elif [[ "${{ inputs.os }}" == "windows" ]]; then
           check_backend_and_api_support "glslang:vk,vulkan" "dxc:dx12,d3d12" "fxc:dx11,d3d11" "nvrtc:cuda" "tint:wgpu,webgpu"
 

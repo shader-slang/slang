@@ -90,6 +90,9 @@ jobs:
 
           print-env-info
 
+      - name: Check supported APIs
+        uses: ./.github/actions/check-linux-gpu-support
+
       - name: Run slang-rhi tests
         run: |
           ulimit -c unlimited
