@@ -1,8 +1,8 @@
 //TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute -capability cuda_sm_9_0 -validate-ir
 //TEST:SIMPLE(filecheck=PTX): -target ptx -entry computeMain -stage compute -capability cuda_sm_9_0 -validate-ir
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -DFLOAT32_ONLY=1 -validate-ir
-//TEST(compute,metal):COMPARE_COMPUTE(filecheck-buffer=RESULT): -metal -compute -output-using-type -xslang -DFLOAT32_ONLY=1
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=RESULT): -cuda -compute -output-using-type -xslang -DFLOAT32_ONLY=1 -xslang -DSIZED_BINDINGS=1
+//TEST(compute,metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=RESULT): -compute -output-using-type -xslang -DFLOAT32_ONLY=1
+//TEST(compute):COMPARE_COMPUTE(targets=cuda, filecheck-buffer=RESULT): -compute -output-using-type -xslang -DFLOAT32_ONLY=1 -xslang -DSIZED_BINDINGS=1
 
 // Sized and unsized buffers must emit the same byte-address atomic operations, including
 // when an unsized buffer is passed through a helper after converting an existing sized buffer.
