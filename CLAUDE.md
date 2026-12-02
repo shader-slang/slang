@@ -36,8 +36,9 @@ On non-Windows platforms (Linux/macOS), run cmake directly to build:
 cmake --preset default
 
 # Configure with visual studio 2022 settings (Preferred on Windows)
-# On Windows, include -DSLANG_IGNORE_ABORT_MSG=ON to suppress
-# modal abort dialogs during unattended/LLM-driven builds.
+# On Windows, SLANG_IGNORE_ABORT_MSG is ON by default, so modal abort dialogs
+# are suppressed for unattended/LLM-driven builds. Pass -DSLANG_IGNORE_ABORT_MSG=OFF
+# to get the dialogs back, for example to attach a debugger.
 # Use -DSLANG_EMBED_CORE_MODULE=OFF to keep core module compilation separate
 # from C++ source compilation. This way errors in *.meta.slang files (e.g.
 # hlsl.meta.slang) do not break the C++ compile — slangc and slang-test still
@@ -50,7 +51,7 @@ cmake --preset default
 # `REQUIRES generate_core_module_cache`, so even `--target slangc` runs it.
 # What OFF buys you is a clean separation of meta-source errors from C++
 # compilation errors, not a build that ignores meta-source errors.
-cmake.exe --preset vs2022 -DSLANG_IGNORE_ABORT_MSG=ON -DSLANG_EMBED_CORE_MODULE=OFF
+cmake.exe --preset vs2022 -DSLANG_EMBED_CORE_MODULE=OFF
 
 # Build Release/Debug binaries.
 # It can take from 5 minutes to 20 minutes depending on the machine.
@@ -320,8 +321,9 @@ slang-test must run from repository root
 
 **Writing Tests Without GPU**:
 
-- Use CPU compute: `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type`
+- Use CPU compute: `//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type`
 - Use interpreter: `//TEST:INTERPRET(filecheck=CHECK):`
+- Choose the target of a `COMPARE_COMPUTE` line with the `targets=` option (for example `targets=cpu`, `targets=vk`, `targets=cuda`, `targets=all`). Do not use the arguments `-cpu`, `-vk`, `-cuda`, `-metal`, `-wgpu`, `-llvm` or `-emit-spirv-via-glsl`; `slang-test` gives a warning for them.
 - Example test structure in `tests/language-feature/lambda/lambda-0.slang`
 
 **Diagnostic Tests** (see `docs/diagnostics.md` for full details):
@@ -529,7 +531,8 @@ On Windows, assertion failures normally open a modal dialog that blocks executio
 | _(unset)_             | Throws an exception                                                                                                            |
 
 The behavior on Windows after an exception is thrown is controlled by the CMake option `SLANG_IGNORE_ABORT_MSG`.
-This option is highly recommended for unattended automation with LLM workflow; it bakes the behavior into all built executables at compile time.
+This option is ON by default, which is what unattended automation with LLM workflow needs; it bakes the behavior into all built executables at compile time.
+Configure with `-DSLANG_IGNORE_ABORT_MSG=OFF` when you want the modal dialog, for example to attach a debugger.
 
 #### RTX Remix Testing
 
