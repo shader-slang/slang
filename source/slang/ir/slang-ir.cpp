@@ -5856,9 +5856,10 @@ IRInst* IRBuilder::emitFieldAddress(IRInst* basePtr, IRInst* fieldKey)
         // A class-typed value refers to its object, so its fields are addressed through it.
         valueType = classType;
     }
+    // A struct and a class both hold their fields as `IRStructField` children, so we look up the
+    // field the same way for either.
+    SLANG_RELEASE_ASSERT(as<IRStructType>(valueType) || as<IRClassType>(valueType));
     IRType* resultType = nullptr;
-    auto structType = as<IRStructType>(valueType);
-    SLANG_RELEASE_ASSERT(structType);
     for (auto child : valueType->getChildren())
     {
         auto field = as<IRStructField>(child);
