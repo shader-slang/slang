@@ -2624,11 +2624,11 @@ TokenList Lexer::lexAllSemanticTokens()
 
 LexemeList Lexer::lexAllMarkupLexemes()
 {
-    LexemeList tokenList;
+    LexemeList lexemes;
     for (;;)
     {
-        Token token = lexToken();
-        switch (token.getTypeTag())
+        Lexeme lexeme = lexToken();
+        switch (lexeme.getTypeTag())
         {
         default:
             break;
@@ -2638,9 +2638,9 @@ LexemeList Lexer::lexAllMarkupLexemes()
             continue;
         }
 
-        tokenList.add(token);
-        if (token.getTypeTag() == TokenType::EndOfFile)
-            return tokenList;
+        lexemes.add(lexeme);
+        if (lexeme.getTypeTag() == TokenType::EndOfFile)
+            return lexemes;
     }
 }
 
