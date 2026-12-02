@@ -10,6 +10,7 @@
 #include "core/slang-string-util.h"
 #include "core/slang-string.h"
 #include "core/slang-test-diagnostics.h"
+#include "core/slang-test-io-profile.h"
 #include "core/slang-test-tool-util.h"
 #include "core/slang-writer.h"
 #include "gfx-unit-test/gfx-test-util.h"
@@ -103,7 +104,7 @@ static void _startParentMonitor(DWORD parentProcessId, const char* readyEventNam
     _signalParentMonitorReady(readyEventName);
 }
 
-static void _startParentMonitorFromArgs(int argc, const char* const* argv)
+static uint32_t _startParentMonitorFromArgs(int argc, const char* const* argv)
 {
     bool hasParentProcessId = false;
     const char* parentProcessIdArg = nullptr;
@@ -129,7 +130,7 @@ static void _startParentMonitorFromArgs(int argc, const char* const* argv)
     }
 
     if (!hasParentProcessId)
-        return;
+        return 0;
 
     Int parentProcessId = 0;
     if (parentProcessIdArg &&
@@ -138,10 +139,11 @@ static void _startParentMonitorFromArgs(int argc, const char* const* argv)
         parentProcessId > 0 && parentProcessId <= Int(MAXDWORD))
     {
         _startParentMonitor(DWORD(parentProcessId), readyEventName);
-        return;
+        return uint32_t(parentProcessId);
     }
 
     TerminateProcess(GetCurrentProcess(), kParentMonitorFailedExitCode);
+    return 0;
 }
 #endif
 
@@ -212,6 +214,7 @@ protected:
                                             ///< returns results via JSON-RPC
 
     Chronometer m_chronometer; ///< For timing test execution phases
+    uint32_t m_parentId = 0;
 };
 
 /* !!!!!!!!!!!!!!!!!!!!!!!!!!!! TestServer !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! */
@@ -309,7 +312,9 @@ SlangResult TestServer::init(int argc, const char* const* argv)
     m_exePath = argv[0];
 
 #if defined(_WIN32)
-    _startParentMonitorFromArgs(argc, argv);
+    m_parentId = _startParentMonitorFromArgs(argc, argv);
+#elif SLANG_UNIX_FAMILY
+    m_parentId = uint32_t(getppid());
 #endif
 
     // Suppress modal dialogs in unattended/LLM-driven builds.
@@ -333,7 +338,8 @@ SlangResult TestServer::init(int argc, const char* const* argv)
 TestServer::~TestServer()
 {
     m_chronometer.printSummary();
-    m_chronometer.printWallClockSummary();
+    m_chronometer.printWallClockSummary(m_parentId);
+    TestIOProfile::printAndReset(Process::getId(), m_parentId, "server", 0);
     for (auto& [_, value] : m_unitTestModules)
         value->destroy();
 }

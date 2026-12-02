@@ -118,6 +118,13 @@ To compare them with parallel wall time, divide their totals by the number of wo
 slots and account for unoccupied slots separately. Server tool and unit timings
 measure time inside the invoked implementation. They overlap the runner's RPC scopes.
 
+On Windows, `wall-clock` also records polling sleeps, pipe calls, JSON parsing, and
+process waits. Pipe records include transferred bytes, empty peeks, failed calls, and
+the longest call time. Polling records include the requested sleep time. The runner
+logs failed RPC attempts and the outcome of each retry as separate events. Native
+call failures include ordinary pipe closure. The RPC outcome identifies the effect
+on the test.
+
 ### Other Options
 
 - `-generate-hlsl-baselines`: Generate HLSL test baselines

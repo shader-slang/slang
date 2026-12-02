@@ -3,6 +3,7 @@
 #include "slang-process.h"
 #include "slang-string-util.h"
 #include "slang-test-diagnostics.h"
+#include "slang-test-io-profile.h"
 
 #include <chrono>
 #include <stdio.h>
@@ -318,7 +319,16 @@ struct SleepState
 {
     void sleep()
     {
+        const auto started = TestIOProfile::start();
         Process::sleepCurrentThread(m_intervalInMs);
+        TestIOProfile::record(
+            m_intervalInMs ? TestIOProfile::Operation::PollSleep
+                           : TestIOProfile::Operation::PollYield,
+            started,
+            false,
+            false,
+            0,
+            m_intervalInMs);
         _update();
     }
     void reset()

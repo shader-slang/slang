@@ -149,15 +149,11 @@ public:
         fprintf(stderr, "\n");
     }
 
-    void printWallClockSummary() const
+    void printWallClockSummary(uint32_t parentId) const
     {
         if (!isTestWallClockDiagnosticEnabled())
             return;
 
-        unsigned int parentId = 0;
-#if SLANG_UNIX_FAMILY
-        parentId = static_cast<unsigned int>(getppid());
-#endif
         for (const auto& event : m_data)
         {
             fprintf(

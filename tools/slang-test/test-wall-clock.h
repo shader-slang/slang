@@ -3,6 +3,7 @@
 
 #include "core/slang-process.h"
 #include "core/slang-test-diagnostics.h"
+#include "core/slang-test-io-profile.h"
 
 #include <chrono>
 #include <cstdio>
@@ -91,6 +92,7 @@ public:
 
         switchTo(Work::Harness);
         current = nullptr;
+        TestIOProfile::printAndReset(Process::getId(), 0, m_batch, m_index);
 
         static constexpr const char* names[] = {
             "harness",

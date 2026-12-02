@@ -1777,8 +1777,26 @@ static Result _executeRPC(
     const void* args,
     ExecuteResult& outRes)
 {
-    const RPCAttemptOutcome first =
-        _executeRPCOnce(context, spawnType, method, rttiInfo, args, outRes);
+    auto executeAttempt = [&](int attempt)
+    {
+        const auto started = TestIOProfile::start();
+        const auto outcome = _executeRPCOnce(context, spawnType, method, rttiInfo, args, outRes);
+        if (started != TestIOProfile::TimePoint{} &&
+            (outcome != RPCAttemptOutcome::Ok || attempt > 1))
+        {
+            static constexpr const char* names[] =
+                {"ok", "lost", "start-failed", "timeout", "protocol-error", "send-failed"};
+            fprintf(
+                stderr,
+                "SLANG_TEST_WALL_RPC pid=%u attempt=%d outcome=%s ns=%lld\n",
+                Process::getId(),
+                attempt,
+                names[int(outcome)],
+                WallClock::toNanoseconds(WallClock::Clock::now() - started));
+        }
+        return outcome;
+    };
+    const RPCAttemptOutcome first = executeAttempt(1);
 
     if (first == RPCAttemptOutcome::Ok)
     {
@@ -1845,8 +1863,7 @@ static Result _executeRPC(
     // Straight into outRes, as the first attempt does: _executeRPCOnce writes it only on
     // success, so a second loss leaves the caller's own init() value intact rather than a
     // half-populated copy.
-    const RPCAttemptOutcome second =
-        _executeRPCOnce(context, spawnType, method, rttiInfo, args, outRes);
+    const RPCAttemptOutcome second = executeAttempt(2);
 
     if (second == RPCAttemptOutcome::Ok)
     {

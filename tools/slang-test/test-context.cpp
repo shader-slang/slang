@@ -146,8 +146,11 @@ TestContext::~TestContext()
 
     if (isTestWallClockDiagnosticEnabled())
     {
+        TestIOProfile::printAndReset(Process::getId(), 0, "runner-main", 0);
         TestWallClock::Stage shutdown("server-shutdown");
         m_jsonRpcConnections.clearAndDeallocate();
+        shutdown.finish();
+        TestIOProfile::printAndReset(Process::getId(), 0, "server-shutdown", 0);
     }
 }
 
