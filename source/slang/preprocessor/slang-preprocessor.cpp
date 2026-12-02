@@ -3623,12 +3623,35 @@ static void HandleIncludeDirective(PreprocessorDirectiveContext* context)
     String path;
     if (PeekRawTokenType(context) == TokenType::OpLess)
     {
+        // A literal `<...>` operand is read from the raw token stream so that
+        // it is not subject to macro expansion, like a header-name token in
+        // C and C++.
+        ExpectRaw(context, TokenType::OpLess, PreprocessorExpectDiag::TokenInDirective, &pathToken);
         StringBuilder pathSB;
-        Expect(context, TokenType::OpLess, PreprocessorExpectDiag::TokenInDirective, &pathToken);
         while (PeekRawTokenType(context) != TokenType::OpGreater &&
+               PeekRawTokenType(context) != TokenType::NewLine &&
                PeekRawTokenType(context) != TokenType::EndOfFile)
         {
-            pathSB << AdvanceRawToken(context).getContent();
+            _appendTokenSpelling(pathSB, AdvanceRawToken(context));
+        }
+        if (!ExpectRaw(context, TokenType::OpGreater, PreprocessorExpectDiag::TokenInDirective))
+            return;
+        path = pathSB.produceString();
+        includeMode = IncludeSystem::Mode::System;
+    }
+    else if (PeekTokenType(context) == TokenType::OpLess)
+    {
+        // If the `<` only appears after macro expansion, the header name is
+        // formed from the expanded token sequence, again like C and C++.
+        // Reading the operand from the expanded stream also expands any
+        // macros nested inside the operand.
+        Expect(context, TokenType::OpLess, PreprocessorExpectDiag::TokenInDirective, &pathToken);
+        StringBuilder pathSB;
+        while (PeekTokenType(context) != TokenType::OpGreater &&
+               PeekTokenType(context) != TokenType::NewLine &&
+               PeekTokenType(context) != TokenType::EndOfFile)
+        {
+            _appendTokenSpelling(pathSB, AdvanceToken(context));
         }
         if (!Expect(context, TokenType::OpGreater, PreprocessorExpectDiag::TokenInDirective))
             return;
