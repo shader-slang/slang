@@ -95,18 +95,23 @@ class IsOverridingModifier : public Modifier
     FIDDLE() Decl* overridedDecl = nullptr;
 };
 
-// Marks a parameter of a synthesized member-wise constructor whose default value is the
-// initializer of `member`, as for `x` in `struct S { int2 x = {1, 2}; }`. The constructor's
-// signature is synthesized before `member` is checked, so the parameter starts out sharing the
-// member's unchecked initializer expression; checking that expression a second time for the
-// parameter would report each of its diagnostics twice, so the parameter takes the member's
-// checked initializer instead.
+// Records that a parameter's default value is the initializer of the member `sourceMember`, so
+// the parameter takes that member's *checked* initializer instead of checking the expression
+// itself. Consider this example:
+//
+//     struct S { int2 x = {1, 2}; }
+//
+// The synthesized member-wise constructor `__init(int2 x = {1, 2})` is built before `S.x` is
+// checked, so its parameter `x` starts out sharing the unchecked expression `{1, 2}` with the
+// member. If both the member and the parameter checked that expression, each of its diagnostics
+// would be reported twice; with this modifier, the expression is checked once, as the member's
+// initializer, and the parameter reuses the result.
 FIDDLE()
-class MemberInitializerDefaultModifier : public Modifier
+class DefaultArgFromMemberInitializerModifier : public Modifier
 {
     FIDDLE(...)
 
-    FIDDLE() VarDeclBase* member = nullptr;
+    FIDDLE() VarDeclBase* sourceMember = nullptr;
 };
 
 FIDDLE()
