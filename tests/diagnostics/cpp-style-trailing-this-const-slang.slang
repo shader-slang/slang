@@ -1,8 +1,9 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -no-codegen
 
 // The Slang dialect diagnoses trailing `const`, but preserves its read-only receiver mode while
-// checking the rest of the declaration. A Slang-style class also rejects trailing `const`, as it
-// rejects every receiver-mode spelling, because its receiver always uses `in`.
+// checking the rest of the declaration. A Slang-style class rejects trailing `const` for the same
+// dialect reason; h-slang otherwise accepts receiver-mode specifiers on class members, where they
+// have no effect.
 
 struct Counter
 {
@@ -27,8 +28,6 @@ class Reference
     /*CHECK:
                   ^^^^^ trailing `const` is only allowed in the HLSL dialect
                   ^^^^^ C++-style trailing `const` requires the HLSL-flavored dialect (use a `.hlsl` file or pass `-lang hlsl`).
-                  ^^^^^ receiver-mode specifier is not allowed on a class member
-                  ^^^^^ receiver-mode specifier 'const' is not allowed on a class member; a class receiver always uses the `in` parameter-passing mode.
     */
     {}
 }
