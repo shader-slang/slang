@@ -114,7 +114,11 @@ jobs:
           print-env-info
 
       - name: Check supported APIs
-        uses: ./.github/actions/check-linux-gpu-support
+        uses: ./.github/actions/check-supported-apis
+        with:
+          os: linux
+          platform: x86_64
+          gpu-tier: ${{ inputs.gpu-tier }}
 
       # Cores are written to /var/cores by kernel.core_pattern (set in the
       # scaler's startup.sh on the host before this container started).
