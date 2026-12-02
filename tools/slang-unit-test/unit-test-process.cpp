@@ -23,7 +23,8 @@ static SlangResult _createProcess(
     UnitTestContext* context,
     const char* toolName,
     const List<String>* optArgs,
-    RefPtr<Process>& outProcess)
+    RefPtr<Process>& outProcess,
+    Process::Flags flags = 0)
 {
     CommandLine cmdLine;
     cmdLine.setExecutableLocation(ExecutableLocation(context->executableDirectory, "test-process"));
@@ -33,7 +34,8 @@ static SlangResult _createProcess(
         cmdLine.m_args.addRange(optArgs->getBuffer(), optArgs->getCount());
     }
 
-    SLANG_RETURN_ON_FAIL(Process::create(cmdLine, Process::Flag::AttachDebugger, outProcess));
+    SLANG_RETURN_ON_FAIL(
+        Process::create(cmdLine, Process::Flag::AttachDebugger | flags, outProcess));
 
     return SLANG_OK;
 }
@@ -43,7 +45,14 @@ static SlangResult _httpReflectTest(UnitTestContext* context)
     SlangResult finalRes = SLANG_OK;
 
     RefPtr<Process> process;
-    SLANG_RETURN_ON_FAIL(_createProcess(context, "http-reflect", nullptr, process));
+    // The test only reads stdout. Inherit stderr so verbose HTTP diagnostics can
+    // reach the runner while the test waits for the reflected packet.
+    SLANG_RETURN_ON_FAIL(_createProcess(
+        context,
+        "http-reflect",
+        nullptr,
+        process,
+        Process::Flag::DisableStdErrRedirection));
 
     Stream* writeStream = process->getStream(StdStreamType::In);
     RefPtr<BufferedReadStream> readStream(
