@@ -2608,17 +2608,14 @@ Token Lexer::_readToken(bool shouldReturnNewlines)
     }
 
     auto raw = _readLexeme(LexemeReadMode::RawToken).as<RawToken>();
-    if (!raw.is<RawEndOfFile>())
+    while (auto trivia = _readLexeme(LexemeReadMode::Trivia))
     {
-        while (auto trivia = _readLexeme(LexemeReadMode::Trivia))
+        m_trailingTrivia.add(trivia.getObject());
+        if (trivia.is<NewLineTrivia>())
         {
-            m_trailingTrivia.add(trivia.getObject());
-            if (trivia.is<NewLineTrivia>())
-            {
-                if (shouldReturnNewlines)
-                    m_pendingNewline = trivia.as<NewLineTrivia>();
-                break;
-            }
+            if (shouldReturnNewlines)
+                m_pendingNewline = trivia.as<NewLineTrivia>();
+            break;
         }
     }
 
