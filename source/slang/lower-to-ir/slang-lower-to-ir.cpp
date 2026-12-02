@@ -15588,6 +15588,33 @@ static void propagatePreciseBeforeSSA(IRModule* module)
             if (child->findDecoration<IRPreciseDecoration>())
                 markPrecise(child);
 
+            if (auto makeStruct = as<IRMakeStruct>(child))
+            {
+                IRType* dataType = makeStruct->getDataType();
+                if (auto spec = as<IRSpecialize>(dataType))
+                {
+                    if (auto gen = as<IRGeneric>(spec->getBase()))
+                        dataType = as<IRType>(findGenericReturnVal(gen));
+                }
+
+                if (auto structType = as<IRStructType>(dataType))
+                {
+                    UInt fieldIdx = 0;
+                    for (auto field : structType->getFields())
+                    {
+                        if (fieldIdx >= makeStruct->getOperandCount())
+                            break;
+
+                        if (auto key = field->getKey())
+                        {
+                            if (key->findDecoration<IRPreciseDecoration>())
+                                markPrecise(makeStruct->getOperand(fieldIdx));
+                        }
+                        fieldIdx++;
+                    }
+                }
+            }
+            
             if (child->getFirstChild())
                 self(self, child);
         }
@@ -15630,6 +15657,61 @@ static void propagatePreciseBeforeSSA(IRModule* module)
             continue;
         }
 
+        if (auto param = as<IRParam>(curr))
+        {
+            if (auto block = as<IRBlock>(param->getParent()))
+            {
+                if (auto func = as<IRFunc>(block->getParent()))
+                {
+                    if (block == func->getFirstBlock())
+                    {
+                        UInt paramIdx = 0;
+                        bool found = false;
+                        for (auto p : block->getParams())
+                        {
+                            if (p == param)
+                            {
+                                found = true;
+                                break;
+                            }    
+                            paramIdx++;
+                        } 
+                        
+                        if (found)
+                        {
+                            auto propagateToCallSites = [&](IRInst* callable)
+                            {
+                                for (auto use = callable->firstUse; use; use = use->nextUse)
+                                {
+                                    if (auto call = as<IRCall>(use->getUser()))
+                                    {
+                                        if (call->getCallee() == callable && (1 + paramIdx) < call->getOperandCount())
+                                            markPrecise(call->getOperand(1 + paramIdx));
+                                    }    
+                                }    
+                            };
+                            
+                            propagateToCallSites(func);
+                            if (auto gen = as<IRGeneric>(func->getParent()))
+                            {
+                                if (findGenericReturnVal(gen) == func)
+                                {
+                                    propagateToCallSites(gen);
+                                    for (auto use = gen->firstUse; use; use = use->nextUse)
+                                    {
+                                        if (auto spec = as<IRSpecialize>(use->getUser()))
+                                        {
+                                            if (spec->getBase() == gen)
+                                                propagateToCallSites(spec);
+                                        }
+                                    }
+                                }
+                            }
+                        }    
+                    }    
+                }    
+            }    
+        }    
         
         UInt startIdx = as<IRCall>(curr) ? 1 : 0;
         for (UInt opIdx = startIdx; opIdx < curr->getOperandCount(); ++opIdx)
