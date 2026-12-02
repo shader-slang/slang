@@ -15,6 +15,8 @@
 // CHECK-DAG: OpDecorate %[[SUB4:[0-9]+]] NoContraction
 // CHECK-DAG: OpDecorate %[[ADD2:[0-9]+]] NoContraction
 // CHECK-DAG: OpDecorate %[[MUL1:[0-9]+]] NoContraction
+// CHECK-DAG: OpDecorate %[[GEN_PARAM_MUL:[0-9]+]] NoContraction
+// CHECK-DAG: OpDecorate %[[GEN_PARAM_ADD:[0-9]+]] NoContraction
 
 vector<float, N> invAdd<let N : int>(vector<float, N> a, vector<float, N> b)
 {
@@ -31,6 +33,12 @@ vector<float, N> invSub<let N : int>(vector<float, N> a, vector<float, N> b)
 vector<float, N> invMul<let N : int>(vector<float, N> a, vector<float, N> b)
 {
     precise vector<float, N> r = a * b;
+    return r;
+}
+
+T consumePreciseGeneric<T : __BuiltinFloatingPointType>(T val)
+{
+    precise T r = val;
     return r;
 }
 
@@ -95,7 +103,12 @@ void CSMain(uint3 tid : SV_DispatchThreadID)
     // CHECK: %[[MUL1]] = OpFMul %float
     float p = invMul(float1(in0.z), float1(in0.w)).x;
 
+    // 5. Generic function propagating `precise` from parameter to specialized call-site argument
+    // CHECK: %[[GEN_PARAM_MUL]] = OpFMul %float
+    // CHECK: %[[GEN_PARAM_ADD]] = OpFAdd %float
+    float genArgRes = consumePreciseGeneric(in0.x * in0.w + in0.y);
+
     OutputData[0] = float4(sumRes.High, sumRes.Low, p, 0.0f);
     OutputData[1] = float4(s.x, s.y, swizVec.x, swizVec.y);
-    OutputData[2] = float4(sAgg.x, sAgg.y, 0.0f, 0.0f);
+    OutputData[2] = float4(sAgg.x, sAgg.y, genArgRes, 0.0f);
 }

@@ -15692,7 +15692,8 @@ static void propagatePreciseBeforeSSA(IRModule* module)
                             };
                             
                             propagateToCallSites(func);
-                            if (auto gen = as<IRGeneric>(func->getParent()))
+                            IRInst* funcParent = func->getParent();
+                            if (auto gen = as<IRGeneric>(funcParent ? funcParent->getParent() : nullptr))
                             {
                                 if (findGenericReturnVal(gen) == func)
                                 {
