@@ -992,6 +992,12 @@ void initCommandOptions(CommandOptions& options)
          "-bindless-space-index",
          "-bindless-space-index <index>",
          "Specify the space index for the system defined global bindless resource array."},
+        {OptionKind::ParameterBlockBaseSpace,
+         "-parameter-block-base-space",
+         "-parameter-block-base-space <index>",
+         "Specify the base space index for whole register spaces that are automatically "
+         "allocated for ParameterBlock parameters. Spaces below the base are left free for "
+         "other uses (e.g. a bindless descriptor heap); $Globals keeps its default allocation."},
         {OptionKind::SPIRVResourceHeapStride,
          "-spirv-resource-heap-stride",
          "-spirv-resource-heap-stride <stride>",
@@ -4603,6 +4609,7 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
         case OptionKind::BindlessSpaceIndex:
         case OptionKind::SPIRVSamplerHeapStride:
         case OptionKind::SPIRVResourceHeapStride:
+        case OptionKind::ParameterBlockBaseSpace:
             {
                 Int index = 0;
                 SLANG_RETURN_ON_FAIL(_expectUInt(arg, index));
