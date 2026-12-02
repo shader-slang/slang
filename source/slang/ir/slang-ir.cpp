@@ -5870,6 +5870,10 @@ IRInst* IRBuilder::emitFieldAddress(IRInst* basePtr, IRInst* fieldKey)
 
 IRInst* IRBuilder::emitFieldAddress(IRType* type, IRInst* base, IRInst* field)
 {
+    // The address of a field is a pointer to the field. A caller that passes another type, such
+    // as the type of the enclosing struct, builds IR that later passes misread.
+    SLANG_ASSERT(as<IRPtrTypeBase>(type));
+
     // Propagate pointer address space if it is available on base.
     type = maybePropagateAddressSpace(this, base, type);
 
