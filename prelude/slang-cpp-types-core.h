@@ -469,10 +469,12 @@ struct Matrix
         rows[1][0] = v2;
         rows[1][1] = v3;
     }
-    // Each branch below is well-formed only for its own COLS value: a branch's
-    // indexing assumes the shape it lays out, so the mismatched branch must not
-    // be instantiated. `if constexpr` discards it; the 8- and 12-scalar
-    // constructors below rely on this as well.
+    // The shape-dispatch constructors lay out one branch per shape: 2x3 vs 3x2
+    // here, 2x4 vs 4x2 in the 8-scalar one, 3x4 vs 4x3 in the 12-scalar one.
+    // Under a runtime `if` the mismatched branch is dead-but-out-of-bounds code
+    // (its indexing assumes the other shape, past the end of `rows`), so
+    // `if constexpr` discards it at instantiation — neither compiled nor a
+    // bounds-diagnostic liability.
     Matrix(T v0, T v1, T v2, T v3, T v4, T v5)
     {
         if constexpr (COLS == 3)
@@ -666,9 +668,12 @@ struct Matrix
     SLANG_MATRIX_BINARY_COMPARE_OP(T, ==) \
     SLANG_MATRIX_BINARY_COMPARE_OP(T, !=)
 // Bool matrices instantiate the integer operator set, mirroring
-// SLANG_INT_VECTOR_OPS(bool) for vectors; the checker promotes arithmetic on
-// bool matrices to int, so entries such as `+` and `*` never appear in
-// emitted code.
+// SLANG_INT_VECTOR_OPS(bool) for vectors. The arithmetic entries (`+`, `-`,
+// `*`, `/`, `%`) never appear in emitted code: bool operands of arithmetic
+// promote to int (the narrowing back to bool is warned as E30081), and the
+// `~` entry is likewise bypassed — a bool BitNot lowers to elementwise `!` on
+// every target. The live entries are `!`, `&&`, `||`, `&`, `|`, `^` and the
+// comparison operators.
 SLANG_INT_MATRIX_OPS(bool)
 SLANG_INT_MATRIX_OPS(int)
 SLANG_INT_MATRIX_OPS(int8_t)

@@ -1095,6 +1095,11 @@ SLANG_FORCE_INLINE SLANG_CUDA_CALL Matrix<T, ROWS, COLS> makeMatrix(
     T v5)
 {
     Matrix<T, ROWS, COLS> rs;
+    // One branch per shape (2x3 here, 3x2 in the else); `if constexpr` keeps
+    // the mismatched branch out of the instantiation — it would otherwise be
+    // dead code that indexes rs.rows past its end, as in the shape-dispatch
+    // constructors of slang-cpp-types-core.h. The 8- and 12-scalar makeMatrix
+    // overloads below follow the same pattern.
     if constexpr (COLS == 3)
     {
         *_slang_vector_get_element_ptr(&rs.rows[0], 0) = v0;
@@ -1338,9 +1343,10 @@ SLANG_FORCE_INLINE SLANG_CUDA_CALL Matrix<T, ROWS, COLS> makeMatrix(
     SLANG_MATRIX_BINARY_COMPARE_OP(T, <=) \
     SLANG_MATRIX_BINARY_COMPARE_OP(T, ==) \
     SLANG_MATRIX_BINARY_COMPARE_OP(T, !=)
-// Mirrors the C++ prelude: bool matrices use the integer operator set the way
-// bool vectors do; the checker promotes arithmetic on bool matrices to int,
-// so the arithmetic entries never appear in emitted code.
+// Mirrors the C++ prelude's bool matrix operator set; arithmetic entries
+// never appear in emitted code (bool arithmetic operands promote to int,
+// E30081 warns on the narrowing back) and `~` lowers to elementwise `!` on
+// every target.
 SLANG_INT_MATRIX_OPS(bool)
 SLANG_INT_MATRIX_OPS(int)
 SLANG_INT_MATRIX_OPS(uint)
