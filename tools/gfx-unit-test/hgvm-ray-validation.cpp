@@ -355,7 +355,7 @@ HGBC::Program makeAccelerationStructureValidationProgram(bool bottomLevel)
 
 } // namespace
 
-SLANG_UNIT_TEST(hgvmAccelerationStructureValidation)
+SLANG_UNIT_TEST(hgvmAccelerationStructureValidation, NoRenderApi)
 {
     for (bool bottomLevel : {true, false})
     {
@@ -442,7 +442,7 @@ SLANG_UNIT_TEST(hgvmAccelerationStructureValidation)
     }
 }
 
-SLANG_UNIT_TEST(hgvmRayInstructionValidation)
+SLANG_UNIT_TEST(hgvmRayInstructionValidation, NoRenderApi)
 {
     const auto source = makeRayValidationProgram();
     checkRayValidation(source);
@@ -520,7 +520,7 @@ SLANG_UNIT_TEST(hgvmRayInstructionValidation)
 
 /// These mutations preserve valid HGBC value/type pairs. Only the specialized shader reflection
 /// can detect a missing uniform or a forged native payload/uniform ABI before ray submission.
-SLANG_UNIT_TEST(hgvmRayDispatchTypeValidation)
+SLANG_UNIT_TEST(hgvmRayDispatchTypeValidation, Vulkan)
 {
     if (!(unitTestContext->enabledApis & RenderApiFlag::Vulkan))
     {
@@ -631,7 +631,7 @@ SLANG_UNIT_TEST(hgvmRayDispatchTypeValidation)
     }
 }
 
-SLANG_UNIT_TEST(hgvmRayHitGroupValidation)
+SLANG_UNIT_TEST(hgvmRayHitGroupValidation, NoRenderApi)
 {
     const auto source = makeRayValidationProgram();
     struct Corruption

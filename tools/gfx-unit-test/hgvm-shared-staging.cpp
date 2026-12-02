@@ -128,7 +128,7 @@ RefPtr<Program> makeRecursiveAliasProgram()
 }
 } // namespace
 
-SLANG_UNIT_TEST(hgvmSharedStagingRecursiveAlias)
+SLANG_UNIT_TEST(hgvmSharedStagingRecursiveAlias, NoRenderApi)
 {
     // Distinct HGBC IDs may carry one lowered nominal identity. A recursive alias must receive
     // the completed allocation offsets before its own AllocateObject and FieldExtract stage.
@@ -147,7 +147,7 @@ SLANG_UNIT_TEST(hgvmSharedStagingRecursiveAlias)
     SLANG_CHECK(number == 0);
 }
 
-SLANG_UNIT_TEST(hgvmSharedStagingRecursiveClass)
+SLANG_UNIT_TEST(hgvmSharedStagingRecursiveClass, NoRenderApi)
 {
     const char* source = R"(
         class Node
@@ -207,7 +207,7 @@ SLANG_UNIT_TEST(hgvmSharedStagingRecursiveClass)
     }
 }
 
-SLANG_UNIT_TEST(hgvmSharedStagingRejectsConflictingDefinition)
+SLANG_UNIT_TEST(hgvmSharedStagingRejectsConflictingDefinition, NoRenderApi)
 {
     auto producer = compileHGVMTestProgram(
         unitTestContext->slangGlobalSession,
@@ -324,7 +324,7 @@ const StringValue* findPrintedString(InterpreterCore& interpreter, uint64_t prog
 }
 } // namespace
 
-SLANG_UNIT_TEST(hgvmSharedStagingStableLiterals)
+SLANG_UNIT_TEST(hgvmSharedStagingStableLiterals, NoRenderApi)
 {
     // A string literal's bytes have a native address that survives staging another program, even
     // though the instruction storage shared by both programs relocates while the second stages.

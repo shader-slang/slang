@@ -29,7 +29,7 @@ struct ShortEXRReader : SequentialByteReader
 };
 } // namespace
 
-SLANG_UNIT_TEST(hgvmEXRCompressedScanlines)
+SLANG_UNIT_TEST(hgvmEXRCompressedScanlines, NoRenderApi)
 {
     // A partial final block, nonconstant HDR/negative values, optional alpha, and HALF storage
     // exercise the framing adapter and channel conversion independently of any downloaded asset.
@@ -125,7 +125,7 @@ struct ImageTestWriter : SequentialByteWriter
 };
 } // namespace
 
-SLANG_UNIT_TEST(hgvmLDRImageCodecs)
+SLANG_UNIT_TEST(hgvmLDRImageCodecs, NoRenderApi)
 {
     // Odd dimensions and padded rows catch both codec orientation and RHI layout mistakes.
     constexpr uint32_t width = 19, height = 9;

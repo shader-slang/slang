@@ -10,7 +10,7 @@ using namespace Slang;
 // Source and reloaded modules must resolve each name to the exact same specialization as the
 // expected expression. Merely checking for non-null would allow omitted arguments to select
 // defaults (for example RWTexture2D instead of RWTexture2D<uint>).
-SLANG_UNIT_TEST(hgbcReflectionIdentityRoundTrip)
+SLANG_UNIT_TEST(hgbcReflectionIdentityRoundTrip, NoRenderApi)
 {
     const char* source = R"(
         public struct Box<T> { public T value; }

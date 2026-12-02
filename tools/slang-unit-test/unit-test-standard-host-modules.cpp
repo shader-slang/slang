@@ -8,7 +8,7 @@ using namespace Slang;
 
 // Standard-module discovery must work for embedding applications without an additional source
 // search path. Separate sessions also verify that no earlier import supplies a dependency.
-SLANG_UNIT_TEST(standardHostModulesDiscoverable)
+SLANG_UNIT_TEST(standardHostModulesDiscoverable, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(

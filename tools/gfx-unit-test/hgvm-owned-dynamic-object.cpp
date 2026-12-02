@@ -18,7 +18,7 @@ struct DynamicObjectOutput : HGVM::IHGVMOutputSink
 };
 } // namespace
 
-SLANG_UNIT_TEST(hgvmOwnedDynamicObject)
+SLANG_UNIT_TEST(hgvmOwnedDynamicObject, NoRenderApi)
 {
     // Compile the source regression through the real component API: the public IDs are chosen
     // explicitly, so execution never depends on the compiler's implicit conformance ordering.

@@ -5,7 +5,7 @@
 using namespace Slang;
 using namespace Slang::HGVM;
 
-SLANG_UNIT_TEST(hgvmStagedRecordRelocation)
+SLANG_UNIT_TEST(hgvmStagedRecordRelocation, NoRenderApi)
 {
     StagedRecordStorage storage;
     StagedRecordBuilder builder(storage);
@@ -61,7 +61,7 @@ SLANG_UNIT_TEST(hgvmStagedRecordRelocation)
     SLANG_CHECK(conditionalRecord->falseProgramCounter == exit);
 }
 
-SLANG_UNIT_TEST(hgvmStagedRecordOperands)
+SLANG_UNIT_TEST(hgvmStagedRecordOperands, NoRenderApi)
 {
     StagedRecordStorage storage;
     StagedRecordBuilder builder(storage);
@@ -144,7 +144,7 @@ SLANG_UNIT_TEST(hgvmStagedRecordOperands)
     SLANG_CHECK(typeRecord->getFields()[0].fieldNameByteCount == sizeof(literal));
 }
 
-SLANG_UNIT_TEST(hgvmStagedRecordSizeLimit)
+SLANG_UNIT_TEST(hgvmStagedRecordSizeLimit, NoRenderApi)
 {
     StagedRecordStorage storage;
     StagedRecordBuilder builder(storage);
@@ -166,7 +166,7 @@ SLANG_UNIT_TEST(hgvmStagedRecordSizeLimit)
     builder.finalize();
 }
 
-SLANG_UNIT_TEST(hgvmStagedRecordAppend)
+SLANG_UNIT_TEST(hgvmStagedRecordAppend, NoRenderApi)
 {
     StagedRecordStorage storage;
     Address function;
@@ -211,7 +211,7 @@ SLANG_UNIT_TEST(hgvmStagedRecordAppend)
             ->functionAddress.value == function.value);
 }
 
-SLANG_UNIT_TEST(hgvmStagedRecordRollback)
+SLANG_UNIT_TEST(hgvmStagedRecordRollback, NoRenderApi)
 {
     StagedRecordStorage storage;
     Address original;
@@ -250,7 +250,7 @@ SLANG_UNIT_TEST(hgvmStagedRecordRollback)
     SLANG_CHECK(storage.getByteSize() > committedSize);
 }
 
-SLANG_UNIT_TEST(hgvmStagedRecordCommittedPatch)
+SLANG_UNIT_TEST(hgvmStagedRecordCommittedPatch, NoRenderApi)
 {
     StagedRecordStorage storage;
     Address branch;
@@ -284,7 +284,7 @@ SLANG_UNIT_TEST(hgvmStagedRecordCommittedPatch)
             ->targetProgramCounter == originalTarget);
 }
 
-SLANG_UNIT_TEST(hgvmStagedRecordCanonicalTypes)
+SLANG_UNIT_TEST(hgvmStagedRecordCanonicalTypes, NoRenderApi)
 {
     StagedRecordStorage storage;
     StagedRecordBuilder builder(storage);

@@ -11,7 +11,7 @@
 using namespace Slang;
 using namespace Slang::HGVM;
 
-SLANG_UNIT_TEST(hgvmMouseButtonInput)
+SLANG_UNIT_TEST(hgvmMouseButtonInput, NoRenderApi)
 {
     platform::MouseEventArgs args = {-17, 23, 0, platform::ButtonState::LeftButton};
     HGVMInputEvent event;
@@ -31,7 +31,7 @@ SLANG_UNIT_TEST(hgvmMouseButtonInput)
 }
 
 #ifdef _WIN32
-SLANG_UNIT_TEST(hgvmWin32DoubleClickInput)
+SLANG_UNIT_TEST(hgvmWin32DoubleClickInput, NoRenderApi)
 {
     // Exercise the real window decoder and native-host conversion without creating an HWND.
     // Each DBLCLK must survive as exactly one second press, including during repeated clicking.

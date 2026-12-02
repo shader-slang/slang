@@ -102,7 +102,7 @@ bool contains(const String& text, const char* expected)
 }
 } // namespace
 
-SLANG_UNIT_TEST(hgvmFrameStackKeepsFrameAddresses)
+SLANG_UNIT_TEST(hgvmFrameStackKeepsFrameAddresses, NoRenderApi)
 {
     for (FrameStackKind kind : {FrameStackKind::Reserved, FrameStackKind::Segmented})
     {
@@ -141,7 +141,7 @@ SLANG_UNIT_TEST(hgvmFrameStackKeepsFrameAddresses)
     }
 }
 
-SLANG_UNIT_TEST(hgvmFrameStackDeepInOutRecursion)
+SLANG_UNIT_TEST(hgvmFrameStackDeepInOutRecursion, NoRenderApi)
 {
     auto program = compileRecursiveProgram(
         unitTestContext->slangGlobalSession,
@@ -156,7 +156,7 @@ SLANG_UNIT_TEST(hgvmFrameStackDeepInOutRecursion)
     }
 }
 
-SLANG_UNIT_TEST(hgvmFrameStackOverflowReportsCallChain)
+SLANG_UNIT_TEST(hgvmFrameStackOverflowReportsCallChain, NoRenderApi)
 {
     auto unbounded = compileRecursiveProgram(
         unitTestContext->slangGlobalSession,

@@ -16,7 +16,7 @@
 // struct now legalizes identically to a non-public one. `IRHGBCExportDecoration` separately
 // preserves that visibility for HGBC API reflection without constraining physical layout.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type -shaderobj
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 // The reported failure is on CUDA (a distinct emitter); assert at the text-emit level that
 // the empty members are gone from the emitted CUDA structs (no GPU needed).
 //TEST:SIMPLE(filecheck=CUDA):-target cuda -entry computeMain -stage compute -line-directive-mode none

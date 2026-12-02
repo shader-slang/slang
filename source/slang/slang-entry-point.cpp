@@ -1,11 +1,11 @@
 // slang-entry-point.cpp
 #include "slang-entry-point.h"
 
-#include "slang-ast-expr.h"
-#include "slang-ast-modifier.h"
 #include "slang-compiler-api.h"
 #include "slang-compiler.h"
 #include "slang-mangle.h"
+#include "slang/ast/slang-ast-expr.h"
+#include "slang/ast/slang-ast-modifier.h"
 
 namespace Slang
 {
@@ -137,6 +137,8 @@ String EntryPoint::getEntryPointNameOverride(Index index)
     SLANG_UNUSED(index);
     SLANG_ASSERT(index == 0);
 
+    if (m_entryPointNameOverride.getLength() != 0)
+        return m_entryPointNameOverride;
     return m_name ? m_name->text : "";
 }
 
@@ -181,6 +183,5 @@ SLANG_EXTERN_C bool slang_isHostEntryPoint(slang::IEntryPoint* entryPoint)
     if (!internalEntryPoint || !internalEntryPoint->getFuncDecl())
         return false;
     auto attribute = internalEntryPoint->getFuncDecl()->findModifier<Slang::EntryPointAttribute>();
-    return attribute && attribute->getKeywordName() &&
-           attribute->getKeywordName()->text == "host";
+    return attribute && attribute->getKeywordName() && attribute->getKeywordName()->text == "host";
 }

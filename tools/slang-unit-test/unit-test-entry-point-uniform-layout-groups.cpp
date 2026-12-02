@@ -114,19 +114,19 @@ static void checkEntryPointShaderRecordLayoutConstraints(bool obfuscate)
     SLANG_CHECK(hasSpirvMemberOffset(allCode, 4));
 }
 
-SLANG_UNIT_TEST(entryPointShaderRecordLayoutConstraints)
+SLANG_UNIT_TEST(entryPointShaderRecordLayoutConstraints, NoRenderApi)
 {
     checkEntryPointShaderRecordLayoutConstraints(false);
 }
 
-SLANG_UNIT_TEST(entryPointShaderRecordLayoutConstraintsObfuscated)
+SLANG_UNIT_TEST(entryPointShaderRecordLayoutConstraintsObfuscated, NoRenderApi)
 {
     // Target records retain lowered layouts outside the IR use graph. Obfuscation runs DCE
     // on the layout module, so this exercises their explicit lifetime through that cleanup.
     checkEntryPointShaderRecordLayoutConstraints(true);
 }
 
-SLANG_UNIT_TEST(entryPointUniformLayoutReflectionSessions)
+SLANG_UNIT_TEST(entryPointUniformLayoutReflectionSessions, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> firstGlobal;
     SLANG_CHECK_ABORT(
@@ -209,7 +209,7 @@ static bool hasSpirvMemberOffset(slang::IBlob* code, uint32_t offset)
     return false;
 }
 
-SLANG_UNIT_TEST(entryPointUniformLayoutConstraintComponent)
+SLANG_UNIT_TEST(entryPointUniformLayoutConstraintComponent, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(

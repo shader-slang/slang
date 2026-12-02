@@ -8,7 +8,7 @@
 
 using namespace Slang;
 
-SLANG_UNIT_TEST(differentialPairReflection)
+SLANG_UNIT_TEST(differentialPairReflection, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(

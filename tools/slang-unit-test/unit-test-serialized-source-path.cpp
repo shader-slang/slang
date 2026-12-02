@@ -5,7 +5,7 @@
 
 using namespace Slang;
 
-SLANG_UNIT_TEST(serializedSourcePathStaysLogical)
+SLANG_UNIT_TEST(serializedSourcePathStaysLogical, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
