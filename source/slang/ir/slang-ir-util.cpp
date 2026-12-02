@@ -561,6 +561,11 @@ IRInst* maybeSpecializeWithGeneric(
 }
 
 // Returns true if is not possible to produce side-effect from a value of `dataType`.
+//
+// A composite type is a value type only when all of its elements are, because a composite that
+// holds a handle gives whoever receives it the same access as the handle itself. Consider
+// `struct Holder { Counter counter; }` where `Counter` is a class: a callee that receives a
+// `Holder` can read and write the `Counter` object.
 bool isValueType(IRInst* dataType)
 {
     dataType = getResolvedInstForDecorations(unwrapAttributedType(dataType));
@@ -569,18 +574,42 @@ bool isValueType(IRInst* dataType)
     switch (dataType->getOp())
     {
     case kIROp_StructType:
+        for (auto field : as<IRStructType>(dataType)->getFields())
+        {
+            if (!isValueType(field->getFieldType()))
+                return false;
+        }
+        return true;
+    case kIROp_TupleType:
+        for (UInt i = 0; i < dataType->getOperandCount(); i++)
+        {
+            // The last operand of a tuple type may name the struct it lowers to; it is not an
+            // element type.
+            auto elementType = dataType->getOperand(i);
+            if (as<IRTupleNameType>(elementType))
+                continue;
+            if (!isValueType(elementType))
+                return false;
+        }
+        return true;
+    case kIROp_ArrayType:
+        return isValueType(as<IRArrayType>(dataType)->getElementType());
+    case kIROp_OptionalType:
+        return isValueType(as<IROptionalType>(dataType)->getValueType());
+    case kIROp_ConditionalType:
+        return isValueType(as<IRConditionalType>(dataType)->getValueType());
+    case kIROp_ResultType:
+        {
+            auto resultType = as<IRResultType>(dataType);
+            return isValueType(resultType->getValueType()) &&
+                   isValueType(resultType->getErrorType());
+        }
     case kIROp_InterfaceType:
-    case kIROp_ClassType:
     case kIROp_VectorType:
     case kIROp_MatrixType:
-    case kIROp_TupleType:
-    case kIROp_ResultType:
-    case kIROp_OptionalType:
-    case kIROp_ConditionalType:
     case kIROp_DifferentialPairType:
     case kIROp_DynamicType:
     case kIROp_AnyValueType:
-    case kIROp_ArrayType:
     case kIROp_FuncType:
     case kIROp_RaytracingAccelerationStructureType:
     case kIROp_GLSLAtomicUintType:
@@ -1658,6 +1687,9 @@ bool isPtrLikeOrHandleType(IRInst* type)
     case kIROp_BorrowInParamType:
     case kIROp_ByValueBorrowInParamType:
     case kIROp_GLSLShaderStorageBufferType:
+    // A class-typed value is a reference to an object that any other reference to it can read
+    // and write, so it is a handle to mutable storage just like a pointer.
+    case kIROp_ClassType:
     // Work-graph output records are mutable handles, so treat them as pointer-like.
     case kIROp_ThreadNodeOutputRecordsType:
     case kIROp_GroupNodeOutputRecordsType:
@@ -2367,13 +2399,6 @@ bool isGlobalOrUnknownMutableAddress(IRGlobalValueWithCode* parentFunc, IRInst* 
         if (as<IRGLSLShaderStorageBufferType>(root->getDataType()))
         {
             // A storage buffer is mutable, so we need to treat it as a mutable address.
-            return true;
-        }
-        // A class-typed root refers to an object on the heap, which any other reference to the
-        // object can read and write. An address inside it is therefore never storage that the
-        // function owns, even when the reference is the function's own parameter or local.
-        if (as<IRClassType>(root->getDataType()))
-        {
             return true;
         }
         // If this is a global readonly resource, it is not a mutable address.

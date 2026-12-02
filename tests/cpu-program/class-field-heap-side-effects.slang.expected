@@ -1,0 +1,10 @@
+result code = 0
+standard error = {
+}
+standard output = {
+value seen by call: 1
+value after second store: 2
+value seen through struct: 3
+value seen through interface: 5
+value after loop: 10
+}
