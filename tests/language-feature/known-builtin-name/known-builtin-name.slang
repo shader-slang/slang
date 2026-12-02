@@ -8,14 +8,17 @@ import known_builtin_library;
 // Reloading the saved module must preserve the same metadata on the called functions.
 // IR: [KnownBuiltinDecoration(0 : Int)]
 // IR-NEXT: [{{import|export}}({{.*}})]
+// IR-NEXT: [ReflectionName("fromName")]
 // IR-NEXT: [nameHint("fromName")]
 // IR-NEXT: func [[NAME:%[A-Za-z0-9_]+]]
 // IR: [KnownBuiltinDecoration(0 : Int)]
 // IR-NEXT: [{{import|export}}({{.*}})]
+// IR-NEXT: [ReflectionName("fromInteger")]
 // IR-NEXT: [nameHint("fromInteger")]
 // IR-NEXT: func [[INTEGER:%[A-Za-z0-9_]+]]
 // IR: [KnownBuiltinDecoration(0 : Int)]
 // IR-NEXT: [{{import|export}}({{.*}})]
+// IR-NEXT: [ReflectionName("fromEnum")]
 // IR-NEXT: [nameHint("fromEnum")]
 // IR-NEXT: func [[ENUM:%[A-Za-z0-9_]+]]
 // IR: call [[NAME]](
