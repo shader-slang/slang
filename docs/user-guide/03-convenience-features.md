@@ -784,6 +784,18 @@ Without requesting `spvDescriptorHeapEXT`, Slang introduces a global array of de
 from it. The descriptor set ID of the global descriptor array can be configured with the
 `-bindless-space-index` (or `CompilerOptionName::BindlessSpaceIndex` when using the API) option.
 
+Whole register spaces that Slang auto-allocates for `ParameterBlock` parameters can be shifted away
+from low space indices with the `-parameter-block-base-space <N>` (or
+`CompilerOptionName::ParameterBlockBaseSpace`) option: the blocks are laid out contiguously starting
+at space `N` or the first free space above it, leaving `[0, N)` free for uses such as a bindless
+descriptor heap at set 0. This composes with `-bindless-space-index` and also works on its own. The
+option deliberately does not move `$Globals` or other global-scope parameters, which keep their
+default allocation (space 0); when both are present Slang emits an informational warning, and any
+real collision is still reported by the existing binding-conflict diagnostics. Global-scope
+unbounded arrays are likewise not shifted: like the bindless heap itself, they are the kind of
+declaration the reserved range is meant to be occupied by. Omitting the option (or passing `0`)
+produces exactly the legacy layout.
+
 Reflection reports this value as a reserved bindless space for descriptor-handle-capable targets.
 That reservation can be present even when optimization and target lowering remove all descriptor
 handle uses from the emitted shader. Hosts that need to decide whether to bind a descriptor heap

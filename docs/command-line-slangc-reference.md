@@ -677,6 +677,14 @@ Allow generating code from incomplete libraries with unresolved external functio
 Specify the space index for the system defined global bindless resource array. 
 
 
+<a id="parameter-block-base-space"></a>
+### -parameter-block-base-space
+
+**-parameter-block-base-space &lt;index&gt;**
+
+Specify the base space index for whole register spaces that are automatically allocated for ParameterBlock parameters. Spaces below the base are left free for other uses (e.g. a bindless descriptor heap); $Globals keeps its default allocation. 
+
+
 <a id="spirv-resource-heap-stride"></a>
 ### -spirv-resource-heap-stride
 
