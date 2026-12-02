@@ -844,12 +844,11 @@ descriptor type a particular shader accesses. This affects only the default `OpC
 entries are unaffected.
 
 > **Note on `RaytracingAccelerationStructure`:** When the `spvDescriptorHeapEXT` capability is active and
-> a `DescriptorHandle<RaytracingAccelerationStructure>` is dereferenced, Slang loads a 64-bit device address
-> from the descriptor heap and converts it to an acceleration structure handle via
-> `OpConvertUToAccelerationStructureKHR`. The heap entry type is `uint64_t`, so the default heap stride is
-> based on the address width rather than the opaque acceleration structure type. This matches how GPU
-> drivers expose acceleration structure descriptors in the heap (as device addresses), and requires either
-> the `SPV_KHR_ray_tracing` or `SPV_KHR_ray_query` extension.
+> a `DescriptorHandle<RaytracingAccelerationStructure>` is dereferenced, Slang loads an
+> `OpTypeAccelerationStructureKHR` descriptor directly from the descriptor heap. The heap is a runtime
+> array of acceleration structures with an explicit stride of 8 bytes (the size of a device address),
+> unless `-spirv-resource-heap-stride` selects a larger one. This requires either the
+> `SPV_KHR_ray_tracing` or `SPV_KHR_ray_query` extension.
 
 ### Custom Descriptor Fetch
 

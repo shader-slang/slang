@@ -26205,6 +26205,8 @@ struct HitObject
             {
                 OpExtension "SPV_NV_shader_invocation_reorder";
                 OpCapability ShaderInvocationReorderNV;
+                OpExtension "SPV_NV_ray_tracing_motion_blur";
+                OpCapability RayTracingMotionBlurNV;
                 result:$$float = OpHitObjectGetCurrentTimeNV &this
             };
         case spirv:
@@ -26212,6 +26214,8 @@ struct HitObject
             {
                 OpExtension "SPV_EXT_shader_invocation_reorder";
                 OpCapability ShaderInvocationReorderEXT;
+                OpExtension "SPV_NV_ray_tracing_motion_blur";
+                OpCapability RayTracingMotionBlurNV;
                 result:$$float = OpHitObjectGetCurrentTimeEXT &this
             };
         }
