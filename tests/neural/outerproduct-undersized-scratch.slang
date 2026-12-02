@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute -experimental-feature
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target cuda -entry computeMain -stage compute -experimental-feature
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -entry computeMain -stage compute -experimental-feature
 
 import slang.neural;
 
