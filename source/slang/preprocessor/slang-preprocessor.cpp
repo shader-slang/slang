@@ -4303,17 +4303,13 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
             // Parse a list of 'specifier : id-list', separated by ';'
             while (true)
             {
-                // Read the specifier
-                // We need the raw token location because if the token is a #definition,
-                // PeekToken().loc would be where the definition is, not the invocation
-                // PeekRawToken().loc is where the invocation of the macro is located:
-                // Example:
-                // #define SPEC suppress // (a)
-                // #pragma warning (SPEC : 12) (b)
-                // Here the raw token is 'SPEC' located at its invocation on line (b)
-                // and the token is 'suppress' located at the macro definition on line (a)
-                // The #pragma warning should take effect from line (b), not line (a),
-                // So we need the raw token location.
+                // Consider this directive.
+                //
+                //     #define SPEC suppress
+                //     #pragma warning (SPEC : 12)
+                //
+                // The expanded `suppress` token points to the macro definition.
+                // We keep the location of `SPEC` to find the line after the directive.
                 SourceLoc specifierLocation = PeekRawToken(context).getLoc();
                 Token id;
                 if (PeekTokenType(context) != TokenType::Identifier)
@@ -4344,8 +4340,7 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
                 else if (id.getLogicalSpelling() == "suppress")
                 {
                     specifier = PragmaWarningSpecifier::Suppress;
-                    // We need to start from subDirectiveToken.loc because the next tokens
-                    // might be macro invocations, and located before this #pragma warning line.
+                    // Count the end of the directive and the end of the line it suppresses.
                     nextLineEnd = FindNextEndOfLine(context, specifierLocation, 2);
                     if (!nextLineEnd.isValid())
                     {

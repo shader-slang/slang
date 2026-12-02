@@ -140,7 +140,8 @@ struct Lexer
 
     /// Read the lexemes used for markup extraction.
     ///
-    /// Includes comments and EOF. Omits horizontal whitespace and newlines.
+    /// Includes comments and omits horizontal whitespace and newlines.
+    /// Stores an EOF sentinel after the range visited by iteration.
     LexemeList lexAllMarkupLexemes();
 
     /// Lex all tokens (up to the end of the stream) whether relevant or not.
