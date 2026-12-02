@@ -575,9 +575,18 @@ struct LegalizeResourceGlobalVarsPass
     {
         // A function nested under an `IRGeneric` can be instantiated after this pass. Its eventual
         // calls do not exist yet, so phase 4 cannot add a resource argument to them. We record that
-        // limitation on every nested function. Entry-point specialization has already placed every
-        // entry point directly under the module. If a limited nested function accesses a selected
+        // limitation on every nested function. If a limited nested function accesses a selected
         // resource, phase 3 diagnoses it before changing any signature.
+        //
+        // Entry-point specialization places every selected entry point directly under the module.
+        // A nested function can still carry an entry-point decoration as the template of a generic
+        // entry point. Consider:
+        //
+        //     [host] export uint sum<let Bias : uint>(uint count) { ... }
+        //
+        // `[host]` declares a dispatch entry point, and HGBC keeps the exported generic for later
+        // instantiation. Only a specialization of the template can be invoked as an entry point,
+        // so the template is limited like any other nested function.
         for (auto inst : parent->getChildren())
         {
             auto func = as<IRFunc>(inst);
@@ -589,12 +598,11 @@ struct LegalizeResourceGlobalVarsPass
 
             FunctionContext context;
             context.func = func;
-            context.isEntryPoint = isShaderOrCudaKernelEntryPoint(func);
-            if (context.isEntryPoint)
-                SLANG_RELEASE_ASSERT(func->getParent() == module->getModuleInst());
+            const bool isNested = func->getParent() != module->getModuleInst();
+            context.isEntryPoint = !isNested && isShaderOrCudaKernelEntryPoint(func);
             if (!context.isEntryPoint)
             {
-                if (func->getParent() != module->getModuleInst())
+                if (isNested)
                     context.lacksRewritableCallForSomeInvocation = true;
                 else if (mayBeInvokedWithoutRewritableCall(func))
                     context.lacksRewritableCallForSomeInvocation = true;
