@@ -36,6 +36,12 @@
 // BUFFER_LOAD-NOT: warning[E41012]
 // BUFFER_LOAD: .Load(int(0
 
+// The readonly Buffer subscript getter forwards to `.Load` on every target
+// and shares Load's SM 4.0 floor.
+//TEST:SIMPLE(filecheck=BUFFER_SUBSCRIPT): -target hlsl -stage pixel -entry psBufSubMain -profile ps_4_0
+// BUFFER_SUBSCRIPT-NOT: warning[E41012]
+// BUFFER_SUBSCRIPT: .Load(int(0
+
 // Multisample Load stays SM 4.1: at ps_4_0 the upgrade warning must still fire.
 //TEST:SIMPLE(filecheck=MS_LOAD): -target hlsl -stage pixel -entry psMSMain -profile ps_4_0
 // MS_LOAD: warning[E41012]
@@ -60,6 +66,12 @@ float4 psMainOffset(float4 position: SV_Position) : SV_Target
 float4 psBufMain(float4 position: SV_Position) : SV_Target
 {
     return buf.Load(0);
+}
+
+[shader("pixel")]
+float4 psBufSubMain(float4 position: SV_Position) : SV_Target
+{
+    return buf[0];
 }
 
 [shader("pixel")]
