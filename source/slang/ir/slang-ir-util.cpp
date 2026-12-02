@@ -562,10 +562,11 @@ IRInst* maybeSpecializeWithGeneric(
 
 // Returns true if is not possible to produce side-effect from a value of `dataType`.
 //
-// A composite type is a value type only when all of its elements are, because a composite that
-// holds a handle gives whoever receives it the same access as the handle itself. Consider
-// `struct Holder { Counter counter; }` where `Counter` is a class: a callee that receives a
-// `Holder` can read and write the `Counter` object.
+// A composite is a value type even when a field holds a pointer or class reference. A callee
+// reaches memory through such a field only after extracting it, and the function-property
+// analysis treats memory reached through an extracted value as unknown rather than as memory
+// owned by a parameter. Such a callee is therefore not inferred `ReadNone`, and not
+// `NoSideEffect` either if it writes through the field.
 bool isValueType(IRInst* dataType)
 {
     dataType = getResolvedInstForDecorations(unwrapAttributedType(dataType));
@@ -574,42 +575,17 @@ bool isValueType(IRInst* dataType)
     switch (dataType->getOp())
     {
     case kIROp_StructType:
-        for (auto field : as<IRStructType>(dataType)->getFields())
-        {
-            if (!isValueType(field->getFieldType()))
-                return false;
-        }
-        return true;
-    case kIROp_TupleType:
-        for (UInt i = 0; i < dataType->getOperandCount(); i++)
-        {
-            // The last operand of a tuple type may name the struct it lowers to; it is not an
-            // element type.
-            auto elementType = dataType->getOperand(i);
-            if (as<IRTupleNameType>(elementType))
-                continue;
-            if (!isValueType(elementType))
-                return false;
-        }
-        return true;
-    case kIROp_ArrayType:
-        return isValueType(as<IRArrayType>(dataType)->getElementType());
-    case kIROp_OptionalType:
-        return isValueType(as<IROptionalType>(dataType)->getValueType());
-    case kIROp_ConditionalType:
-        return isValueType(as<IRConditionalType>(dataType)->getValueType());
-    case kIROp_ResultType:
-        {
-            auto resultType = as<IRResultType>(dataType);
-            return isValueType(resultType->getValueType()) &&
-                   isValueType(resultType->getErrorType());
-        }
     case kIROp_InterfaceType:
     case kIROp_VectorType:
     case kIROp_MatrixType:
+    case kIROp_TupleType:
+    case kIROp_ResultType:
+    case kIROp_OptionalType:
+    case kIROp_ConditionalType:
     case kIROp_DifferentialPairType:
     case kIROp_DynamicType:
     case kIROp_AnyValueType:
+    case kIROp_ArrayType:
     case kIROp_FuncType:
     case kIROp_RaytracingAccelerationStructureType:
     case kIROp_GLSLAtomicUintType:
@@ -1884,6 +1860,37 @@ bool canInstHaveSideEffectAtAddress(
         break;
     }
     return false;
+}
+
+bool canCallAccessAddress(
+    IRGlobalValueWithCode* func,
+    IRCall* call,
+    IRInst* addr,
+    Dictionary<IRInst*, bool>* calleeSideEffectCache)
+{
+    // A callee without side effects can still read memory. Consider this example, where `Counter`
+    // is a class and `gShared` refers to the same object as `c`:
+    //
+    //     int readShared() { return gShared.value; }
+    //
+    //     c.value = 1;
+    //     int r = readShared();
+    //     c.value = 2;
+    //
+    // `readShared` is `NoSideEffect`, but it reads the value of the first store. Unless `addr` is
+    // memory that only `func` can reach, only a `ReadNone` callee, which reads no memory beyond
+    // what its arguments point to, is known not to read it.
+    //
+    if (!isCallerExclusiveRoot(func, getRootAddr(addr)))
+    {
+        auto callee = call->getCallee();
+        if (!callee || !isReadNoneCallee(callee))
+            return true;
+    }
+
+    // Memory that the arguments point to is covered by the same check as for writes: an argument
+    // that may alias `addr` lets the callee both read and write it.
+    return canInstHaveSideEffectAtAddress(func, call, addr, calleeSideEffectCache);
 }
 
 IRInst* getUnitPoisonVal(IRBuilder* builder)

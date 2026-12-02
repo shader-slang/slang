@@ -81,6 +81,25 @@ int writeReadWriteThroughInterface(ReadableCounter c)
     return r;
 }
 
+static Counter gShared;
+
+[noinline]
+int readShared()
+{
+    return gShared.value;
+}
+
+// The call receives no arguments, but it reads the same object through a global, so the first
+// store is observable.
+[noinline]
+int writeReadWriteThroughGlobal(Counter c)
+{
+    c.value = 7;
+    int r = readShared();
+    c.value = 8;
+    return r;
+}
+
 [noinline]
 Counter identity(Counter c)
 {
@@ -109,6 +128,9 @@ export __extern_cpp int main()
 
     ReadableCounter readable = new ReadableCounter(0);
     printf("value seen through interface: %d\n", writeReadWriteThroughInterface(readable));
+
+    gShared = counter;
+    printf("value seen through global: %d\n", writeReadWriteThroughGlobal(counter));
 
     addInLoop(counter, 4);
     printf("value after loop: %d\n", counter.value);
