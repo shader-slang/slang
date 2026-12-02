@@ -4,10 +4,12 @@
 // Companion of the matrix-bool-lowering tests under tests/{glsl,metal,wgsl,spirv}:
 // bool matrix construction, logical and comparison operators, and reductions on
 // the CPU and CUDA targets, where bool matrices are emitted as Matrix<bool,R,C>
-// instead of being legalized to vector arrays.
+// instead of being legalized to vector arrays. The matrix `&&`/`||` below are
+// deliberate uses of the elementwise operators, so the 30124 no-short-circuit
+// warning they raise is suppressed in the directives.
 
 //TEST_INPUT:ubuffer(data=[1 0], stride=4):name inputBuffer
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> inputBuffer;
 RWStructuredBuffer<int> outputBuffer;
 
@@ -82,6 +84,13 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     // the SPIR-V (OpLogicalNot) and LLVM paths
     bool2x2 tilde_mat = ~mat1;
     bool2 tilde_vec = ~bool2(trueVal, falseVal);
+
+    bool2x2 ne_mat = mat1 != bool2x2(trueVal, falseVal, falseVal, trueVal);
+    bool2x2 band_mat = mat1 & bool2x2(trueVal, trueVal, falseVal, falseVal);
+    bool2x2 bor_mat = mat1 | bool2x2(falseVal, falseVal, trueVal, trueVal);
+
+    int2x2 imat = int2x2(1, 0, 0, 1);
+    int2x2 not_imat = ~imat;
 
     // Test element assignment
     mat1[0][1] = trueVal;
@@ -169,4 +178,15 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     // CHECK-NEXT: 1
     outputBuffer[28] = int(tilde_vec[0]);
     // CHECK-NEXT: 0
+    outputBuffer[29] = ne_mat[0][0];
+    // CHECK-NEXT: 0
+    outputBuffer[30] = band_mat[0][0];
+    // CHECK-NEXT: 1
+    outputBuffer[31] = band_mat[1][1];
+    // CHECK-NEXT: 0
+    outputBuffer[32] = bor_mat[1][0];
+    // CHECK-NEXT: 1
+    outputBuffer[33] = not_imat[0][0];
+    // CHECK-NEXT: FFFFFFFE
+    // (-2: ~1)
 }
