@@ -13719,10 +13719,12 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // Consider a captured DifferentialPtrPair<T>. Its source layout refers to these
             // declarations, while autodiff constructs its storage struct directly in IR.
             // Both producers must use the same key, even across serialized module boundaries.
+            // A field marked with any other known-builtin role is an ordinary field.
             auto role = as<ConstantIntVal>(builtin->name);
             SLANG_RELEASE_ASSERT(role);
             auto kind = KnownBuiltinDeclName(role->getValue());
-            irFieldKey = builder->getBuiltinStructKey(kind);
+            if (IRBuilder::getBuiltinStructKeyName(kind))
+                irFieldKey = builder->getBuiltinStructKey(kind);
         }
         if (auto extVarModifier = fieldDecl->findModifier<ExtensionExternVarModifier>())
         {

@@ -4333,6 +4333,10 @@ $(type_info.return_type) $(type_info.method_name)(
     // Create a global "key" to use for indexing into a `struct` type.
     IRStructKey* createStructKey();
 
+    /// Return the field name of the intrinsic storage field that `kind` names, or null if `kind`
+    /// names no storage field. For example, `DifferentialPairPrimal` names the field `primal`.
+    static const char* getBuiltinStructKeyName(KnownBuiltinDeclName kind);
+
     /// Returns the canonical key for an intrinsic storage field, including its reflection name.
     IRStructKey* getBuiltinStructKey(KnownBuiltinDeclName kind);
 

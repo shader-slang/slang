@@ -5537,20 +5537,24 @@ IRStructKey* IRBuilder::createStructKey()
     return structKey;
 }
 
-IRStructKey* IRBuilder::getBuiltinStructKey(KnownBuiltinDeclName kind)
+const char* IRBuilder::getBuiltinStructKeyName(KnownBuiltinDeclName kind)
 {
-    const char* name = nullptr;
     switch (kind)
     {
     case KnownBuiltinDeclName::DifferentialPairPrimal:
-        name = "primal";
-        break;
+        return "primal";
     case KnownBuiltinDeclName::DifferentialPairDifferential:
-        name = "differential";
-        break;
+        return "differential";
     default:
-        SLANG_UNEXPECTED("not a built-in storage field");
+        return nullptr;
     }
+}
+
+IRStructKey* IRBuilder::getBuiltinStructKey(KnownBuiltinDeclName kind)
+{
+    const char* name = getBuiltinStructKeyName(kind);
+    if (!name)
+        SLANG_UNEXPECTED("not a built-in storage field");
 
     IRInst* role = getIntValue(getIntType(), IRIntegerValue(kind));
     auto key = cast<IRStructKey>(emitIntrinsicInst(nullptr, kIROp_BuiltinStructKey, 1, &role));
