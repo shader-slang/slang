@@ -295,15 +295,15 @@ struct UsedRanges
 
     bool contains(UInt index) const { return findRangeContaining(index) >= 0; }
 
-    // Try to find space for `count` entries at or after `startFrom`.
-    // The scan never moves below `startFrom`, so callers can use it as a floor
+    // Try to find space for `count` entries at or after `minSpace`.
+    // The scan never moves below `minSpace`, so callers can use it as a floor
     // (e.g. ParameterBlock whole-space allocation above a reserved range).
-    UInt Allocate(VarLayout* param, const LayoutOffset count, UInt startFrom)
+    UInt Allocate(VarLayout* param, const LayoutOffset count, UInt minSpace)
     {
         if (count.isInvalid())
             return 0;
 
-        UInt begin = startFrom;
+        UInt begin = minSpace;
 
         UInt rangeCount = ranges.getCount();
         for (UInt rr = 0; rr < rangeCount; ++rr)
@@ -321,7 +321,10 @@ struct UsedRanges
             }
 
             // ... otherwise, we need to look at the
-            // space between this range and the next
+            // space between this range and the next.
+            // A range can end below `begin` when `minSpace` starts the scan
+            // past it, and the scan must never move backwards, or it would
+            // return space below the caller's floor.
             if (ranges[rr].end > begin)
                 begin = ranges[rr].end;
         }
@@ -427,6 +430,13 @@ struct SharedParameterBindingContext
 
     // The space to use for auto-generated bindings.
     UInt defaultSpace = 0;
+
+    // Whether any whole register spaces in this layout pass have gone to
+    // auto-allocated ParameterBlock-shaped parameters. `ParameterBlockBaseSpace`
+    // warns about leaving `$Globals` at its default allocation only when such
+    // parameters actually exist, so a base-space request that changed nothing
+    // stays silent.
+    bool parameterBlockSpacesAllocated = false;
 
     // Any NVAPI slot binding information that has been generated
     List<NVAPISlotModifier*> nvapiSlotModifiers;
@@ -869,9 +879,9 @@ static UInt getParameterBlockBaseSpace(ParameterBindingContext* context)
 static UInt allocateUnusedSpaces(
     ParameterBindingContext* context,
     const LayoutOffset count,
-    UInt firstSpace)
+    UInt minSpace)
 {
-    return context->shared->usedSpaces.Allocate(nullptr, count, firstSpace);
+    return context->shared->usedSpaces.Allocate(nullptr, count, minSpace);
 }
 
 static bool shouldDisableDiagnostic(Decl* decl, DiagnosticInfo const& diagnosticInfo)
@@ -1625,6 +1635,49 @@ void _generateParameterBindings(
     addExplicitParameterBindings_GLSL(context, parameterInfo, varLayout);
 }
 
+// Does this parameter's type carry a `ParameterBlock<T>` anywhere in its
+// expansion — as its own type, or nested inside a struct, array, or
+// parameter-group type? `ParameterBlockBaseSpace` floors the whole-space
+// allocation of exactly these parameters. Unbounded arrays are the
+// declarations the reserved range [0, base) exists for, so their spaces keep
+// the legacy first-fit allocation — that covers both an array declared
+// directly (`Texture2D gTex[]`, an infinite count of its kind) and one wrapped
+// in a struct (`struct Material { Texture2D tex[]; }; Material gMats;`, which
+// surfaces as whole `SubElementRegisterSpace` usage just like a block does).
+static bool typeLayoutContainsParameterBlock(TypeLayout* typeLayout)
+{
+    if (!typeLayout)
+        return false;
+
+    if (as<ParameterBlockType>(typeLayout->getType()))
+        return true;
+
+    if (auto structTypeLayout = as<StructTypeLayout>(typeLayout))
+    {
+        for (auto field : structTypeLayout->fields)
+        {
+            if (typeLayoutContainsParameterBlock(field->getTypeLayout()))
+                return true;
+        }
+        return false;
+    }
+
+    if (auto sequenceTypeLayout = as<SequenceTypeLayout>(typeLayout))
+    {
+        return typeLayoutContainsParameterBlock(sequenceTypeLayout->elementTypeLayout);
+    }
+
+    if (auto parameterGroupTypeLayout = as<ParameterGroupTypeLayout>(typeLayout))
+    {
+        // A `ConstantBuffer<T>` is not itself a ParameterBlock, but a
+        // `ParameterBlock` nested inside `T` still makes the parameter
+        // block-shaped.
+        return typeLayoutContainsParameterBlock(parameterGroupTypeLayout->offsetElementTypeLayout);
+    }
+
+    return false;
+}
+
 // Generate the binding information for a shader parameter.
 static void completeBindingsForParameterImpl(
     ParameterBindingContext* context,
@@ -1639,6 +1692,15 @@ static void completeBindingsForParameterImpl(
     //
     auto firstTypeLayout = firstVarLayout->typeLayout;
 
+    // Whole spaces consumed by a ParameterBlock-shaped parameter are floored
+    // at the `ParameterBlockBaseSpace` base; every other whole-space
+    // consumer keeps the legacy allocation. We classify by the parameter's
+    // own type, not by resource kind alone: `SubElementRegisterSpace` usage
+    // arises both from `ParameterBlock<T>` parameters and from unbounded
+    // arrays wrapped in a struct, and only the former should move.
+    //
+    const bool isParameterBlockParameter = typeLayoutContainsParameterBlock(firstTypeLayout);
+
     // We need to deal with allocation of full register spaces first,
     // since that is the most complicated bit of logic.
     //
@@ -1647,18 +1709,17 @@ static void completeBindingsForParameterImpl(
     // consumes, so that we can allocate a contiguous range of
     // spaces.
     //
-    // A `ParameterBlock<T>` parameter consumes whole spaces through its
-    // `SubElementRegisterSpace` usage, while a global-scope unbounded array of
-    // some resource kind consumes a whole space through its infinite count of
-    // that kind. We track the two populations separately because the
-    // `ParameterBlockBaseSpace` option floors only the former at its base
-    // index: unbounded arrays are the bindless-heap-shaped declarations that
-    // the reserved range [0, base) exists for, so they keep the legacy
-    // first-fit-from-space-0 allocation.
+    // The spaces split into two populations: those owed to
+    // ParameterBlock-shaped parameters, and those owed to unbounded arrays
+    // (declared directly as an infinite count of a resource kind, or wrapped
+    // in a struct). The populations share one pooled allocation at base 0;
+    // at a positive base only the first is floored, because unbounded arrays
+    // are the bindless-heap-shaped declarations the reserved range
+    // [0, base) exists for.
     //
     LayoutOffset spacesToAllocateCount = 0;
     LayoutOffset parameterBlockSpaceCount = 0;
-    LayoutOffset otherSpaceCount = 0;
+    LayoutOffset unboundedArraySpaceCount = 0;
     for (auto typeRes : firstTypeLayout->resourceInfos)
     {
         auto kind = typeRes.kind;
@@ -1684,7 +1745,10 @@ static void completeBindingsForParameterImpl(
             if (typeRes.count.isInfinite())
             {
                 spacesToAllocateCount += 1;
-                otherSpaceCount += 1;
+                if (isParameterBlockParameter)
+                    parameterBlockSpaceCount += 1;
+                else
+                    unboundedArraySpaceCount += 1;
             }
             break;
 
@@ -1698,7 +1762,10 @@ static void completeBindingsForParameterImpl(
                 // This will be set to invalid() should we be handling an
                 // unbounded number of spaces;
                 spacesToAllocateCount += typeRes.count.getFiniteValue();
-                parameterBlockSpaceCount += typeRes.count.getFiniteValue();
+                if (isParameterBlockParameter)
+                    parameterBlockSpaceCount += typeRes.count.getFiniteValue();
+                else
+                    unboundedArraySpaceCount += typeRes.count.getFiniteValue();
                 break;
             }
 
@@ -1721,31 +1788,52 @@ static void completeBindingsForParameterImpl(
     // contiguous spaces here.
     //
     UInt firstAllocatedSpace = 0;
-    UInt firstOtherSpace = 0;
+    UInt firstUnboundedArraySpace = 0;
     UInt baseSpace = getParameterBlockBaseSpace(context);
     if (spacesToAllocateCount.compare(0) == std::partial_ordering::greater)
     {
         if (baseSpace == 0)
         {
             // Without a base space the two populations share one pooled
-            // allocation, exactly as compilers before the option did; which
-            // hole the range lands in depends on pooling both counts, so
-            // keeping this path separate is what makes base 0 produce
-            // byte-identical layouts.
+            // allocation, exactly as compilers before the option did. Which
+            // hole a first-fit allocation lands in depends on the requested
+            // size, so a parameter needing a+b spaces must ask for them in
+            // one `Allocate` call: pooling is what keeps the base-0 layout
+            // byte-identical to the earlier compilers.
             firstAllocatedSpace = allocateUnusedSpaces(context, spacesToAllocateCount, 0);
         }
         else
         {
-            firstAllocatedSpace = allocateUnusedSpaces(context, parameterBlockSpaceCount, baseSpace);
-            firstOtherSpace = allocateUnusedSpaces(context, otherSpaceCount, 0);
+            // With a base space, the two populations allocate separately:
+            // ParameterBlock spaces from the base, unbounded-array spaces
+            // from zero. The block pool is claimed first, so the array pool
+            // then fills the remaining holes — including any below the
+            // base, which is exactly where those arrays should live.
+            // Populations with nothing to allocate skip their call rather
+            // than issue a zero-width claim.
+            if (parameterBlockSpaceCount.compare(0) == std::partial_ordering::greater)
+            {
+                firstAllocatedSpace =
+                    allocateUnusedSpaces(context, parameterBlockSpaceCount, baseSpace);
+                context->shared->parameterBlockSpacesAllocated = true;
+            }
+            if (unboundedArraySpaceCount.compare(0) == std::partial_ordering::greater)
+            {
+                firstUnboundedArraySpace =
+                    allocateUnusedSpaces(context, unboundedArraySpaceCount, 0);
+            }
         }
     }
 
     // We'll then dole the allocated spaces (if any) out to the resource
-    // categories that need them.
+    // categories that need them. At base 0 every whole space comes from the
+    // pooled range; at a positive base, ParameterBlock-shaped parameters
+    // take from the floored allocation and everything else from the
+    // unbounded-array allocation.
     //
+    const bool doleFromUnboundedArrayPool = baseSpace > 0 && !isParameterBlockParameter;
     UInt currentAllocatedSpace = firstAllocatedSpace;
-    UInt currentOtherSpace = firstOtherSpace;
+    UInt currentUnboundedArraySpace = firstUnboundedArraySpace;
 
     for (auto typeRes : firstTypeLayout->resourceInfos)
     {
@@ -1790,8 +1878,10 @@ static void completeBindingsForParameterImpl(
                 // the variable tracking the "current" space by
                 // the number of spaces consumed.
                 //
-                bindingInfo.index = currentAllocatedSpace;
-                currentAllocatedSpace += count.getFiniteValue().getValidValue();
+                UInt& spaceCursor = doleFromUnboundedArrayPool ? currentUnboundedArraySpace
+                                                               : currentAllocatedSpace;
+                bindingInfo.index = spaceCursor;
+                spaceCursor += count.getFiniteValue().getValidValue();
 
                 // TODO: what should we store as the "space" for
                 // an allocation of register spaces? Either zero
@@ -1836,19 +1926,10 @@ static void completeBindingsForParameterImpl(
         {
             bindingInfo.count = count;
             bindingInfo.index = 0;
-            // Whole spaces for infinite resources come from the same pooled
-            // range as the ParameterBlock spaces when no base space is in
-            // effect, and from the separate unfloored allocation otherwise.
-            if (baseSpace == 0)
-            {
-                bindingInfo.space = currentAllocatedSpace;
-                currentAllocatedSpace++;
-            }
-            else
-            {
-                bindingInfo.space = currentOtherSpace;
-                currentOtherSpace++;
-            }
+            UInt& spaceCursor = doleFromUnboundedArrayPool ? currentUnboundedArraySpace
+                                                           : currentAllocatedSpace;
+            bindingInfo.space = spaceCursor;
+            spaceCursor++;
         }
         else
         {
@@ -4811,16 +4892,6 @@ RefPtr<ProgramLayout> generateParameterBindings(TargetProgram* targetProgram, Di
         }
 
         sharedContext.defaultSpace = defaultSpace;
-
-        // The `ParameterBlockBaseSpace` option reserves low spaces for
-        // non-ParameterBlock use, but by design it does not shift the default
-        // space that holds `$Globals` and other global-scope parameters, so
-        // tell the user those stay where they are rather than silently
-        // surprising them.
-        if (getParameterBlockBaseSpace(&context) > 0)
-        {
-            sink->diagnose(Diagnostics::ParameterBlockBaseSpaceIgnoresGlobals{});
-        }
     }
 
     // If there are any global-scope uniforms, then we need to
@@ -4839,6 +4910,19 @@ RefPtr<ProgramLayout> generateParameterBindings(TargetProgram* targetProgram, Di
     // parameters and entry points that need them.
     //
     _completeBindings(&context, program);
+
+    // `ParameterBlockBaseSpace` floors only the whole spaces allocated to
+    // ParameterBlock-shaped parameters; the default space holding `$Globals`
+    // and other global-scope parameters keeps its allocation by design, so
+    // tell the user those stay where they are. Only the layout that actually
+    // contains both sides of that interaction warns: a base-space request
+    // with no auto-allocated ParameterBlock, or with no default-space
+    // parameters, changes nothing and stays silent.
+    if (needDefaultSpace && sharedContext.parameterBlockSpacesAllocated &&
+        getParameterBlockBaseSpace(&context) > 0)
+    {
+        sink->diagnose(Diagnostics::ParameterBlockBaseSpaceIgnoresGlobals{});
+    }
 
     // We may need to finally do any shifting if we have HLSLToVulkanLayoutOptions
     _maybeApplyHLSLToVulkanShifts(&context, globalConstantBufferBinding, targetProgram, sink);

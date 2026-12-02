@@ -19,28 +19,49 @@
 // an informational warning to say so; the blocks are floored at space 1.
 //TEST:SIMPLE(filecheck=CHECK_GLOBALS): -target hlsl -profile ps_6_0 -entry main -parameter-block-base-space 1 -DWITH_GLOBALS
 
+// Config E (base 1 with an unbounded array wrapped in a struct): whole spaces
+// from unbounded arrays are not floored — they are the declarations the
+// reserved range exists for — so the struct keeps its legacy space while the
+// blocks move above the base. No default space is needed here, so the
+// informational warning must not fire either.
+//TEST:SIMPLE(filecheck=CHECK_UNBOUNDED): -target hlsl -profile ps_6_0 -entry main -parameter-block-base-space 1 -DWITH_UNBOUNDED
+
 // Space 0 is the default in HLSL emission, so a space-0 register carries no `, spaceN`.
 // CHECK: pb0_t_0 : register(t0);
 // CHECK: pb0_s_0 : register(s0);
 // CHECK: pb1_t_0 : register(t0, space1);
 // CHECK: pb1_s_0 : register(s0, space1);
 
+// The NOT leads because diagnostics print before the emitted code.
+// CHECK_BASE-NOT: warning{{.*}}39037
 // CHECK_BASE: pb0_t_0 : register(t0, space1);
 // CHECK_BASE: pb0_s_0 : register(s0, space1);
 // CHECK_BASE: pb1_t_0 : register(t0, space2);
 // CHECK_BASE: pb1_s_0 : register(s0, space2);
 
+// CHECK_BASE2-NOT: warning{{.*}}39037
 // CHECK_BASE2: pb0_t_0 : register(t0, space2);
 // CHECK_BASE2: pb0_s_0 : register(s0, space2);
 // CHECK_BASE2: pb1_t_0 : register(t0, space3);
 // CHECK_BASE2: pb1_s_0 : register(s0, space3);
 
-// CHECK_GLOBALS: warning{{.*}}39034
-// CHECK_GLOBALS: pb0_t_0 : register(t0, space1);
-// CHECK_GLOBALS: pb0_s_0 : register(s0, space1);
-// CHECK_GLOBALS: pb1_t_0 : register(t0, space2);
-// CHECK_GLOBALS: pb1_s_0 : register(s0, space2);
-// CHECK_GLOBALS: cbuffer{{.*}}: register(b0)
+// CHECK_GLOBALS: warning{{.*}}39037
+// The register lines use -DAG because their emission order relative to the
+// synthesized `$Globals` cbuffer is not part of this option's contract.
+// CHECK_GLOBALS-DAG: pb0_t_0 : register(t0, space1);
+// CHECK_GLOBALS-DAG: pb0_s_0 : register(s0, space1);
+// CHECK_GLOBALS-DAG: pb1_t_0 : register(t0, space2);
+// CHECK_GLOBALS-DAG: pb1_s_0 : register(s0, space2);
+// CHECK_GLOBALS-DAG: cbuffer{{.*}}: register(b0)
+
+// The register lines use -DAG: their emission order relative to each other is
+// not part of this option's contract.
+// CHECK_UNBOUNDED-NOT: warning{{.*}}39037
+// CHECK_UNBOUNDED-DAG: gMats_tex_0{{.*}}: register(t0);
+// CHECK_UNBOUNDED-DAG: pb0_t_0 : register(t0, space1);
+// CHECK_UNBOUNDED-DAG: pb0_s_0 : register(s0, space1);
+// CHECK_UNBOUNDED-DAG: pb1_t_0 : register(t0, space2);
+// CHECK_UNBOUNDED-DAG: pb1_s_0 : register(s0, space2);
 
 struct S
 {
@@ -55,11 +76,22 @@ ParameterBlock<S> pb1;
 uniform float4 gTint;
 #endif
 
+#ifdef WITH_UNBOUNDED
+struct Material
+{
+    Texture2D tex[];
+};
+Material gMats;
+#endif
+
 float4 main(float v : V) : SV_Target
 {
     float4 result = pb0.t.Sample(pb0.s, float2(0.5)) + pb1.t.Sample(pb1.s, float2(0.5));
 #ifdef WITH_GLOBALS
     result += gTint;
+#endif
+#ifdef WITH_UNBOUNDED
+    result += gMats.tex[0].Load(int3(0, 0, 0));
 #endif
     return result;
 }
