@@ -2260,6 +2260,26 @@ struct LLVMEmitter
             }
             return nullptr;
 
+        case kIROp_DebugDeclare:
+            debugInsts.add(inst);
+            if (debug)
+            {
+                // `ILLVMBuilder::emitDebugValue` declares a variable at its storage when the first
+                // value bound to it is a stack variable, and then ignores the variable's later
+                // values. A local `Var` is such a stack variable. The builder cannot declare a
+                // variable at other storage, such as a pointer parameter, so the variable's
+                // `DebugValue`s describe it there instead.
+                auto debugDeclare = static_cast<IRDebugDeclare*>(inst);
+                auto debugVar = debugDeclare->getDebugVar();
+                if (!as<IRVar>(debugDeclare->getAddress()) ||
+                    !instToDebugLLVM.containsKey(debugVar))
+                    return nullptr;
+                builder->emitDebugValue(
+                    instToDebugLLVM.getValue(debugVar),
+                    findValue(debugDeclare->getAddress()));
+            }
+            return nullptr;
+
         case kIROp_DebugLine:
             debugInsts.add(inst);
             if (debug)

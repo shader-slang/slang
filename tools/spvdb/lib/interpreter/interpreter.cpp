@@ -386,6 +386,7 @@ Result<void> Interpreter::begin(const std::string& entry_name)
     id_map_.clear();
     call_stack_.clear();
     debug_var_values_.clear();
+    debug_var_storage_.clear();
     current_scope_id_ = 0;
     current_inlined_at_id_ = 0;
 
@@ -2125,6 +2126,29 @@ StopReason Interpreter::exec_ext_inst(const Instruction& inst)
                     debug_var_values_[debug_var_id] = std::move(new_val);
                 }
             }
+            else if (ext_inst == 28 /* DebugDeclare */ && inst.operand_count() >= 5)
+            {
+                // operand(2) = DebugLocalVariable result-id
+                // operand(3) = OpVariable or OpFunctionParameter holding the variable
+                // operand(4) = DebugExpression (ignored)
+                // operand(5+) = optional constant indexes that locate the variable
+                //               inside a composite.
+                Value storage = lookup(inst.operand(3));
+                if (storage.kind == Value::Kind::Pointer)
+                {
+                    for (uint32_t op_i = 5; op_i < inst.operand_count(); ++op_i)
+                    {
+                        Value idx_val = lookup(inst.operand(op_i));
+                        uint32_t idx = 0;
+                        if (idx_val.kind == Value::Kind::Int32)
+                            idx = static_cast<uint32_t>(idx_val.scalar.i32);
+                        else if (idx_val.kind == Value::Kind::UInt32)
+                            idx = idx_val.scalar.u32;
+                        storage.ptr_chain.push_back(idx);
+                    }
+                    debug_var_storage_[inst.operand(2)] = std::move(storage);
+                }
+            }
         }
         if (inst.result_id)
             id_map_[inst.result_id] = Value::make_u32(0);
@@ -2325,14 +2349,26 @@ std::vector<std::pair<std::string, Value>> Interpreter::local_variables() const
             vit->second.name.empty() ? "%" + std::to_string(id) : vit->second.name,
             val);
     }
-    // Also include SSA debug variable values from DebugValue instructions.
-    for (auto& [debug_var_id, val] : debug_var_values_)
+    auto debug_var_name = [&](uint32_t debug_var_id)
     {
         auto dit = module_->debug_local_vars.find(debug_var_id);
-        std::string name = (dit != module_->debug_local_vars.end() && !dit->second.empty())
-                               ? dit->second
-                               : "%" + std::to_string(debug_var_id);
-        result.emplace_back(std::move(name), val);
+        return (dit != module_->debug_local_vars.end() && !dit->second.empty())
+                   ? dit->second
+                   : "%" + std::to_string(debug_var_id);
+    };
+    // Also include SSA debug variable values from DebugValue instructions.
+    for (auto& [debug_var_id, val] : debug_var_values_)
+        result.emplace_back(debug_var_name(debug_var_id), val);
+    // Also include variables that a DebugDeclare placed in storage, read from that
+    // storage. A variable that also has a DebugValue is shown with that value above.
+    for (auto& [debug_var_id, storage] : debug_var_storage_)
+    {
+        if (debug_var_values_.count(debug_var_id))
+            continue;
+        auto val = load_ptr(storage);
+        if (!val)
+            continue;
+        result.emplace_back(debug_var_name(debug_var_id), *val);
     }
     std::sort(
         result.begin(),

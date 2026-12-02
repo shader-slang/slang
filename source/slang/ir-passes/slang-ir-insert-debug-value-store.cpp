@@ -158,6 +158,11 @@ void DebugValueStoreContext::insertDebugValueStore(IRFunc* func)
             isRefParam = true;
             paramType = ptrType->getValueType();
         }
+        else if (auto refType = as<IRRefParamType>(param->getDataType()))
+        {
+            isRefParam = true;
+            paramType = refType->getValueType();
+        }
         if (!isDebuggableType(paramType))
             continue;
         auto debugVar = builder.emitDebugVar(
@@ -168,6 +173,15 @@ void DebugValueStoreContext::insertDebugValueStore(IRFunc* func)
             debugFunc,
             builder.getIntValue(builder.getUIntType(), paramIndex));
         copyNameHintAndDebugDecorations(debugVar, param);
+
+        // A reference parameter's variable lives in the storage that the parameter refers to, so
+        // we declare that location; a debugger that reads the storage then sees every write to it,
+        // including writes through other references. We still record the values written through
+        // the parameter below, because they describe the variable wherever the location does not
+        // survive: a backend may be unable to refer to the address, and once a call is inlined,
+        // SSA promotion can remove the caller's storage along with the declaration.
+        if (isRefParam)
+            builder.emitDebugDeclare(debugVar, param);
 
         mapVarToDebugVar[param] = debugVar;
 
@@ -309,4 +323,78 @@ void insertDebugValueStore(DebugValueStoreContext& context, IRModule* module)
         }
     }
 }
+
+/// Removes every `DebugValue` that records a value of the debug variable at `debugVarAddr`, which
+/// is a `DebugVar` or an access chain into one, together with the access chains that only those
+/// `DebugValue`s used.
+static void removeDebugValuesOfDebugVar(IRInst* debugVarAddr)
+{
+    List<IRInst*> users;
+    for (auto use = debugVarAddr->firstUse; use; use = use->nextUse)
+        users.add(use->getUser());
+    for (auto user : users)
+    {
+        if (auto debugValue = as<IRDebugValue>(user))
+        {
+            if (debugValue->getDebugVar() == debugVarAddr)
+                debugValue->removeAndDeallocate();
+        }
+        else if (
+            (as<IRFieldAddress>(user) || as<IRGetElementPtr>(user)) &&
+            user->getOperand(0) == debugVarAddr)
+        {
+            removeDebugValuesOfDebugVar(user);
+            if (!user->hasUses())
+                user->removeAndDeallocate();
+        }
+    }
+}
+
+void resolveDebugDeclares(
+    IRModule* module,
+    const Func<bool, IRDebugDeclare*>& isDeclarationExpressible)
+{
+    List<IRDebugVar*> debugVars;
+    for (auto globalInst : module->getGlobalInsts())
+    {
+        auto code = as<IRGlobalValueWithCode>(globalInst);
+        if (!code)
+            continue;
+        for (auto block : code->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                if (auto debugVar = as<IRDebugVar>(inst))
+                    debugVars.add(debugVar);
+            }
+        }
+    }
+
+    for (auto debugVar : debugVars)
+    {
+        List<IRDebugDeclare*> declares;
+        bool expressible = true;
+        for (auto use = debugVar->firstUse; use; use = use->nextUse)
+        {
+            auto debugDeclare = as<IRDebugDeclare>(use->getUser());
+            if (!debugDeclare)
+                continue;
+            SLANG_RELEASE_ASSERT(debugDeclare->getDebugVar() == debugVar);
+            declares.add(debugDeclare);
+            expressible = expressible && isDeclarationExpressible(debugDeclare);
+        }
+        if (declares.getCount() == 0)
+            continue;
+        if (expressible)
+        {
+            removeDebugValuesOfDebugVar(debugVar);
+        }
+        else
+        {
+            for (auto debugDeclare : declares)
+                debugDeclare->removeAndDeallocate();
+        }
+    }
+}
+
 } // namespace Slang
