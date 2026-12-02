@@ -5,15 +5,15 @@ Split Slang IR dump files into separate sections for easier analysis.
 Usage:
     python split-ir-dump.py <dump-file>
     python split-ir-dump.py < dump-file
-    slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang 2>&1 | python split-ir-dump.py
+    slangc.exe -dump-ir -target spirv-asm test.slang | python split-ir-dump.py
 
 Examples:
     # From file
-    build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang 2> test.dump
+    build/Debug/bin/slangc.exe -dump-ir -target spirv-asm test.slang > test.dump
     python split-ir-dump.py test.dump
 
     # From stdin (pipe)
-    build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang 2>&1 | python split-ir-dump.py
+    build/Debug/bin/slangc.exe -dump-ir -target spirv-asm test.slang | python split-ir-dump.py
 
     # From stdin (redirect)
     python split-ir-dump.py < test.dump
@@ -142,20 +142,19 @@ def main():
             # stdin is a terminal, not a pipe - show usage
             print("Usage: python split-ir-dump.py <dump-file>")
             print("       python split-ir-dump.py < dump-file")
-            print("       slangc.exe -dump-ir ... 2>&1 | python split-ir-dump.py")
+            print("       slangc.exe -dump-ir ... | python split-ir-dump.py")
             print("\nExamples:")
             print("  # From file")
-            print("  build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang 2> test.dump")
+            print("  build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang > test.dump")
             print("  python split-ir-dump.py test.dump")
             print()
             print("  # From stdin (pipe) - RECOMMENDED")
-            print("  build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang 2>&1 | python split-ir-dump.py")
+            print("  build/Debug/bin/slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang | python split-ir-dump.py")
             print()
             print("  # From stdin (redirect)")
             print("  python split-ir-dump.py < test.dump")
             print()
-            print("Note: The IR dump is written to stderr; use -o <file> to keep the compiled")
-            print("output off stdout, and capture the dump with 2> (or 2>&1 |).")
+            print("Note: Use -o <file> to prevent compiled output from mixing with IR dump")
             return 1
 
         # Reading from stdin

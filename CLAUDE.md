@@ -491,14 +491,14 @@ wrong-method dispatch for any caller compiled against an older header.
 #### IR Dump (`-dump-ir`)
 
 ```bash
-# Dump IR at every pass (use with -target and -o; the IR dump goes to stderr)
-slangc -dump-ir -target spirv-asm -o tmp.spv test.slang 2>&1 | python extras/split-ir-dump.py
+# Dump IR at every pass (use with -target and -o to avoid mixing output)
+slangc -dump-ir -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py
 
 # Dump IR before/after a specific pass
-slangc -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang 2> pass.dump
+slangc -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang > pass.dump
 ```
 
-- Always combine `-dump-ir` with `-target` (otherwise compilation stops early) and `-o <file>` (otherwise the compiled target text lands on stdout; the IR dump always goes to stderr)
+- Always combine `-dump-ir` with `-target` (otherwise compilation stops early) and `-o <file>` (otherwise target code mixes with IR on stdout)
 - Use `extras/split-ir-dump.py` to split large dumps into per-pass files. See `extras/split-ir-dump.md` for details.
 - You can insert `dumpIRToString()` in C++ code and write to a file with `File::writeAllText()` for ad-hoc inspection.
 - When debugging, focus on root causes in IR passes (specialization, inlining, type legalization, buffer lowering) rather than band-aid fixes in emit logic. The compiler philosophy is to keep emission simple and do heavy transforms in IR passes.
