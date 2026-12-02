@@ -1555,13 +1555,45 @@ struct HGBCEmitter
         return nullptr;
     }
 
+    /// Returns the declaration of `debugVariable`, or null if the variable is described by values.
+    /// resolveDebugDeclares has removed the values of a declared variable before emission.
+    static IRDebugDeclare* findDebugDeclare(IRDebugVar* debugVariable)
+    {
+        for (auto use = debugVariable->firstUse; use; use = use->nextUse)
+        {
+            if (auto debugDeclare = as<IRDebugDeclare>(use->getUser()))
+                return debugDeclare;
+        }
+        return nullptr;
+    }
+
+    /// Returns the reference type that describes a variable declared at the address that
+    /// `debugDeclare` names. HGBC has no instruction that declares a variable at storage, so a
+    /// declared variable, such as the variable of `x` in `void update(inout float x)`, is a
+    /// reference that the declaration binds to the address, and the debugger follows the reference
+    /// to show the variable. The reference keeps the convention of a declared parameter. When an
+    /// inlined parameter is declared at its caller's storage, the address is an ordinary pointer,
+    /// which the debugger shows as an address rather than the variable, so the reference is a
+    /// `__ref` to that storage instead.
+    static IRType* getDeclaredReferenceType(IRBuilder& irBuilder, IRDebugDeclare* debugDeclare)
+    {
+        auto addressType = cast<IRPtrTypeBase>(debugDeclare->getAddress()->getDataType());
+        if (as<IRPtrType>(addressType))
+            return irBuilder.getPtrType(kIROp_RefParamType, addressType->getValueType());
+        return addressType;
+    }
+
     SlangResult emitDebugVariable(IRDebugVar* debugVariable)
     {
         if (!debugVariable->getSource() || !debugVariable->getScope())
             return SLANG_OK;
 
         IRBuilder irBuilder(debugVariable);
-        IRType* variableType = tryGetPointedToType(&irBuilder, debugVariable->getDataType());
+        IRType* variableType = nullptr;
+        if (auto debugDeclare = findDebugDeclare(debugVariable))
+            variableType = getDeclaredReferenceType(irBuilder, debugDeclare);
+        else
+            variableType = tryGetPointedToType(&irBuilder, debugVariable->getDataType());
         if (!variableType)
             return SLANG_OK;
 
@@ -1677,6 +1709,19 @@ struct HGBCEmitter
         return SLANG_OK;
     }
 
+    /// Emits `debugDeclare` as the binding of its variable's reference (see
+    /// `getDeclaredReferenceType`) to the declared address.
+    SlangResult emitDebugDeclare(IRDebugDeclare* debugDeclare)
+    {
+        HGBCId variableId = getDebugVariableId(debugDeclare->getDebugVar());
+        if (!variableId)
+            return SLANG_OK;
+        HGBCId addressId = 0;
+        tryGetDebugValueId(debugDeclare->getAddress(), addressId);
+        builder.emitDebugValue(variableId, addressId, List<uint32_t>());
+        return SLANG_OK;
+    }
+
     /// Returns whether an address exists only to select a fragment of an IR debug variable.
     ///
     /// Consider an `IRFieldAddress` rooted at `IRDebugVar` for `value.field`. It is metadata for an
@@ -1727,6 +1772,9 @@ struct HGBCEmitter
 
         case kIROp_DebugValue:
             return emitDebugValue(as<IRDebugValue>(inst));
+
+        case kIROp_DebugDeclare:
+            return emitDebugDeclare(as<IRDebugDeclare>(inst));
 
         case kIROp_DebugInlinedAt:
             getDebugInlineSiteId(inst);
