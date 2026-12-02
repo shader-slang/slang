@@ -2757,8 +2757,13 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
             {
             case kIROp_BitNot:
                 {
-                    // If it's a BitNot, but the data type is bool special case to !
-                    m_writer->emit(as<IRBoolType>(inst->getDataType()) ? "!" : prec.op);
+                    // A BitNot over a bool element type is a logical-not on every
+                    // target (SPIR-V emits OpLogicalNot, the LLVM path folds to `not`
+                    // on i1), so bool scalars, vectors and matrices all emit `!` here
+                    // to stay elementwise-consistent with them.
+                    auto elementType =
+                        getMatrixElementType(getVectorElementType(inst->getDataType()));
+                    m_writer->emit(as<IRBoolType>(elementType) ? "!" : prec.op);
                     break;
                 }
             case kIROp_Not:
