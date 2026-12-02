@@ -113,6 +113,7 @@ float4 psBufStatusMain(float4 position: SV_Position) : SV_Target
     float4 v = buf.Load(0, status);
     return v;
 }
+
 [shader("pixel")]
 float4 psMSMain(float4 position: SV_Position) : SV_Target
 {
