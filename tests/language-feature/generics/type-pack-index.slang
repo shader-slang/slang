@@ -37,6 +37,6 @@ void computeMain()
 
 // Even at -O0, the specialized lookup body is just a constant return.
 // HLSL: int expandedTypeIndex_0()
-// HLSL: return int(2);
+// HLSL: return 2L;
 // HLSL: void computeMain()
-// HLSL: int  array_0[int(2)]
+// HLSL: int  array_0[2L]
