@@ -42,13 +42,33 @@
 // BUFFER_SUBSCRIPT-NOT: warning[E41012]
 // BUFFER_SUBSCRIPT: .Load(int(0
 
-// Multisample Load stays SM 4.1: at ps_4_0 the upgrade warning must still fire.
+// Multisample Load stays SM 4.1: at ps_4_0 the upgrade warning must still fire,
+// and its cause must be the sm_4_1 capability.
 //TEST:SIMPLE(filecheck=MS_LOAD): -target hlsl -stage pixel -entry psMSMain -profile ps_4_0
 // MS_LOAD: warning[E41012]
+// MS_LOAD: sm_4_1
+
+// The GLSL-compat `texelFetch`/`texelFetchOffset` free functions forward to the combined
+// `Load` and share its SM 4.0 floor.
+//TEST:SIMPLE(filecheck=TEXEL_FETCH): -target hlsl -stage pixel -entry tfMain -profile ps_4_0
+// TEXEL_FETCH-NOT: warning[E41012]
+// TEXEL_FETCH: .Load
+
+//TEST:SIMPLE(filecheck=TEXEL_FETCH_OFFSET): -target hlsl -stage pixel -entry tfoMain -profile ps_4_0
+// TEXEL_FETCH_OFFSET-NOT: warning[E41012]
+// TEXEL_FETCH_OFFSET: .Load
+
+// The status-out Load is a tiled-resources operation and keeps the SM 4.1 floor.
+//TEST:SIMPLE(filecheck=BUF_STATUS): -target hlsl -stage pixel -entry psBufStatusMain -profile ps_4_0
+// BUF_STATUS: warning[E41012]
+// BUF_STATUS: sm_4_1
+
+import glsl;
 
 Texture2D<float4> image;
 Texture2DMS<float4, 4> msImage;
 Buffer<float4> buf;
+uniform sampler2D s2d;
 
 [shader("pixel")]
 float4 psMain(float4 position: SV_Position) : SV_Target
@@ -74,6 +94,25 @@ float4 psBufSubMain(float4 position: SV_Position) : SV_Target
     return buf[0];
 }
 
+[shader("pixel")]
+float4 tfMain(float4 position: SV_Position) : SV_Target
+{
+    return texelFetch(s2d, int2(0, 0), 0);
+}
+
+[shader("pixel")]
+float4 tfoMain(float4 position: SV_Position) : SV_Target
+{
+    return texelFetchOffset(s2d, int2(0, 0), 0, int2(0, 0));
+}
+
+[shader("pixel")]
+float4 psBufStatusMain(float4 position: SV_Position) : SV_Target
+{
+    uint status;
+    float4 v = buf.Load(0, status);
+    return v;
+}
 [shader("pixel")]
 float4 psMSMain(float4 position: SV_Position) : SV_Target
 {
