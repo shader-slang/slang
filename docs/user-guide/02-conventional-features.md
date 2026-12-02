@@ -659,8 +659,9 @@ Variadic macros are supported by the Slang preprocessor.
 
 An `#include` directive can take a `"..."` string operand, a `<...>` operand, or a macro that expands to either form.
 Slang has no separate header-name token, so a `<...>` operand is assembled from the tokens between `<` and `>`: each run of whitespace or comment between those tokens contributes a single space to the file name, so `#include <with space.h>` opens a file literally named `with space.h`.
-A literal `<...>` operand is not subject to macro expansion; when the operand comes from a macro, the file name is formed from the fully expanded tokens, in both cases matching the C++ preprocessor rules.
-A `//` sequence cannot appear inside a `<...>` operand: it comments out the rest of the line, including the closing `>`, so the operand is diagnosed as unterminated.
+A literal `<...>` operand is not subject to macro expansion; when the operand comes from a macro, the file name is formed from the fully expanded tokens.
+This matches when C and C++ apply macro expansion, while the spelling of whitespace and comments follows the token-based rules above rather than C's header-name token (which would keep `//` and exact whitespace runs).
+An operand ends at the first newline it reaches, so an unterminated operand is diagnosed at its own line; a `//` sequence cannot appear inside a `<...>` operand because it comments out the rest of the line, including the closing `>`, while a `/*...*/` comment can carry the line break (the newlines it swallows end up contributing the comment's single space).
 
 > #### Note ####
 > The use of `#include` in new code is discouraged as this functionality has

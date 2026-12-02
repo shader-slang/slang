@@ -14,3 +14,12 @@
 #include <with/**/space.h>
 
 // CHECK: kIncludeOperandWithSpace
+
+// A literal `<...>` operand is never macro-expanded, so this opens
+// simple.h even though `simple` is defined as a macro.
+
+#define simple dummy
+
+#include <simple.h>
+
+// CHECK: kIncludeOperandSimple
