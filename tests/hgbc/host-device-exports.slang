@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry computeMain
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=INVALID): -target hlsl -entry hostHelper
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=INVALID,exit-code=2): -target hlsl -entry hostHelper
 
 // An unavailable host body must not introduce unresolved symbols into the device link.
 extern uint externalHostHelper(uint value);

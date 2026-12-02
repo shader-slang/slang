@@ -1,4 +1,4 @@
-//TEST:INTERPRET(hgvm,filecheck=CHECK): -api default
+//TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api default
 
 // Reference counting never frees objects that refer to each other. The test runner closes the
 // VM after `main` and reports objects that are still alive, which is how every other HGVM test
