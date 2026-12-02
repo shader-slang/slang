@@ -803,9 +803,9 @@ struct FossilizedTypeTraits<Token>
 {
     struct FossilizedType
     {
-        Fossilized<decltype(Token::type)> type;
-        Fossilized<decltype(Token::loc)> loc;
-        Fossilized<decltype(Token::flags)> flags;
+        Fossilized<TokenType> type;
+        Fossilized<SourceLoc> loc;
+        Fossilized<TokenFlags> flags;
         Fossilized<String> content;
     };
 };
@@ -824,8 +824,10 @@ void serialize(S const& serializer, Token& value)
 void ASTSerialWriteContext::handleToken(ASTSerializer const& serializer, Token& value)
 {
     SLANG_SCOPED_SERIALIZER_STRUCT(serializer);
-    serialize(serializer, value.type);
-    serialize(serializer, value.loc);
+    auto type = value.getTypeTag();
+    auto loc = value.getLoc();
+    serialize(serializer, type);
+    serialize(serializer, loc);
 
     // The flags stored in a `Token` have one bit
     // (`TokenFlag::Name`) that we don't want
@@ -834,14 +836,11 @@ void ASTSerialWriteContext::handleToken(ASTSerializer const& serializer, Token& 
     // in-memory representation that don't actually
     // relate to the semantic *value* we are serializing.
 
-    TokenFlags flags = TokenFlags(value.flags & ~TokenFlag::Name);
+    TokenFlags flags = TokenFlags(value.getFlags() & ~TokenFlag::Name);
     serialize(serializer, flags);
 
-    // The content of a token is basically just a
-    // string, but it can be encoded in different
-    // ways, so we extract it here for writing.
-    //
-    String content = value.getContent();
+    // The wire record stores the logical spelling in the same form for every token.
+    String content = value.getLogicalSpelling();
     serialize(serializer, content);
 }
 
@@ -852,26 +851,19 @@ void ASTSerialWriteContext::handleToken(ASTSerializer const& serializer, Token& 
 void ASTSerialReadContext::handleToken(ASTSerializer const& serializer, Token& value)
 {
     SLANG_SCOPED_SERIALIZER_STRUCT(serializer);
-    serialize(serializer, value.type);
-    serialize(serializer, value.loc);
-
-    serialize(serializer, value.flags);
+    TokenType type;
+    SourceLoc loc;
+    TokenFlags flags;
+    serialize(serializer, type);
+    serialize(serializer, loc);
+    serialize(serializer, flags);
 
     String content;
     serialize(serializer, content);
 
-    // Note that we cannot just call `value.setContent(...)`
-    // and pass in an `UnownedStringSlice` of `content`,
-    // because the `Token` will not take ownership of its own
-    // textual content.
-    //
-    // Instead, we need to get the text we just loaded
-    // into something that the `Token` can refer info,
-    // and the easiest way to accomplish that is to
-    // represent the text using a `Name`.
-    //
-    Name* name = _astBuilder->getNamePool()->getName(content);
-    value.setName(name);
+    // The token borrows its spelling, so we keep the text in the builder's name pool.
+    auto name = _astBuilder->getNamePool()->getName(content);
+    value = Token(type, name, loc, flags);
 }
 
 //
