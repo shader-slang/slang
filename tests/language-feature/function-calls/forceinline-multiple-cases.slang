@@ -154,56 +154,70 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 // CHECK-LABEL: %testMultipleBasicBlockCalls = OpFunction
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[BASIC]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[BASIC_RESULT:result[0-9_]*]] %{{[a-zA-Z0-9_]+}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[BASIC]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[BASIC_RESULT]] %{{[a-zA-Z0-9_]+}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[BASIC]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[BASIC_RESULT]] %{{[a-zA-Z0-9_]+}}
 
 // CHECK-LABEL: %testMultipleBlockCalls = OpFunction
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[MULTI]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[MULTI_RESULT:result[0-9_]*]] %{{[a-zA-Z0-9_]+}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[MULTI]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[MULTI_RESULT]] %{{[a-zA-Z0-9_]+}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[MULTI]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[MULTI_RESULT]] %{{[a-zA-Z0-9_]+}}
 
 // CHECK-LABEL: %testBasicBlockWithInstructions = OpFunction
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[BASIC_INST]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[BASIC_INST_RESULT:result[0-9_]*]] %{{[a-zA-Z0-9_]+}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[BASIC_INST]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[BASIC_INST_RESULT]] %{{[a-zA-Z0-9_]+}}
 
 // CHECK-LABEL: %testMultipleBlockWithInstructions = OpFunction
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[MULTI_INST]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[MULTI_INST_RESULT:result[0-9_]*]] %{{[a-zA-Z0-9_]+}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[MULTI_INST]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[MULTI_INST_RESULT]] %{{[a-zA-Z0-9_]+}}
 
 // CHECK-LABEL: %testBasicToMultipleBlock = OpFunction
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[MIXED]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[MIXED_RESULT:result[0-9_]*]] %{{[a-zA-Z0-9_]+}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[MIXED]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[MIXED_RESULT]] %{{[a-zA-Z0-9_]+}}
 
 // CHECK-LABEL: %testMixedCallsWithCondition = OpFunction
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[COND]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[COND_RESULT:result[0-9_]*]] %{{[a-zA-Z0-9_]+}}
 // The conditional call returns to the branch, where the addition still executes.
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %{{[0-9]+}} %[[COND_CALL]]{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[COND_BRANCH]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %[[COND_RESULT]] %int_62
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[COND]]{{$}}
 // CHECK-NOT: DebugScope %{{[0-9]+}} %{{[0-9]+}}{{$}}

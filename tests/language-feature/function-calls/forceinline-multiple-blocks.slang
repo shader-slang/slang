@@ -89,34 +89,43 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 // CHECK-DAG: %[[BRANCH:[0-9]+]] = OpExtInst %void %{{[0-9]+}} DebugLexicalBlock %{{[0-9]+}} %uint_29 %uint_9 %[[OUTER]]
 // CHECK: DebugScope %[[INNER]] %[[A1]]{{$}}
 // CHECK: DebugScope %[[OUTER]] %[[A]]{{$}}
+// CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugValue %result %int_48
 // CHECK: DebugScope %[[BRANCH]] %[[A]]{{$}}
 // CHECK-NOT: Debug{{(No)?Scope}}
 // CHECK: DebugValue %result %int_73
 // CHECK: DebugScope %[[INNER]] %[[A2]]{{$}}
 // CHECK: DebugScope %[[OUTER]] %[[A]]{{$}}
+// CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugValue %result %int_96
 // CHECK: DebugScope %[[INNER]] %[[A3]]{{$}}
 // CHECK: DebugScope %[[OUTER]] %[[A]]{{$}}
+// CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugValue %result %int_240
 // CHECK: DebugScope %[[CALLER]]{{$}}
+// CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugValue %result1 %int_340
 // CHECK: DebugScope %[[INNER]] %[[B1]]{{$}}
 // CHECK: DebugScope %[[OUTER]] %[[B]]{{$}}
+// CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugValue %result_0 %int_66
 // CHECK: DebugScope %[[BRANCH]] %[[B]]{{$}}
 // CHECK-NOT: Debug{{(No)?Scope}}
 // CHECK: DebugValue %result_0 %int_91
 // CHECK: DebugScope %[[INNER]] %[[B2]]{{$}}
 // CHECK: DebugScope %[[OUTER]] %[[B]]{{$}}
+// CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugValue %result_0 %int_132
 // CHECK: DebugScope %[[INNER]] %[[B3]]{{$}}
 // CHECK: DebugScope %[[OUTER]] %[[B]]{{$}}
+// CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugValue %result_0 %int_330
 // CHECK: DebugScope %[[CALLER]]{{$}}
+// CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugValue %result2 %int_330
 // CHECK: DebugScope %[[INNER]] %[[C]]{{$}}
 // CHECK: DebugScope %[[CALLER]]{{$}}
+// CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugValue %result3 %int_3
 // CHECK-NOT: Debug{{(No)?Scope}}
 // CHECK: OpReturn

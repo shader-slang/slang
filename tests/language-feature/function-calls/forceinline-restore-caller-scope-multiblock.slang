@@ -46,12 +46,14 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 // CHECK: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugScope %[[MULTI]] %[[SITE:[0-9]+]]{{$}}
 // CHECK: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugScope %[[LEAF]] %{{[0-9]+}}{{$}}
 // CHECK: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugScope %[[MULTI]] %[[SITE]]{{$}}
+// CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugValue %r %{{[a-zA-Z0-9_]+}}
 // CHECK-NOT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugScope %[[MULTI]]{{$}}
 
 // After the inlined region, computeMain's own scope is restored as a one-operand DebugScope
 // immediately before the caller-local `result` DebugValue.
 // CHECK: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugScope %[[CALLER]]{{$}}
+// CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugValue %result
 
 // The final restoration must leave the caller's scope active through the end of the function.
