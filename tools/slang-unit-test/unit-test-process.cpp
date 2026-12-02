@@ -23,8 +23,8 @@ static SlangResult _createProcess(
     UnitTestContext* context,
     const char* toolName,
     const List<String>* optArgs,
-    RefPtr<Process>& outProcess,
-    Process::Flags flags = 0)
+    Process::Flags flags,
+    RefPtr<Process>& outProcess)
 {
     CommandLine cmdLine;
     cmdLine.setExecutableLocation(ExecutableLocation(context->executableDirectory, "test-process"));
@@ -45,14 +45,14 @@ static SlangResult _httpReflectTest(UnitTestContext* context)
     SlangResult finalRes = SLANG_OK;
 
     RefPtr<Process> process;
-    // The test only reads stdout. Inherit stderr so verbose HTTP diagnostics can
-    // reach the runner while the test waits for the reflected packet.
+    // The protocol fixtures only read stdout. Inherit stderr so child diagnostics
+    // can reach the runner while the fixtures wait on stdout or process exit.
     SLANG_RETURN_ON_FAIL(_createProcess(
         context,
         "http-reflect",
         nullptr,
-        process,
-        Process::Flag::DisableStdErrRedirection));
+        Process::Flag::DisableStdErrRedirection,
+        process));
 
     Stream* writeStream = process->getStream(StdStreamType::In);
     RefPtr<BufferedReadStream> readStream(
@@ -113,7 +113,12 @@ static SlangResult _httpReflectTest(UnitTestContext* context)
 static SlangResult _httpCrashTest(UnitTestContext* context)
 {
     RefPtr<Process> process;
-    SLANG_RETURN_ON_FAIL(_createProcess(context, "http-crash", nullptr, process));
+    SLANG_RETURN_ON_FAIL(_createProcess(
+        context,
+        "http-crash",
+        nullptr,
+        Process::Flag::DisableStdErrRedirection,
+        process));
 
     Stream* writeStream = process->getStream(StdStreamType::In);
     RefPtr<BufferedReadStream> readStream(
@@ -609,7 +614,7 @@ static SlangResult _countTest(UnitTestContext* context, Index size, Index crashI
     }
 
     RefPtr<Process> process;
-    SLANG_RETURN_ON_FAIL(_createProcess(context, "count", &args, process));
+    SLANG_RETURN_ON_FAIL(_createProcess(context, "count", &args, 0, process));
 
     ExecuteResult exeRes;
 
@@ -648,7 +653,12 @@ static SlangResult _countTest(UnitTestContext* context, Index size, Index crashI
 static SlangResult _reflectTest(UnitTestContext* context)
 {
     RefPtr<Process> process;
-    SLANG_RETURN_ON_FAIL(_createProcess(context, "reflect", nullptr, process));
+    SLANG_RETURN_ON_FAIL(_createProcess(
+        context,
+        "reflect",
+        nullptr,
+        Process::Flag::DisableStdErrRedirection,
+        process));
 
     // Write a bunch of stuff to the stream
     Stream* readStream = process->getStream(StdStreamType::Out);
