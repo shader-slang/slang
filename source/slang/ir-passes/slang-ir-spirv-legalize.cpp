@@ -3022,6 +3022,18 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
             if (!inst->parent)
                 continue;
 
+            // Legalization can also leave a recorded conversion without uses. Consider
+            // `let view = __UnsizedByteAddressBuffer(bytes);` compiled with debug info: when the
+            // view is only bound to its debug variable, `processDebugValue` drops that
+            // unrepresentable binding. The source is then the original byte-address parameter,
+            // which byte-address legalization left in place for the binding and which has no
+            // physical type, so we remove the dead conversion instead of forwarding its source.
+            if (!inst->hasUses())
+            {
+                inst->removeAndDeallocate();
+                continue;
+            }
+
             auto buffer = inst->getOperand(0);
             SLANG_RELEASE_ASSERT(inst->getDataType() == buffer->getDataType());
             inst->replaceUsesWith(buffer);
