@@ -453,6 +453,9 @@ struct InliningPassBase
         // If callee is an intrinsic op, just issue that intrinsic and be done.
         if (auto intrinsicOpDecor = callee->findDecoration<IRIntrinsicOpDecoration>())
         {
+            bool isPrecise = (call->findDecoration<IRPreciseDecoration>() != nullptr) || 
+                             (callee->findDecoration<IRPreciseDecoration>() != nullptr);
+            
             List<IRInst*> args;
             for (UInt i = 0; i < call->getArgCount(); i++)
                 args.add(call->getArg(i));
@@ -460,6 +463,11 @@ struct InliningPassBase
             if (op == kIROp_Nop)
             {
                 SLANG_RELEASE_ASSERT(call->getArgCount() >= 1);
+                auto arg0 = call->getArg(0);
+                if (isPrecise && !arg0->findDecoration<IRPreciseDecoration>())
+                {
+                    builder.addDecoration(arg0, kIROp_PreciseDecoration);
+                }    
                 call->replaceUsesWith(call->getArg(0));
             }
             else
@@ -469,6 +477,11 @@ struct InliningPassBase
                     op,
                     args.getCount(),
                     args.getBuffer());
+                if (isPrecise && !newCall->findDecoration<IRPreciseDecoration>())
+                {
+                    builder.addDecoration(newCall, kIROp_PreciseDecoration);
+                } 
+                
                 call->replaceUsesWith(newCall);
             }
             call->removeAndDeallocate();
@@ -758,6 +771,15 @@ struct InliningPassBase
     {
         auto callee = callSite.callee;
         auto call = callSite.call;
+        
+        bool isPrecise = (call->findDecoration<IRPreciseDecoration>() != nullptr) || 
+                         (callee->findDecoration<IRPreciseDecoration>() != nullptr);
+        List<IRUse*> callUses;
+        if (isPrecise)
+        {
+            for (auto use = call->firstUse; use; use = use->nextUse)
+                callUses.add(use);
+        }    
 
         auto debugInlineInfo = emitCalleeDebugInlinedAt(call, callee, *builder);
 
@@ -803,6 +825,20 @@ struct InliningPassBase
                 debugInlineInfo.newDebugInlinedAt,
                 debugInlineInfo.calleeDebugFunc);
         }
+        
+        if (isPrecise)
+        {
+            for (auto use : callUses)
+            {
+                if (IRInst* replacement = use->get())
+                {
+                    if (!replacement->findDecoration<IRPreciseDecoration>())
+                    {
+                        builder->addDecoration(replacement, kIROp_PreciseDecoration);
+                    }    
+                }    
+            }    
+        }    
 
         // Propagate the address space from the argument to the cloned instructions.
         propagateAddressSpaceFromInsts(_Move(ptrArgList));

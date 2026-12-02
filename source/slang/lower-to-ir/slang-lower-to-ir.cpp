@@ -15509,6 +15509,124 @@ static void ensureAllDeclsRec(IRGenContext* context, Decl* decl)
     }
 }
 
+static IRInst* getRootVar(IRInst* ptr)
+{
+    while (ptr)
+    {
+        if (as<IRVar>(ptr))
+            return ptr;
+        if (auto fieldAddr = as<IRFieldAddress>(ptr))
+            ptr = fieldAddr->getBase();
+        else if (auto elemAddr = as<IRGetElementPtr>(ptr))
+            ptr = elemAddr->getBase();
+        else
+            break;
+    }
+    return nullptr;
+}
+
+static void propagatePreciseBeforeSSA(IRModule* module)
+{
+    List<IRInst*> workList;
+    HashSet<IRInst*> visited;
+    IRBuilder builder(module);
+
+    auto markPrecise = [&](IRInst* inst)
+    {
+        if (!inst || visited.contains(inst))
+            return;
+        visited.add(inst);
+        if (!inst->findDecoration<IRPreciseDecoration>())
+            builder.addDecoration(inst, kIROp_PreciseDecoration);
+        workList.add(inst);
+    };
+
+    // 1. Recursively collect `IRPreciseDecoration` instances, including those within `IRFunc` and nested `IRGeneric` internal functions.
+    auto collectPrecise = [&](auto& self, IRInst* parent) -> void
+    {
+        for (auto child : parent->getChildren())
+        {
+            if (child->findDecoration<IRPreciseDecoration>())
+                markPrecise(child);
+
+            if (child->getFirstChild())
+                self(self, child);
+        }
+    };
+    collectPrecise(collectPrecise, module->getModuleInst());
+
+    // 2. Propagate source-computing instructions backward along def-use chains.
+    for (Index i = 0; i < workList.getCount(); ++i)
+    {
+        IRInst* curr = workList[i];
+
+        // If `curr` is a local memory variable (including a struct), identify all `IRStore` operations that write to it—whether directly or via a pointer to one of its fields.
+        if (as<IRVar>(curr))
+        {
+            List<IRInst*> ptrQueue;
+            ptrQueue.add(curr);
+            for (Index p = 0; p < ptrQueue.getCount(); ++p)
+            {
+                IRInst* ptr = ptrQueue[p];
+                for (auto use = ptr->firstUse; use; use = use->nextUse)
+                {
+                    IRInst* user = use->getUser();
+                    if (as<IRFieldAddress>(user) || as<IRGetElementPtr>(user))
+                    {
+                        ptrQueue.add(user);
+                    }
+                    else if (auto store = as<IRStore>(user))
+                    {
+                        if (store->getPtr() == ptr)
+                            markPrecise(store->getVal());
+                    }
+                }
+            }
+            continue;
+        }
+
+        //If `curr` is a function marked as "precise," track all of its return values.
+        if (auto func = as<IRFunc>(curr))
+        {
+            for (auto block : func->getBlocks())
+            {
+                if (auto ret = as<IRReturn>(block->getTerminator()))
+                    markPrecise(ret->getVal());
+            }
+            continue;
+        }
+
+        
+        UInt startIdx = as<IRCall>(curr) ? 1 : 0;
+        for (UInt opIdx = startIdx; opIdx < curr->getOperandCount(); ++opIdx)
+        {
+            IRInst* op = curr->getOperand(opIdx);
+            switch (op->getOp())
+            {
+            case kIROp_Add:
+            case kIROp_Sub:
+            case kIROp_Mul:
+            case kIROp_Div:
+            case kIROp_Neg:
+            case kIROp_FRem:
+            case kIROp_Load:
+            case kIROp_DefaultConstruct:
+            case kIROp_MakeVector:
+            case kIROp_Swizzle:
+            case kIROp_FieldExtract:
+            case kIROp_GetElement:
+            case kIROp_Call:
+                markPrecise(op);
+                break;
+            default:
+                if (auto rootVar = getRootVar(op))
+                    markPrecise(rootVar);
+                break;
+            }
+        }
+    }
+}
+
 RefPtr<IRModule> generateIRForTranslationUnit(
     ASTBuilder* astBuilder,
     TranslationUnitRequest* translationUnit)
@@ -15703,6 +15821,7 @@ RefPtr<IRModule> generateIRForTranslationUnit(
     // Next, attempt to promote local variables to SSA
     // temporaries and do basic simplifications.
     //
+    propagatePreciseBeforeSSA(module);
     constructSSA(module);
     applySparseConditionalConstantPropagation(module, nullptr, compileRequest->getSink());
 
@@ -15765,6 +15884,7 @@ RefPtr<IRModule> generateIRForTranslationUnit(
         changed = performMandatoryEarlyInlining(module, &modifiedFuncs.getHashSet());
         if (changed)
         {
+            propagatePreciseBeforeSSA(module);
             changed = peepholeOptimizeGlobalScope(nullptr, module);
             if (!minimumOptimizations)
             {
