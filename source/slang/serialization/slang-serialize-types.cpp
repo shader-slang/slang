@@ -177,12 +177,20 @@ struct ByteReader
 
     Bin::ArrayHeader header;
     SLANG_RETURN_ON_FAIL(reader.read(header));
-    const Size payloadSize = header.numEntries * typeSize;
-    SLANG_ASSERT(payloadSize == reader.getRemainingSize());
-    void* dst = listOut.setSize(header.numEntries);
-    ::memcpy(dst, reader.getRemainingData(), payloadSize);
 
-    return SLANG_OK;
+    // The chunk comes from an untrusted file, so `numEntries` must agree with the bytes that
+    // are really present. We compare by division, so that the check cannot overflow on 32-bit
+    // platforms.
+    const Size remainingSize = reader.getRemainingSize();
+    if (typeSize == 0 || remainingSize % typeSize != 0 ||
+        remainingSize / typeSize != Size(header.numEntries))
+    {
+        return SLANG_FAIL;
+    }
+
+    void* dst = listOut.setSize(header.numEntries);
+    SLANG_RELEASE_ASSERT(0 != remainingSize);
+    return reader.read(dst, remainingSize);
 }
 
 } // namespace Slang

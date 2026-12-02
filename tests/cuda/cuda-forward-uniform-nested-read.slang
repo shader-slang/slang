@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute -line-directive-mode none
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK_RT):-cuda -compute -output-using-type -shaderobj
+//TEST(compute):COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK_RT):-compute -output-using-type -shaderobj
 
 // A value read of the forwarded parameter inside a conditional block. Every value use of the
 // retyped parameter becomes a load through it at the use site, so the read in the nested block
