@@ -10587,14 +10587,11 @@ bool SemanticsVisitor::findDefaultInterfaceImpl(
     return doesSignatureMatch;
 }
 
-/// Returns whether the optional higher-order conformances of the forward derivative synthesized
-/// by `synFuncDecl` are recorded, rather than marked absent with `NoneWitness`.
-///
-/// Only the derivative of a member (a method, accessor, initializer, or `operator()`) is looked
-/// up through an interface witness table. A free function cannot be used as an interface value, so
-/// its higher-order derivatives are always referenced directly and synthesized on demand. We omit
-/// these conformances for core-module members because recording them would grow the conformance
-/// tables of every module that uses the core module.
+/// Returns whether to record higher-order conformances for a synthesized forward derivative.
+/// For a generic call such as `curve.eval(t)`, later differentiation looks up the member's
+/// derivative through an interface witness table. Free functions use direct references and
+/// synthesize their derivatives on demand. Core-module members omit these conformances to keep
+/// the witness tables small.
 static bool shouldRecordHigherOrderDiffWitness(SynthesizedFuncDecl* synFuncDecl)
 {
     SLANG_RELEASE_ASSERT(

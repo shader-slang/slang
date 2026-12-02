@@ -213,7 +213,7 @@ float useMaybeProduce<T : IMaybeProduce>(no_diff T t, float x)
     return y * x;
 }
 
-// The result is not differentiable, so only `+ x` is.
+// count returns an integer, so the final addition contributes the entire gradient.
 [Differentiable]
 float useMaybeCount<T : IMaybeCount>(no_diff T t, float x) { return float(t.count(x)) + x; }
 

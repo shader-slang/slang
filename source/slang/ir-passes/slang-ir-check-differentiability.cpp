@@ -95,11 +95,8 @@ public:
             callInst->findDecoration<IRDifferentiableCallDecoration>());
     }
 
-    // If a function call takes all literals as arguments, it will implies that this function
-    // will not be expected to any gradients, in this case, this call should be treated as
-    // no_diff even there is no 'no_diff' decorated on it explicitly. In the actual check, we
-    // only need to check the argument corresponding to the differentiable parameters, because
-    // non-differentiable parameter are not expected to produce any gradients anyway.
+    // A call is implicitly clarified when all arguments to differentiable parameters are
+    // constant. Cache that decision so later validation can skip the argument check.
     bool shouldCallImpliesNoDiff(
         DifferentiableTypeConformanceContext& diffTypeContext,
         IRCall* callInst)
