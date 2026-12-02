@@ -92,6 +92,12 @@ jobs:
           platform: ${{ inputs.platform }}
           config: ${{ inputs.config }}
           artifact-suffix: ${{ inputs.artifact-suffix }}
+
+      - name: Check supported APIs
+        uses: ./.github/actions/check-supported-apis
+        with:
+          os: ${{ inputs.os }}
+          platform: ${{ inputs.platform }}
           gpu-tier: ${{ inputs.gpu-tier }}
 
       - name: Validate Slang user-skill examples
