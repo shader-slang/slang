@@ -2,5 +2,5 @@ result code = 0
 standard error = {
 }
 standard output = {
-( 1 ; 2 , 3 ) ( 4 , 5 ) ( 1 , ) ( 2 , 3 ) ( 4 , 5 , 6 ) 
+( 1 ; 2 , 3 ) ( 4 , 5 ) ( forward ) ( one ) ( none ) ( 1 , ) ( 2 , 3 ) ( 4 , 5 , 6 ) 
 }

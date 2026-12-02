@@ -4,10 +4,11 @@
 namespace Slang
 {
 
-// We share the spelling of an identifier such as `value` wherever it appears
-// in a compilation. The occurrences still have separate locations and may
-// have different comments or whitespace attached. We intern the individual
-// lexemes first, then use their addresses to identify a token and its trivia.
+// We keep location and whitespace flags on individual occurrences so they can share the
+// storage for spellings and trivia. For example, an identifier split by an escaped newline
+// can share the name `value` with an unbroken identifier. Their physical spellings differ,
+// so they need separate lexeme records. Once the lexemes are interned, we use their addresses
+// to identify each combination of a raw lexeme and its leading and trailing trivia.
 struct TokenPool::Impl
 {
     struct LexemeKey
@@ -19,8 +20,8 @@ struct TokenPool::Impl
 
         HashCode getHashCode() const
         {
-            // We hash the physical bytes once when the two slices refer to the
-            // same text. The full equality test still distinguishes spliced spellings.
+            // `createLexeme` makes equal spellings refer to the same slice before lookup.
+            // We can then hash that slice once and still hash both distinct spellings.
             auto hash = combineHash(Slang::getHashCode(kind), physical.getHashCode());
             if (physical.begin() != logical.begin() || physical.getLength() != logical.getLength())
                 hash = combineHash(hash, logical.getHashCode());
@@ -44,6 +45,7 @@ struct TokenPool::Impl
         HashCode getHashCode() const
         {
             auto hash = Slang::getHashCode(raw);
+            // The leading count distinguishes where the raw lexeme divides the trivia.
             hash = combineHash(hash, Slang::getHashCode(leading.getCount()));
             for (auto trivia : leading)
                 hash = combineHash(hash, Slang::getHashCode(trivia));
@@ -98,8 +100,8 @@ Lexeme TokenPool::createLexeme(
 {
     SLANG_RELEASE_ASSERT(LexemeTypes::Lexeme.contains(kind));
 
-    // We make equal spellings refer to one byte sequence. That gives lookup
-    // and insertion the same hash even when a caller passed two separate buffers.
+    // We use one slice for equal spellings so hashing and storage can each handle the bytes once.
+    // We normalize both the borrowed lookup key and the stored key in this way.
     const bool hasOneSpelling = physicalSpelling == logicalSpelling;
     if (hasOneSpelling)
         logicalSpelling = physicalSpelling;
@@ -114,8 +116,8 @@ Lexeme TokenPool::createLexeme(
         return lexeme;
     }
 
-    // Lookup can borrow the caller's text. Before keeping the key in the
-    // table we refer to the interned name's text or store a copy in the arena.
+    // The lookup only borrows the caller's text. The key we keep in the table needs
+    // spelling storage owned by the pool, either through a retained name or in the arena.
     if (name)
     {
         SLANG_RELEASE_ASSERT(name->text.getUnownedSlice() == logicalSpelling);
@@ -204,14 +206,14 @@ EndOfFileToken TokenPool::createEndOfFile(SourceLoc loc, TokenFlags flags)
 
 Token TokenPool::splitRightShift(OpRshToken token)
 {
-    // When parsing `Box<Box<int>>`, we use the first `>` to finish the inner
-    // argument list. A splice may separate the two characters, so we use the
-    // last byte of the physical spelling to locate the outer closer.
     SLANG_RELEASE_ASSERT(token.getPool() == this);
     SLANG_RELEASE_ASSERT(token.getLogicalSpelling() == toSlice(">>"));
     const auto physical = token.getPhysicalSpelling();
     SLANG_RELEASE_ASSERT(physical.getLength() >= 2);
     SLANG_RELEASE_ASSERT(physical[physical.getLength() - 1] == '>');
+
+    // An escaped newline can separate the characters. We locate the second `>` one byte
+    // before the end of the physical spelling.
     const auto range = token.getSpellingRange();
     const auto loc = range.begin.isValid() ? range.end + -1 : range.begin;
     const auto spelling = toSlice(">");

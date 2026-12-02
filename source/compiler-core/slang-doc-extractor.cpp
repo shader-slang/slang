@@ -268,8 +268,8 @@ SlangResult DocMarkupExtractor::_extractMarkup(
 
                 if (i == 0)
                 {
-                    // This indentation rule applies when the spelling still matches the
-                    // file byte for byte. We use the location because the pool owns the spelling.
+                    // A line splice shortens the logical spelling. When the lengths
+                    // agree, we use the location to measure indentation in the file.
                     const auto* commentStart = sourceFile->getContent().begin() + offset;
                     if (content.getLength() == lexeme.getSpellingRange().getSize() &&
                         startLine.isMemoryContained(commentStart))

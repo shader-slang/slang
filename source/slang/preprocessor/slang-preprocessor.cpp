@@ -426,8 +426,8 @@ struct InputStreamStack
     /// Return location of the token that `peekToken()` will return
     SourceLoc peekLoc() { return peekToken().getLoc(); }
 
-    /// Advances past the line delimiter tokens exposed by the lexer stream.
-    void skipAllWhitespace()
+    /// Skip the newline markers emitted by the lexer stream.
+    void skipLineDelimiters()
     {
         while (peekTokenType() == TokenType::EndOfDirective)
             readToken();
@@ -1269,7 +1269,6 @@ struct Preprocessor
     PreprocessorContentAssistInfo* contentAssistInfo = nullptr;
 
     NamePool* getNamePool() { return namePool; }
-
     SourceManager* getSourceManager() { return sourceManager; }
 
     SourceLoc::RawValue absoluteSourceLocCounter = 0;
@@ -1470,7 +1469,7 @@ MacroInvocation::Arg ExpansionInputStream::_parseMacroArg(MacroInvocation* macro
     {
         arg.endTokenIndex = macroInvocation->m_argTokens.getCount();
 
-        m_inputStreams.skipAllWhitespace();
+        m_inputStreams.skipLineDelimiters();
         Token token = m_inputStreams.peekToken();
         macroInvocation->m_argTokens.add(token);
 
@@ -1556,6 +1555,12 @@ void ExpansionInputStream::_parseMacroArgs(MacroDefinition* macro, MacroInvocati
         {
         case TokenType::RParent:
         case TokenType::EndOfFile:
+            if (macro->isVariadic())
+            {
+                // A reference to the empty variadic argument needs a range
+                // end so its reader can report EOF at the closing token.
+                expansion->m_argTokens.add(m_inputStreams.peekToken());
+            }
             return;
         }
     }
@@ -1743,7 +1748,7 @@ void ExpansionInputStream::_maybeBeginMacroInvocation()
                 // at the underlying input stream to see if the next non-whitespace
                 // token after the lookahead is a `(`.
                 //
-                m_inputStreams.skipAllWhitespace();
+                m_inputStreams.skipLineDelimiters();
                 Token maybeLeftParen = m_inputStreams.peekToken();
                 if (maybeLeftParen.getTypeTag() != TokenType::LParent)
                 {
@@ -4943,10 +4948,7 @@ static TokenList ReadAllTokens(Preprocessor* preprocessor)
             tokens.add(token);
             return tokens;
 
-        case TokenType::WhiteSpace:
         case TokenType::EndOfDirective:
-        case TokenType::LineComment:
-        case TokenType::BlockComment:
         case TokenType::Invalid:
             break;
         }

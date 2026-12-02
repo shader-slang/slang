@@ -1521,10 +1521,10 @@ static NameLoc ParseDeclName(Parser* parser, bool* outIsValidOperatorName = null
     if (outIsValidOperatorName)
         *outIsValidOperatorName = false;
 
-    Token nameToken;
     if (AdvanceIf(parser, "operator"))
     {
-        nameToken = parser->ReadToken();
+        auto nameToken = parser->ReadToken();
+        auto operatorSpelling = nameToken.getLogicalSpelling();
         bool isValidOperator = true;
         switch (nameToken.getTypeTag())
         {
@@ -1567,16 +1567,16 @@ static NameLoc ParseDeclName(Parser* parser, bool* outIsValidOperatorName = null
             break;
         case TokenType::LParent:
             parser->ReadToken(TokenType::RParent);
+            operatorSpelling = toSlice("()");
             break;
 
-        // Note(tfoley): Even more of a hack!
         case TokenType::QuestionMark:
             if (AdvanceIf(parser, TokenType::Colon))
             {
-                if (outIsValidOperatorName)
-                    *outIsValidOperatorName = true;
-                return NameLoc(getName(parser, "?:"), nameToken.getLoc());
-            }; // fall-thru
+                operatorSpelling = toSlice("?:");
+                break;
+            }
+            [[fallthrough]];
         default:
             parser->sink->diagnose(Diagnostics::InvalidOperator{
                 .op = nameToken.getLogicalSpelling(),
@@ -1588,10 +1588,7 @@ static NameLoc ParseDeclName(Parser* parser, bool* outIsValidOperatorName = null
         if (outIsValidOperatorName)
             *outIsValidOperatorName = isValidOperator;
 
-        if (nameToken.getTypeTag() == TokenType::LParent)
-            return NameLoc(getName(parser, "()"), nameToken.getLoc());
-
-        return NameLoc(getName(parser, nameToken.getLogicalSpelling()), nameToken.getLoc());
+        return NameLoc(getName(parser, operatorSpelling), nameToken.getLoc());
     }
     else
     {
@@ -7031,6 +7028,8 @@ static Stmt* parseTargetSwitchStmtImpl(Parser* parser, TargetSwitchStmt* stmt)
             {
                 auto token = parser->ReadToken();
                 parser->ReadToken(TokenType::Colon);
+                // We keep the default label's location and give its capability token
+                // an empty spelling because this case names no capability.
                 caseNames.add(parser->astBuilder->getTokenPool()->createToken(
                     token.getTypeTag(),
                     UnownedStringSlice(),

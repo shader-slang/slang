@@ -926,7 +926,9 @@ public:
 
     MemoryArena& getMemoryArena() { return m_arena; }
 
-    /// The pool for lexical data referenced by nodes created by this builder.
+    /// Returns the builder's token pool, allocating it on the first call.
+    ///
+    /// The pool owns the objects and spellings referenced by its lexical values.
     TokenPool* getTokenPool();
 
     /// Get the shared AST builder

@@ -1965,7 +1965,7 @@ String getFileNameTokenValue(Token const& token)
     return String(content.begin() + 1, content.end() - 1);
 }
 
-/// Returns the first byte after a line splice at `cursor`, or `cursor` if there is none.
+/// Returns the position after the line splice at `cursor`, or `cursor` if there is none.
 static const char* _getLineSpliceEnd(const char* cursor, const char* end)
 {
     if (end - cursor < 2 || cursor[0] != '\\')
@@ -2589,10 +2589,8 @@ Token Lexer::readTokenWithNewlines()
 
 Token Lexer::_readToken(bool shouldReturnNewlines)
 {
-    // Consider a token followed by two newlines. Both newlines must appear
-    // in the preprocessor's input stream. The first trails the token and the
-    // second leads the next token. We remember the first for the next read,
-    // and retain the leading trivia across reads that report a newline.
+    // In `x\n\ny`, the first newline trails `x` and the second leads `y`.
+    // We return the first delimiter before scanning for the second.
     if (m_pendingNewline)
     {
         auto newline = m_pendingNewline;
@@ -2600,6 +2598,8 @@ Token Lexer::_readToken(bool shouldReturnNewlines)
         return _makeDirectiveEnd(newline);
     }
 
+    // When we return a delimiter from the leading trivia, the accumulated
+    // trivia stays in the list for the next raw token.
     while (auto trivia = _readLexeme(LexemeReadMode::Trivia))
     {
         m_leadingTrivia.add(trivia.getObject());
@@ -2608,6 +2608,9 @@ Token Lexer::_readToken(bool shouldReturnNewlines)
     }
 
     auto raw = _readLexeme(LexemeReadMode::RawToken).as<RawToken>();
+
+    // An EOF read leaves the cursor where the leading-trivia scan stopped,
+    // so the first trivia probe also finds nothing.
     while (auto trivia = _readLexeme(LexemeReadMode::Trivia))
     {
         m_trailingTrivia.add(trivia.getObject());

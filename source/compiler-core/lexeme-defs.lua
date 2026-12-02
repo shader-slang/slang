@@ -126,6 +126,9 @@ local concreteClasses = {}
 -- We assign tags to concrete classes during a depth-first traversal. For
 -- example, the consecutive tags for `IntegerLiteral` and `FloatingPointLiteral`
 -- let the compiler recognize a `NumericLiteral` with one range test.
+--
+-- Compiled modules store these concrete tag values. Changing the values
+-- requires a new module format version.
 local function assignTagRange(class)
     table.insert(classes, class)
     class.firstTagIndex = #concreteClasses + 1

@@ -69,7 +69,8 @@ private:
 /// One occurrence of a raw token or trivia.
 ///
 /// The default value is empty and tests as false. EOF is a non-empty occurrence.
-/// Spellings and names remain available while the originating pool is alive.
+/// Each occurrence keeps its own location and whitespace flags, and borrows its kind,
+/// spellings, and name from the pool.
 struct Lexeme
 {
     static constexpr LexemeType type = LexemeTypes::Lexeme;
@@ -101,7 +102,11 @@ struct Lexeme
     bool hasLogicalSpelling() const { return getLogicalSpellingLength() != 0; }
     Name* getNameOrNull() const { return m_object ? m_object->getNameOrNull() : nullptr; }
     Name* getName() const { return getNameOrNull(); }
-    /// The physical spelling's location and the location immediately after its bytes.
+
+    /// Returns the location and the extent of the physical spelling in bytes.
+    ///
+    /// The end is one byte past the spelling. For a synthesized lexeme, this extent is
+    /// based on the supplied spelling. An occurrence without a location has an invalid range.
     SourceRange getSpellingRange() const
     {
         return m_loc.isValid() ? SourceRange(m_loc, m_loc + getPhysicalSpellingLength())
@@ -115,7 +120,7 @@ struct Lexeme
         return T::type.contains(getTypeTag());
     }
 
-    /// Returns the occurrence as `T` if its kind matches, or an empty `T`.
+    /// Returns the occurrence as `T` when its kind belongs to that class, or an empty `T`.
     template<typename T>
     T as() const
     {
@@ -137,7 +142,7 @@ private:
 
 #include "slang-raw-lexeme-types.h"
 
-/// The raw token and its ordered trivia shared by token occurrences.
+/// The pooled record for a raw lexeme and its ordered leading and trailing trivia.
 class TokenObj
 {
 private:
@@ -165,6 +170,7 @@ private:
 /// can have leading trivia. The location and spellings refer to the raw token.
 /// The flags describe logical whitespace, which may change during preprocessing
 /// independently of the physical trivia.
+/// The token borrows its shared record from the pool and keeps its own location and flags.
 struct Token
 {
     static constexpr LexemeType type = LexemeTypes::Token;
@@ -191,13 +197,16 @@ struct Token
     bool hasLogicalSpelling() const { return getLogicalSpellingLength() != 0; }
     Name* getNameOrNull() const { return m_object ? m_object->m_raw->getNameOrNull() : nullptr; }
     Name* getName() const { return getNameOrNull(); }
-    /// The physical spelling's location and the location immediately after its bytes.
+
+    /// Returns the spelling range of the raw lexeme.
     SourceRange getSpellingRange() const { return getRawToken().getSpellingRange(); }
+
+    /// Returns the raw lexeme with this token's location and flags.
     RawToken getRawToken() const;
     TriviaList getLeadingTrivia() const;
     TriviaList getTrailingTrivia() const;
 
-    /// Returns the same occurrence with the supplied logical whitespace flags.
+    /// Returns a token with the same location and shared record and with the supplied flags.
     Token withFlags(TokenFlags flags) const
     {
         auto token = *this;
@@ -212,7 +221,7 @@ struct Token
         return T::type.contains(getTypeTag());
     }
 
-    /// Returns the occurrence as `T` if its kind matches, or an empty `T`.
+    /// Returns the occurrence as `T` when its kind belongs to that class, or an empty `T`.
     template<typename T>
     T as() const
     {
@@ -240,6 +249,7 @@ private:
 class TriviaList
 {
 public:
+    /// Tracks the current trivia object and its location within the input.
     struct Iterator
     {
         Trivia operator*() const { return makeTrivia(*cursor, loc); }
@@ -311,9 +321,9 @@ public:
 
     /// Interns a lexeme and returns its occurrence at `loc`.
     ///
-    /// Requires a concrete kind. If supplied, `name` has the same text as
-    /// `logicalSpelling`. The pool keeps the name and copies any spelling it
-    /// does not already own.
+    /// Requires a concrete kind. If supplied, `name` must have the same text as
+    /// `logicalSpelling`. Equal kinds, spelling bytes, and name pointers share a record.
+    /// The pool retains the name and owns the spelling bytes.
     Lexeme createLexeme(
         LexemeTypeTag kind,
         UnownedStringSlice physicalSpelling,
@@ -324,28 +334,35 @@ public:
 
     /// Interns a token with trivia in the supplied order.
     ///
-    /// The raw token and all trivia objects must belong to this pool. Trivia
-    /// must describe the bytes immediately before or after the raw token.
+    /// The raw lexeme and all trivia objects must belong to this pool. Trivia
+    /// must describe the bytes immediately before or after the raw lexeme.
     Token createToken(
         RawToken raw,
         ConstArrayView<const LexemeObj*> leading = {},
         ConstArrayView<const LexemeObj*> trailing = {});
 
-    /// Creates an occurrence without trivia from one spelling.
+    /// Creates a token without trivia, using `spelling` for both spellings.
+    ///
+    /// Requires a raw token kind.
     Token createToken(
         TokenType kind,
         UnownedStringSlice spelling,
         SourceLoc loc = {},
         TokenFlags flags = 0);
+
+    /// Creates a token without trivia, using the text of `name` for both spellings.
+    ///
+    /// Requires a raw token kind and a non-null name.
     Token createToken(TokenType kind, Name* name, SourceLoc loc = {}, TokenFlags flags = 0);
 
     /// Creates an EOF occurrence with no trivia.
     EndOfFileToken createEndOfFile(SourceLoc loc = {}, TokenFlags flags = 0);
 
-    /// Returns the unconsumed second `>` when a parser splits `>>`.
+    /// Returns the unconsumed second `>` from a `>>` token in this pool.
     ///
-    /// The returned token starts at the second `>` in the original physical
-    /// spelling and retains its trailing trivia.
+    /// In `Box<Box<int>>`, the first `>` closes the inner argument list. Its leading trivia
+    /// belongs to the consumed text. The returned token starts at the second `>` in the
+    /// physical spelling and keeps the original whitespace flags and trailing trivia.
     Token splitRightShift(OpRshToken token);
 
 private:

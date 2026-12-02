@@ -288,7 +288,7 @@ public:
 
         if (peekType() == TokenType::OpRsh)
         {
-            peek().splitRightShift();
+            peek().consumeFirstGreater();
 
             return;
         }
@@ -1326,10 +1326,10 @@ private:
         }
 
 
-        void emitTrivia(TriviaList trivia)
+        void emitTrivia(List<Token> const& trivia)
         {
             for (auto trivium : trivia)
-                _builder.append(trivium.getLogicalSpelling());
+                _builder.append(trivium.getContent());
         }
 
         void emitRawNode(RawNode* rawNode)
@@ -1435,7 +1435,7 @@ bool AggTypeDecl::isSubTypeOf(char const* name)
 }
 
 // The scraper keeps its delimiter matching state beside each immutable token.
-List<TokenWithTrivia> readParserTokens(Lexer& lexer)
+static List<TokenWithTrivia> readParserTokens(Lexer& lexer)
 {
     List<TokenWithTrivia> tokens;
     for (;;)

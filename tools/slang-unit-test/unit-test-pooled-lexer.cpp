@@ -34,6 +34,7 @@ SLANG_UNIT_TEST(lexerPooledValues, NoRenderApi)
     // spellings distinct, and the two later unspliced tokens have equal trivia.
     SLANG_CHECK(first.getLogicalSpelling() == "value");
     SLANG_CHECK(first.getPhysicalSpelling() == "val\\\nue");
+    SLANG_CHECK(first.getName() != nullptr);
     SLANG_CHECK(first.getName() == third.getName());
     SLANG_CHECK(first.getRawToken().getObject() != third.getRawToken().getObject());
     SLANG_CHECK(third.getObject() == fourth.getObject());
@@ -104,6 +105,14 @@ SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
         SLANG_CHECK(token.getLogicalSpelling() == item.logicalSpelling);
         SLANG_CHECK(token.getLoc() > prevLoc);
         prevLoc = token.getLoc();
+
+        if (token.getLogicalSpelling() == "first")
+        {
+            StringBuilder trailing;
+            for (auto trivia : token.getTrailingTrivia())
+                trailing.append(trivia.getPhysicalSpelling());
+            SLANG_CHECK(trailing.getUnownedSlice() == " /* comment\ncontinues */\r\n");
+        }
     }
 }
 
@@ -122,6 +131,7 @@ SLANG_UNIT_TEST(lexerSplitSplicedRightShift, NoRenderApi)
     SLANG_CHECK_ABORT(bool(rightShift));
     auto second = pool.splitRightShift(rightShift);
     SLANG_CHECK(second.is<OpGreaterToken>());
+    SLANG_CHECK(second.getLogicalSpelling() == ">");
     SLANG_CHECK(second.getLoc() == view->getRange().begin + 4);
     SLANG_CHECK(second.getFlags() == rightShift.getFlags());
     SLANG_CHECK(second.getLeadingTrivia().getCount() == 0);

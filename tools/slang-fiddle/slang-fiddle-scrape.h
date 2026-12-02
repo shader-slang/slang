@@ -57,14 +57,13 @@ public:
 
     Count getSkipCount() const { return node ? node->skipCount : 0; }
 
-    void splitRightShift() const
+    /// Consumes the first `>` of a `>>`, leaving the second as lookahead.
+    void consumeFirstGreater() const
     {
+        SLANG_RELEASE_ASSERT(getType() == TokenType::OpRsh);
         auto token = node->token.as<OpRshToken>();
         node->token = token.getPool()->splitRightShift(token);
     }
-
-    TriviaList getLeadingTrivia() const { return node->token.getLeadingTrivia(); }
-    TriviaList getTrailingTrivia() const { return node->token.getTrailingTrivia(); }
 
     operator TokenWithTriviaNode*() { return node; }
 
@@ -354,6 +353,10 @@ T* findDecl(ContainerDecl* outerDecl, UnownedStringSlice const& name)
 }
 
 
+/// Parse declarations from `inputSourceView` into `logicalModule`.
+///
+/// The result borrows lexical data from `logicalModule`. The caller keeps the module
+/// alive while using the returned syntax.
 RefPtr<SourceUnit> parseSourceUnit(
     SourceView* inputSourceView,
     LogicalModule* logicalModule,

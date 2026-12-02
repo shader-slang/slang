@@ -47,7 +47,7 @@ struct PreprocessorDesc
     /// Required: source manager to use when loading source files
     SourceManager* sourceManager = nullptr;
 
-    /// The caller's pool, which must outlive the returned tokens.
+    /// Required: the pool for the returned tokens. It must outlive those tokens.
     TokenPool* tokenPool = nullptr;
 
     /// Optional: include system to use when resolving `#include` directives
@@ -96,6 +96,7 @@ TokenList preprocessSource(
 /// Preprocess `file` using services and language-server state supplied by `linkage`.
 ///
 /// The output and conflict behavior match the `PreprocessorDesc` overload.
+/// The returned tokens borrow their lexical data from `tokenPool`.
 TokenList preprocessSource(
     SourceFile* file,
     DiagnosticSink* sink,

@@ -135,12 +135,16 @@ enum
                                      << 2, ///< Suppress errors about invalid/unsupported characters
 };
 
+/// Scans a source view as lexemes, tokens with trivia, or tokens with newline delimiters.
+///
+/// Use one of these views for the duration of a scan.
 struct Lexer
 {
     /// Begins scanning `sourceView`.
     ///
-    /// The view and pool must remain alive during scanning. Lexical values
-    /// returned by the lexer borrow their storage from the pool.
+    /// The view and token pool must remain alive during scanning. Returned
+    /// lexemes and tokens borrow their storage from the pool. When supplied,
+    /// `namePool` provides interned names for identifiers and completion requests.
     void initialize(
         SourceView* sourceView,
         DiagnosticSink* sink,
@@ -156,15 +160,14 @@ struct Lexer
 
     /// Reads one raw token or trivia lexeme, including EOF.
     ///
-    /// An escaped newline between lexemes has empty logical spelling. An
-    /// escaped newline within a lexeme is part of its physical spelling.
+    /// The physical spelling includes any escaped newlines consumed during the read.
     Lexeme readLexeme();
 
     /// Reads a token with its leading and trailing trivia.
     ///
-    /// Trailing trivia ends after the first unescaped newline outside a comment.
-    /// Remaining trivia, including initial or intervening blank lines, leads the
-    /// next token. When there is no next raw token, that trivia leads EOF.
+    /// Trailing trivia stops at the next raw lexeme or just after the first
+    /// unescaped newline outside a comment. Remaining trivia leads the next
+    /// token, which can be EOF.
     Token readToken();
 
     /// Reads a token with trivia, or reports the next newline as `EndOfDirective`.
@@ -172,9 +175,6 @@ struct Lexer
     /// The caller sees each unescaped newline outside a comment before the next
     /// raw token. The same newline remains in the trivia preceding or following
     /// an adjacent raw token.
-    ///
-    /// A single scan uses either `readLexeme`, `readToken`, or `readTokenWithNewlines`
-    /// throughout. The newline-aware reader can stop inside a run of leading trivia.
     Token readTokenWithNewlines();
 
     /// Reads the remaining tokens with trivia, including EOF.
