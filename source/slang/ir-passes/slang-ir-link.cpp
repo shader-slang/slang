@@ -2464,12 +2464,6 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
             auto irOriginalGlobalScopeVarLayout = irGlobalScopeLayoutDecoration->getLayout();
             irGlobalScopeVarLayout =
                 cast<IRVarLayout>(cloneValue(context, irOriginalGlobalScopeVarLayout));
-            // Preserve the module's layout reference so that DCE can run on the linked
-            // program before global uniforms are collected. LinkedIR also returns this
-            // layout to the caller, but that C++ pointer is not a root in the IR graph.
-            context->builder->addLayoutDecoration(
-                state->irModule->getModuleInst(),
-                irGlobalScopeVarLayout);
         }
     }
 
@@ -2608,7 +2602,20 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
 
     if (isDeviceProgram)
     {
+        // LinkedIR returns the global-scope layout to the caller as a C++ pointer, which is not
+        // a root in the IR graph. We therefore attach it to the module while dead-code
+        // elimination runs, so the layout survives until `collectGlobalUniformParameters`
+        // consumes it. We remove the decoration afterwards because the layout refers to every
+        // global parameter, and passes such as `introduceExplicitGlobalContext` expect each
+        // remaining use of a global parameter to be inside a function.
+        auto globalScopeLayoutDecoration = irGlobalScopeVarLayout
+                                               ? context->builder->addLayoutDecoration(
+                                                     state->irModule->getModuleInst(),
+                                                     irGlobalScopeVarLayout)
+                                               : nullptr;
         eliminateDeadCode(state->irModule);
+        if (globalScopeLayoutDecoration)
+            globalScopeLayoutDecoration->removeAndDeallocate();
         diagnoseHostOnlyReferences(state->irModule, codeGenContext->getSink());
     }
 
