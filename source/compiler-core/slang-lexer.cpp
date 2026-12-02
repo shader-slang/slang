@@ -298,9 +298,6 @@ static int _peek(Lexer* lexer, int offset = 0)
         // Default case is to just hand along the byte we read as an ASCII code point.
     } while (offset--);
 
-    // If we encounter a \0, return kEOF.
-    // if (c == 0)
-    //    return kEOF;
     return c;
 }
 
@@ -385,10 +382,15 @@ static int _advance(Lexer* lexer)
             }
         }
 
-        // An invalid stream means the input ended in the middle of a multi-byte UTF-8
-        // sequence, so the cursor is already at the end of input here.
+        // An embedded NUL is returned as a regular code point so the rest of the file is
+        // still lexed; _lexTokenImpl diagnoses it as an illegal character. An invalid
+        // stream means the input ended in the middle of a multi-byte UTF-8 sequence, so
+        // the cursor is already at the end of input here.
         if (isInvalidStream)
         {
+            // Fail loudly if a future change sets the flag with input remaining, rather
+            // than silently discarding it.
+            SLANG_ASSERT(lexer->m_cursor == lexer->m_end);
             lexer->m_cursor = lexer->m_end;
         }
 
