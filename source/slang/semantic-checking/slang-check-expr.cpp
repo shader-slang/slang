@@ -6388,8 +6388,10 @@ struct HigherOrderInvokeExprCheckingActions
         // Consider bwd_diff(dFunction.p.operator()) with F : IUnary. Lookup can upcast F to
         // IUnary and rebuild the candidate without its bound receiver. The original checked
         // expression retains F; preserve that value type with the declaration's effective mode.
+        // A type-qualified reference such as `Unbound.eval` binds no receiver value: its base is
+        // the type itself, so the declaration's effective `this` type stands.
         auto receiver = originalMemberExpr ? originalMemberExpr : memberExpr;
-        if (receiver)
+        if (receiver && !as<TypeType>(receiver->baseExpression->type.type))
         {
             auto receiverType = receiver->baseExpression->type.type;
             if (doesTypeHaveNoDiffModifier(thisParamInfo->type) &&
