@@ -6,8 +6,10 @@
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry main -stage fragment -parameter-block-base-space 1
 
-// Both NOTs lead because diagnostics print before the asm.
-// CHECK-NOT: warning{{.*}}39037
+// A CHECK-NOT ahead of the first positive CHECK guards from the start of the
+// output; diagnostics print before the asm, so the NOT pins the warning's
+// absence (no default space is needed here).
+// CHECK-NOT: warning{{.*}}39038
 // The explicit block stays at its requested set 1.
 // CHECK: OpDecorate %pbFixed_t{{.*}}DescriptorSet 1
 // CHECK: OpDecorate %pbFixed_s{{.*}}DescriptorSet 1

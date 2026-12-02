@@ -790,23 +790,6 @@ handle uses from the emitted shader. Hosts that need to decide whether to bind a
 should query target metadata for `IBindlessResourceMetadata::usesBindlessResourceHeap()` instead of
 using `getBindlessSpaceIndex() >= 0` as the usage test.
 
-Whole register spaces that Slang auto-allocates for `ParameterBlock` parameters — parameters whose
-type is or contains a `ParameterBlock<T>` — can be shifted away from low space indices with the
-`-parameter-block-base-space <N>` (or `CompilerOptionName::ParameterBlockBaseSpace`) option: the
-blocks are laid out contiguously starting at space `N` or the first free space above it, leaving
-`[0, N)` free for uses such as a bindless descriptor heap at set 0. This composes with
-`-bindless-space-index` and also works on its own.
-
-The option deliberately moves nothing else. `$Globals` and other global-scope parameters keep their
-default allocation (space 0); when both a `ParameterBlock` and such parameters are present, Slang
-emits an informational warning (39037; disable it with `-warnings-disable 39037`), and any real
-collision is still reported by the existing binding-conflict diagnostics. Global-scope unbounded
-arrays — declared directly or wrapped in a struct — likewise keep the same spaces they would occupy
-without the option, since they are the kind of declaration the reserved range is meant to hold.
-Explicit bindings are untouched: a block annotated with `[[vk::binding(...)]]` keeps its absolute
-set and merely makes the floored allocation skip it. Omitting the option (or passing `0`) produces
-exactly the legacy layout.
-
 Default behavior calls `defaultGetDescriptorFromHandle` with its default
 `BindlessDescriptorOptions.VkMutable` preset. That preset uses the
 `VkMutableBindlessBindings` enum to assign binding indices based on descriptor types:
@@ -825,6 +808,26 @@ Default behavior calls `defaultGetDescriptorFromHandle` with its default
 | Unknown                 | Other                                     | 3             |
 
 > `ACCELERATION_STRUCTURE` is excluded from the list of types since Slang by default uses the handle to a `RaytracingAccelerationStructure` as a GPU address, casting the handle to a `RaytracingAccelerationStructure`. This removes the need for a binding-slot of `RaytracingAccelerationStructure`.
+
+#### Reserving low register spaces with `-parameter-block-base-space`
+
+Whole register spaces that Slang auto-allocates for `ParameterBlock` parameters — parameters whose
+type is or contains a `ParameterBlock<T>` — can be shifted away from low space indices with the
+`-parameter-block-base-space <N>` (or `CompilerOptionName::ParameterBlockBaseSpace`) option: the
+blocks are laid out contiguously starting at space `N` or the first free space above it, leaving
+`[0, N)` free of auto-allocated `ParameterBlock` spaces for uses such as a bindless descriptor heap
+at set 0. This composes with `-bindless-space-index` and also works on its own.
+
+The option deliberately moves nothing else. `$Globals` and other global-scope parameters keep their
+default allocation (space 0), and so do implicitly bound entry-point parameters; when a
+`ParameterBlock` and such parameters are both present, Slang emits an informational warning (39038;
+disable it with `-warnings-disable 39038`), and any real collision is still reported by the existing
+binding-conflict diagnostics. Global-scope unbounded arrays — declared directly, or wrapped in a
+struct that does not itself contain a `ParameterBlock` — likewise keep the same spaces they would
+occupy without the option, since they are the kind of declaration the reserved range is meant to
+hold. Explicit bindings are untouched: a block annotated with `[[vk::binding(...)]]` keeps its
+absolute set and merely makes the floored allocation skip it. Omitting the option (or passing `0`)
+produces exactly the legacy layout.
 
 ### SPIR-V with `spvDescriptorHeapEXT`
 

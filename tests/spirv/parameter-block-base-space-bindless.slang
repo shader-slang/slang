@@ -13,14 +13,15 @@
 
 // The requested bindless space 0 is now available, so E39012 must not fire —
 // and with no default space needed, the ParameterBlockBaseSpace informational
-// warning must not fire either. Both NOTs lead: diagnostics print before the
-// asm, so they guard the region ahead of the first OpDecorate match.
+// warning must not fire either. A CHECK-NOT ahead of the first positive
+// CHECK guards from the start of the output; diagnostics print before the
+// asm, so the NOTs pin both absences.
 // CHECK-NOT: warning{{.*}}39012
-// CHECK-NOT: warning{{.*}}39037
+// CHECK-NOT: warning{{.*}}39038
 // CHECK: OpDecorate %__slang_resource_heap{{.*}}DescriptorSet 0
 // CHECK: OpDecorate %PerPass_Sampler{{.*}}DescriptorSet 1
 
-// CHECK_STANDALONE-NOT: warning{{.*}}39037
+// CHECK_STANDALONE-NOT: warning{{.*}}39038
 // CHECK_STANDALONE: OpDecorate %__slang_resource_heap{{.*}}DescriptorSet 0
 // CHECK_STANDALONE: OpDecorate %PerPass_Sampler{{.*}}DescriptorSet 1
 

@@ -1375,10 +1375,11 @@ typedef uint32_t SlangSizeT;
         // target has no downstream tool.
         ValidateWithDownstreamCompiler = 165,
 
-        // `int`: Whole register spaces that are auto-allocated for `ParameterBlock` parameters
-        // start at or above this index, reserving [0, base) for other uses such as a bindless
-        // descriptor heap. `$Globals` and other global-scope parameters keep their default
-        // allocation. 0 (the default) preserves the legacy allocation.
+        // `int`: Whole register spaces that are auto-allocated for `ParameterBlock`
+        // parameters start at or above this index; [0, base) stays free of
+        // auto-allocated `ParameterBlock` spaces for other uses such as a bindless
+        // descriptor heap. `$Globals` and global-scope unbounded arrays keep their
+        // default allocation. 0 (the default) preserves the legacy allocation.
         ParameterBlockBaseSpace = 166,
 
         // Do not assign an explicit value to CountOf. It must remain one past the last option,

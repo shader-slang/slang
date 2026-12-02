@@ -682,7 +682,7 @@ Specify the space index for the system defined global bindless resource array.
 
 **-parameter-block-base-space &lt;index&gt;**
 
-Specify the base space index for whole register spaces that are automatically allocated for ParameterBlock parameters. Spaces below the base are left free for other uses (e.g. a bindless descriptor heap); $Globals keeps its default allocation. 
+Specify the base space index for whole register spaces that are automatically allocated for ParameterBlock parameters. Spaces below the base are left free of auto-allocated ParameterBlock spaces for other uses (e.g. a bindless descriptor heap); $Globals and global-scope unbounded arrays keep their default allocation. 
 
 
 <a id="spirv-resource-heap-stride"></a>

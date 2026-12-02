@@ -996,8 +996,10 @@ void initCommandOptions(CommandOptions& options)
          "-parameter-block-base-space",
          "-parameter-block-base-space <index>",
          "Specify the base space index for whole register spaces that are automatically "
-         "allocated for ParameterBlock parameters. Spaces below the base are left free for "
-         "other uses (e.g. a bindless descriptor heap); $Globals keeps its default allocation."},
+         "allocated for ParameterBlock parameters. Spaces below the base are left free "
+         "of auto-allocated ParameterBlock spaces for other uses (e.g. a bindless "
+         "descriptor heap); $Globals and global-scope unbounded arrays keep their "
+         "default allocation."},
         {OptionKind::SPIRVResourceHeapStride,
          "-spirv-resource-heap-stride",
          "-spirv-resource-heap-stride <stride>",
