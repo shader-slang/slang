@@ -1175,6 +1175,25 @@ LoweredValInfo extractField(
 {
     IRBuilder* builder = context->irBuilder;
 
+    // A class-typed value is a reference to an object on the heap, so a field of a class is
+    // storage inside that object, wherever the reference itself is held. We therefore read the
+    // reference and address the field inside the object it refers to. Consider this example:
+    //
+    //     class C { int x; }
+    //     void setX(C c) { c.x = 5; }
+    //
+    // The store in `setX` writes the object the caller passed in. If we instead addressed the
+    // field through the local variable that holds `c`, the store would look like a write to that
+    // local variable, and the call would appear to have no effect.
+    if (as<ClassDecl>(getParentDecl(field.getDecl())))
+    {
+        IRInst* object = getSimpleVal(context, base);
+        return LoweredValInfo::ptr(builder->emitFieldAddress(
+            builder->getPtrType(fieldType),
+            object,
+            getFieldKey(context, field)));
+    }
+
     switch (base.flavor)
     {
     default:

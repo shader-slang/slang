@@ -2369,6 +2369,13 @@ bool isGlobalOrUnknownMutableAddress(IRGlobalValueWithCode* parentFunc, IRInst* 
             // A storage buffer is mutable, so we need to treat it as a mutable address.
             return true;
         }
+        // A class-typed root refers to an object on the heap, which any other reference to the
+        // object can read and write. An address inside it is therefore never storage that the
+        // function owns, even when the reference is the function's own parameter or local.
+        if (as<IRClassType>(root->getDataType()))
+        {
+            return true;
+        }
         // If this is a global readonly resource, it is not a mutable address.
         if (as<IRParameterGroupType>(root->getDataType()))
         {
