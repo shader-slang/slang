@@ -1764,11 +1764,7 @@ static void _lexStringLiteralBody(Lexer* lexer, char quote)
             // scanning so the rest of the input is still lexed.
             if (auto sink = lexer->getDiagnosticSink())
             {
-                diagnose(
-                    sink,
-                    _getSourceLoc(lexer),
-                    LexerDiagnostics::illegalCharacterHex,
-                    "0");
+                diagnose(sink, _getSourceLoc(lexer), LexerDiagnostics::illegalCharacterHex, "0");
             }
             _advance(lexer);
             continue;
@@ -1844,11 +1840,7 @@ static void _lexRawStringLiteralBody(Lexer* lexer)
             // scanning so the rest of the input is still lexed.
             if (auto sink = lexer->getDiagnosticSink())
             {
-                diagnose(
-                    sink,
-                    _getSourceLoc(lexer),
-                    LexerDiagnostics::illegalCharacterHex,
-                    "0");
+                diagnose(sink, _getSourceLoc(lexer), LexerDiagnostics::illegalCharacterHex, "0");
             }
             _advance(lexer);
             continue;
