@@ -9,6 +9,7 @@
 #include "slang-ir-float-non-uniform-resource-index.h"
 #include "slang-ir-glsl-legalize.h"
 #include "slang-ir-inline.h"
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-legalize-composite-select.h"
 #include "slang-ir-legalize-global-values.h"
 #include "slang-ir-legalize-mesh-outputs.h"
@@ -3459,6 +3460,33 @@ static void widenNarrowAccessChainIndices(IRModule* module, TargetRequest* targe
     }
 }
 
+/// Returns true if SPIR-V can express `debugDeclare` as an OpDebugDeclare, whose variable operand
+/// must be an OpVariable or an OpFunctionParameter and whose indexes must be constants. Consider
+/// `bump(gOut[i])` with `void bump(inout float x)` inlined: the declaration of `x` names a
+/// storage-buffer element at a dynamic index, which an OpDebugDeclare cannot express.
+static bool isDebugDeclareExpressibleInSPIRV(IRDebugDeclare* debugDeclare)
+{
+    List<IRInst*> accessChain;
+    auto root = getRootAddr(debugDeclare->getAddress(), accessChain);
+    if (auto param = as<IRParam>(root))
+    {
+        auto func = getParentFunc(debugDeclare);
+        if (!func || param->getParent() != func->getFirstBlock() ||
+            !as<IRPtrTypeBase>(param->getDataType()))
+            return false;
+    }
+    else if (!as<IRVar>(root))
+    {
+        return false;
+    }
+    for (auto element : accessChain)
+    {
+        if (!as<IRStructKey>(element) && !as<IRIntLit>(element))
+            return false;
+    }
+    return true;
+}
+
 /// Return true if `globalParam` was legalized into a `PushConstant` variable, which is how the
 /// SPIR-V emitter decides its storage class.
 static bool isPushConstantGlobalForSPIRV(IRInst* globalParam)
@@ -3488,6 +3516,11 @@ void legalizeIRForSPIRV(
     // after it in the same block. This only applies when targeting SPIRV < 1.6
     // without the SPV_EXT_demote_to_helper_invocation extension.
     removeUnreachableCodeAfterDiscardForOpKill(context, module);
+
+    // The emitter translates each remaining `DebugDeclare` into an OpDebugDeclare and gives a
+    // declared variable no backing variable. No later step removes a local variable or a
+    // parameter, so a declaration that is expressible here is expressible at emission.
+    resolveDebugDeclares(module, isDebugDeclareExpressibleInSPIRV);
 
     // Run DCE to clean up any values that became unused after removing unreachable code
     eliminateDeadCode(module);

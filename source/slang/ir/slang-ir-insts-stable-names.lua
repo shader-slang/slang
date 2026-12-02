@@ -940,5 +940,6 @@ return {
 	["HGBCAsmOperand.HGBCAsmOperandType"] = 961,
 	["HGBCAsmOperand.HGBCAsmOperandId"] = 962,
 	["HGBCAsmOperand.HGBCAsmOperandResult"] = 963,
-	["HGBCAsmOperand.HGBCAsmOperandValuePack"] = 964
+	["HGBCAsmOperand.HGBCAsmOperandValuePack"] = 964,
+	["DebugDeclare"] = 921
 }

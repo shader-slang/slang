@@ -235,17 +235,19 @@ struct CleanUpVoidContext
                     removeDebugVar = true;
                 }
 
-                // Remove the VoidType DebugVar and any DebugValue users of the DebugVar
+                // Remove the VoidType DebugVar and the DebugValue and DebugDeclare users that
+                // bind it
                 if (removeDebugVar)
                 {
                     List<IRInst*> debugValueUsersToRemove;
                     bool hasOnlyDebugValueUsers =
-                        true; // Keep the DebugVar if there are non-DebugValue users
+                        true; // Keep the DebugVar if it has users that do not bind it
                     for (auto use = debugVar->firstUse; use; use = use->nextUse)
                     {
-                        if (auto debugValue = as<IRDebugValue>(use->getUser()))
+                        auto user = use->getUser();
+                        if (as<IRDebugValue>(user) || as<IRDebugDeclare>(user))
                         {
-                            debugValueUsersToRemove.add(debugValue);
+                            debugValueUsersToRemove.add(user);
                         }
                         else
                         {

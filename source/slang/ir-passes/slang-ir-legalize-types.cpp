@@ -1195,6 +1195,21 @@ static LegalVal legalizeDebugValue(
     }
 }
 
+/// Legalize a `DebugDeclare` of `debugVar` at `address`. The declaration survives only when both
+/// operands stay simple. When legalization splits the variable or its storage, such as a struct
+/// whose resource fields move out of line, the variable no longer lives at one address, so we drop
+/// the declaration; the variable's `DebugValue`s, legalized alongside it, still describe it.
+static LegalVal legalizeDebugDeclare(
+    IRTypeLegalizationContext* context,
+    LegalVal debugVar,
+    LegalVal address)
+{
+    if (debugVar.flavor != LegalVal::Flavor::simple || address.flavor != LegalVal::Flavor::simple)
+        return LegalVal();
+    return LegalVal::simple(
+        context->builder->emitDebugDeclare(debugVar.getSimple(), address.getSimple()));
+}
+
 static LegalVal legalizeStore(
     IRTypeLegalizationContext* context,
     LegalVal legalPtrVal,
@@ -2349,6 +2364,9 @@ static LegalVal legalizeInst(
         break;
     case kIROp_DebugValue:
         result = legalizeDebugValue(context, args[0], args[1], (IRDebugValue*)inst);
+        break;
+    case kIROp_DebugDeclare:
+        result = legalizeDebugDeclare(context, args[0], args[1]);
         break;
 
     case kIROp_MakeStruct:

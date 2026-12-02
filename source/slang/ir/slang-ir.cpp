@@ -3700,6 +3700,12 @@ IRInst* IRBuilder::emitDebugValue(IRInst* debugVar, IRInst* debugValue)
         args.getBuffer());
 }
 
+IRInst* IRBuilder::emitDebugDeclare(IRInst* debugVar, IRInst* address)
+{
+    IRInst* args[] = {debugVar, address};
+    return emitIntrinsicInst(getVoidType(), kIROp_DebugDeclare, 2, args);
+}
+
 IRInst* IRBuilder::emitDebugInlinedAt(
     IRInst* line,
     IRInst* col,

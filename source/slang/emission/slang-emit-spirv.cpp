@@ -4793,8 +4793,53 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         }
     }
 
+    /// Returns true if `debugVar` has a `DebugDeclare`, which names the storage the variable lives
+    /// in, such as the storage that an `inout` parameter refers to.
+    static bool hasDebugDeclare(IRDebugVar* debugVar)
+    {
+        for (auto use = debugVar->firstUse; use; use = use->nextUse)
+        {
+            if (as<IRDebugDeclare>(use->getUser()))
+                return true;
+        }
+        return false;
+    }
+
+    /// Emits `debugDeclare` as an OpDebugDeclare of the variable or parameter at the root of its
+    /// address, indexed by the address's access chain. SPIR-V legalization keeps only declarations
+    /// of that shape (`isDebugDeclareExpressibleInSPIRV`).
+    SpvInst* emitDebugDeclare(SpvInstParent* parent, IRDebugDeclare* debugDeclare)
+    {
+        auto spvDebugLocalVar = m_mapIRInstToSpvDebugInst.getValue(debugDeclare->getDebugVar());
+        List<IRInst*> irAccessChain;
+        auto root = getRootAddr(debugDeclare->getAddress(), irAccessChain);
+        IRBuilder builder(debugDeclare);
+        builder.setInsertBefore(debugDeclare);
+        List<SpvInst*> indexes;
+        bool isConstAccessChain = translateIRAccessChain(
+            builder,
+            tryGetPointedToType(&builder, root->getDataType()),
+            irAccessChain,
+            indexes);
+        SLANG_RELEASE_ASSERT(isConstAccessChain);
+        return emitOpDebugDeclare(
+            parent,
+            nullptr,
+            m_voidType,
+            getNonSemanticDebugInfoExtInst(),
+            spvDebugLocalVar,
+            root,
+            getDwarfExpr(),
+            indexes);
+    }
+
     SpvInst* emitDebugVarBackingLocalVarDeclaration(SpvInstParent* parent, IRDebugVar* debugVar)
     {
+        // A variable declared at existing storage needs no backing variable, because its
+        // OpDebugDeclare names that storage directly.
+        if (hasDebugDeclare(debugVar))
+            return nullptr;
+
         IRBuilder builder(debugVar);
         builder.setInsertBefore(debugVar);
         auto varType = tryGetPointedToType(&builder, debugVar->getDataType());
@@ -4956,6 +5001,11 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         case kIROp_DebugValue:
             if (shouldEmitExtendedDebugInfo)
                 *emittedSpvInst = emitDebugValue(parent, as<IRDebugValue>(inst));
+            return true;
+
+        case kIROp_DebugDeclare:
+            if (shouldEmitExtendedDebugInfo)
+                *emittedSpvInst = emitDebugDeclare(parent, as<IRDebugDeclare>(inst));
             return true;
 
         case kIROp_DebugFunction:
@@ -5893,6 +5943,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         case kIROp_DebugLine:
         case kIROp_DebugVar:
         case kIROp_DebugValue:
+        case kIROp_DebugDeclare:
         case kIROp_DebugFunction:
         case kIROp_DebugLexicalBlock:
         case kIROp_DebugInlinedAt:
