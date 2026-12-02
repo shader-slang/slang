@@ -15529,6 +15529,7 @@ static void propagatePreciseBeforeSSA(IRModule* module)
 {
     List<IRInst*> workList;
     HashSet<IRInst*> visited;
+    HashSet<IRInst*> visitedPtrs;
     IRBuilder builder(module);
 
     auto markPrecise = [&](IRInst* inst)
@@ -15539,6 +15540,44 @@ static void propagatePreciseBeforeSSA(IRModule* module)
         if (!inst->findDecoration<IRPreciseDecoration>())
             builder.addDecoration(inst, kIROp_PreciseDecoration);
         workList.add(inst);
+    };
+    
+    // Helper: trace all direct, field, element, and swizzled stores to a pointer.
+    auto tracePointerWrites = [&](IRInst* initialPtr)
+    {
+        if (!initialPtr || visitedPtrs.contains(initialPtr))
+            return;
+
+        List<IRInst*> ptrQueue;
+        visitedPtrs.add(initialPtr);
+        ptrQueue.add(initialPtr);
+
+        for (Index p = 0; p < ptrQueue.getCount(); ++p)
+        {
+            IRInst* ptr = ptrQueue[p];
+            for (auto use = ptr->firstUse; use; use = use->nextUse)
+            {
+                IRInst* user = use->getUser();
+                if (as<IRFieldAddress>(user) || as<IRGetElementPtr>(user))
+                {
+                    if (!visitedPtrs.contains(user))
+                    {
+                        visitedPtrs.add(user);
+                        ptrQueue.add(user);
+                    }
+                }
+                else if (auto store = as<IRStore>(user))
+                {
+                    if (store->getPtr() == ptr)
+                        markPrecise(store->getVal());
+                }
+                else if (auto swizzleStore = as<IRSwizzledStore>(user))
+                {
+                    if (swizzleStore->getDest() == ptr)
+                        markPrecise(swizzleStore->getSource());
+                }
+            }
+        }
     };
 
     // 1. Recursively collect `IRPreciseDecoration` instances, including those within `IRFunc` and nested `IRGeneric` internal functions.
@@ -15563,27 +15602,22 @@ static void propagatePreciseBeforeSSA(IRModule* module)
         // If `curr` is a local memory variable (including a struct), identify all `IRStore` operations that write to it—whether directly or via a pointer to one of its fields.
         if (as<IRVar>(curr))
         {
-            List<IRInst*> ptrQueue;
-            ptrQueue.add(curr);
-            for (Index p = 0; p < ptrQueue.getCount(); ++p)
-            {
-                IRInst* ptr = ptrQueue[p];
-                for (auto use = ptr->firstUse; use; use = use->nextUse)
-                {
-                    IRInst* user = use->getUser();
-                    if (as<IRFieldAddress>(user) || as<IRGetElementPtr>(user))
-                    {
-                        ptrQueue.add(user);
-                    }
-                    else if (auto store = as<IRStore>(user))
-                    {
-                        if (store->getPtr() == ptr)
-                            markPrecise(store->getVal());
-                    }
-                }
-            }
+            tracePointerWrites(curr);
             continue;
         }
+        
+        if (as<IRStructKey>(curr))
+        {
+            for (auto use = curr->firstUse; use; use = use->nextUse)
+            {
+                if (auto fieldAddr = as<IRFieldAddress>(use->getUser()))
+                {
+                    if (fieldAddr->getField() == curr)
+                       tracePointerWrites(fieldAddr);  
+                }    
+            }  
+            continue;
+        }    
 
         //If `curr` is a function marked as "precise," track all of its return values.
         if (auto func = as<IRFunc>(curr))

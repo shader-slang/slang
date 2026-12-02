@@ -1,8 +1,11 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry CSMain -stage compute
 
-// Verify that local `precise` variables propagate `NoContraction` across
-// generic inlining, 1-vector legalization, and peephole optimization.
+// Verify that local `precise` variables, struct fields, and swizzled writes
+// propagate `NoContraction` across generic inlining, 1-vector legalization,
+// and peephole optimization.
 
+// CHECK-DAG: OpDecorate %[[FIELD_ADD:[0-9]+]] NoContraction
+// CHECK-DAG: OpDecorate %[[SWIZ_MUL:[0-9]+]] NoContraction
 // CHECK-DAG: OpDecorate %[[ADD1:[0-9]+]] NoContraction
 // CHECK-DAG: OpDecorate %[[SUB1:[0-9]+]] NoContraction
 // CHECK-DAG: OpDecorate %[[SUB2:[0-9]+]] NoContraction
@@ -35,6 +38,12 @@ struct DF1
     float Low;
 };
 
+struct PreciseFieldStruct
+{
+    precise float x;
+    float y;
+};
+
 DF1 twoSumTest(float a, float b)
 {
     float s = invAdd(float1(a), float1(b)).x;
@@ -55,15 +64,30 @@ RWStructuredBuffer<float4> OutputData;
 void CSMain(uint3 tid : SV_DispatchThreadID)
 {
     float4 in0 = InputData[0];
-    DF1 sumRes = twoSumTest(in0.x, in0.y);
-    float p = invMul(float1(in0.z), float1(in0.w)).x;
 
+    // 1. Struct field declared `precise` (use distinct components to avoid CSE with twoSumTest)
+    // CHECK: %[[FIELD_ADD]] = OpFAdd %float
+    PreciseFieldStruct s;
+    s.x = in0.y + in0.z;
+    s.y = in0.w;
+
+    // 2. Swizzled write to a `precise` vector
+    // CHECK: %[[SWIZ_MUL]] = OpFMul %v2float
+    precise float4 swizVec = float4(0.0f);
+    swizVec.xy = in0.xy * in0.zw;
+
+    // 3. Generic helper functions + 1-vector legalization + twoSum
     // CHECK: %[[ADD1]] = OpFAdd %float
     // CHECK: %[[SUB1]] = OpFSub %float
     // CHECK: %[[SUB2]] = OpFSub %float
     // CHECK: %[[SUB3]] = OpFSub %float
     // CHECK: %[[SUB4]] = OpFSub %float
     // CHECK: %[[ADD2]] = OpFAdd %float
+    DF1 sumRes = twoSumTest(in0.x, in0.y);
+
     // CHECK: %[[MUL1]] = OpFMul %float
+    float p = invMul(float1(in0.z), float1(in0.w)).x;
+
     OutputData[0] = float4(sumRes.High, sumRes.Low, p, 0.0f);
+    OutputData[1] = float4(s.x, s.y, swizVec.x, swizVec.y);
 }
