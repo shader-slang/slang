@@ -2759,6 +2759,22 @@ static void SkipToEndOfLine(PreprocessorDirectiveContext* context)
     }
 }
 
+// Append the spelling of `token` to `builder`, inserting a single space
+// before it if the token was preceded by whitespace or a comment in the
+// source. The lexer drops those separators, keeping only the
+// `AfterWhitespace` flag, so this is how we reconstruct text that a
+// directive assembled out of tokens (an `#error`/`#warning` message, or a
+// `<...>` include operand): each run of whitespace or comment collapses to
+// one space.
+static void _appendTokenSpelling(StringBuilder& builder, Token const& token)
+{
+    if ((token.flags & TokenFlag::AfterWhitespace) != 0 && builder.getLength() != 0)
+    {
+        builder.append(" ");
+    }
+    builder.append(token.getContent());
+}
+
 static SourceLoc FindNextEndOfLine(
     PreprocessorDirectiveContext* context,
     SourceLoc from,
@@ -4094,15 +4110,7 @@ static String _readDirectiveMessage(PreprocessorDirectiveContext* context)
 
     while (!IsEndOfLine(context))
     {
-        Token token = AdvanceRawToken(context);
-        if (token.flags & TokenFlag::AfterWhitespace)
-        {
-            if (result.getLength() != 0)
-            {
-                result.append(" ");
-            }
-        }
-        result.append(token.getContent());
+        _appendTokenSpelling(result, AdvanceRawToken(context));
     }
 
     return result;
