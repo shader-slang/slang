@@ -52,7 +52,7 @@ public:
 
     TokenWithTrivia const& peek() { return *_cursor; }
 
-    SourceLoc const& peekLoc() { return peek().getLoc(); }
+    SourceLoc peekLoc() { return peek().getLoc(); }
 
     TokenType peekType() { return peek().getType(); }
 

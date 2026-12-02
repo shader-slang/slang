@@ -511,7 +511,9 @@ Index DocMarkupExtractor::_findStartIndex(const FindInfo& info, Location locatio
     {
         // Either the start or the end of the block have to be on the specified line
         return sourceFile->isOffsetOnLine(offset, lineIndex) ||
-               sourceFile->isOffsetOnLine(offset + tok.getLogicalSpellingLength(), lineIndex);
+               sourceFile->isOffsetOnLine(
+                   offset + uint32_t(tok.getLogicalSpellingLength()),
+                   lineIndex);
     }
     else
     {

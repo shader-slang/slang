@@ -844,9 +844,9 @@ void ASTSerialWriteContext::handleToken(ASTSerializer const& serializer, Token& 
 void ASTSerialReadContext::handleToken(ASTSerializer const& serializer, Token& value)
 {
     SLANG_SCOPED_SERIALIZER_STRUCT(serializer);
-    TokenType type;
+    TokenType type = TokenType::Unknown;
     SourceLoc loc;
-    TokenFlags flags;
+    TokenFlags flags = 0;
     serialize(serializer, type);
     serialize(serializer, loc);
     serialize(serializer, flags);
