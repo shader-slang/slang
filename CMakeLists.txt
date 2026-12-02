@@ -78,6 +78,7 @@ include(SlangTarget)
 include(AutoOption)
 include(GitHubRelease)
 include(FetchedSharedLibrary)
+include(FetchDawnTint)
 include(CheckSecureCRT)
 
 #
@@ -397,10 +398,35 @@ if(NOT SLANG_EXCLUDE_DAWN)
     set(SLANG_HAS_WEBGPU_SUPPORT ON)
 endif()
 
+enum_option(
+    SLANG_TINT_FLAVOR
+    # Default
+    FETCH_DAWN_PACKAGE_IF_POSSIBLE
+    "How to get Tint, the WGSL compiler of Dawn, for slang-tint:"
+    # Options
+    FETCH_DAWN_PACKAGE
+    "Build slang-tint with the release package of Dawn, and fail if there is no package for this platform"
+    FETCH_DAWN_PACKAGE_IF_POSSIBLE
+    "Like FETCH_DAWN_PACKAGE, except that Slang is built without slang-tint if there is no package, or if it cannot be downloaded"
+    DISABLE
+    "Do not build slang-tint and do not fetch Dawn"
+)
+# SLANG_EXCLUDE_TINT predates SLANG_TINT_FLAVOR, and existing build scripts set it. It will be
+# deprecated. It is an alias of `SLANG_TINT_FLAVOR=DISABLE`, and it takes priority over the
+# flavor. We set a normal variable instead of the cache entry, so that removing
+# SLANG_EXCLUDE_TINT restores the cached flavor.
 advanced_option(
     SLANG_EXCLUDE_TINT
-    "Optionally exclude slang-tint from the build"
+    "(Will be deprecated) Optionally exclude slang-tint from the build. This is an alias of SLANG_TINT_FLAVOR=DISABLE"
     OFF
+)
+if(SLANG_EXCLUDE_TINT)
+    set(SLANG_TINT_FLAVOR DISABLE)
+endif()
+set(SLANG_TINT_DAWN_PACKAGE_URL
+    ""
+    CACHE STRING
+    "URL, or path to a local archive or directory, of the Dawn release package for slang-tint. The default is the package of the release that Slang pins for the platform."
 )
 
 enum_option(
@@ -524,20 +550,6 @@ if(SLANG_HAS_WEBGPU_SUPPORT)
         )
             set(SLANG_WEBGPU_DAWN_BINARY_URL
                 "https://github.com/shader-slang/dawn/releases/download/${webgpu_dawn_release_tag}/webgpu_dawn-windows-x64.zip"
-            )
-        endif()
-    endif()
-endif()
-
-if(NOT SLANG_EXCLUDE_TINT)
-    if(NOT DEFINED SLANG_SLANG_TINT_BINARY_URL)
-        set(slang_tint_release_tag "slang-tint-0")
-        if(
-            CMAKE_SYSTEM_NAME MATCHES "Windows"
-            AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64"
-        )
-            set(SLANG_SLANG_TINT_BINARY_URL
-                "https://github.com/shader-slang/dawn/releases/download/${slang_tint_release_tag}/slang-tint-windows-x64.zip"
             )
         endif()
     endif()
@@ -709,17 +721,10 @@ if(SLANG_WEBGPU_DAWN_BINARY_URL)
     )
 endif()
 
-# slang-tint is only available as a fetched shared library, since it's hosted in the Dawn
-# repository, and Dawn's nested source trees are too large and onerous for us to depend
-# on.
-# We ignore the failure to fetch the library, since it's not required for the build to succeed.
-if(SLANG_SLANG_TINT_BINARY_URL)
-    copy_fetched_shared_library(
-        "slang-tint"
-        "${SLANG_SLANG_TINT_BINARY_URL}"
-        IGNORE_FAILURE
-    )
-endif()
+# slang-tint is built from source/slang-tint with the static libraries of the release packages of
+# Dawn. Dawn's nested source trees are too large and onerous for us to depend on, so we do not
+# build Tint. We continue without slang-tint if there is no package for the platform.
+fetch_dawn_package_for_slang_tint()
 
 fetch_or_build_slang_llvm()
 
@@ -752,6 +757,7 @@ add_subdirectory(source/slang-rt)
 add_subdirectory(source/compiler-core)
 add_subdirectory(source/slang-wasm)
 add_subdirectory(source/slang-glslang)
+add_subdirectory(source/slang-tint)
 add_subdirectory(tools)
 add_subdirectory(prelude)
 add_subdirectory(source/slang-core-module)

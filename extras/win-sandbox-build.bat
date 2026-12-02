@@ -154,12 +154,16 @@ if defined LOCAL_PATH (
 )
 
 set "LOCAL_PATH="
-if exist "%LOCAL_PACKAGE_CACHE_DIR_PRIMARY%\slang-tint-windows-x64" set "LOCAL_PATH=%LOCAL_PACKAGE_CACHE_DIR_PRIMARY%\slang-tint-windows-x64"
-if not defined LOCAL_PATH if exist "%LOCAL_PACKAGE_CACHE_DIR_SECONDARY%\slang-tint-windows-x64" set "LOCAL_PATH=%LOCAL_PACKAGE_CACHE_DIR_SECONDARY%\slang-tint-windows-x64"
+for /d %%I in ("%LOCAL_PACKAGE_CACHE_DIR_PRIMARY%\Dawn-*-windows-latest-Release") do (
+    if not defined LOCAL_PATH if exist "%%~fI" set "LOCAL_PATH=%%~fI"
+)
+for /d %%I in ("%LOCAL_PACKAGE_CACHE_DIR_SECONDARY%\Dawn-*-windows-latest-Release") do (
+    if not defined LOCAL_PATH if exist "%%~fI" set "LOCAL_PATH=%%~fI"
+)
 if defined LOCAL_PATH (
     set "LOCAL_PATH=!LOCAL_PATH:\=/!"
-    echo   Using local package cache for SLANG_SLANG_TINT_BINARY_URL: !LOCAL_PATH!
-    >> "%LOCAL_CACHE_INIT_FILE%" echo set^(SLANG_SLANG_TINT_BINARY_URL "!LOCAL_PATH!" CACHE STRING "" FORCE^)
+    echo   Using local package cache for SLANG_TINT_DAWN_PACKAGE_URL: !LOCAL_PATH!
+    >> "%LOCAL_CACHE_INIT_FILE%" echo set^(SLANG_TINT_DAWN_PACKAGE_URL "!LOCAL_PATH!" CACHE STRING "" FORCE^)
 )
 
 set "LLVM_LOCAL_PATH="

@@ -411,7 +411,9 @@ error if they can't be found.
 | `SLANG_ENABLE_SPIRV_TOOLS_MIMALLOC` | `FALSE` (`TRUE` on Windows)          | Enable mimalloc allocator for SPIRV-Tools to improve compilation performance                                                |
 | `SLANG_ENABLE_MIMALLOC`             | `FALSE` (`TRUE` on shared Windows)   | Use mimalloc for Slang-owned allocations                                                                                    |
 | `SLANG_EXCLUDE_DAWN`                | `FALSE` on Windows, `TRUE` elsewhere | Exclude Dawn WebGPU support from the build                                                                                  |
-| `SLANG_EXCLUDE_TINT`                | `FALSE`                              | Exclude slang-tint from the build (only relevant on Windows x64)                                                            |
+| `SLANG_TINT_FLAVOR`                 | `FETCH_DAWN_PACKAGE_IF_POSSIBLE`     | How to get Tint for slang-tint: `FETCH_DAWN_PACKAGE`, `FETCH_DAWN_PACKAGE_IF_POSSIBLE` or `DISABLE`                             |
+| `SLANG_EXCLUDE_TINT`                | `FALSE`                              | (Will be deprecated) Alias of `-DSLANG_TINT_FLAVOR=DISABLE`: exclude slang-tint from the build                              |
+| `SLANG_TINT_DAWN_PACKAGE_URL`       | System dependent                     | URL, or path to a local archive or directory, of the Dawn release package that slang-tint uses                              |
 | `SLANG_ENABLE_TIME_TRACE`           | `FALSE`                              | Enable Clang time trace profiling for build analysis (Clang only)                                                           |
 
 ### LLVM Support
@@ -443,6 +445,22 @@ There are several options for getting llvm-support:
   - Anything else which may be linked in (for example Mesa, also dynamically
     loads the same llvm object)
 - Do not enable LLVM support: `-DSLANG_SLANG_LLVM_FLAVOR=DISABLE`
+
+### Tint Support
+
+Slang uses [Tint](https://dawn.googlesource.com/dawn/+/refs/heads/main/src/tint/), the WGSL compiler of Dawn, to validate
+the WGSL output in tests. The `slang-tint` shared library in `source/slang-tint` is a thin wrapper around Tint.
+The build does not compile Tint. It links the wrapper with the static library `webgpu_dawn` from the
+[release packages of Dawn](https://github.com/google/dawn/releases) (`Dawn-<commit>-<platform>-Release.tar.gz`).
+CMake downloads the package of the release that Slang pins in `cmake/FetchDawnTint.cmake`, and checks the SHA-256 hash of the archive.
+
+- Dawn publishes packages for x86_64 Linux, x86_64 Windows, arm64 macOS and x86_64 macOS.
+  On other platforms, such as Linux aarch64 and Windows arm64, the build continues without `slang-tint`, and the tests that need Tint are not run.
+- `-DSLANG_TINT_FLAVOR=FETCH_DAWN_PACKAGE_IF_POSSIBLE` (this is the default) builds `slang-tint` if the package is available.
+  `FETCH_DAWN_PACKAGE` is the same, but the configuration fails if there is no package.
+  `DISABLE` does not fetch Dawn and does not build `slang-tint`.
+- You can set `SLANG_TINT_DAWN_PACKAGE_URL` to use another package. It can be a URL, a path to a local archive,
+  or a path to a directory with an extracted package. The hash of such a package is not checked.
 
 To build only a standalone slang-llvm, you can run:
 

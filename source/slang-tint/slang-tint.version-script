@@ -1,0 +1,12 @@
+# Export list for slang-tint, a dlopen'd module that is never linked against. These are the names
+# TintDownstreamCompiler::init looks up; the definitions live in slang-tint.cpp.
+#
+# The static libraries of Dawn that we link in define thousands of other symbols (abseil, Tint,
+# SPIRV-Tools). `local: *` keeps all of them out of the dynamic symbol table.
+{
+    global:
+        tint_compile;
+        tint_free_result;
+    local:
+        *;
+};

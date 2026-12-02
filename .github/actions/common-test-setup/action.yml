@@ -113,6 +113,18 @@ runs:
           echo "❌ ERROR: LLVM backend support not detected - this is required to run the filecheck!"
         fi
 
+        # slang-tint is built with the release packages of Dawn. The Dawn project publishes
+        # packages for x86_64 Linux, x86_64 Windows and macOS, but not for the other platforms,
+        # and a build without a package has no Tint (see cmake/FetchDawnTint.cmake).
+        if [[ "${{ inputs.os }}" == "macos" || "${{ inputs.platform }}" == "x86_64" ]]; then
+          if echo "$supportedBackends" | grep -qiw "tint"; then
+            echo "✅ Tint backend support detected"
+          else
+            echo "❌ ERROR: Tint backend support not detected - the Dawn package is missing or slang-tint is broken"
+            exit 1
+          fi
+        fi
+
         # Function to check API support
         check_api_support() {
           local api_list=("$@")

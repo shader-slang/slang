@@ -149,8 +149,9 @@ SlangResult TintDownstreamCompiler::convert(
 
 SlangResult TintDownstreamCompiler::getVersionString(slang::IBlob** /* outVersionString */)
 {
-    // We just use Tint at whatever version is in our Dawn fork, so nobody should
-    // depend on the particular version at the moment.
+    // Tint is a part of the release package of Dawn that the build of Slang pins, and the
+    // library does not report the version, so nobody should depend on the particular version
+    // at the moment.
     return SLANG_FAIL;
 }
 

@@ -80,6 +80,7 @@
     },
     { "option": "SLANG_EXCLUDE_DAWN" },
     { "option": "SLANG_EXCLUDE_TINT" },
+    { "option": "SLANG_TINT_FLAVOR", "value": "DISABLE" },
     { "option": "SLANG_ENABLE_MIMALLOC", "windows_only": "true" },
     { "option": "SLANG_ENABLE_SPIRV_TOOLS_MIMALLOC" },
     { "option": "SLANG_ENABLE_RELEASE_LTO" },
