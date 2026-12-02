@@ -1396,6 +1396,19 @@ struct SCCPContext
         case kIROp_HLSLRWStructuredBufferType:
             constructor = "RWStructuredBuffer";
             break;
+        // The unsized buffer types are distinct source types, spelled as in hlsl.meta.slang.
+        case kIROp_HLSLUnsizedStructuredBufferType:
+            constructor = "__UnsizedStructuredBuffer";
+            break;
+        case kIROp_HLSLUnsizedRWStructuredBufferType:
+            constructor = "__UnsizedRWStructuredBuffer";
+            break;
+        case kIROp_HLSLUnsizedByteAddressBufferType:
+            constructor = "__UnsizedByteAddressBuffer";
+            break;
+        case kIROp_HLSLUnsizedRWByteAddressBufferType:
+            constructor = "__UnsizedRWByteAddressBuffer";
+            break;
         case kIROp_HLSLAppendStructuredBufferType:
             constructor = "AppendStructuredBuffer";
             break;
