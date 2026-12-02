@@ -57,4 +57,6 @@ void computeMain()
 // GLSL: } writableSizedBuffer_0;
 // GLSL-NOT: } writableSizedBuffer_{{[0-9]+}};
 // GLSL: } sizedArray_0[2];
+// GLSL-NOT: } sizedBuffer_{{[0-9]+}};
+// GLSL-NOT: } writableSizedBuffer_{{[0-9]+}};
 // GLSL-NOT: } sizedArray_{{[0-9]+}}[2];
