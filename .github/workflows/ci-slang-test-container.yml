@@ -132,8 +132,21 @@ jobs:
           done
           echo "$smokeResult"
 
+          # A backend is a downstream compiler that an API compiles with (the
+          # "Supported backends:" line). An API is a runtime environment that
+          # runs the tests (the "Check <api>: Supported" lines). Each entry is
+          # "<backend>:<api>".
+          supportedBackends=$(echo "$smokeResult" | grep 'Supported backends: ' || true)
           missing=0
-          for api in "vk,vulkan" "cuda"; do
+          for spec in "glslang:vk,vulkan" "nvrtc:cuda"; do
+            backend="${spec%%:*}"
+            api="${spec#*:}"
+            if echo "$supportedBackends" | grep -qiw "${backend}"; then
+              echo "✅ ${backend} backend support detected (needed by ${api})"
+            else
+              echo "::error::${backend} backend support not detected (needed by ${api})"
+              missing=1
+            fi
             if echo "$smokeResult" | grep -qi "${api}: Supported"; then
               echo "✅ ${api} API support detected"
             else

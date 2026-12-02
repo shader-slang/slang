@@ -113,10 +113,23 @@ runs:
           echo "❌ ERROR: LLVM backend support not detected - this is required to run the filecheck!"
         fi
 
-        # Function to check API support
-        check_api_support() {
-          local api_list=("$@")
-          for api in "${api_list[@]}"; do
+        # Check the backend that an API needs, and then the API. A backend is a
+        # downstream compiler that the API compiles with (the "Supported
+        # backends:" line). An API is a runtime environment that runs the tests
+        # (the "Check <api>: Supported" lines). Each argument is
+        # "<backend>:<api>", where <api> can list several names of the API, such
+        # as "vk,vulkan".
+        check_backend_and_api_support() {
+          local spec backend api
+          for spec in "$@"; do
+            backend="${spec%%:*}"
+            api="${spec#*:}"
+            if echo "$supportedBackends" | grep -qiw "${backend}"; then
+              echo "✅ ${backend} backend support detected (needed by ${api})"
+            else
+              echo "❌ ${backend} backend support not detected (needed by ${api})"
+              exit 1
+            fi
             if echo "$smokeResult" | grep -qi "${api}: Supported"; then
               echo "✅ ${api} API support detected"
             else
@@ -128,7 +141,9 @@ runs:
 
         # Platform-specific API checks - fail if APIs are not available
         if [[ "${{ inputs.os }}" == "macos" ]]; then
-          check_api_support "mtl,metal"
+          # macOS runs the (cpu) and (llvm) tests as well as the Metal tests,
+          # so it needs all three.
+          check_backend_and_api_support "metal:mtl,metal" "genericcpp:cpu" "llvm:llvm"
 
           # Structured environment dump (matches Linux print-env-info format)
           echo "ENV_INFO_START"
@@ -148,9 +163,9 @@ runs:
           # A job without a GPU runs the (cpu) and (llvm) tests, so it needs
           # both. The GPU APIs are not checked, because the runner can have a
           # software device, such as WARP on Windows.
-          check_api_support "cpu" "llvm"
+          check_backend_and_api_support "genericcpp:cpu" "llvm:llvm"
         elif [[ "${{ inputs.os }}" == "windows" ]]; then
-          check_api_support "vk,vulkan" "dx12,d3d12" "dx11,d3d11" "cuda" "wgpu,webgpu"
+          check_backend_and_api_support "glslang:vk,vulkan" "dxc:dx12,d3d12" "fxc:dx11,d3d11" "nvrtc:cuda" "tint:wgpu,webgpu"
 
           echo "Printing CUDA compiler version: ..."
           nvcc --version || (echo "ERROR: CUDA compiler (nvcc) not available on Windows" && exit 1)
