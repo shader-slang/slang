@@ -1757,6 +1757,20 @@ static void _lexStringLiteralBody(Lexer* lexer, char quote)
             }
             return;
 
+        case 0:
+            // An embedded NUL cannot be part of a literal; diagnose it and keep
+            // scanning so the rest of the input is still lexed.
+            if (auto sink = lexer->getDiagnosticSink())
+            {
+                diagnose(
+                    sink,
+                    _getSourceLoc(lexer),
+                    LexerDiagnostics::illegalCharacterHex,
+                    "0");
+            }
+            _advance(lexer);
+            continue;
+
         case '\\':
             // We'll do only the bare minimum escape processing to detect
             // correctly the end of the literal. The escape diagnostics is done
@@ -1822,6 +1836,21 @@ static void _lexRawStringLiteralBody(Lexer* lexer)
                 diagnose(sink, _getSourceLoc(lexer), LexerDiagnostics::endOfFileInLiteral);
             }
             return;
+
+        case 0:
+            // An embedded NUL cannot be part of a literal; diagnose it and keep
+            // scanning so the rest of the input is still lexed.
+            if (auto sink = lexer->getDiagnosticSink())
+            {
+                diagnose(
+                    sink,
+                    _getSourceLoc(lexer),
+                    LexerDiagnostics::illegalCharacterHex,
+                    "0");
+            }
+            _advance(lexer);
+            continue;
+
         default:
             _advance(lexer);
             continue;
