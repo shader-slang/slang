@@ -19,8 +19,9 @@
 // an informational warning to say so; the blocks are floored at space 1.
 //TEST:SIMPLE(filecheck=CHECK_GLOBALS): -target hlsl -profile ps_6_0 -entry main -parameter-block-base-space 1 -DWITH_GLOBALS
 
-// CHECK: pb0_t_0 : register(t0, space0);
-// CHECK: pb0_s_0 : register(s0, space0);
+// Space 0 is the default in HLSL emission, so a space-0 register carries no `, spaceN`.
+// CHECK: pb0_t_0 : register(t0);
+// CHECK: pb0_s_0 : register(s0);
 // CHECK: pb1_t_0 : register(t0, space1);
 // CHECK: pb1_s_0 : register(s0, space1);
 
@@ -35,11 +36,11 @@
 // CHECK_BASE2: pb1_s_0 : register(s0, space3);
 
 // CHECK_GLOBALS: warning{{.*}}39034
-// CHECK_GLOBALS: cbuffer{{.*}}: register(b0)
 // CHECK_GLOBALS: pb0_t_0 : register(t0, space1);
 // CHECK_GLOBALS: pb0_s_0 : register(s0, space1);
 // CHECK_GLOBALS: pb1_t_0 : register(t0, space2);
 // CHECK_GLOBALS: pb1_s_0 : register(s0, space2);
+// CHECK_GLOBALS: cbuffer{{.*}}: register(b0)
 
 struct S
 {

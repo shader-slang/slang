@@ -295,13 +295,15 @@ struct UsedRanges
 
     bool contains(UInt index) const { return findRangeContaining(index) >= 0; }
 
-    // Try to find space for `count` entries
-    UInt Allocate(VarLayout* param, const LayoutOffset count)
+    // Try to find space for `count` entries at or after `startFrom`.
+    // The scan never moves below `startFrom`, so callers can use it as a floor
+    // (e.g. ParameterBlock whole-space allocation above a reserved range).
+    UInt Allocate(VarLayout* param, const LayoutOffset count, UInt startFrom)
     {
         if (count.isInvalid())
             return 0;
 
-        UInt begin = 0;
+        UInt begin = startFrom;
 
         UInt rangeCount = ranges.getCount();
         for (UInt rr = 0; rr < rangeCount; ++rr)
@@ -320,7 +322,8 @@ struct UsedRanges
 
             // ... otherwise, we need to look at the
             // space between this range and the next
-            begin = ranges[rr].end;
+            if (ranges[rr].end > begin)
+                begin = ranges[rr].end;
         }
 
         // We've run out of ranges to check, so we
@@ -852,9 +855,23 @@ static VarLayout* markSpaceUsed(ParameterBindingContext* context, VarLayout* var
     return context->shared->usedSpaces.Add(varLayout, space, space + 1);
 }
 
-static UInt allocateUnusedSpaces(ParameterBindingContext* context, const LayoutOffset count)
+// The `ParameterBlockBaseSpace` option reserves [0, base) for uses other than
+// auto-allocated `ParameterBlock` whole spaces (e.g. a bindless descriptor heap
+// requested with `-bindless-space-index 0`). Values <= 0 mean no reservation.
+static UInt getParameterBlockBaseSpace(ParameterBindingContext* context)
 {
-    return context->shared->usedSpaces.Allocate(nullptr, count);
+    int baseSpace = context->getTargetProgram()
+                        ->getOptionSet()
+                        .getIntOption(CompilerOptionName::ParameterBlockBaseSpace);
+    return baseSpace > 0 ? (UInt)baseSpace : 0;
+}
+
+static UInt allocateUnusedSpaces(
+    ParameterBindingContext* context,
+    const LayoutOffset count,
+    UInt firstSpace)
+{
+    return context->shared->usedSpaces.Allocate(nullptr, count, firstSpace);
 }
 
 static bool shouldDisableDiagnostic(Decl* decl, DiagnosticInfo const& diagnosticInfo)
@@ -1630,7 +1647,18 @@ static void completeBindingsForParameterImpl(
     // consumes, so that we can allocate a contiguous range of
     // spaces.
     //
+    // A `ParameterBlock<T>` parameter consumes whole spaces through its
+    // `SubElementRegisterSpace` usage, while a global-scope unbounded array of
+    // some resource kind consumes a whole space through its infinite count of
+    // that kind. We track the two populations separately because the
+    // `ParameterBlockBaseSpace` option floors only the former at its base
+    // index: unbounded arrays are the bindless-heap-shaped declarations that
+    // the reserved range [0, base) exists for, so they keep the legacy
+    // first-fit-from-space-0 allocation.
+    //
     LayoutOffset spacesToAllocateCount = 0;
+    LayoutOffset parameterBlockSpaceCount = 0;
+    LayoutOffset otherSpaceCount = 0;
     for (auto typeRes : firstTypeLayout->resourceInfos)
     {
         auto kind = typeRes.kind;
@@ -1656,6 +1684,7 @@ static void completeBindingsForParameterImpl(
             if (typeRes.count.isInfinite())
             {
                 spacesToAllocateCount += 1;
+                otherSpaceCount += 1;
             }
             break;
 
@@ -1669,6 +1698,7 @@ static void completeBindingsForParameterImpl(
                 // This will be set to invalid() should we be handling an
                 // unbounded number of spaces;
                 spacesToAllocateCount += typeRes.count.getFiniteValue();
+                parameterBlockSpaceCount += typeRes.count.getFiniteValue();
                 break;
             }
 
@@ -1691,15 +1721,31 @@ static void completeBindingsForParameterImpl(
     // contiguous spaces here.
     //
     UInt firstAllocatedSpace = 0;
+    UInt firstOtherSpace = 0;
+    UInt baseSpace = getParameterBlockBaseSpace(context);
     if (spacesToAllocateCount.compare(0) == std::partial_ordering::greater)
     {
-        firstAllocatedSpace = allocateUnusedSpaces(context, spacesToAllocateCount);
+        if (baseSpace == 0)
+        {
+            // Without a base space the two populations share one pooled
+            // allocation, exactly as compilers before the option did; which
+            // hole the range lands in depends on pooling both counts, so
+            // keeping this path separate is what makes base 0 produce
+            // byte-identical layouts.
+            firstAllocatedSpace = allocateUnusedSpaces(context, spacesToAllocateCount, 0);
+        }
+        else
+        {
+            firstAllocatedSpace = allocateUnusedSpaces(context, parameterBlockSpaceCount, baseSpace);
+            firstOtherSpace = allocateUnusedSpaces(context, otherSpaceCount, 0);
+        }
     }
 
     // We'll then dole the allocated spaces (if any) out to the resource
     // categories that need them.
     //
     UInt currentAllocatedSpace = firstAllocatedSpace;
+    UInt currentOtherSpace = firstOtherSpace;
 
     for (auto typeRes : firstTypeLayout->resourceInfos)
     {
@@ -1790,8 +1836,19 @@ static void completeBindingsForParameterImpl(
         {
             bindingInfo.count = count;
             bindingInfo.index = 0;
-            bindingInfo.space = currentAllocatedSpace;
-            currentAllocatedSpace++;
+            // Whole spaces for infinite resources come from the same pooled
+            // range as the ParameterBlock spaces when no base space is in
+            // effect, and from the separate unfloored allocation otherwise.
+            if (baseSpace == 0)
+            {
+                bindingInfo.space = currentAllocatedSpace;
+                currentAllocatedSpace++;
+            }
+            else
+            {
+                bindingInfo.space = currentOtherSpace;
+                currentOtherSpace++;
+            }
         }
         else
         {
@@ -1805,7 +1862,8 @@ static void completeBindingsForParameterImpl(
             bindingInfo.count = count;
             bindingInfo.index = usedRangeSet->usedResourceRanges[(int)kind].Allocate(
                 firstVarLayout,
-                count.getFiniteValue());
+                count.getFiniteValue(),
+                0);
             bindingInfo.space = space;
         }
     }
@@ -3224,7 +3282,8 @@ struct SimpleScopeLayoutBuilder : ScopeLayoutBuilder
 
                 paramResInfo->index = usedRangeSet[int(kind)].Allocate(
                     paramVarLayout,
-                    paramTypeResInfo.count.getFiniteValue());
+                    paramTypeResInfo.count.getFiniteValue(),
+                    0);
             }
         }
         //
@@ -3286,7 +3345,8 @@ static ParameterBindingAndKindInfo _allocateConstantBufferBinding(ParameterBindi
     info.count = layoutInfo.size;
     info.index = usedRangeSet->usedResourceRanges[(int)layoutInfo.kind].Allocate(
         nullptr,
-        layoutInfo.size.getFiniteValue());
+        layoutInfo.size.getFiniteValue(),
+        0);
     info.space = space;
     return info;
 }
@@ -4743,7 +4803,7 @@ RefPtr<ProgramLayout> generateParameterBindings(TargetProgram* targetProgram, Di
         {
             // Nobody has used space zero yet, so we need
             // to make sure to reserve it for defaults.
-            defaultSpace = allocateUnusedSpaces(&context, 1);
+            defaultSpace = allocateUnusedSpaces(&context, 1, 0);
 
             // The result of this allocation had better be that
             // we got space #0, or else something has gone wrong.
@@ -4751,6 +4811,16 @@ RefPtr<ProgramLayout> generateParameterBindings(TargetProgram* targetProgram, Di
         }
 
         sharedContext.defaultSpace = defaultSpace;
+
+        // The `ParameterBlockBaseSpace` option reserves low spaces for
+        // non-ParameterBlock use, but by design it does not shift the default
+        // space that holds `$Globals` and other global-scope parameters, so
+        // tell the user those stay where they are rather than silently
+        // surprising them.
+        if (getParameterBlockBaseSpace(&context) > 0)
+        {
+            sink->diagnose(Diagnostics::ParameterBlockBaseSpaceIgnoresGlobals{});
+        }
     }
 
     // If there are any global-scope uniforms, then we need to

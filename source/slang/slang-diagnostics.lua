@@ -5248,6 +5248,13 @@ warning(
 )
 
 warning(
+    "parameter-block-base-space-ignores-globals",
+    39034,
+    "ParameterBlock base space does not shift global-scope parameters",
+    span { loc = "location", message = "'-parameter-block-base-space' applies only to ParameterBlock allocations; global-scope parameters (such as $Globals) keep their default allocation at space 0." }
+)
+
+warning(
     "register-modifier-but-no-vulkan-layout",
     39013,
     "D3D register without Vulkan binding",
