@@ -123,7 +123,9 @@ process waits. Pipe records include transferred bytes, empty peeks, failed calls
 the longest call time. Polling records include the requested sleep time. The runner
 logs failed RPC attempts and the outcome of each retry as separate events. Native
 call failures include ordinary pipe closure. The RPC outcome identifies the effect
-on the test.
+on the test. The `empty` count records either a successful peek with no data or a
+process wait that timed out, depending on the operation. Native I/O durations sum
+elapsed time per thread and can overlap across threads and endpoints.
 
 ### Other Options
 
