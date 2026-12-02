@@ -562,11 +562,14 @@ IRInst* maybeSpecializeWithGeneric(
 
 // Returns true if is not possible to produce side-effect from a value of `dataType`.
 //
-// A composite is a value type even when a field holds a pointer or class reference. A callee
-// reaches memory through such a field only after extracting it, and the function-property
-// analysis treats memory reached through an extracted value as unknown rather than as memory
-// owned by a parameter. Such a callee is therefore not inferred `ReadNone`, and not
-// `NoSideEffect` either if it writes through the field.
+// We do not look into the elements of a composite type: a struct, tuple or array that holds a
+// pointer or class reference is still a value type here. This function only asks whether a value
+// of `dataType` can itself be used to access memory. Consider `struct Holder { Counter counter; }`
+// where `Counter` is a class. Code that receives a `Holder` must first extract `counter` with a
+// projection such as `get_field` before it can access the object, and the analysis of that
+// projected value already treats the object as unknown memory. For example, a callee that reads
+// `h.counter.value` is not inferred `ReadNone`, so its callers do not need to inspect the fields
+// of the `Holder` argument.
 bool isValueType(IRInst* dataType)
 {
     dataType = getResolvedInstForDecorations(unwrapAttributedType(dataType));
