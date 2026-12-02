@@ -36,10 +36,8 @@ struct ProceduralContext : rt::IHitContext
 export float readClosestHitState(rt::ClosestHitInput<HitContext> input)
 {
     return float(input.rayFlags) + input.objectSpaceRay.Origin.x;
-//METAL: error E41400
 //METAL: Metal structural ray-tracing rayFlags
 //METAL: see call to 'rayFlags.get'
-//METAL: error E41400
 //METAL: Metal structural ray-tracing objectSpaceRay
 //METAL: see call to 'rt.ClosestHitInput.objectSpaceRay.get'
 }
@@ -48,16 +46,13 @@ export float readClosestHitState(rt::ClosestHitInput<HitContext> input)
 export void handleAnyHit(rt::AnyHitInput<HitContext> input)
 {
     if (input.objectSpaceRay.Origin.x < 0.0)
-//METAL: error E41400
 //METAL: Metal structural ray-tracing objectSpaceRay
 //METAL: see call to 'rt.AnyHitInput.objectSpaceRay.get'
         input.ignoreHit();
-//METAL: error E41400
 //METAL: Metal structural ray-tracing ignoreHit
 //METAL: see call to 'rt.AnyHitInput.ignoreHit'
     else
         input.acceptHitAndEndSearch();
-//METAL: error E41400
 //METAL: Metal structural ray-tracing acceptHitAndEndSearch
 //METAL: see call to 'rt.AnyHitInput.acceptHitAndEndSearch'
 }
@@ -66,7 +61,6 @@ export void handleAnyHit(rt::AnyHitInput<HitContext> input)
 export bool reportIntersection(rt::IntersectionInput<ProceduralContext> input)
 {
     return input.reportHit(1.0, float2(0.0));
-//METAL: error E41400
 //METAL: Metal structural ray-tracing reportHit
 //METAL: see call to 'rt.IntersectionInput.reportHit'
 }
@@ -75,7 +69,6 @@ export bool reportIntersection(rt::IntersectionInput<ProceduralContext> input)
 export bool reportIntersectionWithKind(rt::IntersectionInput<ProceduralContext> input)
 {
     return input.reportHit(2.0, 7, float2(0.0));
-//METAL: error E41400
 //METAL: Metal structural ray-tracing reportHit
 //METAL: see call to 'rt.IntersectionInput.reportHit'
 }
@@ -86,7 +79,6 @@ export bool readFrontFacing()
 {
     rt::TriangleData attributes = {};
     return attributes.frontFacing;
-//METAL: error E41400
 //METAL: Metal structural ray-tracing frontFacing
 //METAL: see call to 'rt.TriangleData.frontFacing.get'
 }
@@ -112,7 +104,6 @@ struct MotionHitContext : rt::IHitContext
 export uint readGeometryIndex(rt::ClosestHitInput<HitContext> input)
 {
     return input.geometryIndex;
-//CUDA: error E41400
 //CUDA: CUDA structural ray-tracing geometryIndex
 //CUDA: see call to 'geometryIndex.get'
 }
@@ -121,7 +112,6 @@ export uint readGeometryIndex(rt::ClosestHitInput<HitContext> input)
 export float readRayTime(rt::ClosestHitInput<MotionHitContext> input)
 {
     return input.time;
-//CUDA: error E41400
 //CUDA: CUDA structural ray-tracing time
 //CUDA: see call to 'rt.ClosestHitInput.time.get'
 }

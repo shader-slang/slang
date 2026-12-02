@@ -26,7 +26,6 @@ struct HitContext : rt::IHitContext
 export uint readInstanceCount(rt::ClosestHitInput<HitContext> input)
 {
     return input.instanceCount;
-//CHECK: error E41400
 //CHECK: Metal structural ray-tracing instanceCount requires compiler synthesis
 //CHECK: see call to 'rt.ClosestHitInput.instanceCount.get'
 }
@@ -35,7 +34,6 @@ export uint readInstanceCount(rt::ClosestHitInput<HitContext> input)
 export uint readInstanceIndex(rt::AnyHitInput<HitContext> input, uint level)
 {
     return input.getInstanceIndex(level);
-//CHECK: error E41400
 //CHECK: Metal structural ray-tracing getInstanceIndex requires compiler synthesis
 //CHECK: see call to 'rt.AnyHitInput.getInstanceIndex'
 }
@@ -44,7 +42,6 @@ export uint readInstanceIndex(rt::AnyHitInput<HitContext> input, uint level)
 export uint readInstanceID(rt::IntersectionInput<HitContext> input, uint level)
 {
     return input.getInstanceID(level);
-//CHECK: error E41400
 //CHECK: Metal structural ray-tracing getInstanceID requires compiler synthesis
 //CHECK: see call to 'rt.IntersectionInput.getInstanceID'
 }

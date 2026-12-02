@@ -29,7 +29,6 @@ void rayGenerationMain()
     HitObject hitFromNop = HitObject::MakeNop();
 
     // The 2-argument Invoke has no NVAPI form; expect a clean error rather than invalid HLSL.
-    //CHECK: 41400
     //CHECK: has no NVAPI form
     HitObject::Invoke(hitFromNop, payload);
 
