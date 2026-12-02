@@ -5955,9 +5955,23 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             specializationArgOperands.getBuffer());
     }
 
+    /// Return whether `funcExpr` names a `[CudaKernel]` function. CUDA host code launches such a
+    /// kernel by referring to the function itself, as in `kernel<<<grid, block>>>(...)`, while
+    /// host code compiled to HGBC dispatches an entry point by its module and name.
+    bool isCudaKernelReference(Expr* funcExpr)
+    {
+        auto declRefExpr = as<DeclRefExpr>(funcExpr);
+        if (!declRefExpr)
+            return false;
+        auto declRef = sharedLoweringContext.resolveAliases(declRefExpr->declRef);
+        return declRef.getDecl() && declRef.getDecl()->findModifier<CudaKernelAttribute>();
+    }
+
     LoweredValInfo visitDispatchKernelExpr(DispatchKernelExpr* expr)
     {
-        auto baseVal = lowerDispatchCallee(expr->baseFunction, expr->loc);
+        auto baseVal = isCudaKernelReference(expr->baseFunction)
+                           ? getSimpleVal(context, lowerSubExpr(expr->baseFunction))
+                           : lowerDispatchCallee(expr->baseFunction, expr->loc);
         auto threadSize = lowerRValueExpr(context, expr->threadGroupSize);
         auto groupSize = lowerRValueExpr(context, expr->dispatchSize);
         // Actual arguments to be filled in when we lower the actual call expr.
