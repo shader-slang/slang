@@ -8460,9 +8460,6 @@ int main(int argc, char** argv)
     signal(SIGPIPE, SIG_IGN);
 #endif
 
-    // Suppress modal dialogs in unattended/LLM-driven builds.
-    Slang::TestToolUtil::suppressDebugDialogs();
-
     // Fallback: run without cleanup if context initialization fails
     SlangResult res = innerMain(argc, argv);
     slang::shutdown();
