@@ -586,6 +586,10 @@ protected:
     virtual void emitPostDeclarationAttributesForType(IRInst* type) { SLANG_UNUSED(type); }
     virtual String getTargetBuiltinVarName(IRInst* inst, IRTargetBuiltinVarName builtinName);
     virtual bool doesTargetSupportPtrTypes() { return false; }
+    /// Whether the target's C dialect promotes 8/16-bit integer operands to `int`
+    /// in arithmetic, so an arithmetic expression can hold a value outside the
+    /// instruction's result type and needs an explicit narrowing cast.
+    virtual bool doesTargetPromoteSmallIntArithmetic() { return false; }
     virtual bool isResourceTypeBindless(IRType* type)
     {
         SLANG_UNUSED(type);

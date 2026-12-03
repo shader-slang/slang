@@ -2545,6 +2545,39 @@ bool CLikeSourceEmitter::shouldForceUnpackConstantBufferElements(IRInst* cbuffer
     return true;
 }
 
+/// Whether `inst` is scalar 8/16-bit integer arithmetic whose emitted C++ expression
+/// computes in a wider type than the instruction's result type. Consider
+/// `uint8_t(255) + uint8_t(1)`: the IR `Add` is typed `uint8_t` and wraps to 0, but the
+/// emitted C++ `a_0 + uint8_t(1U)` promotes both operands to `int` and evaluates to 256.
+/// Only operators whose results can leave the operand type are listed; `& | ^ >> / %`
+/// always produce values that fit the operand type, so they need no narrowing cast.
+static bool isSmallIntArithmeticNeedingNarrowingCast(IRInst* inst)
+{
+    switch (inst->getOp())
+    {
+    case kIROp_Add:
+    case kIROp_Sub:
+    case kIROp_Mul:
+    case kIROp_Lsh:
+    case kIROp_Neg:
+    case kIROp_BitNot:
+        break;
+    default:
+        return false;
+    }
+
+    switch (inst->getDataType()->getOp())
+    {
+    case kIROp_Int8Type:
+    case kIROp_UInt8Type:
+    case kIROp_Int16Type:
+    case kIROp_UInt16Type:
+        return true;
+    default:
+        return false;
+    }
+}
+
 void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inOuterPrec)
 {
     EmitOpInfo outerPrec = inOuterPrec;
@@ -2742,12 +2775,28 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
             const auto emitOp = getEmitOpForOp(inst->getOp());
             const auto info = getInfo(emitOp);
 
-            needClose = maybeEmitParens(outerPrec, info);
+            const bool needsNarrowingCast = doesTargetPromoteSmallIntArithmetic() &&
+                                            isSmallIntArithmeticNeedingNarrowingCast(inst);
+            if (needsNarrowingCast)
+            {
+                // The cast binds like a postfix call, and the operand expression inside
+                // the cast's own parentheses sees the precedence of a general expression.
+                needClose = maybeEmitParens(outerPrec, getInfo(EmitOp::Postfix));
+                emitType(inst->getDataType());
+                m_writer->emit("(");
+                outerPrec = getInfo(EmitOp::General);
+            }
+            else
+            {
+                needClose = maybeEmitParens(outerPrec, info);
+            }
             emitOperand(inst->getOperand(0), leftSide(outerPrec, info));
             m_writer->emit(" ");
             m_writer->emit(info.op);
             m_writer->emit(" ");
             emitOperand(inst->getOperand(1), rightSide(outerPrec, info));
+            if (needsNarrowingCast)
+                m_writer->emit(")");
             break;
         }
     // Unary
@@ -2760,7 +2809,21 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
             const auto emitOp = getEmitOpForOp(inst->getOp());
             const auto prec = getInfo(emitOp);
 
-            needClose = maybeEmitParens(outerPrec, prec);
+            const bool needsNarrowingCast = doesTargetPromoteSmallIntArithmetic() &&
+                                            isSmallIntArithmeticNeedingNarrowingCast(inst);
+            if (needsNarrowingCast)
+            {
+                // The cast binds like a postfix call, and the operand expression inside
+                // the cast's own parentheses sees the precedence of a general expression.
+                needClose = maybeEmitParens(outerPrec, getInfo(EmitOp::Postfix));
+                emitType(inst->getDataType());
+                m_writer->emit("(");
+                outerPrec = getInfo(EmitOp::General);
+            }
+            else
+            {
+                needClose = maybeEmitParens(outerPrec, prec);
+            }
 
             switch (inst->getOp())
             {
@@ -2786,6 +2849,8 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
             }
 
             emitOperand(operand, rightSide(outerPrec, prec));
+            if (needsNarrowingCast)
+                m_writer->emit(")");
             break;
         }
     case kIROp_Load:
