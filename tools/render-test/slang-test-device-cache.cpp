@@ -21,7 +21,7 @@ DeviceCache::getDeviceCache()
     return instance;
 }
 
-uint64_t& DeviceCache::getNextCreationOrder()
+uint64_t& DeviceCache::getNextUseOrder()
 {
     static uint64_t instance = 0;
     return instance;
@@ -55,33 +55,33 @@ std::size_t DeviceCache::DeviceCacheKeyHash::operator()(const DeviceCacheKey& ke
 }
 
 DeviceCache::CachedDevice::CachedDevice()
-    : creationOrder(0)
+    : lastUseOrder(0)
 {
 }
 
-void DeviceCache::evictOldestDeviceIfNeeded()
+void DeviceCache::evictLeastRecentlyUsedDeviceIfNeeded()
 {
     auto& deviceCache = getDeviceCache();
     if (deviceCache.size() < MAX_CACHED_DEVICES)
         return;
 
-    // Find the oldest device to evict
-    auto oldestIt = deviceCache.end();
-    uint64_t oldestCreationOrder = UINT64_MAX;
+    // Find the least recently used device to evict
+    auto lruIt = deviceCache.end();
+    uint64_t smallestUseOrder = UINT64_MAX;
 
     for (auto it = deviceCache.begin(); it != deviceCache.end(); ++it)
     {
-        if (it->second.creationOrder < oldestCreationOrder)
+        if (it->second.lastUseOrder < smallestUseOrder)
         {
-            oldestCreationOrder = it->second.creationOrder;
-            oldestIt = it;
+            smallestUseOrder = it->second.lastUseOrder;
+            lruIt = it;
         }
     }
 
-    // Remove the oldest device - ComPtr will handle the actual device release
-    if (oldestIt != deviceCache.end())
+    // Remove the least recently used device - ComPtr will handle the actual device release
+    if (lruIt != deviceCache.end())
     {
-        deviceCache.erase(oldestIt);
+        deviceCache.erase(lruIt);
     }
 }
 
@@ -111,7 +111,7 @@ SlangResult DeviceCache::acquireDevice(
 
     std::lock_guard<std::mutex> lock(getMutex());
     auto& deviceCache = getDeviceCache();
-    auto& nextCreationOrder = getNextCreationOrder();
+    auto& nextUseOrder = getNextUseOrder();
 
     // Create cache key
     DeviceCacheKey key;
@@ -125,23 +125,23 @@ SlangResult DeviceCache::acquireDevice(
     key.dx12ExperimentalFeatures = (desc.next != nullptr);
     key.slangGlobalSession = desc.slang.slangGlobalSession;
 
-    // Evict oldest device if we've reached the limit
-    evictOldestDeviceIfNeeded();
-
-    // Check if we have a cached device
+    // Check if we have a cached device before evicting anything: a cache hit must never
+    // destroy a device, so eviction happens only on a miss, right before inserting a newly
+    // created device.
     auto it = deviceCache.find(key);
     if (it != deviceCache.end() && it->second.device)
     {
         // Hit: return the cached device and the bridge it was created with (stored together).
         SLANG_ASSERT(it->second.bridge);
+        it->second.lastUseOrder = nextUseOrder++;
         *outDevice = it->second.device.get();
         (*outDevice)->addRef();
         *outBridge = it->second.bridge;
         return SLANG_OK;
     }
 
-    // Miss: create the device wired to a fresh retained bridge, and cache them together so a later
-    // hit returns the same bridge.
+    // Miss: create the device wired to a fresh retained bridge, and cache them together so a
+    // later hit returns the same bridge.
     Slang::RefPtr<renderer_test::CoreToRHIDebugBridge> bridge =
         renderer_test::createRetainedCoreToRHIDebugBridge();
     rhi::DeviceDesc localDesc = desc;
@@ -151,14 +151,17 @@ SlangResult DeviceCache::acquireDevice(
     SlangResult result = rhi::getRHI()->createDevice(localDesc, device.writeRef());
     if (SLANG_FAILED(result))
     {
+        // A failed creation inserts nothing, so it must not evict a working device either.
         return result;
     }
 
-    // Cache the device together with the bridge it was created with.
+    // Cache the device together with the bridge it was created with, evicting the least
+    // recently used entry to make room.
+    evictLeastRecentlyUsedDeviceIfNeeded();
     CachedDevice& cached = deviceCache[key];
     cached.device = device;
     cached.bridge = bridge;
-    cached.creationOrder = nextCreationOrder++;
+    cached.lastUseOrder = nextUseOrder++;
 
     // Return the device with proper reference counting
     *outDevice = device.get();

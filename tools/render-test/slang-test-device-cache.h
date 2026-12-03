@@ -48,7 +48,10 @@ public:
         // be re-pointed, so acquireDevice returns this exact bridge on reuse (see #11856).
         Slang::RefPtr<renderer_test::CoreToRHIDebugBridge> bridge;
 
-        uint64_t creationOrder;
+        // Monotonic stamp of the last acquire that used this entry, assigned at insertion and
+        // refreshed on every cache hit; the cache evicts the entry with the smallest stamp, i.e.
+        // the least recently used one.
+        uint64_t lastUseOrder;
 
         CachedDevice();
     };
@@ -59,9 +62,9 @@ private:
     // Use function-local statics to control destruction order (Meyer's singleton pattern)
     static std::mutex& getMutex();
     static std::unordered_map<DeviceCacheKey, CachedDevice, DeviceCacheKeyHash>& getDeviceCache();
-    static uint64_t& getNextCreationOrder();
+    static uint64_t& getNextUseOrder();
 
-    static void evictOldestDeviceIfNeeded();
+    static void evictLeastRecentlyUsedDeviceIfNeeded();
 
 public:
     // Acquires or reuses a device for `desc` and returns the bridge it is wired to via `outBridge`
