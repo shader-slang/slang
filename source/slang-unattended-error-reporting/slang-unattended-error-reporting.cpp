@@ -21,8 +21,12 @@
 // executable and DLL carries a private copy of the CRT, with its own report hooks, abort behavior
 // and error mode. Configuring the CRT from `main` only reaches the executable's copy, which is why
 // we link this initializer into every module instead.
+//
+// CMake compiles and links this file only when `SLANG_IGNORE_ABORT_MSG` is ON, and defines the
+// macro for it. The `#if` below states the same condition in the source, so that a reader can see
+// that the initializer never runs in a build with the option OFF.
 
-#if defined(_MSC_VER)
+#if SLANG_IGNORE_ABORT_MSG && defined(_MSC_VER)
 
 #include <crtdbg.h>
 #include <signal.h>
@@ -256,4 +260,4 @@ const UnattendedErrorReportingInitializer gUnattendedErrorReportingInitializer;
 
 } // namespace
 
-#endif
+#endif // SLANG_IGNORE_ABORT_MSG && defined(_MSC_VER)

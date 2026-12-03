@@ -15,4 +15,10 @@ if(SLANG_IGNORE_ABORT_MSG AND MSVC)
         SKIP_SANITIZERS
         EXCLUDE_FROM_ALL
     )
+    # The source repeats the option as an explicit `#if`, so only this object
+    # needs the macro; toggling the option still recompiles nothing else.
+    target_compile_definitions(
+        slang-unattended-error-reporting
+        PRIVATE SLANG_IGNORE_ABORT_MSG=1
+    )
 endif()
