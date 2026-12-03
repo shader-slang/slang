@@ -4,7 +4,6 @@
 
 #include <mutex>
 #include <slang-rhi.h>
-#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -18,12 +17,15 @@ class DeviceCache
 public:
     struct DeviceCacheKey
     {
+        // The key holds only fields that change the device itself. It deliberately omits
+        // compiler-facing settings (profile, target flags, matrix layout): render-test compiles
+        // the test shader in its own session, and only the D3D12 backend even reads the profile
+        // at device creation, which render-test re-checks via hasFeature on reuse. Omitting them
+        // keeps one live device per API instead of one per compilation setting, so a test server
+        // holds few enough devices to stay inside the machine-wide driver context pool.
         rhi::DeviceType deviceType;
         bool enableValidation;
         bool enableRayTracingValidation;
-        std::string profileName;
-        SlangTargetFlags targetFlags;
-        SlangMatrixLayoutMode defaultMatrixLayoutMode;
         uint32_t nvapiExtUavSlot;
         bool dx12ExperimentalFeatures;
 

@@ -197,22 +197,41 @@ static void _outputProfileTime(uint64_t startTicks, uint64_t endTicks)
     out.print("profile-time=%g\n", time);
 }
 
-static rhi::Feature _getFeatureFromName(const UnownedStringSlice& featureName)
+// Recognized rhi::Feature names (the `name` spellings from SLANG_RHI_FEATURES), shared by
+// -render-feature lookup and the profile-to-shader-model mapping below.
+struct FeatureNameMapEntry
 {
-    struct FeatureNameMapEntry
-    {
-        const char* name;
-        rhi::Feature feature;
-    };
+    const char* name;
+    rhi::Feature feature;
+};
 
 #define SLANG_RHI_FEATURES_X(id, name) {name, rhi::Feature::id},
-    static const FeatureNameMapEntry kFeatureNameMap[] = {SLANG_RHI_FEATURES(SLANG_RHI_FEATURES_X)};
+static const FeatureNameMapEntry kFeatureNameMap[] = {SLANG_RHI_FEATURES(SLANG_RHI_FEATURES_X)};
 #undef SLANG_RHI_FEATURES_X
 
+static rhi::Feature _getFeatureFromName(const UnownedStringSlice& featureName)
+{
     for (auto& entry : kFeatureNameMap)
         if (featureName == UnownedStringSlice(entry.name))
             return entry.feature;
 
+    return rhi::Feature::_Count;
+}
+
+// Map a target profile name such as "cs_6_0" or "sm_6_9" to the rhi::Feature for its shader
+// model, or Feature::_Count when the profile carries no known model. Only the trailing "x_y"
+// version of a profile is significant — the same rule the D3D12 backend applies when it parses
+// a profile at device creation — so every stage spelling of one model (cs_6_0, sm_6_0, ps_6_0…)
+// maps to the same feature, and spellings below the backend's model list (e.g. cs_5_0) map to
+// _Count, which callers treat as "no model check".
+static rhi::Feature _getShaderModelFeatureFromProfileName(const UnownedStringSlice& profileName)
+{
+    for (auto& entry : kFeatureNameMap)
+    {
+        UnownedStringSlice name(entry.name);
+        if (name.startsWith("sm_") && profileName.endsWith(name.tail(3)))
+            return entry.feature;
+    }
     return rhi::Feature::_Count;
 }
 
@@ -2108,6 +2127,26 @@ static SlangResult _innerMain(
         {
             // If doesn't have required feature... we have to give up
             if (!deviceWrapper->hasFeature(feature))
+            {
+                return SLANG_E_NOT_AVAILABLE;
+            }
+        }
+
+        // The device cache keys devices without the requested profile, so a cache hit can hand
+        // back a device that was created for a lower shader model. D3D12 is the only backend that
+        // gates device creation on the profile (it refuses with SLANG_E_NOT_AVAILABLE when the
+        // requested model exceeds the device's highest supported one), so re-establish that gate
+        // here on reuse: require the feature for the profile's shader model, which is equivalent
+        // because the D3D12 backend reports a feature for every model up to its highest.
+        // Returning SLANG_E_NOT_AVAILABLE makes the test harness ignore the test, matching a
+        // refused fresh creation.
+        if (options.profileName.getLength())
+        {
+            rhi::Feature shaderModelFeature =
+                _getShaderModelFeatureFromProfileName(options.profileName.getUnownedSlice());
+            if (shaderModelFeature != rhi::Feature::_Count &&
+                deviceWrapper->getInfo().deviceType == rhi::DeviceType::D3D12 &&
+                !deviceWrapper->hasFeature(shaderModelFeature))
             {
                 return SLANG_E_NOT_AVAILABLE;
             }

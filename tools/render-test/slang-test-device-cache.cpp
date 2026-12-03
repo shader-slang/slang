@@ -31,8 +31,6 @@ bool DeviceCache::DeviceCacheKey::operator==(const DeviceCacheKey& other) const
 {
     return deviceType == other.deviceType && enableValidation == other.enableValidation &&
            enableRayTracingValidation == other.enableRayTracingValidation &&
-           profileName == other.profileName && targetFlags == other.targetFlags &&
-           defaultMatrixLayoutMode == other.defaultMatrixLayoutMode &&
            nvapiExtUavSlot == other.nvapiExtUavSlot &&
            dx12ExperimentalFeatures == other.dx12ExperimentalFeatures &&
            slangGlobalSession == other.slangGlobalSession;
@@ -43,15 +41,11 @@ std::size_t DeviceCache::DeviceCacheKeyHash::operator()(const DeviceCacheKey& ke
     std::size_t h1 = std::hash<int>{}(static_cast<int>(key.deviceType));
     std::size_t h2 = std::hash<bool>{}(key.enableValidation);
     std::size_t h3 = std::hash<bool>{}(key.enableRayTracingValidation);
-    std::size_t h4 = std::hash<std::string>{}(key.profileName);
-    std::size_t h5 = std::hash<unsigned int>{}(static_cast<unsigned int>(key.targetFlags));
-    std::size_t h6 = std::hash<int>{}(static_cast<int>(key.defaultMatrixLayoutMode));
-    std::size_t h7 = std::hash<uint32_t>{}(key.nvapiExtUavSlot);
-    std::size_t h8 = std::hash<bool>{}(key.dx12ExperimentalFeatures);
-    std::size_t h9 = std::hash<slang::IGlobalSession*>{}(key.slangGlobalSession);
+    std::size_t h4 = std::hash<uint32_t>{}(key.nvapiExtUavSlot);
+    std::size_t h5 = std::hash<bool>{}(key.dx12ExperimentalFeatures);
+    std::size_t h6 = std::hash<slang::IGlobalSession*>{}(key.slangGlobalSession);
 
-    return h1 ^ (h2 << 1) ^ (h3 << 2) ^ (h4 << 3) ^ (h5 << 4) ^ (h6 << 5) ^ (h7 << 6) ^ (h8 << 7) ^
-           (h9 << 8);
+    return h1 ^ (h2 << 1) ^ (h3 << 2) ^ (h4 << 3) ^ (h5 << 4) ^ (h6 << 5);
 }
 
 DeviceCache::CachedDevice::CachedDevice()
@@ -118,9 +112,6 @@ SlangResult DeviceCache::acquireDevice(
     key.deviceType = desc.deviceType;
     key.enableValidation = desc.enableValidation;
     key.enableRayTracingValidation = desc.enableRayTracingValidation;
-    key.profileName = desc.slang.targetProfile ? desc.slang.targetProfile : "Unknown";
-    key.targetFlags = desc.slang.targetFlags;
-    key.defaultMatrixLayoutMode = desc.slang.defaultMatrixLayoutMode;
     key.nvapiExtUavSlot = desc.nvapiExtUavSlot;
     key.dx12ExperimentalFeatures = (desc.next != nullptr);
     key.slangGlobalSession = desc.slang.slangGlobalSession;
