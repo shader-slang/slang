@@ -7,8 +7,8 @@
 // The int-to-float fold reads the constant in its source type, so an unsigned 64-bit value with
 // the top bit set converts to its unsigned value. The constant's payload is an `IRIntegerValue`,
 // which stores such a value as a negative number, and reading it as signed used to fold
-// `float(0xFFFFFFFFFFFFFFFFull)` to -1.0. This test covers that case for `float` and `double`
-// destinations, in initializers and in function bodies, alongside the neighboring folds:
+// `float(0xFFFFFFFFFFFFFFFFull)` to -1.0. This test covers that case for `float`, `double` and
+// `half` destinations, in initializers and in function bodies, alongside the neighboring folds:
 // signed and narrower integer sources, `bool` sources, enum constants (which lower through the
 // same unsigned 64-bit intermediate as the run-time conversion), casts between integer widths,
 // casts from integer to `bool`, casts from floating point to integer in and out of range, and
@@ -20,7 +20,7 @@ enum Color : uint64_t
     Zero = 0,
 };
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outBuf
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outBuf
 RWStructuredBuffer<float> outBuf;
 
 static const float kFromConst = float(0xFFFFFFFFFFFFFFFFull);
@@ -78,32 +78,40 @@ void computeMain()
     // Bit casts.
     outBuf[24] = float(bit_cast<uint>(1.0f));
     outBuf[25] = float(bit_cast<double>(uint64_t(0x3FF0000000000000ull)));
+
+    // A `half` destination with the top bit set: the value overflows `half`, and the fold
+    // converts to +inf like the run-time conversion does.
+    outBuf[26] = float(half(0xFFFFFFFFFFFFFFFFull));
 }
 
+// Each `CHECK-NEXT` matches one full output line, so a folded value cannot slide by on the
+// `.000000` remainder of the previous line. The whole pattern lives in one `{{...}}` block:
+// text between two blocks is matched literally, so the escaped dot must stay inside the regex.
 // CHECK: type: float
-// CHECK: 18446744073709551616
-// CHECK: 1.844674
-// CHECK: 18446744073709551616
-// CHECK: 18446744073709551616
-// CHECK: -9223372036854775808
-// CHECK: 9223372036854775808
-// CHECK: 4294967296
-// CHECK: -1
-// CHECK: 255
-// CHECK: -128
-// CHECK: 1
-// CHECK: 0
-// CHECK: 40000
-// CHECK: 18446744073709551616
-// CHECK: 1
-// CHECK: 0
-// CHECK: 4294967296
-// CHECK: -56
-// CHECK: 255
-// CHECK: -1
-// CHECK: 65535
-// CHECK: -1
-// CHECK: 42
-// CHECK: {{^[0-9]+(\.[0-9]+)?$}}
-// CHECK: 1065353216
-// CHECK: 1
+// CHECK-NEXT: {{^18446744073709551616\.000000$}}
+// CHECK-NEXT: {{^1\.844674$}}
+// CHECK-NEXT: {{^18446744073709551616\.000000$}}
+// CHECK-NEXT: {{^18446744073709551616\.000000$}}
+// CHECK-NEXT: {{^-9223372036854775808\.000000$}}
+// CHECK-NEXT: {{^9223372036854775808\.000000$}}
+// CHECK-NEXT: {{^4294967296\.000000$}}
+// CHECK-NEXT: {{^-1\.000000$}}
+// CHECK-NEXT: {{^255\.000000$}}
+// CHECK-NEXT: {{^-128\.000000$}}
+// CHECK-NEXT: {{^1\.000000$}}
+// CHECK-NEXT: {{^0\.000000$}}
+// CHECK-NEXT: {{^40000\.000000$}}
+// CHECK-NEXT: {{^18446744073709551616\.000000$}}
+// CHECK-NEXT: {{^1\.000000$}}
+// CHECK-NEXT: {{^0\.000000$}}
+// CHECK-NEXT: {{^4294967296\.000000$}}
+// CHECK-NEXT: {{^-56\.000000$}}
+// CHECK-NEXT: {{^255\.000000$}}
+// CHECK-NEXT: {{^-1\.000000$}}
+// CHECK-NEXT: {{^65535\.000000$}}
+// CHECK-NEXT: {{^-1\.000000$}}
+// CHECK-NEXT: {{^42\.000000$}}
+// CHECK-NEXT: {{^[0-9]+(\.[0-9]+)?$}}
+// CHECK-NEXT: {{^1065353216\.000000$}}
+// CHECK-NEXT: {{^1\.000000$}}
+// CHECK-NEXT: {{^inf$}}
