@@ -29,6 +29,15 @@ int test(bool a, bool b)
     uintptr_t up = b;
 //CHECK:           ^ implicit conversion not recommended
 //CHECK:           ^ implicit conversion from 'bool' to 'uintptr_t' is not recommended
+    int16_t i16 = a;
+//CHECK:          ^ implicit conversion not recommended
+//CHECK:          ^ implicit conversion from 'bool' to 'int16_t' is not recommended
+    uint16_t u16 = b;
+//CHECK:           ^ implicit conversion not recommended
+//CHECK:           ^ implicit conversion from 'bool' to 'uint16_t' is not recommended
+    uint64_t u64 = a;
+//CHECK:           ^ implicit conversion not recommended
+//CHECK:           ^ implicit conversion from 'bool' to 'uint64_t' is not recommended
     intptr_t ip = a;
 //CHECK:          ^ implicit conversion not recommended
 //CHECK:          ^ implicit conversion from 'bool' to 'intptr_t' is not recommended
@@ -40,6 +49,9 @@ int test(bool a, bool b)
 //CHECK:           ^^^^ implicit conversion from 'bool' to 'intptr_t' is not recommended
     int count = 0;
     count += a;
+//CHECK:     ^ implicit conversion not recommended
+//CHECK:     ^ implicit conversion from 'bool' to 'int' is not recommended
+    count |= a;
 //CHECK:     ^ implicit conversion not recommended
 //CHECK:     ^ implicit conversion from 'bool' to 'int' is not recommended
     int z = 0;
@@ -102,9 +114,14 @@ int test(bool a, bool b)
 //CHECK:      ^ implicit conversion from 'bool' to 'int' is not recommended
 //CHECK:           ^ implicit conversion not recommended
 //CHECK:           ^ implicit conversion from 'bool' to 'int' is not recommended
+    int mixed = a + 1;
+//CHECK:        ^ implicit conversion not recommended
+//CHECK:        ^ implicit conversion from 'bool' to 'int' is not recommended
     int neg = -a;
 //CHECK:       ^ implicit conversion not recommended
 //CHECK:       ^ implicit conversion from 'bool' to 'int' is not recommended
+    // `bool` to `float` keeps warning via the pre-existing cost-based branch,
+    // not the new type-keyed branch; pinned here as the boundary case.
     float f = a;
 //CHECK:      ^ implicit conversion not recommended
 //CHECK:      ^ implicit conversion from 'bool' to 'float' is not recommended
