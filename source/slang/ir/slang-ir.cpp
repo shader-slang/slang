@@ -5809,6 +5809,10 @@ IRInst* IRBuilder::emitFieldExtract(IRInst* base, IRInst* fieldKey)
 
 IRInst* IRBuilder::emitFieldExtract(IRType* type, IRInst* base, IRInst* field)
 {
+    // A field of a class is storage in a heap object, not part of the class-typed value, so it is
+    // read with a `load` from `emitFieldAddress` on the reference instead.
+    SLANG_ASSERT(!as<IRClassType>(base->getDataType()));
+
     auto inst = createInst<IRFieldExtract>(this, kIROp_FieldExtract, type, base, field);
 
     addInst(inst);
@@ -5853,9 +5857,15 @@ IRInst* IRBuilder::emitFieldAddress(IRInst* basePtr, IRInst* fieldKey)
     {
         valueType = ptrLikeType->getElementType();
     }
+    else if (auto classType = as<IRClassType>(basePtrType))
+    {
+        // A class-typed value refers to its object, so its fields are addressed through it.
+        valueType = classType;
+    }
+    // A struct and a class both hold their fields as `IRStructField` children, so we look up the
+    // field the same way for either.
+    SLANG_RELEASE_ASSERT(as<IRStructType>(valueType) || as<IRClassType>(valueType));
     IRType* resultType = nullptr;
-    auto structType = as<IRStructType>(valueType);
-    SLANG_RELEASE_ASSERT(structType);
     for (auto child : valueType->getChildren())
     {
         auto field = as<IRStructField>(child);
@@ -5876,6 +5886,10 @@ IRInst* IRBuilder::emitFieldAddress(IRInst* basePtr, IRInst* fieldKey)
 
 IRInst* IRBuilder::emitFieldAddress(IRType* type, IRInst* base, IRInst* field)
 {
+    // The fields of a class are addressed through the class reference itself. A pointer to a
+    // variable that holds the reference only addresses the variable, not the object.
+    SLANG_ASSERT(!isPtrToClassType(base->getDataType()));
+
     // Propagate pointer address space if it is available on base.
     type = maybePropagateAddressSpace(this, base, type);
 
