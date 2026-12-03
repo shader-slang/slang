@@ -1,9 +1,9 @@
 ---
 generated: true
-model: claude-opus-4.8
-generated_at: 2026-06-12T10:13:29Z
-source_commit: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-watched_paths_digest: b52333a3c46debaf875894fc96056347221bef98dce0a1495d4cac0af510369e
+model: claude-sonnet-5-5
+generated_at: 2026-11-02T21:18:33Z
+source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
+watched_paths_digest: c0c551c26b5c6b8cdcd2fff95ae01f9403452087dcb8bccb74fe55a8a5992b68
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -47,7 +47,7 @@ Driven by:
 
 - [slang-lexer.cpp](../../../../source/compiler-core/slang-lexer.cpp)
   (lexer)
-- [slang-preprocessor.cpp](../../../../source/slang/slang-preprocessor.cpp)
+- [slang-preprocessor.cpp](../../../../source/slang/preprocessor/slang-preprocessor.cpp)
   (preprocessor and `#include`)
 - [slang-include-system.cpp](../../../../source/compiler-core/slang-include-system.cpp)
   (path resolution)
@@ -57,14 +57,15 @@ Detail: [01-lex-preprocess.md](01-lex-preprocess.md).
 ### Parse to AST
 
 Recursive-descent parsing produces a strongly-typed AST. Slang uses a
-two-stage strategy: at the decl-parsing stage function bodies are
-captured as raw token lists; at the body-parsing stage they are
-re-parsed lazily under the supervision of the semantic checker so that
-generic / comparison disambiguation has type information to lean on.
+two-stage strategy, selected by `ParsingStage` (`Decl` or `Body`): at
+the decl-parsing stage a function body is captured as raw tokens in an
+`UnparsedStmt`; at the body-parsing stage that token list is re-parsed
+lazily under the supervision of the semantic checker so that generic /
+comparison disambiguation has type information to lean on.
 
 Driven by:
 
-- [slang-parser.cpp](../../../../source/slang/slang-parser.cpp)
+- [slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp)
 - the `slang-ast-*.h` headers under
   [source/slang/](../../../../source/slang) (AST data model)
 
@@ -81,10 +82,10 @@ Driven by:
 
 - [slang-check.cpp](../../../../source/slang/slang-check.cpp)
 - the per-concern files
-  ([slang-check-decl.cpp](../../../../source/slang/slang-check-decl.cpp),
-  [slang-check-expr.cpp](../../../../source/slang/slang-check-expr.cpp),
-  [slang-check-stmt.cpp](../../../../source/slang/slang-check-stmt.cpp),
-  ..., [slang-check-shader.cpp](../../../../source/slang/slang-check-shader.cpp))
+  ([slang-check-decl.cpp](../../../../source/slang/semantic-checking/slang-check-decl.cpp),
+  [slang-check-expr.cpp](../../../../source/slang/semantic-checking/slang-check-expr.cpp),
+  [slang-check-stmt.cpp](../../../../source/slang/semantic-checking/slang-check-stmt.cpp),
+  ..., [slang-check-shader.cpp](../../../../source/slang/semantic-checking/slang-check-shader.cpp))
 
 Detail: [03-semantic-check.md](03-semantic-check.md).
 
@@ -92,13 +93,21 @@ Detail: [03-semantic-check.md](03-semantic-check.md).
 
 The checked AST is walked by the lowering visitor, which emits Slang
 IR via `IRBuilder`. Decls become `IRGlobalVar` / `IRFunc` /
-`IRStructType` / `IRGeneric`; statements become basic blocks with
-parameters; expressions become SSA value instructions.
+`IRStructType` / `IRGeneric`; control-flow statements create basic
+blocks and branches while ordinary statements emit instructions into
+the current block; expressions become SSA value instructions, with
+block parameters carrying values across control-flow edges.
+
+Block parameters are the IR's phi form: lowering emits them where an
+expression forks control flow, and the mandatory `constructSSA` pass
+promotes ordinary local variables into the same form. They are removed
+again before emit, so the back-ends see explicit temporaries; see the
+detail doc for the mechanics.
 
 Driven by:
 
-- [slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-- [slang-ir.cpp](../../../../source/slang/slang-ir.cpp) (`IRBuilder`,
+- [slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+- [slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) (`IRBuilder`,
   hoistable / global value deduplication)
 
 Detail: [04-ast-to-ir.md](04-ast-to-ir.md).
@@ -106,12 +115,18 @@ Detail: [04-ast-to-ir.md](04-ast-to-ir.md).
 ### IR passes
 
 The `linkAndOptimizeIR` function in
-[slang-emit.cpp](../../../../source/slang/slang-emit.cpp) (line 895 at
+[slang-emit.cpp](../../../../source/slang/slang-emit.cpp) (line 1015 at
 `source_commit`) drives a long, target-sensitive sequence of IR
 transformations between lowering and emit. The
-[source/slang/](../../../../source/slang) directory contains roughly
-160 `slang-ir-*.cpp` files implementing analyses, validations,
+[source/slang/](../../../../source/slang) directory contains 167
+`slang-ir-*.cpp` files implementing analyses, validations,
 specializations, legalizations, and target-specific lowerings.
+
+*Target-sensitive* means the pass list itself branches: whole passes
+are guarded by target predicates inside `linkAndOptimizeIR` (for
+example GLSL-specific legalization and the PyTorch binding generation).
+Differences that are only a matter of spelling are settled later, in
+the emitter.
 
 Driven by:
 
@@ -122,15 +137,27 @@ Detail: [05-ir-passes.md](05-ir-passes.md).
 
 ### Emit
 
-`emitEntryPointsSourceFromIR`
-([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 2526 at
-`source_commit`) selects the right backend for each `TargetRequest`
-and produces a target artefact: HLSL, GLSL, SPIR-V, Metal, WGSL, C++,
-CUDA, Torch glue, LLVM IR / native via `slang-llvm`, or VM bytecode.
+`CodeGenContext::emitEntryPoints` selects a dispatch path per
+`TargetRequest`. Textual targets go to `emitEntryPointsSourceFromIR`
+([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 2968 at
+`source_commit`), which picks a C-like source emitter — HLSL, GLSL,
+Metal, WGSL, C++, or CUDA, each of which emits for any entry point —
+or the Torch glue emitter. Torch glue differs from the others: the
+PyTorch binding target generates C++ wrappers only for functions
+marked `[TorchEntryPoint]` (or synthesized from `[AutoPyBindCUDA]`),
+so `-target torch` on an ordinary compute entry point has nothing to
+bind. Binary and non-source targets
+(direct SPIR-V, downstream-compiled DXIL/DXBC/metallib/PTX, LLVM IR /
+native via `slang-llvm`, and VM bytecode) are dispatched separately.
 
 Driven by:
 
-- [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) (dispatcher)
+- [slang-code-gen.cpp](../../../../source/slang/slang-code-gen.cpp)
+  (per-target dispatcher; defines `CodeGenContext::emitEntryPoints`
+  and `_emitEntryPoints`)
+- [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) (linked-IR
+  and pass orchestration, plus the C-like source-emitter selection in
+  `emitEntryPointsSourceFromIR`)
 - one `slang-emit-<target>.cpp` per backend
   ([source/slang/](../../../../source/slang))
 
@@ -142,12 +169,26 @@ The high-level objects that orchestrate the stages above live in
 [source/slang/](../../../../source/slang):
 
 - [slang-compile-request.h](../../../../source/slang/slang-compile-request.h)
-  declares `FrontEndCompileRequest` / `CompileRequestBase`;
+  declares `FrontEndCompileRequest` / `CompileRequestBase`.
+  `CompileRequestBase` holds the `Linkage` that owns the session and
+  supplies the source manager, name pool, and file system used
+  throughout parse and check;
   [slang-compile-request.cpp](../../../../source/slang/slang-compile-request.cpp)
   implements them and orchestrates the per-translation-unit front-
-  end work, including the `checkAllTranslationUnits` /
-  `checkTranslationUnit` loop (around line 513) that drives semantic
-  checking before lowering.
+  end work. Its `checkAllTranslationUnits` (line 702 at
+  `source_commit`) calls `checkTranslationUnit` once per unchecked
+  translation unit, adding each checked module to the
+  `LoadedModuleDictionary` so that later `import` decls can find it,
+  and finishes with `checkEntryPoints()` before lowering. A unit is
+  registered only once it has been checked, so an `import` resolves
+  against a sibling translation unit of the same request only when
+  that unit precedes it; a unit added afterwards is not visible to it
+  through this request-local dictionary. Module lookup by file path
+  proceeds independently of the dictionary, and ordinary `.slang`
+  inputs on a `slangc` command line are grouped into a single
+  translation unit. The
+  dictionary starts from `additionalLoadedModules` when the request
+  carries one.
 - [slang-end-to-end-request.h](../../../../source/slang/slang-end-to-end-request.h)
   declares `EndToEndCompileRequest`, which is what a single `slangc`
   invocation (or `slang::ICompileRequest`) becomes. Its
@@ -157,9 +198,13 @@ The high-level objects that orchestrate the stages above live in
   `Module`, the result object the front-end produces (AST + IR) and
   the implementation of `IModule` from
   [include/slang.h](../../../../include/slang.h).
-- [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) is the
-  back-end dispatcher invoked once the front-end has produced a
-  composite `IComponentType` for the targets to be generated.
+- [slang-code-gen.cpp](../../../../source/slang/slang-code-gen.cpp) is
+  the back-end target dispatcher invoked once the front-end has
+  produced a composite `IComponentType` for the targets to be
+  generated;
+  [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) is the
+  linked-IR and IR-pass orchestrator it calls into, and also selects
+  the C-like source emitter for textual targets.
 
 The architecture-level introduction of these objects is in
 [../architecture/overview.md](../architecture/overview.md).

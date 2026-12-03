@@ -1,22 +1,32 @@
 ---
 remediation_report: true
-remediator_model: claude-opus-4.8
-remediated_at: 2026-06-12T14:16:04Z
+remediator_model: claude-sonnet-5-5
+remediated_at: 2026-11-03T08:36:54Z
 target_doc: ir-reference/types.md
 review_report: ../../reviews/ir-reference/types.md.review.md
-target_doc_source_commit_before: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-target_doc_source_commit_after: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-actions: { fixed: 2, rejected_bogus: 0, rejected_out_of_scope: 0, deferred: 0, escalated: 0 }
+target_doc_source_commit_before: 2518a942d59b1228fc8cc70a37739baab82b6002
+target_doc_source_commit_after: 2518a942d59b1228fc8cc70a37739baab82b6002
+actions:
+  fixed: 6
+  rejected_bogus: 0
+  rejected_out_of_scope: 0
+  deferred: 0
+  escalated: 0
 ---
 
 # Remediation report for ir-reference/types.md
 
 ## Summary
-Both findings from the review were verified against source at `eb9403ef595a99c2ff6def1d538dbd7a792d9371` and both were correct and in-contract, so both were fixed. F-001 (the `interface` row claiming `interface_req_entry` children) was corrected to describe the entries as operands. F-002 (the two missing sentinel-like Type opcodes) was fixed by adding rows for `AfterBaseType` and `AfterRawPointerTypeBase`. No findings were rejected, deferred, or escalated.
+
+All six findings were verified against the current source and fixed in the document. The 52 `(synthesized)` cells now name a producer (builder call, pass, or intrinsic declaration) or state `no producer at HEAD` (`RTTIPointerType`, `GLSLImageType`, `Rate` kind, after source-wide greps). The document grew from 68.6 KB to about 73 KB, under the 98304-byte cap.
 
 ## Actions
 
 | Finding ID | Action | Rationale | Fix summary |
 | --- | --- | --- | --- |
-| F-001 | fixed | Verified: `slang-ir-insts.lua:656` declares `interface` as `global = true` (not `parent`), and `slang-lower-to-ir.cpp:11915-11918` stores each `interface_req_entry` via `irInterface->setOperand(entryIndex, constraintEntry)` after `createInterfaceType(operandCount, ...)` at `:11697-11698`. The entries are operands, not children; the existing `G` flag was already correct. | Changed the `interface` Operands cell from `(children: interface_req_entry)` to `(operands: interface_req_entry...)` and updated the summary to state the requirements are operands set via `setOperand`, with a cross-link to structure.md for the `witness_table`-children distinction. |
-| F-002 | fixed | Verified: `slang-ir-insts.lua:42` declares `{ AfterBaseType = {} }` (direct child of `Type`, no `hoistable`) and `:67` declares `{ AfterRawPointerTypeBase = {} }` (inside the `hoistable` `RawPointerTypeBase` group). `process_inst` (`:3312-3324`) marks both `is_leaf` with a defaulted `struct_name`, and `slang-ir.h.lua:288-290` emits a `kIROp_` enum per leaf; stable names 18 and 26 are assigned in `slang-ir-insts-stable-names.lua:22,30`. They are concrete leaf opcodes, not abstract group parents, so the coverage rule requires them in the table. | Added a row for `AfterBaseType` to the Basic scalar types table (em-dash C++ wrapper, blank Flags since it does not inherit `hoistable`) and a row for `AfterRawPointerTypeBase` to the Raw and RTTI pointers table (em-dash wrapper, `H` flag inherited from its group); both summaries explain the range-marker role. |
+| F-001 | fixed | `source/slang/slang-ir.h` lines 1595-1607 confirm `dataLayout` is an `IRType*` and `hasAddressSpace()` requires a non-Generic value. | Ptr callout: data layout is a type operand; `hasAddressSpace()` tests non-Generic, `getOperandCount() > 2` tests presence. |
+| F-002 | fixed | Producers confirmed by grep in `source/slang` (builders, passes, `__intrinsic_type` declarations). | Replaced all 52 `(synthesized)` cells with producers; three opcodes marked `no producer at HEAD`. |
+| F-003 | fixed | `slang-ir-lower-dynamic-dispatch-insts.cpp` line 1798 uses `getWitnessTableIDType`. | Witness-table prose now distinguishes `getWitnessTableType` and `getWitnessTableIDType`. |
+| F-004 | fixed | `slang-ir-insts.h` lines 3101-3105 read two tagged-union operands; `OptionalNoneType` is nullary. | Single-operand claim limited to the three set wrappers; tagged union and generated optional-none distinguished. |
+| F-005 | fixed | `slang-check-shader.cpp` `resolveStageOfProfileWithEntryPoint` fills an unknown profile stage from `EntryPointAttribute`. | `-stage node` described as optional. |
+| F-006 | fixed | `_common.md` line 275 forbids markup in summaries. | Removed `*named*` and `**first**` emphasis. |

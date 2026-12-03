@@ -1,6 +1,6 @@
 // unit-test-default-matrix-layout.cpp
 
-#include "../../source/core/slang-list.h"
+#include "core/slang-list.h"
 #include "slang-com-helper.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
@@ -76,7 +76,7 @@ struct DefaultMatrixLayoutTestContext
 
 } // namespace
 
-SLANG_UNIT_TEST(defaultMatrixLayout)
+SLANG_UNIT_TEST(defaultMatrixLayout, NoRenderApi)
 {
     DefaultMatrixLayoutTestContext context(unitTestContext);
 

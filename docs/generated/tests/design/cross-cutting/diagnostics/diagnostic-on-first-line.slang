@@ -1,10 +1,10 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-21T00:00:00+00:00
-//META: source_commit=d245d3be9942f0847c45c138b4c2780e7df19ecb
+//META: model=claude-sonnet-5-5
+//META: generated_at=2026-11-08T21:32:51Z
+//META: source_commit=ae4e57957a0adad3061b069b0e0eec8217779338
 //META: doc_ref=docs/generated/design/cross-cutting/diagnostics.md#source-locations-and-message-rendering
-//META: doc_section_digest=d4c1621bec12a7398cb1a9674411d74b7313361b2b6d60447dbaae79eb52f58e
-//META: purpose=Boundary: a diagnostic whose offending token sits on a `#line 1`-remapped line (numeric edge of the line-number axis) still renders with `:1:` in the file:line:column triple.
+//META: doc_section_digest=b56b816820af1c15450b34e955f5435969bcf8f2936c6dbb068f8ab21ec3dca3
+//META: purpose=Boundary: a diagnostic on line 1 (the lower edge of the line-number axis) still renders `:1:` in the decoded triple.
 //META: intent=boundary
 //META: pipeline_stage=check
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
@@ -16,7 +16,7 @@
 // confirming the line-number boundary is correctly carried through
 // SourceManager.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target hlsl -entry main -stage compute
 
 #line 1
 int g = nonexistentGlobal;

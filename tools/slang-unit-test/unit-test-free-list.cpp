@@ -1,8 +1,8 @@
 // unit-test-free-list.cpp
 
-#include "../../source/core/slang-free-list.h"
-#include "../../source/core/slang-list.h"
-#include "../../source/core/slang-random-generator.h"
+#include "core/slang-free-list.h"
+#include "core/slang-list.h"
+#include "core/slang-random-generator.h"
 #include "unit-test/slang-unit-test.h"
 
 #include <stdio.h>
@@ -10,7 +10,7 @@
 
 using namespace Slang;
 
-SLANG_UNIT_TEST(freeList)
+SLANG_UNIT_TEST(freeList, NoRenderApi)
 {
     FreeList freeList;
     freeList.init(sizeof(int), sizeof(void*), 10);

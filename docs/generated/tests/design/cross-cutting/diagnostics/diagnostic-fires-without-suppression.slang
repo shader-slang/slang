@@ -1,25 +1,24 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-20T12:30:00+00:00
-//META: source_commit=ef4af96c0996402dfe65ab0fdd347e4ae7e1a742
+//META: model=claude-sonnet-5-5
+//META: generated_at=2026-11-08T21:32:51Z
+//META: source_commit=ae4e57957a0adad3061b069b0e0eec8217779338
 //META: doc_ref=docs/generated/design/cross-cutting/diagnostics.md#diagnosticsink
-//META: doc_section_digest=9c56cd15864837ba13d0f3ca512f679e11adc378d62d03ad3125087b47fe77e6
-//META: purpose=The sink emits diagnostics by default; without an override the comma-operator warning fires as expected.
-//META: intent=negative
+//META: doc_section_digest=d8418d47e63070ba0cf68467df4c96fca1462a9b09b58fcda9b0f2dcaac6484b
+//META: purpose=With no severity override registered in the sink, the comma-operator warning E41024 reaches the user unchanged.
+//META: intent=functional
 //META: pipeline_stage=check
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// Positive control for the suppression test: without a
-// `#pragma warning(disable: ...)` the same source triggers the
-// warning. This locks in the precondition that the suppression
-// test was actually changing behavior.
+// Positive control for the suppression tests: with no override registered the
+// same comma-operator expression that `#pragma warning(disable: 41024)`
+// silences does reach the user. CHECK pins the code and message at the comma's
+// column, so the suppression tests are known to be changing behaviour.
 
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
 int main()
 {
     int x = (1, 2);
-//CHECK:      ^ 41024
+//CHECK:      ^ E41024
 //CHECK:      ^ comma operator used in expression
-// CHECK: W41024
     return x;
 }

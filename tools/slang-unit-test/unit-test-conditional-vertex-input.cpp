@@ -1,7 +1,7 @@
 // unit-test-unit-test-conditional-vertex-input.cpp
 
-#include "../../source/core/slang-io.h"
-#include "../../source/core/slang-process.h"
+#include "core/slang-io.h"
+#include "core/slang-process.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -14,7 +14,7 @@ using namespace Slang;
 // Test the compilation API for compiling an entrypoint that uses `Conditional<T>` to
 // represent conditional vertex attribute input that can be specialized away.
 
-SLANG_UNIT_TEST(conditionalVertexInput)
+SLANG_UNIT_TEST(conditionalVertexInput, NoRenderApi)
 {
     const char* userSourceBody = R"(
             struct Vertex<bool hasColor> {

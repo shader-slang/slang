@@ -1,20 +1,21 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-20T12:30:00+00:00
-//META: source_commit=ef4af96c0996402dfe65ab0fdd347e4ae7e1a742
+//META: model=claude-sonnet-5-5
+//META: generated_at=2026-11-08T21:32:51Z
+//META: source_commit=ae4e57957a0adad3061b069b0e0eec8217779338
 //META: doc_ref=docs/generated/design/cross-cutting/diagnostics.md#source-locations-and-message-rendering
-//META: doc_section_digest=d4c1621bec12a7398cb1a9674411d74b7313361b2b6d60447dbaae79eb52f58e
-//META: purpose=A diagnostic triggered inside a macro expansion renders both the use site and the underlying error message.
-//META: intent=negative
+//META: doc_section_digest=b56b816820af1c15450b34e955f5435969bcf8f2936c6dbb068f8ab21ec3dca3
+//META: purpose=A diagnostic raised inside a macro expansion still decodes to a source location and renders the expanded identifier in its message.
+//META: intent=functional
 //META: pipeline_stage=check
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// The doc says macro-expanded locations are rendered so that errors
-// triggered inside a macro point at both the use site and the macro
-// body. Expand a macro that references an undeclared identifier and
-// verify the undefined-identifier diagnostic still surfaces.
+// Verifies that a diagnostic raised inside a macro expansion still decodes to
+// a usable source location and carries the expanded spelling. A macro body
+// naming an undeclared identifier is expanded in the entry point; CHECK
+// asserts the undefined-identifier message and the expanded name, which the
+// sink can only produce by decoding the expansion's SourceLoc.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target hlsl -entry main -stage compute
 
 #define USE_UNDECLARED nonexistentVar
 

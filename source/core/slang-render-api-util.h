@@ -1,7 +1,7 @@
 #ifndef SLANG_CORE_RENDER_API_UTIL_H
 #define SLANG_CORE_RENDER_API_UTIL_H
 
-#include "../../source/core/slang-string.h"
+#include "core/slang-string.h"
 #include "slang-com-helper.h"
 
 namespace Slang
@@ -27,6 +27,7 @@ struct RenderApiFlag
 {
     enum Enum
     {
+        NoRenderApi = 0, ///< No render API
         Vulkan = 1 << int(RenderApiType::Vulkan),
         D3D12 = 1 << int(RenderApiType::D3D12),
         D3D11 = 1 << int(RenderApiType::D3D11),

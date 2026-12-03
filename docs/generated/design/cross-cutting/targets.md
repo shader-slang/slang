@@ -1,9 +1,9 @@
 ---
 generated: true
-model: claude-opus-4.8
-generated_at: 2026-06-12T10:21:40Z
-source_commit: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-watched_paths_digest: 84097e639319e025582296c205ef440d38bd023139ac79f25b4042f2e2d3f2d4
+model: claude-sonnet-5-5
+generated_at: 2026-11-02T20:06:48Z
+source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
+watched_paths_digest: 524db519639c68c87df847957eafdee39c8abdb2e708167900770ba6290809b5
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -24,25 +24,24 @@ backend details.
 
 Rows below group the public `SlangCompileTarget` values declared in
 [include/slang.h](../../../../include/slang.h) by the emit backend that
-produces them. Several enumerators correspond to format variations
-(text vs binary vs assembly, shader vs host) that flow through the
-same emit file and are dispatched by `CodeGenTarget` further down
-the pipeline.
+produces them; format variations flow through the same emit file and
+are dispatched by `CodeGenTarget` further down the pipeline.
 
 | Target group | Public `SlangCompileTarget` values | Output | Emit file(s) |
 | --- | --- | --- | --- |
-| HLSL | `SLANG_HLSL`, `SLANG_DXBC`, `SLANG_DXBC_ASM`, `SLANG_DXIL`, `SLANG_DXIL_ASM` | HLSL text plus downstream DXBC/DXIL produced via FXC / DXC | [slang-emit-hlsl.cpp](../../../../source/slang/slang-emit-hlsl.cpp) (DXBC/DXIL are downstream-compiled) |
-| GLSL | `SLANG_GLSL` (plus the deprecated `SLANG_GLSL_VULKAN_*` aliases) | GLSL text (typically forwarded to glslang for SPIR-V) | [slang-emit-glsl.cpp](../../../../source/slang/slang-emit-glsl.cpp) |
-| SPIR-V (direct) | `SLANG_SPIRV`, `SLANG_SPIRV_ASM` | SPIR-V binary or assembly | [slang-emit-spirv.cpp](../../../../source/slang/slang-emit-spirv.cpp) |
-| Metal Shading Language | `SLANG_METAL`, `SLANG_METAL_LIB`, `SLANG_METAL_LIB_ASM` | MSL text, Metal library, Metal library assembly | [slang-emit-metal.cpp](../../../../source/slang/slang-emit-metal.cpp) (`*_LIB`/`*_LIB_ASM` go through Metal's downstream tools) |
-| WGSL | `SLANG_WGSL`, `SLANG_WGSL_SPIRV`, `SLANG_WGSL_SPIRV_ASM` | WGSL text, plus SPIR-V binary/assembly produced via WGSL | [slang-emit-wgsl.cpp](../../../../source/slang/slang-emit-wgsl.cpp) |
-| C++ shader | `SLANG_CPP_SOURCE`, `SLANG_C_SOURCE`, `SLANG_CPP_HEADER` | C/C++ text linked against `slang-rt`; header variant emits a declarations-only file | [slang-emit-cpp.cpp](../../../../source/slang/slang-emit-cpp.cpp) |
-| C++ host | `SLANG_HOST_CPP_SOURCE`, `SLANG_HOST_HOST_CALLABLE`, `SLANG_HOST_SHARED_LIBRARY`, `SLANG_SHADER_HOST_CALLABLE`, `SLANG_HOST_EXECUTABLE`, `SLANG_SHADER_SHARED_LIBRARY`, `SLANG_HOST_OBJECT_CODE`, `SLANG_OBJECT_CODE` | Host-side C++ source, callable code, shared libraries, executables, and object code | [slang-emit-cpp.cpp](../../../../source/slang/slang-emit-cpp.cpp) (binaries are downstream-compiled) |
-| CUDA | `SLANG_CUDA_SOURCE`, `SLANG_PTX`, `SLANG_CUDA_OBJECT_CODE`, `SLANG_CUDA_HEADER` | CUDA text, PTX, object code, header | [slang-emit-cuda.cpp](../../../../source/slang/slang-emit-cuda.cpp) (PTX and object code via NVRTC / nvcc) |
-| Torch glue | `SLANG_CPP_PYTORCH_BINDING` | C++ PyTorch binding | [slang-emit-torch.cpp](../../../../source/slang/slang-emit-torch.cpp) |
-| LLVM | `SLANG_HOST_LLVM_IR`, `SLANG_SHADER_LLVM_IR` | Native or LLVM-IR via `slang-llvm` | [slang-emit-llvm.cpp](../../../../source/slang/slang-emit-llvm.cpp) |
-| VM | `SLANG_HOST_VM` | Slang interpreter bytecode | [slang-emit-vm.cpp](../../../../source/slang/slang-emit-vm.cpp) |
-| Slang round-trip | (no dedicated public target; used internally) | Re-emit Slang source | [slang-emit-slang.cpp](../../../../source/slang/slang-emit-slang.cpp) |
+| HLSL | `SLANG_HLSL`, `SLANG_DXBC`, `SLANG_DXBC_ASM`, `SLANG_DXIL`, `SLANG_DXIL_ASM` | HLSL text plus downstream DXBC/DXIL produced via FXC / DXC | [slang-emit-hlsl.cpp](../../../../source/slang/emission/slang-emit-hlsl.cpp) (DXBC/DXIL are downstream-compiled) |
+| GLSL | `SLANG_GLSL`, plus the retained-but-removed `SLANG_GLSL_VULKAN_DEPRECATED` and `SLANG_GLSL_VULKAN_ONE_DESC_DEPRECATED` enumerators | GLSL text (typically forwarded to glslang for SPIR-V) | [slang-emit-glsl.cpp](../../../../source/slang/emission/slang-emit-glsl.cpp) |
+| SPIR-V (direct) | `SLANG_SPIRV`, `SLANG_SPIRV_ASM` | SPIR-V binary or assembly | [slang-emit-spirv.cpp](../../../../source/slang/emission/slang-emit-spirv.cpp) |
+| Metal Shading Language | `SLANG_METAL`, `SLANG_METAL_LIB`, `SLANG_METAL_LIB_ASM` | MSL text, Metal library, Metal library assembly | [slang-emit-metal.cpp](../../../../source/slang/emission/slang-emit-metal.cpp) (`*_LIB`/`*_LIB_ASM` go through Metal's downstream tools) |
+| WGSL | `SLANG_WGSL`, `SLANG_WGSL_SPIRV`, `SLANG_WGSL_SPIRV_ASM` | WGSL text, plus SPIR-V binary/assembly produced via WGSL | [slang-emit-wgsl.cpp](../../../../source/slang/emission/slang-emit-wgsl.cpp) |
+| C++ shader | `SLANG_CPP_SOURCE`, `SLANG_CPP_HEADER` | C++ text linked against `slang-rt`; header variant emits a declarations-only file | [slang-emit-cpp.cpp](../../../../source/slang/emission/slang-emit-cpp.cpp) |
+| C source (declared only) | `SLANG_C_SOURCE` | No working emitter: `CodeGenTarget::CSource` maps to `SourceLanguage::C` in `slang-emit-c-like.cpp`, and the dispatcher in `emitEntryPointsSourceFromIR` has no `C` case, so it diagnoses `UnableToGenerateCodeForTarget` | none |
+| C++ host | `SLANG_HOST_CPP_SOURCE` | Host-side C++ source | [slang-emit-cpp.cpp](../../../../source/slang/emission/slang-emit-cpp.cpp) |
+| CUDA | `SLANG_CUDA_SOURCE`, `SLANG_PTX`, `SLANG_CUDA_OBJECT_CODE`, `SLANG_CUDA_HEADER` | CUDA text, PTX, object code, header | [slang-emit-cuda.cpp](../../../../source/slang/emission/slang-emit-cuda.cpp) (PTX and object code via NVRTC / nvcc) |
+| Torch glue | `SLANG_CPP_PYTORCH_BINDING` | C++ PyTorch binding | [slang-emit-torch.cpp](../../../../source/slang/emission/slang-emit-torch.cpp) |
+| CPU binaries / host-callable | `SLANG_HOST_HOST_CALLABLE`, `SLANG_SHADER_HOST_CALLABLE`, `SLANG_HOST_OBJECT_CODE`, `SLANG_OBJECT_CODE`, `SLANG_HOST_SHARED_LIBRARY`, `SLANG_SHADER_SHARED_LIBRARY`, `SLANG_HOST_EXECUTABLE`, `SLANG_HOST_LLVM_IR`, `SLANG_SHADER_LLVM_IR` | LLVM-IR, object code, JIT-callable code, shared libraries, executables | [slang-emit-llvm.cpp](../../../../source/slang/emission/slang-emit-llvm.cpp) when `isCPUTargetViaLLVM`: `emitLLVMForEntryPoints` in [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) calls `emitLLVMObjectFromIR`, `emitLLVMAssemblyFromIR` or `emitLLVMJITFromIR` by target; otherwise routed to a downstream C++ compiler from [slang-code-gen.cpp](../../../../source/slang/slang-code-gen.cpp) |
+| VM | `SLANG_HOST_VM` | Slang interpreter bytecode | [slang-emit-vm.cpp](../../../../source/slang/emission/slang-emit-vm.cpp) |
+| Slang round-trip | (no public target and no `CodeGenTarget` value) | Unimplemented stub: `emitSlangDeclarationsForEntryPoints` ignores its inputs and writes no source; its only caller is `emitHostVMCode` in [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) | [slang-emit-slang.cpp](../../../../source/slang/emission/slang-emit-slang.cpp) |
 
 `SLANG_TARGET_UNKNOWN` and `SLANG_TARGET_NONE` are sentinel values
 that do not select an emit backend. `SLANG_TARGET_COUNT_OF` is the
@@ -96,6 +95,19 @@ From the comments at the top of
   "keyhole" that other atoms populate. `target` and `stage` are
   distinct keyholes; an atom derived directly from an abstract
   capability is a "key atom" for that keyhole.
+- A *version family* is a chain of atoms ordered by inheritance that
+  express successive versions of one target — the Shader Model chain
+  (`_sm_4_0` ... `_sm_6_10`), the GLSL chain (`_GLSL_130` ...
+  `_GLSL_460`), the SPIR-V chain, and the MetalLib chain. Membership
+  is tested by `isTargetVersionAtom` (any family) and the per-family
+  `isSpirvVersionAtom` in
+  [slang-capability.h](../../../../source/slang/slang-capability.h).
+- A name whose spelling begins with `_` is *internal*: it is a
+  building block that user code is not expected to name directly.
+  `isInternalCapabilityName` in
+  [slang-capability.cpp](../../../../source/slang/slang-capability.cpp)
+  is just a leading-underscore test. Most public atoms are a
+  non-underscored `alias` over one or more internal `def`s.
 
 ### Definition forms
 
@@ -105,6 +117,11 @@ Three forms of declaration in `.capdef`:
   atom expands to all inherited atoms plus the new one.
 - `abstract Foo;` introduces a keyhole; no real atom is emitted.
 - `alias Foo = Bar;` introduces a name without introducing atoms.
+
+Each version family carries a `*_latest` alias naming its highest
+version (e.g. `alias _sm_latest = _sm_6_10;`), reachable from C++
+through the `getLatest*Atom()` accessors in
+[slang-capability.h](../../../../source/slang/slang-capability.h).
 
 The arithmetic of compatibility:
 
@@ -118,6 +135,13 @@ The arithmetic of compatibility:
   key atom of that keyhole (e.g. `vertex + glsl` works because
   `vertex` does not populate `target`).
 
+Inheritance is also how an extension records its *version floor*: an
+extension atom derives from the earliest target version that can host
+it (`def SPV_EXT_shader_64bit_indexing : _spirv_1_0;`), and the SPIR-V
+capability it enables derives from the extension atom. Because the
+floor is inherited, a requirement written with a higher-floor atom
+raises the effective version, which is user-visible; see the
+`-capability` discussion under [Profiles](#profiles).
 ### Runtime representation
 
 The C++ side declares `Capability` and `CapabilitySet` in
@@ -127,12 +151,23 @@ implementation in
 A `CapabilitySet` is the disjunction-of-conjunctions normal form
 described above. Operations:
 
-- Computing the join (intersection) of two capability sets — used
-  when checking whether a function's required capabilities are
-  satisfied by an entry-point's promised capabilities.
-- Inferring the minimum capability requirement of a piece of IR —
-  used by the `slang-ir-late-require-capability` pass, see
+- Computing the join (intersection) of two capability sets, used to
+  check a function's requirements against an entry point's promises.
+- Inferring the minimum capability requirement of IR, used by the
+  `slang-ir-late-require-capability` pass, see
   [../pipeline/05-ir-passes.md](../pipeline/05-ir-passes.md).
+- Classifying a single atom without hard-coding names:
+  `isDirectChildOfAbstractAtom`, `isStageAtom`, `isTargetVersionAtom`,
+  `isSpirvVersionAtom`, `isSpirvExtensionAtom`, `hasTargetAtom`;
+  `getAtomSetOfTargets` and `getAtomSetOfStages` return each
+  keyhole's populated key-atom set.
+
+Whether a shortfall in that join is fatal is a command-line choice:
+`maybeDiagnoseWarningOrError` in
+[slang-compiler.h](../../../../source/slang/slang-compiler.h) selects
+the error form under `-restrictive-capability-check` and the warning
+form otherwise, and `maybeDiagnose` drops the diagnostic under
+`-ignore-capabilities`.
 
 The high-level design is described in
 [../../../design/capabilities.md](../../../design/capabilities.md); this
@@ -140,17 +175,37 @@ document does not duplicate it.
 
 ### Auto-generated reference
 
-A `///` doc-comment immediately preceding a `def` or `alias` in the
-`.capdef` is harvested into the auto-generated capability reference
-mentioned at the top of the file
-(`a3-02-reference-capability-atoms.md`). Comments interrupted by a
-plain `//` line are dropped (per the rules near the top of
-[slang-capabilities.capdef](../../../../source/slang/slang-capabilities.capdef)).
+Every `def` and `alias` is a *documentable atom*. A run of `///`
+lines immediately preceding one is harvested into
+[a4-02-reference-capability-atoms.md](../../../user-guide/a4-02-reference-capability-atoms.md);
+a plain `//` line in the middle of the run truncates it. A line of
+the form `/// [GROUP]` selects the reference-page heading the entry
+files under, and only six groups are accepted: `[Target]`,
+`[Stage]`, `[EXT]`, `[Version]`, `[Compound]`, `[Other]`. The rules
+are spelled out in the header comment of
+[slang-capabilities.capdef](../../../../source/slang/slang-capabilities.capdef).
+
+Because a feature is usually an internal `def` plus a public `alias`,
+the doc-comment must sit on the **public alias** (e.g. `alias node =
+_node + _sm_6_8;` under `/// [Stage]`). The reference page is
+generated, never hand-edited; rerun `slang-capability-generator` with
+`--doc <output.md>` and commit it with the `.capdef`.
+
+Aliases tagged `[Compound]` in those comments are the names the
+front-end uses to gate a user-visible builtin or operation against
+the active target/stage. For example `abort` expands to `GL_EXT_shader_abort` and gates the
+variadic `abort<each T>(NativeString format, expand each T args)`
+builtin.
+`rayquery_sphere_nv` / `rayquery_lss_nv` each disjoin the per-target
+support for the NV sphere / linear-swept-spheres ray-query accessors
+and gate the matching `RayQuery` methods.
+The restriction of `subgroup_workgroup_index` to compute-class stages
+on GLSL / SPIR-V is likewise a compound alias.
 
 ## Profiles
 
-Profiles bundle a target choice with a feature level. The
-declaration is in
+A profile pins a stage and a feature-level version; it does not
+carry a target format. The declaration is in
 [slang-profile.h](../../../../source/slang/slang-profile.h);
 implementation in
 [slang-profile.cpp](../../../../source/slang/slang-profile.cpp); the
@@ -160,14 +215,86 @@ table of profile names is in
 
 A `Profile` carries:
 
-- A `Stage` (compute, vertex, fragment, geometry, hull, domain,
-  raytracing stages, mesh, amplification, ...).
-- A `Family` and `Version` (e.g. HLSL Shader Model 6_6, GLSL 450).
-- A target-language hint that the profile applies to.
+- A `Stage`, declared by the `PROFILE_STAGE` X-macro rows in
+  [slang-profile-defs.h](../../../../source/slang/slang-profile-defs.h)
+  (compute, vertex, fragment, geometry, hull, domain, the raytracing
+  stages, mesh, amplification, dispatch, and the work-graph `node`
+  stage).
+- A `Version` (e.g. HLSL Shader Model 6_6, GLSL 450). The stage and
+  the version are the only state packed into `Profile::raw`;
+  `getFamily()` derives the `ProfileFamily` from the version rather
+  than storing it. The pairing of a profile with an output format
+  lives elsewhere — in the public `TargetDesc`, whose `format` and
+  `profile` fields sit side by side in
+  [include/slang.h](../../../../include/slang.h), and in the
+  `TargetRequest` built from it.
 
-Profiles map onto capability sets at the input to the back-end:
-`-target spirv -profile glsl_450` produces a `CapabilitySet` that
-has both `glsl_450` atoms and the `spirv` target-keyhole.
+Profiles map onto capability sets at the input to the back-end, but
+the target keyhole is chosen first. `TargetRequest::getTargetCaps` in
+[slang-target.cpp](../../../../source/slang/slang-target.cpp) adds the
+target's own atom (`llvm` when `isCPUTargetViaLLVM` holds, `cpp`
+otherwise), then filters the profile's set: on the direct SPIR-V path
+it copies only the SPIR-V version and extension atoms and falls back
+to `spirv_1_5` when the profile supplies none; on the SPIR-V-via-GLSL
+path it selects `glsl` and re-expresses the SPIR-V version as a GLSL
+one. A final `join` of the whole profile set happens only when that
+set is already implied by the target set, so `-target spirv -profile
+glsl_450` does not yield a set holding both `glsl_450` and `spirv`.
+
+The capability alias a profile version maps onto carries a SPIR-V
+disjunct of its own (`sm_6_0` reaches `spirv_1_3`; `GLSL_450` lists
+`spirv_1_3`), so the `spirv_1_5` fallback applies to a compile with no
+`-profile` at all (`; Version: 1.5`); `-profile sm_6_0` and
+`-profile glsl_450` both emit `; Version: 1.3`.
+
+`Stage::Node` and the capability alias `node` (`_node + _sm_6_8`) are
+paired spellings for work-graph entry points. The floor arrives via
+`Profile::getCapabilityName`, so it raises what a node entry point
+*promises* and is not checked against the `-profile` version.
+
+### Profiles versus explicit `-capability`
+
+`-profile` pins a version within a version family; `-capability`
+adds atoms on top of it. Because many capability atoms inherit from
+a version atom, an added capability can silently *raise* the emitted
+target version above what the profile asked for. The option parser
+detects that case rather than letting the two options disagree
+quietly:
+`doRequestedCapabilitiesRaiseTargetVersionAboveProfile` in
+[slang-capability.cpp](../../../../source/slang/slang-capability.cpp)
+takes the profile's `CapabilitySet`, the list of requested
+`-capability` names, and the version family in question, and folds
+the requested capabilities in one at a time using the same
+compatibility guard as `TargetRequest::getTargetCaps` in
+[slang-target.cpp](../../../../source/slang/slang-target.cpp). If the resulting highest version in
+the family exceeds the pinned one, the call site in
+[slang-options.cpp](../../../../source/slang/slang-options.cpp)
+reports `conflicting-explicit-capability-and-profile`, defined in
+[slang-diagnostics.lua](../../../../source/slang/slang-diagnostics.lua).
+When the profile pins no version of that family, the function
+returns false and nothing is diagnosed.
+
+Reaching the diagnostic needs the profile and the target to be in
+the same family: `-target spirv -profile spirv_1_3 -capability
+SPV_KHR_cooperative_matrix` stops with `error[E00046]: a requested
+'-capability' requires a higher target version than the explicitly
+requested profile 'spirv_1_3'; ...`, while `-profile spirv_1_6` or no
+`-profile` compiles and emits a 1.6 module.
+
+With a cross-family profile (`-profile glsl_450` or `-profile sm_6_0`)
+the same line compiles silently and emits 1.6. The suppressing factor
+is a gate ahead of the folding function: the call site picks a version
+family only when `profile.getFamily()` agrees with the target format
+(`ProfileFamily::SPIRV` with `isSPIRV`, `DX` with `isD3DTarget`, `GLSL`
+with the GLSL text target, `METAL` with `isMetalTarget`), and otherwise
+never calls it.
+
+An unrecognised `-capability` atom is rejected by `findCapabilityName`
+but reported as `unknown profile '<name>'`, the same diagnostic
+`Profile::lookUp` gives an unrecognised `-profile`, because the
+`-capability` handler in
+[slang-options.cpp](../../../../source/slang/slang-options.cpp)
+reuses it.
 
 ## How target choice affects IR
 
@@ -178,17 +305,37 @@ shows through:
    `slang-ir-specialize-target-switch.cpp` and
    `slang-ir-specialize-stage-switch.cpp` (see
    [../pipeline/05-ir-passes.md](../pipeline/05-ir-passes.md))
-   resolve `[target]` / `[stage]` conditional code paths against the
-   active `TargetRequest`.
+   resolve conditional code paths in two different ways.
+   `__target_switch` is resolved against the target's capability set;
+   `__stage_switch` (lowered through `GetCurrentStage`) is resolved by
+   `specializeStageSwitch`, which takes only the IR module and
+   specializes per referencing entry point's stage. `__target_switch`
+   is used throughout
+   [core.meta.slang](../../../../source/slang/core.meta.slang); its
+   case labels are capability atom names, arms fall through, and
+   `default:` covers every target with no arm of its own:
+
+   ```slang
+   __target_switch
+   {
+   case hlsl:  return 1;
+   case glsl:
+   case spirv: return 2;
+   default:    return 99;
+   }
+   ```
+
+   With no matching arm and no `default:`, the entry point that
+   reaches the function is rejected, not the switch.
 2. **Target-specific lowering passes** named by target acronym:
-   - HLSL: [slang-ir-hlsl-legalize.cpp](../../../../source/slang/slang-ir-hlsl-legalize.cpp)
-   - GLSL: [slang-ir-glsl-legalize.cpp](../../../../source/slang/slang-ir-glsl-legalize.cpp), [slang-ir-glsl-liveness.cpp](../../../../source/slang/slang-ir-glsl-liveness.cpp)
-   - SPIR-V: [slang-ir-spirv-legalize.cpp](../../../../source/slang/slang-ir-spirv-legalize.cpp), [slang-ir-spirv-snippet.cpp](../../../../source/slang/slang-ir-spirv-snippet.cpp)
-   - Metal: [slang-ir-metal-legalize.cpp](../../../../source/slang/slang-ir-metal-legalize.cpp)
-   - WGSL: [slang-ir-wgsl-legalize.cpp](../../../../source/slang/slang-ir-wgsl-legalize.cpp)
-   - CUDA: [slang-ir-cuda-immutable-load.cpp](../../../../source/slang/slang-ir-cuda-immutable-load.cpp), [slang-ir-lower-cuda-builtin-types.cpp](../../../../source/slang/slang-ir-lower-cuda-builtin-types.cpp)
-   - Vulkan: [slang-ir-vk-invert-y.cpp](../../../../source/slang/slang-ir-vk-invert-y.cpp)
-   - Torch: [slang-ir-pytorch-cpp-binding.cpp](../../../../source/slang/slang-ir-pytorch-cpp-binding.cpp)
+   - HLSL: [slang-ir-hlsl-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-hlsl-legalize.cpp)
+   - GLSL: [slang-ir-glsl-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-glsl-legalize.cpp), [slang-ir-glsl-liveness.cpp](../../../../source/slang/ir-passes/slang-ir-glsl-liveness.cpp)
+   - SPIR-V: [slang-ir-spirv-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-spirv-legalize.cpp), [slang-ir-spirv-snippet.cpp](../../../../source/slang/emission/slang-ir-spirv-snippet.cpp)
+   - Metal: [slang-ir-metal-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-metal-legalize.cpp)
+   - WGSL: [slang-ir-wgsl-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-wgsl-legalize.cpp)
+   - CUDA: [slang-ir-cuda-immutable-load.cpp](../../../../source/slang/ir-passes/slang-ir-cuda-immutable-load.cpp), [slang-ir-lower-cuda-builtin-types.cpp](../../../../source/slang/ir-passes/slang-ir-lower-cuda-builtin-types.cpp)
+   - Vulkan: [slang-ir-vk-invert-y.cpp](../../../../source/slang/ir-passes/slang-ir-vk-invert-y.cpp)
+   - Torch: [slang-ir-pytorch-cpp-binding.cpp](../../../../source/slang/ir-passes/slang-ir-pytorch-cpp-binding.cpp)
 
 Some passes are conditional within a backend by inspecting the
 profile (e.g. an HLSL Shader Model gate). The orchestrator that
@@ -216,13 +363,17 @@ downstream tools), see the per-target pages under
 - [../target-pipelines/cuda.md](../target-pipelines/cuda.md) —
   CUDA plus nvrtc downstream.
 
-This page (`cross-cutting/targets.md`) describes the per-target
-options, capability sets, and predicate functions; the
-`target-pipelines/` pages describe the ordered pass sequence.
+This page owns the *model* — what a target is, how capability atoms
+and profiles are declared and combined, and which knobs the front-end
+consults. The `target-pipelines/` pages own the *per-target behavior*:
+pass sequence, gates, downstream tools, and emitter-level decisions. A
+statement like "on SPIR-V, construct X is emitted as Y" belongs there.
 
 ## Adding a new target
 
-The full checklist:
+The full checklist (the dependency page
+[../pipeline/06-emit.md](../pipeline/06-emit.md) has the detailed
+backend-registration steps):
 
 1. **Public API.** Add a new `SlangCompileTarget` enumerator to
    [include/slang.h](../../../../include/slang.h). Per the public-
@@ -232,14 +383,29 @@ The full checklist:
 2. **Emit backend.** Add `slang-emit-<target>.{h,cpp}` under
    [source/slang/](../../../../source/slang). For a textual target,
    subclass `CLikeSourceEmitter` from
-   [slang-emit-c-like.h](../../../../source/slang/slang-emit-c-like.h).
-3. **Dispatcher.** Wire the backend into
-   [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) — both
-   the `#include` and the dispatch logic in
-   `emitEntryPointsSourceFromIR`.
-4. **Prelude.** If the emitted code requires runtime support, add a
-   prelude header under [prelude/](../../../../prelude) and emit a
-   `#include` for it from the backend.
+   [slang-emit-c-like.h](../../../../source/slang/emission/slang-emit-c-like.h).
+3. **Dispatchers.** Add the internal `CodeGenTarget` value in
+   [slang-target.h](../../../../source/slang/slang-target.h), mapping
+   it to a `SourceLanguage` in `slang-emit-c-like.cpp` where needed.
+   For a textual target, wire the backend into
+   [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) (the
+   `#include` and the arm in `emitEntryPointsSourceFromIR`) and list
+   the target in `CodeGenContext::emitEntryPoints` in
+   [slang-code-gen.cpp](../../../../source/slang/slang-code-gen.cpp).
+   A direct backend instead needs its own emit function routed from
+   `CodeGenContext::_emitEntryPoints`; an unlisted target reaches
+   `SLANG_UNEXPECTED("unhandled code generation target")`.
+4. **Prelude.** If the emitted code requires runtime support, add
+   the prelude source under [prelude/](../../../../prelude) and
+   register its embedded string for the new `SourceLanguage` in the
+   `Session` constructor in
+   [slang-global-session.cpp](../../../../source/slang/slang-global-session.cpp),
+   alongside the CUDA, C++, and HLSL preludes.
+   `emitEntryPointsSourceFromIR` in
+   [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) then
+   writes that string into the generated source itself. Emit a
+   `#include` only for a separate runtime header you intend to ship
+   next to the generated output.
 5. **Capability atoms.** Add atoms to
    [slang-capabilities.capdef](../../../../source/slang/slang-capabilities.capdef)
    so the front-end can reject features the new target does not
@@ -270,3 +436,8 @@ The full checklist:
 - The user-facing target documentation — see
   [../../../user-guide/](../../../user-guide) and
   [../../../command-line-slangc-reference.md](../../../command-line-slangc-reference.md).
+- Per-target emitter behavior — which extension a backend declares,
+  which decoration it attaches, how a particular construct is
+  spelled in the emitted language, and which command-line options
+  change that spelling. Those belong to the matching page under
+  [../target-pipelines/](../target-pipelines).

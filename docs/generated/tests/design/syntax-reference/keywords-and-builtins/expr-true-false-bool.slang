@@ -1,9 +1,9 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-20T15:00:00+00:00
-//META: source_commit=ef4af96c0996402dfe65ab0fdd347e4ae7e1a742
+//META: model=claude-opus-5[1m]
+//META: generated_at=2026-08-04T00:00:00+00:00
+//META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/syntax-reference/keywords-and-builtins.md#expression-keywords
-//META: doc_section_digest=44ec80292e79604a0622888241e4998ddb07e1c6a708c0c3c0b8cfa44ba7028e
+//META: doc_section_digest=dfed8ec8651a096c4ad6a7aed9f4bc652318061d4ce6e334e3058975c328e942
 //META: purpose=`true` and `false` are expression keywords producing boolean-typed values; they select different branches of a conditional.
 //META: intent=functional
 //META: pipeline_stage=parse

@@ -158,6 +158,23 @@ if(NOT TARGET Vulkan::Headers)
     endif()
 endif()
 
+# Reuse Slang's Vulkan-Headers checkout when slang-rhi requests the same dependency through
+# FetchContent. Callers can still provide their own FetchContent source directory explicitly.
+if(
+    NOT DEFINED FETCHCONTENT_SOURCE_DIR_VULKAN_HEADERS
+    AND NOT SLANG_USE_SYSTEM_VULKAN_HEADERS
+)
+    if(NOT SLANG_OVERRIDE_VULKAN_HEADERS_PATH)
+        set(FETCHCONTENT_SOURCE_DIR_VULKAN_HEADERS
+            "${CMAKE_CURRENT_SOURCE_DIR}/vulkan"
+        )
+    else()
+        set(FETCHCONTENT_SOURCE_DIR_VULKAN_HEADERS
+            "${SLANG_OVERRIDE_VULKAN_HEADERS_PATH}/vulkan"
+        )
+    endif()
+endif()
+
 # metal-cpp headers
 add_library(metal-cpp INTERFACE)
 target_include_directories(
@@ -165,14 +182,89 @@ target_include_directories(
     INTERFACE "${CMAKE_CURRENT_LIST_DIR}/metal-cpp"
 )
 
-# fast_float headers (header-only). Mark as a system include so the
-# bundled headers don't trip Slang's extra warnings / -Werror.
+# fast_float headers (header-only). Mark as a system include so the bundled
+# (or override-supplied) headers don't trip Slang's extra warnings / -Werror.
 add_library(fast_float INTERFACE)
+if(NOT SLANG_OVERRIDE_FAST_FLOAT_PATH)
+    set(_fast_float_include "${CMAKE_CURRENT_LIST_DIR}/fast_float/include")
+else()
+    set(_fast_float_include
+        "${SLANG_OVERRIDE_FAST_FLOAT_PATH}/fast_float/include"
+    )
+    # The add_subdirectory-based overrides fail at configure time on a bad path
+    # because CMake errors on a missing source directory. A header-only override
+    # is just an include-dir string, so validate the user-supplied path here to
+    # fail loudly at configure time rather than as an opaque "header not found"
+    # compile error later.
+    if(NOT EXISTS "${_fast_float_include}")
+        message(
+            FATAL_ERROR
+            "SLANG_OVERRIDE_FAST_FLOAT_PATH is set to '${SLANG_OVERRIDE_FAST_FLOAT_PATH}' but '${_fast_float_include}' does not exist"
+        )
+    endif()
+endif()
 target_include_directories(
     fast_float
     ${system}
-    INTERFACE "${CMAKE_CURRENT_LIST_DIR}/fast_float/include"
+    INTERFACE "${_fast_float_include}"
 )
+
+# Slang and SPIRV-Tools share one mimalloc target. Resolve the checkout and the shared mimalloc
+# build options before either consumer is configured so slang-compiler can use mimalloc even when
+# SPIRV-Tools is disabled or provided by the system.
+set(SLANG_BUILD_MIMALLOC OFF)
+if(SLANG_ENABLE_MIMALLOC)
+    set(SLANG_BUILD_MIMALLOC ON)
+elseif(
+    SLANG_ENABLE_SLANG_GLSLANG
+    AND NOT SLANG_USE_SYSTEM_SPIRV_TOOLS
+    AND SLANG_ENABLE_SPIRV_TOOLS_MIMALLOC
+)
+    set(SLANG_BUILD_MIMALLOC ON)
+endif()
+
+set(SLANG_MIMALLOC_AVAILABLE OFF)
+if(SLANG_BUILD_MIMALLOC)
+    if(NOT SLANG_OVERRIDE_MIMALLOC_PATH)
+        # Place mimalloc in slang/external instead of spirv-tools/external for better organization.
+        set(MIMALLOC_PATH "${CMAKE_CURRENT_SOURCE_DIR}/mimalloc")
+    else()
+        set(MIMALLOC_PATH "${SLANG_OVERRIDE_MIMALLOC_PATH}/mimalloc")
+    endif()
+
+    # mimalloc is vendored as a submodule under external/mimalloc. A missing
+    # checkout means submodules were not initialized, so fail loudly at configure
+    # time, mirroring the fast_float override validation earlier in this file.
+    if(NOT EXISTS "${MIMALLOC_PATH}/CMakeLists.txt")
+        message(
+            FATAL_ERROR
+            "mimalloc source not found at ${MIMALLOC_PATH}. Run 'git submodule update --init --recursive', or set SLANG_OVERRIDE_MIMALLOC_PATH to a directory containing a 'mimalloc' checkout."
+        )
+    endif()
+
+    set(mimalloc_SOURCE_DIR "${MIMALLOC_PATH}")
+    set(SLANG_MIMALLOC_AVAILABLE ON)
+
+    # Slang and SPIRV-Tools replace the C++ allocation operators in their own sources, so
+    # mimalloc-static must not override allocation as well. We set it here, before
+    # add_subdirectory(spirv-tools), so that it applies whether SPIRV-Tools or the fallback below
+    # creates mimalloc-static.
+    set(MI_OVERRIDE OFF)
+
+    # mimalloc otherwise compiles itself for armv8.1 on arm64, which would raise the minimum CPU
+    # that Slang's arm64 binaries run on.
+    set(MI_NO_OPT_ARCH ON)
+
+    # In a single-config Debug build mimalloc defines MI_DEBUG=2 itself, which overrides the
+    # MI_DEBUG=1 that we add to mimalloc-static below. Requesting level 1 makes the two agree.
+    if(
+        SLANG_ENABLE_MIMALLOC
+        AND CMAKE_BUILD_TYPE MATCHES "Debug"
+        AND NOT MI_DEBUG_FULL
+    )
+        set(MI_DEBUG ON)
+    endif()
+endif()
 
 # SPIRV-Headers
 # Avoid using ${system} intentionally in `add_subdirectory`, because if we do, it will end up using
@@ -221,56 +313,20 @@ if(SLANG_ENABLE_SLANG_GLSLANG)
 
         # Enable mimalloc for SPIRV-Tools to improve compilation performance
         # Based on SPIRV-Tools PR #6267: https://github.com/KhronosGroup/SPIRV-Tools/pull/6267
-        if(SLANG_ENABLE_SPIRV_TOOLS_MIMALLOC)
-            if(NOT SLANG_OVERRIDE_MIMALLOC_PATH)
-                # Place mimalloc in slang/external instead of spirv-tools/external for better organization
-                set(MIMALLOC_PATH "${CMAKE_CURRENT_SOURCE_DIR}/mimalloc")
-            else()
-                set(MIMALLOC_PATH "${SLANG_OVERRIDE_MIMALLOC_PATH}/mimalloc")
-            endif()
-
-            # Download mimalloc if it's not available
-            if(NOT EXISTS "${MIMALLOC_PATH}/CMakeLists.txt")
-                message(
-                    STATUS
-                    "mimalloc not found at ${MIMALLOC_PATH} - downloading..."
-                )
-                execute_process(
-                    COMMAND
-                        ${GIT_EXECUTABLE} clone --depth 1 --branch v2.1.7
-                        https://github.com/microsoft/mimalloc.git
-                        "${MIMALLOC_PATH}"
-                    RESULT_VARIABLE git_result
-                    OUTPUT_QUIET
-                    ERROR_QUIET
-                )
-                if(git_result EQUAL 0)
-                    # Point SPIRV-Tools to our mimalloc location
-                    set(mimalloc_SOURCE_DIR "${MIMALLOC_PATH}")
-                    set(SPIRV_TOOLS_USE_MIMALLOC ON)
-                    set(SPIRV_TOOLS_USE_MIMALLOC_IN_STATIC_BUILD ON)
-                    # set(MI_INSTALL_TOPLEVEL OFF)
-                    message(
-                        STATUS
-                        "Successfully downloaded and enabled mimalloc for SPIRV-Tools at ${MIMALLOC_PATH}"
-                    )
-                else()
-                    message(
-                        WARNING
-                        "Failed to download mimalloc. Building SPIRV-Tools without mimalloc support."
-                    )
-                endif()
-            endif()
-
-            # Check if mimalloc is available now
-            if(EXISTS "${MIMALLOC_PATH}/CMakeLists.txt")
-                # Point SPIRV-Tools to our mimalloc location
-                set(mimalloc_SOURCE_DIR "${MIMALLOC_PATH}")
-                set(SPIRV_TOOLS_USE_MIMALLOC ON)
-                # Also enable mimalloc in static builds for better performance
-                set(SPIRV_TOOLS_USE_MIMALLOC_IN_STATIC_BUILD ON)
-                # Disable mimalloc installation to avoid install target conflicts
-                # set(MI_INSTALL_TOPLEVEL OFF)
+        if(SLANG_MIMALLOC_AVAILABLE)
+            set(SPIRV_TOOLS_USE_MIMALLOC
+                ${SLANG_ENABLE_SPIRV_TOOLS_MIMALLOC}
+                CACHE BOOL
+                "Executables and shared libraries use mimalloc instead of the default allocator"
+                FORCE
+            )
+            set(SPIRV_TOOLS_USE_MIMALLOC_IN_STATIC_BUILD
+                ${SLANG_ENABLE_SPIRV_TOOLS_MIMALLOC}
+                CACHE BOOL
+                "Static SPIRV-Tools libraries use mimalloc instead of the default allocator"
+                FORCE
+            )
+            if(SLANG_ENABLE_SPIRV_TOOLS_MIMALLOC)
                 message(
                     STATUS
                     "Enabling mimalloc for SPIRV-Tools (including static builds) from ${MIMALLOC_PATH}"
@@ -286,6 +342,33 @@ if(SLANG_ENABLE_SLANG_GLSLANG)
                 ${SLANG_OVERRIDE_SPIRV_TOOLS_PATH}/spirv-tools
                 spirv-tools
                 EXCLUDE_FROM_ALL
+            )
+        endif()
+
+        # SPIRV-Tools' source/mimalloc.cpp includes mimalloc-new-delete.h, so on MSVC it needs
+        # /Zc:__cplusplus for the same reason as source/slang/slang-mimalloc.cpp. With SPIRV-Tools
+        # built static, these are the targets that compile the file. A source property on a target
+        # that does not compile it is silently ignored, so we check that each listed target still
+        # compiles it; a new target that starts compiling it would not be caught.
+        if(SLANG_MIMALLOC_AVAILABLE AND SLANG_ENABLE_SPIRV_TOOLS_MIMALLOC)
+            set(_spvtools_mimalloc_cpp
+                "${spirv-tools_SOURCE_DIR}/source/mimalloc.cpp"
+            )
+            set(_spvtools_mimalloc_targets SPIRV-Tools-opt SPIRV-Tools-diff)
+            foreach(_target IN LISTS _spvtools_mimalloc_targets)
+                get_target_property(_sources ${_target} SOURCES)
+                if(NOT _spvtools_mimalloc_cpp IN_LIST _sources)
+                    message(
+                        FATAL_ERROR
+                        "${_target} no longer compiles ${_spvtools_mimalloc_cpp}; update the /Zc:__cplusplus setting in external/CMakeLists.txt"
+                    )
+                endif()
+            endforeach()
+            set_source_files_properties(
+                "${_spvtools_mimalloc_cpp}"
+                TARGET_DIRECTORY ${_spvtools_mimalloc_targets}
+                PROPERTIES
+                    COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/Zc:__cplusplus>"
             )
         endif()
     endif()
@@ -306,6 +389,36 @@ if(SLANG_ENABLE_SLANG_GLSLANG)
                 ${system}
             )
         endif()
+    endif()
+endif()
+
+# SPIRV-Tools normally creates mimalloc-static. Create it here when slang-compiler needs it and
+# SPIRV-Tools did not. MI_OVERRIDE is inherited from the if(SLANG_BUILD_MIMALLOC) block above, so
+# the global allocation override stays in Slang-owned source code.
+if(SLANG_ENABLE_MIMALLOC AND NOT TARGET mimalloc-static)
+    function(_slang_add_mimalloc_target)
+        set(MI_BUILD_SHARED OFF)
+        set(MI_BUILD_STATIC ON)
+        set(MI_BUILD_OBJECT OFF)
+        set(MI_BUILD_TESTS OFF)
+        set(MI_INSTALL_TOPLEVEL OFF)
+        add_subdirectory("${mimalloc_SOURCE_DIR}" mimalloc EXCLUDE_FROM_ALL)
+    endfunction()
+    _slang_add_mimalloc_target()
+endif()
+
+# We build mimalloc-static at assertion level 1 in Debug, which keeps basic heap diagnostics without
+# the cost of mimalloc's internal invariant checks. On its own, mimalloc would use level 2 in a
+# single-config Debug build and level 0 under a multi-config generator, where it normally treats
+# every configuration as a release build. An imported mimalloc-static, such as one that a system
+# SPIRV-Tools package brings in, is already compiled, so its packager chose its assertion level.
+if(SLANG_ENABLE_MIMALLOC AND TARGET mimalloc-static AND NOT MI_DEBUG_FULL)
+    get_target_property(_mimalloc_static_imported mimalloc-static IMPORTED)
+    if(NOT _mimalloc_static_imported)
+        target_compile_definitions(
+            mimalloc-static
+            PRIVATE $<$<CONFIG:Debug>:MI_DEBUG=1>
+        )
     endif()
 endif()
 
@@ -345,10 +458,10 @@ if(SLANG_ENABLE_SLANG_RHI)
     set(SLANG_RHI_BUILD_TESTS ON)
     set(SLANG_RHI_BUILD_TESTS_WITH_GLFW OFF)
     set(SLANG_RHI_INSTALL OFF)
-    set(SLANG_RHI_BINARY_DIR ${CMAKE_BINARY_DIR}/$<CONFIG>/bin)
+    set(SLANG_RHI_BINARY_DIR ${slang_BINARY_DIR}/$<CONFIG>/bin)
     set(SLANG_RHI_FETCH_SLANG OFF)
     set(SLANG_RHI_SLANG_INCLUDE_DIR ${slang_SOURCE_DIR}/include)
-    set(SLANG_RHI_SLANG_BINARY_DIR ${CMAKE_BINARY_DIR})
+    set(SLANG_RHI_SLANG_BINARY_DIR ${slang_BINARY_DIR})
     set(SLANG_RHI_ENABLE_NVAPI ${SLANG_ENABLE_NVAPI})
     set(SLANG_RHI_ENABLE_WGPU ${SLANG_HAS_WEBGPU_SUPPORT})
     if(SLANG_ENABLE_DXIL AND NOT DEFINED SLANG_RHI_FETCH_DXC)
@@ -388,7 +501,7 @@ if(SLANG_ENABLE_SLANG_RHI)
     # Output slang-rhi-tests to the bin directory so we can run it easily.
     set_target_properties(
         slang-rhi-tests
-        PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/bin
+        PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${slang_BINARY_DIR}/$<CONFIG>/bin
     )
 endif()
 

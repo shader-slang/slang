@@ -1,7 +1,6 @@
 // glslang-module.cpp
 #include "glslang-module.h"
 
-#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -11,7 +10,7 @@
 #include <dlfcn.h>
 #endif
 
-#include "../renderer-shared.h"
+#include "gfx/renderer-shared.h"
 #include "slang-tag-version.h"
 
 namespace gfx
@@ -53,8 +52,11 @@ Slang::Result GlslangModule::init()
     // Load functions
 #if SLANG_WINDOWS_FAMILY
     m_linkSPIRVFunc = (glslang_LinkSPIRVFunc)GetProcAddress((HMODULE)m_module, "glslang_linkSPIRV");
+    m_freeLinkResultFunc =
+        (glslang_FreeLinkResultFunc)GetProcAddress((HMODULE)m_module, "glslang_freeLinkResult");
 #else
     m_linkSPIRVFunc = (glslang_LinkSPIRVFunc)dlsym(m_module, "glslang_linkSPIRV");
+    m_freeLinkResultFunc = (glslang_FreeLinkResultFunc)dlsym(m_module, "glslang_freeLinkResult");
 #endif
     if (!m_linkSPIRVFunc)
     {
@@ -106,6 +108,12 @@ ComPtr<ISlangBlob> GlslangModule::linkSPIRV(List<ComPtr<ISlangBlob>> spirvModule
 
     ComPtr<ISlangBlob> linkedSPIRV;
     linkedSPIRV = RawBlob::create(request.linkResult, request.linkResultSize * sizeof(uint32_t));
+    // A library that predates the export keeps the buffer: it was allocated in that module, so we
+    // cannot free it here.
+    if (m_freeLinkResultFunc)
+    {
+        m_freeLinkResultFunc(request.linkResult);
+    }
     return linkedSPIRV;
 }
 

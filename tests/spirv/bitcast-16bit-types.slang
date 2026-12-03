@@ -1,7 +1,7 @@
 // Test that 16-bit types use OpBitcast directly in SPIR-V
 // Tests uint16 -> float16 and uint16 -> int16 in scalar, vec2, vec3, vec4 forms
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -O0
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly
 
 // Scalar: uint16 -> float16, uint16 -> int16
 // CHECK-DAG: %f16 = OpBitcast %half %u16
@@ -19,7 +19,7 @@
 // CHECK-DAG: %f16v4 = OpBitcast %v4half %u16v4
 // CHECK-DAG: %i16v4 = OpBitcast %v4short %u16v4
 
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=OUT):-vk -compute -emit-spirv-directly -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all-dx11-metal-wgpu, filecheck-buffer=OUT):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[15360 49120 16384 17408 18432 100 200 300 400 500], stride=4):name=inputBuffer
 RWStructuredBuffer<uint> inputBuffer;

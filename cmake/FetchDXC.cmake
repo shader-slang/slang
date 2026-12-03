@@ -36,24 +36,29 @@ include(FetchContent)
 #   1. Pick a release tag from
 #      https://github.com/microsoft/DirectXShaderCompiler/releases.
 #   2. Set _dxc_version_tag to that tag.
-#   3. Set _dxc_release_date to the date used in the release asset names:
-#      dxc_<YYYY_MM_DD>.zip and linux_dxc_<YYYY_MM_DD>.x86_64.tar.gz.
+#   3. Set _dxc_windows_release_date and _dxc_linux_release_date to the dates
+#      used in the release asset names (they can differ):
+#      dxc_<YYYY_MM_DD>.zip and linux_dxc_<YYYY_MM_DD>.<arch_suffix>.tar.gz.
+#      Set _dxc_linux_arch_suffix to the suffix the Linux asset actually uses.
 #   4. Resolve the release tag to the source commit used by source builds:
 #      git ls-remote https://github.com/microsoft/DirectXShaderCompiler.git \
 #          "refs/tags/<tag>" "refs/tags/<tag>^{}"
 #      For an annotated tag, use the peeled ^{} hash. Otherwise use the tag hash.
 #   5. Download the Windows zip and Linux tarball, then update the hashes with:
-#      sha256sum dxc_<YYYY_MM_DD>.zip linux_dxc_<YYYY_MM_DD>.x86_64.tar.gz
+#      sha256sum dxc_<YYYY_MM_DD>.zip linux_dxc_<YYYY_MM_DD>.<arch_suffix>.tar.gz
 #   6. Keep external/slang-rhi/CMakeLists.txt's SLANG_RHI_DXC_URL in sync with
 #      the Windows DXC URL below.
-set(_dxc_version_tag "v1.9.2602")
-set(_dxc_expected_git_commit "21d28f727ad395b59394815ef76012e432f7e4e5")
-set(_dxc_release_date "2026_02_20")
+set(_dxc_version_tag "v1.10.2611")
+set(_dxc_expected_git_commit "b6a4228f970e6900a4caaf54e8ba95bf0d22f939")
+set(_dxc_windows_release_date "2026_11_26")
+set(_dxc_linux_release_date "2026_11_25")
+# The v1.10.2611 Linux asset is published as "x86_x64" rather than "x86_64".
+set(_dxc_linux_arch_suffix "x86_x64")
 set(_dxc_windows_sha256
-    "a1e89031421cf3c1fca6627766ab3020ca4f962ac7e2caa7fab2b33a8436151e"
+    "c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113"
 )
 set(_dxc_linux_sha256
-    "a1d3e3b5e1c5685b3eb27d5e8890e41d87df45def05112a2d6f1a63a931f7d60"
+    "71ee050836a94a9086dd8dfae37c7aa82e7bec55743f4601c3c38d6fb648f005"
 )
 set(_dxc_windows_url_hash "SHA256=${_dxc_windows_sha256}")
 set(_dxc_linux_url_hash "SHA256=${_dxc_linux_sha256}")
@@ -77,20 +82,15 @@ function(_dxc_stage_hlsl_headers dxc_root dxc_origin)
     elseif(EXISTS "${dxc_root}/tools/clang/lib/Headers/hlsl/dx/linalg.h")
         set(_dxc_hlsl_include_dir "${dxc_root}/tools/clang/lib/Headers/hlsl")
     else()
-        if(SLANG_ENABLE_TESTS)
-            message(
-                FATAL_ERROR
-                "DXC ${dxc_origin} at ${dxc_root} is missing dx/linalg.h. "
-                "The cooperative-{vector,matrix} tests rely on this header. "
-                "If Microsoft has reorganized the layout, update FetchDXC.cmake."
-            )
-        endif()
+        # Starting with v1.10.2611 the Windows archive no longer ships
+        # dx/linalg.h; DXC embeds its HLSL headers in the compiler binary, so
+        # `#include <dx/linalg.h>` resolves without any -I path. There is
+        # nothing to stage in that case, and any -Xdxc -Ibuild/dxc/include in
+        # test directives is harmless.
         message(
-            WARNING
-            "DXC ${dxc_origin} at ${dxc_root} is missing dx/linalg.h. "
-            "Skipping staged DXC HLSL headers because SLANG_ENABLE_TESTS is "
-            "disabled. DXIL cooperative-{vector,matrix} local builds that pass "
-            "-Xdxc -Ibuild/dxc/include will need an external DXC include path."
+            STATUS
+            "DXC ${dxc_origin} at ${dxc_root} has no dx/linalg.h on disk; "
+            "relying on the HLSL headers built into the DXC compiler."
         )
         add_custom_target(stage-dxc-headers)
         set_target_properties(stage-dxc-headers PROPERTIES FOLDER generated)
@@ -98,13 +98,13 @@ function(_dxc_stage_hlsl_headers dxc_root dxc_origin)
     endif()
 
     set(_dxc_inc_src "${_dxc_hlsl_include_dir}/dx/linalg.h")
-    set(_dxc_inc_dst "${CMAKE_BINARY_DIR}/dxc/include/dx/linalg.h")
+    set(_dxc_inc_dst "${slang_BINARY_DIR}/dxc/include/dx/linalg.h")
     list(PREPEND _dxc_header_deps "${_dxc_inc_src}")
     add_custom_command(
         OUTPUT "${_dxc_inc_dst}"
         COMMAND
             ${CMAKE_COMMAND} -E copy_directory "${_dxc_hlsl_include_dir}"
-            "${CMAKE_BINARY_DIR}/dxc/include"
+            "${slang_BINARY_DIR}/dxc/include"
         DEPENDS ${_dxc_header_deps}
         VERBATIM
     )
@@ -218,9 +218,9 @@ elseif(
     # All steps are cached via stamp files so subsequent reconfigures are fast.
 
     set(_dxc_probe_url
-        "https://github.com/microsoft/DirectXShaderCompiler/releases/download/${_dxc_version_tag}/linux_dxc_${_dxc_release_date}.x86_64.tar.gz"
+        "https://github.com/microsoft/DirectXShaderCompiler/releases/download/${_dxc_version_tag}/linux_dxc_${_dxc_linux_release_date}.${_dxc_linux_arch_suffix}.tar.gz"
     )
-    set(_dxc_probe_dir "${CMAKE_BINARY_DIR}/_dxc_probe")
+    set(_dxc_probe_dir "${slang_BINARY_DIR}/_dxc_probe")
     # Include the version tag in the filename so that bumping _dxc_version_tag
     # invalidates the cached tarball and forces a fresh download rather than
     # re-using a stale archive from a previous version.
@@ -756,7 +756,7 @@ if(_dxc_build_from_source)
         foreach(_dll dxcompiler dxil)
             set(_src "${_dxc_build_dir}/${_dxc_dll_subdir}/${_dll}.dll")
             set(_dst
-                "${CMAKE_BINARY_DIR}/$<CONFIG>/${runtime_subdir}/${_dll}.dll"
+                "${slang_BINARY_DIR}/$<CONFIG>/${runtime_subdir}/${_dll}.dll"
             )
             add_custom_command(
                 OUTPUT "${_dst}"
@@ -777,7 +777,7 @@ if(_dxc_build_from_source)
                 "${_dxc_build_dir}/${_dxc_lib_subdir}/${_dxc_shared_library_name}"
             )
             set(_dst
-                "${CMAKE_BINARY_DIR}/$<CONFIG>/${library_subdir}/${_dxc_shared_library_name}"
+                "${slang_BINARY_DIR}/$<CONFIG>/${library_subdir}/${_dxc_shared_library_name}"
             )
             add_custom_command(
                 OUTPUT "${_dst}"
@@ -803,7 +803,7 @@ endif()
 if(NOT _dxc_has_custom_binary_url)
     if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
         set(SLANG_DXC_BINARY_URL
-            "https://github.com/microsoft/DirectXShaderCompiler/releases/download/${_dxc_version_tag}/dxc_${_dxc_release_date}.zip"
+            "https://github.com/microsoft/DirectXShaderCompiler/releases/download/${_dxc_version_tag}/dxc_${_dxc_windows_release_date}.zip"
         )
         set(_dxc_url_hash "${_dxc_windows_url_hash}")
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -815,7 +815,7 @@ if(NOT _dxc_has_custom_binary_url)
                 set(SLANG_DXC_BINARY_URL "file://${_dxc_probe_tarball}")
             else()
                 set(SLANG_DXC_BINARY_URL
-                    "https://github.com/microsoft/DirectXShaderCompiler/releases/download/${_dxc_version_tag}/linux_dxc_${_dxc_release_date}.x86_64.tar.gz"
+                    "https://github.com/microsoft/DirectXShaderCompiler/releases/download/${_dxc_version_tag}/linux_dxc_${_dxc_linux_release_date}.${_dxc_linux_arch_suffix}.tar.gz"
                 )
             endif()
         endif()
@@ -827,7 +827,7 @@ if(NOT DEFINED SLANG_DXC_BINARY_URL OR SLANG_DXC_BINARY_URL STREQUAL "")
 endif()
 
 message(STATUS "Fetching DXC prebuilt binary from: ${SLANG_DXC_BINARY_URL} ...")
-set(_dxc_prebuilt_stage_stamp "${CMAKE_BINARY_DIR}/dxc/.prebuilt-stage-stamp")
+set(_dxc_prebuilt_stage_stamp "${slang_BINARY_DIR}/dxc/.prebuilt-stage-stamp")
 set(_dxc_prebuilt_stage_stamp_contents "${SLANG_DXC_BINARY_URL}\n")
 if(DEFINED _dxc_url_hash)
     string(APPEND _dxc_prebuilt_stage_stamp_contents "${_dxc_url_hash}\n")
@@ -842,7 +842,7 @@ if(
         STREQUAL
         _dxc_prebuilt_stage_stamp_contents
 )
-    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/dxc")
+    file(MAKE_DIRECTORY "${slang_BINARY_DIR}/dxc")
     file(
         WRITE
         "${_dxc_prebuilt_stage_stamp}"
@@ -882,7 +882,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
     endif()
     foreach(_dll dxcompiler dxil)
         set(_src "${dxc_SOURCE_DIR}/bin/${_dxc_arch}/${_dll}.dll")
-        set(_dst "${CMAKE_BINARY_DIR}/$<CONFIG>/${runtime_subdir}/${_dll}.dll")
+        set(_dst "${slang_BINARY_DIR}/$<CONFIG>/${runtime_subdir}/${_dll}.dll")
         add_custom_command(
             OUTPUT "${_dst}"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_src}" "${_dst}"
@@ -904,7 +904,7 @@ elseif(
         )
         set(_src "${dxc_SOURCE_DIR}/lib/${_dxc_shared_library_name}")
         set(_dst
-            "${CMAKE_BINARY_DIR}/$<CONFIG>/${library_subdir}/${_dxc_shared_library_name}"
+            "${slang_BINARY_DIR}/$<CONFIG>/${library_subdir}/${_dxc_shared_library_name}"
         )
         add_custom_command(
             OUTPUT "${_dst}"

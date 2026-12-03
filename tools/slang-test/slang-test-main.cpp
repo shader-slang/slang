@@ -1,38 +1,42 @@
 // slang-test-main.cpp
 
-#include "../../source/compiler-core/slang-artifact-desc-util.h"
-#include "../../source/compiler-core/slang-artifact-helper.h"
-#include "../../source/core/slang-byte-encode-util.h"
-#include "../../source/core/slang-castable.h"
-#include "../../source/core/slang-char-util.h"
-#include "../../source/core/slang-hex-dump-util.h"
-#include "../../source/core/slang-io.h"
-#include "../../source/core/slang-memory-arena.h"
-#include "../../source/core/slang-process-util.h"
-#include "../../source/core/slang-render-api-util.h"
-#include "../../source/core/slang-shared-library.h"
-#include "../../source/core/slang-std-writers.h"
-#include "../../source/core/slang-string-escape-util.h"
-#include "../../source/core/slang-string-util.h"
-#include "../../source/core/slang-token-reader.h"
-#include "../../source/core/slang-type-text-util.h"
+#include "compiler-core/slang-artifact-desc-util.h"
+#include "compiler-core/slang-artifact-helper.h"
+#include "core/slang-byte-encode-util.h"
+#include "core/slang-castable.h"
+#include "core/slang-char-util.h"
+#include "core/slang-hex-dump-util.h"
+#include "core/slang-io.h"
+#include "core/slang-memory-arena.h"
+#include "core/slang-process-util.h"
+#include "core/slang-render-api-util.h"
+#include "core/slang-shared-library.h"
+#include "core/slang-std-writers.h"
+#include "core/slang-string-escape-util.h"
+#include "core/slang-string-util.h"
+#include "core/slang-test-tool-util.h"
+#include "core/slang-token-reader.h"
+#include "core/slang-type-text-util.h"
 #include "slang-com-helper.h"
 #include "unit-test/slang-unit-test.h"
 #undef SLANG_UNIT_TEST
 
-#include "../../source/compiler-core/slang-artifact-associated-impl.h"
-#include "../../source/compiler-core/slang-downstream-compiler.h"
-#include "../../source/compiler-core/slang-language-server-protocol.h"
-#include "../../source/compiler-core/slang-nvrtc-compiler.h"
-#include "../render-test/slang-support.h"
+#include "compiler-core/slang-artifact-associated-impl.h"
+#include "compiler-core/slang-downstream-compiler.h"
+#include "compiler-core/slang-language-server-protocol.h"
+#include "compiler-core/slang-nvrtc-compiler.h"
 #include "diagnostic-annotation-util.h"
 #include "directory-util.h"
 #include "options.h"
 #include "parse-diagnostic-util.h"
+#include "render-test/slang-support.h"
+#include "slang-test-optimization-options.h"
 #include "slangc-tool.h"
 #include "slangi-tool.h"
 #include "test-context.h"
+#include "test-output-path-util.h"
 #include "test-reporter.h"
+#include "test-target-util.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
@@ -44,7 +48,7 @@
 #include <stdlib.h>
 
 #define SLANG_PRELUDE_NAMESPACE CPPPrelude
-#include "../../prelude/slang-cpp-types.h"
+#include "slang-cpp-types.h"
 
 #include <atomic>
 #include <thread>
@@ -62,6 +66,7 @@ using namespace Slang;
 
 // Constants for slang-test specific options
 static const char* kPreserveEmbeddedSourceOption = "-preserve-embedded-source";
+static const char* kValidateWithDownstreamCompilerOption = "-validate-with-downstream-compiler";
 
 // Options for a particular test
 struct TestOptions
@@ -113,7 +118,19 @@ struct TestOptions
     List<TestCategory*> categories;
 
     bool isEnabled = true;
+    // True for a test that the synthesis of other APIs, or the synthesis of compile-only tests,
+    // made from another test line. The test of one target of a line with `targets=` is not one of
+    // them: it has `target`.
     bool isSynthesized = false;
+
+    // For the test of one target of a line with `targets=`, the index of that line in the test list
+    // of the file. The test reads the expected file of the line, for example
+    // `foo.slang.1.expected.txt` for the line at index 1. It is -1 for any other test.
+    Index sourceIndex = -1;
+
+    // The target (a `TestTargetFlag`, for example `Vk`) that this test runs for. It is one bit for
+    // the test of one target of a line with `targets=`, and 0 for any other test.
+    TestTargetFlags target = 0;
 };
 
 struct FileTestInfoImpl : public FileTestInfo
@@ -176,10 +193,27 @@ static void _addRenderTestOptions(
 // Tries to read in order
 // - The file specific to this test:      input.outputStem + suffix
 // - The general file for a set of tests: input.fileName + suffix;
+//
+// The test of one target of a line reads the expected file of the line, for example
+// `foo.slang.1.expected.txt` for the line at index 1. It does not read the file of its position in
+// the test list. That position is not an index that the author wrote, and it can be the index of
+// another line. For example, in a file with a `COMPARE_COMPUTE` line at index 0 and a
+// `CROSS_COMPILE` line at index 1, the test of a target of the line 0 is at position 2, and it must
+// not read `foo.slang.2.expected`, which belongs to the line at index 2.
 static SlangResult _readTestFile(const TestInput& input, const String& suffix, String& out)
 {
     StringBuilder buf;
-    buf << input.outputStem << suffix;
+    if (input.testOptions && input.testOptions->sourceIndex >= 0)
+    {
+        buf << input.filePath;
+        if (input.testOptions->sourceIndex != 0)
+            buf << "." << input.testOptions->sourceIndex;
+    }
+    else
+    {
+        buf << input.outputStem;
+    }
+    buf << suffix;
     if (auto r = Slang::File::readAllText(buf, out); SLANG_SUCCEEDED(r))
     {
         return r;
@@ -559,6 +593,236 @@ static void applyMacroSubstitution(String filePath, TestDetails& details)
     }
 }
 
+// Normalizes and validates the output-path arguments of a parsed test directive, reporting any
+// rejection (an absolute `-o` / `-separate-debug-info-output` path) as a run error against
+// `filePath` so the test fails rather than silently running with an unportable path.
+static SlangResult _normalizeTestOutputPaths(
+    const String& filePath,
+    List<String>& args,
+    TestContext* context)
+{
+    String error;
+    const SlangResult res = normalizeTestOutputPathsForTestFile(filePath, args, error);
+    if (SLANG_FAILED(res))
+    {
+        // Every path that reaches directive parsing installs a reporter first, so a missing one is
+        // a programming error rather than a case to handle.
+        SLANG_ASSERT(context && context->getTestReporter());
+        context->getTestReporter()->messageFormat(
+            TestMessageType::RunError,
+            "Invalid test directive in file '%s': %s",
+            filePath.getBuffer(),
+            error.getBuffer());
+    }
+    return res;
+}
+
+static RenderApiType _getRenderApiFromArgs(const List<String>& args);
+
+// Returns the first target that runs on the render API of the arguments, for example `vk` for `-vk`
+// and `metal` for `-mtl`. It returns null if the arguments have no render API. The function only
+// tells the author which option replaces the argument. The target of a test is
+// `TestOptions::target`.
+static const TestTarget* _findTestTargetOfArgs(const List<String>& args)
+{
+    const RenderApiType api = _getRenderApiFromArgs(args);
+    for (Index i = 0; i < getTestTargetCount(); ++i)
+    {
+        if (getTestTargetAt(i).api == api)
+            return &getTestTargetAt(i);
+    }
+    return nullptr;
+}
+
+// Returns true if an argument of `args` names a language that implies a render API, for example
+// `-hlsl-rewrite` (Direct3D 11) or `-wgsl` (WebGPU). The language `slang` does not count, because
+// it is the default.
+static bool _hasImplicitDeviceLanguageArg(const List<String>& args)
+{
+    for (const auto& arg : args)
+    {
+        if (arg.getLength() < 2 || arg[0] != '-')
+            continue;
+
+        const UnownedStringSlice name(
+            arg.getUnownedSlice().begin() + 1,
+            arg.getUnownedSlice().end());
+        if (name == "slang")
+            continue;
+        if (name == "glsl" ||
+            RenderApiUtil::findImplicitLanguageRenderApiType(name) != RenderApiType::Unknown)
+            return true;
+    }
+    return false;
+}
+
+// Returns the option `targets=` that replaces the arguments of the test line that choose the
+// target, for example `targets=vk` for `-vk`, or `targets=glsl` for `-emit-spirv-via-glsl`. The
+// arguments are a render API (`-vk`), a language that implies one (`-wgsl`), or the path of the
+// compiler to the code of the target (`-emit-spirv-via-glsl`). It returns an empty string if the
+// arguments do not choose the target.
+static String _getTargetsOptionForArgs(const List<String>& args)
+{
+    // The path of the compiler is part of the target: `vk` and `glsl` differ in this path, and so
+    // do `cpu` and `llvm`.
+    static const struct
+    {
+        const char* argument;
+        const char* target;
+    } kPathArguments[] = {
+        {"-emit-spirv-directly", "vk"},
+        {"-emit-spirv-via-glsl", "glsl"},
+        {"-emit-cpu-via-cpp", "cpu"},
+        {"-emit-cpu-via-llvm", "llvm"},
+    };
+    for (const auto& path : kPathArguments)
+    {
+        if (args.contains(path.argument))
+            return String("targets=") + path.target;
+    }
+
+    if (const TestTarget* target = _findTestTargetOfArgs(args))
+    {
+        StringBuilder option;
+        option << "targets=" << target->label;
+        return option.produceString();
+    }
+    return _hasImplicitDeviceLanguageArg(args) ? String("targets=<name>") : String();
+}
+
+// Returns true if the test is a line that runs once for each of its targets: a line of a
+// COMPARE_COMPUTE command that does not choose its target with an argument.
+//
+// Consider this line:
+//
+//     //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -output-using-type
+//
+// The author does not choose an API. `slang-test` runs the line for each target (`targets=all`),
+// and the line itself does not run. A line with an argument that chooses the target, as in
+// `-output-using-type -vk`, has the old format. It is not a line of this kind: `slang-test` runs
+// it as one test, like the lines of the other commands, and `_addTestLine` prints a warning. The
+// test of one target has the same command, but it has the target in `TestOptions::target`, so it
+// is not a line.
+static bool _isMultiTargetLine(const TestOptions& options)
+{
+    return isTargetsOptionSupportedByCommand(options.command.getUnownedSlice()) &&
+           options.target == 0 && _getTargetsOptionForArgs(options.args).getLength() == 0;
+}
+
+// Adds the test line `testDetails` to `outTestList`, after it checks the line.
+//
+// The author of a COMPARE_COMPUTE line chooses the targets with the `targets=` option, and
+// `slang-test` makes one test for each target. A line that still names a render API in its
+// arguments (`-vk`) has the old format. It runs as one test on that API, and the function prints a
+// warning that tells the author to write `targets=vk`. A line that has both `targets=` and such an
+// argument is an error, because the two choose the target twice.
+//
+// Returns a failure, after it reports a run error, if the line is wrong. A test line that is wrong
+// must fail, because a silent skip would run the test on fewer targets than the author wants.
+static SlangResult _addTestLine(
+    const String& filePath,
+    TestDetails& testDetails,
+    FileTestList* outTestList,
+    TestContext* context)
+{
+    auto reportError = [&](const char* message, const String& detail)
+    {
+        if (context && context->getTestReporter())
+        {
+            context->getTestReporter()->messageFormat(
+                TestMessageType::RunError,
+                "Invalid test line in file '%s': %s%s",
+                filePath.getBuffer(),
+                message,
+                detail.getBuffer());
+        }
+        else
+        {
+            fprintf(
+                stderr,
+                "Invalid test line in file '%s': %s%s\n",
+                filePath.getBuffer(),
+                message,
+                detail.getBuffer());
+        }
+        return SLANG_E_INVALID_ARG;
+    };
+
+    const bool isMultiTargetLine = _isMultiTargetLine(testDetails.options);
+
+    String targetsValue;
+    const bool hasTargetsOption =
+        testDetails.options.commandOptions.tryGetValue("targets", targetsValue);
+
+    // A line of the old format chooses its target with an argument. `targets=` would choose it a
+    // second time.
+    if (isTargetsOptionSupportedByCommand(testDetails.options.command.getUnownedSlice()) &&
+        !isMultiTargetLine)
+    {
+        const String option = _getTargetsOptionForArgs(testDetails.options.args);
+        if (option.getLength())
+        {
+            if (hasTargetsOption)
+            {
+                return reportError(
+                    "the test line has the option 'targets=' and an argument that chooses the "
+                    "target. Remove the argument. The value of 'targets=' is ",
+                    targetsValue);
+            }
+
+            // A line that `DISABLE_TEST` disables does not run, so it needs no warning.
+            if (testDetails.options.isEnabled)
+            {
+                fprintf(
+                    stderr,
+                    "warning: the test line in file '%s' chooses the target with a render API or "
+                    "a SPIR-V path in its arguments. Remove the argument and add the option "
+                    "'%s'.\n",
+                    filePath.getBuffer(),
+                    option.getBuffer());
+                fflush(stderr);
+            }
+            outTestList->tests.add(testDetails);
+            return SLANG_OK;
+        }
+    }
+
+    if (!hasTargetsOption)
+    {
+        outTestList->tests.add(testDetails);
+        return SLANG_OK;
+    }
+
+    if (!isMultiTargetLine)
+    {
+        return reportError(
+            "the 'targets=' option is not supported by the command. Use it with COMPARE_COMPUTE, "
+            "COMPARE_COMPUTE_EX or COMPARE_RENDER_COMPUTE, not with ",
+            testDetails.options.command);
+    }
+
+    // A comma ends the value of `targets=`, because it also separates the options. In
+    // `(targets=vk,cpu)` the option `cpu` is a bare option, and the test would run on `vk` only.
+    for (const auto& [key, value] : testDetails.options.commandOptions)
+    {
+        if (isTestTargetName(key.getUnownedSlice()))
+        {
+            return reportError(
+                "the list of targets has a comma. Separate the names with '+', for example "
+                "targets=vk+cpu. The unexpected option is ",
+                key);
+        }
+    }
+
+    TestTargetFlags targets;
+    String error;
+    if (SLANG_FAILED(parseTestTargets(targetsValue.getUnownedSlice(), targets, error)))
+        return reportError("the 'targets=' option is wrong: ", error);
+
+    outTestList->tests.add(testDetails);
+    return SLANG_OK;
+}
+
 // Try to read command-line options from the test file itself
 static SlangResult _gatherTestsForFile(
     TestCategorySet* categorySet,
@@ -642,7 +906,9 @@ static SlangResult _gatherTestsForFile(
             continue;
         }
 
-        // Skip any extra slashes and spaces to handle malformed directives like ///TEST or // TEST
+        // Skip any extra slashes and spaces to handle malformed directives like ///TEST or // TEST.
+        // render-test's `ShaderInputLayoutParser::parse` uses the same prefix rule for
+        // `TEST_INPUT:` lines.
         while (*cursor == '/')
         {
             cursor++;
@@ -739,8 +1005,10 @@ static SlangResult _gatherTestsForFile(
 
             // Apply the file wide options
             _combineOptions(categorySet, fileOptions, testDetails.options);
+            SLANG_RETURN_ON_FAIL(
+                _normalizeTestOutputPaths(filePath, testDetails.options.args, context));
 
-            outTestList->tests.add(testDetails);
+            SLANG_RETURN_ON_FAIL(_addTestLine(filePath, testDetails, outTestList, context));
         }
         else if (command == "DIAGNOSTIC_TEST")
         {
@@ -769,10 +1037,12 @@ static SlangResult _gatherTestsForFile(
 
             // Apply the file wide options
             _combineOptions(categorySet, fileOptions, testDetails.options);
+            SLANG_RETURN_ON_FAIL(
+                _normalizeTestOutputPaths(filePath, testDetails.options.args, context));
 
             // Mark that it is a diagnostic test
             testDetails.options.type = TestOptions::Type::Diagnostic;
-            outTestList->tests.add(testDetails);
+            SLANG_RETURN_ON_FAIL(_addTestLine(filePath, testDetails, outTestList, context));
         }
         else
         {
@@ -1148,7 +1418,156 @@ Result spawnAndWaitProxy(
     return res;
 }
 
-static Result _executeRPC(
+/// Why an RPC attempt did not produce a result.
+///
+/// The distinction that matters is Lost vs TimedOut. A lost connection says nothing at all
+/// about the test that was in flight -- the request never completed, so there is no verdict
+/// to report -- whereas a timeout is a statement about this test: it ran and did not finish.
+/// Collapsing the two, as this code used to, means a server that dies for its own reasons is
+/// recorded as "this test failed", which is simply false.
+enum class RPCAttemptOutcome
+{
+    Ok,            ///< A result came back (whatever the test's own verdict is).
+    Lost,          ///< The connection closed or errored: a running server went away.
+    StartFailed,   ///< No server could be spawned, so nothing ever ran.
+    TimedOut,      ///< The server is alive but did not answer in connectionTimeOutInMs.
+    ProtocolError, ///< A reply arrived but was not the expected result message.
+    SendFailed     ///< The request could not even be written.
+};
+
+/// Describe the death of a test server as precisely as the OS will let us.
+///
+/// Everything here was previously discarded. The transport already distinguishes a closed
+/// pipe from a read error from a timeout (HTTPPacketConnection::getReadState), and the
+/// process object already knows the exit status -- but the only thing that reached the log
+/// was the name of the function that failed, which is the one detail that cannot tell an
+/// OOM kill from a segfault from a clean exit.
+static void _reportServerLoss(
+    TestContext* context,
+    JSONRPCConnection* rpcConnection,
+    RPCAttemptOutcome outcome,
+    int requestOrdinal,
+    const char* phase)
+{
+    StringBuilder detail;
+
+    SLANG_RELEASE_ASSERT(rpcConnection);
+    auto* connection = rpcConnection->getUnderlyingConnection();
+
+    switch (outcome)
+    {
+    case RPCAttemptOutcome::SendFailed:
+        detail << "the request could not be written, though the server is still running";
+        break;
+    case RPCAttemptOutcome::TimedOut:
+        detail << "no reply within the timeout";
+        break;
+    case RPCAttemptOutcome::Lost:
+        if (!connection)
+        {
+            detail << "no transport";
+        }
+        else if (connection->getReadState() == HTTPPacketConnection::ReadState::Closed)
+        {
+            detail << "the server closed the connection";
+        }
+        else if (connection->getReadState() == HTTPPacketConnection::ReadState::Error)
+        {
+            detail << "the connection errored";
+        }
+        else
+        {
+            // Header, Content or Done: the transport saw no failure, so the loss was
+            // established by the process being gone rather than by the pipe. Header does
+            // mean nothing was read on this connection, but Content and Done reach here too
+            // (via the sendCall path, where an earlier packet was read), so this says only
+            // what is certain -- not that the death fell between requests.
+            detail << "the server is gone";
+        }
+        break;
+    default:
+        // Ok and ProtocolError are not losses. Reaching here means a caller labelled an
+        // outcome wrongly, and the result would be a "test server lost" line for a server
+        // that is fine -- the same misreporting this whole change exists to remove.
+        SLANG_RELEASE_ASSERT(!"_reportServerLoss called with a non-loss outcome");
+        break;
+    }
+
+    // How the server ended separates the leading explanations at a glance: killed by SIGKILL
+    // is the OOM killer, SIGSEGV is a crash, and an ordinary exit status means it chose to
+    // stop. Reported as a signal rather than as a shell-style 137/139 because that is what
+    // the OS actually told us -- Unix exit statuses are narrowed to int8_t to round-trip
+    // negative return codes, so 137 would surface as -119 and a signal death would surface
+    // as nothing at all.
+    if (auto* process = rpcConnection->getProcess())
+    {
+        if (!process->isTerminated())
+        {
+            detail << ", server process still running";
+        }
+        else if (const int32_t signalNumber = process->getTerminationSignal())
+        {
+            detail << ", server killed by signal " << signalNumber;
+#if SLANG_UNIX_FAMILY
+            // Named only where the constants exist: signal.h is Unix-guarded above, and the
+            // MSVC CRT has no SIGKILL at all. The number is always printed, so a Windows
+            // build loses nothing but the gloss -- and cannot report a signal anyway.
+            if (signalNumber == SIGKILL)
+            {
+                detail << " (SIGKILL -- typically the OOM killer)";
+            }
+            else if (signalNumber == SIGSEGV)
+            {
+                detail << " (SIGSEGV -- a crash)";
+            }
+#endif
+        }
+        else
+        {
+            detail << ", server exited with status " << process->getReturnValue();
+        }
+    }
+
+    // The lead phrase follows the OUTCOME. Hardcoding "lost" made a timeout claim the server
+    // was gone when it is alive-but-slow, and made a send failure emit "test server lost ...
+    // the request could not be written, though the server is still running" -- one line
+    // asserting both halves of a contradiction, in a change whose whole point is that these
+    // logs stop lying about what happened.
+    const char* lead = "test server lost";
+    switch (outcome)
+    {
+    case RPCAttemptOutcome::TimedOut:
+        lead = "test server did not answer";
+        break;
+    case RPCAttemptOutcome::SendFailed:
+        lead = "test server could not be sent to";
+        break;
+    default:
+        break;
+    }
+
+    // "died ON request N", not "after serving N": advanceRPCRequestOrdinal() numbers the request
+    // being sent, so the server had answered N-1 of them. Stated as the ordinal it died on
+    // because that is the number worth comparing across runs -- if deaths cluster near a fixed
+    // ordinal the server is accumulating something per request, and an off-by-one in the
+    // instrument would misplace exactly that clustering.
+    context->getTestReporter()->messageFormat(
+        TestMessageType::RunError,
+        "%s in %s on request #%d of this connection (it had answered %d): %s",
+        lead,
+        phase,
+        requestOrdinal,
+        requestOrdinal - 1,
+        detail.produceString().getBuffer());
+}
+
+/// One RPC attempt.
+///
+/// Records no pass/fail VERDICT for the test -- the caller decides what a non-Ok outcome
+/// means. Server-loss diagnostics are still emitted from here, which is the distinction the
+/// old wording blurred. outRes is written only on Ok, so a failed attempt leaves whatever the
+/// caller initialised it with rather than a half-populated result.
+static RPCAttemptOutcome _executeRPCOnce(
     TestContext* context,
     SpawnType spawnType,
     const UnownedStringSlice& method,
@@ -1166,40 +1585,85 @@ static Result _executeRPC(
     JSONRPCConnection* rpcConnection = context->getOrCreateJSONRPCConnection();
     if (!rpcConnection)
     {
+        // NOT Lost. Nothing was spawned, so no server closed a connection and no request
+        // was ever sent -- attributing this to the test would let a missing test-server
+        // binary or a fork failure be reported as "this test killed a freshly spawned test
+        // server twice", which names an innocent input for a broken machine.
         context->getTestReporter()->messageFormat(
             TestMessageType::RunError,
-            "JSON RPC failure: getOrCreateJSONRPCConnection()");
-        return SLANG_FAIL;
+            "JSON RPC failure: getOrCreateJSONRPCConnection() -- no test server could be "
+            "spawned, so this test never ran");
+        return RPCAttemptOutcome::StartFailed;
     }
+
+    const int requestOrdinal = context->advanceRPCRequestOrdinal();
 
     // Execute
     if (SLANG_FAILED(rpcConnection->sendCall(method, rttiInfo, args)))
     {
-        context->getTestReporter()->messageFormat(
-            TestMessageType::RunError,
-            "JSON RPC failure: sendCall()");
+        // A write that fails because the peer is GONE is a lost server, not a bad request.
+        // A server that dies between requests leaves the next test writing into a closed
+        // pipe, and that test has not run at all yet -- blaming it would be the same false
+        // verdict this function exists to stop, just moved one step earlier. Asked of the
+        // process rather than the transport because nothing has been read on this connection,
+        // so the read state has no opinion to give.
+        //
+        // Give the OS a moment to answer, rather than asking once and believing a "no". The
+        // write can fail before the peer's exit has been observed, and WinProcess's
+        // isTerminated() is a zero-timeout wait that then reports a dead server as running --
+        // which classified the loss as SendFailed, skipped the retry, and failed a test that
+        // had not run. Only on the failure path, so a healthy run pays nothing.
+        bool serverGone = !rpcConnection->isActive();
+        if (!serverGone)
+        {
+            if (auto* process = rpcConnection->getProcess())
+            {
+                static const Int kServerExitGraceInMs = 250;
+                serverGone = process->waitForTermination(kServerExitGraceInMs);
+            }
+        }
+        const RPCAttemptOutcome outcome =
+            serverGone ? RPCAttemptOutcome::Lost : RPCAttemptOutcome::SendFailed;
+
+        _reportServerLoss(context, rpcConnection, outcome, requestOrdinal, "sendCall");
 
         context->destroyRPCConnection();
-        return SLANG_FAIL;
+        return outcome;
     }
 
     // Wait for the result
-    if (SLANG_FAILED(rpcConnection->waitForResult(context->connectionTimeOutInMs)))
-    {
-        context->getTestReporter()->messageFormat(
-            TestMessageType::RunError,
-            "JSON RPC failure: waitForResult()");
-    }
+    const bool waitFailed =
+        SLANG_FAILED(rpcConnection->waitForResult(context->connectionTimeOutInMs));
 
-    if (!rpcConnection->hasMessage())
+    if (waitFailed || !rpcConnection->hasMessage())
     {
-        context->getTestReporter()->messageFormat(
-            TestMessageType::RunError,
-            "JSON RPC failure: hasMessage()");
+        // A malformed HTTP header or JSON value leaves the connection unusable just like EOF,
+        // but starting a fresh server cannot repair a protocol disagreement. Keep it out of the
+        // loss retry and attribution paths.
+        const auto readError = rpcConnection->getReadError();
+        if (readError == JSONRPCConnection::ReadError::Protocol)
+        {
+            context->getTestReporter()->message(
+                TestMessageType::RunError,
+                "JSON RPC protocol error: the test server returned a malformed HTTP or JSON "
+                "response");
+            context->destroyRPCConnection();
+            return RPCAttemptOutcome::ProtocolError;
+        }
 
-        // We can assume somethings gone wrong. So lets kill the connection and fail.
+        // A live-but-slow server has no read error and is a timeout (this test's problem), while
+        // EOF or a transport failure is a lost connection (not this test's problem).
+        const bool serverGone = readError == JSONRPCConnection::ReadError::ConnectionClosed ||
+                                readError == JSONRPCConnection::ReadError::Transport;
+        const RPCAttemptOutcome outcome =
+            serverGone ? RPCAttemptOutcome::Lost : RPCAttemptOutcome::TimedOut;
+
+        _reportServerLoss(context, rpcConnection, outcome, requestOrdinal, "waitForResult");
+
+        // Either way the connection is unusable now: a timed-out request may still land later
+        // and would then be read as the answer to the NEXT request.
         context->destroyRPCConnection();
-        return SLANG_FAIL;
+        return outcome;
     }
 
     if (rpcConnection->getMessageType() != JSONRPCMessageType::Result)
@@ -1209,7 +1673,7 @@ static Result _executeRPC(
             "JSON RPC failure: getMessageType() != JSONRPCMessageType::Result");
 
         context->destroyRPCConnection();
-        return SLANG_FAIL;
+        return RPCAttemptOutcome::ProtocolError;
     }
 
     // Get the result
@@ -1221,7 +1685,7 @@ static Result _executeRPC(
             "JSON RPC failure: getMessage()");
 
         context->destroyRPCConnection();
-        return SLANG_FAIL;
+        return RPCAttemptOutcome::ProtocolError;
     }
 
     outRes.resultCode = exeRes.returnCode;
@@ -1229,7 +1693,126 @@ static Result _executeRPC(
     outRes.standardOutput = exeRes.stdOut;
     outRes.debugLayer = exeRes.debugLayer;
 
-    return SLANG_OK;
+    return RPCAttemptOutcome::Ok;
+}
+
+static Result _executeRPC(
+    TestContext* context,
+    SpawnType spawnType,
+    const UnownedStringSlice& method,
+    const RttiInfo* rttiInfo,
+    const void* args,
+    ExecuteResult& outRes)
+{
+    const RPCAttemptOutcome first =
+        _executeRPCOnce(context, spawnType, method, rttiInfo, args, outRes);
+
+    if (first == RPCAttemptOutcome::Ok)
+    {
+        return SLANG_OK;
+    }
+
+    // Lost and StartFailed retry, kept distinct because only Lost can be charged to the test:
+    // nothing ran on a server that never started.
+    //
+    // ProtocolError retries too. This used to reason that a wire-format disagreement would
+    // repeat on a new process, but the errors seen are not that: ~7 per 6300-test run, on
+    // different tests each time, each passing on other runs (#12534). They are replies
+    // corrupted in flight, which a fresh server discriminates -- and a real disagreement
+    // still repeats and is charged to the test below.
+    //
+    // The rest do not:
+    // - TimedOut re-pays connectionTimeOutInMs plus a core-module recompile on the new server.
+    // - SendFailed never got a reply to corrupt; the request was never written.
+    const bool isRetryable = first == RPCAttemptOutcome::Lost ||
+                             first == RPCAttemptOutcome::StartFailed ||
+                             first == RPCAttemptOutcome::ProtocolError;
+    if (!isRetryable)
+    {
+        return SLANG_FAIL;
+    }
+
+    // _executeRPCOnce already tore the connection down, so this attempt gets a server that
+    // has served nothing else. That is what makes the retry a DISCRIMINATOR rather than a
+    // mask: an ambient death (whatever the server had accumulated, or whatever the machine
+    // was doing) does not reproduce on a virgin process, while an input that genuinely kills
+    // the compiler kills this one too -- and then the failure is reported against the test,
+    // where it belongs, instead of being retried until it looks green.
+    //
+    // One message per cause: only Lost and ProtocolError can be charged to the test, so the
+    // spawn path must not promise that a second failure will be.
+    const char* retryMessage = nullptr;
+    switch (first)
+    {
+    case RPCAttemptOutcome::StartFailed:
+        retryMessage =
+            "no test server could be spawned; retrying once, and a second failure to spawn "
+            "will fail this test without blaming its input";
+        break;
+    case RPCAttemptOutcome::ProtocolError:
+        retryMessage =
+            "retrying once on a freshly spawned test server; a second unreadable reply will "
+            "be reported against this test";
+        break;
+    case RPCAttemptOutcome::Lost:
+        retryMessage =
+            "retrying once on a freshly spawned test server; a second loss will be reported "
+            "against this test";
+        break;
+    default:
+        // Unreachable: isRetryable above admits exactly the three cases handled here. Listed
+        // rather than defaulted so that adding a fourth retryable outcome fails here instead
+        // of silently inheriting one of these messages.
+        SLANG_ASSERT(!"unhandled retryable outcome");
+        retryMessage = "retrying once on a freshly spawned test server";
+        break;
+    }
+    context->getTestReporter()->message(TestMessageType::RunError, retryMessage);
+
+    // Straight into outRes, as the first attempt does: _executeRPCOnce writes it only on
+    // success, so a second loss leaves the caller's own init() value intact rather than a
+    // half-populated copy.
+    const RPCAttemptOutcome second =
+        _executeRPCOnce(context, spawnType, method, rttiInfo, args, outRes);
+
+    if (second == RPCAttemptOutcome::Ok)
+    {
+        // The RPC is fine; if a server was actually lost, keep that loss countable. A recovered
+        // StartFailed means no server existed, so recording it here would make the summary claim
+        // that one died.
+        if (first == RPCAttemptOutcome::Lost)
+        {
+            context->getTestReporter()->recordTestServerLoss();
+        }
+        else if (first == RPCAttemptOutcome::ProtocolError)
+        {
+            context->getTestReporter()->recordTestServerProtocolError();
+        }
+        return SLANG_OK;
+    }
+
+    // Only a genuine second LOSS implicates the input. A spawn failure repeating means the
+    // machine still cannot start a server, which says nothing about the test.
+    if (second == RPCAttemptOutcome::Lost && first == RPCAttemptOutcome::Lost)
+    {
+        context->getTestReporter()->messageFormat(
+            TestMessageType::TestFailure,
+            "this test killed a freshly spawned test server twice in a row; treating it as a "
+            "crash caused by this input rather than as an unrelated server loss");
+    }
+
+    // Likewise a repeated PROTOCOL ERROR: two fresh servers failing to frame a reply to this
+    // one request reproduces, so it is the test's to answer for.
+    if (second == RPCAttemptOutcome::ProtocolError && first == RPCAttemptOutcome::ProtocolError)
+    {
+        context->getTestReporter()->messageFormat(
+            TestMessageType::TestFailure,
+            "this test drew an unreadable reply from a freshly spawned test server twice in a "
+            "row; treating it as caused by this input rather than as an unrelated malformed "
+            "response");
+    }
+
+    return SLANG_FAIL;
 }
 
 template<typename T>
@@ -1355,6 +1938,118 @@ static PassThroughFlags _getPassThroughFlagsForTarget(SlangCompileTarget target)
             SLANG_ASSERT(!"Unknown type");
             return 0;
         }
+    }
+}
+
+/// Returns the compile target that the arguments of a test select with `-target`, or
+/// `SLANG_TARGET_UNKNOWN` if there is none.
+static SlangCompileTarget _findTargetInArgs(const List<String>& args)
+{
+    const Index targetIndex = args.indexOf("-target");
+    if (targetIndex == Index(-1) || targetIndex + 1 >= args.getCount())
+        return SLANG_TARGET_UNKNOWN;
+    return TypeTextUtil::findCompileTargetFromName(args[targetIndex + 1].getUnownedSlice());
+}
+
+/// Returns true if the shader model that the arguments of a test select is 6.0 or higher.
+///
+/// The test names the shader model in `-profile` (for example `sm_6_0` or `cs_6_6`) or in
+/// `-capability` (for example `sm_6_6`). Without any of them, an HLSL target uses the shader
+/// model 5.1, as `slangc` does. A ray tracing `-stage` raises the shader model to 6.3, as
+/// `getEffectiveProfile` does. A stage that only a `[shader(...)]` attribute names is not seen
+/// here.
+static bool _usesShaderModel6OrHigher(const List<String>& args)
+{
+    const Index stageIndex = args.indexOf("-stage");
+    if (stageIndex != Index(-1) && stageIndex + 1 < args.getCount())
+    {
+        for (const char* stage :
+             {"raygeneration", "intersection", "closesthit", "anyhit", "miss", "callable"})
+        {
+            if (args[stageIndex + 1] == stage)
+                return true;
+        }
+    }
+    for (Index i = 0; i + 1 < args.getCount(); i++)
+    {
+        if (args[i] != "-profile" && args[i] != "-capability")
+            continue;
+        const UnownedStringSlice value = args[i + 1].getUnownedSlice();
+        for (const char* model : {"_6_", "_7_", "_8_", "_9_"})
+        {
+            if (value.indexOf(UnownedStringSlice(model)) != Index(-1))
+                return true;
+        }
+    }
+    return false;
+}
+
+/// Returns the flag of the downstream tool that `slangc -validate-with-downstream-compiler` uses
+/// to validate the output of the test with the given arguments, or 0 if the option needs no tool
+/// that `slang-test` can check.
+///
+/// `_getPassThroughFlagsForTarget` cannot be used for this, because it returns 0 for the text
+/// targets: a test with `-target metal` does not need a downstream compiler to run, but its
+/// validation does. A binary target such as `metallib` is not in this mapping, because `slangc`
+/// already runs its downstream compiler on it. A target with no downstream tool is not in this
+/// mapping either: `slangc` reports an error for it, and that error is a real test failure.
+static PassThroughFlags _getValidationPassThroughFlags(const List<String>& args)
+{
+    switch (_findTargetInArgs(args))
+    {
+    case SLANG_SPIRV:
+    case SLANG_SPIRV_ASM:
+    case SLANG_GLSL:
+        return PassThroughFlag::Glslang;
+    case SLANG_HLSL:
+        return _usesShaderModel6OrHigher(args) ? PassThroughFlag::Dxc : PassThroughFlag::Fxc;
+    case SLANG_METAL:
+        return PassThroughFlag::Metal;
+    case SLANG_WGSL:
+        return PassThroughFlag::Tint;
+    case SLANG_CUDA_SOURCE:
+        return PassThroughFlag::NVRTC;
+    case SLANG_CPP_SOURCE:
+    case SLANG_HOST_CPP_SOURCE:
+        return PassThroughFlag::Generic_C_CPP;
+    default:
+        return 0;
+    }
+}
+
+/// Prints a warning for each target whose `-validate-with-downstream-compiler` validation `SIMPLE`
+/// tests skip, because the machine does not have the downstream tool.
+///
+/// `runSimpleTest` removes the option from the `slangc` command line in this case. Without the
+/// warning, a run on a machine without the tool (for example, the Metal compiler on Linux) would
+/// not tell that these checks did not happen.
+static void _reportDisabledDownstreamValidation(TestContext* context)
+{
+    struct ValidationTool
+    {
+        const char* targetName;
+        PassThroughFlags flag;
+        const char* toolName;
+    };
+    static const ValidationTool tools[] = {
+        {"spirv", PassThroughFlag::Glslang, "SPIR-V validator (slang-glslang)"},
+        {"glsl", PassThroughFlag::Glslang, "glslang"},
+        {"hlsl (shader model 6 and higher)", PassThroughFlag::Dxc, "DXC"},
+        {"hlsl (shader model 5.1 and lower)", PassThroughFlag::Fxc, "FXC"},
+        {"metal", PassThroughFlag::Metal, "Metal compiler"},
+        {"wgsl", PassThroughFlag::Tint, "Tint"},
+        {"cuda", PassThroughFlag::NVRTC, "NVRTC"},
+        {"cpp", PassThroughFlag::Generic_C_CPP, "C++ compiler"},
+    };
+    for (const auto& tool : tools)
+    {
+        if (context->availableBackendFlags & tool.flag)
+            continue;
+        StdWriters::getOut().print(
+            "warning: %s not found; %s is removed from SIMPLE tests with -target %s\n",
+            tool.toolName,
+            kValidateWithDownstreamCompilerOption,
+            tool.targetName);
     }
 }
 
@@ -1521,6 +2216,14 @@ static SlangResult _extractSlangCTestRequirements(
             ioRequirements->addUsedBackends(_getPassThroughFlagsForTarget(target));
         }
     }
+
+    // `-emit-cpu-via-llvm` routes CPU/host-callable code generation through the slang-llvm
+    // backend regardless of the `-target`, so a test using it depends on that backend.
+    if (_hasOption(cmdLine.m_args, "-emit-cpu-via-llvm"))
+    {
+        ioRequirements->addUsedBackEnd(SLANG_PASS_THROUGH_LLVM);
+    }
+
     return SLANG_OK;
 }
 
@@ -1567,6 +2270,14 @@ static RenderApiFlags _getAvailableRenderApiFlags(TestContext* context)
         // Call the render-test tool asking it only to startup a specified render api
         // (taking into account adapter options)
 
+        // Only the positive "Check <api>: Supported" lines are noise to hide below Info verbosity
+        // (e.g. `-v failure`); the "Not Supported" lines and the accompanying startup-failure
+        // stderr/stdout dump are always shown, since a missing backend explains why tests are
+        // skipped and is exactly what someone running `-v failure` needs to see. CI runs at default
+        // (Info) and greps this output, so gating only the positive line keeps CI detection
+        // working.
+        const bool showDiscovery = context->options.verbosity >= VerbosityLevel::Info;
+
         RenderApiFlags availableRenderApiFlags = 0;
         for (int i = 0; i < int(RenderApiType::CountOf); ++i)
         {
@@ -1585,9 +2296,10 @@ static RenderApiFlags _getAvailableRenderApiFlags(TestContext* context)
                         SLANG_PASS_THROUGH_GENERIC_C_CPP)))
                 {
                     availableRenderApiFlags |= RenderApiFlags(1) << int(apiType);
-                    StdWriters::getOut().print(
-                        "Check %s: Supported\n",
-                        RenderApiUtil::getApiName(apiType).begin());
+                    if (showDiscovery)
+                        StdWriters::getOut().print(
+                            "Check %s: Supported\n",
+                            RenderApiUtil::getApiName(apiType).begin());
                 }
                 else
                 {
@@ -1628,9 +2340,10 @@ static RenderApiFlags _getAvailableRenderApiFlags(TestContext* context)
                         ToolReturnCode::Success)
                 {
                     availableRenderApiFlags |= RenderApiFlags(1) << int(apiType);
-                    StdWriters::getOut().print(
-                        "Check %s: Supported\n",
-                        RenderApiUtil::getApiName(apiType).begin());
+                    if (showDiscovery)
+                        StdWriters::getOut().print(
+                            "Check %s: Supported\n",
+                            RenderApiUtil::getApiName(apiType).begin());
                 }
                 else
                 {
@@ -2030,6 +2743,39 @@ static SlangResult _createArtifactFromHexDump(
     return SLANG_OK;
 }
 
+static SlangResult _executeBinaryFile(const UnownedStringSlice& fileName, ExecuteResult& outExeRes)
+{
+    CommandLine cmdLine;
+
+#if SLANG_LINUX_FAMILY
+    // Consider a //TEST:EXECUTABLE: case in sanitizer CI. slangc first invokes an
+    // uninstrumented host compiler to produce the binary, and slang-test then runs it.
+    // Applying LD_PRELOAD to slang-test would also inject the sanitizer into the compiler
+    // and linker. Keep the requested value inert until this exact execution boundary instead.
+    StringBuilder preloadValue;
+    if (SLANG_SUCCEEDED(PlatformUtil::getEnvironmentVariable(
+            UnownedStringSlice("SLANG_TEST_EXECUTABLE_LD_PRELOAD"),
+            preloadValue)) &&
+        preloadValue.getLength())
+    {
+        cmdLine.setExecutableLocation(ExecutableLocation("env"));
+
+        StringBuilder preloadAssignment;
+        preloadAssignment << "LD_PRELOAD=" << preloadValue;
+        cmdLine.addArg(preloadAssignment.produceString());
+        cmdLine.addArg(fileName);
+
+        return ProcessUtil::execute(cmdLine, outExeRes);
+    }
+#endif
+
+    ExecutableLocation exe;
+    exe.setPath(fileName);
+    cmdLine.setExecutableLocation(exe);
+
+    return ProcessUtil::execute(cmdLine, outExeRes);
+}
+
 static SlangResult _executeBinary(const UnownedStringSlice& hexDump, ExecuteResult& outExeRes)
 {
     ComPtr<IArtifact> artifact;
@@ -2045,15 +2791,7 @@ static SlangResult _executeBinary(const UnownedStringSlice& hexDump, ExecuteResu
     SLANG_RETURN_ON_FAIL(artifact->requireFile(ArtifactKeep::Yes, fileRep.writeRef()));
 
     const auto fileName = fileRep->getPath();
-
-    // Execute it
-    ExecutableLocation exe;
-    exe.setPath(fileName);
-
-    CommandLine cmdLine;
-    cmdLine.setExecutableLocation(exe);
-
-    return ProcessUtil::execute(cmdLine, outExeRes);
+    return _executeBinaryFile(UnownedStringSlice(fileName), outExeRes);
 }
 
 static bool _areDiagnosticsEqual(const UnownedStringSlice& a, const UnownedStringSlice& b)
@@ -2125,6 +2863,7 @@ TestResult runDocTest(TestContext* context, TestInput& input)
     }
 
     _initSlangCompiler(context, cmdLine);
+    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -2252,6 +2991,7 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
             cmdLine.addArg(arg);
         }
     }
+    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
     ExecuteResult exeRes;
 
     // TODO(Yong) HACK:
@@ -2274,15 +3014,8 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
     else
     {
         // Execute the binary and see what we get
-        CommandLine cmdLine;
-
-        ExecutableLocation exe;
-        exe.setPath(moduleExePath);
-
-        cmdLine.setExecutableLocation(exe);
-
         ExecuteResult exeRes;
-        if (SLANG_FAILED(ProcessUtil::execute(cmdLine, exeRes)))
+        if (SLANG_FAILED(_executeBinaryFile(moduleExePath.getUnownedSlice(), exeRes)))
         {
             return TestResult::Fail;
         }
@@ -2315,6 +3048,15 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
     return TestResult::Pass;
 }
 
+// Inspect the raw result kind: deserializing into a zero-field struct via getMessage() accepts `{}`
+// but rejects JSON `null`, so it cannot detect a null result.
+static bool receivedNullResult(JSONRPCConnection* connection)
+{
+    JSONResultResponse resultResponse;
+    return SLANG_SUCCEEDED(connection->getRPC(&resultResponse)) &&
+           resultResponse.result.getKind() == JSONValue::Kind::Null;
+}
+
 TestResult runLanguageServerTest(TestContext* context, TestInput& input)
 {
     // We don't support running language server tests in parallel yet.
@@ -2339,7 +3081,53 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
     String fullPath;
     Path::getCanonical(input.filePath, fullPath);
     wsFolder.uri = URI::fromLocalFilePath(Path::getParentDirectory(fullPath).getUnownedSlice()).uri;
-    initParams.workspaceFolders.add(wsFolder);
+    if (input.testOptions->commandOptions.containsKey("workspace-search-path-order"))
+    {
+        // Keep the fixture roots outside the opened document's directory. Opening a document adds
+        // that directory as a search path, and putting the roots below it verifies their explicit
+        // workspaceFolders order without relying on recursive directory enumeration order.
+        auto fixtureDir = Path::getParentDirectory(fullPath);
+        wsFolder.name = "first";
+        wsFolder.uri =
+            URI::fromLocalFilePath(Path::combine(fixtureDir, "first-root").getUnownedSlice()).uri;
+        initParams.workspaceFolders.add(wsFolder);
+        wsFolder.name = "second";
+        wsFolder.uri =
+            URI::fromLocalFilePath(Path::combine(fixtureDir, "second-root").getUnownedSlice()).uri;
+        initParams.workspaceFolders.add(wsFolder);
+    }
+    else if (
+        input.testOptions->commandOptions.containsKey("additional-search-path-order") ||
+        input.testOptions->commandOptions.containsKey("workspace-search-toggle"))
+    {
+        auto fixtureDir = Path::getParentDirectory(fullPath);
+        wsFolder.name = "workspace";
+        wsFolder.uri =
+            URI::fromLocalFilePath(Path::combine(fixtureDir, "workspace-root").getUnownedSlice())
+                .uri;
+        initParams.workspaceFolders.add(wsFolder);
+    }
+    else if (input.testOptions->commandOptions.containsKey("root-uri-only"))
+        initParams.rootUri = wsFolder.uri;
+    else if (input.testOptions->commandOptions.containsKey("root-path-only"))
+        initParams.rootPath = Path::getParentDirectory(fullPath);
+    else
+    {
+        initParams.workspaceFolders.add(wsFolder);
+        if (input.testOptions->commandOptions.containsKey("multi-root"))
+        {
+            // Put an empty root last so the test detects implementations that retain only the
+            // final workspace folder's search paths.
+            LanguageServerProtocol::WorkspaceFolder emptyFolder;
+            emptyFolder.name = "empty";
+            emptyFolder.uri =
+                URI::fromLocalFilePath(
+                    Path::combine(Path::getParentDirectory(fullPath), "__empty_workspace_root__")
+                        .getUnownedSlice())
+                    .uri;
+            initParams.workspaceFolders.add(emptyFolder);
+        }
+    }
     if (SLANG_FAILED(connection->sendCall(
             LanguageServerProtocol::InitializeParams::methodName,
             &initParams,
@@ -2358,7 +3146,29 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
         return TestResult::Fail;
     }
 
-    // Send open document call.
+    // Configuration changes ask the client to refresh semantic tokens and inlay hints. Drain
+    // those requests before reading the response to a subsequent completion request.
+    auto sendConfig = [&](const char* key, JSONValue value) -> SlangResult
+    {
+        auto container = connection->getContainer();
+        JSONValue settingsValue = container->createObject(nullptr, 0);
+        container->setKeyValue(settingsValue, container->getKey(UnownedStringSlice(key)), value);
+
+        LanguageServerProtocol::DidChangeConfigurationParams configParams;
+        configParams.settings = settingsValue;
+        SLANG_RETURN_ON_FAIL(connection->sendCall(
+            LanguageServerProtocol::DidChangeConfigurationParams::methodName,
+            &configParams));
+
+        for (Index i = 0; i < 2; ++i)
+        {
+            SLANG_RETURN_ON_FAIL(connection->waitForResult(-1));
+            JSONRPCCall refreshCall;
+            SLANG_RETURN_ON_FAIL(connection->getRPC(&refreshCall));
+        }
+        return SLANG_OK;
+    };
+
     String testFileContent;
 
     if (SLANG_FAILED(File::readAllText(input.filePath, testFileContent)))
@@ -2366,6 +3176,139 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
         return TestResult::Fail;
     }
 
+    List<UnownedStringSlice> lines;
+    StringUtil::calcLines(testFileContent.getUnownedSlice(), lines);
+
+    // A `//CONFIG_REPLY:<section>=<json>` or `//CONFIG:<key>=<json>` directive holds a JSON value.
+    // It is parsed into the connection's container right before use, because the container is
+    // reset whenever a message is read.
+    auto parseConfigValue = [&](UnownedStringSlice text, JSONValue& outValue) -> SlangResult
+    {
+        return JSONRPCUtil::parseJSON(
+            text.trim(),
+            connection->getContainer(),
+            connection->getSink(),
+            outValue);
+    };
+
+    auto reportDirectiveError = [&](UnownedStringSlice line, const char* problem)
+    {
+        StringBuilder lineText;
+        lineText << line;
+        context->getTestReporter()->messageFormat(
+            TestMessageType::RunError,
+            "Invalid LANG_SERVER directive in '%s': %s: %s",
+            input.filePath.getBuffer(),
+            problem,
+            lineText.getBuffer());
+        return TestResult::Fail;
+    };
+
+    Dictionary<String, UnownedStringSlice> configReplies;
+    for (auto line : lines)
+    {
+        line = line.trimStart();
+        if (!line.startsWith("//"))
+            continue;
+        line = line.tail(2).trimStart();
+        if (!line.startsWith("CONFIG_REPLY:"))
+            continue;
+        if (!input.testOptions->commandOptions.containsKey("config-pull"))
+            return reportDirectiveError(line, "CONFIG_REPLY requires the config-pull option");
+        auto reply = line.tail(UnownedStringSlice("CONFIG_REPLY:").getLength());
+        Index eqIndex = reply.indexOf('=');
+        if (eqIndex < 0)
+            return reportDirectiveError(line, "expected <section>=<json>");
+        String section = reply.head(eqIndex).trim();
+        if (configReplies.containsKey(section))
+            return reportDirectiveError(line, "duplicate section");
+        configReplies[section] = reply.tail(eqIndex + 1);
+    }
+
+    List<LanguageServerProtocol::PublishDiagnosticsParams> diagnostics;
+    bool diagnosticsReceived = false;
+    // Every LANG_SERVER test shares one language server process, so a call the server sends must
+    // be read before the test ends or the next test reads it in place of its own response. A
+    // configuration message makes the server send zero or more refresh requests, depending on the
+    // setting and whether it changed. We set this flag whenever one is sent, and `waitForResponse`
+    // clears it, because the server sends those requests before it answers any later request.
+    bool mayHaveUnreadServerCalls = false;
+    // Record a `textDocument/publishDiagnostics` notification, or skip any other server-to-client
+    // call. The server never blocks on a reply to the calls it sends, so skipping is safe.
+    auto handleServerCall = [&](const JSONRPCCall& call) -> SlangResult
+    {
+        if (call.method != "textDocument/publishDiagnostics")
+            return SLANG_OK;
+        diagnosticsReceived = true;
+        LanguageServerProtocol::PublishDiagnosticsParams arg;
+        SLANG_RETURN_ON_FAIL(connection->getMessage(&arg));
+        diagnostics.add(arg);
+        return SLANG_OK;
+    };
+
+    // The harness answers the server's `workspace/configuration` request with one value per
+    // requested section, taken from `//CONFIG_REPLY:` lines, and JSON null for every other section.
+    // LSP requires null for a setting the client cannot provide, so this is the reply an editor
+    // without Slang-specific defaults (such as Zed) sends. Other server calls that arrive first are
+    // handled as `handleServerCall` does, and a request among them, such as
+    // `client/registerCapability`, is answered with a null result.
+    auto answerConfigRequest = [&]() -> SlangResult
+    {
+        for (;;)
+        {
+            SLANG_RETURN_ON_FAIL(connection->waitForResult(-1));
+            JSONRPCCall call;
+            SLANG_RETURN_ON_FAIL(connection->getRPC(&call));
+            if (call.method != LanguageServerProtocol::ConfigurationParams::methodName)
+            {
+                SLANG_RETURN_ON_FAIL(handleServerCall(call));
+                if (call.id.isValid())
+                    SLANG_RETURN_ON_FAIL(connection->sendNullResult(call.id));
+                continue;
+            }
+
+            LanguageServerProtocol::ConfigurationParams configParams;
+            SLANG_RETURN_ON_FAIL(
+                connection->toNativeArgsOrSendError(call.params, &configParams, call.id));
+            List<JSONValue> values;
+            for (auto& item : configParams.items)
+            {
+                JSONValue value = JSONValue::makeNull();
+                UnownedStringSlice replyText;
+                if (configReplies.tryGetValue(item.section, replyText))
+                    SLANG_RETURN_ON_FAIL(parseConfigValue(replyText, value));
+                values.add(value);
+            }
+            JSONResultResponse response;
+            response.id = call.id;
+            response.result =
+                connection->getContainer()->createArray(values.getBuffer(), values.getCount());
+            mayHaveUnreadServerCalls = true;
+            return connection->sendRPC(&response);
+        }
+    };
+
+    if (input.testOptions->commandOptions.containsKey("config-pull"))
+    {
+        if (SLANG_FAILED(connection->sendCall(UnownedStringSlice("initialized"))) ||
+            SLANG_FAILED(answerConfigRequest()))
+            return TestResult::Fail;
+    }
+
+    if (input.testOptions->commandOptions.containsKey("additional-search-path-order"))
+    {
+        // Configured search paths intentionally precede auto-discovered workspace paths. Exercise
+        // that contract through the same notification a real editor sends.
+        auto container = connection->getContainer();
+        auto fixtureDir = Path::getParentDirectory(fullPath);
+        auto additionalPath = Path::combine(fixtureDir, "additional-root");
+        JSONValue pathValue = container->createString(additionalPath.getUnownedSlice());
+        JSONValue pathsValue = container->createArray(&pathValue, 1);
+        if (SLANG_FAILED(sendConfig("slang.additionalSearchPaths", pathsValue)))
+            return TestResult::Fail;
+    }
+
+    // Send open document call.
     LanguageServerProtocol::DidOpenTextDocumentParams openDocParams;
     openDocParams.textDocument.version = 0;
     openDocParams.textDocument.uri = URI::fromLocalFilePath(fullPath.getUnownedSlice()).uri;
@@ -2374,32 +3317,50 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
         LanguageServerProtocol::DidOpenTextDocumentParams::methodName,
         &openDocParams,
         JSONValue::makeInt(1));
-    List<LanguageServerProtocol::PublishDiagnosticsParams> diagnostics;
-    bool diagnosticsReceived = false;
-    auto waitForNonDiagnosticResponse = [&]() -> SlangResult
+    auto waitForResponse = [&]() -> SlangResult
     {
-        repeat:
-            if (SLANG_FAILED(connection->waitForResult(-1)))
-                return SLANG_FAIL;
-            if (connection->getMessageType() == JSONRPCMessageType::Call)
+        for (;;)
+        {
+            SLANG_RETURN_ON_FAIL(connection->waitForResult(-1));
+            if (connection->getMessageType() != JSONRPCMessageType::Call)
             {
-                JSONRPCCall call;
-                connection->getRPC(&call);
-                if (call.method == "textDocument/publishDiagnostics")
-                {
-                    diagnosticsReceived = true;
-                    LanguageServerProtocol::PublishDiagnosticsParams arg;
-                    if (SLANG_FAILED(connection->getMessage(&arg)))
-                        return SLANG_FAIL;
-                    diagnostics.add(arg);
-                    goto repeat;
-                }
+                mayHaveUnreadServerCalls = false;
+                return SLANG_OK;
             }
-            return SLANG_OK;
+            JSONRPCCall call;
+            SLANG_RETURN_ON_FAIL(connection->getRPC(&call));
+            SLANG_RETURN_ON_FAIL(handleServerCall(call));
+        }
     };
 
-    List<UnownedStringSlice> lines;
-    StringUtil::calcLines(testFileContent.getUnownedSlice(), lines);
+    // Send a `//CONFIG:<key>=<json>` directive as a `workspace/didChangeConfiguration`
+    // notification. Any refresh requests it causes are read by the next `waitForResponse`. The
+    // server keeps formatting, inlay-hint, commit-character and trace options across `initialize`,
+    // so a test that changes one of them sets it back to its default before the test ends.
+    auto sendConfigNotification = [&](UnownedStringSlice directive) -> SlangResult
+    {
+        Index eqIndex = directive.indexOf('=');
+        if (eqIndex < 0)
+        {
+            reportDirectiveError(directive, "expected CONFIG:<key>=<json>");
+            return SLANG_FAIL;
+        }
+        JSONValue value;
+        SLANG_RETURN_ON_FAIL(parseConfigValue(directive.tail(eqIndex + 1), value));
+        auto container = connection->getContainer();
+        JSONValue settingsValue = container->createObject(nullptr, 0);
+        container->setKeyValue(
+            settingsValue,
+            container->getKey(directive.head(eqIndex).trim()),
+            value);
+
+        LanguageServerProtocol::DidChangeConfigurationParams configParams;
+        configParams.settings = settingsValue;
+        mayHaveUnreadServerCalls = true;
+        return connection->sendCall(
+            LanguageServerProtocol::DidChangeConfigurationParams::methodName,
+            &configParams);
+    };
 
     StringBuilder actualOutputSB;
     auto parseLocation = [&](UnownedStringSlice text, Index startPos, Int& linePos, Int& colPos)
@@ -2410,6 +3371,13 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
         return startPos;
     };
     int callId = 2;
+    // Items of the most recent COMPLETE (empty if it returned null or nothing), and the item picked
+    // by SAVE_COMPLETION_ITEM, so that a later RESOLVE_SAVED_ITEM can resolve an item that belongs
+    // to an earlier completion request. SAVE_COMPLETION_ITEM fails the test if the most recent
+    // COMPLETE has no item with that label, and RESOLVE_SAVED_ITEM fails it if no item was saved.
+    List<LanguageServerProtocol::CompletionItem> lastCompletionItems;
+    LanguageServerProtocol::CompletionItem savedCompletionItem;
+    bool hasSavedCompletionItem = false;
     for (auto line : lines)
     {
         line = line.trimStart();
@@ -2426,6 +3394,7 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
             params.position.line = int(linePos - 1);
             params.position.character = int(colPos - 1);
             params.textDocument.uri = openDocParams.textDocument.uri;
+            lastCompletionItems.clear();
             if (SLANG_FAILED(connection->sendCall(
                     LanguageServerProtocol::CompletionParams::methodName,
                     &params,
@@ -2433,26 +3402,160 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
             {
                 return TestResult::Fail;
             }
-            if (SLANG_FAILED(waitForNonDiagnosticResponse()))
+            if (SLANG_FAILED(waitForResponse()))
                 return TestResult::Fail;
             actualOutputSB << "--------\n";
-            LanguageServerProtocol::NullResponse nullResponse;
             List<LanguageServerProtocol::CompletionItem> completionItems;
-            if (SLANG_SUCCEEDED(connection->getMessage(&nullResponse)))
+            if (receivedNullResult(connection))
             {
                 actualOutputSB << "null\n";
             }
             else if (SLANG_SUCCEEDED(connection->getMessage(&completionItems)))
             {
+                lastCompletionItems = completionItems;
                 for (auto item : completionItems)
                 {
                     actualOutputSB << item.label << ": " << item.kind << " " << item.detail << " ";
                     for (auto ch : item.commitCharacters)
-                        actualOutputSB << ch;
+                    {
+                        if (ch == " ")
+                            actualOutputSB << "<space>";
+                        else
+                            actualOutputSB << ch;
+                    }
                     if (item.sortText.hasValue)
                         actualOutputSB << " sort(" << item.sortText.value << ")";
                     actualOutputSB << "\n";
                 }
+            }
+        }
+        else if (line.startsWith("SAVE_COMPLETION_ITEM:"))
+        {
+            auto label = line.tail(UnownedStringSlice("SAVE_COMPLETION_ITEM:").getLength()).trim();
+            bool found = false;
+            for (auto item : lastCompletionItems)
+            {
+                if (item.label.getUnownedSlice() == label)
+                {
+                    savedCompletionItem = item;
+                    hasSavedCompletionItem = true;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                return TestResult::Fail;
+        }
+        else if (line.startsWith("RESOLVE_SAVED_ITEM:"))
+        {
+            // This resolves the item saved by SAVE_COMPLETION_ITEM, which may come from an earlier
+            // completion request than the most recent one. The directive is matched with its
+            // trailing colon like the other directives, so that it cannot collide with a
+            // directive that merely shares a prefix; it takes no argument.
+            if (!hasSavedCompletionItem)
+                return TestResult::Fail;
+            if (SLANG_FAILED(connection->sendCall(
+                    UnownedStringSlice("completionItem/resolve"),
+                    &savedCompletionItem,
+                    JSONValue::makeInt(callId++))))
+            {
+                return TestResult::Fail;
+            }
+            if (SLANG_FAILED(waitForResponse()))
+                return TestResult::Fail;
+            actualOutputSB << "--------\n";
+            LanguageServerProtocol::CompletionItem resolved;
+            if (receivedNullResult(connection))
+            {
+                actualOutputSB << "null\n";
+            }
+            else if (SLANG_SUCCEEDED(connection->getMessage(&resolved)))
+            {
+                actualOutputSB << "label: " << resolved.label << "\n";
+                actualOutputSB << "detail: " << resolved.detail << "\n";
+            }
+        }
+        else if (line.startsWith("DISABLE_WORKSPACE_SEARCH"))
+        {
+            if (SLANG_FAILED(sendConfig(
+                    "slang.searchInAllWorkspaceDirectories",
+                    JSONValue::makeBool(false))))
+                return TestResult::Fail;
+            actualOutputSB << "--------\nsearchInAllWorkspaceDirectories: false\n";
+        }
+        else if (line.startsWith("CONFIG:"))
+        {
+            auto arg = line.tail(UnownedStringSlice("CONFIG:").getLength());
+            if (SLANG_FAILED(sendConfigNotification(arg)))
+                return TestResult::Fail;
+            actualOutputSB << "--------\nconfig: " << arg.trim() << "\n";
+        }
+        else if (line.trim() == "CONFIG_REPULL")
+        {
+            if (!input.testOptions->commandOptions.containsKey("config-pull"))
+                return reportDirectiveError(line, "CONFIG_REPULL requires the config-pull option");
+            // A `settings: null` notification asks the server to pull every setting again.
+            LanguageServerProtocol::DidChangeConfigurationParams configParams;
+            configParams.settings = JSONValue::makeNull();
+            if (SLANG_FAILED(connection->sendCall(
+                    LanguageServerProtocol::DidChangeConfigurationParams::methodName,
+                    &configParams)) ||
+                SLANG_FAILED(answerConfigRequest()))
+                return TestResult::Fail;
+            mayHaveUnreadServerCalls = true;
+            actualOutputSB << "--------\nconfig: re-pulled\n";
+        }
+        else if (line.startsWith("ON_TYPE_FORMAT:"))
+        {
+            // Only whether on-type formatting is enabled is reported: a disabled server answers
+            // null, and an enabled one answers a list of edits, which is empty when clang-format
+            // is unavailable.
+            auto arg = line.tail(UnownedStringSlice("ON_TYPE_FORMAT:").getLength());
+            Int linePos, colPos;
+            parseLocation(arg, 0, linePos, colPos);
+
+            LanguageServerProtocol::DocumentOnTypeFormattingParams params;
+            params.textDocument.uri = openDocParams.textDocument.uri;
+            params.position.line = int(linePos - 1);
+            params.position.character = int(colPos - 1);
+            params.ch = "}";
+            if (SLANG_FAILED(connection->sendCall(
+                    LanguageServerProtocol::DocumentOnTypeFormattingParams::methodName,
+                    &params,
+                    JSONValue::makeInt(callId++))))
+            {
+                return TestResult::Fail;
+            }
+            if (SLANG_FAILED(waitForResponse()))
+                return TestResult::Fail;
+            actualOutputSB << "--------\non-type formatting: "
+                           << (receivedNullResult(connection) ? "disabled" : "enabled") << "\n";
+        }
+        else if (line.trim() == "INLAY")
+        {
+            LanguageServerProtocol::InlayHintParams params;
+            params.textDocument.uri = openDocParams.textDocument.uri;
+            params.range.start.line = 0;
+            params.range.start.character = 0;
+            params.range.end.line = int(lines.getCount());
+            params.range.end.character = 0;
+            if (SLANG_FAILED(connection->sendCall(
+                    LanguageServerProtocol::InlayHintParams::methodName,
+                    &params,
+                    JSONValue::makeInt(callId++))))
+            {
+                return TestResult::Fail;
+            }
+            if (SLANG_FAILED(waitForResponse()))
+                return TestResult::Fail;
+            actualOutputSB << "--------\ninlay hints:\n";
+            List<LanguageServerProtocol::InlayHint> hints;
+            if (!receivedNullResult(connection) && SLANG_FAILED(connection->getMessage(&hints)))
+                return TestResult::Fail;
+            for (auto& hint : hints)
+            {
+                actualOutputSB << hint.position.line << "," << hint.position.character << " "
+                               << hint.label << "\n";
             }
         }
         else if (line.startsWith("SIGNATURE:"))
@@ -2472,12 +3575,11 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
             {
                 return TestResult::Fail;
             }
-            if (SLANG_FAILED(waitForNonDiagnosticResponse()))
+            if (SLANG_FAILED(waitForResponse()))
                 return TestResult::Fail;
             actualOutputSB << "--------\n";
-            LanguageServerProtocol::NullResponse nullResponse;
             LanguageServerProtocol::SignatureHelp sigInfo;
-            if (SLANG_SUCCEEDED(connection->getMessage(&nullResponse)))
+            if (receivedNullResult(connection))
             {
                 actualOutputSB << "null\n";
             }
@@ -2519,12 +3621,11 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
             {
                 return TestResult::Fail;
             }
-            if (SLANG_FAILED(waitForNonDiagnosticResponse()))
+            if (SLANG_FAILED(waitForResponse()))
                 return TestResult::Fail;
             actualOutputSB << "--------\n";
-            LanguageServerProtocol::NullResponse nullResponse;
             LanguageServerProtocol::Hover hover;
-            if (SLANG_SUCCEEDED(connection->getMessage(&nullResponse)))
+            if (receivedNullResult(connection))
             {
                 actualOutputSB << "null\n";
             }
@@ -2536,11 +3637,48 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
                 actualOutputSB << "\ncontent:\n" << hover.contents.value << "\n";
             }
         }
+        else if (line.startsWith("RESOLVE"))
+        {
+            // Drive completionItem/resolve for an item that carries a textEdit but no `data`
+            // (the file/import completion shape). LSP requires resolve to answer with the item,
+            // never null, so the server must echo it back with its textEdit preserved.
+            LanguageServerProtocol::TextEditCompletionItem item;
+            item.label = "resolveItem";
+            item.textEdit.newText = "resolveItem";
+            item.textEdit.range.start.line = 5;
+            item.textEdit.range.start.character = 0;
+            item.textEdit.range.end.line = 5;
+            item.textEdit.range.end.character = 3;
+            if (SLANG_FAILED(connection->sendCall(
+                    UnownedStringSlice("completionItem/resolve"),
+                    &item,
+                    JSONValue::makeInt(callId++))))
+            {
+                return TestResult::Fail;
+            }
+            if (SLANG_FAILED(waitForResponse()))
+                return TestResult::Fail;
+            actualOutputSB << "--------\n";
+            LanguageServerProtocol::TextEditCompletionItem resolved;
+            if (receivedNullResult(connection))
+            {
+                actualOutputSB << "null\n";
+            }
+            else if (SLANG_SUCCEEDED(connection->getMessage(&resolved)))
+            {
+                actualOutputSB << "label: " << resolved.label << "\n";
+                actualOutputSB << "textEdit: " << resolved.textEdit.newText << "\n";
+                actualOutputSB << "range: " << resolved.textEdit.range.start.line << ","
+                               << resolved.textEdit.range.start.character << " - "
+                               << resolved.textEdit.range.end.line << ","
+                               << resolved.textEdit.range.end.character << "\n";
+            }
+        }
         else if (line.startsWith("DIAGNOSTICS"))
         {
             if (!diagnosticsReceived)
             {
-                waitForNonDiagnosticResponse();
+                waitForResponse();
             }
             actualOutputSB << "--------\n";
             for (auto item : diagnostics)
@@ -2555,6 +3693,21 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
             }
         }
     }
+    // A configuration message sent after the last request may have left server calls unread (see
+    // `mayHaveUnreadServerCalls`). A document symbol request has no side effects, and the server
+    // answers it only after handling every message sent before it.
+    if (mayHaveUnreadServerCalls)
+    {
+        LanguageServerProtocol::DocumentSymbolParams params;
+        params.textDocument.uri = openDocParams.textDocument.uri;
+        if (SLANG_FAILED(connection->sendCall(
+                LanguageServerProtocol::DocumentSymbolParams::methodName,
+                &params,
+                JSONValue::makeInt(callId++))) ||
+            SLANG_FAILED(waitForResponse()))
+            return TestResult::Fail;
+    }
+
     LanguageServerProtocol::DidCloseTextDocumentParams closeDocParams;
     closeDocParams.textDocument.uri = URI::fromLocalFilePath(fullPath.getUnownedSlice()).uri;
     connection->sendCall(
@@ -2635,6 +3788,82 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
     return result;
 }
 
+/// Checks the exit code of the tool under test for a FileCheck test or a diagnostic test.
+///
+/// A FileCheck test or a diagnostic test only looks at the text of the output, so it does not
+/// notice when the tool fails, or when it does not fail. The expected exit code is 0 for a
+/// FileCheck test and 2 (a failed compilation) for a diagnostic test (`diag=`), because a
+/// diagnostic test usually checks an error. A test that expects another value says so with
+/// `exit-code=N`, for example a diagnostic test that has only warnings uses `exit-code=0`. N must
+/// be 0 (success), 1 (the command line was invalid, or the tool failed to run) or 2 (the
+/// compilation failed because of errors in the input), as in the exit codes that `slangc -help`
+/// lists. The test fails for another value. The exit code 3 is never an expected result, because it
+/// reports an internal compiler error, which is a bug in the compiler.
+/// Tests that compare with an `.expected` file do not need this check, because the result code is
+/// a part of the text they compare.
+///
+/// Returns false if the test options are invalid. Otherwise sets `outMismatch` to true when the
+/// exit code is not the expected one, after it reports the mismatch.
+static bool _checkExpectedExitCode(
+    TestContext* context,
+    const TestInput& input,
+    int resultCode,
+    bool& outMismatch)
+{
+    outMismatch = false;
+
+    String diagPrefix;
+    String fileCheckPrefix;
+    const bool isDiagTest = input.testOptions->getDiagTestPrefix(diagPrefix);
+    if (!isDiagTest && !input.testOptions->getFileCheckPrefix(fileCheckPrefix))
+        return true;
+
+    auto reporter = context->getTestReporter();
+
+    int expectedExitCode =
+        isDiagTest ? int(ToolReturnCode::CompilationFailed) : int(ToolReturnCode::Success);
+    String exitCodeOption;
+    if (input.testOptions->commandOptions.tryGetValue("exit-code", exitCodeOption))
+    {
+        Int parsedExitCode = 0;
+        if (SLANG_FAILED(StringUtil::parseInt(exitCodeOption.getUnownedSlice(), parsedExitCode)))
+        {
+            reporter->message(
+                TestMessageType::TestFailure,
+                "the value of `exit-code` must be 0, 1 or 2");
+            return false;
+        }
+        if (parsedExitCode == int(ToolReturnCode::InternalCompilerError))
+        {
+            reporter->message(
+                TestMessageType::TestFailure,
+                "`exit-code=3` is not allowed, because 3 reports an internal compiler error. "
+                "A test must never expect an internal compiler error. Fix the compiler bug "
+                "instead");
+            return false;
+        }
+        if (parsedExitCode < int(ToolReturnCode::Success) ||
+            parsedExitCode > int(ToolReturnCode::CompilationFailed))
+        {
+            reporter->message(
+                TestMessageType::TestFailure,
+                "the value of `exit-code` must be 0, 1 or 2");
+            return false;
+        }
+        expectedExitCode = int(parsedExitCode);
+    }
+
+    if (resultCode != expectedExitCode)
+    {
+        StringBuilder message;
+        message << "expected exit code " << expectedExitCode << ", but the exit code is "
+                << resultCode;
+        reporter->message(TestMessageType::TestFailure, message.getBuffer());
+        outMismatch = true;
+    }
+    return true;
+}
+
 TestResult runSimpleTest(TestContext* context, TestInput& input)
 {
     // need to execute the stand-alone Slang compiler on the file, and compare its output to what we
@@ -2657,10 +3886,21 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
         cmdLine.addArg("-enable-machine-readable-diagnostics");
     }
 
+    // `slangc` reports an error if `-validate-with-downstream-compiler` is given and the downstream
+    // tool for the target is missing. A test cannot know which tools the machine has, so we remove
+    // the option here when the tool is missing. Only `SIMPLE` tests do this; the test runners that
+    // pass the option to `slangc` otherwise get the error.
+    const PassThroughFlags validationFlags =
+        _getValidationPassThroughFlags(input.testOptions->args);
+    const bool removeValidationOption =
+        (validationFlags & context->availableBackendFlags) == 0 && validationFlags != 0;
+
     for (auto arg : input.testOptions->args)
     {
         // Filter out slang-test specific options that shouldn't be passed to slangc
         if (arg == kPreserveEmbeddedSourceOption)
+            continue;
+        if (removeValidationOption && arg == kValidateWithDownstreamCompilerOption)
             continue;
         cmdLine.addArg(arg);
     }
@@ -2671,6 +3911,8 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
     {
         return TestResult::Ignored;
     }
+    // Keep compiler-based tests on the default optimization level unless a test opts out.
+    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -2681,16 +3923,7 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
     }
 
     // See what kind of target it is
-    SlangCompileTarget target = SLANG_TARGET_UNKNOWN;
-    {
-        const auto& args = input.testOptions->args;
-        const Index targetIndex = args.indexOf("-target");
-        if (targetIndex != Index(-1) && targetIndex + 1 < args.getCount())
-        {
-            target =
-                TypeTextUtil::findCompileTargetFromName(args[targetIndex + 1].getUnownedSlice());
-        }
-    }
+    const SlangCompileTarget target = _findTargetInArgs(input.testOptions->args);
 
     // If it's executable we run it and use it's output
     if (target == SLANG_HOST_EXECUTABLE)
@@ -2709,11 +3942,15 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
 
     String actualOutput = getOutput(exeRes, needToRemoveEmbeddedSource);
 
+    bool exitCodeMismatch = false;
+    if (!_checkExpectedExitCode(context, input, exeRes.resultCode, exitCodeMismatch))
+        return TestResult::Fail;
+
     return _validateOutput(
         context,
         input,
         actualOutput,
-        false,
+        exitCodeMismatch,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
         [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
 }
@@ -2733,6 +3970,7 @@ TestResult runSimpleLineTest(TestContext* context, TestInput& input)
     {
         cmdLine.addArg(arg);
     }
+    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -2823,11 +4061,15 @@ TestResult runInterpreterTest(TestContext* context, TestInput& input)
 
     String actualOutput = getOutput(exeRes);
 
+    bool exitCodeMismatch = false;
+    if (!_checkExpectedExitCode(context, input, exeRes.resultCode, exitCodeMismatch))
+        return TestResult::Fail;
+
     return _validateOutput(
         context,
         input,
         actualOutput,
-        false,
+        exitCodeMismatch,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
         [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
 }
@@ -2891,6 +4133,7 @@ TestResult runCompile(TestContext* context, TestInput& input)
             cmdLine.addArg(arg);
         }
     }
+    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -2929,6 +4172,9 @@ TestResult runCompileTarget(TestContext* context, TestInput& input)
     }
 
     cmdLine.addArg("-compile-only");
+    SlangTest::addDefaultRenderTestSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -3004,6 +4250,7 @@ TestResult runReflectionTest(TestContext* context, TestInput& input)
     {
         cmdLine.addArg(arg);
     }
+    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -3061,7 +4308,11 @@ TestResult runReflectionTest(TestContext* context, TestInput& input)
         }
     }
 
-    return _validateOutput(context, input, actualOutput);
+    bool exitCodeMismatch = false;
+    if (!_checkExpectedExitCode(context, input, exeRes.resultCode, exitCodeMismatch))
+        return TestResult::Fail;
+
+    return _validateOutput(context, input, actualOutput, exitCodeMismatch);
 }
 
 static String _calcSummary(IArtifactDiagnostics* inDiagnostics)
@@ -3099,6 +4350,7 @@ static TestResult runCPPCompilerCompile(TestContext* context, TestInput& input)
     {
         cmdLine.addArg(arg);
     }
+    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -3458,6 +4710,9 @@ static TestResult generateExpectedOutput(
     {
         expectedCmdLine.addArg(arg);
     }
+    SlangTest::addDefaultSlangOptimization(
+        expectedCmdLine,
+        context->options.defaultOptimizationLevel);
 
     ExecuteResult expectedExeRes;
     TEST_RETURN_ON_DONE(
@@ -3504,6 +4759,9 @@ TestResult generateActualOutput(
     {
         actualCmdLine.addArg(arg);
     }
+    SlangTest::addDefaultSlangOptimization(
+        actualCmdLine,
+        context->options.defaultOptimizationLevel);
 
     ExecuteResult actualExeRes;
     TEST_RETURN_ON_DONE(
@@ -3621,6 +4879,7 @@ TestResult generateHLSLBaseline(
     cmdLine.addArg(targetFormat);
     cmdLine.addArg("-pass-through");
     cmdLine.addArg(passThroughName);
+    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -3680,6 +4939,7 @@ static TestResult _runHLSLComparisonTest(
 
     cmdLine.addArg("-target");
     cmdLine.addArg(targetFormat);
+    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -3767,6 +5027,7 @@ TestResult doGLSLComparisonTestRun(
     {
         cmdLine.addArg(arg);
     }
+    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -3920,6 +5181,9 @@ TestResult runPerformanceProfile(TestContext* context, TestInput& input)
     {
         cmdLine.addArg(arg);
     }
+    SlangTest::addDefaultRenderTestSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4083,6 +5347,14 @@ TestResult runComputeComparisonImpl(
         cmdLine.addArg(arg);
     }
 
+    // The test of a target defines `SLANG_TEST_<TARGET>`, so that the shader can pick the code for
+    // one target.
+    if (input.testOptions->target)
+    {
+        cmdLine.addArg("-Xslang");
+        cmdLine.addArg(getTestTargetDefinition(getTestTarget(input.testOptions->target)));
+    }
+
     for (int i = 0; i < int(numLangOpts); ++i)
     {
         cmdLine.addArg(langOpts[i]);
@@ -4090,6 +5362,9 @@ TestResult runComputeComparisonImpl(
     cmdLine.addArg("-o");
     auto actualOutputFile = outputStem + ".actual.txt";
     cmdLine.addArg(actualOutputFile);
+    SlangTest::addDefaultRenderTestSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
 
     if (context->isExecuting())
     {
@@ -4143,9 +5418,22 @@ TestResult runComputeComparisonImpl(
     return TestReporter::combine(compileResult, bufferResult);
 }
 
+// Returns true if the test file is a Slang file. The option `-slang` of `render-test` sets the
+// input language, and the default is Slang, so only a test file of another kind, for example a
+// `.hlsl` file, needs `-slang`. The last language option of the command line wins, so the runner
+// still adds `-slang` after another language option, such as `-hlsl`, which would make the file
+// native.
+static bool _isSlangSourceFile(const String& filePath)
+{
+    return Path::getPathExt(filePath) == "slang";
+}
+
 TestResult runSlangComputeComparisonTest(TestContext* context, TestInput& input)
 {
     const char* langOpts[] = {"-slang", "-compute"};
+    if (_isSlangSourceFile(input.filePath) &&
+        !_hasImplicitDeviceLanguageArg(input.testOptions->args))
+        return runComputeComparisonImpl(context, input, langOpts + 1, SLANG_COUNT_OF(langOpts) - 1);
     return runComputeComparisonImpl(context, input, langOpts, SLANG_COUNT_OF(langOpts));
 }
 
@@ -4163,6 +5451,9 @@ TestResult runHLSLComputeTest(TestContext* context, TestInput& input)
 TestResult runSlangRenderComputeComparisonTest(TestContext* context, TestInput& input)
 {
     const char* langOpts[] = {"-slang", "-gcompute"};
+    if (_isSlangSourceFile(input.filePath) &&
+        !_hasImplicitDeviceLanguageArg(input.testOptions->args))
+        return runComputeComparisonImpl(context, input, langOpts + 1, SLANG_COUNT_OF(langOpts) - 1);
     return runComputeComparisonImpl(context, input, langOpts, SLANG_COUNT_OF(langOpts));
 }
 
@@ -4194,6 +5485,9 @@ TestResult doRenderComparisonTestRun(
     cmdLine.addArg(langOption);
     cmdLine.addArg("-o");
     cmdLine.addArg(outputStem + outputKind + ".png");
+    SlangTest::addDefaultRenderTestSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4512,6 +5806,670 @@ TestResult skipTest(TestContext* /* context */, TestInput& /*input*/)
     return TestResult::Ignored;
 }
 
+// ---------------------------------------------------------------------------
+// SPVDB_DEBUGGER: compile a .slang file to SPIR-V, then execute debugger
+// commands embedded in the source file as "// SPVDB-CMD: ..." comments
+// in-process via libspvdb, and validate the output with FileCheck.
+//
+// Test directive syntax:
+//   //TEST:SPVDB_DEBUGGER(filecheck=SPVDB): -entry main -stage compute
+//
+// The args are forwarded to slangc (after -target spirv -g2 -o <stem>.spv).
+// libspvdb is vendored at tools/spvdb and is always linked in when slang-test
+// is built (see the SLANG_ENABLE_SPVDB block in tools/CMakeLists.txt).
+// ---------------------------------------------------------------------------
+
+#ifdef SLANG_ENABLE_SPVDB
+#include "api/spvdb.h"
+#include "api/spvdb_session.h"
+
+#include <cstring>
+#include <fstream>
+#include <sstream>
+#include <vector>
+
+// Format a spvdb Value as a human-readable string.
+static std::string spvdb_value_str(const spvdb::Value& v)
+{
+    using Kind = spvdb::Value::Kind;
+    switch (v.kind)
+    {
+    case Kind::Bool:
+        return v.scalar.b ? "true" : "false";
+    case Kind::Int32:
+        return std::to_string(v.scalar.i32);
+    case Kind::UInt32:
+        return std::to_string(v.scalar.u32);
+    case Kind::Int64:
+        return std::to_string(v.scalar.i64);
+    case Kind::UInt64:
+        return std::to_string(v.scalar.u64);
+    case Kind::Float32:
+        {
+            std::ostringstream os;
+            os << v.scalar.f32;
+            return os.str();
+        }
+    case Kind::Float64:
+        {
+            std::ostringstream os;
+            os << v.scalar.f64;
+            return os.str();
+        }
+    case Kind::Composite:
+        {
+            bool named = !v.member_names.empty() && v.member_names.size() == v.elements.size();
+            std::string s = named ? "{" : "(";
+            for (size_t i = 0; i < v.elements.size(); ++i)
+            {
+                if (i)
+                    s += ", ";
+                if (named && !v.member_names[i].empty())
+                    s += v.member_names[i] + "=";
+                s += spvdb_value_str(v.elements[i]);
+            }
+            return s + (named ? "}" : ")");
+        }
+    default:
+        return "<complex>";
+    }
+}
+
+static std::string spvdb_stop_reason_str(spvdb::StopReason r)
+{
+    using SR = spvdb::StopReason;
+    switch (r)
+    {
+    case SR::Breakpoint:
+        return "Breakpoint";
+    case SR::Step:
+        return "Step";
+    case SR::EntryReached:
+        return "EntryReached";
+    case SR::EntryFinished:
+        return "EntryFinished";
+    case SR::Panic:
+        return "Panic";
+    }
+    return "Unknown";
+}
+
+// Split a line into whitespace-separated tokens.
+static std::vector<std::string> spvdb_tokenize(const std::string& line)
+{
+    std::vector<std::string> tokens;
+    std::istringstream ss(line);
+    std::string tok;
+    while (ss >> tok)
+        tokens.push_back(tok);
+    return tokens;
+}
+
+// Scan a source file for "// SPVDB-CMD: <command>" directives.
+static std::vector<std::string> spvdb_extract_commands(const std::string& path)
+{
+    std::vector<std::string> cmds;
+    std::ifstream f(path);
+    if (!f.is_open())
+        return cmds;
+    std::string line;
+    while (std::getline(f, line))
+    {
+        // Strip leading whitespace.
+        size_t start = line.find_first_not_of(" \t");
+        if (start == std::string::npos)
+            continue;
+        std::string trimmed = line.substr(start);
+
+        const std::string prefix = "// SPVDB-CMD:";
+        if (trimmed.size() < prefix.size())
+            continue;
+        if (trimmed.compare(0, prefix.size(), prefix) != 0)
+            continue;
+
+        std::string cmd = trimmed.substr(prefix.size());
+        // Strip leading whitespace from the command itself.
+        size_t cs = cmd.find_first_not_of(" \t");
+        if (cs != std::string::npos)
+            cmds.push_back(cmd.substr(cs));
+    }
+    return cmds;
+}
+
+// Parse `str` as an unsigned 32-bit integer, returning false instead of throwing on
+// invalid input (empty string, non-numeric text, or a value that overflows). Directive
+// tokens come from `// SPVDB-CMD:` lines in user-authored .slang test files, so a typo
+// there must fail that one test gracefully rather than let std::stoul's
+// std::invalid_argument/std::out_of_range propagate uncaught and abort the whole
+// slang-test process.
+static bool spvdb_parse_uint32(const std::string& str, uint32_t* out)
+{
+    try
+    {
+        size_t pos = 0;
+        unsigned long val = std::stoul(str, &pos);
+        if (pos != str.size())
+            return false;
+        *out = static_cast<uint32_t>(val);
+        return true;
+    }
+    catch (const std::exception&)
+    {
+        return false;
+    }
+}
+
+// Parse `str` as a float, returning false instead of throwing on invalid input. See
+// spvdb_parse_uint32 for why this must not throw.
+static bool spvdb_parse_float(const std::string& str, float* out)
+{
+    try
+    {
+        size_t pos = 0;
+        float val = std::stof(str, &pos);
+        if (pos != str.size())
+            return false;
+        *out = val;
+        return true;
+    }
+    catch (const std::exception&)
+    {
+        return false;
+    }
+}
+
+// Execute a list of SPVDB-CMD directives against a loaded SPIR-V module.
+// Returns the collected output as a string suitable for FileCheck validation.
+// On error, sets *error_out and returns "".
+static std::string spvdb_run_commands(
+    const std::string& spv_path,
+    const std::vector<std::string>& commands,
+    std::string* error_out)
+{
+    auto mod_result = spvdb::load_module_from_file(spv_path);
+    if (!mod_result)
+    {
+        *error_out = std::string("spvdb: failed to load SPIR-V: ") + spv_path;
+        return "";
+    }
+    auto mod = *mod_result;
+
+    std::string entry_name = "main";
+    std::unique_ptr<spvdb::Session> sess;
+    std::ostringstream out;
+
+    auto ensure_session = [&]() -> bool
+    {
+        if (!sess)
+        {
+            auto r = spvdb::create_session(mod, entry_name);
+            if (!r)
+            {
+                *error_out = std::string("spvdb: create_session failed: ") + r.error().message;
+                return false;
+            }
+            sess = std::move(*r);
+        }
+        return true;
+    };
+
+    for (const auto& cmd_line : commands)
+    {
+        auto tokens = spvdb_tokenize(cmd_line);
+        if (tokens.empty())
+            continue;
+        const std::string& cmd = tokens[0];
+
+        if (cmd == "entry")
+        {
+            if (tokens.size() < 2)
+            {
+                *error_out = "spvdb: entry requires <name>";
+                return "";
+            }
+            entry_name = tokens[1];
+            sess.reset();
+        }
+        else if (cmd == "descriptor")
+        {
+            if (tokens.size() < 4)
+            {
+                *error_out = "spvdb: descriptor requires <set> <binding> <json>";
+                return "";
+            }
+            if (!ensure_session())
+                return "";
+            uint32_t set = 0, binding = 0;
+            if (!spvdb_parse_uint32(tokens[1], &set) || !spvdb_parse_uint32(tokens[2], &binding))
+            {
+                *error_out =
+                    "spvdb: descriptor: invalid <set>/<binding>: " + tokens[1] + " " + tokens[2];
+                return "";
+            }
+            std::string json;
+            for (size_t i = 3; i < tokens.size(); ++i)
+            {
+                if (i > 3)
+                    json += " ";
+                json += tokens[i];
+            }
+            auto r = spvdb::set_descriptor_json(*sess, set, binding, json);
+            if (!r)
+            {
+                *error_out = std::string("spvdb: set_descriptor_json failed: ") + r.error().message;
+                return "";
+            }
+        }
+        else if (cmd == "inputloc")
+        {
+            // inputloc <location> <json>  — bind a vertex/fragment Input variable by Location.
+            if (tokens.size() < 3)
+            {
+                *error_out = "spvdb: inputloc requires <location> <json>";
+                return "";
+            }
+            if (!ensure_session())
+                return "";
+            uint32_t loc = 0;
+            if (!spvdb_parse_uint32(tokens[1], &loc))
+            {
+                *error_out = "spvdb: inputloc: invalid <location>: " + tokens[1];
+                return "";
+            }
+            std::string json;
+            for (size_t i = 2; i < tokens.size(); ++i)
+            {
+                if (i > 2)
+                    json += " ";
+                json += tokens[i];
+            }
+            auto r = spvdb::set_input_location_json(*sess, loc, json);
+            if (!r)
+            {
+                *error_out =
+                    std::string("spvdb: set_input_location_json failed: ") + r.error().message;
+                return "";
+            }
+        }
+        else if (cmd == "outputs")
+        {
+            if (!ensure_session())
+                return "";
+            auto vars = spvdb::output_variables(*sess);
+            for (const auto& lv : vars)
+                out << "output: " << lv.name << " = " << spvdb_value_str(lv.value) << "\n";
+            if (vars.empty())
+                out << "outputs: (none)\n";
+        }
+        else if (cmd == "break")
+        {
+            if (tokens.size() < 3)
+            {
+                *error_out = "spvdb: break requires <file_suffix> <line>";
+                return "";
+            }
+            if (!ensure_session())
+                return "";
+            std::string file = tokens[1];
+            uint32_t line = 0;
+            if (!spvdb_parse_uint32(tokens[2], &line))
+            {
+                *error_out = "spvdb: break: invalid <line>: " + tokens[2];
+                return "";
+            }
+            auto r = spvdb::set_breakpoint(*sess, file, line);
+            if (!r)
+            {
+                *error_out = std::string("spvdb: set_breakpoint failed: ") + r.error().message;
+                return "";
+            }
+        }
+        else if (cmd == "run" || cmd == "continue")
+        {
+            if (!ensure_session())
+                return "";
+            spvdb::StopReason reason = spvdb::run(*sess);
+            out << "stopped: " << spvdb_stop_reason_str(reason);
+            if (reason == spvdb::StopReason::Panic)
+                out << ": " << spvdb::panic_message(*sess);
+            out << "\n";
+        }
+        else if (cmd == "step")
+        {
+            if (!ensure_session())
+                return "";
+            spvdb::StopReason reason = spvdb::step(*sess);
+            out << "stopped: " << spvdb_stop_reason_str(reason);
+            if (reason == spvdb::StopReason::Panic)
+                out << ": " << spvdb::panic_message(*sess);
+            out << "\n";
+        }
+        else if (cmd == "stepi")
+        {
+            if (!ensure_session())
+                return "";
+            spvdb::StopReason reason = spvdb::step_instruction(*sess);
+            out << "stopped: " << spvdb_stop_reason_str(reason);
+            if (reason == spvdb::StopReason::Panic)
+                out << ": " << spvdb::panic_message(*sess);
+            out << "\n";
+        }
+        else if (cmd == "next")
+        {
+            if (!ensure_session())
+                return "";
+            spvdb::StopReason reason = spvdb::step_over(*sess);
+            out << "stopped: " << spvdb_stop_reason_str(reason);
+            if (reason == spvdb::StopReason::Panic)
+                out << ": " << spvdb::panic_message(*sess);
+            out << "\n";
+        }
+        else if (cmd == "finish")
+        {
+            if (!ensure_session())
+                return "";
+            spvdb::StopReason reason = spvdb::step_out(*sess);
+            out << "stopped: " << spvdb_stop_reason_str(reason);
+            if (reason == spvdb::StopReason::Panic)
+                out << ": " << spvdb::panic_message(*sess);
+            out << "\n";
+        }
+        else if (cmd == "print")
+        {
+            if (tokens.size() < 2)
+            {
+                *error_out = "spvdb: print requires <name>";
+                return "";
+            }
+            if (!ensure_session())
+                return "";
+            auto r = spvdb::evaluate_variable(*sess, tokens[1]);
+            if (!r)
+            {
+                *error_out = std::string("spvdb: evaluate_variable failed: ") + r.error().message;
+                return "";
+            }
+            out << "print: " << r->name << " = " << spvdb_value_str(r->value) << "\n";
+        }
+        else if (cmd == "builtin")
+        {
+            // builtin <name> <val0> [val1] [val2] [val3]
+            if (tokens.size() < 3)
+            {
+                *error_out = "spvdb: builtin requires <name> <val...>";
+                return "";
+            }
+            if (!ensure_session())
+                return "";
+
+            // Map common builtin names to SpvBuiltIn enum values.
+            static const struct
+            {
+                const char* name;
+                uint32_t id;
+            } kBuiltins[] = {
+                {"GlobalInvocationID", SpvBuiltInGlobalInvocationId},
+                {"LocalInvocationID", SpvBuiltInLocalInvocationId},
+                {"WorkgroupID", SpvBuiltInWorkgroupId},
+                {"LocalInvocationIndex", SpvBuiltInLocalInvocationIndex},
+                {"VertexIndex", SpvBuiltInVertexIndex},
+                {"InstanceIndex", SpvBuiltInInstanceIndex},
+                {"Position", SpvBuiltInPosition},
+                {"PointSize", SpvBuiltInPointSize},
+                {"FragCoord", SpvBuiltInFragCoord},
+                {"FrontFacing", SpvBuiltInFrontFacing},
+                {"FragDepth", SpvBuiltInFragDepth},
+                {"NumWorkgroups", SpvBuiltInNumWorkgroups},
+                {"SubgroupSize", SpvBuiltInSubgroupSize},
+            };
+            uint32_t bi = 0;
+            bool found = false;
+            for (const auto& kb : kBuiltins)
+            {
+                if (tokens[1] == kb.name)
+                {
+                    bi = kb.id;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+            {
+                *error_out = std::string("spvdb: unknown builtin: ") + tokens[1];
+                return "";
+            }
+
+            spvdb::Value bval;
+            size_t nvals = tokens.size() - 2; // number of value tokens
+            bool parseOk = true;
+            if (nvals >= 2)
+            {
+                // Two, three, or four components — build a composite. (A genuinely
+                // scalar builtin only ever supplies one value token; anything with
+                // 2+ must be kept as a composite so no component is silently
+                // dropped.)
+                std::vector<spvdb::Value> elems;
+                bool as_float = false;
+                for (size_t i = 2; i < tokens.size(); ++i)
+                {
+                    if (tokens[i].find('.') != std::string::npos)
+                    {
+                        as_float = true;
+                        break;
+                    }
+                }
+                for (size_t i = 2; i < tokens.size() && parseOk; ++i)
+                {
+                    if (as_float)
+                    {
+                        float fv = 0.0f;
+                        parseOk = spvdb_parse_float(tokens[i], &fv);
+                        if (parseOk)
+                            elems.push_back(spvdb::Value::make_f32(fv));
+                    }
+                    else
+                    {
+                        uint32_t uv = 0;
+                        parseOk = spvdb_parse_uint32(tokens[i], &uv);
+                        if (parseOk)
+                            elems.push_back(spvdb::Value::make_u32(uv));
+                    }
+                }
+                if (parseOk)
+                    bval = spvdb::Value::make_composite(std::move(elems));
+            }
+            else
+            {
+                // Single scalar — try uint first, then float.
+                const std::string& sv = tokens[2];
+                if (sv.find('.') != std::string::npos)
+                {
+                    float fv = 0.0f;
+                    parseOk = spvdb_parse_float(sv, &fv);
+                    if (parseOk)
+                        bval = spvdb::Value::make_f32(fv);
+                }
+                else
+                {
+                    uint32_t uv = 0;
+                    parseOk = spvdb_parse_uint32(sv, &uv);
+                    if (parseOk)
+                        bval = spvdb::Value::make_u32(uv);
+                }
+            }
+            if (!parseOk)
+            {
+                *error_out = "spvdb: builtin: invalid numeric value in: " + cmd_line;
+                return "";
+            }
+
+            auto r = spvdb::set_builtin(*sess, bi, bval);
+            if (!r)
+            {
+                *error_out = std::string("spvdb: set_builtin failed: ") + r.error().message;
+                return "";
+            }
+        }
+        else if (cmd == "location")
+        {
+            if (!ensure_session())
+                return "";
+            auto loc = spvdb::current_location(*sess);
+            out << "location: " << loc.file << ":" << loc.line << "\n";
+        }
+        else if (cmd == "locals")
+        {
+            if (!ensure_session())
+                return "";
+            auto vars = spvdb::local_variables(*sess);
+            for (const auto& lv : vars)
+                out << "local: " << lv.name << " = " << spvdb_value_str(lv.value) << "\n";
+            if (vars.empty())
+                out << "locals: (none)\n";
+        }
+        else if (cmd == "backtrace")
+        {
+            if (!ensure_session())
+                return "";
+            auto bt = spvdb::backtrace(*sess);
+            for (size_t i = 0; i < bt.size(); ++i)
+            {
+                out << "frame[" << i << "]: " << bt[i].function_name << " at " << bt[i].loc.file
+                    << ":" << bt[i].loc.line << "\n";
+            }
+            if (bt.empty())
+                out << "backtrace: (empty)\n";
+        }
+        else if (cmd == "read")
+        {
+            if (tokens.size() < 3)
+            {
+                *error_out = "spvdb: read requires <set> <binding>";
+                return "";
+            }
+            if (!ensure_session())
+                return "";
+            uint32_t set = 0, binding = 0;
+            if (!spvdb_parse_uint32(tokens[1], &set) || !spvdb_parse_uint32(tokens[2], &binding))
+            {
+                *error_out = "spvdb: read: invalid <set>/<binding>: " + tokens[1] + " " + tokens[2];
+                return "";
+            }
+            auto r = spvdb::read_descriptor(*sess, set, binding);
+            if (!r)
+            {
+                *error_out = std::string("spvdb: read_descriptor failed: ") + r.error().message;
+                return "";
+            }
+            const auto& bytes = *r;
+            size_t n_u32 = bytes.size() / sizeof(uint32_t);
+            out << "read[" << set << "][" << binding << "]: [";
+            for (size_t i = 0; i < n_u32; ++i)
+            {
+                if (i)
+                    out << ", ";
+                uint32_t val;
+                std::memcpy(&val, bytes.data() + i * sizeof(uint32_t), sizeof(uint32_t));
+                out << val;
+            }
+            out << "]\n";
+        }
+        else
+        {
+            *error_out = std::string("spvdb: unknown command: ") + cmd;
+            return "";
+        }
+    }
+
+    return out.str();
+}
+#endif // SLANG_ENABLE_SPVDB
+
+TestResult runSpvdbDebuggerTest(TestContext* context, TestInput& input)
+{
+    if (context->isCollectingRequirements())
+        return TestResult::Pass;
+
+#ifndef SLANG_ENABLE_SPVDB
+    // libspvdb not linked in this build of slang-test (see the
+    // SLANG_ENABLE_SPVDB block in tools/CMakeLists.txt).
+    auto reporter = context->getTestReporter();
+    if (reporter)
+        reporter->message(
+            TestMessageType::Info,
+            "SPVDB_DEBUGGER test skipped: spvdb not available in this slang-test build");
+    return TestResult::Ignored;
+#else
+    auto outputStem = input.outputStem;
+    String spvPath = outputStem + ".spvdb.spv";
+
+    // --- Step 1: compile the source file to SPIR-V with debug info ---
+    {
+        CommandLine slangcCmdLine;
+        slangcCmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "slangc"));
+        slangcCmdLine.addArg(input.filePath);
+        slangcCmdLine.addArg("-target");
+        slangcCmdLine.addArg("spirv");
+        slangcCmdLine.addArg("-g2");
+        slangcCmdLine.addArg("-o");
+        slangcCmdLine.addArg(spvPath);
+
+        for (auto arg : input.testOptions->args)
+            slangcCmdLine.addArg(arg);
+
+        SlangTest::addDefaultSlangOptimization(
+            slangcCmdLine,
+            context->options.defaultOptimizationLevel);
+
+        ExecuteResult slangcRes;
+        TEST_RETURN_ON_DONE(
+            spawnAndWait(context, outputStem, SpawnType::UseExe, slangcCmdLine, slangcRes));
+
+        if (slangcRes.resultCode != 0)
+        {
+            auto reporter = context->getTestReporter();
+            if (reporter)
+                reporter->message(
+                    TestMessageType::TestFailure,
+                    String("slangc failed:\n") + getOutput(slangcRes));
+            return TestResult::Fail;
+        }
+    }
+
+    // --- Step 2: run SPVDB-CMD directives in-process via libspvdb ---
+    String actualOutput;
+    {
+        std::string sourcePath(input.filePath.getBuffer());
+        std::string spvPathStd(spvPath.getBuffer());
+
+        auto commands = spvdb_extract_commands(sourcePath);
+        if (commands.empty())
+        {
+            auto reporter = context->getTestReporter();
+            if (reporter)
+                reporter->message(
+                    TestMessageType::TestFailure,
+                    String("spvdb: no SPVDB-CMD directives found in: ") + input.filePath);
+            return TestResult::Fail;
+        }
+
+        std::string error;
+        std::string output = spvdb_run_commands(spvPathStd, commands, &error);
+        if (!error.empty())
+        {
+            auto reporter = context->getTestReporter();
+            if (reporter)
+                reporter->message(TestMessageType::TestFailure, error.c_str());
+            return TestResult::Fail;
+        }
+        actualOutput = output.c_str();
+    }
+
+    // --- Step 3: validate output via FileCheck / comparison ---
+    return _validateOutput(context, input, actualOutput);
+#endif // SLANG_ENABLE_SPVDB
+}
+
 // based on command name, dispatch to an appropriate callback
 struct TestCommandInfo
 {
@@ -4548,7 +6506,8 @@ static const TestCommandInfo s_testCommandInfos[] = {
     {"COMPILE_TARGET", &runCompileTarget, 0},
     {"DOC", &runDocTest, 0},
     {"LANG_SERVER", &runLanguageServerTest, 0},
-    {"EXECUTABLE", &runExecutableTest, RenderApiFlag::CPU}};
+    {"EXECUTABLE", &runExecutableTest, RenderApiFlag::CPU},
+    {"SPVDB_DEBUGGER", &runSpvdbDebuggerTest, 0}};
 
 const TestCommandInfo* _findTestCommandInfoByCommand(const UnownedStringSlice& name)
 {
@@ -4575,10 +6534,17 @@ TestResult runTest(
     String const& testName,
     TestOptions const& testOptions)
 {
-    // If we are collecting requirements and it's diagnostic test, we always run
-    // (ie no requirements need to be captured - effectively it has 'no requirements')
+    // Diagnostic tests validate front-end diagnostics that slangc emits before any backend
+    // runs, so they normally need no backend and run everywhere. The exception is
+    // `-emit-cpu-via-llvm`, which forces the slang-llvm backend before the diagnostic is
+    // reached; capture that here too. This branch returns before the general
+    // `_extractSlangCTestRequirements` path runs, so the two checks stay disjoint.
     if (context->isCollectingRequirements() && testOptions.type == TestOptions::Diagnostic)
     {
+        if (_hasOption(testOptions.args, "-emit-cpu-via-llvm"))
+        {
+            context->getTestRequirements()->addUsedBackEnd(SLANG_PASS_THROUGH_LLVM);
+        }
         return TestResult::Pass;
     }
 
@@ -4653,6 +6619,10 @@ static void _calcSynthesizedTests(
     // Add the explicit parameter
     for (const auto& srcTest : srcTests)
     {
+        // A line with targets does not run. `_calcTargetTests` makes the test of each target.
+        if (_isMultiTargetLine(srcTest.options))
+            continue;
+
         const auto& requirements = srcTest.requirements;
 
         // Render tests use renderApis...
@@ -4721,6 +6691,7 @@ static void _calcSynthesizedTests(
         // Mark as synthesized
         synthOptions.isSynthesized = true;
 
+
         StringBuilder builder;
         builder << "-";
         builder << RenderApiUtil::getApiName(synthRenderApiType);
@@ -4757,6 +6728,99 @@ static void _calcSynthesizedTests(
     }
 }
 
+// Adds the test of each target of each line with targets to `ioTests`, like a loop over the targets
+// of the line.
+//
+// Consider this line:
+//
+//     //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -output-using-type
+//
+// The line has no `targets=`, so it means `targets=all`. The function adds a copy of the line for
+// each target of `all`: `... -vk`, `... -dx11`, and so on. A line with `targets=all-vk-cuda` gets
+// the targets of that list, and a line with `targets=vk+cpu` gets exactly these two.
+//
+// A line makes the tests of all its targets. Another line of the file does not change that, even if
+// the line tests the same target. Consider these two lines:
+//
+//     //TEST:COMPARE_COMPUTE(targets=all): -option-a
+//     //TEST:COMPARE_COMPUTE(targets=cuda): -option-b
+//
+// The first line makes a `cuda` test with `-option-a`, and the second line makes a `cuda` test with
+// `-option-b`. They are two different tests. The option `-synthesizedTestApi` of `slang-test`, and
+// the APIs that the machine has, limit every line. The function sets `outTargetApis` to the APIs
+// that it made tests for.
+static void _calcTargetTests(
+    TestContext* context,
+    const List<TestDetails>& srcTests,
+    List<TestDetails>& ioTests,
+    RenderApiFlags& outTargetApis)
+{
+    struct TargetLine
+    {
+        const TestDetails* test;
+        Index index;
+        TestTargetFlags targets;
+    };
+    List<TargetLine> lines;
+
+    for (Index srcIndex = 0; srcIndex < srcTests.getCount(); ++srcIndex)
+    {
+        const TestDetails& srcTest = srcTests[srcIndex];
+
+        // A line that `DISABLE_TEST` disables does not run, and it makes no test.
+        if (!_isMultiTargetLine(srcTest.options) || !srcTest.options.isEnabled)
+            continue;
+
+        TargetLine line;
+        line.test = &srcTest;
+        line.index = srcIndex;
+
+        // The gather step checked the value, so the expansion cannot fail.
+        String value = "all";
+        srcTest.options.commandOptions.tryGetValue("targets", value);
+        String error;
+        SLANG_RETURN_VOID_ON_FAIL(parseTestTargets(value.getUnownedSlice(), line.targets, error));
+        lines.add(line);
+    }
+
+    // The tests of the highest API come first, as the tests of the other commands do.
+    for (int apiIndex = int(RenderApiType::CountOf) - 1; apiIndex >= 0; --apiIndex)
+    {
+        const RenderApiFlags apiBit = RenderApiFlags(1) << apiIndex;
+        if (!(context->options.synthesizedTestApis & apiBit))
+            continue;
+
+        const RenderApiType api = RenderApiType(apiIndex);
+        for (const auto& line : lines)
+        {
+            for (Index targetIndex = 0; targetIndex < getTestTargetCount(); ++targetIndex)
+            {
+                const TestTarget& target = getTestTargetAt(targetIndex);
+                if (!(line.targets & target.flag) || target.api != api)
+                    continue;
+
+                TestDetails targetTest(line.test->options);
+                TestOptions& targetOptions = targetTest.options;
+                targetOptions.commandOptions.remove("targets");
+                targetOptions.target = target.flag;
+                targetOptions.sourceIndex = line.index;
+                if (auto c = context->categorySet.find(RenderApiUtil::getApiName(api)))
+                    targetOptions.addCategory(c);
+                appendTestTargetArgs(target, targetOptions.args);
+
+                // Work out the info about this test
+                context->setTestRequirements(&targetTest.requirements);
+                runTest(context, "", "", "", targetOptions);
+                context->setTestRequirements(nullptr);
+
+                SLANG_ASSERT(targetTest.requirements.explicitRenderApi == api);
+                ioTests.add(targetTest);
+                outTargetApis |= apiBit;
+            }
+        }
+    }
+}
+
 static bool _isGpuComputeCommand(const String& command)
 {
     return command == "COMPARE_COMPUTE" || command == "COMPARE_COMPUTE_EX" ||
@@ -4790,6 +6854,8 @@ static void _calcSynthesizedCompileTargetTests(
 
     for (const auto& srcTest : srcTests)
     {
+        // The test of one target of a line has an explicit API and a target, so it is a source of a
+        // compile-only test. The tests that the old synthesis made are copies, and they are not.
         if (!srcTest.options.isEnabled || srcTest.options.isSynthesized ||
             !_isGpuComputeCommand(srcTest.options.command))
             continue;
@@ -4844,7 +6910,24 @@ static void _calcSynthesizedCompileTargetTests(
     }
 }
 
-static bool _canIgnore(TestContext* context, const TestDetails& details)
+// The backends that only a machine with a GPU has. The CUDA toolkit, which has NVRTC, is installed
+// on the GPU hosts only, so a test line that uses NVRTC cannot run in the job that has no GPU, even
+// when the line needs no GPU API. For example, `-target ptx` compiles with NVRTC and does not
+// run the result.
+static const PassThroughFlags kGpuHostOnlyBackends = PassThroughFlag::NVRTC;
+
+// Returns true if the test `details` can be ignored in this run.
+//
+// `fileHasRunnableApiTest` tells whether the file of the test has a test line that uses a render
+// API and can run (see _hasRunnableApiTest). It matters only with `-compile-test false`, which
+// skips the compile tests, which are the test lines that use no API. A COMPILE line is not a
+// compile test in that case when the file has such a line, because the COMPILE line can prepare
+// the input of it. A line that uses a backend that only the GPU hosts have is not one either
+// (kGpuHostOnlyBackends).
+static bool _canIgnore(
+    TestContext* context,
+    const TestDetails& details,
+    bool fileHasRunnableApiTest)
 {
     if (details.options.isEnabled == false)
     {
@@ -4855,7 +6938,10 @@ static bool _canIgnore(TestContext* context, const TestDetails& details)
 
     // Check if it's possible in principal to run this test with the render api flags used by this
     // test
-    if (!context->canRunTestWithRenderApiFlags(requirements.usedRenderApiFlags))
+    const bool isCompileStep = details.options.command == "COMPILE";
+    const bool isNeededByGpuTests = (isCompileStep && fileHasRunnableApiTest) ||
+                                    (requirements.usedBackendFlags & kGpuHostOnlyBackends) != 0;
+    if (!context->canRunTestWithRenderApiFlags(requirements.usedRenderApiFlags, isNeededByGpuTests))
     {
         return true;
     }
@@ -4887,6 +6973,112 @@ static bool _canIgnore(TestContext* context, const TestDetails& details)
     return false;
 }
 
+// Returns true if a test line in `tests` uses a render API and can run in this run.
+//
+// The `-compile-test false` option exists to keep the compile tests, which need no GPU, out of the
+// jobs that have a GPU, because the CPU job runs them. A test file can still use a COMPILE line to
+// prepare the input for a line that uses an API. Consider this example:
+//
+//     //TEST:COMPILE: tests/library/library.slang -o tests/library/library.slang-module
+//     //TEST:COMPARE_COMPUTE(targets=cuda): -r tests/library/library.slang-module
+//
+// The COMPILE line needs no API, but the COMPARE_COMPUTE line loads its output. If
+// `-compile-test false` skipped the COMPILE line, the COMPARE_COMPUTE line would fail. So when a
+// file has a line that uses an API and can run, the COMPILE lines of the file run too. The other
+// lines of the file that need no API, such as a SIMPLE line, are compile tests, and they do not
+// run.
+//
+// A COMPILE line that this keeps can run in the CPU job too, if the file also has a line for the
+// CPU. We do not look at which line reads the output of which, because the lines pass the files by
+// their names in the arguments, and the names do not tell us the producer.
+static bool _hasRunnableApiTest(TestContext* context, const List<TestDetails>& tests)
+{
+    for (const auto& details : tests)
+    {
+        // A line with targets does not run. The test of each target is in the list too.
+        if (_isMultiTargetLine(details.options))
+            continue;
+
+        if (details.requirements.usedRenderApiFlags == 0)
+            continue;
+
+        if (!_canIgnore(context, details, false))
+            return true;
+    }
+    return false;
+}
+
+// Returns true when `_validateOutput` would compare the output of a test line with a `.expected`
+// file. A line with `filecheck=` or `diag=` checks its output with FileCheck or with the
+// diagnostic annotations, and a disabled line does not run, so none of them reads the file.
+static bool _readsExpectedFile(const TestOptions& options)
+{
+    String prefix;
+    return options.isEnabled && !options.getFileCheckPrefix(prefix) &&
+           !options.getDiagTestPrefix(prefix);
+}
+
+// Returns true when a test line has both `filecheck=` and `diag=`.
+//
+// `_validateOutput` runs only the `diag=` check for such a line, so the `CHECK` lines of
+// `filecheck=` are never run. Consider a preprocessor test:
+//
+//     //DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,diag=diag):-E
+//
+// The `diag=` check looks only at the diagnostics in the standard error. The text that `-E` writes
+// to the standard output is never checked, and a wrong `CHECK` line stays unnoticed. We report the
+// line as an error. A test that needs both checks uses one test line for each of them.
+static bool _hasBothFileCheckAndDiag(const TestOptions& options)
+{
+    String prefix;
+    return options.getFileCheckPrefix(prefix) && options.getDiagTestPrefix(prefix);
+}
+
+// Returns the path of the `.expected` file that belongs to the test line `subTestIndex` of
+// `filePath`, when that line has `filecheck=` or `diag=` and so never reads the file.
+// Returns an empty string when there is no such file.
+//
+// Consider a file with two test lines:
+//
+//     //TEST:SIMPLE(filecheck=CHECK): -target spirv
+//     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//
+// Output of line 1 is checked with the annotations, and `foo.slang.1.expected` is never read. The
+// file is dead, and it can show an old output format that misleads people.
+//
+// For line 0 the stem is `filePath` itself, so `foo.slang.expected` is also the shared file that
+// `_readTestFile` falls back to for any other line that has no file of its own. We do not report
+// the file when such a line exists, because the file is in use.
+static String _findUnusedExpectedFile(
+    const String& filePath,
+    Index subTestIndex,
+    const FileTestList& testList)
+{
+    // A disabled line may be enabled again later, and then it reads the file.
+    const TestOptions& options = testList.tests[subTestIndex].options;
+    if (!options.isEnabled || _readsExpectedFile(options))
+        return String();
+
+    StringBuilder stem;
+    stem << filePath;
+    if (subTestIndex != 0)
+        stem << "." << subTestIndex;
+    String expectedPath = stem.produceString() + ".expected";
+    if (!File::exists(expectedPath))
+        return String();
+
+    if (subTestIndex == 0)
+    {
+        for (Index i = 1; i < testList.tests.getCount(); i++)
+        {
+            if (_readsExpectedFile(testList.tests[i].options) &&
+                !File::exists(filePath + "." + String(i) + ".expected"))
+                return String();
+        }
+    }
+    return expectedPath;
+}
+
 // Insert a subtest index into a test name, after the file path but before any suffix.
 // e.g., "foo.slang (vk)" with index 0 -> "foo.slang.0 (vk)"
 static String insertSubtestIndex(const String& testName, int index)
@@ -4907,26 +7099,47 @@ static String insertSubtestIndex(const String& testName, int index)
 
 // Check if a prefix specifies a subtest index (e.g., "foo.slang.1" or "foo.slang.0")
 // Returns the subtest index if found, or -1 if not a subtest prefix.
-static int getSubtestIndex(const String& prefix, const String& filePath)
+// Returns true if an entry of `entries` is the whole name of the test, for example
+// `tests/compute/parameter-block.slang (llvm)`. An entry that is a path or a path with an index
+// (`foo.slang.1`) selects the tests of a file or of a line, and an entry with the target selects
+// the one copy of a line for that target.
+static bool _isTestNameInList(const List<String>& entries, const UnownedStringSlice& testName)
 {
-    if (prefix.getLength() <= filePath.getLength() || !prefix.startsWith(filePath))
-        return -1;
-
-    auto suffix = prefix.getUnownedSlice().tail(filePath.getLength());
-    if (suffix.getLength() < 2 || suffix[0] != '.')
-        return -1;
-
-    // Check all remaining chars are digits
-    int index = 0;
-    for (Index i = 1; i < suffix.getLength(); i++)
+    for (const auto& entry : entries)
     {
-        char c = suffix[i];
-        if (c < '0' || c > '9')
-            return -1;
-        index = index * 10 + (c - '0');
+        if (entry.getUnownedSlice() == testName)
+            return true;
     }
+    return false;
+}
 
-    return index;
+// The index that names a test in the test list, and in the command line entries that select it.
+//
+// The test of one target of a line has the index of that line, so that the name
+// `foo.slang.1 (vk)` says "the line 1 for the target vk", and it does not depend on the APIs that
+// the machine has. The target tells the tests of one line apart. Any other test has its position in
+// the list.
+static Index _getTestNameIndex(const TestOptions& options, Index positionInList)
+{
+    return options.sourceIndex >= 0 ? options.sourceIndex : positionInList;
+}
+
+// Returns the path that the file output of a test has as its prefix, for example `foo.slang.1`. The
+// test of one target of a line adds the target (`foo.slang.1.vk`), because the tests of one line
+// have the same name index, and they must not write the same files.
+static String _getTestOutputStem(
+    const String& filePath,
+    const TestOptions& options,
+    Index positionInList)
+{
+    StringBuilder stem;
+    stem << filePath;
+    const Index nameIndex = _getTestNameIndex(options, positionInList);
+    if (nameIndex != 0)
+        stem << "." << nameIndex;
+    if (options.sourceIndex >= 0 && options.target)
+        stem << "." << getTestTarget(options.target).label;
+    return stem.produceString();
 }
 
 static SlangResult _runTestsOnFile(TestContext* context, String filePath)
@@ -4956,6 +7169,10 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
         // We can get the test info for each of them
         for (auto& testDetails : testList.tests)
         {
+            // A line with targets does not run. The test of each target has its own requirements.
+            if (_isMultiTargetLine(testDetails.options))
+                continue;
+
             auto& requirements = testDetails.requirements;
 
             // Collect what the test needs (by setting restRequirements the test isn't actually run)
@@ -4980,8 +7197,14 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
     {
         List<TestDetails> synthesizedTests;
 
+        // The lines with targets (the lines of the COMPARE_COMPUTE commands) make their tests
+        // first.
+        RenderApiFlags targetApis = 0;
+        _calcTargetTests(context, testList.tests, synthesizedTests, targetApis);
+
         // What render options do we want to synthesize
-        RenderApiFlags missingApis = (~apiUsedFlags) & context->options.synthesizedTestApis;
+        RenderApiFlags missingApis =
+            (~(apiUsedFlags | targetApis)) & context->options.synthesizedTestApis;
 
         // const Index numInitialTests = testList.tests.getCount();
 
@@ -5019,30 +7242,20 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
         auto& prefixes = context->options.testPrefixes;
         auto getTestPrefixIndex = [&](Index testIdx) -> Index
         {
-            // Build the outputStem for this test
+            // Build the name of this test, as the loop below does
+            const TestOptions& testOptions = testList.tests[testIdx].options;
+            const Index nameIndex = _getTestNameIndex(testOptions, testIdx);
             StringBuilder stem;
             stem << filePath;
-            if (testIdx != 0)
-                stem << "." << testIdx;
+            if (nameIndex != 0)
+                stem << "." << nameIndex;
             String outputStem = stem.produceString();
 
             for (Index i = 0; i < prefixes.getCount(); i++)
             {
                 // Check if prefix matches this specific subtest
-                int prefixSubtest = getSubtestIndex(prefixes[i], filePath);
-                if (prefixSubtest >= 0)
-                {
-                    // Prefix specifies a subtest - check for exact match
-                    if (prefixSubtest == 0 && testIdx == 0)
-                        return i;
-                    if (outputStem == prefixes[i])
-                        return i;
-                }
-                else if (filePath.startsWith(prefixes[i]))
-                {
-                    // Non-specific prefix - matches all subtests in file
+                if (TestToolUtil::entryMatchesSubtest(prefixes[i], filePath, outputStem, nameIndex))
                     return i;
-                }
             }
             return prefixes.getCount();
         };
@@ -5053,6 +7266,12 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
             [&](Index a, Index b) { return getTestPrefixIndex(a) < getTestPrefixIndex(b); });
     }
 
+    // With `-compile-test false`, a COMPILE line runs only to prepare the input of a line that
+    // needs an API, so we need to know whether this file has such a line (see
+    // _hasRunnableApiTest).
+    const bool fileHasRunnableApiTest =
+        !context->options.compileTest && _hasRunnableApiTest(context, testList.tests);
+
     // We have found a test to run!
     for (Index orderIdx = 0; orderIdx < testOrder.getCount(); orderIdx++)
     {
@@ -5062,6 +7281,12 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
 
         Index subTestIndex = testOrder[orderIdx];
         auto& testDetails = testList.tests[subTestIndex];
+
+        // A line with targets does not run. The test of each target is in the list after the lines.
+        if (_isMultiTargetLine(testDetails.options))
+        {
+            continue;
+        }
 
         // When -only-synthesized is set, only run synthesized compile-target tests
         if (context->options.onlySynthesized &&
@@ -5078,20 +7303,17 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
 
         // Work out the test stem
 
-        StringBuilder outputStem;
-        outputStem << filePath;
-        if (subTestIndex != 0)
+        const Index nameIndex = _getTestNameIndex(testDetails.options, subTestIndex);
+        StringBuilder nameStem;
+        nameStem << filePath;
+        if (nameIndex != 0)
         {
-            outputStem << "." << subTestIndex;
+            nameStem << "." << nameIndex;
         }
+        const String outputStem = _getTestOutputStem(filePath, testDetails.options, subTestIndex);
 
         // Work out the test name - taking into account render api / if synthesized
-        StringBuilder testName(outputStem);
-
-        if (testDetails.options.isSynthesized)
-        {
-            testName << " syn";
-        }
+        StringBuilder testName(nameStem);
 
         const auto& requirements = testDetails.requirements;
 
@@ -5105,8 +7327,14 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
             }
         }
 
+        // A test line with `targets=` shows its target. The label tells `vk` from `glsl`,
+        // which use the same render API.
+        if (testDetails.options.target)
+        {
+            testName << " (" << getTestTarget(testDetails.options.target).label << ")";
+        }
         // Display list of used apis on render test
-        if (requirements.usedRenderApiFlags)
+        else if (requirements.usedRenderApiFlags)
         {
             RenderApiFlags usedFlags = requirements.usedRenderApiFlags;
             testName << " (";
@@ -5128,6 +7356,31 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
             testName << ")";
         }
 
+        // Per-subtest exclusion, and it has to happen HERE rather than in
+        // shouldRunTest(): that runs before subtests are expanded, so it can
+        // only see the source path. A synthesized variant such as
+        // `tests/compute/parameter-block.slang (llvm)` can crash the
+        // worker outright, which also rules out -expected-failure-list —
+        // that reclassifies a result only after the test returns, and this
+        // one never does. The skip must be pre-dispatch, so it is.
+        if (_isTestNameInList(context->options.excludePrefixes, testName.getUnownedSlice()) ||
+            _isTestNameInList(context->options.skipList, testName.getUnownedSlice()) ||
+            TestToolUtil::isSubtestExcluded(
+                context->options.excludePrefixes,
+                context->options.skipList,
+                filePath,
+                nameStem,
+                nameIndex))
+        {
+            if (context->options.verbosity >= VerbosityLevel::Info)
+            {
+                StringBuilder msg;
+                msg << "skipping excluded subtest: " << testName;
+                context->getTestReporter()->message(TestMessageType::Info, msg.produceString());
+            }
+            continue;
+        }
+
         // Check if any prefix is more specific than the file path (has subtest index).
         // If so, filter to only run tests whose outputStem matches the prefix.
         if (context->options.testPrefixes.getCount() > 0)
@@ -5137,32 +7390,15 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
 
             for (auto& p : context->options.testPrefixes)
             {
-                int prefixSubtestIndex = getSubtestIndex(p, filePath);
-                if (prefixSubtestIndex >= 0)
+                // Two separate questions, and only the second is the shared
+                // matching rule: whether the entry NAMES a subtest at all
+                // (which arms the filter), and whether it matches THIS one.
+                if (TestToolUtil::getSubtestIndex(p, filePath) >= 0)
                 {
                     hasSpecificPrefix = true;
-                    // Handle .0 specially - it refers to the first test (no suffix in outputStem)
-                    if (prefixSubtestIndex == 0)
-                    {
-                        if (outputStem == filePath)
-                        {
-                            matchesSpecificPrefix = true;
-                            break;
-                        }
-                    }
-                    else
-                    {
-                        // outputStem must match exactly (e.g., .10 shouldn't match .100)
-                        if (outputStem == p)
-                        {
-                            matchesSpecificPrefix = true;
-                            break;
-                        }
-                    }
                 }
-                else if (filePath.startsWith(p))
+                if (TestToolUtil::entryMatchesSubtest(p, filePath, nameStem, nameIndex))
                 {
-                    // Non-specific prefix that matches the file - always run
                     matchesSpecificPrefix = true;
                     break;
                 }
@@ -5179,7 +7415,7 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
         {
             // For the first test, show .0 suffix only if there are multiple tests
             // so users know what to type to select just this test
-            if (subTestIndex == 0 && testList.tests.getCount() > 1)
+            if (nameIndex == 0 && testList.tests.getCount() > 1)
             {
                 printf("%s\n", insertSubtestIndex(testName, 0).getBuffer());
             }
@@ -5196,17 +7432,43 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
 
             TestResult testResult = TestResult::Fail;
 
+            // A `.expected` file that the test line never reads is an error, so that
+            // such files do not stay in the repository.
+            const String unusedExpectedFile =
+                (testDetails.options.isSynthesized || testDetails.options.target)
+                    ? String()
+                    : _findUnusedExpectedFile(filePath, subTestIndex, testList);
+
             // If this test can be ignored
-            if (_canIgnore(context, testDetails))
+            if (_canIgnore(context, testDetails, fileHasRunnableApiTest))
             {
                 testResult = TestResult::Ignored;
                 context->getTestReporter()->addResult(testResult);
+            }
+            else if (_hasBothFileCheckAndDiag(testDetails.options))
+            {
+                context->getTestReporter()->message(
+                    TestMessageType::TestFailure,
+                    "'filecheck=' and 'diag=' cannot be used on the same test line, because only "
+                    "the 'diag=' check runs. Use one test line for each of them.\n");
+                context->getTestReporter()->addResult(TestResult::Fail);
+                context->reportTestFailure();
+            }
+            else if (unusedExpectedFile.getLength())
+            {
+                context->getTestReporter()->messageFormat(
+                    TestMessageType::TestFailure,
+                    "'%s' is never read, because this test line uses 'filecheck=' or 'diag='. "
+                    "Remove the file, or remove 'filecheck=' or 'diag=' from the test line.\n",
+                    unusedExpectedFile.getBuffer());
+                context->getTestReporter()->addResult(TestResult::Fail);
+                context->reportTestFailure();
             }
             else
             {
                 testResult = runTest(context, filePath, outputStem, testName, testDetails.options);
                 if (testResult == TestResult::Fail && !context->options.disableRetries &&
-                    !context->getTestReporter()->m_expectedFailureList.contains(testName))
+                    !context->getTestReporter()->isExpectedFailure(testName))
                 {
                     RefPtr<FileTestInfoImpl> fileTestInfo = new FileTestInfoImpl();
                     fileTestInfo->filePath = filePath;
@@ -5307,7 +7569,7 @@ static bool shouldRunTest(TestContext* context, String filePath)
         }
         // Also match if the prefix specifies a subtest index
         // (e.g., prefix "foo.slang.1" should include file "foo.slang")
-        if (getSubtestIndex(p, filePath) >= 0)
+        if (TestToolUtil::getSubtestIndex(p, filePath) >= 0)
         {
             return true;
         }
@@ -5354,7 +7616,7 @@ void runTestsInParallel(TestContext* context, int count, const F& f)
     auto threadFunc = [&](int threadId)
     {
         TestReporter reporter;
-        reporter.init(context->options.outputMode, context->options.expectedFailureList, true);
+        reporter.init(context->options, true);
         TestReporter::SuiteScope suiteScope(&reporter, "tests");
         context->setThreadIndex(threadId);
         context->setTestReporter(&reporter);
@@ -5431,7 +7693,7 @@ void runTestsInDirectory(TestContext* context)
                     return i;
                 }
                 // Also match subtest prefixes (e.g., "foo.slang.1" matches file "foo.slang")
-                if (getSubtestIndex(prefixes[i], filePath) >= 0)
+                if (TestToolUtil::getSubtestIndex(prefixes[i], filePath) >= 0)
                 {
                     return i;
                 }
@@ -5533,6 +7795,9 @@ static TestResult _asTestResult(ToolReturnCode retCode)
 }
 
 /// Loads a DLL containing unit test functions and run them one by one.
+///
+/// A test declares the render APIs that it uses (SLANG_UNIT_TEST), and a test that declares
+/// `NoRenderApi` is a compile test, so `-compile-test false` skips it.
 static SlangResult runUnitTestModule(
     TestContext* context,
     TestOptions& testOptions,
@@ -5556,8 +7821,6 @@ static SlangResult runUnitTestModule(
         return SLANG_FAIL;
 
     renderer_test::CoreDebugCallback coreDebugCallback;
-    renderer_test::CoreToRHIDebugBridge rhiDebugBridge;
-    rhiDebugBridge.setCoreCallback(&coreDebugCallback);
 
     UnitTestContext unitTestContext;
     unitTestContext.slangGlobalSession = context->getSession();
@@ -5568,7 +7831,7 @@ static SlangResult runUnitTestModule(
         context->options.enabledApis & _getAvailableRenderApiFlags(context);
     unitTestContext.enableDebugLayers = context->options.enableDebugLayers;
     unitTestContext.executableDirectory = context->exeDirectoryPath.getBuffer();
-    unitTestContext.debugCallback = &rhiDebugBridge;
+    unitTestContext.debugCallback = nullptr;
 
     auto testCount = testModule->getTestCount();
 
@@ -5577,6 +7840,7 @@ static SlangResult runUnitTestModule(
         UnitTestFunc testFunc;
         String testName;
         String command;
+        RenderApiFlags usedApis; ///< The render APIs that the test declares, or 0 for none
     };
 
     List<TestItem> tests;
@@ -5587,15 +7851,14 @@ static SlangResult runUnitTestModule(
         auto testFunc = testModule->getTestFunc(i);
         auto testName = testModule->getTestName(i);
 
-        StringBuilder filePath;
-        filePath << moduleName << "/" << testName << ".internal";
-        auto command = filePath.produceString();
+        auto command =
+            makeUnitTestKey(UnownedStringSlice(moduleName), UnownedStringSlice(testName));
 
         if (shouldRunTest(context, command))
         {
             if (testPassesCategoryMask(context, testOptions))
             {
-                tests.add(TestItem{testFunc, testName, command});
+                tests.add(TestItem{testFunc, testName, command, testModule->getTestUsedApis(i)});
             }
         }
     }
@@ -5611,6 +7874,15 @@ static SlangResult runUnitTestModule(
         auto reporter = context->getTestReporter();
         TestOptions options = testOptions;
         options.command = test.command;
+
+        // A unit test that uses no API that `-api` has enabled, or that uses no API when
+        // `-compile-test false` is set, belongs to another kind of job, so we do not spawn it.
+        if (!context->canRunUnitTestUsingRenderApis(test.usedApis))
+        {
+            TestReporter::TestScope scopeTest(reporter, options.command);
+            reporter->addResult(TestResult::Ignored);
+            return;
+        }
 
         if (spawnType == SpawnType::UseTestServer ||
             spawnType == SpawnType::UseFullyIsolatedTestServer)
@@ -5641,7 +7913,12 @@ static SlangResult runUnitTestModule(
                 // If the rpc failed, output an error message
                 if (SLANG_FAILED(rpcRes))
                 {
+                    // The call never reached the test, so this is not a verdict about it. Tell the
+                    // reporter, which needs to know a retry that skips the test is a real answer
+                    // here rather than a skipped failure.
+                    testResult = TestResult::Fail;
                     reporter->message(TestMessageType::RunError, "rpc failed");
+                    reporter->noteDispatchFailure(options.command);
                 }
 
                 // Check for VVL errors in unit tests
@@ -5661,8 +7938,14 @@ static SlangResult runUnitTestModule(
 
                 // If the test failed and it is not an expected failure, add it to the list of
                 // failed unit tests so that we can retry.
+                // The expected-failure list is keyed by the reporter key, not the bare test
+                // name, so the key is built by makeUnitTestKey() rather than chosen here. That
+                // matters because choosing wrong has no visible symptom -- the lookup just never
+                // matches, and the only cost is the pointless retry this gate exists to avoid.
                 if (isFailed && !context->isRetry && !context->options.disableRetries &&
-                    !context->getTestReporter()->m_expectedFailureList.contains(test.testName))
+                    !context->getTestReporter()->isExpectedFailure(makeUnitTestKey(
+                        UnownedStringSlice(moduleName),
+                        test.testName.getUnownedSlice())))
                 {
                     std::lock_guard lock(context->mutexFailedTests);
                     context->failedUnitTests.add(test.command);
@@ -5686,6 +7969,11 @@ static SlangResult runUnitTestModule(
 
             // Clear any previous debug messages
             coreDebugCallback.clear();
+            auto rhiDebugBridge = renderer_test::createRetainedCoreToRHIDebugBridge();
+            unitTestContext.debugCallback = rhiDebugBridge.Ptr();
+            renderer_test::ScopedCoreDebugCallback scopedDebugCallback(
+                *rhiDebugBridge,
+                &coreDebugCallback);
 
             try
             {
@@ -5736,7 +8024,18 @@ static SlangResult runUnitTestModule(
             runUnitTest(t);
     }
 
-    testModule->destroy();
+    // Note `testModule->destroy()` is deliberately not called here. The registry it would empty has
+    // process lifetime and is filled in once, by the module's load-time static constructors, so
+    // this function must leave it intact for the retry pass to enumerate. (The test server, which
+    // holds the same kind of module, releases its own copy from its destructor at shutdown.)
+    //
+    // No unit test guards this: the cross-pass dlopen / static-constructor path it turns on cannot
+    // be driven from an in-process SLANG_UNIT_TEST, so a real two-pass run under CI is the only
+    // positive check. What does exist is a backstop -- reinstating the call would leave every
+    // unit-test deferral unredeemed, and `TestReporter::reconcilePendingRetries()` would then count
+    // them as failures. So the regression surfaces as red CI rather than as the silent green it
+    // used to be, but only because that safety net is there. Do not "tidy up" the missing
+    // destroy() on the assumption the unit tests cover it.
     return SLANG_OK;
 }
 
@@ -5800,12 +8099,13 @@ SlangResult innerMain(int argc, char** argv)
     // All following values are initialized to '0', so null.
     TestCategory* passThroughCategories[SLANG_PASS_THROUGH_COUNT_OF] = {nullptr};
 
-    // Work out what backends/pass-thrus are available
+    // Work out what backends/pass-thrus are available. This has to run before Options::parse below
+    // because `-category`/`-exclude <backend-name>` resolves against the categories registered
+    // here. The "Supported backends:" line, however, is informational and gated on verbosity, which
+    // is only known after the parse, so we accumulate it here and print it once options are parsed.
+    StringBuilder supportedBackends;
     {
         SlangSession* session = context.getSession();
-
-        auto out = StdWriters::getOut();
-        out.print("Supported backends:");
 
         for (int i = 0; i < SLANG_PASS_THROUGH_COUNT_OF; ++i)
         {
@@ -5828,11 +8128,13 @@ SlangResult innerMain(int argc, char** argv)
                 SLANG_ASSERT(passThroughCategories[i] == nullptr);
                 passThroughCategories[i] = categorySet.add(buf.getBuffer() + 1, fullTestCategory);
 
-                out.write(buf.getBuffer(), buf.getLength());
+                // Each token keeps its leading space (the `+ 1` above strips it only for the
+                // category name), so the joined line reads "Supported backends: a b". CI greps the
+                // literal "Supported backends: " (with the trailing space), so this is
+                // load-bearing.
+                supportedBackends << buf;
             }
         }
-
-        out.print("\n");
     }
 
     {
@@ -5885,6 +8187,13 @@ SlangResult innerMain(int argc, char** argv)
 
     Options& options = context.options;
 
+    // CI greps this at default (Info) verbosity, so suppress it only below Info (e.g. `-v
+    // failure`).
+    if (options.verbosity >= VerbosityLevel::Info)
+    {
+        StdWriters::getOut().print("Supported backends:%s\n", supportedBackends.getBuffer());
+    }
+
     context.setMaxTestRunnerThreadCount(options.serverCount);
 
     // Set up the prelude/s
@@ -5907,14 +8216,15 @@ SlangResult innerMain(int argc, char** argv)
     _disableD3D12Backend(&context);
 #endif
 
+    _reportDisabledDownstreamValidation(&context);
+
     // If -only-api-detection mode, run API detection and exit
     if (options.apiDetectionOnly)
     {
         // Create a TestReporter since _getAvailableRenderApiFlags may use it in verbose mode
         TestReporter reporter;
-        SLANG_RETURN_ON_FAIL(reporter.init(options.outputMode, options.expectedFailureList));
+        SLANG_RETURN_ON_FAIL(reporter.init(options));
         context.setTestReporter(&reporter);
-        reporter.m_verbosity = options.verbosity;
 
         _getAvailableRenderApiFlags(&context);
 
@@ -5998,13 +8308,9 @@ SlangResult innerMain(int argc, char** argv)
     {
         // Setup the reporter
         TestReporter reporter;
-        SLANG_RETURN_ON_FAIL(reporter.init(options.outputMode, options.expectedFailureList));
+        SLANG_RETURN_ON_FAIL(reporter.init(options));
 
         context.setTestReporter(&reporter);
-
-        reporter.m_dumpOutputOnFailure = options.dumpOutputOnFailure;
-        reporter.m_verbosity = options.verbosity;
-        reporter.m_hideIgnored = options.hideIgnored;
 
         {
             TestReporter::SuiteScope suiteScope(&reporter, "tests");
@@ -6013,10 +8319,10 @@ SlangResult innerMain(int argc, char** argv)
         }
 
         // Run the unit tests (these are internal C++ tests - not specified via files in a
-        // directory) They are registered with SLANG_UNIT_TEST macro
+        // directory) They are registered with SLANG_UNIT_TEST macro.
         //
-        //
-        if (context.canRunUnitTests())
+        // With `-compile-test false`, runUnitTestModule still runs the unit tests that declare an
+        // enabled API, and it ignores the others.
         {
             TestReporter::SuiteScope suiteScope(&reporter, "unit tests");
             TestReporter::set(&reporter);
@@ -6065,6 +8371,19 @@ SlangResult innerMain(int argc, char** argv)
                 "*** Skipping retries for %d failed tests.\n\n",
                 (int)context.failedFileTests.getCount());
             fflush(stderr);
+
+            // Skipping the retries is right; dropping the results is not. A test deferred for
+            // retry has only been recorded as "pending retry", which is a placeholder rather
+            // than a verdict, and the retry loop below is what normally turns it into one. On
+            // this branch that loop never runs, so before this the tests vanished:
+            // m_failedTestCount stayed 0, didAllSucceed() returned true, and slang-test exited
+            // 0 announcing "0% of tests passed (0/0)".
+            //
+            // The deferred tests still reach the totals: reconcilePendingRetries() below
+            // turns every unredeemed deferral into a failure, which is the general form of
+            // the rule this branch used to apply for itself. What it cannot supply is the
+            // `aborted` term in the exit code -- an abort tripped on a path that deferred
+            // nothing leaves reconcile with nothing to fail, and the run would exit 0 again.
         }
 
         if (!context.options.disableRetries && !context.stopSchedulingTests.load())
@@ -6102,20 +8421,34 @@ SlangResult innerMain(int argc, char** argv)
                     "Too many failed tests for retry(%d) - setting all to failed\n",
                     (int)context.failedFileTests.getCount());
                 fflush(stdout);
-                for (auto& test : context.failedFileTests)
-                {
-                    FileTestInfoImpl* fileTestInfo = static_cast<FileTestInfoImpl*>(test.Ptr());
-                    TestReporter::SuiteScope suiteScope(&reporter, "tests");
-                    TestReporter::TestScope scope(&reporter, fileTestInfo->testName);
-                    reporter.addResult(TestResult::Fail);
-                }
+                // Left to reconcilePendingRetries() below, as on the abort branch above.
             }
         }
+
+        // Every retry pass has now run, so any test whose result is still deferred is never going
+        // to get one. Turn those into failures before they reach the summary.
+        //
+        // The position matters and no unit test can hold it: the reporter tests call
+        // reconcilePendingRetries() directly, so moving this above the retry loop -- where it would
+        // count deferrals the retry was about to redeem -- or dropping it entirely would not fail
+        // any of them. It has to run after the last retry and before outputSummary().
+        reporter.reconcilePendingRetries();
 
         reporter.outputSummary();
 
         cleanupRenderTestDeviceCache(context);
-        return reporter.didAllSucceed() ? SLANG_OK : SLANG_FAIL;
+
+        // An abort is a failure in its own right, whatever ended up recorded.
+        //
+        // Deliberately belt-and-braces, and not independently testable: reconcilePendingRetries()
+        // converts every deferral, so any abort reachable today also leaves recorded failures and
+        // would exit non-zero without this term. It is kept because the two facts are independent
+        // -- one is "some tests failed", the other is "we stopped running tests" -- and only the
+        // second is true of a run that abandoned its work. A future change that downgrades or
+        // redeems those failures (an expected-failure list covering them, say) would restore the
+        // exit-0 hole this PR exists to close, and this term is what would still catch it.
+        const bool aborted = context.stopSchedulingTests.load();
+        return (reporter.didAllSucceed() && !aborted) ? SLANG_OK : SLANG_FAIL;
     }
 }
 
@@ -6127,10 +8460,8 @@ int main(int argc, char** argv)
     signal(SIGPIPE, SIG_IGN);
 #endif
 
-#if SLANG_IGNORE_ABORT_MSG && defined(_MSC_VER)
-    // Suppress the modal abort() dialog in unattended/LLM-driven builds.
-    _set_abort_behavior(0, _WRITE_ABORT_MSG);
-#endif
+    // Suppress modal dialogs in unattended/LLM-driven builds.
+    Slang::TestToolUtil::suppressDebugDialogs();
 
     // Fallback: run without cleanup if context initialization fails
     SlangResult res = innerMain(argc, argv);

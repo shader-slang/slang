@@ -15,11 +15,38 @@ EMSCRIPTEN_BINDINGS(slang)
 
     function("getCompileTargets", &slang::wgsl::getCompileTargets);
 
+    // TypeScript types for the descriptors that GlobalSession.createSession reads. They mirror
+    // the C++ structs of the same names in include/slang.h. The fields must match the list on
+    // GlobalSession::createSession in slang-wasm.h. Enum fields are the integer values from
+    // include/slang.h; `profile` comes from findProfile().
+    register_type<slang::wgsl::js::CompilerOptionValue>(
+        "CompilerOptionValue",
+        "{ kind: number; intValue0?: number; intValue1?: number; stringValue0?: string; "
+        "stringValue1?: string }");
+    register_type<slang::wgsl::js::CompilerOptionEntry>(
+        "CompilerOptionEntry",
+        "{ name: number; value: CompilerOptionValue }");
+    register_type<slang::wgsl::js::PreprocessorMacroDesc>(
+        "PreprocessorMacroDesc",
+        "{ name: string; value?: string }");
+    register_type<slang::wgsl::js::TargetDesc>(
+        "TargetDesc",
+        "{ format: number; profile?: number; flags?: number; floatingPointMode?: number; "
+        "lineDirectiveMode?: number; forceGLSLScalarBufferLayout?: boolean; "
+        "compilerOptionEntries?: CompilerOptionEntry[] }");
+    register_type<slang::wgsl::js::SessionDesc>(
+        "SessionDesc",
+        "{ targets?: TargetDesc[]; defaultMatrixLayoutMode?: number; searchPaths?: string[]; "
+        "preprocessorMacros?: PreprocessorMacroDesc[]; "
+        "compilerOptionEntries?: CompilerOptionEntry[] }");
+    register_type<slang::wgsl::js::SessionDescOrTarget>(
+        "SessionDescOrTarget",
+        "SessionDesc | number");
+
     class_<slang::wgsl::GlobalSession>("GlobalSession")
-        .function(
-            "createSession",
-            &slang::wgsl::GlobalSession::createSession,
-            allow_raw_pointers());
+        .function("createSession", &slang::wgsl::GlobalSession::createSession, allow_raw_pointers())
+        .function("findProfile", &slang::wgsl::GlobalSession::findProfile)
+        .function("getBuiltinModuleSource", &slang::wgsl::GlobalSession::getBuiltinModuleSource);
 
     function("createGlobalSession", &slang::wgsl::createGlobalSession, allow_raw_pointers());
 
@@ -27,6 +54,10 @@ EMSCRIPTEN_BINDINGS(slang)
         .function(
             "loadModuleFromSource",
             &slang::wgsl::Session::loadModuleFromSource,
+            allow_raw_pointers())
+        .function(
+            "loadModuleFromIRBlob",
+            &slang::wgsl::Session::loadModuleFromIRBlob,
             allow_raw_pointers())
         .function(
             "createCompositeComponentType",
@@ -74,7 +105,8 @@ EMSCRIPTEN_BINDINGS(slang)
             "getUserAttributeByIndex",
             &slang::wgsl::VariableReflection::getUserAttributeByIndex,
             allow_raw_pointers())
-        .function("hasDefaultValue", &slang::wgsl::VariableReflection::hasDefaultValue);
+        .function("hasDefaultValue", &slang::wgsl::VariableReflection::hasDefaultValue)
+        .function("getDefaultValueBlob", &slang::wgsl::VariableReflection::getDefaultValueBlob);
 
 
     class_<slang::wgsl::VariableLayoutReflection>("VariableLayoutReflection")
@@ -242,6 +274,14 @@ EMSCRIPTEN_BINDINGS(slang)
         .function(
             "findFunctionByName",
             &slang::wgsl::ProgramLayout::findFunctionByName,
+            allow_raw_pointers())
+        .function(
+            "findTypeByName",
+            &slang::wgsl::ProgramLayout::findTypeByName,
+            allow_raw_pointers())
+        .function(
+            "findVarByNameInType",
+            &slang::wgsl::ProgramLayout::findVarByNameInType,
             allow_raw_pointers());
 
     enum_<slang::BindingType>("BindingType")
@@ -253,6 +293,7 @@ EMSCRIPTEN_BINDINGS(slang)
         .value("MutableTexture", slang::BindingType::MutableTexture);
 
     class_<slang::wgsl::Module, base<slang::wgsl::ComponentType>>("Module")
+        .function("serialize", &slang::wgsl::Module::serialize)
         .function(
             "findEntryPointByName",
             &slang::wgsl::Module::findEntryPointByName,

@@ -1,7 +1,7 @@
 // unit-test-fcpw-compile.cpp
 
-#include "../../source/core/slang-io.h"
-#include "../../source/core/slang-process.h"
+#include "core/slang-io.h"
+#include "core/slang-process.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -15,7 +15,7 @@ using namespace Slang;
 // Rohan Sawhney, shader code in MIT license.
 // https://github.com/rohan-sawhney/fcpw
 //
-SLANG_UNIT_TEST(fcpwCompile)
+SLANG_UNIT_TEST(fcpwCompile, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(

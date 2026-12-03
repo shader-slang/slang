@@ -11,7 +11,7 @@ glob_append(neural_unittest_sources "unit-test/*.slang")
 # Files go under a "slang/" subdirectory so that `import slang.neural;` resolves
 # to <standard-module-dir>/slang/neural.slang-module at runtime.
 set(neural_output_dir
-    "${CMAKE_BINARY_DIR}/$<CONFIG>/${slang_library_dir}/${SLANG_STANDARD_MODULE_DIR_NAME}/slang"
+    "${slang_BINARY_DIR}/$<CONFIG>/${slang_library_dir}/${SLANG_STANDARD_MODULE_DIR_NAME}/slang"
 )
 set(neural_module_file "${neural_output_dir}/${SLANG_NEURAL_MODULE_FILE_NAME}")
 
@@ -30,10 +30,10 @@ foreach(shader_file ${neural_shader_sources})
     list(APPEND neural_copied_files ${dest_file})
 endforeach()
 
-# Determine which compiler to use for building the module
+# Determine which bootstrap compiler to use for building the module.
 # For cross-compilation, use slang-bootstrap from SLANG_GENERATORS_PATH
 # (slang-bootstrap is a standalone tool with no external dependencies)
-# Otherwise, use the slangc built as part of this build
+# Otherwise, use the slang-bootstrap target built as part of this build.
 if(SLANG_GENERATORS_PATH)
     if(CMAKE_HOST_WIN32)
         set(CMAKE_HOST_EXECUTABLE_SUFFIX ".exe")
@@ -44,32 +44,14 @@ if(SLANG_GENERATORS_PATH)
         "${SLANG_GENERATORS_PATH}/slang-bootstrap${CMAKE_HOST_EXECUTABLE_SUFFIX}"
     )
     set(SLANG_COMPILER_DEPENDENCY)
-    set(SLANG_COMPILER_EXTRA_DEPS)
-elseif(NOT SLANG_EMBED_CORE_MODULE)
-    # When the binary core module is not embedded, slangc (isBootstrap=false) would
-    # try to load the binary GLSL module from slang-glsl-module.dll. That binary was
-    # compiled by slang-bootstrap against its own core-from-source compilation and may
-    # not be compatible with slangc's independently compiled core module, causing a
-    # crash. Use slang-bootstrap instead: it compiles core and GLSL from source
-    # (isBootstrap=true skips binary-module loading) so there is no mismatch.
-    # We also depend on generate_core_module_headers, which (on Windows shared builds)
-    # copies slang-compiler.dll into the generators/ directory so slang-bootstrap
-    # can find it at runtime.
-    set(SLANG_COMPILER slang-bootstrap)
-    set(SLANG_COMPILER_DEPENDENCY slang-bootstrap)
-    set(SLANG_COMPILER_EXTRA_DEPS generate_core_module_headers)
-elseif(SLANG_ENABLE_SLANGC)
-    set(SLANG_COMPILER "$<TARGET_FILE:slangc>")
-    set(SLANG_COMPILER_DEPENDENCY slangc slang)
-    set(SLANG_COMPILER_EXTRA_DEPS)
 else()
-    # When SLANG_ENABLE_SLANGC is OFF, slangc is not built as a target. Fall back
-    # to slang-bootstrap (a generator always built regardless of SLANG_ENABLE_SLANGC)
-    # rather than a system-installed slangc that may not be present.
+    # Build standard modules with slang-bootstrap so this target never requires
+    # slangc.exe. Load the generated core module so this step does not recompile it.
     set(SLANG_COMPILER slang-bootstrap)
     set(SLANG_COMPILER_DEPENDENCY slang-bootstrap)
-    set(SLANG_COMPILER_EXTRA_DEPS generate_core_module_headers)
 endif()
+set(SLANG_COMPILER_CORE_MODULE_ARGS -load-core-module ${core_module_archive_without_timestamp})
+set(SLANG_COMPILER_EXTRA_DEPS generate_core_module)
 
 # Determine compiler flags based on build type
 if(SLANG_STANDARD_MODULE_DEVELOP_BUILD)
@@ -83,8 +65,8 @@ endif()
 add_custom_command(
     OUTPUT ${neural_module_file}
     COMMAND
-        ${SLANG_COMPILER} ${NEURAL_MODULE_DEFINES} -I ${CMAKE_CURRENT_SOURCE_DIR}
-        neural.slang -o ${SLANG_NEURAL_MODULE_FILE_NAME}
+        ${SLANG_COMPILER} ${SLANG_COMPILER_CORE_MODULE_ARGS} ${NEURAL_MODULE_DEFINES} -I
+        ${CMAKE_CURRENT_SOURCE_DIR} neural.slang -o ${SLANG_NEURAL_MODULE_FILE_NAME}
     DEPENDS
         ${neural_copied_files}
         ${neural_unittest_sources}
@@ -100,12 +82,25 @@ add_custom_command(
 add_custom_target(slang-neural-module ALL DEPENDS ${neural_module_file})
 set_target_properties(slang-neural-module PROPERTIES FOLDER generated)
 
+# Record this module's serialized output in the shared manifest consumed by the
+# optional slang-standard-modules monolithic library.
+list(APPEND SLANG_STANDARD_MODULE_FILES ${neural_module_file})
+set(SLANG_STANDARD_MODULE_FILES "${SLANG_STANDARD_MODULE_FILES}"
+    CACHE INTERNAL "Built standard .slang-module files"
+)
+list(APPEND SLANG_STANDARD_MODULE_TARGETS slang-neural-module)
+set(SLANG_STANDARD_MODULE_TARGETS "${SLANG_STANDARD_MODULE_TARGETS}"
+    CACHE INTERNAL "Producer targets for standard .slang-module files"
+)
+
 # Install the neural directory to the configured location in the release package
 # Installs into <install-dir>/slang/ to match the `import slang.neural;` convention.
-install(
-    DIRECTORY ${neural_output_dir}/
-    DESTINATION ${SLANG_STANDARD_MODULE_INSTALL_DIR}/slang
-    FILES_MATCHING
-    PATTERN "*.slang"
-    PATTERN "*.slang-module"
-)
+if(NOT SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY)
+    install(
+        DIRECTORY ${neural_output_dir}/
+        DESTINATION ${SLANG_STANDARD_MODULE_INSTALL_DIR}/slang
+        FILES_MATCHING
+        PATTERN "*.slang"
+        PATTERN "*.slang-module"
+    )
+endif()

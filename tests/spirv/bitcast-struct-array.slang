@@ -2,7 +2,7 @@
 // Per spec: OpBitcast only allows "scalar or vector of numerical type" or pointers
 // Structs and arrays are NOT eligible, so they MUST be lowered to component operations
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -O0
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly
 
 // CHECK-DAG: OpBitcast %int %
 // CHECK-DAG: OpBitcast %float %
@@ -10,7 +10,7 @@
 // CHECK-DAG: OpShiftLeftLogical
 // CHECK-DAG: OpBitwiseOr
 
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=OUT):-vk -compute -emit-spirv-directly -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all-dx11-wgpu, filecheck-buffer=OUT):-output-using-type
 
 struct IntPair
 {

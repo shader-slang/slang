@@ -1,7 +1,6 @@
 // TODO: There are issues running tests combined texture samplers in DX12. (Github issue #6982)
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -compute -shaderobj -output-using-type -profile cs_6_7 -dx12 -Xslang -DTARGET_DX12 -xslang -Wno-41024
 
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-vk -compute -shaderobj -output-using-type -emit-spirv-directly -render-feature hardware-device -xslang -DVK -xslang -Wno-41024
+//TEST:COMPARE_COMPUTE(targets=vk+cpu+llvm, filecheck-buffer=CHK):-output-using-type -render-feature hardware-device -xslang -DVK -xslang -Wno-41024
 
 //TEST_INPUT: ubuffer(data=[2], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
@@ -109,8 +108,8 @@ bool TEST_sampler<T>(
     float bias = 0.0;
     float grad = 0.0;
     float level = 0.0;
-    constexpr const float ddx = 0.0f;
-    constexpr const float ddy = 0.0f;
+    const float ddx = 0.0f;
+    const float ddy = 0.0f;
 
     uint status;
 
@@ -159,7 +158,7 @@ bool TEST_sparse<T>(
      where T : ITexelElement, IArithmetic
  {
      typealias TN = T;
-     constexpr const int2 offset = int2(0, 0);
+     const int2 offset = int2(0, 0);
      uint status;
 
      int sampleIndex = 0;

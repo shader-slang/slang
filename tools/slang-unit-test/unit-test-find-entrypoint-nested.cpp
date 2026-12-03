@@ -1,7 +1,7 @@
 // unit-test-find-entrypoint-nested.cpp
 
-#include "../../source/core/slang-io.h"
-#include "../../source/core/slang-process.h"
+#include "core/slang-io.h"
+#include "core/slang-process.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -14,7 +14,7 @@ using namespace Slang;
 // Test that the IModule::findAndCheckEntryPoint API works with modules that
 // defines two entrypoints, where one entrypoint calls the other.
 
-SLANG_UNIT_TEST(findEntryPointNested)
+SLANG_UNIT_TEST(findEntryPointNested, NoRenderApi)
 {
     // Source for a module that contains an undecorated entrypoint.
     const char* userSourceBody = R"(

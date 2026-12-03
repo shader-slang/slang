@@ -1,13 +1,13 @@
 ---
 remediation_report: true
-remediator_model: claude-opus-4.8
-remediated_at: 2026-06-12T14:13:54Z
+remediator_model: claude-sonnet-5-5
+remediated_at: 2026-11-03T07:00:00Z
 target_doc: syntax-reference/keywords-and-builtins.md
 review_report: ../../reviews/syntax-reference/keywords-and-builtins.md.review.md
-target_doc_source_commit_before: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-target_doc_source_commit_after: eb9403ef595a99c2ff6def1d538dbd7a792d9371
+target_doc_source_commit_before: 2518a942d59b1228fc8cc70a37739baab82b6002
+target_doc_source_commit_after: 2518a942d59b1228fc8cc70a37739baab82b6002
 actions:
-  fixed: 1
+  fixed: 2
   rejected_bogus: 0
   rejected_out_of_scope: 0
   deferred: 0
@@ -18,13 +18,11 @@ actions:
 
 ## Summary
 
-The review contained one minor finding, which was fixed. F-001 reported
-a stale source citation for the `new` expression keyword, and
-verification against `slang-parser.cpp` at the target commit confirmed
-it. No findings were rejected, deferred, or escalated.
+Both findings were verified against the current source and tests and both were real, so both were fixed with minimal edits to the "Parser-registered syntax keywords" section. The document grew by 117 bytes (31,430 bytes, under the 32,768 cap).
 
 ## Actions
 
 | Finding ID | Action | Rationale | Fix summary |
 | --- | --- | --- | --- |
-| F-001 | fixed | Verified at commit eb9403ef595a99c2ff6def1d538dbd7a792d9371: `parsePrefixExpr` is defined at `source/slang/slang-parser.cpp:9441` and its `AdvanceIf(parser, "new")` branch is at line 9449, while line 9370 is `parseSPIRVAsmExpr`. The cited lines 9372/9364 are stale by ~80 lines, as the reviewer reported. | Updated the `new` row to cite the `AdvanceIf(parser, "new")` branch at line 9449 and the `parsePrefixExpr` definition at line 9441. |
+| F-001 | fixed | `tests/diagnostics/redeclaration-user-alias-modifier.slang:6` declares `syntax my_alias : UnscopedEnumCaseAliasModifier;` in user source, so the exclusivity claim was false. | Replaced "no user-level example exists" with "used mainly in core-module source; user source can also declare them", citing that test. |
+| F-002 | fixed | `source/slang/slang-parser.cpp:5522-5529` copies `parseCallback` and `parseUserData`, and takes the existing syntax class only under `if (!syntaxClass)`. | Alias sentence now says callback and user data are copied and the class is inherited only when none was given. |

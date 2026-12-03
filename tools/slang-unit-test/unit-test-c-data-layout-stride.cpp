@@ -1,7 +1,7 @@
 // unit-test-c-data-layout-stride.cpp
 
-#include "../../source/core/slang-io.h"
-#include "../../source/core/slang-process.h"
+#include "core/slang-io.h"
+#include "core/slang-process.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -217,12 +217,12 @@ static void _testCDataLayoutReflectionStride(UnitTestContext* context, bool forc
     SLANG_CHECK(hasStatsAt32);
 }
 
-SLANG_UNIT_TEST(CDataLayoutReflectionStride)
+SLANG_UNIT_TEST(CDataLayoutReflectionStride, NoRenderApi)
 {
     _testCDataLayoutReflectionStride(unitTestContext, false);
 }
 
-SLANG_UNIT_TEST(CDataLayoutReflectionStrideWithScalarLayout)
+SLANG_UNIT_TEST(CDataLayoutReflectionStrideWithScalarLayout, NoRenderApi)
 {
     _testCDataLayoutReflectionStride(unitTestContext, true);
 }

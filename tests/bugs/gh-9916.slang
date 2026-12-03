@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -stage fragment -entry fragmentMain
+//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -stage fragment -entry fragmentMain -O3
 //TEST:SIMPLE(filecheck=CHECK_BINDLESS): -target spirv-asm -stage fragment -entry fragmentMain -capability spvBindlessTextureNV -DUSE_BINDLESS_NV
 
 // A global DescriptorHandle constant lowers to a module-scope descriptor-handle
@@ -45,5 +45,9 @@ float4 fragmentMain(FragmentInput input) : SV_Target
 
 // CHECK_BINDLESS: OpCapability BindlessTextureNV
 // CHECK_BINDLESS: OpConstant %ulong 5
-// CHECK_BINDLESS: OpConvertUToSampledImageNV
+// A plain (non-combined) texture handle converts to an OpTypeImage via OpConvertUToImageNV, then is
+// paired with the converted sampler through OpSampledImage before sampling.
+// CHECK_BINDLESS: OpConvertUToImageNV
+// CHECK_BINDLESS: OpConvertUToSamplerNV
+// CHECK_BINDLESS: OpSampledImage
 // CHECK_BINDLESS: OpImageSampleImplicitLod

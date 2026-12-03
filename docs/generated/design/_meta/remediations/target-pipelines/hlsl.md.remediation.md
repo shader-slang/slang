@@ -1,16 +1,16 @@
 ---
 remediation_report: true
-remediator_model: claude-opus-4.8
-remediated_at: 2026-06-12T14:17:56Z
+remediator_model: claude-sonnet-5-5
+remediated_at: 2026-11-02T21:12:00Z
 target_doc: target-pipelines/hlsl.md
 review_report: ../../reviews/target-pipelines/hlsl.md.review.md
-target_doc_source_commit_before: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-target_doc_source_commit_after: eb9403ef595a99c2ff6def1d538dbd7a792d9371
+target_doc_source_commit_before: 2518a942d59b1228fc8cc70a37739baab82b6002
+target_doc_source_commit_after: 2518a942d59b1228fc8cc70a37739baab82b6002
 actions:
-  fixed: 2
+  fixed: 6
   rejected_bogus: 0
   rejected_out_of_scope: 0
-  deferred: 0
+  deferred: 1
   escalated: 0
 ---
 
@@ -18,21 +18,16 @@ actions:
 
 ## Summary
 
-Both findings were verified against the source at `eb9403ef` and
-fixed. F-001 (critical) corrected the Phase D artifact-construction
-path: `createArtifactFromIR` is the SPIR-V-direct helper and is not
-on the HLSL path, so the intro, the Phase D diagram, and the Phase D
-table now reference `createArtifactForCompileTarget` in
-`emitEntryPointsSourceFromIR` and route DXIL/DXBytecode through
-`emitWithDownstreamForEntryPoints`. F-002 (major) added the two
-omitted Phase B `SLANG_PASS` calls (the `minimalOptimization`
-SCCP+DCE branch and `addUserTypeHintDecorations` under
-`VulkanEmitReflection`) to the diagram, the ordered table, and the
-conditional-gates section.
+Six findings were verified against current source and fixed; F-002 (diagram gate restructuring) was deferred. The doc sits at its 98304-byte cap, so each addition was paid for by trimming prose elsewhere (embed-downstream-ir note, Phase D bullets, See-also text, loops section); it ends at 98279 bytes.
 
 ## Actions
 
 | Finding ID | Action | Rationale | Fix summary |
 | --- | --- | --- | --- |
-| F-001 | fixed | Verified at `slang-emit.cpp:3070-3072` that `createArtifactFromIR` is "used internally by emitSPIRVForEntryPointsDirectly" and is only called at line 3260 inside `emitSPIRVForEntryPointsDirectly`. The HLSL text artifact is created at `slang-emit.cpp:2752` (`createArtifactForCompileTarget`) inside `emitEntryPointsSourceFromIR`, and DXIL/DXBytecode dispatch through `emitWithDownstreamForEntryPoints` (`slang-code-gen.cpp:353`) after `_getDefaultSourceForTarget` (`slang-code-gen.cpp:246-266`) maps them to `CodeGenTarget::HLSL`. | Replaced `createArtifactFromIR` in the intro, the Phase D diagram, and Phase D table row 7 with `createArtifactForCompileTarget`; added an `emitWithDownstreamForEntryPoints` dispatch node and noted it on the DXC/fxc rows. |
-| F-002 | fixed | Verified at `slang-emit.cpp:1555-1567` that the `fastIRSimplificationOptions.minimalOptimization` branch runs `applySparseConditionalConstantPropagation` + `eliminateDeadCode` (else-arm is the already-listed `simplifyIR`), and at `slang-emit.cpp:1606-1609` that `addUserTypeHintDecorations` runs under `getBoolOption(VulkanEmitReflection)`. Both are HLSL-reachable (no sibling-target gate), so the contract's coverage rule requires them in a phase table. | Added the SCCP+DCE minimal-optimization rows and the `addUserTypeHintDecorations` row to the Phase B diagram and ordered table (renumbering subsequent rows), and added the `getBoolOption(VulkanEmitReflection)` option-set toggle. |
+| F-001 | fixed | `source/slang/slang-ir-legalize-composite-select.cpp:24-47,70-72` confirms result-type test, matrix exclusion, if/else plus merge param | Rewrote the Notable-passes paragraph and Phase B row 20 note; dropped the vector-only justification |
+| F-002 | deferred | Valid, but adding gate diamonds and bypass edges to the Phase A-C diagrams plus a consolidated gate table is a broad rewrite that cannot fit within the size cap without removing substantial content; needs a cap raise or a split of the page | — |
+| F-003 | fixed | `source/slang/slang-emit.cpp:1693-1705` nests the `missingReturn` test inside `shouldRunNonEssentialValidation()` | Row 26 gate made a conjunction; added `checkForMissingReturns` to the option-set row |
+| F-004 | fixed | `source/slang/slang-emit.cpp:673-688` sets `generics` and `existentialTypeLayout` for interface types after pointer unwrapping | Added the fallback to both "Set by" cells |
+| F-005 | fixed | `source/slang/slang-code-gen.cpp:1111-1116,1181` and `:538`: dispatch and recursion are outer, source emission nested in `emitWithDownstreamForEntryPoints` | Redrew the Phase D diagram starting at `_emitEntryPoints` dispatch; adjusted notes of rows 8 and 9 |
+| F-006 | fixed | `source/slang/slang-ir-explicit-global-init.cpp:133-149` extracts resource-global replacement candidates and preserves `ActualGlobal` | Row 65 now states the extra rules alongside the target policy |
+| F-007 | fixed | `source/compiler-core/slang-artifact-util.cpp:45` defines the function | Row 7 File cell relinked; call site kept in Notes |

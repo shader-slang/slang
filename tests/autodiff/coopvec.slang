@@ -1,6 +1,6 @@
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -render-feature cooperative-vector -output-using-type -g0
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-dx12 -render-feature cooperative-vector -dx12-experimental -output-using-type -profile cs_6_9 -Xslang... -Xdxc -Vd -X.
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature cooperative-vector -output-using-type -g0
+//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-render-feature cooperative-vector -dx12-experimental -output-using-type -profile cs_6_9 -Xdxc -Vd
+//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK):-output-using-type
 
 // CHECK: type: float
 // CHECK-NEXT: 3.000000
@@ -52,13 +52,13 @@
 // CHECK-NEXT: 23.000000
 // CHECK-NEXT: 39.000000
 // CHECK-NEXT: 9.000000
-// CHECK-NEXT: 16.000000
 // CHECK-NEXT: 25.000000
-// CHECK-NEXT: 36.000000
+// CHECK-NEXT: 81.000000
+// CHECK-NEXT: 289.000000
 // CHECK-NEXT: 6.000000
-// CHECK-NEXT: 80.000000
-// CHECK-NEXT: 1000.000000
-// CHECK-NEXT: 12000.000000
+// CHECK-NEXT: 100.000000
+// CHECK-NEXT: 1800.000000
+// CHECK-NEXT: 34000.000000
 // CHECK-NEXT: 7.500000
 // CHECK-NEXT: 8.000000
 // CHECK-NEXT: 19.000000
@@ -120,13 +120,13 @@
 // CHECK-NEXT: 15.4075
 // CHECK-NEXT: 20.5433
 // CHECK-NEXT: 9.000000
-// CHECK-NEXT: 16.000000
 // CHECK-NEXT: 25.000000
-// CHECK-NEXT: 36.000000
+// CHECK-NEXT: 81.000000
+// CHECK-NEXT: 289.000000
 // CHECK-NEXT: 6.000000
-// CHECK-NEXT: 16.000000
-// CHECK-NEXT: 30.000000
-// CHECK-NEXT: 48.000000
+// CHECK-NEXT: 20.000000
+// CHECK-NEXT: 54.000000
+// CHECK-NEXT: 136.000000
 // CHECK-NEXT: 7.500000
 // CHECK-NEXT: 8.000000
 // CHECK-NEXT: 19.000000
@@ -151,6 +151,10 @@
 // CHECK-NEXT: 20.000000
 // CHECK-NEXT: 200.000000
 // CHECK-NEXT: 2000.000000
+// CHECK-NEXT: 1.000000
+// CHECK-NEXT: 10.000000
+// CHECK-NEXT: 100.000000
+// CHECK-NEXT: 1000.000000
 
 typealias FloatCoopVec4 = CoopVec<float, 4>;
 typealias DPFloatCoopVec4 = DifferentialPair<FloatCoopVec4>;
@@ -197,6 +201,8 @@ FloatCoopVec4 testForwardArithmetic(FloatCoopVec4 x, FloatCoopVec4 y)
 
 // Reuses the same CoopVec value on both sides of each arithmetic operation, guarding
 // against AD paths dropping one of the two contributions.
+// Callers use powers of two so the two quotient-rule contributions for x / x are exactly
+// representable and cancel without backend-dependent rounding in the exact output checks.
 [Differentiable]
 FloatCoopVec4 testSameOperandArithmetic(FloatCoopVec4 x)
 {
@@ -227,7 +233,17 @@ FloatCoopVec4 testInitializerListConstructor(float a, float b, float c, float d)
     return result * FloatCoopVec4(2.0);
 }
 
-//TEST_INPUT:ubuffer(data=[0], stride=4, count=148):out,name=outputBuffer
+// Exercises reverse-mode element updates when the assigned value has a `no_diff` attributed type.
+[Differentiable]
+FloatCoopVec4 testNoDiffElementUpdates(FloatCoopVec4 x, no_diff float value)
+{
+    FloatCoopVec4 result;
+    for (int i = 0; i < 4; ++i)
+        result[i] = value;
+    return x + result;
+}
+
+//TEST_INPUT:ubuffer(data=[0], stride=4, count=152):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;
 
 [numthreads(1, 1, 1)]
@@ -306,7 +322,7 @@ void computeMain()
 
     {
         // Same-operand reverse-mode arithmetic catches accidental loss of one input path.
-        let x = FloatCoopVec4(2.0, 3.0, 4.0, 5.0);
+        let x = FloatCoopVec4(2.0, 4.0, 8.0, 16.0);
         let dOut = FloatCoopVec4(1.0, 10.0, 100.0, 1000.0);
 
         let primal = testSameOperandArithmetic(x);
@@ -418,7 +434,7 @@ void computeMain()
 
     {
         // Forward-mode mirror for same-operand arithmetic checks shared primal use in JVP.
-        let x = FloatCoopVec4(2.0, 3.0, 4.0, 5.0);
+        let x = FloatCoopVec4(2.0, 4.0, 8.0, 16.0);
         let xT = FloatCoopVec4(1.0, 2.0, 3.0, 4.0);
 
         let result = fwd_diff(testSameOperandArithmetic)(diffPair(x, xT));
@@ -462,5 +478,15 @@ void computeMain()
 
         result.p.store(outputBuffer, 560);
         result.d.store(outputBuffer, 576);
+    }
+
+    {
+        // The no_diff value contributes no gradient, while the CoopVec input receives dOut.
+        let x = FloatCoopVec4(2.0, 2.0, 2.0, 2.0);
+        let dOut = FloatCoopVec4(1.0, 10.0, 100.0, 1000.0);
+        var dx = DPFloatCoopVec4(x, FloatCoopVec4(0.0, 0.0, 0.0, 0.0));
+        bwd_diff(testNoDiffElementUpdates)(dx, 3.0f, dOut);
+
+        dx.d.store(outputBuffer, 592);
     }
 }

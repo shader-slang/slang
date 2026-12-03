@@ -1,19 +1,18 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-20T17:00:00+00:00
-//META: source_commit=1e0d460c1cb410005c4f775ba11fbc803cc8c16d
-//META: doc_ref=docs/generated/design/ast-reference/statements.md#labelstmt-and-breakstmttargetlabel
-//META: doc_section_digest=b99c202f30122b46c011fe06619b9a5c3611a4e6fc931e95c05d3861323a2ce2
+//META: model=claude-opus-5[1m]
+//META: generated_at=2026-08-04T00:00:00+00:00
+//META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
+//META: doc_ref=docs/generated/design/ast-reference/statements.md#labelstmt-breakstmt-continuestmt-and-discardstmt
+//META: doc_section_digest=adfde865e3afc82ccfc5ca78a86a905bce73f1b1961ab0afdae17dd2375d854d
 //META: purpose=A LabelStmt attaches a label token to an inner statement; a `BreakStmt` with a matching `targetLabel` breaks out of the labeled (non-innermost) loop rather than the innermost one.
 //META: intent=functional
 //META: pipeline_stage=check
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// The doc says "BreakStmt::targetLabel optionally names the enclosing
-// labeled loop or switch to break out of. Resolution of `targetLabel`
-// to a `BreakableStmt::uniqueID` is done by the checker." We observe
-// labeled break by escaping a 2-deep loop nest from the inner loop:
-// the outer loop must not get a chance to start its second iteration.
+// Verifies a label attached to a loop can be named by `break`, so the
+// jump leaves the labeled outer loop rather than the innermost one. The
+// CHECKs assert the outer body ran once and the inner ran twice, which
+// is only reachable if the labeled break escaped both loops.
 
 //TEST:INTERPRET(filecheck=CHECK):
 

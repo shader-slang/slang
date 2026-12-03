@@ -1,9 +1,9 @@
 // unit-test-vtable-stability.cpp
 //
-// Verifies that the vtable slot layout of every COM interface declared in
-// include/slang.h has not changed.  Each test creates a concrete probe object
-// that records which override was called, then dispatches through a specific
-// raw vtable slot and asserts the expected method fired.
+// Verifies that the vtable slot layout of public COM interfaces has not changed.
+// Each test creates a concrete probe object that records which override was called,
+// then dispatches through a specific raw vtable slot and asserts the expected method
+// fired.
 //
 // If a virtual method is inserted in the middle of an interface the slot
 // indices of all subsequent methods shift by one, causing a different probe
@@ -20,6 +20,7 @@
 // parameters, corrupting the stack when called with fewer arguments, so the
 // entire test is guarded by SLANG_PTR_IS_64.
 
+#include "slang-gfx.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
 
@@ -34,6 +35,13 @@ static void callSlot(void* obj, int slot)
 {
     void** vtbl = *reinterpret_cast<void***>(obj);
     reinterpret_cast<void(SLANG_MCALL*)(void*)>(vtbl[slot])(obj);
+}
+
+static gfx::Result callShaderProgramD3D12Slot(void* obj, int slot, void** outRootSignature)
+{
+    void** vtbl = *reinterpret_cast<void***>(obj);
+    return reinterpret_cast<gfx::Result(SLANG_MCALL*)(void*, void**)>(
+        vtbl[slot])(obj, outRootSignature);
 }
 
 // ---------------------------------------------------------------------------
@@ -59,7 +67,7 @@ struct ISlangUnknownProbe : ISlangUnknown
     }
 };
 
-SLANG_UNIT_TEST(vtableISlangUnknown)
+SLANG_UNIT_TEST(vtableISlangUnknown, NoRenderApi)
 {
     ISlangUnknownProbe p;
     callSlot(&p, 0);
@@ -68,6 +76,107 @@ SLANG_UNIT_TEST(vtableISlangUnknown)
     SLANG_CHECK(p.lastSlot == 1); // addRef
     callSlot(&p, 2);
     SLANG_CHECK(p.lastSlot == 2); // release
+}
+
+// ---------------------------------------------------------------------------
+// gfx::IShaderProgramD3D12 : ISlangUnknown  (own slot 3)
+// ---------------------------------------------------------------------------
+struct IShaderProgramD3D12Probe : gfx::IShaderProgramD3D12
+{
+    int lastSlot = -1;
+    void* expectedRootSignature() { return static_cast<gfx::IShaderProgramD3D12*>(this); }
+    SLANG_NO_THROW SlangResult SLANG_MCALL queryInterface(SlangUUID const& uuid, void** outObject)
+        SLANG_OVERRIDE
+    {
+        lastSlot = 0;
+        SlangUUID const interfaceID = SLANG_UUID_IShaderProgramD3D12;
+        if (uuid == interfaceID)
+        {
+            *outObject = static_cast<gfx::IShaderProgramD3D12*>(this);
+            return SLANG_OK;
+        }
+        *outObject = nullptr;
+        return SLANG_E_NO_INTERFACE;
+    }
+    SLANG_NO_THROW uint32_t SLANG_MCALL addRef() SLANG_OVERRIDE
+    {
+        lastSlot = 1;
+        return 1;
+    }
+    SLANG_NO_THROW uint32_t SLANG_MCALL release() SLANG_OVERRIDE
+    {
+        lastSlot = 2;
+        return 1;
+    }
+    SLANG_NO_THROW gfx::Result SLANG_MCALL getRootSignature(void** outRootSignature) SLANG_OVERRIDE
+    {
+        lastSlot = 3;
+        *outRootSignature = expectedRootSignature();
+        return SLANG_OK;
+    }
+};
+
+SLANG_UNIT_TEST(vtableIShaderProgramD3D12, NoRenderApi)
+{
+    IShaderProgramD3D12Probe p;
+
+    gfx::IShaderProgramD3D12* queried = nullptr;
+    SLANG_CHECK(p.queryInterface(SLANG_UUID_IShaderProgramD3D12, (void**)&queried) == SLANG_OK);
+    SLANG_CHECK(queried == &p);
+
+    void* rootSignature = nullptr;
+    SLANG_CHECK(callShaderProgramD3D12Slot(queried, 3, &rootSignature) == SLANG_OK);
+    SLANG_CHECK(p.lastSlot == 3); // getRootSignature
+    SLANG_CHECK(rootSignature == p.expectedRootSignature());
+}
+
+// ---------------------------------------------------------------------------
+// gfx::IComputeCommandEncoderD3D12 : ISlangUnknown  (own slot 3)
+// ---------------------------------------------------------------------------
+struct IComputeCommandEncoderD3D12Probe : gfx::IComputeCommandEncoderD3D12
+{
+    int lastSlot = -1;
+    SLANG_NO_THROW SlangResult SLANG_MCALL queryInterface(SlangUUID const& uuid, void** outObject)
+        SLANG_OVERRIDE
+    {
+        lastSlot = 0;
+        SlangUUID const interfaceID = SLANG_UUID_IComputeCommandEncoderD3D12;
+        if (uuid == interfaceID)
+        {
+            *outObject = static_cast<gfx::IComputeCommandEncoderD3D12*>(this);
+            return SLANG_OK;
+        }
+        *outObject = nullptr;
+        return SLANG_E_NO_INTERFACE;
+    }
+    SLANG_NO_THROW uint32_t SLANG_MCALL addRef() SLANG_OVERRIDE
+    {
+        lastSlot = 1;
+        return 1;
+    }
+    SLANG_NO_THROW uint32_t SLANG_MCALL release() SLANG_OVERRIDE
+    {
+        lastSlot = 2;
+        return 1;
+    }
+    SLANG_NO_THROW gfx::Result SLANG_MCALL
+    bindRootObjectAsCompute(gfx::IShaderProgram*, gfx::IShaderObject*) SLANG_OVERRIDE
+    {
+        lastSlot = 3;
+        return SLANG_OK;
+    }
+};
+
+SLANG_UNIT_TEST(vtableIComputeCommandEncoderD3D12, NoRenderApi)
+{
+    IComputeCommandEncoderD3D12Probe p;
+
+    gfx::IComputeCommandEncoderD3D12* queried = nullptr;
+    SLANG_CHECK(
+        p.queryInterface(SLANG_UUID_IComputeCommandEncoderD3D12, (void**)&queried) == SLANG_OK);
+    SLANG_CHECK(queried == &p);
+    callSlot(queried, 3);
+    SLANG_CHECK(p.lastSlot == 3); // bindRootObjectAsCompute
 }
 
 // ---------------------------------------------------------------------------
@@ -98,7 +207,7 @@ struct ISlangCastableProbe : ISlangCastable
     }
 };
 
-SLANG_UNIT_TEST(vtableISlangCastable)
+SLANG_UNIT_TEST(vtableISlangCastable, NoRenderApi)
 {
     ISlangCastableProbe p;
     callSlot(&p, 0);
@@ -140,7 +249,7 @@ struct ISlangClonableProbe : ISlangClonable
     }
 };
 
-SLANG_UNIT_TEST(vtableISlangClonable)
+SLANG_UNIT_TEST(vtableISlangClonable, NoRenderApi)
 {
     ISlangClonableProbe p;
     callSlot(&p, 3);
@@ -182,7 +291,7 @@ struct ISlangBlobProbe : ISlangBlob
     }
 };
 
-SLANG_UNIT_TEST(vtableISlangBlob)
+SLANG_UNIT_TEST(vtableISlangBlob, NoRenderApi)
 {
     ISlangBlobProbe p;
     callSlot(&p, 3);
@@ -224,7 +333,7 @@ struct ISlangFileSystemProbe : ISlangFileSystem
     }
 };
 
-SLANG_UNIT_TEST(vtableISlangFileSystem)
+SLANG_UNIT_TEST(vtableISlangFileSystem, NoRenderApi)
 {
     ISlangFileSystemProbe p;
     callSlot(&p, 3);
@@ -261,7 +370,7 @@ struct ISlangSharedLibraryDep1Probe : ISlangSharedLibrary_Dep1
     }
 };
 
-SLANG_UNIT_TEST(vtableISlangSharedLibraryDep1)
+SLANG_UNIT_TEST(vtableISlangSharedLibraryDep1, NoRenderApi)
 {
     ISlangSharedLibraryDep1Probe p;
     callSlot(&p, 2);
@@ -303,7 +412,7 @@ struct ISlangSharedLibraryProbe : ISlangSharedLibrary
     }
 };
 
-SLANG_UNIT_TEST(vtableISlangSharedLibrary)
+SLANG_UNIT_TEST(vtableISlangSharedLibrary, NoRenderApi)
 {
     ISlangSharedLibraryProbe p;
     callSlot(&p, 3);
@@ -341,7 +450,7 @@ struct ISlangSharedLibraryLoaderProbe : ISlangSharedLibraryLoader
     }
 };
 
-SLANG_UNIT_TEST(vtableISlangSharedLibraryLoader)
+SLANG_UNIT_TEST(vtableISlangSharedLibraryLoader, NoRenderApi)
 {
     ISlangSharedLibraryLoaderProbe p;
     callSlot(&p, 2);
@@ -418,7 +527,7 @@ struct ISlangFileSystemExtProbe : ISlangFileSystemExt
     }
 };
 
-SLANG_UNIT_TEST(vtableISlangFileSystemExt)
+SLANG_UNIT_TEST(vtableISlangFileSystemExt, NoRenderApi)
 {
     ISlangFileSystemExtProbe p;
     callSlot(&p, 4);
@@ -527,7 +636,7 @@ struct ISlangMutableFileSystemProbe : ISlangMutableFileSystem
     }
 };
 
-SLANG_UNIT_TEST(vtableISlangMutableFileSystem)
+SLANG_UNIT_TEST(vtableISlangMutableFileSystem, NoRenderApi)
 {
     ISlangMutableFileSystemProbe p;
     callSlot(&p, 11);
@@ -591,7 +700,7 @@ struct ISlangWriterProbe : ISlangWriter
     }
 };
 
-SLANG_UNIT_TEST(vtableISlangWriter)
+SLANG_UNIT_TEST(vtableISlangWriter, NoRenderApi)
 {
     ISlangWriterProbe p;
     callSlot(&p, 3);
@@ -651,7 +760,7 @@ struct ISlangProfilerProbe : ISlangProfiler
     }
 };
 
-SLANG_UNIT_TEST(vtableISlangProfiler)
+SLANG_UNIT_TEST(vtableISlangProfiler, NoRenderApi)
 {
     ISlangProfilerProbe p;
     callSlot(&p, 3);
@@ -665,7 +774,7 @@ SLANG_UNIT_TEST(vtableISlangProfiler)
 }
 
 // ---------------------------------------------------------------------------
-// IGlobalSession : ISlangUnknown  (own slots 3-31)
+// IGlobalSession : ISlangUnknown  (own slots 3-32)
 // ---------------------------------------------------------------------------
 struct IGlobalSessionProbe : IGlobalSession
 {
@@ -841,9 +950,15 @@ struct IGlobalSessionProbe : IGlobalSession
         lastSlot = 31;
         return SLANG_OK;
     }
+    SLANG_NO_THROW SlangResult SLANG_MCALL getDownstreamCompilerPath(SlangPassThrough, ISlangBlob**)
+        SLANG_OVERRIDE
+    {
+        lastSlot = 32;
+        return SLANG_OK;
+    }
 };
 
-SLANG_UNIT_TEST(vtableIGlobalSession)
+SLANG_UNIT_TEST(vtableIGlobalSession, NoRenderApi)
 {
     IGlobalSessionProbe p;
     callSlot(&p, 3);
@@ -862,6 +977,8 @@ SLANG_UNIT_TEST(vtableIGlobalSession)
     SLANG_CHECK(p.lastSlot == 26); // setSPIRVCoreGrammar
     callSlot(&p, 31);
     SLANG_CHECK(p.lastSlot == 31); // saveBuiltinModule
+    callSlot(&p, 32);
+    SLANG_CHECK(p.lastSlot == 32); // getDownstreamCompilerPath
 }
 
 // ---------------------------------------------------------------------------
@@ -903,7 +1020,7 @@ struct IMetadataProbe : IMetadata
     }
 };
 
-SLANG_UNIT_TEST(vtableIMetadata)
+SLANG_UNIT_TEST(vtableIMetadata, NoRenderApi)
 {
     IMetadataProbe p;
     callSlot(&p, 3);
@@ -947,7 +1064,7 @@ struct IBindlessResourceMetadataProbe : IBindlessResourceMetadata
     }
 };
 
-SLANG_UNIT_TEST(vtableIBindlessResourceMetadata)
+SLANG_UNIT_TEST(vtableIBindlessResourceMetadata, NoRenderApi)
 {
     IBindlessResourceMetadataProbe p;
     callSlot(&p, 3);
@@ -1004,7 +1121,7 @@ struct ICoverageTracingMetadataProbe : ICoverageTracingMetadata
     }
 };
 
-SLANG_UNIT_TEST(vtableICoverageTracingMetadata)
+SLANG_UNIT_TEST(vtableICoverageTracingMetadata, NoRenderApi)
 {
     ICoverageTracingMetadataProbe p;
     callSlot(&p, 3);
@@ -1063,7 +1180,7 @@ struct ISyntheticResourceMetadataProbe : ISyntheticResourceMetadata
     }
 };
 
-SLANG_UNIT_TEST(vtableISyntheticResourceMetadata)
+SLANG_UNIT_TEST(vtableISyntheticResourceMetadata, NoRenderApi)
 {
     ISyntheticResourceMetadataProbe p;
     callSlot(&p, 3);
@@ -1119,7 +1236,7 @@ struct ICompileResultProbe : ICompileResult
     }
 };
 
-SLANG_UNIT_TEST(vtableICompileResult)
+SLANG_UNIT_TEST(vtableICompileResult, NoRenderApi)
 {
     ICompileResultProbe p;
     callSlot(&p, 3);
@@ -1233,7 +1350,7 @@ struct IComponentTypeProbe : IComponentType
     }
 };
 
-SLANG_UNIT_TEST(vtableIComponentType)
+SLANG_UNIT_TEST(vtableIComponentType, NoRenderApi)
 {
     IComponentTypeProbe p;
     callSlot(&p, 3);
@@ -1356,7 +1473,7 @@ struct IEntryPointProbe : IEntryPoint
     }
 };
 
-SLANG_UNIT_TEST(vtableIEntryPoint)
+SLANG_UNIT_TEST(vtableIEntryPoint, NoRenderApi)
 {
     IEntryPointProbe p;
     callSlot(&p, 16);
@@ -1406,7 +1523,7 @@ struct IComponentType2Probe : IComponentType2
     }
 };
 
-SLANG_UNIT_TEST(vtableIComponentType2)
+SLANG_UNIT_TEST(vtableIComponentType2, NoRenderApi)
 {
     IComponentType2Probe p;
     callSlot(&p, 3);
@@ -1569,7 +1686,7 @@ struct ISessionProbe : ISession
     }
 };
 
-SLANG_UNIT_TEST(vtableISession)
+SLANG_UNIT_TEST(vtableISession, NoRenderApi)
 {
     ISessionProbe p;
     callSlot(&p, 3);
@@ -1753,7 +1870,7 @@ struct IModuleProbe : IModule
     }
 };
 
-SLANG_UNIT_TEST(vtableIModule)
+SLANG_UNIT_TEST(vtableIModule, NoRenderApi)
 {
     IModuleProbe p;
     callSlot(&p, 3);
@@ -1847,7 +1964,7 @@ struct IByteCodeRunnerProbe : IByteCodeRunner
     }
 };
 
-SLANG_UNIT_TEST(vtableIByteCodeRunner)
+SLANG_UNIT_TEST(vtableIByteCodeRunner, NoRenderApi)
 {
     IByteCodeRunnerProbe p;
     callSlot(&p, 3);

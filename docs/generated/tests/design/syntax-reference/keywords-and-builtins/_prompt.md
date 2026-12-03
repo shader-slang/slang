@@ -122,9 +122,9 @@ spelling of a modifier as it appears in the parser's syntax table).
 You may **not** mine them for behavioral claims that the doc does not
 make.
 
-- `source/slang/slang-parser.cpp`
-- `source/slang/slang-syntax.h`
-- `source/slang/slang-syntax.cpp`
+- `source/slang/parser/slang-parser.cpp`
+- `source/slang/ast/slang-syntax.h`
+- `source/slang/ast/slang-syntax.cpp`
 
 ## Test directives
 
@@ -163,7 +163,7 @@ use `int(x)` constructor-style casts.
 - [ ] Every doc section that names user-facing keywords has at least
       one test anchored to it: `#statement-keywords`,
       `#decl-keywords`, `#simple-modifiers`, `#expression-keywords`,
-      `#core-module-supplied-vocabulary`,
+      `#core-module-syntax-declarations`,
       `#reserved-identifier-prefixes`.
 - [ ] At least one test uses **overload resolution against typed
       parameters** to prove that `int`, `uint`, `float`, and `bool`

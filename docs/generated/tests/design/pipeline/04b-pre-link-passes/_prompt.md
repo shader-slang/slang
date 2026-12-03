@@ -11,7 +11,7 @@ anchored to
 
 Audience: nightly CI. The bundle exercises the **pre-link IR-pass
 sequence** that runs inside `generateIRForTranslationUnit` in
-[slang-lower-to-ir.cpp](../../../../../source/slang/slang-lower-to-ir.cpp)
+[slang-lower-to-ir.cpp](../../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
 **before** the per-translation-unit IR module is cached and pulled
 into `linkAndOptimizeIR` by `linkIR`. The doc organises the sequence
 into four phases:
@@ -55,7 +55,7 @@ Testable consequences:
 
 - **"Pass X runs in the pre-link region"** — compile with
   `//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -dump-ir
--o /dev/null -entry main -stage compute` and FileCheck the
+-o - -entry main -stage compute` and FileCheck the
   `### LOWER-TO-IR:` block for the post-pass shape. The block header
   itself is constant text and a useful anchor:
   ```
@@ -169,7 +169,7 @@ Testable consequences:
    items.
 2. 12–18 `.slang` test files. Most are
    `//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -dump-ir
--o /dev/null -entry main -stage compute` (the prompt's required
+-o - -entry main -stage compute` (the prompt's required
    directive). Two or three may be `DIAGNOSTIC_TEST` for the
    validation passes that surface diagnostics.
 
@@ -187,12 +187,12 @@ in `README.md`.
 
 ## Source files you may consult for _verification only_
 
-- `source/slang/slang-lower-to-ir.cpp` (`generateIRForTranslationUnit`,
+- `source/slang/lower-to-ir/slang-lower-to-ir.cpp` (`generateIRForTranslationUnit`,
   for the actual phase boundaries)
-- `source/slang/slang-ir-lower-defer.cpp`
-- `source/slang/slang-ir-lower-error-handling.cpp`
-- `source/slang/slang-ir-bit-field-accessors.cpp`
-- `source/slang/slang-ir-link.cpp`
+- `source/slang/ir-passes/slang-ir-lower-defer.cpp`
+- `source/slang/ir-passes/slang-ir-lower-error-handling.cpp`
+- `source/slang/ir-passes/slang-ir-bit-field-accessors.cpp`
+- `source/slang/ir-passes/slang-ir-link.cpp`
 
 You may **not** mine these for behavioural claims that the doc
 does not make.
@@ -202,7 +202,7 @@ does not make.
 Default required directive for IR observation tests:
 
 ```
-//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -dump-ir -o /dev/null -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -dump-ir -o - -entry main -stage compute
 ```
 
 Anchor `CHECK` patterns at `### LOWER-TO-IR:`, then at
@@ -253,7 +253,7 @@ These are in addition to the universal lessons in `_common.md`.
 - [ ] Every test's `doc_ref` resolves to an anchor in
       `pipeline/04b-pre-link-passes.md`.
 - [ ] All IR-observation tests use the canonical
-      `-target spirv-asm -dump-ir -o /dev/null -entry main
+      `-target spirv-asm -dump-ir -o - -entry main
 -stage compute` directive.
 - [ ] Diagnostic tests use `DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` and
       verbatim error text from the runner's suggested annotations.

@@ -1,25 +1,25 @@
 ---
 generated: true
-model: claude-opus-4.8
-generated_at: 2026-06-12T10:17:31Z
-source_commit: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-watched_paths_digest: 50a5584b2851342292d4b982e8c4767f3127bd44d5e4d4de95333b7b3e0e7fa5
+model: claude-sonnet-5-5
+generated_at: 2026-11-03T00:00:00Z
+source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
+watched_paths_digest: 1155790e3696c9cddf4f2405223ad2c7acc6846e935a3f2e3b8e67beb91416f3
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
 # Miscellaneous
 
-This page is the catch-all reference for Slang IR opcodes that do
-not naturally belong in any of the sibling `ir-reference/` family
-pages: variadic-generic value-pack helpers, type-introspection
-predicates, compile-time size/align/count queries, storage-type
-legalization casts, generic annotation infrastructure, liveness
-markers, string hashing, and CPU-side kernel launches.
-
-The intended reader is a compiler engineer who needs to look up one
-of these opcodes and could not find it in
-[types.md](types.md), [values.md](values.md),
-[control-flow.md](control-flow.md), [structure.md](structure.md),
+This page is the catch-all reference for Slang IR opcodes that do not
+naturally belong to any sibling `ir-reference/` family page:
+variadic-generic value-pack helpers, type-introspection predicates,
+compile-time size/align/count queries, storage-type and descriptor-heap
+casts, generic annotation infrastructure, liveness markers, string
+hashing, work-graph record access and barrier-flag conversion, the
+compiler-internal memoization dictionary, and CPU-side kernel launches.
+The intended reader is a compiler engineer who needs to look up one of
+these opcodes and could not find it in [types.md](types.md),
+[values.md](values.md), [control-flow.md](control-flow.md),
+[structure.md](structure.md),
 [generics-and-existentials.md](generics-and-existentials.md),
 [resources-and-atomics.md](resources-and-atomics.md),
 [differentiation.md](differentiation.md),
@@ -27,39 +27,105 @@ of these opcodes and could not find it in
 
 ## Source
 
-The opcodes documented here are scattered throughout
-[slang-ir-insts.lua](../../../../source/slang/slang-ir-insts.lua) rather
-than living in one named group. C++ wrappers (where they exist) are
-declared in
-[slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h), and the
-infrastructure they rely on (`IRInst`, op-flag bitfield, `IRBuilder`)
-is in
-[slang-ir.h](../../../../source/slang/slang-ir.h) and
-[slang-ir.cpp](../../../../source/slang/slang-ir.cpp). Lowering helpers
-in
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-produce a handful of these opcodes from explicit AST nodes; the
-majority are `(synthesized)` — they are introduced by IR passes such
-as `slang-ir-lower-buffer-element-type.cpp`,
-`slang-ir-autodiff*.cpp`, `slang-ir-liveness.cpp`, and others.
+These opcodes are scattered throughout
+[slang-ir-insts.lua](../../../../source/slang/ir/slang-ir-insts.lua) rather
+than living in one named group. The infrastructure they rely on
+(`IRInst`, the op-flag bitfield, `IRBuilder`) is in
+[slang-ir.h](../../../../source/slang/ir/slang-ir.h) and
+[slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp). Lowering in
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+produces most of them, either from a dedicated `visit*` (for example
+`visitIsTypeExpr` at line 6991, `visitPackQueryExpr` at 5509,
+`visitShapePackTransformExpr` at 5531, `visitDispatchKernelExpr` at
+5423, `visitRequireCapabilityStmt` at 9263) or from a call to a
+core-module function declared with `__intrinsic_op($(kIROp_...))`. The
+remainder are introduced by IR passes, and the `AST origin` column names
+the specific pass for each rather than using the retired catch-all
+`(synthesized)`; the handful of opcodes nothing in `source/` constructs
+are marked **no producer at HEAD**.
+
+A note on the **C++ wrapper** column: every opcode on this page has an
+`IRFoo` wrapper, so no row needs an em-dash. Fiddle generates the
+wrapper for each opcode whose struct is not already written by hand in
+[slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h), and when
+the Lua entry sets no explicit `struct_name` the generated name is the
+entry name in PascalCase with an `IR` prefix (`getStringHash` yields
+`IRGetStringHash`); where a `struct_name` is set it wins, so
+`allocTorchTensor` yields `IRAllocateTorchTensor`. See
+[../cross-cutting/ir-instructions.md](../cross-cutting/ir-instructions.md).
+Named operand accessors are generated from the Lua operand list too, so
+they exist whether or not the struct is hand-written: `IRIsType` is
+declared by hand with an empty body, and `getValue()` /
+`getValueWitness()` / `getTypeOperand()` / `getTargetWitness()` are
+generated into it from its four Lua operand names.
+
+A dozen of these wrappers are nevertheless spelled out by hand in
+[slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h), and each
+of those twelve rows carries a trailing `‡` in the **C++ wrapper**
+column below: `IRAnnotation` (line 767), `IRDispatchKernel` (776),
+`IRTorchTensorGetView` (788), `IRDifferentiableTypeDictionaryItem`
+(797), `IRAlignOf` (1815), `IRExpand` (2405), `IREach` (2415),
+`IRLiveRangeStart` / `IRLiveRangeEnd` (2656, 2676), `IRIsType` (2662),
+and `IRCompilerDictionaryValue` / `IRCompilerDictionaryEntry`
+(3127, 3133). Their abstract parents `IRLiveRangeMarker` (2636) and
+`IRCastStorageToLogicalBase` (2728) are hand-written too, but appear
+only in `## Family hierarchy`, never as a table row.
+Some are hand-written to add behavior the operand list cannot express —
+`IRExpand::getBlocks()` reaches the inst's children,
+`IRDispatchKernel::getArgsList()` slices off the three leading operands,
+`IRCompilerDictionaryEntry::getValue()` walks children and skips
+poisoned cache rows. Others (`IRAlignOf`, `IRIsType`,
+`IRCompilerDictionaryValue`) have an empty body and exist only to define
+the type that fiddle forward-declares and injects accessors into.
+
+Because this is the catch-all page, its opcodes arrive from unusually
+many places. Besides the IR core it rests on the core-module sources
+declaring the `__intrinsic_op` entry points
+([core.meta.slang](../../../../source/slang/core.meta.slang),
+[hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang),
+[diff.meta.slang](../../../../source/slang/diff.meta.slang),
+[workgraph.slang](../../../../source/standard-modules/experimental/workgraph.slang)),
+and the emitters
+[slang-emit-hlsl.cpp](../../../../source/slang/emission/slang-emit-hlsl.cpp),
+[slang-emit-hlsl-prelude.cpp](../../../../source/slang/emission/slang-emit-hlsl-prelude.cpp),
+and
+[slang-emit-torch.cpp](../../../../source/slang/emission/slang-emit-torch.cpp).
+
+One residual gap is deliberate. The `slang-ir-*.cpp` glob is not
+watched as a whole, because it changes on nearly every IR commit and
+would leave this page permanently stale; only a selected subset
+(peephole, PyTorch binding, buffer-element lowering, liveness, phi
+elimination, translate) is watched. The practical consequence is that a
+pass outside that subset newly constructing an opcode this page records
+as having **no producer at HEAD** will not mark the page stale, so treat
+those claims as the ones most worth re-verifying.
 
 ## Family hierarchy
 
+Only four of the opcodes on this page are Lua grouping parents, so the
+hierarchy is shallow; everything else is a direct child of `IRInst`.
+
 ```mermaid
 flowchart TD
-  IRInst --> Misc
-  Misc --> PackHelpers["Pack and expansion"]
-  Misc --> TypeQueries["Type queries and predicates"]
-  Misc --> SizeAlignCount["sizeOf / alignOf / countOf"]
-  Misc --> StorageCasts["Storage legalization casts"]
-  Misc --> Annotations
-  Misc --> Liveness["Liveness markers"]
-  Misc --> Hashing["String hashing"]
-  Misc --> KernelLaunch["Kernel launch"]
-  PackHelpers --> PackBranchNode["PackBranch"]
-  PackHelpers --> ExpandNode["Expand / Each"]
-  StorageCasts --> CastStorageToLogicalBase
+  IRInst --> CapabilitySet
+  IRInst --> CastStorageToLogicalBase
+  IRInst --> ForceVarIntoStructTemporarilyBase
+  IRInst --> LiveRangeMarker
+  IRInst --> Other["all other opcodes on this page"]
+  CapabilitySet --> capabilityConjunction
+  CapabilitySet --> capabilityDisjunction
+  CastStorageToLogicalBase --> CastStorageToLogical
+  CastStorageToLogicalBase --> CastStorageToLogicalDeref
+  ForceVarIntoStructTemporarilyBase --> ForceVarIntoStructTemporarily
+  ForceVarIntoStructTemporarilyBase --> ForceVarIntoRayPayloadStructTemporarily
+  LiveRangeMarker --> liveRangeStart
+  LiveRangeMarker --> liveRangeEnd
 ```
+
+The `CompilerDictionary` chain looks like a hierarchy but is run-time
+containment rather than Lua nesting: a dictionary parents its scope and
+an entry parents its value, while an entry reaches its scope through a
+key *operand*.
 
 ## Opcodes
 
@@ -67,170 +133,285 @@ flowchart TD
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `nop` | — | — | | (synthesized) | No-op placeholder. |
-| `Unrecognized` | — | — | | (synthesized) | Placeholder used when deserializing a module containing an opcode the current build does not define; should never appear except immediately after deserialization. |
+| `nop` | `IRNop` | — | | **no producer at HEAD** | No-op placeholder; `kIROp_Nop` occurs in `source/` only as a sentinel in op-mapping tables and comparisons, never as a constructed instruction. |
+| `Unrecognized` | `IRUnrecognized` | — | | IR deserialization ([slang-serialize-ir.cpp](../../../../source/slang/serialization/slang-serialize-ir.cpp)) | Placeholder substituted when a serialized module names a stable opcode name this build does not define; should not appear except immediately after deserialization. |
 
 ### Capability sets
 
 Concrete children of the top-level `CapabilitySet` group, built by
-`IRBuilder::getCapabilityValue` in
-[slang-ir.cpp](../../../../source/slang/slang-ir.cpp) to encode a
-compacted capability set in disjunction-of-conjunctions normal form.
-Both produce a `CapabilitySetType` value. (Note: this group is distinct
-from the `CapabilitySet` *type* opcode documented in
-[types.md](types.md).)
+`IRBuilder::getCapabilityValue` (`slang-ir.cpp` line 2680) to encode a
+*compacted* capability set — the minimal atom list that
+re-expands to the same set — in disjunction-of-conjunctions form. One
+`capabilityConjunction` is built per atom set — so the number of
+conjunctions is exactly the number of atom sets in the compacted
+`CapabilitySet` — and when that number is one the conjunction is
+returned directly with no `capabilityDisjunction` wrapper; both produce
+a `CapabilitySetType` value.
+
+In practice the wrapper-free form is hard to reach from source. A
+capability requirement written with `__requireCapability(<atom>)` is
+conjoined with the stage axis, so the compacted set comes back with one
+atom set per stage and the builder takes the disjunction path: the
+reporting bundle tried `hlsl`, `glsl`, `cuda`, `spirv_1_3`,
+`spvAtomicFloat32AddEXT` and `SPV_KHR_ray_tracing` and every one dumped
+a 16-operand `capabilityDisjunction`. Treat the single-conjunction
+return as a shape the builder supports for capability sets that happen
+to compact to one atom set, not as something a `__requireCapability`
+line is likely to produce. This group is distinct from the
+`CapabilitySet` *type* opcode in [types.md](types.md).
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `capabilityConjunction` | — | (variadic) | H | (synthesized) | An AND of capability atoms, each operand a capability-atom integer value. |
-| `capabilityDisjunction` | — | (variadic) | H | (synthesized) | An OR of `capabilityConjunction` operands; the outer level of the normal form. |
+| `capabilityConjunction` | `IRCapabilityConjunction` | (variadic) | H | `RequireCapabilityStmt` via `visitRequireCapabilityStmt` ([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp) line 9282), which calls `IRBuilder::getCapabilityValue` (`slang-ir.cpp` line 2680) | An AND of capability atoms, each operand an `int` capability-atom value. |
+| `capabilityDisjunction` | `IRCapabilityDisjunction` | (variadic) | H | `IRBuilder::getCapabilityValue` (`slang-ir.cpp` line 2716), reached from `visitRequireCapabilityStmt` | An OR of `capabilityConjunction` operands; the outer level of the normal form. |
 
 ### Tensor and runtime helpers
 
-These opcodes wrap host-side runtime calls (Torch, CUDA helpers, the
-array-list builder, and the opaque-handle allocator) that the
-non-shader runtime path emits. They belong here because they are
-neither resource opcodes nor part of a richer family on another
-page.
+These wrap host-side runtime constructs (Torch tensors, the CUDA
+stream, the array-list builder) plus the opaque-handle allocator.
+Except for `makeTensorView` and `TorchGetCudaStream`, which the PyTorch
+host-binding pass
+([slang-ir-pytorch-cpp-binding.cpp](../../../../source/slang/ir-passes/slang-ir-pytorch-cpp-binding.cpp))
+introduces, and `makeArrayList`, which nothing produces at HEAD, each
+comes from lowering a call to a core-module declaration carrying
+`__intrinsic_op($(kIROp_...))`.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `makeArrayList` | — | — | | (synthesized) | Materializes an empty array-list builder; consumed by host-side lowering. |
-| `makeTensorView` | — | — | | (synthesized) | Creates a tensor view over an underlying storage block. |
-| `allocTorchTensor` | `AllocateTorchTensor` | — | | (synthesized) | Allocates a Torch tensor on the host runtime side. |
-| `TorchGetCudaStream` | — | — | | (synthesized) | Returns the current Torch CUDA stream handle. |
-| `TorchTensorGetView` | — | — | | (synthesized) | Returns a view over a Torch tensor. |
-| `allocateOpaqueHandle` | — | — | | (synthesized) | Allocates a fresh opaque handle for use by runtime helpers. |
+| `makeArrayList` | `IRMakeArrayList` | (variadic) | | **no producer at HEAD** | Builds an array-list value; `IRBuilder::emitMakeArrayList` is the only producer and has no callers at HEAD. |
+| `makeTensorView` | `IRMakeTensorView` | — | | The PyTorch binding pass ([slang-ir-pytorch-cpp-binding.cpp](../../../../source/slang/ir-passes/slang-ir-pytorch-cpp-binding.cpp) lines 480 and 603) | Wraps a Torch tensor as a `TensorView`; the Lua entry names no operand, and `emitMakeTensorView` passes exactly one, the tensor. |
+| `allocTorchTensor` | `IRAllocateTorchTensor` | (variadic) | | core-module `TorchTensor<T>::alloc` / `emptyLike` | Allocates a Torch tensor host-side; operands are the extents (or the tensor to imitate). |
+| `TorchGetCudaStream` | `IRTorchGetCudaStream` | — | | `generateCppBindingForFunc` in the PyTorch binding pass ([slang-ir-pytorch-cpp-binding.cpp](../../../../source/slang/ir-passes/slang-ir-pytorch-cpp-binding.cpp) line 473) | Returns the current Torch CUDA stream, typed `Ptr<void>`. |
+| `TorchTensorGetView` | `IRTorchTensorGetView`‡ | (variadic) | | core-module `TorchTensor<T>::getView`, `TensorView<T>` converting `__init` | Produces a `TensorView` over the Torch tensor in its single operand. |
+| `allocateOpaqueHandle` | `IRAllocateOpaqueHandle` | — | | core-module `RayQuery::__init` / `HitObject::__init` | Materializes a fresh opaque handle; the Lua entry names no operand, and the call site passes exactly one, the destination the handle is materialized into. |
+
+`allocateOpaqueHandle` is emitted by lowering but never reaches a
+`-dump-ir` snapshot. Because `RayQuery` and `HitObject` are
+`[__NonCopyableType]`, `maybeAddReturnDestinationParam`
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+lines 3975-3987, called at 4053) gives their `__init` a trailing
+return-destination parameter, which sets `returnViaLastRefParam` (line
+4236); the call site then passes that destination as the inst's single
+operand and retypes the result `void` (lines 5159-5185). A `void`
+result can have no users, and `kIROp_AllocateOpaqueHandle` is on the
+no-side-effects list in `IRInst::mightHaveSideEffects`
+([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 9757), so
+the mandatory `eliminateDeadCode` that `generateIRForTranslationUnit`
+runs over every function (lines 15654-15658) — ahead of the
+`LOWER-TO-IR` dump at line 15853 — always deletes it. Both
+`RayQuery<0> q;` and `RayQuery<0> q = RayQuery<0>();` build the inst
+during lowering, and neither shows it in any dumped pass.
 
 ### Pack and expansion
 
-These opcodes implement the runtime mechanics behind Slang's
-variadic-generic value packs. The `MakeWitnessPack` / `makeValuePack`
-constructors and the `Expand` / `Each` projection pair are the two
-sides of pack manipulation; the `ExtractFirst` / `ExtractLast` /
-`Trim*` / `Shape*` helpers manipulate pack shapes for tensor-style
-indexing.
+These implement the mechanics behind Slang's variadic-generic value
+packs: the `MakeWitnessPack` constructor — its value-pack counterpart
+`makeValuePack` is owned by [values.md](values.md) — and the
+`Expand` / `Each` projection pair are the two sides of pack
+manipulation, while the `ExtractFirst` / `ExtractLast` / `Trim*` /
+`Shape*` helpers manipulate pack shapes for tensor-style indexing.
+Almost all come from AST lowering: the `Val` visitors in
+`slang-lower-to-ir.cpp` lines 2091-2415 lower the `*IntVal` / `*Type` /
+`*SubtypeWitness` forms, and `visitPackQueryExpr` (line 5509) and
+`visitShapePackTransformExpr` (line 5531) lower the surface syntax.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `Expand` | — | `value` | | `ExpandExpr` (variadic generic expansion in `slang-lower-to-ir.cpp`) | Expands a value pack inline at the use site. |
-| `Each` | — | `value` | H | (synthesized) | Iterates one slot of a value pack; pairs with `Expand` and is introduced by the variadic-generic lowering pass. |
-| `MakeWitnessPack` | — | (variadic) | H | (synthesized) | Bundles a sequence of witness tables into a single witness pack value. |
-| `makeValuePack` | — | (variadic) | H | (synthesized) | Bundles a sequence of values into a value pack. |
-| `PackBranch` | — | `pack, emptyValue, nonEmptyValue` | H | (synthesized) | Selects between two values depending on whether the pack is empty; used to special-case the zero-element pack. |
-| `ExtractFirstFromPack` | — | `pack, witness` | H | (synthesized) | Returns the first slot of a non-empty pack. |
-| `ExtractLastFromPack` | — | `pack, witness` | H | (synthesized) | Returns the last slot of a non-empty pack. |
-| `TrimFirstOfPack` | — | `pack, witness` | H | (synthesized) | Returns a pack with the first slot removed. |
-| `TrimLastOfPack` | — | `pack, witness` | H | (synthesized) | Returns a pack with the last slot removed. |
-| `ShapeConcat` | — | `leftPack, rightPack, axis` | H | (synthesized) | Concatenates two pack shapes along an axis. |
-| `ShapePermute` | — | `pack, order` | H | (synthesized) | Permutes the dimensions of a pack shape. |
-| `ShapeSwap` | — | `pack, dim0, dim1` | H | (synthesized) | Swaps two dimensions of a pack shape. |
-| `ShapeReduce` | — | `pack, axis` | H | (synthesized) | Drops one axis from a pack shape. |
-| `NonEmptyPackWitness` | — | `pack` | H | (synthesized) | Witness value proving a pack has at least one element. |
+| `Expand` | `IRExpand`‡ | `value` | | `ExpandExpr` (`visitExpandExpr`, direct); `ExpandType`, `ExpandIntValPack` (`visitExpandType`, `visitExpandIntValPack`, which build `ExpandTypeOrVal` that `lowerExpandTypeImpl` converts) | Expands a pattern over its captured-pack operands; the Lua entry names one operand while the builder supplies a variadic capture list (see the callout below), and the pattern body lives in child blocks. |
+| `Each` | `IREach`‡ | `value` | H | `EachType`, `EachIntVal`, `EachSubtypeWitness` (`visitEachType`, `visitEachIntVal`, `visitEachSubtypeWitness`) | Projects one slot of a pack; only these `Val`-level forms produce it, never an `each` written in a value position (see the callout below). |
+| `MakeWitnessPack` | `IRMakeWitnessPack` | (variadic) | H | `TypePackSubtypeWitness` (`visitTypePackSubtypeWitness`) | Bundles witness tables into one witness-pack value typed as the matching `TypePack`. |
+| `PackBranch` | `IRPackBranch` | `pack, emptyValue, nonEmptyValue` | H | `PackBranchType` (`visitPackBranchType`, line 2269), `PackBranchSubtypeWitness` (`visitPackBranchSubtypeWitness`, 2409) | Selects between two values by whether the pack is statically empty, so no run-time length test survives. |
+| `ExtractFirstFromPack` | `IRExtractFirstFromPack` | `pack, witness` | H | `FirstExpr` (`visitPackQueryExpr`), `FirstIntVal` (`visitFirstIntVal`) | Returns the first slot of a non-empty pack. |
+| `ExtractLastFromPack` | `IRExtractLastFromPack` | `pack, witness` | H | `LastExpr` (`visitPackQueryExpr`), `LastIntVal` (`visitLastIntVal`) | Returns the last slot of a non-empty pack. |
+| `TrimFirstOfPack` | `IRTrimFirstOfPack` | `pack, witness` | H | `TrimFirstExpr` (`visitPackQueryExpr`); `TrimFirstIntValPack`, `TrimFirstTypePack`, `TrimFirstSubtypeWitness` (`visitTrimFirstIntValPack`, `visitTrimFirstTypePack`, `visitTrimFirstSubtypeWitness`) | Returns a pack with the first slot removed. |
+| `TrimLastOfPack` | `IRTrimLastOfPack` | `pack, witness` | H | `TrimLastExpr` (`visitPackQueryExpr`); `TrimLastIntValPack`, `TrimLastTypePack`, `TrimLastSubtypeWitness` (`visitTrimLastIntValPack`, `visitTrimLastTypePack`, `visitTrimLastSubtypeWitness`) | Returns a pack with the last slot removed. |
+| `ShapeConcat` | `IRShapeConcat` | `leftPack, rightPack, axis` | H | `ShapeConcatExpr` (`visitShapePackTransformExpr`), `ShapeConcatIntValPack` (`visitShapeConcatIntValPack`) | Concatenates two pack shapes along an axis. |
+| `ShapePermute` | `IRShapePermute` | `pack, order` | H | `ShapePermuteExpr` (`visitShapePackTransformExpr`), `ShapePermuteIntValPack` (`visitShapePermuteIntValPack`) | Permutes a pack shape's dimensions; operand 1 is the order pack. |
+| `ShapeSwap` | `IRShapeSwap` | `pack, dim0, dim1` | H | `ShapeSwapExpr` (`visitShapePackTransformExpr`), `ShapeSwapIntValPack` (`visitShapeSwapIntValPack`) | Swaps two dimensions of a pack shape. |
+| `ShapeReduce` | `IRShapeReduce` | `pack, axis` | H | `ShapeReduceExpr` (`visitShapePackTransformExpr`), `ShapeReduceIntValPack` (`visitShapeReduceIntValPack`) | Drops one axis from a pack shape. |
+| `NonEmptyPackWitness` | `IRNonEmptyPackWitness` | `pack` | H | `NonEmptyPackWitness` (`visitNonEmptyPackWitness`, line 2663) via `emitNonEmptyPackWitness` ([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp) line 2091) | Witness that a pack is non-empty; `emitNonEmptyPackWitness` (line 2091) builds one per pack query above. |
 
 ### Type queries and predicates
 
-Compile-time inspection of an IR value's type, used both by
-`slang-ir-specialize.cpp` and by user-level conditionally-typed
-intrinsics.
+Compile-time inspection of an IR value's type. Apart from `IsType`,
+these come from generic `__intrinsic_op` declarations in
+[core.meta.slang](../../../../source/slang/core.meta.slang) (lines
+3975-4080; `IsBindlessTextureNVEncodable` is declared in
+[hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line
+28934): each `__isX_impl<T>(T t)` intrinsic is wrapped by an
+`[__unsafeForceInlineEarly]` `__isX<T>()` helper passing
+`__declVal<T>()`, so the emitted inst carries the queried type in its
+operand's type, and `slang-ir-peephole.cpp` (lines 1913-2005) folds it
+to a boolean constant once that type is concrete. For `IsInt`,
+`IsFloat`, `IsHalf`, `IsUnsignedInt`, `IsSignedInt`, `IsBool` and
+`IsBindlessTextureNVEncodable` the fold first unwraps one vector layer
+and one matrix layer (lines 1926-1931) and classifies the element
+type, so those predicates answer for the element type of a vector or
+matrix; `IsVector` is the exception and classifies the operand type
+itself (line 1960), so it folds to `true` only for a builtin
+`vector<E, N>` and to `false` for a scalar or a matrix. `IsCoopFloat`
+has its own branch (line 1972) with the same unwrapping.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `IsType` | — | `value, valueWitness, typeOperand, targetWitness?` | | `IsTypeExpr` (the `is` operator) in `slang-lower-to-ir.cpp` | Tests whether a value's runtime type is (or conforms to) a given target type. |
-| `TypeEquals` | — | `type1, type2` | | (synthesized) | Boolean test of structural type equality. |
-| `IsInt` | — | `value` | | (synthesized) | True if the operand's type is one of the integer scalar types. |
-| `IsBool` | — | `value` | | (synthesized) | True if the operand's type is `bool`. |
-| `IsFloat` | — | `value` | | (synthesized) | True if the operand's type is a floating-point scalar. |
-| `IsCoopFloat` | — | `value` | | (synthesized) | True if the operand's type is a floating-point or packed-FP type (`fp8`, `bf16`). |
-| `IsHalf` | — | `value` | | (synthesized) | True if the operand's type is `half`. |
-| `IsUnsignedInt` | — | `value` | | (synthesized) | True if the operand's type is an unsigned integer. |
-| `IsSignedInt` | — | `value` | | (synthesized) | True if the operand's type is a signed integer. |
-| `IsVector` | — | `value` | | (synthesized) | True if the operand's type is a vector. |
+| `IsType` | `IRIsType`‡ | `value, valueWitness, typeOperand, targetWitness?` | | `IsTypeExpr` (the `is` operator) via `visitIsTypeExpr`, line 6991 | Tests whether a value's runtime type is (or conforms to) a target type. |
+| `TypeEquals` | `IRTypeEquals` | `type1, type2` | | core-module `__type_equals_impl` | Boolean test of type equality. |
+| `IsInt` | `IRIsInt` | `value` | | core-module `__isInt_impl` | True for an integer, or for a vector/matrix of integers. |
+| `IsBool` | `IRIsBool` | `value` | | core-module `__isBool_impl` | True for `bool`, or for a vector/matrix of `bool`. |
+| `IsFloat` | `IRIsFloat` | `value` | | core-module `__isFloat_impl` | True for a floating-point type, or for a vector/matrix of them. |
+| `IsCoopFloat` | `IRIsCoopFloat` | `value` | | core-module `__isCoopFloat_impl` | True for a floating-point or packed float type (`fp8`, `bf16`), or for a vector/matrix of them. |
+| `IsHalf` | `IRIsHalf` | `value` | | core-module `__isHalf_impl` | True for `half`, or for a vector/matrix of `half`. |
+| `IsUnsignedInt` | `IRIsUnsignedInt` | `value` | | core-module `__isUnsignedInt_impl` | True for an unsigned integer, or for a vector/matrix of them. |
+| `IsSignedInt` | `IRIsSignedInt` | `value` | | core-module `__isSignedInt_impl` | True for a signed integer, or for a vector/matrix of them. |
+| `IsVector` | `IRIsVector` | `value` | | core-module `__isVector_impl` | True for a builtin vector type; false for a scalar or a matrix. Unlike the predicates above, the fold does not test the element type. |
+| `IsBindlessTextureNVEncodable` | `IRIsBindlessTextureNVEncodable` | `value` | | core-module `__isBindlessTextureNVEncodable_impl` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 28934) | True for a texture or sampler type (or a vector/matrix of them), whose `DescriptorHandle` is a native `uint64` under `spvBindlessTextureNV`; the fold calls `isBindlessTextureNVEncodableResourceType` in [slang-ir-util.cpp](../../../../source/slang/ir/slang-ir-util.cpp). |
 
 ### Size, alignment, count
 
-Compile-time queries on a type or array, evaluated during IR passes
-and constant-folded before backend emission.
+Compile-time queries on a type or array. `visitSizeOfLikeExpr`
+(`slang-lower-to-ir.cpp` line 5448) handles all three
+`SizeOfLikeExpr` subclasses. For `sizeOf` and `alignOf` it emits an
+inst only when the AST-side natural-layout computation cannot already
+produce a constant; otherwise it folds to an integer literal during
+lowering. `countOf` never takes that shortcut: the lowering always
+emits `CountOf`, and `maybeSpecializeCountOf`
+([slang-ir-specialize.cpp](../../../../source/slang/ir-passes/slang-ir-specialize.cpp)
+line 1114) folds it once the operand is a fixed-size array with an
+`IRIntLit` count, a type pack, or a tuple type.
+
+The `dataLayout` operand is optional in the Lua entry but not in the
+dump: when the surface call names only a type, the checker fills the
+operand in with `ScalarDataLayout`
+([slang-check-expr.cpp](../../../../source/slang/semantic-checking/slang-check-expr.cpp)
+line 6913), so `sizeof(T)` on a still-generic `T` prints as
+`sizeOf(%T, ScalarLayout)` — and the same choice is what lets the
+natural-layout fold above apply to the one-argument form, since the
+test at the top of `visitSizeOfLikeExpr` treats a null layout and
+`ScalarDataLayoutType` alike. The two-argument `sizeof(T, L)` form
+takes any implementation of `IBufferDataLayout`:
+`DefaultDataLayout`, `DefaultPushConstantDataLayout`,
+`Std140DataLayout`, `Std430DataLayout`, `ScalarDataLayout`, and
+`CDataLayout`
+([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) lines
+33-73, several of them `[require]`-gated). Each is `__intrinsic_type`d
+to the matching layout *type* opcode, so `sizeof(T, Std140DataLayout)`
+prints as `sizeOf(%T, Std140Layout)`.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `sizeOf` | — | `type, dataLayout?` | H | `SizeOfLikeExpr` in `slang-lower-to-ir.cpp` | Compile-time size in bytes of the operand type. |
-| `alignOf` | — | `baseOp, dataLayout?` | H | `AlignOfExpr` in `slang-lower-to-ir.cpp` | Compile-time alignment of the operand type. |
-| `countOf` | — | `type` | | `CountOfLikeExpr` in `slang-lower-to-ir.cpp` | Compile-time element count of a fixed-size array or vector type. |
-| `GetArrayLength` | — | `array` | | `ArrayLengthExpr` (runtime path) in `slang-lower-to-ir.cpp` | Returns the length of a fixed or runtime-sized array. |
+| `sizeOf` | `IRSizeOf` | `type, dataLayout?` | H | `SizeOfExpr` (`visitSizeOfLikeExpr`, line 5448) | Compile-time byte size of the operand type under the given data layout. |
+| `alignOf` | `IRAlignOf`‡ | `baseOp, dataLayout?` | H | `AlignOfExpr` (`visitSizeOfLikeExpr`) | Compile-time alignment of the operand type under the given data layout. |
+| `countOf` | `IRCountOf` | `type` | | `CountOfExpr` (`visitSizeOfLikeExpr`), `CountOfIntVal` (`visitCountOfIntVal`) | Element count of a fixed-size array, a type pack, or a tuple type; for a value pack the operand is the pack value. The checker (`_isTypeOrValValidForCountOf`, [slang-check-expr.cpp](../../../../source/slang/semantic-checking/slang-check-expr.cpp) line 6586) rejects every other operand, including a vector and an unsized array, with `E30083`. |
+| `GetArrayLength` | `IRGetArrayLength` | `array` | | `Array<T,N>::getCount`, declared with `__intrinsic_op($(kIROp_GetArrayLength))` (`core.meta.slang` line 2330), emitted by the ordinary intrinsic-call path through `emitCallToDeclRef` (`slang-lower-to-ir.cpp` lines 991-1019) | Length of an array. A separate AST node, `GetArrayLengthExpr`, does not produce this opcode: `visitGetArrayLengthExpr` ([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp) line 5440) returns `arrayType->getElementCount()` directly. The intrinsic path does emit the inst, and `slang-ir-peephole.cpp` (lines 411-416) later replaces it with the array extent when the operand's type is an `IRArrayType`; `slang-ir-translate.cpp`, `slang-ir-autodiff-fwd.cpp` and `slang-ir-check-unsupported-inst.cpp` also switch on it. |
 
 ### Storage-type legalization casts
 
-Introduced by the `slang-ir-lower-buffer-element-type.cpp` pass to
-convert between user-declared types and the storage-layout types
-required by buffer locations on each target. Descriptor-handle casts
-let the legalizer move between opaque resource handles and the
-`uint64_t` representation some targets use.
+Introduced by the
+[slang-ir-lower-buffer-element-type.cpp](../../../../source/slang/ir-passes/slang-ir-lower-buffer-element-type.cpp)
+pass to convert between user-declared types and the storage-layout types
+buffer locations require on each target, together with the casts that
+wrap and unwrap a descriptor-heap index. `CastStorageToLogicalBase` is
+the grouping parent of the first two rows; see the callout below for what
+distinguishes them and for the accessors on
+`IRCastStorageToLogicalBase`.
 
-`CastStorageToLogicalBase` is the grouping parent of
-`CastStorageToLogical` and `CastStorageToLogicalDeref`; only its
-concrete children are listed here.
+The four *descriptor-handle* conversions — `CastUInt64ToDescriptorHandle`,
+`CastDescriptorHandleToUInt64`, `CastDescriptorHandleToResource`, and
+`CastResourceToDescriptorHandle` — are **not** listed here. They are
+ordinary conversions and [values.md](values.md#conversions) owns them;
+this page covers only the opcodes no sibling page claims. The four
+`Cast*Untyped{Resource,Sampler}Handle*` rows below are a different
+mechanism (the untyped `ResourceDescriptorHeap` / `SamplerDescriptorHeap`
+subscript) and are documented here.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `CastStorageToLogical` | `CastStorageToLogical` | (variadic, `min=2`) | | (synthesized) | Converts a value from its storage type to its logical type at a buffer boundary. |
-| `CastStorageToLogicalDeref` | `CastStorageToLogicalDeref` | (variadic, `min=2`) | | (synthesized) | Same as `CastStorageToLogical` but consuming a pointer; produces a value of the logical type. |
-| `MakeStorageTypeLoweringConfig` | — | `addressSpace, layoutRule, lowerToPhysicalType` | H | (synthesized) | Encodes the lowering policy used by the two casts above. Hoistable so identical policies dedupe to one inst. |
-| `CastUInt64ToDescriptorHandle` | — | `value` | | (synthesized) | Reinterprets a `uint64_t` as an opaque descriptor handle. |
-| `CastDescriptorHandleToUInt64` | — | `value` | | (synthesized) | Reverse of `CastUInt64ToDescriptorHandle`. |
-| `CastDescriptorHandleToResource` | — | `handle` | | (synthesized) | No-op cast on targets where resource handles are already concrete types. |
-| `CastResourceToDescriptorHandle` | — | `resource` | | (synthesized) | Reverse of `CastDescriptorHandleToResource`. |
-| `TreatAsDynamicUniform` | — | `value` | | (synthesized) | Annotation cast marking a value as dynamically uniform; affects target legalization. |
-| `GetLegalizedSPIRVGlobalParamAddr` | — | (variadic, `min=1`) | | (synthesized) | Returns the legalized address of a global parameter for the SPIR-V backend. |
+| `CastStorageToLogical` | `IRCastStorageToLogical` | (2 unnamed) | | The buffer-element-type lowering pass ([slang-ir-lower-buffer-element-type.cpp](../../../../source/slang/ir-passes/slang-ir-lower-buffer-element-type.cpp), e.g. line 1092) | Retypes a `Ptr<StorageType>` as a `Ptr<LogicalType>` at a buffer boundary. |
+| `CastStorageToLogicalDeref` | `IRCastStorageToLogicalDeref` | (2 unnamed) | | The buffer-element-type lowering pass ([slang-ir-lower-buffer-element-type.cpp](../../../../source/slang/ir-passes/slang-ir-lower-buffer-element-type.cpp) lines 1471 and 1713) | The same conversion fused with a load: equivalent to `load(CastStorageToLogical(addr))`. |
+| `MakeStorageTypeLoweringConfig` | `IRMakeStorageTypeLoweringConfig` | `addressSpace, layoutRule, lowerToPhysicalType` | H | `emitTypeLoweringConfigToIR` in the buffer-element-type lowering pass ([slang-ir-lower-buffer-element-type.cpp](../../../../source/slang/ir-passes/slang-ir-lower-buffer-element-type.cpp) line 1175) | The lowering policy the two casts above take; hoistable, so identical policies dedupe. |
+| `CastUIntToUntypedResourceHandle` | `IRCastUIntToUntypedResourceHandle` | `index` | | core-module `UntypedResourceHandle::__init(uint)` | Wraps a `uint` heap index as an untyped resource handle; from `ResourceDescriptorHeap[i]`. |
+| `CastUntypedResourceHandleToUInt` | `IRCastUntypedResourceHandleToUInt` | `handle` | | core-module `__getUntypedResourceHandleIndex` | Recovers the `uint` index in an untyped resource handle. |
+| `CastUIntToUntypedSamplerHandle` | `IRCastUIntToUntypedSamplerHandle` | `index` | | core-module `UntypedSamplerHandle::__init(uint)` | Wraps a `uint` heap index as an untyped sampler handle; from `SamplerDescriptorHeap[j]`. |
+| `CastUntypedSamplerHandleToUInt` | `IRCastUntypedSamplerHandleToUInt` | `handle` | | core-module `__getUntypedSamplerHandleIndex` | Recovers the `uint` index in an untyped sampler handle. |
+| `TreatAsDynamicUniform` | `IRTreatAsDynamicUniform` | `value` | | core-module `asDynamicUniform<T>` | Marks a value dynamically uniform; read by `slang-ir-uniformity.cpp`. |
+| `GetLegalizedSPIRVGlobalParamAddr` | `IRGetLegalizedSPIRVGlobalParamAddr` | (1 unnamed) | | `internal` GLSL-module helper `__getLegalizedSPIRVGlobalParamAddr` (`glsl.meta.slang` line 4514), called by the image-atomic snippets there | Legalized address of the global parameter in its single operand, for SPIR-V. |
 
 ### Variable struct-wrapping legalization
 
-Concrete children of the `ForceVarIntoStructTemporarilyBase` parent.
-They wrap a variable so a callee that expects a struct receives one;
-the `slang-ir-hlsl-legalize.cpp` pass either unwraps the argument
-(when its base type is already a `StructType`) or materializes a
-temporary single-field struct and copies the value back for
-`out`/`inout` parameters.
+Concrete children of the `ForceVarIntoStructTemporarilyBase` parent,
+wrapping a variable so a callee expecting a struct receives one. On
+D3D targets the `legalizeRayTracingPayloads` pass
+([slang-ir-ray-tracing-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-ray-tracing-legalize.cpp),
+`legalizeD3DCall` at line 416, run from
+[slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 1989)
+rewrites each wrapper that is an argument of a `Call`. When the
+wrapped variable's value type is already a `StructType` the call
+receives the variable itself (a ray-payload wrapper also decorates the
+struct with `RayPayload`); when the ray-payload wrapper's value type is
+empty it receives a dummy payload local; otherwise the pass
+materializes a single-field struct temporary, copies the value in
+before the call and copies it back after it. The same pass later adds
+default payload access qualifiers to every `RayPayload`-decorated
+struct on DX-family targets.
+
+Both opcodes come from core-module helpers written for the core
+module's own use:
+`Ref<T> __forceVarIntoStructTemporarily(inout T maybeStruct)` and
+`Ref<T> __forceVarIntoRayPayloadStructTemporarily(inout T maybeStruct)`
+([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) lines
+21106 and 21113). Every call site is the payload argument of an HLSL
+ray-tracing intrinsic, and only the ray-payload spelling is used —
+`__traceRayHLSL` (line 21191), the `HitObject` trace wrapper
+`__hlslTraceRay` (24263) and the invoke wrappers
+`__InvokeHLSL_NVAPI` (25209) and `__InvokeHLSL_DXR` (25289) — and that
+argument position is also the only one the legalizer rewrites, since
+it loops over the arguments of each `Call` (`slang-ir-ray-tracing-legalize.cpp`
+lines 456-495). A wrapper reached any other way is not rewritten by
+this pass, and on non-D3D targets the pass does not run
+`legalizeD3DCall` at all (line 666).
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `ForceVarIntoStructTemporarily` | — | `var` | | core-module `__forceVarIntoStructTemporarily` intrinsic | Forces a variable to be passed as a struct temporary; legalized by `slang-ir-hlsl-legalize.cpp`. |
-| `ForceVarIntoRayPayloadStructTemporarily` | — | `var` | | core-module ray-payload intrinsic | Same as above, additionally adding the `RayPayload` decoration and default payload access qualifiers to the wrapping struct. |
+| `ForceVarIntoStructTemporarily` | `IRForceVarIntoStructTemporarily` | `var` | | core-module `__forceVarIntoStructTemporarily` | Forces a variable to be passed as a struct temporary. |
+| `ForceVarIntoRayPayloadStructTemporarily` | `IRForceVarIntoRayPayloadStructTemporarily` | `var` | | core-module `__forceVarIntoRayPayloadStructTemporarily` | As above, also giving the wrapper struct the `RayPayload` decoration and default payload access qualifiers. |
 
 ### Annotations
 
-Generic annotation opcodes used by IR passes to attach extra
-information to other instructions without modifying them. Most are
-introduced by the differentiation passes (see
-[differentiation.md](differentiation.md)) but the underlying
-mechanism is general.
+Opcodes IR passes use to attach information to other instructions
+without modifying them. Most are introduced by the differentiation
+passes (see [differentiation.md](differentiation.md)), but the mechanism
+is general.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `Annotation` | — | (variadic, `min=2`) | H | (synthesized) | Generic annotation parent; subject inst plus annotation payload. |
-| `WitnessTableAnnotation` | — | (variadic, `min=2`) | H | (synthesized) | Attaches a witness table to another inst; marked TODO in the Lua file. |
-| `DifferentiableTypeAnnotation` | — | `baseType, witness` | H | (synthesized) | Annotates a type with a `IDifferentiable` witness, for run-time differentiable types. |
-| `DifferentiableTypeDictionaryItem` | — | `concreteType, witness` | | (synthesized) | One entry in the differentiable-type dictionary used by autodiff. |
+| `Annotation` | `IRAnnotation`‡ | (2 unnamed) | H | decl lowering for a decl's associated value ([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp) line 4399), plus the forward-mode autodiff pass for the `DifferentialType` / `DifferentialZero` / `DifferentialAdd` / `DifferentialPairType` annotations ([slang-ir-autodiff-fwd.cpp](../../../../source/slang/ir-passes/slang-ir-autodiff-fwd.cpp) lines 34-51) | Generic annotation; `addAnnotation` builds target, `AnnotationKind` as a `uint` literal, and value. |
+| `WitnessTableAnnotation` | `IRWitnessTableAnnotation` | (2 unnamed) | H | **no producer at HEAD** | Attaches a witness table to another inst; marked TODO in the Lua file. Nothing in `source/` constructs it — the opcode appears only in the Lua definition and the stable-name table. |
+| `DifferentiableTypeAnnotation` | `IRDifferentiableTypeAnnotation` | `baseType, witness` | H | **no producer at HEAD** | Would annotate a type with an `IDifferentiable` witness for run-time differentiable types, but nothing constructs it. |
+| `DifferentiableTypeDictionaryItem` | `IRDifferentiableTypeDictionaryItem`‡ | `concreteType, witness` | | **no producer at HEAD**; its builders `IRBuilder::addDifferentiableTypeDictionaryDecoration` and `addDifferentiableTypeEntry` ([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) lines 5233 and 5228) have no callers anywhere, and the only other reference is a validator case in [slang-ir-validate.cpp](../../../../source/slang/ir/slang-ir-validate.cpp) line 280 | One entry in autodiff's differentiable-type dictionary. |
 
 ### Liveness markers
 
-Introduced by the liveness pass to bracket the live range of a
-value; used by later passes (autodiff rematerialization, register
-allocation hints) to reason about lifetimes.
-
-`LiveRangeMarker` is the grouping parent of `liveRangeStart` and
-`liveRangeEnd`; only its concrete children are listed here.
+Introduced by the liveness pass to bracket a value's live range, so
+later passes (autodiff rematerialization, register-allocation hints) can
+reason about lifetimes. Both concrete children of the `LiveRangeMarker`
+grouping parent carry the marked value in operand 0, read through
+`IRLiveRangeMarker::getReferenced()`. Note that `liveRangeStart` declares
+`min_operands = 2` in the Lua file while `IRBuilder::emitLiveRangeStart`
+(`slang-ir.cpp` line 3723) constructs the inst with that one operand;
+the builder shape is the one actually produced. The `†` on `referenced`
+marks a name taken from the `getReferenced()` accessor
+(`slang-ir-insts.h` line 2651), not from the Lua entry, which is empty.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `liveRangeStart` | — | (variadic, `min=2`) | | (synthesized) | Marks the beginning of a value's live range. |
-| `liveRangeEnd` | — | — | | (synthesized) | Marks the end of a value's live range. |
+| `liveRangeStart` | `IRLiveRangeStart`‡ | (2 unnamed) | | The liveness pass ([slang-ir-liveness.cpp](../../../../source/slang/ir-passes/slang-ir-liveness.cpp) line 1663) and phi elimination ([slang-ir-eliminate-phis.cpp](../../../../source/slang/ir-passes/slang-ir-eliminate-phis.cpp) line 1029) | Marks the beginning of a value's live range. |
+| `liveRangeEnd` | `IRLiveRangeEnd`‡ | `referenced`† | | The liveness pass ([slang-ir-liveness.cpp](../../../../source/slang/ir-passes/slang-ir-liveness.cpp) lines 632 and 643) | Marks the end of a value's live range; there may be several ends per start. |
 
 ### String hashing
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `getStringHash` | — | `stringLit: IRStringLit` | | `GetStringHashExpr` in `slang-lower-to-ir.cpp` | Compile-time stable hash of a string literal; used by reflection and capability code paths. |
+| `getStringHash` | `IRGetStringHash` | `stringLit: IRStringLit` | | core-module `getStringHash(String)` | Stable compile-time hash of a string literal. |
 
 ### Kernel launch
 
@@ -238,101 +419,366 @@ CPU-side launch opcodes produced by the host-shader / CUDA backends.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `DispatchKernel` | — | `baseFn, threadGroupSize, dispatchSize, args...` | | (synthesized) | Generic kernel-dispatch op produced by the host-side lowering; trailing variadic operands are the call arguments. |
-| `CudaKernelLaunch` | — | `baseFn, gridDim, blockDim, argsArray, cudaStream` | | (synthesized) | CUDA-specific kernel-launch op consumed by the Torch emitter [slang-emit-torch.cpp](../../../../source/slang/slang-emit-torch.cpp). |
+| `DispatchKernel` | `IRDispatchKernel`‡ | `baseFn, threadGroupSize, dispatchSize` | | `DispatchKernelExpr` via `visitDispatchKernelExpr` ([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp) line 5423); also the PyTorch binding pass ([slang-ir-pytorch-cpp-binding.cpp](../../../../source/slang/ir-passes/slang-ir-pytorch-cpp-binding.cpp) lines 1095 and 1248) | Host-side kernel dispatch; the Lua entry names only the first three, and `IRDispatchKernel::getArgsList()` slices the trailing call arguments off. |
+| `CudaKernelLaunch` | `IRCudaKernelLaunch` | `kernel, gridDimX, gridDimY, gridDimZ, blockDimX, blockDimY` | | PyTorch binding pass: `IRBuilder::emitCudaKernelLaunch` ([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 3819) called from [slang-ir-pytorch-cpp-binding.cpp](../../../../source/slang/ir-passes/slang-ir-pytorch-cpp-binding.cpp) line 468, consumed in [slang-emit-torch.cpp](../../../../source/slang/emission/slang-emit-torch.cpp) line 70 | CUDA kernel launch consumed by the Torch emitter; see the callout for the builder-vs-Lua operand discrepancy. |
+
+### Work-graph records and barrier flags
+
+Work-graph support (Shader Model 6.8 node shaders) is declared in
+[workgraph.slang](../../../../source/standard-modules/experimental/workgraph.slang).
+Its ten *record types* belong to the `WorkGraphRecordTypeBase` group and
+are documented in [types.md](types.md); the three opcodes below are the
+value-level operations, all HLSL-only.
+
+| Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
+| --- | --- | --- | --- | --- | --- |
+| `nodeOutputRecordGetElementPtr` | `IRNodeOutputRecordGetElementPtr` | `base, index` | | `__subscript` `ref` accessor on `ThreadNodeOutputRecords` / `GroupNodeOutputRecords` (workgraph.slang lines 141, 174) | Addresses one output record as an l-value; emitted as `base.Get(index)`. |
+| `getEnumBarrierMemoryTypeFlags` | `IRGetEnumBarrierMemoryTypeFlags` | `flags` | H | core-module `GetEnumBarrierMemoryTypeFlags` | Turns a compile-time `BarrierMemoryTypeFlags` value into the HLSL named-constant expression for those bits. |
+| `getEnumBarrierSemanticFlags` | `IRGetEnumBarrierSemanticFlags` | `flags` | H | core-module `GetEnumBarrierSemanticFlags` | Turns a compile-time `BarrierSemanticFlags` value into the HLSL named-constant expression for those bits. |
+
+### Compiler dictionary and late capability requirements
+
+The `CompilerDictionary` family is a compiler-internal memoization table
+materialized *in the IR*, so cache keys are ordinary insts and benefit
+from hoistable deduplication. The dictionary is created and torn down by
+[slang-ir-translate.cpp](../../../../source/slang/ir-passes/slang-ir-translate.cpp)
+and reached through `IRModule::getTranslationDict()`
+([slang-ir.h](../../../../source/slang/ir/slang-ir.h) line 2242); the
+`IRBuilder` entry points are `fetchCompilerDictionaryEntry`,
+`addCompilerDictionaryEntry`, `setCompilerDictionaryEntryValue`, and
+`tryLookupCompilerDictionaryValue` (`slang-ir-insts.h` lines
+3655-3667). `LateRequireCapability` is unrelated but shares the
+after-everything-else timing; its checker lives in
+[slang-ir-late-require-capability.cpp](../../../../source/slang/ir-passes/slang-ir-late-require-capability.cpp).
+
+| Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
+| --- | --- | --- | --- | --- | --- |
+| `CompilerDictionary` | `IRCompilerDictionary` | — | P | `initializeTranslationDictionary` ([slang-ir-translate.cpp](../../../../source/slang/ir-passes/slang-ir-translate.cpp) line 23) | One memoization table; parents a single `CompilerDictionaryScope`. |
+| `CompilerDictionaryScope` | `IRCompilerDictionaryScope` | — | P | `initializeTranslationDictionary` ([slang-ir-translate.cpp](../../../../source/slang/ir-passes/slang-ir-translate.cpp) line 27) | Scopes a dictionary's entries so entries of different scopes cannot alias after hoisting. |
+| `CompilerDictionaryEntry` | `IRCompilerDictionaryEntry`‡ | (variadic) | HP | `IRBuilder::_getCompilerDictionaryEntry` (`slang-ir.cpp` line 3390), reached from `fetchCompilerDictionaryEntry` and `addCompilerDictionaryEntry` | One cache row whose operands are the key: scope, the memoized inst's opcode as an integer, then its operands. |
+| `CompilerDictionaryValue` | `IRCompilerDictionaryValue`‡ | `value` | | `IRBuilder::setCompilerDictionaryEntryValue` and `addCompilerDictionaryEntry` (`slang-ir.cpp` lines 3455 and 3480) | Child of an entry holding the cached result weakly; DCE may rewrite it to `Poison`, which `IRCompilerDictionaryEntry::getValue()` skips. |
+| `LateRequireCapability` | `IRLateRequireCapability` | `capabilitySet: IRCapabilitySet` | | `RequireCapabilityStmt` via `visitRequireCapabilityStmt` (line 9286) | Capability requirement checked after linking, specialization, and DCE by `processLateRequireCapabilityInsts`. |
+
+### Coverage gaps against sibling pages
+
+Every concrete Lua entry no other `ir-reference/` page claims is listed
+above, with one known exception: `reportOptiXIntersection` (Lua line 1670)
+appears in no family table and awaits an owner. One ownership note also
+remains, so this page is not mistaken for complete coverage:
+`nodeOutputRecordGetElementPtr` sits in the Lua file beside
+`meshOutputRef`, which
+[resources-and-atomics.md](resources-and-atomics.md) owns, but no
+sibling page claims the record accessor itself, so it stays here;
+`getNaturalAlignment` and `makeValuePack` are deliberately absent from
+the tables above because
+[resources-and-atomics.md](resources-and-atomics.md) and
+[values.md](values.md) already own them.
 
 ## Notable opcodes
 
-### `Each`
+### `Expand` and `Each`
 
-`Each` projects one slot of a value pack and is the dual of
-`Expand`. The pair lets a generic body manipulate variadic parameters
-without flattening the pack: `Expand` introduces an iteration scope
-over a pack, and `Each` reads the per-slot value inside that scope.
-The variadic-generic specialization pass replaces matched
-`Expand`/`Each` pairs with one ordinary instruction per slot after
-the pack length is known.
+`Expand` is not the one-operand projection its Lua entry
+(`operands = { { "value" } }`) suggests: `IRBuilder::emitExpandInst`
+(`slang-ir.cpp` line 4004) builds it with a *variadic* list of captured
+packs, and `IRExpand` (`slang-ir-insts.h` line 2405) exposes
+`getCaptureCount()` / `getCapture(i)` for those operands plus
+`getBlocks()` for the pattern body it owns as children, so an
+`Expand` is closer to a small nested region than to an ordinary value
+inst. `Each` is the dual, projecting one slot out of a captured pack
+(read through `IREach::getElement()`); `IRBuilder::emitEachInst` takes
+an optional explicit index as a second operand and passes one operand
+when that index is null. Both come out of lowering and are consumed by
+[slang-ir-lower-expand-type.cpp](../../../../source/slang/ir-passes/slang-ir-lower-expand-type.cpp),
+which turns `ExpandTypeOrVal` into an indexed `IRExpand` region
+(`lowerExpandTypeImpl`) and rewrites `Each` into tuple-element access
+(`clonePatternValImpl`). Per-slot expansion happens later, in
+`maybeSpecializeExpand` ([slang-ir-specialize.cpp](../../../../source/slang/ir-passes/slang-ir-specialize.cpp)
+line 3317), once the pack cardinality is known.
+
+`Each` is that dual at the `Val` level only. Its three producers are
+`visitEachIntVal` (`slang-lower-to-ir.cpp` line 2227), `visitEachType`
+(2235), and `visitEachSubtypeWitness` (2345); an `each` written in a
+*value* position reaches none of them. `visitExpandExpr` (line 6022)
+gives the `Expand` region's block an `int` parameter and records it as
+the current expansion index, and `visitEachExpr` (line 6011) then
+projects the captured pack with `getTupleElement(pack, index)` against
+that parameter — which is the form a dump of an expansion body shows.
 
 ### `PackBranch`
 
-`PackBranch` is a static three-way conditional on whether its
-`pack` operand is empty: when the pack length is statically zero the
-result is `emptyValue`, otherwise it is `nonEmptyValue`. The pass
-that lowers variadic generics uses this opcode to emit one code path
-for the zero-element pack and another for the non-empty case so that
-later code never has to special-case `pack.length == 0` at runtime.
+`PackBranch` is a *static* conditional on whether its `pack` operand is
+empty: the value is `emptyValue` when the pack length is statically zero
+and `nonEmptyValue` otherwise. Lowering emits it from two different
+places with two different result types, both through
+`IRBuilder::emitPackBranchInst` (`slang-ir.cpp` line 4024) and both with
+exactly three operands: `visitPackBranchType`
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+line 2261) types the inst as `TypeKind`, so the *type* differs between
+the two cases, while `visitPackBranchSubtypeWitness` (line 2398) types it
+as a `WitnessTableType`, so the *conformance witness* differs. The
+`pack` operand may itself be a type pack or a value pack.
+
+`maybeSpecializePackBranch`
+([slang-ir-specialize.cpp](../../../../source/slang/ir-passes/slang-ir-specialize.cpp)
+line 1086) resolves the branch by asking `getPackBranchCardinality` (line
+1042) about operand 0: an `Empty` verdict replaces the inst with operand
+1, `NonEmpty` with operand 2, and `Unknown` — a pack that still contains
+a generic parameter or an unexpanded pack — leaves the inst alone for a
+later round of the fixpoint. This is what lets a generic behave
+differently for the zero-element pack without any code ever testing a
+pack length at run time.
 
 ### `MakeWitnessPack`
 
-The witness-pack analogue of `makeValuePack`: takes a sequence of
-witness-table operands and produces a single witness-pack value of
-the corresponding pack type. The IR passes that drive interface
-dispatch through generics rely on witness packs to keep the
-parameter list of a generic compact when several conformance witnesses
-need to travel together.
+The witness-table analogue of `makeValuePack`, built by the inline
+`IRBuilder::emitMakeWitnessPack`
+([slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) line
+3954) from a variadic list of witness operands. The one thing worth
+knowing is its result type: `visitTypePackSubtypeWitness`
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+line 2304) lowers each element witness, collects each lowered witness's
+own `getFullType()`, and types the pack as a `TypePack` of those witness
+table types — so a witness pack is a pack *of* witness tables, not a
+witness table over a pack.
+
+Downstream code treats it as a pack constructor alongside `makeValuePack`
+and `MakeTuple`: `emitGetTupleElement` (`slang-ir.cpp` line 4795) folds
+an in-range element access straight to the corresponding operand, and
+peephole does the same for `ExtractFirstFromPack` / `ExtractLastFromPack`
+and rebuilds a narrower pack for the `Trim*` forms through
+`buildSlicedPack(base, kIROp_TypePack, kIROp_MakeWitnessPack)`
+([slang-ir-peephole.cpp](../../../../source/slang/ir-passes/slang-ir-peephole.cpp)
+line 577). Witness packs are what keep a generic's parameter list compact
+when several conformance witnesses must travel together.
 
 ### `IsType`
 
 The IR encoding of the user-level `is` operator on existentials and
-dynamic interfaces. The four-operand form (`value`, `valueWitness`,
-`typeOperand`, optional `targetWitness`) carries enough information
-that the pass that lowers existentials can either fold the test to a
-constant (when the target type is statically known to match) or
-emit a runtime tag comparison.
+dynamic interfaces. `IRBuilder::emitIsType` (`slang-ir.cpp` line 5750)
+always passes all four operands and types the result `bool`. `IRIsType`
+([slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) line 2662)
+is a good illustration of the wrapper-column note above: it is
+hand-written, yet it declares no accessors of its own — `getValue()`,
+`getValueWitness()`, `getTypeOperand()`, and `getTargetWitness()` are
+generated from the Lua operand names and injected into it.
+
+The reason the inst carries witnesses in addition to the type is that
+the two consumers need different information. Peephole
+([slang-ir-peephole.cpp](../../../../source/slang/ir-passes/slang-ir-peephole.cpp)
+line 1200) folds the test to `true` when the value's data type already
+equals `typeOperand`. Everything that survives is rewritten by
+`lowerIsTypeInsts`
+([slang-ir-lower-dynamic-dispatch-insts.cpp](../../../../source/slang/ir-passes/slang-ir-lower-dynamic-dispatch-insts.cpp)
+line 1658) into an equality between `getSequentialID` of the value
+witness and `getSequentialID` of the target witness — a witness
+comparison, not a type comparison — and insts whose witness conforms to
+a COM interface type are left for the COM path instead.
 
 ### Storage / logical casts
 
-The `CastStorageToLogical` and `CastStorageToLogicalDeref` opcodes
-(grouped under the `CastStorageToLogicalBase` hierarchy parent) are
-the IR-level encoding of the boundary between a buffer's *storage*
-layout (governed by target data-layout rules) and the *logical*
-layout the user wrote. Both children take a
-`MakeStorageTypeLoweringConfig` operand that pins down the address
-space, layout rule, and whether the logical type should be lowered
-to its physical form. The casts are introduced by
-`slang-ir-lower-buffer-element-type.cpp` and consumed during emit;
-intermediate passes treat them as opaque conversions.
+These two are *pseudo* instructions that exist only inside
+[slang-ir-lower-buffer-element-type.cpp](../../../../source/slang/ir-passes/slang-ir-lower-buffer-element-type.cpp),
+whose header comment (lines 120-127) gives their contract: for
+`Ptr<StorageType> addr`, `CastStorageToLogical(addr)` has type
+`Ptr<LogicalType>`, and `CastStorageToLogicalDeref(addr)` is equivalent
+to `load(CastStorageToLogical(addr))`. The fused deref form is not a
+convenience — it is what lets the pass push a conversion *past* a `load`.
+Consider a buffer element that is loaded and then has a single field
+extracted from it: rather than translating the whole struct from storage
+layout to logical layout, the pass rewrites the `load` into a
+`CastStorageToLogicalDeref`, then pushes that through the `fieldExtract`
+so only the one member is translated (worked example beginning at line 128 of
+the same file).
+
+Both children take a `MakeStorageTypeLoweringConfig` operand pinning down
+the address space, the layout rule, and whether the logical type should
+be lowered to its physical form; `IRCastStorageToLogicalBase`
+([slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) line 2728)
+reads the two operands as `getVal()` and `getLayoutConfig()`. The
+builders `emitCastStorageToLogical` (`slang-ir.cpp` line 6728) and
+`emitCastStorageToLogicalDeref` (line 6739) short-circuit to the original
+value, or to a plain `load`, when the storage and logical types already
+agree.
+
+Neither opcode reaches a backend: `materializeStorageToLogicalCasts`
+(line 2154 of the same pass, called from line 1897) rewrites every
+surviving cast into a call to a synthesized `unpackStorage` or
+`packStorage` function, which is why no emitter has a case for them.
+
+### `getStringHash`
+
+There is no dedicated `Expr` node: the AST origin is a call to the
+core-module `int getStringHash(String string)` declared with
+`__intrinsic_op($(kIROp_GetStringHash))` in
+[core.meta.slang](../../../../source/slang/core.meta.slang) line 3520,
+and the Lua entry declares exactly one operand typed `IRStringLit`.
+`checkGetStringHashInsts`
+([slang-ir-string-hash.cpp](../../../../source/slang/ir-passes/slang-ir-string-hash.cpp))
+enforces that restriction, reporting
+`Diagnostics::GetStringHashMustBeOnStringLiteral` — user-visible as
+**E41023**, *"getStringHash can only be called when argument is
+statically resolvable to a string literal"* — for an operand that did
+not fold to a literal.
+
+That check does not run everywhere. `linkAndOptimizeIR` guards it with
+`!ArtifactDescUtil::isCpuLikeTarget(artifactDesc) &&
+targetProgram->getOptionSet().shouldRunNonEssentialValidation()`
+([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 1807),
+after a dead-code pass that removes callee bodies left behind by
+type inlining, so CPU-like targets skip it entirely and a non-literal operand instead
+reaches the backend: the LLVM emitter re-tests the operand itself —
+its comment calls that test "the only thing between a non-literal
+operand and reading another instruction's storage as string data" —
+and reports `Diagnostics::Unimplemented` for *"unexpected string hash
+for non-literal string"*
+([slang-emit-llvm.cpp](../../../../source/slang/emission/slang-emit-llvm.cpp)
+line 2217) rather than E41023.
+
+Holding the operand to a literal is what makes the result a stable
+compile-time hash of the literal's bytes, so reflection and capability
+code can key on a string by hash without carrying the bytes to the
+backend.
 
 ### `CudaKernelLaunch`
 
-The CUDA-specific kernel-launch opcode produced by
-`IRBuilder::emitCudaKernelLaunch` in
-[slang-ir.cpp](../../../../source/slang/slang-ir.cpp) when a Slang
-program targets the Torch/CUDA host path. It has exactly five operands
-— `baseFn, gridDim, blockDim, argsArray, cudaStream` — which the
-emitter maps onto a `cudaLaunchKernel` call: operand 0 is the function,
-operands 1-2 are bit-cast to `dim3` grid/block dimensions, operand 3 is
-the packed argument array, and operand 4 is the stream. The opcode is
-consumed by
-[slang-emit-torch.cpp](../../../../source/slang/slang-emit-torch.cpp);
+Produced by `IRBuilder::emitCudaKernelLaunch` (`slang-ir.cpp` line
+3819), whose only caller is the PyTorch host-binding pass
+(`slang-ir-pytorch-cpp-binding.cpp` line 468) — the same pass that
+supplies the stream operand from a `TorchGetCudaStream` inst. The Lua
+entry names six operands (`kernel,
+gridDimX, gridDimY, gridDimZ, blockDimX, blockDimY`, which the Operands
+column follows), but the builder helper and the Torch emitter both use a
+**five**-operand encoding: operand 0 is the function, operands 1-2 are
+bit-cast to `dim3` grid and block dimensions, operand 3 is the packed
+argument array, and operand 4 is the stream. The builder shape is the
+one actually constructed and consumed, by
+[slang-emit-torch.cpp](../../../../source/slang/emission/slang-emit-torch.cpp);
 no IR pass introspects it.
 
 ### `Annotation`
 
-`Annotation` is the generic two-operand annotation opcode (subject
-inst plus payload). Subclasses such as `DifferentiableTypeAnnotation`
-and `WitnessTableAnnotation` specialize the payload shape. Pass
-authors who need to attach side-information without inventing a new
-decoration use `Annotation` as a lightweight alternative.
+The useful shape of `Annotation` is not visible from the Lua entry's
+bare `min_operands = 2`. `IRBuilder::addAnnotation` (`slang-ir.cpp` line
+3503) always builds three operands, matching the accessors on the
+hand-written `IRAnnotation` wrapper (`slang-ir-insts.h` line 767):
+`getTarget()` is the annotated inst, `getConformanceID()` is an
+`AnnotationKind` stored as a `uint` literal, and `getInst()` is the
+annotation value. That middle operand lets one target carry several
+unrelated annotations, and `tryLookupAnnotation(target, kind)` retrieves
+one by that key rather than by operand position, through a module-level
+cache that `addAnnotation` invalidates. Every `AnnotationKind`
+(`slang-type-system-shared.h` line 222) is differentiability-related, and
+a note on the enum records that `cloneAnnotations` in the IR linker relies
+on that, skipping module-scope annotations entirely for a program that
+does not use auto-diff. `DifferentiableTypeAnnotation` and
+`WitnessTableAnnotation` are separate opcodes with fixed payload shapes
+rather than `AnnotationKind` values of this one.
+
+### `getEnumBarrierMemoryTypeFlags` and `getEnumBarrierSemanticFlags`
+
+These two opcodes exist so that HLSL output for the work-graph
+`Barrier()` intrinsic reads `Barrier(UAV_MEMORY, GROUP_SYNC)` rather
+than `Barrier(1, 1)`: DXC maps named constants at parse time, so a
+baked-in numeric value would break silently if that internal mapping
+changed. What the IR carries is the folded numeric bitmask of the flag
+set; the opcode is what defers the *name* choice to emit, where the
+emitter maps each known bit back to its HLSL spelling.
+
+The wiring has three parts. The C++ enums `BarrierMemoryTypeFlags`
+and `BarrierSemanticFlags`
+([slang-type-system-shared.h](../../../../source/slang/slang-type-system-shared.h)
+lines 12 and 42) are mirrored as Slang `enum`s of the same names in
+[workgraph.slang](../../../../source/standard-modules/experimental/workgraph.slang)
+(lines 277 and 289) whose enumerator spellings are the HLSL names. The
+numeric values are written out in both places by hand and must be kept
+in sync manually, as the doc comments at `workgraph.slang` lines
+275-276 and `slang-type-system-shared.h` lines 10-11 both say. The
+`static_assert`s in the C++ header (lines 23-37 for the memory-type
+flags, 52-63 for the semantic flags) pin only the C++ side: each one
+compares a C++ enumerator against a literal in the same file, so
+editing the Slang values alone does not trip them and the divergence
+would show up as wrong HLSL output rather than a compile error. Beside
+those enums, `GetEnumBarrierMemoryTypeFlags` and
+`GetEnumBarrierSemanticFlags` (lines 300-307) are `internal` functions
+declared with `__intrinsic_op(getEnumBarrierMemoryTypeFlags)` and
+`__intrinsic_op(getEnumBarrierSemanticFlags)` — mnemonics matching the
+Lua keys exactly — which `Barrier()` calls on its two `constexpr`
+parameters.
+
+At emit, `tryEmitInstExprImpl`
+([slang-emit-hlsl.cpp](../../../../source/slang/emission/slang-emit-hlsl.cpp)
+lines 1176-1193) requires the operand, once `getBarrierFlagValueInst`
+([slang-ir-util-hlsl.cpp](../../../../source/slang/ir-passes/slang-ir-util-hlsl.cpp)
+line 22) has stripped any implicit in/out casts, to be an `IRIntLit`
+and hands the value to `emitNamedMemoryTypeFlagSet` or
+`emitNamedSemanticFlagSet`, which are declared in
+[slang-emit-hlsl.h](../../../../source/slang/emission/slang-emit-hlsl.h) (lines 93
+and 95) and defined in
+[slang-emit-hlsl-prelude.cpp](../../../../source/slang/emission/slang-emit-hlsl-prelude.cpp)
+(lines 553 and 586). They special-case the whole-set values
+`ALL_MEMORY` and `REORDER` and otherwise join one name per set bit with
+`|`, taking each name from a bit-to-name mapping that release-asserts on
+an unnamed bit or a value outside the known mask. Nothing on this path
+derives a name from an operand index or an enumerator position.
+
+### Untyped descriptor-heap handle casts
+
+`CastUIntToUntypedResourceHandle`, `CastUntypedResourceHandleToUInt`,
+`CastUIntToUntypedSamplerHandle`, and `CastUntypedSamplerHandleToUInt`
+are an internal representation only. Indexing
+`ResourceDescriptorHeap[i]` yields an `UntypedResourceHandle` whose
+value *is* the wrapped `uint` heap index (the type is nullary — see the
+`UntypedResourceHandle` type opcode in [types.md](types.md)), and the
+concrete resource type is recovered later from the conversion target.
+`lowerUntypedResourceHandleToUInt`
+([slang-ir-lower-dynamic-resource-heap.cpp](../../../../source/slang/ir-passes/slang-ir-lower-dynamic-resource-heap.cpp)
+line 96, run from
+[slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 2144)
+forwards each cast to its `uint` operand and removes it, and
+`slang-ir-peephole.cpp` already folds a wrap immediately followed by an
+unwrap. Each emitter answers a surviving cast with `SLANG_UNEXPECTED`,
+so these opcodes should never reach target code.
+
+### `CompilerDictionaryEntry`
+
+The dictionary opcodes are worth a callout because they use hoisting
+as the hash function. `IRBuilder::_getCompilerDictionaryEntry`
+(`slang-ir.cpp` line 3390) emits a `CompilerDictionaryEntry` whose
+operands are the key list built
+by `addCompilerDictionaryEntryKeys` (line 3411): the dictionary's scope
+inst, the memoized inst's opcode as a `uint` literal, then that inst's
+operands. Because the opcode is `hoistable`, emitting the same key
+twice returns the *same* entry inst, so a lookup is an emit plus a
+check of whether the entry already has a value. The opcode
+discriminator keeps two different opcodes over identical operands from
+colliding, and it is a strong operand so dead-code elimination cannot
+collect and recreate it between an insertion and a later lookup.
 
 ## See also
 
 - [../cross-cutting/ir-instructions.md](../cross-cutting/ir-instructions.md)
-  — the schema, op flags, hoistable / global / parent conventions,
-  and the "add an opcode" workflow.
-- [types.md](types.md) — the type opcodes that some of the queries
-  above operate on (`sizeOf`, `alignOf`, `IsType`, ...).
-- [values.md](values.md) — ordinary value-producing opcodes that
-  some misc opcodes look similar to but were sorted there for
-  clarity.
+  — the schema, op flags, hoistable / global / parent conventions, and
+  the "add an opcode" workflow.
+- [types.md](types.md) — the type opcodes that the queries above operate
+  on (`sizeOf`, `alignOf`, `IsType`, the work-graph record types, and the
+  `UntypedResourceHandle` / `UntypedSamplerHandle` types).
+- [values.md](values.md#conversions) — the *Conversions* table, which
+  owns the four descriptor-handle conversions this page deliberately
+  does not list.
 - [generics-and-existentials.md](generics-and-existentials.md) — the
   generic / existential machinery the pack helpers cooperate with.
-- [differentiation.md](differentiation.md) — the autodiff family
-  that introduces most of the `Differentiable*Annotation` opcodes.
+- [differentiation.md](differentiation.md) — the autodiff family that
+  introduces most of the `Differentiable*Annotation` opcodes.
+- [resources-and-atomics.md](resources-and-atomics.md) — the
+  descriptor-heap loads that the heap-handle casts sit next to in the
+  Lua file, and the owner of `getNaturalStride` / `getNaturalAlignment`.
 - [../pipeline/04-ast-to-ir.md](../pipeline/04-ast-to-ir.md) — the
-  AST-to-IR step that produces the few non-synthesized opcodes here.
-- [../pipeline/05-ir-passes.md](../pipeline/05-ir-passes.md) — the
-  IR passes that introduce the `(synthesized)` opcodes.
-- [../glossary.md](../glossary.md) — definitions of `parent
-  instruction`, `hoistable instruction`, `value pack`,
-  `target intrinsic`.
+  AST-to-IR step that produces most of these opcodes, including every
+  `core-module` intrinsic origin in the tables above.
+- [../pipeline/05-ir-passes.md](../pipeline/05-ir-passes.md) — the IR
+  passes that introduce the pass-produced opcodes above.
+- [../../../design/ir.md](../../../design/ir.md) — the design rationale
+  for the IR, including hoistable-instruction semantics.
+- [../glossary.md](../glossary.md) — `parent instruction`, `hoistable
+  instruction`, `value pack`, `target intrinsic`.

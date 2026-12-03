@@ -171,7 +171,7 @@ The RIFF structures are currently being used for a few things:
 General-Purpose Hierarchical Data Serialization
 ===============================================
 
-The code in `source/slang/slang-serialize.{h,cpp}` implements a framework for serialization that is intended to be lightweight for users to adopt, while also scaling to more complicated cases like our AST serialization.
+The code in `source/slang/serialization/slang-serialize.{h,cpp}` implements a framework for serialization that is intended to be lightweight for users to adopt, while also scaling to more complicated cases like our AST serialization.
 
 In the simplest cases, all a programmer needs to know is that if they have declared a type like:
 
@@ -194,17 +194,12 @@ then they can add serialization support for their type by writing a function lik
 
 If the `OtherThing` and `SomeObject` types were already set up with their own serialization support, then that should be all that's needed.
 Of course there's a lot more to it in once you get into the details and the difficult cases.
-For now, looking at `source/slang/slang-serialize.h` is probably the best way to learn more about the approach.
+For now, looking at `source/slang/serialization/slang-serialize.h` is probably the best way to learn more about the approach.
 
 One key goal of this serialization system is that it allows the serialized format to be swapped in and out without affecting the per-type `serialize` functions.
-Currently there are only a small number of implementations.
+Currently Fossil is the only implementation.
 
-RIFF Serialization
-------------------
-
-The files `slang-serialize-riff.{h,cpp}` provide an implementation of the general-purpose serialization framework that reads/writes RIFF files with a particular kind of structure, based on what had previously been hard-coded for use in serializing the AST to RIFF.
-
-In practice this representation is kind of like an encoding of JSON as RIFF chunks, with leaf/data chunks for what would be leaf values in JSON, and container chunks for arrays and dictionaries (plus other aggregates that would translate into arrays or dictionaries in JSON).
+(Historical note: a second backend once existed in `slang-serialize-riff.{h,cpp}`, encoding values directly as RIFF chunks — in practice something like an encoding of JSON as RIFF. It was written to compare backends while Fossil serialization was being brought up, lost that comparison, and was later removed as dead code; recover it from git history if it is ever needed again.)
 
 Fossil Serialization
 --------------------

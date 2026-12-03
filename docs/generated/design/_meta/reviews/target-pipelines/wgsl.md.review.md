@@ -1,11 +1,11 @@
 ---
 review_report: true
-reviewer_model: gpt-5.5
-reviewed_at: 2026-06-12T13:17:04+00:00
+reviewer_model: gpt-6
+reviewed_at: 2026-11-02T20:08:48Z
 target_doc: target-pipelines/wgsl.md
-target_doc_source_commit: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-target_doc_watched_paths_digest: f7ebb6018661b63fb04f0c5c697661718fe7c83752a8fdc750e6914dfeb10700
-source_commit: eb9403ef595a99c2ff6def1d538dbd7a792d9371
+target_doc_source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
+target_doc_watched_paths_digest: f1572ca0c903d9ebfc5c7b40ec8b0599a62a30152d7b1ee7d6797a9c04c5fd74
+source_commit: f40a5af1027e6fd524a5855f77d62bddffd998c9
 checklist:
   factual_accuracy: partial
   cross_references: pass
@@ -13,11 +13,11 @@ checklist:
   style_consistency: pass
   source_alignment: partial
   front_matter_validity: pass
-finding_count: 3
+finding_count: 4
 severity_breakdown:
-  critical: 1
-  major: 2
-  minor: 0
+  critical: 0
+  major: 1
+  minor: 3
   nit: 0
 ---
 
@@ -25,27 +25,24 @@ severity_breakdown:
 
 ## Summary
 
-The WGSL target-pipeline page mostly tracks the ordered `linkAndOptimizeIR` sequence and distinguishes source emit from the Tint downstream path. The most important issue is a contradicted description of `floatNonUniformResourceIndex`: the document says WGSL preserves a textual marker for Tint to forward, while the source says WGSL drops the wrapper because WGSL has no such annotation. I also found two table-contract issues in the phase tables.
+The document accurately captures the main WGSL pass ordering, legalization behavior, and Tint/glslang downstream routing. It needs corrections before acceptance: both lowering-requirement scans appear in diagrams but lack companion table rows, and three pass-definition links point to unrelated implementation files. Two behavioral descriptions also need qualification.
 
 ## Items checked
 
-- Verified the target document front matter against the current digest for `target-pipelines/wgsl.md`.
-- Ran `regenerate.py show target-pipelines/wgsl.md` and checked the listed watched files plus the downstream transition code used by the WGSLSPIRV paths.
-- Spot-checked more than 20 source claims and line-number claims across `slang-emit.cpp`, `slang-ir-wgsl-legalize.cpp`, `slang-emit-wgsl.cpp`, `slang-emit-c-like.cpp`, `slang-code-gen.cpp`, and `slang-global-session.cpp`.
-- Checked the ordered WGSL-reachable `SLANG_PASS` sequence in Phases A-C, the WGSL gates around `legalizeIRForWGSL`, `legalizeLogicalAndOr`, `specializeAddressSpaceForWGSL`, and the source-emission/Tint downstream path.
-- Resolved the relative links used by the target page and checked that the required target-pipeline sections are present.
+- Read `_review.md`, `_common.md`, and the target prompt; ran `regenerate.py show target-pipelines/wgsl.md`.
+- Verified against the **current working tree**, which the operator identifies as matching the document’s source commit throughout `source/`.
+- Checked the 141 phase-table rows against orchestration and implementation sources, including pass order, target filtering, optimization gates, and repeated invocations.
+- Spot-checked more than 10 behavioral claims, including scan accumulation, autodiff gates, tagged-union propagation, byte-address options, call bridging, switch defaults, matrix logical operations, phi defaults, constant-array folding, precise diagnostics, boolean casts, and downstream routing.
+- Checked line-number citations throughout the body, including all 26 cited IR-validation call sites, emitter spelling ranges, texture-intrinsic locations, and downstream transition registrations.
+- Resolved all 186 relative-link occurrences (112 unique destinations) in the working tree; confirmed all ten linked generated peer pages are manifest entries. Dependency documents were consulted only for cross-reference checks.
+- Checked required sections, table columns, Mermaid conventions, Liquid safety, and front-matter formatting. The document is 91,805 bytes, within its 98,304-byte cap.
+- No files were written. Verification was by source inspection; emitted examples were not recompiled.
 
 ## Findings
 
 | ID | Severity | Location | Description | Evidence | Recommendation |
 | --- | --- | --- | --- | --- | --- |
-| F-001 | critical | `### floatNonUniformResourceIndex`, lines 739-745 | The page says WGSL preserves a textual `NonUniformResourceIndex(...)` marker because `Tint forwards the marker to the SPIR-V NonUniform decoration`, but the source says the opposite: WGSL has no annotation to carry and the wrapper is dropped at emit time. | `source/slang/slang-ir-float-non-uniform-resource-index.cpp:42-57` states `Metal / WGSL / CUDA / CPU: the wrapper is dropped at emit time` and that WGSL/WebGPU has `no non-uniform annotation`; `source/slang/slang-emit.cpp:2072-2074` is only the Textual-mode call site. | Replace this callout with the source behavior: the pass runs in textual mode for WGSL only to reposition the wrapper, and the emitter drops it because WGSL has no non-uniform resource-indexing syntax. Do not claim Tint forwards it to a SPIR-V decoration. |
-| F-002 | major | `## Phase B`, lines 267-407 | The Phase B diagram includes a `checkStaticAssert` node (`cSA`) after `specializeArrayParameters`, but the companion ordered table stops at `specializeArrayParameters`. The target-pipeline contract requires one table row per pass node in the diagram. | `docs/generated/design/target-pipelines/wgsl.md:267-336` shows `cSA["checkStaticAssert (direct call)"]` and the edge `sRU --> sFBLA1 --> dBL --> sAP --> cSA`; `docs/generated/design/_meta/prompts/_common.md:326-335` requires one ordered-table row per pass node; `source/slang/slang-emit.cpp:1792-1794` calls `checkStaticAssert` after specialization. | Add a final Phase B table row for `checkStaticAssert` with its direct-call gate, or remove the diagram node if direct calls are intentionally excluded from the table. Keep the diagram and table consistent. |
-| F-003 | major | `## Phase D`, lines 607-616 | The Phase D ordered table uses the header `Pass / step` instead of the required `Pass` column. The target-pipeline table contract requires the exact columns `#`, `Pass`, `File`, `Gate`, and `Notes`. | `docs/generated/design/target-pipelines/wgsl.md:607` names the second column `Pass / step`; `docs/generated/design/_meta/prompts/_common.md:329-335` defines the required table columns. | Rename the Phase D table column to `Pass`. If the rows are intentionally steps rather than passes, keep the column contract and explain step-like rows in the `Notes` column. |
-
-## No-issues notes
-
-- The WGSL front matter contains all mandatory generated-document keys, and the recorded digest matches `regenerate.py digest target-pipelines/wgsl.md`.
-- The central WGSL legalizer call is correctly tied to `CodeGenTarget::WGSL`, `WGSLSPIRV`, and `WGSLSPIRVAssembly` in `slang-emit.cpp`.
-- The byte-address-buffer option summary matches the WGSL switch arm in `slang-emit.cpp`.
-- The downstream path correctly identifies Tint for `WGSLSPIRV` and the extra disassembly transition for `WGSLSPIRVAssembly`.
+| F-001 | major | Phase A and Phase B diagrams and tables, lines 123–210 and 234–527 | Both diagrams include `calcRequiredLoweringPassSet`, but neither companion table includes the corresponding scan. This violates the required diagram/table correspondence and omits the operations that establish the tables’ lowering gates. | `source/slang/slang-emit.cpp:1085` and `:1666` contain the two scan calls. `docs/generated/design/_meta/prompts/_common.md`, Target-pipeline page contract, requires a companion ordered table with one row per pass node. | Add an unconditional `calcRequiredLoweringPassSet` row after the build-identifier step in Phase A and after `lowerResultType` in Phase B. Link both to `slang-emit.cpp`, identify them as direct calls, and renumber subsequent rows and affected row references. |
+| F-002 | minor | Phase B rows 4 and 40; Phase D row 5, lines 454, 490, 766 | Three `File` cells do not point to the files defining their passes: `checkAutodiffPatterns`, `removeWeakUseInsts`, and `simplifyForEmit`. The linked files exist, but do not contain those symbols. | Definitions are at `source/slang/slang-ir-autodiff.cpp:1037`, `source/slang/slang-emit.cpp:1000`, and `source/slang/slang-ir-simplify-for-emit.cpp:505`, respectively. | Replace the three links with `slang-ir-autodiff.cpp`, `slang-emit.cpp`, and `slang-ir-simplify-for-emit.cpp`, respectively. |
+| F-003 | minor | Phase D row 1 and Conditional gates, lines 762 and 951 | The description says the WGSL target switch `Sets LineDirectiveMode::None` without mentioning its enclosing condition. Explicitly selected line-directive modes bypass this default selection. | `source/slang/slang-emit.cpp:2985` guards the switch with `if (lineDirectiveMode == LineDirectiveMode::Default)`; the WGSL assignment is at `:3001`. | Qualify both descriptions: all three WGSL targets select `None` **when the configured mode is `Default`**; explicit modes retain their configured value. |
+| F-004 | minor | Notable passes → `legalizeIRForWGSL`, lines 1028–1032 | `each stage's entry function takes and returns structs` overstates the varying legalizer’s behavior. Input packing is conditional, and void-returning entry points retain a void result. | `source/slang/slang-ir-legalize-varying-params.cpp:3416` selects only parameters carrying `VaryingInput`; packing returns when none qualify. At `:4186–4187`, `wrapReturnValueInStruct` immediately returns for `IRVoidType`. | Describe conditional packing of varying inputs and wrapping of non-void results. Explicitly note that an entry point can have no packed input struct and can return void. |

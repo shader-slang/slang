@@ -1,23 +1,23 @@
 ---
 review_report: true
-reviewer_model: gpt-5.5
-reviewed_at: 2026-06-12T13:18:12+00:00
+reviewer_model: gpt-6
+reviewed_at: 2026-11-02T20:10:50+00:00
 target_doc: target-pipelines/spirv.md
-target_doc_source_commit: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-target_doc_watched_paths_digest: 33e2de2e8f7d94757701c9d2589b0e90ad221fa2f6afba49347b2d79a916ab4c
-source_commit: eb9403ef595a99c2ff6def1d538dbd7a792d9371
+target_doc_source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
+target_doc_watched_paths_digest: a50fb58bbc9789d4e73034b91a5610e1ced90f57c3c4eb3b19560e9cb5d4c072
+source_commit: f40a5af1027e6fd524a5855f77d62bddffd998c9
 checklist:
-  factual_accuracy: fail
-  cross_references: pass
+  factual_accuracy: partial
+  cross_references: partial
   completeness: partial
-  style_consistency: pass
-  source_alignment: fail
+  style_consistency: partial
+  source_alignment: partial
   front_matter_validity: pass
-finding_count: 4
+finding_count: 6
 severity_breakdown:
   critical: 1
   major: 2
-  minor: 1
+  minor: 3
   nit: 0
 ---
 
@@ -25,29 +25,25 @@ severity_breakdown:
 
 ## Summary
 
-The page has the required target-pipeline shape and most of the `linkAndOptimizeIR` SPIR-V ordering is aligned with the source, but several high-impact details are wrong. The most important issue is the `simplifyIRForSpirvLegalization` loop description: the document promises active 8 and 16 iteration bounds, while the source counters are never incremented at the reviewed commit. The downstream validation and assembly-target scope text also needs correction before remediation marks this page reliable.
+The document closely tracks the current pipeline, but needs corrections before acceptance. The most important error is its claim that SPIR-V uniquely changes phi-elimination defaults: the documented settings already match the defaults, invalidating the accompanying comparison of emitted code. Other findings concern pointer ordering, diagram/table consistency, a broken anchor, and overgeneralized gating explanations.
 
 ## Items checked
 
-- Ran `regenerate.py show target-pipelines/spirv.md` and verified the prompt path, watched paths, dependency list, and target document front-matter against the manifest output.
-- Read `_common.md`, `_review.md`, `target-pipelines-spirv.md`, the target document, and the five `depends_on` generated docs.
-- Traced `linkAndOptimizeIR` from `source/slang/slang-emit.cpp` lines 895-2521 against the Phase A-C tables, including SPIR-V-only gates and sibling-target branches that should be filtered out.
-- Checked Phase D against `createArtifactFromIR`, `emitSPIRVForEntryPointsDirectly`, `emitSPIRVFromIR`, and `legalizeIRForSPIRV` in the watched source files.
-- Verified the loop, downstream validation/linking, `SPIRVAssembly`, and `shouldEmitSPIRVDirectly` claims with targeted source searches and line-range reads.
-- Checked required section order, table columns, front-matter keys, and relative-link style for the generated document.
+- Read `_review.md`, `_common.md`, the target’s generation prompt, and `regenerate.py show target-pipelines/spirv.md`.
+- Verified against the **current working tree**. `git diff` against the document’s source commit showed no differences under `source/`; confirmed HEAD matches the supplied report commit.
+- Checked all 204 explicit line-number citation expressions, including repeated references, against their source locations.
+- Spot-checked more than 20 behavioral claims: direct-emit dispatch, accumulating lowering flags, autodiff branching, optional/result ordering, resource legalization, byte-address options, phi elimination, address-space specialization, both documented loops, abort lowering, descriptor pointers and strides, debug emission, depth modes, gather capabilities, flat inputs, switch widths, float-to-bool casts, and downstream link/validate/optimize gates.
+- Resolved 230 Markdown links: all 102 distinct file targets exist both locally and at the document’s source commit. Checked both local anchors and confirmed all five referenced generated peers are manifest entries; dependency documents were inspected only for cross-reference checks.
+- Checked required sections, phase diagrams/tables, front-matter fields, Liquid safety, and the size cap: 114,952 bytes against 131,072.
+- No files were written.
 
 ## Findings
 
 | ID | Severity | Location | Description | Evidence | Recommendation |
 | --- | --- | --- | --- | --- | --- |
-| F-001 | critical | `## Phase D` diagram and `## Loops in the pipeline`, lines 643-684 and 829-848 | The document claims `simplifyIRForSpirvLegalization` is bounded by `i<8` and `j<16`, says the loops terminate when those bounds are reached, and gives a worst-case count of `8 * 16 = 128` per-function sub-passes. At this source commit, the loop conditions mention `iterationCounter` and `funcIterationCount`, but neither counter is incremented, so the documented bound behavior is not what the source implements. | `source/slang/slang-ir-spirv-legalize.cpp:2881` declares `kMaxIterations = 8`, `source/slang/slang-ir-spirv-legalize.cpp:2883` declares `iterationCounter = 0`, `source/slang/slang-ir-spirv-legalize.cpp:2885` tests it, and `source/slang/slang-ir-spirv-legalize.cpp:2901`-`source/slang/slang-ir-spirv-legalize.cpp:2902` does the same for `funcIterationCount`, with no increment in the loop bodies through `source/slang/slang-ir-spirv-legalize.cpp:2915`. | Rewrite the loop diagram and loop prose to describe the source as it exists: the constants and guard expressions are present, but the counters are not advanced, so the document must not promise bound-based termination or a finite worst-case pass count unless the source is fixed first and the doc regenerated. |
-| F-002 | major | Phase D table row 18 and `### Downstream spirv-link / spirv-val / spirv-opt chain`, lines 725 and 955-958 | The document says `spirv-val` is enabled by `-validate-spirv` or a non-empty `SLANG_RUN_SPIRV_VALIDATION` environment variable. The reviewed source has no `-validate-spirv` option, requires the environment variable to be exactly `"1"`, and also disables validation for incomplete libraries. | `source/slang/slang-emit.cpp:3045`-`source/slang/slang-emit.cpp:3067` returns false when `SkipSPIRVValidation` or `IncompleteLibrary` is set and returns true only when `SLANG_RUN_SPIRV_VALIDATION == "1"`. `source/slang/slang-options.cpp:684`-`source/slang/slang-options.cpp:685` defines `-skip-spirv-validation`; no matching `-validate-spirv` option exists in `source/slang/slang-options.cpp`. | Replace the validation trigger text with the actual gate: validation runs only when a downstream compiler is available, `SkipSPIRVValidation` and `IncompleteLibrary` are false, and `SLANG_RUN_SPIRV_VALIDATION` equals `"1"`. Remove all `-validate-spirv` and "non-empty env var" claims. |
-| F-003 | major | Intro, lines 12-16 | The page says the direct-emit pipeline's corresponding `CodeGenTarget` values are `CodeGenTarget::SPIRV` and `CodeGenTarget::SPIRVAssembly`. In the public emit dispatcher, `SPIRVAssembly` first creates an intermediate `CodeGenContext` for `CodeGenTarget::SPIRV` and then disassembles the resulting artifact; the direct SPIR-V emit function is invoked from the `CodeGenTarget::SPIRV` case. | `source/slang/slang-code-gen.cpp:1047`-`source/slang/slang-code-gen.cpp:1057` maps `CodeGenTarget::SPIRVAssembly` to `CodeGenTarget::SPIRV`; `source/slang/slang-code-gen.cpp:1089`-`source/slang/slang-code-gen.cpp:1107` compiles the intermediate artifact and disassembles it; `source/slang/slang-code-gen.cpp:1154`-`source/slang/slang-code-gen.cpp:1158` calls `emitSPIRVForEntryPointsDirectly` only for `CodeGenTarget::SPIRV`. | Narrow the intro to `CodeGenTarget::SPIRV` with `shouldEmitSPIRVDirectly() == true`, then add a note that `SPIRVAssembly` reuses this pipeline indirectly by compiling the intermediate SPIR-V target before downstream disassembly. Adjust table notes that imply the public pipeline runs `linkAndOptimizeIR` with `target == SPIRVAssembly`. |
-| F-004 | minor | Phase D table rows 16 and 19, lines 723 and 726 | The Phase D table cites disabled `optimizeSPIRV` as if it lives in `slang-emit-spirv.cpp`, and it says the downstream `compile` step is "always invoked". The disabled `#if 0` block is in `slang-emit.cpp`, and the active downstream `compiler->compile` call is guarded by successful loading of a `PassThroughMode::SpirvOpt` downstream compiler. | `source/slang/slang-emit.cpp:3092`-`source/slang/slang-emit.cpp:3099` contains the disabled `optimizeSPIRV` call. `source/slang/slang-emit.cpp:3103`-`source/slang/slang-emit.cpp:3107` loads `PassThroughMode::SpirvOpt` and wraps the downstream chain in `if (compiler)`, with `compiler->compile` at `source/slang/slang-emit.cpp:3209`-`source/slang/slang-emit.cpp:3210`. No `optimizeSPIRV` symbol appears in `source/slang/slang-emit-spirv.cpp`. | Move the disabled `optimizeSPIRV` citation to `slang-emit.cpp` and avoid presenting it as an active downstream node. Change the downstream `compile` gate to `compiler != nullptr` plus the optimization-level options, rather than "always invoked". |
-
-## No-issues notes
-
-- The required target-pipeline sections are present in the expected order, including Source, high-level diagram, four phase sections, Conditional gates, Loops, Notable passes, and See also.
-- The Phase A-C tables use the required columns and generally preserve the reachable `SLANG_PASS` order from `linkAndOptimizeIR` for the direct SPIR-V path.
-- The direct emit and legalization files named by the Source section are part of the manifest's resolved watched files.
-- The `legalizeEntryPointsForGLSL`, second `specializeFuncsForBufferLoadArgs`, and SPIR-V-specific `eliminatePhis` option callouts are supported by the checked source ranges.
+| F-001 | critical | `## Notable passes`, lines 1098–1112 | The claim that SPIR-V is the only backend that `flips both knobs`, and that the default mode would leave an `OpPhi`, contradicts the actual defaults. Both explicitly assigned SPIR-V values already equal the default settings. | `source/slang/slang-ir-eliminate-phis.h:13–14` initializes `eliminateCompositeTypedPhiOnly = false` and `useRegisterAllocation = true`. `source/slang/slang-ir-eliminate-phis.cpp:458–468` allocates temporaries for scalar as well as composite phis when the former is false. | Keep the explicit assignments described at `slang-emit.cpp:2788–2794`, but state that they currently restate the defaults. Remove the claim of unique SPIR-V settings and the default-mode `OpPhi` comparison. |
+| F-002 | minor | `### Forward-declared pointer fixup`, lines 1072–1076 | The statement that the `module ends with all forward pointer declarations` confuses pointer definitions with forward declarations and the types section with the whole module. | `source/slang/slang-emit-spirv.cpp:2609–2617` records the `OpTypePointer` definition and separately emits `OpTypeForwardPointer`; its comment explicitly says the definition moves to the end of the Types & Constants section. Lines 77–90 place globals and functions after that section. | Say that the loop ensures pointee types are emitted, then moves the recorded pointer **definitions** to the end of their ConstantsAndTypes section. |
+| F-003 | major | `### Option-set toggles`, line 976 | The link `#embedding-source-at--g1` has no corresponding heading or explicit anchor. | `docs/generated/design/target-pipelines/spirv.md:1310` contains the relevant heading, `### Debug levels and -debug-info-include-source` with inline-code formatting; no “Embedding source” heading exists. | Retarget the link to `#debug-levels-and--debug-info-include-source` and update its label to match that section. |
+| F-004 | major | Phase A/B/D tables; `## Conditional gates` | The required diagram/table correspondence is incomplete. Phase B draws `clearTranslationDictionary`, `reportCheckpointIntermediates`, and `checkStaticAssert` without companion rows; Phase A draws the build-identifier emission and lowering-set scan without distinct rows; Phase D draws `createArtifactFromIR` without a row and lists `addAssociated(metadata)` without a node. Conditional gates are also split into five tables instead of the required single consolidated table. | `docs/generated/design/_meta/prompts/_common.md:363–378` requires one row per pass node and a single gates table. The omitted Phase B calls exist in `source/slang/slang-emit.cpp` between `removeWeakUseInsts` and `performTypeInlining`, at lines 1906–1909, and at line 2178 respectively; metadata attachment is at line 3798. | Reconcile the diagrams and tables, adding ordered rows for the displayed direct calls and a metadata-attachment node before the final artifact. Consolidate the gates into one table grouped in the prescribed order. |
+| F-005 | minor | Phase diagrams, especially lines 158–164 and 254–261 | Gate labels repeatedly replace source expressions with prose or incomplete expressions, despite the prompt’s verbatim-expression requirement. Examples include `reqSet.debugInfo and DebugInfoLevel::None`, `getBoolOption ValidateUniformity`, and `not isSpecializationDisabled`. The first omits the debug-level comparison altogether. | `docs/generated/design/_meta/prompts/target-pipelines-spirv.md`, “Diagram conventions,” requires verbatim gate expressions with limited abbreviation. Actual conditions appear at `source/slang/slang-emit.cpp:1099–1101`, `1501`, and `1555`. | Use quoted Mermaid diamond labels containing the actual C++ predicates, retaining operators, calls, and comparisons. Define any shortened receiver aliases explicitly and apply them consistently. |
+| F-006 | minor | Introduction, lines 67–72 | The universal explanation that every gated construct is produced before the last scan is too strong. Some gated constructs are produced later, and correctness depends on explicitly updating a flag rather than on the scans alone. | `source/slang/slang-emit.cpp:1757–1761` runs `lowerTaggedUnionTypes` after the second scan and sets `requiredLoweringPassSet.reinterpret = true` when it creates reinterpret instructions. The document itself correctly describes this exception in Phase B row 31. | Qualify the explanation: the scans accumulate flags, and later producers must update affected flags explicitly. Name `lowerTaggedUnionTypes` updating `reinterpret` as the concrete exception. |

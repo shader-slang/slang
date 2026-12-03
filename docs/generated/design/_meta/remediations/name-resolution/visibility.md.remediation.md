@@ -1,24 +1,29 @@
 ---
 remediation_report: true
-remediator_model: claude-opus-4.8
-remediated_at: 2026-06-12T14:14:52Z
+remediator_model: claude-sonnet-5-5
+remediated_at: 2026-11-03T07:00:00Z
 target_doc: name-resolution/visibility.md
 review_report: ../../reviews/name-resolution/visibility.md.review.md
-target_doc_source_commit_before: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-target_doc_source_commit_after: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-actions: { fixed: 3, rejected_bogus: 0, rejected_out_of_scope: 0, deferred: 0, escalated: 0 }
+target_doc_source_commit_before: 2518a942d59b1228fc8cc70a37739baab82b6002
+target_doc_source_commit_after: 2518a942d59b1228fc8cc70a37739baab82b6002
+actions:
+  fixed: 2
+  rejected_bogus: 0
+  rejected_out_of_scope: 0
+  deferred: 1
+  escalated: 0
 ---
 
 # Remediation report for name-resolution/visibility.md
 
 ## Summary
 
-All three review findings were verified against the source at `eb9403ef595a99c2ff6def1d538dbd7a792d9371` and fixed. F-001 corrected the API surface for the `minLanguageVersion` default field; F-002 added the prompt-required `using`/re-export edge case, naming the actual source-backed rejection path; F-003 corrected the diagnostic attribution for duplicated visibility modifiers. No findings were rejected, deferred, or escalated.
+Two findings (F-001, F-002) were verified against the source and fixed in the document; F-003 is valid but needs a manifest change and was deferred. The doc stays under its 32,768-byte cap (32,649 bytes) because the additions were paid for by tightening nearby text.
 
 ## Actions
 
 | Finding ID | Action | Rationale | Fix summary |
 | --- | --- | --- | --- |
-| F-001 | fixed | Confirmed: `include/slang.h:5574` declares `minLanguageVersion = SLANG_LANGUAGE_VERSION_2025` inside `struct SlangGlobalSessionDesc` (line 5565); `struct SessionDesc` (line 4244) has no such field. | Renamed the cited field to `SlangGlobalSessionDesc::minLanguageVersion` in the `SlangLanguageVersion` concept bullet. |
-| F-002 | fixed | Prompt line 93 requires this edge case and the doc omitted it. Verified `visitUsingDecl` (slang-check-decl.cpp:16419) only accepts a namespace argument (`ExpectedANamespace` otherwise) and does not re-export individual members; the actual less-visible-alias rejection is `validatePublicCallableOperandVisibility`'s `FuncAliasDecl` branch (slang-check-decl.cpp:9012-9037) emitting `public-custom-derivative-uses-non-exported-import` (slang-diagnostics.lua:2652, code 31162). | Added a "Re-exporting a non-exported decl through an alias" edge-case bullet stating the absence of a `using`-specific path and citing the `FuncAliasDecl` rejection path and diagnostic. |
-| F-003 | fixed | Confirmed: `InvalidVisibilityModifierOnTypeOfDecl` fires for `private`/`internal` on a `NamespaceDeclBase` (slang-check-modifier.cpp:1998,2018), not for `public public`. Duplicate visibility modifiers are caught by the `VisibilityModifier` conflict group (slang-check-modifier.cpp:1500) and emit `DuplicateModifier` (slang-check-modifier.cpp:2306, `duplicate-modifier` code 31202). | Replaced the `public public ...` example with the namespace `private`/`internal` case and noted that repeated modifiers emit `duplicate-modifier` from the conflict-group check. |
+| F-001 | fixed | `source/slang/slang-check-expr.cpp:1281-1289` grants access only on target-type equality or successful `applyExtensionToType`; the old "different instantiation" wording was too broad. | Edge-case bullet rewritten: access requires equal targets or successful specialization; `G<int>` vs `G<float>` excluded; lines 1281-1289 cited. Lines 308-316 already carry the qualification. |
+| F-002 | fixed | `source/slang/slang-lookup.cpp:450-462` only skips inheritance facets whose declared subtype witness names a marked `InheritanceDecl`; `slang-ast-modifier.h:276-279` documents it as an `InheritanceDecl` modifier. | Reworded the Concepts bullet, the "Interaction with" section and the edge-case bullet to the enum tag-type facet only. |
+| F-003 | deferred | `source/slang/slang-syntax.cpp` is cited but absent from the manifest watched paths; remediation may not edit `_meta/manifest.yaml`. Follow-up: add the file to the manifest entry for this doc, then rerun mark-fresh. | — |

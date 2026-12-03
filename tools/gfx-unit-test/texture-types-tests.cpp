@@ -94,7 +94,7 @@ struct BaseTextureViewTest
             shape = "Cube";
             break;
         default:
-            assert(!"Invalid texture shape");
+            SLANG_ASSERT_FAILURE("Invalid texture shape");
             SLANG_CHECK_ABORT(false);
         }
 
@@ -113,7 +113,7 @@ struct BaseTextureViewTest
             view = "Unordered";
             break;
         default:
-            assert(!"Invalid resource view");
+            SLANG_ASSERT_FAILURE("Invalid resource view");
             SLANG_CHECK_ABORT(false);
         }
 
@@ -682,13 +682,13 @@ void renderTargetTestImpl(IDevice* device, UnitTestContext* context)
     }
 }
 
-SLANG_UNIT_TEST(shaderAndUnorderedAccessTests)
+SLANG_UNIT_TEST(shaderAndUnorderedAccessTests, D3D12 | Vulkan)
 {
     runTestImpl(shaderAndUnorderedTestImpl, unitTestContext, DeviceType::D3D12);
     runTestImpl(shaderAndUnorderedTestImpl, unitTestContext, DeviceType::Vulkan);
 }
 
-SLANG_UNIT_TEST(renderTargetTests)
+SLANG_UNIT_TEST(renderTargetTests, D3D12 | Vulkan)
 {
     runTestImpl(renderTargetTestImpl, unitTestContext, DeviceType::D3D12);
     runTestImpl(renderTargetTestImpl, unitTestContext, DeviceType::Vulkan);

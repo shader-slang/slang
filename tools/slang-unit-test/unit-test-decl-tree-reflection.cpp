@@ -1,7 +1,7 @@
 // unit-test-translation-unit-import.cpp
 
-#include "../../source/core/slang-io.h"
-#include "../../source/core/slang-process.h"
+#include "core/slang-io.h"
+#include "core/slang-process.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -50,7 +50,7 @@ static void printRefl(slang::ISession* session, slang::DeclReflection* refl, uns
 
 // Test that the reflection API provides correct info about entry point and ordinary functions.
 
-SLANG_UNIT_TEST(declTreeReflection)
+SLANG_UNIT_TEST(declTreeReflection, NoRenderApi)
 {
     // Source for a module that contains an undecorated entrypoint.
     const char* userSourceBody = R"(

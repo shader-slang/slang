@@ -1,7 +1,7 @@
 // unit-test-generic-numthreads-reflection.cpp
 
-#include "../../source/core/slang-io.h"
-#include "../../source/core/slang-process.h"
+#include "core/slang-io.h"
+#include "core/slang-process.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -14,7 +14,7 @@ using namespace Slang;
 // Test that `getComputeThreadGroupSize` works on compute shader entrypoints that has
 // generic/unknown workgroup sizes without crashing.
 
-SLANG_UNIT_TEST(genericNumThreadsReflection)
+SLANG_UNIT_TEST(genericNumThreadsReflection, NoRenderApi)
 {
     const char* userSourceBody = R"(
         [SpecializationConstant]

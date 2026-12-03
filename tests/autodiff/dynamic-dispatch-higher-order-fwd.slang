@@ -1,7 +1,7 @@
 // Test first-order forward differentiation through existential dispatch.
 // The higher-order case (fwd_diff of fwd_diff) is tracked in issue #10728.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4)
 RWStructuredBuffer<float> outputBuffer;
@@ -20,7 +20,6 @@ struct A : IFoo
     __init(float a) { this.a = a; }
 
     [Differentiable]
-    [NoDiffThis]
     float calc(float x)
     {
         // f(x) = a*x^3, f'(x) = 3*a*x^2
@@ -35,7 +34,6 @@ struct B : IFoo
     __init(float b) { this.b = b; }
 
     [Differentiable]
-    [NoDiffThis]
     float calc(float x)
     {
         // f(x) = b*x^4, f'(x) = 4*b*x^3

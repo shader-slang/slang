@@ -1,22 +1,29 @@
 ---
 remediation_report: true
-remediator_model: claude-opus-4.8
-remediated_at: 2026-06-12T14:13:07Z
+remediator_model: claude-sonnet-5-5
+remediated_at: 2026-11-03T07:10:00Z
 target_doc: ast-reference/base.md
 review_report: ../../reviews/ast-reference/base.md.review.md
-target_doc_source_commit_before: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-target_doc_source_commit_after: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-actions: { fixed: 1, rejected_bogus: 0, rejected_out_of_scope: 0, deferred: 0, escalated: 0 }
+target_doc_source_commit_before: 2518a942d59b1228fc8cc70a37739baab82b6002
+target_doc_source_commit_after: 2518a942d59b1228fc8cc70a37739baab82b6002
+actions:
+  fixed: 3
+  rejected_bogus: 0
+  rejected_out_of_scope: 0
+  deferred: 0
+  escalated: 0
 ---
 
 # Remediation report for ast-reference/base.md
 
 ## Summary
 
-The review contained one major finding (F-001) and it was fixed. The per-page prompt's `## Support types` contract explicitly requires a `NameLoc` row, and the table omitted it; I added the row. There were no bogus, out-of-scope, deferred, or escalated findings.
+All three findings were verified against the current source and fixed with minimal edits. Fixed: 3; no rejections, deferrals or escalations. The document grew by 29 bytes (18,478 bytes, well under the 49,152 cap).
 
 ## Actions
 
 | Finding ID | Action | Rationale | Fix summary |
 | --- | --- | --- | --- |
-| F-001 | fixed | Confirmed correct and in-contract: `docs/generated/design/_meta/prompts/ast-reference-base.md:50` lists `NameLoc` among the required `## Support types` rows; `source/slang/slang-ast-support-types.h:260` declares `FIDDLE() struct NameLoc` pairing a `Name*` with a `SourceLoc`; and `source/slang/slang-ast-base.h:771` uses `NameLoc nameAndLoc` on `Decl`. The table omitted it. | Added a `NameLoc` row to `## Support types` with `slang-ast-support-types.h` as the header and a purpose describing the `Name*`/`SourceLoc` pair used by `Decl::nameAndLoc`. |
+| F-001 | fixed | Confirmed: `source/slang/slang-parser.cpp` `DeclGroupBuilder::addToGroup` calls `CompleteDecl` with the shared modifiers for each member. | DeclBase section: replaced inheritance explanation with `DeclGroupBuilder`/`CompleteDecl` attachment. |
+| F-002 | fixed | Confirmed: `Scope` is `class Scope : public NodeBase` in `source/slang/slang-ast-base.h`. | Support types intro: most entries are non-node helpers in the support-types header; `Scope` is the exception. |
+| F-003 | fixed | Confirmed: `SyntaxClass<T>::isSubClassOf<U>()` in `source/slang/slang-ast-support-types.h` places no concreteness restriction. | `SyntaxClass<T>` row: "concrete AST class" -> "AST class, including abstract bases". |

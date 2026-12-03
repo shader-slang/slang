@@ -1,20 +1,23 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-20T13:09:57Z
-//META: source_commit=3250005059a2746ebc504a9d3f71ed112f1f2b94
+//META: model=claude-opus-5[1m]
+//META: generated_at=2026-08-04T00:00:00+00:00
+//META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/ast-reference/declarations.md#aggtypedecl-structdecl-classdecl-enumdecl
-//META: doc_section_digest=a5782ff90acc1f9bd796853a7eeead0f64a6539af34d0a231454f705284208e7
-//META: purpose=A ClassDecl declares a reference-type aggregate; two variables can refer to the same instance and one's mutation is visible through the other.
+//META: doc_section_digest=e899cc0803999820cd90ccc66d71078646ccd75a709e1801316ef7df32b9d638
+//META: purpose=A ClassDecl declares a reference-type aggregate constructed with `new`.
 //META: intent=functional
-//META: pipeline_stage=check
+//META: pipeline_stage=emit
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// Verifies the documented role of ClassDecl as "a reference-type
-// aggregate". Two locals referring to the same `new` instance share
-// state; a mutation through one is observable through the other.
-// Slang's interpreter does not implement `new` for classes, so this
-// test emits C++ text on the CPU target and FileChecks the emitted
-// source for the constructor call.
+// Verifies that a class is the reference-type aggregate variant, allocated
+// with `new` rather than copied like a struct. The interpreter cannot
+// instantiate classes, so the observation point is the emitted C++ text; the
+// CHECK pins the `new C` allocation, which only appears for a reference type.
+//
+// The result has to be observed for the test to mean anything. If nothing
+// reads `a`, dead-code elimination drops the allocation and the emitted entry
+// point body is empty, so the CHECK has nothing to match against -- storing
+// `a.v` into a buffer is what keeps the allocation live all the way to emit.
 
 //TEST:SIMPLE(filecheck=CHECK):-target cpp -entry main -stage compute
 
@@ -24,10 +27,13 @@ class C
     __init(int x) { v = x; }
 }
 
+RWStructuredBuffer<int> gOut;
+
 [shader("compute")]
 [numthreads(1,1,1)]
 void main()
 {
     //CHECK: new C
     C a = new C(7);
+    gOut[0] = a.v;
 }

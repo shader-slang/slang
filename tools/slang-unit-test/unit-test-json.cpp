@@ -1,8 +1,8 @@
 
-#include "../../source/compiler-core/slang-json-lexer.h"
-#include "../../source/compiler-core/slang-json-parser.h"
-#include "../../source/compiler-core/slang-json-value.h"
-#include "../../source/core/slang-string-escape-util.h"
+#include "compiler-core/slang-json-lexer.h"
+#include "compiler-core/slang-json-parser.h"
+#include "compiler-core/slang-json-value.h"
+#include "core/slang-string-escape-util.h"
 #include "unit-test/slang-unit-test.h"
 
 using namespace Slang;
@@ -107,7 +107,7 @@ static bool _areEqual(
     return true;
 }
 
-SLANG_UNIT_TEST(json)
+SLANG_UNIT_TEST(json, NoRenderApi)
 {
     SourceManager sourceManager;
     sourceManager.initialize(nullptr, nullptr);

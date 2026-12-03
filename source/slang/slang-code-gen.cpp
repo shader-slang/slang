@@ -1,18 +1,19 @@
 // slang-code-gen.cpp
 #include "slang-code-gen.h"
 
-#include "../compiler-core/slang-slice-allocator.h"
-#include "../core/slang-type-convert-util.h"
-#include "../core/slang-type-text-util.h"
+#include "compiler-core/slang-slice-allocator.h"
+#include "core/slang-type-convert-util.h"
+#include "core/slang-type-text-util.h"
 #include "slang-compiler.h"
-#include "slang-emit-cuda.h"         // for `CUDAExtensionTracker`
-#include "slang-extension-tracker.h" // for `ShaderExtensionTracker`
 #include "slang-rich-diagnostics.h"
+#include "slang/emission/slang-emit-cuda.h"         // for `CUDAExtensionTracker`
+#include "slang/emission/slang-emit-metal.h"        // for `MetalExtensionTracker`
+#include "slang/emission/slang-extension-tracker.h" // for `ShaderExtensionTracker`
 
 // TODO: The "artifact" system is a scourge.
-#include "../compiler-core/slang-artifact-desc-util.h"
-#include "../compiler-core/slang-artifact-impl.h"
-#include "../compiler-core/slang-artifact-util.h"
+#include "compiler-core/slang-artifact-desc-util.h"
+#include "compiler-core/slang-artifact-impl.h"
+#include "compiler-core/slang-artifact-util.h"
 #include "slang-artifact-output-util.h"
 
 namespace Slang
@@ -237,6 +238,12 @@ static RefPtr<ExtensionTracker> _newExtensionTracker(CodeGenTarget target)
     case CodeGenTarget::WGSLSPIRVAssembly:
         {
             return new ShaderExtensionTracker;
+        }
+    case CodeGenTarget::Metal:
+    case CodeGenTarget::MetalLib:
+    case CodeGenTarget::MetalLibAssembly:
+        {
+            return new MetalExtensionTracker;
         }
     default:
         return nullptr;
@@ -605,29 +612,14 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
         for (auto atomVal : atomSets)
         {
             auto atom = CapabilityAtom(atomVal);
-            switch (atom)
+            // Each present CUDA SM atom contributes its version; the downstream `-arch`
+            // selection takes the maximum across them.
+            if (SemanticVersion cudaSMVersion = getCUDASMVersionForAtom(atom);
+                cudaSMVersion.isSet())
             {
-            default:
-                break;
-
-#define CASE(KIND, NAME, VERSION)                                                   \
-    case CapabilityAtom::NAME:                                                      \
-        requiredCapabilityVersions.add(DownstreamCompileOptions::CapabilityVersion{ \
-            DownstreamCompileOptions::CapabilityVersion::Kind::KIND,                \
-            VERSION});                                                              \
-        break
-
-                CASE(CUDASM, _cuda_sm_1_0, SemanticVersion(1, 0));
-                CASE(CUDASM, _cuda_sm_2_0, SemanticVersion(2, 0));
-                CASE(CUDASM, _cuda_sm_3_0, SemanticVersion(3, 0));
-                CASE(CUDASM, _cuda_sm_4_0, SemanticVersion(4, 0));
-                CASE(CUDASM, _cuda_sm_5_0, SemanticVersion(5, 0));
-                CASE(CUDASM, _cuda_sm_6_0, SemanticVersion(6, 0));
-                CASE(CUDASM, _cuda_sm_7_0, SemanticVersion(7, 0));
-                CASE(CUDASM, _cuda_sm_8_0, SemanticVersion(8, 0));
-                CASE(CUDASM, _cuda_sm_9_0, SemanticVersion(9, 0));
-
-#undef CASE
+                requiredCapabilityVersions.add(DownstreamCompileOptions::CapabilityVersion{
+                    DownstreamCompileOptions::CapabilityVersion::Kind::CUDASM,
+                    cudaSMVersion});
             }
         }
     }
@@ -772,6 +764,29 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
     }
 
     options.targetType = (SlangCompileTarget)target;
+
+    // The `-std` handed to the metal compiler must cover the newest syntax the emitter used, which
+    // the target capability alone does not describe: `printf` emits `<metal_logging>` (metal3.2)
+    // even though no metallib atom is present. Leaving it unset keeps the historical default.
+    if (compilerType == PassThroughMode::MetalC)
+    {
+        SemanticVersion metalLanguageVersion;
+        if (getTargetCaps().implies(CapabilityAtom::metallib_4_0))
+            metalLanguageVersion = SemanticVersion(4, 0);
+
+        if (auto metalTracker = as<MetalExtensionTracker>(extensionTracker))
+        {
+            auto emittedVersion = metalTracker->getRequiredMetalLanguageVersion();
+            if (emittedVersion > metalLanguageVersion)
+                metalLanguageVersion = emittedVersion;
+
+            if (metalTracker->getRequiresLogging())
+                options.flags |= CompileOptions::Flag::EnableLogging;
+        }
+
+        if (metalLanguageVersion.isSet())
+            options.metalLanguageVersion = metalLanguageVersion;
+    }
 
     // Need to configure for the compilation
 
@@ -939,6 +954,14 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
                     break;
                 }
             }
+        }
+
+        // The generated code needs the OptiX headers for ray-tracing stages, and for compute
+        // code that uses OptiX cooperative vectors (`optix_coopvec` capability).
+        if (options.pipelineType == DownstreamCompileOptions::PipelineType::RayTracing ||
+            getTargetCaps().implies(CapabilityAtom::optix_coopvec))
+        {
+            options.flags |= DownstreamCompileOptions::Flag::RequiresOptix;
         }
 
         // Add all the search paths (as calculated earlier - they will only be set if this is a pass
@@ -1193,6 +1216,68 @@ SlangResult CodeGenContext::_emitEntryPoints(ComPtr<IArtifact>& outArtifact)
     return SLANG_FAIL;
 }
 
+/// Compiles the source code that Slang emits for `sourceTarget` with the downstream compiler that
+/// matches the target, and discards the result.
+///
+/// A test that checks only the emitted text cannot find code that the downstream compiler rejects.
+/// With `-validate-with-downstream-compiler`, the same compile that produces the binary target
+/// (for example `metal` to `metallib`) runs on the emitted source, and its errors make the compile
+/// fail. For a target that Slang does not pass to a downstream compiler, the function reports an
+/// error instead of skipping the validation silently.
+SlangResult CodeGenContext::validateEmittedSourceWithDownstream(CodeGenTarget sourceTarget)
+{
+    CodeGenTarget binaryTarget = CodeGenTarget::None;
+    switch (sourceTarget)
+    {
+    case CodeGenTarget::Metal:
+        binaryTarget = CodeGenTarget::MetalLib;
+        break;
+    case CodeGenTarget::HLSL:
+        {
+            // DXC does not accept the shader models before 6.0, and FXC does not accept the
+            // models from 6.0, so the shader model of the entry point selects the compiler.
+            Profile profile;
+            if (getEntryPointCount() == 1)
+                profile =
+                    getEffectiveProfile(getEntryPoint(getSingleEntryPointIndex()), getTargetReq());
+            else
+                profile =
+                    getEffectiveTargetProfile(getTargetReq(), getTargetProgram()->getOptionSet());
+            binaryTarget = (profile.getFamily() == ProfileFamily::DX &&
+                            profile.getVersion() < ProfileVersion::DX_6_0)
+                               ? CodeGenTarget::DXBytecode
+                               : CodeGenTarget::DXIL;
+        }
+        break;
+    case CodeGenTarget::GLSL:
+        binaryTarget = CodeGenTarget::SPIRV;
+        break;
+    case CodeGenTarget::WGSL:
+        binaryTarget = CodeGenTarget::WGSLSPIRV;
+        break;
+    case CodeGenTarget::CUDASource:
+        binaryTarget = CodeGenTarget::PTX;
+        break;
+    case CodeGenTarget::CPPSource:
+        binaryTarget = CodeGenTarget::ShaderSharedLibrary;
+        break;
+    case CodeGenTarget::HostCPPSource:
+        binaryTarget = CodeGenTarget::HostSharedLibrary;
+        break;
+    default:
+        getSink()->diagnose(Diagnostics::ValidateWithDownstreamCompilerUnsupportedTarget{
+            .target = TypeTextUtil::getCompileTargetName(SlangCompileTarget(sourceTarget))});
+        return SLANG_FAIL;
+    }
+
+    // We call `emitWithDownstreamForEntryPoints` directly instead of `_emitEntryPoints`, because
+    // the latter emits SPIR-V without a downstream compiler when the user chooses that.
+    CodeGenContext validationContext(this, binaryTarget);
+    validationContext.m_targetProfile = m_targetProfile;
+    ComPtr<IArtifact> binaryArtifact;
+    return validationContext.emitWithDownstreamForEntryPoints(binaryArtifact);
+}
+
 // Helper class for recording compile time.
 struct CompileTimerRAII
 {
@@ -1243,6 +1328,18 @@ SlangResult CodeGenContext::emitEntryPoints(ComPtr<IArtifact>& outArtifact)
     case CodeGenTarget::HostLLVMIR:
     case CodeGenTarget::ShaderLLVMIR:
         {
+            // Most of these targets come out of a downstream compiler already, so emitting them
+            // validates them. Slang itself produces the VM and LLVM IR targets, and with the LLVM
+            // backend it produces the CPU binary targets too, so no downstream tool checks them.
+            if (shouldValidateWithDownstreamCompiler() &&
+                (target == CodeGenTarget::HostVM || target == CodeGenTarget::HostLLVMIR ||
+                 target == CodeGenTarget::ShaderLLVMIR || isCPUTargetViaLLVM(getTargetReq())))
+            {
+                getSink()->diagnose(Diagnostics::ValidateWithDownstreamCompilerUnsupportedTarget{
+                    .target = TypeTextUtil::getCompileTargetName(SlangCompileTarget(target))});
+                return SLANG_FAIL;
+            }
+
             SLANG_RETURN_ON_FAIL(_emitEntryPoints(outArtifact));
 
             maybeDumpIntermediate(outArtifact);
@@ -1270,6 +1367,10 @@ SlangResult CodeGenContext::emitEntryPoints(ComPtr<IArtifact>& outArtifact)
             SLANG_RETURN_ON_FAIL(subContext.emitEntryPointsSource(sourceArtifact));
 
             subContext.maybeDumpIntermediate(sourceArtifact);
+
+            if (shouldValidateWithDownstreamCompiler())
+                SLANG_RETURN_ON_FAIL(validateEmittedSourceWithDownstream(target));
+
             outArtifact = sourceArtifact;
             return SLANG_OK;
         }
@@ -1377,6 +1478,12 @@ bool CodeGenContext::shouldSkipSPIRVValidation()
 {
     return getTargetProgram()->getOptionSet().getBoolOption(
         CompilerOptionName::SkipSPIRVValidation);
+}
+
+bool CodeGenContext::shouldValidateWithDownstreamCompiler()
+{
+    return getTargetProgram()->getOptionSet().getBoolOption(
+        CompilerOptionName::ValidateWithDownstreamCompiler);
 }
 
 bool CodeGenContext::shouldDumpIR()

@@ -1,7 +1,7 @@
 // unit-test-translation-unit-import.cpp
 
-#include "../../source/core/slang-io.h"
-#include "../../source/core/slang-process.h"
+#include "core/slang-io.h"
+#include "core/slang-process.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -14,7 +14,7 @@ using namespace Slang;
 // Test that separate debug info is generated when requested and contains the
 // correct instructions.
 
-SLANG_UNIT_TEST(separateDebug)
+SLANG_UNIT_TEST(separateDebug, NoRenderApi)
 {
     // Source for a basic slang shader to compile to spirv.
     const char* userSourceBody = R"(

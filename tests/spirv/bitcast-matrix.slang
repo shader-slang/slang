@@ -1,7 +1,7 @@
 // Test that matrix types do NOT use OpBitcast per SPIR-V spec
 // Per spec: OpBitcast only allows "scalar or vector of numerical type"
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -O0
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly
 
 // CHECK-NOT: OpBitcast %mat4v4float
 // CHECK-NOT: OpBitcast %mat3v3float
@@ -10,7 +10,7 @@
 // CHECK-DAG: OpBitcast %float
 // CHECK-DAG: OpCompositeExtract
 
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=OUT):-vk -compute -emit-spirv-directly -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=OUT):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[1065353216 1073741824 1077936128 1082130432 1084227584 1086324736 1088421888 1090519040 1091567616 1092616192 1093664768 1094713344 1095761920 1096810496 1097859072 1098907648], stride=4):name=inputBuffer
 RWStructuredBuffer<uint> inputBuffer;

@@ -1,13 +1,12 @@
 // main.cpp
 
-#include "../core/slang-io.h"
-#include "../core/slang-test-tool-util.h"
-#include "../slang/slang-internal.h"
+#include "core/slang-io.h"
+#include "core/slang-test-tool-util.h"
 #include "slang.h"
+#include "slang/slang-internal.h"
 
 using namespace Slang;
 
-#include <assert.h>
 
 #ifdef _WIN32
 #define MAIN slangc_main
@@ -43,14 +42,16 @@ static SlangResult _compile(SlangCompileRequest* compileRequest, int argc, const
         res = spCompile(compileRequest);
         // If the compilation failed, then get out of here...
         // Turn into an internal Result -> such that return code can be used to vary result to match
-        // previous behavior
-        res = SLANG_FAILED(res) ? SLANG_E_INTERNAL_FAIL : res;
+        // previous behavior. `SLANG_E_ABORT` is kept as it is, because it reports an internal
+        // compiler error, which has its own return code.
+        if (SLANG_FAILED(res) && res != SLANG_E_ABORT)
+            res = SLANG_E_INTERNAL_FAIL;
     }
 #ifndef _DEBUG
     catch (const Exception& e)
     {
         StdWriters::getOut().print("internal compiler error: %S\n", e.Message.toWString().begin());
-        res = SLANG_FAIL;
+        res = SLANG_E_ABORT;
     }
 #endif
 
@@ -125,10 +126,8 @@ int wmain(int argc, wchar_t** argv)
 {
     int result = 0;
 
-#if SLANG_IGNORE_ABORT_MSG && defined(_MSC_VER)
-    // Suppress the modal abort() dialog in unattended/LLM-driven builds.
-    _set_abort_behavior(0, _WRITE_ABORT_MSG);
-#endif
+    // Suppress modal dialogs in unattended/LLM-driven builds.
+    Slang::TestToolUtil::suppressDebugDialogs();
 
     {
         // Convert the wide-character Unicode arguments to UTF-8,
@@ -163,7 +162,7 @@ int wmain(int argc, wchar_t** argv)
 
     int memleakDetected = _CrtDumpMemoryLeaks();
     SLANG_UNUSED(memleakDetected);
-    assert(!memleakDetected);
+    SLANG_ASSERT(!memleakDetected);
 #endif
 
     return result;

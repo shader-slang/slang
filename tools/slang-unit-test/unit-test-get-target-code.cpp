@@ -1,7 +1,7 @@
 // unit-test-translation-unit-import.cpp
 
-#include "../../source/core/slang-io.h"
-#include "../../source/core/slang-process.h"
+#include "core/slang-io.h"
+#include "core/slang-process.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -15,7 +15,7 @@ using namespace Slang;
 // compiling a program with multiple entrypoints and retrieving a single
 // compiled module that contains all the entrypoints.
 //
-SLANG_UNIT_TEST(getTargetCode)
+SLANG_UNIT_TEST(getTargetCode, NoRenderApi)
 {
     // Source for a module that contains an undecorated entrypoint.
     const char* userSourceBody = R"(

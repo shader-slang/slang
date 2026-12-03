@@ -1,22 +1,22 @@
 ---
 review_report: true
-reviewer_model: gpt-5.5
-reviewed_at: 2026-06-12T13:39:11+00:00
+reviewer_model: gpt-6
+reviewed_at: 2026-11-03T06:44:10Z
 target_doc: name-resolution/overload-resolution.md
-target_doc_source_commit: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-target_doc_watched_paths_digest: d1038851c2165bad76b25d0691b064ceae331bd0dab7b88d9c69cfbfdc90dff2
-source_commit: eb9403ef595a99c2ff6def1d538dbd7a792d9371
+target_doc_source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
+target_doc_watched_paths_digest: ed4c628981e69f8de0d5fb8f66d904cf847d3ad3d10c67e7ad56242aa4190b49
+source_commit: c63c2fbd5115a98b2b2469f43618671653d40bf1
 checklist:
   factual_accuracy: partial
   cross_references: pass
-  completeness: pass
+  completeness: partial
   style_consistency: pass
   source_alignment: partial
   front_matter_validity: pass
 finding_count: 5
 severity_breakdown:
-  critical: 0
-  major: 3
+  critical: 1
+  major: 2
   minor: 2
   nit: 0
 ---
@@ -24,27 +24,26 @@ severity_breakdown:
 # Review report for name-resolution/overload-resolution.md
 
 ## Summary
-The page has the required structure and all relative links resolve, but several algorithm details do not match the watched source. The most important issue is that the type-checking and direction-checking steps describe implicit-conversion rejection and parameter-direction enforcement that the overload pipeline does not actually perform in those functions.
+
+The document covers the required sections and accurately describes most of the resolution pipeline, but needs correction before acceptance. Most importantly, its l-value surcharge example misstates how ordinary call arguments are ranked. It also describes removed breadcrumb symbols and omits consequential lookup-comparator rules.
 
 ## Items checked
-- Ran `regenerate.py show name-resolution/overload-resolution.md` and verified the target prompt, size cap, dependencies, and five resolved watched source files.
-- Read the target document including front matter, the per-doc prompt, `_common.md`, `_review.md`, and the dependency pages `lookup.md`, `visibility.md`, `expressions.md`, `values.md`, and `glossary.md`.
-- Resolved all 57 Markdown links in the target document, including source links, peer name-resolution links, AST reference links, pipeline links, and the glossary link.
-- Verified the required sections: `## Source`, `## Concepts`, `## Algorithm`, `## Conversion costs`, `## Partial generic application`, `## Operator overloading`, `## Edge cases and failure modes`, and `## See also`.
-- Spot-checked more than 10 factual/source-alignment claims against `slang-check-overload.cpp`, `slang-check-impl.h`, `slang-check-conversion.cpp`, `slang-ast-support-types.h`, and `slang-ast-expr.h`, including candidate flavors/statuses, `JustTrying`/`ForReal`, filter-step order, conversion-cost accumulation, comparator tie-breaking, partial generic storage, operator cache keys, and diagnostics.
+
+- Verified against the **current working tree**; `git diff` confirmed that `source/` matches the document’s source commit. Confirmed HEAD matches the supplied report commit.
+- Read the review prompt, common generation contract, document-specific prompt, and resolved manifest entry.
+- Checked all 189 line-number citation occurrences, including repeated citations and prose-only references.
+- Spot-checked more than 20 behavioral claims: candidate enums, probe/finalize sequencing, arity, fixity, coercion, mutability, constraints, visibility, candidate retention, inference-failure diagnostics, partial application, comparator ordering, legacy fallback, operator eligibility, GLSL gates, conversion caching, and diagnostic deduplication.
+- Checked every conversion-cost constant and numeric value against `slang-ast-support-types.h`.
+- Resolved all 134 Markdown link occurrences, checked peer-page manifest membership and referenced heading anchors, and consulted dependency passages only for cross-reference checks.
+- Verified required front-matter fields, section coverage, Mermaid conventions, Liquid safety, and the 73,117-byte document against its 90,112-byte cap.
+- No files were written.
 
 ## Findings
 
 | ID | Severity | Location | Description | Evidence | Recommendation |
 | --- | --- | --- | --- | --- | --- |
-| F-001 | major | `## Algorithm`, lines 180-189 and `## Finalize phase`, lines 315-320 | The page treats `Flavor::UnspecializedGeneric` as if it is processed by `TryCheckGenericOverloadCandidateTypes` and can be finalized into a `PartiallyAppliedGenericExpr`. In source, `TryCheckOverloadCandidateTypes` only delegates for `Flavor::Generic`, while `UnspecializedGeneric` is created after inference fails with `Status::GenericArgumentInferenceFailed` and is handled by the early error path in `CompleteOverloadCandidate`, not by the partial-generic construction switch. | `source/slang/slang-check-overload.cpp:791-794` delegates only `Flavor::Generic`; `source/slang/slang-check-overload.cpp:2846-2851` creates an `UnspecializedGeneric` candidate with `GenericArgumentInferenceFailed`; `source/slang/slang-check-overload.cpp:1393-1405` emits the inference-failed diagnostic before the final construction switch. | Remove `UnspecializedGeneric` from the type-check delegation and partial-generic construction descriptions; describe it as the recorded failed-inference candidate used for diagnostics. |
-| F-002 | major | `## Algorithm`, lines 190-197 and `## Conversion costs`, lines 325-383 | The page says each argument's cost is computed by `getImplicitConversionCostWithKnownArg` and first rejected by `canConvertImplicitly`, with only accepted costs contributing to ranking. The overload candidate type step actually calls `canCoerce(..., &cost)` and directly adds that cost; `getImplicitConversionCostWithKnownArg` is used in conversion-overload handling, and high-cost conversions can remain possible so they can be selected and diagnosed when reified. | `source/slang/slang-check-overload.cpp:824-837` calls `canCoerce` and adds `cost`; `source/slang/slang-check-conversion.cpp:2465-2482` and `source/slang/slang-check-conversion.cpp:2543-2549` show `getImplicitConversionCostWithKnownArg` in conversion-overload handling; `source/slang/slang-check-conversion.cpp:2551-2556` says too-high implicit conversion costs are reported as possible so overloads involving them can be selected. | Rewrite the conversion-cost prose to say overload candidate probing uses `canCoerce` and accumulates its reported cost, and reserve `canConvertImplicitly`/`getImplicitConversionCostWithKnownArg` for the contexts where the source actually uses them. |
-| F-003 | major | `## Algorithm`, lines 198-203 | The page says `TryCheckOverloadCandidateDirections` enforces `in`, `out`, `inout`, and `ref` parameter directions and rejects non-l-values for output parameters. The function's source comment says that l-value/parameter checking is currently done elsewhere and that this step only checks mutability of the implicit `this` parameter where necessary. | `source/slang/slang-check-overload.cpp:1018-1024` says direction/l-value checking is done elsewhere and this step checks only `this` mutability; `source/slang/slang-check-overload.cpp:1030-1039` rejects a mutating method on an immutable base expression. | Replace the direction-step description with the actual mutating-`this` check and name `MutatingMethodOnImmutableValue`/related diagnostics, rather than claiming general output-argument l-value enforcement here. |
-| F-004 | minor | `## Partial generic application`, lines 442-446 | The page says `PartiallyAppliedGenericExpr` carries "the bound substitution and the unresolved generic parameters." The AST node stores `baseGenericDeclRef` and `providedOrdinaryArgs`; the source comment explicitly says witness arguments are not stored there and are formed later after remaining ordinary arguments are inferred. | `source/slang/slang-ast-expr.h:955-964` lists `originalExpr`, `baseExpr`, `baseGenericDeclRef`, and `providedOrdinaryArgs`; `source/slang/slang-check-overload.cpp:1552-1558` stores only ordinary arguments from the candidate substitution. | Rephrase the data-shape claim to say the node carries the generic decl-ref plus the already-provided ordinary argument prefix; avoid saying it stores unresolved parameters or a full bound substitution. |
-| F-005 | minor | `## Operator overloading`, lines 462-476 | The operator-cache key description omits `isGLSLMode` and says the key captures the operator name plus operand `BasicType` pair. The source key has `operatorName`, `isGLSLMode`, and two `BasicTypeKey` entries; `fromOperatorExpr` fills `operatorName` from an `IntrinsicOpModifier` on a candidate declaration rather than directly from the surface operator name. | `source/slang/slang-check-impl.h:197-209` declares `operatorName`, `isGLSLMode`, and `args[2]`; `source/slang/slang-check-impl.h:230-264` sets `operatorName = intrinsicOp->op`; `source/slang/slang-check-overload.cpp:3166-3172` sets `key.isGLSLMode` before cache lookup. | Update the cache-key prose to mention `isGLSLMode` and that the cached operator identifier is derived from the intrinsic op modifier found on applicable overloaded definitions. |
-
-## No-issues notes
-- The target front matter has every required key, and the digest value is a 64-character lowercase hexadecimal SHA-256-like string.
-- The probe-phase order in the Mermaid diagram matches `TryCheckOverloadCandidate` for arity, fixity, types, directions, constraints, visibility, and applicable status.
-- The partial-generic flag sites at lines 413, 490, 578, and 665 and the final `PartiallyAppliedGenericExpr` creation at line 1547 are real source locations.
-- Ambiguous and no-applicable diagnostic identifiers in the edge-case section match entries in `slang-diagnostics.lua`.
+| F-001 | critical | `## Conversion costs`, line 594 | The `kConversionCost_LValueCast` row says the surcharge applies “whenever the source is an l-value,” and that `f(v)` with an ordinary `float` parameter pays it. Overload probing constructs the source qualification from the **parameter’s** l-value requirement, so that example does not acquire the surcharge merely because `v` is a variable. The surcharge also belongs to the initializer-conversion branch, rather than every conversion path. | `source/slang/slang-check-overload.cpp:897` constructs `QualType(arg.type, paramType.isLeftValue)` and passes it to `canCoerce` at line 914. `source/slang/slang-check-conversion.cpp:3017-3024` conditionally adds the surcharge within the selected-initializer branch; earlier paths, such as matrix-layout conversion at line 2370, return independently. | Describe the surcharge as conditional on the `QualType` reaching that initializer-conversion branch. Remove the ordinary `f(v)` versus `f(1)` example and the claim that this surcharge explains ordinary exact-match preference. |
+| F-002 | major | `### The general path`, lines 1085–1091 | The receiver explanation cites nonexistent `Breadcrumb::Kind::This` and `ThisParameterMode` symbols. It also incorrectly says explicit member lookup for call/subscript operators necessarily creates such a breadcrumb. The current representation distinguishes implicit `ThisExpr` and `ThisType` breadcrumbs; explicit operator lookup retains the supplied receiver expression. | `source/slang/slang-ast-support-types.h:1388-1426` declares `ThisExpr`, `ThisType`, and the scope invariant. Neither obsolete symbol occurs in `source/slang`. `source/slang/slang-lookup.cpp:1067` begins member lookup with no breadcrumb, while `source/slang/slang-check-expr.cpp:5394-5399` passes the existing callee expression as the member base. | Replace this paragraph’s breadcrumb claim with the explicit receiver flow through `createLookupResultExpr` and `context.baseExpr`. For implicit receiver lookup, reference `ThisExpr`/`ThisType` and link to `lookup.md`; remove `ThisParameterMode` and its listed values. |
+| F-003 | major | `### Tie-breaking comparator`, step 3, lines 710–731 | The required tie-breaking account substantially abbreviates `CompareLookupResultItems`, omitting rules that can determine the winner: non-generic versus generic extensions, derived aggregate members, subscript accessor supersets, and explicit versus synthesized declarations. Its stated non-extension preference also omits the synthesized-default-constructor exception. | `source/slang/slang-check-overload.cpp:2024-2053` contains the constructor exception and generic-extension comparison; lines 2081–2095 compare aggregate ancestry; lines 2100–2137 compare subscript accessor sets; lines 2143–2149 prefer declarations that are not effectively synthesized. | Extend step 3 with these rules in source order. Explicitly qualify the non-extension preference with the synthesized-default-constructor exception. Keep the additions within the existing comparator section. |
+| F-004 | minor | `## Conversion costs`, lines 599–601 | The citation locating `canConvertImplicitly` at line `3328` points into cast-expression construction, 136 lines before the named function. Other citations in the document already use the correct location. | `source/slang/slang-check-conversion.cpp:3328` is `castExpr->functionExpr = typeExpr;`; `canConvertImplicitly` is defined at lines 3464–3470. | Change this citation from `3328` to `3464-3470`. |
+| F-005 | minor | Source citations at lines 355, 789, 826, 990, and 996 | The page cites five source files absent from its watched paths: `slang-diagnostics.lua`, `slang-check-modifier.cpp`, `slang-lookup.cpp`, `slang-check-decl.cpp`, and `slang-compile-request.cpp`. The family contract requires expanding watched paths when such citations are necessary, with a corresponding note in the page. | `docs/generated/design/_meta/manifest.yaml:716-734` lists the watched paths and excludes these files. `docs/generated/design/_meta/prompts/_common.md`, “Name-resolution family contract,” explicitly requires expanding the manifest for citations outside those paths. | Add these five `source/slang/` paths to this document’s manifest entry and briefly note the expansion in `## Source`, or remove the direct implementation claims and defer to appropriate peer pages. |

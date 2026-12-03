@@ -1,19 +1,20 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-20T12:30:00+00:00
-//META: source_commit=ef4af96c0996402dfe65ab0fdd347e4ae7e1a742
+//META: model=claude-sonnet-5-5
+//META: generated_at=2026-11-08T21:32:51Z
+//META: source_commit=ae4e57957a0adad3061b069b0e0eec8217779338
 //META: doc_ref=docs/generated/design/cross-cutting/diagnostics.md#source-locations-and-message-rendering
-//META: doc_section_digest=d4c1621bec12a7398cb1a9674411d74b7313361b2b6d60447dbaae79eb52f58e
-//META: purpose=The sink decodes SourceLoc via SourceManager and renders the location with the test file's path so consumers can navigate to the offending site.
-//META: intent=negative
+//META: doc_section_digest=b56b816820af1c15450b34e955f5435969bcf8f2936c6dbb068f8ab21ec3dca3
+//META: purpose=The sink renders the decoded location as a `file:line:column` triple naming the source file.
+//META: intent=functional
 //META: pipeline_stage=check
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// The doc claims the sink uses SourceManager to decode SourceLoc into
-// path information for the user. Verify that the rendered diagnostic
-// names this source file so a downstream tool can open it.
+// Verifies that the sink decodes the SourceLoc through SourceManager into a
+// location that names the originating file. CHECK asserts this file's name
+// appears alongside the undefined-identifier message, which is only possible
+// if the path component of the decoded triple survives rendering.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target hlsl -entry main -stage compute
 
 [numthreads(1, 1, 1)]
 void main(uint3 tid : SV_DispatchThreadID)

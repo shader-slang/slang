@@ -1,7 +1,7 @@
 // Test that 8-bit types use OpBitcast per SPIR-V spec
 // Per spec: scalar or vector of numerical types must use OpBitcast
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -O0
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly
 
 // Per SPIR-V spec: 8-bit types MUST use direct OpBitcast (no lowering/splitting)
 // CHECK-DAG: OpBitcast %char %
@@ -10,7 +10,7 @@
 // CHECK-DAG: OpBitcast %v3uchar %
 // CHECK-DAG: OpBitcast %v4char %
 
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=OUT):-vk -compute -emit-spirv-directly -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all-dx11-dx12-wgpu, filecheck-buffer=OUT):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[42 200 10 20 30 100 150 200 1 2 3 4 5 6 7 8], stride=4):name=inputBuffer
 RWStructuredBuffer<uint> inputBuffer;

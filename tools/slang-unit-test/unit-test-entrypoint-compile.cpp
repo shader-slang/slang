@@ -1,7 +1,7 @@
 // unit-test-entrypoint-compile.cpp
 
-#include "../../source/core/slang-io.h"
-#include "../../source/core/slang-process.h"
+#include "core/slang-io.h"
+#include "core/slang-process.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -11,7 +11,7 @@
 
 using namespace Slang;
 
-SLANG_UNIT_TEST(entryPointCompile)
+SLANG_UNIT_TEST(entryPointCompile, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(

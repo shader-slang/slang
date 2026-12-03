@@ -1,17 +1,18 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-20T13:09:57Z
-//META: source_commit=3250005059a2746ebc504a9d3f71ed112f1f2b94
-//META: doc_ref=docs/generated/design/ast-reference/declarations.md#nodes
-//META: doc_section_digest=27f253003cd15aae74f1aea7cff6d2c4178b22d296301b6ed8e2aa0baf6c9884
-//META: purpose=A GenericTypeConstraintDecl records a constraint (T : I); a satisfying type argument compiles and a non-satisfying one is diagnosed.
+//META: model=claude-opus-5[1m]
+//META: generated_at=2026-08-04T00:00:00+00:00
+//META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
+//META: doc_ref=docs/generated/design/ast-reference/declarations.md#generictypeconstraintdecl-as-an-interface-requirement
+//META: doc_section_digest=cb681a5a5428e160c2311cbf091e8eda34ecba068f868b779a464083304bb62f
+//META: purpose=A `<T : I>` parameter bound records a subtype constraint; a satisfying type argument lets the body call the interface's members.
 //META: intent=functional
 //META: pipeline_stage=check
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// Verifies the documented role of GenericTypeConstraintDecl: the
-// generic function constrains `T : IShape`. A struct that conforms
-// is accepted; the dispatch reaches the conforming `area()`.
+// Verifies that a constraint written in the generic parameter list admits the
+// interface's members inside the body. The generic calls `area()` on its
+// parameter and is instantiated with a conforming struct; the CHECK asserts
+// the conformer's result, which is only reachable through the constraint.
 
 //TEST:INTERPRET(filecheck=CHECK):
 

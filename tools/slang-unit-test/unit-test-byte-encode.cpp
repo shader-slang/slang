@@ -1,13 +1,13 @@
 // unit-test-byte-encode.cpp
 
-#include "../../source/core/slang-byte-encode-util.h"
+#include "core/slang-byte-encode-util.h"
 #include "unit-test/slang-unit-test.h"
 
 #include <stdlib.h>
 
 using namespace Slang;
 
-SLANG_UNIT_TEST(byteEncode)
+SLANG_UNIT_TEST(byteEncode, NoRenderApi)
 {
     {
         SLANG_CHECK(ByteEncodeUtil::calcMsb8(0) == -1);

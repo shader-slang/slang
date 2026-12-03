@@ -1,9 +1,9 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-20T21:00:00+00:00
-//META: source_commit=781ed4aac159d764c5350d082058d68d4f91b785
+//META: model=claude-opus-5[1m]
+//META: generated_at=2026-08-04T00:00:00+00:00
+//META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/target-pipelines/cuda.md#phase-c-cuda-legalization-lowering-phi-elimination
-//META: doc_section_digest=2314d32203f54be9e61ab85654673e194c467242384d7feb583ce0587536f9da
+//META: doc_section_digest=c5ba7e7159f13cfe3513cb6c3fd83b45567125805d4d70af544f0ece98ee1feb
 //META: purpose=Verifies legalizeArrayReturnType produces a FixedArray<T,1> * out-parameter for the lower-edge N=1 case on CUDA emit.
 //META: intent=boundary
 //META: pipeline_stage=emit

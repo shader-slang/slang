@@ -1,7 +1,7 @@
 // unit-test-function-lookup-resolution.cpp
 
-#include "../../source/core/slang-io.h"
-#include "../../source/core/slang-process.h"
+#include "core/slang-io.h"
+#include "core/slang-process.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -20,7 +20,7 @@ static String getTypeFullName(slang::TypeReflection* type)
 
 // Test that the reflection API provides correctly resolved lookup results.
 
-SLANG_UNIT_TEST(functionLookupResolution)
+SLANG_UNIT_TEST(functionLookupResolution, NoRenderApi)
 {
     // Source for a module that contains an undecorated entrypoint.
     const char* userSourceBody = R"(

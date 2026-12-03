@@ -1,10 +1,10 @@
 // unit-test-sha1.cpp
-#include "../../source/core/slang-crypto.h"
+#include "core/slang-crypto.h"
 #include "unit-test/slang-unit-test.h"
 
 using namespace Slang;
 
-SLANG_UNIT_TEST(crypto)
+SLANG_UNIT_TEST(crypto, NoRenderApi)
 {
     // HashDigest
     {

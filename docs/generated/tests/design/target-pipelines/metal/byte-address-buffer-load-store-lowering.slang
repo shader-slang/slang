@@ -1,18 +1,20 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-20T17:50:00Z
-//META: source_commit=2aa9f69f5e2e75f6e2f4231a451a1a022818e18b
+//META: model=claude-sonnet-5-5
+//META: generated_at=2026-11-02T10:45:10+00:00
+//META: source_commit=6815ed82d5e8c95b0e1258ca2eba0ca9c7825d86
 //META: doc_ref=docs/generated/design/target-pipelines/metal.md#phase-c-metal-legalization-lowering-phi-elimination
-//META: doc_section_digest=de6a2b24718ef9344624fa3cfc660b5e13c913b28787d2b06b2db1085587ae5e
-//META: purpose=ByteAddressBuffer.Load<T>/Store<T> lower under Metal's legalizeByteAddressBufferOps options (scalarizeVectorLoadStore=true, lowerBasicTypeOps=true) into pointer-indexed accesses with as_type<T> bitcasts.
+//META: doc_section_digest=c5af8ae560515f62aefb59225c78774ee7d8bd8656a9f3cf1b634fcb3e1f88e4
+//META: purpose=`legalizeByteAddressBufferOps` runs with Metal options (`scalarizeVectorLoadStore`, `lowerBasicTypeOps`), so a `ByteAddressBuffer.Load<uint>` becomes a pointer-indexed read wrapped in `as_type<uint>`.
 //META: intent=functional
 //META: pipeline_stage=ir-pass
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// Metal options for `legalizeByteAddressBufferOps`:
-// scalarizeVectorLoadStore=true, lowerBasicTypeOps=true,
-// translateToStructuredBufferOps=false. The emitted text shows
-// pointer-indexed array accesses with `as_type<T>` wrappers.
+// Verifies the Metal option set for byte-address lowering: with
+// `lowerBasicTypeOps=true` the raw 32-bit word read out of the buffer has
+// to be reinterpreted rather than loaded as a typed element, which on MSL
+// is spelled `as_type<T>`. The kernel loads a word and stores a modified
+// word so both directions stay live; CHECK asserts both the load-side and
+// store-side `as_type<...>` wrappers appear.
 
 //TEST:SIMPLE(filecheck=CHECK):-target metal -entry main -stage compute
 
@@ -27,5 +29,5 @@ void main(uint3 tid : SV_DispatchThreadID)
     dst.Store<uint>(tid.x * 4, v + 1);
 }
 
-// CHECK: as_type<uint>
 // CHECK: as_type<uint32_t>
+// CHECK-SAME: as_type<uint>

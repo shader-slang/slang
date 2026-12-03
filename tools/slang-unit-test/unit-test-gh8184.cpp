@@ -1,7 +1,7 @@
 // unit-test-gh8184.cpp
 
-#include "../../source/core/slang-io.h"
-#include "../../source/core/slang-process.h"
+#include "core/slang-io.h"
+#include "core/slang-process.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -23,7 +23,7 @@ using namespace Slang;
 // 3. Make sure internal exceptions does not leak through
 //    IComponentType::getEntryPointCode/getTargetCode.
 //
-SLANG_UNIT_TEST(gh8184)
+SLANG_UNIT_TEST(gh8184, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     {

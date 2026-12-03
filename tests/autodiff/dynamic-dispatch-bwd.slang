@@ -3,7 +3,7 @@
 // GPU backends), this test uses manual if/else existential construction with
 // no_diff() wrappers to exercise a distinct code path.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 RWStructuredBuffer<float> outputBuffer;
@@ -22,7 +22,6 @@ struct A : IFoo
     __init(float a) { this.a = a; }
 
     [Differentiable]
-    [NoDiffThis]
     float calc(float x)
     {
         // f(x) = a * x^2, df/dx = 2*a*x
@@ -37,7 +36,6 @@ struct B : IFoo
     __init(float b) { this.b = b; }
 
     [Differentiable]
-    [NoDiffThis]
     float calc(float x)
     {
         // f(x) = b * x^3, df/dx = 3*b*x^2

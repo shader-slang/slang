@@ -6,7 +6,7 @@ set(SLANG_FIDDLE_INPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 set(SLANG_FIDDLE_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/fiddle")
 
 file(
-    GLOB SLANG_FIDDLE_INPUT_FILE_NAMES
+    GLOB_RECURSE SLANG_FIDDLE_INPUT_FILE_NAMES
     CONFIGURE_DEPENDS
     RELATIVE "${SLANG_FIDDLE_INPUT_DIR}"
     "*.h"
@@ -18,7 +18,7 @@ list(
     PREPEND "${SLANG_FIDDLE_INPUT_DIR}/"
     OUTPUT_VARIABLE SLANG_FIDDLE_INPUTS
 )
-glob_append(SLANG_FIDDLE_LUA_INPUTS "*.lua")
+file(GLOB_RECURSE SLANG_FIDDLE_LUA_INPUTS CONFIGURE_DEPENDS "*.lua")
 
 list(
     TRANSFORM SLANG_FIDDLE_INPUT_FILE_NAMES
@@ -26,6 +26,20 @@ list(
     OUTPUT_VARIABLE SLANG_FIDDLE_OUTPUTS
 )
 list(TRANSFORM SLANG_FIDDLE_OUTPUTS PREPEND "${SLANG_FIDDLE_OUTPUT_DIR}/")
+
+# Fiddle mirrors each input's relative path below the output directory. We create
+# the corresponding directories because `slang-fiddle` does not create parents
+# when writing its generated files.
+set(SLANG_FIDDLE_OUTPUT_DIRS "${SLANG_FIDDLE_OUTPUT_DIR}")
+foreach(slang_fiddle_output IN LISTS SLANG_FIDDLE_OUTPUTS)
+    get_filename_component(
+        slang_fiddle_output_dir
+        "${slang_fiddle_output}"
+        DIRECTORY
+    )
+    list(APPEND SLANG_FIDDLE_OUTPUT_DIRS "${slang_fiddle_output_dir}")
+endforeach()
+list(REMOVE_DUPLICATES SLANG_FIDDLE_OUTPUT_DIRS)
 
 #
 # slang-fiddle is a many-input / many-output generator that uses
@@ -44,7 +58,7 @@ set(SLANG_FIDDLE_STAMP "${SLANG_FIDDLE_OUTPUT_DIR}/.fiddle.stamp")
 add_custom_command(
     OUTPUT ${SLANG_FIDDLE_STAMP}
     BYPRODUCTS ${SLANG_FIDDLE_OUTPUTS}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${SLANG_FIDDLE_OUTPUT_DIR}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${SLANG_FIDDLE_OUTPUT_DIRS}
     COMMAND
         slang-fiddle -i "${SLANG_FIDDLE_INPUT_DIR}/" -o
         "${SLANG_FIDDLE_OUTPUT_DIR}/" ${SLANG_FIDDLE_INPUT_FILE_NAMES}
@@ -89,6 +103,26 @@ set_source_files_properties(
         COMPILE_OPTIONS "${RICH_DIAG_SIZE_OPT_FLAGS}"
 )
 
+# MSVC can exceed the COFF section limit for this translation unit in optimized
+# ARM64 builds. Use the extended object format to accommodate its generated code.
+set_property(
+    SOURCE semantic-checking/slang-check-decl.cpp
+    APPEND
+    PROPERTY COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/bigobj>"
+)
+
+# mimalloc-new-delete.h defines the aligned operator new/delete overloads only when __cplusplus
+# reports C++17 or later, which MSVC does only with /Zc:__cplusplus. We set the option on this file
+# alone because it changes the __cplusplus checks in every header a file includes, such as
+# slang-common.h. The file also skips the precompiled header, which is built without the option,
+# because MSVC expects a file that uses a precompiled header to be compiled with consistent options.
+set_source_files_properties(
+    slang-mimalloc.cpp
+    PROPERTIES
+        SKIP_PRECOMPILE_HEADERS ON
+        COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/Zc:__cplusplus>"
+)
+
 #
 # generate capability files
 #
@@ -111,7 +145,7 @@ add_custom_command(
     COMMAND
         slang-capability-generator ${SLANG_CAPABILITY_SOURCE} --target-directory
         ${SLANG_CAPABILITY_OUTPUT_DIR} --doc
-        "${slang_SOURCE_DIR}/docs/user-guide/a3-02-reference-capability-atoms.md"
+        "${slang_SOURCE_DIR}/docs/user-guide/a4-02-reference-capability-atoms.md"
     DEPENDS ${SLANG_CAPABILITY_SOURCE} slang-capability-generator
     WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
     VERBATIM
@@ -165,6 +199,19 @@ set(SLANG_RECORD_REPLAY_SYSTEM
     "${slang_SOURCE_DIR}/source/slang-record-replay"
     "${slang_SOURCE_DIR}/source/slang-record-replay/proxy"
 )
+
+# When SLANG_ENABLE_RECORD_REPLAY is OFF we exclude the record-replay sources from both the slang
+# library and the slang-common-objects object target. slang_add_target reports an error for a
+# keyword given no values, so we omit the whole EXTRA_SOURCE_DIRS fragment rather than pass it an
+# empty list.
+if(SLANG_ENABLE_RECORD_REPLAY)
+    set(slang_record_replay_source_args
+        EXTRA_SOURCE_DIRS
+        ${SLANG_RECORD_REPLAY_SYSTEM}
+    )
+else()
+    set(slang_record_replay_source_args)
+endif()
 
 add_custom_command(
     OUTPUT ${SLANG_LOOKUP_GENERATED_SOURCE}
@@ -225,14 +272,14 @@ add_custom_target(
     copy_slang_headers
     COMMAND
         ${CMAKE_COMMAND} -E make_directory
-        "${CMAKE_BINARY_DIR}/$<CONFIG>/include"
+        "${slang_BINARY_DIR}/$<CONFIG>/include"
     COMMAND
         ${CMAKE_COMMAND} -E copy_directory "${slang_SOURCE_DIR}/include"
-        "${CMAKE_BINARY_DIR}/$<CONFIG>/include"
+        "${slang_BINARY_DIR}/$<CONFIG>/include"
     COMMAND
         ${CMAKE_COMMAND} -E copy
         "${CMAKE_CURRENT_BINARY_DIR}/slang-version-header/slang-tag-version.h"
-        "${CMAKE_BINARY_DIR}/$<CONFIG>/include/slang-tag-version.h"
+        "${slang_BINARY_DIR}/$<CONFIG>/include/slang-tag-version.h"
 )
 set_target_properties(copy_slang_headers PROPERTIES FOLDER "generated")
 
@@ -249,18 +296,23 @@ set(slang_build_args
     INCLUDE_DIRECTORIES_PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}/slang-version-header
     ${CMAKE_CURRENT_BINARY_DIR}/../standard-modules/slang-standard-module-config-header
+    ${slang_SOURCE_DIR}/tools
     EXPORT_MACRO_PREFIX
     SLANG
     EXPORT_TYPE_AS
     ${SLANG_LIB_TYPE}
-    EXTRA_SOURCE_DIRS
-    ${SLANG_RECORD_REPLAY_SYSTEM}
+    ${slang_record_replay_source_args}
+    EXTRA_COMPILE_DEFINITIONS_PRIVATE
+    SLANG_ENABLE_RECORD_REPLAY=$<BOOL:${SLANG_ENABLE_RECORD_REPLAY}>
     REQUIRES
     copy_slang_headers
     generate_standard_module_config_header
     PRECOMPILE_HEADERS
     ${slang_SOURCE_DIR}/source/core/slang-basic.h
-    ${slang_SOURCE_DIR}/source/slang/slang-compiler.h
+    # slang-compiler.h transitively includes generated .fiddle headers whose macros are keyed on
+    # __LINE__. GCC can restore inconsistent FIDDLE macro state from its PCH even in a clean build,
+    # so keep those headers out of the GCC PCH. See #12227.
+    "$<$<NOT:$<CXX_COMPILER_ID:GNU>>:${slang_SOURCE_DIR}/source/slang/slang-compiler.h>"
 )
 set(slang_link_args
     LINK_WITH_PRIVATE
@@ -361,6 +413,57 @@ set_target_properties(
         MACHO_COMPATIBILITY_VERSION 0.0.0
         MACHO_CURRENT_VERSION ${SLANG_VERSION_NUMERIC}
 )
+
+# A non-embedded shared library normally creates this cache on the first global-session request.
+# Generate it from the build's core archive after the shared library is linked so the first slangc
+# invocation can load the same archive without compiling the core module again.
+if(NOT SLANG_EMBED_CORE_MODULE AND SLANG_LIB_TYPE STREQUAL "SHARED")
+    # Place the cache beside the shared library: DLLs use the runtime directory on Windows, while
+    # shared libraries use the library directory on other platforms.
+    if(WIN32)
+        get_target_property(
+            core_module_cache_dir
+            slang
+            RUNTIME_OUTPUT_DIRECTORY
+        )
+        set(core_module_cache_install_dir ${runtime_subdir})
+    else()
+        get_target_property(
+            core_module_cache_dir
+            slang
+            LIBRARY_OUTPUT_DIRECTORY
+        )
+        set(core_module_cache_install_dir ${library_subdir})
+    endif()
+    set(core_module_cache "${core_module_cache_dir}/slang-core-module.bin")
+
+    add_custom_target(
+        generate_core_module_cache
+        ALL
+        COMMAND
+            "$<TARGET_FILE:slang-core-module-cache>" "$<TARGET_FILE:slang>"
+            "${core_module_archive_without_timestamp}" "${core_module_cache}"
+        BYPRODUCTS "${core_module_cache}"
+        DEPENDS slang-core-module-cache slang
+        COMMENT "Generating timestamped core module cache"
+        VERBATIM
+    )
+    add_dependencies(generate_core_module_cache generate_core_module)
+    set_target_properties(
+        generate_core_module_cache
+        PROPERTIES FOLDER generated
+    )
+
+    # CMake installation preserves the shared library's timestamp, so this cache stays valid.
+    # Other packaging must also preserve it; otherwise the runtime rejects and regenerates the
+    # cache on first use.
+    install(
+        FILES "${core_module_cache}"
+        DESTINATION ${core_module_cache_install_dir}
+        COMPONENT generators
+        EXCLUDE_FROM_ALL
+    )
+endif()
 
 #
 # Windows proxy DLL for backward compatibility

@@ -1,29 +1,30 @@
 ---
 remediation_report: true
-remediator_model: claude-opus-4.8
-remediated_at: 2026-06-12T14:15:55Z
+remediator_model: claude-sonnet-5-5
+remediated_at: 2026-11-02T21:03:17Z
 target_doc: target-pipelines/wgsl.md
 review_report: ../../reviews/target-pipelines/wgsl.md.review.md
-target_doc_source_commit_before: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-target_doc_source_commit_after: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-actions: { fixed: 3, rejected_bogus: 0, rejected_out_of_scope: 0, deferred: 0, escalated: 0 }
+target_doc_source_commit_before: 2518a942d59b1228fc8cc70a37739baab82b6002
+target_doc_source_commit_after: 2518a942d59b1228fc8cc70a37739baab82b6002
+actions:
+  fixed: 4
+  rejected_bogus: 0
+  rejected_out_of_scope: 0
+  deferred: 0
+  escalated: 0
 ---
 
 # Remediation report for target-pipelines/wgsl.md
 
 ## Summary
 
-All three review findings were correct and in-contract, so all three were fixed.
-F-001 corrected the `floatNonUniformResourceIndex` callout to match the source, which
-states WGSL drops the wrapper (no annotation exists) rather than forwarding it to a SPIR-V
-NonUniform decoration via Tint. F-002 added the missing `checkStaticAssert` table row so the
-Phase B table matches its diagram, and F-003 renamed the Phase D table column to the
-contract-required `Pass`.
+All four findings were verified against the current source and fixed in the document. The two lowering-requirement scans now have table rows, three wrong File links were corrected, and the line-directive and varying-legalization descriptions were qualified. No findings were rejected, deferred, or escalated.
 
 ## Actions
 
 | Finding ID | Action | Rationale | Fix summary |
 | --- | --- | --- | --- |
-| F-001 | fixed | Confirmed against `source/slang/slang-ir-float-non-uniform-resource-index.cpp:42-57`: WGSL/WebGPU has no non-uniform annotation, so the `CLikeSourceEmitter` base drops the wrapper at emit time and the decoration machinery is SPIR-V-only. The doc's claim that Tint forwards the marker to a SPIR-V NonUniform decoration is contradicted. | Rewrote the callout to state textual mode only repositions the wrapper and the emitter drops it for WGSL; removed the Tint-forwarding claim. |
-| F-002 | fixed | Confirmed `checkStaticAssert` is a direct call after `specializeArrayParameters` (`slang-emit.cpp:1794`) and appears as diagram node `cSA`; the target-pipeline contract (`_common.md:326-335`) requires one table row per pass node. | Added Phase B table row 67 for `checkStaticAssert` (defined in `slang-emit.cpp` at line ~580; direct call after specialization). |
-| F-003 | fixed | Confirmed the Phase D table used header `Pass / step`; the contract (`_common.md:329-335`) requires the exact column `Pass`. | Renamed the Phase D table second column from `Pass / step` to `Pass`. |
+| F-001 | fixed | `source/slang/slang-emit.cpp:1085` and `:1666` are direct `calcRequiredLoweringPassSet` calls drawn in the diagrams but absent from the tables, violating the companion-table contract (`_common.md` line 363). | Added Phase A row 3 and Phase B row 20; renumbered later rows and updated in-table row references (31, 35, 73). |
+| F-002 | fixed | `checkAutodiffPatterns` is defined at `source/slang/slang-ir-autodiff.cpp:1037`, `removeWeakUseInsts` at `slang-emit.cpp:1000`, `simplifyForEmit` at `slang-ir-simplify-for-emit.cpp:505`. | Replaced the three File links. |
+| F-003 | fixed | `slang-emit.cpp:2985` guards the target switch with `lineDirectiveMode == LineDirectiveMode::Default`. | Qualified the Phase D row 1 and Conditional gates descriptions. |
+| F-004 | fixed | `slang-ir-legalize-varying-params.cpp:3416` packs only parameters with a VaryingInput offset; `:4186-4187` returns early for a void result type. | Reworded the `legalizeIRForWGSL` step to conditional input packing and non-void result wrapping. |

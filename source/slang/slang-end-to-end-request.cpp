@@ -4,7 +4,6 @@
 #include "compiler-core/slang-pretty-writer.h"
 #include "core/slang-memory-file-system.h"
 #include "core/slang-performance-profiler.h"
-#include "slang-check-impl.h"
 #include "slang-compiler.h"
 #include "slang-emit-dependency-file.h"
 #include "slang-module-library.h"
@@ -12,7 +11,8 @@
 #include "slang-reflection-json.h"
 #include "slang-repro.h"
 #include "slang-rich-diagnostics.h"
-#include "slang-serialize-container.h"
+#include "slang/semantic-checking/slang-check-impl.h"
+#include "slang/serialization/slang-serialize-container.h"
 
 // TODO: The "artifact" system is a scourge.
 #include "compiler-core/slang-artifact-associated-impl.h"
@@ -97,7 +97,13 @@ EndToEndCompileRequest::queryInterface(SlangUUID const& uuid, void** outObject)
     return SLANG_E_NO_INTERFACE;
 }
 
-// Try to infer a single common source language for a request
+// Infer a common input language only for slangc's convenience target selection.
+//
+// This deliberately uses the request-level language available before preprocessing. The
+// command-line tool's target inference is a best-effort DWIM policy layered above the compiler,
+// not part of source-language resolution. A later `#version` or `#language` compatibility override
+// therefore does not revise an already inferred target; users relying on such an override should
+// select their target explicitly.
 static SourceLanguage inferSourceLanguage(FrontEndCompileRequest* request)
 {
     SourceLanguage language = SourceLanguage::Unknown;
@@ -124,6 +130,16 @@ static SourceLanguage inferSourceLanguage(FrontEndCompileRequest* request)
 SlangResult EndToEndCompileRequest::executeActionsInner()
 {
     SLANG_PROFILE_SECTION(endToEndActions);
+
+    // `-allow-glsl` used to enable an independent collection of parser, semantic, and IR
+    // behaviors without changing the declared language of any translation unit. Reduce it to the
+    // single meaning that this request's input translation units are GLSL. The compatibility bit
+    // is request-local because source modules loaded during semantic checking share the linkage
+    // but are not additional inputs governed by this option. `parseTranslationUnit()` separately
+    // handles the session-owned spelling stored in the front-end option set; the front-end
+    // request's once-only diagnostic guard makes both paths safe when a session supplies both.
+    if (getLegacyAllowGLSLInput())
+        getFrontEndReq()->applyLegacyAllowGLSLInputOptionToAllTranslationUnits();
 
     // If no code-generation target was specified, then try to infer one from the source language,
     // just to make sure we can do something reasonable when invoked from the command line.
@@ -180,6 +196,18 @@ SlangResult EndToEndCompileRequest::executeActionsInner()
         return SLANG_FAIL;
     }
 
+    const bool hasExplicitSeparateDebugInfoOutputPath = _hasExplicitSeparateDebugInfoOutputPath();
+    if (hasExplicitSeparateDebugInfoOutputPath && !optionSet.shouldEmitSeparateDebugInfo())
+    {
+        getSink()->diagnose(Diagnostics::SeparateDebugInfoOutputWithoutSeparateDebugInfo{});
+        return SLANG_FAIL;
+    }
+    if (hasExplicitSeparateDebugInfoOutputPath && m_containerFormat != ContainerFormat::None)
+    {
+        getSink()->diagnose(Diagnostics::SeparateDebugInfoOutputWithContainer{});
+        return SLANG_FAIL;
+    }
+
     // We only do parsing and semantic checking if we *aren't* doing
     // a pass-through compilation.
     //
@@ -193,19 +221,44 @@ SlangResult EndToEndCompileRequest::executeActionsInner()
         return SLANG_OK;
     }
 
+    // Parse, bind, and check the supplied generic arguments before the -no-codegen return below.
+    // For example, if MetalOnly has [require(metal)], then
+    // `-entry main -specialize MetalOnly -target hlsl -no-codegen` must reject that argument.
+    // These calls record the checked arguments in component types. The post-link IR specialization
+    // pass runs later during code generation.
+    if (m_passThrough == PassThroughMode::None)
+    {
+        // Checking the specialization arguments runs semantic analysis, which allocates
+        // nodes through the thread-local "current" AST builder. The front-end's own
+        // `SLANG_AST_BUILDER_RAII` scope has already popped by this point, so without
+        // this scope a builder left behind by an earlier compilation on the same
+        // thread would silently become current.
+        SLANG_AST_BUILDER_RAII(getLinkage()->getASTBuilder());
+
+        m_specializedGlobalComponentType = createSpecializedGlobalComponentType(this);
+        if (getSink()->getErrorCount() != 0)
+            return SLANG_FAIL;
+
+        m_specializedGlobalAndEntryPointsComponentType =
+            createSpecializedGlobalAndEntryPointsComponentType(this, m_specializedEntryPoints);
+        if (getSink()->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
+
     // If command line specifies to skip codegen, we exit here.
     // Note: this is a debugging option.
     //
     if (getOptionSet().getBoolOption(CompilerOptionName::SkipCodeGen))
     {
-        // We will use the program (and matching layout information)
-        // that was computed in the front-end for all subsequent
-        // reflection queries, etc.
-        //
-        m_specializedGlobalComponentType = getUnspecializedGlobalComponentType();
-        m_specializedGlobalAndEntryPointsComponentType =
-            getUnspecializedGlobalAndEntryPointsComponentType();
-        m_specializedEntryPoints = getFrontEndReq()->getUnspecializedEntryPoints();
+        // Keep the checked specialization available for reflection. Pass-through requests have
+        // no Slang specialization to check and retain their front-end components.
+        if (m_passThrough != PassThroughMode::None)
+        {
+            m_specializedGlobalComponentType = getUnspecializedGlobalComponentType();
+            m_specializedGlobalAndEntryPointsComponentType =
+                getUnspecializedGlobalAndEntryPointsComponentType();
+            m_specializedEntryPoints = getFrontEndReq()->getUnspecializedEntryPoints();
+        }
 
         SLANG_RETURN_ON_FAIL(maybeCreateContainer());
 
@@ -249,20 +302,8 @@ SlangResult EndToEndCompileRequest::executeActionsInner()
         }
     }
 
-    // If codegen is enabled, we need to move along to
-    // apply any generic specialization that the user asked for.
-    //
     if (m_passThrough == PassThroughMode::None)
     {
-        m_specializedGlobalComponentType = createSpecializedGlobalComponentType(this);
-        if (getSink()->getErrorCount() != 0)
-            return SLANG_FAIL;
-
-        m_specializedGlobalAndEntryPointsComponentType =
-            createSpecializedGlobalAndEntryPointsComponentType(this, m_specializedEntryPoints);
-        if (getSink()->getErrorCount() != 0)
-            return SLANG_FAIL;
-
         // For each code generation target, we will generate specialized
         // parameter binding information (taking global generic
         // arguments into account at this time).
@@ -403,9 +444,53 @@ String EndToEndCompileRequest::_getEntryPointPath(TargetRequest* targetReq, Inde
     return String();
 }
 
+void EndToEndCompileRequest::_collectExistingOutputArtifacts(
+    List<ExistingOutputArtifact>& outArtifacts)
+{
+    outArtifacts.clear();
+
+    auto linkage = getLinkage();
+    auto program = getSpecializedGlobalAndEntryPointsComponentType();
+    for (auto targetReq : linkage->targets)
+    {
+        auto targetProgram = program->getTargetProgram(targetReq);
+        if (targetProgram->getOptionSet().getBoolOption(CompilerOptionName::GenerateWholeProgram))
+        {
+            if (auto artifact = targetProgram->getExistingWholeProgramResult())
+            {
+                ExistingOutputArtifact outputArtifact;
+                outputArtifact.targetProgram = targetProgram;
+                outputArtifact.path = _getWholeProgramPath(targetReq);
+                outputArtifact.artifact = artifact;
+                outArtifacts.add(outputArtifact);
+            }
+        }
+        else
+        {
+            for (Index entryPointIndex = 0; entryPointIndex < program->getEntryPointCount();
+                 ++entryPointIndex)
+            {
+                if (auto artifact = targetProgram->getExistingEntryPointResult(entryPointIndex))
+                {
+                    ExistingOutputArtifact outputArtifact;
+                    outputArtifact.targetProgram = targetProgram;
+                    outputArtifact.path = _getEntryPointPath(targetReq, entryPointIndex);
+                    outputArtifact.artifact = artifact;
+                    outArtifacts.add(outputArtifact);
+                }
+            }
+        }
+    }
+}
+
+static bool _isStdoutArtifactPath(const String& path)
+{
+    return path.getLength() == 0 || path == "-";
+}
+
 SlangResult EndToEndCompileRequest::_writeArtifact(const String& path, IArtifact* artifact)
 {
-    if (path.getLength() > 0)
+    if (!_isStdoutArtifactPath(path))
     {
         SLANG_RETURN_ON_FAIL(ArtifactOutputUtil::writeToFile(artifact, getSink(), path));
     }
@@ -426,6 +511,16 @@ String EndToEndCompileRequest::_getExplicitCoverageManifestPath()
 bool EndToEndCompileRequest::_hasExplicitCoverageManifestPath()
 {
     return _getExplicitCoverageManifestPath().getLength() != 0;
+}
+
+String EndToEndCompileRequest::_getExplicitSeparateDebugInfoOutputPath()
+{
+    return getOptionSet().getStringOption(CompilerOptionName::SeparateDebugInfoOutput);
+}
+
+bool EndToEndCompileRequest::_hasExplicitSeparateDebugInfoOutputPath()
+{
+    return _getExplicitSeparateDebugInfoOutputPath().getLength() != 0;
 }
 
 // If the artifact carries coverage tracing metadata, write its JSON
@@ -524,7 +619,7 @@ SlangResult EndToEndCompileRequest::_maybeWriteCoverageManifest(
     }
     else
     {
-        if (path.getLength() == 0)
+        if (_isStdoutArtifactPath(path))
             return SLANG_OK;
         sidecarPath = path + ".coverage-manifest.json";
     }
@@ -595,7 +690,7 @@ static String _getDebugSpvPath(const String& basePath)
     return basePath + dbgExt;
 }
 
-String EndToEndCompileRequest::_getDebugArtifactPath(
+String EndToEndCompileRequest::_getSeparateDebugInfoOutputPath(
     TargetProgram* targetProgram,
     const String& path,
     IArtifact* artifact)
@@ -603,39 +698,144 @@ String EndToEndCompileRequest::_getDebugArtifactPath(
     if (!targetProgram->getOptionSet().shouldEmitSeparateDebugInfo())
         return String();
 
-    const auto dbgArtifact = getSeparateDbgArtifact(artifact);
-    if (!dbgArtifact)
+    const auto separateDebugInfoArtifact = getSeparateDbgArtifact(artifact);
+    if (!separateDebugInfoArtifact)
         return String();
+
+    const String explicitPath = _getExplicitSeparateDebugInfoOutputPath();
+    if (explicitPath.getLength() != 0)
+        return explicitPath;
+
+    // Preserve the legacy behavior as a fallback: without an explicit debug path, derive the
+    // sidecar location from the main `-o` output file. The separate-debug preflight runs before
+    // this helper's coverage-preflight caller and rejects stdout paths that cannot be derived.
+    SLANG_RELEASE_ASSERT(!_isStdoutArtifactPath(path));
 
     // The artifact's name may have been set to the debug build id hash, use
     // it as the filename if it exists.
-    String dbgPath = dbgArtifact->getName();
-    if (dbgPath.getLength() == 0)
-        dbgPath = _getDebugSpvPath(path);
+    String separateDebugInfoOutputPath = separateDebugInfoArtifact->getName();
+    if (separateDebugInfoOutputPath.getLength() == 0)
+    {
+        separateDebugInfoOutputPath = _getDebugSpvPath(path);
+    }
     else
-        dbgPath.append(".dbg.spv");
-    return dbgPath;
+    {
+        separateDebugInfoOutputPath.append(".dbg.spv");
+    }
+    return separateDebugInfoOutputPath;
 }
 
-SlangResult EndToEndCompileRequest::_maybeWriteDebugArtifact(
+SlangResult EndToEndCompileRequest::_validateSeparateDebugInfoOutputPaths()
+{
+    const String explicitPath = _getExplicitSeparateDebugInfoOutputPath();
+    const bool hasExplicitPath = explicitPath.getLength() != 0;
+
+    // This preflight has two modes. Fallback mode only rejects a debug-bearing stdout artifact,
+    // because it has no main output path from which to derive a sidecar path. Explicit mode counts
+    // debug artifacts and collects every other destination for the missing-data and collision
+    // checks after the loop.
+    List<String> otherOutputPaths;
+    Index debugArtifactCount = 0;
+    bool missingDerivedPath = false;
+
+    List<ExistingOutputArtifact> outputArtifacts;
+    _collectExistingOutputArtifacts(outputArtifacts);
+    for (const auto& outputArtifact : outputArtifacts)
+    {
+        // With an explicit path, compare it against every other output, including outputs from
+        // targets that do not themselves produce separate debug information.
+        if (hasExplicitPath)
+        {
+            // Normalize both spellings of stdout so an explicit `-` sidecar cannot collide with an
+            // implicit stdout main artifact.
+            otherOutputPaths.add(
+                _isStdoutArtifactPath(outputArtifact.path) ? String("-") : outputArtifact.path);
+
+            if (_findCoverageTracingMetadata(outputArtifact.artifact))
+            {
+                String coveragePath = _getExplicitCoverageManifestPath();
+                if (coveragePath.getLength() == 0 && !_isStdoutArtifactPath(outputArtifact.path))
+                {
+                    coveragePath = outputArtifact.path + ".coverage-manifest.json";
+                }
+                if (coveragePath.getLength() != 0)
+                    otherOutputPaths.add(coveragePath);
+            }
+        }
+
+        if (!getSeparateDbgArtifact(outputArtifact.artifact))
+            continue;
+
+        debugArtifactCount++;
+        // In fallback mode, the only invalid shape is a debug-bearing stdout artifact because it
+        // has no file path from which to derive the sidecar destination.
+        if (!hasExplicitPath && _isStdoutArtifactPath(outputArtifact.path))
+            missingDerivedPath = true;
+    }
+
+    if (missingDerivedPath)
+    {
+        getSink()->diagnose(Diagnostics::SeparateDebugInfoRequiresOutputPath{});
+        return SLANG_FAIL;
+    }
+
+    if (!hasExplicitPath)
+        return SLANG_OK;
+
+    const String reflectionPath =
+        getOptionSet().getStringOption(CompilerOptionName::EmitReflectionJSON);
+    if (reflectionPath.getLength() != 0)
+        otherOutputPaths.add(reflectionPath);
+    if (m_dependencyOutputPath.getLength() != 0)
+        otherOutputPaths.add(m_dependencyOutputPath);
+
+    if (debugArtifactCount == 0)
+    {
+        getSink()->diagnose(
+            Diagnostics::SeparateDebugInfoOutputWithoutDebugData{.path = explicitPath});
+        return SLANG_FAIL;
+    }
+    if (debugArtifactCount > 1)
+    {
+        getSink()->diagnose(
+            Diagnostics::SeparateDebugInfoOutputMultipleArtifacts{.path = explicitPath});
+        return SLANG_FAIL;
+    }
+
+    for (const auto& otherPath : otherOutputPaths)
+    {
+        if (_areOutputPathsEquivalent(explicitPath, otherPath))
+        {
+            getSink()->diagnose(Diagnostics::SeparateDebugInfoOutputCollidesWithArtifact{
+                .path = explicitPath,
+                .otherPath = otherPath});
+            return SLANG_FAIL;
+        }
+    }
+
+    return SLANG_OK;
+}
+
+SlangResult EndToEndCompileRequest::_maybeWriteSeparateDebugInfoOutput(
     TargetProgram* targetProgram,
     const String& path,
     IArtifact* artifact)
 {
-    if (targetProgram->getOptionSet().shouldEmitSeparateDebugInfo())
-    {
-        const auto dbgArtifact = getSeparateDbgArtifact(artifact);
-        // Check if a debug artifact was actually created (only for SPIR-V targets)
-        if (dbgArtifact)
-        {
-            String dbgPath = _getDebugArtifactPath(targetProgram, path, artifact);
-            return _maybeWriteArtifact(dbgPath, dbgArtifact);
-        }
-        // If no debug artifact exists (e.g., for non-SPIR-V targets), just silently succeed
-        // The warning about unsupported targets is already issued during option parsing
-    }
+    if (!targetProgram->getOptionSet().shouldEmitSeparateDebugInfo())
+        return SLANG_OK;
 
-    return SLANG_OK;
+    const auto separateDebugInfoArtifact = getSeparateDbgArtifact(artifact);
+    // A separate debug-info artifact is currently produced only for SPIR-V targets. The warning
+    // about unsupported targets is already issued during option parsing.
+    if (!separateDebugInfoArtifact)
+        return SLANG_OK;
+
+    String separateDebugInfoOutputPath =
+        _getSeparateDebugInfoOutputPath(targetProgram, path, artifact);
+    // The separate-debug preflight runs before emission and rejects every shape for which this
+    // artifact has no destination, including an underivable stdout fallback.
+    SLANG_RELEASE_ASSERT(separateDebugInfoOutputPath.getLength() != 0);
+    return _maybeWriteArtifact(separateDebugInfoOutputPath, separateDebugInfoArtifact);
 }
 
 SlangResult EndToEndCompileRequest::_validateCoverageManifestOutputPaths()
@@ -668,7 +868,7 @@ SlangResult EndToEndCompileRequest::_validateCoverageManifestOutputPaths()
         if (artifactPath.getLength() != 0)
             emittedArtifactPaths.add(artifactPath);
 
-        String dbgPath = _getDebugArtifactPath(targetProgram, artifactPath, artifact);
+        String dbgPath = _getSeparateDebugInfoOutputPath(targetProgram, artifactPath, artifact);
         // Targets that did not emit separate debug info have no debug path to collide with.
         if (dbgPath.getLength() != 0)
             emittedArtifactPaths.add(dbgPath);
@@ -842,6 +1042,12 @@ SlangResult EndToEndCompileRequest::maybeCreateContainer()
             return res;
         }
 
+        // Emit only for command-line compiles. maybeCreateContainer() is also reached by the
+        // programmatic compile API, where adding a diagnostic to every module compile would be
+        // unexpected output for an embedder and could trip a diagnostic-count assertion.
+        if (m_isCommandLineCompile)
+            getSink()->diagnose(Diagnostics::ModuleFormatNotFinalized{});
+
         // Need to turn into a blob
         List<uint8_t> blobData;
         stream.swapContents(blobData);
@@ -931,7 +1137,14 @@ SlangResult EndToEndCompileRequest::maybeWriteContainer(const String& fileName)
     // Only write if there is something to write
     if (writeArtifact)
     {
-        SLANG_RETURN_ON_FAIL(ArtifactContainerUtil::writeContainer(writeArtifact, fileName));
+        // Report write failures here, so that callers that ignore the result still fail the compile
+        // through the sink's error count.
+        const SlangResult res = ArtifactContainerUtil::writeContainer(writeArtifact, fileName);
+        if (SLANG_FAILED(res))
+        {
+            getSink()->diagnose(Diagnostics::CannotWriteOutputFile{.path = fileName});
+            return res;
+        }
     }
 
     return SLANG_OK;
@@ -1004,6 +1217,9 @@ void EndToEndCompileRequest::generateOutput()
 
     if (m_isCommandLineCompile && m_containerFormat == ContainerFormat::None)
     {
+        if (SLANG_FAILED(_validateSeparateDebugInfoOutputPaths()))
+            return;
+
         if (SLANG_FAILED(_validateCoverageManifestOutputPaths()))
             return;
 
@@ -1025,7 +1241,7 @@ void EndToEndCompileRequest::generateOutput()
 
                     // If we are compiling separate debug info, check for the additional
                     // SPIRV artifact and write that if needed.
-                    _maybeWriteDebugArtifact(targetProgram, path, artifact);
+                    _maybeWriteSeparateDebugInfoOutput(targetProgram, path, artifact);
 
                     _maybeWriteCoverageManifest(path, artifact);
                 }
@@ -1043,7 +1259,7 @@ void EndToEndCompileRequest::generateOutput()
 
                         // If we are compiling separate debug info, check for the additional
                         // SPIRV artifact and write that if needed.
-                        _maybeWriteDebugArtifact(targetProgram, path, artifact);
+                        _maybeWriteSeparateDebugInfoOutput(targetProgram, path, artifact);
 
                         _maybeWriteCoverageManifest(path, artifact);
                     }
@@ -1720,7 +1936,7 @@ SlangResult EndToEndCompileRequest::setTypeNameForEntryPointExistentialTypeParam
 
 void EndToEndCompileRequest::setAllowGLSLInput(bool value)
 {
-    getOptionSet().set(CompilerOptionName::AllowGLSL, value);
+    setLegacyAllowGLSLInput(value);
 }
 
 SlangResult EndToEndCompileRequest::compile()
@@ -1745,11 +1961,12 @@ SlangResult EndToEndCompileRequest::compile()
     // TODO: Consider supporting Windows "Structured Exception Handling"
     // so that we can also recover from a wider class of crashes.
 
-    try
+    SLANG_EXCEPTION_TRY
     {
         SLANG_PROFILE_SECTION(compileInner);
         res = executeActions();
     }
+#if SLANG_HAS_EXCEPTIONS
     catch (const AbortCompilationException& e)
     {
         // This situation indicates a fatal (but not necessarily internal) error
@@ -1759,9 +1976,16 @@ SlangResult EndToEndCompileRequest::compile()
         {
             // If for some reason we didn't output any diagnostic, something is
             // going wrong, but we want to make sure we at least output something.
+            // Aborting without any prior diagnostic means the compiler gave up on
+            // its own (for example `SLANG_ABORT_COMPILATION("unsupported stage.")`
+            // in an emitter) rather than because of a problem in the user's code,
+            // so we report it as an internal compiler error. An abort that follows
+            // a diagnostic (such as a fatal "cyclic reference" error) is an
+            // ordinary compilation failure and keeps the `SLANG_FAIL` result.
             getSink()->diagnose(Diagnostics::CompilationAbortedDueToException{
                 .exceptionType = typeid(e).name(),
                 .exceptionMessage = e.Message});
+            res = SLANG_E_ABORT;
         }
     }
     catch (const Exception& e)
@@ -1773,6 +1997,7 @@ SlangResult EndToEndCompileRequest::compile()
         getSink()->diagnose(Diagnostics::CompilationAbortedDueToException{
             .exceptionType = typeid(e).name(),
             .exceptionMessage = e.Message});
+        res = SLANG_E_ABORT;
     }
     catch (...)
     {
@@ -1781,7 +2006,9 @@ SlangResult EndToEndCompileRequest::compile()
         // let the user know that we messed up, so they know to blame Slang
         // and not some other component in their system.
         getSink()->diagnose(Diagnostics::CompilationAborted{});
+        res = SLANG_E_ABORT;
     }
+#endif
     m_diagnosticOutput = getSink()->outputBuffer.produceString();
 
 #else
@@ -1843,7 +2070,7 @@ SlangResult EndToEndCompileRequest::compile()
     }
 
     auto reflectionPath = getOptionSet().getStringOption(CompilerOptionName::EmitReflectionJSON);
-    if (reflectionPath.getLength() != 0)
+    if (reflectionPath.getLength() != 0 && SLANG_SUCCEEDED(res))
     {
         auto reflection = this->getReflection();
         if (!reflection)
@@ -2140,13 +2367,15 @@ SlangResult EndToEndCompileRequest::loadRepro(
     const void* data,
     size_t size)
 {
-    List<uint8_t> buffer;
-    SLANG_RETURN_ON_FAIL(ReproUtil::loadState((const uint8_t*)data, size, getSink(), buffer));
+    ComPtr<ISlangBlob> reproBlob;
+    SLANG_RETURN_ON_FAIL(
+        ReproUtil::loadState((const uint8_t*)data, size, getSink(), reproBlob.writeRef()));
 
     MemoryOffsetBase base;
-    base.set(buffer.getBuffer(), buffer.getCount());
+    base.set(const_cast<void*>(reproBlob->getBufferPointer()), reproBlob->getBufferSize());
 
-    ReproUtil::RequestState* requestState = ReproUtil::getRequest(buffer);
+    ReproUtil::RequestState* requestState = const_cast<ReproUtil::RequestState*>(
+        ReproUtil::getRequest(reproBlob->getBufferPointer(), reproBlob->getBufferSize()));
 
     SLANG_RETURN_ON_FAIL(ReproUtil::load(base, requestState, fileSystem, this));
     return SLANG_OK;
@@ -2177,13 +2406,25 @@ SlangResult EndToEndCompileRequest::processCommandLineArguments(
     char const* const* args,
     int argCount)
 {
-    return parseOptions(this, argCount, args);
+    // We treat a request in command-line compiler mode as a complete slangc command line, to
+    // which nothing adds targets after the parse. slangc, and slang-test's slangc tool and test
+    // server, set the mode before this call and add no targets afterwards. An API caller that sets
+    // the mode and then adds targets still gets the slangc diagnostics, such as E00044 for a
+    // floating-point mode given with no `-target`.
+    return parseOptions(
+        this,
+        argCount,
+        args,
+        m_isCommandLineCompile ? CommandLineParsePurpose::CompleteCommandLine
+                               : CommandLineParsePurpose::CompileRequest);
 }
 
 SlangReflection* EndToEndCompileRequest::getReflection()
 {
     auto linkage = getLinkage();
     auto program = getSpecializedGlobalAndEntryPointsComponentType();
+    if (!(linkage && program))
+        return nullptr;
 
     // Note(tfoley): The API signature doesn't let the client
     // specify which target they want to access reflection
@@ -2200,7 +2441,8 @@ SlangReflection* EndToEndCompileRequest::getReflection()
 
     auto targetReq = linkage->targets[targetIndex];
     auto targetProgram = program->getTargetProgram(targetReq);
-
+    if (!targetProgram)
+        return nullptr;
 
     DiagnosticSink sink(linkage->getSourceManager(), Lexer::sourceLocationLexer);
     auto programLayout = targetProgram->getOrCreateLayout(&sink);

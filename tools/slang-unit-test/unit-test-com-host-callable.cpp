@@ -1,7 +1,7 @@
 // unit-test-com-host-callable.cpp
 
-#include "../../source/core/slang-byte-encode-util.h"
-#include "../../source/core/slang-list.h"
+#include "core/slang-byte-encode-util.h"
+#include "core/slang-list.h"
 #include "slang-com-helper.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
@@ -346,7 +346,7 @@ SlangResult ComTestContext::_runTest()
 
 } // namespace
 
-SLANG_UNIT_TEST(comHostCallable)
+SLANG_UNIT_TEST(comHostCallable, NoRenderApi)
 {
 #if SLANG_PTR_IS_32 && !SLANG_MICROSOFT_FAMILY
     // TODO(JS):

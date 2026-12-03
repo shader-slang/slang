@@ -1,7 +1,7 @@
 // unit-test-image-format-reflection.cpp
 
-#include "../../source/core/slang-io.h"
-#include "../../source/core/slang-process.h"
+#include "core/slang-io.h"
+#include "core/slang-process.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -13,7 +13,7 @@ using namespace Slang;
 
 // Test that the getBindingRangeImageFormat API works.
 
-SLANG_UNIT_TEST(imageFormatReflection)
+SLANG_UNIT_TEST(imageFormatReflection, NoRenderApi)
 {
     // Source for a module that contains an undecorated entrypoint.
     const char* userSourceBody = R"(

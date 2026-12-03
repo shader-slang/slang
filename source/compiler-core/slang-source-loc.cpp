@@ -1,9 +1,9 @@
 // slang-source-loc.cpp
 #include "slang-source-loc.h"
 
-#include "../core/slang-char-encode.h"
-#include "../core/slang-string-escape-util.h"
-#include "../core/slang-string-util.h"
+#include "core/slang-char-encode.h"
+#include "core/slang-string-escape-util.h"
+#include "core/slang-string-util.h"
 #include "slang-artifact-desc-util.h"
 #include "slang-artifact-impl.h"
 #include "slang-artifact-representation-impl.h"
@@ -616,13 +616,10 @@ int SourceFile::calcColumnIndex(int lineIndex, int offset, int tabSize)
 
 /* !!!!!!!!!!!!!!!!!!!!!!!!! SourceFile !!!!!!!!!!!!!!!!!!!!!!!!!!!! */
 
-void SourceFile::setContents(ISlangBlob* blob)
+ComPtr<ISlangBlob> SourceFile::decodeContentBlob(ISlangBlob* rawBlob)
 {
-    const UInt rawContentSize = blob->getBufferSize();
-
-    SLANG_ASSERT(rawContentSize == m_contentSize);
-
-    Byte* rawContentBegin = (Byte*)blob->getBufferPointer();
+    const UInt rawContentSize = rawBlob->getBufferSize();
+    const Byte* rawContentBegin = (const Byte*)rawBlob->getBufferPointer();
 
     // Query the encoding type and discard the Unicode Byte-Order-Marker before decoding
     size_t offset;
@@ -632,23 +629,27 @@ void SourceFile::setContents(ISlangBlob* blob)
     if (offset == 0 && type == CharEncodeType::UTF8)
     {
         // Fast-path: If the input is UTF-8 without a BOM, we can use it directly.
-        m_contentBlob = blob;
+        return ComPtr<ISlangBlob>(rawBlob);
     }
-    else
-    {
-        // Slow path: Allocate and decode a new buffer for the data, then move that into
-        // m_contentBlob.
-        List<char> decodedBuffer;
-        CharEncoding::getEncoding(type)->decode(
-            rawContentBegin + offset,
-            int(rawContentSize - offset),
-            decodedBuffer);
 
-        auto size = decodedBuffer.getCount();
-        ScopedAllocation temp;
-        temp.attach(decodedBuffer.detachBuffer(), size);
-        m_contentBlob = RawBlob::moveCreate(temp);
-    }
+    // Slow path: Allocate and decode a new buffer for the data, then move that into a fresh blob.
+    List<char> decodedBuffer;
+    CharEncoding::getEncoding(type)->decode(
+        rawContentBegin + offset,
+        int(rawContentSize - offset),
+        decodedBuffer);
+
+    auto size = decodedBuffer.getCount();
+    ScopedAllocation temp;
+    temp.attach(decodedBuffer.detachBuffer(), size);
+    return RawBlob::moveCreate(temp);
+}
+
+void SourceFile::setContents(ISlangBlob* blob)
+{
+    SLANG_ASSERT(blob->getBufferSize() == m_contentSize);
+
+    m_contentBlob = decodeContentBlob(blob);
 
     char const* decodedContentBegin = (char const*)m_contentBlob->getBufferPointer();
     const UInt decodedContentSize = m_contentBlob->getBufferSize();
@@ -660,6 +661,13 @@ void SourceFile::setContents(ISlangBlob* blob)
     // actual content length. For UTF-8 without BOM this is a no-op; for BOM or non-UTF-8 files,
     // the decoded size may differ from the raw file size.
     m_contentSize = decodedContentSize;
+
+    // The digest and the line break offsets are lazy caches derived from the content, so they are
+    // reset here and recomputed on the next query. Without the reset, a digest queried before any
+    // content was set would outlive the call that supplies the content.
+    std::lock_guard<std::mutex> lock(m_cacheMutex);
+    m_digest = SHA1::Digest();
+    m_lineBreakOffsets.clear();
 }
 
 void SourceFile::setContents(const String& content)

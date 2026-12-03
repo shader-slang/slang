@@ -1,6 +1,6 @@
 
-#include "../../source/compiler-core/slang-source-loc.h"
-#include "../../source/core/slang-blob.h"
+#include "compiler-core/slang-source-loc.h"
+#include "core/slang-blob.h"
 #include "unit-test/slang-unit-test.h"
 
 using namespace Slang;
@@ -38,7 +38,7 @@ static void _checkSourceFileBom(
     SLANG_CHECK(col >= 0);
 }
 
-SLANG_UNIT_TEST(sourceFileBomContentSize)
+SLANG_UNIT_TEST(sourceFileBomContentSize, NoRenderApi)
 {
     SLANG_UNUSED(unitTestContext);
 

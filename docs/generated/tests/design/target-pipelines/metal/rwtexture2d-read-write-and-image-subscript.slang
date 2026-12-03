@@ -1,19 +1,20 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-20T17:50:00Z
-//META: source_commit=2aa9f69f5e2e75f6e2f4231a451a1a022818e18b
+//META: model=claude-opus-5[1m]
+//META: generated_at=2026-08-04T00:00:00+00:00
+//META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/target-pipelines/metal.md#legalizeimagesubscript
-//META: doc_section_digest=dc38574e0fa7014bd162d7abd7e6c65c7f19c4c34a5ad5406321c1963ab37f95
-//META: purpose=RWTexture2D<T> emits as texture2d<T, access::read_write> and legalizeImageSubscript rewrites subscript-store into .write() and subscript-load into .read().
+//META: doc_section_digest=aa9bf84d8620c8c7f7f71d4a17a788c4c9a4a1245f763e82fd6ffc0bd5f7726c
+//META: purpose=`RWTexture2D<T>` emits as `texture2d<T, access::read_write>` and `legalizeImageSubscript` rewrites subscript-store into `.write(...)` and subscript-load into `.read(...)`.
 //META: intent=functional
 //META: pipeline_stage=ir-pass
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// `legalizeImageSubscript` runs in the Metal/GLSL/SPIR-V arm.
-// On Metal, RWTexture2D<float4> emits as
-// `texture2d<float, access::read_write>` and a subscript-store
-// `tex[xy] = v` becomes `tex.write(v, xy)`; subscript-load
-// becomes `tex.read(xy)`.
+// Verifies why Metal is in the image-subscript arm at all: MSL has no
+// generic subscript operator on a texture, only member `read` / `write`
+// calls. The kernel both stores through and loads from the same texture,
+// so a single test observes both rewrites; CHECK asserts the read_write
+// access qualifier on the texture type plus a `.write(` and a `.read(`
+// call in the body.
 
 //TEST:SIMPLE(filecheck=CHECK):-target metal -entry main -stage compute
 

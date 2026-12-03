@@ -35,11 +35,14 @@ Relevant Lua entries are scattered: `specialize`, `lookupWitness` /
   - **Witness facts** (`thisTypeWitness`, `TypeEqualityWitness`).
 - The `AST origin` column for these opcodes typically cites
   expressions and decls in
-  [slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp):
+  [slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp):
   `lowerGenericApp`, `lowerWitnessLookup`,
   `lowerExistentialMake*` / `lowerExistentialExtract*`,
-  `lowerCastToInterface`. Several of these opcodes are
-  `(synthesized)` — produced only by IR passes.
+  `lowerCastToInterface`. Several of these opcodes are produced only
+  by IR passes; name the specific pass rather than writing the retired
+  catch-all `(synthesized)`, and mark an opcode nothing in `source/`
+  constructs as **no producer at HEAD** (see the column contract in
+  [_common.md](_common.md)).
 - Cross-link to [types.md](types.md) for `BindExistentialsType`,
   `BoundInterface`, `AnyValueType`, and the dynamic-dispatch type
   family.
@@ -78,4 +81,4 @@ Cover at least:
       the tables.
 - [ ] Hierarchy diagram groups the four categories above.
 - [ ] At least one row cites
-      [slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp).
+      [slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp).

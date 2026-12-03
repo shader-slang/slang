@@ -1,10 +1,15 @@
+#if SLANG_ENABLE_RECORD_REPLAY
+#include "core/slang-io.h"
+#include "scoped-env-var.h"
 #include "slang-record-replay/replay-stream-decoder.h"
 #include "unit-test/slang-unit-test.h"
 
 #include <cstdint>
+#include <limits>
 
 using namespace Slang;
 using namespace SlangRecord;
+using SlangUnitTest::ScopedEnvVar;
 
 static bool containsString(const String& text, const char* value)
 {
@@ -35,7 +40,190 @@ static void writeArrayHeader(ReplayStream& stream, uint64_t count)
     writeUInt64Payload(stream, count);
 }
 
-SLANG_UNIT_TEST(replayStreamDecoderRejectsHugeArrayCount)
+SLANG_UNIT_TEST(replayStreamRejectsNullDataWithNonzeroSize, NoRenderApi)
+{
+#if SLANG_HAS_EXCEPTIONS
+    ScopedEnvVar assertMode("SLANG_ASSERT", "release-assert-only");
+
+    bool caughtException = false;
+    try
+    {
+        ReplayStream stream(nullptr, 1);
+    }
+    catch (const InternalError& e)
+    {
+        caughtException = containsString(e.Message, "data || size == 0");
+    }
+    SLANG_CHECK(caughtException);
+#else
+    SLANG_IGNORE_TEST;
+#endif
+}
+
+SLANG_UNIT_TEST(replayStreamRejectsWritePositionOverflow, NoRenderApi)
+{
+#if SLANG_HAS_EXCEPTIONS
+    ReplayStream stream;
+    stream.seek((std::numeric_limits<size_t>::max)());
+
+    uint8_t value = 0;
+    bool caughtException = false;
+    try
+    {
+        stream.write(&value, sizeof(value));
+    }
+    catch (const Exception& e)
+    {
+        caughtException = containsString(e.Message, "Write past maximum stream size");
+    }
+    SLANG_CHECK(caughtException);
+#else
+    SLANG_IGNORE_TEST;
+#endif
+}
+
+SLANG_UNIT_TEST(replayStreamRejectsWritePastListIndexLimit, NoRenderApi)
+{
+#if SLANG_HAS_EXCEPTIONS
+    ReplayStream stream;
+    stream.seek(size_t((std::numeric_limits<Slang::Index>::max)()));
+
+    uint8_t value = 0;
+    bool caughtException = false;
+    try
+    {
+        stream.write(&value, sizeof(value));
+    }
+    catch (const Exception& e)
+    {
+        caughtException = containsString(e.Message, "Write past maximum stream size");
+    }
+    SLANG_CHECK(caughtException);
+#else
+    SLANG_IGNORE_TEST;
+#endif
+}
+
+SLANG_UNIT_TEST(replayStreamRejectsNullWriteWithNonzeroSize, NoRenderApi)
+{
+#if SLANG_HAS_EXCEPTIONS
+    ScopedEnvVar assertMode("SLANG_ASSERT", "release-assert-only");
+
+    ReplayStream stream;
+    bool caughtException = false;
+    try
+    {
+        stream.write(nullptr, 1);
+    }
+    catch (const InternalError& e)
+    {
+        caughtException = containsString(e.Message, "data");
+    }
+    SLANG_CHECK(caughtException);
+#else
+    SLANG_IGNORE_TEST;
+#endif
+}
+
+SLANG_UNIT_TEST(replayStreamRejectsReadSizeOverflow, NoRenderApi)
+{
+#if SLANG_HAS_EXCEPTIONS
+    uint8_t value = 0;
+    ReplayStream stream(&value, sizeof(value));
+
+    uint8_t out = 0;
+    bool caughtException = false;
+    try
+    {
+        stream.read(&out, (std::numeric_limits<size_t>::max)());
+    }
+    catch (const Exception& e)
+    {
+        caughtException = containsString(e.Message, "Read past end of stream");
+    }
+    SLANG_CHECK(caughtException);
+#else
+    SLANG_IGNORE_TEST;
+#endif
+}
+
+SLANG_UNIT_TEST(replayStreamRejectsNullReadWithNonzeroSize, NoRenderApi)
+{
+#if SLANG_HAS_EXCEPTIONS
+    ScopedEnvVar assertMode("SLANG_ASSERT", "release-assert-only");
+
+    uint8_t value = 0;
+    ReplayStream stream(&value, sizeof(value));
+
+    bool caughtException = false;
+    try
+    {
+        stream.read(nullptr, 1);
+    }
+    catch (const InternalError& e)
+    {
+        caughtException = containsString(e.Message, "data");
+    }
+    SLANG_CHECK(caughtException);
+#else
+    SLANG_IGNORE_TEST;
+#endif
+}
+
+SLANG_UNIT_TEST(replayStreamMoveAssignmentReplacesExistingBuffer, NoRenderApi)
+{
+    uint32_t oldValue = 1;
+    ReplayStream target;
+    target.write(&oldValue, sizeof(oldValue));
+
+    uint32_t newValue = 42;
+    ReplayStream source(&newValue, sizeof(newValue));
+
+    target = Slang::_Move(source);
+
+    SLANG_CHECK(target.isReading());
+    SLANG_CHECK(target.getSize() == sizeof(newValue));
+
+    uint32_t readValue = 0;
+    target.read(&readValue, sizeof(readValue));
+    SLANG_CHECK(readValue == newValue);
+    SLANG_CHECK(target.atEnd());
+}
+
+SLANG_UNIT_TEST(replayStreamMirrorWriteUsesStreamOffset, NoRenderApi)
+{
+    String mirrorPath;
+    SLANG_CHECK(SLANG_SUCCEEDED(
+        File::generateTemporary(UnownedStringSlice("slang-replay-stream"), mirrorPath)));
+
+    {
+        ReplayStream stream;
+        stream.setMirrorFile(mirrorPath.getBuffer());
+
+        const uint8_t initial[] = {1, 2, 3, 4};
+        stream.write(initial, sizeof(initial));
+
+        const uint8_t replacement[] = {9, 8};
+        stream.seek(1);
+        stream.write(replacement, sizeof(replacement));
+        stream.closeMirrorFile();
+    }
+
+    List<unsigned char> mirrorBytes;
+    SLANG_CHECK(SLANG_SUCCEEDED(File::readAllBytes(mirrorPath, mirrorBytes)));
+    SLANG_CHECK(mirrorBytes.getCount() == 4);
+    if (mirrorBytes.getCount() == 4)
+    {
+        SLANG_CHECK(mirrorBytes[0] == 1);
+        SLANG_CHECK(mirrorBytes[1] == 9);
+        SLANG_CHECK(mirrorBytes[2] == 8);
+        SLANG_CHECK(mirrorBytes[3] == 4);
+    }
+
+    File::remove(mirrorPath);
+}
+
+SLANG_UNIT_TEST(replayStreamDecoderRejectsHugeArrayCount, NoRenderApi)
 {
     // Pin the 1,000,000-element cap at the boundary: count = cap + 1 trips the
     // first guard in validateReplayDecodeArrayElementCount with the cap-specific
@@ -51,7 +239,7 @@ SLANG_UNIT_TEST(replayStreamDecoderRejectsHugeArrayCount)
     SLANG_CHECK(containsString(decoded, "Array element count exceeds decoder limit"));
 }
 
-SLANG_UNIT_TEST(replayStreamDecoderBoundsSkippedArrayDepth)
+SLANG_UNIT_TEST(replayStreamDecoderBoundsSkippedArrayDepth, NoRenderApi)
 {
     // Pin the 64-depth boundary on the skip path. The outer Array[101] places
     // skipValueInStream calls at depth=1 (since decodeValueFromStream starts at
@@ -76,7 +264,7 @@ SLANG_UNIT_TEST(replayStreamDecoderBoundsSkippedArrayDepth)
     SLANG_CHECK(containsString(decoded, "Maximum replay decode nesting depth exceeded"));
 }
 
-SLANG_UNIT_TEST(replayStreamDecoderBoundsDecodedArrayDepth)
+SLANG_UNIT_TEST(replayStreamDecoderBoundsDecodedArrayDepth, NoRenderApi)
 {
     // Pin the 64-depth boundary on the decode path. decodeValueFromStream
     // starts at depth=0, so 65 nested Array[1] headers produce a call at
@@ -94,7 +282,7 @@ SLANG_UNIT_TEST(replayStreamDecoderBoundsDecodedArrayDepth)
     SLANG_CHECK(containsString(decoded, "Maximum replay decode nesting depth exceeded"));
 }
 
-SLANG_UNIT_TEST(replayStreamDecoderAcceptsArraysAtMaxDepth)
+SLANG_UNIT_TEST(replayStreamDecoderAcceptsArraysAtMaxDepth, NoRenderApi)
 {
     // Companion to the boundary test above: 64 nested Array[1] headers reach
     // exactly depth=64 (`recursionDepth > 64` is false). The decode must
@@ -112,7 +300,7 @@ SLANG_UNIT_TEST(replayStreamDecoderAcceptsArraysAtMaxDepth)
     SLANG_CHECK(!containsString(decoded, "ERROR:"));
 }
 
-SLANG_UNIT_TEST(replayStreamDecoderRejectsArrayLargerThanStream)
+SLANG_UNIT_TEST(replayStreamDecoderRejectsArrayLargerThanStream, NoRenderApi)
 {
     // Count fits under the 1M element cap but exceeds the bytes remaining in the
     // stream, so validateReplayDecodeArrayElementCount must reach the
@@ -128,7 +316,7 @@ SLANG_UNIT_TEST(replayStreamDecoderRejectsArrayLargerThanStream)
     SLANG_CHECK(containsString(decoded, "exceeds remaining stream bytes"));
 }
 
-SLANG_UNIT_TEST(replayStreamDecoderRejectsInvalidArrayCountType)
+SLANG_UNIT_TEST(replayStreamDecoderRejectsInvalidArrayCountType, NoRenderApi)
 {
     // The pre-PR code blindly skipped the count's TypeId byte. The new
     // readReplayDecodeArrayElementCount rejects anything other than UInt64;
@@ -144,7 +332,7 @@ SLANG_UNIT_TEST(replayStreamDecoderRejectsInvalidArrayCountType)
     SLANG_CHECK(containsString(decoded, "Array element count has invalid type"));
 }
 
-SLANG_UNIT_TEST(replayStreamDecoderRejectsHugeArrayCountOnSkipPath)
+SLANG_UNIT_TEST(replayStreamDecoderRejectsHugeArrayCountOnSkipPath, NoRenderApi)
 {
     // The decode-path cap test puts the oversized Array[1000001] at top level,
     // which is decode (not skip). Mirror the depth-on-skip-path pattern: outer
@@ -164,7 +352,7 @@ SLANG_UNIT_TEST(replayStreamDecoderRejectsHugeArrayCountOnSkipPath)
     SLANG_CHECK(containsString(decoded, "Array element count exceeds decoder limit"));
 }
 
-SLANG_UNIT_TEST(replayStreamDecoderDecodesValidArray)
+SLANG_UNIT_TEST(replayStreamDecoderDecodesValidArray, NoRenderApi)
 {
     // Happy path: a valid Array of three UInt32 elements must decode cleanly,
     // with the element values visible in the output and no error string. This
@@ -186,3 +374,4 @@ SLANG_UNIT_TEST(replayStreamDecoderDecodesValidArray)
     SLANG_CHECK(!containsString(decoded, "ERROR:"));
     SLANG_CHECK(!containsString(decoded, "exceeds"));
 }
+#endif // SLANG_ENABLE_RECORD_REPLAY

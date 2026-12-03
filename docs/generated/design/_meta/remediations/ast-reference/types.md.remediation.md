@@ -1,21 +1,29 @@
 ---
 remediation_report: true
-remediator_model: claude-opus-4.8
-remediated_at: 2026-06-12T14:12:58Z
+remediator_model: claude-sonnet-5-5
+remediated_at: 2026-11-03T07:55:59Z
 target_doc: ast-reference/types.md
 review_report: ../../reviews/ast-reference/types.md.review.md
-target_doc_source_commit_before: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-target_doc_source_commit_after: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-actions: { fixed: 1, rejected_bogus: 0, rejected_out_of_scope: 0, deferred: 0, escalated: 0 }
+target_doc_source_commit_before: 2518a942d59b1228fc8cc70a37739baab82b6002
+target_doc_source_commit_after: 2518a942d59b1228fc8cc70a37739baab82b6002
+actions:
+  fixed: 3
+  rejected_bogus: 0
+  rejected_out_of_scope: 0
+  deferred: 0
+  escalated: 0
 ---
 
 # Remediation report for ast-reference/types.md
 
 ## Summary
-The review reported a single minor finding, which was fixed. The hierarchy diagram incorrectly parented `ThisType` under `Type`; the source declares it as a `DeclRefType` subclass and the Nodes table already lists `DeclRefType` as its parent. No findings were rejected, deferred, or escalated.
+
+All three minor findings were verified against current source and fixed with small edits. The doc shrank slightly, so the size cap is unaffected.
 
 ## Actions
 
 | Finding ID | Action | Rationale | Fix summary |
 | --- | --- | --- | --- |
-| F-001 | fixed | Confirmed correct against source: `source/slang/slang-ast-type.h:1310` declares `class ThisType : public DeclRefType`, and the Nodes table row already uses `DeclRefType` as the parent, so the `Type --> ThisType` diagram edge was both source-inaccurate and internally inconsistent. | Moved the `ThisType` hierarchy edge from `Type --> ThisType` to `DeclRefType --> ThisType`. |
+| F-001 | fixed | source/slang/core.meta.slang:1187 registers scalars via `__builtin_type`, so the exclusive magic-type claim was too strong | DeclRefType callout: noted scalar builtins use `__builtin_type(...)` |
+| F-002 | fixed | source/slang/slang-ast-type.h:488 names the lowerUntypedResourceHandleToUInt IR pass | Handle callout: "during IR lowering" replaced by the named pass before emission |
+| F-003 | fixed | Summary cell violated the one-short-clause contract in _common.md | NamedExpressionType row shortened; explanation moved to a new Notable nodes subsection |

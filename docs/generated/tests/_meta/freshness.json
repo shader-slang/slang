@@ -1,403 +1,410 @@
 {
   "bundles": {
-    "ast-reference/base": {
-      "generated_at": "2026-05-20T12:42:37+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "ef4af96c0996402dfe65ab0fdd347e4ae7e1a742",
-      "source_doc_digest": "9a6fc33ab858150293468038152862f01719ad1e110140339e0e88688a19277e",
-      "watched_paths_digest": "599ef31fb3dc8f15cb8601e47192d5216426cc7cfe8e201e324f7beef84eb695"
-    },
-    "ast-reference/declarations": {
-      "generated_at": "2026-05-20T13:44:16+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "3250005059a2746ebc504a9d3f71ed112f1f2b94",
-      "source_doc_digest": "57a83a8301569e5d06a6dbc63b849aa5ebe7daecb633783fe6a3ea9b77cf9efa",
-      "watched_paths_digest": "a2217d02da7f2680d73efe9d3b894939543b9dd5ba9d5ebd665f3da62641c2f4"
-    },
-    "ast-reference/expressions": {
-      "generated_at": "2026-05-20T20:25:07+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "273b0c1d7bd60576ed4d24081c0d1b9f61952281",
-      "source_doc_digest": "dc1c0c227aa30a66f930aef2c68a354f4617fca036c8601aaab7e6645dcc0c74",
-      "watched_paths_digest": "2c95fac86190d3096ef9459a727d2536a788f979789ce16c457446379c7e499f"
-    },
-    "ast-reference/index": {
-      "generated_at": "2026-05-20T18:03:22+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "30ae111120515b7406aa6f427a4eaaa28a0903d8",
-      "source_doc_digest": "74458dc9e2353d3c6bf43e66bf8d2b66ca18568f491325d3d0f32c657a8cf089",
-      "watched_paths_digest": "fcff49f791602541714393b9894002eb276fdcaee6ae6a3a261e8e4c97b0e9f1"
-    },
-    "ast-reference/modifiers": {
-      "generated_at": "2026-05-20T17:01:27+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "bbd84dc65e58598bfa71fafe72764b4076b0869b",
-      "source_doc_digest": "dd432b19fd208e3cb819d442f2016c1855e7e8c1e6ae1d3f35e468daef8e5ff3",
-      "watched_paths_digest": "b73ab2763cf90e18015e6beb407b431f76d9344148801d3a27089be1611f45e2"
-    },
-    "ast-reference/statements": {
-      "generated_at": "2026-05-20T21:40:39+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "60db9042207670b39b0524118887efacb7a3d42d",
-      "source_doc_digest": "03ffc1dd68ce8d5fb916236f040b79da369d14ee850535e3fb31f0a1b6321f23",
-      "watched_paths_digest": "a1bd81f627077ac2cd5f84cc26959186b1fa07be12e3b647a4a443107c191375"
-    },
-    "ast-reference/types": {
-      "generated_at": "2026-05-21T09:32:19+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "690f6a3084801386b77186394e0f6e8c120824a4",
-      "source_doc_digest": "e59bb9de6d14128028db8508166857d803ddfce531c1bb5ea684d51aab2c0285",
-      "watched_paths_digest": "05b1016228f8c0bbf2fd6e6ea6d165c4d173a37c116aea0c0eccdb47c10abf97"
-    },
-    "ast-reference/values": {
-      "generated_at": "2026-05-20T17:12:33+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "ed8f508fc647eecd788a4bd2bb63a4a6f5c80246",
-      "source_doc_digest": "ae8070fd1ab0d5de76319dd74a216312586ddb2d6453c752eb3804c16b6c459c",
-      "watched_paths_digest": "4f74d91e4cf48490043c25f1aa4fe35ca34e369bae1bba7089a2d3a8a0006cd1"
+    "conformance/basics-execution-divergence-reconvergence": {
+      "generated_at": "2026-09-29T08:02:01+00:00",
+      "model": "gpt-6",
+      "source_commit": "3bb522221d5db85fbdf8dcf441c05ffc3b801358",
+      "source_doc_digest": "5390dfefbb80dbe1826fa029f9aa83391e6d5018a0017c1187364e7d3ae0f1df",
+      "watched_paths_digest": "f85ba3748551a080ccaa6925f67b24f7c66cc9a697da96cd9e36f0c365c0369b"
     },
     "conformance/generics": {
-      "generated_at": "2026-06-24T09:25:39+00:00",
-      "model": "claude-opus-4-8",
-      "source_commit": "b25e06aeb8862d207541c3d812c57cb9e381b802",
-      "source_doc_digest": "b0c5e1d5ca87b9ca5bb42dc8ae9e6903730d17bbdfe4e2d476ec8c4508dd3533",
-      "watched_paths_digest": "4f696e65f6279fdb2c4ec609ecf481baca0c06780c4d84fb6e67977b7aeafbbd"
+      "generated_at": "2026-09-12T14:58:32+00:00",
+      "model": "claude-opus-5[1m]",
+      "source_commit": "d592afa9b9efaf43740554b05a3fdf5b6f6e5077",
+      "source_doc_digest": "161ac2b8c4ff8931f9b82ee45ac6cc5874f5a355a04ed060e8249023e6226a57",
+      "watched_paths_digest": "ca9187e8ddccaa6bb8226d601b512b917a01796e8417c385f4f4ac128f59413f"
     },
-    "cross-cutting/core-module": {
-      "generated_at": "2026-05-21T09:48:21+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "1106750632bd5fb062ea9e50319f7763d34f78d5",
-      "source_doc_digest": "65eeb55a97020bfa2ed747c3e04f67eeabccc8ee65dc4c73e17df11c1045eb75",
-      "watched_paths_digest": "2a2d54c6d7f3017d88a55381523593c0b0507b2eb7be9ebb22932642f02a68e2"
+    "conformance/statements": {
+      "generated_at": "2026-09-29T08:02:01+00:00",
+      "model": "gpt-6",
+      "source_commit": "3bb522221d5db85fbdf8dcf441c05ffc3b801358",
+      "source_doc_digest": "747a734d035e84e8688e7558ecfdb25b84ba0fcb615360c90825ab466b3e5a4b",
+      "watched_paths_digest": "d6ff7742115bd83aa5f94ce96398ed62e5992d3431e5355782acfb90c67e8eb1"
     },
-    "cross-cutting/diagnostics": {
-      "generated_at": "2026-05-20T21:25:10+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "d245d3be9942f0847c45c138b4c2780e7df19ecb",
-      "source_doc_digest": "800517b213b39778644cb089acb61f547ec51c31801764ffbc63f8712b950674",
-      "watched_paths_digest": "08f5c97804066390eaef8f35683e268a87641fe6769b8dbf0eb3b240f7589eea"
+    "coverage/autodiff": {
+      "generated_at": "2026-11-09T10:41:57+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": null,
+      "watched_paths_digest": "322a24e75c90b4137bc8bb309442cd7147d1bced49f4164c6e70b14ab454251c"
     },
-    "cross-cutting/diagnostics-catalog": {
-      "generated_at": "2026-05-21T08:38:46+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "2964da04de136705348240f2bd9affa5f3818226",
-      "source_doc_digest": "800517b213b39778644cb089acb61f547ec51c31801764ffbc63f8712b950674",
-      "watched_paths_digest": "da4910b630bc3a229680013ef916cb3aa4876930e6d234bd51c59a00079feb1a"
+    "coverage/check-decl": {
+      "generated_at": "2026-11-09T10:41:57+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": null,
+      "watched_paths_digest": "ffb637fc28905cfaa087bd97b84a1bcdce2a8d5f7a500efe3d2588d8cfcb8335"
     },
-    "cross-cutting/ir-instructions": {
-      "generated_at": "2026-05-21T09:32:19+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "690f6a3084801386b77186394e0f6e8c120824a4",
-      "source_doc_digest": "0ab84b53dcbdc1f524dd9873383840fb2afc120b8fc3d73b36c3e7d2e8d2c968",
-      "watched_paths_digest": "86d3b55ec0e5b4baa2bb3345143d1b21d5da210bce3dd8f169f09124efea54ba"
+    "coverage/check-expr": {
+      "generated_at": "2026-11-09T10:41:57+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": null,
+      "watched_paths_digest": "c3ca27ae4c08b3c5eae97bb67701e28823330b3e066ea4f523e5b1d0000c2c7b"
     },
-    "cross-cutting/serialization": {
-      "generated_at": "2026-05-20T17:27:32+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "ecefa0388fc4ccf7d14670c7bf1eccc88a7bdd14",
-      "source_doc_digest": "0104075640d036585bd029f37d8dbbf336466965b0cca36bb4b4e537d133c6b9",
-      "watched_paths_digest": "ca7f96dde77fe361139c63ed78747feadc203a7aca6e0473e0276f70e1ef0546"
+    "coverage/cli-options": {
+      "generated_at": "2026-11-09T10:41:57+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": null,
+      "watched_paths_digest": "98e1a473b33e6d2ab45a08187e43e1ee5599f6150bce047efdd1a508aab4686a"
     },
-    "cross-cutting/targets": {
-      "generated_at": "2026-05-20T21:40:39+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "60db9042207670b39b0524118887efacb7a3d42d",
-      "source_doc_digest": "0a58ebcb7a4b213b2393a4f77b6e41ad36b947efc263d168682803ab9ebb2793",
-      "watched_paths_digest": "b3de3ffd670269303e9db77d1fbedc16a2dc17a0e84fbcdc40e34406f748d0ab"
+    "coverage/emit": {
+      "generated_at": "2026-11-09T10:41:57+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": null,
+      "watched_paths_digest": "8eb6116b92c8689ce7d0c815d0983bdb429907f1dfd7f57c0eedd415fa0fbd0e"
+    },
+    "coverage/legalize": {
+      "generated_at": "2026-11-09T10:41:57+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": null,
+      "watched_paths_digest": "288435425b5b32f37f41999cc0391b3d766cdaca63fcad2e25314e5c7f19c8e1"
+    },
+    "coverage/lower-to-ir": {
+      "generated_at": "2026-11-09T10:41:57+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": null,
+      "watched_paths_digest": "bbdeece4cf7b9350b858f0568781283dae09a21deed47f76845a393962897598"
+    },
+    "coverage/parser": {
+      "generated_at": "2026-11-09T10:41:57+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": null,
+      "watched_paths_digest": "297e6e0c74184d4278b7e5224239d54757cbedae6af9d046200f95fd044139c1"
+    },
+    "coverage/specialize": {
+      "generated_at": "2026-11-09T10:41:58+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": null,
+      "watched_paths_digest": "4b49945574e3667d7d40b1f80d5b639a7468bdce0db2337ee6a9f02e7f315a44"
+    },
+    "coverage/torch": {
+      "generated_at": "2026-09-12T14:58:32+00:00",
+      "model": "claude-opus-5[1m]",
+      "source_commit": "d592afa9b9efaf43740554b05a3fdf5b6f6e5077",
+      "source_doc_digest": null,
+      "watched_paths_digest": "983531a515a2ef71383263c352759b6b315ba02a82e2db8e0a23e6e1a62394d8"
+    },
+    "coverage/type-layout": {
+      "generated_at": "2026-11-09T10:41:58+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": null,
+      "watched_paths_digest": "a12181c14bc0eede92ff8982c3dd33d038893db036613e8749e827a62d66d14e"
     },
     "design/ast-reference/base": {
-      "generated_at": "2026-06-24T09:32:02+00:00",
-      "model": "claude-opus-4-8",
-      "source_commit": "b25e06aeb8862d207541c3d812c57cb9e381b802",
-      "source_doc_digest": "53b4c6dcb821e169604353874d19d5d7ff477874d2617d864790a5f02f3a2dbb",
-      "watched_paths_digest": "791702e985b41a9050e6b69e409b63ea1f55b1413ef661ac84540de37ab58aa2"
+      "generated_at": "2026-11-09T10:41:58+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "efc0c00e16a96409aab93918884f91859201463beaf308d36fd814bb6e9f4d9e",
+      "watched_paths_digest": "5c80cd9c727c75e9d50ceed8a5b87bc3765f30ed822e7692c577c25b27dff99e"
     },
     "design/ast-reference/declarations": {
-      "generated_at": "2026-06-24T09:32:02+00:00",
-      "model": "claude-opus-4-8",
-      "source_commit": "b25e06aeb8862d207541c3d812c57cb9e381b802",
-      "source_doc_digest": "6ffec932e9ae47423e1412c6bff54714f67e74166a264c55397ef6a1d8dc3b3f",
-      "watched_paths_digest": "7b05527376dfb8e9f9703344cd583d6830a069a355f532f384cb677864ca9686"
+      "generated_at": "2026-11-09T10:41:58+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "197fb4eb2eb6dc6f6e6513d1a951a4b2f80f6e48911a57a2212ab9c9ab6820ec",
+      "watched_paths_digest": "19bb07a70b37c9c6825a404711a09208d543a88debc47bec27ef2a6f65716969"
+    },
+    "design/ast-reference/expressions": {
+      "generated_at": "2026-11-09T10:41:58+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "9a8f07f6e457ba57c983375aecbd87cb399581ceb31427f972f5fdfc85a6da64",
+      "watched_paths_digest": "36b9f64b5bdc3f2442897e578fcf08267304b42ac0ccdc51d01123c68b9c0a0a"
+    },
+    "design/ast-reference/modifiers": {
+      "generated_at": "2026-11-09T10:41:58+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "179c3682a067c0eab6699b369d9f110d70666b8151891fd1c05d19fe386e2a96",
+      "watched_paths_digest": "d43f1b5ffea4c9182d551a6b654a9669f95107477cb2304b6d5478eb28ceb3f2"
+    },
+    "design/ast-reference/statements": {
+      "generated_at": "2026-11-09T10:41:58+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "9e449217d47465b3159b95d5648c50dff39973f82ff879b6405a8fbfb8e00ead",
+      "watched_paths_digest": "f9468ebe4c47214d556ba0bbcbaaf1b78f07d0da48741ff50b46885179a7afb8"
     },
     "design/ast-reference/types": {
-      "generated_at": "2026-06-24T09:32:02+00:00",
-      "model": "claude-opus-4-8",
-      "source_commit": "b25e06aeb8862d207541c3d812c57cb9e381b802",
-      "source_doc_digest": "96d027ebc14e6587c79b9fc193caf4e14df555c094bc0fa134b74eeb193b33ac",
-      "watched_paths_digest": "69b1b4b4ebfd2e31c72694cb96999536c58a4466e09db936fc79e843d50fc2ad"
+      "generated_at": "2026-11-09T10:41:58+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "9347645a3ff01b6894d5b1773fe69357fb8b7aade4c80bf91f7210b2521e3732",
+      "watched_paths_digest": "a692dfd80c288099330863f4563160b0ac059c7f4c744cfacc29bba5a536ce6a"
+    },
+    "design/ast-reference/values": {
+      "generated_at": "2026-11-09T10:41:58+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "154a94b3509b5d04837dde27a900dd25ec6db6a3b2a87c548dfecb2167244f7a",
+      "watched_paths_digest": "7600b21cbfa27ed2977e5ba000274fc76507c86f231549c0315409180b5838f9"
+    },
+    "design/cross-cutting/core-module": {
+      "generated_at": "2026-11-09T10:41:59+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "144174371900488438a92224903e3ec486a7d06bc7d5c9559ef0a726d3db6149",
+      "watched_paths_digest": "949887dadd2734fd23fe09300903e40f058e9168b0bedce015eb4a58719b0002"
+    },
+    "design/cross-cutting/diagnostics": {
+      "generated_at": "2026-11-09T10:41:59+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "33010d44dc29922ced67cff3335fb5fb7257f2f46a67aadd6174dc96d2d6e62c",
+      "watched_paths_digest": "e3b7c7fcf8b6488841bc0950900ff32969a2b0e7ec7f865699b18b5aad9df3bb"
+    },
+    "design/cross-cutting/diagnostics-catalog": {
+      "generated_at": "2026-09-11T14:06:27+00:00",
+      "model": "claude-opus-5[1m]",
+      "source_commit": "a680b2b50f2ff7c3d2db2a0388214effc7655d18",
+      "source_doc_digest": "d77cb30baa7984b4cb40efb57319b48e09948fd03be20855b6a239edd43490b8",
+      "watched_paths_digest": "8ae65a7d42371c083dbecc0f3b34d3f20235db2d56b987bb5a3a0a261186802b"
     },
     "design/cross-cutting/ir-instructions": {
-      "generated_at": "2026-06-24T09:32:02+00:00",
-      "model": "claude-opus-4-8",
-      "source_commit": "b25e06aeb8862d207541c3d812c57cb9e381b802",
-      "source_doc_digest": "af164393bf349ad8677711e3e98c0adb2b0eb8ee975ce34ce088add998e06a3e",
-      "watched_paths_digest": "c3351fc992d46c87a06f127ca50d66a7bda994f571e9dd13985cafde508b726b"
+      "generated_at": "2026-11-09T10:41:59+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "c277b990bcc91092307d85fcc19e639a98eec6d868ff0ddcc410bcad5d6fb19e",
+      "watched_paths_digest": "8a141fa66ed280ddb3edbc821999d7910051bcdb3c6ec954a2992ecce44836f9"
+    },
+    "design/cross-cutting/serialization": {
+      "generated_at": "2026-11-09T10:41:59+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "403a5eabba0d25345ad663c510adbeb24f5e470c145528927ee395d6d1034788",
+      "watched_paths_digest": "667470ed72dc7de24d9b0d3a360688ead1a91991112d02b513c4194d837036fc"
+    },
+    "design/cross-cutting/targets": {
+      "generated_at": "2026-11-09T10:41:59+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "5b1b0fb7faa8877dfcf1a96b01e3b52c48e076f33a907b96f19864b206c21161",
+      "watched_paths_digest": "a8d4635095254d7f7378dc22f485def82a7dd0cfe04a9d18900ce1570e5453e9"
+    },
+    "design/ir-reference/control-flow": {
+      "generated_at": "2026-11-09T10:41:59+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "1b25a5c00dd6a267db149bba35136751cd81ba876964018f48114c361b20d81d",
+      "watched_paths_digest": "09168b7fa49b0664dbc3216f46ea8649191551f93e69bc1a00badd7941dc461b"
+    },
+    "design/ir-reference/decorations": {
+      "generated_at": "2026-11-09T10:41:59+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "2fdaa4446f8371b61a8efe9ff4840123b2741f0482478830b53501d78927c632",
+      "watched_paths_digest": "c75210b432e3db6aa71f338d658742707a25d1cc67b2cb48f88ef09e60881066"
+    },
+    "design/ir-reference/differentiation": {
+      "generated_at": "2026-11-09T10:41:59+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "1264517ed007e24ded9e28bb3b21ed9c85b4a21c448365ca04207b2398de41cb",
+      "watched_paths_digest": "09168b7fa49b0664dbc3216f46ea8649191551f93e69bc1a00badd7941dc461b"
+    },
+    "design/ir-reference/generics-and-existentials": {
+      "generated_at": "2026-11-09T10:42:00+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "82ec5f622efc348979ecf65ae215d001a6b7a5f0817f5daf5445e7199cf319dc",
+      "watched_paths_digest": "09168b7fa49b0664dbc3216f46ea8649191551f93e69bc1a00badd7941dc461b"
+    },
+    "design/ir-reference/metadata": {
+      "generated_at": "2026-11-09T10:42:00+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "c2489f1fdd016c14d429f1933f62c61e0d495ccb600777dac49eab3ff951ca67",
+      "watched_paths_digest": "c75210b432e3db6aa71f338d658742707a25d1cc67b2cb48f88ef09e60881066"
+    },
+    "design/ir-reference/misc": {
+      "generated_at": "2026-11-09T15:58:12+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "afc5f5d8745a99ea25d8e2546452ddefe5e1b5f7d52563d7f0ec16553487da75",
+      "watched_paths_digest": "09168b7fa49b0664dbc3216f46ea8649191551f93e69bc1a00badd7941dc461b"
+    },
+    "design/ir-reference/resources-and-atomics": {
+      "generated_at": "2026-11-09T10:42:00+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "00164fe6a3c7aec80ccb5c602d24302f3d40d4d5b546ef3643bed662b6d7869f",
+      "watched_paths_digest": "09168b7fa49b0664dbc3216f46ea8649191551f93e69bc1a00badd7941dc461b"
+    },
+    "design/ir-reference/structure": {
+      "generated_at": "2026-11-09T10:42:00+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "08e492388951df2915c61278f857e750f5b36a3991afcfbfaadb928347a41e07",
+      "watched_paths_digest": "09168b7fa49b0664dbc3216f46ea8649191551f93e69bc1a00badd7941dc461b"
+    },
+    "design/ir-reference/types": {
+      "generated_at": "2026-11-09T10:42:00+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "3ec4792ffd616c66fa0bd3be01ae84f9eacae8a50dd019533c6d78ebe0acb7c2",
+      "watched_paths_digest": "09168b7fa49b0664dbc3216f46ea8649191551f93e69bc1a00badd7941dc461b"
     },
     "design/ir-reference/values": {
-      "generated_at": "2026-06-24T09:48:41+00:00",
-      "model": "claude-opus-4-8",
-      "source_commit": "4d0fd10e73b1c4ccd3d20b39cff137abe87cfd6d",
-      "source_doc_digest": "5b903f7c3f99dbf2d9eeb81923f65a6dad25210a54cab7bb3a514cefd0e35fdd",
-      "watched_paths_digest": "292e76fc13bbd934f7f4d26014bc887e93079dcf75d26cc6e8cd8bf4dc6d4460"
+      "generated_at": "2026-11-09T10:42:00+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "9a7338c2886de3e46aa91b8cc4df606d8bef50403dd0909897e9a96bb0490745",
+      "watched_paths_digest": "09168b7fa49b0664dbc3216f46ea8649191551f93e69bc1a00badd7941dc461b"
+    },
+    "design/name-resolution/lookup": {
+      "generated_at": "2026-11-09T10:42:00+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "22456cb7ca03f504c4951bcf48cd739422f7fa507337017a4465984a28ef2a6b",
+      "watched_paths_digest": "7b452ee621feb17c77c16f88f835223514c60d8ac305ec25e539dc722b5b258b"
     },
     "design/name-resolution/overload-resolution": {
-      "generated_at": "2026-06-24T09:22:44+00:00",
-      "model": "claude-opus-4-8",
-      "source_commit": "b25e06aeb8862d207541c3d812c57cb9e381b802",
-      "source_doc_digest": "f30d2e1d8317631f0556f7a128cddc81436ff846d442456e3b363935106421f1",
-      "watched_paths_digest": "d606357ce28db9433667caa68de5f6f60871ea978bbead8541c699896349ee67"
+      "generated_at": "2026-11-09T10:42:00+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "cd5a39ecc21c288127f2b33a0971c711c8a5a1921b2f97f5762aa6aa7af4cc6b",
+      "watched_paths_digest": "4853fa4b7edaffb199a75de8fd1ba43ba367c7b4955dacabe97c1074398ca711"
+    },
+    "design/name-resolution/scopes": {
+      "generated_at": "2026-11-09T10:42:00+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "33d0841c80be7c99fb59fe4f80a833da93cad90347bc0322a54edc2483b48d1e",
+      "watched_paths_digest": "97023cc589039ec4f3cca436023287c63ec6d72a7ade233738484e6b375008db"
+    },
+    "design/name-resolution/visibility": {
+      "generated_at": "2026-11-09T10:42:01+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "d456bfefab10a95e8cb4736ae2925ce82d4e0d35216200aa7968af10208129b0",
+      "watched_paths_digest": "54cb91466f5e292b483d4106f150242d5f117c6c4b79f29a4e5c5009f9d6fe36"
+    },
+    "design/pipeline/01-lex-preprocess": {
+      "generated_at": "2026-11-09T10:42:01+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "a588a28a8b73507a9ed716289e5bfb97639f7cd3db263758c0d14a3a3ba0d65f",
+      "watched_paths_digest": "53b3ce2a9d90167e837b71cc584325ae585896c829d2d1a3c10a5ae5c716d94a"
+    },
+    "design/pipeline/02-parse-ast": {
+      "generated_at": "2026-11-09T10:42:01+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "65a57fde94283093fe09051bd66bffdffb2136256d51e739b0419bf4a52afff0",
+      "watched_paths_digest": "0f75f69f224a1948cec3a96d4ed11bbedc4bc76cefee4c1df598765a61fe8a21"
     },
     "design/pipeline/03-semantic-check": {
-      "generated_at": "2026-06-24T09:32:03+00:00",
-      "model": "claude-opus-4-8",
-      "source_commit": "b25e06aeb8862d207541c3d812c57cb9e381b802",
-      "source_doc_digest": "366ee8a22cb44ac52f456fe140b2459c1a1c7641270b3f3640b0469adf288beb",
-      "watched_paths_digest": "1518d66204ffac0871e8fa649d099b79239802e98866f8fb2f480da13a4da8ff"
+      "generated_at": "2026-11-09T10:42:01+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "ed3916c2e69cb93b4c697a1dde9280d550e9778dd55fab793ce4f3703045abf8",
+      "watched_paths_digest": "41ee726db660b3d3dbd9142acb4f808605975c390c50f98ede1debeed20ada37"
     },
-    "glossary": {
-      "generated_at": "2026-05-20T17:43:21+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "330c9a8d807b9f9352e4754f466d1244ae681cff",
-      "source_doc_digest": "7d9c229f3f832284dbcebab4fb569e7390a48952bebdf93502dce7fbaecf411a",
-      "watched_paths_digest": "a6d3a5d9b8d3bbba776f567c8131a79827870f0fa5f74cc44705956d0835d743"
+    "design/pipeline/04-ast-to-ir": {
+      "generated_at": "2026-11-09T10:42:01+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "639e43c9ab4cbd8973fd8f1b5798df81f6540656787cbc5b1b8e6417957c7d38",
+      "watched_paths_digest": "a190a9cbe47966bcec29035174d806e2ce6de71eb40d47dc78d179da08abc77b"
     },
-    "ir-reference/control-flow": {
-      "generated_at": "2026-05-20T21:01:29+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "781ed4aac159d764c5350d082058d68d4f91b785",
-      "source_doc_digest": "7bf4f1645a0f12ed0070c22132bb9b115e36856445748b2829a91453aad7082f",
-      "watched_paths_digest": "901d192b17338b4a7dc882dff1bea2cd6f2750dad1694a5f0787288344552a33"
+    "design/pipeline/04b-pre-link-passes": {
+      "generated_at": "2026-11-09T10:42:01+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "56afde46fef0e22656b1b0962e6c3bbc7b3927a812394cbf6449f2fc0e82ee6a",
+      "watched_paths_digest": "c07bdc0095fe390c44db7510faf81efbcc3633c06eab1955bf27e7913f53f8a5"
     },
-    "ir-reference/decorations": {
-      "generated_at": "2026-05-20T21:40:39+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "60db9042207670b39b0524118887efacb7a3d42d",
-      "source_doc_digest": "5571be488c24d5dc4b25efda6ce650919f9dccdee7e2abc0786ce4efa94d9d90",
-      "watched_paths_digest": "328c2a7660af839023ecb31ffb1490ac7672b5152dd944c0dac3772ee52ceb6c"
+    "design/pipeline/04c-layout-ir": {
+      "generated_at": "2026-11-09T10:42:01+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "005eeedf419855023f6dcb0645531575817b228be2fea7a115a161b264bc8db7",
+      "watched_paths_digest": "b3aa4f76fe6823baaacbc5edbc90267e474feeaba6c0c133579931af3fd5773b"
     },
-    "ir-reference/differentiation": {
-      "generated_at": "2026-05-20T17:43:21+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "330c9a8d807b9f9352e4754f466d1244ae681cff",
-      "source_doc_digest": "b805cb456a6c06413cb557c28cfcad0cf0c9b4c0e6c8ca9aee4ad1f4f2c0915d",
-      "watched_paths_digest": "901d192b17338b4a7dc882dff1bea2cd6f2750dad1694a5f0787288344552a33"
+    "design/pipeline/05-ir-passes": {
+      "generated_at": "2026-11-09T10:42:01+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "d19cb78bfc42230044ccd2734eb663e059c9b7be7d284c46f40706f69111f919",
+      "watched_paths_digest": "43d37977203d50034b8827e07e2f91a77dd9ada791ea913e57368a2ec933ff40"
     },
-    "ir-reference/generics-and-existentials": {
-      "generated_at": "2026-05-20T21:01:29+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "781ed4aac159d764c5350d082058d68d4f91b785",
-      "source_doc_digest": "2ea8fb290a890f80113dae983749070a8321f139e4e5b970f48c30261534a62c",
-      "watched_paths_digest": "901d192b17338b4a7dc882dff1bea2cd6f2750dad1694a5f0787288344552a33"
+    "design/pipeline/06-emit": {
+      "generated_at": "2026-11-09T10:42:02+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "e3a4ea697983b3a34ef2897f3ca45ead135c05c4527953aca34291cf664581a7",
+      "watched_paths_digest": "4e2d401d256c7c537a5b0a42728859a7dec8ec25bccc39af13b6a145880f896e"
     },
-    "ir-reference/index": {
-      "generated_at": "2026-05-20T18:03:22+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "30ae111120515b7406aa6f427a4eaaa28a0903d8",
-      "source_doc_digest": "c7bb18980b66f41a697cbfaf3565d541d61e59bd49630c18d2eab6e5dba4d8f1",
-      "watched_paths_digest": "06d9ac3c0f70e6ea59684d52fb680ade68d2455e3c924214a39cc4442e3fad70"
+    "design/pipeline/overview": {
+      "generated_at": "2026-11-09T10:42:02+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "e1adafbfb6ba0b2a3cfe6c13c990b87f00b6359ea58418a9007788eae3099a7e",
+      "watched_paths_digest": "924e6a2071fe251fa67e55b9fa227ceaedb84a6186c79d78169ca41ee7d4d9da"
     },
-    "ir-reference/metadata": {
-      "generated_at": "2026-05-20T17:57:05+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "2aa9f69f5e2e75f6e2f4231a451a1a022818e18b",
-      "source_doc_digest": "d6aaefd5bcaacd3cefe9169eef36af7f74c1381ce421d06fb9098dc04f833791",
-      "watched_paths_digest": "328c2a7660af839023ecb31ffb1490ac7672b5152dd944c0dac3772ee52ceb6c"
+    "design/syntax-reference/grammar": {
+      "generated_at": "2026-11-09T10:42:02+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "188c628f6c6fe86b302e07ee5405ce989d44577e1fa02bad2632e1b2944cf43c",
+      "watched_paths_digest": "4c8d7add2ce6b055cfb50fb2a2b1ed247b1e3957fac583eecdbd1a5e0a5487e6"
     },
-    "ir-reference/misc": {
-      "generated_at": "2026-05-20T17:57:05+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "2aa9f69f5e2e75f6e2f4231a451a1a022818e18b",
-      "source_doc_digest": "aa950a515f6f4c152be6339bb7be107aff6c325de3267bafa9c1473b598e9136",
-      "watched_paths_digest": "901d192b17338b4a7dc882dff1bea2cd6f2750dad1694a5f0787288344552a33"
+    "design/syntax-reference/keywords-and-builtins": {
+      "generated_at": "2026-11-09T10:42:02+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "77927ebd3d2c513ef728f7fb97666522b93b7415be561c4d4eddcc5233d9eb86",
+      "watched_paths_digest": "a1b2e4efd3ce15bde37d598d1235b11dc42751e747f2d98974b0394924ae2e91"
     },
-    "ir-reference/resources-and-atomics": {
-      "generated_at": "2026-05-21T09:48:21+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "1106750632bd5fb062ea9e50319f7763d34f78d5",
-      "source_doc_digest": "5e30efa2be4a0b3b40cd2c9b6973816991ee1e1594b250f8b9f28172f1fcc5bb",
-      "watched_paths_digest": "901d192b17338b4a7dc882dff1bea2cd6f2750dad1694a5f0787288344552a33"
+    "design/syntax-reference/tokens": {
+      "generated_at": "2026-11-09T10:42:02+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "a217d17dc2cb2e0dbd9d94d644b58246e92f24b684070f5b66d200e725ea3ade",
+      "watched_paths_digest": "3b23aa8745718c3c9b2740ec584b30f97dee58483ad3f8efe781def69aa1b5d4"
     },
-    "ir-reference/structure": {
-      "generated_at": "2026-05-20T17:12:33+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "ed8f508fc647eecd788a4bd2bb63a4a6f5c80246",
-      "source_doc_digest": "b81ad90af50d893f81c02b22a5884ac494304eba47ed7cd182961798e6f543de",
-      "watched_paths_digest": "901d192b17338b4a7dc882dff1bea2cd6f2750dad1694a5f0787288344552a33"
+    "design/target-pipelines/cuda": {
+      "generated_at": "2026-11-09T10:42:02+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "ac02b95460cf6bfdbb4e19e1a17f8f47952883f82833086f8b4531f985ca0218",
+      "watched_paths_digest": "f6a3384508a42daa1ee9274f9b316d2396bdd25e912065eb05c1e0443c802663"
     },
-    "ir-reference/types": {
-      "generated_at": "2026-05-21T09:32:19+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "690f6a3084801386b77186394e0f6e8c120824a4",
-      "source_doc_digest": "c0155207b91324dbc0741ee77e2f64850186dd4757a2c84e76d9851b8405d611",
-      "watched_paths_digest": "901d192b17338b4a7dc882dff1bea2cd6f2750dad1694a5f0787288344552a33"
+    "design/target-pipelines/hlsl": {
+      "generated_at": "2026-11-09T10:42:02+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "a53c693667bb38d53e9c400de03900fc5f1556d89e59af454ab9b472a24fb53d",
+      "watched_paths_digest": "ff9179ff49d76eae8c445f29bbb3e251f1dc5f446fc4f8eb6b60b29fc783205a"
     },
-    "ir-reference/values": {
-      "generated_at": "2026-05-21T09:32:19+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "690f6a3084801386b77186394e0f6e8c120824a4",
-      "source_doc_digest": "78c85666ab2e7167464d1de13cc7df1f4753124e5c978ef4b64e7a3d719b6615",
-      "watched_paths_digest": "901d192b17338b4a7dc882dff1bea2cd6f2750dad1694a5f0787288344552a33"
+    "design/target-pipelines/metal": {
+      "generated_at": "2026-11-09T10:42:02+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "82e68e4ad859146fd217341f63e301c4b8824488f747a8f32ed284c697fc6a1e",
+      "watched_paths_digest": "c87e37a1a5223c22d4e04d438c2de88828a622ab6d07f592783cd98801288cb2"
     },
-    "name-resolution/index": {
-      "generated_at": "2026-05-20T17:57:05+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "2aa9f69f5e2e75f6e2f4231a451a1a022818e18b",
-      "source_doc_digest": "b0430d4ce5c1b754210dd984ba0aa37efa52cb522661212bd1c593e713d61d77",
-      "watched_paths_digest": "668c0693482182a9e432e769a62c17c6a73f88b00454fecfd038698b2462cd72"
+    "design/target-pipelines/spirv": {
+      "generated_at": "2026-11-09T10:42:03+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "cf772169e811c0f12a31f4760e49588df55185c6fc93ac80e9243bd418ba26fa",
+      "watched_paths_digest": "06baa41e66c282d4b9253b39f4817f36c3ccc1bc03c653a30c758f4da38979e6"
     },
-    "name-resolution/lookup": {
-      "generated_at": "2026-05-20T14:24:32+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "1e0d460c1cb410005c4f775ba11fbc803cc8c16d",
-      "source_doc_digest": "80c367512b9bdb35e901b453c35d184c2fc2c022f769040aef154478805cfeba",
-      "watched_paths_digest": "ec008d84daeeff21bd4fed04dd3413032ca7c241b3a838885979147ee222c6bf"
-    },
-    "name-resolution/overload-resolution": {
-      "generated_at": "2026-05-20T17:01:27+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "bbd84dc65e58598bfa71fafe72764b4076b0869b",
-      "source_doc_digest": "dcc14990f5426695c3344b562052cdd2a060807631a3e2736f5809168efb283c",
-      "watched_paths_digest": "4a67ea6f954597c470cf15ed913864152d25f61c6375495795c89b08afaec2bd"
-    },
-    "name-resolution/scopes": {
-      "generated_at": "2026-05-20T13:44:15+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "3250005059a2746ebc504a9d3f71ed112f1f2b94",
-      "source_doc_digest": "303008adbcff017739c55dc364de00cb0b29c8932eac2370e094eb8314f8bf69",
-      "watched_paths_digest": "4b8b9b2035272dc74ce433a5cbb02229f076e1ddaeb33fadce582d1fb1059973"
-    },
-    "name-resolution/visibility": {
-      "generated_at": "2026-05-20T17:12:33+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "ed8f508fc647eecd788a4bd2bb63a4a6f5c80246",
-      "source_doc_digest": "c5fc3274dc0e0c316725dfa9c56f0181a45a63cefa3869de2bbce19a1b149b47",
-      "watched_paths_digest": "ec7c4e194845f19fd15c671d69a1316b60b9ecd45ca8a8e6cb7fa994773b8c80"
-    },
-    "pipeline/01-lex-preprocess": {
-      "generated_at": "2026-05-20T21:25:09+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "d245d3be9942f0847c45c138b4c2780e7df19ecb",
-      "source_doc_digest": "d94002dc49a1a86d2926fa2a8461ff1b617a14e2dd99f82e93f11d425d863934",
-      "watched_paths_digest": "c8529aef69c9e0d056903cb446ff1b0f492b7c1d091b78f3d548e0a5a813894e"
-    },
-    "pipeline/02-parse-ast": {
-      "generated_at": "2026-05-20T13:03:34+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "74db89b9f77cdced9c4d0c47f377b38fffb9180b",
-      "source_doc_digest": "e075d460bdc190ad1cf7046fbb71751ee16cff6c3743d45cbf0eb6266f1cce55",
-      "watched_paths_digest": "c63c2e2a6c047e07e15fd58c17dea75360525ffc39a2b8c7d064a5b3f616c173"
-    },
-    "pipeline/03-semantic-check": {
-      "generated_at": "2026-05-20T20:25:08+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "273b0c1d7bd60576ed4d24081c0d1b9f61952281",
-      "source_doc_digest": "3e493933e0532ea293fce43c863eb042067fb168274fe1bd492bbafc5469c158",
-      "watched_paths_digest": "67c63508027aa9f52b0257c5fabd5b5d95b7b3b16f183b77937f9d8ff304225f"
-    },
-    "pipeline/04-ast-to-ir": {
-      "generated_at": "2026-05-21T09:32:19+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "690f6a3084801386b77186394e0f6e8c120824a4",
-      "source_doc_digest": "add3199d353e4dac733e3490c63aeca8a5ae73d31834d504904f57a2c0f1bb56",
-      "watched_paths_digest": "6fd0ddeb594830fa6d76488a6d57c3ea7c3d0d06bca3784386384ae577e315dd"
-    },
-    "pipeline/04b-pre-link-passes": {
-      "generated_at": "2026-05-20T17:01:27+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "bbd84dc65e58598bfa71fafe72764b4076b0869b",
-      "source_doc_digest": "389a246acf29efb633d03559be15826e8977d3e746feba64548b026da5b54f01",
-      "watched_paths_digest": "7a4a3ffae6e553cf4e699f54719a9d78934769076b25ec67f51da7dc0d0c6b4d"
-    },
-    "pipeline/04c-layout-ir": {
-      "generated_at": "2026-05-20T17:12:33+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "ed8f508fc647eecd788a4bd2bb63a4a6f5c80246",
-      "source_doc_digest": "d3d3950072adc7fc7252ad47229fa959263eeb3e1cb712398bee787d0c8a51d5",
-      "watched_paths_digest": "7f337bcf2517948cfbfa26d65ddde5cff5ab95af7d39d5d9503630da062f7ce2"
-    },
-    "pipeline/05-ir-passes": {
-      "generated_at": "2026-05-21T07:11:06+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "1655c2bf8d3567fa220a5226769ef5e3917d55e8",
-      "source_doc_digest": "95fbd31fc877c9b4813f9cdfca39c080cbe1a822e52f91a055ab2f417653b6fd",
-      "watched_paths_digest": "472ae4c18114b6dcbb3a24061c1c23737e9074b36350b3afdfb086f2d91b0381"
-    },
-    "pipeline/06-emit": {
-      "generated_at": "2026-05-20T21:25:10+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "d245d3be9942f0847c45c138b4c2780e7df19ecb",
-      "source_doc_digest": "e394b17a5f7454457a4e2aa27d4507d0381f522ccd56f34a0af7421c372404d4",
-      "watched_paths_digest": "a36bfc191a0ab4adb9168e61c6ea332b786bc78e7f29a88ec21d3e53fc1f4f9b"
-    },
-    "pipeline/overview": {
-      "generated_at": "2026-05-20T13:03:34+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "74db89b9f77cdced9c4d0c47f377b38fffb9180b",
-      "source_doc_digest": "ab04393bef52d63610c217d3cbe07d2de61d928a0374fce717d3e7c37e44d0c0",
-      "watched_paths_digest": "4e28846d29011e9d0bd4619b6359c111438b83fd7d0cadf8cc822f6b2433d010"
-    },
-    "syntax-reference/grammar": {
-      "generated_at": "2026-05-20T17:12:33+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "ed8f508fc647eecd788a4bd2bb63a4a6f5c80246",
-      "source_doc_digest": "cac353548880b2f3bbc0fd808368244f65ed5d755cd62b04c8e730f4d5d2e25b",
-      "watched_paths_digest": "efb8ab286d2af640625fcafb908ce136336ff108b6497606b860e7586cad9f95"
-    },
-    "syntax-reference/keywords-and-builtins": {
-      "generated_at": "2026-05-20T21:40:39+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "60db9042207670b39b0524118887efacb7a3d42d",
-      "source_doc_digest": "0c17e47fe29659f82ca3bb7f638be628c2a038f2c0d114926bedd68b286eddf1",
-      "watched_paths_digest": "36ff91c80a9a93324bf8f93e5e9deda24294cd21eafbaebdc7c73947ec508b89"
-    },
-    "syntax-reference/tokens": {
-      "generated_at": "2026-05-20T20:25:07+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "273b0c1d7bd60576ed4d24081c0d1b9f61952281",
-      "source_doc_digest": "16f7b6e4dc88c20c985e02d47108d1be46be6af78e92281155bd4ba31f566deb",
-      "watched_paths_digest": "0376107130a826c21f211161ec10fd687e61b7483eb7a488f2781bd2b9eeb76b"
-    },
-    "target-pipelines/cuda": {
-      "generated_at": "2026-05-21T09:48:22+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "1106750632bd5fb062ea9e50319f7763d34f78d5",
-      "source_doc_digest": "27d5d5b406bfdcd0f2cf98145aecfe3ce48ef4c481c55f0696472737bd2eb977",
-      "watched_paths_digest": "7c87ce06850c019a961d3abd9119149694df8025271621639790fb3d99e37d62"
-    },
-    "target-pipelines/hlsl": {
-      "generated_at": "2026-05-21T09:48:21+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "1106750632bd5fb062ea9e50319f7763d34f78d5",
-      "source_doc_digest": "dc8271ed2884120c4da0f16172055cacc7c6fb60825b2f645249a24449900a9b",
-      "watched_paths_digest": "6587dd3a4ae72e03dbe4f2f7fd2b723f90382e6db7163776e6bac4d1085a7f69"
-    },
-    "target-pipelines/index": {
-      "generated_at": "2026-05-20T18:03:22+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "30ae111120515b7406aa6f427a4eaaa28a0903d8",
-      "source_doc_digest": "9ce9a410a0bad8427f3bd6458dd60bf8d59797430a9668ce295ca0b62a01feea",
-      "watched_paths_digest": "f48c602efa824ba1c41f8f80a982d156007c51018b730902f0853d28ce4f3da0"
-    },
-    "target-pipelines/metal": {
-      "generated_at": "2026-05-21T09:48:21+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "1106750632bd5fb062ea9e50319f7763d34f78d5",
-      "source_doc_digest": "d6792d79ac3ecb394c872b6bc1c37c39407da2117ad6051fe1da30b08341c11a",
-      "watched_paths_digest": "316cc5ed6c0e3c5862c4eae3ecb4c0d4e9b11167a797b14804eaf8332d715a3f"
-    },
-    "target-pipelines/spirv": {
-      "generated_at": "2026-05-21T09:48:21+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "1106750632bd5fb062ea9e50319f7763d34f78d5",
-      "source_doc_digest": "bb39d618e8e9a20bc8aa4d75560d699358e8464e3dc2513099b8705408a881a9",
-      "watched_paths_digest": "ad01e675770a89e578b5c16f882d36314e39e09f4c2a9f5346174c8e0c7c7e71"
-    },
-    "target-pipelines/wgsl": {
-      "generated_at": "2026-05-21T09:48:21+00:00",
-      "model": "claude-opus-4-7",
-      "source_commit": "1106750632bd5fb062ea9e50319f7763d34f78d5",
-      "source_doc_digest": "eb2900a9996d0959d469e6736cc9894a786becb8e35249e9ee66cb018fe2812c",
-      "watched_paths_digest": "8bd54f54fe0dd2cdc23f35689a34622da7b10dabe261f5ce9fcdf484642669f0"
+    "design/target-pipelines/wgsl": {
+      "generated_at": "2026-11-09T10:42:03+00:00",
+      "model": "claude-sonnet-5-5",
+      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "source_doc_digest": "c40929e7f3f8dca25685b4594e31196dcf5c035d2187b7434674308834eb2d24",
+      "watched_paths_digest": "99a0457fc9b8ab92ca622964256ff27eacc3044dd2031a0c901539a3f68ad9ff"
     }
   },
   "schema_version": 1

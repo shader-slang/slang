@@ -1,1 +1,1 @@
-"v2026.2", "SPIRV-Tools v2026.2 v2026.2-22-g2acb87f8"
+"v2026.5", "SPIRV-Tools v2026.5 v2026.5.rc1-0-g340b4c41"

@@ -67,6 +67,61 @@ namespace Slang
     return builder.toString();
 }
 
+/// The libraries that must never be unmapped, and why each one is here. See the declaration in
+/// `slang-platform.h` for what this predicate is for.
+///
+/// * `slang-llvm` statically links LLVM's vendored rpmalloc, which the official LLVM Windows
+///   packages enable and ship inside `LLVMSupport.lib`. On Windows rpmalloc registers a thread-exit
+///   destructor with `FlsAlloc`, and Windows calls FLS destructors from `ntdll!RtlpFlsDataCleanup`
+///   inside `LdrShutdownProcess` -- that is, during process exit, after every module has already
+///   been unloaded. rpmalloc does not free its FLS index when the module goes away, so unloading
+///   `slang-llvm.dll` would leave process exit calling into unmapped code. Issue #12292 shows that
+///   kind of crash, although it did not identify which callback was involved. The destructor has
+///   to stay callable until the very end of process shutdown, so there is no safe point to unload.
+///   `slang-llvm` also links Slang's mimalloc, but mimalloc detects thread exit through TLS
+///   callbacks in the module image rather than `FlsAlloc` unless it is built with `MI_WIN_USE_FLS`,
+///   which Slang does not set.
+/// * `libdxcompiler` invokes undefined behaviour on `dlclose`, see
+///   https://github.com/microsoft/DirectXShaderCompiler/issues/5119.
+/// * `libdxvk_d3d11` and `libdxvk_dxgi` break GDB when closed, see
+///   https://github.com/doitsujin/dxvk/issues/3330.
+/* static */ bool SharedLibrary::isUnclosable(const UnownedStringSlice& platformPath)
+{
+    // These are *platform* file name prefixes, not unadorned library names, so an entry that does
+    // not match how a platform names its libraries simply never fires there. That is what scopes
+    // the `libdxcompiler` and `libdxvk_*` entries to the POSIX platforms they were added for, and
+    // it is why slang-llvm needs one entry per naming convention.
+    static const char* const unclosableLibNames[] = {
+        "slang-llvm",    // Windows
+        "libslang-llvm", // POSIX
+        "libdxcompiler",
+        "libdxvk_d3d11",
+        "libdxvk_dxgi",
+    };
+
+    // Compare against the file name so that a library is recognized whether it was loaded by bare
+    // name or through a path, and compare by prefix so that the extension and any version suffix
+    // (`.dll`, `.dylib`, `.so.3.7`, ...) do not have to be spelled out here.
+    //
+    // The comparison follows the file system's own notion of identity: on Windows
+    // `SLANG-LLVM.DLL` names the very same file as `slang-llvm.dll`, so a case-sensitive
+    // comparison there could let the module be unmapped after all, whereas on the POSIX
+    // platforms those are two different files.
+    const String fileName = Path::getFileName(platformPath);
+    for (auto name : unclosableLibNames)
+    {
+#if SLANG_WINDOWS_FAMILY
+        if (fileName.getUnownedSlice().startsWithCaseInsensitive(UnownedStringSlice(name)))
+#else
+        if (fileName.getUnownedSlice().startsWith(UnownedStringSlice(name)))
+#endif
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 #ifdef _WIN32
 
 // Make sure SlangResult match for common standard window HRESULT
@@ -79,11 +134,14 @@ SLANG_COMPILE_TIME_ASSERT(E_OUTOFMEMORY == SLANG_E_OUT_OF_MEMORY);
 
 /* static */ SlangResult PlatformUtil::getInstancePath(StringBuilder& out)
 {
-    wchar_t path[_MAX_PATH];
-    ::GetModuleFileName(::GetModuleHandle(NULL), path, SLANG_COUNT_OF(path));
-    String pathString = String::fromWString(path);
+    // The instance path is the directory holding the executable. Path::getExecutablePath
+    // already owns the grow-retry GetModuleFileNameW query, so re-implementing it here with a
+    // fixed _MAX_PATH buffer would report the truncated path of an executable installed in a
+    // long directory.
+    String pathString = Path::getExecutablePath();
 
-    // We don't want the instance name, just the path to it
+    // We don't want the instance name, just the path to it. An empty executable path leaves
+    // the parent directory empty, and the tail check below reports that failure.
     out.clear();
     out.append(Path::getParentDirectory(pathString));
 
@@ -169,6 +227,38 @@ SLANG_COMPILE_TIME_ASSERT(E_OUTOFMEMORY == SLANG_E_OUT_OF_MEMORY);
         // Turn to Result, if not one of the well known errors
         return HRESULT_FROM_WIN32(lastError);
     }
+
+    if (SharedLibrary::isUnclosable(UnownedStringSlice(platformFileName)))
+    {
+        // Pin the module, which raises its reference count to a value the loader never decrements.
+        // A later `FreeLibrary` then still balances our own `LoadLibrary`, but can no longer unmap
+        // the module. This is the Windows counterpart of `RTLD_NODELETE` on the POSIX path.
+        //
+        // Pinning by address rather than by name so that we pin exactly the module we just loaded,
+        // even if another module with the same base name is also loaded.
+        HMODULE pinned = nullptr;
+        const BOOL isPinned = ::GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+            (LPCWSTR)handle,
+            &pinned);
+        // `handle` is a module this function has just loaded successfully, so the loader can
+        // always resolve it and there is no legitimate input that reaches this failing.
+        SLANG_ASSERT(isPinned && pinned == handle);
+        // `pinned` only exists because GetModuleHandleExW requires the out parameter; the pin is
+        // recorded in the loader's own reference count, not in the handle it hands back.
+        SLANG_UNUSED(pinned);
+        if (!isPinned)
+        {
+            // Returning the library anyway would hand the caller a module that `unload` can still
+            // unmap, which is exactly the teardown crash this is here to prevent. Report the
+            // failure instead, so the library is reported as unavailable rather than becoming a
+            // crash at process exit.
+            const DWORD lastError = GetLastError();
+            ::FreeLibrary(handle);
+            return HRESULT_FROM_WIN32(lastError);
+        }
+    }
+
     handleOut = (Handle)handle;
     return SLANG_OK;
 }
@@ -229,21 +319,9 @@ SLANG_COMPILE_TIME_ASSERT(E_OUTOFMEMORY == SLANG_E_OUT_OF_MEMORY);
     Handle& handleOut)
 {
     handleOut = nullptr;
-    // Work around
-    // https://github.com/microsoft/DirectXShaderCompiler/issues/5119 and
-    // https://github.com/doitsujin/dxvk/issues/3330
-    // libdxcompiler.so invokes UB on dlclose, the dxvk libs break GDB when
-    // closed
-    const auto unclosableLibNames = {"libdxcompiler", "libdxvk_d3d11", "libdxvk_dxgi"};
-    bool isUnclosable = false;
-    for (auto n : unclosableLibNames)
-    {
-        if (strncmp(platformFileName, n, strlen(n)) == 0)
-        {
-            isUnclosable = true;
-            break;
-        }
-    }
+    // `RTLD_NODELETE` keeps the library mapped when it is later `dlclose`d, for the libraries
+    // whose callbacks have to outlive their own module. See `SharedLibrary::isUnclosable`.
+    const bool isUnclosable = SharedLibrary::isUnclosable(UnownedStringSlice(platformFileName));
     if (strlen(platformFileName) == 0)
         platformFileName = nullptr;
     const auto mode = RTLD_NOW | RTLD_LOCAL | (isUnclosable ? RTLD_NODELETE : 0);

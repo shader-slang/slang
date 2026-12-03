@@ -1,22 +1,21 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-21T00:00:00+00:00
-//META: source_commit=d245d3be9942f0847c45c138b4c2780e7df19ecb
-//META: doc_ref=docs/generated/design/cross-cutting/diagnostics.md#anatomy-of-a-legacy-diagnostic
-//META: doc_section_digest=04e6b41a5ed7b7f40deee827fed8dac1f618dc77bdfc81ebd67f98a5810bb953
-//META: purpose=Boundary: an error diagnostic with a companion `note` helper renders the primary error code followed by a `note:` line on a separate location — the diagnostic chain.
+//META: model=claude-sonnet-5-5
+//META: generated_at=2026-11-08T21:32:51Z
+//META: source_commit=ae4e57957a0adad3061b069b0e0eec8217779338
+//META: doc_ref=docs/generated/design/cross-cutting/diagnostics.md#anatomy-of-a-diagnostic-entry
+//META: doc_section_digest=f22b494b8e869f4fe09a0366d2108166de2b12d27d47542c79c644cf98a38302
+//META: purpose=Boundary: an error entry with a companion note renders the primary error code and a separately-located `note` record.
 //META: intent=boundary
 //META: pipeline_stage=check
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// The doc's "anatomy of a legacy diagnostic" example shows a
-// primary `err(...)` plus a `note(...)` companion. Probe the
-// chained-diagnostic boundary: an error line followed by a
-// physically separate `note:` line on the previous definition.
-// This pins the multi-record rendering (error + note) which is
-// distinct from the single-record cases tested elsewhere.
+// Verifies that an entry whose primary span is followed by a note renders as
+// two separate records: the error at the offending declaration and a note at
+// the earlier one. Two globals named `dup` are declared; CHECK asserts both
+// the `error[E30200]` line and a `note:` line naming the previous declaration,
+// which only appear together if the note companion survives rendering.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target hlsl -entry main -stage compute
 
 int dup;
 int dup;

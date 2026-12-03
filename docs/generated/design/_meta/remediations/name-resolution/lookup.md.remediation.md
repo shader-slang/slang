@@ -1,22 +1,33 @@
 ---
 remediation_report: true
-remediator_model: claude-opus-4.8
-remediated_at: 2026-06-12T14:14:04Z
+remediator_model: claude-sonnet-5-5
+remediated_at: 2026-11-03T12:00:00Z
 target_doc: name-resolution/lookup.md
 review_report: ../../reviews/name-resolution/lookup.md.review.md
-target_doc_source_commit_before: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-target_doc_source_commit_after: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-actions: { fixed: 1, rejected_bogus: 0, rejected_out_of_scope: 0, deferred: 0, escalated: 0 }
+target_doc_source_commit_before: 2518a942d59b1228fc8cc70a37739baab82b6002
+target_doc_source_commit_after: 2518a942d59b1228fc8cc70a37739baab82b6002
+actions:
+  fixed: 7
+  rejected_bogus: 0
+  rejected_out_of_scope: 0
+  deferred: 0
+  escalated: 0
 ---
 
 # Remediation report for name-resolution/lookup.md
 
 ## Summary
 
-The review raised one major finding and I fixed it. The edge-case section omitted the prompt-required mask-refinement case in which an overloaded `LookupResult` is re-filtered against a narrower mask and non-matching items are silently dropped. I verified the finding against the prompt and `slang-lookup.cpp` and expanded the first edge-case bullet accordingly. No findings were rejected, deferred, or escalated.
+All seven findings were verified against the current source and found valid; all were fixed with minimal edits to the document. Front-matter `generated_at` and `watched_paths_digest` were refreshed.
 
 ## Actions
 
 | Finding ID | Action | Rationale | Fix summary |
 | --- | --- | --- | --- |
-| F-001 | fixed | The per-doc prompt (`name-resolution-lookup.md:129-132`) requires the edge case "`LookupResult` with multiple items but only one matches the mask — the others are filtered silently," and `source/slang/slang-lookup.cpp:128-143` implements `refineLookup` exactly that way (iterates `inResult.items`, skips items failing `DeclPassesLookupMask`, returns survivors). The original first bullet covered only the multi-item overloaded case, omitting the single-survivor silent-filtering path. | Expanded the first edge-case bullet to describe `refineLookup` re-filtering, the single-survivor outcome, and silent dropping of non-matching items, with a citation to `slang-lookup.cpp:128-143`. |
+| F-001 | fixed | `source/slang/slang-lookup.cpp` 420-429: `IgnoreInheritance` is an `else if` after the interface test. | Option description and facet-filter bullet now say interface facets are governed only by `IgnoreBaseInterfaces`. |
+| F-002 | fixed | `slang-lookup.cpp` 299-301 can add `Completion`; 197-212 lacks the `declToExclude` test present at 230-231. | Entry point "initially supplies None"; `declToExclude` statement limited to named lookup. |
+| F-003 | fixed | `LookupRequest` in `slang-ast-support-types.h` 1585-1605 has no `name` field. | `request.name` replaced with "the `name` argument". |
+| F-004 | fixed | `slang-check-expr.cpp` 1428-1435 diagnoses before the language-server return. | Both modes diagnose; language-server returns the unfiltered result afterwards. |
+| F-005 | fixed | `slang-lookup.cpp` 831 loops until `scope` is null; module scope can have an outer parent. | "Terminates at the module root" replaced with parent-chain-reaches-null wording. |
+| F-006 | fixed | `slang-compile-request.cpp` is outside the watched paths (`_common.md` Scope rule). | Removed the citation and dialect-resolution claim. |
+| F-007 | fixed | Parser dialect mechanics and pairwise ranking are excluded by the lookup prompt and family contract. | Dropped GLSL dialect paragraph and example; reduced ranking text to the handoff and overload-resolution link. |

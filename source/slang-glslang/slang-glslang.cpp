@@ -2,6 +2,7 @@
 #include "slang-glslang.h"
 
 #include "SPIRV/GlslangToSpv.h"
+#include "core/slang-exception.h"
 #include "glslang/Public/ShaderLang.h"
 #include "slang.h"
 #include "spirv-tools/libspirv.h"
@@ -10,6 +11,9 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#endif
+#if defined(_MSC_VER) && defined(SLANG_GLSLANG_USES_MIMALLOC)
+#include <mimalloc.h>
 #endif
 
 #include <cassert>
@@ -20,14 +24,12 @@
 
 // This is a wrapper to allow us to run the `glslang` compiler
 // in a controlled fashion.
+//
+// A new exported entry point must also be added to slang-glslang.version-script, or ELF and macOS
+// builds will not export it (both derive their export list from that file); the client's lookup
+// then returns null and that entry point is silently unavailable.
 
 #define UNLIMITED 9999
-
-// Temporary workaround for the SPIRV-Tools MergeReturnPass issue tracked by
-// https://github.com/KhronosGroup/SPIRV-Tools/issues/6711 and Slang issue #11146.
-#ifndef SLANG_ENABLE_SPIRV_OPT_MERGE_RETURN
-#define SLANG_ENABLE_SPIRV_OPT_MERGE_RETURN 1
-#endif
 
 static TBuiltInResource _calcBuiltinResources()
 {
@@ -96,7 +98,7 @@ static void dump(
     }
 }
 
-static void dumpDiagnostics(const glslang_CompileRequest_1_2& request, std::string const& log)
+static void dumpDiagnostics(const glslang_CompileRequest_1_3& request, std::string const& log)
 {
     dump(log.c_str(), log.length(), request.diagnosticFunc, request.diagnosticUserData, stderr);
 }
@@ -190,6 +192,7 @@ extern "C"
 }
 
 // Disassemble the given SPIRV-ASM instructions and return the result as a string.
+// The caller owns *outString and must release it with glslang_freeDisassembly().
 extern "C"
 #ifdef _MSC_VER
     _declspec(dllexport)
@@ -236,6 +239,18 @@ extern "C"
     }
 }
 
+// Free a disassembly buffer returned by glslang_disassembleSPIRVWithResult.
+extern "C"
+#ifdef _MSC_VER
+    _declspec(dllexport)
+#else
+    __attribute__((__visibility__("default")))
+#endif
+        void glslang_freeDisassembly(char* disassembly)
+{
+    delete[] disassembly;
+}
+
 
 // Disassemble the given SPIRV-ASM instructions.
 extern "C"
@@ -250,22 +265,28 @@ extern "C"
     auto succ = glslang_disassembleSPIRVWithResult(contents, contentsSize, &result);
     if (result)
         fprintf(stdout, "%s\n", result);
-    delete result;
+    glslang_freeDisassembly(result);
     return succ;
 }
 
-// Apply the SPIRV-Tools optimizer to generated SPIR-V based on the desired optimization level
+// Apply the SPIRV-Tools optimizer to generated SPIR-V: the passes of the requested optimization
+// level preset, plus any passthrough passes from `request.spirvOptimizationFlags` (`-Xspirv-opt`)
+// registered on top. Returns SLANG_FAIL if a passthrough flag is invalid.
 // TODO: add flag for optimizing SPIR-V size as well
 static int glslang_optimizeSPIRV(
     spv_target_env targetEnv,
-    const glslang_CompileRequest_1_2& request,
+    const glslang_CompileRequest_1_3& request,
     std::vector<SPIRVOptimizationDiagnostic>& outDiags,
     std::vector<unsigned int>& ioSpirv)
 {
     const auto optimizationLevel = request.optimizationLevel;
+    const bool hasPassthroughFlags =
+        request.spirvOptimizationFlags && request.spirvOptimizationFlagCount;
 
-    // If there is no optimization then we are done
-    if (optimizationLevel == SLANG_OPTIMIZATION_LEVEL_NONE)
+    // At optimization level None there are no preset passes to run. We still run the optimizer if
+    // the user selected passes explicitly via `-Xspirv-opt`, so those run on their own; otherwise
+    // there is nothing to do.
+    if (optimizationLevel == SLANG_OPTIMIZATION_LEVEL_NONE && !hasPassthroughFlags)
     {
         return 0;
     }
@@ -307,8 +328,12 @@ static int glslang_optimizeSPIRV(
     bool compactPassRun = false;
 
     // TODO confirm which passes we want to invoke for each level
+    // Level None has no preset (it is only reached here when `-Xspirv-opt` passes were requested,
+    // which are registered below); skip the preset switch so we don't fall into the Default case.
     switch (optimizationLevel)
     {
+    case SLANG_OPTIMIZATION_LEVEL_NONE:
+        break;
     default:
     case SLANG_OPTIMIZATION_LEVEL_DEFAULT:
         {
@@ -317,10 +342,8 @@ static int glslang_optimizeSPIRV(
 
 #if 0
             // This is the previous 'default optimization' passes setting for glslang
-#if SLANG_ENABLE_SPIRV_OPT_MERGE_RETURN
             optimizer.RegisterPass(spvtools::CreateMergeReturnPass());
             optimizer.RegisterPass(spvtools::CreateInlineExhaustivePass());
-#endif
             optimizer.RegisterPass(spvtools::CreateAggressiveDCEPass());
             optimizer.RegisterPass(spvtools::CreatePrivateToLocalPass());
             optimizer.RegisterPass(spvtools::CreateScalarReplacementPass(100));
@@ -343,10 +366,8 @@ static int glslang_optimizeSPIRV(
             optimizer.RegisterPass(spvtools::CreateWrapOpKillPass());     // 1
             optimizer.RegisterPass(spvtools::CreateDeadBranchElimPass()); // 2
 
-#if SLANG_ENABLE_SPIRV_OPT_MERGE_RETURN
             optimizer.RegisterPass(spvtools::CreateMergeReturnPass());
             optimizer.RegisterPass(spvtools::CreateInlineExhaustivePass());
-#endif
 
             optimizer.RegisterPass(spvtools::CreateEliminateDeadFunctionsPass()); // 3
 
@@ -400,10 +421,8 @@ static int glslang_optimizeSPIRV(
             // size
             optimizer.RegisterPass(spvtools::CreateWrapOpKillPass());
             optimizer.RegisterPass(spvtools::CreateDeadBranchElimPass()); // 15
-#if SLANG_ENABLE_SPIRV_OPT_MERGE_RETURN
             optimizer.RegisterPass(spvtools::CreateMergeReturnPass());
             optimizer.RegisterPass(spvtools::CreateInlineExhaustivePass());
-#endif
             optimizer.RegisterPass(spvtools::CreateEliminateDeadFunctionsPass()); // 9
             optimizer.RegisterPass(spvtools::CreatePrivateToLocalPass());
             // optimizer.RegisterPass(spvtools::CreateScalarReplacementPass(0));   // 12
@@ -450,10 +469,8 @@ static int glslang_optimizeSPIRV(
 
             optimizer.RegisterPass(spvtools::CreateWrapOpKillPass());
             optimizer.RegisterPass(spvtools::CreateDeadBranchElimPass());
-#if SLANG_ENABLE_SPIRV_OPT_MERGE_RETURN
             optimizer.RegisterPass(spvtools::CreateMergeReturnPass());
             optimizer.RegisterPass(spvtools::CreateInlineExhaustivePass());
-#endif
             optimizer.RegisterPass(spvtools::CreateEliminateDeadFunctionsPass());
             optimizer.RegisterPass(spvtools::CreateAggressiveDCEPass());
             optimizer.RegisterPass(spvtools::CreatePrivateToLocalPass());
@@ -512,6 +529,21 @@ static int glslang_optimizeSPIRV(
         }
     }
 
+    // These `-Xspirv-opt` passes are additive: they run on top of the preset registered above.
+    // RegisterPassesFromFlags stops at the first invalid flag (reporting it through the message
+    // consumer) and leaves the earlier flags registered, so a false return means the pipeline is
+    // only partially built -- fail rather than run a partial pipeline.
+    if (request.spirvOptimizationFlags && request.spirvOptimizationFlagCount)
+    {
+        std::vector<std::string> flags(
+            request.spirvOptimizationFlags,
+            request.spirvOptimizationFlags + request.spirvOptimizationFlagCount);
+        if (!optimizer.RegisterPassesFromFlags(flags))
+        {
+            return SLANG_FAIL;
+        }
+    }
+
     spvOptOptions.set_run_validator(false); // Don't run the validator by default
 
     {
@@ -546,7 +578,7 @@ static int glslang_optimizeSPIRV(
     return 0;
 }
 
-static int spirv_Optimize_1_2(const glslang_CompileRequest_1_2& request)
+static int spirv_Optimize_1_3(const glslang_CompileRequest_1_3& request)
 {
     std::vector<SPIRVOptimizationDiagnostic> diagnostics;
     std::vector<uint32_t> spirvBuffer((uint32_t*)request.inputBegin, (uint32_t*)request.inputEnd);
@@ -572,7 +604,7 @@ static int spirv_Optimize_1_2(const glslang_CompileRequest_1_2& request)
     return err;
 }
 
-static glslang::EShTargetLanguageVersion _makeTargetLanguageVersion(
+static constexpr glslang::EShTargetLanguageVersion _makeTargetLanguageVersion(
     int majorVersion,
     int minorVersion)
 {
@@ -678,10 +710,10 @@ static spv_target_env _getUniversalTargetEnv(glslang::EShTargetLanguageVersion i
     return SPV_ENV_UNIVERSAL_1_2;
 }
 
-static int glslang_compileGLSLToSPIRV(glslang_CompileRequest_1_2 request)
+static int glslang_compileGLSLToSPIRV(glslang_CompileRequest_1_3 request)
 {
     // Check that the encoding matches
-    assert(glslang::EShTargetSpv_1_4 == _makeTargetLanguageVersion(1, 4));
+    SLANG_COMPILE_TIME_ASSERT(glslang::EShTargetSpv_1_4 == _makeTargetLanguageVersion(1, 4));
 
     EShLanguage glslangStage;
     switch (request.slangStage)
@@ -893,7 +925,7 @@ static int glslang_compileGLSLToSPIRV(glslang_CompileRequest_1_2 request)
     return 0;
 }
 
-static int glslang_dissassembleSPIRV(const glslang_CompileRequest_1_2& request)
+static int glslang_dissassembleSPIRV(const glslang_CompileRequest_1_3& request)
 {
     typedef unsigned int SPIRVWord;
 
@@ -912,6 +944,22 @@ static int glslang_dissassembleSPIRV(const glslang_CompileRequest_1_2& request)
     dump(result.c_str(), result.length(), request.outputFunc, request.outputUserData, stdout);
     return 0;
 }
+
+#if defined(_MSC_VER) && defined(SLANG_GLSLANG_USES_MIMALLOC)
+// SPIRV-Tools-opt links its own copy of mimalloc into this DLL
+// (external/spirv-tools/source/opt/CMakeLists.txt). This hook releases that copy's memory on
+// `FreeLibrary` exactly as the one in source/slang/slang-mimalloc.cpp does for slang-compiler, and
+// the explanation and host contract there apply unchanged. The function-local static
+// `g_processInitializer` in `glslang_compile_1_3`, whose destructor calls
+// `glslang::FinalizeProcess()`, is registered with `atexit` after mimalloc, so it is destroyed
+// before mimalloc's shutdown runs.
+extern "C" BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID reserved)
+{
+    if (reason == DLL_PROCESS_DETACH && reserved == nullptr)
+        mi_option_enable(mi_option_destroy_on_exit);
+    return TRUE;
+}
+#endif
 
 // We need a per process initialization
 class ProcessInitializer
@@ -946,7 +994,7 @@ public:
     bool m_isInitialized = false;
 };
 
-static int _compile(const glslang_CompileRequest_1_2& request)
+static int _compile(const glslang_CompileRequest_1_3& request)
 {
     int result = 0;
     switch (request.action)
@@ -964,7 +1012,7 @@ static int _compile(const glslang_CompileRequest_1_2& request)
         break;
 
     case GLSLANG_ACTION_OPTIMIZE_SPIRV:
-        result = spirv_Optimize_1_2(request);
+        result = spirv_Optimize_1_3(request);
         break;
     }
 
@@ -977,7 +1025,7 @@ extern "C"
 #else
     __attribute__((__visibility__("default")))
 #endif
-        int glslang_compile_1_2(glslang_CompileRequest_1_2* inRequest)
+        int glslang_compile_1_3(glslang_CompileRequest_1_3* inRequest)
 {
     static ProcessInitializer g_processInitializer;
     if (!g_processInitializer.init())
@@ -987,7 +1035,7 @@ extern "C"
     }
 
     // If it's the right size just use it
-    if (inRequest->sizeInBytes == sizeof(glslang_CompileRequest_1_2))
+    if (inRequest->sizeInBytes == sizeof(glslang_CompileRequest_1_3))
     {
         return _compile(*inRequest);
     }
@@ -997,7 +1045,7 @@ extern "C"
 
         // Try to ensure some binary compatibility, by using sizeInBytes member, and copying
 
-        glslang_CompileRequest_1_2 request;
+        glslang_CompileRequest_1_3 request;
 
         // Copy into request
         const size_t copySize =
@@ -1008,6 +1056,34 @@ extern "C"
 
         return _compile(request);
     }
+}
+
+extern "C"
+#ifdef _MSC_VER
+    _declspec(dllexport)
+#else
+    __attribute__((__visibility__("default")))
+#endif
+        int glslang_compile_1_2(glslang_CompileRequest_1_2* inRequest)
+{
+    // Exported entry point that a client may load by name (see GlslangDownstreamCompiler::init),
+    // so `inRequest` crosses the library boundary. `_1_2` is not the final version in the chain, so
+    // its size can differ between the client and this build -- normalize by its declared
+    // `sizeInBytes` to avoid over-reading before converting to `_1_3`. (The `_1_1`/`_1_0` shims
+    // below don't need this: their sizes are permanently frozen as older versions, so `sizeof` is
+    // authoritative for any conforming client.)
+    glslang_CompileRequest_1_2 normalized;
+    const size_t copySize =
+        (inRequest->sizeInBytes > sizeof(normalized)) ? sizeof(normalized) : inRequest->sizeInBytes;
+    ::memcpy(&normalized, inRequest, copySize);
+    memset(((uint8_t*)&normalized) + copySize, 0, sizeof(normalized) - copySize);
+    normalized.sizeInBytes = sizeof(normalized);
+
+    glslang_CompileRequest_1_3 request;
+    memset(&request, 0, sizeof(request));
+    request.sizeInBytes = sizeof(request);
+    request.set(normalized);
+    return glslang_compile_1_3(&request);
 }
 
 extern "C"
@@ -1040,6 +1116,8 @@ extern "C"
     return glslang_compile_1_1(&request);
 }
 
+// Link the given SPIR-V modules into one. On success the caller owns request->linkResult and must
+// release it with glslang_freeLinkResult().
 extern "C"
 #ifdef _MSC_VER
     _declspec(dllexport)
@@ -1051,7 +1129,7 @@ extern "C"
     if (!request || !request->modules || request->linkResult)
         return false;
 
-    try
+    SLANG_EXCEPTION_TRY
     {
         spvtools::Context context(SPV_ENV_UNIVERSAL_1_5);
         spvtools::LinkerOptions options = {};
@@ -1100,8 +1178,22 @@ extern "C"
 
         return success == SPV_SUCCESS;
     }
+#if SLANG_HAS_EXCEPTIONS
     catch (...)
     {
         return false;
     }
+#endif
+}
+
+// Free a link result returned by glslang_linkSPIRV. A null pointer is accepted and ignored.
+extern "C"
+#ifdef _MSC_VER
+    _declspec(dllexport)
+#else
+    __attribute__((__visibility__("default")))
+#endif
+        void glslang_freeLinkResult(const uint32_t* linkResult)
+{
+    delete[] linkResult;
 }

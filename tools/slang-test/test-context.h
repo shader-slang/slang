@@ -3,15 +3,15 @@
 #ifndef TEST_CONTEXT_H_INCLUDED
 #define TEST_CONTEXT_H_INCLUDED
 
-#include "../../source/compiler-core/slang-downstream-compiler-util.h"
-#include "../../source/compiler-core/slang-downstream-compiler.h"
-#include "../../source/compiler-core/slang-json-rpc-connection.h"
-#include "../../source/core/slang-dictionary.h"
-#include "../../source/core/slang-platform.h"
-#include "../../source/core/slang-render-api-util.h"
-#include "../../source/core/slang-std-writers.h"
-#include "../../source/core/slang-string-util.h"
-#include "../../source/core/slang-test-tool-util.h"
+#include "compiler-core/slang-downstream-compiler-util.h"
+#include "compiler-core/slang-downstream-compiler.h"
+#include "compiler-core/slang-json-rpc-connection.h"
+#include "core/slang-dictionary.h"
+#include "core/slang-platform.h"
+#include "core/slang-render-api-util.h"
+#include "core/slang-std-writers.h"
+#include "core/slang-string-util.h"
+#include "core/slang-test-tool-util.h"
 #include "filecheck.h"
 #include "options.h"
 #include "slang-com-ptr.h"
@@ -122,11 +122,34 @@ public:
     }
 
     /// True if a test with the requiredFlags can in principal run (it may not be possible if the
-    /// API is not available though)
-    bool canRunTestWithRenderApiFlags(Slang::RenderApiFlags requiredFlags);
+    /// API is not available though).
+    ///
+    /// A test that needs no render API (requiredFlags is 0) is a compile test. It cannot run with
+    /// `-compile-test false`, unless the caller passes
+    /// `isNeededByGpuTests`. The caller does so for a test line that a GPU job needs although the
+    /// line uses no API: a COMPILE line that prepares the input of a test that uses an API, or a
+    /// line that uses a tool that only a machine with a GPU has.
+    bool canRunTestWithRenderApiFlags(
+        Slang::RenderApiFlags requiredFlags,
+        bool isNeededByGpuTests = false);
 
-    /// True if can run unit tests
-    bool canRunUnitTests() const { return options.apiOnly == false; }
+    /// True if a unit test that uses the render APIs in `usedApis` can in principal run.
+    ///
+    /// A unit test can use several APIs one after another, so it can run when at least one of them
+    /// is enabled, and it skips the others by itself. A unit test that uses no API is a compile
+    /// test, so it cannot run with `-compile-test false`.
+    bool canRunUnitTestUsingRenderApis(Slang::RenderApiFlags usedApis);
+
+    /// How many requests this thread's test server has been asked to serve, counting the one
+    /// about to be sent. Reset whenever the connection is (re)created, so it is the age of the
+    /// CURRENT server process rather than a running total for the thread.
+    ///
+    /// Reported when a server dies, because it is the cheapest discriminator we have between
+    /// the two explanations for a death: a server that consistently dies around the same
+    /// ordinal is accumulating something across requests, while ordinals scattered uniformly
+    /// point outward at the machine. Neither is visible from the request that happened to be
+    /// in flight.
+    int advanceRPCRequestOrdinal();
 
     /// Given a spawn type, return the final spawn type.
     /// In particular we want 'Default' spawn type to vary by the environment (for example running
@@ -220,8 +243,11 @@ protected:
     };
 
     Slang::List<Slang::RefPtr<Slang::JSONRPCConnection>> m_jsonRpcConnections;
+    /// Parallel to m_jsonRpcConnections: requests served by each thread's CURRENT server.
+    /// Indexed by thread, so it needs no lock for the same reason the connections do not.
+    Slang::List<int> m_rpcRequestOrdinals;
     Slang::List<TestReporter*> m_reporters;
-    Slang::List<TestRequirements*> m_testRequirements = nullptr;
+    Slang::List<TestRequirements*> m_testRequirements;
 
     Slang::ComPtr<SlangSession> m_session;
 

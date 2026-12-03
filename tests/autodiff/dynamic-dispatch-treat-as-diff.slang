@@ -1,7 +1,7 @@
 // Test [TreatAsDifferentiable] method dispatched through interface.
 // Should produce zero derivative.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 RWStructuredBuffer<float> outputBuffer;
@@ -21,7 +21,6 @@ struct A : IFoo
 
     // Normal differentiable implementation
     [Differentiable]
-    [NoDiffThis]
     float calc(float x) { return a * x * x; } // df/dx = 2*a*x
 }
 

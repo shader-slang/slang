@@ -1,13 +1,13 @@
 ---
 remediation_report: true
-remediator_model: claude-opus-4.8
-remediated_at: 2026-06-12T14:16:12Z
+remediator_model: claude-sonnet-5-5
+remediated_at: 2026-11-02T21:04:19Z
 target_doc: target-pipelines/metal.md
 review_report: ../../reviews/target-pipelines/metal.md.review.md
-target_doc_source_commit_before: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-target_doc_source_commit_after: eb9403ef595a99c2ff6def1d538dbd7a792d9371
+target_doc_source_commit_before: 2518a942d59b1228fc8cc70a37739baab82b6002
+target_doc_source_commit_after: 2518a942d59b1228fc8cc70a37739baab82b6002
 actions:
-  fixed: 2
+  fixed: 7
   rejected_bogus: 0
   rejected_out_of_scope: 0
   deferred: 0
@@ -18,19 +18,16 @@ actions:
 
 ## Summary
 
-Both findings were verified against source at the target commit and fixed by
-editing the target document. F-001 (critical): the intro's claim that all
-three Metal targets "share the same IR pipeline" was corrected to acknowledge
-that `MetalLibAssembly` skips `wrapCBufferElementsForMetal`, whose switch arm
-lists only `Metal` and `MetalLib` (`source/slang/slang-emit.cpp:1811-1816`).
-F-002 (major): the Phase B diagram node `checkStaticAssert` had no companion
-table row, violating the one-row-per-diagram-node contract; a row was added
-labeling it as a direct helper call rather than a `SLANG_PASS`. No findings
-were rejected, deferred, or escalated.
+All seven findings were verified against the current source and fixed in the document with minimal edits. No finding was rejected, deferred, or escalated. The doc grew from 95,941 to about 97,400 bytes, under the 98,304-byte cap.
 
 ## Actions
 
 | Finding ID | Action | Rationale | Fix summary |
 | --- | --- | --- | --- |
-| F-001 | fixed | Confirmed at `source/slang/slang-emit.cpp:1811-1816`: the `SLANG_PASS(wrapCBufferElementsForMetal)` switch arm lists only `CodeGenTarget::Metal` and `CodeGenTarget::MetalLib`; `MetalLibAssembly` falls through to `default` and skips the pass. The intro's "all three share the same IR pipeline; they differ only in the downstream tool" was source-contradicted and inconsistent with the page's own Phase B caveat. | Reworded the intro to state the three targets share most Metal legalization but the IR pipeline is not byte-for-byte identical because `MetalLibAssembly` skips `wrapCBufferElementsForMetal` in `linkAndOptimizeIR`, citing the switch arm at line ~1811. |
-| F-002 | fixed | Confirmed the Phase B diagram declares `cSA[checkStaticAssert]` (line 274) and routes it between `sAP` and `wCBE` (line 343), while the companion table had no row for it; the target-pipeline contract requires one table row per pass node in the diagram. `checkStaticAssert` is a direct helper call at `source/slang/slang-emit.cpp:1794` (defined at line 580), not a `SLANG_PASS`, matching the page's existing treatment of direct calls (rows 13, 28, 57). | Added Phase B table row 68 for `checkStaticAssert`, gate `(always)`, noting it is a direct helper call (line ~1794) rather than a `SLANG_PASS`; renumbered `wrapCBufferElementsForMetal` to row 69. |
+| F-001 | fixed | source/slang/slang-emit.cpp:1800-1811 runs DCE before the getStringHash check, as the review says. | Phase B diagram: performTypeInlining -> dce4 -> nevGate3 -> optional checkGetStringHashInsts -> lowerTuples. |
+| F-002 | fixed | slang-emit.cpp:2738, 2930-2942, 2960-2961 gate these four passes. | Phase C diagram: added gate diamonds for simplifyIR, collectCooperativeMetadata, unexportNonEmbeddableIR, checkUnsupportedInst. |
+| F-003 | fixed | _common.md requires one consolidated gate table; slang-emit.cpp:1982 branch and 1699-1705 nesting confirmed. | Merged flag, option and context tables; added shouldLegalizeExistentialAndResourceTypes row and checkForMissingReturns under both gates. |
+| F-004 | fixed | validateIRModuleIfEnabled calls exist at the cited slang-emit.cpp lines; _common.md requires a summary comment. | Added a checkpoint-line comment under each of the Phase A, B and C diagrams. |
+| F-005 | fixed | slang-ir-metal-legalize.cpp:458 defines the wrapper; slang-emit-metal.cpp:697-712 is in tryEmitInstStmtImpl. | Phase C row 21 file link and depth-texture text corrected. |
+| F-006 | fixed | slang-emit.cpp:2676-2681 comment explains the Metal/C++/CUDA const-ref rationale. | Replaced blanket absence claim; uncertainty limited to undoParameterCopy. |
+| F-007 | fixed | cross-cutting/targets.md does not define metallib atoms; slang-capabilities.capdef:200-208 does. | Both atom claims now link to slang-capabilities.capdef. |

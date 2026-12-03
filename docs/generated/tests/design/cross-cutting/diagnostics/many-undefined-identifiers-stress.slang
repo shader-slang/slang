@@ -1,20 +1,20 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-21T00:00:00+00:00
-//META: source_commit=d245d3be9942f0847c45c138b4c2780e7df19ecb
+//META: model=claude-sonnet-5-5
+//META: generated_at=2026-11-08T21:32:51Z
+//META: source_commit=ae4e57957a0adad3061b069b0e0eec8217779338
 //META: doc_ref=docs/generated/design/cross-cutting/diagnostics.md#diagnosticsink
-//META: doc_section_digest=9c56cd15864837ba13d0f3ca512f679e11adc378d62d03ad3125087b47fe77e6
-//META: purpose=Stress: the sink emits every diagnostic from a sequence of unrelated undefined-identifier conditions; no documented cap drops later messages.
+//META: doc_section_digest=d8418d47e63070ba0cf68467df4c96fca1462a9b09b58fcda9b0f2dcaac6484b
+//META: purpose=Stress: the sink's output buffer accumulates every diagnostic of a long run of undefined-identifier errors; none is dropped.
 //META: intent=stress
 //META: pipeline_stage=check
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// The doc says the sink owns a buffered list of Diagnostic records.
-// Stress: trigger many distinct undefined-identifier diagnostics in
-// a single translation unit; the sink must emit each one with its
-// own id and span (no silent dropping).
+// Verifies the sink's accumulating output does not drop diagnostics under
+// volume. Eight distinct undeclared names are referenced in one entry point;
+// CHECK asserts every one of the eight messages appears, so a cap or
+// dedup that silently discarded later records would fail the test.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target hlsl -entry main -stage compute
 
 [numthreads(1, 1, 1)]
 void main(uint3 tid : SV_DispatchThreadID)

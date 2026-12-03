@@ -1,9 +1,9 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-20T21:00:00Z
-//META: source_commit=781ed4aac159d764c5350d082058d68d4f91b785
+//META: model=claude-opus-5[1m]
+//META: generated_at=2026-08-04T00:00:00+00:00
+//META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/target-pipelines/wgsl.md#specializeaddressspaceforwgsl
-//META: doc_section_digest=55422c2a92758737eb6eb0ac0f489a44b06df5c80b1e2907ff718d43d17483b7
+//META: doc_section_digest=a535ac698a328375660abddf30ccc7c90b05fae6981c70e8776d841e976a0133
 //META: purpose=A loose-uniform global parameter emits with var<uniform> address space and a std140 wrapper struct
 //META: intent=boundary
 //META: pipeline_stage=ir-pass

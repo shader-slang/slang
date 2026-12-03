@@ -1,6 +1,6 @@
 // unit-test-rtti.cpp
 
-#include "../../source/core/slang-rtti-info.h"
+#include "core/slang-rtti-info.h"
 #include "unit-test/slang-unit-test.h"
 
 using namespace Slang;
@@ -34,7 +34,7 @@ static const StructRttiInfo _makeSomeStructRtti()
 }
 /* static */ const StructRttiInfo SomeStruct::g_rttiInfo = _makeSomeStructRtti();
 
-SLANG_UNIT_TEST(Rtti)
+SLANG_UNIT_TEST(Rtti, NoRenderApi)
 {
     using namespace Slang;
 

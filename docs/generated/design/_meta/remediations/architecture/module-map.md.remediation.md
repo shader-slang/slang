@@ -1,26 +1,32 @@
 ---
 remediation_report: true
-remediator_model: claude-opus-4.8
-remediated_at: 2026-06-12T14:13:59Z
+remediator_model: claude-sonnet-5-5
+remediated_at: 2026-11-03T07:00:00Z
 target_doc: architecture/module-map.md
 review_report: ../../reviews/architecture/module-map.md.review.md
-target_doc_source_commit_before: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-target_doc_source_commit_after: eb9403ef595a99c2ff6def1d538dbd7a792d9371
-actions: { fixed: 0, rejected_bogus: 0, rejected_out_of_scope: 0, deferred: 1, escalated: 0 }
+target_doc_source_commit_before: 2518a942d59b1228fc8cc70a37739baab82b6002
+target_doc_source_commit_after: 2518a942d59b1228fc8cc70a37739baab82b6002
+actions:
+  fixed: 4
+  rejected_bogus: 0
+  rejected_out_of_scope: 0
+  deferred: 2
+  escalated: 0
 ---
 
 # Remediation report for architecture/module-map.md
 
 ## Summary
 
-The review contained one major finding (F-001). It is factually correct
-and in-contract, so it is neither rejected-bogus nor rejected-out-of-scope;
-however, a clean resolution requires expanding the manifest watched paths,
-which is beyond this remediation cycle. The finding is therefore deferred,
-and the target document was not edited.
+Each finding was checked against the current source. Four were real and fixed in the doc (F-001, F-002, F-003, F-006). Two were deferred (F-004, F-005): one needs a table-wide rewrite that would exceed the size cap, the other a manifest change. The doc grew from 30478 to 31585 bytes against the 32768-byte cap.
 
 ## Actions
 
 | Finding ID | Action | Rationale | Fix summary |
 | --- | --- | --- | --- |
-| F-001 | deferred | Verified correct: the rows in `## source/slang-llvm/` through `## source/slangc/` link concrete `.cpp`/`.h` files (e.g. `source/slang-llvm/slang-llvm.cpp`, `source/slangc/main.cpp`) that exist on disk but are NOT in the resolved watched set — `regenerate.py show` resolves only each sibling subproject's `CMakeLists.txt` (via `source/*/CMakeLists.txt`), and the module-map prompt checklist (`prompts/architecture-module-map.md:60`) requires every table file path to be in the watched paths. The recommendation's primary option is manifest watched-paths expansion, an explicit deferred trigger. Its alternative (revise rows to cite only watched files) cannot fully resolve the finding: `source/slang-llvm/` and `source/slang-record-replay/` have NO `CMakeLists.txt` at HEAD (confirmed via `git ls-files`), so no file under them is in the watched set, yet prompt checklist line 67 still requires a level-2 section per overview logical-unit group; a partial in-doc rewrite would degrade those sections without satisfying the checklist. Blocker: the manifest `watched_paths` for `architecture/module-map.md` must add the sibling-subproject `.cpp`/`.h` sources, then regenerate. Follow-up: expand `manifest.yaml:37-46` and re-run the generation stage. | — |
+| F-001 | fixed | `source/slang/slang-code-gen.cpp:743-762` adds `slang-rt` only under `_isCPUHostTarget`; CUDA is not host-style | `slang-rt` row now says host-style CPU outputs incl. PyTorch bindings, not CUDA |
+| F-002 | fixed | `slang-lookup.h`, `slang-mangle.h`, `slang-parameter-binding.h`, `slang-type-layout.h`, `slang-vm.h` (`ByteCodeInterpreter`, line 72) exist and were absent from the doc | added four compact rows to the compile-request table; wider family audit not attempted to stay within the cap |
+| F-003 | fixed | `source/slang-dispatcher/main.cpp:66-75` registers `compile` to `slangc`, `interpret` to `slangi`, plus help and version | heading renamed to command-line dispatcher; responsibility cell rewritten |
+| F-004 | deferred | Linking every plain-filename citation would add several KB and exceed the 32768-byte cap (doc is 31585 bytes); needs a table-wide restructure into summary-with-link rows | — |
+| F-005 | deferred | `_meta/manifest.yaml:57` watched paths must be expanded to cover the `.h.in`, standard-module sources and glslang version script; manifest edits are outside this remediation | — |
+| F-006 | fixed | `source/slang/slang-api.cpp:391-399` allocates a fresh `Slang::Session` per call, so it is not a process-wide singleton | "Process-wide" replaced by "Global-session-scoped" |

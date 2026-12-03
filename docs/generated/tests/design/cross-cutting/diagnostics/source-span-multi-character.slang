@@ -1,18 +1,18 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-20T12:30:00+00:00
-//META: source_commit=ef4af96c0996402dfe65ab0fdd347e4ae7e1a742
+//META: model=claude-sonnet-5-5
+//META: generated_at=2026-11-08T21:32:51Z
+//META: source_commit=ae4e57957a0adad3061b069b0e0eec8217779338
 //META: doc_ref=docs/generated/design/cross-cutting/diagnostics.md#source-locations-and-message-rendering
-//META: doc_section_digest=d4c1621bec12a7398cb1a9674411d74b7313361b2b6d60447dbaae79eb52f58e
-//META: purpose=The sink uses SourceManager to decode source locations and renders carets that span the full offending token, not just the start.
-//META: intent=negative
+//META: doc_section_digest=b56b816820af1c15450b34e955f5435969bcf8f2936c6dbb068f8ab21ec3dca3
+//META: purpose=The rendered caret run spans the full offending token rather than only its first column.
+//META: intent=functional
 //META: pipeline_stage=check
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// The doc says SourceLoc decodes into file:line:column and the sink
-// renders carets aligned to the source. Verify the rendered caret
-// span covers the entire offending identifier (a multi-character
-// run), not merely its starting column.
+// Verifies that the rendered caret run covers the whole offending token rather
+// than only its first column. The undeclared name is 18 characters long and
+// the annotation supplies exactly 18 carets; the runner compares the annotated
+// column range against the reported one, so a one-column span would fail.
 
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
 void main()
@@ -20,5 +20,4 @@ void main()
     int a = longUndeclaredName;
 //CHECK:    ^^^^^^^^^^^^^^^^^^ undefined identifier
 //CHECK:    ^^^^^^^^^^^^^^^^^^ undefined identifier 'longUndeclaredName'.
-// CHECK: E30015
 }

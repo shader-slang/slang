@@ -1,19 +1,20 @@
 //META: generated=true
-//META: model=claude-opus-4-7
-//META: generated_at=2026-05-20T17:13:48Z
-//META: source_commit=ecefa0388fc4ccf7d14670c7bf1eccc88a7bdd14
+//META: model=claude-opus-5[1m]
+//META: generated_at=2026-08-04T00:00:00+00:00
+//META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/ir-reference/decorations.md#loop-and-branch-hints
-//META: doc_section_digest=d7cf9915ec0da5de567edb118ec898dd57bb3e7b5414db216254906018825537
+//META: doc_section_digest=dc9cebc6b1ccfabf37d9ddb054319d9e5160d3b17890ab2828db7671ae5490a0
 //META: purpose=A [flatten] attribute on a conditional lowers to a flatten decoration with no operands attached to the conditional inst.
 //META: intent=functional
 //META: pipeline_stage=lower
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// The doc lists `flatten` with no operands ("Hints the backend to
-// flatten a conditional"). Confirm a [flatten]-decorated if-stmt
-// surfaces a bare `[flatten]` line in the dump.
+// Verifies the `flatten` row's operand shape: the decoration is nullary, so
+// the dump prints a bare `[flatten]`. As in the `branch` sibling the
+// condition is thread-id dependent and the result escapes through a buffer
+// write, so the conditional is still present when the dump is taken.
 
-//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -dump-ir -o /dev/null -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -dump-ir -o - -entry main -stage compute
 
 uniform RWStructuredBuffer<int> buf;
 
