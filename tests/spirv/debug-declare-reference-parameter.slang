@@ -3,10 +3,11 @@
 
 // Tests that the debug variable of a reference parameter (`inout`, `out`, `__ref`, `__constref`)
 // is declared at the storage the parameter refers to, with an OpDebugDeclare whose variable is the
-// OpFunctionParameter, or, once the call is inlined, the caller's variable with constant indexes.
-// A declared variable needs no backing variable and no DebugValue updates. When the storage is a
-// dynamically indexed element, which OpDebugDeclare cannot name, the variable keeps its backing
-// variable and DebugValue updates.
+// OpFunctionParameter, or, once the call is inlined, the caller's variable. A declared variable
+// needs no backing variable and no DebugValue updates. When the storage is a part of a variable,
+// such as a field or an element, OpDebugDeclare cannot name it, because its Indexes select a part
+// of the debug variable and not a part of the storage. The variable then keeps its backing
+// variable and DebugValue updates, which start with the value the storage holds on entry.
 
 RWStructuredBuffer<float> gOut;
 
@@ -41,6 +42,12 @@ void bumpDynamic(inout float d)
     d = d * 3.0f;
 }
 
+[ForceInline]
+float readDynamic(__ref float e)
+{
+    return e * 2.0f;
+}
+
 [noinline]
 void readPair(__ref Pair p, __constref float r)
 {
@@ -58,8 +65,9 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     bumpComponent(s.b);
     float arr[4] = { 1, 2, 3, 4 };
     bumpDynamic(arr[tid.x & 3]);
+    float t = readDynamic(arr[(tid.x + 1) & 3]);
     readPair(s, w);
-    gOut[tid.x] = v + w + s.a + s.b.y + arr[1];
+    gOut[tid.x] = v + w + s.a + s.b.y + arr[1] + t;
 }
 
 // CHECK-DAG: [[X_STR:%[0-9]+]] = OpString "x"
@@ -67,6 +75,7 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
 // CHECK-DAG: [[Z_STR:%[0-9]+]] = OpString "z"
 // CHECK-DAG: [[Q_STR:%[0-9]+]] = OpString "q"
 // CHECK-DAG: [[D_STR:%[0-9]+]] = OpString "d"
+// CHECK-DAG: [[E_STR:%[0-9]+]] = OpString "e"
 // CHECK-DAG: [[P_STR:%[0-9]+]] = OpString "p"
 // CHECK-DAG: [[R_STR:%[0-9]+]] = OpString "r"
 // CHECK-DAG: [[X:%[A-Za-z0-9_]+]] = OpExtInst %void {{%[0-9]+}} DebugLocalVariable [[X_STR]]
@@ -74,6 +83,7 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
 // CHECK-DAG: [[Z:%[A-Za-z0-9_]+]] = OpExtInst %void {{%[0-9]+}} DebugLocalVariable [[Z_STR]]
 // CHECK-DAG: [[Q:%[A-Za-z0-9_]+]] = OpExtInst %void {{%[0-9]+}} DebugLocalVariable [[Q_STR]]
 // CHECK-DAG: [[D:%[A-Za-z0-9_]+]] = OpExtInst %void {{%[0-9]+}} DebugLocalVariable [[D_STR]]
+// CHECK-DAG: [[E:%[A-Za-z0-9_]+]] = OpExtInst %void {{%[0-9]+}} DebugLocalVariable [[E_STR]]
 // CHECK-DAG: [[P:%[A-Za-z0-9_]+]] = OpExtInst %void {{%[0-9]+}} DebugLocalVariable [[P_STR]]
 // CHECK-DAG: [[R:%[A-Za-z0-9_]+]] = OpExtInst %void {{%[0-9]+}} DebugLocalVariable [[R_STR]]
 
@@ -84,16 +94,22 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
 // CHECK: DebugDeclare [[Z]] [[V]] {{%[0-9]+$}}
 // CHECK-NOT: DebugValue [[Z]] {{%}}
 
-// The inlined `q` lives in the `b` field of `s`, which stays in memory for `readPair`.
-// CHECK: DebugDeclare [[Q]] [[S:%[A-Za-z0-9_]+]] {{%[0-9]+}} %int_1{{$}}
-// CHECK-NOT: DebugValue [[Q]] {{%}}
+// The inlined `q` lives in the `b` field of `s`, so it is described by its values. The write to
+// `q.y` updates one component of `q`.
+// CHECK: DebugDeclare [[Q]] %_dbgvar_q {{%[0-9]+$}}
+// CHECK: DebugValue [[Q]] {{%[0-9]+}} {{%[0-9]+$}}
+// CHECK: DebugValue [[Q]] {{%[0-9]+}} {{%[0-9]+}} %int_1{{$}}
 
 // The inlined `d` lives in a dynamically indexed element, so it is described by its values.
-// CHECK: DebugDeclare [[D]] {{%[A-Za-z0-9_]+}} {{%[0-9]+$}}
+// CHECK: DebugDeclare [[D]] %_dbgvar_d {{%[0-9]+$}}
 // CHECK: DebugValue [[D]] {{%}}
 
+// The inlined `e` is never written through, so the value on entry is its only description.
+// CHECK: DebugDeclare [[E]] %_dbgvar_e {{%[0-9]+$}}
+// CHECK: DebugValue [[E]] {{%[0-9]+}} {{%[0-9]+$}}
+
 // CHECK: DebugDeclare [[R]] [[W]] {{%[0-9]+$}}
-// CHECK: DebugDeclare [[P]] [[S]] {{%[0-9]+$}}
+// CHECK: DebugDeclare [[P]] {{%[A-Za-z0-9_]+}} {{%[0-9]+$}}
 
 // CHECK: %bump = OpFunction
 // CHECK: [[X_PARAM:%[A-Za-z0-9_]+]] = OpFunctionParameter
@@ -103,7 +119,11 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
 // CHECK-NOT: DebugValue [[X]] {{%}}
 // CHECK: OpFunctionEnd
 
-// Only the dynamically indexed `d` gets a backing variable.
-// BACKING-NOT: OpName {{%[A-Za-z0-9_]+}} "_dbgvar_{{[xyzqpr]}}"
+// Only `q`, `d`, and `e`, which live in a part of a variable, get backing variables.
+// BACKING-NOT: OpName {{%[A-Za-z0-9_]+}} "_dbgvar_{{[xyzpr]}}"
+// BACKING: OpName {{%[A-Za-z0-9_]+}} "_dbgvar_q"
+// BACKING-NOT: OpName {{%[A-Za-z0-9_]+}} "_dbgvar_{{[xyzpr]}}"
 // BACKING: OpName {{%[A-Za-z0-9_]+}} "_dbgvar_d"
-// BACKING-NOT: OpName {{%[A-Za-z0-9_]+}} "_dbgvar_{{[xyzqpr]}}"
+// BACKING-NOT: OpName {{%[A-Za-z0-9_]+}} "_dbgvar_{{[xyzpr]}}"
+// BACKING: OpName {{%[A-Za-z0-9_]+}} "_dbgvar_e"
+// BACKING-NOT: OpName {{%[A-Za-z0-9_]+}} "_dbgvar_{{[xyzpr]}}"

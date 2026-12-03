@@ -196,7 +196,8 @@ void DebugValueStoreContext::insertDebugValueStore(IRFunc* func)
             }
         }
 
-        // Store the initial value of the parameter into the debug var.
+        // Store the initial value of the parameter into the debug var. An `out` parameter has no
+        // initial value, because the storage it refers to is uninitialized on entry.
         IRInst* paramVal = nullptr;
         if (!isRefParam)
         {
@@ -204,7 +205,8 @@ void DebugValueStoreContext::insertDebugValueStore(IRFunc* func)
         }
         else if (
             as<IRBorrowInOutParamType>(param->getDataType()) ||
-            as<IRBorrowInParamType>(param->getDataType()))
+            as<IRBorrowInParamType>(param->getDataType()) ||
+            as<IRRefParamType>(param->getDataType()))
         {
             paramVal = builder.emitLoad(param);
         }
