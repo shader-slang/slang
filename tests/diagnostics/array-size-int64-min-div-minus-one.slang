@@ -4,13 +4,13 @@
 // such as x86-64 `idiv` traps on them. The compiler must not perform that division while
 // folding constants.
 //
-// The front end reports the result as target-defined and does not fold it. In an array size
-// written with the infix operator, the size then stays a symbolic value that is lowered to IR,
-// where SCCP folds it. SCCP folds the quotient to the wrapped value `INT64_MIN` and the
-// remainder to 0, the same values it produces for narrower types. The other cases also reach
-// SCCP, from different scopes: the `static const` is lowered to a module-scope global constant
-// whose initializer SCCP folds, while the operations on `dividend` and `divisor` are lowered
-// inside `computeMain` and reach SCCP after SSA construction.
+// The result is target-defined, so neither the front end nor IR SCCP folds it. In an array size
+// written with the infix operator, the front end reports the warning and the size stays a symbolic
+// value that is lowered to IR. SCCP leaves it unfolded, so the array size is not a compile-time
+// constant and the compilation fails. The other cases also reach SCCP, from different scopes: the
+// `static const` is lowered to a module-scope global constant whose initializer SCCP evaluates,
+// while the operations on `dividend` and `divisor` are lowered inside `computeMain` and reach SCCP
+// after SSA construction, where SCCP reports the warning.
 
 //TEST_INPUT:ubuffer(stride=8, count=5):out,name=outBuf
 RWStructuredBuffer<int64_t> outBuf;
