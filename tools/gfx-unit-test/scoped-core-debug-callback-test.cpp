@@ -346,7 +346,7 @@ SLANG_UNIT_TEST(deviceCacheSharesDeviceAcrossCompilationSettings, CPU)
     Slang::RefPtr<CoreToRHIDebugBridge> bridgeB;
     SLANG_CHECK(SLANG_SUCCEEDED(DeviceCache::acquireDevice(descB, deviceB.writeRef(), &bridgeB)));
     SLANG_CHECK(deviceB.get() == deviceA.get()); // compilation settings do not key the cache
-    SLANG_CHECK(bridgeB == bridgeA);              // and the shared device keeps its one bridge
+    SLANG_CHECK(bridgeB == bridgeA);             // and the shared device keeps its one bridge
 
     DeviceCache::cleanCache();
 }
@@ -455,13 +455,12 @@ SLANG_UNIT_TEST(featureNameMapProfileMapping, NoRenderApi)
     };
     for (auto& c : cases)
     {
-        SLANG_CHECK(getShaderModelFeatureFromProfileName(Slang::UnownedStringSlice(c.profile)) ==
-                    c.feature);
+        SLANG_CHECK(
+            getShaderModelFeatureFromProfileName(Slang::UnownedStringSlice(c.profile)) ==
+            c.feature);
     }
 
+    SLANG_CHECK(getFeatureFromName(Slang::UnownedStringSlice("sm_6_0")) == rhi::Feature::SM_6_0);
     SLANG_CHECK(
-        getFeatureFromName(Slang::UnownedStringSlice("sm_6_0")) == rhi::Feature::SM_6_0);
-    SLANG_CHECK(
-        getFeatureFromName(Slang::UnownedStringSlice("no-such-feature")) ==
-        rhi::Feature::_Count);
+        getFeatureFromName(Slang::UnownedStringSlice("no-such-feature")) == rhi::Feature::_Count);
 }
