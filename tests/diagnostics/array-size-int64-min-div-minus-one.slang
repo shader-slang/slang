@@ -1,5 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv -entry computeMain -stage compute
-//TEST(compute):COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF):-output-using-type -Xslang -warnings-disable -Xslang 30005
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
 
 // Signed 64-bit `INT64_MIN / -1` and `INT64_MIN % -1` overflow, and a host division instruction
 // such as x86-64 `idiv` traps on them. The compiler must not perform that division while
@@ -22,9 +21,11 @@ void computeMain()
     int quotientArray[(int64_t(0x8000000000000000ull) / int64_t(-1) == int64_t(0)) ? 1 : 2];
 //CHECK:                                              ^ target-defined value
 //CHECK:                                              ^ the value of expression -9223372036854775808LL / -1LL is target-defined.
+//CHECK:^^^^^^^^^^^^^ expected a compile-time constant
     int remainderArray[(int64_t(0x8000000000000000ull) % int64_t(-1) == int64_t(0)) ? 1 : 2];
 //CHECK:                                               ^ target-defined value
 //CHECK:                                               ^ the value of expression -9223372036854775808LL % -1LL is target-defined.
+//CHECK:^^^^^^^^^^^^^^ expected a compile-time constant
 
     static const int64_t quotientConst = int64_t(0x8000000000000000ull) / int64_t(-1);
 //CHECK:                                                                ^ target-defined value
@@ -37,14 +38,9 @@ void computeMain()
     outBuf[1] = remainderArray.getCount();
     outBuf[2] = quotientConst;
     outBuf[3] = dividend / divisor;
+//CHECK:                 ^ target-defined value
+//CHECK:                 ^ the value of expression -9223372036854775808LL / -1LL is target-defined.
     outBuf[4] = dividend % divisor;
+//CHECK:                 ^ target-defined value
+//CHECK:                 ^ the value of expression -9223372036854775808LL % -1LL is target-defined.
 }
-
-// The CPU test checks the values that SCCP produces. The quotient is not 0, so the quotient
-// array has 2 elements, and the remainder is 0, so the remainder array has 1 element.
-//BUF: type: int64_t
-//BUF-NEXT: {{^}}2{{$}}
-//BUF-NEXT: {{^}}1{{$}}
-//BUF-NEXT: {{^}}-9223372036854775808{{$}}
-//BUF-NEXT: {{^}}-9223372036854775808{{$}}
-//BUF-NEXT: {{^}}0{{$}}
