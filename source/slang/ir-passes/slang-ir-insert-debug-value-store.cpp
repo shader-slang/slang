@@ -350,6 +350,21 @@ static void removeDebugValuesOfDebugVar(IRInst* debugVarAddr)
     }
 }
 
+/// Chooses, for each debug variable that has a `DebugDeclare`, between the two descriptions that
+/// insertDebugValueStore gives a reference parameter: the declaration of the storage that the
+/// variable lives in, and the `DebugValue`s that record what is written through the parameter.
+/// Both exist in the IR because the declared address does not always survive to emission: SSA
+/// promotion removes the caller's storage of an inlined parameter, and a backend may be unable to
+/// name an address such as a dynamically indexed buffer element.
+///
+/// We choose for the variable as a whole. If `isDeclarationExpressible` accepts every declaration
+/// of the variable, we keep the declarations and remove all of its `DebugValue`s. If it rejects
+/// any one of them, we remove all of the declarations and keep the `DebugValue`s.
+///
+/// We prefer the declarations because a debugger that reads the declared storage sees every write
+/// to it, including a write through another reference, whereas a `DebugValue` is a snapshot of one
+/// write through this parameter. The values are redundant once the declarations describe the
+/// variable, and removing them lets dead-code elimination remove the loads that only they used.
 void resolveDebugDeclares(
     IRModule* module,
     const Func<bool, IRDebugDeclare*>& isDeclarationExpressible)
