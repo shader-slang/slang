@@ -3461,30 +3461,21 @@ static void widenNarrowAccessChainIndices(IRModule* module, TargetRequest* targe
 }
 
 /// Returns true if SPIR-V can express `debugDeclare` as an OpDebugDeclare, whose variable operand
-/// must be an OpVariable or an OpFunctionParameter and whose indexes must be constants. Consider
-/// `bump(gOut[i])` with `void bump(inout float x)` inlined: the declaration of `x` names a
-/// storage-buffer element at a dynamic index, which an OpDebugDeclare cannot express.
+/// must be an OpVariable or an OpFunctionParameter that holds the whole debug variable. An
+/// OpDebugDeclare cannot name a part of that storage: its Indexes operand selects a part of the
+/// debug variable, not a part of the storage. Consider `bump(s.b)` with
+/// `void bump(inout float4 q)` inlined: the declaration of `q` names the `b` field of `s`, so it
+/// is not expressible, and neither is one that names a storage-buffer element.
 static bool isDebugDeclareExpressibleInSPIRV(IRDebugDeclare* debugDeclare)
 {
-    List<IRInst*> accessChain;
-    auto root = getRootAddr(debugDeclare->getAddress(), accessChain);
-    if (auto param = as<IRParam>(root))
+    auto address = debugDeclare->getAddress();
+    if (auto param = as<IRParam>(address))
     {
         auto func = getParentFunc(debugDeclare);
-        if (!func || param->getParent() != func->getFirstBlock() ||
-            !as<IRPtrTypeBase>(param->getDataType()))
-            return false;
+        return func && param->getParent() == func->getFirstBlock() &&
+               as<IRPtrTypeBase>(param->getDataType());
     }
-    else if (!as<IRVar>(root))
-    {
-        return false;
-    }
-    for (auto element : accessChain)
-    {
-        if (!as<IRStructKey>(element) && !as<IRIntLit>(element))
-            return false;
-    }
-    return true;
+    return as<IRVar>(address) != nullptr;
 }
 
 /// Return true if `globalParam` was legalized into a `PushConstant` variable, which is how the

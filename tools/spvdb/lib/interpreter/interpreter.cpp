@@ -2131,21 +2131,17 @@ StopReason Interpreter::exec_ext_inst(const Instruction& inst)
                 // operand(2) = DebugLocalVariable result-id
                 // operand(3) = OpVariable or OpFunctionParameter holding the variable
                 // operand(4) = DebugExpression (ignored)
-                // operand(5+) = optional constant indexes that locate the variable
-                //               inside a composite.
+                // operand(5+) = optional Indexes, which select the part of the debug
+                //               variable that the storage holds. Slang declares only
+                //               whole variables, so we support no Indexes.
                 Value storage = lookup(inst.operand(3));
-                if (storage.kind == Value::Kind::Pointer)
+                if (inst.operand_count() > 5)
                 {
-                    for (uint32_t op_i = 5; op_i < inst.operand_count(); ++op_i)
-                    {
-                        Value idx_val = lookup(inst.operand(op_i));
-                        uint32_t idx = 0;
-                        if (idx_val.kind == Value::Kind::Int32)
-                            idx = static_cast<uint32_t>(idx_val.scalar.i32);
-                        else if (idx_val.kind == Value::Kind::UInt32)
-                            idx = idx_val.scalar.u32;
-                        storage.ptr_chain.push_back(idx);
-                    }
+                    diagnostics.push_back(
+                        "DebugDeclare: Indexes are unsupported; ignoring the declaration");
+                }
+                else if (storage.kind == Value::Kind::Pointer)
+                {
                     debug_var_storage_[inst.operand(2)] = std::move(storage);
                 }
             }

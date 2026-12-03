@@ -4805,32 +4805,24 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         return false;
     }
 
-    /// Emits `debugDeclare` as an OpDebugDeclare of the variable or parameter at the root of its
-    /// address, indexed by the address's access chain. SPIR-V legalization keeps only declarations
-    /// of that shape (`isDebugDeclareExpressibleInSPIRV`).
+    /// Emits `debugDeclare` as an OpDebugDeclare of the variable or parameter that is its address.
+    /// SPIR-V legalization keeps only declarations of that shape
+    /// (`isDebugDeclareExpressibleInSPIRV`). We emit no Indexes, because they would select a part
+    /// of the debug variable, and the declared storage holds all of it.
     SpvInst* emitDebugDeclare(SpvInstParent* parent, IRDebugDeclare* debugDeclare)
     {
         auto spvDebugLocalVar = m_mapIRInstToSpvDebugInst.getValue(debugDeclare->getDebugVar());
-        List<IRInst*> irAccessChain;
-        auto root = getRootAddr(debugDeclare->getAddress(), irAccessChain);
-        IRBuilder builder(debugDeclare);
-        builder.setInsertBefore(debugDeclare);
-        List<SpvInst*> indexes;
-        bool isConstAccessChain = translateIRAccessChain(
-            builder,
-            tryGetPointedToType(&builder, root->getDataType()),
-            irAccessChain,
-            indexes);
-        SLANG_RELEASE_ASSERT(isConstAccessChain);
+        auto address = debugDeclare->getAddress();
+        SLANG_RELEASE_ASSERT(as<IRVar>(address) || as<IRParam>(address));
         return emitOpDebugDeclare(
             parent,
             nullptr,
             m_voidType,
             getNonSemanticDebugInfoExtInst(),
             spvDebugLocalVar,
-            root,
+            address,
             getDwarfExpr(),
-            indexes);
+            List<SpvInst*>());
     }
 
     SpvInst* emitDebugVarBackingLocalVarDeclaration(SpvInstParent* parent, IRDebugVar* debugVar)
