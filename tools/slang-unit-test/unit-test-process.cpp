@@ -6,6 +6,7 @@
 #include "core/slang-platform.h"
 #include "core/slang-process-util.h"
 #include "core/slang-random-generator.h"
+#include "core/slang-stream.h"
 #include "core/slang-string-util.h"
 #include "unit-test/slang-unit-test.h"
 
@@ -727,6 +728,43 @@ SLANG_UNIT_TEST(CommandLineProcessReadAfterVeryLargeStreamCrash, NoRenderApi)
 SLANG_UNIT_TEST(CommandLineProcessReflect, NoRenderApi)
 {
     SLANG_CHECK(SLANG_SUCCEEDED(_reflectTest(unitTestContext)));
+}
+
+SLANG_UNIT_TEST(BufferedReadStreamGrowth, NoRenderApi)
+{
+    struct TestStream : BufferedReadStream
+    {
+        using BufferedReadStream::BufferedReadStream;
+        Index getCapacity() const { return m_buffer.getCapacity(); }
+    };
+
+    const Index headerSize = 27;
+    const Index bodySize = 128 * 1024 + 17;
+    List<Byte> input;
+    input.setCount(headerSize + bodySize);
+    RandomGenerator::create(10000)->nextData(input.getBuffer(), size_t(input.getCount()));
+    RefPtr<Stream> source =
+        new MemoryStreamBase(FileAccess::Read, input.getBuffer(), input.getCount());
+    TestStream buffer(source);
+
+    // Model reading a frame header and then assembling the entire body before consuming it.
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(buffer.update()));
+    SLANG_CHECK_ABORT(buffer.getCount() >= size_t(headerSize));
+    buffer.consume(headerSize);
+
+    Index capacityChanges = 1;
+    while (buffer.getCount() < size_t(bodySize))
+    {
+        const Index capacity = buffer.getCapacity();
+        const size_t count = buffer.getCount();
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(buffer.update()));
+        SLANG_CHECK_ABORT(buffer.getCount() > count);
+        capacityChanges += buffer.getCapacity() != capacity;
+    }
+
+    SLANG_CHECK(buffer.getView() == input.getArrayView().tail(headerSize));
+    // This frame takes over 128 reads at the default chunk size. It should need few allocations.
+    SLANG_CHECK(capacityChanges <= 12);
 }
 
 SLANG_UNIT_TEST(HTTPPacketConnectionReflect, NoRenderApi)

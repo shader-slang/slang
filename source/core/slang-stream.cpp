@@ -620,10 +620,15 @@ SlangResult BufferedReadStream::update()
         }
         else
         {
-            // Make sure we have the space
             const Index prevCount = m_buffer.getCount();
-            m_buffer.setCount(prevCount + m_defaultReadSize);
-            m_buffer.setCount(prevCount);
+            if (m_defaultReadSize > size_t(kMaxIndex - prevCount))
+                return SLANG_E_OUT_OF_MEMORY;
+
+            // Grow geometrically so assembling a large reply does not copy its prefix on every
+            // read. Reserve capacity separately from the count of buffered bytes.
+            const Index capacity = m_buffer.getCapacity();
+            const Index growth = Math::Min(capacity, kMaxIndex - capacity);
+            m_buffer.reserve(Math::Max(prevCount + Index(m_defaultReadSize), capacity + growth));
         }
     }
 
