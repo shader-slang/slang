@@ -11,7 +11,8 @@
 // destinations, in initializers and in function bodies, alongside the neighboring folds:
 // signed and narrower integer sources, `bool` sources, enum constants (which lower through the
 // same unsigned 64-bit intermediate as the run-time conversion), casts between integer widths,
-// and casts from integer to `bool`.
+// casts from integer to `bool`, casts from floating point to integer in and out of range, and
+// `bit_cast`.
 
 enum Color : uint64_t
 {
@@ -19,7 +20,7 @@ enum Color : uint64_t
     Zero = 0,
 };
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outBuf
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outBuf
 RWStructuredBuffer<float> outBuf;
 
 static const float kFromConst = float(0xFFFFFFFFFFFFFFFFull);
@@ -63,6 +64,20 @@ void computeMain()
     outBuf[17] = float(int8_t(uint8_t(200u)));
     outBuf[18] = float(uint64_t(uint8_t(255u)));
     outBuf[19] = float(int64_t(uint64_t(0xFFFFFFFFFFFFFFFFull)));
+
+    // 16-bit integer widths.
+    outBuf[20] = float(uint64_t(uint16_t(65535u)));
+    outBuf[21] = float(int16_t(uint16_t(65535u)));
+
+    // Floating-point to integer. In range the cast folds; out of range it is left unfolded
+    // and computed at run time, where the result is target-defined (cpu and vk disagree),
+    // so its CHECK matches any value.
+    outBuf[22] = float(int(42.75));
+    outBuf[23] = float(uint8_t(300.0f));
+
+    // Bit casts.
+    outBuf[24] = float(bit_cast<uint>(1.0f));
+    outBuf[25] = float(bit_cast<double>(uint64_t(0x3FF0000000000000ull)));
 }
 
 // CHECK: type: float
@@ -86,3 +101,9 @@ void computeMain()
 // CHECK: -56
 // CHECK: 255
 // CHECK: -1
+// CHECK: 65535
+// CHECK: -1
+// CHECK: 42
+// CHECK: {{^[0-9]+(\.[0-9]+)?$}}
+// CHECK: 1065353216
+// CHECK: 1
