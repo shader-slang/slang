@@ -56,10 +56,53 @@ class Counter : ICounter
     }
 }
 
+[COM("0B7E5D7A-2F1C-4E7B-9C55-3D8A61F0C2E4")]
+interface IScale
+{
+    int scale(int factor);
+}
+
+// A class that implements two COM interfaces. A COM reference to the second interface points
+// past the first one inside the object.
+class ScaledCounter : ICounter, IScale
+{
+    int value;
+
+    __init(int v)
+    {
+        value = v;
+    }
+
+    int getValue()
+    {
+        return value;
+    }
+
+    int scale(int factor)
+    {
+        return value * factor;
+    }
+}
+
 struct Holder
 {
     Node node;
     int count;
+}
+
+// A class nested in a generic struct is generic itself, so its destroy function is specialized
+// together with it.
+struct Wrapper<T>
+{
+    class Cell
+    {
+        T payload;
+
+        __init(T p)
+        {
+            payload = p;
+        }
+    }
 }
 
 // A value built in a loop is passed to the next iteration through a block parameter.
@@ -215,11 +258,115 @@ int testComOnlyReference()
     return counter.getValue();
 }
 
+[noinline]
+ICounter asCounterOfScaledCounter(ScaledCounter object)
+{
+    return object;
+}
+
+[noinline]
+IScale asScaleOfScaledCounter(ScaledCounter object)
+{
+    return object;
+}
+
+// The references to both COM interfaces of an object share the count in its header.
+[noinline]
+void testMultipleComInterfaces()
+{
+    ScaledCounter object = new ScaledCounter(6);
+    ICounter counter = asCounterOfScaledCounter(object);
+    printf("count with one COM interface: %d\n", int(referenceCountAtObjectStart(object)));
+    IScale scale = asScaleOfScaledCounter(object);
+    printf("count with two COM interfaces: %d\n", int(referenceCountAtObjectStart(object)));
+    printf("type information pointer is null: %d\n", isTypeInfoPointerNull(object) ? 1 : 0);
+    printf("value through the first interface: %d\n", counter.getValue());
+    printf("value through the second interface: %d\n", scale.scale(7));
+}
+
+[noinline]
+IScale makeScale(int value)
+{
+    return new ScaledCounter(value);
+}
+
+// The only reference is to the second COM interface, so releasing it has to find the object
+// header from a pointer into the middle of the object.
+[noinline]
+int testSecondComInterfaceOnly()
+{
+    IScale scale = makeScale(3);
+    return scale.scale(5);
+}
+
+// The two loop variables trade places through block parameters on every iteration. Passing them
+// to the next iteration moves the references without counting them.
+[noinline]
+int testSwapInLoop(int count)
+{
+    Node a = new Node(1);
+    Node b = new Node(2);
+    for (int i = 0; i < count; i++)
+    {
+        Node t = a;
+        a = b;
+        b = t;
+    }
+    return a.value * 10 + b.value;
+}
+
+[noinline]
+Holder makeHolder(int length)
+{
+    Holder holder;
+    holder.node = makeChain(length);
+    holder.count = length;
+    return holder;
+}
+
+// The call only borrows the field it reads from the returned struct, which keeps its reference
+// until the call is done.
+[noinline]
+int testBorrowedField()
+{
+    Holder holder = makeHolder(4);
+    return sumChain(holder.node) + holder.count;
+}
+
+[noinline]
+void replaceNode(inout Holder holder, int value)
+{
+    holder.node = new Node(value);
+}
+
+// The first assignment to `holder` overwrites the null that the variable starts out with, and
+// the second one releases the node that `replaceNode` stored.
+[noinline]
+int testVariableAssignment()
+{
+    Holder holder;
+    holder = makeHolder(3);
+    replaceNode(holder, 20);
+    int first = holder.node.value;
+    holder = makeHolder(2);
+    return first + sumChain(holder.node);
+}
+
+[noinline]
+int testClassInGenericStruct()
+{
+    Wrapper<Node>.Cell cell = new Wrapper<Node>.Cell(new Node(11));
+    Wrapper<int>.Cell plain = new Wrapper<int>.Cell(3);
+    return cell.payload.value * 10 + plain.payload;
+}
+
 export __extern_cpp int main()
 {
     testObjectLayout();
     testComObjectLayout();
     printf("COM only reference: %d\n", testComOnlyReference());
+    testMultipleComInterfaces();
+    printf("second COM interface only: %d\n", testSecondComInterfaceOnly());
     printf("struct copy: %d\n", testStructCopy());
     printf("borrowed parameters: %d\n", testBorrowedParameters());
     printf("array: %d\n", testArray());
@@ -228,6 +375,10 @@ export __extern_cpp int main()
            testConditionalAssignment(true),
            testConditionalAssignment(false));
     printf("long chain: %d\n", testLongChain());
+    printf("swap in loop: %d %d\n", testSwapInLoop(3), testSwapInLoop(4));
+    printf("borrowed field: %d\n", testBorrowedField());
+    printf("variable assignment: %d\n", testVariableAssignment());
+    printf("class in generic struct: %d\n", testClassInGenericStruct());
     printf("live objects: %d\n", int(liveObjectCount()));
     return 0;
 }

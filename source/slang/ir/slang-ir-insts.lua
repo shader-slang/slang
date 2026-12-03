@@ -1108,8 +1108,8 @@ local insts = {
 	-- reference is ignored.
 	{ release = { operands = { { "value" } } } },
 	-- `freeObject(value)` returns the storage of an object whose last reference was released to
-	-- the allocator. It appears only at the end of a compiler-generated destroy function, after
-	-- the object's fields have been released.
+	-- the allocator. It appears only in the destroy function that the front end generates for a
+	-- class. The ownership pass inserts the releases of the object's fields in front of it.
 	{ freeObject = { operands = { { "value" } } } },
 	{ globalValueRef = { operands = { { "value" } } } },
 	{ makeUInt64 = { operands = { { "low" }, { "high" } } } },
@@ -2745,9 +2745,11 @@ local insts = {
 			},
 			{
 				ObjectDestroyFunctionDecoration = {
-					-- Names the compiler-generated function that releases the fields of an instance of
-					-- the decorated class and frees its storage. `release` calls it when an object's
-					-- last reference is dropped.
+					-- Names the function that releases the fields of an instance of the decorated class
+					-- and frees its storage. `release` calls it when an object's last reference is
+					-- dropped. The front end generates the function with a linkage name, so a module
+					-- that imports the class links to the function of the module that defines it.
+					-- Targets that do not count references remove the decoration.
 					operands = { { "destroyFunc" } },
 				},
 			},

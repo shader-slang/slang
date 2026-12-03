@@ -10,11 +10,21 @@ count with a COM reference: 2
 type information pointer is null: 1
 value through the COM reference: 5
 COM only reference: 7
+count with one COM interface: 2
+count with two COM interfaces: 3
+type information pointer is null: 1
+value through the first interface: 6
+value through the second interface: 42
+second COM interface only: 15
 struct copy: 14
 borrowed parameters: 3
 array: 140
 select: 1 2
 conditional assignment: 7 0
 long chain: 1
+swap in loop: 21 12
+borrowed field: 10
+variable assignment: 21
+class in generic struct: 113
 live objects: 0
 }

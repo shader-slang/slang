@@ -12793,7 +12793,94 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
         addTargetRequirementDecorations(irAggType, decl);
 
+        if (auto classDecl = as<ClassDecl>(decl))
+        {
+            // The destroy function is a separate value at module scope, so a class nested in
+            // generics refers to it with the parameters of those generics as arguments.
+            subBuilder->setInsertBefore(irAggType);
+            auto destroyFunc = emitClassDestroyFunc(classDecl);
+            for (auto generic : getOuterGenericsFromOutermost(irAggType))
+                destroyFunc = specializeWithGeneric(*subBuilder, destroyFunc, generic);
+            subBuilder->addObjectDestroyFunctionDecoration(irAggType, destroyFunc);
+        }
+
         return LoweredValInfo::simple(finalFinishedVal);
+    }
+
+    /// Return the generics that `inst` is nested in, starting from the outermost one.
+    static List<IRGeneric*> getOuterGenericsFromOutermost(IRInst* inst)
+    {
+        List<IRGeneric*> generics;
+        for (auto generic = findOuterGeneric(inst); generic; generic = findOuterGeneric(generic))
+            generics.add(cast<IRGeneric>(generic));
+        generics.reverse();
+        return generics;
+    }
+
+    /// Emit the function that destroys an instance of the class `decl` once its last reference
+    /// is released, and return it, or the outermost generic around it when the class is nested
+    /// in generic declarations.
+    ///
+    /// Consider `class Node { int value; Node next; }`. We emit:
+    ///
+    ///     func Node.$destroy(%this : Node)
+    ///     {
+    ///         freeObject(%this)
+    ///         return
+    ///     }
+    ///
+    /// The function has a linkage name derived from the class, so it is part of the serialized
+    /// module that defines the class, and a module that imports the class refers to the same
+    /// function instead of generating its own. `freeObject` ends the lifetime of the fields of
+    /// the object. Which of them hold references is known only once the class is specialized,
+    /// so the releases of those references are inserted before `freeObject` by
+    /// `insertExplicitOwnership`, as they are for a variable that goes out of use.
+    IRInst* emitClassDestroyFunc(ClassDecl* decl)
+    {
+        NestedContext nested(this);
+        auto subBuilder = nested.getBuilder();
+        auto subContext = nested.getContext();
+        subBuilder->setInsertInto(subBuilder->getModule());
+
+        // The function is generic over the same parameters as the class.
+        auto outerGeneric = emitOuterGenerics(subContext, decl, decl);
+        IRType* irClassType = lowerType(
+            subContext,
+            DeclRefType::create(
+                context->astBuilder,
+                createDefaultSpecializedDeclRef(subContext, nullptr, decl)));
+
+        auto irFunc = subBuilder->createFunc();
+        irFunc->setFullType(subBuilder->getFuncType(1, &irClassType, subBuilder->getVoidType()));
+        auto className = getNameForNameHint(context, decl);
+        if (className.getLength())
+        {
+            subBuilder->addNameHintDecoration(irFunc, (className + ".$destroy").getUnownedSlice());
+        }
+
+        // A module that imports the class only declares the function; the definition comes from
+        // the module that defines the class.
+        bool isExplicitExtern = false;
+        bool isImported = isImportedDecl(context, decl, isExplicitExtern);
+        if (!isImported)
+        {
+            subBuilder->setInsertInto(irFunc);
+            subBuilder->emitBlock();
+            auto object = subBuilder->emitParam(irClassType);
+            subBuilder->emitFreeObject(object);
+            subBuilder->emitReturn();
+        }
+
+        auto result = finishOuterGenerics(subBuilder, irFunc, outerGeneric);
+
+        String linkageName = getMangledNameForClassDestroyFunc(context->astBuilder, decl);
+        if (isLinkageNameObfuscated(context, decl))
+            linkageName = getHashedName(linkageName.getUnownedSlice());
+        if (isImported)
+            subBuilder->addImportDecoration(result, linkageName.getUnownedSlice());
+        else
+            subBuilder->addExportDecoration(result, linkageName.getUnownedSlice());
+        return result;
     }
 
     void lowerPackOffsetModifier(IRInst* inst, HLSLPackOffsetSemantic* semantic)

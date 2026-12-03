@@ -62,6 +62,7 @@
 #include "slang/ir-passes/slang-ir-explicit-ownership.h"
 #include "slang/ir-passes/slang-ir-fix-entrypoint-callsite.h"
 #include "slang/ir-passes/slang-ir-float-non-uniform-resource-index.h"
+#include "slang/ir-passes/slang-ir-fold-retain-release.h"
 #include "slang/ir-passes/slang-ir-fuse-satcoop.h"
 #include "slang/ir-passes/slang-ir-glsl-legalize.h"
 #include "slang/ir-passes/slang-ir-glsl-liveness.h"
@@ -1182,6 +1183,15 @@ Result linkAndOptimizeIR(
     if (requiredLoweringPassSet.debugInfo &&
         (targetCompilerOptions.getDebugInfoLevel() == DebugInfoLevel::None))
         SLANG_PASS(stripDebugInfo);
+
+    // C++ code holds class references as raw pointers and counts them with the explicit
+    // `retain` and `release` instructions that `insertExplicitOwnership` adds below. The other
+    // targets do not count references, so they never run the destroy function that the front end
+    // generates for every class, and we drop those functions before any pass has to carry them.
+    const bool countsClassReferences =
+        isCPUTarget(targetRequest) && !isCPUTargetViaLLVM(targetRequest);
+    if (!countsClassReferences)
+        SLANG_PASS(removeObjectDestroyFunctions);
 
     if (!isKhronosTarget(targetRequest) && requiredLoweringPassSet.glslSSBO)
         SLANG_PASS(lowerGLSLShaderStorageBufferObjectsToStructuredBuffers, sink);
@@ -2849,6 +2859,18 @@ Result linkAndOptimizeIR(
     // The earlier void cleanup has already run, so remove these new placeholders before emit.
     SLANG_PASS(cleanUpVoidType);
 
+    // The ownership pass releases each reference after the last use it sees, so it runs after
+    // the last pass that creates or duplicates class values. It runs before `eliminatePhis`, so
+    // that a branch argument hands its reference to the block parameter it becomes: the store
+    // and the load that `eliminatePhis` makes of them move that reference without counting it.
+    // `foldRetainRelease` then removes the retains and releases that cancel each other.
+    if (countsClassReferences)
+    {
+        SLANG_PASS(insertExplicitOwnership);
+        SLANG_PASS(foldRetainRelease);
+        validateIRModuleIfEnabled(codeGenContext, irModule);
+    }
+
     // Most targets need block parameters lowered to explicit temporary variables before emission.
     // Direct SPIR-V retains scalar and composite parameters so their incoming values remain
     // explicit.
@@ -3228,21 +3250,6 @@ SlangResult CodeGenContext::emitEntryPointsSourceFromIR(ComPtr<IArtifact>& outAr
 
         // Perform final simplifications to help emit logic to generate more compact code.
         simplifyForEmit(irModule, targetRequest);
-
-        // C++ code holds class references as raw pointers, so the reference counting of class
-        // instances has to be explicit in the IR. The ownership pass releases each reference
-        // after the last use it sees, so it runs after every other transformation: a later pass
-        // that moved or duplicated a use of an object, as `eliminatePhis` and `simplifyForEmit`
-        // do, could place that use after the release that frees the object.
-        if (isCPUTarget(targetRequest) && !isCPUTargetViaLLVM(targetRequest))
-        {
-            wrapPass(
-                this,
-                "insertExplicitOwnership",
-                [](IRModule* module) { insertExplicitOwnership(module); },
-                irModule);
-            validateIRModuleIfEnabled(this, irModule);
-        }
 
         metadata = linkedIR.metadata;
 

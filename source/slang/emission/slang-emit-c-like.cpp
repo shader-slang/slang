@@ -4791,8 +4791,14 @@ void CLikeSourceEmitter::emitComInterfacesOfClass(
     m_writer->emit(")\n");
     m_writer->emit("void* getInterface(const Guid & uuid)\n{\n");
     m_writer->indent();
+    // Every COM interface derives from `ISlangUnknown`, so a class with several interfaces has
+    // several `ISlangUnknown` bases. COM requires a query for `ISlangUnknown` to return the same
+    // pointer every time, and we return the base of the first interface.
+    SLANG_RELEASE_ASSERT(comWitnessTables.getCount() != 0);
     m_writer->emit("if (uuid == ISlangUnknown::getTypeGuid()) return "
-                   "static_cast<ISlangUnknown*>(this);\n");
+                   "static_cast<ISlangUnknown*>(static_cast<");
+    m_writer->emit(getName(comWitnessTables[0]->getConformanceType()));
+    m_writer->emit("*>(this));\n");
     for (auto wt : comWitnessTables)
     {
         auto interfaceName = getName(wt->getConformanceType());

@@ -1124,6 +1124,15 @@ String getMangledTypeName(ASTBuilder* astBuilder, Type* type)
     return context.sb.produceString();
 }
 
+String getMangledNameForClassDestroyFunc(ASTBuilder* astBuilder, Decl* classDecl)
+{
+    SLANG_AST_BUILDER_RAII(astBuilder);
+    ManglingContext context(astBuilder);
+    emitRaw(&context, "_SD");
+    emitQualifiedName(&context, makeDeclRef(classDecl), true);
+    return context.sb.produceString();
+}
+
 String getMangledNameFromNameString(const UnownedStringSlice& name)
 {
     ManglingContext context(nullptr);
