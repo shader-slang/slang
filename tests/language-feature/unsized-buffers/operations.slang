@@ -7,9 +7,9 @@
 //TEST:SIMPLE(filecheck=WGSL-SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir -DNO_ATOMICS=1
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute -validate-ir
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=RESULT): -wgpu -compute -output-using-type -xslang -DNO_ATOMICS=1
-//TEST(compute, metal):COMPARE_COMPUTE(filecheck-buffer=ATOMIC-RESULT): -metal -compute -output-using-type
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=ATOMIC-RESULT): -vk -compute -output-using-type
+//TEST(compute):COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=RESULT): -compute -output-using-type -xslang -DNO_ATOMICS=1
+//TEST(compute, metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=ATOMIC-RESULT): -compute -output-using-type
+//TEST(compute, vulkan):COMPARE_COMPUTE(targets=vk, filecheck-buffer=ATOMIC-RESULT): -compute -output-using-type
 
 // Unsized buffers retain native resources where the target provides them. On CUDA and CPU,
 // the four fields use prelude structs that each contain a data pointer without a count.

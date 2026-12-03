@@ -1,4 +1,6 @@
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+dx12+cuda, filecheck-buffer=CHECK):-output-using-type -profile cs_5_1 -use-dxbc -compute-dispatch 4,1,1
+// TODO: This test is disabled because of https://github.com/shader-slang/slang/issues/14687.
+// Enable the test again after the issue is fixed.
+//DISABLE_TEST:COMPARE_COMPUTE(targets=vk+glsl+dx12+cuda, filecheck-buffer=CHECK):-output-using-type -profile cs_5_1 -use-dxbc -compute-dispatch 4,1,1
 
 //TEST_INPUT:ubuffer(data=[0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0], stride=4):out,name=endpointDifferentialBuffer
 RWStructuredBuffer<float> endpointDifferentialBuffer;

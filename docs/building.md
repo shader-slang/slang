@@ -331,7 +331,7 @@ works for any given binary.
 | `SLANG_SLANG_LLVM_BINARY_URL`                    | System dependent              | URL specifying the location of the slang-llvm prebuilt library                                                                                                                                                                     |
 | `SLANG_USE_SCCACHE`                              | `FALSE`                       | Use sccache as compiler launcher (auto-disables PCH)                                                                                                                                                                               |
 | `SLANG_GENERATORS_PATH`                          | ``                            | Path to an installed `all-generators` target for cross compilation                                                                                                                                                                 |
-| `SLANG_IGNORE_ABORT_MSG`                         | `FALSE`                       | On Windows, report CRT assertions, `abort()` and crashes on stderr instead of in modal dialogs (linked into every built executable and DLL; recommended for unattended/LLM-driven builds)                                          |
+| `SLANG_IGNORE_ABORT_MSG`                         | `TRUE`                        | On Windows, report CRT assertions, `abort()` and crashes on stderr instead of in modal dialogs (linked into every built executable and DLL; set to `FALSE` to get the dialogs back, for example to attach a debugger)              |
 
 #### DXC GLIBC auto-detection
 

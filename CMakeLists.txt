@@ -158,7 +158,7 @@ option(SLANG_ENABLE_IR_BREAK_ALLOC "Enable _debugUID on IR allocation")
 option(
     SLANG_IGNORE_ABORT_MSG
     "On Windows, report CRT assertions, abort() and crashes on stderr instead of in modal dialogs, so unattended runs (CI, LLM workflows) never block."
-    OFF
+    ON
 )
 option(
     SLANG_ENABLE_ASAN
