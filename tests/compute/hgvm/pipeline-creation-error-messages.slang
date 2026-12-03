@@ -1,5 +1,5 @@
-//TEST:INTERPRET(hgvm,filecheck=D3D12): -api d3d12
-//TEST:INTERPRET(hgvm,filecheck=WGPU): -api wgpu
+//TEST:INTERPRET(hgvm,filecheck=D3D12,exit-code=1): -api d3d12
+//TEST:INTERPRET(hgvm,filecheck=WGPU,exit-code=1): -api wgpu
 
 // When slang-rhi cannot build a kernel's pipeline, the HGVM failure names the pipeline and
 // includes the compiler output slang-rhi reported, so the user sees the source line at fault

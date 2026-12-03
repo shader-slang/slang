@@ -1,5 +1,5 @@
-//TEST:INTERPRET(hgvm,filecheck=CHECK): -api vulkan
-//TEST:INTERPRET(hgvm,filecheck=CHECK): -api d3d12
+//TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api vulkan
+//TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api d3d12
 
 // A dispatched lambda that calls a host-only operation fails when its kernel is built. The error
 // names the pipeline and points at the call in the user's source on every backend, rather than

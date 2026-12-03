@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-//TEST:INTERPRET(hgvm,filecheck=COLOR): -api vulkan -entry colorAspect
-//TEST:INTERPRET(hgvm,filecheck=STENCIL): -api vulkan -entry missingAspect
-//TEST:INTERPRET(hgvm,filecheck=DEPTH): -api vulkan -entry missingStencil
-//TEST:INTERPRET(hgvm,filecheck=BOUNDS): -api vulkan -entry wrongBounds
-//TEST:INTERPRET(hgvm,filecheck=TYPE): -api vulkan -entry writableDepth
+//TEST:INTERPRET(hgvm,filecheck=COLOR,exit-code=1): -api vulkan -entry colorAspect
+//TEST:INTERPRET(hgvm,filecheck=STENCIL,exit-code=1): -api vulkan -entry missingAspect
+//TEST:INTERPRET(hgvm,filecheck=DEPTH,exit-code=1): -api vulkan -entry missingStencil
+//TEST:INTERPRET(hgvm,filecheck=BOUNDS,exit-code=1): -api vulkan -entry wrongBounds
+//TEST:INTERPRET(hgvm,filecheck=TYPE,exit-code=1): -api vulkan -entry writableDepth
 //COLOR: result code = 1
 //COLOR: color clear requires All aspects and matching 32-bit scalar/vector values
 //STENCIL: result code = 1

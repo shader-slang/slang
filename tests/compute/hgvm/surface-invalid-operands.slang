@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-//TEST:INTERPRET(hgvm,filecheck=RESIZE): -api vulkan -entry wrongDimensions
-//TEST:INTERPRET(hgvm,filecheck=BOOL): -api vulkan -entry wrongAcquireResult
-//TEST:INTERPRET(hgvm,filecheck=FORMAT): -api vulkan -entry wrongAcquireFormat
-//TEST:INTERPRET(hgvm,filecheck=FORMAT): -api vulkan -entry missingAddress
-//TEST:INTERPRET(hgvm,filecheck=PRESENT): -api vulkan -entry wrongPresentResult
-//TEST:INTERPRET(hgvm,filecheck=PRESENT): -api vulkan -entry wrongWaitResult
-//TEST:INTERPRET(hgvm,filecheck=PRESENT): -api vulkan -entry wrongWaitSurface
-//TEST:INTERPRET(hgvm,filecheck=DIMENSIONS): -api vulkan -entry wrongDimensionResult
-//TEST:INTERPRET(hgvm,filecheck=DIMENSIONS): -api vulkan -entry wrongDimensionSurface
+//TEST:INTERPRET(hgvm,filecheck=RESIZE,exit-code=1): -api vulkan -entry wrongDimensions
+//TEST:INTERPRET(hgvm,filecheck=BOOL,exit-code=1): -api vulkan -entry wrongAcquireResult
+//TEST:INTERPRET(hgvm,filecheck=FORMAT,exit-code=1): -api vulkan -entry wrongAcquireFormat
+//TEST:INTERPRET(hgvm,filecheck=FORMAT,exit-code=1): -api vulkan -entry missingAddress
+//TEST:INTERPRET(hgvm,filecheck=PRESENT,exit-code=1): -api vulkan -entry wrongPresentResult
+//TEST:INTERPRET(hgvm,filecheck=PRESENT,exit-code=1): -api vulkan -entry wrongWaitResult
+//TEST:INTERPRET(hgvm,filecheck=PRESENT,exit-code=1): -api vulkan -entry wrongWaitSurface
+//TEST:INTERPRET(hgvm,filecheck=DIMENSIONS,exit-code=1): -api vulkan -entry wrongDimensionResult
+//TEST:INTERPRET(hgvm,filecheck=DIMENSIONS,exit-code=1): -api vulkan -entry wrongDimensionSurface
 //RESIZE: result code = 1
 //RESIZE: requires a bool result, Surface operand, and uint dimensions
 //BOOL: result code = 1
