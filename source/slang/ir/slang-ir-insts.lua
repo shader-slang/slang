@@ -2414,7 +2414,10 @@ local insts = {
 				AnyValueSize = { struct_name = "AnyValueSizeDecoration", operands = { { "sizeOperand", "IRIntLit" } } },
 			},
 			{
-				AlignmentDecoration = { operands= { { "alignmentOperand", "IRIntLit" } } },
+				-- An `[AlignmentDecoration(a)]` on a struct type requests that the target declare the
+				-- struct with at least alignment `a` (CUDA emits `__align__(a)`). The alignment of a
+				-- single load or store is an `AlignedAttr` operand of that instruction instead.
+				AlignmentDecoration = { operands = { { "alignmentOperand", "IRIntLit" } } },
 			},
 			{ SpecializeDecoration = {} },
 			{ SpecializationDepthDecoration = { operands = { { "specializationDepthOperand", "IRIntLit" } } } },

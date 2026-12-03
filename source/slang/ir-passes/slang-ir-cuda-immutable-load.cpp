@@ -89,7 +89,20 @@ struct ImmutableBufferLoadLoweringContext : InstPassBase
 {
     Dictionary<IRType*, LoadMethod> loadFuncs;
 
-    struct AlignedTypeWrapperKey
+    // An aligned wrapper is a struct `T_alignedN { T val; }` that carries an
+    // `IRAlignmentDecoration`, which the CUDA emitter prints as `__align__(N)`.
+    // CUDA C++ has no per-access alignment annotation; the compiler derives the
+    // alignment of an access from the pointee type. We therefore express
+    // `loadAligned<N>(p)` as a load through `p` reinterpreted as a pointer to the
+    // wrapper, followed by an extract of `val`.
+    struct AlignedWrapper
+    {
+        IRStructType* type = nullptr;
+        IRStructKey* fieldKey = nullptr;
+        explicit operator bool() const { return type != nullptr; }
+    };
+
+    struct AlignedWrapperKey
     {
         IRType* innerType;
         IRIntegerValue alignment;
@@ -97,60 +110,99 @@ struct ImmutableBufferLoadLoweringContext : InstPassBase
         {
             return combineHash(Slang::getHashCode(innerType), Slang::getHashCode(alignment));
         }
-        bool operator==(const AlignedTypeWrapperKey& other) const
+        bool operator==(const AlignedWrapperKey& other) const
         {
             return innerType == other.innerType && alignment == other.alignment;
         }
     };
 
-    Dictionary<AlignedTypeWrapperKey, IRType*> alignedWrapperTypes;
+    Dictionary<AlignedWrapperKey, AlignedWrapper> alignedWrappers;
 
-    bool shouldUseDevicePointerAlignmentWrapper(IRInst* ptr)
+    /// Return the wrapper struct `T_alignedN { T val; }` for `innerType` and `alignment`,
+    /// creating it on first use so that all accesses with the same type and alignment
+    /// share one struct declaration in the emitted code.
+    AlignedWrapper getOrCreateAlignedWrapper(IRType* innerType, IRIntegerValue alignment)
     {
-        auto ptrType = as<IRPtrTypeBase>(ptr->getDataType());
-        return ptrType && ptrType->getAddressSpace() == AddressSpace::UserPointer;
-    }
-
-    bool shouldLowerImmutableLoad(IRInst* rootAddr)
-    {
-        if (auto ptrType = as<IRPtrTypeBase>(rootAddr->getDataType()))
-        {
-            if (ptrType->getAddressSpace() != AddressSpace::UserPointer)
-                return false;
-        }
-        return isPointerToImmutableLocation(rootAddr);
-    }
-
-    IRType* getOrCreateAlignedWrapper(IRType* innerType, IRIntegerValue alignment)
-    {
-        IRSizeAndAlignment naturalSizeAlignment;
-        if (SLANG_SUCCEEDED(getNaturalSizeAndAlignment(
-                targetProgram->getTargetReq(),
-                innerType,
-                &naturalSizeAlignment)) &&
-            naturalSizeAlignment.alignment >= alignment)
-            return innerType;
-
-        auto key = AlignedTypeWrapperKey{innerType, alignment};
-        if (auto* wrappedType = alignedWrapperTypes.tryGetValue(key))
-            return *wrappedType;
+        auto key = AlignedWrapperKey{innerType, alignment};
+        if (auto existingWrapper = alignedWrappers.tryGetValue(key))
+            return *existingWrapper;
 
         IRBuilder builder(innerType);
         builder.setInsertAfter(innerType);
 
-        auto structType = builder.createStructType();
+        AlignedWrapper wrapper;
+        wrapper.type = builder.createStructType();
         StringBuilder nameSb;
         getTypeNameHint(nameSb, innerType);
         nameSb << "_aligned" << alignment;
-        builder.addNameHintDecoration(structType, nameSb.getUnownedSlice());
+        builder.addNameHintDecoration(wrapper.type, nameSb.getUnownedSlice());
+        builder.addAlignmentDecoration(wrapper.type, alignment);
 
-        auto fieldKey = builder.createStructKey();
-        builder.addNameHintDecoration(fieldKey, toSlice("val"));
-        builder.createStructField(structType, fieldKey, innerType);
-        builder.addAlignmentDecoration(structType, alignment);
+        wrapper.fieldKey = builder.createStructKey();
+        builder.addNameHintDecoration(wrapper.fieldKey, toSlice("val"));
+        builder.createStructField(wrapper.type, wrapper.fieldKey, innerType);
 
-        alignedWrapperTypes[key] = structType;
-        return structType;
+        alignedWrappers[key] = wrapper;
+        return wrapper;
+    }
+
+    /// Return the aligned wrapper through which a load or store of `valueType` at `ptr`
+    /// is rewritten, or an empty wrapper if the access stays as it is. `alignedAttr` is
+    /// the `IRAlignedAttr` of the access, or null for an ordinary load or store.
+    ///
+    /// We rewrite only accesses through user pointers (`Ptr<T, _, AddressSpace.Device>`).
+    /// Those point into device memory whose alignment the CUDA compiler cannot see,
+    /// whereas the address of a local or `groupshared` variable has the alignment of a
+    /// declaration the compiler already knows.
+    ///
+    /// We also require the wrapper to have exactly the size of `valueType`. `__align__(N)`
+    /// rounds `sizeof` up to a multiple of `N`, so for `loadAligned<16>(p)` with
+    /// `p : float*` the wrapper would be 16 bytes wide, and an access through it would
+    /// touch the 12 bytes that follow the `float`. Such an access is left as an ordinary
+    /// load or store, which is always correct because the alignment is only a hint.
+    ///
+    /// The size and alignment of `valueType` come from the CUDA layout rules, because
+    /// they describe the type as the CUDA compiler lays it out. In particular, CUDA
+    /// vector types such as `float4` are 16-byte aligned already, so a struct of
+    /// `float4`s needs no wrapper for `loadAligned<16>`.
+    AlignedWrapper tryGetAlignedWrapper(IRInst* ptr, IRType* valueType, IRAlignedAttr* alignedAttr)
+    {
+        if (!alignedAttr)
+            return AlignedWrapper();
+
+        auto ptrType = as<IRPtrType>(ptr->getDataType());
+        if (!ptrType || ptrType->getAddressSpace() != AddressSpace::UserPointer)
+            return AlignedWrapper();
+
+        IRSizeAndAlignment layout;
+        if (SLANG_FAILED(getSizeAndAlignment(
+                targetProgram->getTargetReq(),
+                IRTypeLayoutRules::getCUDA(),
+                valueType,
+                &layout)))
+            return AlignedWrapper();
+
+        // A type that is already aligned to `alignment` gains nothing from a wrapper.
+        auto alignment = getIntVal(alignedAttr->getAlignment());
+        if (layout.alignment >= alignment)
+            return AlignedWrapper();
+
+        if (layout.size == IRSizeAndAlignment::kIndeterminateSize || layout.size % alignment != 0)
+            return AlignedWrapper();
+
+        return getOrCreateAlignedWrapper(valueType, alignment);
+    }
+
+    /// Return `ptr` reinterpreted as a pointer to `wrapper.type`. The result keeps the
+    /// access qualifier, address space and data layout of `ptr`, so that the wrapped
+    /// access is classified (for example as immutable) exactly like the original one.
+    IRInst* emitCastToAlignedWrapperPtr(
+        IRBuilder& builder,
+        IRInst* ptr,
+        const AlignedWrapper& wrapper)
+    {
+        auto ptrType = cast<IRPtrType>(ptr->getDataType());
+        return builder.emitBitCast(builder.getPtrType(wrapper.type, ptrType), ptr);
     }
 
     TargetProgram* targetProgram;
@@ -400,108 +452,64 @@ struct ImmutableBufferLoadLoweringContext : InstPassBase
         // an immutable location, try to lower it into a series of __ldg calls.
         // We need to handle both ordinary loads and structured buffer loads.
         //
+        // Loads and stores that carry an `IRAlignedAttr` are additionally rewritten to
+        // access the memory through an aligned wrapper struct; see `AlignedWrapper`.
+        // The rewritten access does not carry the `IRAlignedAttr` any more, because
+        // from here on the alignment is a property of the wrapper type.
+        //
         switch (inst->getOp())
         {
         case kIROp_Load:
             {
                 auto load = as<IRLoad>(inst);
-                IRInst* loadedValue = load;
-
-                IRBuilder builder(load);
-                builder.setInsertBefore(load);
-                auto rootAddr = getRootAddr(load->getPtr());
-                // isAddressIntoCudaConstantParameterGroup must see the unpeeled pointer, not
+                auto ptr = load->getPtr();
+                auto rootAddr = getRootAddr(ptr);
+                // isAddressIntoCudaConstantParameterGroup must see the unpeeled `ptr`, not
                 // `rootAddr`: `getRootAddr` doesn't peel BitCast/Reinterpret/PtrCast/
                 // GetOffsetPtr, so passing `rootAddr` here could stop short of `globalParam`
                 // and miss the exclusion.
-                bool isImmutableLoad = !isAddressIntoCudaConstantParameterGroup(load->getPtr()) &&
-                                       shouldLowerImmutableLoad(rootAddr);
-                auto alignmentAttr = load->findAttr<IRAlignedAttr>();
-                bool needUnwrap = false;
-                if (alignmentAttr && shouldUseDevicePointerAlignmentWrapper(load->getPtr()))
-                {
-                    auto wrappedType = getOrCreateAlignedWrapper(
-                        load->getDataType(),
-                        getIntVal(alignmentAttr->getAlignment()));
-                    if (wrappedType != load->getDataType())
-                    {
-                        auto newPtr = builder.emitBitCast(
-                            builder.getPtrType(
-                                kIROp_PtrType,
-                                wrappedType,
-                                as<IRPtrTypeBase>(load->getPtr()->getDataType())),
-                            load->getPtr());
-                        builder.replaceOperand(load->getPtrOperand(), newPtr);
-                        load->setFullType(wrappedType);
-                        needUnwrap = true;
-                    }
-                }
-                if (isImmutableLoad)
-                {
-                    if (auto immutableLoad = emitImmutableLoad(builder, load->getPtr()))
-                    {
-                        loadedValue = immutableLoad;
-                    }
-                }
+                bool isImmutableLoad = !isAddressIntoCudaConstantParameterGroup(ptr) &&
+                                       isPointerToImmutableLocation(rootAddr);
+                auto wrapper =
+                    tryGetAlignedWrapper(ptr, load->getDataType(), load->findAttr<IRAlignedAttr>());
+                if (!isImmutableLoad && !wrapper)
+                    break;
 
-                if (needUnwrap)
-                {
-                    List<IRUse*> uses;
-                    for (auto use = inst->firstUse; use; use = use->nextUse)
-                    {
-                        uses.add(use);
-                    }
-                    auto wrappedStruct = as<IRStructType>(loadedValue->getDataType());
-                    SLANG_ASSERT(wrappedStruct);
-                    auto firstField = wrappedStruct->getFields().getFirst();
-                    SLANG_ASSERT(firstField);
-                    auto fieldKey = firstField->getKey();
-                    auto wrappedLoadedValue = loadedValue;
-                    builder.setInsertAfter(wrappedLoadedValue);
-                    auto unwrappedValue = builder.emitFieldExtract(wrappedLoadedValue, fieldKey);
-                    for (auto use : uses)
-                    {
-                        builder.replaceOperand(use, unwrappedValue);
-                    }
-                    if (wrappedLoadedValue != inst)
-                    {
-                        inst->removeAndDeallocate();
-                    }
-                }
-                else if (loadedValue != inst)
-                {
-                    inst->replaceUsesWith(loadedValue);
-                    inst->removeAndDeallocate();
-                }
+                IRBuilder builder(load);
+                builder.setInsertBefore(load);
+
+                // An aligned load from an immutable location composes both rewrites:
+                // the `__ldg` lowering below sees the wrapper pointer and loads the
+                // wrapper struct field by field.
+                auto srcPtr = wrapper ? emitCastToAlignedWrapperPtr(builder, ptr, wrapper) : ptr;
+                IRInst* newValue = isImmutableLoad ? emitImmutableLoad(builder, srcPtr) : nullptr;
+                if (!newValue && wrapper)
+                    newValue = builder.emitLoad(srcPtr);
+                if (!newValue)
+                    break;
+
+                if (wrapper)
+                    newValue = builder.emitFieldExtract(newValue, wrapper.fieldKey);
+                load->replaceUsesWith(newValue);
+                load->removeAndDeallocate();
             }
             break;
         case kIROp_Store:
             {
                 auto store = as<IRStore>(inst);
-                auto alignmentAttr = store->findAttr<IRAlignedAttr>();
-                if (!alignmentAttr || store->findAttr<IRMemoryScopeAttr>() ||
-                    !shouldUseDevicePointerAlignmentWrapper(store->getPtr()))
-                    break;
-
+                auto ptr = store->getPtr();
                 auto val = store->getVal();
-                auto wrappedType = getOrCreateAlignedWrapper(
-                    val->getDataType(),
-                    getIntVal(alignmentAttr->getAlignment()));
-                if (wrappedType == val->getDataType())
+                auto wrapper =
+                    tryGetAlignedWrapper(ptr, val->getDataType(), store->findAttr<IRAlignedAttr>());
+                if (!wrapper)
                     break;
 
                 IRBuilder builder(store);
                 builder.setInsertBefore(store);
 
-                auto newPtr = builder.emitBitCast(
-                    builder.getPtrType(
-                        kIROp_PtrType,
-                        wrappedType,
-                        as<IRPtrTypeBase>(store->getPtr()->getDataType())),
-                    store->getPtr());
-                IRInst* args[] = {val};
-                auto wrappedVal = builder.emitMakeStruct(wrappedType, SLANG_COUNT_OF(args), args);
-                builder.emitStore(newPtr, wrappedVal);
+                auto dstPtr = emitCastToAlignedWrapperPtr(builder, ptr, wrapper);
+                auto wrappedVal = builder.emitMakeStruct(wrapper.type, 1, &val);
+                builder.emitStore(dstPtr, wrappedVal);
                 store->removeAndDeallocate();
             }
             break;

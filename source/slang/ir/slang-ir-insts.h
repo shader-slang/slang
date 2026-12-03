@@ -1851,7 +1851,7 @@ struct IRLoad : IRInst
 {
     FIDDLE(leafInst())
     IRUse ptr;
-    IRUse* getPtrOperand() { return &ptr; }
+
     IRInst* getPtr() { return ptr.get(); }
 };
 
@@ -3579,17 +3579,6 @@ $(type_info.return_type) $(type_info.method_name)(
     {
         return getPtrType(
             oldPtrType->getOp(),
-            valueType,
-            oldPtrType->getAccessQualifier(),
-            oldPtrType->getAddressSpace(),
-            oldPtrType->getDataLayout());
-    }
-    // Copies the access-qualifier and address-space from oldPtrType. Use new pointer type opcode
-    // and value type.
-    IRPtrTypeBase* getPtrType(IROp ptrTypeOp, IRType* valueType, IRPtrTypeBase* oldPtrType)
-    {
-        return getPtrType(
-            ptrTypeOp,
             valueType,
             oldPtrType->getAccessQualifier(),
             oldPtrType->getAddressSpace(),
