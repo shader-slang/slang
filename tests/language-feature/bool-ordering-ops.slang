@@ -17,7 +17,7 @@
 // result of each comparison goes to its own group of four elements in `output`, one element
 // per thread.
 
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK,targets=all):-compute -shaderobj -output-using-type
+//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK,targets=all):-compute -shaderobj -output-using-type -xslang -Wno-30081
 
 //TEST_INPUT:ubuffer(data=[0 1 0 1], stride=4):name=A
 StructuredBuffer<uint> A;
@@ -60,15 +60,13 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     put(7, tid, max(a, b));
 
     // Vector operators. `vector<bool, N>` has no ordering operator of its own:
-    // `va < vb` resolves onto the generated integer `operator<` through the
-    // `vector<bool,2>` to `vector<int,2>` element conversion, a pre-existing
-    // path this test pins. The conversion is spelled explicitly because
-    // implicit bool-to-integer conversions warn (E30081). The `.x` and `.y`
-    // components get different inputs.
+    // `va < vb` resolves by the implicit element conversion `vector<bool,2>` to
+    // `vector<int,2>` onto the generated integer `operator<`, a pre-existing
+    // path this test pins. The `.x` and `.y` components get different inputs.
     bool2 va = bool2(a, b);
     bool2 vb = bool2(b, a);
 
-    bool2 vless = int2(va) < int2(vb);
+    bool2 vless = va < vb;
     put(4, tid, vless.x);
     put(5, tid, vless.y);
 }

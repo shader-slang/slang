@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-metal-wgpu-llvm, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=all-metal-wgpu-llvm, filecheck-buffer=CHECK):-output-using-type -xslang -Wno-30081
 
 // The core module splats builtin scalar and enum sources into vectors with `__builtin_cast`,
 // and splats a one-element vector into a vector of the same element type. These conversions
@@ -70,7 +70,7 @@ void computeMain()
     outputBuffer[0] = fromInt.w;
 
     // CHECK-NEXT: 1.0
-    int4 fromBool = int4(b);
+    int4 fromBool = b;
     outputBuffer[1] = float(fromBool.z);
 
     // CHECK-NEXT: 4.0

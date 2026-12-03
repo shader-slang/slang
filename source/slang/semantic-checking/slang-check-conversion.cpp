@@ -3050,7 +3050,12 @@ bool SemanticsVisitor::_coerce(
             // rather than by cost, so every integer width and bool vectors
             // and matrices are covered, and the conversion cost (and with it
             // overload resolution, which prefers `int` for a `bool`
-            // argument) is unchanged.
+            // argument) is unchanged. The branch also takes the one
+            // general-cost integer target, `intptr_t` (bool to intptr_t
+            // costs 900), deliberately skipping the constant-in-range
+            // suppression of the cost-based branch: the warning is about
+            // the bool-to-integer idiom, not about whether a constant value
+            // survives the conversion.
             else if (
                 !isCoreModule && sink && tryGetBasicElementBaseType(fromType.type, fromElement) &&
                 tryGetBasicElementBaseType(toType, toElement) && fromElement == BaseType::Bool &&
