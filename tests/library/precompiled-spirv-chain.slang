@@ -6,7 +6,7 @@
 
 //TEST:COMPILE: tests/library/precompiled-spirv-chain-base.slang -o tests/library/precompiled-spirv-chain-base.slang-module -target spirv -embed-downstream-ir -profile lib_6_6 -incomplete-library -O1
 //TEST:COMPILE: tests/library/precompiled-spirv-chain-mid.slang -o tests/library/precompiled-spirv-chain-mid.slang-module -target spirv -embed-downstream-ir -profile lib_6_6 -incomplete-library -O1
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry main -stage compute -O1
+//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry main -stage compute -O1 -validate-with-downstream-compiler
 
 // CHECK-NOT: Linkage
 // CHECK: OpEntryPoint

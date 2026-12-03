@@ -1,9 +1,17 @@
 // An entry point that calls a body-less `extern` function compiles to SPIR-V under
 // `-incomplete-library` at every `-O` level, and the function becomes a declaration with Import
-// linkage for a later `spirv-link` to resolve. SPIRV-Tools cannot optimize a function declaration:
-// `mainLoop` reaches dead-branch elimination at `-O1` and up, and `mainNoLoop` reaches local
-// single-store elimination at `-O2` and up, so the test fails if the `-O` preset ever runs on a
-// module that still imports symbols. The `COMPILE` lines cover the binary `-target spirv` path.
+// linkage for a later `spirv-link` to resolve. Some SPIRV-Tools passes crash on a function
+// declaration: `mainLoop` reaches dead-branch elimination at `-O1` and up, and `mainNoLoop`
+// reaches local single-store elimination at `-O2` and up, so the test fails if the `-O` preset
+// ever runs on a module that still imports symbols. The `COMPILE` lines cover the binary
+// `-target spirv` path.
+//
+// No test here links the emitted Import against a Slang-produced module: Slang's only Export
+// emitter for SPIR-V is the precompiled-module path, whose names are qualified with the
+// defining module (`_S3def1fp1pi_uu`) while a plain `extern` imports its unqualified mangled
+// name (`_S1fp1pi_uu`), so the two can never match today. The import/export name-match
+// contract is covered end-to-end by precompiled-spirv-chain.slang, where Slang manages both
+// sides' names through the precompiled-module machinery.
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry mainLoop -stage compute -incomplete-library -O0
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry mainLoop -stage compute -incomplete-library -O1
