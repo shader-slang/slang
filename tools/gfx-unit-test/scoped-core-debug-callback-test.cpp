@@ -1,4 +1,5 @@
 #include "core/slang-render-api-util.h"
+#include "render-test/slang-feature-name-map.h"
 #include "render-test/slang-support.h"
 #include "render-test/slang-test-device-cache.h"
 #include "unit-test/slang-unit-test.h"
@@ -165,7 +166,9 @@ SLANG_UNIT_TEST(deviceCacheReusesDebugBridgeAcrossInvocations, CPU)
     DeviceCache::cleanCache();
 
     // A descriptor for a CPU device; the cache was cleaned above, so the first acquire is a
-    // miss regardless of what earlier tests cached in this process.
+    // miss regardless of what earlier tests cached in this process. The profile does not key
+    // the cache — it only parameterizes the device's internal slang session — and is kept so
+    // the creation path runs with a fully-populated descriptor.
     rhi::DeviceDesc desc = {};
     desc.deviceType = rhi::DeviceType::CPU;
     desc.slang.slangGlobalSession = unitTestContext->slangGlobalSession;
@@ -214,6 +217,8 @@ SLANG_UNIT_TEST(deviceCacheReusesDebugBridgeAcrossInvocations, CPU)
 
     // A distinct key must get a distinct device and therefore a distinct bridge, so one config's
     // device never routes through another's callback (the per-key isolation the fix preserves).
+    // The nvapi slot is a cache-key field that the CPU backend ignores, so bumping it yields a
+    // distinct key — and therefore a distinct device and bridge — without changing CPU behavior.
     rhi::DeviceDesc descOther = desc;
     descOther.nvapiExtUavSlot = desc.nvapiExtUavSlot + 1;
     Slang::ComPtr<rhi::IDevice> deviceOther;
@@ -301,4 +306,162 @@ SLANG_UNIT_TEST(coreDebugBridgeHandlesConcurrentMessages, NoRenderApi)
     SLANG_CHECK(capturedLength > 0);
     SLANG_CHECK(capturedLength <= kThreadCount * kMessageCount * 2);
     SLANG_CHECK((capturedLength % 2) == 0);
+}
+
+// Descriptors that differ only in compiler-facing settings (profile, target flags, matrix
+// layout) must share one cached device: the key holds only fields that change the device
+// itself, which is what keeps a test server from holding one live device per compilation
+// setting. If a change re-widens the key, this test fails before the extra devices resurface.
+SLANG_UNIT_TEST(deviceCacheSharesDeviceAcrossCompilationSettings, CPU)
+{
+    using namespace renderer_test;
+
+    // Skip when the CPU backend is not enabled for this run, so the test never hard-fails on an
+    // unrelated configuration.
+    if ((unitTestContext->enabledApis & Slang::RenderApiFlag::CPU) == 0)
+    {
+        SLANG_IGNORE_TEST
+    }
+
+    DeviceCache::cleanCache();
+
+    rhi::DeviceDesc desc = {};
+    desc.deviceType = rhi::DeviceType::CPU;
+    desc.slang.slangGlobalSession = unitTestContext->slangGlobalSession;
+
+    Slang::ComPtr<rhi::IDevice> deviceA;
+    Slang::RefPtr<CoreToRHIDebugBridge> bridgeA;
+    if (SLANG_FAILED(DeviceCache::acquireDevice(desc, deviceA.writeRef(), &bridgeA)) || !deviceA)
+    {
+        // CPU device unavailable here - skip.
+        SLANG_IGNORE_TEST
+    }
+
+    rhi::DeviceDesc descB = desc;
+    descB.slang.targetProfile = "sm_6_7";
+    descB.slang.targetFlags = SLANG_TARGET_FLAG_GENERATE_WHOLE_PROGRAM;
+    descB.slang.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_COLUMN_MAJOR;
+
+    Slang::ComPtr<rhi::IDevice> deviceB;
+    Slang::RefPtr<CoreToRHIDebugBridge> bridgeB;
+    SLANG_CHECK(SLANG_SUCCEEDED(DeviceCache::acquireDevice(descB, deviceB.writeRef(), &bridgeB)));
+    SLANG_CHECK(deviceB.get() == deviceA.get()); // compilation settings do not key the cache
+    SLANG_CHECK(bridgeB == bridgeA);              // and the shared device keeps its one bridge
+
+    DeviceCache::cleanCache();
+}
+
+// Pins the eviction policy: a hit refreshes an entry's recency, and only an insertion at the
+// cap evicts — the least recently used entry, not the oldest-created one. Filling the cache,
+// touching slot 0, then inserting one more must evict slot 1 (stale recency) while the touched
+// slot 0 survives; a hit at the cap must never destroy a device.
+SLANG_UNIT_TEST(deviceCacheEvictsLeastRecentlyUsedDevice, CPU)
+{
+    using namespace renderer_test;
+
+    if ((unitTestContext->enabledApis & Slang::RenderApiFlag::CPU) == 0)
+    {
+        SLANG_IGNORE_TEST
+    }
+
+    DeviceCache::cleanCache();
+
+    rhi::DeviceDesc desc = {};
+    desc.deviceType = rhi::DeviceType::CPU;
+    desc.slang.slangGlobalSession = unitTestContext->slangGlobalSession;
+
+    // Fill the cache to its cap (MAX_CACHED_DEVICES entries; a larger cap would make the
+    // eviction assertions below fail, so the test and the cap move together). The nvapi slot
+    // keys the cache while leaving CPU behavior alone, so each slot is a distinct entry.
+    Slang::ComPtr<rhi::IDevice> devices[10];
+    for (uint32_t slot = 0; slot < SLANG_COUNT_OF(devices); ++slot)
+    {
+        rhi::DeviceDesc d = desc;
+        d.nvapiExtUavSlot = slot;
+        Slang::RefPtr<CoreToRHIDebugBridge> bridge;
+        SLANG_CHECK(
+            SLANG_SUCCEEDED(DeviceCache::acquireDevice(d, devices[slot].writeRef(), &bridge)));
+        SLANG_CHECK(devices[slot] != nullptr);
+    }
+
+    // A hit on slot 0 refreshes its recency; every other entry keeps its insertion stamp. The
+    // cache is at its cap, so this hit must evict nothing.
+    {
+        Slang::ComPtr<rhi::IDevice> device;
+        Slang::RefPtr<CoreToRHIDebugBridge> bridge;
+        rhi::DeviceDesc d = desc;
+        d.nvapiExtUavSlot = 0;
+        SLANG_CHECK(SLANG_SUCCEEDED(DeviceCache::acquireDevice(d, device.writeRef(), &bridge)));
+        SLANG_CHECK(device.get() == devices[0].get());
+    }
+
+    // Inserting one more at the cap evicts the least recently used entry — slot 1, not the
+    // refreshed slot 0.
+    {
+        Slang::ComPtr<rhi::IDevice> device;
+        Slang::RefPtr<CoreToRHIDebugBridge> bridge;
+        rhi::DeviceDesc d = desc;
+        d.nvapiExtUavSlot = 10;
+        SLANG_CHECK(SLANG_SUCCEEDED(DeviceCache::acquireDevice(d, device.writeRef(), &bridge)));
+    }
+
+    // Slot 0 survived (its recency was refreshed)…
+    {
+        Slang::ComPtr<rhi::IDevice> device;
+        Slang::RefPtr<CoreToRHIDebugBridge> bridge;
+        rhi::DeviceDesc d = desc;
+        d.nvapiExtUavSlot = 0;
+        SLANG_CHECK(SLANG_SUCCEEDED(DeviceCache::acquireDevice(d, device.writeRef(), &bridge)));
+        SLANG_CHECK(device.get() == devices[0].get());
+    }
+    // …and slot 1 was the victim: re-acquiring it creates a fresh device, distinct from the one
+    // this test still holds a reference to.
+    {
+        Slang::ComPtr<rhi::IDevice> device;
+        Slang::RefPtr<CoreToRHIDebugBridge> bridge;
+        rhi::DeviceDesc d = desc;
+        d.nvapiExtUavSlot = 1;
+        SLANG_CHECK(SLANG_SUCCEEDED(DeviceCache::acquireDevice(d, device.writeRef(), &bridge)));
+        SLANG_CHECK(device.get() != devices[1].get());
+    }
+
+    DeviceCache::cleanCache();
+}
+
+// Pins the profile-to-shader-model mapping render-test uses to re-gate cached D3D12 devices.
+// Every stage spelling of one model must map to the same feature, a multi-digit minor must not
+// collapse onto the shorter model it embeds, and profiles below the feature list mean "no model
+// check". The mapping must stay in lockstep with the D3D12 backend's profile parser, which the
+// shared implementation names in its comment.
+SLANG_UNIT_TEST(featureNameMapProfileMapping, NoRenderApi)
+{
+    using namespace renderer_test;
+
+    struct Case
+    {
+        const char* profile;
+        rhi::Feature feature;
+    };
+    static const Case cases[] = {
+        {"cs_6_0", rhi::Feature::SM_6_0},
+        {"sm_6_0", rhi::Feature::SM_6_0},
+        {"ps_6_9", rhi::Feature::SM_6_9},
+        {"lib_6_3", rhi::Feature::SM_6_3},
+        {"cs_6_1", rhi::Feature::SM_6_1},
+        {"sm_6_10", rhi::Feature::SM_6_10},
+        {"cs_6_10", rhi::Feature::SM_6_10},
+        {"cs_5_0", rhi::Feature::_Count},
+        {"not-a-profile", rhi::Feature::_Count},
+    };
+    for (auto& c : cases)
+    {
+        SLANG_CHECK(getShaderModelFeatureFromProfileName(Slang::UnownedStringSlice(c.profile)) ==
+                    c.feature);
+    }
+
+    SLANG_CHECK(
+        getFeatureFromName(Slang::UnownedStringSlice("sm_6_0")) == rhi::Feature::SM_6_0);
+    SLANG_CHECK(
+        getFeatureFromName(Slang::UnownedStringSlice("no-such-feature")) ==
+        rhi::Feature::_Count);
 }
