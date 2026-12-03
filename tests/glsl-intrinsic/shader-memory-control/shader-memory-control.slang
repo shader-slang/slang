@@ -129,8 +129,8 @@ bool testMemoryBarriers()
 
 void computeMain()
 {
-    outputBuffer.data[0] = true
+    outputBuffer.data[0] = uint(true
         && testMemoryBarriers()
-        ;
+        );
     // BUF: 1
 }

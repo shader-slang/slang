@@ -26,30 +26,30 @@ int readGlobalBeforeGroup()
 namespace NS
 {
 static const int T = 4, m = (T) - 1;
-static const int g = 1, n = g < 2;
+static const int g = 1, n = int(g < 2);
 }
 struct Q
 {
     static const int T = 4, m = (T) - 1;
-    static const int g = 1, n = g < 2;
+    static const int g = 1, n = int(g < 2);
 }
 
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    int j = buf[0], k = j < 2;
-    int k1 = buf[0], j1 = k1 < 2;
-    int a = buf[0], j2 = buf[1], k2 = a + (j2 < 2);
+    int j = buf[0], k = int(j < 2);
+    int k1 = buf[0], j1 = int(k1 < 2);
+    int a = buf[0], j2 = buf[1], k2 = a + int(j2 < 2);
     int j3 = buf[0], k3 = j3 < 2 ? 1 : 0;
-    int j4 = buf[0], k4 = j4 < buf[1];
-    int2 v = int2(buf[0], 1), w = int2(v.x < 2, 0);
-    int c0 = 3, c1 = c0 < j, c2 = c1 < c0;
-    const int d0 = buf[0], d1 = d0 < 2;
+    int j4 = buf[0], k4 = int(j4 < buf[1]);
+    int2 v = int2(buf[0], 1), w = int2(int(v.x < 2), 0);
+    int c0 = 3, c1 = int(c0 < j), c2 = int(c1 < c0);
+    const int d0 = buf[0], d1 = int(d0 < 2);
 
     // An earlier declarator that shadows a global type or generic must be
     // the one found by the later initializer.
     int T = buf[0] + 4, m = (T) - 1;
-    int g = buf[0], n = g < 2;
+    int g = buf[0], n = int(g < 2);
 
     struct S { int x; } s0 = { buf[1] }, s1 = { s0.x < 6 };
 
@@ -59,10 +59,10 @@ void computeMain()
 
     // Grouped locals in a lambda body that capture an outer local.
     int lc = buf[1];
-    let lf = (int x) => { int la = lc, lb = la < x; return lb * 10 + la; };
+    let lf = (int x) => { int la = lc, lb = int(la < x); return lb * 10 + la; };
 
     int e = 0;
-    for (int i = buf[0], f = i < 2; i < 2; i++)
+    for (int i = buf[0], f = int(i < 2); i < 2; i++)
         e = f;
 
     buf[0] = k;

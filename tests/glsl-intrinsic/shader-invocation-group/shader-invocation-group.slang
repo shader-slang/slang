@@ -37,11 +37,11 @@ bool testAllInvocationsEqual()
 [shader("compute")]
 void computeMain()
 {
-    outputBuffer.data[0] = true
+    outputBuffer.data[0] = uint(true
         && testAnyInvocation()
         && testAllInvocations()
         && testAllInvocationsEqual()
-        ;
+        );
     // CHECK_GLSL: void main(
     // CHECK_SPV: OpEntryPoint
     // BUF: 1

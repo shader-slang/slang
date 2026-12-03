@@ -25,11 +25,11 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     DefaultStructNoInit::data4 = 0;
     DefaultStructNoInit noInit = {};
     // BUF: 1
-    outputBuffer[0] = true
+    outputBuffer[0] = int(true
         && noInit.data0 == 2
         && noInit.data1 == 2
         && noInit.data2 == 2
         && noInit.data3 == 2
-        && noInit.data4 == 0;
+        && noInit.data4 == 0);
         ;
 }

@@ -29,7 +29,7 @@ void HitMain(inout RayHitInfoPacked RayData, BuiltInTriangleIntersectionAttribut
     uint use_rcp = USE_RCP;
     float offsfloat = gParamBlock.sbuf.Load(offs);
 
-    use_rcp |= HitT > 0.0;
+    use_rcp |= uint(HitT > 0.0);
 
     if (use_rcp != 0)
         RayData.PackedHitInfoA.y = rcp(offsfloat);

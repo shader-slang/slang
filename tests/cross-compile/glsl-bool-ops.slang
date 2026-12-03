@@ -19,11 +19,11 @@ uint test(uint val)
 	bool2 h = a ^ c;
 
 	uint2 t = 0;
-	t = t*2 + d;
-	t = t*2 + e;
-	t = t*2 + f;
-	t = t*2 + g;
-	t = t*2 + h;
+	t = t*2 + uint2(d);
+	t = t*2 + uint2(e);
+	t = t*2 + uint2(f);
+	t = t*2 + uint2(g);
+	t = t*2 + uint2(h);
 
 	uint result = 0;
 	result = result*256 + t.x;

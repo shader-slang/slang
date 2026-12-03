@@ -23,5 +23,5 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 
     const WaveMask mask2 = mask0 & ~mask1;
 
-    outputBuffer[idx] = WaveMaskIsFirstLane(mask2);
+    outputBuffer[idx] = int(WaveMaskIsFirstLane(mask2));
 }

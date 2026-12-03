@@ -70,7 +70,7 @@ void computeMain()
     outputBuffer[0] = fromInt.w;
 
     // CHECK-NEXT: 1.0
-    int4 fromBool = b;
+    int4 fromBool = int4(b);
     outputBuffer[1] = float(fromBool.z);
 
     // CHECK-NEXT: 4.0

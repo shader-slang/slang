@@ -51,7 +51,7 @@ bool testForward()
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    testResult[0] = testForward();
+    testResult[0] = uint(testForward());
     // BUFFER: 1
 }
 

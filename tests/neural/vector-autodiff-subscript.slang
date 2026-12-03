@@ -107,7 +107,7 @@ void computeMain(uint tid : SV_DispatchThreadID)
     if (tid == 0)
     {
         for (int i = 0; i < 8; i++)
-            testResult[i] = results[i];
+            testResult[i] = uint(results[i]);
     }
 
     // BUFFER: 1

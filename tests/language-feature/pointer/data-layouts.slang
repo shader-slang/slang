@@ -43,7 +43,7 @@ void computeMain()
     // CHECK-NEXT: 1
     // This statement should return the stride of the struct in bytes, which
     // is different between the compared layouts with struct C.
-    outputBuffer[0] = int(reinterpret<uint64_t>(d+1)-reinterpret<uint64_t>(d)) == 64;
-    outputBuffer[1] = int(reinterpret<uint64_t>(s+1)-reinterpret<uint64_t>(s)) == 48;
-    outputBuffer[2] = int(reinterpret<uint64_t>(c+1)-reinterpret<uint64_t>(c)) == 40;
+    outputBuffer[0] = int(int(reinterpret<uint64_t>(d+1)-reinterpret<uint64_t>(d)) == 64);
+    outputBuffer[1] = int(int(reinterpret<uint64_t>(s+1)-reinterpret<uint64_t>(s)) == 48);
+    outputBuffer[2] = int(int(reinterpret<uint64_t>(c+1)-reinterpret<uint64_t>(c)) == 40);
 }

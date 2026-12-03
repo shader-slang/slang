@@ -12,5 +12,5 @@ RWStructuredBuffer<uint> outputBuffer;
 void computeMain(uint tid : SV_GroupIndex)
 {
     vector<bool,4> k = true;
-    outputBuffer[tid] = all(k);
+    outputBuffer[tid] = uint(all(k));
 }

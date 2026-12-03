@@ -365,7 +365,7 @@ void computeMain()
 {
     // testing has the following pattern in 3 lines per operation:
     // set the value, operation on value, test the result
-    outputBuffer.data[0] = true
+    outputBuffer.data[0] = uint(true
             && testAtomicInt32()
             && testAtomicInt64()
             && testAtomicUint32()
@@ -373,7 +373,7 @@ void computeMain()
             && testAtomicFloat16()
             && testAtomicFloat32()
             && testAtomicFloat64()
-            ;
+            );
     // CHECK_GLSL: void main(
     // CHECK_SPV: OpEntryPoint
     // BUF: 1

@@ -94,12 +94,12 @@ bool testRayTraceGenerate() {
 layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
 void computeMain()
 {
-    outputBuffer.data[0] = true
+    outputBuffer.data[0] = uint(true
         && testAbortRayTrace()
         //&& testProceedRayTrace()
         //&& testProceedRayAuxInfo()
         //&& testRayTraceGenerate()
-        ;
+        );
     // BUF: 1
 }
 

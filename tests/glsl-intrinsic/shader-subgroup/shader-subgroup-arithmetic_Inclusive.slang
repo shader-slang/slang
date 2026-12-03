@@ -204,8 +204,8 @@ void computeMain()
         // seperate so if there is an erroneous error the "major"
         // tests are issolated into 2 branches without polluting the
         // file with a bunch of individual test values
-        outputBuffer.data[0] = res0;
-        outputBuffer.data[1] = res1;
+        outputBuffer.data[0] = uint(res0);
+        outputBuffer.data[1] = uint(res1);
     }
 
     // CHECK_GLSL: void main(

@@ -45,8 +45,8 @@ void computeMain()
     output[3] = params->workingMarker;
     output[4] = params->bytesMarker;
     output[5] = params->destinationMarker;
-    output[6] = sourceAddress != 0 && workingAddress != 0 &&
-        bytesAddress != 0 && destinationAddress != 0;
+    output[6] = uint(sourceAddress != 0 && workingAddress != 0 &&
+        bytesAddress != 0 && destinationAddress != 0);
 }
 
 // CHECK: 111

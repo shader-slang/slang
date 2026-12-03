@@ -41,7 +41,7 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     DefaultStructWithInit withInit = DefaultStructWithInit();
     DefaultStructWithInit2 withInit2 = DefaultStructWithInit2();
     // BUF: 1
-    outputBuffer[0] = true
+    outputBuffer[0] = int(true
         && noInit.data0 == 2
         && noInit.data1 == 2
         && noInit.data2 == 2
@@ -53,5 +53,5 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
         && withInit2.data0 == 4
         && withInit2.data1 == 4
         && withInit2.data2 == 4
-        ;
+        );
 }

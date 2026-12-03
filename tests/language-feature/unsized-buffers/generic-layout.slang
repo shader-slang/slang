@@ -74,9 +74,9 @@ void computeMain()
     views.input = input;
     views.output = copied;
     let value = copyThroughWitness(views, 1);
-    output[0] = value[0][1] == input[1][0][1];
-    output[1] = value[1][0] == input[1][1][0];
-    output[2] = copied[1][2][1] == input[1][2][1];
+    output[0] = uint(value[0][1] == input[1][0][1]);
+    output[1] = uint(value[1][0] == input[1][1][0]);
+    output[2] = uint(copied[1][2][1] == input[1][2][1]);
 #ifndef SKIP_DIMENSIONS
     // Sized buffers retain their dimension API on targets that support it. Metal does not.
     uint count, stride;

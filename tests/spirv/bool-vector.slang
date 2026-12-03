@@ -20,6 +20,6 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
 {
     // CHECK: 0
     // CHECK: 100
-    resultBuffer[0] = dataBuffer[0].bv.x;
+    resultBuffer[0] = uint(dataBuffer[0].bv.x);
     resultBuffer[1] = dataBuffer[0].bv.y ? 100 : 0;
 }

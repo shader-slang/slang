@@ -22,5 +22,5 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     }
 
     int value = 0;
-    outputBuffer[idx] = WaveIsFirstLane();
+    outputBuffer[idx] = int(WaveIsFirstLane());
 }

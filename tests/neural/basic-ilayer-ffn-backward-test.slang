@@ -82,15 +82,15 @@ void computeMain()
     //   dL/dW2 = outer(dL/dy, h) = [6, -7.25]
     //   dL/db2 = dL/dy = [1]
     uint idx = 0;
-    resultBuffer[idx++] = approxEqual(gradParams[0], -3.0);    // dW1[0,0]
-    resultBuffer[idx++] = approxEqual(gradParams[1],  4.0);    // dW1[0,1]
-    resultBuffer[idx++] = approxEqual(gradParams[2],  6.0);    // dW1[1,0]
-    resultBuffer[idx++] = approxEqual(gradParams[3], -8.0);    // dW1[1,1]
-    resultBuffer[idx++] = approxEqual(gradParams[4], -2.0);    // db1[0]
-    resultBuffer[idx++] = approxEqual(gradParams[5],  4.0);    // db1[1]
-    resultBuffer[idx++] = approxEqual(gradParams[6],  6.0);    // dW2[0,0]
-    resultBuffer[idx++] = approxEqual(gradParams[7], -7.25);   // dW2[0,1]
-    resultBuffer[idx++] = approxEqual(gradParams[8],  1.0);    // db2
+    resultBuffer[idx++] = uint(approxEqual(gradParams[0], -3.0));    // dW1[0,0]
+    resultBuffer[idx++] = uint(approxEqual(gradParams[1],  4.0));    // dW1[0,1]
+    resultBuffer[idx++] = uint(approxEqual(gradParams[2],  6.0));    // dW1[1,0]
+    resultBuffer[idx++] = uint(approxEqual(gradParams[3], -8.0));    // dW1[1,1]
+    resultBuffer[idx++] = uint(approxEqual(gradParams[4], -2.0));    // db1[0]
+    resultBuffer[idx++] = uint(approxEqual(gradParams[5],  4.0));    // db1[1]
+    resultBuffer[idx++] = uint(approxEqual(gradParams[6],  6.0));    // dW2[0,0]
+    resultBuffer[idx++] = uint(approxEqual(gradParams[7], -7.25));   // dW2[0,1]
+    resultBuffer[idx++] = uint(approxEqual(gradParams[8],  1.0));    // db2
 
     // BUFFER: 1
     // BUFFER-NEXT: 1

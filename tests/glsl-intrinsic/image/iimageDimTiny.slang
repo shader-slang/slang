@@ -26,8 +26,8 @@ bool checkAllImageAtomicAdd()
 // CHECK_SPV: OpEntryPoint
 void computeMain()
 {
-    outputBuffer.data[0] = true
+    outputBuffer.data[0] = uint(true
         && checkAllImageAtomicAdd()
-        ;
+        );
     // BUF: 1
 }

@@ -30,5 +30,5 @@ void computeMain(uint tid : SV_GroupIndex)
     q = !and(q, false);
     t = !and(t, false);
 
-    outputBuffer[tid] = all(k) && all(n) && all(q) && all(t);
+    outputBuffer[tid] = uint(all(k) && all(n) && all(q) && all(t));
 }

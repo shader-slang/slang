@@ -43,10 +43,10 @@ bool checkAllImageSizesParamMoreQualifiers(readonly writeonly image2D val)
 // CHECK_GLSL: void main(
 void computeMain()
 {
-    outputBuffer.data[0] = true
+    outputBuffer.data[0] = uint(true
         && checkAllImageSizesParamSameQualifiers(someImage)
         && checkAllImageSizesParamMoreQualifiers(someImage2)
-        ;
+        );
     // BUF: 1
 
 }

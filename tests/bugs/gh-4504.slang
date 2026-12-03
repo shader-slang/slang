@@ -12,9 +12,9 @@ void computeMain(uint3 threadId: SV_DispatchThreadID)
 {
     // CHECK: 1
     int3 size = WorkgroupSize();
-    outputBuffer[0] = true
+    outputBuffer[0] = uint(true
         && size.x == 5
         && size.y == 2
         && size.z == 1
-        ;
+        );
 }

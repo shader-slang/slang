@@ -37,25 +37,25 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     float4 u4x8Expected = float4(0.4706, 0.3373, 0.2039, 0.0706);
     float4 u4x8Float = unpackUnorm4x8(packed);
     // BUF: 1
-    outputBuffer[index++] = verifyResultVector(u4x8Expected, u4x8Float);
+    outputBuffer[index++] = uint(verifyResultVector(u4x8Expected, u4x8Float));
 
     float4 s4x8Expected = float4(0.9449, 0.6772, 0.4094, 0.1417);
     float4 s4x8Float = unpackSnorm4x8(packed);
     // BUF-NEXT: 1
-    outputBuffer[index++] = verifyResultVector(s4x8Expected, s4x8Float);
+    outputBuffer[index++] = uint(verifyResultVector(s4x8Expected, s4x8Float));
 
     float2 u2x16Expected = float2(0.3377, 0.0711);
     float2 u2x16Float = unpackUnorm2x16(packed);
     // BUF-NEXT: 1
-    outputBuffer[index++] = verifyResultVector(u2x16Expected, u2x16Float);
+    outputBuffer[index++] = uint(verifyResultVector(u2x16Expected, u2x16Float));
 
     float2 s2x16Expected = float2(0.6756, 0.1422);
     float2 s2x16Float = unpackSnorm2x16(packed);
     // BUF-NEXT: 1
-    outputBuffer[index++] = verifyResultVector(s2x16Expected, s2x16Float);
+    outputBuffer[index++] = uint(verifyResultVector(s2x16Expected, s2x16Float));
 
     float2 h2x16Expected = float2(103.5, 0.000757);
     float2 h2x16Float = unpackHalf2x16(packed);
     // BUF-NEXT: 1
-    outputBuffer[index++] = verifyResultVector(h2x16Expected, h2x16Float);
+    outputBuffer[index++] = uint(verifyResultVector(h2x16Expected, h2x16Float));
 }

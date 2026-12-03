@@ -32,7 +32,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     double2 s = asdouble(low2, high2);
 
     // status
-    outputBuffer[0] = (int(r) == 0)
+    outputBuffer[0] = int((int(r) == 0)
         && (int(s.x) == 1)
-        && (int(s.y) == 2);
+        && (int(s.y) == 2));
 }

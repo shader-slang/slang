@@ -55,8 +55,8 @@ void testForwardPass(inout uint idx)
 
     // W = [[1,2],[3,4]], b = [0.5, -0.5]
     // y = W*x + b = [1*1+2*2, 3*1+4*2] + [0.5, -0.5] = [5, 11] + [0.5, -0.5] = [5.5, 10.5]
-    testResult[idx++] = approxEqual(y[0], 5.5);   // y[0] == 5.5
-    testResult[idx++] = approxEqual(y[1], 10.5);   // y[1] == 10.5
+    testResult[idx++] = uint(approxEqual(y[0], 5.5));   // y[0] == 5.5
+    testResult[idx++] = uint(approxEqual(y[1], 10.5));   // y[1] == 10.5
 }
 
 // Wrapper function for autodiff - eval internally calls getOffset to derive
@@ -103,12 +103,12 @@ void testBackwardPass(inout uint idx)
     // dB[0] = dy[0] = 1
     // dB[1] = dy[1] = 1
 
-    testResult[idx++] = approxEqual(gradParams[0], 1.0);  // dW[0,0]
-    testResult[idx++] = approxEqual(gradParams[1], 2.0);  // dW[0,1]
-    testResult[idx++] = approxEqual(gradParams[2], 1.0);  // dW[1,0]
-    testResult[idx++] = approxEqual(gradParams[3], 2.0);  // dW[1,1]
-    testResult[idx++] = approxEqual(gradParams[4], 1.0);  // dB[0]
-    testResult[idx++] = approxEqual(gradParams[5], 1.0);  // dB[1]
+    testResult[idx++] = uint(approxEqual(gradParams[0], 1.0));  // dW[0,0]
+    testResult[idx++] = uint(approxEqual(gradParams[1], 2.0));  // dW[0,1]
+    testResult[idx++] = uint(approxEqual(gradParams[2], 1.0));  // dW[1,0]
+    testResult[idx++] = uint(approxEqual(gradParams[3], 2.0));  // dW[1,1]
+    testResult[idx++] = uint(approxEqual(gradParams[4], 1.0));  // dB[0]
+    testResult[idx++] = uint(approxEqual(gradParams[5], 1.0));  // dB[1]
 
 }
 

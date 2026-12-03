@@ -28,7 +28,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     uint bitCountBigShiftU32 = countbits(bigShiftU32);
     uint bitCountBigShiftI32 = countbits(bigShiftI32);
 
-    outputBuffer[0] = true
+    outputBuffer[0] = uint(true
         && (r1 == 1)
         && (r2.x == 0 && r2.y == 1)
         && (r3.x == 0 && r3.y == 1 && r3.z == 2)
@@ -38,5 +38,5 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
         && (r7.x == 0 && r7.y == 1 && r7.z == 2)
         && (r8.x == 0 && r8.y == 1 && r8.z == 2 && r8.w == 3)
         && (bitCountBigShiftU32 == 0 && bitCountBigShiftI32 == 0)
-        ;
+        );
 }

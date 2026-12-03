@@ -78,38 +78,38 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     bool test_any_mixed = any(mixed);        // some elements true -> true
 
     // Store results
-    outputBuffer[0] = val1;
+    outputBuffer[0] = int(val1);
     // CHECK: 1
-    outputBuffer[1] = val2;
+    outputBuffer[1] = int(val2);
     // CHECK-NEXT: 0
-    outputBuffer[2] = row.x;
+    outputBuffer[2] = int(row.x);
     // CHECK-NEXT: 0
-    outputBuffer[3] = row.y;
+    outputBuffer[3] = int(row.y);
     // CHECK-NEXT: 1
-    outputBuffer[4] = row3.y;
+    outputBuffer[4] = int(row3.y);
     // CHECK-NEXT: 0
-    outputBuffer[5] = not_mat[0][0];
+    outputBuffer[5] = int(not_mat[0][0]);
     // CHECK-NEXT: 0
-    outputBuffer[6] = and_mat[0][0];
+    outputBuffer[6] = int(and_mat[0][0]);
     // CHECK-NEXT: 1
-    outputBuffer[7] = mat1[0][1];
+    outputBuffer[7] = int(mat1[0][1]);
     // CHECK-NEXT: 1
-    outputBuffer[8] = mat3[0][1];
+    outputBuffer[8] = int(mat3[0][1]);
     // CHECK-NEXT: 0
-    outputBuffer[9] = anded;
+    outputBuffer[9] = int(anded);
     // CHECK-NEXT: 0
-    outputBuffer[10] = wrapper.mat1[0][0] || wrapper.mat2[0][0];
+    outputBuffer[10] = int(wrapper.mat1[0][0] || wrapper.mat2[0][0]);
     // CHECK-NEXT: 1
-    outputBuffer[11] = test_all_true;
+    outputBuffer[11] = int(test_all_true);
     // CHECK-NEXT: 1
-    outputBuffer[12] = test_all_false;
+    outputBuffer[12] = int(test_all_false);
     // CHECK-NEXT: 0
-    outputBuffer[13] = test_all_mixed;
+    outputBuffer[13] = int(test_all_mixed);
     // CHECK-NEXT: 0
-    outputBuffer[14] = test_any_true;
+    outputBuffer[14] = int(test_any_true);
     // CHECK-NEXT: 1
-    outputBuffer[15] = test_any_false;
+    outputBuffer[15] = int(test_any_false);
     // CHECK-NEXT: 0
-    outputBuffer[16] = test_any_mixed;
+    outputBuffer[16] = int(test_any_mixed);
     // CHECK-NEXT: 1
 }

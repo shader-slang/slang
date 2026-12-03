@@ -18,5 +18,5 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 {
     TopStruct val = {};
 // BUF: 1
-    outputBuffer[0] = val.nestedStruct.data == 0;
+    outputBuffer[0] = int(val.nestedStruct.data == 0);
 }

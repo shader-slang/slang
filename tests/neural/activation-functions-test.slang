@@ -157,15 +157,15 @@ bool testQuickGELU()
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    testResult[0] = testIdentity();
-    testResult[1] = testReLU();
-    testResult[2] = testLeakyReLU();
-    testResult[3] = testSigmoid();
-    testResult[4] = testTanh();
-    testResult[5] = testExp();
-    testResult[6] = testSine();
-    testResult[7] = testSiLU();
-    testResult[8] = testQuickGELU();
+    testResult[0] = uint(testIdentity());
+    testResult[1] = uint(testReLU());
+    testResult[2] = uint(testLeakyReLU());
+    testResult[3] = uint(testSigmoid());
+    testResult[4] = uint(testTanh());
+    testResult[5] = uint(testExp());
+    testResult[6] = uint(testSine());
+    testResult[7] = uint(testSiLU());
+    testResult[8] = uint(testQuickGELU());
 
     // BUFFER: 1
     // BUFFER: 1

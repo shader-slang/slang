@@ -120,12 +120,12 @@ bool testAtomicUint()
 
 void computeMain()
 {
-    outputBuffer.data[0] = true
+    outputBuffer.data[0] = uint(true
             && testSetterAndGetter()
-            ;
-    outputBuffer.data[1] = true
+            );
+    outputBuffer.data[1] = uint(true
             && testAtomicUint()
-            ;
+            );
     // BUF: 1
     // BUF-NEXT: 1
 }
