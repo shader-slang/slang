@@ -12,8 +12,8 @@
 //   positive = unsigned type, negative = signed or float type.
 //
 // Bool pairs join against integer types (the integer side is strictly
-// better) and, against floating-point or pointer-sized signed types, through
-// one-off bool-loses tie-break, matching TryJoinTypes. Bool itself
+// better) and, against floating-point or pointer-sized signed types,
+// through the one-off bool-loses tie-break, matching TryJoinTypes. Bool itself
 // therefore never appears as an inferred type here. The bool operand's
 // implicit element conversion to the joined type is intended, so the
 // directives pass `-Wno-30081` to keep its E30081 warning out of the
