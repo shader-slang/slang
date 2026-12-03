@@ -2014,11 +2014,7 @@ void CLikeSourceEmitter::emitDereferenceOperand(IRInst* inst, EmitOpInfo const& 
                 auto innerPrec = getInfo(EmitOp::Postfix);
                 bool innerNeedClose = maybeEmitParens(newOuterPrec, innerPrec);
                 auto ii = as<IRFieldAddress>(inst);
-                auto base = ii->getBase();
-                if (isPtrToClassType(base->getDataType()))
-                    emitDereferenceOperand(base, leftSide(newOuterPrec, innerPrec));
-                else
-                    emitOperand(base, leftSide(newOuterPrec, innerPrec));
+                emitOperand(ii->getBase(), leftSide(newOuterPrec, innerPrec));
                 m_writer->emit("->");
                 m_writer->emit(getName(ii->getField()));
                 maybeCloseParens(innerNeedClose);
@@ -2644,12 +2640,8 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
             auto prec = getInfo(EmitOp::Postfix);
             needClose = maybeEmitParens(outerPrec, prec);
 
-            auto base = fieldExtract->getBase();
-            emitOperand(base, leftSide(outerPrec, prec));
-            if (base->getDataType()->getOp() == kIROp_ClassType)
-                m_writer->emit("->");
-            else
-                m_writer->emit(".");
+            emitOperand(fieldExtract->getBase(), leftSide(outerPrec, prec));
+            m_writer->emit(".");
             m_writer->emit(getName(fieldExtract->getField()));
             break;
         }
@@ -2667,11 +2659,7 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
                 outerPrec = rightSide(outerPrec, prec);
                 auto innerPrec = getInfo(EmitOp::Postfix);
                 bool innerNeedClose = maybeEmitParens(outerPrec, innerPrec);
-                auto base = ii->getBase();
-                if (isPtrToClassType(base->getDataType()))
-                    emitDereferenceOperand(base, leftSide(outerPrec, innerPrec));
-                else
-                    emitOperand(base, leftSide(outerPrec, innerPrec));
+                emitOperand(ii->getBase(), leftSide(outerPrec, innerPrec));
                 m_writer->emit("->");
                 m_writer->emit(getName(ii->getField()));
                 maybeCloseParens(innerNeedClose);
