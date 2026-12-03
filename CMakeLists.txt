@@ -157,12 +157,9 @@ option(
 option(SLANG_ENABLE_IR_BREAK_ALLOC "Enable _debugUID on IR allocation")
 option(
     SLANG_IGNORE_ABORT_MSG
-    "Ignore the system modal assert dialog while running build tools to help LLM workflow."
+    "On Windows, report CRT assertions, abort() and crashes on stderr instead of in modal dialogs, so unattended runs (CI, LLM workflows) never block."
     ON
 )
-if(SLANG_IGNORE_ABORT_MSG)
-    add_compile_definitions(SLANG_IGNORE_ABORT_MSG=1)
-endif()
 option(
     SLANG_ENABLE_ASAN
     "Enable AddressSanitizer (ASan), and UndefinedBehaviorSanitizer (UBSan) if available as well"
@@ -747,6 +744,7 @@ endif()
 # Our targets
 #
 
+add_subdirectory(source/slang-unattended-error-reporting)
 add_subdirectory(source/core)
 add_subdirectory(source/slang-rt)
 add_subdirectory(source/compiler-core)
