@@ -2264,23 +2264,31 @@ struct LLVMEmitter
             debugInsts.add(inst);
             if (debug)
             {
-                // We emit the declaration through `ILLVMBuilder::emitDebugValue`, whose name does
-                // not match what it does here: when the first value bound to a variable is the
-                // address of a stack variable (an alloca), the builder emits `#dbg_declare` for
-                // it and ignores the values bound to that variable afterwards. `ILLVMBuilder` is
-                // a binary interface shared with the prebuilt slang-llvm library, so we cannot
-                // add a separate entry point that declares a variable. The builder would record
-                // any other address, such as a pointer parameter, as a value of the variable, so
-                // we skip a declaration whose address is not an `IRVar`, and the variable's
-                // `DebugValue`s describe it instead.
                 auto debugDeclare = static_cast<IRDebugDeclare*>(inst);
-                auto debugVar = debugDeclare->getDebugVar();
-                if (!as<IRVar>(debugDeclare->getAddress()) ||
-                    !instToDebugLLVM.containsKey(debugVar))
+
+                // We can declare a variable only at a stack variable, which is an `IRVar` in
+                // the IR and an alloca in LLVM. The builder call below would record any other
+                // address, such as a pointer parameter, as a value of the variable and not as
+                // its storage. For such an address we emit nothing, and the variable's
+                // `DebugValue`s describe it instead.
+                auto address = debugDeclare->getAddress();
+                if (!as<IRVar>(address))
                     return nullptr;
-                builder->emitDebugValue(
-                    instToDebugLLVM.getValue(debugVar),
-                    findValue(debugDeclare->getAddress()));
+
+                // The `DebugVar` is an operand of the declaration, so it dominates the
+                // declaration. We emit blocks in reverse post-order, so the `kIROp_DebugVar`
+                // case above has already recorded the LLVM debug variable, and `getValue`
+                // fails loudly if that ever stops being true.
+                auto llvmDebugVar = instToDebugLLVM.getValue(debugDeclare->getDebugVar());
+
+                // We declare the variable through `ILLVMBuilder::emitDebugValue`, whose name
+                // does not match what it does here: when the first value bound to a variable
+                // is an alloca, the builder emits `#dbg_declare` for it and ignores the values
+                // bound to that variable afterwards. `ILLVMBuilder` is a binary interface
+                // shared with the prebuilt slang-llvm library, so we cannot add a separate
+                // entry point that declares a variable.
+                auto llvmAddress = findValue(address);
+                builder->emitDebugValue(llvmDebugVar, llvmAddress);
             }
             return nullptr;
 

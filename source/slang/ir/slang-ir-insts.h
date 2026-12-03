@@ -3721,6 +3721,11 @@ $(type_info.return_type) $(type_info.method_name)(
         IRInst* scope,
         IRInst* argIndex = nullptr);
     IRInst* emitDebugValue(IRInst* debugVar, IRInst* debugValue);
+
+    /// Emits a `DebugDeclare`, which states that the source variable described by `debugVar`
+    /// lives at `address` for the rest of its scope. `debugVar` is the variable's `DebugVar`,
+    /// and `address` is a pointer to storage of the variable's type. `IRDebugDeclare` explains
+    /// how a declaration differs from a `DebugValue`.
     IRInst* emitDebugDeclare(IRInst* debugVar, IRInst* address);
     // Emit coverage marker ops. The coverage instrumentation IR pass
     // later rewrites each occurrence into an atomic add on a synthesized
