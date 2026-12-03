@@ -1,4 +1,4 @@
-//TEST:INTERPRET(hgvm,filecheck=CHECK): -api default
+//TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api default
 
 // HGBC validation failures name the source line that produced the rejected record, so an invalid
 // instruction can be traced without a disassembler. The interpreter keeps line tables by default.

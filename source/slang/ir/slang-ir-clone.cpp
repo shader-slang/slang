@@ -197,7 +197,15 @@ static void specializeLinkageDecoration(IRInst* target, IRSpecialize* oldInst, I
                 builder->getIntValue(builder->getIntType(), specializationProvider->getArgCount()));
             for (UInt i = 0; i < specializationProvider->getArgCount(); ++i)
                 operands.add(specializationProvider->getArg(i));
-            if (auto previous = target->findDecoration<IRRuntimeTypeIdentityDecoration>())
+            // A type has exactly one runtime identity, and the specialized identity built here
+            // supersedes every identity the target arrived with. The target can carry more than
+            // one: the clone of the generic's body keeps the unspecialized identity, and when the
+            // specialize instruction being cloned was itself produced by specializing an enclosing
+            // generic, its own identity is cloned onto the target as well. Consider the lambda in
+            // `interface IFoo { int f() { let g = () => this.getVal(); return g(); } }`: its
+            // closure struct is a generic over `This`, and specializing `f` for `Impl` first yields
+            // `specialize(closure, Impl, ...)` with an identity before that is specialized in turn.
+            while (auto previous = target->findDecoration<IRRuntimeTypeIdentityDecoration>())
                 previous->removeAndDeallocate();
             builder->addDecoration(
                 target,

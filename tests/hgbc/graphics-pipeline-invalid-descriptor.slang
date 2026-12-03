@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK): -target hgbc
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hgbc
 
 [shader("vertex")]
 float4 vertexMain(uint vertexID : SV_VertexID) : SV_Position { return float4(0); }

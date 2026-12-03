@@ -9,6 +9,7 @@
 #include "slang-ir-float-non-uniform-resource-index.h"
 #include "slang-ir-glsl-legalize.h"
 #include "slang-ir-inline.h"
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-legalize-composite-select.h"
 #include "slang-ir-legalize-global-values.h"
 #include "slang-ir-legalize-mesh-outputs.h"
@@ -3022,6 +3023,18 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
             if (!inst->parent)
                 continue;
 
+            // Legalization can also leave a recorded conversion without uses. Consider
+            // `let view = __UnsizedByteAddressBuffer(bytes);` compiled with debug info: when the
+            // view is only bound to its debug variable, `processDebugValue` drops that
+            // unrepresentable binding. The source is then the original byte-address parameter,
+            // which byte-address legalization left in place for the binding and which has no
+            // physical type, so we remove the dead conversion instead of forwarding its source.
+            if (!inst->hasUses())
+            {
+                inst->removeAndDeallocate();
+                continue;
+            }
+
             auto buffer = inst->getOperand(0);
             SLANG_RELEASE_ASSERT(inst->getDataType() == buffer->getDataType());
             inst->replaceUsesWith(buffer);
@@ -3447,6 +3460,24 @@ static void widenNarrowAccessChainIndices(IRModule* module, TargetRequest* targe
     }
 }
 
+/// Returns true if SPIR-V can express `debugDeclare` as an OpDebugDeclare, whose variable operand
+/// must be an OpVariable or an OpFunctionParameter that holds the whole debug variable. An
+/// OpDebugDeclare cannot name a part of that storage: its Indexes operand selects a part of the
+/// debug variable, not a part of the storage. Consider `bump(s.b)` with
+/// `void bump(inout float4 q)` inlined: the declaration of `q` names the `b` field of `s`, so it
+/// is not expressible, and neither is one that names a storage-buffer element.
+static bool isDebugDeclareExpressibleInSPIRV(IRDebugDeclare* debugDeclare)
+{
+    auto address = debugDeclare->getAddress();
+    if (auto param = as<IRParam>(address))
+    {
+        auto func = getParentFunc(debugDeclare);
+        return func && param->getParent() == func->getFirstBlock() &&
+               as<IRPtrTypeBase>(param->getDataType());
+    }
+    return as<IRVar>(address) != nullptr;
+}
+
 /// Return true if `globalParam` was legalized into a `PushConstant` variable, which is how the
 /// SPIR-V emitter decides its storage class.
 static bool isPushConstantGlobalForSPIRV(IRInst* globalParam)
@@ -3476,6 +3507,11 @@ void legalizeIRForSPIRV(
     // after it in the same block. This only applies when targeting SPIRV < 1.6
     // without the SPV_EXT_demote_to_helper_invocation extension.
     removeUnreachableCodeAfterDiscardForOpKill(context, module);
+
+    // The emitter translates each remaining `DebugDeclare` into an OpDebugDeclare and gives a
+    // declared variable no backing variable. No later step removes a local variable or a
+    // parameter, so a declaration that is expressible here is expressible at emission.
+    resolveDebugDeclares(module, isDebugDeclareExpressibleInSPIRV);
 
     // Run DCE to clean up any values that became unused after removing unreachable code
     eliminateDeadCode(module);

@@ -1,8 +1,8 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=HOST): -target hgbc -entry main -DHOST_GETTER=1
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=HOST): -target hgbc -entry main -DHOST_GETTER=2
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=DEVICE): -target spirv -entry generate -profile sm_6_6 -DDEVICE_CALL=1
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=DEVICE): -target spirv -entry generate -profile sm_6_6 -DDEVICE_CALL=2
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=DEVICE): -target spirv -entry generate -profile sm_6_6 -DDEVICE_CALL=3
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=HOST,exit-code=2): -target hgbc -entry main -DHOST_GETTER=1
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=HOST,exit-code=2): -target hgbc -entry main -DHOST_GETTER=2
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=DEVICE,exit-code=2): -target spirv -entry generate -profile sm_6_6 -DDEVICE_CALL=1
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=DEVICE,exit-code=2): -target spirv -entry generate -profile sm_6_6 -DDEVICE_CALL=2
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=DEVICE,exit-code=2): -target spirv -entry generate -profile sm_6_6 -DDEVICE_CALL=3
 
 // A tracker has an opaque host identity and a device offset. Its operations belong to one side.
 import slang.pipeline_rt;

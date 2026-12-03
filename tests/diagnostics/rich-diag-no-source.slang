@@ -12,7 +12,6 @@ RWStructuredBuffer<int4> outputBuffer;
 void computeMain()
 {
     outputBuffer[0] = t2D.Sample(s, float2(0.0, 0.0));
-//CHK: static assertion failed
 //CHK: HLSL supports only float and half type textures
 //CHK: see call to '_Texture.Sample'
 }

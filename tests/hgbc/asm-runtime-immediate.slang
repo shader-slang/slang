@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-//TEST:SIMPLE(filecheck=CHECK): -target hgbc -entry main
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hgbc -entry main
 
 [host]
 uint main(uint count)

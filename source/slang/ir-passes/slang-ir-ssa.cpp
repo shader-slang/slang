@@ -108,11 +108,25 @@ struct ConstructSSAContext
     }
 };
 
+/// Returns true if `use` is the address operand of a `DebugDeclare`, which declares that a debug
+/// variable lives in that storage without reading or writing it.
+///
+/// Consider `void update(inout float x) { x += 1; }` compiled with debug information. The debug
+/// variable of `x` is declared at the parameter's address, so once `update` is inlined into a
+/// caller that passes its local `v`, the declaration refers to `v`. Debug information must not
+/// decide which variables we promote, so the declaration does not keep `v` in memory. Promoting
+/// `v` removes the storage, and with it the declaration (see `processBlock`); the `DebugValue`s
+/// recorded after each write to `x` describe the variable from then on.
+static bool isDebugDeclareAddress(IRUse* use)
+{
+    auto debugDeclare = as<IRDebugDeclare>(use->getUser());
+    return debugDeclare && use == &debugDeclare->getOperands()[1];
+}
+
 /// Do all uses of this instruction lead to a `load`?
 ///
-/// Checks if all uses of `inst` are either loads,
-/// or get-element-address/get-field-address operations
-/// that also lead to loads.
+/// Checks if all uses of `inst` are either loads, debug declarations of the address,
+/// or get-element-address/get-field-address operations whose uses satisfy the same condition.
 bool allUsesLeadToLoads(IRInst* inst)
 {
     for (auto u = inst->firstUse; u; u = u->nextUse)
@@ -124,6 +138,11 @@ bool allUsesLeadToLoads(IRInst* inst)
             return false;
 
         case kIROp_Load:
+            break;
+
+        case kIROp_DebugDeclare:
+            if (!isDebugDeclareAddress(u))
+                return false;
             break;
 
         case kIROp_GetElementPtr:
@@ -551,6 +570,11 @@ bool isPromotableVar(ConstructSSAContext* context, IRVar* var, HashSet<IRBlock*>
                 // that is okay by us.
                 SLANG_ASSERT(u == &storeInst->ptr);
             }
+            break;
+
+        case kIROp_DebugDeclare:
+            if (!isDebugDeclareAddress(u))
+                return false;
             break;
 
         case kIROp_GetElementPtr:
@@ -1235,6 +1259,17 @@ void processBlock(ConstructSSAContext* context, IRBlock* block, SSABlockInfo* bl
                     // since it is no longer needed.
                     loadInst->removeAndDeallocate();
                 }
+            }
+            break;
+
+        case kIROp_DebugDeclare:
+            {
+                // A declaration of a promoted variable's storage goes away with the storage
+                // (see `isDebugDeclareAddress`). We remove it here, before the access chains
+                // it may use are removed at the end of `constructSSA`.
+                auto debugDeclare = (IRDebugDeclare*)ii;
+                if (asPromotableVarAccessChain(context, debugDeclare->getAddress()))
+                    debugDeclare->removeAndDeallocate();
             }
             break;
         }

@@ -1145,16 +1145,12 @@ static LegalVal legalizeDebugVar(
             return LegalVal::pair(debugPair);
         }
     case LegalType::Flavor::tuple:
-        {
-            auto tupleType = type.getTuple();
-            for (auto ee : tupleType->elements)
-            {
-                auto innerResult = legalizeDebugVar(context, ee.type, originalInst);
-                if (innerResult.flavor != LegalVal::Flavor::none)
-                    return innerResult;
-            }
-            return LegalVal();
-        }
+        // A tuple splits a type whose fields are all special, such as
+        // `struct Values { RWStructuredBuffer<float> buffer; }` during resource legalization, so
+        // the variable has no ordinary storage and therefore no debug storage, just like the
+        // special side of a pair above. Field addresses and debug values on the absent variable
+        // legalize to nothing.
+        return LegalVal();
     default:
         return LegalVal();
     }
@@ -1190,19 +1186,28 @@ static LegalVal legalizeDebugValue(
             return ordinaryVal;
         }
     case LegalType::Flavor::tuple:
-        {
-            auto tupleVal = debugValue.getTuple();
-            for (auto ee : tupleVal->elements)
-            {
-                auto innerResult = legalizeDebugValue(context, debugVar, ee.val, originalInst);
-                if (innerResult.flavor != LegalVal::Flavor::none)
-                    return innerResult;
-            }
-            return LegalVal();
-        }
+        // A tuple-typed value belongs to a variable whose legalized debug storage is absent (see
+        // `legalizeDebugVar`), and we returned above for an absent variable.
+        SLANG_UNEXPECTED("debug value of a tuple type with debug storage");
+        UNREACHABLE_RETURN(LegalVal());
     default:
         return LegalVal();
     }
+}
+
+/// Legalize a `DebugDeclare` of `debugVar` at `address`. The declaration survives only when both
+/// operands stay simple. When legalization splits the variable or its storage, such as a struct
+/// whose resource fields move out of line, the variable no longer lives at one address, so we drop
+/// the declaration; the variable's `DebugValue`s, legalized alongside it, still describe it.
+static LegalVal legalizeDebugDeclare(
+    IRTypeLegalizationContext* context,
+    LegalVal debugVar,
+    LegalVal address)
+{
+    if (debugVar.flavor != LegalVal::Flavor::simple || address.flavor != LegalVal::Flavor::simple)
+        return LegalVal();
+    return LegalVal::simple(
+        context->builder->emitDebugDeclare(debugVar.getSimple(), address.getSimple()));
 }
 
 static LegalVal legalizeStore(
@@ -2359,6 +2364,9 @@ static LegalVal legalizeInst(
         break;
     case kIROp_DebugValue:
         result = legalizeDebugValue(context, args[0], args[1], (IRDebugValue*)inst);
+        break;
+    case kIROp_DebugDeclare:
+        result = legalizeDebugDeclare(context, args[0], args[1]);
         break;
 
     case kIROp_MakeStruct:

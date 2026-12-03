@@ -2,7 +2,7 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CALL): -experimental-feature -entry main -stage compute -target hlsl -DTEST_CALL
 //DIAGNOSTIC_TEST:SIMPLE(diag=ARGUMENT): -experimental-feature -entry main -stage compute -target hlsl -DTEST_ARGUMENT
 //DIAGNOSTIC_TEST:SIMPLE(diag=INITIALIZER): -experimental-feature -entry main -stage compute -target hlsl -DTEST_INITIALIZER
-//DIAGNOSTIC_TEST:SIMPLE(diag=OPTIONAL): -experimental-feature -entry main -stage compute -target hlsl -DTEST_OPTIONAL
+//TEST:SIMPLE(filecheck=OPTIONAL): -experimental-feature -entry main -stage compute -target hlsl -DTEST_OPTIONAL
 
 import slang.raytracing.portable;
 
@@ -30,13 +30,10 @@ struct Bindings
 ParameterBlock<Bindings> bindings;
 
 #ifdef TEST_OPTIONAL
-// Optional<T> needs an ordinary default value for its absent case, which an opaque descriptor does
-// not provide.
+// Optional<T> may wrap an opaque type, including a trace-program descriptor.
 Optional<rt::TraceProgramDescriptor<Schema>> optionalDescriptor;
-/*OPTIONAL:
-^^^^^^^^ 'Optional<T>' cannot wrap a resource or opaque type
-^^^^^^^^ 'rt.TraceProgramDescriptor<Schema>' is a resource or opaque type and cannot be used as the value type of 'Optional<T>'.
-*/
+// OPTIONAL-NOT: error[E
+// OPTIONAL: void main()
 #endif
 
 [numthreads(1, 1, 1)]

@@ -1050,6 +1050,17 @@ List<DeclRef<ParamDecl>> getParametersForCallableSignature(
 
 FuncType* getFuncType(ASTBuilder* astBuilder, DeclRef<CallableDecl> const& declRef)
 {
+    // A synthesized derivative declares its signature as a calculated function type instead of
+    // parameter declarations. Consider `f.fwd_diff`, whose type is `FwdDiffFuncType<f>`: once
+    // substitution resolves that type, it is the signature, and the declaration has no parameter
+    // list to read it from.
+    if (hasDirectFuncType(declRef))
+    {
+        auto directType = declRef.substitute(astBuilder, declRef.getDecl()->funcType.type);
+        if (auto funcType = as<FuncType>(directType->resolve()))
+            return funcType;
+    }
+
     List<Type*> paramTypes;
     auto resultType = getResultType(astBuilder, declRef);
 

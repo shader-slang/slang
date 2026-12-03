@@ -19,7 +19,6 @@ export void traceWithoutPayload<Schema : rt::ITraceProgramSchema>(
 {
     rt::RayTracer<Schema> tracer;
     tracer.trace(desc, scene, program);
-//NO_PAYLOAD: error E41400
 //NO_PAYLOAD: CUDA structural ray-tracing motion is not implemented
 }
 #else
@@ -33,7 +32,6 @@ export void traceWithPayload<Schema : rt::ITraceProgramSchema, Payload>(
 {
     rt::RayTracer<Schema> tracer;
     tracer.trace(desc, scene, program, payload);
-//PAYLOAD: error E41400
 //PAYLOAD: CUDA structural ray-tracing motion is not implemented
 }
 #endif

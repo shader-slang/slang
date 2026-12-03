@@ -67,6 +67,7 @@
 #include "slang/ir-passes/slang-ir-hgbc-owned-erasure.h"
 #include "slang/ir-passes/slang-ir-hlsl-legalize.h"
 #include "slang/ir-passes/slang-ir-inline.h"
+#include "slang/ir-passes/slang-ir-insert-debug-value-store.h"
 #include "slang/ir-passes/slang-ir-late-require-capability.h"
 #include "slang/ir-passes/slang-ir-legalize-array-return-type.h"
 #include "slang/ir-passes/slang-ir-legalize-binary-operator.h"
@@ -438,6 +439,7 @@ void calcRequiredLoweringPassSet(
     switch (inst->getOp())
     {
     case kIROp_DebugValue:
+    case kIROp_DebugDeclare:
     case kIROp_DebugVar:
     case kIROp_DebugLine:
     case kIROp_DebugLocationDecoration:
@@ -3035,6 +3037,10 @@ Result linkAndOptimizeIR(
     if (target == CodeGenTarget::HGBC)
     {
         SLANG_PASS(legalizeControlFlowForHGBC);
+        // HGBC describes a declared variable by a reference bound to the declared address, and
+        // every address is an HGBC value, so every declaration describes its variable and the
+        // values recorded for the variable become dead.
+        SLANG_PASS(resolveDebugDeclares, [](IRDebugDeclare*) { return true; });
         // Structured loops, conditionals, and switches can retain unreachable merge blocks.
         // With only executable edges left, DCE can remove those blocks before emission.
         SLANG_PASS(eliminateDeadCode, fastIRSimplificationOptions.deadCodeElimOptions);

@@ -39,12 +39,26 @@ struct RemoveUnusedGenericParamContext : InstPassBase
                 if (returnVal->findDecoration<IRTargetIntrinsicDecoration>())
                     continue;
 
+                // A nominal type with a runtime identity is a distinct type for every choice of
+                // its type and value arguments, even when its body does not mention a parameter.
+                // Consider:
+                //
+                //     struct Outer<T> { struct Inner {} }
+                //
+                // `Outer<int>.Inner` and `Outer<float>.Inner` have different runtime identities,
+                // and `__index_of_type_in_pack` must tell them apart, so we keep `T`. A
+                // conformance witness adds nothing to that identity, because it is determined by
+                // the type arguments, so an unused witness parameter is still removed.
+                const bool hasRuntimeIdentity =
+                    genInst->findDecoration<IRRuntimeTypeIdentityDecoration>() != nullptr;
+
                 List<UInt> paramToPreserve;
                 UInt id = 0;
                 List<IRInst*> paramsToRemove;
                 for (auto param : genInst->getParams())
                 {
-                    if (param->hasUses())
+                    if (param->hasUses() ||
+                        (hasRuntimeIdentity && !as<IRWitnessTableTypeBase>(param->getDataType())))
                     {
                         paramToPreserve.add(id);
                     }

@@ -1,4 +1,4 @@
-//TEST:INTERPRET(hgvm,filecheck=CHECK): -api default
+//TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api default
 
 // A runtime failure ends with the HGVM call stack, innermost call first, so the failing code can be
 // found without a debugger. Each frame with line information names its call; the standard module's

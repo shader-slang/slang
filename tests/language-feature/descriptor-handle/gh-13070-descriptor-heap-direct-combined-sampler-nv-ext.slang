@@ -14,7 +14,6 @@
 void computeMain(uint3 tid : SV_DispatchThreadID)
 {
     Sampler2D combined = ResourceDescriptorHeap[tid.x];
-//CHECK:                                       ^ static assertion failed
 //CHECK:                                       ^ static assertion failed, Cannot initialize a combined texture-sampler from a single ResourceDescriptorHeap index; load the texture and sampler separately from ResourceDescriptorHeap and SamplerDescriptorHeap.
 
     // Regression guard: a plain texture and a plain sampler recovered directly from heap indices must

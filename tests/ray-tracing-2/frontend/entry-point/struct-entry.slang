@@ -16,7 +16,7 @@
 // IR-NEXT: block {{.*}}(
 // IR-NEXT: [nameHint("input")]
 // IR-NEXT: param {{.*}} : specialize({{.*}})):
-// IR-NEXT: let
+// IR-NEXT: {{let|call}}
 
 import slang.raytracing.portable;
 

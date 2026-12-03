@@ -15,10 +15,8 @@
 void computeMain(uint3 tid : SV_DispatchThreadID)
 {
     Texture2D<float>.Handle h = ResourceDescriptorHeap[tid.x];
-//CHECK:                                              ^ error
 //CHECK:                                              ^ Cannot convert a descriptor heap index to a native bindless DescriptorHandle; with spvDescriptorHeapEXT, assign the heap entry directly to the resource or sampler type instead
     SamplerState.Handle sh = SamplerDescriptorHeap[tid.x];
-//CHECK:                                          ^ error
 //CHECK:                                          ^ Cannot convert a descriptor heap index to a native bindless DescriptorHandle; with spvDescriptorHeapEXT, assign the heap entry directly to the resource or sampler type instead
     Texture2D<float> t = h;
     outputBuffer[0] = t.SampleLevel(sh, float2(0, 0), 0);

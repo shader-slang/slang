@@ -2255,6 +2255,22 @@ static IRFunc* getHostOnlyFunction(IRInst* inst)
     return func && func->findDecoration<IRHostOnlyDecoration>() ? func : nullptr;
 }
 
+// Remove the ReflectionName decorations of `inst` and of every instruction nested in it.
+//
+// A ReflectionName records the source spelling of a type, such as `Foo<T>`, for host
+// reflection; only HGBC emission reads it. Consider `Foo<T>` used with dynamic dispatch in a
+// shader: lowering replaces `T` with a synthesized AnyValue struct, which has no source name,
+// so the name of `Foo<AnyValue8>` never folds to a string and emission meets an unfolded
+// StringFormat. A device program has no host reflection to serve, so we drop the decorations
+// before specialization copies them.
+static void stripHostReflectionNames(IRInst* inst)
+{
+    while (auto decoration = inst->findDecoration<IRReflectionNameDecoration>())
+        decoration->removeAndDeallocate();
+    for (auto child : inst->getChildren())
+        stripHostReflectionNames(child);
+}
+
 // Select the executable device program before any entry-point lowering. Consider a
 // shader lambda inside Object<Geometry<T>>: its conformance can bring in an unused
 // specialization of Geometry.build, whose host body calls further host entry points.
@@ -2437,8 +2453,18 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
 
     initializeTranslationDictionary(context->getModule());
 
+    // Each entry point is specialized from its record in the target's program layout. A request
+    // that reaches code generation without asking for reflection, such as `slangc -target
+    // host-cpp -entry main`, has not computed that layout yet. If computing it reports errors,
+    // no entry point is linked and those errors fail the compilation.
     List<IRFunc*> irEntryPoints;
-    for (auto entryPointIndex : codeGenContext->getEntryPointIndices())
+    auto entryPointIndices = codeGenContext->getEntryPointIndices();
+    if (entryPointIndices.getCount() &&
+        !targetProgram->getOrCreateLayout(codeGenContext->getSink()))
+    {
+        entryPointIndices.clear();
+    }
+    for (auto entryPointIndex : entryPointIndices)
     {
         // An entry point that cannot be specialized has been reported and is left out.
         if (auto irEntryPoint = specializeIRForEntryPoint(
@@ -2464,12 +2490,6 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
             auto irOriginalGlobalScopeVarLayout = irGlobalScopeLayoutDecoration->getLayout();
             irGlobalScopeVarLayout =
                 cast<IRVarLayout>(cloneValue(context, irOriginalGlobalScopeVarLayout));
-            // Preserve the module's layout reference so that DCE can run on the linked
-            // program before global uniforms are collected. LinkedIR also returns this
-            // layout to the caller, but that C++ pointer is not a root in the IR graph.
-            context->builder->addLayoutDecoration(
-                state->irModule->getModuleInst(),
-                irGlobalScopeVarLayout);
         }
     }
 
@@ -2601,14 +2621,30 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
 
     bool isDeviceProgram = target != CodeGenTarget::HGBC && !isHeterogeneousTarget(target);
     if (isDeviceProgram)
+    {
         stripHostOnlyDefinitions(state->irModule, irEntryPoints, codeGenContext->getSink());
+        stripHostReflectionNames(state->irModule->getModuleInst());
+    }
 
     // Specialize target_switch branches to use the best branch for the target.
     specializeTargetSwitch(targetReq, state->irModule, codeGenContext->getSink());
 
     if (isDeviceProgram)
     {
+        // LinkedIR returns the global-scope layout to the caller as a C++ pointer, which is not
+        // a root in the IR graph. We therefore attach it to the module while dead-code
+        // elimination runs, so the layout survives until `collectGlobalUniformParameters`
+        // consumes it. We remove the decoration afterwards because the layout refers to every
+        // global parameter, and passes such as `introduceExplicitGlobalContext` expect each
+        // remaining use of a global parameter to be inside a function.
+        auto globalScopeLayoutDecoration = irGlobalScopeVarLayout
+                                               ? context->builder->addLayoutDecoration(
+                                                     state->irModule->getModuleInst(),
+                                                     irGlobalScopeVarLayout)
+                                               : nullptr;
         eliminateDeadCode(state->irModule);
+        if (globalScopeLayoutDecoration)
+            globalScopeLayoutDecoration->removeAndDeallocate();
         diagnoseHostOnlyReferences(state->irModule, codeGenContext->getSink());
     }
 

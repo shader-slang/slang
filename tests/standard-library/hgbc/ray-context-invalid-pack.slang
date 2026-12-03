@@ -1,8 +1,8 @@
-// DIAGNOSTIC_TEST:SIMPLE(filecheck=MISSING): -target hgbc -entry missing
-// DIAGNOSTIC_TEST:SIMPLE(filecheck=DUPLICATE): -target hgbc -entry duplicate
-// DIAGNOSTIC_TEST:SIMPLE(filecheck=EMPTY): -target hgbc -entry empty
-// DIAGNOSTIC_TEST:SIMPLE(filecheck=MISSING): -target hgbc -entry missing -g2
-// DIAGNOSTIC_TEST:SIMPLE(filecheck=DUPLICATE): -target hgbc -entry duplicate -g2
+// DIAGNOSTIC_TEST:SIMPLE(filecheck=MISSING,exit-code=2): -target hgbc -entry missing
+// DIAGNOSTIC_TEST:SIMPLE(filecheck=DUPLICATE,exit-code=2): -target hgbc -entry duplicate
+// DIAGNOSTIC_TEST:SIMPLE(filecheck=EMPTY,exit-code=2): -target hgbc -entry empty
+// DIAGNOSTIC_TEST:SIMPLE(filecheck=MISSING,exit-code=2): -target hgbc -entry missing -g2
+// DIAGNOSTIC_TEST:SIMPLE(filecheck=DUPLICATE,exit-code=2): -target hgbc -entry duplicate -g2
 
 import slang.pipeline_rt;
 

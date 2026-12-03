@@ -4,9 +4,9 @@
 // `@group`/`@binding`, enabled by `requires immediate_address_space;`.
 
 // CHECK: requires immediate_address_space;
-// CHECK: @binding(0) @group(0) var<storage, read_write> outputBuffer_{{.*}} : array<f32>;
 // CHECK-NOT: var<uniform>
-// CHECK: var<immediate> pc_{{[0-9]+}} : Params_std430_{{[0-9]+}};
+// CHECK-DAG: @binding(0) @group(0) var<storage, read_write> outputBuffer_{{.*}} : array<f32>;
+// CHECK-DAG: var<immediate> pc_{{[0-9]+}} : Params_std430_{{[0-9]+}};
 // CHECK-NOT: var<uniform>
 
 struct Params

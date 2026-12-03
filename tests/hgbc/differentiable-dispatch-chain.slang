@@ -114,10 +114,10 @@ public void main(
 // CHECK-DAG: OpCall [[BIAS_BWD_DISPATCHER:%[A-Za-z0-9_]+]] [[BIAS_BWD_DISPATCH_SIZE]]
 // CHECK-DAG: [[SCALE_BWD_DISPATCH_SIZE:%[A-Za-z0-9_]+]] : {{%[A-Za-z0-9_]+}} = OpMakeVector
 // CHECK-DAG: OpCall [[SCALE_BWD_DISPATCHER:%[A-Za-z0-9_]+]] [[SCALE_BWD_DISPATCH_SIZE]]
-// CHECK-DAG: {{%[A-Za-z0-9_]+}} : {{%[A-Za-z0-9_]+}} = OpVar
-// CHECK-DAG: {{%[A-Za-z0-9_]+}} : {{%[A-Za-z0-9_]+}} = OpFieldAddress {{%[A-Za-z0-9_]+}} {{%[A-Za-z0-9_]+}}
-// CHECK-DAG: OpStore {{%[A-Za-z0-9_]+}} {{%[A-Za-z0-9_]+}}
-// CHECK-DAG: {{%[A-Za-z0-9_]+}} : {{%[A-Za-z0-9_]+}} = OpLoad {{%[A-Za-z0-9_]+}}
+// The backward pass of runChain saves its three pointer pairs in one context value and reads
+// each saved pair back for the backward dispatches.
+// CHECK-DAG: {{%[A-Za-z0-9_]+}} : {{%[A-Za-z0-9_]+}} = OpMakeStruct {{%[A-Za-z0-9_]+}} {{%[A-Za-z0-9_]+}} {{%[A-Za-z0-9_]+}}{{$}}
+// CHECK-DAG: {{%[A-Za-z0-9_]+}} : %DiffPairFloatBuffer = OpFieldExtract {{%[A-Za-z0-9_]+}} {{%[A-Za-z0-9_]+}}
 
 // CHECK: Section("EMBD")
 // CHECK-DAG: [[SCALE_ENTRY:%[A-Za-z0-9_]+]] = OpSlangEntryPoint {{%[A-Za-z0-9_]+}} [[STR_SCALE]]

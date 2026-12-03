@@ -43,8 +43,10 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 // CHECK: DebugScope %[[OUTER]] %[[OUTER_CALL]]{{$}}
 // CHECK: DebugScope %[[INNER]] %[[INNER_CALL]]{{$}}
 // CHECK: DebugScope %[[OUTER]] %[[OUTER_CALL]]{{$}}
+// CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugValue %result1 %int_40
 // CHECK: DebugScope %[[CALLER]]{{$}}
+// CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: %{{[0-9]+}} = OpExtInst %void %{{[0-9]+}} DebugValue %result %int_82
 // CHECK-NOT: Debug{{(No)?Scope}}
 // CHECK: OpReturn

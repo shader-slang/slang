@@ -2890,6 +2890,19 @@ struct IRDebugValue : IRInst
     IRInst* getValue() { return getOperand(1); }
 };
 
+/// Declares that the source variable described by a `DebugVar` lives at an address for the rest
+/// of its scope, so a debugger reads its current value from that storage. For example, the
+/// debug variable of `inout float x` is declared at the parameter's address. Unlike a
+/// `DebugValue`, which records a value at one point, a declaration stays valid across later
+/// writes to the storage.
+FIDDLE()
+struct IRDebugDeclare : IRInst
+{
+    FIDDLE(leafInst())
+    IRInst* getDebugVar() { return getOperand(0); }
+    IRInst* getAddress() { return getOperand(1); }
+};
+
 FIDDLE()
 struct IRDebugInlinedAt : IRInst
 {
@@ -3870,6 +3883,7 @@ $(type_info.return_type) $(type_info.method_name)(
         IRInst* scope,
         IRInst* argIndex = nullptr);
     IRInst* emitDebugValue(IRInst* debugVar, IRInst* debugValue);
+    IRInst* emitDebugDeclare(IRInst* debugVar, IRInst* address);
     // Emit coverage marker ops. The coverage instrumentation IR pass
     // later rewrites each occurrence into an atomic add on a synthesized
     // counter buffer and records the marker-specific source-entry
@@ -4332,6 +4346,10 @@ $(type_info.return_type) $(type_info.method_name)(
 
     // Create a global "key" to use for indexing into a `struct` type.
     IRStructKey* createStructKey();
+
+    /// Return the field name of the intrinsic storage field that `kind` names, or null if `kind`
+    /// names no storage field. For example, `DifferentialPairPrimal` names the field `primal`.
+    static const char* getBuiltinStructKeyName(KnownBuiltinDeclName kind);
 
     /// Returns the canonical key for an intrinsic storage field, including its reflection name.
     IRStructKey* getBuiltinStructKey(KnownBuiltinDeclName kind);

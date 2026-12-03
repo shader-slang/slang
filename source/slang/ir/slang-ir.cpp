@@ -3700,6 +3700,12 @@ IRInst* IRBuilder::emitDebugValue(IRInst* debugVar, IRInst* debugValue)
         args.getBuffer());
 }
 
+IRInst* IRBuilder::emitDebugDeclare(IRInst* debugVar, IRInst* address)
+{
+    IRInst* args[] = {debugVar, address};
+    return emitIntrinsicInst(getVoidType(), kIROp_DebugDeclare, 2, args);
+}
+
 IRInst* IRBuilder::emitDebugInlinedAt(
     IRInst* line,
     IRInst* col,
@@ -5537,20 +5543,24 @@ IRStructKey* IRBuilder::createStructKey()
     return structKey;
 }
 
-IRStructKey* IRBuilder::getBuiltinStructKey(KnownBuiltinDeclName kind)
+const char* IRBuilder::getBuiltinStructKeyName(KnownBuiltinDeclName kind)
 {
-    const char* name = nullptr;
     switch (kind)
     {
     case KnownBuiltinDeclName::DifferentialPairPrimal:
-        name = "primal";
-        break;
+        return "primal";
     case KnownBuiltinDeclName::DifferentialPairDifferential:
-        name = "differential";
-        break;
+        return "differential";
     default:
-        SLANG_UNEXPECTED("not a built-in storage field");
+        return nullptr;
     }
+}
+
+IRStructKey* IRBuilder::getBuiltinStructKey(KnownBuiltinDeclName kind)
+{
+    const char* name = getBuiltinStructKeyName(kind);
+    if (!name)
+        SLANG_UNEXPECTED("not a built-in storage field");
 
     IRInst* role = getIntValue(getIntType(), IRIntegerValue(kind));
     auto key = cast<IRStructKey>(emitIntrinsicInst(nullptr, kIROp_BuiltinStructKey, 1, &role));
@@ -10031,6 +10041,10 @@ bool IRInst::mightHaveSideEffects(
     case kIROp_MakeTensorView:
     case kIROp_TorchTensorGetView:
     case kIROp_GetStringHash:
+    // Reflection-name computations only format strings from their operands.
+    case kIROp_StringFormat:
+    case kIROp_FormatGenericArgReflectionNameList:
+    case kIROp_ReflectionNameOf:
     case kIROp_AllocateOpaqueHandle:
     case kIROp_GetArrayLength:
     case kIROp_ResolveVaryingInputRef:

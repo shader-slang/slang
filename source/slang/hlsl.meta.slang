@@ -6649,8 +6649,8 @@ __intrinsic_op($(kIROp_RWStructuredBufferGetElementPtr))
 [require(spirv, structuredbuffer)]
 LayoutPtr<T, L> __getStructuredBufferElementPtr<T, L:IBufferDataLayout>(RWStructuredBuffer<T, L> buffer, uint element);
 
-// Selecting the ref accessor here keeps device writes on their original path, without
-// recursively calling the value setter or taking a user-visible device pointer.
+// Selecting the ref accessor here keeps device reads and writes on their original path, without
+// recursively calling the value getter or setter or taking a user-visible device pointer.
 [__unsafeForceInlineEarly]
 void __storeBufferElement<T>(__ref T destination, T value)
 {
@@ -6662,6 +6662,19 @@ void __storeStructuredBufferElement<T, L:IBufferDataLayout, TIndex:__BuiltinInte
     RWStructuredBuffer<T, L> buffer, TIndex index, T value)
 {
     __storeBufferElement(buffer[index], value);
+}
+
+[__unsafeForceInlineEarly]
+T __loadBufferElement<T>(__ref T source)
+{
+    return source;
+}
+
+[__unsafeForceInlineEarly]
+T __loadStructuredBufferElement<T, L:IBufferDataLayout, TIndex:__BuiltinIntegerType>(
+    RWStructuredBuffer<T, L> buffer, TIndex index)
+{
+    return __loadBufferElement(buffer[index]);
 }
 
 __intrinsic_op($(kIROp_ByteAddressBufferLoad))
@@ -8119,7 +8132,7 @@ ${ if (item.op == kIROp_HLSLRWStructuredBufferType) { $}
             __target_switch
             {
             case hgbc: return readBack(this, __intCast<uint>(index));
-            default: return this.Load(index);
+            default: return __loadStructuredBufferElement(this, index);
             }
         }
 
