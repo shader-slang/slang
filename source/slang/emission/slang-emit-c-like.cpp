@@ -2549,8 +2549,13 @@ bool CLikeSourceEmitter::shouldForceUnpackConstantBufferElements(IRInst* cbuffer
 /// computes in a wider type than the instruction's result type. Consider
 /// `uint8_t(255) + uint8_t(1)`: the IR `Add` is typed `uint8_t` and wraps to 0, but the
 /// emitted C++ `a_0 + uint8_t(1U)` promotes both operands to `int` and evaluates to 256.
-/// Only operators whose results can leave the operand type are listed; `& | ^ >> / %`
-/// always produce values that fit the operand type, so they need no narrowing cast.
+/// Only operators whose results can leave the operand type are listed; `Lsh` takes the
+/// left operand's type as its result type, and unary `Neg`/`BitNot` escape it the same way.
+/// `Div`/`IRem` are excluded because their only escaping corner — signed-min divided by
+/// -1 — is target-defined rather than wrapped, and every other quotient or remainder fits
+/// the operand type. The switch is scalar-only by design: small-int vector and matrix
+/// arithmetic emits through the prelude operator overloads, which truncate each element
+/// on assignment.
 static bool isSmallIntArithmeticNeedingNarrowingCast(IRInst* inst)
 {
     switch (inst->getOp())
@@ -2576,6 +2581,30 @@ static bool isSmallIntArithmeticNeedingNarrowingCast(IRInst* inst)
     default:
         return false;
     }
+}
+
+bool CLikeSourceEmitter::emitArithmeticExprPrefix(
+    IRInst* inst,
+    EmitOpInfo& outerPrec,
+    const EmitOpInfo& opPrec,
+    bool& needClose)
+{
+    const bool needsNarrowingCast =
+        doesTargetPromoteSmallIntArithmetic() && isSmallIntArithmeticNeedingNarrowingCast(inst);
+    if (needsNarrowingCast)
+    {
+        // The cast binds like a postfix call, and the operand expression inside
+        // the cast's own parentheses sees the precedence of a general expression.
+        needClose = maybeEmitParens(outerPrec, getInfo(EmitOp::Postfix));
+        emitType(inst->getDataType());
+        m_writer->emit("(");
+        outerPrec = getInfo(EmitOp::General);
+    }
+    else
+    {
+        needClose = maybeEmitParens(outerPrec, opPrec);
+    }
+    return needsNarrowingCast;
 }
 
 void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inOuterPrec)
@@ -2775,21 +2804,8 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
             const auto emitOp = getEmitOpForOp(inst->getOp());
             const auto info = getInfo(emitOp);
 
-            const bool needsNarrowingCast = doesTargetPromoteSmallIntArithmetic() &&
-                                            isSmallIntArithmeticNeedingNarrowingCast(inst);
-            if (needsNarrowingCast)
-            {
-                // The cast binds like a postfix call, and the operand expression inside
-                // the cast's own parentheses sees the precedence of a general expression.
-                needClose = maybeEmitParens(outerPrec, getInfo(EmitOp::Postfix));
-                emitType(inst->getDataType());
-                m_writer->emit("(");
-                outerPrec = getInfo(EmitOp::General);
-            }
-            else
-            {
-                needClose = maybeEmitParens(outerPrec, info);
-            }
+            const bool needsNarrowingCast =
+                emitArithmeticExprPrefix(inst, outerPrec, info, needClose);
             emitOperand(inst->getOperand(0), leftSide(outerPrec, info));
             m_writer->emit(" ");
             m_writer->emit(info.op);
@@ -2809,21 +2825,8 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
             const auto emitOp = getEmitOpForOp(inst->getOp());
             const auto prec = getInfo(emitOp);
 
-            const bool needsNarrowingCast = doesTargetPromoteSmallIntArithmetic() &&
-                                            isSmallIntArithmeticNeedingNarrowingCast(inst);
-            if (needsNarrowingCast)
-            {
-                // The cast binds like a postfix call, and the operand expression inside
-                // the cast's own parentheses sees the precedence of a general expression.
-                needClose = maybeEmitParens(outerPrec, getInfo(EmitOp::Postfix));
-                emitType(inst->getDataType());
-                m_writer->emit("(");
-                outerPrec = getInfo(EmitOp::General);
-            }
-            else
-            {
-                needClose = maybeEmitParens(outerPrec, prec);
-            }
+            const bool needsNarrowingCast =
+                emitArithmeticExprPrefix(inst, outerPrec, prec, needClose);
 
             switch (inst->getOp())
             {

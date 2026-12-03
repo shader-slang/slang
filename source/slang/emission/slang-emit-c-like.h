@@ -589,7 +589,23 @@ protected:
     /// Whether the target's C dialect promotes 8/16-bit integer operands to `int`
     /// in arithmetic, so an arithmetic expression can hold a value outside the
     /// instruction's result type and needs an explicit narrowing cast.
+    /// Metal Shading Language is C++-based and promotes small integers the same way,
+    /// but the Metal emitter deliberately keeps this default until the narrowing cast
+    /// behavior is verified on a Metal runner; opting in is a one-line override.
     virtual bool doesTargetPromoteSmallIntArithmetic() { return false; }
+
+    /// Emits the prefix for an arithmetic expression: either the plain
+    /// parenthesization at the operator's own precedence, or — when the target
+    /// promotes small-integer operands and the op can leave the operand type — a
+    /// function-style cast `T(` that narrows the result back to the instruction's IR
+    /// type. Returns whether the cast form was opened; the caller must emit `)`
+    /// after the operands in that case, and the operands are emitted at the
+    /// precedence of a general expression inside the cast's own parentheses.
+    bool emitArithmeticExprPrefix(
+        IRInst* inst,
+        EmitOpInfo& outerPrec,
+        const EmitOpInfo& opPrec,
+        bool& needClose);
     virtual bool isResourceTypeBindless(IRType* type)
     {
         SLANG_UNUSED(type);

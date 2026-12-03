@@ -2,7 +2,8 @@
 // operand width like SPIR-V/HLSL do, not at the `int` width that C++ integer promotion
 // would give on the CPU and CUDA targets (#14832).
 
-//TEST(compute):COMPARE_COMPUTE(targets=cpu+vk, filecheck-buffer=CHECK):-output-using-type
+//TEST(compute):COMPARE_COMPUTE(targets=cpu+cuda, filecheck-buffer=CHECK):-output-using-type
+//TEST(compute):COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature int16 -output-using-type
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
