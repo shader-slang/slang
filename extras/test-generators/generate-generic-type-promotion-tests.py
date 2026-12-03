@@ -184,9 +184,6 @@ def shouldSkipPair(ta, tb, inferred):
     if inferred.name == "double":
         if (ta.name == "float" or tb.name == "float"):
             return True
-    # Bool pairs of every kind stay covered end-to-end: the bool operand's
-    # implicit element conversion to the joined type is intended, not a
-    # mistake, so the directives pass `-Wno-30081` and nothing is skipped.
     return False
 
 
@@ -255,7 +252,7 @@ def generateTestFile(pairs, description, testDirectives, extraNote=""):
 //   positive = unsigned type, negative = signed or float type.
 //
 // Bool pairs join against integer types (the integer side is strictly
-// better) and, against floating-point or pointer-sized types, through the
+// better) and, against floating-point or pointer-sized signed types, through
 // one-off bool-loses tie-break, matching TryJoinTypes. Bool itself
 // therefore never appears as an inferred type here. The bool operand's
 // implicit element conversion to the joined type is intended, so the
