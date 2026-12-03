@@ -16,11 +16,9 @@ void insertDebugValueStore(IRModule* module);
 /// Splits a pack's debug binding into existing element fragments when its parameters expand.
 void expandDebugValuePackBindings(IRInst* packValue, ArrayView<IRInst*> elements);
 
-/// Keeps, for each debug variable that has a `DebugDeclare`, either its declarations or its
-/// recorded values. insertDebugValueStore describes a reference parameter in both ways, because
-/// the storage that it declares does not always survive to emission. If
-/// `isDeclarationExpressible` accepts every declaration of a variable, the declarations describe
-/// it and we remove its `DebugValue`s; otherwise we remove the declarations and keep the values.
+/// Keeps, for each debug variable that has a `DebugDeclare`, either its declarations, when
+/// `isDeclarationExpressible` accepts all of them, or its `DebugValue`s. The comment on the
+/// definition explains why both descriptions exist and why the declarations are preferred.
 void resolveDebugDeclares(
     IRModule* module,
     const Func<bool, IRDebugDeclare*>& isDeclarationExpressible);
