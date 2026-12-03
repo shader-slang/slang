@@ -1,4 +1,31 @@
 // slang-ir-explicit-ownership.cpp
+//
+// # Explicit ownership of class instances
+//
+// A class value is a reference to a heap object that lives until its last reference is gone.
+// This file implements the pass that makes the counting of those references explicit, so that a
+// back end executes `retain` and `release` instructions instead of deriving ownership itself.
+// The conventions the pass follows (borrowed parameters, owned results, owned memory locations)
+// are documented on `insertExplicitOwnership` in the header.
+//
+// The pass handles one function at a time and never needs information from another function,
+// because the conventions fix what each side of a call does. For a function, it works in these
+// steps, each of which is a section of this file or a part of `processFunction`:
+//
+// 1. Decide which types hold references, and how to visit every reference inside a value of
+//    such a type ("Reference-holding types").
+// 2. Classify every reference-holding value as borrowed or owned, and every use as a borrow or
+//    a consumption ("Classification").
+// 3. Find where each owned value and each variable stops being used, on every path through the
+//    function ("Liveness").
+// 4. Plan a `release` at each of those points, unless a consumer takes the reference there, and
+//    a `retain` before every other consumer. The whole plan is computed on the original
+//    control-flow graph and only then applied, so that inserting code for one value cannot
+//    change the liveness of another ("Applying the plan").
+//
+// After all functions are processed, the pass generates a destroy function for each class,
+// which releases the references an instance holds and frees it ("Destroy functions").
+//
 #include "slang-ir-explicit-ownership.h"
 
 #include "slang/ir/slang-ir-insts.h"
@@ -60,6 +87,8 @@ struct ExplicitOwnershipContext
         : m_module(module)
     {
     }
+
+    // ## Reference-holding types
 
     /// Return whether a value of `type` is itself one counted reference.
     static bool isReferenceType(IRInst* type) { return as<IRClassType>(type) != nullptr; }
@@ -279,6 +308,8 @@ struct ExplicitOwnershipContext
         }
     }
 
+    // ## Destroy functions
+
     /// Create the function that destroys an instance of `classType` once its last reference is
     /// released, and record it on the class with an `ObjectDestroyFunctionDecoration`.
     ///
@@ -319,6 +350,8 @@ struct ExplicitOwnershipContext
 
         builder.addObjectDestroyFunctionDecoration(classType, func);
     }
+
+    // ## Classification
 
     /// Classify an instruction that produces a reference-holding value. Every other producer is
     /// out of contract and reported loudly, so that a new instruction kind cannot silently skip
@@ -375,6 +408,8 @@ struct ExplicitOwnershipContext
             return OperandOwnership::Borrow;
         }
     }
+
+    // ## Liveness
 
     /// Return whether `inst` computes an address inside the storage that its first operand
     /// refers to, so that uses of `inst` keep that storage, or the object holding it, alive.
@@ -498,6 +533,8 @@ struct ExplicitOwnershipContext
         return count;
     }
 
+    // ## Applying the plan
+
     /// Emit `count` retains of `value` before `user`.
     void emitRetainsBefore(IRInst* user, IRInst* value, Index count)
     {
@@ -567,12 +604,11 @@ struct ExplicitOwnershipContext
             return builder;
         }
 
-        auto edgeBlock = builder.createBlock();
-        edgeBlock->insertBefore(successor);
-        edgeUse->set(edgeBlock);
-        builder.setInsertInto(edgeBlock);
-        auto branch = builder.emitBranch(successor);
-        builder.setInsertBefore(branch);
+        // The edge leads to the inserted block afterwards, and that block holds only the branch
+        // to the successor.
+        IRBuilder::insertBlockAlongEdge(m_module, IREdge(edgeUse));
+        auto edgeBlock = cast<IRBlock>(edgeUse->get());
+        builder.setInsertBefore(edgeBlock->getTerminator());
         return builder;
     }
 
