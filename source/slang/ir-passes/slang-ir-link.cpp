@@ -1927,6 +1927,8 @@ static bool doesTargetAllowUnresolvedFuncSymbol(TargetRequest* req)
     case CodeGenTarget::CUDAHeader:
     case CodeGenTarget::SPIRV:
     case CodeGenTarget::SPIRVAssembly:
+        // `spirv-asm` requests are compiled through an intermediate `SPIRV` target with the
+        // same emitter and Import representation, so both spellings share the allowance.
         if (req->getOptionSet().getBoolOption(CompilerOptionName::IncompleteLibrary))
             return true;
         return false;

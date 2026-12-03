@@ -3607,8 +3607,11 @@ static SlangResult stripDbgSpirvFromArtifact(
 
 // Return whether the SPIR-V module `spirv` imports a symbol, that is, whether it has an
 // `OpDecorate %x LinkageAttributes "<name>" Import`. Such a module only becomes a whole program
-// once a `spirv-link` combines it with the modules that export those symbols. Decorations precede
-// every function in the logical layout of a module, so the scan stops at the first `OpFunction`.
+// once a `spirv-link` combines it with the modules that export those symbols. Slang emits every
+// `OpDecorate` into the Annotations section and dumps the sections in logical layout, so
+// decorations precede every function and the scan stops at the first `OpFunction`. The byte
+// count is a whole number of words, as `createArtifactFromIR` asserts of the buffers it hands
+// around.
 static bool doesSPIRVModuleImportSymbols(const List<uint8_t>& spirv)
 {
     const auto words = reinterpret_cast<const SpvWord*>(spirv.getBuffer());
@@ -3832,15 +3835,16 @@ static SlangResult createArtifactFromIR(
 
         if (needsValidation)
         {
-            // The validator checks the module this compile ships. When `needsLink` ran, `artifact`
-            // is the linked module, while `spirv` holds only the first input to the link — a
-            // module that may legitimately carry `Linkage` and `Import` for a library that is
-            // not yet whole, which the Vulkan validation rules reject. Loading the blob from
-            // `artifact` covers both cases: without a link, the artifact is exactly `spirv`.
+            // The validator checks the module this compile links — or emits, when no link ran.
+            // The `spirv` list holds only the first input to a link: a module that may
+            // legitimately carry `Linkage` and `Import` for a library that is not yet whole,
+            // which the Vulkan validation rules reject. Without a link, the artifact is exactly
+            // `spirv`, so its blob covers both cases. When optimization follows, the shipped
+            // module is the optimizer's output, as before this change.
             ComPtr<ISlangBlob> moduleToValidate;
             SLANG_RETURN_ON_FAIL(
                 artifact->loadBlob(ArtifactKeep::Yes, moduleToValidate.writeRef()));
-            uint32_t* validateWords = (uint32_t*)moduleToValidate->getBufferPointer();
+            SpvWord* validateWords = (SpvWord*)moduleToValidate->getBufferPointer();
             const int validateWordCount = int(moduleToValidate->getBufferSize() / sizeof(SpvWord));
 
             const SlangResult validationResult =
