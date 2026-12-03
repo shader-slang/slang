@@ -3833,17 +3833,18 @@ static SlangResult createArtifactFromIR(
         if (needsValidation)
         {
             // The validator checks the module this compile ships. When `needsLink` ran, `artifact`
-            // is the linked module, while `spirv` still holds only the first input to the link — a
-            // module that may legitimately carry `Linkage` capability and `Import` decorations for
-            // a library that is not yet whole, which the Vulkan validation rules reject. Loading
-            // the blob from `artifact` covers both cases: without a link, the artifact is exactly
-            // the `spirv` buffer.
+            // is the linked module, while `spirv` holds only the first input to the link — a
+            // module that may legitimately carry `Linkage` and `Import` for a library that is
+            // not yet whole, which the Vulkan validation rules reject. Loading the blob from
+            // `artifact` covers both cases: without a link, the artifact is exactly `spirv`.
             ComPtr<ISlangBlob> moduleToValidate;
-            SLANG_RETURN_ON_FAIL(artifact->loadBlob(ArtifactKeep::Yes, moduleToValidate.writeRef()));
+            SLANG_RETURN_ON_FAIL(
+                artifact->loadBlob(ArtifactKeep::Yes, moduleToValidate.writeRef()));
             uint32_t* validateWords = (uint32_t*)moduleToValidate->getBufferPointer();
             const int validateWordCount = int(moduleToValidate->getBufferSize() / sizeof(SpvWord));
 
-            const SlangResult validationResult = compiler->validate(validateWords, validateWordCount);
+            const SlangResult validationResult =
+                compiler->validate(validateWords, validateWordCount);
 
             if (validationResult == SLANG_E_NOT_AVAILABLE)
             {
