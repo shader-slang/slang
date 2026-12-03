@@ -87,6 +87,46 @@ Available APIs:
 - `-xunit2`: Use xUnit 2 output format
 - `-show-adapter-info`: Show detailed adapter information
 
+## Runtime Diagnostics
+
+Set `SLANG_TEST_DIAGNOSTICS` to enable opt-in diagnostic logging from `slang-test`,
+`test-server`, and related process/pipe helpers. Categories are comma-separated:
+
+- `timing`: Per-test execution timing and summary output
+- `timing-phases`: Detailed phase timings; also enables `timing`
+- `wall-clock`: Aggregate main-thread stages, exclusive worker time, and test-server execution
+- `rpc`: JSON-RPC wait/write timing and slow-operation warnings
+- `fd`: File descriptor open/close tracking
+- `pipe`: Pipe read/write diagnostics and buffer occupancy when available
+- `all` or `1`: Enable all categories
+
+Examples:
+
+```bash
+SLANG_TEST_DIAGNOSTICS=timing,rpc ./build/Debug/bin/slang-test -use-test-server tests/my-test.slang
+SLANG_TEST_DIAGNOSTICS=timing-phases ./build/Debug/bin/slang-test -use-test-server -server-count 4 slang-unit-test-tool/JSONNative
+SLANG_TEST_DIAGNOSTICS=wall-clock ./build/Release/bin/slang-test -use-test-server -server-count 4
+```
+
+Diagnostics are written to stderr. The test server and language server inherit the
+runner's stderr, so their diagnostics appear alongside the runner's output.
+
+The `wall-clock` records use nanoseconds and process IDs. Main-thread stage durations are
+wall time. The `*-server-prewarm` stages are included in the file or unit stage.
+Worker records exclude time in nested categories such as context-mutex acquisition.
+To compare them with parallel wall time, divide their totals by the number of worker
+slots and account for unoccupied slots separately. Server tool and unit timings
+measure time inside the invoked implementation. They overlap the runner's RPC scopes.
+
+On Windows, `wall-clock` also records polling sleeps, pipe calls, JSON parsing, and
+process waits. Pipe records include transferred bytes, empty peeks, failed calls, and
+the longest call time. Polling records include the requested sleep time. The runner
+logs failed RPC attempts and the outcome of each retry as separate events. Native
+call failures include ordinary pipe closure. The RPC outcome identifies the effect
+on the test. The `empty` count records either a successful peek with no data or a
+process wait that timed out, depending on the operation. Native I/O durations sum
+elapsed time per thread and can overlap across threads and endpoints.
+
 ### Other Options
 
 - `-generate-hlsl-baselines`: Generate HLSL test baselines

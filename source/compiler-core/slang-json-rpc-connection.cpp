@@ -4,6 +4,7 @@
 #include "core/slang-process-util.h"
 #include "core/slang-short-list.h"
 #include "core/slang-string-util.h"
+#include "core/slang-test-io-profile.h"
 #include "slang-json-native.h"
 #include "slang-json-rpc.h"
 
@@ -320,8 +321,10 @@ SlangResult JSONRPCConnection::tryReadMessage()
     clearBuffers();
 
     {
+        const auto started = TestIOProfile::start();
         const SlangResult res =
             JSONRPCUtil::parseJSON(slice, &m_container, &m_diagnosticSink, m_jsonRoot);
+        TestIOProfile::record(TestIOProfile::Operation::JsonParse, started, SLANG_FAILED(res));
 
         // Consume that content/packet
         m_connection->consumeContent();

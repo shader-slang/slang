@@ -6,6 +6,7 @@
 #include "core/slang-shared-library.h"
 #include "core/slang-string-util.h"
 #include "core/slang-test-tool-util.h"
+#include "test-wall-clock.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -142,6 +143,15 @@ TestContext::~TestContext()
             LanguageServerProtocol::ExitParams::methodName,
             JSONValue::makeInt(0));
     }
+
+    if (isTestWallClockDiagnosticEnabled())
+    {
+        TestIOProfile::printAndReset(Process::getId(), 0, "runner-main", 0);
+        TestWallClock::Stage shutdown("server-shutdown");
+        m_jsonRpcConnections.clearAndDeallocate();
+        shutdown.finish();
+        TestIOProfile::printAndReset(Process::getId(), 0, "server-shutdown", 0);
+    }
 }
 
 TestContext::InnerMainFunc TestContext::getInnerMainFunc(const String& dirPath, const String& name)
@@ -206,7 +216,7 @@ TestContext::CleanDeviceCacheFunc TestContext::getCleanDeviceCacheFunc(const Str
 
 DownstreamCompilerSet* TestContext::getCompilerSet()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    auto lock = TestWallClock::lockContext(mutex);
     if (!compilerSet)
     {
         compilerSet = new DownstreamCompilerSet;
@@ -230,6 +240,7 @@ DownstreamCompilerSet* TestContext::getCompilerSet()
 
 SlangResult TestContext::_createJSONRPCConnection(RefPtr<JSONRPCConnection>& out)
 {
+    TestWallClock::Scope startup(TestWallClock::Work::ServerStartup);
     RefPtr<Process> process;
 
     {
@@ -260,8 +271,6 @@ SlangResult TestContext::_createJSONRPCConnection(RefPtr<JSONRPCConnection>& out
     Stream* writeStream = process->getStream(StdStreamType::In);
     RefPtr<BufferedReadStream> readStream(
         new BufferedReadStream(process->getStream(StdStreamType::Out)));
-    RefPtr<BufferedReadStream> readErrStream(
-        new BufferedReadStream(process->getStream(StdStreamType::ErrorOut)));
 
     RefPtr<HTTPPacketConnection> connection = new HTTPPacketConnection(readStream, writeStream);
     RefPtr<JSONRPCConnection> rpcConnection = new JSONRPCConnection;
@@ -283,7 +292,12 @@ SlangResult TestContext::createLanguageServerJSONRPCConnection(RefPtr<JSONRPCCon
         cmdLine.setExecutableLocation(ExecutableLocation(exeDirectoryPath, "slangd"));
         cmdLine.addArg("-periodic-diagnostic-update");
         cmdLine.addArg("false");
-        SLANG_RETURN_ON_FAIL(Process::create(cmdLine, Process::Flag::AttachDebugger, process));
+        // The RPC diagnostics write to stderr. Inherit the runner's stderr so a full
+        // diagnostics pipe cannot block the server while the runner waits for a reply.
+        SLANG_RETURN_ON_FAIL(Process::create(
+            cmdLine,
+            Process::Flag::AttachDebugger | Process::Flag::DisableStdErrRedirection,
+            process));
     }
 
     Stream* writeStream = process->getStream(StdStreamType::In);

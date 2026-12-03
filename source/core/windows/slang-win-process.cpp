@@ -4,6 +4,7 @@
 #include "core/slang-string-escape-util.h"
 #include "core/slang-string-util.h"
 #include "core/slang-string.h"
+#include "core/slang-test-io-profile.h"
 #include "slang-com-helper.h"
 
 #ifdef _WIN32
@@ -231,34 +232,36 @@ SlangResult WinPipeStream::read(void* buffer, size_t length, size_t& outReadByte
         // Works on anonymous pipes too
         // https://docs.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-peeknamedpipe
 
-        SLANG_RETURN_ON_FAIL(_updateState(::PeekNamedPipe(
+        const auto started = TestIOProfile::start();
+        const BOOL peeked = ::PeekNamedPipe(
             m_streamHandle,
             nullptr,
             DWORD(0),
             &pipeBytesRead,
             &pipeTotalBytesAvailable,
-            &pipeRemainingBytes)));
+            &pipeRemainingBytes);
+        const SlangResult status = _updateState(peeked);
+        TestIOProfile::record(
+            TestIOProfile::Operation::PipePeek,
+            started,
+            !peeked,
+            peeked && pipeTotalBytesAvailable == 0);
+        SLANG_RETURN_ON_FAIL(status);
         // If there is nothing to read we are done
         // If we don't do this ReadFile will *block* if there is nothing available
         if (pipeTotalBytesAvailable == 0)
         {
             return SLANG_OK;
         }
-
-        SLANG_RETURN_ON_FAIL(
-            _updateState(::ReadFile(m_streamHandle, buffer, DWORD(length), &bytesRead, nullptr)));
     }
-    else
-    {
-        SLANG_RETURN_ON_FAIL(
-            _updateState(::ReadFile(m_streamHandle, buffer, DWORD(length), &bytesRead, nullptr)));
+    const auto started = m_isPipe ? TestIOProfile::start() : TestIOProfile::TimePoint{};
+    const BOOL read = ::ReadFile(m_streamHandle, buffer, DWORD(length), &bytesRead, nullptr);
+    const SlangResult status = _updateState(read);
+    TestIOProfile::record(TestIOProfile::Operation::PipeRead, started, !read, false, bytesRead);
+    SLANG_RETURN_ON_FAIL(status);
 
-        // If it's not a pipe, and there is nothing left, then we are done.
-        if (length > 0 && bytesRead == 0)
-        {
-            close();
-        }
-    }
+    if (!m_isPipe && length > 0 && bytesRead == 0)
+        close();
 
     outReadBytes = size_t(bytesRead);
     return SLANG_OK;
@@ -278,19 +281,24 @@ SlangResult WinPipeStream::write(const void* buffer, size_t length)
     }
 
     DWORD numWritten = 0;
+    const auto started = m_isPipe ? TestIOProfile::start() : TestIOProfile::TimePoint{};
     BOOL writeResult = ::WriteFile(m_streamHandle, buffer, DWORD(length), &numWritten, nullptr);
+    const DWORD error = writeResult ? ERROR_SUCCESS : ::GetLastError();
+    TestIOProfile::record(
+        TestIOProfile::Operation::PipeWrite,
+        started,
+        !writeResult || numWritten != length,
+        false,
+        numWritten);
 
     if (!writeResult)
     {
-        auto err = ::GetLastError();
-
-        if (err == ERROR_BROKEN_PIPE)
+        if (error == ERROR_BROKEN_PIPE)
         {
             close();
             return SLANG_FAIL;
         }
 
-        SLANG_UNUSED(err);
         return SLANG_FAIL;
     }
 
@@ -357,7 +365,14 @@ bool WinProcess::waitForTermination(Int timeInMs)
 
     // wait for the process to exit
     // TODO: set a timeout as a safety measure...
+    const auto started = TestIOProfile::start();
     auto res = ::WaitForSingleObject(m_processHandle, timeOutTime);
+    TestIOProfile::record(
+        timeOutTime ? TestIOProfile::Operation::ProcessWait
+                    : TestIOProfile::Operation::ProcessProbe,
+        started,
+        res == WAIT_FAILED,
+        res == WAIT_TIMEOUT);
 
     if (res == WAIT_TIMEOUT)
     {

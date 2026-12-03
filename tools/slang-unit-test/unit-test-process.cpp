@@ -6,6 +6,7 @@
 #include "core/slang-platform.h"
 #include "core/slang-process-util.h"
 #include "core/slang-random-generator.h"
+#include "core/slang-stream.h"
 #include "core/slang-string-util.h"
 #include "unit-test/slang-unit-test.h"
 
@@ -23,6 +24,7 @@ static SlangResult _createProcess(
     UnitTestContext* context,
     const char* toolName,
     const List<String>* optArgs,
+    Process::Flags flags,
     RefPtr<Process>& outProcess)
 {
     CommandLine cmdLine;
@@ -33,7 +35,8 @@ static SlangResult _createProcess(
         cmdLine.m_args.addRange(optArgs->getBuffer(), optArgs->getCount());
     }
 
-    SLANG_RETURN_ON_FAIL(Process::create(cmdLine, Process::Flag::AttachDebugger, outProcess));
+    SLANG_RETURN_ON_FAIL(
+        Process::create(cmdLine, Process::Flag::AttachDebugger | flags, outProcess));
 
     return SLANG_OK;
 }
@@ -43,7 +46,14 @@ static SlangResult _httpReflectTest(UnitTestContext* context)
     SlangResult finalRes = SLANG_OK;
 
     RefPtr<Process> process;
-    SLANG_RETURN_ON_FAIL(_createProcess(context, "http-reflect", nullptr, process));
+    // The protocol fixtures only read stdout. Inherit stderr so child diagnostics
+    // can reach the runner while the fixtures wait on stdout or process exit.
+    SLANG_RETURN_ON_FAIL(_createProcess(
+        context,
+        "http-reflect",
+        nullptr,
+        Process::Flag::DisableStdErrRedirection,
+        process));
 
     Stream* writeStream = process->getStream(StdStreamType::In);
     RefPtr<BufferedReadStream> readStream(
@@ -104,7 +114,12 @@ static SlangResult _httpReflectTest(UnitTestContext* context)
 static SlangResult _httpCrashTest(UnitTestContext* context)
 {
     RefPtr<Process> process;
-    SLANG_RETURN_ON_FAIL(_createProcess(context, "http-crash", nullptr, process));
+    SLANG_RETURN_ON_FAIL(_createProcess(
+        context,
+        "http-crash",
+        nullptr,
+        Process::Flag::DisableStdErrRedirection,
+        process));
 
     Stream* writeStream = process->getStream(StdStreamType::In);
     RefPtr<BufferedReadStream> readStream(
@@ -600,7 +615,7 @@ static SlangResult _countTest(UnitTestContext* context, Index size, Index crashI
     }
 
     RefPtr<Process> process;
-    SLANG_RETURN_ON_FAIL(_createProcess(context, "count", &args, process));
+    SLANG_RETURN_ON_FAIL(_createProcess(context, "count", &args, 0, process));
 
     ExecuteResult exeRes;
 
@@ -639,7 +654,12 @@ static SlangResult _countTest(UnitTestContext* context, Index size, Index crashI
 static SlangResult _reflectTest(UnitTestContext* context)
 {
     RefPtr<Process> process;
-    SLANG_RETURN_ON_FAIL(_createProcess(context, "reflect", nullptr, process));
+    SLANG_RETURN_ON_FAIL(_createProcess(
+        context,
+        "reflect",
+        nullptr,
+        Process::Flag::DisableStdErrRedirection,
+        process));
 
     // Write a bunch of stuff to the stream
     Stream* readStream = process->getStream(StdStreamType::Out);
@@ -708,6 +728,43 @@ SLANG_UNIT_TEST(CommandLineProcessReadAfterVeryLargeStreamCrash, NoRenderApi)
 SLANG_UNIT_TEST(CommandLineProcessReflect, NoRenderApi)
 {
     SLANG_CHECK(SLANG_SUCCEEDED(_reflectTest(unitTestContext)));
+}
+
+SLANG_UNIT_TEST(BufferedReadStreamGrowth, NoRenderApi)
+{
+    struct TestStream : BufferedReadStream
+    {
+        using BufferedReadStream::BufferedReadStream;
+        Index getCapacity() const { return m_buffer.getCapacity(); }
+    };
+
+    const Index headerSize = 27;
+    const Index bodySize = 128 * 1024 + 17;
+    List<Byte> input;
+    input.setCount(headerSize + bodySize);
+    RandomGenerator::create(10000)->nextData(input.getBuffer(), size_t(input.getCount()));
+    RefPtr<Stream> source =
+        new MemoryStreamBase(FileAccess::Read, input.getBuffer(), input.getCount());
+    TestStream buffer(source);
+
+    // Model reading a frame header and then assembling the entire body before consuming it.
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(buffer.update()));
+    SLANG_CHECK_ABORT(buffer.getCount() >= size_t(headerSize));
+    buffer.consume(headerSize);
+
+    Index capacityChanges = 1;
+    while (buffer.getCount() < size_t(bodySize))
+    {
+        const Index capacity = buffer.getCapacity();
+        const size_t count = buffer.getCount();
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(buffer.update()));
+        SLANG_CHECK_ABORT(buffer.getCount() > count);
+        capacityChanges += buffer.getCapacity() != capacity;
+    }
+
+    SLANG_CHECK(buffer.getView() == input.getArrayView().tail(headerSize));
+    // This frame takes over 128 reads at the default chunk size. It should need few allocations.
+    SLANG_CHECK(capacityChanges <= 12);
 }
 
 SLANG_UNIT_TEST(HTTPPacketConnectionReflect, NoRenderApi)
