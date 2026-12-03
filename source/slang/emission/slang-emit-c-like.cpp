@@ -549,7 +549,9 @@ void CLikeSourceEmitter::emitComWitnessTable(IRWitnessTable* witnessTable)
 
         auto resultType = func->getResultType();
 
-        auto name = getName(classType) + "::" + getName(req);
+        // The method is a member of the `ComInterfaces` member of the class; see
+        // `emitComInterfacesOfClass`.
+        auto name = getName(classType) + "::ComInterfaces::" + getName(req);
 
         emitFuncDecorations(func);
 
@@ -568,10 +570,10 @@ void CLikeSourceEmitter::emitComWitnessTable(IRWitnessTable* witnessTable)
         m_writer->emit("\n{\n");
         m_writer->indent();
 
-        // emit definition for `this` param.
+        // The `this` parameter of the Slang method is the object that the interfaces belong to.
         m_writer->emit("auto ");
         m_writer->emit(getName(func->getFirstParam()));
-        m_writer->emit(" = this;\n");
+        m_writer->emit(" = getObject();\n");
 
         // Need to emit the operations in the blocks of the function
         emitFunctionBody(func);
@@ -4727,51 +4729,18 @@ void CLikeSourceEmitter::emitClass(IRClassType* classType)
             comWitnessTables.add(cast<IRWitnessTable>(decoration->getWitnessTable()));
         }
     }
-    m_writer->emit("class ");
+    // Every class instance begins with the object header that explicit reference counting
+    // operates on; see `insertExplicitOwnership`.
+    m_writer->emit("struct ");
 
     emitPostKeywordTypeAttributes(classType);
 
     m_writer->emit(getName(classType));
-    if (comWitnessTables.getCount() == 0)
-    {
-        m_writer->emit(" : public RefObject");
-    }
-    else
-    {
-        m_writer->emit(" : public ComObject");
-        for (auto wt : comWitnessTables)
-        {
-            m_writer->emit(", public ");
-            m_writer->emit(getName(wt->getConformanceType()));
-        }
-    }
-    m_writer->emit("\n{\n");
-    m_writer->emit("public:\n");
+    m_writer->emit(" : SlangObjectHeader\n{\n");
     m_writer->indent();
 
     if (comWitnessTables.getCount())
-    {
-        m_writer->emit("SLANG_COM_OBJECT_IUNKNOWN_ALL\n");
-        m_writer->emit("void* getInterface(const Guid & uuid)\n{\n");
-        m_writer->indent();
-        m_writer->emit("if (uuid == ISlangUnknown::getTypeGuid()) return "
-                       "static_cast<ISlangUnknown*>(this);\n");
-        for (auto wt : comWitnessTables)
-        {
-            auto interfaceName = getName(wt->getConformanceType());
-            m_writer->emit("if (uuid == ");
-            m_writer->emit(interfaceName);
-            m_writer->emit("::getTypeGuid())\n");
-            m_writer->indent();
-            m_writer->emit("return static_cast<");
-            m_writer->emit(interfaceName);
-            m_writer->emit("*>(this);\n");
-            m_writer->dedent();
-        }
-        m_writer->emit("return nullptr;\n");
-        m_writer->dedent();
-        m_writer->emit("}\n");
-    }
+        emitComInterfacesOfClass(classType, comWitnessTables);
 
     for (auto ff : classType->getFields())
     {
@@ -4791,7 +4760,56 @@ void CLikeSourceEmitter::emitClass(IRClassType* classType)
         m_writer->emit(";\n");
     }
 
-    // Emit COM method declarations.
+    m_writer->dedent();
+    m_writer->emit("};\n\n");
+}
+
+void CLikeSourceEmitter::emitComInterfacesOfClass(
+    IRClassType* classType,
+    List<IRWitnessTable*> const& comWitnessTables)
+{
+    // The interfaces live in a member that follows the object header, rather than in base
+    // classes of the class itself. A base class with virtual functions would put its virtual
+    // table pointer at the start of the object, where the reference count has to be.
+    m_writer->emit("struct ComInterfaces");
+    bool isFirstInterface = true;
+    for (auto wt : comWitnessTables)
+    {
+        m_writer->emit(isFirstInterface ? " : public " : ", public ");
+        m_writer->emit(getName(wt->getConformanceType()));
+        isFirstInterface = false;
+    }
+    m_writer->emit("\n{\n");
+    m_writer->indent();
+
+    auto destroyDecoration = classType->findDecoration<IRObjectDestroyFunctionDecoration>();
+    SLANG_RELEASE_ASSERT(destroyDecoration);
+    m_writer->emit("SLANG_OBJECT_COM_INTERFACES(");
+    m_writer->emit(getName(classType));
+    m_writer->emit(", ");
+    m_writer->emit(getName(destroyDecoration->getDestroyFunc()));
+    m_writer->emit(")\n");
+    m_writer->emit("void* getInterface(const Guid & uuid)\n{\n");
+    m_writer->indent();
+    m_writer->emit("if (uuid == ISlangUnknown::getTypeGuid()) return "
+                   "static_cast<ISlangUnknown*>(this);\n");
+    for (auto wt : comWitnessTables)
+    {
+        auto interfaceName = getName(wt->getConformanceType());
+        m_writer->emit("if (uuid == ");
+        m_writer->emit(interfaceName);
+        m_writer->emit("::getTypeGuid())\n");
+        m_writer->indent();
+        m_writer->emit("return static_cast<");
+        m_writer->emit(interfaceName);
+        m_writer->emit("*>(this);\n");
+        m_writer->dedent();
+    }
+    m_writer->emit("return nullptr;\n");
+    m_writer->dedent();
+    m_writer->emit("}\n");
+
+    // The methods are defined after the class, by `emitComWitnessTable`.
     for (auto wt : comWitnessTables)
     {
         for (auto wtEntry : wt->getChildren())
@@ -4816,7 +4834,8 @@ void CLikeSourceEmitter::emitClass(IRClassType* classType)
     }
 
     m_writer->dedent();
-    m_writer->emit("};\n\n");
+    m_writer->emit("};\n");
+    m_writer->emit("ComInterfaces comInterfaces;\n");
 }
 
 void CLikeSourceEmitter::emitInterpolationModifiers(
@@ -5393,6 +5412,17 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
         break;
     }
 
+    if (auto destroyDecoration = as<IRObjectDestroyFunctionDecoration>(inst))
+    {
+        // Code that releases a reference to a class names the destroy function of the class, so
+        // we declare that function wherever the class is defined. The declaration takes a
+        // pointer to the class, which needs only a declaration of the class; the function is
+        // defined later, once the class it destroys is complete.
+        ensureInstOperand(ctx, inst->getParent(), EmitAction::ForwardDeclaration);
+        ensureInstOperand(ctx, destroyDecoration->getDestroyFunc(), EmitAction::ForwardDeclaration);
+        return;
+    }
+
     if (auto comWitnessDecoration = as<IRCOMWitnessDecoration>(inst))
     {
         // A COMWitnessDecoration marks the interface inheritance of a class.
@@ -5416,7 +5446,13 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
         // Similarly, a `call` instruction only needs the callee
         // to be forward-declared, etc.
 
-        ensureInstOperand(ctx, inst->getOperand(ii), requiredLevel);
+        // A field of class type holds a pointer, so its class only needs a forward
+        // declaration. This lets a class refer to itself, as in `class Node { Node next; }`.
+        auto operand = inst->getOperand(ii);
+        auto operandLevel = requiredLevel;
+        if (as<IRStructField>(inst) && as<IRClassType>(operand))
+            operandLevel = EmitAction::ForwardDeclaration;
+        ensureInstOperand(ctx, operand, operandLevel);
     }
 
     for (auto child : inst->getDecorationsAndChildren())
@@ -5611,6 +5647,7 @@ void CLikeSourceEmitter::emitForwardDeclaration(IRInst* inst)
         emitFuncDecl(cast<IRFunc>(inst));
         break;
     case kIROp_StructType:
+    case kIROp_ClassType:
         m_writer->emit("struct ");
         m_writer->emit(getName(inst));
         m_writer->emit(";\n");

@@ -5544,6 +5544,11 @@ IRInst* IRBuilder::emitAllocObj(IRType* type)
     return emitIntrinsicInst(type, kIROp_AllocObj, 0, nullptr);
 }
 
+IRInst* IRBuilder::emitFreeObject(IRInst* value)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_FreeObject, 1, &value);
+}
+
 IRVar* IRBuilder::emitVar(IRType* type)
 {
     auto allocatedType = getPtrType(type);

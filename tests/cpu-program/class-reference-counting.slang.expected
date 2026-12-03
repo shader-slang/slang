@@ -1,0 +1,20 @@
+result code = 0
+standard error = {
+}
+standard output = {
+count at the start of a new object: 1
+count after linking the object: 2
+type information pointer is null: 1
+owner: 2
+count with a COM reference: 2
+type information pointer is null: 1
+value through the COM reference: 5
+COM only reference: 7
+struct copy: 14
+borrowed parameters: 3
+array: 140
+select: 1 2
+conditional assignment: 7 0
+long chain: 1
+live objects: 0
+}

@@ -1096,6 +1096,21 @@ local insts = {
 		},
 	},
 	{ allocObj = {} },
+	-- Explicit reference counting of class instances. The ownership pass
+	-- (slang-ir-explicit-ownership.cpp) inserts these instructions, so every back end executes the
+	-- same reference-count operations instead of deriving its own.
+	--
+	-- `retain(value)` adds one reference to the object that `value` refers to. A null reference is
+	-- ignored.
+	{ retain = { operands = { { "value" } } } },
+	-- `release(value)` drops one reference. When that was the last reference, it runs the destroy
+	-- function that `ObjectDestroyFunctionDecoration` names on the object's class. A null
+	-- reference is ignored.
+	{ release = { operands = { { "value" } } } },
+	-- `freeObject(value)` returns the storage of an object whose last reference was released to
+	-- the allocator. It appears only at the end of a compiler-generated destroy function, after
+	-- the object's fields have been released.
+	{ freeObject = { operands = { { "value" } } } },
 	{ globalValueRef = { operands = { { "value" } } } },
 	{ makeUInt64 = { operands = { { "low" }, { "high" } } } },
 	{ makeVector = {} },
@@ -2726,6 +2741,14 @@ local insts = {
 			{
 				NonDynamicUniformReturnDecoration = {
 					-- Marks a function whose return value is never dynamic uniform.
+				},
+			},
+			{
+				ObjectDestroyFunctionDecoration = {
+					-- Names the compiler-generated function that releases the fields of an instance of
+					-- the decorated class and frees its storage. `release` calls it when an object's
+					-- last reference is dropped.
+					operands = { { "destroyFunc" } },
 				},
 			},
 			{

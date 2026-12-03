@@ -59,6 +59,7 @@
 #include "slang/ir-passes/slang-ir-expand-autodiff-parameter-contexts.h"
 #include "slang/ir-passes/slang-ir-explicit-global-context.h"
 #include "slang/ir-passes/slang-ir-explicit-global-init.h"
+#include "slang/ir-passes/slang-ir-explicit-ownership.h"
 #include "slang/ir-passes/slang-ir-fix-entrypoint-callsite.h"
 #include "slang/ir-passes/slang-ir-float-non-uniform-resource-index.h"
 #include "slang/ir-passes/slang-ir-fuse-satcoop.h"
@@ -3227,6 +3228,21 @@ SlangResult CodeGenContext::emitEntryPointsSourceFromIR(ComPtr<IArtifact>& outAr
 
         // Perform final simplifications to help emit logic to generate more compact code.
         simplifyForEmit(irModule, targetRequest);
+
+        // C++ code holds class references as raw pointers, so the reference counting of class
+        // instances has to be explicit in the IR. The ownership pass releases each reference
+        // after the last use it sees, so it runs after every other transformation: a later pass
+        // that moved or duplicated a use of an object, as `eliminatePhis` and `simplifyForEmit`
+        // do, could place that use after the release that frees the object.
+        if (isCPUTarget(targetRequest) && !isCPUTargetViaLLVM(targetRequest))
+        {
+            wrapPass(
+                this,
+                "insertExplicitOwnership",
+                [](IRModule* module) { insertExplicitOwnership(module); },
+                irModule);
+            validateIRModuleIfEnabled(this, irModule);
+        }
 
         metadata = linkedIR.metadata;
 

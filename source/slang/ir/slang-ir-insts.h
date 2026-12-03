@@ -4193,6 +4193,10 @@ $(type_info.return_type) $(type_info.method_name)(
 
     IRInst* emitAllocObj(IRType* type);
 
+    /// Emit `freeObject(value)`, which returns the storage of an object whose last reference was
+    /// released to the allocator.
+    IRInst* emitFreeObject(IRInst* value);
+
     IRVar* emitVar(IRType* type);
     IRVar* emitVar(IRType* type, AddressSpace addressSpace);
 
@@ -5196,6 +5200,11 @@ $(type_info.return_type) $(type_info.method_name)(
     {
         IRInst* args[] = {primalType, primalInst, witnessTable};
         addDecoration(value, kIROp_DifferentialInstDecoration, args, 3);
+    }
+
+    void addObjectDestroyFunctionDecoration(IRInst* classType, IRInst* destroyFunc)
+    {
+        addDecoration(classType, kIROp_ObjectDestroyFunctionDecoration, &destroyFunc, 1);
     }
 
     void addCOMWitnessDecoration(IRInst* value, IRInst* witnessTable)

@@ -893,5 +893,9 @@ return {
 	["Type.BuiltinGenericType.HLSLStructuredBufferTypeBase.UnsizedStructuredBuffer"] = 917,
 	["Type.BuiltinGenericType.HLSLStructuredBufferTypeBase.UnsizedRWStructuredBuffer"] = 918,
 	["sizedBufferToUnsizedBuffer"] = 919,
-	["Type.PtrTypeBase.BorrowInParamBase.ByValueBorrowInParam"] = 920
+	["Type.PtrTypeBase.BorrowInParamBase.ByValueBorrowInParam"] = 920,
+	["retain"] = 921,
+	["release"] = 922,
+	["freeObject"] = 923,
+	["Decoration.ObjectDestroyFunctionDecoration"] = 924
 }
