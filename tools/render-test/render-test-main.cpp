@@ -2201,6 +2201,11 @@ SLANG_TEST_TOOL_API void cleanDeviceCache()
     DeviceCache::cleanCache();
 }
 
+SLANG_TEST_TOOL_API void printDeviceCacheStats()
+{
+    DeviceCache::printStats();
+}
+
 SLANG_TEST_TOOL_API SlangResult innerMain(
     Slang::StdWriters* stdWriters,
     SlangSession* sharedSession,

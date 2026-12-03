@@ -42,6 +42,15 @@ public:
         std::size_t operator()(const DeviceCacheKey& key) const;
     };
 
+    // Hit/miss/eviction counters for a process's cache. They observe device churn when running
+    // with several test servers; CUDA devices are not cached and are not counted.
+    struct Counters
+    {
+        uint64_t hits = 0;
+        uint64_t misses = 0;
+        uint64_t evictions = 0;
+    };
+
     struct CachedDevice
     {
         Slang::ComPtr<rhi::IDevice> device;
@@ -68,6 +77,8 @@ private:
 
     static void evictLeastRecentlyUsedDeviceIfNeeded();
 
+    static Counters& getCounters();
+
 public:
     // Acquires or reuses a device for `desc` and returns the bridge it is wired to via `outBridge`
     // (both out-params required). A reused device returns its original bridge, so the caller can
@@ -76,6 +87,11 @@ public:
         const rhi::DeviceDesc& desc,
         rhi::IDevice** outDevice,
         Slang::RefPtr<renderer_test::CoreToRHIDebugBridge>* outBridge);
+
+    // Prints the hit/miss/eviction counters to stderr, for the test harness's exit report. To
+    // stderr because test-server's stdout is the JSON-RPC transport, which stray bytes would
+    // corrupt.
+    static void printStats();
 
     static void cleanCache();
 };

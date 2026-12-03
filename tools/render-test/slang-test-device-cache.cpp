@@ -1,6 +1,7 @@
 #include "slang-test-device-cache.h"
 
 #include <algorithm>
+#include <cstdio>
 
 // Static member accessor functions (Meyer's singleton pattern)
 // This ensures proper destruction order - function-local statics are destroyed
@@ -24,6 +25,12 @@ DeviceCache::getDeviceCache()
 uint64_t& DeviceCache::getNextUseOrder()
 {
     static uint64_t instance = 0;
+    return instance;
+}
+
+DeviceCache::Counters& DeviceCache::getCounters()
+{
+    static Counters instance;
     return instance;
 }
 
@@ -76,6 +83,7 @@ void DeviceCache::evictLeastRecentlyUsedDeviceIfNeeded()
     if (lruIt != deviceCache.end())
     {
         deviceCache.erase(lruIt);
+        getCounters().evictions++;
     }
 }
 
@@ -125,11 +133,13 @@ SlangResult DeviceCache::acquireDevice(
         // Hit: return the cached device and the bridge it was created with (stored together).
         SLANG_ASSERT(it->second.bridge);
         it->second.lastUseOrder = nextUseOrder++;
+        getCounters().hits++;
         *outDevice = it->second.device.get();
         (*outDevice)->addRef();
         *outBridge = it->second.bridge;
         return SLANG_OK;
     }
+    getCounters().misses++;
 
     // Miss: create the device wired to a fresh retained bridge, and cache them together so a
     // later hit returns the same bridge.
@@ -165,6 +175,18 @@ SlangResult DeviceCache::acquireDevice(
     return SLANG_OK;
 }
 
+
+void DeviceCache::printStats()
+{
+    std::lock_guard<std::mutex> lock(getMutex());
+    auto& counters = getCounters();
+    fprintf(
+        stderr,
+        "device-cache: hits=%llu misses=%llu evictions=%llu\n",
+        (unsigned long long)counters.hits,
+        (unsigned long long)counters.misses,
+        (unsigned long long)counters.evictions);
+}
 
 void DeviceCache::cleanCache()
 {

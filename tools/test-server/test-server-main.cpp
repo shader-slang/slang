@@ -896,10 +896,18 @@ SlangResult _execute(int argc, const char* const* argv)
     // up explicitly, its destructor runs during process exit (__run_exit_handlers)
     // after the GPU driver's own static destructors, causing segfaults from
     // corrupted vtables.
+    // Before cleaning, print the cache's hit/miss/eviction counters so a parallel
+    // run's device churn is measurable per server. Counters go to stderr because
+    // this process's stdout is the JSON-RPC transport.
+    typedef void (*PrintDeviceCacheStatsFunc)();
     typedef void (*CleanDeviceCacheFunc)();
     ISlangSharedLibrary* renderTestLib = server.loadSharedLibrary("render-test-tool");
     if (renderTestLib)
     {
+        auto printFunc =
+            (PrintDeviceCacheStatsFunc)renderTestLib->findFuncByName("printDeviceCacheStats");
+        if (printFunc)
+            printFunc();
         auto cleanFunc = (CleanDeviceCacheFunc)renderTestLib->findFuncByName("cleanDeviceCache");
         if (cleanFunc)
             cleanFunc();
