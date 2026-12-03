@@ -234,10 +234,10 @@ public:
     /// bit set converts to its unsigned value.
     ///
     /// Examples:
-    /// - convertIntToFloatValue(UInt64Type(0xFFFFFFFFFFFFFFFF)) == 18446744073709551616.0
-    ///   (2^64, after rounding)
-    /// - convertIntToFloatValue(Int64Type(-1)) == -1.0
-    /// - convertIntToFloatValue(BoolType(true)) == 1.0
+    /// - convertIntToFloatValue(constructFromValue(MathIntType::UInt64Type,
+    ///   0xFFFFFFFFFFFFFFFFULL)) == 18446744073709551616.0 (2^64, after rounding)
+    /// - convertIntToFloatValue(constructFromValue(MathIntType::Int64Type, -1)) == -1.0
+    /// - convertIntToFloatValue(constructFromValue(MathIntType::BoolType, true)) == 1.0
     static double convertIntToFloatValue(const MathIntValue& value);
 
     MathIntOps() = delete;
