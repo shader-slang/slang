@@ -4250,11 +4250,12 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         // `-incomplete-library`. Another module defines the symbol, and a later `spirv-link`
         // combines that module with this one. The SPIR-V specification allows a function
         // without a body only as an import, so the declaration gets Import linkage under the
-        // module's `Linkage` capability. The providing side is a different compile: a
-        // precompiled module's copy of the function is exported by the
-        // `DownstreamModuleImportDecoration` case in `emitDecoration`, which supplies its own
-        // Import on the importing compile. A function can never reach this branch carrying
-        // both decorations, or it would get two `LinkageAttributes`.
+        // module's `Linkage` capability. The providing and importing sides are two compiles of
+        // the same function: the precompiled module's copy gets its Export from the
+        // `DownstreamModuleExportDecoration` case in `emitDecoration`, while the importing
+        // compile's copy gets its Import from the `DownstreamModuleImportDecoration` case. A
+        // function can never reach this branch carrying both decorations, or it would get two
+        // `LinkageAttributes`.
         //
         if (auto importDecoration = irFunc->findDecoration<IRImportDecoration>())
         {

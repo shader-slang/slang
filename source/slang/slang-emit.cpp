@@ -3840,7 +3840,7 @@ static SlangResult createArtifactFromIR(
             // legitimately carry `Linkage` and `Import` for a library that is not yet whole,
             // which the Vulkan validation rules reject. Without a link, the artifact is exactly
             // `spirv`, so its blob covers both cases. When optimization follows, the shipped
-            // module is the optimizer's output, as before this change.
+            // module is the optimizer's output — validation runs before optimization.
             ComPtr<ISlangBlob> moduleToValidate;
             SLANG_RETURN_ON_FAIL(
                 artifact->loadBlob(ArtifactKeep::Yes, moduleToValidate.writeRef()));
