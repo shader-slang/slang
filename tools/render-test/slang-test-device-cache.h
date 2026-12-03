@@ -7,11 +7,13 @@
 #include <unordered_map>
 #include <vector>
 
-// Device Cache for preventing NVIDIA Tegra driver state corruption
-// This cache reuses Vulkan instances and devices to avoid the VK_ERROR_INCOMPATIBLE_DRIVER
-// issue that occurs after ~19 device creation/destruction cycles on Tegra platforms.
-// Uses ComPtr for automatic device lifecycle management - devices are released when removed from
-// cache.
+// Process-wide cache of RHI devices, each stored with the debug bridge it was created with.
+// The cache exists for two reasons: reusing devices avoids repeated device creation, which
+// corrupts driver state on some Tegra Vulkan drivers after enough create/destroy cycles, and
+// capping the live entries (evicting the least recently used at MAX_CACHED_DEVICES) keeps a
+// test server inside the machine-wide driver context pool that running several servers in
+// parallel would otherwise exhaust. acquireDevice keys entries only by what changes the device
+// itself, so one entry serves every compilation setting for an API.
 class DeviceCache
 {
 public:
@@ -43,7 +45,9 @@ public:
     };
 
     // Hit/miss/eviction counters for a process's cache. They observe device churn when running
-    // with several test servers; CUDA devices are not cached and are not counted.
+    // with several test servers; CUDA devices are not cached and are not counted. `misses` counts
+    // lookup misses, including creation attempts that subsequently fail — a failed creation
+    // inserts nothing but still bumped `misses`, so `misses` measures churn, not entry count.
     struct Counters
     {
         uint64_t hits = 0;
