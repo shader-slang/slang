@@ -462,10 +462,13 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
         REQUIRED_BY slang-test
         FOLDER test/tools
     )
-    # The #11856 unit test drives DeviceCache::acquireDevice, so compile it into this module too.
+    # The #11856 unit test drives DeviceCache::acquireDevice, so compile it into this module too;
+    # the feature-name-map file goes with it so the profile-mapping unit test exercises the same
+    # implementation render-test uses.
     target_sources(
         gfx-unit-test
         PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/render-test/slang-feature-name-map.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/render-test/slang-test-device-cache.cpp
     )
 
