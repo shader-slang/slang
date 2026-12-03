@@ -3832,8 +3832,18 @@ static SlangResult createArtifactFromIR(
 
         if (needsValidation)
         {
-            const SlangResult validationResult =
-                compiler->validate((uint32_t*)spirv.getBuffer(), int(spirv.getCount() / 4));
+            // The validator checks the module this compile ships. When `needsLink` ran, `artifact`
+            // is the linked module, while `spirv` still holds only the first input to the link — a
+            // module that may legitimately carry `Linkage` capability and `Import` decorations for
+            // a library that is not yet whole, which the Vulkan validation rules reject. Loading
+            // the blob from `artifact` covers both cases: without a link, the artifact is exactly
+            // the `spirv` buffer.
+            ComPtr<ISlangBlob> moduleToValidate;
+            SLANG_RETURN_ON_FAIL(artifact->loadBlob(ArtifactKeep::Yes, moduleToValidate.writeRef()));
+            uint32_t* validateWords = (uint32_t*)moduleToValidate->getBufferPointer();
+            const int validateWordCount = int(moduleToValidate->getBufferSize() / sizeof(SpvWord));
+
+            const SlangResult validationResult = compiler->validate(validateWords, validateWordCount);
 
             if (validationResult == SLANG_E_NOT_AVAILABLE)
             {
@@ -3852,7 +3862,7 @@ static SlangResult createArtifactFromIR(
                 // `diagnose()` aborts the compile by throwing; the abort unwinds to the
                 // API-boundary guard that catches it. The `return SLANG_FAIL` below is reached
                 // only if that severity is ever lowered below `Severity::Fatal`.
-                compiler->disassemble((uint32_t*)spirv.getBuffer(), int(spirv.getCount() / 4));
+                compiler->disassemble(validateWords, validateWordCount);
                 codeGenContext->getSink()->diagnose(Diagnostics::SpirvValidationFailed{});
                 return SLANG_FAIL;
             }
