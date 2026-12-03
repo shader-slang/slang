@@ -77,6 +77,17 @@ Available APIs:
 - `-use-shared-library`: Run tests in-process using shared library
 - `-use-test-server`: Run tests using test server
 - `-use-fully-isolated-test-server`: Run each test in isolated server
+- `-cache-rhi-device [true|false]`: Reuse the GPU device between tests (default: true)
+- `-order-by-device [true|false]`: Run the tests that need a GPU device in the order of
+  their device (default: true). slang-test first runs all other tests. Then the test servers
+  take the GPU tests from one list that is sorted by API. All servers work on the same device
+  at the same time, so each server creates a device once, and does not switch between devices.
+  When the key changes, a test server releases the devices that it created for the earlier keys.
+  It has no effect with `-shuffle-tests` or `-explicit-test-order`.
+
+To see how well the device cache works, set the environment variable
+`SLANG_TEST_DEVICE_CACHE_STATS`. Each test server then prints the number of cache hits, misses
+and evictions, and the peak number of devices, when it exits.
 
 ### Output Options
 
