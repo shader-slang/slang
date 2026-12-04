@@ -1443,7 +1443,16 @@ InheritanceInfo SharedSemanticsContext::_calcInheritanceInfo(
     // the type, or extends a generic `T` type that are constrained
     // on one of the interfaces that our type conforms to.
     //
-    if (auto directAggTypeDeclRef = declRef.as<AggTypeDecl>())
+    // No extension applies to an interface type itself. An `extension`
+    // that targets an interface is rejected, so the only candidates
+    // registered on an interface (or its bases) are extensions of a
+    // generic `T` constrained on it, which apply to the types that
+    // conform to the interface. Applying them to the interface type
+    // never succeeds, but solving their generic arguments for every
+    // specialization of a generic interface is expensive.
+    //
+    bool isInterface = declRef.as<InterfaceDecl>() != nullptr;
+    if (auto directAggTypeDeclRef = declRef.as<AggTypeDecl>(); directAggTypeDeclRef && !isInterface)
     {
         considerExtension(directAggTypeDeclRef, nullptr);
     }
@@ -1451,7 +1460,7 @@ InheritanceInfo SharedSemanticsContext::_calcInheritanceInfo(
     {
         considerExtension(directFuncDeclRef, nullptr);
     }
-    if (!declRef.as<ExtensionDecl>())
+    if (!declRef.as<ExtensionDecl>() && !isInterface)
     {
         HashSet<Type*> supTypesConsideredForExtensionApplication;
         Dictionary<Type*, SubtypeWitness*> additionalSubtypeWitnesses;
