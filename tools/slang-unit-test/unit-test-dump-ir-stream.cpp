@@ -19,7 +19,8 @@ static bool _contains(const String& text, const char* expected)
     return text.getUnownedSlice().indexOf(UnownedStringSlice(expected)) >= 0;
 }
 
-/// Deletes the file at `path` on scope exit; an empty path owns nothing.
+/// Deletes the file at `path` on scope exit; an empty path owns nothing. Copying is
+/// deleted because two guards owning the same path would delete it twice.
 struct TempFile
 {
     String path;
@@ -30,6 +31,9 @@ struct TempFile
         : path(std::move(inPath))
     {
     }
+
+    TempFile(const TempFile&) = delete;
+    TempFile& operator=(const TempFile&) = delete;
 
     ~TempFile()
     {
