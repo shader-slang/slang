@@ -3069,22 +3069,17 @@ static bool receivedNullResult(JSONRPCConnection* connection)
 
 TestResult runLanguageServerTest(TestContext* context, TestInput& input)
 {
-    // We don't support running language server tests in parallel yet.
-    std::lock_guard lock(context->mutex);
-
-    if (!context->m_languageServerConnection)
+    // Each thread has its own language server, so the tests of different threads do not share
+    // any state and need no lock.
+    auto connection = context->getOrCreateLanguageServerConnection();
+    if (!connection)
     {
-        if (SLANG_FAILED(context->createLanguageServerJSONRPCConnection(
-                context->m_languageServerConnection)))
-        {
-            return TestResult::Fail;
-        }
+        return TestResult::Fail;
     }
     if (context->isCollectingRequirements())
     {
         return TestResult::Pass;
     }
-    auto connection = context->m_languageServerConnection.Ptr();
     LanguageServerProtocol::InitializeParams initParams;
     LanguageServerProtocol::WorkspaceFolder wsFolder;
     wsFolder.name = "test";
