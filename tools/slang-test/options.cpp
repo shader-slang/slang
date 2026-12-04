@@ -10,6 +10,17 @@
 
 using namespace Slang;
 
+bool isRemovedTestCategoryDirective(const UnownedStringSlice& command, char const* cursor)
+{
+    if (command == "TEST_CATEGORY")
+        return true;
+    if (command != "TEST" && command != "DIAGNOSTIC_TEST")
+        return false;
+    // At this cursor, right after the directive name, a '(' can only be the removed category
+    // slot; the command's own options, such as `SIMPLE(filecheck=CHECK)`, follow a ':'.
+    return cursor != nullptr && *cursor == '(';
+}
+
 /* We need a way to differentiate a subCommand from say a test prefix. Here
 we assume a command is just alpha characters or -, and this would differentiate it from
 typical prefix usage (which is generally a directory). */
@@ -705,8 +716,8 @@ static bool _parseBoolOperand(const char* value)
         }
     }
 
-    // The APIs the user enabled with `-api`, before the availability filter below limits
-    // `enabledApis` to what this machine has.
+    // The APIs the user enabled with `-api` (all of them when no `-api` was given), before the
+    // availability filter below limits `enabledApis` to what this machine has.
     const RenderApiFlags userEnabledApis = optionsOut->enabledApis;
 
     {

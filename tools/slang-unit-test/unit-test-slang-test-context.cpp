@@ -310,6 +310,7 @@ SLANG_UNIT_TEST(slangTestOptionsRejectRemovedCategoryOptions, NoRenderApi)
         StringBuilder text;
         SLANG_CHECK(SLANG_FAILED(parseTestOptions(args, options, text)));
         SLANG_CHECK(text.toString().indexOf("#14864") != -1);
+        SLANG_CHECK(text.toString().indexOf(option) != -1);
     }
 
     Options options;
@@ -317,4 +318,42 @@ SLANG_UNIT_TEST(slangTestOptionsRejectRemovedCategoryOptions, NoRenderApi)
     SLANG_CHECK(SLANG_SUCCEEDED(
         parseTestOptions({"-exclude-prefix", "tests/compute/my-test"}, options, text)));
     SLANG_CHECK(options.excludePrefixes.getCount() == 1);
+}
+
+// A target line makes a test for an API the user enabled with `-api` even when the machine does not
+// have the API: the run reports that test as ignored instead of silently dropping it
+// (shader-slang/slang#14864). `synthesizedTestApis` therefore keeps the user's selection, while
+// `enabledApis` is limited to the available APIs. The check is host-independent, because the
+// synthesis scope is deliberately cut before availability filtering.
+SLANG_UNIT_TEST(slangTestOptionsSynthesizedApisKeepUserEnabledApis, NoRenderApi)
+{
+    Options options;
+    StringBuilder text;
+    SLANG_CHECK(SLANG_SUCCEEDED(parseTestOptions({"-api", "vk+dx12"}, options, text)));
+    SLANG_CHECK(
+        (options.synthesizedTestApis & (RenderApiFlag::Vulkan | RenderApiFlag::D3D12)) ==
+        (RenderApiFlag::Vulkan | RenderApiFlag::D3D12));
+}
+
+// The removed category syntax (shader-slang/slang#14864) must fail a file's gather, so a leftover
+// cannot parse to nothing and silently disappear from a run. These checks pin the detection that
+// the gather routes every TEST, DIAGNOSTIC_TEST and TEST_CATEGORY directive through.
+SLANG_UNIT_TEST(slangTestDetectsRemovedCategoryDirectives, NoRenderApi)
+{
+    using Slang::UnownedStringSlice;
+    SLANG_CHECK(isRemovedTestCategoryDirective(
+        UnownedStringSlice::fromLiteral("TEST"), "(compute, vulkan):SIMPLE:"));
+    SLANG_CHECK(isRemovedTestCategoryDirective(
+        UnownedStringSlice::fromLiteral("DIAGNOSTIC_TEST"), "(dxc):SIMPLE(diag=CHK):"));
+    SLANG_CHECK(isRemovedTestCategoryDirective(
+        UnownedStringSlice::fromLiteral("TEST_CATEGORY"), "(wave, compute)"));
+    SLANG_CHECK(isRemovedTestCategoryDirective(
+        UnownedStringSlice::fromLiteral("TEST_CATEGORY"), ""));
+
+    // The command's own options, such as `SIMPLE(filecheck=CHECK)`, follow a ':' and are not
+    // category syntax, and an unrelated directive is left alone.
+    SLANG_CHECK(!isRemovedTestCategoryDirective(
+        UnownedStringSlice::fromLiteral("TEST"), ":SIMPLE(filecheck=CHECK):"));
+    SLANG_CHECK(!isRemovedTestCategoryDirective(
+        UnownedStringSlice::fromLiteral("TEST_INPUT"), "(stride=4):"));
 }

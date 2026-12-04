@@ -7,6 +7,12 @@
 #include "core/slang-render-api-util.h"
 #include "test-reporter.h"
 
+// Returns true when the directive `command`, followed in the test file by `cursor`, carries the
+// removed category syntax (shader-slang/slang#14864): a `(<category list>)` after TEST or
+// DIAGNOSTIC_TEST, or a TEST_CATEGORY directive. slang-test fails the gather of such a file, so
+// the line cannot parse to nothing and silently disappear from a run.
+bool isRemovedTestCategoryDirective(const Slang::UnownedStringSlice& command, char const* cursor);
+
 enum class SpawnType
 {
     Default,          ///< Default - typically uses shared library, on CI may use TestServer

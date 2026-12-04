@@ -311,21 +311,39 @@ static bool _isEndOfLineOrParens(char c)
 // Reports that a test file still uses the removed category syntax, and fails the gather of that
 // file. The category feature is gone (shader-slang/slang#14864), so a `(<category list>)` after a
 // directive name can only be a leftover, and a leftover must stop the run loudly rather than
-// select nothing: a line that parsed to no tests would silently disappear from the run.
-static SlangResult _reportRemovedCategories(TestContext* context, const String& filePath)
+// select nothing: a line that parsed to no tests would silently disappear from the run. The
+// message names the directive's line, which the caller recovers from `cursor` (the position
+// right after the directive name) so the file's author does not have to re-scan by hand.
+static SlangResult _reportRemovedCategories(
+    TestContext* context,
+    const String& filePath,
+    const UnownedStringSlice& fileContents,
+    char const* cursor)
 {
-    const char* message = "Test categories were removed (shader-slang/slang#14864); remove the "
-                          "'(<category list>)' from this line in file '%s'\n";
+    Index line = 1;
+    for (char const* c = fileContents.begin(); c < cursor; ++c)
+    {
+        line += (*c == '\n');
+    }
+
     if (context && context->getTestReporter())
     {
+        // messageFormat takes a '\n'-free literal: the reporter adds its own separators.
         context->getTestReporter()->messageFormat(
             TestMessageType::RunError,
-            message,
+            "Test categories were removed (shader-slang/slang#14864); remove the "
+            "'(<category list>)' from line %d of file '%s'",
+            int(line),
             filePath.getBuffer());
     }
     else
     {
-        fprintf(stderr, message, filePath.getBuffer());
+        fprintf(
+            stderr,
+            "Test categories were removed (shader-slang/slang#14864); remove the "
+            "'(<category list>)' from line %d of file '%s'\n",
+            int(line),
+            filePath.getBuffer());
     }
     return SLANG_FAIL;
 }
@@ -875,18 +893,15 @@ static SlangResult _gatherTestsForFile(
             }
         }
 
-        if (command == "TEST_CATEGORY")
+        // A leftover category list (or a TEST_CATEGORY line) fails the gather of the file, so the
+        // line cannot parse to nothing and silently disappear from the run.
+        if (isRemovedTestCategoryDirective(command, cursor))
         {
-            return _reportRemovedCategories(context, filePath);
+            return _reportRemovedCategories(context, filePath, fileContents.getUnownedSlice(), cursor);
         }
 
         if (command == "TEST")
         {
-            if (*cursor == '(')
-            {
-                return _reportRemovedCategories(context, filePath);
-            }
-
             SlangResult testRes = _gatherTestOptions(&cursor, testDetails.options);
             if (SLANG_FAILED(testRes))
             {
@@ -922,11 +937,6 @@ static SlangResult _gatherTestsForFile(
         }
         else if (command == "DIAGNOSTIC_TEST")
         {
-            if (*cursor == '(')
-            {
-                return _reportRemovedCategories(context, filePath);
-            }
-
             SlangResult diagRes = _gatherTestOptions(&cursor, testDetails.options);
             if (SLANG_FAILED(diagRes))
             {
@@ -6453,15 +6463,29 @@ TestResult runTest(
     TestOptions const& testOptions)
 {
     // Diagnostic tests validate front-end diagnostics that slangc emits before any backend
-    // runs, so they normally need no backend and run everywhere. The exception is
-    // `-emit-cpu-via-llvm`, which forces the slang-llvm backend before the diagnostic is
-    // reached; capture that here too. This branch returns before the general
-    // `_extractSlangCTestRequirements` path runs, so the two checks stay disjoint.
+    // runs, so they normally need no backend and run everywhere. Two arguments make an exception.
+    // `-emit-cpu-via-llvm` forces the slang-llvm backend before the diagnostic is reached, and a
+    // `-pass-through` backend is by construction exercised for its error reporting (for example
+    // tests/cross-compile/dxc-error.hlsl pins DXC's own error text), so a machine without that
+    // backend reports the test as ignored. `-target` alone stays requirement-free: a front-end
+    // diagnostic aborts compilation before the target backend runs. This branch returns before
+    // the general `_extractSlangCTestRequirements` path runs, so the checks stay disjoint.
     if (context->isCollectingRequirements() && testOptions.type == TestOptions::Diagnostic)
     {
         if (_hasOption(testOptions.args, "-emit-cpu-via-llvm"))
         {
             context->getTestRequirements()->addUsedBackEnd(SLANG_PASS_THROUGH_LLVM);
+        }
+
+        const Index passThroughIndex = testOptions.args.indexOf("-pass-through");
+        if (passThroughIndex >= 0 && passThroughIndex + 1 < testOptions.args.getCount())
+        {
+            const SlangPassThrough passThrough = TypeTextUtil::findPassThrough(
+                testOptions.args[passThroughIndex + 1].getUnownedSlice());
+            if (passThrough != SLANG_PASS_THROUGH_NONE)
+            {
+                context->getTestRequirements()->addUsedBackEnd(passThrough);
+            }
         }
         return TestResult::Pass;
     }
@@ -6613,9 +6637,10 @@ static void _calcSynthesizedTests(
 //     //TEST:COMPARE_COMPUTE(targets=cuda): -option-b
 //
 // The first line makes a `cuda` test with `-option-a`, and the second line makes a `cuda` test with
-// `-option-b`. They are two different tests. The option `-synthesizedTestApi` of `slang-test`, and
-// the APIs that the machine has, limit every line. The function sets `outTargetApis` to the APIs
-// that it made tests for.
+// `-option-b`. They are two different tests. The option `-synthesizedTestApi` of `slang-test` limits
+// every line. A target of an API that the machine does not have is made too: the run loop reports
+// it as ignored (see `_canIgnore`), so the run shows why it did not run. The function sets
+// `outTargetApis` to the APIs that it made tests for.
 static void _calcTargetTests(
     TestContext* context,
     const List<TestDetails>& srcTests,
@@ -7854,7 +7879,6 @@ static TestResult _asTestResult(ToolReturnCode retCode)
 /// `NoRenderApi` is a compile test, so `-compile-test false` skips it.
 static SlangResult runUnitTestModule(
     TestContext* context,
-    TestOptions& testOptions,
     SpawnType spawnType,
     const char* moduleName)
 {
@@ -7923,7 +7947,7 @@ static SlangResult runUnitTestModule(
         }
 
         auto reporter = context->getTestReporter();
-        TestOptions options = testOptions;
+        TestOptions options;
         options.command = test.command;
 
         // A unit test that uses no API that `-api` has enabled, or that uses no API when
@@ -8315,13 +8339,11 @@ SlangResult innerMain(int argc, char** argv)
 
                 // Run the unit tests
                 {
-                    TestOptions testOptions;
-                    runUnitTestModule(&context, testOptions, spawnType, "slang-unit-test-tool");
+                    runUnitTestModule(&context, spawnType, "slang-unit-test-tool");
                 }
 
                 {
-                    TestOptions testOptions;
-                    runUnitTestModule(&context, testOptions, spawnType, "gfx-unit-test-tool");
+                    runUnitTestModule(&context, spawnType, "gfx-unit-test-tool");
                 }
             }
 

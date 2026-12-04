@@ -225,7 +225,9 @@ The result is the union of the tokens. A hyphen between names removes more than 
 
 Follow these rules:
 
-- `slang-test` makes a test only for an API that the machine has, and that the option `-synthesizedTestApi` allows. By default, all APIs are allowed.
+- `slang-test` makes a test for an API that the options `-api` and `-synthesizedTestApi` allow. A
+  target of an API that the machine does not have is made too, and reported as ignored, so the run
+  shows why it did not run.
 - A line runs for all of its targets. Another line of the file does not change this, even if that line tests the same target. For example, `targets=all` with `-option-a` and `targets=cuda` with `-option-b` give two different `cuda` tests.
 - A `DISABLE_TEST` line does not switch a target off for another line. Use `targets=all-<name>`.
 - Use `+` between the names, and not a comma. A comma separates the options of the test line, so `targets=vk,cpu` is the option `targets=vk` and the option `cpu`. `slang-test` reports an error for this.
