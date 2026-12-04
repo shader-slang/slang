@@ -207,8 +207,13 @@ public:
     TestReporter* getTestReporter();
     SlangResult createLanguageServerJSONRPCConnection(Slang::RefPtr<Slang::JSONRPCConnection>& out);
 
+    /// Returns the connection of the calling thread to its own language server, and starts the
+    /// server on the first call. Each thread has its own server, so the language server tests do
+    /// not need a lock, and they run in parallel with each other and with the other tests. Returns
+    /// nullptr if the server does not start.
+    Slang::JSONRPCConnection* getOrCreateLanguageServerConnection();
+
     std::mutex mutex;
-    Slang::RefPtr<Slang::JSONRPCConnection> m_languageServerConnection;
 
     bool isRetry = false;
     std::mutex mutexFailedTests;
@@ -243,6 +248,8 @@ protected:
     };
 
     Slang::List<Slang::RefPtr<Slang::JSONRPCConnection>> m_jsonRpcConnections;
+    /// The language server of each thread, indexed by thread like the connections above.
+    Slang::List<Slang::RefPtr<Slang::JSONRPCConnection>> m_languageServerConnections;
     /// Parallel to m_jsonRpcConnections: requests served by each thread's CURRENT server.
     /// Indexed by thread, so it needs no lock for the same reason the connections do not.
     Slang::List<int> m_rpcRequestOrdinals;
