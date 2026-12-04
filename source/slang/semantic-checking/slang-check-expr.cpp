@@ -58,6 +58,26 @@ void SemanticsContext::ExprLocalScope::addBinding(LetExpr* binding)
     }
 }
 
+/* static */ Expr* SemanticsContext::ExprLocalScope::skipBindings(Expr* expr)
+{
+    while (auto letExpr = as<LetExpr>(expr))
+        expr = letExpr->body;
+    return expr;
+}
+
+Expr* SemanticsContext::ExprLocalScope::hoistBindings(ASTBuilder* astBuilder, Expr* expr)
+{
+    while (auto letExpr = as<LetExpr>(expr))
+    {
+        auto binding = astBuilder->create<LetExpr>();
+        binding->decl = letExpr->decl;
+        binding->loc = letExpr->loc;
+        addBinding(binding);
+        expr = letExpr->body;
+    }
+    return expr;
+}
+
 
 /// Move `expr` into a temporary variable and execute `func` on that variable.
 ///
@@ -2291,6 +2311,10 @@ Expr* SemanticsVisitor::CheckTerm(Expr* term)
     // If we have already checked the expr, don't check again.
     if (term->checked)
     {
+        // If it was checked in its own scope, we hoist its `LetExpr` bindings into the current
+        // scope, as if it had been checked here.
+        if (auto exprLocalScope = getExprLocalScope())
+            return exprLocalScope->hoistBindings(m_astBuilder, term);
         return term;
     }
 
@@ -5198,6 +5222,16 @@ Type* SemanticsExprVisitor::getBuiltinArithmeticCommonType(Type* left, Type* rig
     return createVectorType(commonElementType, elementCount);
 }
 
+/// Return whether `expr` calls the `&&` or `||` operator.
+static bool isLogicOperator(InvokeExpr* expr)
+{
+    auto varExpr = as<VarExpr>(expr->functionExpr);
+    if (!varExpr)
+        return false;
+    auto name = getText(varExpr->name);
+    return name == "&&" || name == "||";
+}
+
 Expr* SemanticsExprVisitor::convertToLogicOperatorExpr(InvokeExpr* expr)
 {
     LogicOperatorShortCircuitExpr* newExpr = nullptr;
@@ -5211,7 +5245,7 @@ Expr* SemanticsExprVisitor::convertToLogicOperatorExpr(InvokeExpr* expr)
 
     if (auto varExpr = as<VarExpr>(expr->functionExpr))
     {
-        if ((getText(varExpr->name) == "&&") || (getText(varExpr->name) == "||"))
+        if (isLogicOperator(expr))
         {
             // We only use short-circuiting in scalar input, will fall back
             // to non-short-circuiting in vector input.
@@ -5278,10 +5312,18 @@ Expr* SemanticsExprVisitor::visitInvokeExpr(InvokeExpr* expr)
         OperandTryCoverageRAII operandTryCoverage(
             this,
             shouldDeferArgumentTryCoverage(expr) ? &pendingTryCoverage : nullptr);
-        // Next check the argument expressions
-        for (auto& arg : expr->arguments)
+        // Next check the argument expressions. The right operand of a short-circuiting `&&` or
+        // `||` and the arms of `?:` may be skipped at run time, so we check each of them in its
+        // own scope: their temporaries are then evaluated only when the operand is.
+        Index firstConditionalArg = expr->arguments.getCount();
+        if (as<SelectExpr>(expr) || (m_shouldShortCircuitLogicExpr && isLogicOperator(expr)))
+            firstConditionalArg = 1;
+        for (Index i = 0; i < expr->arguments.getCount(); i++)
         {
-            arg = CheckExpr(arg);
+            auto& arg = expr->arguments[i];
+            arg = i < firstConditionalArg
+                      ? CheckExpr(arg)
+                      : SemanticsVisitor(withExprLocalScope(nullptr)).CheckExpr(arg);
         }
     }
 
@@ -6113,6 +6155,18 @@ struct HigherOrderInvokeExprCheckingActions
         return declRef.as<CallableDecl>();
     }
 
+    // Returns whether a checked candidate binds a receiver-taking method to a value.
+    // For example, `fwd_diff(obj.eval<float>)` can contain several specialized member
+    // candidates. Each binds `obj`, while `Type.eval<float>` leaves the receiver unbound
+    // and a static method has no effective `this` parameter.
+    bool isInstanceBoundMethod(SemanticsVisitor* semantics, Expr* funcExpr)
+    {
+        auto innerExpr = getInnerMostExprFromHigherOrderExpr(funcExpr);
+        auto callableDeclRef = getBaseFunctionDeclRef(semantics, funcExpr);
+        return as<MemberExpr>(innerExpr) && callableDeclRef &&
+               semantics->findEffectiveThisParamInfo(callableDeclRef).has_value();
+    }
+
     /// Return whether `funcExpr`, the function that a `fwd_diff` or `bwd_diff` differentiates, has
     /// a reference parameter and a differentiability attribute. Such a function has already been
     /// rejected at its declaration, so the caller gives the expression an error type instead of
@@ -6288,7 +6342,13 @@ static Expr* _checkHigherOrderInvokeExpr(
 {
     // Check/Resolve inner function declaration.
     SemanticsVisitor subVisitor(semantics->getShared());
-    subVisitor = subVisitor.withSink(semantics->getSink()).allowStaticReferenceToNonStaticMember();
+    // An existential receiver is opened into the caller's expression-local scope. A nested
+    // derivative checks its own operand under the caller's rules.
+    subVisitor = subVisitor.withSink(semantics->getSink())
+                     .withExprLocalScope(semantics->getExprLocalScope());
+    if (!as<HigherOrderInvokeExpr>(expr->baseFunction) ||
+        semantics->getAllowStaticReferenceToNonStaticMember())
+        subVisitor = subVisitor.allowStaticReferenceToNonStaticMember();
     // expr->baseFunction = subVisitor.CheckExpr(expr->baseFunction);
     expr->baseFunction = subVisitor.dispatchExpr(expr->baseFunction, subVisitor);
     expr->baseFunction =
@@ -6299,45 +6359,77 @@ static Expr* _checkHigherOrderInvokeExpr(
 
     auto astBuilder = semantics->getASTBuilder();
 
-    // If base is overloaded expr, we want to return an overloaded expr as check result.
-    // This is done by pushing the `differentiate` operator to each item in the overloaded expr.
+    // Where a method is only named, as by a derivative attribute, its receiver is not used.
+    bool rejectInstanceBoundMethods = !semantics->getAllowStaticReferenceToNonStaticMember();
+    Expr* rejectedCandidate = nullptr;
+    OverloadedExpr2* result = nullptr;
+
+    // Push the higher-order operator into each checked candidate. Keep static overloads
+    // available even when other candidates bind a method to an instance.
     if (auto overloadedExpr = as<OverloadedExpr>(expr->baseFunction))
     {
-        OverloadedExpr2* result = astBuilder->create<OverloadedExpr2>();
+        result = astBuilder->create<OverloadedExpr2>();
         for (auto item : overloadedExpr->lookupResult2)
         {
-            auto lookupResultExpr = semantics->ConstructLookupResultExpr(
+            auto lookupResultExpr = subVisitor.ConstructLookupResultExpr(
                 item,
-                nullptr,
+                overloadedExpr->base,
                 overloadedExpr->name,
                 overloadedExpr->loc,
-                nullptr);
+                overloadedExpr->originalExpr);
+            if (rejectInstanceBoundMethods &&
+                actions->isInstanceBoundMethod(semantics, lookupResultExpr))
+            {
+                rejectedCandidate = lookupResultExpr;
+                continue;
+            }
             auto candidateExpr = actions->createHigherOrderInvokeExpr(semantics);
             actions->fillHigherOrderInvokeExpr(candidateExpr, semantics, lookupResultExpr);
             candidateExpr->loc = expr->loc;
             result->candidateExprs.add(candidateExpr);
         }
-        result->type.type = astBuilder->getOverloadedType();
-        result->loc = expr->loc;
-        return result;
     }
     else if (auto overloadedExpr2 = as<OverloadedExpr2>(expr->baseFunction))
     {
-        OverloadedExpr2* result = astBuilder->create<OverloadedExpr2>();
+        result = astBuilder->create<OverloadedExpr2>();
         for (auto item : overloadedExpr2->candidateExprs)
         {
+            if (rejectInstanceBoundMethods && actions->isInstanceBoundMethod(semantics, item))
+            {
+                rejectedCandidate = item;
+                continue;
+            }
             auto candidateExpr = actions->createHigherOrderInvokeExpr(semantics);
             actions->fillHigherOrderInvokeExpr(candidateExpr, semantics, item);
             candidateExpr->loc = expr->loc;
             result->candidateExprs.add(candidateExpr);
         }
-        result->type.type = astBuilder->getOverloadedType();
-        result->loc = expr->loc;
-        return result;
+    }
+    else
+    {
+        if (rejectInstanceBoundMethods &&
+            actions->isInstanceBoundMethod(semantics, expr->baseFunction))
+        {
+            rejectedCandidate = expr->baseFunction;
+        }
+        else
+        {
+            actions->fillHigherOrderInvokeExpr(expr, semantics, expr->baseFunction);
+            return expr;
+        }
     }
 
-    actions->fillHigherOrderInvokeExpr(expr, semantics, expr->baseFunction);
-    return expr;
+    if (rejectedCandidate && (!result || result->candidateExprs.getCount() == 0))
+    {
+        semantics->getSink()->diagnose(Diagnostics::NonStaticMemberFunctionNotAllowedAsDiffOperand{
+            .func = actions->getBaseFunctionDeclRef(semantics, rejectedCandidate).getDecl(),
+            .expr = rejectedCandidate});
+        return semantics->CreateErrorExpr(expr);
+    }
+
+    result->type.type = astBuilder->getOverloadedType();
+    result->loc = expr->loc;
+    return result;
 }
 
 Expr* SemanticsExprVisitor::visitForwardDifferentiateExpr(ForwardDifferentiateExpr* expr)

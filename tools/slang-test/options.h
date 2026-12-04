@@ -184,6 +184,11 @@ struct Options
     /// Whether to run tests in the order specified by test prefixes
     bool explicitTestOrder = false;
 
+    /// Whether to run the tests that need a GPU device in the order of their device key (see
+    /// `-order-by-device`). With `-shuffle-tests` or `-explicit-test-order`, the tests of one
+    /// device key keep the order of the files.
+    bool orderByDevice = true;
+
     /// Whether to list tests without running them
     bool dryRun = false;
 

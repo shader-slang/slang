@@ -2114,7 +2114,7 @@ err(
     "non-static-member-function-not-allowed-as-diff-operand",
     30098,
     "non-static function reference not allowed",
-    span { loc = "expr:Expr", message = "non-static function reference '~func:Decl' is not allowed here." }
+    span { loc = "expr:Expr", message = "non-static function reference '~func:Decl' is not allowed here; differentiate a [Differentiable] function that takes the instance as a parameter and calls it instead." }
 )
 
 -- sizeof/countof diagnostics
@@ -3663,6 +3663,20 @@ warning(
 )
 
 warning(
+    "for-loop-initial-value-changes-in-comparison",
+    30527,
+    "initial value changes in comparison due to an implicit cast",
+    span { loc = "comparison:Expr", message = "the comparison casts the initial value to type '~toType:Type', which changes its value from ~fromValue to ~toValue." }
+)
+
+warning(
+    "for-loop-iterator-value-cannot-reach-comparison",
+    30528,
+    "comparison value is not representable by the iterator",
+    span { loc = "comparison:Expr", message = "the comparison value ~toValue is not representable by the iterator type '~iteratorType:Type'." }
+)
+
+warning(
     "for-loop-predicate-checking-different-var",
     30508,
     "for loop predicate checks wrong variable",
@@ -3670,7 +3684,7 @@ warning(
 )
 
 warning(
-    "for-loop-changing-iteration-variable-in-oppsoite-direction",
+    "for-loop-changing-iteration-variable-in-opposite-direction",
     30511,
     "for loop modifies variable in wrong direction",
     span { loc = "sideEffect:Expr", message = "the for loop is modifiying variable '~var:Decl' in the opposite direction from loop exit condition." }
@@ -5685,6 +5699,13 @@ warning(
     span { loc = "location", message = "left shift amount exceeds the number of bits and the result will be always zero, (`~lhsType:IRInst' << `~shiftAmount:Int`)." }
 )
 
+err(
+    "type-not-supported-in-native-signature",
+    41037,
+    "type is not supported in a native function signature",
+    span { loc = "location", message = "'~func:IRInst' cannot use '~type:IRInst' as a ~position; only plain-old-data types and [COM] interfaces can cross a native boundary such as a [DllImport] or [DllExport] function or a [COM] interface method, and a String only as an input parameter" }
+)
+
 warning(
     "operator-shift-on-narrow-type",
     41034,
@@ -5984,6 +6005,13 @@ err(
     50104,
     "interface-typed entry point parameter not supported",
     span { loc = "location", message = "Interface-typed entry point parameter of type '~interfaceType' is not supported on the current target. Use a concrete type or a different target." }
+)
+
+err(
+    "duplicate-type-conformance-sequential-id",
+    50105,
+    "duplicate type conformance sequential ID",
+    span { loc = "location", message = "Sequential ID '~id:Int' is assigned to both '~firstType' and '~secondType' for interface '~interfaceType', so dynamic dispatch on that ID is ambiguous. Give each conformance a distinct ID." }
 )
 
 standalone_note(

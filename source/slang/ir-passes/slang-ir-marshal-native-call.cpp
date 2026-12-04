@@ -2,6 +2,7 @@
 #include "slang-ir-marshal-native-call.h"
 
 #include "slang/ir/slang-ir-insts.h"
+#include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
 #include "slang/slang-rich-diagnostics.h"
 
@@ -37,6 +38,149 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
     default:
         return type;
     }
+}
+
+/// Returns whether a value of `type` is plain old data for a native call: its bytes mean the
+/// same thing to native code, and copying them neither creates nor ends any ownership.
+///
+/// For example, `float3`, `NativeString`, `int*`, `Tuple<int, float>`,
+/// `struct { int a; float b[4]; }`, and `NativeRef<I>` for a `[COM]` interface `I` qualify, while
+/// `String`, a class, a resource, a reference-counted COM pointer, an unsized array, and any
+/// struct, tuple, or array containing one of them do not.
+///
+/// `visitedAggregates` holds every struct and tuple this classification has reached, and a
+/// revisit returns `true` without recursing. If the aggregate is still being classified, as
+/// `Node` is when `struct Node { int value; Node* next; }` reaches it again through `next`, the
+/// revisit adds no new element types. If its classification has finished, it was plain data,
+/// because the first non-plain element type ends the whole classification with `false`. Each
+/// aggregate is therefore classified once, even when several fields share it, as in
+/// `struct Pair { Node* a; Node* b; }`.
+static bool isPlainOldDataForNativeCall(IRType* type, HashSet<IRType*>& visitedAggregates)
+{
+    if (as<IRBasicType>(type))
+        return true;
+    switch (type->getOp())
+    {
+    case kIROp_NativeStringType:
+        return true;
+    case kIROp_NativePtrType:
+        // `NativeRef<I>` is a raw `I*` that holds no reference, such as
+        // `SlangDesc::slangGlobalSession` in `gfx.slang`. `lowerComInterfaces` also rewrites a
+        // `[COM]` interface to it for targets without `ComPtr`, such as `-target cpp`.
+        return isComInterfaceType(type);
+    case kIROp_VectorType:
+    case kIROp_MatrixType:
+        return isPlainOldDataForNativeCall((IRType*)type->getOperand(0), visitedAggregates);
+    case kIROp_PtrType:
+        {
+            // A raw pointer is plain data only if native code can use what it points to.
+            auto valueType = as<IRPtrTypeBase>(type)->getValueType();
+            return as<IRVoidType>(valueType) ||
+                   isPlainOldDataForNativeCall(valueType, visitedAggregates);
+        }
+    case kIROp_ArrayType:
+        return isPlainOldDataForNativeCall(
+            as<IRArrayType>(type)->getElementType(),
+            visitedAggregates);
+    case kIROp_UnsizedArrayType:
+        // An unsized array has no size that native code could agree on. A trailing unsized
+        // member could later map to a C flexible array member, but no form is supported yet.
+        return false;
+    case kIROp_StructType:
+        if (!visitedAggregates.add(type))
+            return true;
+        for (auto field : as<IRStructType>(type)->getFields())
+        {
+            if (!isPlainOldDataForNativeCall(field->getFieldType(), visitedAggregates))
+                return false;
+        }
+        return true;
+    case kIROp_TupleType:
+        // The native-call checks run before `lowerTuples`, so a tuple is still a tuple here; its
+        // operands are its element types.
+        if (!visitedAggregates.add(type))
+            return true;
+        for (UInt i = 0; i < type->getOperandCount(); ++i)
+        {
+            if (!isPlainOldDataForNativeCall((IRType*)type->getOperand(i), visitedAggregates))
+                return false;
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
+/// Returns whether a value of `type` is plain old data for a native call.
+static bool isPlainOldDataForNativeCall(IRType* type)
+{
+    HashSet<IRType*> visitedAggregates;
+    return isPlainOldDataForNativeCall(type, visitedAggregates);
+}
+
+/// Returns whether a parameter or result of `type` can cross a native boundary as a whole
+/// value: either it is plain old data, or it is a `[COM]` interface, whose ownership COM
+/// reference counting defines. A `[COM]` interface is spelled as the interface itself in a
+/// `[COM]` method before `lowerComInterfaces`, and as `ComPtr<I>` or `NativeRef<I>` after it.
+/// `isComInterfaceType` accepts only interfaces with `IRComInterfaceDecoration`, so an ordinary
+/// interface such as `interface IValue { int getValue(); }` is rejected as the managed
+/// existential it is.
+static bool isValueTypeValidForNativeCall(IRType* type)
+{
+    return isPlainOldDataForNativeCall(type) || isComInterfaceType(type);
+}
+
+bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
+    IRFunc* func,
+    UInt firstCheckedParamIndex)
+{
+    bool isSupported = true;
+    auto funcType = func->getDataType();
+    auto diagnose = [&](IRType* type, const char* position)
+    {
+        diagnosticSink->diagnose(Diagnostics::TypeNotSupportedInNativeSignature{
+            .func = func,
+            .type = type,
+            .position = position,
+            .location = func->sourceLoc});
+        isSupported = false;
+    };
+
+    for (UInt i = firstCheckedParamIndex; i < funcType->getParamCount(); ++i)
+    {
+        auto paramType = funcType->getParamType(i);
+        if (auto ptrType = as<IRPtrTypeBase>(paramType);
+            ptrType && paramType->getOp() != kIROp_PtrType)
+        {
+            // `out`, `inout`, `ref`, and `__constref` pass the address of the caller's storage,
+            // so native code reads and writes the pointee directly.
+            auto valueType = ptrType->getValueType();
+            if (!isValueTypeValidForNativeCall(valueType))
+                diagnose(valueType, "by-reference parameter");
+        }
+        else if (
+            !isValueTypeValidForNativeCall(paramType) && paramType->getOp() != kIROp_StringType)
+        {
+            diagnose(paramType, "parameter");
+        }
+    }
+
+    auto resultType = funcType->getResultType();
+    if (!isValueTypeValidForNativeCall(resultType))
+        diagnose(resultType, "result");
+    return isSupported;
+}
+
+bool NativeCallMarshallingContext::isFunctionSignatureValidForNativeCall(IRFunc* func)
+{
+    return areParamsAndResultValidForNativeCall(func, 0);
+}
+
+bool NativeCallMarshallingContext::isComMethodSignatureValidForNativeCall(IRFunc* implFunc)
+{
+    // A `[COM]` method's implementation takes its receiver as the first parameter.
+    SLANG_ASSERT(implFunc->getParamCount() >= 1);
+    return areParamsAndResultValidForNativeCall(implFunc, 1);
 }
 
 IRFuncType* NativeCallMarshallingContext::getNativeFuncType(
@@ -168,18 +312,10 @@ void NativeCallMarshallingContext::marshalManagedValueToNativeResultValue(
         SLANG_UNREACHABLE("out and ref types should be handled before reaching here.");
         break;
     case kIROp_StringType:
-        {
-            diagnosticSink->diagnose(Diagnostics::Unimplemented{
-                .feature = "marshal string to native return value",
-                .location = originalArg->sourceLoc});
-        }
-        break;
     case kIROp_ClassType:
-        {
-            diagnosticSink->diagnose(Diagnostics::Unimplemented{
-                .feature = "marshal class to native return value",
-                .location = originalArg->sourceLoc});
-        }
+        SLANG_UNREACHABLE(
+            "isFunctionSignatureValidForNativeCall and isComMethodSignatureValidForNativeCall "
+            "reject managed native results.");
         break;
     case kIROp_InterfaceType:
         {
@@ -317,56 +453,16 @@ IRInst* NativeCallMarshallingContext::marshalNativeCall(
         auto paramType = originalFuncType->getParamType(i);
         marshalManagedValueToNativeValue(builder, paramType, originalArgs[i], args);
     }
-    IRType* originalReturnType = originalFuncType->getResultType();
-
-    IRVar* resultVar = nullptr;
-    IRVar* errorVar = nullptr;
-    if (auto resultType = as<IRResultType>(originalReturnType))
-    {
-        // Declare a local variable to receive result.
-        resultVar = builder.emitVar(getNativeType(builder, resultType->getValueType()));
-        errorVar = builder.emitVar(getNativeType(builder, resultType->getErrorType()));
-        args.add(resultVar);
-        args.add(resultVar);
-    }
+    // `lowerErrorHandling` runs during lower-to-IR, so a `throws` function reaches this pass
+    // returning its lowered result struct rather than an `IRResultType`.
+    SLANG_ASSERT(!as<IRResultType>(originalFuncType->getResultType()));
 
     // Insert call.
     IRInst* call = builder.emitCallInst(nativeFuncType->getResultType(), nativeFunc, args);
 
     // TODO: marshal output/ref args back to original args.
 
-    IRInst* returnValue = call;
-
-    // Marshal result and out arguments back to managed values.
-    if (auto resultType = as<IRResultType>(originalReturnType))
-    {
-        auto val = builder.emitLoad(resultVar);
-        auto err = builder.emitLoad(errorVar);
-        auto tag = call;
-        val = marshalNativeValueToManagedValue(builder, val);
-        err = marshalNativeValueToManagedValue(builder, err);
-        auto intTag = tag;
-        if (tag->getDataType()->getOp() != kIROp_IntType)
-        {
-            intTag = builder.emitCast(builder.getIntType(), tag);
-        }
-        auto tagIsError = builder.emitLess(intTag, builder.getIntValue(builder.getIntType(), 0));
-        IRBlock *trueBlock, *falseBlock, *afterBlock;
-        builder.emitIfElseWithBlocks(tagIsError, trueBlock, falseBlock, afterBlock);
-        builder.setInsertInto(trueBlock);
-        returnValue = builder.emitMakeResultError(resultType, err);
-        builder.emitBranch(afterBlock, 1, &returnValue);
-        builder.setInsertInto(falseBlock);
-        returnValue = builder.emitMakeResultValue(resultType, val);
-        builder.emitBranch(afterBlock, 1, &returnValue);
-        builder.setInsertInto(afterBlock);
-        returnValue = builder.emitParam(resultType);
-    }
-    else
-    {
-        returnValue = marshalNativeValueToManagedValue(builder, call);
-    }
-    return returnValue;
+    return marshalNativeValueToManagedValue(builder, call);
 }
 
 } // namespace Slang
