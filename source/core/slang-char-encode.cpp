@@ -143,8 +143,20 @@ private:
             return CharEncodeType::UTF16Reversed;
         }
 
-        // If we don't have a 'mark' byte then we are bit stumped. We'll look for
-        // null (non-terminator) bytes and assume they mean we have a 16-bit encoding
+        // If we don't have a 'mark' byte then we are bit stumped. We'll look for null
+        // (non-terminator) bytes to identify a 16-bit encoding.
+        //
+        // A single pair with exactly one null is not proof on its own. Consider an ASCII
+        // file like `int a;` with one stray null byte: exactly one pair has a lone null,
+        // and guessing UTF-16 there transcodes the whole file into garbage before the
+        // lexer can diagnose the null. In ASCII-dominant 16-bit text, every ASCII code unit
+        // contributes a pair with a null in the same half (the high half for little-endian,
+        // the low half for big-endian), so pairs with exactly one null make up the majority
+        // of all pairs. We require that majority and read the byte order from the half that
+        // holds the null; a tie keeps the native byte order.
+        const size_t pairCount = bytesCount / 2;
+        size_t lowNullPairCount = 0;
+        size_t highNullPairCount = 0;
         for (size_t i = 0; i < (bytesCount - 1); i += 2)
         {
 #if SLANG_LITTLE_ENDIAN
@@ -156,9 +168,21 @@ private:
 #endif
             if ((low == 0) ^ (high == 0))
             {
-                outOffset = 0;
-                return (high == 0) ? CharEncodeType::UTF16 : CharEncodeType::UTF16Reversed;
+                if (low == 0)
+                {
+                    ++lowNullPairCount;
+                }
+                else
+                {
+                    ++highNullPairCount;
+                }
             }
+        }
+        if ((lowNullPairCount + highNullPairCount) * 2 > pairCount)
+        {
+            outOffset = 0;
+            return (highNullPairCount >= lowNullPairCount) ? CharEncodeType::UTF16
+                                                           : CharEncodeType::UTF16Reversed;
         }
     }
 
