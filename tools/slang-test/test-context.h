@@ -207,6 +207,7 @@ public:
     TestReporter* getTestReporter();
     SlangResult createLanguageServerJSONRPCConnection(Slang::RefPtr<Slang::JSONRPCConnection>& out);
 
+    /// Identifies the operation whose synchronization policy lockContext selects.
     enum class LockUse
     {
         Shared,
@@ -217,6 +218,14 @@ public:
         Count,
     };
 
+    /// Locks the mutex selected for this operation until the returned lock is destroyed.
+    /// By default, all uses share the context mutex except Launch, which returns an empty lock.
+    /// With SLANG_TEST_CONTEXT_LOCKS=narrow, Shared uses the context mutex, LanguageServer and
+    /// Launch each use a separate mutex, and Requirements and Executable return empty locks.
+    /// An empty lock provides no synchronization; requirement data must remain worker-local,
+    /// and executable tests must use createTestToolProcess to serialize process creation.
+    /// Only Launch may be acquired while holding another use, and it must be released first.
+    /// Do not nest other uses: they share a non-recursive mutex in the default mode.
     [[nodiscard]] std::unique_lock<std::mutex> lockContext(LockUse use);
     bool usesNarrowContextLocks() const { return m_narrowContextLocks; }
     SlangResult createTestToolProcess(
@@ -258,6 +267,8 @@ protected:
         CleanDeviceCacheFunc m_cleanDeviceCacheFunc;
     };
 
+    /// Counts acquired locks and their cumulative acquisition wait time in nanoseconds.
+    /// Empty locks are excluded. Values are accumulated only when profiling is enabled.
     struct ContextLockTiming
     {
         std::atomic<int64_t> count{0};
