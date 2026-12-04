@@ -269,16 +269,6 @@ FIDDLE()
 class BuiltinOperationIntVal : public IntVal
 {
     FIDDLE(...)
-
-    // Indicates whether a constant fold failure of this operation has been
-    // diagnosed. This avoids diagnosing the same issue by subsequent AST/IR
-    // passes. This is translated as IRConstantFoldFailureDiagnosed in
-    // AST-to-IR lowering.
-    //
-    // For example, the operation '1 << -1' has a target-defined result and
-    // cannot be constant-folded.
-    bool foldFailureDiagnosed{};
-
     BuiltinOperationKind getOp() { return (BuiltinOperationKind)getIntConstOperand(1); }
     OperandView<IntVal> getArgs() { return OperandView<IntVal>(this, 2, getOperandCount() - 2); }
     Index getArgCount() { return getOperandCount() - 2; }
@@ -326,6 +316,12 @@ class BuiltinOperationIntVal : public IntVal
         DiagnosticSink* sink,
         bool* foldFailureDiagnosed,
         SourceLoc loc = SourceLoc());
+
+    // Return true if every argument is a constant and the result of the operation is
+    // target-defined, so that the operation cannot be folded. For example, `1 << 40` on `int`
+    // and `INT_MIN / -1` have target-defined results. AST-to-IR lowering emits such an operation
+    // as a target-defined constexpr op, because the front end has already reported it.
+    bool hasTargetDefinedValue();
 
     bool _isLinkTimeValOverride()
     {

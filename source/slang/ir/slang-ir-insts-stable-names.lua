@@ -896,4 +896,8 @@ return {
 	["Type.PtrTypeBase.BorrowInParamBase.ByValueBorrowInParam"] = 920,
 	["DebugDeclare"] = 921,
 	["Decoration.ConstantFoldFailureDiagnosed"] = 922,
+	["constexprShlTargetDefined"] = 923,
+	["constexprShrTargetDefined"] = 924,
+	["constexprDivTargetDefined"] = 925,
+	["constexprIRemTargetDefined"] = 926,
 }

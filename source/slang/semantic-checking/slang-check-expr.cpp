@@ -2919,19 +2919,10 @@ IntVal* SemanticsVisitor::tryConstantFoldBuiltinOperatorExpr(
     case BuiltinOperationKind::Neg:
         return PolynomialIntVal::neg(m_astBuilder, argVals[0]);
     default:
-        {
-            auto ret = m_astBuilder->getOrCreate<BuiltinOperationIntVal>(
-                resultType,
-                op,
-                argVals.getArrayView());
-
-            // if we diagnosed a fold failure (e.g., 1 << -1), we'll mark it so for
-            // this val to avoid rediagnosing it later.
-            if (foldFailureDiagnosed)
-                ret->foldFailureDiagnosed = true;
-
-            return ret;
-        }
+        return m_astBuilder->getOrCreate<BuiltinOperationIntVal>(
+            resultType,
+            op,
+            argVals.getArrayView());
     }
 }
 

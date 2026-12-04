@@ -3577,6 +3577,15 @@ local insts = {
 	{ constexprCastIntToEnum = { operands = { { "value" } }, hoistable = true } },
 	{ constexprCastEnumToInt = { operands = { { "value" } }, hoistable = true } },
 	{ constexprEnumCast = { operands = { { "value" } }, hoistable = true } },
+	-- Constexpr ops whose operands are constants but whose result is target-defined, for example
+	-- `INT_MIN / -1` or a shift by at least the operand width. These ops replace the
+	-- corresponding constexpr ops above when constant folding has failed and reported it, so that
+	-- they are not folded or reported again. A failed fold is not a compile-time constant, so
+	-- these ops never reach code emission: `checkUnsupportedInst` reports them.
+	{ constexprShlTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
+	{ constexprShrTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
+	{ constexprDivTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
+	{ constexprIRemTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
 	-- Work-graph Barrier flag intrinsics: convert a compile-time BarrierMemoryTypeFlags/BarrierSemanticFlags
 	-- integer value to the corresponding target named-constant expression (e.g. "(UAV_MEMORY)").
 	{ getEnumBarrierMemoryTypeFlags = { operands = { { "flags" } }, hoistable = true } },

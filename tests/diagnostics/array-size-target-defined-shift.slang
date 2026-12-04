@@ -5,17 +5,36 @@
 // the size is not a compile-time constant and the compilation fails with one error for each array.
 // The shift, the comparison and the select all stay unevaluated as hoisted `Constexpr*`
 // instructions, but only the shift, where folding failed, reports the error.
+// Failed folds with the same operands share one hoisted instruction, and so one error, which is
+// why every array here uses a different shift.
 //
-// The first two arrays write the shift directly, so the front end reports the target-defined value.
-// The array in `ShiftedArray` shifts generic value parameters, so its size becomes concrete only
-// when the generic is specialized, and SCCP reports the target-defined value.
+// The first two arrays write the shift directly, so the front end reports the target-defined value
+// and lowers the shift to `constexprShlTargetDefined` or `constexprShrTargetDefined`.
+//
+// The array in `shiftedCount` shifts generic value parameters, and the generic function is
+// specialized in the IR. The specialized size is `constexprShl(1, 50)`, which IR SCCP reports and
+// replaces with `constexprShlTargetDefined(1, 50)`.
+//
+// The array in `ShiftedArray` also shifts generic value parameters, but the front end substitutes
+// the arguments of `ShiftedArray<1, 32>` itself, without a diagnostic sink. The target-defined
+// value is therefore not reported, and only the error remains. The same missing check at
+// substitution causes #14595.
 
-//TEST_INPUT:ubuffer(stride=4, count=3):out,name=outBuf
+//TEST_INPUT:ubuffer(stride=4, count=4):out,name=outBuf
 RWStructuredBuffer<int> outBuf;
 
 struct ShiftedArray<let V : int, let S : int>
 {
     int values[V << S];
+}
+
+int shiftedCount<let V : int, let S : int>()
+{
+    int values[V << S];
+//CHECK:^^^^^^ target-defined value
+//CHECK:^^^^^^ the value of expression 1 << 50 is target-defined.
+//CHECK:^^^^^^ expected a compile-time constant
+    return values.getCount();
 }
 
 [numthreads(1, 1, 1)]
@@ -34,7 +53,6 @@ void computeMain()
     outBuf[0] = leftArray.getCount();
     outBuf[1] = rightArray.getCount();
     outBuf[2] = shifted.values.getCount();
-//CHECK:                ^^^^^^ target-defined value
-//CHECK:                ^^^^^^ the value of expression 1 << 32 is target-defined.
 //CHECK:                ^^^^^^ expected a compile-time constant
+    outBuf[3] = shiftedCount<1, 50>();
 }

@@ -531,6 +531,91 @@ struct SCCPContext
         return LatticeVal::getConstant(resultVal);
     }
 
+    // Constexpr shifts, divisions and remainders whose target-defined result this pass has
+    // reported. After the lattice values are applied, we replace each of them with its
+    // target-defined constexpr op (see `replaceTargetDefinedConstexprInsts`).
+    List<IRInst*> targetDefinedConstexprInsts;
+
+    /// Return the target-defined constexpr op that replaces the constexpr op `op` when its
+    /// result is target-defined, or `kIROp_Invalid` if `op` has no target-defined variant.
+    static IROp getTargetDefinedConstexprOp(IROp op)
+    {
+        switch (op)
+        {
+        case kIROp_ConstexprShl:
+            return kIROp_ConstexprShlTargetDefined;
+        case kIROp_ConstexprShr:
+            return kIROp_ConstexprShrTargetDefined;
+        case kIROp_ConstexprDiv:
+            return kIROp_ConstexprDivTargetDefined;
+        case kIROp_ConstexprIRem:
+            return kIROp_ConstexprIRemTargetDefined;
+        default:
+            return kIROp_Invalid;
+        }
+    }
+
+    /// Return true if the target-defined result of `inst` has already been reported. A hoisted
+    /// constexpr op may be shared by several uses, so it is not decorated. Instead, this pass
+    /// replaces it with its target-defined variant, which is never evaluated again. Other
+    /// instructions are not shared, and carry `IRConstantFoldFailureDiagnosed` once reported.
+    bool isTargetDefinedFoldReported(IRInst* inst)
+    {
+        if (getTargetDefinedConstexprOp(inst->getOp()) != kIROp_Invalid)
+            return targetDefinedConstexprInsts.contains(inst);
+
+        return inst->findDecoration<IRConstantFoldFailureDiagnosed>() != nullptr;
+    }
+
+    /// Record that the target-defined result of `inst` has been reported.
+    void markTargetDefinedFoldReported(IRInst* inst)
+    {
+        if (getTargetDefinedConstexprOp(inst->getOp()) != kIROp_Invalid)
+            targetDefinedConstexprInsts.add(inst);
+        else
+            getBuilder()->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
+    }
+
+    /// Replace each reported constexpr op in `targetDefinedConstexprInsts` with its
+    /// target-defined variant. We do this after the lattice values have been applied, so that the
+    /// operands are constants. For example, after `S<1, 40>` is specialized,
+    /// `constexprShl(N, M)` becomes `constexprShl(1, 40)`, which this pass reports and replaces
+    /// with `constexprShlTargetDefined(1, 40)`. That is the same instruction that lowering emits
+    /// for `1 << 40` written directly, so a failed fold has one representation.
+    bool replaceTargetDefinedConstexprInsts()
+    {
+        bool changed = false;
+        for (auto inst : targetDefinedConstexprInsts)
+        {
+            ShortList<IRInst*, 2> operands;
+            for (UInt i = 0; i < inst->getOperandCount(); i++)
+            {
+                // The result was computed from constant operands, and the lattice values
+                // have been applied, so every operand is now that constant.
+                SLANG_ASSERT(as<IRConstant>(inst->getOperand(i)));
+                operands.add(inst->getOperand(i));
+            }
+
+            auto replacement = getBuilder()->emitIntrinsicInst(
+                inst->getFullType(),
+                getTargetDefinedConstexprOp(inst->getOp()),
+                operands.getCount(),
+                operands.getArrayView().getBuffer());
+
+            // The replacement may be an existing instruction for the same failed fold, which
+            // keeps its own location. A new one takes the location of the instruction it replaces,
+            // so that the "expected a compile-time constant" error can point at the source.
+            if (!replacement->sourceLoc.isValid())
+                replacement->sourceLoc = inst->sourceLoc;
+
+            inst->replaceUsesWith(replacement);
+            inst->removeAndDeallocate();
+            changed = true;
+        }
+        targetDefinedConstexprInsts.clear();
+        return changed;
+    }
+
     /// Evaluates a lattice value for unary/binary operation.
     ///
     /// @tparam    TIntMathFunc  Integer function type (MathIntOps)
@@ -628,7 +713,7 @@ struct SCCPContext
                 {
                     resultVal = getBuilder()->getIntValue(type, res.value.getSignedValue());
                 }
-                else if (shared->sink && !inst->findDecoration<IRConstantFoldFailureDiagnosed>())
+                else if (shared->sink && !isTargetDefinedFoldReported(inst))
                 {
                     if constexpr (std::tuple_size_v<decltype(argsTuple)> == 2U)
                     {
@@ -637,7 +722,7 @@ struct SCCPContext
                             .op = opName,
                             .arg1Val = std::get<1>(argsTuple).toString(),
                             .location = inst->sourceLoc});
-                        getBuilder()->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
+                        markTargetDefinedFoldReported(inst);
                     }
                     else
                     {
@@ -1542,6 +1627,11 @@ struct SCCPContext
             }
         }
 
+        // With the constants applied, the operands of the target-defined constexpr ops that this
+        // pass reported are constants, so we can replace those ops with their target-defined
+        // variants.
+        changed |= replaceTargetDefinedConstexprInsts();
+
         return changed;
     }
 
@@ -1725,6 +1815,10 @@ struct SCCPContext
         {
             inst->removeAndDeallocate();
         }
+
+        // As in `applyOnScope`, we replace the target-defined constexpr ops that this pass
+        // reported once the constants have been applied.
+        changed |= replaceTargetDefinedConstexprInsts();
 
         // Next we are going to walk through all of the terminator
         // instructions on blocks and look for ones that branch

@@ -2526,59 +2526,35 @@ Index getShortCircuitResultArgIndex(
     }
 }
 
-IntVal* BuiltinOperationIntVal::tryFoldImpl(
+// Apply `op` to `args` in `resType` if every argument is a constant of a type that integer
+// folding supports, and the argument count matches the arity of `op`. Return false if the
+// operation cannot be evaluated. Otherwise store the result, with its flags, in `outResult`, and
+// the arguments as `MathIntValue`s in `outArgs`, which the fold diagnostics print.
+static bool tryEvaluateBuiltinOperation(
     ASTBuilder* astBuilder,
-    Type* resultType,
+    const MathIntType& resType,
     BuiltinOperationKind op,
-    List<IntVal*>& newArgs,
-    DiagnosticSink* sink,
-    bool* foldFailureDiagnosed,
-    SourceLoc loc)
+    ArrayView<IntVal*> args,
+    MathIntResult& outResult,
+    std::array<MathIntValue, 3>& outArgs)
 {
-    // If we have the diagnostic sink, we also need foldFailureDiagnosed
-    SLANG_RELEASE_ASSERT(!sink || foldFailureDiagnosed);
-
     size_t numArgs{};
-    std::array<MathIntValue, 3> constArgs{};
-
-    // we need a concrete result type for folding
-    SLANG_RELEASE_ASSERT(resultType);
-    const MathIntType resType = getFoldOperandMathIntType(astBuilder, resultType);
-    if (resType.width == 0)
-        return nullptr;
-
-    // A `?:` whose condition is constant takes the value of the selected operand, even when the
-    // other operand is still symbolic. For example, after `B = true` and `N = 32` are
-    // substituted into `B ? 1 : (1 << N)`, the shift stays unfolded because its value is
-    // target-defined, but the result is 1. We do not apply this to `&&` and `||` here, because
-    // whether they short-circuit depends on `-disable-short-circuit`, which this fold cannot see.
-    if (newArgs.getCount() == 3)
-    {
-        if (auto condition = as<ConstantIntVal>(newArgs[0]))
-        {
-            const Index resultArgIndex =
-                getShortCircuitResultArgIndex(op, condition, /*logicalOpsShortCircuit*/ false);
-            if (resultArgIndex > 0)
-                return newArgs[resultArgIndex];
-        }
-    }
-
-    for (auto arg : newArgs)
+    for (auto arg : args)
     {
         if (numArgs >= 3)
-            return nullptr; // too many args for constant folding
+            return false; // too many args for constant folding
 
         auto c = as<ConstantIntVal>(arg);
         if (!c)
-            return nullptr; // still symbolic
+            return false; // still symbolic
 
         const MathIntType argType = getFoldOperandMathIntType(astBuilder, c->getType());
         if (argType.width == 0)
-            return nullptr; // integer folding does not support the argument's type
+            return false; // integer folding does not support the argument's type
 
         MathIntValue v = MathIntValue::constructFromValue(argType, c->getValue());
 
-        constArgs.at(numArgs) = v;
+        outArgs.at(numArgs) = v;
         ++numArgs;
     }
 
@@ -2590,13 +2566,13 @@ IntVal* BuiltinOperationIntVal::tryFoldImpl(
          op == BuiltinOperationKind::Not);
     const size_t expectedArgs = (op == BuiltinOperationKind::Conditional) ? 3 : (isUnary ? 1 : 2);
     if (numArgs != expectedArgs)
-        return nullptr;
+        return false;
 
-    const MathIntValue& arg0 = constArgs.at(0);
-    const MathIntValue& arg1 = constArgs.at(1);
-    const MathIntValue& arg2 = constArgs.at(2);
+    const MathIntValue& arg0 = outArgs.at(0);
+    const MathIntValue& arg1 = outArgs.at(1);
+    const MathIntValue& arg2 = outArgs.at(2);
 
-    MathIntResult res{};
+    MathIntResult& res = outResult;
 
     switch (op)
     {
@@ -2667,8 +2643,60 @@ IntVal* BuiltinOperationIntVal::tryFoldImpl(
         res = MathIntOps::ternaryConditional(arg0, arg1, arg2);
         break;
     default:
-        return nullptr;
+        return false;
     }
+
+    return true;
+}
+
+IntVal* BuiltinOperationIntVal::tryFoldImpl(
+    ASTBuilder* astBuilder,
+    Type* resultType,
+    BuiltinOperationKind op,
+    List<IntVal*>& newArgs,
+    DiagnosticSink* sink,
+    bool* foldFailureDiagnosed,
+    SourceLoc loc)
+{
+    // If we have the diagnostic sink, we also need foldFailureDiagnosed
+    SLANG_RELEASE_ASSERT(!sink || foldFailureDiagnosed);
+
+    std::array<MathIntValue, 3> constArgs{};
+
+    // we need a concrete result type for folding
+    SLANG_RELEASE_ASSERT(resultType);
+    const MathIntType resType = getFoldOperandMathIntType(astBuilder, resultType);
+    if (resType.width == 0)
+        return nullptr;
+
+    // A `?:` whose condition is constant takes the value of the selected operand, even when the
+    // other operand is still symbolic. For example, after `B = true` and `N = 32` are
+    // substituted into `B ? 1 : (1 << N)`, the shift stays unfolded because its value is
+    // target-defined, but the result is 1. We do not apply this to `&&` and `||` here, because
+    // whether they short-circuit depends on `-disable-short-circuit`, which this fold cannot see.
+    if (newArgs.getCount() == 3)
+    {
+        if (auto condition = as<ConstantIntVal>(newArgs[0]))
+        {
+            const Index resultArgIndex =
+                getShortCircuitResultArgIndex(op, condition, /*logicalOpsShortCircuit*/ false);
+            if (resultArgIndex > 0)
+                return newArgs[resultArgIndex];
+        }
+    }
+
+    MathIntResult res{};
+    if (!tryEvaluateBuiltinOperation(
+            astBuilder,
+            resType,
+            op,
+            newArgs.getArrayView(),
+            res,
+            constArgs))
+        return nullptr;
+
+    const MathIntValue& arg0 = constArgs.at(0);
+    const MathIntValue& arg1 = constArgs.at(1);
 
     // A null `sink` means the caller suppresses these diagnostics.
     // See also SemanticsVisitor::getFoldDiagnosticSink.
@@ -2700,6 +2728,31 @@ IntVal* BuiltinOperationIntVal::tryFoldImpl(
     // Note: We'll ignore integer overflows here even if MathIntResults reports
     // it. Wrapping is intended.
     return astBuilder->getIntVal(resultType, res.value.getSignedValue());
+}
+
+bool BuiltinOperationIntVal::hasTargetDefinedValue()
+{
+    auto astBuilder = getCurrentASTBuilder();
+    const MathIntType resType = getFoldOperandMathIntType(astBuilder, getType());
+    if (resType.width == 0)
+        return false;
+
+    List<IntVal*> args;
+    for (auto arg : getArgs())
+        args.add(arg);
+
+    MathIntResult res{};
+    std::array<MathIntValue, 3> constArgs{};
+    if (!tryEvaluateBuiltinOperation(
+            astBuilder,
+            resType,
+            getOp(),
+            args.getArrayView(),
+            res,
+            constArgs))
+        return false;
+
+    return (res.flags & MathIntResult::TargetDefined) != 0;
 }
 
 Val* BuiltinOperationIntVal::_resolveImplOverride()

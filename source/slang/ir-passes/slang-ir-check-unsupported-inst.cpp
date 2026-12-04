@@ -336,6 +336,10 @@ static bool isUnevaluatedConstExprInst(IRInst* inst)
     case kIROp_ConstexprCastIntToEnum:
     case kIROp_ConstexprCastEnumToInt:
     case kIROp_ConstexprEnumCast:
+    case kIROp_ConstexprShlTargetDefined:
+    case kIROp_ConstexprShrTargetDefined:
+    case kIROp_ConstexprDivTargetDefined:
+    case kIROp_ConstexprIRemTargetDefined:
         if (auto rateQualifiedType = as<IRRateQualifiedType>(inst->getFullType()))
         {
             if (as<IRSpecConstRate>(rateQualifiedType->getRate()))

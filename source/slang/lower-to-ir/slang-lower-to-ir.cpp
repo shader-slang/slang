@@ -1964,6 +1964,25 @@ static IRInst* ensureAbstractThisWitnessVisibleFromCurrentScope(
     Type* thisType);
 bool isAbstractWitnessTable(IRInst* inst);
 
+/// Return the target-defined constexpr op for `op`. Only shifts, division and remainder can have
+/// a target-defined result; see `BuiltinOperationIntVal::hasTargetDefinedValue`.
+static IROp getTargetDefinedConstexprOp(BuiltinOperationKind op)
+{
+    switch (op)
+    {
+    case BuiltinOperationKind::Lsh:
+        return kIROp_ConstexprShlTargetDefined;
+    case BuiltinOperationKind::Rsh:
+        return kIROp_ConstexprShrTargetDefined;
+    case BuiltinOperationKind::Div:
+        return kIROp_ConstexprDivTargetDefined;
+    case BuiltinOperationKind::Mod:
+        return kIROp_ConstexprIRemTargetDefined;
+    default:
+        SLANG_UNEXPECTED("operation cannot have a target-defined result");
+    }
+}
+
 struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, LoweredValInfo>
 {
     IRGenContext* context;
@@ -1999,84 +2018,71 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
         auto resType =
             maybeAddRateType(builder, specConstRateType, lowerType(context, val->getType()));
 
+        // An operation whose arguments are constants but whose result is target-defined has
+        // already been reported by the front end when it failed to fold. We emit it as a
+        // target-defined constexpr op, which IR SCCP neither folds nor reports again. For example,
+        // `int a[1 << 40]` lowers its size to `constexprShlTargetDefined(1, 40)`.
+        if (val->hasTargetDefinedValue())
+        {
+            return LoweredValInfo::simple(builder->emitIntrinsicInst(
+                resType,
+                getTargetDefinedConstexprOp(val->getOp()),
+                args.getCount(),
+                args.getBuffer()));
+        }
+
         // Emit the corresponding hoistable constexpr IR op, keyed on the operator enum.
-        IRInst* inst{};
         switch (val->getOp())
         {
         case BuiltinOperationKind::Add:
-            inst = builder->emitConstexprAdd(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprAdd(resType, args[0], args[1]));
         case BuiltinOperationKind::Sub:
-            inst = builder->emitConstexprSub(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprSub(resType, args[0], args[1]));
         case BuiltinOperationKind::Mul:
-            inst = builder->emitConstexprMul(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprMul(resType, args[0], args[1]));
         case BuiltinOperationKind::Div:
-            inst = builder->emitConstexprDiv(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprDiv(resType, args[0], args[1]));
         case BuiltinOperationKind::Mod:
-            inst = builder->emitConstexprIRem(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprIRem(resType, args[0], args[1]));
         case BuiltinOperationKind::Neg:
-            inst = builder->emitConstexprNeg(resType, args[0]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprNeg(resType, args[0]));
         case BuiltinOperationKind::Eql:
-            inst = builder->emitConstexprEql(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprEql(resType, args[0], args[1]));
         case BuiltinOperationKind::Neq:
-            inst = builder->emitConstexprNeq(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprNeq(resType, args[0], args[1]));
         case BuiltinOperationKind::Less:
-            inst = builder->emitConstexprLess(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprLess(resType, args[0], args[1]));
         case BuiltinOperationKind::Greater:
-            inst = builder->emitConstexprGreater(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprGreater(resType, args[0], args[1]));
         case BuiltinOperationKind::Leq:
-            inst = builder->emitConstexprLeq(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprLeq(resType, args[0], args[1]));
         case BuiltinOperationKind::Geq:
-            inst = builder->emitConstexprGeq(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprGeq(resType, args[0], args[1]));
         case BuiltinOperationKind::BitAnd:
-            inst = builder->emitConstexprBitAnd(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprBitAnd(resType, args[0], args[1]));
         case BuiltinOperationKind::BitOr:
-            inst = builder->emitConstexprBitOr(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprBitOr(resType, args[0], args[1]));
         case BuiltinOperationKind::BitXor:
-            inst = builder->emitConstexprBitXor(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprBitXor(resType, args[0], args[1]));
         case BuiltinOperationKind::BitNot:
-            inst = builder->emitConstexprBitNot(resType, args[0]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprBitNot(resType, args[0]));
         case BuiltinOperationKind::Lsh:
-            inst = builder->emitConstexprShl(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprShl(resType, args[0], args[1]));
         case BuiltinOperationKind::Rsh:
-            inst = builder->emitConstexprShr(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprShr(resType, args[0], args[1]));
         case BuiltinOperationKind::Not:
-            inst = builder->emitConstexprNot(resType, args[0]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprNot(resType, args[0]));
         case BuiltinOperationKind::And:
-            inst = builder->emitConstexprAnd(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprAnd(resType, args[0], args[1]));
         case BuiltinOperationKind::Or:
-            inst = builder->emitConstexprOr(resType, args[0], args[1]);
-            break;
+            return LoweredValInfo::simple(builder->emitConstexprOr(resType, args[0], args[1]));
         case BuiltinOperationKind::Conditional:
-            inst = builder->emitConstexprSelect(resType, args[0], args[1], args[2]);
+            return LoweredValInfo::simple(
+                builder->emitConstexprSelect(resType, args[0], args[1], args[2]));
+        case BuiltinOperationKind::Unknown:
             break;
-        default:
-            SLANG_UNIMPLEMENTED_X("BuiltinOperationIntVal lowering");
         }
-
-        if (val->foldFailureDiagnosed)
-            builder->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
-
-        return LoweredValInfo::simple(inst);
+        SLANG_UNIMPLEMENTED_X("BuiltinOperationIntVal lowering");
     }
 
     LoweredValInfo visitTypeCastIntVal(TypeCastIntVal* val)
