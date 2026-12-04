@@ -699,10 +699,9 @@ static String _getTargetsOptionForArgs(const List<String>& args)
 //
 // The author does not choose an API. `slang-test` runs the line for each target (`targets=all`),
 // and the line itself does not run. A line with an argument that chooses the target, as in
-// `-output-using-type -vk`, has the old format. It is not a line of this kind: `slang-test` runs
-// it as one test, like the lines of the other commands, and `_addTestLine` prints a warning. The
-// test of one target has the same command, but it has the target in `TestOptions::target`, so it
-// is not a line.
+// `-output-using-type -vk`, has the old format. It is not a line of this kind: it is an error,
+// and `_addTestLine` reports an invalid test line. The test of one target has the same command,
+// but it has the target in `TestOptions::target`, so it is not a line.
 static bool _isMultiTargetLine(const TestOptions& options)
 {
     return isTargetsOptionSupportedByCommand(options.command.getUnownedSlice()) &&
@@ -713,9 +712,9 @@ static bool _isMultiTargetLine(const TestOptions& options)
 //
 // The author of a COMPARE_COMPUTE line chooses the targets with the `targets=` option, and
 // `slang-test` makes one test for each target. A line that still names a render API in its
-// arguments (`-vk`) has the old format. It runs as one test on that API, and the function prints a
-// warning that tells the author to write `targets=vk`. A line that has both `targets=` and such an
-// argument is an error, because the two choose the target twice.
+// arguments (`-vk`) has the old format. It is an error, and the function reports a run error
+// that tells the author to write `targets=vk` instead. A line that has both `targets=` and such
+// an argument is an error, because the two choose the target twice.
 //
 // Returns a failure, after it reports a run error, if the line is wrong. A test line that is wrong
 // must fail, because a silent skip would run the test on fewer targets than the author wants.
@@ -770,20 +769,14 @@ static SlangResult _addTestLine(
                     targetsValue);
             }
 
-            // A line that `DISABLE_TEST` disables does not run, so it needs no warning.
+            // A line that `DISABLE_TEST` disables does not run, so it needs no error.
             if (testDetails.options.isEnabled)
             {
-                fprintf(
-                    stderr,
-                    "warning: the test line in file '%s' chooses the target with a render API or "
-                    "a SPIR-V path in its arguments. Remove the argument and add the option "
-                    "'%s'.\n",
-                    filePath.getBuffer(),
-                    option.getBuffer());
-                fflush(stderr);
+                return reportError(
+                    "the test line chooses the target with a render API or a SPIR-V path in its "
+                    "arguments. Remove the argument and add the option '",
+                    option + "'.");
             }
-            outTestList->tests.add(testDetails);
-            return SLANG_OK;
         }
     }
 
