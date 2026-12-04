@@ -128,7 +128,7 @@ All five are normative and directly testable.
 - Use the **function-param pattern** (`int foo(int a, int b)`)
   to defeat the constant folder. Always use `int` parameters, not
   `bool`, to avoid the slangi bool-parameter-passing quirk.
-- COMPUTE-dispatch backup: `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type`
+- COMPUTE-dispatch backup: `//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type`
   with `//TEST_INPUT: set outputBuffer = out ubuffer(data=[...], stride=4)`.
 - Emission: `//TEST:SIMPLE(filecheck=CHECK):-target hlsl` when pinning
   emitted expression structure.

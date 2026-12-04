@@ -542,10 +542,10 @@ Allowed directives (any of these — pick what fits the claim):
 | `//TEST:SIMPLE(filecheck=CHECK):-target cpp`                              | Compile to CPU C++ text and FileCheck the emitted code.              |
 | `//TEST:SIMPLE(filecheck=CHECK):-target dxil`                             | Compile to DXIL bytecode and FileCheck the emitted code (CI-only).   |
 | `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`                                   | Verify a diagnostic is emitted with the expected text/severity/code. |
-| `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type`  | CPU compute kernel; verify the buffer values.                        |
-| `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -output-using-type`   | Vulkan compute kernel; verify the buffer values (CI-only).           |
-| `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-dx12 -output-using-type` | D3D12 compute kernel; verify the buffer values (CI-only).            |
-| `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cuda -output-using-type` | CUDA compute kernel; verify the buffer values (CI-only).             |
+| `//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type`  | CPU compute kernel; verify the buffer values.                        |
+| `//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK): -output-using-type`   | Vulkan compute kernel; verify the buffer values (CI-only).           |
+| `//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK): -output-using-type` | D3D12 compute kernel; verify the buffer values (CI-only).            |
+| `//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK): -output-using-type` | CUDA compute kernel; verify the buffer values (CI-only).             |
 | `//TEST:INTERPRET(filecheck=CHECK):`                                      | Run under `slangi` (byte-code interpreter).                          |
 | `//TEST:SIMPLE...-dump-ir...`                                             | Inspect IR via FileCheck patterns.                                   |
 
@@ -779,7 +779,7 @@ emitted on every back-end, write the result to an `RWStructuredBuffer`
 and observe it with `COMPARE_COMPUTE`, not `printf`:
 
 ```slang
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 //TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=WGSL):-target wgsl -entry computeMain -stage compute
 // ... one SIMPLE directive per feasible target ...
@@ -906,7 +906,7 @@ These are not lint-enforced, but skip them only with a
   exercise lambdas on `slangi`.
 - **`throw` / `catch` are NOT correctly evaluated under INTERPRET**
   — the catch handler appears to fire even on the success path. Use
-  `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type`
+  `//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type`
   for exception semantics.
 - **`slangi` cannot host `cbuffer` or non-const `static` module
   globals.** The interpreter rejects with

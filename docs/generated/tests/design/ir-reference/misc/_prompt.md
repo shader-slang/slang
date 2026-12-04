@@ -50,7 +50,7 @@ selects, what the type predicates answer, whether two hashes agree: these are
 questions about a *result*, not a spelling. Use
 
 ```
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 ```
 
 with a `//TEST_INPUT:ubuffer(...)` output buffer, or `//TEST:INTERPRET(filecheck=CHECK):`
