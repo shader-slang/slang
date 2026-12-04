@@ -1,0 +1,11 @@
+result code = 0
+standard error = {
+}
+standard output = {
+shared after write through first: 7
+shared after add through second: 12
+shared after write through holder: 9
+old inner after replace: 9
+new inner of first: 30
+inner of second: 9
+}
