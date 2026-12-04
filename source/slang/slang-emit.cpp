@@ -469,6 +469,7 @@ void calcRequiredLoweringPassSet(
     switch (inst->getOp())
     {
     case kIROp_DebugValue:
+    case kIROp_DebugDeclare:
     case kIROp_DebugVar:
     case kIROp_DebugLine:
     case kIROp_DebugLocationDecoration:
@@ -1178,8 +1179,11 @@ Result linkAndOptimizeIR(
 
     // Debug info is added by the front-end. If the target cannot express debug info, or if the user
     // specifies -g0, we need to stripped them out now to allow more optimization and cleanups.
+    // The byte code of the Slang VM has no representation for debug info and its emitter has no
+    // case for a debug instruction, so we strip debug info for that target at every debug level.
     if (requiredLoweringPassSet.debugInfo &&
-        (targetCompilerOptions.getDebugInfoLevel() == DebugInfoLevel::None))
+        (targetCompilerOptions.getDebugInfoLevel() == DebugInfoLevel::None ||
+         target == CodeGenTarget::HostVM))
         SLANG_PASS(stripDebugInfo);
 
     if (!isKhronosTarget(targetRequest) && requiredLoweringPassSet.glslSSBO)

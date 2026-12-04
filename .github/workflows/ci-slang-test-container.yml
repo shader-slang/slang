@@ -155,12 +155,12 @@ jobs:
           case "${{ inputs.gpu-tier }}" in
             t4)
               # T4 cannot execute SM 8.0+ cooperative matrix PTX safely.
-              slang_test_args+=("-exclude-list" "tests/tests-require-sm80.txt")
+              slang_test_args+=("-exclude-list" "tests/require-sm80.txt")
               ;;
             sm80plus)
               # Keep L4/Blackwell cost bounded: run only the capability subset
               # that T4 cannot safely cover, not a second full Linux GPU suite.
-              slang_test_args+=("-include-list" "tests/tests-require-sm80.txt")
+              slang_test_args+=("-include-list" "tests/require-sm80.txt")
               ;;
             *)
               echo "::error::unknown gpu-tier '${{ inputs.gpu-tier }}' (expected t4 or sm80plus)"
@@ -216,7 +216,7 @@ jobs:
                   ;;
               esac
             done
-            t4_args+=("-include-list" "tests/tests-require-t4.txt")
+            t4_args+=("-include-list" "tests/require-t4.txt")
             printf '+ %q' "$bin_dir/slang-test"
             printf ' %q' "${t4_args[@]}"
             printf '\n'

@@ -216,6 +216,38 @@ static rhi::Feature _getFeatureFromName(const UnownedStringSlice& featureName)
     return rhi::Feature::_Count;
 }
 
+// Returns the shader model feature that a profile name asks for, for example `SM_6_0` for `cs_6_0`
+// and for `sm_6_0`. It returns `Feature::_Count` if the profile name has no shader model, or if
+// no feature has that shader model.
+//
+// slang-rhi used to fail the creation of a D3D12 device when the profile asked for a shader model
+// above the highest one of the device. The device cache now shares a device between profiles, so
+// the check moved here and runs on each test.
+static rhi::Feature _getShaderModelFeatureFromProfileName(const UnownedStringSlice& profileName)
+{
+    const char* const begin = profileName.begin();
+    const char* const end = profileName.end();
+
+    // A profile name ends with `<major>_<minor>`, for example `cs_6_10`.
+    const char* minorBegin = end;
+    while (minorBegin > begin && minorBegin[-1] >= '0' && minorBegin[-1] <= '9')
+        minorBegin--;
+    if (minorBegin == end || minorBegin == begin || minorBegin[-1] != '_')
+        return rhi::Feature::_Count;
+
+    const char* const majorEnd = minorBegin - 1;
+    const char* majorBegin = majorEnd;
+    while (majorBegin > begin && majorBegin[-1] >= '0' && majorBegin[-1] <= '9')
+        majorBegin--;
+    if (majorBegin == majorEnd)
+        return rhi::Feature::_Count;
+
+    StringBuilder featureName;
+    featureName << "sm_" << UnownedStringSlice(majorBegin, majorEnd) << "_"
+                << UnownedStringSlice(minorBegin, end);
+    return _getFeatureFromName(featureName.getUnownedSlice());
+}
+
 class ProgramVars;
 
 struct ShaderOutputPlan
@@ -2059,6 +2091,7 @@ static SlangResult _innerMain(
             SlangResult res;
             if (options.cacheRhiDevice)
             {
+                DeviceCache::enterGroup(options.deviceGroup.getBuffer());
                 res = DeviceCache::acquireDevice(desc, rhiDevice.writeRef(), &deviceBridge);
                 if (SLANG_FAILED(res))
                 {
@@ -2108,6 +2141,20 @@ static SlangResult _innerMain(
         {
             // If doesn't have required feature... we have to give up
             if (!deviceWrapper->hasFeature(feature))
+            {
+                return SLANG_E_NOT_AVAILABLE;
+            }
+        }
+
+        // A cached D3D12 device can come from a test with another profile, so the shader model of
+        // this test is not known to the device. A shader model above the highest one that the
+        // device supports makes the test not available.
+        if (options.deviceType == DeviceType::D3D12)
+        {
+            const rhi::Feature shaderModelFeature =
+                _getShaderModelFeatureFromProfileName(options.profileName.getUnownedSlice());
+            if (shaderModelFeature != rhi::Feature::_Count &&
+                !deviceWrapper->hasFeature(shaderModelFeature))
             {
                 return SLANG_E_NOT_AVAILABLE;
             }
@@ -2169,11 +2216,6 @@ SLANG_TEST_TOOL_API SlangResult innerMain(
     const char* const* inArgv)
 {
     using namespace Slang;
-
-    // render-test-tool is a shared library with its own copy of the static CRT, so the CRT report
-    // mode that test-server sets does not reach this module. Both `main` and test-server enter
-    // here.
-    TestToolUtil::suppressDebugDialogs();
 
     // Assume we will used the shared session
     ComPtr<slang::IGlobalSession> session(sharedSession);
