@@ -25,6 +25,7 @@ SharedASTBuilder::SharedASTBuilder(Session* session, RootASTBuilder* rootASTBuil
 
     // Save the associated session
     m_session = session;
+    m_epochId = &session->m_epochId;
 
     // The root AST builder is the one that owns this `SharedASTBuilder`.
     //
@@ -542,14 +543,9 @@ Val* ASTBuilder::_getOrCreateValDirectly(ValNodeDesc&& desc)
     return node;
 }
 
-Index ASTBuilder::getEpoch()
-{
-    return getSharedASTBuilder()->m_session->m_epochId;
-}
-
 void ASTBuilder::incrementEpoch()
 {
-    getSharedASTBuilder()->m_session->m_epochId++;
+    (*getSharedASTBuilder()->m_epochId)++;
 }
 
 NodeBase* ASTBuilder::createByNodeType(ASTNodeType nodeType)
@@ -1839,14 +1835,7 @@ DeclRef<Decl> _getMemberDeclRef(ASTBuilder* builder, DeclRef<Decl> parent, Decl*
 }
 
 
-// Session installs its root AST builder here during init() and nulls it on destruction.
-// Compilation functions use SLANG_AST_BUILDER_RAII to scope the active builder.
 thread_local ASTBuilder* gCurrentASTBuilder = nullptr;
-
-ASTBuilder* getCurrentASTBuilder()
-{
-    return gCurrentASTBuilder;
-}
 
 void setCurrentASTBuilder(ASTBuilder* astBuilder)
 {

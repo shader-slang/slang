@@ -8,6 +8,7 @@
 #include "slang-ast-support-types.h"
 #include "slang/ir/slang-ir.h"
 
+#include <atomic>
 #include <type_traits>
 
 namespace Slang
@@ -147,6 +148,9 @@ protected:
     RootASTBuilder* m_astBuilder = nullptr;
 
     Session* m_session = nullptr;
+
+    /// The epoch counter of `m_session`, so that it can be read without the `Session` type.
+    std::atomic<Index>* m_epochId = nullptr;
 
     Index m_id = 1;
 };
@@ -290,7 +294,8 @@ public:
         };
     };
 
-    Index getEpoch();
+    // Values check the epoch whenever they are resolved, so this is kept inline.
+    Index getEpoch() { return *getSharedASTBuilder()->m_epochId; }
 
     void incrementEpoch();
 
@@ -1051,9 +1056,16 @@ private:
     SharedASTBuilder m_sharedASTBuilderStorage;
 };
 
+// Session installs its root AST builder here during init() and nulls it on destruction.
+// Compilation functions use SLANG_AST_BUILDER_RAII to scope the active builder.
+extern thread_local ASTBuilder* gCurrentASTBuilder;
+
 // Retrieves the ASTBuilder for the current compilation session.
 // Session destruction must occur in LIFO order relative to creation.
-ASTBuilder* getCurrentASTBuilder();
+inline ASTBuilder* getCurrentASTBuilder()
+{
+    return gCurrentASTBuilder;
+}
 
 // Sets the ASTBuilder for the current compilation session.
 void setCurrentASTBuilder(ASTBuilder* astBuilder);
