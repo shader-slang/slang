@@ -1773,14 +1773,7 @@ static void addLinkageDecoration(
         // about a call that could not be inlined, such as a `groupshared` parameter on HLSL, can
         // point at the modifier responsible.
         //
-        if (as<PublicModifier>(modifier))
-        {
-            // HGBC reflects source-public declarations as its callable host API. Keep this
-            // target-specific visibility marker separate from IRPublicDecoration: the latter is
-            // also interpreted as a physical-type constraint by CPU/CUDA legalization.
-            builder->addHGBCExportDecoration(inst);
-        }
-        else if (as<HLSLExportModifier>(modifier))
+        if (as<HLSLExportModifier>(modifier))
         {
             builder->addHLSLExportDecoration(inst)->sourceLoc = modifier->loc;
             builder->addKeepAliveDecoration(inst);

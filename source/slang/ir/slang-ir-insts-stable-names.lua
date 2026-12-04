@@ -891,7 +891,7 @@ return {
 	["Type.HGVMRuntimeArray"] = 926,
 	["hgvmRuntimeArrayGetElementPtr"] = 927,
 	["FormatGenericArgReflectionNameList"] = 928,
-	["Decoration.hgbcExport"] = 929,
+	-- 929 is retired.
 	["MakeGraphicsPipeline"] = 930,
 	["Decoration.TypeModuleName"] = 931,
 	["Decoration.Lambda"] = 932,

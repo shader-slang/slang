@@ -1,8 +1,9 @@
 //TEST:INTERPRET(hgvm):
 //TEST:SIMPLE(filecheck=CHECK): -target hgbc -entry main
 
-// Host calls preserve the closure's type and constructor. Inlining an ordinary
-// call can erase the empty closure and hide an uninitialized constructor result.
+// A call between host functions passes a closure like any other argument. The host cannot call
+// `apply` or `applyGeneric`, so an empty closure leaves no type or constructor in the program,
+// while a capturing closure keeps its type and initializes its captured field.
 [host]
 int apply<T : IFunc<int, int>>(T transform, int value)
 {
@@ -35,4 +36,8 @@ void main()
     check(apply((int x) => x + offset, 35), 42);
 }
 
-// CHECK: OpMakeStruct
+// CHECK: Section("TYPE")
+// CHECK: = OpStructType [[OFFSET:%[A-Za-z0-9_]+]] {{%[A-Za-z0-9_]+}}
+// CHECK-NOT: = OpStructType
+// CHECK: Section("FUNC")
+// CHECK: OpFieldAddress {{%[A-Za-z0-9_]+}} [[OFFSET]]

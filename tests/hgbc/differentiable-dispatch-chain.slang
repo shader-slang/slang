@@ -1,6 +1,6 @@
 //TEST:SIMPLE(filecheck=CHECK): -target hgbc -entry main
 
-public struct FloatBuffer : IDifferentiablePtrType
+export public struct FloatBuffer : IDifferentiablePtrType
 {
     typealias Differential = FloatBuffer;
 

@@ -1,6 +1,6 @@
 //TEST:SIMPLE(filecheck=CHECK): -target hgbc -entry main
 
-public struct BufferPair
+export public struct BufferPair
 {
     public RWStructuredBuffer<uint> first;
     public RWStructuredBuffer<uint> second;

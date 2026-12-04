@@ -2141,7 +2141,7 @@ Result linkAndOptimizeIR(
         // On CPU/CUDA targets, we simply elminate any empty types if
         // they are not part of public interface.
         if (target == CodeGenTarget::HGBC)
-            SLANG_PASS(preserveHGBCHostInterfaceTypes);
+            SLANG_PASS(preserveHGBCHostInterfaceTypes, irEntryPoints);
         SLANG_PASS(legalizeEmptyTypes, targetProgram, sink);
     }
 
@@ -2857,7 +2857,7 @@ Result linkAndOptimizeIR(
     // to make it more narrowly scoped.
     //
     if (target == CodeGenTarget::HGBC)
-        SLANG_PASS(preserveHGBCHostInterfaceTypes);
+        SLANG_PASS(preserveHGBCHostInterfaceTypes, irEntryPoints);
     SLANG_PASS(legalizeEmptyTypes, targetProgram, sink);
 
     // Empty-type legalization can introduce new void fields and constructor arguments.

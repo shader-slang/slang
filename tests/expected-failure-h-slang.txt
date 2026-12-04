@@ -420,8 +420,7 @@ tests/render/multiple-stage-io-locations.slang.3 syn (wgpu)
 tests/render/nointerpolation.hlsl.3 syn (wgpu)
 tests/render/render0.hlsl.3 syn (wgpu)
 
-# Other failures: diagnostic differences, unit tests, and miscellaneous mismatches. (41 tests)
-gfx-unit-test-tool/hgvmEventsLambdaLocations.internal
+# Other failures: diagnostic differences, unit tests, and miscellaneous mismatches. (40 tests)
 slang-unit-test-tool/bindlessSpaceMetadataNativeHandleCasts.internal
 slang-unit-test-tool/parallelGenericEntryPointCompile.internal
 slang-unit-test-tool/spirvValidationAcceptingValidatorReportsNothing.internal

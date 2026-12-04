@@ -1,6 +1,6 @@
 //TEST:SIMPLE(filecheck=CHECK): -target hgbc -entry main
 
-public class Counter
+export public class Counter
 {
     public uint value;
 

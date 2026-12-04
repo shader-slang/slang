@@ -1293,21 +1293,6 @@ String getDebugName(IRInst* inst, const char* fallback)
     return fallback;
 }
 
-// Returns whether an instruction is part of the callable API emitted by HGBC. HGBCExportDecoration
-// preserves source-level `public` visibility solely for HGBC reflection, while HLSLExportDecoration
-// represents an explicit cross-target export request.
-bool isHGBCExportedAPI(IRInst* inst)
-{
-    return inst->findDecorationImpl(kIROp_HGBCExportDecoration) ||
-           inst->findDecorationImpl(kIROp_HLSLExportDecoration);
-}
-
-bool isDispatchEntryPoint(IRFunc* func)
-{
-    auto entryPointDecor = func->findDecoration<IREntryPointDecoration>();
-    return entryPointDecor && entryPointDecor->getProfile().getStage() == Stage::Dispatch;
-}
-
 bool isEmptyAggregate(IRInst* inst)
 {
     if (!inst)
@@ -4780,16 +4765,49 @@ struct HGBCEmitter
         return SLANG_OK;
     }
 
+    /// Returns whether `func` is an `export` that HGBC can describe to the host: a constructor
+    /// or method of an exportable aggregate type, or a free function that is a host entry point.
+    bool isExportedFunction(IRFunc* func)
+    {
+        if (!isHGBCExportedAPI(func))
+            return false;
+        auto ownerType = getMemberOwnerType(func);
+        return ownerType ? isExportableAggregateType(ownerType) : isDispatchEntryPoint(func);
+    }
+
     SlangResult emitPendingFunctions()
     {
         for (Index i = 0; i < pendingFuncs.getCount(); i++)
         {
             IRFunc* func = pendingFuncs[i];
-            auto ownerType = getMemberOwnerType(func);
-            bool shouldExport =
-                isHGBCExportedAPI(func) &&
-                (ownerType ? isExportableAggregateType(ownerType) : isDispatchEntryPoint(func));
-            SLANG_RETURN_ON_FAIL(emitFunction(func, shouldExport));
+            SLANG_RETURN_ON_FAIL(emitFunction(func, isExportedFunction(func)));
+        }
+        return SLANG_OK;
+    }
+
+    /// Emits every exported function, whether or not an entry point calls it.
+    ///
+    /// The host can call an exported function directly, so the function is a root of the
+    /// program in the same way an entry point is. Consider this module, which a program imports:
+    ///
+    ///     public struct ImportedFilm
+    ///     {
+    ///         public uint2 resolution;
+    ///         [host] export public __init(uint2 value) { resolution = value; }
+    ///     }
+    ///
+    /// When the importing program also calls `ImportedFilm(...)`, `fixEntryPointCallsites`
+    /// redirects that call to a private clone of the constructor, which leaves the exported
+    /// constructor itself without a caller. We emit the constructor from here.
+    SlangResult emitExportedFunctions(LinkedIR const& linkedIR)
+    {
+        for (auto globalInst : linkedIR.module->getGlobalInsts())
+        {
+            auto func = as<IRFunc>(globalInst);
+            if (!func || !isExportedFunction(func))
+                continue;
+            SLANG_RETURN_ON_FAIL(emitFunction(func, true));
+            SLANG_RETURN_ON_FAIL(emitPendingFunctions());
         }
         return SLANG_OK;
     }
@@ -4907,6 +4925,7 @@ struct HGBCEmitter
             emittedEntryPointCount++;
         }
 
+        SLANG_RETURN_ON_FAIL(emitExportedFunctions(linkedIR));
         SLANG_RETURN_ON_FAIL(emitExportedStructTypes(linkedIR));
         SLANG_RETURN_ON_FAIL(emitExportedClassTypes(linkedIR));
         SLANG_RETURN_ON_FAIL(emitSerializedModules());
