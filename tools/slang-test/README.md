@@ -282,18 +282,6 @@ The exception is a test with the `diag=PREFIX` option (see [diagnostics](../../d
 
 A test line cannot have both `diag=PREFIX` and `filecheck=PREFIX`. `slang-test` reports an error and the test fails, because only the `diag=` check runs and the `CHECK` lines of `filecheck=` are never run. The `diag=` check looks at the diagnostics in the standard error, and the `filecheck=` check looks at the whole output. A test that needs both checks uses one test line for each of them. For example, a `-E` test uses `DIAGNOSTIC_TEST:SIMPLE(diag=diag):-E` for the diagnostics and `TEST:SIMPLE(filecheck=CHECK):-E` for the preprocessed text in the standard output.
 
-### Required backends
-
-`slang-test` reads the target and the `-pass-through` argument of a line to find the backends that the test needs. It ignores the test, and reports it as ignored, if the machine does not have a backend. A `DIAGNOSTIC_TEST` line is an exception: it needs no backend by default, because `slangc` reports most diagnostics before it calls a downstream compiler.
-
-Use the option `requires=` if a test needs a backend and `slang-test` cannot see it in the arguments. The value is a list of backend names, joined with `+`. A name is a name that `slangc -pass-through` accepts, for example `dxc`, `fxc` or `glslang`:
-
-```
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,requires=dxc): -target dxil -profile ps_6_0 -entry main -validate-ir
-```
-
-`slangc` looks for `dxc` before it emits the code of this line. Without `requires=dxc`, the test fails on a machine that has no `dxc`. A name that is not a backend is an error.
-
 ### Validating emitted code with the downstream compiler
 
 A `SIMPLE` test with a text target, such as `-target metal`, checks only the text that `slangc` writes. It passes even if the downstream compiler rejects that text. To check the text, add `-validate-with-downstream-compiler` to the `slangc` options of the test:
