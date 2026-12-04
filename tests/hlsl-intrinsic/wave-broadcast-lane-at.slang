@@ -2,6 +2,8 @@
 //DISABLE_TEST:COMPARE_COMPUTE_EX(targets=cpu): -compute -shaderobj
 //DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 //TEST:COMPARE_COMPUTE_EX(targets=dx12): -slang -compute -profile cs_6_0 -shaderobj
+// The direct SPIR-V path handles WaveReadLaneAt on a matrix; the via-GLSL path does not, so
+// this line pins `targets=vk` rather than relying on the GLSL fallback.
 //TEST:COMPARE_COMPUTE_EX(targets=vk): -compute -shaderobj
 //TEST:COMPARE_COMPUTE_EX(targets=cuda): -compute -capability cuda_sm_7_0 -shaderobj
 
