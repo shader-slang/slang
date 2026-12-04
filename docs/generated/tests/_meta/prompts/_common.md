@@ -737,7 +737,7 @@ directive matches its own emitted text:
   preprocessing, parsing, name lookup, overload resolution, generic
   specialization _semantics_, constant-folded _values_, most
   diagnostics, AST shape. **One or two directives** (INTERPRET primary,
-  or `COMPARE_COMPUTE -cpu`). Adding more back-ends here just repeats
+  or `COMPARE_COMPUTE` with `targets=cpu`). Adding more back-ends here just repeats
   identical pre-backend behavior — don't.
 
 - **Target-dependent** — observable in emitted/generated code or in
@@ -753,7 +753,7 @@ directive matches its own emitted text:
   SPIR-V.
 
 Pair with the functional check as usual (see § functional+emission): the
-runtime _value_ stays on INTERPRET / `COMPARE_COMPUTE -cpu`; the
+runtime _value_ stays on INTERPRET / `COMPARE_COMPUTE` with `targets=cpu`; the
 emission fan-out is the per-target `SIMPLE` directives.
 
 **When a target can't express the claim** (feature unsupported, needs a

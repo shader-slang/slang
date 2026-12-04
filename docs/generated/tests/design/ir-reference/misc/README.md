@@ -34,7 +34,7 @@ terms of generated code — the work-graph `Barrier` named constants, the
 read out of the final text emit instead, fanned out over every target that
 can express them. Value-level claims (which arm a `PackBranch` selects, what
 the type predicates answer, whether two hashes agree) are checked with
-`COMPARE_COMPUTE -cpu` or `INTERPRET`, because those are questions about a
+`COMPARE_COMPUTE` with `targets=cpu`, or `INTERPRET`, because those are questions about a
 result rather than about a spelling.
 
 Sibling boundaries: `cross-cutting/ir-instructions` owns the schema, op-flag

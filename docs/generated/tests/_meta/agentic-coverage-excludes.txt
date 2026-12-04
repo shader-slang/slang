@@ -65,7 +65,7 @@
 # sequential -server-count 1): SIGSEGV in slang-test immediately after
 # ir-reference/misc/string-hash-fold-emitted-constant.slang.6 passes —
 # i.e. on the next test, string-hash-stable-value-cpu.slang. That test
-# is a `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu` case; the
+# is a `//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):` case; the
 # in-process CPU host-callable execution segfaults the slang-test
 # process, so unlike a normal failure the expected-failures.txt entry
 # (`... (cpu)`) cannot catch it — the whole orchestrator dies and the

@@ -63,7 +63,7 @@ coverage row consistent with these target-specific observations.
 ## What NOT to test here
 
 - Actual wave-op result values (WaveActiveMin, WaveActiveMax) — require a
-  GPU runner. Write `COMPARE_COMPUTE -vk` tests for CI; mark locally-ignored.
+  GPU runner. Write `COMPARE_COMPUTE` tests with `targets=vk` for CI; mark locally-ignored.
 - Thread-group-tangled functions (barriers, GroupMemoryBarrier) on divergent
   paths — undefined behavior is not testable via assertion; mark untested.
 - Uniformity analysis diagnostics — the doc does not specify which

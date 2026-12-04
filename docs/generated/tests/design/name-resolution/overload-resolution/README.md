@@ -45,7 +45,7 @@ signed/unsigned edges of the fast path's common-type rule.
 Overload resolution is fixed at semantic check, so almost every test uses a
 single target-independent directive. Two claims are exceptions and say so: the
 GLSL-operator-scope carve-out uses an explicit `import glsl;` and therefore runs
-as `COMPARE_COMPUTE -cpu`, and the parameter-group auto-dereference cost needs
+as `COMPARE_COMPUTE` with `targets=cpu`, and the parameter-group auto-dereference cost needs
 a `ConstantBuffer` global that the interpreter cannot host, so it is observed
 in emitted HLSL. One further test carries a `-std 2026` option because the
 claim it pins is about a language-version boundary.

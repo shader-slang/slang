@@ -40,7 +40,7 @@ visible in generated text. The overload-probe idiom (`int kind(int)` /
 `int kind(uint)` / ...) is used throughout to prove that a name resolves
 to the documented type, because a name bound to anything else changes
 which overload wins. Target-independent parse and check behaviour runs
-on `INTERPRET`; exception semantics run on `COMPARE_COMPUTE -cpu`
+on `INTERPRET`; exception semantics run on `COMPARE_COMPUTE` with `targets=cpu`
 because the bytecode interpreter does not model them faithfully.
 
 ## Functional coverage
