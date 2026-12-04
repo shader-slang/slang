@@ -252,10 +252,8 @@ jobs:
             "-enable-debug-layers" "false"
           )
 
-          # Use 2 test servers and not the core count of the runner. With
-          # the sanitizers, 4 servers on a 4-core runner made the job about
-          # 22 minutes slower (40 minutes with 2 servers, 62 with 4).
-          slang_test_args+=("-use-test-server" "-server-count" "2")
+          # slang-test chooses the server count from the core count of the runner.
+          slang_test_args+=("-use-test-server")
 
           # Print the fully-resolved command so the CI log shows exactly which
           # arguments were used (the conditional logic only shows the source).
