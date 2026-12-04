@@ -2114,7 +2114,7 @@ err(
     "non-static-member-function-not-allowed-as-diff-operand",
     30098,
     "non-static function reference not allowed",
-    span { loc = "expr:Expr", message = "non-static function reference '~func:Decl' is not allowed here." }
+    span { loc = "expr:Expr", message = "non-static function reference '~func:Decl' is not allowed here; differentiate a [Differentiable] function that takes the instance as a parameter and calls it instead." }
 )
 
 -- sizeof/countof diagnostics
@@ -5697,6 +5697,13 @@ warning(
     41030,
     "left shift overflow",
     span { loc = "location", message = "left shift amount exceeds the number of bits and the result will be always zero, (`~lhsType:IRInst' << `~shiftAmount:Int`)." }
+)
+
+err(
+    "type-not-supported-in-native-signature",
+    41037,
+    "type is not supported in a native function signature",
+    span { loc = "location", message = "'~func:IRInst' cannot use '~type:IRInst' as a ~position; only plain-old-data types and [COM] interfaces can cross a native boundary such as a [DllImport] or [DllExport] function or a [COM] interface method, and a String only as an input parameter" }
 )
 
 warning(

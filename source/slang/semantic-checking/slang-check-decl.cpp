@@ -15472,6 +15472,29 @@ void SemanticsDeclHeaderVisitor::checkMeshOutputDecl(VarDeclBase* varDecl)
     varDecl->type.type = d;
 }
 
+/// Return the checked initializer of the member that supplies `paramDecl`'s default value, or
+/// null if `paramDecl` must check its default value itself.
+///
+/// A synthesized member-wise constructor parameter marked with
+/// `DefaultArgFromMemberInitializerModifier` shares its default-value expression with a member's
+/// initializer; reusing the member's checked initializer means the expression is checked, and
+/// diagnosed, only once. If the member is still being checked, as when its initializer
+/// constructs the enclosing struct, the checked form is not available yet and the function
+/// returns null, so the parameter checks the expression on its own.
+static Expr* _findCheckedMemberInitializerForDefaultArg(
+    SemanticsVisitor* visitor,
+    ParamDecl* paramDecl)
+{
+    auto modifier = paramDecl->findModifier<DefaultArgFromMemberInitializerModifier>();
+    if (!modifier)
+        return nullptr;
+    auto member = modifier->sourceMember;
+    visitor->ensureDecl(member, DeclCheckState::DefinitionChecked);
+    if (!member->isChecked(DeclCheckState::DefinitionChecked))
+        return nullptr;
+    return member->initExpr;
+}
+
 void SemanticsDeclBodyVisitor::visitParamDecl(ParamDecl* paramDecl)
 {
     auto typeExpr = paramDecl->type;
@@ -15487,11 +15510,18 @@ void SemanticsDeclBodyVisitor::visitParamDecl(ParamDecl* paramDecl)
     // not supplied.
     if (auto initExpr = paramDecl->initExpr)
     {
-        // We must check the expression and coerce it to the
-        // actual type of the parameter.
-        //
-        initExpr = CheckTerm(initExpr);
-        initExpr = coerce(CoercionSite::Initializer, typeExpr.type, initExpr, getSink());
+        if (auto memberInitExpr = _findCheckedMemberInitializerForDefaultArg(this, paramDecl))
+        {
+            initExpr = memberInitExpr;
+        }
+        else
+        {
+            // We must check the expression and coerce it to the
+            // actual type of the parameter.
+            //
+            initExpr = CheckTerm(initExpr);
+            initExpr = coerce(CoercionSite::Initializer, typeExpr.type, initExpr, getSink());
+        }
         paramDecl->initExpr = initExpr;
 
         // TODO: a default argument expression needs to
@@ -22121,7 +22151,22 @@ bool SemanticsDeclAttributesVisitor::_synthesizeCtorSignature(StructDecl* struct
         }
 
         if (!stopProcessingDefaultValues)
+        {
             ctorParam->initExpr = _getParamDefaultValue(this, member);
+
+            // If the default value is `member`'s own initializer and the parameter has the
+            // member's type, the parameter reuses the member's checked initializer; see
+            // `DefaultArgFromMemberInitializerModifier`. An atomic member's parameter takes the
+            // element type instead, so its default value is still checked against that type.
+            if (ctorParam->initExpr && ctorParam->initExpr == member->initExpr &&
+                ctorParam->type.type == member->type.type)
+            {
+                auto defaultModifier =
+                    m_astBuilder->create<DefaultArgFromMemberInitializerModifier>();
+                defaultModifier->sourceMember = member;
+                addModifier(ctorParam, defaultModifier);
+            }
+        }
 
         if (!ctorParam->initExpr)
             stopProcessingDefaultValues = true;
