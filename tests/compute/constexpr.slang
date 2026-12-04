@@ -1,6 +1,6 @@
 // constexpr.slang
 //TEST:COMPARE_COMPUTE_EX(targets=all-cuda-llvm):-gcompute -shaderobj
-//DISABLED://TEST(compute, vulkan):COMPARE_COMPUTE_EX:-vk -gcompute -shaderobj
+//DISABLED://TEST:COMPARE_COMPUTE_EX:-vk -gcompute -shaderobj
 //TEST:COMPARE_COMPUTE_EX(targets=metal):-gcompute
 //TEST:COMPARE_COMPUTE_EX(targets=wgpu):-gcompute
 // Not supported in LLVM: textures are not currently available
