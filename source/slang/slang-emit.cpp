@@ -1998,6 +1998,12 @@ Result linkAndOptimizeIR(
 
     validateIRModuleIfEnabled(codeGenContext, irModule);
 
+    // After specialization, inlining and simplification, an integer operation that SCCP left
+    // unfolded because of a target-defined result reaches code generation. We check those
+    // operations here, before target legalization, because WGSL legalization wraps a constant shift
+    // count in a cast.
+    SLANG_PASS(checkTargetDefinedConstantIntOps, targetRequest, sink);
+
     if ((target == CodeGenTarget::HLSL || isD3DTarget(targetRequest)) &&
         requiredLoweringPassSet.barrierFlagValidation)
     {

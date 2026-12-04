@@ -1,12 +1,12 @@
-// The `x / -1` / `x % -1` guard in BuiltinOperationIntVal::tryFoldImpl, reached via symbolic
-// (generic-value) folds that resolve once the generic is specialized. The guard computes
-// `x / -1` as a wrapping negate (`-x`) and `x % -1` as `0`, instead of dividing -- a real divide
-// would trap (SIGFPE) on `INT_MIN / -1`.
+// Division and remainder by -1 in array sizes that depend on a generic value parameter. The
+// front end folds them in `BuiltinOperationIntVal::tryFoldImpl` once the generic is specialized,
+// through `MathIntOps::div` and `MathIntOps::rem`, which do not use a host division instruction
+// that would trap (SIGFPE) on `INT_MIN / -1`.
 //TEST:INTERPRET(filecheck=CHECK):
 
 int divNeg1<int N>()
 {
-    int a[N / -1]; // N / -1 == -N (wrapping negate, never an actual divide)
+    int a[N / -1]; // N / -1 == -N
     return a.getCount();
 }
 int modNeg1<int N>()

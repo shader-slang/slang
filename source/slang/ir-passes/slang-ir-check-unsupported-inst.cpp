@@ -1,5 +1,6 @@
 #include "slang-ir-check-unsupported-inst.h"
 
+#include "slang-ir-sccp.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
 #include "slang/slang-rich-diagnostics.h"
@@ -207,6 +208,48 @@ void checkUnsupportedResourceLocals(IRModule* module, TargetRequest* target, Dia
     }
 }
 
+/// Return true if `target` rejects an instruction with opcode `op` whose operands are constants and
+/// whose result is target-defined. WGSL rejects every such division, remainder and shift when the
+/// shader is created, because its operands are const-expressions. The DXIL validator rejects such a
+/// division or remainder, because DXC folds it to an undefined value, but HLSL masks the shift
+/// count, so shifts are accepted.
+static bool doesTargetRejectTargetDefinedConstantIntOp(TargetRequest* target, IROp op)
+{
+    if (isWGPUTarget(target))
+        return true;
+    if (isD3DTarget(target))
+        return op == kIROp_Div || op == kIROp_IRem;
+    return false;
+}
+
+void checkTargetDefinedConstantIntOps(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
+{
+    if (!isWGPUTarget(target) && !isD3DTarget(target))
+        return;
+
+    overAllBlocks(
+        module,
+        [&](IRBlock* block)
+        {
+            for (auto inst : block->getChildren())
+            {
+                if (!doesTargetRejectTargetDefinedConstantIntOp(target, inst->getOp()))
+                    continue;
+
+                TargetDefinedConstantIntOp targetDefinedOp;
+                if (!isTargetDefinedConstantIntOp(inst, targetDefinedOp))
+                    continue;
+
+                sink->diagnose(Diagnostics::TargetDefinedValueNotSupportedOnTarget{
+                    .arg0Val = targetDefinedOp.arg0Val,
+                    .op = targetDefinedOp.op,
+                    .arg1Val = targetDefinedOp.arg1Val,
+                    .target = target->getTarget(),
+                    .location = inst->sourceLoc});
+            }
+        });
+}
+
 // True if `target` is a C++/CUDA *kernel* output target. The `String` type is
 // implemented in terms of the Slang core runtime (`Slang::String`), which is
 // available for host C++ output and for the LLVM-backed CPU path, but not in the
@@ -298,6 +341,77 @@ static bool instReferencesStringType(IRInst* inst)
     }
 
     return false;
+}
+
+// Return true if `inst` is a `Constexpr*` instruction that constant folding did not evaluate.
+// Specialization-constant-rate instructions also use the `Constexpr*` ops, but they are evaluated
+// by the target when the pipeline is created, so they do not count as unevaluated.
+static bool isUnevaluatedConstExprInst(IRInst* inst)
+{
+    switch (inst->getOp())
+    {
+    case kIROp_ConstexprAdd:
+    case kIROp_ConstexprSub:
+    case kIROp_ConstexprMul:
+    case kIROp_ConstexprDiv:
+    case kIROp_ConstexprIRem:
+    case kIROp_ConstexprNeg:
+    case kIROp_ConstexprShl:
+    case kIROp_ConstexprShr:
+    case kIROp_ConstexprBitAnd:
+    case kIROp_ConstexprBitOr:
+    case kIROp_ConstexprBitXor:
+    case kIROp_ConstexprBitNot:
+    case kIROp_ConstexprNot:
+    case kIROp_ConstexprEql:
+    case kIROp_ConstexprNeq:
+    case kIROp_ConstexprGreater:
+    case kIROp_ConstexprLess:
+    case kIROp_ConstexprGeq:
+    case kIROp_ConstexprLeq:
+    case kIROp_ConstexprAnd:
+    case kIROp_ConstexprOr:
+    case kIROp_ConstexprSelect:
+    case kIROp_ConstexprIntCast:
+    case kIROp_ConstexprCastIntToFloat:
+    case kIROp_ConstexprCastFloatToInt:
+    case kIROp_ConstexprFloatCast:
+    case kIROp_ConstexprCastIntToEnum:
+    case kIROp_ConstexprCastEnumToInt:
+    case kIROp_ConstexprEnumCast:
+    case kIROp_ConstexprShlTargetDefined:
+    case kIROp_ConstexprShrTargetDefined:
+    case kIROp_ConstexprDivTargetDefined:
+    case kIROp_ConstexprIRemTargetDefined:
+        if (auto rateQualifiedType = as<IRRateQualifiedType>(inst->getFullType()))
+        {
+            if (as<IRSpecConstRate>(rateQualifiedType->getRate()))
+                return false;
+        }
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+// Diagnose `inst` if it is an unevaluated constant expression instruction. A failed fold also
+// leaves every constant expression that uses the result unevaluated, for example the comparison
+// and the select in `int a[(1 << 40) == 0 ? 1 : 2]`. We report only the instruction whose
+// operands were all evaluated, which is where folding failed, so that each failure is reported
+// once.
+void checkUnevaluatedConstExprInst(IRInst* inst, DiagnosticSink* sink)
+{
+    if (!isUnevaluatedConstExprInst(inst))
+        return;
+
+    for (UInt i = 0; i < inst->getOperandCount(); i++)
+    {
+        if (isUnevaluatedConstExprInst(inst->getOperand(i)))
+            return;
+    }
+
+    sink->diagnose(Diagnostics::NeedCompileTimeConstant{.location = inst->sourceLoc});
 }
 
 void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* sink)
@@ -398,6 +512,10 @@ void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* s
                             .location = loc});
                     }
                 }
+                break;
+
+            default:
+                checkUnevaluatedConstExprInst(inst, sink);
                 break;
             }
 
@@ -645,6 +763,7 @@ void checkUnsupportedInst(IRModule* module, TargetRequest* target, DiagnosticSin
                 break;
             }
         default:
+            checkUnevaluatedConstExprInst(globalInst, sink);
             break;
         }
     }

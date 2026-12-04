@@ -9717,6 +9717,10 @@ bool IRInst::mightHaveSideEffects(
     case kIROp_ConstexprNeg:
     case kIROp_ConstexprShl:
     case kIROp_ConstexprShr:
+    case kIROp_ConstexprShlTargetDefined:
+    case kIROp_ConstexprShrTargetDefined:
+    case kIROp_ConstexprDivTargetDefined:
+    case kIROp_ConstexprIRemTargetDefined:
     case kIROp_ConstexprBitAnd:
     case kIROp_ConstexprBitOr:
     case kIROp_ConstexprBitXor:

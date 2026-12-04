@@ -303,13 +303,25 @@ class BuiltinOperationIntVal : public IntVal
     // `loc` is the source location of the operator expression being folded; it is used only to
     // locate the fold diagnostics (divide by zero and target-defined value). The sink-less
     // substitute/resolve callers leave it defaulted (they never diagnose).
+    //
+    // If `sink` is non-NULL, `foldFailureDiagnosed` must also be non-NULL. When:
+    // - `*foldFailureDiagnosed` is `false`, a fold failure is diagnosed and `*foldFailureDiagnosed`
+    //   is set to true to avoid duplicate diagnostics of the same issue later.
+    // - `*foldFailureDiagnosed` is `true`, a fold failure will not be diagnosed by this function.
     static IntVal* tryFoldImpl(
         ASTBuilder* astBuilder,
         Type* resultType,
         BuiltinOperationKind op,
         List<IntVal*>& newArgs,
         DiagnosticSink* sink,
+        bool* foldFailureDiagnosed,
         SourceLoc loc = SourceLoc());
+
+    // Return true if every argument is a constant and the result of the operation is
+    // target-defined, so that the operation cannot be folded. For example, `1 << 40` on `int`
+    // and `INT_MIN / -1` have target-defined results. AST-to-IR lowering emits such an operation
+    // as a target-defined constexpr op, because the front end has already reported it.
+    bool hasTargetDefinedValue();
 
     bool _isLinkTimeValOverride()
     {
