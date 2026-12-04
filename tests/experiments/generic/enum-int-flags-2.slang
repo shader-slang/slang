@@ -1,4 +1,4 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
 /* A test to use generics to treat an enum as a set. 
 Here we simplify previous example, by not allowing the backing type be 

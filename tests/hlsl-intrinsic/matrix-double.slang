@@ -4,9 +4,6 @@
 // More complicated functions (like say sin) can also be written, if not available on a target, but requires significant
 // care.
 
-// TODO(JS):
-// NOTE! war-double-host-callable category is a work around for issues with x86 & host-callable
-
 //TEST:COMPARE_COMPUTE(targets=cuda+cpu+llvm):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer

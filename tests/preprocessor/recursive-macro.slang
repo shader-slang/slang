@@ -1,4 +1,4 @@
-//TEST(compute):SIMPLE:
+//TEST:SIMPLE:
 
 // Test for correct recursive macro behavior. In particular: 
 

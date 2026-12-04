@@ -1,6 +1,6 @@
 //TEST:COMPARE_COMPUTE(targets=all-llvm):-output-using-type
-//TEST(smoke):COMPARE_COMPUTE(targets=dx12):-profile cs_6_0 -output-using-type
-//TEST(smoke):COMPARE_COMPUTE(targets=vk):-output-using-type -render-feature hardware-device
+//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0 -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -render-feature hardware-device
 //TEST:COMPARE_COMPUTE(targets=metal+wgpu):-output-using-type
 // Not supported in LLVM: textures are not currently available
 

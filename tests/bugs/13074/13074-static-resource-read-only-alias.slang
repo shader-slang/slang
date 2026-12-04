@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST(dxc):SIMPLE(diag=CHECK): -O0 -target dxil -profile ps_6_0 -entry main -validate-ir
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -O0 -target dxil -profile ps_6_0 -entry main -validate-ir
 
 // Passing the selected resource through `__constref` requires its address. That use prevents SSA
 // simplification from replacing the entry-point local with `textures[0]`, and D3D has no

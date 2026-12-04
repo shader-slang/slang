@@ -1,4 +1,4 @@
-// TEST(smoke):CPP_COMPILER_EXECUTE:
+//TEST:CPP_COMPILER_EXECUTE:
 #include <iostream>
 using namespace std;
 

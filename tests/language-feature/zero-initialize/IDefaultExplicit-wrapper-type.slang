@@ -2,10 +2,10 @@
 // CHECK: {{.* }}= 0;
 // CHECK-NOT: {{.* }}= 0;
 
-//DISABLE_TEST(compute, vulkan):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -entry computeMain
-//DISABLE_TEST(compute, vulkan):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -entry computeMain -emit-spirv-directly
-//DISABLE_TEST(compute, vulkan):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-cpu -compute -entry computeMain
-//DISABLE_TEST(smoke,compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-dx12 -compute -entry computeMain -profile sm_6_2 -xslang -DDX12
+//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -entry computeMain
+//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -entry computeMain -emit-spirv-directly
+//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-cpu -compute -entry computeMain
+//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-dx12 -compute -entry computeMain -profile sm_6_2 -xslang -DDX12
 
 import glsl;
 

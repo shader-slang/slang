@@ -1,4 +1,4 @@
-// TEST(smoke):CPP_COMPILER_EXECUTE:
+//TEST:CPP_COMPILER_EXECUTE:
 
 #include <stdio.h>
 #include <stdlib.h>

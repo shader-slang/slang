@@ -1,4 +1,4 @@
-// TEST(smoke):CPP_COMPILER_SHARED_LIBRARY:
+//TEST:CPP_COMPILER_SHARED_LIBRARY:
 
 #include <iostream>
 #include <stdio.h>
