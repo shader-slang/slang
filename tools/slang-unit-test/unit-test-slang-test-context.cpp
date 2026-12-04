@@ -300,3 +300,28 @@ SLANG_UNIT_TEST(slangTestOptionsCompileTest, NoRenderApi)
     SLANG_CHECK(SLANG_FAILED(parseTestOptions({"-api-only"}, removedOptions, removedText)));
     SLANG_CHECK(removedText.toString().indexOf("unknown option '-api-only'") != -1);
 }
+
+// `-category` and `-exclude` selected tests by the category feature, which was removed
+// (shader-slang/slang#14864). The parse rejects both with an error that names the issue, so a
+// script that still passes one fails loudly instead of running a selection it did not ask for.
+// `-exclude-prefix` is a different option, which stays.
+SLANG_UNIT_TEST(slangTestOptionsRejectRemovedCategoryOptions, NoRenderApi)
+{
+    for (const char* option : {"-category", "-exclude"})
+    {
+        List<String> args;
+        args.add(option);
+        args.add("full");
+
+        Options options;
+        StringBuilder text;
+        SLANG_CHECK(SLANG_FAILED(parseTestOptions(args, options, text)));
+        SLANG_CHECK(text.toString().indexOf("#14864") != -1);
+    }
+
+    Options options;
+    StringBuilder text;
+    SLANG_CHECK(SLANG_SUCCEEDED(
+        parseTestOptions({"-exclude-prefix", "tests/compute/my-test"}, options, text)));
+    SLANG_CHECK(options.excludePrefixes.getCount() == 1);
+}
