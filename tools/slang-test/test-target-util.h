@@ -123,8 +123,10 @@ bool hasImplicitDeviceLanguageArg(const List<String>& args);
 // Returns the option `targets=` that replaces the arguments of the test line that choose the
 // target, for example `targets=vk` for `-vk`, or `targets=glsl` for `-emit-spirv-via-glsl`. The
 // arguments are a render API (`-vk`), a language that implies one (`-wgsl`), or the path of the
-// compiler to the code of the target (`-emit-spirv-via-glsl`). It returns an empty string if the
-// arguments do not choose the target.
+// compiler to the code of the target (`-emit-spirv-via-glsl`). A language argument maps to no
+// single target, so the returned option is the literal `targets=<name>`: the author picks the
+// actual name from the labels of the targets. It returns an empty string if the arguments do not
+// choose the target.
 String getTargetsOptionForArgs(const List<String>& args);
 
 // Returns true if the test is a line that runs once for each of its targets: a line of a command
@@ -137,16 +139,16 @@ String getTargetsOptionForArgs(const List<String>& args);
 //
 // The author does not choose an API. `slang-test` runs the line for each target (`targets=all`),
 // and the line itself does not run. A line with an argument that chooses the target, as in
-// `-output-using-type -vk`, has the old format. It is not a line of this kind: it is an error, and
-// `checkTestLineTargets` reports an invalid test line. The test of one target has the same
-// command, but it has the target in `TestOptions::target`, so it is not a line.
+// `-output-using-type -vk`, has the old format. It is not a line of this kind: the check
+// (`checkTestLineTargets`) rejects it and the caller reports an invalid test line. The test of
+// one target has the same command, but it carries its target in the `target` parameter, so it is
+// not a line.
 bool isMultiTargetLine(
     const UnownedStringSlice& command,
     const List<String>& args,
     TestTargetFlags target);
 
-// Says how one test line of a command that accepts `targets=` chooses its target, after checking
-// the line against the old-format rule:
+// The result of checking one test line against the old-format rule:
 //
 //   `Ok`                        the line is fine; the caller adds it to the test list;
 //   `ErrorBoth`                 the line has the option `targets=` and an argument that chooses
@@ -158,6 +160,10 @@ bool isMultiTargetLine(
 // The two-choose-twice error fires even when `DISABLE_TEST` disables the line, because the line
 // is wrong in every state. A command that does not accept `targets=` accepts the arguments as
 // plain arguments, so the check returns `Ok` for its lines.
+//
+// A test whose `target` is not 0 is the test of one target of a line with `targets=`: its
+// arguments include the target's own arguments by construction, so the check returns `Ok` — the
+// rule validates authored lines, which have `target` 0.
 //
 // The check returns the error text in `outError` (the caller prefixes it with "Invalid test line
 // in file '<file>': "), or an empty string for `Ok`.

@@ -199,8 +199,8 @@ RenderApiType getRenderApiFromArgs(const List<String>& args)
 
 // Returns the first target that runs on the render API of the arguments, for example `vk` for `-vk`
 // and `metal` for `-mtl`. It returns null if the arguments have no render API. The function only
-// tells the author which option replaces the argument. The target of a test is
-// `TestOptions::target`.
+// tells the author which option replaces the argument; the target a test runs on is recorded on
+// the test itself, not derived from its arguments.
 static const TestTarget* findTestTargetOfArgs(const List<String>& args)
 {
     const RenderApiType api = getRenderApiFromArgs(args);
@@ -276,7 +276,13 @@ TestLineTargetsCheck checkTestLineTargets(
     String& outError)
 {
     outError = String();
-    if (!isTargetsOptionSupportedByCommand(command) || isMultiTargetLine(command, args, target))
+
+    // A test with a target is the test of one target of a line with `targets=`: its arguments
+    // include the target's own by construction, so the rule for authored lines does not apply.
+    if (target != 0)
+        return TestLineTargetsCheck::Ok;
+
+    if (!isTargetsOptionSupportedByCommand(command))
         return TestLineTargetsCheck::Ok;
 
     const String option = getTargetsOptionForArgs(args);
@@ -297,8 +303,9 @@ TestLineTargetsCheck checkTestLineTargets(
 
     if (isEnabled)
     {
-        outError = "the test line chooses the target with a render API or a SPIR-V path in its "
-                   "arguments. Remove the argument and add the option '" +
+        outError = "the test line chooses the target with an argument — a render API, a language "
+                   "that implies one, or the path of the compiler to the code of the target. "
+                   "Remove the argument and add the option '" +
                    option + "'.";
         return TestLineTargetsCheck::ErrorOldFormatArgument;
     }

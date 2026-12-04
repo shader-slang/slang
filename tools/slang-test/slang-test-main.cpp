@@ -631,7 +631,7 @@ static bool _isMultiTargetLine(const TestOptions& options)
 // `slang-test` makes one test for each target. A line that still names a render API in its
 // arguments (`-vk`) has the old format. It is an error, and `checkTestLineTargets` returns the run
 // error that tells the author to write `targets=vk` instead; a line that `DISABLE_TEST` disables
-// makes no test, so the check lets it through. A line that has both `targets=` and such an argument
+// does not run, so the check lets it through. A line that has both `targets=` and such an argument
 // is an error, because the two choose the target twice — even when `DISABLE_TEST` disables the
 // line.
 //

@@ -238,6 +238,30 @@ SLANG_UNIT_TEST(slangTestLineTargetSelection, NoRenderApi)
                 TestLineTargetsCheck::ErrorOldFormatArgument);
     SLANG_CHECK(error.indexOf("targets=glsl") >= 0);
 
+    // An alias of an API names its target too.
+    List<String> mtlArg = {String("-mtl"), String("-compute")};
+    SLANG_CHECK(checkLine("COMPARE_COMPUTE", noOptions, mtlArg, true, error) ==
+                TestLineTargetsCheck::ErrorOldFormatArgument);
+    SLANG_CHECK(error.indexOf("targets=metal") >= 0);
+
+    // A language argument maps to no single target, so the text names the literal placeholder.
+    List<String> wgslArg = {String("-wgsl"), String("-compute")};
+    SLANG_CHECK(checkLine("COMPARE_COMPUTE", noOptions, wgslArg, true, error) ==
+                TestLineTargetsCheck::ErrorOldFormatArgument);
+    SLANG_CHECK(error.indexOf("targets=<name>") >= 0);
+
+    // A test with a target is the test of one target of a line with `targets=`; its arguments
+    // include the target's own by construction, so the rule for authored lines does not apply.
+    List<String> perTargetArg = {String("-output-using-type"), String("-vk"), String("-emit-spirv-directly")};
+    SLANG_CHECK(
+        checkTestLineTargets(
+            UnownedStringSlice("COMPARE_COMPUTE"),
+            noOptions,
+            perTargetArg,
+            true,
+            TestTargetFlag::Vk,
+            error) == TestLineTargetsCheck::Ok);
+
     // A line that `DISABLE_TEST` disables does not run, so the argument is no error.
     SLANG_CHECK(checkLine("COMPARE_COMPUTE", noOptions, vkArg, false, error) ==
                 TestLineTargetsCheck::Ok);

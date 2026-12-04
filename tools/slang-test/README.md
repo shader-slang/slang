@@ -186,7 +186,7 @@ Use `COMPARE_COMPUTE_EX` only for a test that must choose its own mode, for exam
 
 #### Old format: a render API argument
 
-A line of these commands should not choose its target with an argument. The arguments that choose a target are a render API (`-vk`, `-cpu`), a language that implies one (`-wgsl`), and the path of the compiler to the code of the target (`-emit-spirv-directly`, `-emit-spirv-via-glsl`, `-emit-cpu-via-cpp`, `-emit-cpu-via-llvm`). A line like this has the old format. It is an error: the test fails, and the message names the option to use, for example `targets=glsl` for `-emit-spirv-via-glsl`. For example, the line below fails with a message that asks for `targets=vk`:
+A line of these commands should not choose its target with an argument. The arguments that choose a target are a render API (`-vk`, `-cpu`), a language that implies one (`-wgsl`), and the path of the compiler to the code of the target (`-emit-spirv-directly`, `-emit-spirv-via-glsl`, `-emit-cpu-via-cpp`, `-emit-cpu-via-llvm`). A line like this has the old format. It is an error: the test fails, and the message names the option to use, for example `targets=glsl` for `-emit-spirv-via-glsl`. A language argument maps to no single target, so for `-wgsl` the message names the placeholder `targets=<name>`; pick the actual name from the table of targets in the next section. The error fails the whole file: `slang-test` reports the line and runs none of the file's tests, so one bad line cannot quietly narrow the file to fewer targets. For example, the line below fails with a message that asks for `targets=vk`:
 
 ```
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -vk -output-using-type
