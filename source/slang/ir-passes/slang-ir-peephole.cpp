@@ -2,6 +2,7 @@
 
 #include "core/slang-math.h"
 #include "slang-ir-dominators.h"
+#include "slang-ir-explicit-ownership.h"
 #include "slang-ir-inst-pass-base.h"
 #include "slang-ir-sccp.h"
 #include "slang/ir/slang-ir-layout.h"
@@ -2199,8 +2200,13 @@ struct PeepholeContext : InstPassBase
                 // program genuinely copied an undefined value, so emitting an
                 // undefined store faithfully preserves that meaning -- it is the
                 // same value any later load of the destination would observe.
+                //
+                // An undefined value of a type that holds counted references is all-zero by
+                // convention, so a store of one does write something meaningful and stays as
+                // well; see `isUndefinedValueWithArbitraryContents`.
                 auto storedVal = as<IRStore>(inst)->getVal();
-                if (as<IRUndefined>(storedVal) && !as<IRLoadFromUninitializedMemory>(storedVal))
+                if (isUndefinedValueWithArbitraryContents(storedVal) &&
+                    !as<IRLoadFromUninitializedMemory>(storedVal))
                 {
                     maybeRemoveOldInst(inst);
                     changed = true;

@@ -1100,12 +1100,19 @@ local insts = {
 	-- (slang-ir-explicit-ownership.cpp) inserts these instructions, so every back end executes the
 	-- same reference-count operations instead of deriving its own.
 	--
-	-- `retain(value)` adds one reference to the object that `value` refers to. A null reference is
-	-- ignored.
+	-- The operand of `retain` and `release` is a class reference, or an aggregate (a struct, an
+	-- array or a tuple) that holds class references, in which case the instruction applies to
+	-- every reference in the aggregate. `expandAggregateOps` rewrites the aggregate form into
+	-- instructions on single references, so a back end implements only that form. A null
+	-- reference is ignored. An undefined value of such a type (`Poison` or
+	-- `LoadFromUninitializedMemory`) is the all-zero value by convention, so every reference in
+	-- it is null.
+	--
+	-- `retain(value)` adds one reference to each object that `value` refers to.
 	{ retain = { operands = { { "value" } } } },
-	-- `release(value)` drops one reference. When that was the last reference, it runs the destroy
-	-- function that `ObjectDestroyFunctionDecoration` names on the object's class. A null
-	-- reference is ignored.
+	-- `release(value)` drops one reference to each object that `value` refers to. When that was
+	-- the last reference to an object, it runs the destroy function that
+	-- `ObjectDestroyFunctionDecoration` names on the object's class.
 	{ release = { operands = { { "value" } } } },
 	-- `freeObject(value)` returns the storage of an object whose last reference was released to
 	-- the allocator. It appears only in the destroy function that the front end generates for a
@@ -2747,9 +2754,11 @@ local insts = {
 				ObjectDestroyFunctionDecoration = {
 					-- Names the function that releases the fields of an instance of the decorated class
 					-- and frees its storage. `release` calls it when an object's last reference is
-					-- dropped. The front end generates the function with a linkage name, so a module
-					-- that imports the class links to the function of the module that defines it.
-					-- Targets that do not count references remove the decoration.
+					-- dropped. The function is a member that semantic checking adds to the class, so a
+					-- module that imports the class links to the function of the module that defines
+					-- it. On a target that cannot represent class instances, a class that is still
+					-- used after dead-code elimination is an error, so no pass of such a target sees
+					-- the function.
 					operands = { { "destroyFunc" } },
 				},
 			},

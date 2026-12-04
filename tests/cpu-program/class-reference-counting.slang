@@ -352,6 +352,39 @@ int testVariableAssignment()
     return first + sumChain(holder.node);
 }
 
+// Replaces the node that `holder` holds and then reads `node`, which stays alive only through
+// the reference that the caller keeps for the duration of the call.
+[noinline]
+int replaceAndReadNode(Node node, inout Holder holder)
+{
+    holder.node = new Node(node.value + 1);
+    return node.value;
+}
+
+// `link` cannot reach `holder`, so the node it is passed needs no reference besides the one in
+// `holder`. `replaceAndReadNode` receives `holder` and replaces the node it is reading.
+[noinline]
+int testHeldAcrossCall()
+{
+    Holder holder = makeHolder(2);
+    replaceNode(holder, 30);
+    link(holder.node, new Node(5));
+    int linked = sumChain(holder.node);
+    int replaced = replaceAndReadNode(holder.node, holder);
+    return linked * 100 + replaced + holder.node.value;
+}
+
+// The chain dies after the read on one path and unused on the other.
+[noinline]
+int testReleaseAtJoin(bool read)
+{
+    Node chain = makeChain(4);
+    int result = 0;
+    if (read)
+        result = sumChain(chain) + 1;
+    return result;
+}
+
 [noinline]
 int testClassInGenericStruct()
 {
@@ -378,6 +411,8 @@ export __extern_cpp int main()
     printf("swap in loop: %d %d\n", testSwapInLoop(3), testSwapInLoop(4));
     printf("borrowed field: %d\n", testBorrowedField());
     printf("variable assignment: %d\n", testVariableAssignment());
+    printf("held across call: %d\n", testHeldAcrossCall());
+    printf("release at join: %d %d\n", testReleaseAtJoin(true), testReleaseAtJoin(false));
     printf("class in generic struct: %d\n", testClassInGenericStruct());
     printf("live objects: %d\n", int(liveObjectCount()));
     return 0;

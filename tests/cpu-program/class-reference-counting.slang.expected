@@ -25,6 +25,8 @@ long chain: 1
 swap in loop: 21 12
 borrowed field: 10
 variable assignment: 21
+held across call: 3561
+release at join: 7 0
 class in generic struct: 113
 live objects: 0
 }

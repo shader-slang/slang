@@ -9,7 +9,8 @@
 //
 // ## Effects of the instructions
 //
-// The pass knows three instructions, and treats a null reference as ignored by all of them:
+// The pass knows three instructions, and treats a null reference as ignored by all of them. An
+// operand that is an aggregate stands for every reference the aggregate holds:
 //
 // * `retain(x)` adds one to the count of the object that `x` refers to. It never destroys an
 //   object, and it reads and writes no memory other than that count.
@@ -27,7 +28,10 @@
 // of them: it replaces the references in a memory location, and the release of the references
 // it overwrites is a separate `release` instruction.
 //
-// ## What the pass folds
+// A memory location holds a reference of its own to every object it refers to, from the store
+// that puts the reference there until a `release` of the contents of the location.
+//
+// ## Folding a retain against a release
 //
 // Consider a read through a reference that is held by a variable:
 //
@@ -52,28 +56,99 @@
 // what it was with the pair in place.
 //
 // Seen as code motion, the retain sinks down to its release across instructions that cannot
-// drop a reference, and the two meet. That is the only motion the pass performs. A release never
-// moves up across another instruction, and `release(x)` never cancels against a later
-// `retain(x)`: the release may destroy the object before the retain runs.
+// drop a reference, and the two meet. A `release(x)` never cancels against a later `retain(x)`:
+// the release may destroy the object before the retain runs.
 //
-// The rule covers a reference that is loaded from memory, used, and released within one block,
-// as in the example: the memory keeps its reference for as long as nothing drops one, and an
-// overwrite of that memory shows up as the `release` of the old contents.
+// ## Calls and references held by a local variable
+//
+// A call can drop references, so in general a retain does not sink across it. Consider a node
+// that is read from a local variable and passed to a function:
+//
+//     int readHeld(Node a)
+//     {
+//         Holder holder;
+//         holder.node = a;
+//         return readNode(holder.node);
+//     }
+//
+//     %node = load(get_field_addr(%holder, node))
+//     retain(%node)
+//     %result = call readNode(%node)
+//     release(%node)
+//
+// The variable `%holder` holds a reference to the node, and `readNode` cannot reach the
+// variable: the call does not pass its address, and nothing else ever saw the address. The
+// reference in the variable therefore survives the call, the node stays alive without the
+// retain, and the pair folds.
+//
+// The rule is: a `retain(x)` sinks across a call if `x` was loaded, earlier in the block, from
+// an address inside a local variable that still holds it, and the callee cannot reach that
+// variable. The pass establishes these facts as follows:
+//
+// * The address is the variable itself, or follows from it by `get_field_addr` and
+//   `get_element_ptr` only, so `x` came out of the variable and not out of an object that the
+//   variable refers to.
+// * The variable still holds `x` if nothing since the load stored into the variable, passed an
+//   address inside it to a call, or dropped a reference by an instruction other than a call.
+//   The last condition covers the `release` of the contents of the variable.
+// * The callee cannot reach the variable if no argument of the call is an address inside it, and
+//   the address never escapes (see `doesAddressEscape`).
+//
+// ## Merging the releases on the edges into a join
+//
+// A value that dies on every path into a block is released once per path. Consider:
+//
+//     int valueOrDefault(bool useValue)
+//     {
+//         Node node = makeChain(1);
+//         int result = 0;
+//         if (useValue)
+//             result = node.value;
+//         return result;
+//     }
+//
+// The node dies after the read in one branch, and on the edge that skips the read:
+//
+//     block %then:
+//         %value = load(get_field_addr(%node, value))
+//         release(%node)
+//         unconditionalBranch(%merge, %value)
+//     block %else:
+//         release(%node)
+//         unconditionalBranch(%merge, 0)
+//     block %merge(%result : Int):
+//         return_val(%result)
+//
+// Both paths release the same value right before they reach `%merge`, so we replace the two
+// releases with one at the start of `%merge`.
+//
+// The rule is: if every predecessor of a block with several predecessors branches to it
+// unconditionally and ends with `release(x)` for the same `x`, followed only by instructions
+// without side effects, and the definition of `x` dominates the block, then the releases move
+// into one `release(x)` at the start of the block. Each path still releases `x` exactly once,
+// and later than before by instructions that do not depend on the release having run. The rule
+// does not apply to a block that a back edge enters, so a release never moves from the end of
+// one loop iteration into the next.
+//
+// The retain and release pairs of a block are folded before its trailing release can move, so
+// that the merge does not take a release away from the retain it cancels.
 //
 // ## What belongs here next
 //
-// The pass works one block at a time for now. These redundancies need the same model of
-// effects, extended across blocks, and belong in this pass rather than in the ownership pass:
+// These redundancies need the same model of effects and belong in this pass rather than in the
+// ownership pass:
 //
 // * A value that is loaded from memory and used in other blocks, which needs a proof that the
 //   memory is neither overwritten nor freed while the value is in use.
-// * A retain and a release in different blocks, which need the condition above on every path
+// * A retain and a release in different blocks, which need the conditions above on every path
 //   between them.
 // * A loop that loads, retains and releases the same reference in every iteration.
 //
 #include "slang-ir-fold-retain-release.h"
 
+#include "slang-ir-dominators.h"
 #include "slang/ir/slang-ir-insts.h"
+#include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
 
 namespace Slang
@@ -88,6 +163,15 @@ namespace
 /// one, such as a `release`, a `freeObject`, or a call, may.
 bool mayDropReference(IRInst* inst)
 {
+    // Debug information does not execute, so debug builds fold the same pairs.
+    if (isDebugInfoInst(inst))
+        return false;
+
+    // An atomic operation reads and writes the memory location that its operand names. The
+    // count of an object is not such a location, because a program cannot get its address.
+    if (as<IRAtomicOperation>(inst))
+        return false;
+
     switch (inst->getOp())
     {
     case kIROp_Retain:
@@ -95,72 +179,335 @@ bool mayDropReference(IRInst* inst)
     case kIROp_Store:
     case kIROp_SwizzledStore:
         // A store only writes memory; the references it overwrites are released separately.
-    case kIROp_DebugLine:
-    case kIROp_DebugVar:
-    case kIROp_DebugValue:
-    case kIROp_DebugScope:
-    case kIROp_DebugNoScope:
-    case kIROp_DebugInlinedAt:
-        // Debug information does not execute, so that debug builds fold the same pairs.
+    case kIROp_Printf:
+    case kIROp_IncrementCoverageCounter:
+        // Printing and coverage counting write to an output stream and to a counter buffer,
+        // neither of which holds a reference.
         return false;
     default:
         return inst->mightHaveSideEffects();
     }
 }
 
-/// Remove every `retain(x)` in `block` that a later `release(x)` in the same block cancels, and
-/// return whether anything was removed.
-bool foldRetainReleaseInBlock(IRBlock* block)
+struct FoldRetainReleaseContext
 {
-    bool changed = false;
+    // ## Local variables that a callee cannot reach
 
-    // The retains that no instruction since could have been needed for, by the value they
-    // retain. When one value has several, a release cancels the latest.
-    Dictionary<IRInst*, List<IRInst*>> pendingRetains;
-
-    IRInst* next = nullptr;
-    for (auto inst = block->getFirstInst(); inst; inst = next)
+    /// Return whether `call` passes the argument at `argUse` to a parameter that receives an
+    /// address for the duration of the call only, as an `out`, `inout`, `ref` or `borrow`
+    /// parameter does. A parameter of a pointer type, in contrast, receives a pointer value that
+    /// the callee may keep.
+    static bool isArgumentPassedByAddress(IRCall* call, IRUse* argUse)
     {
-        next = inst->getNextInst();
-        switch (inst->getOp())
+        if (argUse < call->getArgs())
+            return false;
+        auto funcType = as<IRFuncType>(call->getCallee()->getDataType());
+        if (!funcType)
+            return false;
+        auto argIndex = UInt(argUse - call->getArgs());
+        if (argIndex >= funcType->getParamCount())
+            return false;
+        auto direction =
+            std::get<0>(splitParameterDirectionAndType(funcType->getParamType(argIndex)));
+        return direction.kind != ParameterDirectionInfo::Kind::In;
+    }
+
+    /// Return whether `address`, which is a local variable or an address inside one, may be known
+    /// to code other than the instructions of this function that use it directly.
+    ///
+    /// The address stays local when it is only loaded from, stored to, narrowed to a field or an
+    /// element, described by debug information, or passed to a parameter that receives it for
+    /// the duration of a call. Every other use lets the address escape: taking it as a pointer
+    /// value, for example, lets a callee or a later instruction write through that pointer.
+    bool doesAddressEscape(IRInst* address)
+    {
+        for (auto use = address->firstUse; use; use = use->nextUse)
         {
-        case kIROp_Retain:
-            pendingRetains.getOrAddValue(inst->getOperand(0), List<IRInst*>()).add(inst);
-            continue;
-        case kIROp_Release:
-            if (auto retains = pendingRetains.tryGetValue(inst->getOperand(0));
-                retains && retains->getCount())
-            {
-                retains->getLast()->removeAndDeallocate();
-                retains->removeLast();
-                inst->removeAndDeallocate();
-                changed = true;
+            auto user = use->getUser();
+            if (isDebugInfoInst(user))
                 continue;
+            switch (user->getOp())
+            {
+            case kIROp_Load:
+                continue;
+            case kIROp_Store:
+            case kIROp_SwizzledStore:
+                // Writing through the address keeps it local; storing the address itself as a
+                // value does not.
+                if (use == user->getOperands())
+                    continue;
+                return true;
+            case kIROp_FieldAddress:
+            case kIROp_GetElementPtr:
+                if (use == user->getOperands() && !doesAddressEscape(user))
+                    continue;
+                return true;
+            case kIROp_Call:
+                if (isArgumentPassedByAddress(cast<IRCall>(user), use))
+                    continue;
+                return true;
+            default:
+                return true;
             }
-            break;
-        default:
-            break;
+        }
+        return false;
+    }
+
+    /// Return the local variable that `address` points into, or null if `address` is not inside
+    /// a local variable.
+    static IRVar* getRootVariable(IRInst* address)
+    {
+        auto variable = as<IRVar>(getRootAddr(address));
+        if (!variable || !as<IRBlock>(variable->getParent()))
+            return nullptr;
+        return variable;
+    }
+
+    /// Return the local variable that `address` points into, if only the instructions of this
+    /// function and the callees that receive an address inside the variable as an argument can
+    /// reach the variable. Return null otherwise.
+    IRVar* getPrivateRootVariable(IRInst* address)
+    {
+        auto variable = getRootVariable(address);
+        if (!variable)
+            return nullptr;
+        bool escapes = false;
+        if (!m_variableEscapes.tryGetValue(variable, escapes))
+        {
+            escapes = doesAddressEscape(variable);
+            m_variableEscapes[variable] = escapes;
+        }
+        return escapes ? nullptr : variable;
+    }
+
+    // ## Folding within a block
+
+    /// The retains of a block that no instruction since could have been needed for, by the value
+    /// they retain. When one value has several, a release cancels the latest.
+    typedef Dictionary<IRInst*, List<IRInst*>> PendingRetains;
+
+    /// The values that an earlier instruction of a block loaded from a private local variable
+    /// which has held them ever since, each with that variable.
+    typedef Dictionary<IRInst*, IRVar*> HeldValues;
+
+    /// Forget the values that `variable` held, because it may hold other values now.
+    static void forgetValuesHeldBy(HeldValues& heldValues, IRVar* variable)
+    {
+        List<IRInst*> values;
+        for (auto& [value, holder] : heldValues)
+        {
+            if (holder == variable)
+                values.add(value);
+        }
+        for (auto value : values)
+            heldValues.remove(value);
+    }
+
+    /// Drop the pending retains that `call` may be needed for, and keep the others.
+    ///
+    /// A retain stays pending if a private local variable holds the retained value and the call
+    /// passes no address inside that variable; see "Calls and references held by a local
+    /// variable" at the top of this file.
+    static void applyCall(IRCall* call, PendingRetains& pendingRetains, HeldValues& heldValues)
+    {
+        List<IRVar*> reachableVariables;
+        for (UInt i = 0; i < call->getArgCount(); i++)
+        {
+            if (auto variable = getRootVariable(call->getArg(i)))
+                reachableVariables.add(variable);
+        }
+        for (auto variable : reachableVariables)
+            forgetValuesHeldBy(heldValues, variable);
+
+        List<IRInst*> unprotectedValues;
+        for (auto& [value, retains] : pendingRetains)
+        {
+            if (!heldValues.containsKey(value))
+                unprotectedValues.add(value);
+        }
+        for (auto value : unprotectedValues)
+            pendingRetains.remove(value);
+    }
+
+    /// Remove every `retain(x)` in `block` that a later `release(x)` in the same block cancels,
+    /// and return whether anything was removed.
+    bool foldRetainReleaseInBlock(IRBlock* block)
+    {
+        bool changed = false;
+        PendingRetains pendingRetains;
+        HeldValues heldValues;
+
+        IRInst* next = nullptr;
+        for (auto inst = block->getFirstInst(); inst; inst = next)
+        {
+            next = inst->getNextInst();
+            switch (inst->getOp())
+            {
+            case kIROp_Retain:
+                pendingRetains.getOrAddValue(inst->getOperand(0), List<IRInst*>()).add(inst);
+                continue;
+            case kIROp_Release:
+                if (auto retains = pendingRetains.tryGetValue(inst->getOperand(0));
+                    retains && retains->getCount())
+                {
+                    retains->getLast()->removeAndDeallocate();
+                    retains->removeLast();
+                    inst->removeAndDeallocate();
+                    changed = true;
+                    continue;
+                }
+                break;
+            case kIROp_Load:
+                if (auto variable = getPrivateRootVariable(cast<IRLoad>(inst)->getPtr()))
+                    heldValues[inst] = variable;
+                break;
+            case kIROp_Store:
+            case kIROp_SwizzledStore:
+                if (auto variable = getRootVariable(inst->getOperand(0)))
+                    forgetValuesHeldBy(heldValues, variable);
+                break;
+            default:
+                break;
+            }
+
+            // A retain cannot sink below an instruction that may drop a reference, unless the
+            // instruction is a call that cannot reach the variable holding the retained value.
+            if (!mayDropReference(inst))
+                continue;
+            if (auto call = as<IRCall>(inst))
+            {
+                applyCall(call, pendingRetains, heldValues);
+            }
+            else
+            {
+                pendingRetains.clear();
+                heldValues.clear();
+            }
+        }
+        return changed;
+    }
+
+    // ## Merging the releases on the edges into a join
+
+    /// Return the `release` that `block` runs last before it branches, or null if the block
+    /// runs another instruction with side effects after its last `release`, or has none.
+    static IRInst* findTrailingRelease(IRBlock* block)
+    {
+        for (auto inst = block->getTerminator()->getPrevInst(); inst; inst = inst->getPrevInst())
+        {
+            if (inst->getOp() == kIROp_Release)
+                return inst;
+            if (isDebugInfoInst(inst))
+                continue;
+            if (inst->mightHaveSideEffects())
+                return nullptr;
+        }
+        return nullptr;
+    }
+
+    /// Replace the trailing releases of the predecessors of `join` with one release at the start
+    /// of `join`, if they all release the same value, and return whether that was done. The
+    /// conditions are listed under "Merging the releases on the edges into a join" at the top of
+    /// this file.
+    static bool mergeReleasesIntoJoin(IRBlock* join, IRDominatorTree* dominatorTree)
+    {
+        IRInst* value = nullptr;
+        List<IRInst*> releases;
+        for (auto predecessor : join->getPredecessors())
+        {
+            // A back edge enters `join`; a release at the end of a loop iteration stays there.
+            if (dominatorTree->dominates(join, predecessor))
+                return false;
+            // A release in a block with several successors also runs on the paths that do not
+            // lead to `join`.
+            if (!as<IRUnconditionalBranch>(predecessor->getTerminator()))
+                return false;
+            auto release = findTrailingRelease(predecessor);
+            if (!release)
+                return false;
+            if (!value)
+                value = release->getOperand(0);
+            else if (release->getOperand(0) != value)
+                return false;
+            releases.add(release);
+        }
+        if (releases.getCount() < 2)
+            return false;
+        if (auto definingBlock = as<IRBlock>(value->getParent()))
+        {
+            if (!dominatorTree->properlyDominates(definingBlock, join))
+                return false;
         }
 
-        // A retain cannot sink below an instruction that may drop a reference.
-        if (mayDropReference(inst))
-            pendingRetains.clear();
+        releases[0]->insertBefore(join->getFirstOrdinaryInst());
+        for (Index i = 1; i < releases.getCount(); i++)
+            releases[i]->removeAndDeallocate();
+        return true;
     }
-    return changed;
-}
+
+    /// Merge the releases on the edges into every join of `code`, and return whether anything
+    /// changed.
+    ///
+    /// One merge can enable another: the releases of several values move one value at a time,
+    /// last release first, and a merged release can become the trailing release of its block.
+    /// We therefore repeat until nothing changes.
+    static bool mergeReleasesAtJoins(IRGlobalValueWithCode* code)
+    {
+        auto dominatorTree = computeDominatorTree(code);
+        bool changed = false;
+        for (bool changedInRound = true; changedInRound;)
+        {
+            changedInRound = false;
+            for (auto block : code->getBlocks())
+                changedInRound |= mergeReleasesIntoJoin(block, dominatorTree);
+            changed |= changedInRound;
+        }
+        return changed;
+    }
+
+    /// Return whether `code` contains a `retain` or a `release`. Code without either has nothing
+    /// to fold, which is the case for every function that does not handle class instances.
+    static bool hasReferenceCounting(IRGlobalValueWithCode* code)
+    {
+        for (auto block : code->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                if (inst->getOp() == kIROp_Retain || inst->getOp() == kIROp_Release)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    bool processCode(IRGlobalValueWithCode* code)
+    {
+        if (!hasReferenceCounting(code))
+            return false;
+
+        m_variableEscapes.clear();
+        bool changed = false;
+        for (auto block : code->getBlocks())
+            changed |= foldRetainReleaseInBlock(block);
+        changed |= mergeReleasesAtJoins(code);
+        return changed;
+    }
+
+    // Maps a local variable of the function being processed to whether its address escapes;
+    // see `doesAddressEscape`.
+    Dictionary<IRVar*, bool> m_variableEscapes;
+};
 
 } // namespace
 
 bool foldRetainRelease(IRModule* module)
 {
+    FoldRetainReleaseContext context;
     bool changed = false;
     for (auto inst : module->getGlobalInsts())
     {
-        auto code = as<IRGlobalValueWithCode>(inst);
-        if (!code)
-            continue;
-        for (auto block : code->getBlocks())
-            changed |= foldRetainReleaseInBlock(block);
+        if (auto code = as<IRGlobalValueWithCode>(inst))
+            changed |= context.processCode(code);
     }
     return changed;
 }

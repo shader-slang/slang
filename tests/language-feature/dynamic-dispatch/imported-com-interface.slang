@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK):-target cpp -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=CHECK):-target host-cpp -stage compute -entry computeMain
 
 // An interface owned by another module is lowered as a declaration and filled in
 // by `prelinkIR`. That declaration carries almost none of the decorations the

@@ -56,6 +56,7 @@
 #include "slang/ir-passes/slang-ir-entry-point-decorations.h"
 #include "slang/ir-passes/slang-ir-entry-point-raw-ptr-params.h"
 #include "slang/ir-passes/slang-ir-entry-point-uniforms.h"
+#include "slang/ir-passes/slang-ir-expand-aggregate-ops.h"
 #include "slang/ir-passes/slang-ir-expand-autodiff-parameter-contexts.h"
 #include "slang/ir-passes/slang-ir-explicit-global-context.h"
 #include "slang/ir-passes/slang-ir-explicit-global-init.h"
@@ -1188,15 +1189,6 @@ Result linkAndOptimizeIR(
          target == CodeGenTarget::HostVM))
         SLANG_PASS(stripDebugInfo);
 
-    // C++ code holds class references as raw pointers and counts them with the explicit
-    // `retain` and `release` instructions that `insertExplicitOwnership` adds below. The other
-    // targets do not count references, so they never run the destroy function that the front end
-    // generates for every class, and we drop those functions before any pass has to carry them.
-    const bool countsClassReferences =
-        isCPUTarget(targetRequest) && !isCPUTargetViaLLVM(targetRequest);
-    if (!countsClassReferences)
-        SLANG_PASS(removeObjectDestroyFunctions);
-
     if (!isKhronosTarget(targetRequest) && requiredLoweringPassSet.glslSSBO)
         SLANG_PASS(lowerGLSLShaderStorageBufferObjectsToStructuredBuffers, sink);
 
@@ -1697,6 +1689,14 @@ Result linkAndOptimizeIR(
     if (requiredLoweringPassSet.matrixSwizzleStore)
         SLANG_PASS(lowerMatrixSwizzleStores);
     SLANG_PASS(eliminateDeadCode, deadCodeEliminationOptions);
+
+    // Only host C++ code can create and use class instances. The classes that remain at this
+    // point are the ones that the generated code uses, so on every other target such a class is
+    // an error. A class that nothing uses is gone, together with its destroy function, so no
+    // later pass of those targets sees a `freeObject`.
+    SLANG_PASS(checkUnsupportedClassTypes, targetRequest, sink);
+    if (sink->getErrorCount() != 0)
+        return SLANG_FAIL;
 
     SLANG_PASS(finalizeSpecialization);
 
@@ -2867,11 +2867,14 @@ Result linkAndOptimizeIR(
     // the last pass that creates or duplicates class values. It runs before `eliminatePhis`, so
     // that a branch argument hands its reference to the block parameter it becomes: the store
     // and the load that `eliminatePhis` makes of them move that reference without counting it.
-    // `foldRetainRelease` then removes the retains and releases that cancel each other.
-    if (countsClassReferences)
+    // `foldRetainRelease` then removes the retains and releases that are redundant, and
+    // `expandAggregateOps` turns the remaining ones that apply to an aggregate into one
+    // instruction per reference, which is the form the emitter implements.
+    if (doesTargetSupportClassInstances(targetRequest))
     {
         SLANG_PASS(insertExplicitOwnership);
         SLANG_PASS(foldRetainRelease);
+        SLANG_PASS(expandAggregateOps);
         validateIRModuleIfEnabled(codeGenContext, irModule);
     }
 

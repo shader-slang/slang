@@ -3421,6 +3421,42 @@ ConstructorDecl* SemanticsDeclVisitorBase::createCtor(
     return ctor;
 }
 
+FuncDecl* SemanticsDeclVisitorBase::createClassDestroyFunc(ClassDecl* decl)
+{
+    auto destroyFunc = m_astBuilder->create<FuncDecl>();
+    addModifier(destroyFunc, m_astBuilder->create<SynthesizedModifier>());
+    addModifier(destroyFunc, m_astBuilder->create<ArtificialModifier>());
+    destroyFunc->ownedScope = m_astBuilder->create<Scope>();
+    destroyFunc->ownedScope->containerDecl = destroyFunc;
+    destroyFunc->ownedScope->parent = getScope(decl);
+    destroyFunc->parentDecl = decl;
+    destroyFunc->loc = decl->loc;
+    destroyFunc->closingSourceLoc = destroyFunc->loc;
+    destroyFunc->nameAndLoc.name = getName(kClassDestroyFuncName);
+    destroyFunc->nameAndLoc.loc = destroyFunc->loc;
+    destroyFunc->returnType.type = m_astBuilder->getVoidType();
+
+    // The work of the function has no source form, so its body is empty in the AST, and
+    // lowering emits that work; see `findClassDestroyFunc`.
+    auto body = m_astBuilder->create<BlockStmt>();
+    body->scopeDecl = m_astBuilder->create<ScopeDecl>();
+    body->scopeDecl->ownedScope = m_astBuilder->create<Scope>();
+    body->scopeDecl->ownedScope->parent = getScope(destroyFunc);
+    body->scopeDecl->parentDecl = destroyFunc;
+    body->scopeDecl->loc = destroyFunc->loc;
+    body->scopeDecl->closingSourceLoc = destroyFunc->loc;
+    body->closingSourceLoc = destroyFunc->closingSourceLoc;
+    body->body = m_astBuilder->create<SeqStmt>();
+    destroyFunc->body = body;
+
+    decl->addMember(destroyFunc);
+
+    // A module that imports the class releases its instances, so the function is as visible
+    // as the class.
+    addVisibilityModifier(destroyFunc, getDeclVisibility(decl));
+    return destroyFunc;
+}
+
 static inline bool _isDefaultCtor(ConstructorDecl* ctor)
 {
     auto allParamHaveInitExpr = [](ConstructorDecl* ctor)
@@ -3535,6 +3571,7 @@ void SemanticsDeclHeaderVisitor::visitClassDecl(ClassDecl* classDecl)
         classDecl->addTag(TypeTag::Incomplete);
     }
     checkVisibility(classDecl);
+    createClassDestroyFunc(classDecl);
 }
 
 bool DiagnoseIsAllowedInitExpr(VarDeclBase* varDecl, DiagnosticSink* sink)

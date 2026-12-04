@@ -9,23 +9,23 @@
 // are documented on `insertExplicitOwnership` in the header.
 //
 // The pass handles one function at a time and never needs information from another function,
-// because the conventions fix what each side of a call does. For a function, it works in these
-// steps, each of which is a section of this file or a part of `processFunction`:
+// because the conventions fix what each side of a call does. `processFunction` is the body of
+// the pass; its comment lists the steps and shows them on an example. The sections of this file
+// provide what those steps need:
 //
-// 1. Decide which types hold references, and how to visit every reference inside a value of
-//    such a type ("Reference-holding types").
-// 2. Classify every reference-holding value as borrowed or owned, and every use as a borrow or
-//    a consumption ("Classification").
-// 3. Find where each owned value and each variable stops being used, on every path through the
-//    function ("Liveness").
-// 4. Plan a `release` at each of those points, unless a consumer takes the reference there, and
-//    a `retain` before every other consumer. The whole plan is computed on the original
-//    control-flow graph and only then applied, so that inserting code for one value cannot
-//    change the liveness of another ("Applying the plan").
+// * "Classification" decides whether a reference-holding value is borrowed or owned, and
+//   whether a use borrows the value or consumes it.
+// * "Liveness" finds where an owned value or a variable stops being used, on every path through
+//   the function.
+// * "Applying the plan" inserts the `retain` and `release` instructions.
+// * "Destroy functions" completes the function that the front end generates for each class,
+//   which is processed like any other function: the fields of an object are released before the
+//   object is freed.
 //
-// The front end generates the destroy function of each class, and the pass completes it like
-// any other function: the fields of an object are released before the object is freed
-// ("Destroy functions").
+// The pass counts the references of a value as a whole. It emits one `retain` or `release` for
+// a value of any reference-holding type, such as a struct with a class-typed field, and
+// `expandAggregateOps` later replaces an instruction on an aggregate with one instruction for
+// each reference in it.
 //
 // The pass uses only what the SSA form of one function shows locally. Removing the retains and
 // releases that need knowledge about aliases or side effects to be proven redundant is the job
@@ -112,9 +112,6 @@ struct ExplicitOwnershipContext
 
     // ## Reference-holding types
 
-    /// Return whether a value of `type` is itself one counted reference.
-    static bool isReferenceType(IRInst* type) { return as<IRClassType>(type) != nullptr; }
-
     /// Return whether a value of `type` holds at least one counted reference. We cache the
     /// answer of `holdsCountedReferences`, because the pass asks it for every instruction.
     bool containsReference(IRInst* type)
@@ -126,172 +123,6 @@ struct ExplicitOwnershipContext
         bool result = holdsCountedReferences((IRType*)type);
         m_containsReferenceCache[type] = result;
         return result;
-    }
-
-    /// Emit `op` (`retain` or `release`) for every reference that `value` holds.
-    ///
-    /// A reference gets one instruction. A struct or tuple is visited field by field, so
-    /// releasing a `Holder` releases its `node` field. An array is visited by a generated helper
-    /// function with a loop, so arrays of any length need one call at the use site.
-    void emitForEachReference(IRBuilder& builder, IROp op, IRInst* value)
-    {
-        auto type = unwrapAttributedType(value->getDataType());
-        if (isReferenceType(type))
-        {
-            builder.emitIntrinsicInst(builder.getVoidType(), op, 1, &value);
-            return;
-        }
-        if (!containsReference(type))
-            return;
-
-        switch (type->getOp())
-        {
-        case kIROp_StructType:
-            for (auto field : cast<IRStructType>(type)->getFields())
-            {
-                auto fieldType = field->getFieldType();
-                if (!containsReference(fieldType))
-                    continue;
-                emitForEachReference(
-                    builder,
-                    op,
-                    builder.emitFieldExtract(fieldType, value, field->getKey()));
-            }
-            return;
-        case kIROp_ArrayType:
-            {
-                auto helper = getArrayHelper(op, cast<IRArrayType>(type));
-                builder.emitCallInst(builder.getVoidType(), helper, 1, &value);
-                return;
-            }
-        case kIROp_TupleType:
-            for (UInt i = 0; i < type->getOperandCount(); i++)
-            {
-                auto elementType = (IRType*)type->getOperand(i);
-                if (!containsReference(elementType))
-                    continue;
-                emitForEachReference(
-                    builder,
-                    op,
-                    builder.emitGetTupleElement(elementType, value, i));
-            }
-            return;
-        default:
-            SLANG_UNEXPECTED("reference-holding type without a known layout");
-        }
-    }
-
-    /// Return a function that applies `op` to every reference in an array of type `arrayType`.
-    ///
-    /// For example, releasing a `Node[64]` calls a helper whose loop releases each element. One
-    /// helper per operation and array type is created on demand.
-    IRFunc* getArrayHelper(IROp op, IRArrayType* arrayType)
-    {
-        auto& helpers = op == kIROp_Retain ? m_retainArrayHelpers : m_releaseArrayHelpers;
-        if (auto helper = helpers.tryGetValue(arrayType))
-            return *helper;
-
-        // Arrays that hold references have a known element count after specialization.
-        auto elementCount = as<IRIntLit>(arrayType->getElementCount());
-        SLANG_RELEASE_ASSERT(elementCount);
-
-        IRBuilder builder(m_module);
-        builder.setInsertInto(m_module->getModuleInst());
-        IRType* paramType = arrayType;
-        auto func = builder.createFunc();
-        func->setFullType(builder.getFuncType(1, &paramType, builder.getVoidType()));
-        builder.addNameHintDecoration(
-            func,
-            op == kIROp_Retain ? UnownedStringSlice("_retainArrayReferences")
-                               : UnownedStringSlice("_releaseArrayReferences"));
-        builder.setInsertInto(func);
-        builder.emitBlock();
-        auto array = builder.emitParam(paramType);
-
-        // The loop counter lives in a variable rather than a block parameter; `eliminatePhis`
-        // would turn a block parameter into the same variable.
-        auto intType = builder.getIntType();
-        auto counter = builder.emitVar(intType);
-        builder.emitStore(counter, builder.getIntValue(intType, 0));
-
-        auto headerBlock = builder.createBlock();
-        auto bodyBlock = builder.createBlock();
-        auto exitBlock = builder.createBlock();
-        auto continueBlock = builder.createBlock();
-        auto breakBlock = builder.createBlock();
-        builder.emitLoop(headerBlock, breakBlock, continueBlock);
-
-        headerBlock->insertAtEnd(func);
-        builder.setInsertInto(headerBlock);
-        auto inRange = builder.emitLess(
-            builder.emitLoad(counter),
-            builder.getIntValue(intType, elementCount->getValue()));
-        builder.emitIfElse(inRange, bodyBlock, exitBlock, exitBlock);
-
-        bodyBlock->insertAtEnd(func);
-        builder.setInsertInto(bodyBlock);
-        emitForEachReference(
-            builder,
-            op,
-            builder.emitElementExtract(array, builder.emitLoad(counter)));
-        builder.emitBranch(continueBlock);
-
-        exitBlock->insertAtEnd(func);
-        builder.setInsertInto(exitBlock);
-        builder.emitBranch(breakBlock);
-
-        breakBlock->insertAtEnd(func);
-        builder.setInsertInto(breakBlock);
-        builder.emitReturn();
-
-        continueBlock->insertAtEnd(func);
-        builder.setInsertInto(continueBlock);
-        builder.emitStore(
-            counter,
-            builder.emitAdd(intType, builder.emitLoad(counter), builder.getIntValue(intType, 1)));
-        builder.emitBranch(headerBlock);
-
-        helpers[arrayType] = func;
-        return func;
-    }
-
-    /// Return the value that a reference-holding variable starts out with, and that an undefined
-    /// reference-holding value is defined to be: null for a reference, and an aggregate of nulls
-    /// for an aggregate.
-    IRInst* emitNullValue(IRBuilder& builder, IRType* type)
-    {
-        auto valueType = unwrapAttributedType(type);
-        if (isReferenceType(valueType))
-            return builder.getNullPtrValue(type);
-        if (!containsReference(valueType))
-            return builder.emitDefaultConstruct(type);
-
-        switch (valueType->getOp())
-        {
-        case kIROp_StructType:
-            {
-                List<IRInst*> fieldValues;
-                for (auto field : cast<IRStructType>(valueType)->getFields())
-                    fieldValues.add(emitNullValue(builder, field->getFieldType()));
-                return builder.emitMakeStruct(type, fieldValues);
-            }
-        case kIROp_ArrayType:
-            {
-                auto arrayType = cast<IRArrayType>(valueType);
-                return builder.emitMakeArrayFromElement(
-                    type,
-                    emitNullValue(builder, arrayType->getElementType()));
-            }
-        case kIROp_TupleType:
-            {
-                List<IRInst*> elementValues;
-                for (UInt i = 0; i < valueType->getOperandCount(); i++)
-                    elementValues.add(emitNullValue(builder, (IRType*)valueType->getOperand(i)));
-                return builder.emitMakeTuple(type, elementValues);
-            }
-        default:
-            SLANG_UNEXPECTED("reference-holding type without a known layout");
-        }
     }
 
     // ## Destroy functions
@@ -327,7 +158,7 @@ struct ExplicitOwnershipContext
                 continue;
             // The fields of an object are addressed through the reference to it.
             auto fieldAddress = builder.emitFieldAddress(object, field->getKey());
-            emitForEachReference(builder, kIROp_Release, builder.emitLoad(fieldAddress));
+            builder.emitRelease(builder.emitLoad(fieldAddress));
         }
     }
 
@@ -551,20 +382,17 @@ struct ExplicitOwnershipContext
     /// Return the store that gives `variable` its first value, if nothing can access the
     /// variable before that store.
     ///
-    /// Consider `Node node = makeChain(3);`, which lowers to `%node = var`, the initialization
-    /// to null that the pass inserts, and `store(%node, %chain)`. The store is the first user
-    /// of `%node` in the block that declares it, so the variable still holds null when the
-    /// store runs, and there is nothing to release. `users` are the users of `variable`, and
-    /// `insertedInsts` are the instructions the pass has added.
-    IRStore* findStoreOverInitialNull(
-        IRVar* variable,
-        List<IRInst*> const& users,
-        HashSet<IRInst*> const& insertedInsts)
+    /// Consider `Node node = makeChain(3);`, which lowers to `%node = var` followed by
+    /// `store(%node, %chain)`. The store is the first user of `%node` in the block that declares
+    /// it, so nothing reads the variable before the store runs. Such a variable needs no initial
+    /// value, and its first store overwrites nothing that would have to be released. `users`
+    /// are the users of `variable`.
+    IRStore* findInitializingStore(IRVar* variable, List<IRInst*> const& users)
     {
         IRInst* firstUser = nullptr;
         for (auto user : users)
         {
-            if (user->getParent() != variable->getParent() || insertedInsts.contains(user))
+            if (user->getParent() != variable->getParent())
                 continue;
             if (!firstUser || getInstOrder(user) < getInstOrder(firstUser))
                 firstUser = user;
@@ -598,18 +426,19 @@ struct ExplicitOwnershipContext
         IRBuilder builder(m_module);
         builder.setInsertBefore(user);
         for (Index i = 0; i < count; i++)
-            emitForEachReference(builder, kIROp_Retain, value);
+            builder.emitRetain(value);
     }
 
-    /// Position `builder` after `inst` and after any retains the pass inserted right after it.
+    /// Position `builder` after `inst` and after the retain the pass inserted right after it,
+    /// if there is one.
     ///
     /// Consider `%next = get_field(%cur, next)` as the last use of `%cur`. The pass retains
     /// `%next` right after the `get_field`, and `%cur` must stay alive until that retain has run:
     /// releasing `%cur` first could destroy the node and the object `%next` refers to.
-    void setInsertAfterRetainsOf(IRBuilder& builder, IRInst* inst)
+    void setInsertAfterRetainOf(IRBuilder& builder, IRInst* inst)
     {
-        if (auto lastRetain = m_lastRetainAfter.tryGetValue(inst))
-            inst = *lastRetain;
+        if (auto retain = m_retainAfter.tryGetValue(inst))
+            inst = *retain;
         setInsertAfterOrdinaryInst(&builder, inst);
     }
 
@@ -617,26 +446,15 @@ struct ExplicitOwnershipContext
     void emitReleaseAfter(IRInst* inst, IRInst* value)
     {
         IRBuilder builder(m_module);
-        setInsertAfterRetainsOf(builder, inst);
-        emitForEachReference(builder, kIROp_Release, value);
-    }
-
-    /// Add the instructions after `before` up to and excluding `end` in the block of `end` to
-    /// `outInsts`. If `before` is null, start at the beginning of the block.
-    static void collectInstsBetween(IRInst* before, IRInst* end, HashSet<IRInst*>& outInsts)
-    {
-        auto inst =
-            before ? before->getNextInst() : cast<IRBlock>(end->getParent())->getFirstInst();
-        for (; inst && inst != end; inst = inst->getNextInst())
-            outInsts.add(inst);
+        setInsertAfterRetainOf(builder, inst);
+        builder.emitRelease(value);
     }
 
     /// Emit a release of the references that `variable` currently holds at the builder's
     /// insertion point.
     void emitReleaseContents(IRBuilder& builder, IRVar* variable)
     {
-        auto contents = builder.emitLoad(variable);
-        emitForEachReference(builder, kIROp_Release, contents);
+        builder.emitRelease(builder.emitLoad(variable));
     }
 
     /// Return a builder positioned for code that runs only along the edge `edgeUse` represents.
@@ -669,59 +487,108 @@ struct ExplicitOwnershipContext
         return builder;
     }
 
+    /// Make the counting of the references in `func` explicit.
+    ///
+    /// The goal is that every reference in the function is accounted for. Each value and each
+    /// variable of a reference-holding type either owns the references it holds or borrows them
+    /// from something that outlives it, and an owned reference is given up exactly once on every
+    /// path: by a `release`, or by an instruction that takes the reference over, such as a store
+    /// or a return.
+    ///
+    /// Consider this function, where `Node` is a class:
+    ///
+    ///     Node pickLonger(Node a, int count)
+    ///     {
+    ///         Node b = makeChain(count);
+    ///         Node result = a;
+    ///         if (length(b) > length(a))
+    ///             result = b;
+    ///         return result;
+    ///     }
+    ///
+    /// The function reaches the pass in SSA form, with `result` turned into a block parameter:
+    ///
+    ///     func pickLonger(%a : Node, %count : Int) -> Node
+    ///     {
+    ///     block %entry:
+    ///         %b = call makeChain(%count)
+    ///         %lengthB = call length(%b)
+    ///         %lengthA = call length(%a)
+    ///         %isLonger = cmpGT(%lengthB, %lengthA)
+    ///         ifElse(%isLonger, %then, %else, %merge)
+    ///     block %then:
+    ///         unconditionalBranch(%merge, %b)
+    ///     block %else:
+    ///         unconditionalBranch(%merge, %a)
+    ///     block %merge(%result : Node):
+    ///         return_val(%result)
+    ///     }
+    ///
+    /// The pass works in four steps:
+    ///
+    /// 1. It collects the values and variables of reference-holding types and classifies the
+    ///    values. `%a` is a parameter of the function, so it is borrowed from the caller. `%b`
+    ///    is the result of a call and `%result` is a block parameter, so each owns a reference.
+    ///    A value that is read out of memory or out of another value, such as a `load`, would
+    ///    get a `retain` right after it in this step, which makes it an owned value too.
+    /// 2. It finds where each owned value and each variable dies. `%b` is last used by the
+    ///    branch in `%then`, and the path through `%else` does not use it, so it dies at that
+    ///    branch and along the edge from `%entry` to `%else`. `%result` dies at the return.
+    /// 3. It plans a `release` wherever an owned value dies, unless the value dies at a use that
+    ///    consumes it. The branch in `%then` and the return consume their operands, so `%b`
+    ///    needs a release only on the edge to `%else`. It also plans a `retain` in front of
+    ///    every consuming use that cannot take over a reference this way. The branch in `%else`
+    ///    is one, because `%a` is borrowed and `%result` needs a reference of its own. The whole
+    ///    plan is computed before anything is inserted, so that the code inserted for one value
+    ///    cannot change where another one dies.
+    /// 4. It applies the plan, and then handles the memory locations: a variable that may be
+    ///    read before it is written starts out holding no references, a `store` releases the
+    ///    value it overwrites, and a `freeObject` releases the fields of the object first.
+    ///
+    /// The function then reads:
+    ///
+    ///     block %entry:
+    ///         %b = call makeChain(%count)
+    ///         %lengthB = call length(%b)
+    ///         %lengthA = call length(%a)
+    ///         %isLonger = cmpGT(%lengthB, %lengthA)
+    ///         ifElse(%isLonger, %then, %else, %merge)
+    ///     block %then:
+    ///         unconditionalBranch(%merge, %b)  // hands the reference of `%b` to `%result`
+    ///     block %else:
+    ///         release(%b)                      // `%b` dies on this path
+    ///         retain(%a)                       // `%result` gets its own reference to `%a`
+    ///         unconditionalBranch(%merge, %a)
+    ///     block %merge(%result : Node):
+    ///         return_val(%result)              // hands the reference of `%result` to the caller
+    ///
+    /// A write to memory shows the remaining rules. `void setNext(Node node, Node next) {
+    /// node.next = next; }` becomes:
+    ///
+    ///         %nextAddr = get_field_addr(%node, next)
+    ///         retain(%next)                    // the field gets its own reference to `%next`
+    ///         %old = load(%nextAddr)
+    ///         store(%nextAddr, %next)
+    ///         release(%old)                    // the field gives up the reference it held
+    ///
+    /// Two passes continue from this result. `foldRetainRelease` removes the instructions that
+    /// this pass cannot prove redundant from the SSA form alone: a `retain` and a later `release`
+    /// of the same value with nothing in between that can drop a reference, for example around
+    /// a read like `node.next.value`, and the releases of one value on every path into a block,
+    /// which it merges into one. `expandAggregateOps` then replaces a `retain` or `release` of
+    /// an aggregate, such as a struct with a `Node` field, with one instruction for each
+    /// reference the aggregate holds.
     void processFunction(IRFunc* func)
     {
         IRBuilder builder(m_module);
-        HashSet<IRInst*> insertedInsts;
         m_borrowedProjections.clear();
-        m_lastRetainAfter.clear();
+        m_retainAfter.clear();
 
-        // A variable that SSA construction promoted may be read before any write, as `undefined`
-        // or `poison`. A counted reference must be safe to release, so we define such a read to
-        // produce the value a variable starts out with: null.
-        for (auto block : func->getBlocks())
-        {
-            for (auto inst : block->getChildren())
-            {
-                for (UInt i = 0; i < inst->getOperandCount(); i++)
-                {
-                    auto operand = inst->getOperand(i);
-                    if (!as<IRUndefined>(operand) || !containsReference(operand->getDataType()))
-                        continue;
-                    auto anchor = isUndefinedInBlock(operand) ? operand : inst;
-                    auto before = anchor->getPrevInst();
-                    builder.setInsertBefore(anchor);
-                    auto nullValue = emitNullValue(builder, operand->getDataType());
-                    collectInstsBetween(before, anchor, insertedInsts);
-                    inst->setOperand(i, nullValue);
-                    if (isUndefinedInBlock(operand) && !operand->hasUses())
-                        operand->removeAndDeallocate();
-                }
-            }
-        }
-
-        // Every reference-holding variable starts out null, so that each store can release the
-        // value it overwrites.
+        // Step 1: collect the variables and values that hold references, and classify the
+        // values. Parameters of the entry block are borrowed from the caller; every other value
+        // holds references of its own, and a projection retains what it reads to get them,
+        // unless all of its uses borrow it.
         List<IRVar*> variables;
-        for (auto block : func->getBlocks())
-        {
-            for (auto inst : block->getChildren())
-            {
-                auto variable = as<IRVar>(inst);
-                if (!variable || !containsReference(variable->getDataType()->getValueType()))
-                    continue;
-                variables.add(variable);
-                builder.setInsertAfter(variable);
-                auto nullValue = emitNullValue(builder, variable->getDataType()->getValueType());
-                auto initStore = builder.emitStore(variable, nullValue);
-                collectInstsBetween(variable, initStore, insertedInsts);
-                insertedInsts.add(initStore);
-            }
-        }
-
-        // Classify the reference-holding SSA values. Parameters of the entry block are borrowed
-        // from the caller; every other value holds references of its own, and a projection
-        // retains what it reads to get them, unless all of its uses borrow it.
         List<IRInst*> borrowedValues;
         List<IRInst*> ownedValues;
         List<IRInst*> stores;
@@ -736,8 +603,6 @@ struct ExplicitOwnershipContext
 
             for (auto inst : insts)
             {
-                if (insertedInsts.contains(inst))
-                    continue;
                 if (auto store = as<IRStore>(inst))
                 {
                     if (containsReference(store->getVal()->getDataType()))
@@ -749,6 +614,12 @@ struct ExplicitOwnershipContext
                     objectFrees.add(inst);
                     continue;
                 }
+                if (auto variable = as<IRVar>(inst))
+                {
+                    if (containsReference(variable->getDataType()->getValueType()))
+                        variables.add(variable);
+                    continue;
+                }
                 if (!containsReference(inst->getDataType()))
                     continue;
                 if (as<IRParam>(inst))
@@ -756,7 +627,11 @@ struct ExplicitOwnershipContext
                     (block == entryBlock ? borrowedValues : ownedValues).add(inst);
                     continue;
                 }
-                if (as<IRVar>(inst))
+
+                // An undefined value of a reference-holding type is all-zero by convention (see
+                // `insertExplicitOwnership`), so it holds no references: nothing retains or
+                // releases it, and whatever consumes it receives no reference.
+                if (as<IRUndefined>(inst))
                     continue;
 
                 if (inst->getOp() == kIROp_UpdateElement)
@@ -775,21 +650,19 @@ struct ExplicitOwnershipContext
                         m_borrowedProjections.add(inst);
                         break;
                     }
-                    {
-                        auto next = inst->getNextInst();
-                        setInsertAfterOrdinaryInst(&builder, inst);
-                        emitForEachReference(builder, kIROp_Retain, inst);
-                        m_lastRetainAfter[inst] = next->getPrevInst();
-                        ownedValues.add(inst);
-                    }
+                    setInsertAfterOrdinaryInst(&builder, inst);
+                    m_retainAfter[inst] = builder.emitRetain(inst);
+                    ownedValues.add(inst);
                     break;
                 }
             }
         }
 
-        // Plan every release before changing any control flow, so that each value's liveness
-        // is computed on the original CFG and values dying along the same edge share a block.
-        // Nothing is inserted while we plan, so the positions recorded here stay valid.
+        // Steps 2 and 3: find where each value and variable dies, and plan the retains and
+        // releases. We plan everything before changing any control flow, so that the liveness
+        // of each value is computed on the original CFG and values dying along the same edge
+        // share a block. Nothing is inserted while we plan, so the positions recorded here stay
+        // valid.
         numberInsts(func);
 
         struct PlannedRelease
@@ -808,7 +681,8 @@ struct ExplicitOwnershipContext
         List<PlannedRetain> retains;
         List<EdgeReleases> edgeReleases;
         Dictionary<IRUse*, Index> edgeReleaseIndices;
-        HashSet<IRInst*> storesOverInitialNull;
+        HashSet<IRInst*> initializingStores;
+        List<IRVar*> variablesWithoutInitializingStore;
         auto getEdgeReleases = [&](IRUse* edgeUse) -> EdgeReleases&
         {
             Index index = 0;
@@ -895,43 +769,60 @@ struct ExplicitOwnershipContext
                 SLANG_ASSERT(!as<IRTerminatorInst>(deathPoint.after));
                 variableReleases.add(PlannedRelease{deathPoint.after, variable});
             }
-            if (auto store = findStoreOverInitialNull(variable, users.list, insertedInsts))
-                storesOverInitialNull.add(store);
+            if (auto store = findInitializingStore(variable, users.list))
+                initializingStores.add(store);
+            else
+                variablesWithoutInitializingStore.add(variable);
         }
 
-        // Apply the plan. Positions are relative to instructions that already exist, so the
-        // order of application does not matter.
+        // Step 4: apply the plan. Positions are relative to instructions that already exist,
+        // so the order of application does not matter.
         for (auto retain : retains)
             emitRetainsBefore(retain.before, retain.value, retain.count);
         for (auto release : releases)
             emitReleaseAfter(release.after, release.value);
         for (auto release : variableReleases)
         {
-            setInsertAfterRetainsOf(builder, release.after);
+            setInsertAfterRetainOf(builder, release.after);
             emitReleaseContents(builder, cast<IRVar>(release.value));
         }
         for (auto& edge : edgeReleases)
         {
             auto edgeBuilder = getBuilderForEdge(edge.edgeUse);
             for (auto value : edge.values)
-                emitForEachReference(edgeBuilder, kIROp_Release, value);
+                edgeBuilder.emitRelease(value);
             for (auto variable : edge.variables)
                 emitReleaseContents(edgeBuilder, variable);
         }
 
+        // A variable that may be read before its first store starts out holding no references,
+        // so that a store can release the value it overwrites and the variable can release its
+        // contents when it dies. An undefined value of a reference-holding type is all-zero by
+        // convention, so storing one puts the variable into that state. The store sits right
+        // after the variable, which is where the variable starts to exist: a back end may
+        // declare a variable of a loop body once for the whole function, and the store still
+        // clears the variable in every iteration.
+        for (auto variable : variablesWithoutInitializingStore)
+        {
+            builder.setInsertBefore(variable);
+            auto noReferences =
+                builder.emitLoadFromUninitializedMemory(variable->getDataType()->getValueType());
+            builder.setInsertAfter(variable);
+            builder.emitStore(variable, noReferences);
+        }
+
         // A store overwrites the references at its destination, so it releases them once the
-        // new value is in place. Releasing after the store keeps `x = x` correct. The first
-        // store to a variable overwrites the null the variable started out with, which needs no
-        // release.
+        // new value is in place. Releasing after the store keeps `x = x` correct. The store
+        // that gives a variable its first value overwrites nothing; see `findInitializingStore`.
         for (auto inst : stores)
         {
             auto store = cast<IRStore>(inst);
-            if (storesOverInitialNull.contains(store))
+            if (initializingStores.contains(store))
                 continue;
             builder.setInsertBefore(store);
             auto oldValue = builder.emitLoad(store->getPtr());
             builder.setInsertAfter(store);
-            emitForEachReference(builder, kIROp_Release, oldValue);
+            builder.emitRelease(oldValue);
         }
 
         // `updateElement` builds a new aggregate from the old one with one element replaced. The
@@ -947,16 +838,11 @@ struct ExplicitOwnershipContext
             auto accessChain = update->getAccessChain();
             auto replaced =
                 builder.emitElementExtract(update->getOldValue(), accessChain.getArrayView());
-            emitForEachReference(builder, kIROp_Release, replaced);
+            builder.emitRelease(replaced);
         }
 
         for (auto freeObject : objectFrees)
             emitFieldReleasesBefore(freeObject);
-    }
-
-    static bool isUndefinedInBlock(IRInst* inst)
-    {
-        return as<IRBlock>(inst->getParent()) != nullptr;
     }
 
     void processModule()
@@ -976,24 +862,19 @@ struct ExplicitOwnershipContext
         if (!hasClassType)
             return;
 
-        // The array helpers are created while the functions are processed and are not processed
-        // themselves: their parameter is a borrowed array, and they already contain exactly the
-        // reference operations they need.
         for (auto func : funcs)
             processFunction(func);
     }
 
     IRModule* m_module;
     Dictionary<IRInst*, bool> m_containsReferenceCache;
-    Dictionary<IRInst*, IRFunc*> m_retainArrayHelpers;
-    Dictionary<IRInst*, IRFunc*> m_releaseArrayHelpers;
 
     // The state below describes the function that `processFunction` is working on.
 
     // The projections that are not retained, because every use borrows them.
     HashSet<IRInst*> m_borrowedProjections;
-    // Maps a projection to the last instruction of the retains inserted right after it.
-    Dictionary<IRInst*, IRInst*> m_lastRetainAfter;
+    // Maps a projection to the retain inserted right after it.
+    Dictionary<IRInst*, IRInst*> m_retainAfter;
     // Maps an instruction to its position in the function; see `numberInsts`.
     Dictionary<IRInst*, Index> m_instOrder;
 };
@@ -1031,21 +912,15 @@ bool holdsCountedReferences(IRType* type)
     }
 }
 
+bool isUndefinedValueWithArbitraryContents(IRInst* value)
+{
+    return as<IRUndefined>(value) && !holdsCountedReferences(value->getDataType());
+}
+
 void insertExplicitOwnership(IRModule* module)
 {
     ExplicitOwnershipContext context(module);
     context.processModule();
-}
-
-void removeObjectDestroyFunctions(IRModule* module)
-{
-    for (auto inst : module->getGlobalInsts())
-    {
-        if (!as<IRClassType>(inst))
-            continue;
-        if (auto decoration = inst->findDecoration<IRObjectDestroyFunctionDecoration>())
-            decoration->removeAndDeallocate();
-    }
 }
 
 } // namespace Slang

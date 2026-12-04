@@ -4212,6 +4212,15 @@ $(type_info.return_type) $(type_info.method_name)(
 
     IRInst* emitAllocObj(IRType* type);
 
+    /// Emit `retain(value)`, which adds one reference to every object that `value` refers to.
+    /// `value` is a class reference or an aggregate that holds class references.
+    IRInst* emitRetain(IRInst* value);
+
+    /// Emit `release(value)`, which drops one reference to every object that `value` refers to,
+    /// and destroys each object whose last reference that was. `value` is a class reference or
+    /// an aggregate that holds class references.
+    IRInst* emitRelease(IRInst* value);
+
     /// Emit `freeObject(value)`, which returns the storage of an object whose last reference was
     /// released to the allocator.
     IRInst* emitFreeObject(IRInst* value);

@@ -6202,6 +6202,13 @@ err(
 )
 
 err(
+    "class-type-not-supported-on-target",
+    55219,
+    "'class' is not supported on this target",
+    span { loc = "location", message = "class '~type:IRInst' is used by code generated for target '~target:CodeGenTarget', which cannot represent class instances; they are supported only when generating host C++ code (for example an executable or a host shared library)" }
+)
+
+err(
     "multisampled-texture-not-supported-on-target",
     55215,
     "multisampled texture is not supported on this target",
