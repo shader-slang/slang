@@ -468,6 +468,52 @@ static SlangResult _gatherTestOptions(char const** ioCursor, TestOptions& outOpt
 }
 
 
+// Reads the option `requires=` of a test line and writes the backends that it names into
+// `outFlags`. The value is a list of backend names that are joined with `+`, for example
+// `requires=dxc` or `requires=dxc+fxc`. A name is a name that `slangc -pass-through` accepts. A
+// line without the option has no extra requirement.
+//
+// A test line needs this option when the test fails without a backend and slang-test cannot see
+// the need in the arguments. Consider this example:
+//
+//     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,requires=dxc): -target dxil -validate-ir
+//
+// A diagnostic test normally needs no backend, because slangc reports the diagnostic before it
+// calls a downstream compiler, so slang-test does not read the target of such a line. This line is
+// different. slangc looks for dxc before it emits the code, so on a machine without dxc the test
+// sees only the error that dxc is missing. With `requires=dxc`, slang-test reports the test as
+// ignored on that machine.
+//
+// Returns a failure and writes the reason into `outError` if a name is wrong.
+static SlangResult _parseRequiredBackends(
+    const TestOptions& options,
+    PassThroughFlags& outFlags,
+    String& outError)
+{
+    outFlags = 0;
+
+    String value;
+    if (!options.commandOptions.tryGetValue("requires", value))
+        return SLANG_OK;
+
+    List<UnownedStringSlice> names;
+    StringUtil::split(value.getUnownedSlice(), '+', names);
+    for (auto name : names)
+    {
+        SlangPassThrough passThrough = SLANG_PASS_THROUGH_NONE;
+        if (SLANG_FAILED(TypeTextUtil::findPassThrough(name.trim(), passThrough)) ||
+            passThrough == SLANG_PASS_THROUGH_NONE)
+        {
+            StringBuilder message;
+            message << "'" << name << "' is not the name of a backend";
+            outError = message.produceString();
+            return SLANG_E_INVALID_ARG;
+        }
+        outFlags |= PassThroughFlags(1) << int(passThrough);
+    }
+    return SLANG_OK;
+}
+
 static RenderApiFlags _getRequiredRenderApisByCommand(const UnownedStringSlice& name);
 
 static SlangResult _extractCommand(const char** ioCursor, UnownedStringSlice& outCommand)
@@ -661,6 +707,13 @@ static SlangResult _addTestLine(
         }
         return SLANG_E_INVALID_ARG;
     };
+
+    {
+        PassThroughFlags requiredBackends = 0;
+        String error;
+        if (SLANG_FAILED(_parseRequiredBackends(testDetails.options, requiredBackends, error)))
+            return reportError("the 'requires=' option is wrong: ", error);
+    }
 
     const bool isMultiTargetLine = _isMultiTargetLine(testDetails.options);
 
@@ -6415,6 +6468,18 @@ TestResult runTest(
     String const& testName,
     TestOptions const& testOptions)
 {
+    // The option `requires=` names backends that the test needs. A test of every type can use it.
+    // `_addTestLine` has already checked the names.
+    if (context->isCollectingRequirements())
+    {
+        PassThroughFlags requiredBackends = 0;
+        String error;
+        const SlangResult res = _parseRequiredBackends(testOptions, requiredBackends, error);
+        SLANG_ASSERT(SLANG_SUCCEEDED(res));
+        SLANG_UNUSED(res);
+        context->getTestRequirements()->addUsedBackends(requiredBackends);
+    }
+
     // Diagnostic tests validate front-end diagnostics that slangc emits before any backend
     // runs, so they normally need no backend and run everywhere. The exception is
     // `-emit-cpu-via-llvm`, which forces the slang-llvm backend before the diagnostic is

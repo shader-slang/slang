@@ -5,7 +5,7 @@
 // `__constref` use keeps the generated local addressable so that the late storage diagnostic
 // provides a stable endpoint after the pass terminates.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -O0 -target dxil -entry main -stage compute -validate-ir -disable-non-essential-validations
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,requires=dxc): -O0 -target dxil -entry main -stage compute -validate-ir -disable-non-essential-validations
 
 Texture2D<float4> textures[2];
 RWStructuredBuffer<float4> output;

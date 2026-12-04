@@ -116,6 +116,7 @@ Test files can verify expected diagnostics using inline annotations. The test ru
 Options:
 - `diag=PREFIX` - Use PREFIX for annotation comments (e.g., `CHECK`)
 - `non-exhaustive` - Only check annotated diagnostics (default: all diagnostics must be annotated)
+- `requires=BACKEND` - Run the test only on a machine that has the backend, for example `requires=dxc`. Use it when the test needs a downstream compiler that `slang-test` cannot see in the arguments. A diagnostic test does not read its target to find the backends it needs.
 - `exit-code=N` - Expected exit code of the tool: `0`, `1` or `2` (default: `2`, a failed compilation). A test that has only warnings uses `exit-code=0`. A command-line error returns `1`. The exit codes are in the output of `slangc -help`.
 
 ## Annotation Syntax
