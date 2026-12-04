@@ -8,33 +8,6 @@
 #include "core/slang-smart-pointer.h"
 #include "test-reporter.h"
 
-// A category that a test can be tagged with
-struct TestCategory : public Slang::RefObject
-{
-    // The name of the category, from the user perspective
-    Slang::String name;
-
-    // The logical "super-category" of this category
-    TestCategory* parent;
-};
-
-struct TestCategorySet
-{
-public:
-    /// Find a category with the specified name. Returns nullptr if not found
-    TestCategory* find(Slang::String const& name);
-    /// Adds a category with the specified name, and parent. Returns the category object.
-    /// Parent can be nullptr
-    TestCategory* add(Slang::String const& name, TestCategory* parent);
-    /// Finds a category by name, else reports and writes an error
-    TestCategory* findOrError(Slang::String const& name);
-
-    Slang::RefPtr<TestCategory> defaultCategory; ///< The default category
-
-protected:
-    Slang::Dictionary<Slang::String, Slang::RefPtr<TestCategory>> m_categoryMap;
-};
-
 enum class SpawnType
 {
     Default,          ///< Default - typically uses shared library, on CI may use TestServer
@@ -106,12 +79,6 @@ struct Options
     // kind of output to generate
     TestOutputMode outputMode = TestOutputMode::Default;
 
-    // Only run tests that match one of the given categories
-    Slang::Dictionary<TestCategory*, TestCategory*> includeCategories;
-
-    // Exclude test that match one these categories
-    Slang::Dictionary<TestCategory*, TestCategory*> excludeCategories;
-
     // By default we can test against all apis. If is set to anything other than AllOf only tests
     // that *require* the API will be run.
     Slang::RenderApiFlags enabledApis = Slang::RenderApiFlag::AllOf;
@@ -167,7 +134,6 @@ struct Options
     static SlangResult parse(
         int argc,
         char** argv,
-        TestCategorySet* categorySet,
         Slang::WriterHelper stdOut,
         Slang::WriterHelper stdError,
         Options* optionsOut);

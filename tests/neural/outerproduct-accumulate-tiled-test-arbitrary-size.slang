@@ -5,7 +5,7 @@
 
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0
 
-//TEST(metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0 -xslang -DTEST_METAL=1
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0 -xslang -DTEST_METAL=1
 
 //TEST:SIMPLE(filecheck=SPV): -target spirv -entry computeMain -stage compute -DTEST_HALF=1 -experimental-feature
 

@@ -10,37 +10,6 @@
 
 using namespace Slang;
 
-/* !!!!!!!!!!!!!!!!!!!!!!!!!!!!! CategorySet !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! */
-
-TestCategory* TestCategorySet::add(String const& name, TestCategory* parent)
-{
-    RefPtr<TestCategory> category(new TestCategory);
-    category->name = name;
-    category->parent = parent;
-
-    m_categoryMap.add(name, category);
-    return category;
-}
-
-TestCategory* TestCategorySet::find(String const& name)
-{
-    if (auto category = m_categoryMap.tryGetValue(name))
-    {
-        return category->Ptr();
-    }
-    return nullptr;
-}
-
-TestCategory* TestCategorySet::findOrError(String const& name)
-{
-    TestCategory* category = find(name);
-    if (!category)
-    {
-        StdWriters::getError().print("error: unknown test category name '%s'\n", name.getBuffer());
-    }
-    return category;
-}
-
 /* We need a way to differentiate a subCommand from say a test prefix. Here
 we assume a command is just alpha characters or -, and this would differentiate it from
 typical prefix usage (which is generally a directory). */
@@ -75,8 +44,6 @@ static bool _isSubCommand(const char* arg)
         "  -hide-ignored                  Hide results from ignored tests\n"
         "  -compile-test [true|false]     Run the tests that use no render API (default: true)\n"
         "  -verbose-paths                 Use verbose paths in output\n"
-        "  -category <name>               Only run tests in specified category\n"
-        "  -exclude <name>                Exclude tests in specified category\n"
         "  -exclude-prefix <prefix>       Exclude tests with specified path prefix\n"
         "  -api <expr>                    Enable specific APIs, e.g. 'vk+dx12', 'all-vk',\n"
         "                                 or '+dx11'. '+'/'-' add/remove an API; a leading\n"
@@ -190,7 +157,6 @@ static bool _parseBoolOperand(const char* value)
 /* static */ Result Options::parse(
     int argc,
     char** argv,
-    TestCategorySet* categorySet,
     Slang::WriterHelper stdOut,
     Slang::WriterHelper stdError,
     Options* optionsOut)
@@ -455,33 +421,17 @@ static bool _parseBoolOperand(const char* value)
         {
             optionsOut->outputMode = TestOutputMode::TeamCity;
         }
-        else if (strcmp(arg, "-category") == 0)
+        else if (strcmp(arg, "-category") == 0 || strcmp(arg, "-exclude") == 0)
         {
-            if (argCursor == argEnd)
-            {
-                stdError.print("error: expected operand for '%s'\n", arg);
-                showHelp(stdError);
-                return SLANG_FAIL;
-            }
-            auto category = categorySet->findOrError(*argCursor++);
-            if (category)
-            {
-                optionsOut->includeCategories.add(category, category);
-            }
-        }
-        else if (strcmp(arg, "-exclude") == 0)
-        {
-            if (argCursor == argEnd)
-            {
-                stdError.print("error: expected operand for '%s'\n", arg);
-                showHelp(stdError);
-                return SLANG_FAIL;
-            }
-            auto category = categorySet->findOrError(*argCursor++);
-            if (category)
-            {
-                optionsOut->excludeCategories.add(category, category);
-            }
+            // The test category feature is gone. We reject the options instead of ignoring them,
+            // because ignoring would silently run a different set of tests than the user asked
+            // for.
+            stdError.print(
+                "error: the option '%s' was removed together with the test category feature. "
+                "Select tests with test prefixes, '-include-list', '-exclude-prefix' or "
+                "'-exclude-list' instead. See https://github.com/shader-slang/slang/issues/14864\n",
+                arg);
+            return SLANG_FAIL;
         }
         else if (strcmp(arg, "-exclude-prefix") == 0)
         {

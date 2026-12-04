@@ -359,7 +359,7 @@ int foo = undefined;
 
 - slangc with `-dump-ast`, `-dump-intermediate-prefix`, `-dump-intermediates`,
   `-dump-ir-ids`, `-serial-ir`, and `-dump-repro`.
-- slang-test with `-category` and `-api`
+- slang-test with `-api`
 
 ### Repro Tooling
 
