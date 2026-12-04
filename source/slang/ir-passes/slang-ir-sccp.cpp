@@ -7,8 +7,36 @@
 #include "slang/ir/slang-ir.h"
 #include "slang/slang-rich-diagnostics.h"
 
+#include <tuple>
+
 namespace Slang
 {
+
+namespace
+{
+template<class Fn, class Tuple, class IndexSeq>
+struct isApplicableImpl : std::false_type
+{
+};
+
+template<class Fn, class Tuple, std::size_t... Is>
+struct isApplicableImpl<Fn, Tuple, std::index_sequence<Is...>>
+    : std::is_invocable<Fn, std::tuple_element_t<Is, std::remove_reference_t<Tuple>>...>
+{
+};
+
+/// Helper to determine whether `Fn` can be invoked with parameter types in `Tuple`
+///
+/// This is used in genEvalImpl() to determine whether we need to supply the
+/// result type argument.
+///
+/// When C++26 becomes available, we should switch to std::is_applicable_v.
+template<class Fn, class Tuple>
+inline constexpr bool isApplicable = isApplicableImpl<
+    Fn,
+    Tuple,
+    std::make_index_sequence<std::tuple_size_v<std::remove_reference_t<Tuple>>>>::value;
+} // namespace
 
 /// Return the `MathIntType` of the IR integer or bool type with opcode `op`. Pointer-sized
 /// integer types are 64 bits wide.
@@ -41,7 +69,13 @@ static MathIntType getMathIntTypeOfIRIntType(IROp op)
     }
 }
 
-// This file implements the Spare Conditional Constant Propagation (SCCP) optimization.
+static MathIntType getMathIntTypeOfIRIntType(const IRType* type)
+{
+    SLANG_ASSERT(type);
+    return getMathIntTypeOfIRIntType(type->getOp());
+}
+
+// This file implements the Sparse Conditional Constant Propagation (SCCP) optimization.
 //
 // We will apply the optimization over individual functions, so we will start with
 // a context struct for the state that we will share across functions:
@@ -497,20 +531,53 @@ struct SCCPContext
         return LatticeVal::getConstant(resultVal);
     }
 
-    template<typename TIntFunc, typename TUintFunc, typename TFloatFunc>
-    LatticeVal evalBinaryImpl(
-        IRType* type,
-        LatticeVal v0,
-        LatticeVal v1,
-        const TIntFunc& intFunc,
-        const TUintFunc& uintFunc,
-        const TFloatFunc& floatFunc)
+    /// Evaluates a lattice value for unary/binary operation.
+    ///
+    /// @tparam    TIntMathFunc  Integer function type (MathIntOps)
+    /// @tparam    TFloatFunc    Floating-point function type
+    /// @param[in] irInst        The IR instruction being evaluated. Used for type
+    ///                          and source location.
+    /// @param[in] intMathFunc   MathIntOps evaluation function. See below.
+    /// @param[in] floatFunc     Floating-point function. See below.
+    /// @param[in] opName        Operation name string. For example: `"+"` for addition.
+    /// @param[in] vparams       Lattice value parameters. Number of arguments must match
+    ///                          the number of value arguments expected by `intMathFunc`.
+    /// @return                  Lattice value
+    ///
+    /// If any `vparams` value has the flavor None/Any, this function returns a matching
+    /// None/Any lattice value.
+    ///
+    /// `intMathFunc` is the integer function used for evaluation. The function type is
+    /// either `MathIntResult(const MathIntValue&... )` or
+    /// `MathIntResult(const MathIntType&, const MathIntValue&... )`. The number of `MathIntValue`
+    /// parameters must match the number of `vparams`.
+    ///
+    /// `floatFunc` is either:
+    /// - a function of type `IRFloatingPointValue(IRFloatingPointValue...)` where the number of
+    ///   `IRFloatingPointValue` arguments must match the number of `vparams`.
+    /// - a Boolean value `false`, indicating that this operation does not support floating-point
+    ///   operands.
+    template<typename TIntMathFunc, typename TFloatFunc>
+    LatticeVal genEvalImpl(
+        IRInst* inst,
+        const TIntMathFunc& intMathFunc,
+        const TFloatFunc& floatFunc,
+        const char* opName,
+        std::convertible_to<LatticeVal> auto... vparams)
     {
-        SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
-        auto c0 = as<IRConstant>(v0.value);
-        SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v1)
-        auto c1 = as<IRConstant>(v1.value);
+        // check that lattice parameters have known values
+        for (const auto& vparam : {vparams...})
+            SLANG_SCCP_RETURN_IF_NONE_OR_ANY(vparam);
+
+        // get IR constants
+        auto toIrConstant = [](const LatticeVal& v) -> IRConstant*
+        { return as<IRConstant>(v.value); };
+        auto ctuple = std::make_tuple(toIrConstant(vparams)...);
+
+        // result
+        IRType* const type = inst->getDataType();
         IRInst* resultVal = nullptr;
+
         switch (type->getOp())
         {
         case kIROp_UInt8Type:
@@ -518,104 +585,110 @@ struct SCCPContext
         case kIROp_UIntType:
         case kIROp_UInt64Type:
         case kIROp_UIntPtrType:
-            resultVal =
-                getBuilder()->getIntValue(type, uintFunc(c0->value.uintVal, c1->value.uintVal));
-            break;
         case kIROp_BoolType:
         case kIROp_Int8Type:
         case kIROp_Int16Type:
         case kIROp_IntType:
         case kIROp_Int64Type:
         case kIROp_IntPtrType:
-            resultVal =
-                getBuilder()->getIntValue(type, intFunc(c0->value.intVal, c1->value.intVal));
-            break;
+            {
+                auto getMathIntVal = [](IRConstant* irConst) -> MathIntValue
+                {
+                    return MathIntValue::constructFromValue(
+                        getMathIntTypeOfIRIntType(irConst->getDataType()),
+                        irConst->value.intVal);
+                };
+
+                auto argsTuple = std::apply(
+                    [&getMathIntVal](const auto&... x)
+                    { return std::make_tuple(getMathIntVal(x)...); },
+                    ctuple);
+
+                MathIntResult res{};
+
+                if constexpr (isApplicable<TIntMathFunc, decltype(argsTuple)>)
+                {
+                    // intMathFunc with fixed result type
+
+                    res = std::apply(intMathFunc, argsTuple);
+                }
+                else
+                {
+                    // intMathFunc(resultType, val1, val2)
+
+                    const MathIntType resType{getMathIntTypeOfIRIntType(type)};
+                    res = std::apply(
+                        intMathFunc,
+                        std::tuple_cat(std::make_tuple(resType), argsTuple));
+                }
+
+                // We'll fold only if the result does not have target-defined behavior.
+                // Note that we'll allow regular integer overflows.
+                if ((res.flags & MathIntResult::TargetDefined) == 0U)
+                {
+                    resultVal = getBuilder()->getIntValue(type, res.value.getSignedValue());
+                }
+                else if (shared->sink && !inst->findDecoration<IRConstantFoldFailureDiagnosed>())
+                {
+                    if constexpr (std::tuple_size_v<decltype(argsTuple)> == 2U)
+                    {
+                        shared->sink->diagnose(Diagnostics::TargetDefinedValue{
+                            .arg0Val = std::get<0>(argsTuple).toString(),
+                            .op = opName,
+                            .arg1Val = std::get<1>(argsTuple).toString(),
+                            .location = inst->sourceLoc});
+                        getBuilder()->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
+                    }
+                    else
+                    {
+                        SLANG_UNEXPECTED(
+                            "Target-defined behavior of non-binary integer arithmetic op");
+                    }
+                }
+
+                // Note: we shouldn't catch undefined behavior here. Division by
+                // 0 is caught at the call site.
+                SLANG_RELEASE_ASSERT((res.flags & MathIntResult::Undefined) == 0U);
+                break;
+            }
+
         case kIROp_FloatType:
         case kIROp_DoubleType:
         case kIROp_HalfType:
-            resultVal = getBuilder()->getFloatValue(
-                type,
-                floatFunc(c0->value.floatVal, c1->value.floatVal));
-            break;
+            if constexpr (std::is_same_v<bool, TFloatFunc>)
+            {
+                SLANG_ASSERT(!floatFunc);
+
+                // `false` passed as TFloatFunc. This means that this op doesn't
+                // support floating-point operands.
+                break;
+            }
+            else
+            {
+                auto getFloatingPointValue = [](const IRConstant* irConst) -> IRFloatingPointValue
+                { return irConst->value.floatVal; };
+
+                auto argsTuple = std::apply(
+                    [&getFloatingPointValue](const auto&... x)
+                    { return std::make_tuple(getFloatingPointValue(x)...); },
+                    ctuple);
+
+                IRFloatingPointValue floatRes = std::apply(floatFunc, argsTuple);
+                resultVal = getBuilder()->getFloatValue(type, floatRes);
+                break;
+            }
         default:
             break;
         }
-        if (!resultVal)
-            return LatticeVal::getAny();
-        return LatticeVal::getConstant(resultVal);
+
+        return resultVal ? LatticeVal::getConstant(resultVal) : LatticeVal::getAny();
     }
 
-    template<typename TIntFunc>
-    LatticeVal evalBinaryIntImpl(
-        IRType* type,
-        LatticeVal v0,
-        LatticeVal v1,
-        const TIntFunc& intFunc)
-    {
-        SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
-        auto c0 = as<IRConstant>(v0.value);
-        SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v1)
-        auto c1 = as<IRConstant>(v1.value);
-        IRInst* resultVal = nullptr;
-        switch (type->getOp())
-        {
-        case kIROp_Int8Type:
-        case kIROp_Int16Type:
-        case kIROp_IntType:
-        case kIROp_Int64Type:
-        case kIROp_IntPtrType:
-        case kIROp_UInt8Type:
-        case kIROp_UInt16Type:
-        case kIROp_UIntType:
-        case kIROp_UInt64Type:
-        case kIROp_UIntPtrType:
-        case kIROp_BoolType:
-            resultVal =
-                getBuilder()->getIntValue(type, intFunc(c0->value.intVal, c1->value.intVal));
-            break;
-        default:
-            break;
-        }
-        if (!resultVal)
-            return LatticeVal::getAny();
-        return LatticeVal::getConstant(resultVal);
-    }
-
-    template<typename TIntFunc>
-    LatticeVal evalUnaryIntImpl(IRType* type, LatticeVal v0, const TIntFunc& intFunc)
-    {
-        SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
-        auto c0 = as<IRConstant>(v0.value);
-        IRInst* resultVal = nullptr;
-        switch (type->getOp())
-        {
-        case kIROp_Int8Type:
-        case kIROp_Int16Type:
-        case kIROp_IntType:
-        case kIROp_Int64Type:
-        case kIROp_IntPtrType:
-        case kIROp_UInt8Type:
-        case kIROp_UInt16Type:
-        case kIROp_UIntType:
-        case kIROp_UInt64Type:
-        case kIROp_UIntPtrType:
-        case kIROp_BoolType:
-            resultVal = getBuilder()->getIntValue(type, intFunc(c0->value.intVal));
-            break;
-        default:
-            break;
-        }
-        if (!resultVal)
-            return LatticeVal::getAny();
-        return LatticeVal::getConstant(resultVal);
-    }
-
-    template<typename TMathIntOpsFunc, typename TFloatFunc>
+    template<typename TFloatFunc>
     LatticeVal evalComparisonImpl(
-        IRType*,
         LatticeVal v0,
         LatticeVal v1,
-        const TMathIntOpsFunc& mathIntOpsFunc,
+        MathIntResult (&mathIntOpsFunc)(const MathIntValue& a, const MathIntValue& b),
         const TFloatFunc& floatFunc)
     {
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
@@ -659,286 +732,153 @@ struct SCCPContext
         return LatticeVal::getConstant(resultVal);
     }
 
-    LatticeVal evalAdd(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalAdd(IRInst* inst, LatticeVal v0, LatticeVal v1)
     {
-        return evalBinaryImpl(
-            type,
+        return genEvalImpl(
+            inst,
+            MathIntOps::add,
+            [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 + c1; },
+            "+",
             v0,
-            v1,
-            [](IRIntegerValue c0, IRIntegerValue c1)
-            {
-                return static_cast<IRIntegerValue>(
-                    static_cast<IRUnsignedIntegerValue>(c0) +
-                    static_cast<IRUnsignedIntegerValue>(c1));
-            },
-            [](IRUnsignedIntegerValue c0, IRUnsignedIntegerValue c1) { return c0 + c1; },
-            [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 + c1; });
+            v1);
     }
-    LatticeVal evalSub(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalSub(IRInst* inst, LatticeVal v0, LatticeVal v1)
     {
-        return evalBinaryImpl(
-            type,
+        return genEvalImpl(
+            inst,
+            MathIntOps::sub,
+            [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 - c1; },
+            "-",
             v0,
-            v1,
-            [](IRIntegerValue c0, IRIntegerValue c1)
-            {
-                return static_cast<IRIntegerValue>(
-                    static_cast<IRUnsignedIntegerValue>(c0) -
-                    static_cast<IRUnsignedIntegerValue>(c1));
-            },
-            [](IRUnsignedIntegerValue c0, IRUnsignedIntegerValue c1) { return c0 - c1; },
-            [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 - c1; });
+            v1);
     }
-    LatticeVal evalMul(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalMul(IRInst* inst, LatticeVal v0, LatticeVal v1)
     {
-        return evalBinaryImpl(
-            type,
+        return genEvalImpl(
+            inst,
+            MathIntOps::mul,
+            [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 * c1; },
+            "*",
             v0,
-            v1,
-            [](IRIntegerValue c0, IRIntegerValue c1)
-            {
-                return static_cast<IRIntegerValue>(
-                    static_cast<IRUnsignedIntegerValue>(c0) *
-                    static_cast<IRUnsignedIntegerValue>(c1));
-            },
-            [](IRUnsignedIntegerValue c0, IRUnsignedIntegerValue c1) { return c0 * c1; },
-            [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 * c1; });
+            v1);
     }
-    // Signed `INT64_MIN / -1` and `INT64_MIN % -1` overflow `IRIntegerValue`, and a host division
-    // instruction such as x86-64 `idiv` traps on them. We fold a division by -1 without dividing:
-    // the quotient is the wrapped negation, so `INT64_MIN / -1` is `INT64_MIN`, and the remainder
-    // is 0. These are the values narrower signed types already fold to, because their quotient is
-    // computed in 64 bits and wraps when truncated to the type.
-    LatticeVal evalDiv(IRType* type, LatticeVal v0, LatticeVal v1)
+    // Integer division and remainder are folded by `MathIntOps::div` and `MathIntOps::rem`, which
+    // divide magnitudes as unsigned values, so `INT64_MIN / -1` cannot trap the host as x86-64
+    // `idiv` would. Signed `MIN / -1` and `MIN % -1` are target-defined for every width, so they
+    // are reported and left unfolded. A division by a zero constant does not reach these functions,
+    // because `evalInst` reports it as E30002 first.
+    LatticeVal evalDiv(IRInst* inst, LatticeVal v0, LatticeVal v1)
     {
-        return evalBinaryImpl(
-            type,
+        return genEvalImpl(
+            inst,
+            MathIntOps::div,
+            [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 / c1; },
+            "/",
             v0,
-            v1,
-            [](IRIntegerValue c0, IRIntegerValue c1)
-            {
-                if (c1 == -1)
-                    return IRIntegerValue(IRUnsignedIntegerValue(0) - IRUnsignedIntegerValue(c0));
-                return c0 / c1;
-            },
-            [](IRUnsignedIntegerValue c0, IRUnsignedIntegerValue c1) { return c0 / c1; },
-            [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 / c1; });
+            v1);
     }
-    LatticeVal evalRem(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalRem(IRInst* inst, LatticeVal v0, LatticeVal v1)
     {
-        return evalBinaryImpl(
-            type,
+        return genEvalImpl(
+            inst,
+            MathIntOps::rem,
+            [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return fmod(c0, c1); },
+            "%",
             v0,
-            v1,
-            [](IRIntegerValue c0, IRIntegerValue c1)
-            {
-                if (c1 == -1)
-                    return IRIntegerValue(0);
-                return c0 % c1;
-            },
-            [](IRUnsignedIntegerValue c0, IRUnsignedIntegerValue c1) { return c0 % c1; },
-            [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return fmod(c0, c1); });
+            v1);
     }
-    LatticeVal evalEql(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalEql(LatticeVal v0, LatticeVal v1)
     {
         return evalComparisonImpl(
-            type,
             v0,
             v1,
             MathIntOps::compEql,
             [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 == c1; });
     }
-    LatticeVal evalNeq(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalNeq(LatticeVal v0, LatticeVal v1)
     {
         return evalComparisonImpl(
-            type,
             v0,
             v1,
             MathIntOps::compNeq,
             [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 != c1; });
     }
-    LatticeVal evalGeq(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalGeq(LatticeVal v0, LatticeVal v1)
     {
         return evalComparisonImpl(
-            type,
             v0,
             v1,
             MathIntOps::compGeq,
             [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 >= c1; });
     }
-    LatticeVal evalLeq(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalLeq(LatticeVal v0, LatticeVal v1)
     {
         return evalComparisonImpl(
-            type,
             v0,
             v1,
             MathIntOps::compLeq,
             [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 <= c1; });
     }
-    LatticeVal evalGreater(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalGreater(LatticeVal v0, LatticeVal v1)
     {
         return evalComparisonImpl(
-            type,
             v0,
             v1,
             MathIntOps::compGreater,
             [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 > c1; });
     }
-    LatticeVal evalLess(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalLess(LatticeVal v0, LatticeVal v1)
     {
         return evalComparisonImpl(
-            type,
             v0,
             v1,
             MathIntOps::compLess,
             [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 < c1; });
     }
-    LatticeVal evalAnd(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalAnd(IRInst* inst, LatticeVal v0, LatticeVal v1)
     {
-        return evalBinaryIntImpl(
-            type,
-            v0,
-            v1,
-            [](IRIntegerValue c0, IRIntegerValue c1) { return c0 != 0 && c1 != 0; });
+        return genEvalImpl(inst, MathIntOps::logicalAnd, false, "&&", v0, v1);
     }
-    LatticeVal evalOr(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalOr(IRInst* inst, LatticeVal v0, LatticeVal v1)
     {
-        return evalBinaryIntImpl(
-            type,
-            v0,
-            v1,
-            [](IRIntegerValue c0, IRIntegerValue c1) { return c0 != 0 || c1 != 0; });
+        return genEvalImpl(inst, MathIntOps::logicalOr, false, "||", v0, v1);
     }
-    LatticeVal evalNot(IRType* type, LatticeVal v0)
+    LatticeVal evalNot(IRInst* inst, LatticeVal v0)
     {
-        return evalUnaryIntImpl(type, v0, [](IRIntegerValue c0) { return c0 == 0; });
+        return genEvalImpl(inst, MathIntOps::logicalNot, false, "!", v0);
     }
-    LatticeVal evalBitAnd(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalBitAnd(IRInst* inst, LatticeVal v0, LatticeVal v1)
     {
-        return evalBinaryIntImpl(
-            type,
-            v0,
-            v1,
-            [](IRIntegerValue c0, IRIntegerValue c1) { return c0 & c1; });
+        return genEvalImpl(inst, MathIntOps::bitwiseAnd, false, "&", v0, v1);
     }
-    LatticeVal evalBitOr(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalBitOr(IRInst* inst, LatticeVal v0, LatticeVal v1)
     {
-        return evalBinaryIntImpl(
-            type,
-            v0,
-            v1,
-            [](IRIntegerValue c0, IRIntegerValue c1) { return c0 | c1; });
+        return genEvalImpl(inst, MathIntOps::bitwiseOr, false, "|", v0, v1);
     }
-    LatticeVal evalBitNot(IRType* type, LatticeVal v0)
+    LatticeVal evalBitNot(IRInst* inst, LatticeVal v0)
     {
-        return evalUnaryIntImpl(type, v0, [](IRIntegerValue c0) { return ~c0; });
+        return genEvalImpl(inst, MathIntOps::bitwiseNot, false, "~", v0);
     }
-    LatticeVal evalBitXor(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalBitXor(IRInst* inst, LatticeVal v0, LatticeVal v1)
     {
-        return evalBinaryIntImpl(
-            type,
-            v0,
-            v1,
-            [](IRIntegerValue c0, IRIntegerValue c1) { return c0 ^ c1; });
+        return genEvalImpl(inst, MathIntOps::bitwiseXor, false, "^", v0, v1);
     }
-    LatticeVal evalLsh(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalLsh(IRInst* inst, LatticeVal v0, LatticeVal v1)
     {
-        const auto bitWidthOpt = maybeGetIntTypeWidth(type);
-        const IRUnsignedIntegerValue bitWidth =
-            bitWidthOpt ? static_cast<IRUnsignedIntegerValue>(*bitWidthOpt)
-                        : std::numeric_limits<IRUnsignedIntegerValue>::digits;
-        bool isSigned = getIntTypeSigned(type);
-        if (isSigned == false)
-        {
-            return evalBinaryIntImpl(
-                type,
-                v0,
-                v1,
-                [bitWidth](IRUnsignedIntegerValue c0, IRUnsignedIntegerValue c1)
-                {
-                    if (c1 >= bitWidth)
-                        return IRUnsignedIntegerValue(0);
-                    return c0 << c1;
-                });
-        }
-        return evalBinaryIntImpl(
-            type,
-            v0,
-            v1,
-            [bitWidth](IRIntegerValue c0, IRIntegerValue c1)
-            {
-                if (static_cast<IRUnsignedIntegerValue>(c1) >= bitWidth)
-                    return IRIntegerValue(0);
-                return static_cast<IRIntegerValue>(
-                    static_cast<IRUnsignedIntegerValue>(c0)
-                    << static_cast<IRUnsignedIntegerValue>(c1));
-            });
+        return genEvalImpl(inst, MathIntOps::lsh, false, "<<", v0, v1);
     }
-    LatticeVal evalRsh(IRType* type, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalRsh(IRInst* inst, LatticeVal v0, LatticeVal v1)
     {
-        const auto bitWidthOpt = maybeGetIntTypeWidth(type);
-        const IRUnsignedIntegerValue bitWidth =
-            bitWidthOpt ? static_cast<IRUnsignedIntegerValue>(*bitWidthOpt)
-                        : std::numeric_limits<IRUnsignedIntegerValue>::digits;
-        bool isSigned = getIntTypeSigned(type);
-        if (isSigned == false)
-        {
-            return evalBinaryIntImpl(
-                type,
-                v0,
-                v1,
-                [bitWidth](IRUnsignedIntegerValue c0, IRUnsignedIntegerValue c1)
-                {
-                    if (c1 >= bitWidth)
-                        return IRUnsignedIntegerValue(0);
-                    return c0 >> c1;
-                });
-        }
-        return evalBinaryIntImpl(
-            type,
-            v0,
-            v1,
-            [bitWidth](IRIntegerValue c0, IRIntegerValue c1)
-            {
-                if (static_cast<IRUnsignedIntegerValue>(c1) >= bitWidth)
-                    return (c0 < 0) ? IRIntegerValue(-1) : IRIntegerValue(0);
-                return c0 >> static_cast<IRUnsignedIntegerValue>(c1);
-            });
+        return genEvalImpl(inst, MathIntOps::rsh, false, ">>", v0, v1);
     }
-    LatticeVal evalNeg(IRType* type, LatticeVal v0)
+    LatticeVal evalNeg(IRInst* inst, LatticeVal v0)
     {
-        SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
-        auto c0 = as<IRConstant>(v0.value);
-        IRInst* resultVal = nullptr;
-        switch (type->getOp())
-        {
-        case kIROp_Int8Type:
-        case kIROp_Int16Type:
-        case kIROp_IntType:
-        case kIROp_Int64Type:
-        case kIROp_IntPtrType:
-        case kIROp_UInt8Type:
-        case kIROp_UInt16Type:
-        case kIROp_UIntType:
-        case kIROp_UInt64Type:
-        case kIROp_UIntPtrType:
-            // We negate in `uint64_t`, which wraps, so that negating `INT64_MIN` gives
-            // `INT64_MIN` instead of signed-overflow undefined behavior.
-            resultVal = getBuilder()->getIntValue(
-                type,
-                IRIntegerValue(uint64_t(0) - uint64_t(c0->value.intVal)));
-            break;
-        case kIROp_FloatType:
-        case kIROp_DoubleType:
-        case kIROp_HalfType:
-            resultVal = getBuilder()->getFloatValue(type, -c0->value.floatVal);
-            break;
-        default:
-            break;
-        }
-        if (!resultVal)
-            return LatticeVal::getAny();
-        return LatticeVal::getConstant(resultVal);
+        return genEvalImpl(
+            inst,
+            MathIntOps::neg,
+            [](IRFloatingPointValue c) -> IRFloatingPointValue { return -c; },
+            "-",
+            v0);
     }
 
     LatticeVal evalBitCast(IRType* type, LatticeVal v0)
@@ -1125,19 +1065,19 @@ struct SCCPContext
         case kIROp_Add:
         case kIROp_ConstexprAdd:
             return evalAdd(
-                inst->getDataType(),
+                inst,
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Sub:
         case kIROp_ConstexprSub:
             return evalSub(
-                inst->getDataType(),
+                inst,
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Mul:
         case kIROp_ConstexprMul:
             return evalMul(
-                inst->getDataType(),
+                inst,
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Div:
@@ -1159,7 +1099,7 @@ struct SCCPContext
                         }
                     }
                 }
-                return evalDiv(inst->getDataType(), getLatticeVal(inst->getOperand(0)), divisor);
+                return evalDiv(inst, getLatticeVal(inst->getOperand(0)), divisor);
             }
         case kIROp_FRem:
         case kIROp_IRem:
@@ -1181,95 +1121,79 @@ struct SCCPContext
                         }
                     }
                 }
-                return evalRem(inst->getDataType(), getLatticeVal(inst->getOperand(0)), divisor);
+                return evalRem(inst, getLatticeVal(inst->getOperand(0)), divisor);
             }
         case kIROp_Eql:
         case kIROp_ConstexprEql:
-            return evalEql(
-                inst->getDataType(),
-                getLatticeVal(inst->getOperand(0)),
-                getLatticeVal(inst->getOperand(1)));
+            return evalEql(getLatticeVal(inst->getOperand(0)), getLatticeVal(inst->getOperand(1)));
         case kIROp_Neq:
         case kIROp_ConstexprNeq:
-            return evalNeq(
-                inst->getDataType(),
-                getLatticeVal(inst->getOperand(0)),
-                getLatticeVal(inst->getOperand(1)));
+            return evalNeq(getLatticeVal(inst->getOperand(0)), getLatticeVal(inst->getOperand(1)));
         case kIROp_Greater:
         case kIROp_ConstexprGreater:
             return evalGreater(
-                inst->getDataType(),
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Less:
         case kIROp_ConstexprLess:
-            return evalLess(
-                inst->getDataType(),
-                getLatticeVal(inst->getOperand(0)),
-                getLatticeVal(inst->getOperand(1)));
+            return evalLess(getLatticeVal(inst->getOperand(0)), getLatticeVal(inst->getOperand(1)));
         case kIROp_Leq:
         case kIROp_ConstexprLeq:
-            return evalLeq(
-                inst->getDataType(),
-                getLatticeVal(inst->getOperand(0)),
-                getLatticeVal(inst->getOperand(1)));
+            return evalLeq(getLatticeVal(inst->getOperand(0)), getLatticeVal(inst->getOperand(1)));
         case kIROp_Geq:
         case kIROp_ConstexprGeq:
-            return evalGeq(
-                inst->getDataType(),
-                getLatticeVal(inst->getOperand(0)),
-                getLatticeVal(inst->getOperand(1)));
+            return evalGeq(getLatticeVal(inst->getOperand(0)), getLatticeVal(inst->getOperand(1)));
         case kIROp_And:
         case kIROp_ConstexprAnd:
             return evalAnd(
-                inst->getDataType(),
+                inst,
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Or:
         case kIROp_ConstexprOr:
             return evalOr(
-                inst->getDataType(),
+                inst,
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Not:
         case kIROp_ConstexprNot:
-            return evalNot(inst->getDataType(), getLatticeVal(inst->getOperand(0)));
+            return evalNot(inst, getLatticeVal(inst->getOperand(0)));
         case kIROp_BitAnd:
         case kIROp_ConstexprBitAnd:
             return evalBitAnd(
-                inst->getDataType(),
+                inst,
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_BitOr:
         case kIROp_ConstexprBitOr:
             return evalBitOr(
-                inst->getDataType(),
+                inst,
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_BitNot:
         case kIROp_ConstexprBitNot:
-            return evalBitNot(inst->getDataType(), getLatticeVal(inst->getOperand(0)));
+            return evalBitNot(inst, getLatticeVal(inst->getOperand(0)));
         case kIROp_BitXor:
         case kIROp_ConstexprBitXor:
             return evalBitXor(
-                inst->getDataType(),
+                inst,
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_BitCast:
             return evalBitCast(inst->getDataType(), getLatticeVal(inst->getOperand(0)));
         case kIROp_Neg:
         case kIROp_ConstexprNeg:
-            return evalNeg(inst->getDataType(), getLatticeVal(inst->getOperand(0)));
+            return evalNeg(inst, getLatticeVal(inst->getOperand(0)));
         case kIROp_Lsh:
         case kIROp_ConstexprShl:
             return evalLsh(
-                inst->getDataType(),
+                inst,
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Rsh:
         case kIROp_ConstexprShr:
             return evalRsh(
-                inst->getDataType(),
+                inst,
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Select:

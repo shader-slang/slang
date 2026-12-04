@@ -300,6 +300,30 @@ static bool instReferencesStringType(IRInst* inst)
     return false;
 }
 
+// Check for unevaluated constant expression instructions. However, we'll allow
+// specialization-rate constant-typed expressions, as they also use the
+// kIROp_Constexpr* ops.
+void checkUnevaluatedConstExprInst(IRInst* inst, DiagnosticSink* sink)
+{
+    switch (inst->getOp())
+    {
+    case kIROp_ConstexprAdd:
+    case kIROp_ConstexprSub:
+    case kIROp_ConstexprMul:
+    case kIROp_ConstexprDiv:
+    case kIROp_ConstexprIRem:
+    case kIROp_ConstexprNeg:
+        if (auto rateQualifiedType = as<IRRateQualifiedType>(inst->getFullType()))
+        {
+            if (as<IRSpecConstRate>(rateQualifiedType->getRate()))
+                break;
+        }
+        sink->diagnose(Diagnostics::NeedCompileTimeConstant{.location = inst->sourceLoc});
+
+        break;
+    }
+}
+
 void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* sink)
 {
     // We perform four independent checks. We diagnose unsupported function-typed values,
@@ -398,6 +422,10 @@ void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* s
                             .location = loc});
                     }
                 }
+                break;
+
+            default:
+                checkUnevaluatedConstExprInst(inst, sink);
                 break;
             }
 
@@ -645,6 +673,7 @@ void checkUnsupportedInst(IRModule* module, TargetRequest* target, DiagnosticSin
                 break;
             }
         default:
+            checkUnevaluatedConstExprInst(globalInst, sink);
             break;
         }
     }

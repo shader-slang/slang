@@ -994,7 +994,8 @@ LoweredValInfo emitCallToDeclRef(
     IRType* funcType,
     UInt argCount,
     IRInst* const* args,
-    const TryClauseEnvironment& tryEnv)
+    const TryClauseEnvironment& tryEnv,
+    bool foldFailureDiagnosed = false)
 {
     SLANG_ASSERT(funcType);
 
@@ -1013,11 +1014,14 @@ LoweredValInfo emitCallToDeclRef(
             return LoweredValInfo::simple(args[0]);
         }
         auto intrinsicOp = IROp(getIntrinsicOp(funcDecl, intrinsicOpModifier));
+        IRInst* inst{};
         switch (intrinsicOp)
         {
         case kIROp_GetOffsetPtr:
             SLANG_ASSERT(argCount == 2);
-            return LoweredValInfo::simple(builder->emitGetOffsetPtr(args[0], args[1]));
+            inst = builder->emitGetOffsetPtr(args[0], args[1]);
+            break;
+
         case kIROp_CastToVoid:
             // A `(void)expr` cast (the builtin `__init(T)` on `void`) has no data
             // content: it evaluates `expr` for its side effects and yields `void`.
@@ -1026,11 +1030,18 @@ LoweredValInfo emitCallToDeclRef(
             // than a `kIROp_CastToVoid` instruction, which no backend can emit and
             // which would only duplicate the one canonical spelling of a void value.
             SLANG_RELEASE_ASSERT(argCount == 1);
-            return LoweredValInfo::simple(builder->getVoidValue());
+            inst = builder->getVoidValue();
+            break;
+
         default:
-            return LoweredValInfo::simple(
-                builder->emitIntrinsicInst(type, intrinsicOp, argCount, args));
+            inst = builder->emitIntrinsicInst(type, intrinsicOp, argCount, args);
+            break;
         }
+
+        if (foldFailureDiagnosed)
+            builder->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
+
+        return LoweredValInfo::simple(inst);
     }
 
     // Fallback case is to emit an actual call.
@@ -1046,7 +1057,8 @@ LoweredValInfo emitCallToDeclRef(
     DeclRef<Decl> funcDeclRef,
     IRType* funcType,
     List<IRInst*> const& args,
-    const TryClauseEnvironment& tryEnv)
+    const TryClauseEnvironment& tryEnv,
+    bool foldFailureDiagnosed = false)
 {
     return emitCallToDeclRef(
         context,
@@ -1055,7 +1067,8 @@ LoweredValInfo emitCallToDeclRef(
         funcType,
         args.getCount(),
         args.getBuffer(),
-        tryEnv);
+        tryEnv,
+        foldFailureDiagnosed);
 }
 
 /// Emit a call to the given `accessorDeclRef`.
@@ -1985,58 +1998,85 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
         auto builder = getBuilder();
         auto resType =
             maybeAddRateType(builder, specConstRateType, lowerType(context, val->getType()));
+
         // Emit the corresponding hoistable constexpr IR op, keyed on the operator enum.
+        IRInst* inst{};
         switch (val->getOp())
         {
         case BuiltinOperationKind::Add:
-            return LoweredValInfo::simple(builder->emitConstexprAdd(resType, args[0], args[1]));
-        case BuiltinOperationKind::Sub:
-            return LoweredValInfo::simple(builder->emitConstexprSub(resType, args[0], args[1]));
-        case BuiltinOperationKind::Mul:
-            return LoweredValInfo::simple(builder->emitConstexprMul(resType, args[0], args[1]));
-        case BuiltinOperationKind::Div:
-            return LoweredValInfo::simple(builder->emitConstexprDiv(resType, args[0], args[1]));
-        case BuiltinOperationKind::Mod:
-            return LoweredValInfo::simple(builder->emitConstexprIRem(resType, args[0], args[1]));
-        case BuiltinOperationKind::Neg:
-            return LoweredValInfo::simple(builder->emitConstexprNeg(resType, args[0]));
-        case BuiltinOperationKind::Eql:
-            return LoweredValInfo::simple(builder->emitConstexprEql(resType, args[0], args[1]));
-        case BuiltinOperationKind::Neq:
-            return LoweredValInfo::simple(builder->emitConstexprNeq(resType, args[0], args[1]));
-        case BuiltinOperationKind::Less:
-            return LoweredValInfo::simple(builder->emitConstexprLess(resType, args[0], args[1]));
-        case BuiltinOperationKind::Greater:
-            return LoweredValInfo::simple(builder->emitConstexprGreater(resType, args[0], args[1]));
-        case BuiltinOperationKind::Leq:
-            return LoweredValInfo::simple(builder->emitConstexprLeq(resType, args[0], args[1]));
-        case BuiltinOperationKind::Geq:
-            return LoweredValInfo::simple(builder->emitConstexprGeq(resType, args[0], args[1]));
-        case BuiltinOperationKind::BitAnd:
-            return LoweredValInfo::simple(builder->emitConstexprBitAnd(resType, args[0], args[1]));
-        case BuiltinOperationKind::BitOr:
-            return LoweredValInfo::simple(builder->emitConstexprBitOr(resType, args[0], args[1]));
-        case BuiltinOperationKind::BitXor:
-            return LoweredValInfo::simple(builder->emitConstexprBitXor(resType, args[0], args[1]));
-        case BuiltinOperationKind::BitNot:
-            return LoweredValInfo::simple(builder->emitConstexprBitNot(resType, args[0]));
-        case BuiltinOperationKind::Lsh:
-            return LoweredValInfo::simple(builder->emitConstexprShl(resType, args[0], args[1]));
-        case BuiltinOperationKind::Rsh:
-            return LoweredValInfo::simple(builder->emitConstexprShr(resType, args[0], args[1]));
-        case BuiltinOperationKind::Not:
-            return LoweredValInfo::simple(builder->emitConstexprNot(resType, args[0]));
-        case BuiltinOperationKind::And:
-            return LoweredValInfo::simple(builder->emitConstexprAnd(resType, args[0], args[1]));
-        case BuiltinOperationKind::Or:
-            return LoweredValInfo::simple(builder->emitConstexprOr(resType, args[0], args[1]));
-        case BuiltinOperationKind::Conditional:
-            return LoweredValInfo::simple(
-                builder->emitConstexprSelect(resType, args[0], args[1], args[2]));
-        case BuiltinOperationKind::Unknown:
+            inst = builder->emitConstexprAdd(resType, args[0], args[1]);
             break;
+        case BuiltinOperationKind::Sub:
+            inst = builder->emitConstexprSub(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::Mul:
+            inst = builder->emitConstexprMul(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::Div:
+            inst = builder->emitConstexprDiv(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::Mod:
+            inst = builder->emitConstexprIRem(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::Neg:
+            inst = builder->emitConstexprNeg(resType, args[0]);
+            break;
+        case BuiltinOperationKind::Eql:
+            inst = builder->emitConstexprEql(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::Neq:
+            inst = builder->emitConstexprNeq(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::Less:
+            inst = builder->emitConstexprLess(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::Greater:
+            inst = builder->emitConstexprGreater(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::Leq:
+            inst = builder->emitConstexprLeq(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::Geq:
+            inst = builder->emitConstexprGeq(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::BitAnd:
+            inst = builder->emitConstexprBitAnd(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::BitOr:
+            inst = builder->emitConstexprBitOr(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::BitXor:
+            inst = builder->emitConstexprBitXor(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::BitNot:
+            inst = builder->emitConstexprBitNot(resType, args[0]);
+            break;
+        case BuiltinOperationKind::Lsh:
+            inst = builder->emitConstexprShl(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::Rsh:
+            inst = builder->emitConstexprShr(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::Not:
+            inst = builder->emitConstexprNot(resType, args[0]);
+            break;
+        case BuiltinOperationKind::And:
+            inst = builder->emitConstexprAnd(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::Or:
+            inst = builder->emitConstexprOr(resType, args[0], args[1]);
+            break;
+        case BuiltinOperationKind::Conditional:
+            inst = builder->emitConstexprSelect(resType, args[0], args[1], args[2]);
+            break;
+        default:
+            SLANG_UNIMPLEMENTED_X("BuiltinOperationIntVal lowering");
         }
-        SLANG_UNIMPLEMENTED_X("BuiltinOperationIntVal lowering");
+
+        if (val->foldFailureDiagnosed)
+            builder->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
+
+        return LoweredValInfo::simple(inst);
     }
 
     LoweredValInfo visitTypeCastIntVal(TypeCastIntVal* val)
@@ -5011,8 +5051,12 @@ struct ExprLoweringContext
             SLANG_UNEXPECTED("BuiltinOperatorExpr with non-fast-path operation kind");
             break;
         }
-        return LoweredValInfo::simple(
-            getBuilder()->emitIntrinsicInst(irType, op, (UInt)argCount, args));
+
+        IRInst* inst = getBuilder()->emitIntrinsicInst(irType, op, (UInt)argCount, args);
+        if (expr->foldFailureDiagnosed)
+            getBuilder()->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
+
+        return LoweredValInfo::simple(inst);
     }
 
     LoweredValInfo visitInvokeExprImpl(
@@ -5254,8 +5298,14 @@ struct ExprLoweringContext
                 type = context->irBuilder->getVoidType();
             }
 
-            auto callResult =
-                emitCallToDeclRef(context, type, funcDeclRef, funcTypeInfo.type, irArgs, tryEnv);
+            auto callResult = emitCallToDeclRef(
+                context,
+                type,
+                funcDeclRef,
+                funcTypeInfo.type,
+                irArgs,
+                tryEnv,
+                expr->foldFailureDiagnosed);
             applyOutArgumentFixups(context, argFixups);
 
             if (funcTypeInfo.returnViaLastRefParam)
@@ -11514,8 +11564,6 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             outerGeneric = emitOuterGenerics(subContext, decl, decl);
         }
 
-        auto initExpr = decl->initExpr;
-
         // We want to be able to support cases where a global constant is defined in
         // another module and we should not bind to its value at (front-end) compile
         // time. We handle this by adding a level of indirection where a global constant
@@ -11534,7 +11582,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         // to the module we are lowering.
 
         IRInst* irConstant = nullptr;
-        if (!initExpr)
+        if (auto initExpr = decl->initExpr; !initExpr)
         {
             // If we don't know the value we want to use, then we just create
             // a global constant IR node with the right type.
@@ -11544,6 +11592,19 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         }
         else
         {
+            LoweredValInfo loweredInitVal{};
+
+            // If the front-end has already completely folded the init
+            // expression, we'll use it. While avoiding redundant compile-time
+            // evaluation, it also avoids redundant warning diagnostics from
+            // expressions such as "true ? 1 : 1 << -1" where the front-end has
+            // already determined that "1 << -1" does not need to be
+            // evaluated. Otherwise, we'll lower the init expression.
+            if (auto astVal = as<ConstantIntVal>(decl->val))
+                loweredInitVal = lowerVal(subContext, astVal);
+            else
+                loweredInitVal = lowerRValueExpr(subContext, initExpr);
+
             // We lower the value expression directly, which yields a
             // global instruction to represent the value. There is
             // no guarantee that this instruction is unique (e.g.,
@@ -11551,7 +11612,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // with the value `5`, then we might have only a single
             // instruction to represent `5`.
             //
-            auto irInitVal = getSimpleVal(subContext, lowerRValueExpr(subContext, initExpr));
+            auto irInitVal = getSimpleVal(subContext, loweredInitVal);
 
             // We construct a distinct IR instruction to represent the
             // constant itself, with the value as an operand.
@@ -15693,9 +15754,9 @@ RefPtr<IRModule> generateIRForTranslationUnit(
         insertDebugValueStore(context->shared->debugValueContext, module);
     }
 
-
-    // Next, attempt to promote local variables to SSA
-    // temporaries and do basic simplifications.
+    // Next, attempt to promote local variables to SSA temporaries and do basic
+    // simplifications. Diagnose folding that failed due to target-defined
+    // behavior. (E.g., oversized shifts, INT_MIN / -1)
     //
     constructSSA(module);
     applySparseConditionalConstantPropagation(module, nullptr, compileRequest->getSink());
