@@ -198,7 +198,7 @@ Write the line like this:
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK): -output-using-type
 ```
 
-A line that has both `targets=` and an argument that chooses the target is an error, because the two choose the target twice. A line that `DISABLE_TEST` disables does not run, so it gets no error.
+A line that has both `targets=` and an argument that chooses the target is an error, because the two choose the target twice; it is an error even when `DISABLE_TEST` disables the line. A line that `DISABLE_TEST` disables does not run, so an old-format argument alone on it is no error.
 
 #### The option `targets=`
 
@@ -356,7 +356,7 @@ Render-test-backed tests, such as `COMPARE_COMPUTE_EX`, must forward the
 optimization option to slangc:
 
 ```text
-//TEST(compute):COMPARE_COMPUTE_EX:-vk -compute -shaderobj -Xslang -O3
+//TEST(compute):COMPARE_COMPUTE_EX(targets=vk): -compute -shaderobj -Xslang -O3
 ```
 
 Besides `-Xslang <option>`, the forwarding forms `-compile-arg <option>`,

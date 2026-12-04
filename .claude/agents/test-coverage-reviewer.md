@@ -27,7 +27,7 @@ Slang tests are `.slang` files under `tests/` with directives:
 
 - `//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type` (CPU)
 - `//TEST:INTERPRET(filecheck=CHECK):` (interpreter, no GPU)
-- Choose the target of a `COMPARE_COMPUTE` line with the `targets=` option (for example `targets=cpu`, `targets=vk`, `targets=cuda`, `targets=all`). Do not use the arguments `-cpu`, `-vk`, `-cuda`, `-metal`, `-wgpu`, `-llvm` or `-emit-spirv-via-glsl`; `slang-test` gives a warning for them.
+- Choose the target of a `COMPARE_COMPUTE` line with the `targets=` option (for example `targets=cpu`, `targets=vk`, `targets=cuda`, `targets=all`). Do not use the arguments `-cpu`, `-vk`, `-cuda`, `-metal`, `-wgpu`, `-llvm` or `-emit-spirv-via-glsl`; `slang-test` fails the test with an error for them.
 - `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` (error message tests)
 - C++ unit tests: `SLANG_UNIT_TEST` macros in `tools/slang-unit-test/`
 
