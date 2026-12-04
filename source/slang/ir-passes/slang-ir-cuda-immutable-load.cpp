@@ -97,9 +97,8 @@ struct ImmutableBufferLoadLoweringContext : InstPassBase
     // wrapper, followed by an extract of `val`.
     struct AlignedWrapper
     {
-        IRStructType* type = nullptr;
-        IRStructKey* fieldKey = nullptr;
-        explicit operator bool() const { return type != nullptr; }
+        IRStructType* type;
+        IRStructKey* fieldKey;
     };
 
     struct AlignedWrapperKey
@@ -130,15 +129,13 @@ struct ImmutableBufferLoadLoweringContext : InstPassBase
         IRBuilder builder(innerType);
         builder.setInsertAfter(innerType);
 
-        AlignedWrapper wrapper;
-        wrapper.type = builder.createStructType();
+        auto wrapper = AlignedWrapper{builder.createStructType(), builder.createStructKey()};
         StringBuilder nameSb;
         getTypeNameHint(nameSb, innerType);
         nameSb << "_aligned" << alignment;
         builder.addNameHintDecoration(wrapper.type, nameSb.getUnownedSlice());
         builder.addAlignmentDecoration(wrapper.type, alignment);
 
-        wrapper.fieldKey = builder.createStructKey();
         builder.addNameHintDecoration(wrapper.fieldKey, toSlice("val"));
         builder.createStructField(wrapper.type, wrapper.fieldKey, innerType);
 
@@ -147,7 +144,7 @@ struct ImmutableBufferLoadLoweringContext : InstPassBase
     }
 
     /// Return the aligned wrapper through which a load or store of `valueType` at `ptr`
-    /// is rewritten, or an empty wrapper if the access stays as it is. `alignedAttr` is
+    /// is rewritten, or `std::nullopt` if the access stays as it is. `alignedAttr` is
     /// the `IRAlignedAttr` of the access, or null for an ordinary load or store.
     ///
     /// We rewrite only accesses through user pointers (`Ptr<T, _, AddressSpace.Device>`).
@@ -165,14 +162,17 @@ struct ImmutableBufferLoadLoweringContext : InstPassBase
     /// they describe the type as the CUDA compiler lays it out. In particular, CUDA
     /// vector types such as `float4` are 16-byte aligned already, so a struct of
     /// `float4`s needs no wrapper for `loadAligned<16>`.
-    AlignedWrapper tryGetAlignedWrapper(IRInst* ptr, IRType* valueType, IRAlignedAttr* alignedAttr)
+    std::optional<AlignedWrapper> tryGetAlignedWrapper(
+        IRInst* ptr,
+        IRType* valueType,
+        IRAlignedAttr* alignedAttr)
     {
         if (!alignedAttr)
-            return AlignedWrapper();
+            return std::nullopt;
 
         auto ptrType = as<IRPtrType>(ptr->getDataType());
         if (!ptrType || ptrType->getAddressSpace() != AddressSpace::UserPointer)
-            return AlignedWrapper();
+            return std::nullopt;
 
         IRSizeAndAlignment layout;
         if (SLANG_FAILED(getSizeAndAlignment(
@@ -180,15 +180,15 @@ struct ImmutableBufferLoadLoweringContext : InstPassBase
                 IRTypeLayoutRules::getCUDA(),
                 valueType,
                 &layout)))
-            return AlignedWrapper();
+            return std::nullopt;
 
         // A type that is already aligned to `alignment` gains nothing from a wrapper.
         auto alignment = getIntVal(alignedAttr->getAlignment());
         if (layout.alignment >= alignment)
-            return AlignedWrapper();
+            return std::nullopt;
 
         if (layout.size == IRSizeAndAlignment::kIndeterminateSize || layout.size % alignment != 0)
-            return AlignedWrapper();
+            return std::nullopt;
 
         return getOrCreateAlignedWrapper(valueType, alignment);
     }
@@ -481,7 +481,7 @@ struct ImmutableBufferLoadLoweringContext : InstPassBase
                 // An aligned load from an immutable location composes both rewrites:
                 // the `__ldg` lowering below sees the wrapper pointer and loads the
                 // wrapper struct field by field.
-                auto srcPtr = wrapper ? emitCastToAlignedWrapperPtr(builder, ptr, wrapper) : ptr;
+                auto srcPtr = wrapper ? emitCastToAlignedWrapperPtr(builder, ptr, *wrapper) : ptr;
                 IRInst* newValue = isImmutableLoad ? emitImmutableLoad(builder, srcPtr) : nullptr;
                 if (!newValue && wrapper)
                     newValue = builder.emitLoad(srcPtr);
@@ -489,7 +489,7 @@ struct ImmutableBufferLoadLoweringContext : InstPassBase
                     break;
 
                 if (wrapper)
-                    newValue = builder.emitFieldExtract(newValue, wrapper.fieldKey);
+                    newValue = builder.emitFieldExtract(newValue, wrapper->fieldKey);
                 load->replaceUsesWith(newValue);
                 load->removeAndDeallocate();
             }
@@ -507,8 +507,8 @@ struct ImmutableBufferLoadLoweringContext : InstPassBase
                 IRBuilder builder(store);
                 builder.setInsertBefore(store);
 
-                auto dstPtr = emitCastToAlignedWrapperPtr(builder, ptr, wrapper);
-                auto wrappedVal = builder.emitMakeStruct(wrapper.type, 1, &val);
+                auto dstPtr = emitCastToAlignedWrapperPtr(builder, ptr, *wrapper);
+                auto wrappedVal = builder.emitMakeStruct(wrapper->type, 1, &val);
                 builder.emitStore(dstPtr, wrappedVal);
                 store->removeAndDeallocate();
             }
