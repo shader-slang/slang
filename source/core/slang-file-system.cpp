@@ -215,13 +215,16 @@ SlangResult OSFileSystem::loadFile(char const* pathIn, ISlangBlob** outBlob)
     // filesystem calls.
 
     const String path = _fixPathDelimiters(pathIn);
-    if (!File::exists(path))
-    {
-        return SLANG_E_NOT_FOUND;
-    }
 
+    // Open the file directly instead of checking that it exists first, which would cost an
+    // additional file system query on every load. Only a failed read pays for the check that
+    // reports a missing file as not found.
     ScopedAllocation alloc;
-    SLANG_RETURN_ON_FAIL(File::readAllBytes(path, alloc));
+    SlangResult result = File::readAllBytes(path, alloc);
+    if (SLANG_FAILED(result))
+    {
+        return File::exists(path) ? result : SLANG_E_NOT_FOUND;
+    }
     *outBlob = RawBlob::moveCreate(alloc).detach();
     return SLANG_OK;
 }
