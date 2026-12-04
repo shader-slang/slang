@@ -261,7 +261,10 @@ String getTargetsOptionForArgs(const List<String>& args)
     return hasImplicitDeviceLanguageArg(args) ? String("targets=<name>") : String();
 }
 
-bool isMultiTargetLine(const UnownedStringSlice& command, const List<String>& args, TestTargetFlags target)
+bool isMultiTargetLine(
+    const UnownedStringSlice& command,
+    const List<String>& args,
+    TestTargetFlags target)
 {
     return isTargetsOptionSupportedByCommand(command) && target == 0 &&
            getTargetsOptionForArgs(args).getLength() == 0;

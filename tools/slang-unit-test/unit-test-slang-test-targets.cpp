@@ -208,13 +208,7 @@ static TestLineTargetsCheck checkLine(
     bool enabled,
     String& error)
 {
-    return checkTestLineTargets(
-        UnownedStringSlice(command),
-        options,
-        args,
-        enabled,
-        0,
-        error);
+    return checkTestLineTargets(UnownedStringSlice(command), options, args, enabled, 0, error);
 }
 
 // Pins the rule that an enabled line of a COMPARE_* command must not choose its target with an
@@ -229,30 +223,37 @@ SLANG_UNIT_TEST(slangTestLineTargetSelection, NoRenderApi)
     // An enabled line that chooses its target with an argument is an error, and the text names the
     // option to use.
     List<String> vkArg = {String("-vk"), String("-output-using-type")};
-    SLANG_CHECK(checkLine("COMPARE_COMPUTE", noOptions, vkArg, true, error) ==
-                TestLineTargetsCheck::ErrorOldFormatArgument);
+    SLANG_CHECK(
+        checkLine("COMPARE_COMPUTE", noOptions, vkArg, true, error) ==
+        TestLineTargetsCheck::ErrorOldFormatArgument);
     SLANG_CHECK(error.indexOf("targets=vk") >= 0);
 
     List<String> pathArg = {String("-emit-spirv-via-glsl"), String("-compute")};
-    SLANG_CHECK(checkLine("COMPARE_COMPUTE_EX", noOptions, pathArg, true, error) ==
-                TestLineTargetsCheck::ErrorOldFormatArgument);
+    SLANG_CHECK(
+        checkLine("COMPARE_COMPUTE_EX", noOptions, pathArg, true, error) ==
+        TestLineTargetsCheck::ErrorOldFormatArgument);
     SLANG_CHECK(error.indexOf("targets=glsl") >= 0);
 
     // An alias of an API names its target too.
     List<String> mtlArg = {String("-mtl"), String("-compute")};
-    SLANG_CHECK(checkLine("COMPARE_COMPUTE", noOptions, mtlArg, true, error) ==
-                TestLineTargetsCheck::ErrorOldFormatArgument);
+    SLANG_CHECK(
+        checkLine("COMPARE_COMPUTE", noOptions, mtlArg, true, error) ==
+        TestLineTargetsCheck::ErrorOldFormatArgument);
     SLANG_CHECK(error.indexOf("targets=metal") >= 0);
 
     // A language argument maps to no single target, so the text names the literal placeholder.
     List<String> wgslArg = {String("-wgsl"), String("-compute")};
-    SLANG_CHECK(checkLine("COMPARE_COMPUTE", noOptions, wgslArg, true, error) ==
-                TestLineTargetsCheck::ErrorOldFormatArgument);
+    SLANG_CHECK(
+        checkLine("COMPARE_COMPUTE", noOptions, wgslArg, true, error) ==
+        TestLineTargetsCheck::ErrorOldFormatArgument);
     SLANG_CHECK(error.indexOf("targets=<name>") >= 0);
 
     // A test with a target is the test of one target of a line with `targets=`; its arguments
     // include the target's own by construction, so the rule for authored lines does not apply.
-    List<String> perTargetArg = {String("-output-using-type"), String("-vk"), String("-emit-spirv-directly")};
+    List<String> perTargetArg = {
+        String("-output-using-type"),
+        String("-vk"),
+        String("-emit-spirv-directly")};
     SLANG_CHECK(
         checkTestLineTargets(
             UnownedStringSlice("COMPARE_COMPUTE"),
@@ -263,22 +264,24 @@ SLANG_UNIT_TEST(slangTestLineTargetSelection, NoRenderApi)
             error) == TestLineTargetsCheck::Ok);
 
     // A line that `DISABLE_TEST` disables does not run, so the argument is no error.
-    SLANG_CHECK(checkLine("COMPARE_COMPUTE", noOptions, vkArg, false, error) ==
-                TestLineTargetsCheck::Ok);
+    SLANG_CHECK(
+        checkLine("COMPARE_COMPUTE", noOptions, vkArg, false, error) == TestLineTargetsCheck::Ok);
 
     // A line that has both `targets=` and an argument that chooses the target is an error even
     // when `DISABLE_TEST` disables it, because the two choose the target twice.
     Dictionary<String, String> vkOption = {{"targets", "vk"}};
-    SLANG_CHECK(checkLine("COMPARE_COMPUTE", vkOption, vkArg, false, error) ==
-                TestLineTargetsCheck::ErrorBoth);
+    SLANG_CHECK(
+        checkLine("COMPARE_COMPUTE", vkOption, vkArg, false, error) ==
+        TestLineTargetsCheck::ErrorBoth);
     SLANG_CHECK(error.indexOf("'targets=' is vk") >= 0);
-    SLANG_CHECK(checkLine("COMPARE_COMPUTE", vkOption, vkArg, true, error) ==
-                TestLineTargetsCheck::ErrorBoth);
+    SLANG_CHECK(
+        checkLine("COMPARE_COMPUTE", vkOption, vkArg, true, error) ==
+        TestLineTargetsCheck::ErrorBoth);
 
     // A line without a target-choosing argument is fine, with and without the option.
     List<String> plain = {String("-output-using-type")};
-    SLANG_CHECK(checkLine("COMPARE_COMPUTE", noOptions, plain, true, error) ==
-                TestLineTargetsCheck::Ok);
+    SLANG_CHECK(
+        checkLine("COMPARE_COMPUTE", noOptions, plain, true, error) == TestLineTargetsCheck::Ok);
     List<String> cpuOptionOnly = {String("-output-using-type")};
     SLANG_CHECK(
         checkLine("COMPARE_COMPUTE", {{"targets", "cpu"}}, cpuOptionOnly, true, error) ==
