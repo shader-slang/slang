@@ -308,32 +308,26 @@ static bool _isEndOfLineOrParens(char c)
     }
 }
 
-// Skips the `(<category list>)` that follows a directive name. The category feature was removed
-// (shader-slang/slang#14864); the list selects nothing, and the lines that still carry one are
-// swept from the test files. Parsing keeps consuming the list until the sweep is complete, so a
-// line's tests keep running while its text is still written the old way.
-static SlangResult _parseCategories(char const** ioCursor)
+// Reports that a test file still uses the removed category syntax, and fails the gather of that
+// file. The category feature is gone (shader-slang/slang#14864), so a `(<category list>)` after a
+// directive name can only be a leftover, and a leftover must stop the run loudly rather than
+// select nothing: a line that parsed to no tests would silently disappear from the run.
+static SlangResult _reportRemovedCategories(TestContext* context, const String& filePath)
 {
-    char const* cursor = *ioCursor;
-
-    // If don't have ( we don't have category list
-    if (*cursor == '(')
+    const char* message = "Test categories were removed (shader-slang/slang#14864); remove the "
+                          "'(<category list>)' from this line in file '%s'\n";
+    if (context && context->getTestReporter())
     {
-        cursor++;
-
-        // Find the end
-        for (; !_isEndOfLineOrParens(*cursor); ++cursor)
-            ;
-        if (*cursor != ')')
-        {
-            *ioCursor = cursor;
-            return SLANG_FAIL;
-        }
-        cursor++;
+        context->getTestReporter()->messageFormat(
+            TestMessageType::RunError,
+            message,
+            filePath.getBuffer());
     }
-
-    *ioCursor = cursor;
-    return SLANG_OK;
+    else
+    {
+        fprintf(stderr, message, filePath.getBuffer());
+    }
+    return SLANG_FAIL;
 }
 
 static SlangResult _parseCommandArguments(char const** ioCursor, TestOptions& out)
@@ -418,8 +412,6 @@ static SlangResult _parseArg(const char** ioCursor, UnownedStringSlice& outArg)
 
 static SlangResult _gatherTestOptions(char const** ioCursor, TestOptions& outOptions)
 {
-    SLANG_RETURN_ON_FAIL(_parseCategories(ioCursor));
-
     char const* cursor = *ioCursor;
 
     if (*cursor != ':')
@@ -885,36 +877,16 @@ static SlangResult _gatherTestsForFile(
 
         if (command == "TEST_CATEGORY")
         {
-            SlangResult res = _parseCategories(&cursor);
-
-            // If it failed we are done, unless it was just 'not available'
-            if (SLANG_FAILED(res) && res != SLANG_E_NOT_AVAILABLE)
-            {
-                if (context && context->getTestReporter())
-                {
-                    context->getTestReporter()->messageFormat(
-                        TestMessageType::RunError,
-                        "Failed to parse TEST_CATEGORY in file '%s' (error: 0x%08X)",
-                        filePath.getBuffer(),
-                        (unsigned int)res);
-                }
-                else
-                {
-                    fprintf(
-                        stderr,
-                        "Failed to parse TEST_CATEGORY in file '%s' (error: 0x%08X)\n",
-                        filePath.getBuffer(),
-                        (unsigned int)res);
-                }
-                return res;
-            }
-
-            skipToEndOfLine(&cursor);
-            continue;
+            return _reportRemovedCategories(context, filePath);
         }
 
         if (command == "TEST")
         {
+            if (*cursor == '(')
+            {
+                return _reportRemovedCategories(context, filePath);
+            }
+
             SlangResult testRes = _gatherTestOptions(&cursor, testDetails.options);
             if (SLANG_FAILED(testRes))
             {
@@ -950,6 +922,11 @@ static SlangResult _gatherTestsForFile(
         }
         else if (command == "DIAGNOSTIC_TEST")
         {
+            if (*cursor == '(')
+            {
+                return _reportRemovedCategories(context, filePath);
+            }
+
             SlangResult diagRes = _gatherTestOptions(&cursor, testDetails.options);
             if (SLANG_FAILED(diagRes))
             {
