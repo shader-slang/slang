@@ -499,7 +499,7 @@ wrong-method dispatch for any caller compiled against an older header.
 slangc -dump-ir -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py
 
 # Dump IR before/after a specific pass
-slangc -dump-ir-before lowerGenerics -dump-ir-after lowerGenerics -target spirv-asm -o tmp.spv test.slang > pass.dump
+slangc -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang > pass.dump
 ```
 
 - Always combine `-dump-ir` with `-target` (otherwise compilation stops early) and `-o <file>` (otherwise target code mixes with IR on stdout)
