@@ -8419,6 +8419,14 @@ SlangResult innerMain(int argc, char** argv)
     if (options.verbosity >= VerbosityLevel::Info)
     {
         StdWriters::getOut().print("Supported backends:%s\n", supportedBackends.getBuffer());
+
+        // Log the server count together with the detected core count, so that a log shows
+        // whether the count came from the machine or from `-server-count`.
+        const unsigned int coreCount = std::thread::hardware_concurrency();
+        StdWriters::getOut().print(
+            "Test server count: %d (logical CPU cores: %s)\n",
+            options.serverCount,
+            coreCount == 0 ? "unknown" : String((int)coreCount).getBuffer());
     }
 
     context.setMaxTestRunnerThreadCount(options.serverCount);

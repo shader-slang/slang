@@ -73,7 +73,9 @@ Available APIs:
 
 ### Test Execution Options
 
-- `-server-count <n>`: Set number of test servers (default: 1)
+- `-server-count <n>`: Set number of test servers. The default is the number of logical CPU cores,
+  at most 32 (virtual machines can report more cores than they can use). The default is 4 when
+  the core count is unknown. A count of 1 runs the tests in-process, without a test server.
 - `-use-shared-library`: Run tests in-process using shared library
 - `-use-test-server`: Run tests using test server
 - `-use-fully-isolated-test-server`: Run each test in isolated server

@@ -5,10 +5,24 @@
 #include "core/slang-string-util.h"
 #include "slang-test-optimization-options.h"
 
+#include <algorithm>
 #include <stdio.h>
 #include <stdlib.h>
+#include <thread>
 
 using namespace Slang;
+
+int getDefaultServerCount()
+{
+    const unsigned int fallbackServerCount = 4;
+    const unsigned int maxServerCount = 32;
+
+    // `hardware_concurrency` returns zero when the core count is not known.
+    unsigned int coreCount = std::thread::hardware_concurrency();
+    if (coreCount == 0)
+        return (int)fallbackServerCount;
+    return (int)std::min(coreCount, maxServerCount);
+}
 
 /* !!!!!!!!!!!!!!!!!!!!!!!!!!!!! CategorySet !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! */
 
@@ -86,7 +100,8 @@ static bool _isSubCommand(const char* arg)
         "  -synthesizedTestApi <expr>     Set APIs for synthesized tests (same <expr> as -api)\n"
         "  -skip-api-detection            Skip API availability detection\n"
         "  -only-api-detection            Only run API detection and print results, then exit\n"
-        "  -server-count <n>              Set number of test servers (default: 1)\n"
+        "  -server-count <n>              Set number of test servers\n"
+        "                                 (default: core count, from 1 to 32; 4 if unknown)\n"
         "  -OX                            Set the default slangc optimization level for tests,\n"
         "                                 where X is between 0 and 3\n"
         "  -show-adapter-info             Show detailed adapter information\n"
