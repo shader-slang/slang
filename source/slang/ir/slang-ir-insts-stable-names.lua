@@ -894,6 +894,7 @@ return {
 	["Type.BuiltinGenericType.HLSLStructuredBufferTypeBase.UnsizedRWStructuredBuffer"] = 918,
 	["sizedBufferToUnsizedBuffer"] = 919,
 	["Type.PtrTypeBase.BorrowInParamBase.ByValueBorrowInParam"] = 920,
-	["Decoration.cudaLaunchBounds"] = 921,
-	["Decoration.cudaMaxRegisters"] = 922
+	["DebugDeclare"] = 921,
+	["Decoration.cudaLaunchBounds"] = 922,
+	["Decoration.cudaMaxRegisters"] = 923
 }

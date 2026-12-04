@@ -1175,6 +1175,25 @@ LoweredValInfo extractField(
 {
     IRBuilder* builder = context->irBuilder;
 
+    // A class-typed value is a reference to an object on the heap, so a field of a class is
+    // storage inside that object, wherever the reference itself is held. We therefore read the
+    // reference and address the field inside the object it refers to. Consider this example:
+    //
+    //     class C { int x; }
+    //     void setX(C c) { c.x = 5; }
+    //
+    // The store in `setX` writes the object the caller passed in. If we instead addressed the
+    // field through the local variable that holds `c`, the store would look like a write to that
+    // local variable, and the call would appear to have no effect.
+    if (as<ClassDecl>(getParentDecl(field.getDecl())))
+    {
+        IRInst* object = getSimpleVal(context, base);
+        return LoweredValInfo::ptr(builder->emitFieldAddress(
+            builder->getPtrType(fieldType),
+            object,
+            getFieldKey(context, field)));
+    }
+
     switch (base.flavor)
     {
     default:
@@ -6301,42 +6320,17 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         UInt argCount = expr->args.getCount();
 
         // If the initializer list was empty, then the user was
-        // asking for default initialization, which should apply
-        // to almost any type...
+        // asking for default initialization.
         //
         if (argCount == 0)
         {
-            // ... However, that "almost" does not count interface
-            // types. Interfaces should not be default-initialized to avoid
-            // unspecified behavior, so we'll warn about it here.
-            if (auto declRefType = as<DeclRefType>(type))
-            {
-                if (auto interfaceDeclRef = declRefType->getDeclRef().as<InterfaceDecl>())
-                {
-                    auto moduleDecl = context->getMainModuleDecl();
-
-                    if (moduleDecl && moduleDecl->languageVersion >=
-                                          SlangLanguageVersion::SLANG_LANGUAGE_VERSION_2026)
-                    {
-                        context->getSink()->diagnose(
-                            Diagnostics::InterfaceDefaultInitializerError{.expr = expr});
-                    }
-                    else
-                    {
-                        // We should always have moduleDecl available. But let's diagnose
-                        // it just in case
-                        if (!moduleDecl)
-                            context->getSink()->diagnose(Diagnostics::Unexpected{
-                                .message = "Cannot determine source language version: context has "
-                                           "no main module declaration",
-                                .location = expr->loc});
-
-                        context->getSink()->diagnose(
-                            Diagnostics::InterfaceDefaultInitializer{.expr = expr});
-                    }
-                }
-            }
-
+            // Semantic checking rejects default initialization of an interface in
+            // Slang 2026 and marks it on the list in earlier versions, where it is
+            // deprecated. We warn here, when the value is materialized, because a
+            // synthesized default argument is only used by calls that omit it.
+            if (expr->isDeprecatedInterfaceDefault)
+                context->getSink()->diagnose(
+                    Diagnostics::InterfaceDefaultInitializer{.expr = expr});
             return getDefaultVal(type.type);
         }
 
