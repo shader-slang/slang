@@ -358,6 +358,8 @@ SlangReflectionType* spReflectionUserAttribute_GetArgumentType(
     auto userAttr = convert(attrib);
     if (!userAttr)
         return nullptr;
+    if (index >= (unsigned int)userAttr->args.getCount())
+        return nullptr;
     auto argType = userAttr->args[index]->type.type;
     SLANG_AST_BUILDER_RAII(getASTBuilderForReflection(argType));
     return convert(argType);
