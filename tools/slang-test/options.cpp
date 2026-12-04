@@ -116,6 +116,11 @@ static bool _isSubCommand(const char* arg)
         "  -enable-debug-layers [true|false] Enable or disable Validation Layer for Vulkan\n"
         "                                 and Debug Device for DX\n"
         "  -cache-rhi-device [true|false] Enable or disable RHI device caching (default: true)\n"
+        "  -order-by-device [true|false]  Run the tests that need a GPU device in the order of\n"
+        "                                 their device (API), so that a test process uses one\n"
+        "                                 device after the other (default: true). With\n"
+        "                                 -shuffle-tests or -explicit-test-order, the tests of\n"
+        "                                 one device keep that order of the files\n"
 #if _DEBUG
         "  -disable-debug-layers          Disable the debug layers (default enabled in debug "
         "build)\n"
@@ -723,6 +728,17 @@ static bool _parseBoolOperand(const char* value)
             }
 
             optionsOut->cacheRhiDevice = _parseBoolOperand(*argCursor++);
+        }
+        else if (strcmp(arg, "-order-by-device") == 0)
+        {
+            if (argCursor == argEnd)
+            {
+                stdError.print("error: expected operand for '%s'\n", arg);
+                showHelp(stdError);
+                return SLANG_FAIL;
+            }
+
+            optionsOut->orderByDevice = _parseBoolOperand(*argCursor++);
         }
 #if _DEBUG
         else if (strcmp(arg, "-disable-debug-layers") == 0)

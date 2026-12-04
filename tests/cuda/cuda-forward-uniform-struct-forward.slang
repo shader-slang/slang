@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute -line-directive-mode none
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK_RT):-cuda -compute -output-using-type -shaderobj
+//TEST(compute):COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK_RT):-compute -output-using-type -shaderobj
 
 // A uniform struct passed to a helper that takes it by borrow is passed by address, and Slang
 // emits no per-thread copy of it. SIMPLE pins the emitted CUDA, and COMPARE_COMPUTE runs the

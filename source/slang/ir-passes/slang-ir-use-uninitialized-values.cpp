@@ -114,9 +114,16 @@ static bool isAliasable(IRInst* inst)
     return false;
 }
 
-// The `upper` field contains the struct that the type is
-// is contained in. It is used to check for empty structs.
-static bool canIgnoreType(IRType* type, IRType* upper)
+/// Returns whether a variable of `type` has nothing to initialize, as for `void`, a pure
+/// interface, or a struct whose fields all have nothing to initialize.
+///
+/// `structsInProgress` holds the structs whose fields are being examined. A struct reached again
+/// through a pointer field counts as needing initialization, which ends the cycle. Consider
+/// `struct Parent { int value; Child* child; }` and `struct Child { int value; Parent* parent; }`:
+/// examining `Parent` reaches `Child` through `child`, and `Child` reaches the in-progress
+/// `Parent` through `parent`. A self-referential `struct Node { int value; Node* next; }` is the
+/// same cycle with a single struct.
+static bool canIgnoreType(IRType* type, HashSet<IRType*>& structsInProgress)
 {
     // In case specialization returns a function instead
     if (!type)
@@ -128,14 +135,19 @@ static bool canIgnoreType(IRType* type, IRType* upper)
     // For structs, ignore if its empty
     if (auto str = as<IRStructType>(type))
     {
-        int count = 0;
+        if (!structsInProgress.add(str))
+            return false;
+        bool result = true;
         for (auto field : str->getFields())
         {
-            IRType* ftype = field->getFieldType();
-            count += !canIgnoreType(ftype, type);
+            if (!canIgnoreType(field->getFieldType(), structsInProgress))
+            {
+                result = false;
+                break;
+            }
         }
-
-        return (count == 0);
+        structsInProgress.remove(str);
+        return result;
     }
 
     // Nothing to initialize for a pure interface
@@ -149,12 +161,10 @@ static bool canIgnoreType(IRType* type, IRType* upper)
     // For pointers, check the value type (primarily for globals)
     if (auto ptr = as<IRPtrType>(type))
     {
-        // Avoid the recursive step if its a
-        // recursive structure like a linked list
         IRType* ptype = ptr->getValueType();
         if (auto resolvedType = as<IRType>(getResolvedInstForDecorations(ptype)))
             ptype = resolvedType;
-        return (ptype != upper) && canIgnoreType(ptype, upper);
+        return canIgnoreType(ptype, structsInProgress);
     }
 
     // In the case of specializations, check returned type
@@ -162,10 +172,17 @@ static bool canIgnoreType(IRType* type, IRType* upper)
     {
         IRInst* inner = getResolvedInstForDecorations(spec);
         IRType* innerType = (IRType*)(inner);
-        return canIgnoreType(innerType, upper);
+        return canIgnoreType(innerType, structsInProgress);
     }
 
     return false;
+}
+
+/// Returns whether a variable of `type` has nothing to initialize.
+static bool canIgnoreType(IRType* type)
+{
+    HashSet<IRType*> structsInProgress;
+    return canIgnoreType(type, structsInProgress);
 }
 
 // If `argUse` is an *argument* operand of an unconditional branch or loop (i.e. a phi
@@ -1410,7 +1427,7 @@ static List<IRStructField*> checkFieldsFromExit(
     auto fields = type->getFields();
     for (auto field : fields)
     {
-        if (canIgnoreType(field->getFieldType(), nullptr))
+        if (canIgnoreType(field->getFieldType()))
             continue;
 
         if (!usedKeys.contains(field->getKey()))
@@ -1564,7 +1581,7 @@ static void checkUninitializedValues(IRFunc* func, DiagnosticSink* sink)
                 continue;
 
             IRType* type = inst->getFullType();
-            if (canIgnoreType(type, nullptr))
+            if (canIgnoreType(type))
                 continue;
 
             // We compute both diagnostic classes from one collection of reads and writes. The
@@ -1625,7 +1642,7 @@ static void checkUninitializedGlobals(IRGlobalVar* variable, DiagnosticSink* sin
     // writing the global. Retaining the simpler pre-link no-write proof also diagnoses marked
     // globals when a compilation performs semantic checking without target emission.
     IRType* type = variable->getFullType();
-    if (canIgnoreType(type, nullptr))
+    if (canIgnoreType(type))
         return;
 
     // Semantic, global-input, and hit-attribute decorations identify values supplied by the shader
