@@ -2131,10 +2131,6 @@ local insts = {
 			{ shader64BitIndexing = { struct_name = "Shader64BitIndexingDecoration" } },
 			{ precise = { struct_name = "PreciseDecoration" } },
 			{ public = { struct_name = "PublicDecoration" } },
-			-- Records source-level public visibility for HGBC API reflection. This is
-			-- intentionally separate from PublicDecoration because it is metadata only
-			-- and must not affect physical type legalization on other targets.
-			{ hgbcExport = { struct_name = "HGBCExportDecoration" } },
 			{ hlslExport = { struct_name = "HLSLExportDecoration" } },
 			{ downstreamModuleExport = { struct_name = "DownstreamModuleExportDecoration" } },
 			{ downstreamModuleImport = { struct_name = "DownstreamModuleImportDecoration" } },

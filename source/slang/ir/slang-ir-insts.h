@@ -5522,10 +5522,6 @@ $(type_info.return_type) $(type_info.method_name)(
     void addKeepAliveDecoration(IRInst* value) { addDecoration(value, kIROp_KeepAliveDecoration); }
 
     void addPublicDecoration(IRInst* value) { addDecoration(value, kIROp_PublicDecoration); }
-    void addHGBCExportDecoration(IRInst* value)
-    {
-        addDecoration(value, kIROp_HGBCExportDecoration);
-    }
     IRDecoration* addHLSLExportDecoration(IRInst* value)
     {
         return addDecoration(value, kIROp_HLSLExportDecoration);

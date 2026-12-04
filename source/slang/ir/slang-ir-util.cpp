@@ -185,14 +185,30 @@ bool getSpecializationArgumentIdentity(IRSpecialize* specialize, String& outIden
     return true;
 }
 
-void preserveHGBCHostInterfaceTypes(IRModule* module)
+bool isDispatchEntryPoint(IRFunc* func)
+{
+    auto entryPointDecor = func->findDecoration<IREntryPointDecoration>();
+    return entryPointDecor && entryPointDecor->getProfile().getStage() == Stage::Dispatch;
+}
+
+bool isHGBCExportedAPI(IRInst* inst)
+{
+    return inst->findDecoration<IRHLSLExportDecoration>() != nullptr;
+}
+
+void preserveHGBCHostInterfaceTypes(IRModule* module, const List<IRFunc*>& entryPoints)
 {
     List<IRType*> workList;
     HashSet<IRType*> visited;
+    for (auto entryPoint : entryPoints)
+    {
+        if (isDispatchEntryPoint(entryPoint))
+            workList.add(entryPoint->getDataType());
+    }
     for (auto global : module->getGlobalInsts())
     {
         auto function = as<IRFunc>(global);
-        if (function && function->findDecoration<IRHostOnlyDecoration>())
+        if (function && isHGBCExportedAPI(function))
             workList.add(function->getDataType());
     }
     IRBuilder builder(module);

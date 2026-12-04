@@ -26,8 +26,36 @@ bool getRuntimeTypeMangledName(IRInst* type, String& outName);
 /// Returns false when an argument has no stable identity (for example, an unresolved parameter).
 bool getSpecializationArgumentIdentity(IRSpecialize* specialize, String& outIdentity);
 
-/// Preserves the representation of types exposed by concrete HGBC host function signatures.
-void preserveHGBCHostInterfaceTypes(IRModule* module);
+/// Returns whether `func` is an entry point that an HGBC program runs on the host, such as
+/// `[host] void main()`. HGBC exports every such entry point by name, so the host can call it.
+bool isDispatchEntryPoint(IRFunc* func);
+
+/// Returns whether the user marked `inst` with `export`, which makes a type, constructor or
+/// method part of the API that an HGBC program exposes to its host.
+///
+/// Source visibility (`public`) does not make a declaration part of that API: visibility
+/// controls which Slang modules can name the declaration, while `export` controls what the
+/// host can see.
+bool isHGBCExportedAPI(IRInst* inst);
+
+/// Marks the struct types in the signatures of the functions that the host can call, so that
+/// empty-type legalization keeps them.
+///
+/// The host passes arguments according to the signature it reads from the HGBC program, so we
+/// keep the signature of a host entry point in `entryPoints` or of an exported function as
+/// written, including parameters of empty struct type. Every other function is only called
+/// from compiled code, so legalization is free to remove its empty parameters. For example, in
+///
+///     [host] void forward<T>(T value) { ... }
+///     [host] void main() { forward(() => 2u); }
+///
+/// the host can call `main`, but `forward` specialized to the lambda's empty closure type is
+/// internal, and its `value` parameter disappears.
+///
+/// We take the program's entry points from `entryPoints` instead of looking for
+/// `IREntryPointDecoration`, because a function specialized from a generic `[host]` function
+/// inherits that decoration without becoming an entry point of the program.
+void preserveHGBCHostInterfaceTypes(IRModule* module, const List<IRFunc*>& entryPoints);
 
 constexpr IRIntegerValue kInvalidAnyValueSize = 0xFFFFFFFF;
 constexpr IRIntegerValue kDefaultAnyValueSize = 16;
