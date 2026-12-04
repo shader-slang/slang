@@ -2529,6 +2529,20 @@ IntVal* SemanticsVisitor::tryFoldUncheckedLiteralInitializer(Type* type, Expr* i
     return as<IntVal>(TypeCastIntVal::tryFoldImpl(m_astBuilder, type, literalVal, nullptr));
 }
 
+/// Return the flag that records whether a constant fold failure of `expr` has been reported.
+/// Without generic substitutions, folding `expr` again gives the same result, so we use the flag
+/// stored on `expr`, which also tells lowering that the failure has been reported. Under generic
+/// substitutions, the same expression can fold to different values, such as `1 << N` for `S<40>`
+/// and for `S<50>`, so we return `localFlag`. Each value is then reported, and the flag on `expr`
+/// does not stop IR SCCP from reporting the value of another specialization.
+static bool* getFoldFailureDiagnosedFlag(
+    ExprWithArgsBase* expr,
+    SubstitutionSet substs,
+    bool& localFlag)
+{
+    return substs ? &localFlag : &expr->foldFailureDiagnosed;
+}
+
 IntVal* SemanticsVisitor::tryConstantFoldExpr(
     SubstExpr<InvokeExpr> invokeExpr,
     ConstantFoldingKind kind,
@@ -2710,13 +2724,17 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
             return argVals[0];
 
         // delegate to builtin ops folder
+        bool localFoldFailureDiagnosed{};
         return BuiltinOperationIntVal::tryFoldImpl(
             m_astBuilder,
             invokeExpr.getExpr()->type.type,
             opKind,
             newArgs,
             getFoldDiagnosticSink(circularityInfo),
-            &invokeExpr.getExpr()->foldFailureDiagnosed,
+            getFoldFailureDiagnosedFlag(
+                invokeExpr.getExpr(),
+                invokeExpr.getSubsts(),
+                localFoldFailureDiagnosed),
             funcDeclRefExpr.getExpr()->loc);
     }
 }
@@ -2891,19 +2909,16 @@ IntVal* SemanticsVisitor::tryConstantFoldBuiltinOperatorExpr(
     // If all operands are concrete, fold to a constant directly. Pass the operator expression's
     // location so a divide-by-zero diagnostic points at the offending operator (`1 / 0`) rather
     // than being location-less.
-    bool foldFailureDiagnosed{};
+    bool localFoldFailureDiagnosed{};
     if (auto folded = as<IntVal>(BuiltinOperationIntVal::tryFoldImpl(
             m_astBuilder,
             resultType,
             op,
             argVals,
             getFoldDiagnosticSink(circularityInfo),
-            &foldFailureDiagnosed,
+            getFoldFailureDiagnosedFlag(e, expr.getSubsts(), localFoldFailureDiagnosed),
             e->loc)))
         return folded;
-
-    if (foldFailureDiagnosed)
-        e->foldFailureDiagnosed = true;
 
     // Otherwise the result is symbolic. `+`/`-`/`*`/unary-`-` use `PolynomialIntVal` so value
     // unification can canonicalize (e.g. `N+1` == `1+N`); the rest use the decl-free
