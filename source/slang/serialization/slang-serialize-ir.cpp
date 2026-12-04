@@ -43,25 +43,14 @@ struct IRModuleInfo
     // Only this value is accepted, and mismatches are rejected before deserialization.
     // Version 2 deliberately invalidates version 1 so modules written before
     // format-version validation was added are rebuilt.
-    const static UInt64 kSupportedSerializationVersion = 2;
+    // Version 3 stores instruction opcodes, operand counts and source locations
+    // as plain integer arrays in the flat instruction table.
+    const static UInt64 kSupportedSerializationVersion = 3;
     FIDDLE() UInt64 serializationVersion = kSupportedSerializationVersion;
     // Include the specific compiler version in serialized output, in case we
     // ever need to do any version specific workarounds.
     FIDDLE() String fullVersion = SLANG_TAG_VERSION;
     FIDDLE() RefPtr<IRModule> module;
-};
-
-//
-// All the information necessary to allocate an ordinary instruction, if it's a
-// string constant we need to get the length of the string from another list
-// later on.
-//
-FIDDLE()
-struct InstAllocInfo
-{
-    FIDDLE(...)
-    FIDDLE() IROp op;
-    FIDDLE() uint32_t operandCount;
 };
 
 FIDDLE()
@@ -87,12 +76,21 @@ struct FlatInstTable
 
     // All these lists are a flattened representation of these properties of
     // instructions as traversed in preorder.
+    //
+    // They hold plain integers so that they can be read as contiguous arrays.
 
-    // These are the same length, the number of instructions in the module
-    // The instAllocInfo list is all that's necessary to allocate an instruction
-    FIDDLE() List<InstAllocInfo> instAllocInfo;
+    // These are the same length, the number of instructions in the module.
+    // The opcode (as its stable name) and operand count are all that's necessary
+    // to allocate an instruction, if it's a string constant we need to get the
+    // length of the string from another list later on.
+    FIDDLE() List<UInt32> opStableNames;
+    FIDDLE() List<UInt32> operandCounts;
     FIDDLE() List<Int64> childCounts;
-    FIDDLE() List<SourceLoc> sourceLocs;
+
+    // Serialized source locations (`SerialSourceLocData::SourceLoc`, where zero
+    // means no location), one per instruction. Empty if source locations were
+    // not written.
+    FIDDLE() List<UInt32> sourceLocs;
 
     // The length of operandIndices is the number of instructions in the module
     // (for typeUse) + the number of operands in the module
@@ -127,7 +125,7 @@ struct FlatInstTable
     }
 
     // Basic instruction counts
-    auto instCount = table.instAllocInfo.getCount();
+    auto instCount = table.opStableNames.getCount();
     fprintf(stderr, "Instruction count: %zu\n", (size_t)instCount);
 
     // Verify consistency
@@ -139,7 +137,15 @@ struct FlatInstTable
             (size_t)table.childCounts.getCount(),
             (size_t)instCount);
     }
-    if (table.sourceLocs.getCount() != instCount)
+    if (table.operandCounts.getCount() != instCount)
+    {
+        fprintf(
+            stderr,
+            "WARNING: operandCounts size (%zu) != instruction count (%zu)\n",
+            (size_t)table.operandCounts.getCount(),
+            (size_t)instCount);
+    }
+    if (table.sourceLocs.getCount() != 0 && table.sourceLocs.getCount() != instCount)
     {
         fprintf(
             stderr,
@@ -150,9 +156,9 @@ struct FlatInstTable
 
     // Count string/blob instructions
     Int64 stringBlobInstCount = 0;
-    for (const auto& allocInfo : table.instAllocInfo)
+    for (const auto stableName : table.opStableNames)
     {
-        const IROp op = allocInfo.op;
+        const IROp op = getStableNameOpcode(stableName);
         if (op == kIROp_StringLit || op == kIROp_BlobLit)
         {
             stringBlobInstCount++;
@@ -238,9 +244,10 @@ struct FlatInstTable
 
     // Memory usage estimation
     size_t totalMemory = 0;
-    totalMemory += table.instAllocInfo.getCount() * sizeof(InstAllocInfo);
+    totalMemory += table.opStableNames.getCount() * sizeof(UInt32);
+    totalMemory += table.operandCounts.getCount() * sizeof(UInt32);
     totalMemory += table.childCounts.getCount() * sizeof(Int64);
-    totalMemory += table.sourceLocs.getCount() * sizeof(SourceLoc);
+    totalMemory += table.sourceLocs.getCount() * sizeof(UInt32);
     totalMemory += table.operandIndices.getCount() * sizeof(Int64);
     totalMemory += table.stringLengths.getCount() * sizeof(Int64);
     totalMemory += table.stringChars.getCount() * sizeof(uint8_t);
@@ -364,7 +371,6 @@ void IRSerialReadContext::handleName(IRReadSerializer const& serializer, Name*& 
 % irStructTypes = {
 %   Slang.IRModuleInfo,
 %   Slang.FlatInstTable,
-%   Slang.InstAllocInfo,
 % }
 %
 % for _,T in ipairs(irStructTypes) do
@@ -461,19 +467,21 @@ static void serializeAsFlatModule(const IRWriteSerializer& serializer, IRModuleI
     instMap.add(nullptr, -1);
     List<IRInst*> insts;
 
+    // Writing of source locations can be disabled, in which case there is no writer.
+    SerialSourceLocWriter* const sourceLocWriter = serializer.getContext()->getSourceLocWriter();
+
     traverseInstsInSerializationOrder(
         moduleInst,
         [&](IRInst* inst)
         {
-            const auto thisInstIndex = flat.instAllocInfo.getCount();
+            const auto thisInstIndex = flat.opStableNames.getCount();
             instMap.add(inst, thisInstIndex);
             insts.add(inst);
-            flat.instAllocInfo.add(InstAllocInfo{
-                .op = inst->m_op,
-                .operandCount = inst->operandCount,
-            });
+            flat.opStableNames.add(UInt32(getOpcodeStableName(inst->m_op)));
+            flat.operandCounts.add(inst->operandCount);
             flat.childCounts.add(0);
-            flat.sourceLocs.add(inst->sourceLoc);
+            if (sourceLocWriter)
+                flat.sourceLocs.add(sourceLocWriter->addSourceLoc(inst->sourceLoc));
             inst->scratchData = thisInstIndex; // Store index for child counting
 
             // Update parent's child count
@@ -526,20 +534,25 @@ static IRModuleInst* deserializeFromFlatModule(const IRReadSerializer& serialize
     IRSerialReadContext& readContext = *serializer.getContext();
     FlatInstTable flat;
     serialize(serializer, flat);
-    const List<SourceLoc>& sourceLocs = flat.sourceLocs;
     // dumpFlatInstTableStats(flat, "deserializing");
 
     Int64 stringLengthIndex = 0;
     List<IRInst*> instsList;
 
-    const auto numInsts = flat.instAllocInfo.getCount();
+    const auto numInsts = flat.opStableNames.getCount();
 
     const auto operandIndicesCount = flat.operandIndices.getCount();
 
     // These relationships are serialized IR invariants; stop before rebuilding pointers from
     // inconsistent flat tables.
+    SLANG_RELEASE_ASSERT(flat.operandCounts.getCount() == numInsts);
     SLANG_RELEASE_ASSERT(flat.childCounts.getCount() == numInsts);
-    SLANG_RELEASE_ASSERT(sourceLocs.getCount() == numInsts);
+    SLANG_RELEASE_ASSERT(flat.sourceLocs.getCount() == 0 || flat.sourceLocs.getCount() == numInsts);
+
+    // Source locations can only be decoded when they were written and the debug data that
+    // describes them is available.
+    SerialSourceLocReader* const sourceLocReader =
+        flat.sourceLocs.getCount() != 0 ? readContext.getSourceLocReader() : nullptr;
 
     instsList.setCount(numInsts + 1);
     // nullptr instructions are represented as `-1`. We can save ourselves a
@@ -558,8 +571,10 @@ static IRModuleInst* deserializeFromFlatModule(const IRReadSerializer& serialize
 
     for (Int64 instIndex = 0; instIndex < numInsts; ++instIndex)
     {
-        const auto& a = flat.instAllocInfo[instIndex];
-        IROp op = a.op;
+        // It's possible we're reading a module serialized by a future version of
+        // Slang with as-yet unknown instructions; those are handled later.
+        IROp op = getStableNameOpcode(flat.opStableNames[instIndex]);
+        const uint32_t operandCount = flat.operandCounts[instIndex];
         if (op == kIROp_Invalid) [[unlikely]]
         {
             readContext._foundUnrecognizedInstructions = true;
@@ -596,10 +611,10 @@ static IRModuleInst* deserializeFromFlatModule(const IRReadSerializer& serialize
                 break;
             }
         }
-        usedOperandIndices += Int64(a.operandCount) + 1;
+        usedOperandIndices += Int64(operandCount) + 1;
         SLANG_RELEASE_ASSERT(usedOperandIndices <= operandIndicesCount);
 
-        insts[instIndex] = module->_allocateInst(op, a.operandCount, minSizeInBytes);
+        insts[instIndex] = module->_allocateInst(op, operandCount, minSizeInBytes);
     }
 
     Int64 litIndex = 0;
@@ -623,7 +638,8 @@ static IRModuleInst* deserializeFromFlatModule(const IRReadSerializer& serialize
         IRInst* inst = insts[thisInstIndex];
 
         // operands and sourcelocs
-        inst->sourceLoc = sourceLocs[thisInstIndex];
+        if (sourceLocReader)
+            inst->sourceLoc = sourceLocReader->getSourceLoc(flat.sourceLocs[thisInstIndex]);
         inst->typeUse.init(inst, readInstRef());
         for (Int64 o = 0; o < inst->operandCount; ++o)
             inst->getOperands()[o].init(inst, readInstRef());
