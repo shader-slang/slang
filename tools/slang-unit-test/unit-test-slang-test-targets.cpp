@@ -282,10 +282,14 @@ SLANG_UNIT_TEST(slangTestLineTargetSelection, NoRenderApi)
     List<String> plain = {String("-output-using-type")};
     SLANG_CHECK(
         checkLine("COMPARE_COMPUTE", noOptions, plain, true, error) == TestLineTargetsCheck::Ok);
-    List<String> cpuOptionOnly = {String("-output-using-type")};
+    List<String> plainWithCpuOption = {String("-output-using-type")};
     SLANG_CHECK(
-        checkLine("COMPARE_COMPUTE", {{"targets", "cpu"}}, cpuOptionOnly, true, error) ==
+        checkLine("COMPARE_COMPUTE", {{"targets", "cpu"}}, plainWithCpuOption, true, error) ==
         TestLineTargetsCheck::Ok);
+
+    // The compiler path is part of the target, so a path argument names the target it builds.
+    List<String> directSpirvArg = {String("-emit-spirv-directly")};
+    SLANG_CHECK(getTargetsOptionForArgs(directSpirvArg) == "targets=vk");
 
     // A command that does not accept `targets=` accepts the arguments as plain arguments, so the
     // check lets its lines through.
