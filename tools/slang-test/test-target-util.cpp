@@ -182,4 +182,128 @@ SlangResult parseTestTargets(
     return SLANG_OK;
 }
 
+RenderApiType getRenderApiFromArgs(const List<String>& args)
+{
+    for (const auto& arg : args)
+    {
+        if (arg.getLength() > 1 && arg[0] == '-')
+        {
+            UnownedStringSlice name(arg.getUnownedSlice().begin() + 1, arg.getUnownedSlice().end());
+            RenderApiType apiType = RenderApiUtil::findApiTypeByName(name);
+            if (apiType != RenderApiType::Unknown)
+                return apiType;
+        }
+    }
+    return RenderApiType::Unknown;
+}
+
+// Returns the first target that runs on the render API of the arguments, for example `vk` for `-vk`
+// and `metal` for `-mtl`. It returns null if the arguments have no render API. The function only
+// tells the author which option replaces the argument. The target of a test is
+// `TestOptions::target`.
+static const TestTarget* findTestTargetOfArgs(const List<String>& args)
+{
+    const RenderApiType api = getRenderApiFromArgs(args);
+    for (Index i = 0; i < getTestTargetCount(); ++i)
+    {
+        if (getTestTargetAt(i).api == api)
+            return &getTestTargetAt(i);
+    }
+    return nullptr;
+}
+
+bool hasImplicitDeviceLanguageArg(const List<String>& args)
+{
+    for (const auto& arg : args)
+    {
+        if (arg.getLength() < 2 || arg[0] != '-')
+            continue;
+
+        const UnownedStringSlice name(
+            arg.getUnownedSlice().begin() + 1,
+            arg.getUnownedSlice().end());
+        if (name == "slang")
+            continue;
+        if (name == "glsl" ||
+            RenderApiUtil::findImplicitLanguageRenderApiType(name) != RenderApiType::Unknown)
+            return true;
+    }
+    return false;
+}
+
+String getTargetsOptionForArgs(const List<String>& args)
+{
+    // The path of the compiler is part of the target: `vk` and `glsl` differ in this path, and so
+    // do `cpu` and `llvm`.
+    static const struct
+    {
+        const char* argument;
+        const char* target;
+    } kPathArguments[] = {
+        {"-emit-spirv-directly", "vk"},
+        {"-emit-spirv-via-glsl", "glsl"},
+        {"-emit-cpu-via-cpp", "cpu"},
+        {"-emit-cpu-via-llvm", "llvm"},
+    };
+    for (const auto& path : kPathArguments)
+    {
+        if (args.contains(path.argument))
+            return String("targets=") + path.target;
+    }
+
+    if (const TestTarget* target = findTestTargetOfArgs(args))
+    {
+        StringBuilder option;
+        option << "targets=" << target->label;
+        return option.produceString();
+    }
+
+    return hasImplicitDeviceLanguageArg(args) ? String("targets=<name>") : String();
+}
+
+bool isMultiTargetLine(const UnownedStringSlice& command, const List<String>& args, TestTargetFlags target)
+{
+    return isTargetsOptionSupportedByCommand(command) && target == 0 &&
+           getTargetsOptionForArgs(args).getLength() == 0;
+}
+
+TestLineTargetsCheck checkTestLineTargets(
+    const UnownedStringSlice& command,
+    const Dictionary<String, String>& commandOptions,
+    const List<String>& args,
+    bool isEnabled,
+    TestTargetFlags target,
+    String& outError)
+{
+    outError = String();
+    if (!isTargetsOptionSupportedByCommand(command) || isMultiTargetLine(command, args, target))
+        return TestLineTargetsCheck::Ok;
+
+    const String option = getTargetsOptionForArgs(args);
+    if (option.getLength() == 0)
+        return TestLineTargetsCheck::Ok;
+
+    // A line of the old format chooses its target with an argument. `targets=` would choose it a
+    // second time, and that error comes first, so it fires even when `DISABLE_TEST` disables the
+    // line.
+    String targetsValue;
+    if (commandOptions.tryGetValue("targets", targetsValue))
+    {
+        outError = "the test line has the option 'targets=' and an argument that chooses the "
+                   "target. Remove the argument. The value of 'targets=' is " +
+                   targetsValue;
+        return TestLineTargetsCheck::ErrorBoth;
+    }
+
+    if (isEnabled)
+    {
+        outError = "the test line chooses the target with a render API or a SPIR-V path in its "
+                   "arguments. Remove the argument and add the option '" +
+                   option + "'.";
+        return TestLineTargetsCheck::ErrorOldFormatArgument;
+    }
+
+    return TestLineTargetsCheck::Ok;
+}
+
 } // namespace Slang

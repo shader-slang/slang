@@ -617,104 +617,23 @@ static SlangResult _normalizeTestOutputPaths(
     return res;
 }
 
-static RenderApiType _getRenderApiFromArgs(const List<String>& args);
-
-// Returns the first target that runs on the render API of the arguments, for example `vk` for `-vk`
-// and `metal` for `-mtl`. It returns null if the arguments have no render API. The function only
-// tells the author which option replaces the argument. The target of a test is
-// `TestOptions::target`.
-static const TestTarget* _findTestTargetOfArgs(const List<String>& args)
-{
-    const RenderApiType api = _getRenderApiFromArgs(args);
-    for (Index i = 0; i < getTestTargetCount(); ++i)
-    {
-        if (getTestTargetAt(i).api == api)
-            return &getTestTargetAt(i);
-    }
-    return nullptr;
-}
-
-// Returns true if an argument of `args` names a language that implies a render API, for example
-// `-hlsl-rewrite` (Direct3D 11) or `-wgsl` (WebGPU). The language `slang` does not count, because
-// it is the default.
-static bool _hasImplicitDeviceLanguageArg(const List<String>& args)
-{
-    for (const auto& arg : args)
-    {
-        if (arg.getLength() < 2 || arg[0] != '-')
-            continue;
-
-        const UnownedStringSlice name(
-            arg.getUnownedSlice().begin() + 1,
-            arg.getUnownedSlice().end());
-        if (name == "slang")
-            continue;
-        if (name == "glsl" ||
-            RenderApiUtil::findImplicitLanguageRenderApiType(name) != RenderApiType::Unknown)
-            return true;
-    }
-    return false;
-}
-
-// Returns the option `targets=` that replaces the arguments of the test line that choose the
-// target, for example `targets=vk` for `-vk`, or `targets=glsl` for `-emit-spirv-via-glsl`. The
-// arguments are a render API (`-vk`), a language that implies one (`-wgsl`), or the path of the
-// compiler to the code of the target (`-emit-spirv-via-glsl`). It returns an empty string if the
-// arguments do not choose the target.
-static String _getTargetsOptionForArgs(const List<String>& args)
-{
-    // The path of the compiler is part of the target: `vk` and `glsl` differ in this path, and so
-    // do `cpu` and `llvm`.
-    static const struct
-    {
-        const char* argument;
-        const char* target;
-    } kPathArguments[] = {
-        {"-emit-spirv-directly", "vk"},
-        {"-emit-spirv-via-glsl", "glsl"},
-        {"-emit-cpu-via-cpp", "cpu"},
-        {"-emit-cpu-via-llvm", "llvm"},
-    };
-    for (const auto& path : kPathArguments)
-    {
-        if (args.contains(path.argument))
-            return String("targets=") + path.target;
-    }
-
-    if (const TestTarget* target = _findTestTargetOfArgs(args))
-    {
-        StringBuilder option;
-        option << "targets=" << target->label;
-        return option.produceString();
-    }
-    return _hasImplicitDeviceLanguageArg(args) ? String("targets=<name>") : String();
-}
-
-// Returns true if the test is a line that runs once for each of its targets: a line of a
-// COMPARE_COMPUTE command that does not choose its target with an argument.
-//
-// Consider this line:
-//
-//     //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -output-using-type
-//
-// The author does not choose an API. `slang-test` runs the line for each target (`targets=all`),
-// and the line itself does not run. A line with an argument that chooses the target, as in
-// `-output-using-type -vk`, has the old format. It is not a line of this kind: it is an error,
-// and `_addTestLine` reports an invalid test line. The test of one target has the same command,
-// but it has the target in `TestOptions::target`, so it is not a line.
+// Returns true if the test is a line that runs once for each of its targets. See
+// `isMultiTargetLine` in test-target-util.h for the rule; this overload takes the whole
+// `TestOptions`, so the call sites in this file read from the options directly.
 static bool _isMultiTargetLine(const TestOptions& options)
 {
-    return isTargetsOptionSupportedByCommand(options.command.getUnownedSlice()) &&
-           options.target == 0 && _getTargetsOptionForArgs(options.args).getLength() == 0;
+    return isMultiTargetLine(options.command.getUnownedSlice(), options.args, options.target);
 }
 
 // Adds the test line `testDetails` to `outTestList`, after it checks the line.
 //
 // The author of a COMPARE_COMPUTE line chooses the targets with the `targets=` option, and
 // `slang-test` makes one test for each target. A line that still names a render API in its
-// arguments (`-vk`) has the old format. It is an error, and the function reports a run error
-// that tells the author to write `targets=vk` instead. A line that has both `targets=` and such
-// an argument is an error, because the two choose the target twice.
+// arguments (`-vk`) has the old format. It is an error, and `checkTestLineTargets` returns the run
+// error that tells the author to write `targets=vk` instead; a line that `DISABLE_TEST` disables
+// makes no test, so the check lets it through. A line that has both `targets=` and such an argument
+// is an error, because the two choose the target twice — even when `DISABLE_TEST` disables the
+// line.
 //
 // Returns a failure, after it reports a run error, if the line is wrong. A test line that is wrong
 // must fail, because a silent skip would run the test on fewer targets than the author wants.
@@ -724,61 +643,48 @@ static SlangResult _addTestLine(
     FileTestList* outTestList,
     TestContext* context)
 {
-    auto reportError = [&](const char* message, const String& detail)
+    auto reportError = [&](const String& text)
     {
         if (context && context->getTestReporter())
         {
             context->getTestReporter()->messageFormat(
                 TestMessageType::RunError,
-                "Invalid test line in file '%s': %s%s",
+                "Invalid test line in file '%s': %s",
                 filePath.getBuffer(),
-                message,
-                detail.getBuffer());
+                text.getBuffer());
         }
         else
         {
             fprintf(
                 stderr,
-                "Invalid test line in file '%s': %s%s\n",
+                "Invalid test line in file '%s': %s\n",
                 filePath.getBuffer(),
-                message,
-                detail.getBuffer());
+                text.getBuffer());
         }
         return SLANG_E_INVALID_ARG;
     };
 
     const bool isMultiTargetLine = _isMultiTargetLine(testDetails.options);
 
+    // A line of the old format chooses its target with an argument. `checkTestLineTargets` returns
+    // the error text, or lets the line through when `DISABLE_TEST` disables it: a disabled line
+    // does not run, so it needs no error, and it falls through and is added like any other line
+    // without `targets=`, so it still shows up in the list as a disabled test.
+    String selectionError;
+    if (checkTestLineTargets(
+            testDetails.options.command.getUnownedSlice(),
+            testDetails.options.commandOptions,
+            testDetails.options.args,
+            testDetails.options.isEnabled,
+            testDetails.options.target,
+            selectionError) != TestLineTargetsCheck::Ok)
+    {
+        return reportError(selectionError);
+    }
+
     String targetsValue;
     const bool hasTargetsOption =
         testDetails.options.commandOptions.tryGetValue("targets", targetsValue);
-
-    // A line of the old format chooses its target with an argument. `targets=` would choose it a
-    // second time.
-    if (isTargetsOptionSupportedByCommand(testDetails.options.command.getUnownedSlice()) &&
-        !isMultiTargetLine)
-    {
-        const String option = _getTargetsOptionForArgs(testDetails.options.args);
-        if (option.getLength())
-        {
-            if (hasTargetsOption)
-            {
-                return reportError(
-                    "the test line has the option 'targets=' and an argument that chooses the "
-                    "target. Remove the argument. The value of 'targets=' is ",
-                    targetsValue);
-            }
-
-            // A line that `DISABLE_TEST` disables does not run, so it needs no error.
-            if (testDetails.options.isEnabled)
-            {
-                return reportError(
-                    "the test line chooses the target with a render API or a SPIR-V path in its "
-                    "arguments. Remove the argument and add the option '",
-                    option + "'.");
-            }
-        }
-    }
 
     if (!hasTargetsOption)
     {
@@ -789,8 +695,8 @@ static SlangResult _addTestLine(
     if (!isMultiTargetLine)
     {
         return reportError(
-            "the 'targets=' option is not supported by the command. Use it with COMPARE_COMPUTE, "
-            "COMPARE_COMPUTE_EX or COMPARE_RENDER_COMPUTE, not with ",
+            String("the 'targets=' option is not supported by the command. Use it with "
+                   "COMPARE_COMPUTE, COMPARE_COMPUTE_EX or COMPARE_RENDER_COMPUTE, not with ") +
             testDetails.options.command);
     }
 
@@ -801,8 +707,8 @@ static SlangResult _addTestLine(
         if (isTestTargetName(key.getUnownedSlice()))
         {
             return reportError(
-                "the list of targets has a comma. Separate the names with '+', for example "
-                "targets=vk+cpu. The unexpected option is ",
+                String("the list of targets has a comma. Separate the names with '+', for example "
+                       "targets=vk+cpu. The unexpected option is ") +
                 key);
         }
     }
@@ -810,7 +716,7 @@ static SlangResult _addTestLine(
     TestTargetFlags targets;
     String error;
     if (SLANG_FAILED(parseTestTargets(targetsValue.getUnownedSlice(), targets, error)))
-        return reportError("the 'targets=' option is wrong: ", error);
+        return reportError(String("the 'targets=' option is wrong: ") + error);
 
     outTestList->tests.add(testDetails);
     return SLANG_OK;
@@ -5425,7 +5331,7 @@ TestResult runSlangComputeComparisonTest(TestContext* context, TestInput& input)
 {
     const char* langOpts[] = {"-slang", "-compute"};
     if (_isSlangSourceFile(input.filePath) &&
-        !_hasImplicitDeviceLanguageArg(input.testOptions->args))
+        !hasImplicitDeviceLanguageArg(input.testOptions->args))
         return runComputeComparisonImpl(context, input, langOpts + 1, SLANG_COUNT_OF(langOpts) - 1);
     return runComputeComparisonImpl(context, input, langOpts, SLANG_COUNT_OF(langOpts));
 }
@@ -5445,7 +5351,7 @@ TestResult runSlangRenderComputeComparisonTest(TestContext* context, TestInput& 
 {
     const char* langOpts[] = {"-slang", "-gcompute"};
     if (_isSlangSourceFile(input.filePath) &&
-        !_hasImplicitDeviceLanguageArg(input.testOptions->args))
+        !hasImplicitDeviceLanguageArg(input.testOptions->args))
         return runComputeComparisonImpl(context, input, langOpts + 1, SLANG_COUNT_OF(langOpts) - 1);
     return runComputeComparisonImpl(context, input, langOpts, SLANG_COUNT_OF(langOpts));
 }
@@ -6820,20 +6726,6 @@ static bool _isGpuComputeCommand(const String& command)
            command == "COMPARE_RENDER_COMPUTE" || command == "HLSL_COMPUTE";
 }
 
-static RenderApiType _getRenderApiFromArgs(const List<String>& args)
-{
-    for (const auto& arg : args)
-    {
-        if (arg.getLength() > 1 && arg[0] == '-')
-        {
-            UnownedStringSlice name(arg.getUnownedSlice().begin() + 1, arg.getUnownedSlice().end());
-            RenderApiType apiType = RenderApiUtil::findApiTypeByName(name);
-            if (apiType != RenderApiType::Unknown)
-                return apiType;
-        }
-    }
-    return RenderApiType::Unknown;
-}
 
 static void _calcSynthesizedCompileTargetTests(
     TestContext* context,
@@ -6853,7 +6745,7 @@ static void _calcSynthesizedCompileTargetTests(
             !_isGpuComputeCommand(srcTest.options.command))
             continue;
 
-        RenderApiType renderApi = _getRenderApiFromArgs(srcTest.options.args);
+        RenderApiType renderApi = getRenderApiFromArgs(srcTest.options.args);
         if (renderApi == RenderApiType::Unknown)
             continue;
 
@@ -7313,7 +7205,7 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
         // For synthesized compile-target tests, show the render API name
         if (testDetails.options.isSynthesized && testDetails.options.command == "COMPILE_TARGET")
         {
-            RenderApiType renderApi = _getRenderApiFromArgs(testDetails.options.args);
+            RenderApiType renderApi = getRenderApiFromArgs(testDetails.options.args);
             if (renderApi != RenderApiType::Unknown)
             {
                 testName << " (" << RenderApiUtil::getApiName(renderApi) << ")";

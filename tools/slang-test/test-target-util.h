@@ -1,6 +1,7 @@
 #ifndef TEST_TARGET_UTIL_H
 #define TEST_TARGET_UTIL_H
 
+#include "core/slang-dictionary.h"
 #include "core/slang-list.h"
 #include "core/slang-render-api-util.h"
 #include "core/slang-string.h"
@@ -107,6 +108,71 @@ bool isTestTargetName(const UnownedStringSlice& name);
 SlangResult parseTestTargets(
     const UnownedStringSlice& value,
     TestTargetFlags& outTargets,
+    String& outError);
+
+// Returns the render API that an argument of `args` names, for example Vulkan for `-vk`. It
+// returns `RenderApiType::Unknown` if no argument names one. The path arguments of the compiler
+// (`-emit-spirv-via-glsl`) do not name an API; `getTargetsOptionForArgs` classifies those.
+RenderApiType getRenderApiFromArgs(const List<String>& args);
+
+// Returns true if an argument of `args` names a language that implies a render API, for example
+// `-hlsl-rewrite` (Direct3D 11) or `-wgsl` (WebGPU). The language `slang` does not count, because
+// it is the default.
+bool hasImplicitDeviceLanguageArg(const List<String>& args);
+
+// Returns the option `targets=` that replaces the arguments of the test line that choose the
+// target, for example `targets=vk` for `-vk`, or `targets=glsl` for `-emit-spirv-via-glsl`. The
+// arguments are a render API (`-vk`), a language that implies one (`-wgsl`), or the path of the
+// compiler to the code of the target (`-emit-spirv-via-glsl`). It returns an empty string if the
+// arguments do not choose the target.
+String getTargetsOptionForArgs(const List<String>& args);
+
+// Returns true if the test is a line that runs once for each of its targets: a line of a command
+// that accepts `targets=`, whose `target` is 0 (it is not the test of one target of such a line),
+// and whose arguments do not choose the target with an argument.
+//
+// Consider this line:
+//
+//     //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -output-using-type
+//
+// The author does not choose an API. `slang-test` runs the line for each target (`targets=all`),
+// and the line itself does not run. A line with an argument that chooses the target, as in
+// `-output-using-type -vk`, has the old format. It is not a line of this kind: it is an error, and
+// `checkTestLineTargets` reports an invalid test line. The test of one target has the same
+// command, but it has the target in `TestOptions::target`, so it is not a line.
+bool isMultiTargetLine(
+    const UnownedStringSlice& command,
+    const List<String>& args,
+    TestTargetFlags target);
+
+// Says how one test line of a command that accepts `targets=` chooses its target, after checking
+// the line against the old-format rule:
+//
+//   `Ok`                        the line is fine; the caller adds it to the test list;
+//   `ErrorBoth`                 the line has the option `targets=` and an argument that chooses
+//                               the target, so the two choose the target twice;
+//   `ErrorOldFormatArgument`    an enabled line chooses the target with an argument.
+//
+// A line that `DISABLE_TEST` disables does not run, so an old-format argument on it is no error:
+// the check returns `Ok`, and the caller adds the line like any other line without `targets=`.
+// The two-choose-twice error fires even when `DISABLE_TEST` disables the line, because the line
+// is wrong in every state. A command that does not accept `targets=` accepts the arguments as
+// plain arguments, so the check returns `Ok` for its lines.
+//
+// The check returns the error text in `outError` (the caller prefixes it with "Invalid test line
+// in file '<file>': "), or an empty string for `Ok`.
+enum class TestLineTargetsCheck
+{
+    Ok,
+    ErrorBoth,
+    ErrorOldFormatArgument,
+};
+TestLineTargetsCheck checkTestLineTargets(
+    const UnownedStringSlice& command,
+    const Dictionary<String, String>& commandOptions,
+    const List<String>& args,
+    bool isEnabled,
+    TestTargetFlags target,
     String& outError);
 
 } // namespace Slang
