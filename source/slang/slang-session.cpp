@@ -2026,8 +2026,17 @@ RefPtr<Module> Linkage::_findOrImportModuleWithoutPolicy(
             // and *read* it, then we continue the search
             // using whatever other candidate file names are left.
             //
+            // A source file is registered with the source manager, which decodes its text.
+            // A binary module is read directly, like the standard modules below: registering
+            // it would decode the binary data as text and discard the result.
+            //
             ComPtr<ISlangBlob> fileContents;
-            if (SLANG_FAILED(includeSystem.loadFile(filePathInfo, fileContents)))
+            SlangResult loadResult = type == ModuleBlobType::IR
+                                         ? getFileSystemExt()->loadFile(
+                                               filePathInfo.foundPath.getBuffer(),
+                                               fileContents.writeRef())
+                                         : includeSystem.loadFile(filePathInfo, fileContents);
+            if (SLANG_FAILED(loadResult))
             {
                 continue;
             }
@@ -2573,7 +2582,7 @@ SlangResult Linkage::loadSerializedModuleContents(
         // to avoid displaying binary data in error messages.
         //
         // Note: We do NOT reuse any existing source file for this path, because
-        // an earlier code path (e.g., IncludeSystem::loadFile) may have loaded
+        // another code path (e.g., a `#include` of the module file) may have loaded
         // the binary module content into a source file, and we don't want to
         // display that binary data when showing diagnostic source lines.
         //
