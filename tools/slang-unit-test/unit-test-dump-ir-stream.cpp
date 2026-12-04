@@ -14,13 +14,11 @@
 
 using namespace Slang;
 
-/// Returns true if `text` contains the substring `expected`.
 static bool _contains(const String& text, const char* expected)
 {
     return text.getUnownedSlice().indexOf(UnownedStringSlice(expected)) >= 0;
 }
 
-/// RAII wrapper that deletes a temporary file on destruction.
 struct TempFile
 {
     String path;
@@ -32,7 +30,6 @@ struct TempFile
     }
 };
 
-/// Creates a temporary file and stores its path in `out`.
 static SlangResult _makeTempFile(const char* prefix, TempFile& out)
 {
     SLANG_RETURN_ON_FAIL(File::generateTemporary(UnownedStringSlice(prefix), out.path));
@@ -67,7 +64,6 @@ static List<String> _hlslDumpArgs(const String& slangPath, const List<String>& d
     return args;
 }
 
-/// Returns the single-element list holding `flag`.
 static List<String> _oneArg(const char* flag)
 {
     List<String> args;
@@ -75,7 +71,6 @@ static List<String> _oneArg(const char* flag)
     return args;
 }
 
-/// Returns the two-element list `-dump-ir-after <passName>`.
 static List<String> _dumpAfterArg(const char* passName)
 {
     List<String> args;
@@ -91,8 +86,10 @@ SLANG_UNIT_TEST(DumpIrStreamContract, NoRenderApi)
     TempFile input;
     SLANG_CHECK(SLANG_SUCCEEDED(_makeTempFile("slangc-dump-ir-in", input)));
     const String slangPath = input.path + ".slang";
-    SLANG_CHECK(SLANG_SUCCEEDED(
-        File::writeAllText(slangPath, "[shader(\"compute\")] void main() {}\n")));
+    SLANG_CHECK(
+        SLANG_SUCCEEDED(File::writeAllText(slangPath, "[shader(\"compute\")] void main() {}\n")));
+    TempFile slangGuard;
+    slangGuard.path = slangPath;
 
     // Test 1: with -dump-ir, the section headers travel on stderr while stdout
     // carries the compiled target text — a plain `>` capture of stdout holds no IR.
@@ -109,7 +106,8 @@ SLANG_UNIT_TEST(DumpIrStreamContract, NoRenderApi)
 
     // Test 2: a pass name whose case does not match compiles successfully but
     // produces no dump section and no diagnostic on either stream — the silent
-    // miss that the documentation warns about.
+    // miss that the documentation warns about. The empty-stderr check is what
+    // makes the silence itself part of the pinned contract.
     {
         ExecuteResult result;
         SLANG_CHECK(SLANG_SUCCEEDED(_runSlangc(
@@ -119,7 +117,7 @@ SLANG_UNIT_TEST(DumpIrStreamContract, NoRenderApi)
         if (result.resultCode != 0)
             getTestReporter()->message(TestMessageType::Info, result.standardError.getBuffer());
         SLANG_CHECK(result.resultCode == 0);
-        SLANG_CHECK(!_contains(result.standardError, "### "));
+        SLANG_CHECK(result.standardError.getLength() == 0);
         SLANG_CHECK(!_contains(result.standardOutput, "### "));
     }
 
