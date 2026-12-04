@@ -2164,6 +2164,22 @@ SourceFile* Linkage::loadSourceFile(String pathFrom, String path)
     return sourceFile;
 }
 
+SourceFile* Linkage::loadBinaryModuleFileDependency(
+    String const& binaryModulePath,
+    String const& moduleSourcePath,
+    String const& dependencyPath)
+{
+    // A binary module is often stored away from its sources (e.g., in a module cache), where a
+    // lookup from its own path probes every search directory before failing. Resolving from the
+    // module's source file first matches how the dependency paths were encoded.
+    if (moduleSourcePath.getLength() && moduleSourcePath != binaryModulePath)
+    {
+        if (auto sourceFile = loadSourceFile(moduleSourcePath, dependencyPath))
+            return sourceFile;
+    }
+    return loadSourceFile(binaryModulePath, dependencyPath);
+}
+
 // Check if a serialized module is up-to-date with current compiler options and source files.
 bool Linkage::isBinaryModuleUpToDate(String fromPath, RIFF::ListChunk const* baseChunk)
 {
@@ -2207,13 +2223,18 @@ bool Linkage::isBinaryModuleUpToDate(String fromPath, RIFF::ListChunk const* bas
     for (auto dependencyChunk : dependencyChunks)
     {
         auto file = dependencyChunk->getValue();
-        auto sourceFile = loadSourceFile(fromPath, file);
-        if (!sourceFile)
+        SourceFile* sourceFile = nullptr;
+        if (dependencyIndex == 0)
         {
+            sourceFile = loadSourceFile(fromPath, file);
             // If we cannot find the source file from `fromPath`,
             // try again from the module's source file path.
-            if (dependencyChunks.getFirst())
+            if (!sourceFile)
                 sourceFile = loadSourceFile(moduleSrcPath, file);
+        }
+        else
+        {
+            sourceFile = loadBinaryModuleFileDependency(fromPath, moduleSrcPath, file);
         }
         if (!sourceFile)
         {
@@ -2625,21 +2646,23 @@ SlangResult Linkage::loadSerializedModuleContents(
     {
         auto encodedDependencyFilePath = depenencyFileChunk->getValue();
 
-        auto sourceFile = loadSourceFile(moduleFilePathInfo.foundPath, encodedDependencyFilePath);
+        SourceFile* sourceFile = nullptr;
         if (isFirst)
         {
             // The first file is the source for the main module file.
             // We store the module path as the basis for finding the remaining
             // dependent files.
+            sourceFile = loadSourceFile(moduleFilePathInfo.foundPath, encodedDependencyFilePath);
             if (sourceFile)
                 moduleSourcePath = sourceFile->getPathInfo().foundPath;
             isFirst = false;
         }
-        // If we cannot find the dependent file directly, try to find
-        // it relative to the module source path.
-        if (!sourceFile)
+        else
         {
-            sourceFile = loadSourceFile(moduleSourcePath, encodedDependencyFilePath);
+            sourceFile = loadBinaryModuleFileDependency(
+                moduleFilePathInfo.foundPath,
+                moduleSourcePath,
+                encodedDependencyFilePath);
         }
         if (sourceFile)
         {
