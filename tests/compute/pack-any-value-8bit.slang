@@ -2,7 +2,7 @@
 
 //TEST:COMPARE_COMPUTE(targets=cuda):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -render-feature int16
-//TEST_DISABLED(compute):COMPARE_COMPUTE_EX:-slang -compute -dx12 -profile sm_6_2 -output-using-type
+//TEST_DISABLED:COMPARE_COMPUTE_EX:-slang -compute -dx12 -profile sm_6_2 -output-using-type
 
 [anyValueSize(20)]
 interface IInterface

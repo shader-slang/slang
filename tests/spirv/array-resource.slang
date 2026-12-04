@@ -6,7 +6,7 @@
 //TEST_INPUT:set resultBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 
 // Note: we can't run this test at the moment because gfx doesn't support allocating shader objects with unsized arrays.
-//TEST_DISABLED(compute, vulkan):COMPARE_COMPUTE_EX(filecheck-buffer=BUFFER):-vk -compute -output-using-type
+//TEST_DISABLED:COMPARE_COMPUTE_EX(filecheck-buffer=BUFFER):-vk -compute -output-using-type
 
 RWStructuredBuffer<uint> inputBuffers[];
 

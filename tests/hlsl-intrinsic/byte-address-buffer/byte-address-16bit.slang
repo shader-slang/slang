@@ -16,7 +16,7 @@
 // support loading anything besides `uint` from a byte-address
 // buffer.
 //
-//TEST_DISABLED(compute):COMPARE_COMPUTE_EX:-slang -compute
+//TEST_DISABLED:COMPARE_COMPUTE_EX:-slang -compute
 
 
 //TEST_INPUT:ubuffer(data=[0x00010002 0x00030004 0x00050006 0x00070008]):name=inputBuffer

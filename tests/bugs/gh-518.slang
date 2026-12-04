@@ -1,5 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=all-wgpu-llvm):
-//TEST_DISABLED(compute, vulkan):COMPARE_COMPUTE_EX:-vk -compute -shaderobj
+//TEST_DISABLED:COMPARE_COMPUTE_EX:-vk -compute -shaderobj
 // Not supported in WGSL: Arrays of textures or buffers
 // Not supported on LLVM: textures
 

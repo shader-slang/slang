@@ -2,7 +2,7 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -entry computeMain -stage compute -emit-spirv-directly
 
 // The executable test is disabled because it somehow doesn't work. Might be a gfx issue.
-//TEST_DISABLED(compute, vulkan):COMPARE_COMPUTE_EX(filecheck-buffer=BUFFER):-vk -compute -output-using-type
+//TEST_DISABLED:COMPARE_COMPUTE_EX(filecheck-buffer=BUFFER):-vk -compute -output-using-type
 
 // Test direct SPIR-V emit on image atomics.
 
