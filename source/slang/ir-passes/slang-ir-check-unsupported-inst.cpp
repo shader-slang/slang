@@ -300,10 +300,10 @@ static bool instReferencesStringType(IRInst* inst)
     return false;
 }
 
-// Check for unevaluated constant expression instructions. However, we'll allow
-// specialization-rate constant-typed expressions, as they also use the
-// kIROp_Constexpr* ops.
-void checkUnevaluatedConstExprInst(IRInst* inst, DiagnosticSink* sink)
+// Return true if `inst` is a `Constexpr*` instruction that constant folding did not evaluate.
+// Specialization-constant-rate instructions also use the `Constexpr*` ops, but they are evaluated
+// by the target when the pipeline is created, so they do not count as unevaluated.
+static bool isUnevaluatedConstExprInst(IRInst* inst)
 {
     switch (inst->getOp())
     {
@@ -313,15 +313,58 @@ void checkUnevaluatedConstExprInst(IRInst* inst, DiagnosticSink* sink)
     case kIROp_ConstexprDiv:
     case kIROp_ConstexprIRem:
     case kIROp_ConstexprNeg:
+    case kIROp_ConstexprShl:
+    case kIROp_ConstexprShr:
+    case kIROp_ConstexprBitAnd:
+    case kIROp_ConstexprBitOr:
+    case kIROp_ConstexprBitXor:
+    case kIROp_ConstexprBitNot:
+    case kIROp_ConstexprNot:
+    case kIROp_ConstexprEql:
+    case kIROp_ConstexprNeq:
+    case kIROp_ConstexprGreater:
+    case kIROp_ConstexprLess:
+    case kIROp_ConstexprGeq:
+    case kIROp_ConstexprLeq:
+    case kIROp_ConstexprAnd:
+    case kIROp_ConstexprOr:
+    case kIROp_ConstexprSelect:
+    case kIROp_ConstexprIntCast:
+    case kIROp_ConstexprCastIntToFloat:
+    case kIROp_ConstexprCastFloatToInt:
+    case kIROp_ConstexprFloatCast:
+    case kIROp_ConstexprCastIntToEnum:
+    case kIROp_ConstexprCastEnumToInt:
+    case kIROp_ConstexprEnumCast:
         if (auto rateQualifiedType = as<IRRateQualifiedType>(inst->getFullType()))
         {
             if (as<IRSpecConstRate>(rateQualifiedType->getRate()))
-                break;
+                return false;
         }
-        sink->diagnose(Diagnostics::NeedCompileTimeConstant{.location = inst->sourceLoc});
+        return true;
 
-        break;
+    default:
+        return false;
     }
+}
+
+// Diagnose `inst` if it is an unevaluated constant expression instruction. A failed fold also
+// leaves every constant expression that uses the result unevaluated, for example the comparison
+// and the select in `int a[(1 << 40) == 0 ? 1 : 2]`. We report only the instruction whose
+// operands were all evaluated, which is where folding failed, so that each failure is reported
+// once.
+void checkUnevaluatedConstExprInst(IRInst* inst, DiagnosticSink* sink)
+{
+    if (!isUnevaluatedConstExprInst(inst))
+        return;
+
+    for (UInt i = 0; i < inst->getOperandCount(); i++)
+    {
+        if (isUnevaluatedConstExprInst(inst->getOperand(i)))
+            return;
+    }
+
+    sink->diagnose(Diagnostics::NeedCompileTimeConstant{.location = inst->sourceLoc});
 }
 
 void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* sink)

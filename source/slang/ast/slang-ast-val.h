@@ -270,13 +270,13 @@ class BuiltinOperationIntVal : public IntVal
 {
     FIDDLE(...)
 
-    // Indicates whether constant fold failure of this expression has been
+    // Indicates whether a constant fold failure of this operation has been
     // diagnosed. This avoids diagnosing the same issue by subsequent AST/IR
     // passes. This is translated as IRConstantFoldFailureDiagnosed in
     // AST-to-IR lowering.
     //
-    // For example, '1 << -1' has a target-defined result and cannot be
-    // constant-folded.
+    // For example, the operation '1 << -1' has a target-defined result and
+    // cannot be constant-folded.
     bool foldFailureDiagnosed{};
 
     BuiltinOperationKind getOp() { return (BuiltinOperationKind)getIntConstOperand(1); }
