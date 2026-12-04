@@ -4,6 +4,7 @@
 
 #include "core/slang-io.h"
 #include "core/slang-platform.h"
+#include "core/slang-process.h"
 #include "core/slang-std-writers.h"
 #include "core/slang-string-util.h"
 #include "core/slang-test-tool-util.h"
@@ -25,11 +26,13 @@
 #pragma comment(lib, "advapi32")
 #endif
 
+#include <errno.h>
 #include <slang-rhi.h>
 #include <slang-rhi/acceleration-structure-utils.h>
 #include <slang-rhi/shader-cursor.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #define ENABLE_RENDERDOC_INTEGRATION 0
 
 #if ENABLE_RENDERDOC_INTEGRATION
@@ -211,6 +214,38 @@ static rhi::Feature _getFeatureFromName(const UnownedStringSlice& featureName)
             return entry.feature;
 
     return rhi::Feature::_Count;
+}
+
+// Returns the shader model feature that a profile name asks for, for example `SM_6_0` for `cs_6_0`
+// and for `sm_6_0`. It returns `Feature::_Count` if the profile name has no shader model, or if
+// no feature has that shader model.
+//
+// slang-rhi used to fail the creation of a D3D12 device when the profile asked for a shader model
+// above the highest one of the device. The device cache now shares a device between profiles, so
+// the check moved here and runs on each test.
+static rhi::Feature _getShaderModelFeatureFromProfileName(const UnownedStringSlice& profileName)
+{
+    const char* const begin = profileName.begin();
+    const char* const end = profileName.end();
+
+    // A profile name ends with `<major>_<minor>`, for example `cs_6_10`.
+    const char* minorBegin = end;
+    while (minorBegin > begin && minorBegin[-1] >= '0' && minorBegin[-1] <= '9')
+        minorBegin--;
+    if (minorBegin == end || minorBegin == begin || minorBegin[-1] != '_')
+        return rhi::Feature::_Count;
+
+    const char* const majorEnd = minorBegin - 1;
+    const char* majorBegin = majorEnd;
+    while (majorBegin > begin && majorBegin[-1] >= '0' && majorBegin[-1] <= '9')
+        majorBegin--;
+    if (majorBegin == majorEnd)
+        return rhi::Feature::_Count;
+
+    StringBuilder featureName;
+    featureName << "sm_" << UnownedStringSlice(majorBegin, majorEnd) << "_"
+                << UnownedStringSlice(minorBegin, end);
+    return _getFeatureFromName(featureName.getUnownedSlice());
 }
 
 class ProgramVars;
@@ -1381,16 +1416,49 @@ void RenderTestApp::finalize()
     m_compilationOutput.output.reset();
 }
 
+/// Open `fileName` for binary writing, retrying a few times when the OS denies access, and report
+/// the path and the reason on stderr if the file still cannot be opened.
+///
+/// slang-test creates the output file just before it starts render-test. On Windows, another
+/// process, such as a virus scanner or the search indexer, can still hold the new file for a short
+/// time and make our open fail with EACCES (a sharing violation). That failure is transient, so we
+/// retry it with a growing delay. Any other error cannot be fixed by waiting, so we report it at
+/// once. Without the message, the test fails with exit code 1 and no output at all.
+static SlangResult openOutputFileForWrite(const String& fileName, FILE*& outFile)
+{
+    const int kMaxAttempts = 5;
+    int err = 0;
+    for (int attempt = 0; attempt < kMaxAttempts; ++attempt)
+    {
+        if (attempt != 0)
+            Process::sleepCurrentThread(attempt * 100);
+
+        FILE* f = nullptr;
+        err = (int)fopen_s(&f, fileName.getBuffer(), "wb");
+        if (err == 0 && f)
+        {
+            outFile = f;
+            return SLANG_OK;
+        }
+        if (err != EACCES)
+            break;
+    }
+    fprintf(
+        stderr,
+        "error: failed to open output file '%s' for writing: %s (errno %d)\n",
+        fileName.getBuffer(),
+        strerror(err),
+        err);
+    return SLANG_FAIL;
+}
+
 Result RenderTestApp::writeBindingOutput(const String& fileName)
 {
     // Wait until everything is complete
     m_queue->waitOnHost();
 
     FILE* f = nullptr;
-    if (fopen_s(&f, fileName.getBuffer(), "wb") != 0 || !f)
-    {
-        return SLANG_FAIL;
-    }
+    SLANG_RETURN_ON_FAIL(openOutputFileForWrite(fileName, f));
     FileWriter writer(f, WriterFlags(0));
 
     for (auto outputItem : m_outputPlan.items)
@@ -2023,6 +2091,7 @@ static SlangResult _innerMain(
             SlangResult res;
             if (options.cacheRhiDevice)
             {
+                DeviceCache::enterGroup(options.deviceGroup.getBuffer());
                 res = DeviceCache::acquireDevice(desc, rhiDevice.writeRef(), &deviceBridge);
                 if (SLANG_FAILED(res))
                 {
@@ -2072,6 +2141,20 @@ static SlangResult _innerMain(
         {
             // If doesn't have required feature... we have to give up
             if (!deviceWrapper->hasFeature(feature))
+            {
+                return SLANG_E_NOT_AVAILABLE;
+            }
+        }
+
+        // A cached D3D12 device can come from a test with another profile, so the shader model of
+        // this test is not known to the device. A shader model above the highest one that the
+        // device supports makes the test not available.
+        if (options.deviceType == DeviceType::D3D12)
+        {
+            const rhi::Feature shaderModelFeature =
+                _getShaderModelFeatureFromProfileName(options.profileName.getUnownedSlice());
+            if (shaderModelFeature != rhi::Feature::_Count &&
+                !deviceWrapper->hasFeature(shaderModelFeature))
             {
                 return SLANG_E_NOT_AVAILABLE;
             }
@@ -2169,11 +2252,6 @@ SLANG_TEST_TOOL_API SlangResult innerMain(
 int main(int argc, char** argv)
 {
     using namespace Slang;
-
-#if SLANG_IGNORE_ABORT_MSG && defined(_MSC_VER)
-    // Suppress the modal abort() dialog in unattended/LLM-driven builds.
-    _set_abort_behavior(0, _WRITE_ABORT_MSG);
-#endif
 
     SlangSession* session = spCreateSession(nullptr);
 

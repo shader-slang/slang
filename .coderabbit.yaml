@@ -15,7 +15,7 @@ reviews:
   related_issues: false
   related_prs: false
   suggested_labels: false
-  auto_label: false
+  auto_apply_labels: false
   suggested_reviewers: true
   auto_assign_reviewers: false
 
