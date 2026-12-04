@@ -1258,8 +1258,6 @@ Result spawnAndWaitExe(
     const CommandLine& cmdLine,
     ExecuteResult& outRes)
 {
-    std::lock_guard<std::mutex> lock(context->mutex);
-
     const auto& options = context->options;
 
     if (options.verbosity == VerbosityLevel::Verbose)
@@ -1271,7 +1269,19 @@ Result spawnAndWaitExe(
             commandLine.begin());
     }
 
-    Result res = ProcessUtil::execute(cmdLine, outRes);
+    // The lock covers only the start of the process. A thread that waits for its child does not
+    // hold the lock, so the other threads keep running their tests while the child runs. On
+    // Windows, `Process::create` makes pipes that a child can inherit. Two threads that start
+    // processes at the same time can leak pipe handles into each other's children, so we start
+    // the processes one at a time.
+    RefPtr<Process> process;
+    Result res;
+    {
+        std::lock_guard<std::mutex> lock(context->mutex);
+        res = Process::create(cmdLine, 0, process);
+    }
+    if (SLANG_SUCCEEDED(res))
+        res = ProcessUtil::readUntilTermination(process, outRes);
     if (SLANG_FAILED(res))
     {
         //        fprintf(stderr, "failed to run test '%S'\n", testPath.ToWString());
@@ -3059,22 +3069,17 @@ static bool receivedNullResult(JSONRPCConnection* connection)
 
 TestResult runLanguageServerTest(TestContext* context, TestInput& input)
 {
-    // We don't support running language server tests in parallel yet.
-    std::lock_guard lock(context->mutex);
-
-    if (!context->m_languageServerConnection)
+    // Each thread has its own language server, so the tests of different threads do not share
+    // any state and need no lock.
+    auto connection = context->getOrCreateLanguageServerConnection();
+    if (!connection)
     {
-        if (SLANG_FAILED(context->createLanguageServerJSONRPCConnection(
-                context->m_languageServerConnection)))
-        {
-            return TestResult::Fail;
-        }
+        return TestResult::Fail;
     }
     if (context->isCollectingRequirements())
     {
         return TestResult::Pass;
     }
-    auto connection = context->m_languageServerConnection.Ptr();
     LanguageServerProtocol::InitializeParams initParams;
     LanguageServerProtocol::WorkspaceFolder wsFolder;
     wsFolder.name = "test";
