@@ -88,12 +88,19 @@ GOOS=linux GOARCH=amd64 go build -o scaler-linux ./cmd/scaler
   --token=ghp_... \
   --labels=Linux,self-hosted,SM80Plus \
   --platform=linux \
-  --gcp-zones=us-east1-d,us-east1-b,us-east1-c,us-central1-a,us-west1-a \
+  --gcp-zones=us-central1-a,us-central1-b,us-central1-c,us-east1-b,us-east1-c,us-west1-a,us-west1-b,us-west4-a,us-west4-c,us-east4-a,us-east4-c \
   --gcp-instance-template=linux-gpu-runner-sm80plus-l4 \
   --gcp-gpu-type=nvidia-l4 \
   --vm-prefix=linux-sm80plus \
   --max-runners=1
 ```
+
+The SM80Plus pool tries L4 zones across five regions so a zonal stockout does not
+stall the entire pool. Its zone list follows Google's
+[GPU locations](https://cloud.google.com/compute/docs/regions-zones/gpu-regions-zones)
+table; accelerator types advertised by the API do not guarantee provisioning
+support or available capacity. Keep this list aligned with
+`deploy/scaler-linux-sm80plus.service`.
 
 ## Configuration
 
