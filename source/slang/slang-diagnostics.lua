@@ -5696,7 +5696,14 @@ warning(
     "operator-shift-left-overflow",
     41030,
     "left shift overflow",
-    span { loc = "location", message = "left shift amount exceeds the number of bits and the result will be always zero, (`~lhsType:IRInst' << `~shiftAmount:Int`)." }
+    span { loc = "location", message = "left shift amount is out bounds and the result is targed-defined (`~lhsType:IRInst' << `~shiftAmount`)." }
+)
+
+warning(
+    "operator-shift-right-overflow",
+    41038,
+    "right shift overflow",
+    span { loc = "location", message = "right shift amount is out bounds and the result is targed-defined (`~lhsType:IRInst' >> `~shiftAmount`)." }
 )
 
 err(
