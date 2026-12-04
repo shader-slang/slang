@@ -828,7 +828,7 @@ Dump intermediate outputs for debugging.
 
 <a id="dump-ir"></a>
 ### -dump-ir
-Dump the IR after every pass for debugging. 
+Dump the IR after every pass for debugging (written to stderr). 
 
 
 <a id="dump-ir-ids"></a>
@@ -876,7 +876,7 @@ Perform debug validation on IR after each intermediate pass.
 
 **-dump-ir-before &lt;pass-names&gt;**
 
-Dump IR before specified pass, may be specified more than once 
+Dump IR before specified pass, may be specified more than once (written to stderr) 
 
 
 <a id="dump-ir-after"></a>
@@ -884,7 +884,7 @@ Dump IR before specified pass, may be specified more than once
 
 **-dump-ir-after &lt;pass-names&gt;**
 
-Dump IR after specified pass, may be specified more than once 
+Dump IR after specified pass, may be specified more than once (written to stderr) 
 
 
 <a id="verbose-paths"></a>
