@@ -5,6 +5,7 @@
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
 
+#include <exception>
 #include <future>
 #include <thread>
 
@@ -56,6 +57,9 @@ static const char* kReflectionThreadSource = R"(
     }
     )";
 
+// Appends a description of `type` to `out`: its kind, name, scalar type, shape and resource
+// properties, or "null" for a null type. While `depth` is positive it also describes the element
+// type and the fields, each at `depth - 1`.
 static void describeType(StringBuilder& out, slang::TypeReflection* type, int depth)
 {
     if (!type)
@@ -91,6 +95,8 @@ static void describeType(StringBuilder& out, slang::TypeReflection* type, int de
     out << "}";
 }
 
+// Appends a description of a non-null `typeLayout` to `out`: its type, two levels deep, and its
+// binding ranges, descriptor sets and sub-object ranges.
 static void describeTypeLayout(StringBuilder& out, slang::TypeLayoutReflection* typeLayout)
 {
     describeType(out, typeLayout->getType(), 2);
@@ -106,6 +112,9 @@ static void describeTypeLayout(StringBuilder& out, slang::TypeLayoutReflection* 
     out << " subObjectRanges " << typeLayout->getSubObjectRangeCount();
 }
 
+// Describes the parameters and global parameters of a non-null `layout`, and the results of
+// looking types and fields up by name. The test compares these descriptions across threads, so
+// they should exercise every reflection query that inspects a type.
 static String describeProgram(slang::ProgramLayout* layout)
 {
     StringBuilder out;
@@ -138,24 +147,75 @@ static String describeProgram(slang::ProgramLayout* layout)
 }
 
 // Runs `fn` on a new thread, after `prepare` has run on that thread and `afterPrepare` has run on
-// the calling thread.
+// the calling thread. `fn` is skipped if `prepare` or `afterPrepare` throws. An exception from any
+// of them is rethrown on the calling thread once the new thread has finished, so a failed check
+// aborts the test instead of terminating the process.
 template<typename Prepare, typename AfterPrepare, typename Fn>
 static void runOnThread(Prepare&& prepare, AfterPrepare&& afterPrepare, Fn&& fn)
 {
     std::promise<void> prepared;
-    std::promise<void> released;
+    std::promise<bool> released;
+    std::exception_ptr workerFailure;
     std::thread worker(
         [&]()
         {
-            prepare();
+            try
+            {
+                prepare();
+            }
+            catch (...)
+            {
+                workerFailure = std::current_exception();
+            }
             prepared.set_value();
-            released.get_future().wait();
-            fn();
+            if (workerFailure || !released.get_future().get())
+                return;
+            try
+            {
+                fn();
+            }
+            catch (...)
+            {
+                workerFailure = std::current_exception();
+            }
         });
     prepared.get_future().wait();
-    afterPrepare();
-    released.set_value();
+    std::exception_ptr callerFailure;
+    if (!workerFailure)
+    {
+        try
+        {
+            afterPrepare();
+        }
+        catch (...)
+        {
+            callerFailure = std::current_exception();
+        }
+        released.set_value(!callerFailure);
+    }
     worker.join();
+    if (callerFailure)
+        std::rethrow_exception(callerFailure);
+    if (workerFailure)
+        std::rethrow_exception(workerFailure);
+}
+
+// Links a new program from the `computeMain` entry point of `module`. A program caches the types
+// it has looked up by name, so each scenario reflects its own program to take the uncached lookup
+// path on its thread.
+static ComPtr<slang::IComponentType> linkProgram(slang::ISession* session, slang::IModule* module)
+{
+    ComPtr<slang::IEntryPoint> entryPoint;
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(module->findEntryPointByName("computeMain", entryPoint.writeRef())));
+    slang::IComponentType* components[] = {module, entryPoint};
+    ComPtr<slang::IComponentType> program;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
+        session->createCompositeComponentType(components, 2, program.writeRef(), nullptr)));
+    ComPtr<slang::IComponentType> linkedProgram;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(program->link(linkedProgram.writeRef(), nullptr)));
+    SLANG_CHECK_ABORT(linkedProgram->getLayout() != nullptr);
+    return linkedProgram;
 }
 
 SLANG_UNIT_TEST(reflectionOnThreadWithoutOwnASTBuilder, NoRenderApi)
@@ -183,28 +243,18 @@ SLANG_UNIT_TEST(reflectionOnThreadWithoutOwnASTBuilder, NoRenderApi)
         diagnostics.writeRef());
     SLANG_CHECK_ABORT(module != nullptr);
 
-    ComPtr<slang::IEntryPoint> entryPoint;
-    SLANG_CHECK_ABORT(
-        SLANG_SUCCEEDED(module->findEntryPointByName("computeMain", entryPoint.writeRef())));
-    slang::IComponentType* components[] = {module, entryPoint};
-    ComPtr<slang::IComponentType> program;
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
-        session->createCompositeComponentType(components, 2, program.writeRef(), nullptr)));
-    ComPtr<slang::IComponentType> linkedProgram;
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(program->link(linkedProgram.writeRef(), nullptr)));
-    auto layout = linkedProgram->getLayout();
-    SLANG_CHECK_ABORT(layout != nullptr);
-
-    const String expected = describeProgram(layout);
+    const String expected = describeProgram(linkProgram(session, module)->getLayout());
 
     auto nothing = []() {};
 
     // A thread that never created a global session has no current AST builder.
+    auto program = linkProgram(session, module);
     String onFreshThread;
-    runOnThread(nothing, nothing, [&]() { onFreshThread = describeProgram(layout); });
+    runOnThread(nothing, nothing, [&]() { onFreshThread = describeProgram(program->getLayout()); });
     SLANG_CHECK(onFreshThread == expected);
 
     // Creating a global session makes its builder current on the creating thread.
+    program = linkProgram(session, module);
     ComPtr<slang::IGlobalSession> otherGlobalSession;
     String withOtherSession;
     runOnThread(
@@ -214,12 +264,13 @@ SLANG_UNIT_TEST(reflectionOnThreadWithoutOwnASTBuilder, NoRenderApi)
                 slang_createGlobalSession(SLANG_API_VERSION, otherGlobalSession.writeRef())));
         },
         nothing,
-        [&]() { withOtherSession = describeProgram(layout); });
+        [&]() { withOtherSession = describeProgram(program->getLayout()); });
     otherGlobalSession = nullptr;
     SLANG_CHECK(withOtherSession == expected);
 
     // Destroying that global session on another thread leaves the creating thread's current
     // builder pointing at a builder that no longer exists.
+    program = linkProgram(session, module);
     String afterOtherSessionDestroyed;
     runOnThread(
         [&]()
@@ -228,6 +279,6 @@ SLANG_UNIT_TEST(reflectionOnThreadWithoutOwnASTBuilder, NoRenderApi)
                 slang_createGlobalSession(SLANG_API_VERSION, otherGlobalSession.writeRef())));
         },
         [&]() { otherGlobalSession = nullptr; },
-        [&]() { afterOtherSessionDestroyed = describeProgram(layout); });
+        [&]() { afterOtherSessionDestroyed = describeProgram(program->getLayout()); });
     SLANG_CHECK(afterOtherSessionDestroyed == expected);
 }
