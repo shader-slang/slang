@@ -502,8 +502,8 @@ slangc -dump-ir -target spirv-asm -o tmp.spv test.slang 2>&1 | python extras/spl
 slangc -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang 2> pass.dump
 ```
 
-- Always combine `-dump-ir` with `-target` (otherwise compilation stops early) and `-o <file>` (otherwise the compiled target text lands on stdout; the IR dump always goes to stderr)
-- Use `extras/split-ir-dump.py` to split large dumps into per-pass files. See `extras/split-ir-dump.md` for details.
+- Always combine `-dump-ir` with `-target` (otherwise compilation stops early) and `-o <file>` (otherwise the compiled target text lands on stdout; the IR dump goes to stderr in ordinary `slangc` invocations)
+- Use `extras/split-ir-dump.py` to split large dumps into per-pass files. See `extras/split-ir-dump.md` for details, including the `2>&1 |` pipe's failure modes (it swallows compile errors, and an unmatched `-dump-ir-before/-after` pass name yields the same empty dump as a failed compile).
 - You can insert `dumpIRToString()` in C++ code and write to a file with `File::writeAllText()` for ad-hoc inspection.
 - When debugging, focus on root causes in IR passes (specialization, inlining, type legalization, buffer lowering) rather than band-aid fixes in emit logic. The compiler philosophy is to keep emission simple and do heavy transforms in IR passes.
 

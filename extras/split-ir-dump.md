@@ -34,7 +34,7 @@ python extras/split-ir-dump.py < test.dump
 build/Debug/bin/slangc.exe -dump-ir -target cuda -o tmp.cu tests/your-test.slang 2>&1 | python extras/split-ir-dump.py
 ```
 
-**Important**: When using `-dump-ir` with targets like `spirv-asm`, always use `-o <file>` to redirect the compiled output. The IR dump itself is written to **stderr**, so capture it with `2>` (or pipe it with `2>&1 |`); a plain `>` or `|` produces an empty capture. A pipe can also hide a failed compile behind an empty result: a fresh `dump-000/` whose index says `Total sections: 0` usually means compilation failed, so check slangc's exit status (`set -o pipefail` in the pipe) instead of trusting the empty dump.
+**Important**: When using `-dump-ir` with targets like `spirv-asm`, always use `-o <file>` to redirect the compiled output. The IR dump itself is written to **stderr**, so capture it with `2>` (or pipe it with `2>&1 |`); a plain `>` or `|` produces an empty capture. A pipe can also hide a failed compile behind an empty result: a fresh `dump-000/` whose index says `Total sections: 0` usually means compilation failed **or the `-dump-ir-before`/`-dump-ir-after` pass name matched no pass (the match is exact and case-sensitive)**, so check slangc's exit status (`set -o pipefail` in the pipe) instead of trusting the empty dump; to see the compile error, re-run with `2> test.dump` and inspect the file.
 
 ### 2. Output Structure
 
