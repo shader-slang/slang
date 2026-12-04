@@ -5,35 +5,7 @@
 
 #include "core/slang-dictionary.h"
 #include "core/slang-render-api-util.h"
-#include "core/slang-smart-pointer.h"
 #include "test-reporter.h"
-
-// A category that a test can be tagged with
-struct TestCategory : public Slang::RefObject
-{
-    // The name of the category, from the user perspective
-    Slang::String name;
-
-    // The logical "super-category" of this category
-    TestCategory* parent;
-};
-
-struct TestCategorySet
-{
-public:
-    /// Find a category with the specified name. Returns nullptr if not found
-    TestCategory* find(Slang::String const& name);
-    /// Adds a category with the specified name, and parent. Returns the category object.
-    /// Parent can be nullptr
-    TestCategory* add(Slang::String const& name, TestCategory* parent);
-    /// Finds a category by name, else reports and writes an error
-    TestCategory* findOrError(Slang::String const& name);
-
-    Slang::RefPtr<TestCategory> defaultCategory; ///< The default category
-
-protected:
-    Slang::Dictionary<Slang::String, Slang::RefPtr<TestCategory>> m_categoryMap;
-};
 
 enum class SpawnType
 {
@@ -106,12 +78,6 @@ struct Options
     // kind of output to generate
     TestOutputMode outputMode = TestOutputMode::Default;
 
-    // Only run tests that match one of the given categories
-    Slang::Dictionary<TestCategory*, TestCategory*> includeCategories;
-
-    // Exclude test that match one these categories
-    Slang::Dictionary<TestCategory*, TestCategory*> excludeCategories;
-
     // By default we can test against all apis. If is set to anything other than AllOf only tests
     // that *require* the API will be run.
     Slang::RenderApiFlags enabledApis = Slang::RenderApiFlag::AllOf;
@@ -126,7 +92,10 @@ struct Options
     // The APIs for which `slang-test` runs the lines of COMPARE_COMPUTE, COMPARE_COMPUTE_EX and
     // COMPARE_RENDER_COMPUTE, and for which it adds tests of the other commands that do not name an
     // API. The default is all APIs. A line chooses its own targets with `targets=`, and a test that
-    // cannot run on a target writes `targets=all-<name>`.
+    // cannot run on a target writes `targets=all-<name>`. The set keeps the APIs the user enabled
+    // with `-api` (or all of them), but not the APIs that are merely available: a target test of an
+    // unavailable API is created and then reported as ignored, so the run shows why it did not run
+    // (see `_canIgnore`), instead of silently dropping it.
     Slang::RenderApiFlags synthesizedTestApis = Slang::RenderApiFlag::AllOf;
 
     // If true, print detailed adapter information
@@ -167,7 +136,6 @@ struct Options
     static SlangResult parse(
         int argc,
         char** argv,
-        TestCategorySet* categorySet,
         Slang::WriterHelper stdOut,
         Slang::WriterHelper stdError,
         Options* optionsOut);

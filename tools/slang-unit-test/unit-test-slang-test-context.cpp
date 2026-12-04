@@ -178,16 +178,9 @@ SlangResult parseTestOptions(const List<String>& args, Options& outOptions, Stri
     {
         argv.add(const_cast<char*>(arg.getBuffer()));
     }
-    TestCategorySet categorySet;
     StringWriter writer(&outText, WriterFlags(0));
     WriterHelper helper(&writer);
-    return Options::parse(
-        (int)argv.getCount(),
-        argv.getBuffer(),
-        &categorySet,
-        helper,
-        helper,
-        &outOptions);
+    return Options::parse((int)argv.getCount(), argv.getBuffer(), helper, helper, &outOptions);
 }
 
 // Writes a test list file with the entries and removes the file when it goes out of scope.

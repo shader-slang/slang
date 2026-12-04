@@ -77,21 +77,6 @@ struct TestOptions
         Diagnostic, ///< Diagnostic tests will always run (as form of failure is being tested)
     };
 
-    void addCategory(TestCategory* category)
-    {
-        if (categories.indexOf(category) < 0)
-        {
-            categories.add(category);
-        }
-    }
-    void addCategories(TestCategory* const* inCategories, Index count)
-    {
-        for (Index i = 0; i < count; ++i)
-        {
-            addCategory(inCategories[i]);
-        }
-    }
-
     // Small helper to help consistently interrogating for filecheck usage
     bool getFileCheckPrefix(String& prefix) const
     {
@@ -113,9 +98,6 @@ struct TestOptions
     List<String> args;
 
     Dictionary<String, String> commandOptions;
-
-    // The categories that this test was assigned to
-    List<TestCategory*> categories;
 
     bool isEnabled = true;
     // True for a test that the synthesis of other APIs, or the synthesis of compile-only tests,
@@ -326,10 +308,11 @@ static bool _isEndOfLineOrParens(char c)
     }
 }
 
-static SlangResult _parseCategories(
-    TestCategorySet* categorySet,
-    char const** ioCursor,
-    TestOptions& out)
+// Skips the `(<category list>)` that follows a directive name. The category feature was removed
+// (shader-slang/slang#14864); the list selects nothing, and the lines that still carry one are
+// swept from the test files. Parsing keeps consuming the list until the sweep is complete, so a
+// line's tests keep running while its text is still written the old way.
+static SlangResult _parseCategories(char const** ioCursor)
 {
     char const* cursor = *ioCursor;
 
@@ -337,7 +320,6 @@ static SlangResult _parseCategories(
     if (*cursor == '(')
     {
         cursor++;
-        const char* const start = cursor;
 
         // Find the end
         for (; !_isEndOfLineOrParens(*cursor); ++cursor)
@@ -348,26 +330,6 @@ static SlangResult _parseCategories(
             return SLANG_FAIL;
         }
         cursor++;
-
-        List<UnownedStringSlice> slices;
-        StringUtil::split(UnownedStringSlice(start, cursor - 1), ',', slices);
-
-        for (auto& slice : slices)
-        {
-            // Trim any whitespace
-            auto categoryName = slice.trim();
-
-            TestCategory* category = categorySet->find(categoryName);
-
-            if (!category)
-            {
-                // Mark this test as disabled, as we don't have all of the categories
-                out.isEnabled = false;
-                break;
-            }
-
-            out.addCategory(category);
-        }
     }
 
     *ioCursor = cursor;
@@ -454,12 +416,9 @@ static SlangResult _parseArg(const char** ioCursor, UnownedStringSlice& outArg)
     }
 }
 
-static SlangResult _gatherTestOptions(
-    TestCategorySet* categorySet,
-    char const** ioCursor,
-    TestOptions& outOptions)
+static SlangResult _gatherTestOptions(char const** ioCursor, TestOptions& outOptions)
 {
-    SLANG_RETURN_ON_FAIL(_parseCategories(categorySet, ioCursor, outOptions));
+    SLANG_RETURN_ON_FAIL(_parseCategories(ioCursor));
 
     char const* cursor = *ioCursor;
 
@@ -540,21 +499,6 @@ static SlangResult _gatherTestOptions(
 
 
 static RenderApiFlags _getRequiredRenderApisByCommand(const UnownedStringSlice& name);
-
-static void _combineOptions(
-    TestCategorySet* categorySet,
-    const TestOptions& fileOptions,
-    TestOptions& ioOptions)
-{
-    // And the file categories
-    ioOptions.addCategories(fileOptions.categories.getBuffer(), fileOptions.categories.getCount());
-
-    // If no categories were specified, then add the default category
-    if (ioOptions.categories.getCount() == 0)
-    {
-        ioOptions.categories.add(categorySet->defaultCategory);
-    }
-}
 
 static SlangResult _extractCommand(const char** ioCursor, UnownedStringSlice& outCommand)
 {
@@ -825,7 +769,6 @@ static SlangResult _addTestLine(
 
 // Try to read command-line options from the test file itself
 static SlangResult _gatherTestsForFile(
-    TestCategorySet* categorySet,
     String filePath,
     FileTestList* outTestList,
     TestContext* context = nullptr)
@@ -891,9 +834,6 @@ static SlangResult _gatherTestsForFile(
     // Walk through the lines of the file, looking for test commands
     char const* cursor = fileContents.begin();
 
-    // Options that are specified across all tests in the file.
-    TestOptions fileOptions;
-
     while (*cursor)
     {
         // We are at the start of a line of input.
@@ -945,7 +885,7 @@ static SlangResult _gatherTestsForFile(
 
         if (command == "TEST_CATEGORY")
         {
-            SlangResult res = _parseCategories(categorySet, &cursor, fileOptions);
+            SlangResult res = _parseCategories(&cursor);
 
             // If it failed we are done, unless it was just 'not available'
             if (SLANG_FAILED(res) && res != SLANG_E_NOT_AVAILABLE)
@@ -975,7 +915,7 @@ static SlangResult _gatherTestsForFile(
 
         if (command == "TEST")
         {
-            SlangResult testRes = _gatherTestOptions(categorySet, &cursor, testDetails.options);
+            SlangResult testRes = _gatherTestOptions(&cursor, testDetails.options);
             if (SLANG_FAILED(testRes))
             {
                 if (context && context->getTestReporter())
@@ -1003,8 +943,6 @@ static SlangResult _gatherTestsForFile(
                 _getRequiredRenderApisByCommand(testDetails.options.command.getUnownedSlice());
             testDetails.requirements.addUsedRenderApis(testRequiredApis);
 
-            // Apply the file wide options
-            _combineOptions(categorySet, fileOptions, testDetails.options);
             SLANG_RETURN_ON_FAIL(
                 _normalizeTestOutputPaths(filePath, testDetails.options.args, context));
 
@@ -1012,7 +950,7 @@ static SlangResult _gatherTestsForFile(
         }
         else if (command == "DIAGNOSTIC_TEST")
         {
-            SlangResult diagRes = _gatherTestOptions(categorySet, &cursor, testDetails.options);
+            SlangResult diagRes = _gatherTestOptions(&cursor, testDetails.options);
             if (SLANG_FAILED(diagRes))
             {
                 if (context && context->getTestReporter())
@@ -1035,8 +973,6 @@ static SlangResult _gatherTestsForFile(
             }
             applyMacroSubstitution(filePath, testDetails);
 
-            // Apply the file wide options
-            _combineOptions(categorySet, fileOptions, testDetails.options);
             SLANG_RETURN_ON_FAIL(
                 _normalizeTestOutputPaths(filePath, testDetails.options.args, context));
 
@@ -6570,51 +6506,6 @@ TestResult runTest(
     return TestResult::Fail;
 }
 
-bool testCategoryMatches(TestCategory* sub, TestCategory* sup)
-{
-    auto ss = sub;
-    while (ss)
-    {
-        if (ss == sup)
-            return true;
-
-        ss = ss->parent;
-    }
-    return false;
-}
-
-bool testCategoryMatches(
-    TestCategory* categoryToMatch,
-    const Dictionary<TestCategory*, TestCategory*>& categorySet)
-{
-    for (const auto& [_, category] : categorySet)
-    {
-        if (testCategoryMatches(categoryToMatch, category))
-            return true;
-    }
-    return false;
-}
-
-bool testPassesCategoryMask(TestContext* context, TestOptions const& test)
-{
-    // Don't include a test we should filter out
-    for (auto testCategory : test.categories)
-    {
-        if (testCategoryMatches(testCategory, context->options.excludeCategories))
-            return false;
-    }
-
-    // Otherwise include any test the user asked for
-    for (auto testCategory : test.categories)
-    {
-        if (testCategoryMatches(testCategory, context->options.includeCategories))
-            return true;
-    }
-
-    // skip by default
-    return false;
-}
-
 static void _calcSynthesizedTests(
     TestContext* context,
     RenderApiType synthRenderApiType,
@@ -6686,12 +6577,6 @@ static void _calcSynthesizedTests(
 
         TestDetails synthTestDetails(srcTest.options);
         TestOptions& synthOptions = synthTestDetails.options;
-
-        // If there's a category associated with this render api, add it to the synthesized test
-        if (auto c = context->categorySet.find(RenderApiUtil::getApiName(synthRenderApiType)))
-        {
-            synthOptions.categories.add(c);
-        }
 
         // Mark as synthesized
         synthOptions.isSynthesized = true;
@@ -6809,8 +6694,6 @@ static void _calcTargetTests(
                 targetOptions.commandOptions.remove("targets");
                 targetOptions.target = target.flag;
                 targetOptions.sourceIndex = line.index;
-                if (auto c = context->categorySet.find(RenderApiUtil::getApiName(api)))
-                    targetOptions.addCategory(c);
                 appendTestTargetArgs(target, targetOptions.args);
 
                 // Work out the info about this test
@@ -6879,11 +6762,6 @@ static void _calcSynthesizedCompileTargetTests(
         TestOptions& synthOptions = synthDetails.options;
         synthOptions.command = "COMPILE_TARGET";
         synthOptions.isSynthesized = true;
-
-        if (auto c = context->categorySet.find("compile-target"))
-        {
-            synthOptions.categories.add(c);
-        }
 
         synthOptions.args = srcTest.options.args;
 
@@ -7269,7 +7147,7 @@ static SlangResult _runTestsOnFile(
     // Gather a list of tests to run
     FileTestList testList;
 
-    SLANG_RETURN_ON_FAIL(_gatherTestsForFile(&context->categorySet, filePath, &testList, context));
+    SLANG_RETURN_ON_FAIL(_gatherTestsForFile(filePath, &testList, context));
 
     if (testList.tests.getCount() == 0)
     {
@@ -7413,12 +7291,6 @@ static SlangResult _runTestsOnFile(
         // When -only-synthesized is set, only run synthesized compile-target tests
         if (context->options.onlySynthesized &&
             !(testDetails.options.isSynthesized && testDetails.options.command == "COMPILE_TARGET"))
-        {
-            continue;
-        }
-
-        // Check that the test passes our current category mask
-        if (!testPassesCategoryMask(context, testDetails.options))
         {
             continue;
         }
@@ -8061,10 +7933,7 @@ static SlangResult runUnitTestModule(
 
         if (shouldRunTest(context, command))
         {
-            if (testPassesCategoryMask(context, testOptions))
-            {
-                tests.add(TestItem{testFunc, testName, command, testModule->getTestUsedApis(i)});
-            }
+            tests.add(TestItem{testFunc, testName, command, testModule->getTestUsedApis(i)});
         }
     }
 
@@ -8261,53 +8130,9 @@ SlangResult innerMain(int argc, char** argv)
     TestContext context;
     SLANG_RETURN_ON_FAIL(context.init(argv[0]))
 
-    auto& categorySet = context.categorySet;
-
-    // Set up our test categories here
-    auto fullTestCategory = categorySet.add("full", nullptr);
-    auto quickTestCategory = categorySet.add("quick", fullTestCategory);
-    auto smokeTestCategory = categorySet.add("smoke", quickTestCategory);
-    auto renderTestCategory = categorySet.add("render", fullTestCategory);
-    /*auto computeTestCategory = */ categorySet.add("compute", fullTestCategory);
-    auto vulkanTestCategory = categorySet.add("vulkan", fullTestCategory);
-    auto unitTestCategory = categorySet.add("unit-test", fullTestCategory);
-    auto cudaTestCategory = categorySet.add("cuda", fullTestCategory);
-    auto optixTestCategory = categorySet.add("optix", cudaTestCategory);
-
-    auto waveTestCategory = categorySet.add("wave", fullTestCategory);
-    auto waveMaskCategory = categorySet.add("wave-mask", waveTestCategory);
-    auto waveActiveCategory = categorySet.add("wave-active", waveTestCategory);
-
-    auto compatibilityIssueCategory = categorySet.add("compatibility-issue", fullTestCategory);
-
-    auto sharedLibraryCategory = categorySet.add("shared-library", fullTestCategory);
-
-    categorySet.add("compile-target", fullTestCategory);
-
-#if SLANG_WINDOWS_FAMILY
-    auto windowsCategory = categorySet.add("windows", fullTestCategory);
-#endif
-
-#if SLANG_UNIX_FAMILY
-    auto unixCategory = categorySet.add("unix", fullTestCategory);
-#endif
-
-#if SLANG_PTR_IS_64
-    auto ptr64Category = categorySet.add("64-bit", fullTestCategory);
-#else
-    auto ptr32Category = categorySet.add("32-bit", fullTestCategory);
-#endif
-
-    // An un-categorized test will always belong to the `full` category
-    categorySet.defaultCategory = fullTestCategory;
-
-    // All following values are initialized to '0', so null.
-    TestCategory* passThroughCategories[SLANG_PASS_THROUGH_COUNT_OF] = {nullptr};
-
-    // Work out what backends/pass-thrus are available. This has to run before Options::parse below
-    // because `-category`/`-exclude <backend-name>` resolves against the categories registered
-    // here. The "Supported backends:" line, however, is informational and gated on verbosity, which
-    // is only known after the parse, so we accumulate it here and print it once options are parsed.
+    // Work out what backends/pass-thrus are available. The "Supported backends:" line is
+    // informational and gated on verbosity, which is only known after the parse, so we accumulate
+    // it here and print it once options are parsed.
     StringBuilder supportedBackends;
     {
         SlangSession* session = context.getSession();
@@ -8330,13 +8155,9 @@ SlangResult innerMain(int argc, char** argv)
 
                 buf << " " << name;
 
-                SLANG_ASSERT(passThroughCategories[i] == nullptr);
-                passThroughCategories[i] = categorySet.add(buf.getBuffer() + 1, fullTestCategory);
-
-                // Each token keeps its leading space (the `+ 1` above strips it only for the
-                // category name), so the joined line reads "Supported backends: a b". CI greps the
-                // literal "Supported backends: " (with the trailing space), so this is
-                // load-bearing.
+                // Each token keeps its leading space, so the joined line reads "Supported
+                // backends: a b". CI greps the literal "Supported backends: " (with the trailing
+                // space), so this is load-bearing.
                 supportedBackends << buf;
             }
         }
@@ -8345,27 +8166,11 @@ SlangResult innerMain(int argc, char** argv)
     {
         SlangSession* session = context.getSession();
 
-        const bool hasLlvm =
-            SLANG_SUCCEEDED(session->checkPassThroughSupport(SLANG_PASS_THROUGH_LLVM));
-        const auto hostCallableCompiler = session->getDownstreamCompilerForTransition(
-            SLANG_CPP_SOURCE,
-            SLANG_SHADER_HOST_CALLABLE);
+        const bool hasLlvm = SLANG_SUCCEEDED(session->checkPassThroughSupport(SLANG_PASS_THROUGH_LLVM));
 
         if (hasLlvm)
         {
             SLANG_RETURN_ON_FAIL(context.locateLLVMFileCheck());
-        }
-
-        if (hasLlvm && hostCallableCompiler == SLANG_PASS_THROUGH_LLVM && SLANG_PROCESSOR_X86)
-        {
-            // TODO(JS)
-            // For some reason host-callable with llvm/double produces different results on x86
-        }
-        else
-        {
-            // Special category to mark a test only works for targets that work correctly with
-            // double (ie not x86/llvm)
-            categorySet.add("war-double-host-callable", fullTestCategory);
         }
     }
 
@@ -8385,7 +8190,6 @@ SlangResult innerMain(int argc, char** argv)
     SLANG_RETURN_ON_FAIL(Options::parse(
         argc,
         argv,
-        &categorySet,
         StdWriters::getOut(),
         StdWriters::getError(),
         &context.options));
@@ -8496,20 +8300,6 @@ SlangResult innerMain(int argc, char** argv)
             args.getBuffer());
     }
 
-    if (options.includeCategories.getCount() == 0)
-    {
-        options.includeCategories.add(fullTestCategory, fullTestCategory);
-    }
-
-    // Exclude rendering tests when building under AppVeyor.
-    //
-    // TODO: this is very ad hoc, and we should do something cleaner.
-    if (options.outputMode == TestOutputMode::AppVeyor)
-    {
-        options.excludeCategories.add(renderTestCategory, renderTestCategory);
-        options.excludeCategories.add(vulkanTestCategory, vulkanTestCategory);
-    }
-
     {
         // Setup the reporter
         TestReporter reporter;
@@ -8549,14 +8339,11 @@ SlangResult innerMain(int argc, char** argv)
                 // Run the unit tests
                 {
                     TestOptions testOptions;
-                    testOptions.categories.add(unitTestCategory);
-                    testOptions.categories.add(smokeTestCategory);
                     runUnitTestModule(&context, testOptions, spawnType, "slang-unit-test-tool");
                 }
 
                 {
                     TestOptions testOptions;
-                    testOptions.categories.add(unitTestCategory);
                     runUnitTestModule(&context, testOptions, spawnType, "gfx-unit-test-tool");
                 }
             }
