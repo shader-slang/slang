@@ -246,9 +246,11 @@ public:
     /// Get the encoding type
     CharEncodeType getEncodingType() const { return m_encodingType; }
 
-    /// Given some bytes determines a character encoding type, based on the initial bytes.
-    /// If can't be determined will assume UTF8.
-    /// Outputs the offset to the first non mark in outOffset
+    /// Given some bytes determines a character encoding type. A byte-order mark decides
+    /// UTF-8 and UTF-16 inputs; a BOM-less even-length buffer is treated as 16-bit only
+    /// when pairs with exactly one null byte are the strict majority of all pairs.
+    /// If the encoding can't be determined, assumes UTF8.
+    /// Outputs the offset to the first byte after the byte-order mark in outOffset.
     static CharEncodeType determineEncoding(
         const Byte* bytes,
         size_t bytesCount,

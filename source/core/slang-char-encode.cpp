@@ -143,21 +143,25 @@ private:
             return CharEncodeType::UTF16Reversed;
         }
 
-        // If we don't have a 'mark' byte then we are bit stumped. We'll look for null
-        // (non-terminator) bytes to identify a 16-bit encoding.
+        // If we don't have a byte-order mark then we have to guess. We'll look for null
+        // bytes to identify a 16-bit encoding.
         //
-        // A single pair with exactly one null is not proof on its own. Consider an ASCII
-        // file like `int a;` with one stray null byte: exactly one pair has a lone null,
-        // and guessing UTF-16 there transcodes the whole file into garbage before the
-        // lexer can diagnose the null. In ASCII-dominant 16-bit text, every ASCII code unit
-        // contributes a pair with a null in the same half (the high half for little-endian,
-        // the low half for big-endian), so pairs with exactly one null make up the majority
-        // of all pairs. We require that majority and read the byte order from the half that
-        // holds the null; a tie keeps the native byte order.
+        // A single pair with exactly one null is not proof on its own. Consider `int a;`
+        // followed by a newline and one stray null byte: the file is 8 bytes, exactly one
+        // of its four pairs has a lone null, and guessing UTF-16 there transcodes the whole
+        // file into garbage before the lexer can diagnose the null. In ASCII-dominant 16-bit
+        // text, every ASCII code unit contributes a pair with a null in the same half (the
+        // high half for little-endian, the low half for big-endian), so pairs with exactly
+        // one null make up the majority of all pairs. We require that strict majority, so
+        // text whose lone-null pairs are only half or a minority of all pairs -- for
+        // example 16-bit text that is mostly non-ASCII -- is knowingly left to the UTF-8
+        // assumption below. We read the byte order from the half that holds more lone
+        // nulls; a tie means the nulls appear in both halves, so no byte order can be
+        // inferred and we keep the native order.
         const size_t pairCount = bytesCount / 2;
         size_t lowNullPairCount = 0;
         size_t highNullPairCount = 0;
-        for (size_t i = 0; i < (bytesCount - 1); i += 2)
+        for (size_t i = 0; i < 2 * pairCount; i += 2)
         {
 #if SLANG_LITTLE_ENDIAN
             const auto low = bytes[i];
@@ -178,7 +182,8 @@ private:
                 }
             }
         }
-        if ((lowNullPairCount + highNullPairCount) * 2 > pairCount)
+        const size_t loneNullPairCount = lowNullPairCount + highNullPairCount;
+        if (loneNullPairCount * 2 > pairCount)
         {
             outOffset = 0;
             return (highNullPairCount >= lowNullPairCount) ? CharEncodeType::UTF16
