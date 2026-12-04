@@ -561,14 +561,37 @@ void WinProcess::kill(int32_t returnCode)
                     DUPLICATE_SAME_ACCESS));
         }
 
-        // TODO: switch to proper wide-character versions of these...
-        STARTUPINFOW startupInfo;
-        ZeroMemory(&startupInfo, sizeof(startupInfo));
-        startupInfo.cb = sizeof(startupInfo);
-        startupInfo.hStdError = childStdErrWrite;
-        startupInfo.hStdOutput = childStdOutWrite;
-        startupInfo.hStdInput = childStdInRead;
-        startupInfo.dwFlags = STARTF_USESTDHANDLES;
+        // Concurrent launches can leave inheritable pipe handles open in this process.
+        // Give each child only the handles for its own standard streams.
+        HANDLE childHandles[] = {childStdInRead, childStdOutWrite, childStdErrWrite};
+        const SIZE_T childHandlesSize =
+            childStdErrWrite ? sizeof(childHandles) : 2 * sizeof(HANDLE);
+        SIZE_T attributesSize = 0;
+        InitializeProcThreadAttributeList(nullptr, 1, 0, &attributesSize);
+        SLANG_RETURN_FAIL_ON_FALSE(attributesSize != 0);
+        List<Byte> attributesBuffer;
+        attributesBuffer.setCount(Index(attributesSize));
+        auto* attributes =
+            reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributesBuffer.getBuffer());
+        SLANG_RETURN_FAIL_ON_FALSE(
+            InitializeProcThreadAttributeList(attributes, 1, 0, &attributesSize));
+        SLANG_DEFER(DeleteProcThreadAttributeList(attributes));
+        SLANG_RETURN_FAIL_ON_FALSE(UpdateProcThreadAttribute(
+            attributes,
+            0,
+            PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+            childHandles,
+            childHandlesSize,
+            nullptr,
+            nullptr));
+
+        STARTUPINFOEXW startupInfo = {};
+        startupInfo.StartupInfo.cb = sizeof(startupInfo);
+        startupInfo.StartupInfo.hStdError = childStdErrWrite;
+        startupInfo.StartupInfo.hStdOutput = childStdOutWrite;
+        startupInfo.StartupInfo.hStdInput = childStdInRead;
+        startupInfo.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        startupInfo.lpAttributeList = attributes;
 
         OSString pathBuffer;
         LPCWSTR path = nullptr;
@@ -592,7 +615,7 @@ void WinProcess::kill(int32_t returnCode)
 
         // https://docs.microsoft.com/en-us/windows/win32/procthread/process-creation-flags
 
-        DWORD createFlags = CREATE_NO_WINDOW;
+        DWORD createFlags = CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
 
         if (flags & Process::Flag::AttachDebugger)
         {
@@ -620,7 +643,7 @@ void WinProcess::kill(int32_t returnCode)
             createFlags,
             nullptr, // TODO: allow specifying environment variables?
             nullptr,
-            &startupInfo,
+            &startupInfo.StartupInfo,
             &processInfo);
 
         if (!success)

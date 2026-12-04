@@ -396,6 +396,18 @@ SlangResult UnixPipeStream::write(const void* buffer, size_t length)
     return StringEscapeUtil::getHandler(StringEscapeUtil::Style::Space);
 }
 
+// Create the pipe for a child standard stream.
+static int _createProcessPipe(int (&fds)[2])
+{
+#if defined(__linux__)
+    // Set close-on-exec atomically so concurrent launches cannot inherit an open pipe end.
+    return pipe2(fds, O_CLOEXEC);
+#else
+    // The spawn actions on these platforms retain their existing descriptor handling.
+    return pipe(fds);
+#endif
+}
+
 /* static */ SlangResult Process::create(
     const CommandLine& commandLine,
     Process::Flags flags,
@@ -442,10 +454,10 @@ SlangResult UnixPipeStream::write(const void* buffer, size_t length)
 
     bool pipeFailed = false;
     if (!unreadableStdin)
-        pipeFailed = pipe(stdinPipe) == -1;
-    pipeFailed = pipeFailed || pipe(stdoutPipe) == -1;
+        pipeFailed = _createProcessPipe(stdinPipe) == -1;
+    pipeFailed = pipeFailed || _createProcessPipe(stdoutPipe) == -1;
     if (redirectStdError)
-        pipeFailed = pipeFailed || pipe(stderrPipe) == -1;
+        pipeFailed = pipeFailed || _createProcessPipe(stderrPipe) == -1;
 
     if (pipeFailed)
     {

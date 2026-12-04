@@ -1258,7 +1258,7 @@ Result spawnAndWaitExe(
     const CommandLine& cmdLine,
     ExecuteResult& outRes)
 {
-    std::lock_guard<std::mutex> lock(context->mutex);
+    auto lock = context->lockContext(TestContext::LockUse::Executable);
 
     const auto& options = context->options;
 
@@ -1271,7 +1271,10 @@ Result spawnAndWaitExe(
             commandLine.begin());
     }
 
-    Result res = ProcessUtil::execute(cmdLine, outRes);
+    RefPtr<Process> process;
+    Result res = context->createTestToolProcess(cmdLine, 0, process);
+    if (SLANG_SUCCEEDED(res))
+        res = ProcessUtil::readUntilTermination(process, outRes);
     if (SLANG_FAILED(res))
     {
         //        fprintf(stderr, "failed to run test '%S'\n", testPath.ToWString());
@@ -1290,7 +1293,7 @@ Result spawnAndWaitSharedLibrary(
     const CommandLine& cmdLine,
     ExecuteResult& outRes)
 {
-    std::lock_guard<std::mutex> lock(context->mutex);
+    auto lock = context->lockContext(TestContext::LockUse::Shared);
 
     const auto& options = context->options;
     String exeName = Path::getFileNameWithoutExt(cmdLine.m_executableLocation.m_pathOrName);
@@ -1376,7 +1379,7 @@ Result spawnAndWaitProxy(
     const CommandLine& inCmdLine,
     ExecuteResult& outRes)
 {
-    std::lock_guard<std::mutex> lock(context->mutex);
+    auto lock = context->lockContext(TestContext::LockUse::Shared);
 
     // Get the name of the thing to execute
     String exeName = Path::getFileNameWithoutExt(inCmdLine.m_executableLocation.m_pathOrName);
@@ -2422,7 +2425,7 @@ ToolReturnCode spawnAndWait(
 {
     if (context->isCollectingRequirements())
     {
-        std::lock_guard<std::mutex> lock(context->mutex);
+        auto lock = context->lockContext(TestContext::LockUse::Requirements);
         // If we just want info... don't bother running anything
         const SlangResult res = _extractTestRequirements(cmdLine, context->getTestRequirements());
         // Keep compiler happy on release
@@ -2922,7 +2925,7 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
     // If we are just collecting requirements, say it passed
     if (context->isCollectingRequirements())
     {
-        std::lock_guard<std::mutex> lock(context->mutex);
+        auto lock = context->lockContext(TestContext::LockUse::Requirements);
         context->getTestRequirements()->addUsedBackEnd(SLANG_PASS_THROUGH_GENERIC_C_CPP);
         return TestResult::Pass;
     }
@@ -3059,8 +3062,11 @@ static bool receivedNullResult(JSONRPCConnection* connection)
 
 TestResult runLanguageServerTest(TestContext* context, TestInput& input)
 {
-    // We don't support running language server tests in parallel yet.
-    std::lock_guard lock(context->mutex);
+    if (context->usesNarrowContextLocks() && context->isCollectingRequirements())
+        return TestResult::Pass;
+
+    // Keep each exchange with the shared language-server process together.
+    auto lock = context->lockContext(TestContext::LockUse::LanguageServer);
 
     if (!context->m_languageServerConnection)
     {
@@ -4378,7 +4384,7 @@ static TestResult runCPPCompilerSharedLibrary(TestContext* context, TestInput& i
     IDownstreamCompiler* compiler = context->getDefaultCompiler(SLANG_SOURCE_LANGUAGE_CPP);
     if (!compiler)
     {
-        std::lock_guard<std::mutex> lock(context->mutex);
+        auto lock = context->lockContext(TestContext::LockUse::Requirements);
         return TestResult::Ignored;
     }
 
@@ -4534,7 +4540,7 @@ static TestResult runCPPCompilerExecute(TestContext* context, TestInput& input)
     // If we are just collecting requirements, say it passed
     if (context->isCollectingRequirements())
     {
-        std::lock_guard<std::mutex> lock(context->mutex);
+        auto lock = context->lockContext(TestContext::LockUse::Requirements);
         context->getTestRequirements()->addUsedBackEnd(SLANG_PASS_THROUGH_GENERIC_C_CPP);
         return TestResult::Pass;
     }
@@ -7751,7 +7757,7 @@ void runTestsInParallel(TestContext* context, int count, const F& f)
             f(index);
         } while (true);
         {
-            std::lock_guard<std::mutex> lock(context->mutex);
+            auto lock = context->lockContext(TestContext::LockUse::Shared);
             originalReporter->consolidateWith(&reporter);
         }
         context->setTestReporter(nullptr);

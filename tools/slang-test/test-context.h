@@ -207,7 +207,32 @@ public:
     TestReporter* getTestReporter();
     SlangResult createLanguageServerJSONRPCConnection(Slang::RefPtr<Slang::JSONRPCConnection>& out);
 
-    std::mutex mutex;
+    /// Identifies the operation whose synchronization policy lockContext selects.
+    enum class LockUse
+    {
+        Shared,
+        Requirements,
+        LanguageServer,
+        Executable,
+        Launch,
+        Count,
+    };
+
+    /// Locks the mutex selected for this operation until the returned lock is destroyed.
+    /// By default, all uses share the context mutex except Launch, which returns an empty lock.
+    /// With SLANG_TEST_CONTEXT_LOCKS=narrow, Shared uses the context mutex, LanguageServer and
+    /// Launch each use a separate mutex, and Requirements and Executable return empty locks.
+    /// An empty lock provides no synchronization; requirement data must remain worker-local,
+    /// and executable tests must use createTestToolProcess to serialize process creation.
+    /// Only Launch may be acquired while holding another use, and it must be released first.
+    /// Do not nest other uses: they share a non-recursive mutex in the default mode.
+    [[nodiscard]] std::unique_lock<std::mutex> lockContext(LockUse use);
+    bool usesNarrowContextLocks() const { return m_narrowContextLocks; }
+    SlangResult createTestToolProcess(
+        const Slang::CommandLine& command,
+        Slang::Process::Flags flags,
+        Slang::RefPtr<Slang::Process>& out);
+
     Slang::RefPtr<Slang::JSONRPCConnection> m_languageServerConnection;
 
     bool isRetry = false;
@@ -241,6 +266,21 @@ protected:
         InnerMainFunc m_func;
         CleanDeviceCacheFunc m_cleanDeviceCacheFunc;
     };
+
+    /// Counts acquired locks and their cumulative acquisition wait time in nanoseconds.
+    /// Empty locks are excluded. Values are accumulated only when profiling is enabled.
+    struct ContextLockTiming
+    {
+        std::atomic<int64_t> count{0};
+        std::atomic<int64_t> waitNs{0};
+    };
+
+    std::mutex m_contextMutex;
+    std::mutex m_languageServerMutex;
+    std::mutex m_processLaunchMutex;
+    ContextLockTiming m_contextLockTimings[int(LockUse::Count)];
+    bool m_narrowContextLocks = false;
+    bool m_profileContextLocks = false;
 
     Slang::List<Slang::RefPtr<Slang::JSONRPCConnection>> m_jsonRpcConnections;
     /// Parallel to m_jsonRpcConnections: requests served by each thread's CURRENT server.

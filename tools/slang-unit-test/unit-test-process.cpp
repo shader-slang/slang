@@ -721,6 +721,35 @@ SLANG_UNIT_TEST(HTTPPacketConnectionPeerCrash, NoRenderApi)
 }
 
 #if defined(_WIN32)
+// A live child must not keep an unrelated pipe's writer open.
+static SlangResult _testWindowsProcessHandleInheritance(UnitTestContext* context)
+{
+    SECURITY_ATTRIBUTES securityAttributes = {sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    HANDLE readEnd = nullptr;
+    HANDLE writeEnd = nullptr;
+    if (!CreatePipe(&readEnd, &writeEnd, &securityAttributes, 0))
+        return SLANG_FAIL;
+    SLANG_DEFER(CloseHandle(readEnd));
+
+    RefPtr<Process> process;
+    const SlangResult result = _createProcess(context, "sleep", nullptr, process);
+    CloseHandle(writeEnd);
+    SLANG_RETURN_ON_FAIL(result);
+    SLANG_DEFER({
+        process->terminate(0);
+        process->waitForTermination();
+    });
+
+    if (PeekNamedPipe(readEnd, nullptr, 0, nullptr, nullptr, nullptr))
+        return SLANG_FAIL;
+    return GetLastError() == ERROR_BROKEN_PIPE ? SLANG_OK : SLANG_FAIL;
+}
+
+SLANG_UNIT_TEST(CommandLineProcessDoesNotInheritUnrelatedPipe, NoRenderApi)
+{
+    SLANG_CHECK(SLANG_SUCCEEDED(_testWindowsProcessHandleInheritance(unitTestContext)));
+}
+
 SLANG_UNIT_TEST(TestServerParentMonitorForcefulTermination, NoRenderApi)
 {
     SLANG_CHECK(SLANG_SUCCEEDED(_parentMonitorParentExitTest(unitTestContext, true)));
