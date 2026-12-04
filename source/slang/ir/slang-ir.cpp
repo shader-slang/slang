@@ -3682,6 +3682,12 @@ IRInst* IRBuilder::emitDebugValue(IRInst* debugVar, IRInst* debugValue)
         args.getBuffer());
 }
 
+IRInst* IRBuilder::emitDebugDeclare(IRInst* debugVar, IRInst* address)
+{
+    IRInst* args[] = {debugVar, address};
+    return emitIntrinsicInst(getVoidType(), kIROp_DebugDeclare, 2, args);
+}
+
 IRInst* IRBuilder::emitDebugInlinedAt(
     IRInst* line,
     IRInst* col,
@@ -5885,6 +5891,10 @@ IRInst* IRBuilder::emitFieldAddress(IRInst* basePtr, IRInst* fieldKey)
 
 IRInst* IRBuilder::emitFieldAddress(IRType* type, IRInst* base, IRInst* field)
 {
+    // The address of a field is a pointer to the field. A caller that passes another type, such
+    // as the type of the enclosing struct, builds IR that later passes misread.
+    SLANG_RELEASE_ASSERT(as<IRPtrTypeBase>(type));
+
     // The fields of a class are addressed through the class reference itself. A pointer to a
     // variable that holds the reference only addresses the variable, not the object.
     SLANG_ASSERT(!isPtrToClassType(base->getDataType()));

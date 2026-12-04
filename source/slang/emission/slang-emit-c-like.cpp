@@ -3375,6 +3375,7 @@ void CLikeSourceEmitter::_emitInst(IRInst* inst)
     case kIROp_DebugLine:
     case kIROp_DebugVar:
     case kIROp_DebugValue:
+    case kIROp_DebugDeclare:
     case kIROp_DebugInlinedAt:
     case kIROp_DebugScope:
     case kIROp_DebugNoScope:
@@ -5494,6 +5495,7 @@ void CLikeSourceEmitter::ensureGlobalInst(
     case kIROp_DebugLine:
     case kIROp_DebugSource:
     case kIROp_DebugValue:
+    case kIROp_DebugDeclare:
     case kIROp_DebugInlinedVariable:
     case kIROp_DebugBuildIdentifier:
     case kIROp_DebugCompilationUnit:
@@ -5535,6 +5537,23 @@ void CLikeSourceEmitter::ensureGlobalInst(
     {
         if (ctx->openInsts.contains(inst))
         {
+            // An open pointer type is reached again only through the definition of its pointee.
+            // Consider `struct A { int value; B* b; }` and `struct B { int value; A* a; }`
+            // reached first through `A*`: defining `A*` opens `A`, `A`'s field opens `B*` and
+            // then `B`, and `B`'s field reaches `A*` again. `B`'s definition needs only the name
+            // `A`, so we forward-declare the still-open pointee, and `A`'s definition follows
+            // once `A` is closed. A self-referential `struct Node { Node* next; }` takes the same
+            // path with a single struct.
+            if (auto ptrType = as<IRPtrType>(inst))
+            {
+                auto valueType = ptrType->getValueType();
+                SLANG_ASSERT(ctx->openInsts.contains(valueType));
+                if (as<IRStructType>(valueType))
+                {
+                    ensureGlobalInst(ctx, valueType, EmitAction::Level::ForwardDeclaration);
+                    return;
+                }
+            }
             SLANG_UNEXPECTED("circularity during codegen");
             return;
         }

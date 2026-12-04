@@ -1,7 +1,6 @@
 // slang-fiddle-main.cpp
 
 #include "core/slang-io.h"
-#include "core/slang-test-tool-util.h"
 #include "slang-fiddle-diagnostics.h"
 #include "slang-fiddle-options.h"
 #include "slang-fiddle-scrape.h"
@@ -407,9 +406,6 @@ int main(int argc, char const* const* argv)
 {
     using namespace fiddle;
     using namespace Slang;
-
-    // Suppress modal dialogs in unattended/LLM-driven builds.
-    Slang::TestToolUtil::suppressDebugDialogs();
 
     ComPtr<ISlangWriter> writer(
         new FileWriter(stderr, WriterFlag::IsUnowned | WriterFlag::AutoFlush));
