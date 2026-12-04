@@ -1229,6 +1229,8 @@ Expr* ComponentType::findDeclFromStringInType(
 
 bool ComponentType::isSubType(Type* subType, Type* superType)
 {
+    SLANG_AST_BUILDER_RAII(getLinkage()->getASTBuilder());
+
     auto sharedSemanticsContext = getLinkage()->getSemanticsForReflection();
     SemanticsContext context(sharedSemanticsContext);
     SemanticsVisitor visitor(context);
