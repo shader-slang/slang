@@ -4,10 +4,10 @@
 // `ConstantBuffer<IInterface>` which we expect to change
 // implementation approaches for soon.
 
-//DISABLE_TEST(compute):COMPARE_COMPUTE:-dx11 -shaderobj
-//DISABLE_TEST(compute):COMPARE_COMPUTE:-vk -shaderobj
-//DISABLE_TEST(compute):COMPARE_COMPUTE:-cpu -shaderobj
-//DISABLE_TEST(compute):COMPARE_COMPUTE:-cuda -shaderobj
+//DISABLE_TEST(compute):COMPARE_COMPUTE(targets=dx11): -shaderobj
+//DISABLE_TEST(compute):COMPARE_COMPUTE(targets=vk): -shaderobj
+//DISABLE_TEST(compute):COMPARE_COMPUTE(targets=cpu): -shaderobj
+//DISABLE_TEST(compute):COMPARE_COMPUTE(targets=cuda): -shaderobj
 
 [anyValueSize(8)]
 interface IInterface
