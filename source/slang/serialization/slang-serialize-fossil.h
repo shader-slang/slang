@@ -645,6 +645,20 @@ public:
     ///
     Fossil::AnyValPtr readValPtr();
 
+    /// Read all remaining values of the current container at once.
+    ///
+    /// This succeeds when the container holds simple values of the given `kind`
+    /// stored contiguously with a stride of `valSize`. Simple values have the
+    /// representation of the corresponding C++ scalar type, so `outData` can be
+    /// copied from directly. On success, the values are consumed and `outCount`
+    /// holds their number. Otherwise, nothing is consumed and false is returned.
+    ///
+    bool tryReadContiguousSimpleVals(
+        FossilizedValKind kind,
+        size_t valSize,
+        void const*& outData,
+        Count& outCount);
+
     void flush();
 
 private:
@@ -980,6 +994,32 @@ SLANG_FORCE_INLINE bool SerialReader::hasElements()
     return getState().remainingValueCount != 0;
 }
 
+SLANG_FORCE_INLINE bool SerialReader::tryReadContiguousSimpleVals(
+    FossilizedValKind kind,
+    size_t valSize,
+    void const*& outData,
+    Count& outCount)
+{
+    auto& state = getState();
+    if (state.type != State::Type::Container)
+        return false;
+
+    if (state.remainingValueCount == 0)
+    {
+        outData = nullptr;
+        outCount = 0;
+        return true;
+    }
+
+    if (!state.layoutCursor || state.layoutCursor->kind != kind || state.dataStride != valSize)
+        return false;
+
+    outData = state.dataCursor;
+    outCount = state.remainingValueCount;
+    state.remainingValueCount = 0;
+    return true;
+}
+
 SLANG_FORCE_INLINE void SerialReader::endStruct(Scope& scope)
 {
     _popState(scope);
@@ -1053,6 +1093,48 @@ SLANG_FORCE_INLINE Fossil::AnyValPtr SerialReader::_readValPtr()
 }
 
 } // namespace Fossil
+
+/// Whether `T` is a scalar type that is fossilized as a simple value.
+template<typename T>
+constexpr bool kIsFossilizedSimpleScalar =
+    std::is_same_v<T, int8_t> || std::is_same_v<T, int16_t> || std::is_same_v<T, int32_t> ||
+    std::is_same_v<T, int64_t> || std::is_same_v<T, uint8_t> || std::is_same_v<T, uint16_t> ||
+    std::is_same_v<T, uint32_t> || std::is_same_v<T, uint64_t> || std::is_same_v<T, float> ||
+    std::is_same_v<T, double>;
+
+/// Read a list of scalars from a fossil-format blob.
+///
+/// Fossilized scalars have the in-memory representation of the C++ type, so a
+/// contiguous array of them is copied at once instead of reading each value
+/// through the generic serialization interface.
+///
+template<typename C, typename T>
+std::enable_if_t<kIsFossilizedSimpleScalar<T>> serialize(
+    Serializer<Fossil::SerialReader, C> const& serializer,
+    List<T>& value)
+{
+    SLANG_SCOPED_SERIALIZER_ARRAY(serializer);
+
+    void const* data = nullptr;
+    Count count = 0;
+    if (serializer.getImpl()
+            ->tryReadContiguousSimpleVals(Fossilized<T>::kKind, sizeof(T), data, count))
+    {
+        value.setCount(count);
+        if (count != 0)
+            memcpy(value.getBuffer(), data, size_t(count) * sizeof(T));
+        return;
+    }
+
+    value.clear();
+    while (hasElements(serializer))
+    {
+        T element;
+        serialize(serializer, element);
+        value.add(element);
+    }
+}
+
 } // namespace Slang
 
 #endif
