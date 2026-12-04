@@ -43,9 +43,7 @@ struct TempFile
 /// the placeholder on cleanup.
 static SlangResult _makeTempFile(const char* prefix, TempFile& out)
 {
-    String path;
-    SLANG_RETURN_ON_FAIL(File::generateTemporary(UnownedStringSlice(prefix), path));
-    out = TempFile(path);
+    SLANG_RETURN_ON_FAIL(File::generateTemporary(UnownedStringSlice(prefix), out.path));
     return SLANG_OK;
 }
 
