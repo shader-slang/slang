@@ -136,6 +136,10 @@ struct ComMethodLoweringContext : public InstPassBase
             auto implFunc = as<IRFunc>(entry->getSatisfyingVal());
             if (!implFunc)
                 continue;
+            // Native code calls `implFunc` through the interface, so its signature follows the
+            // same rules as a `[DllExport]` function before any wrapper marshals it.
+            if (!marshalContext.isComMethodSignatureValidForNativeCall(implFunc))
+                continue;
             // If the function already has the same signature as the lowered COM interface method,
             // we don't need to do anything.
             if (isTypeEqual(
