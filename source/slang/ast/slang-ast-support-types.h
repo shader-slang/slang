@@ -715,13 +715,24 @@ FIDDLE() namespace Slang
         }
     };
 
+    /// The class info of every syntax class, indexed by `ASTNodeType`.
+    ///
+    /// Declared here so that the class of a node can be looked up inline: AST casts
+    /// do this for every node they test.
+    extern SyntaxClassInfo const* const kAllSyntaxClasses[];
+    extern const Count kAllSyntaxClassesCount;
+
     // A reference to a class of syntax node, that can be
     // used to create instances on the fly
     struct SyntaxClassBase
     {
         SyntaxClassBase() {}
 
-        explicit SyntaxClassBase(ASTNodeType tag);
+        explicit SyntaxClassBase(ASTNodeType tag)
+        {
+            SLANG_ASSERT(int(tag) >= 0 && int(tag) < kAllSyntaxClassesCount);
+            _info = kAllSyntaxClasses[int(tag)];
+        }
 
         SyntaxClassBase(SyntaxClassInfo const* info)
             : _info(info)
@@ -735,7 +746,17 @@ FIDDLE() namespace Slang
         void* createInstanceImpl(ASTBuilder* astBuilder) const;
         void destructInstanceImpl(void* instance) const;
 
-        bool isSubClassOf(SyntaxClassBase const& super) const;
+        bool isSubClassOf(SyntaxClassBase const& super) const
+        {
+            // The classes are numbered in a pre-order traversal of the hierarchy, so the
+            // subclasses of a class occupy the `tagCount` tags starting at its own tag.
+            auto selfInfo = _info;
+            auto superInfo = super._info;
+            if (!selfInfo || !superInfo)
+                return false;
+            return unsigned((int)selfInfo->firstTag - (int)superInfo->firstTag) <
+                   unsigned(superInfo->tagCount);
+        }
 
         typedef SyntaxClassInfo Info;
 
