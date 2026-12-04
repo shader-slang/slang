@@ -15,7 +15,7 @@
 // inferred from the single array argument. CHECK asserts the sum 1..7 == 28,
 // proving type and value parameters were inferred together from the array.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 func sumElements<ElementType : IArithmetic, let N : uint>(ElementType arr[N]) -> ElementType
 {

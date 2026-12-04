@@ -15,7 +15,7 @@
 // lambda's result; a two-token reading would be an assignment to a comparison
 // and could not have produced 42.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0], stride=4)
 RWStructuredBuffer<int> outputBuffer;
 

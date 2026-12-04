@@ -14,7 +14,7 @@
 // visible: a scalar and a matrix are not vectors, while two- and four-component
 // vectors (including an integer vector) are.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[9 9 9 9 9], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;

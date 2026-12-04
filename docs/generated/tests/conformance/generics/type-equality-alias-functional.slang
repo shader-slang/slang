@@ -15,7 +15,7 @@
 // CHECK asserts 15, proving the body type-checked int operations on T solely
 // because of the equality constraint.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 int addTen<T>(T x) where T == int
 {

@@ -61,7 +61,7 @@ multi-threaded (GPU) programs. Claims fall into five normative sections:
   semantics operands on `OpAtomicStore`/`OpAtomicLoad` — different orders
   produce different `MemorySemantics` operand values.
 - **Atomic total-order and release-acquire** claims are runtime-value claims
-  only observable on a GPU. Write `COMPARE_COMPUTE -vk/-dx12` tests for CI;
+  only observable on a GPU. Write `COMPARE_COMPUTE` tests with `targets=vk`/`targets=dx12` for CI;
   mark emission tests where observation differs.
 - **Barrier primitives** are observable in SPIRV: each maps to
   `OpMemoryBarrier` or `OpControlBarrier` with specific execution scope, memory

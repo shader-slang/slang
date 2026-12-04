@@ -82,7 +82,7 @@ to verify the lexer-level behavior, not target-specific emit). Prefer:
 
 - `//TEST:INTERPRET(filecheck=CHECK):` — print observable values
   with `printf` and check output.
-- `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type`
+- `//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type`
   — when a buffer write is the cleanest assertion.
 - `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` — for "is rejected" or
   "produces error" claims.

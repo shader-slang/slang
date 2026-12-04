@@ -26,7 +26,7 @@ extraction strategy is:
    pair**: HLSL + SPIR-V directives on the same test file using
    distinct filecheck prefixes (CHECK / CHECK-SPV).
 4. When a claim has a runtime-observable dimension via CPU compute,
-   add a COMPARE_COMPUTE -cpu functional test as well.
+   add a COMPARE_COMPUTE functional test with `targets=cpu` as well.
 
 ## High-value testable claims
 

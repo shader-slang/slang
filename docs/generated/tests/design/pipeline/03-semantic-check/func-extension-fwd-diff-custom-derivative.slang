@@ -15,7 +15,7 @@
 // rewritten into. CHECK asserts the primal 8 and the derivative 12 that the
 // hand-written body computes for x = 2.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type -xslang -experimental-feature
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type -xslang -experimental-feature
 
 float cube(float x)
 {

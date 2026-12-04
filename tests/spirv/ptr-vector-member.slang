@@ -1,5 +1,5 @@
 //DISABLE_TEST:SIMPLE(filecheck=SPIRV):-stage compute -entry computeMain -target spirv
-//DISABLE_TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -output-using-type -emit-spirv-directly
+//DISABLE_TEST(compute):COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK): -output-using-type
 
 // SPIRV: OpEntryPoint
 // SPIRV-NOT: error

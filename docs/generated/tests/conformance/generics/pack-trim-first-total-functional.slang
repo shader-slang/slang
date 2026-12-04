@@ -15,7 +15,7 @@
 // 10 and sums 20 + 30. CHECK asserts 50, proving __trimFirst discarded exactly
 // the leading element.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 void addHelper(inout int acc, int v)
 {

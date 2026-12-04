@@ -15,7 +15,7 @@
 // separately; the CHECKs assert the off-diagonal pair in the written order, so
 // a transposed or collapsed coordinate list fails.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
 
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer

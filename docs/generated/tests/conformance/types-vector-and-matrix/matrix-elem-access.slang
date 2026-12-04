@@ -18,7 +18,7 @@
 // CUDA/CPP use Matrix<int,3,4>.rows[r] notation.
 // INTERPRET companion (main) keeps slangi-VM value coverage.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4)
 //TEST_INPUT: set inputBuffer = ubuffer(data=[1 0 0], stride=4)
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute

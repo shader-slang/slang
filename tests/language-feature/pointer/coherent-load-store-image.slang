@@ -1,5 +1,5 @@
 //DISABLE_TEST:SIMPLE(filecheck=SPIRV):-stage compute -entry computeMain -target spirv -capability vk_mem_model
-//DISABLE_TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -output-using-type -emit-spirv-directly -profile spirv_1_3 -capability vk_mem_model
+//DISABLE_TEST(compute):COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK): -output-using-type -profile spirv_1_3 -capability vk_mem_model
 // These tests are expected to fail, pointers to texels are
 // currently a broken feature and do not work.
 // Additionally, we do not allow texel pointers with `__getAddress`.

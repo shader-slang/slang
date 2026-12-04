@@ -14,8 +14,8 @@
 
 // DISABLED until true fall-through is implemented
 //DISABLE_TEST(compute):COMPARE_COMPUTE: -shaderobj
-//DISABLE_TEST(compute):COMPARE_COMPUTE: -vk -shaderobj
-//DISABLE_TEST(compute):COMPARE_COMPUTE: -cpu -shaderobj
+//DISABLE_TEST(compute):COMPARE_COMPUTE(targets=vk): -shaderobj
+//DISABLE_TEST(compute):COMPARE_COMPUTE(targets=cpu): -shaderobj
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;

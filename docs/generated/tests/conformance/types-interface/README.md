@@ -20,7 +20,7 @@ constructors, subscripts, call operators, associated types, static const members
 via `struct : IFoo`, interface inheritance, default method implementations, the `override`
 modifier, method compatibility rules, visibility rules, generic parameterized interfaces,
 interface-typed function parameter specialization, and negative cases for missing requirements
-and type restrictions. Functional correctness is verified via `INTERPRET` and `COMPARE_COMPUTE -cpu`;
+and type restrictions. Functional correctness is verified via `INTERPRET` and `COMPARE_COMPUTE` with `targets=cpu`;
 emission patterns are pinned via `SIMPLE -target` for `hlsl`, `glsl`, `spirv-asm`, `metal`, `wgsl`,
 `cuda`, and `cpp` on target-dependent claims (interface dispatch specialization, override dispatch,
 generic-interface concrete method names, interface-inheritance concrete methods).

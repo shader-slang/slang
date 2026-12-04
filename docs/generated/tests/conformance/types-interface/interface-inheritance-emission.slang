@@ -14,7 +14,7 @@
 // (from IBase) and `Impl_getB` (from IDerived) must appear in emitted code on every target.
 // Thread-ID inputs defeat constant folding so SPIRV shows OpIAdd for both fields.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CPUCHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CPUCHECK): -output-using-type
 //TEST:SIMPLE(filecheck=EMITHLSL):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=EMITGLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=EMITSPV):-target spirv-asm -entry computeMain -stage compute

@@ -17,7 +17,7 @@
 // the call type-checked. CHECK asserts 1, proving the explicit binding resolved
 // the otherwise-ambiguous non-fundamental type.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 interface IBase
 {

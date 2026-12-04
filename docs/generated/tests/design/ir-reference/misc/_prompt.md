@@ -50,7 +50,7 @@ selects, what the type predicates answer, whether two hashes agree: these are
 questions about a *result*, not a spelling. Use
 
 ```
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 ```
 
 with a `//TEST_INPUT:ubuffer(...)` output buffer, or `//TEST:INTERPRET(filecheck=CHECK):`
@@ -141,7 +141,7 @@ appears in the same dump.
   be checked as their emitted *names*; asserting the integer bakes in a mapping
   the downstream compiler owns.
 - **Value questions need value tests.** "Which arm runs" and "do these hash
-  equal" cannot be answered from a spelling — use `COMPARE_COMPUTE -cpu` or
+  equal" cannot be answered from a spelling — use `COMPARE_COMPUTE` with `targets=cpu`, or
   `INTERPRET`.
 - **Some opcodes are legitimately absent.** When the doc says a row has no
   producer, the honest test is that it appears in no dump.
@@ -154,7 +154,7 @@ appears in the same dump.
       `## Untested claims` with a reason — the page is a catalogue, so coverage
       is measured row by row.
 - [ ] Emit-level claims are fanned out across the targets that can express them.
-- [ ] Value-level claims use `COMPARE_COMPUTE -cpu` or `INTERPRET`, not a text
+- [ ] Value-level claims use `COMPARE_COMPUTE` with `targets=cpu`, or `INTERPRET`, not a text
       match.
 - [ ] No test depends on a GPU, a CUDA toolchain, or a Torch build.
 - [ ] `## Doc gaps observed` records rows whose producer the doc names but which

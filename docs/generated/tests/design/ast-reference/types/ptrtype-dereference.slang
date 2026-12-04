@@ -15,7 +15,7 @@
 // pointer that copied its pointee instead of aliasing it would fail the
 // second observation.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT: set p = ubuffer(data=[5], stride=4)
 uniform int* p;

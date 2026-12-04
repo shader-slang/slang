@@ -15,7 +15,7 @@
 // through the attached extension; the CHECK asserts both the primal and the
 // derivative value the extension body computes.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type -xslang -experimental-feature
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type -xslang -experimental-feature
 
 float cube(float x) { return x * x * x; }
 

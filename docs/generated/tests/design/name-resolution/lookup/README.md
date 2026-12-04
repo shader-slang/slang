@@ -44,7 +44,7 @@ lowering — so each claim carries a single directive. The six tests
 that use `-target hlsl` do so only because their surface
 (`cbuffer` / `tbuffer`, `ConstantBuffer`/`ParameterBlock` globals, an
 entry-point attribute, a system-value semantic) cannot be hosted by the
-interpreter, and the one `COMPARE_COMPUTE -cpu` test does so because
+interpreter, and the one `COMPARE_COMPUTE` test with `targets=cpu` does so because
 the interpreter does not model exception semantics — not to add
 per-target coverage.
 

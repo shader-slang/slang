@@ -171,7 +171,7 @@ Variants this bundle legitimately needs:
 | Ray-tracing entry-point shapes | `-stage raygeneration` / `closesthit` / `anyhit` / `intersection` |
 | Cooperative-vector gate | `-capability optix_coopvec` |
 | SM-gated behavior | `-capability cuda_sm_7_0` |
-| A value-level result rather than a spelling | `COMPARE_COMPUTE:-cpu -output-using-type` with `TEST_INPUT` buffers |
+| A value-level result rather than a spelling | `COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type` with `TEST_INPUT` buffers |
 
 ## Lessons captured for the CUDA target pipeline
 

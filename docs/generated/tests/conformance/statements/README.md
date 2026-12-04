@@ -15,10 +15,10 @@ warning: "Auto-generated. May drift from source. Do not edit by hand."
 
 Tests verify statement-form claims from the **language reference** at
 [`docs/language-reference/statements.md`](../../../../language-reference/statements.md).
-Coverage strategy: one functional test (INTERPRET or COMPARE_COMPUTE -cpu) per claim expanded along
+Coverage strategy: one functional test (INTERPRET or `COMPARE_COMPUTE` with `targets=cpu`) per claim expanded along
 documented dimensions (zero-trip, one-trip, N-trip, nested, fallthrough, break/continue interactions,
 coercion, early-exit), plus emission tests for compile-time-for unrolling and discard lowering, and
-negative (DIAGNOSTIC_TEST) tests for all "is rejected" claims. Switch tests use COMPARE_COMPUTE -cpu
+negative (DIAGNOSTIC_TEST) tests for all "is rejected" claims. Switch tests use COMPARE_COMPUTE with `targets=cpu`
 instead of INTERPRET because slangi's VM bytecode emitter does not support switch statements inside
 called functions (finding: `slangi-switch-in-function-vm-bytecode-crash.yaml`).
 

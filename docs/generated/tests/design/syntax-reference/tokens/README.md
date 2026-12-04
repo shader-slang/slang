@@ -22,7 +22,7 @@ punctuation / operator spelling tables, the preprocessor markers, the
 token-flag consequences, the special-case lexing rules, and the
 source-location claim. Every claim is target-independent (it is
 resolved before any back-end runs), so tests use `INTERPRET`,
-`COMPARE_COMPUTE -cpu`, `DIAGNOSTIC_TEST`, or a `-target cpp` text
+`COMPARE_COMPUTE` with `targets=cpu`, `DIAGNOSTIC_TEST`, or a `-target cpp` text
 check when the observation is a string that only survives into emitted
 source; no test needs a GPU or a downstream toolchain.
 

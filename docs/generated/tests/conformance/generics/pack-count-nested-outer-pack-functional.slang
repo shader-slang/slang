@@ -17,7 +17,7 @@
 // 1+2+3), proving the constraint was proved from the outer pack's count and
 // both expansions ran over three elements.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 void addHelper(inout int acc, int v)
 {

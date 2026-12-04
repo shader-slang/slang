@@ -12,7 +12,7 @@
 // Pins the HLSL emission for a basic struct-interface conformance pattern:
 // struct method, static const data member.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CPUCHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CPUCHECK): -output-using-type
 //TEST:SIMPLE(filecheck=EMITHLSL):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=EMITGLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=EMITSPV):-target spirv-asm -entry computeMain -stage compute

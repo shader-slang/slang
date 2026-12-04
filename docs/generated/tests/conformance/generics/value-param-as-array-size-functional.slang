@@ -15,7 +15,7 @@
 // Specialized as `count<5>`; CHECK asserts 5, proving the value parameter
 // behaves as its plain declared-type constant.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 uint count<let N : uint>()
 {

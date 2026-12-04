@@ -15,7 +15,7 @@
 // asserts from the output buffer. Runs on CPU, where raw pointers are
 // supported.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 struct Rec
 {

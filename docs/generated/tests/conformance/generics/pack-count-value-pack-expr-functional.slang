@@ -16,7 +16,7 @@
 // (10 + 20 + 30), proving the three-element value pack satisfied
 // `countof(N) == 1 + 2` and expanded elementwise.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 int sumVals<let each N : int>() where countof(N) == 1 + 2
 {
