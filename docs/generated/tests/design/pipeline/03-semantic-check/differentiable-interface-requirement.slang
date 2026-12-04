@@ -15,7 +15,7 @@
 // the differentiability requirement through the conformance witness of the
 // bound type. CHECK asserts d(x*x)/dx at x=3.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 interface IFn
 {

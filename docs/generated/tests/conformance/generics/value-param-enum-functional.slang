@@ -16,7 +16,7 @@
 // produced when the enum-typed value parameter carried `Mode.High` into the
 // body's comparison.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 enum Mode
 {

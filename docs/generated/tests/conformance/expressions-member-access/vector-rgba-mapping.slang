@@ -16,7 +16,7 @@
 // sequence (0→r, 1→g, 2→b, 3→a) in the target's emitted text, covering all
 // text-emit back-ends including Metal and WGSL.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 //TEST:SIMPLE(filecheck=VHLSL):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=VGLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=VSPV):-target spirv-asm -entry computeMain -stage compute

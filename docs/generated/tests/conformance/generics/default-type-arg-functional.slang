@@ -14,7 +14,7 @@
 // argument, so T falls back to the default int. CHECK asserts the stored int
 // (42) is readable, proving the default type filled the omitted argument.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 struct Box<T = int>
 {

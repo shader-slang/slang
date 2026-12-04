@@ -14,7 +14,7 @@
 // `float[3]` field. The CPU kernel writes each element to the buffer; CHECK
 // asserts the three initializer values survive specialization intact.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 struct TestStruct<T, let size : uint>
 {

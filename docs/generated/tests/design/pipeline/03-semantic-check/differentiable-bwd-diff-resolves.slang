@@ -15,7 +15,7 @@
 // satisfied by a synthesized member. CHECK asserts d(x*x)/dx at x=3 seeded
 // with 1.0, i.e. 6.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 [Differentiable]
 float sq(float x)

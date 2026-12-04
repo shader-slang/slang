@@ -16,7 +16,7 @@
 // allowed, which is what shows the scope is the type rather than the file. The
 // buffer store makes the read escape so it survives to the observed value.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 struct S
 {

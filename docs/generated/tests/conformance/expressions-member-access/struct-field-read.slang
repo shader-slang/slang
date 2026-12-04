@@ -9,7 +9,7 @@
 //META: pipeline_stage=runtime
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 //TEST:SIMPLE(filecheck=SRHLSL):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SRGLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SRSPV):-target spirv-asm -entry computeMain -stage compute

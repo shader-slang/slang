@@ -13,7 +13,7 @@
 // in the emitted code on every target (no witness-table dispatch).
 // `id.x` input defeats constant folding so SPIRV shows OpIAdd for the addition.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CPUCHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CPUCHECK): -output-using-type
 //TEST:SIMPLE(filecheck=EMITHLSL):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=EMITGLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=EMITSPV):-target spirv-asm -entry computeMain -stage compute

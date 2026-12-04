@@ -15,7 +15,7 @@
 // extension and its `fwd_diff` member. CHECK asserts the primal 9 and the
 // derivative 6 = 2*3 that the synthesized member computes.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 [Differentiable]
 float sq(float x)

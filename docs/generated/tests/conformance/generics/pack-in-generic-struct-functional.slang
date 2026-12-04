@@ -17,7 +17,7 @@
 // proving the pack expanded into the field's type and both elements survived
 // specialization.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 struct Holder<each T>
 {

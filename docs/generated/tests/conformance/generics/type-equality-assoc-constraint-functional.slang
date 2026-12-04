@@ -15,7 +15,7 @@
 // all purposes. Two IntProperty values are summed; CHECK asserts 3, proving the
 // associated-type equality constraint admitted the int addition in the body.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 interface IFace
 {

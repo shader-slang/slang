@@ -15,7 +15,7 @@
 // 5-element array. CHECK asserts all five initializer values are readable,
 // proving the alias forwarded T and pinned size.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 struct ArrayOfElements<T, let size : uint>
 {

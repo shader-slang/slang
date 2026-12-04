@@ -15,7 +15,7 @@
 // original function. CHECK asserts the second derivative of x*x, which is the
 // constant 2 for the seed pair used here.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 [Differentiable]
 float sq(float x)

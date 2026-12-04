@@ -11,7 +11,7 @@
 
 // Verifies that omitting break causes execution to fall through to the next case.
 // case 0 has no break so it falls through into case 1's body; result reflects both.
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0], stride=4)
 
 int fallthrough_test(int v)

@@ -15,7 +15,7 @@
 // CHECK asserts each specialization computes its own sum, proving the
 // constraint admitted the arithmetic requirement for both concrete types.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 func addTwo<T>(T a, T b) -> T where T : IArithmetic
 {

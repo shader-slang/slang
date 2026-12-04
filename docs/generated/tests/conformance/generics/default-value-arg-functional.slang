@@ -14,7 +14,7 @@
 // back to 3 and the field is a 3-element array. CHECK asserts the sum of the
 // three elements (3) is stored, proving the default value bound N to 3.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 struct Arr<let N : int = 3>
 {

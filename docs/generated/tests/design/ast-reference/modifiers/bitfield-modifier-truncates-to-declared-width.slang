@@ -16,7 +16,7 @@
 // values -1 and 1 -- the truncated, sign-extended results. Un-narrowed storage
 // would return 7 and 33 instead.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 //TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outBuf
 RWStructuredBuffer<int> outBuf;
 

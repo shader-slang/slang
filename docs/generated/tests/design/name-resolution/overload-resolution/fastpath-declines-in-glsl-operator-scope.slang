@@ -15,7 +15,7 @@
 // by the identity leaves the off-diagonal entries intact; CHECK asserts 2 and 3
 // in the buffer, whereas a component-wise fast-path multiply would give 0.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 import glsl;
 

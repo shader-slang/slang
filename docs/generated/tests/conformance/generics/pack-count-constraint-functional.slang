@@ -17,7 +17,7 @@
 // constraint admitted the specialization and the pack expanded over all three
 // elements.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 void addHelper(inout int acc, int v)
 {

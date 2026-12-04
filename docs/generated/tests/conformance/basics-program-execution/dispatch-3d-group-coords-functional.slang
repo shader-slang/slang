@@ -14,7 +14,7 @@
 // (0,0,0) and its GroupThreadID fits within [0,2)x[0,3)x{0}; CHECK-buffer asserts
 // all six output slots are 1, proving no thread escapes the declared extents.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0], stride=4)
 RWStructuredBuffer<uint> outputBuffer;

@@ -15,7 +15,7 @@
 // CHECK asserts the stored field value (7) round-trips, proving the empty
 // parameter list parsed and specialized rather than being rejected.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 struct Wrap<>
 {

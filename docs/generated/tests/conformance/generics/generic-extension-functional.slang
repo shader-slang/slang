@@ -16,7 +16,7 @@
 // specialization to the IInteger extension; CHECK asserts 0 then 1, proving
 // constraint-selected extension resolution.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 struct GenericStruct<T>
 {

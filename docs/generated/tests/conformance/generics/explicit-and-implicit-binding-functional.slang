@@ -15,7 +15,7 @@
 // inferred from the int8_t/int16_t arguments. CHECK asserts 3 - 5 == -2,
 // proving the leftmost-explicit / rest-inferred mixing rule.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 func diffSingle<Ret : IInteger, T : IInteger, U : IInteger>(T a, U b) -> Ret
 {

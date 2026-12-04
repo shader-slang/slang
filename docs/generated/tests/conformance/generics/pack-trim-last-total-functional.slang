@@ -15,7 +15,7 @@
 // 30 and sums 10 + 20. CHECK asserts 30, proving __trimLast discarded exactly
 // the trailing element.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 void addHelper(inout int acc, int v)
 {

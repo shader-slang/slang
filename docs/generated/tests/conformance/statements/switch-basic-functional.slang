@@ -11,7 +11,7 @@
 
 // Verifies that switch dispatches to the matching case and that default fires for no-match.
 // Uses COMPARE_COMPUTE -cpu because switch inside a helper function crashes slangi (bug).
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0], stride=4)
 
 int describe(int v)

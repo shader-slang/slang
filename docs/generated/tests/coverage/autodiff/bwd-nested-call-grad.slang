@@ -17,7 +17,7 @@
 // its contribution to the identity term. CHECK pins the CPU value. Tagged
 // unverified: asserted against the compiler's own current CPU output.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 typedef DifferentialPair<float> dpfloat;
 

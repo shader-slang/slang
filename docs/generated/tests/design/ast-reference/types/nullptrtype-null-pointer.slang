@@ -15,7 +15,7 @@
 // real pointee address are written to a buffer; CHECK asserts 1 then 0,
 // so a `nullptr` that silently became a valid address would fail.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT: set src = ubuffer(data=[7], stride=4)
 uniform int* src;

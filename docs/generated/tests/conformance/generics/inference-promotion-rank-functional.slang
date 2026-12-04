@@ -15,7 +15,7 @@
 // 300 is representable in int32_t but wraps to 44 in int8_t, so CHECK asserting
 // 300 proves T resolved to the highest-rank fundamental type, not int8_t.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 T pick<T : IArithmetic>(T a, T b)
 {

@@ -15,7 +15,7 @@
 // the summed elements (4) are stored, proving the traditional value-parameter
 // syntax was accepted and bound N=4.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 struct Buf<uint N>
 {

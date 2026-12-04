@@ -14,7 +14,7 @@
 // calls at all. The accumulator is pre-seeded with 7; CHECK asserts 7,
 // confirming the expansion over an empty pack ran zero iterations.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 void sumHelper(inout int acc, int term)
 {
