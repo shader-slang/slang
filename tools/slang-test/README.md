@@ -249,6 +249,16 @@ Follow these rules:
 - An unknown name is an error. `slang-test` does not skip it.
 - Other test commands, such as `SIMPLE`, do not support `targets=`. `slang-test` reports an error for them.
 
+#### The option `cache-device=false`
+
+By default, a test-server keeps the GPU device of a test and gives it to the next tests (see `-cache-rhi-device`). Some tests make a device hold much memory until the device is destroyed. For example, `tests/bugs/stk-chk.slang` puts large arrays on the stack of each thread, and the Vulkan driver then holds about 4 GB of memory for that device. Add `cache-device=false` to such a line. The test then gets its own device, and the device is destroyed when the test ends:
+
+```
+//TEST:COMPARE_COMPUTE(targets=all-dx11-metal, cache-device=false):-g0
+```
+
+The only value of the option is `false`. Another value is an error.
+
 #### Predefined macros
 
 `slang-test` passes one macro definition to the Slang compiler for each test, as `-Xslang -DSLANG_TEST_<TARGET>`. The last column of the table above lists the macro of each target. `<TARGET>` is the name of the target in capital letters. A test defines the macro of its own target and no other macro. A shader uses the macro to pick the code for one target:

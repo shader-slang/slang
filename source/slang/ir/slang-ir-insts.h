@@ -4951,6 +4951,11 @@ $(type_info.return_type) $(type_info.method_name)(
         addDecoration(value, kIROp_ForceUnrollDecoration, getIntValue(getIntType(), iters));
     }
 
+    void addAlignmentDecoration(IRInst* value, IntegerLiteralValue alignment)
+    {
+        addDecoration(value, kIROp_AlignmentDecoration, getIntValue(getIntType(), alignment));
+    }
+
     IRSemanticDecoration* addSemanticDecoration(
         IRInst* value,
         UnownedStringSlice const& text,
