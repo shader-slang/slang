@@ -8,12 +8,15 @@
 # Collected on 2026-11-19 at h-slang 032aa41c5, plus the WebGPU raster fixes committed with this
 # list (none of the listed tests exercise them), from a complete Windows RelWithDebInfo build
 # (Vulkan, D3D12, D3D11, WebGPU through Dawn, CPU; no CUDA). Each entry failed both in a full run
-# and in a separate rerun. LLVM-backend tests ("(llvm)") are not listed: this build pairs the
-# h-slang compiler with a prebuilt slang-llvm from an upstream release, so their failures reflect
-# that version mismatch rather than h-slang itself.
+# and in a separate rerun.
+#
+# The LLVM-backend entries ("(llvm)") were collected on 2026-12-03 at h-slang bad35b376, with the
+# prebuilt slang-llvm of upstream release v2026.23. Before cmake/slang_git_version named that
+# release, the build paired the h-slang compiler with the slang-llvm of release 2026.9.1, and every
+# LLVM-backend test failed for that reason alone.
 
 # Crashes the compiler or the test server (the test-server connection is lost). Includes the
-# WGSL varying-legalization crash in nested-varying-input and entry-point-legalization. (41 tests)
+# WGSL varying-legalization crash in nested-varying-input and entry-point-legalization. (38 tests)
 slang-unit-test-tool/coverageTracingMetadata.internal
 slang-unit-test-tool/isParameterLocationUsedReflectionMetal.internal
 tests/bugs/link-time-constant-array-size-main.slang.2
@@ -144,9 +147,10 @@ tests/numerics/codegen.slang.8
 tests/spirv/specialization-constant.slang
 
 # Assert in slang-ir-autodiff-fwd.cpp:
-# diffCalleeType->getParamCount() == origCall->getArgCount(). (29 tests)
+# diffCalleeType->getParamCount() == origCall->getArgCount(). (30 tests)
 tests/autodiff/autodiff-higher-order-generic.slang
 tests/autodiff/bwd-fwd-out-inout-pair.slang (cpu)
+tests/autodiff/bwd-fwd-out-inout-pair.slang (llvm)
 tests/autodiff/custom-diff-fwd-diff.slang (dx11)
 tests/autodiff/custom-diff-fwd-diff.slang.2 syn (wgpu)
 tests/autodiff/custom-diff-fwd-diff.slang.3 syn (dx12)
@@ -174,6 +178,9 @@ tests/autodiff/high-order-builtins-2.slang.4 syn (wgpu)
 tests/autodiff/high-order-builtins-2.slang.6 syn (dx12)
 tests/autodiff/high-order-forward-diff-simple.slang (dx11)
 tests/autodiff/high-order-forward-diff-simple.slang.1 (vk)
+
+# InternalError: "Unsupported type for LLVM target!". (1 tests)
+tests/bugs/gh-6657-bindless-uniform.slang.3 (llvm)
 
 # Assert in slang-ir.cpp. (1 tests)
 tests/spirv/byte-address-buffer-with-branch-struct.slang (vk)
@@ -220,10 +227,11 @@ tests/slang-extension/dynamic-resource-gl.slang.1
 tests/spirv/nonuniform-bindless-resource-fn-arg.slang
 tests/spirv/nonuniform-resource-operands.slang
 
-# The test program throws an unhandled exception at run time. (23 tests)
+# The test program throws an unhandled exception at run time. (25 tests)
 tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang (dx12)
 tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang.1 (vk)
 tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang (cpu)
+tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang (llvm)
 tests/autodiff/coopvec-exp10.slang (cpu)
 tests/autodiff/coopvec-exp10.slang.1 (vk)
 tests/autodiff/coopvec-subscript-double.slang (cpu)
@@ -243,12 +251,14 @@ tests/cooperative-vector/parameter.slang (vk)
 tests/cooperative-vector/return.slang (vk)
 tests/cooperative-vector/struct.slang (vk)
 tests/cooperative-vector/subscript-in-func.slang (vk)
+tests/hlsl-intrinsic/matrix-cast-to-vector.slang.2 (llvm)
 tests/numerics/differentiable-cooperative-vector-runtime.slang (cpu)
 
 # Output no longer matches the test's CHECK lines (mostly Metal, generated capability,
-# and CUDA code-generation tests). (155 tests)
+# and CUDA code-generation tests). (156 tests)
 tests/autodiff/autodiff-higher-order-struct.slang
 tests/autodiff/bwd-fwd-out-projection.slang.1 (cpu)
+tests/autodiff/bwd-fwd-out-projection.slang.1 (llvm)
 tests/autodiff/cuda-expand-param-context-live.slang.3
 tests/bugs/gh-4131.slang
 tests/bugs/gh-4818-1.slang
@@ -333,9 +343,6 @@ tests/language-feature/function-calls/forceinline-restore-caller-scope.slang
 tests/language-feature/generics/nested-gen-value-param-inference-2.slang.3 syn (wgpu)
 tests/language-feature/generics/nested-gen-value-param-inference.slang.3 syn (wgpu)
 tests/language-feature/higher-order-functions/functype-kernel-target-specialized.slang.4
-tests/llvm/debug-lexical-scope.slang
-tests/llvm/enum-bool-switch.slang
-tests/llvm/printf.slang
 tests/metal/8bit-vector-types.slang
 tests/metal/append-structured-buffer.slang.1
 tests/metal/cbuffer-pointer-levels.slang
