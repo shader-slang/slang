@@ -269,6 +269,16 @@ FIDDLE()
 class BuiltinOperationIntVal : public IntVal
 {
     FIDDLE(...)
+
+    // Indicates whether constant fold failure of this expression has been
+    // diagnosed. This avoids diagnosing the same issue by subsequent AST/IR
+    // passes. This is translated as IRConstantFoldFailureDiagnosed in
+    // AST-to-IR lowering.
+    //
+    // For example, '1 << -1' has a target-defined result and cannot be
+    // constant-folded.
+    bool foldFailureDiagnosed{};
+
     BuiltinOperationKind getOp() { return (BuiltinOperationKind)getIntConstOperand(1); }
     OperandView<IntVal> getArgs() { return OperandView<IntVal>(this, 2, getOperandCount() - 2); }
     Index getArgCount() { return getOperandCount() - 2; }
@@ -303,12 +313,18 @@ class BuiltinOperationIntVal : public IntVal
     // `loc` is the source location of the operator expression being folded; it is used only to
     // locate the fold diagnostics (divide by zero and target-defined value). The sink-less
     // substitute/resolve callers leave it defaulted (they never diagnose).
+    //
+    // If `sink` is non-NULL, `foldFailureDiagnosed` must also be non-NULL. When:
+    // - `*foldFailureDiagnosed` is `false`, a fold failure is diagnosed and `*foldFailureDiagnosed`
+    //   is set to true to avoid duplicate diagnostics of the same issue later.
+    // - `*foldFailureDiagnosed` is `true`, a fold failure will not be diagnosed by this function.
     static IntVal* tryFoldImpl(
         ASTBuilder* astBuilder,
         Type* resultType,
         BuiltinOperationKind op,
         List<IntVal*>& newArgs,
         DiagnosticSink* sink,
+        bool* foldFailureDiagnosed,
         SourceLoc loc = SourceLoc());
 
     bool _isLinkTimeValOverride()

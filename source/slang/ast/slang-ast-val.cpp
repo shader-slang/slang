@@ -2532,8 +2532,12 @@ IntVal* BuiltinOperationIntVal::tryFoldImpl(
     BuiltinOperationKind op,
     List<IntVal*>& newArgs,
     DiagnosticSink* sink,
+    bool* foldFailureDiagnosed,
     SourceLoc loc)
 {
+    // If we have the diagnostic sink, we also need foldFailureDiagnosed
+    SLANG_RELEASE_ASSERT(!sink || foldFailureDiagnosed);
+
     size_t numArgs{};
     std::array<MathIntValue, 3> constArgs{};
 
@@ -2678,13 +2682,16 @@ IntVal* BuiltinOperationIntVal::tryFoldImpl(
 
     if (res.flags & MathIntResult::TargetDefined)
     {
-        if (sink)
+        // diagnose if we have the sink and we haven't already diagnosed
+        if (sink && !(*foldFailureDiagnosed))
         {
             sink->diagnose(Diagnostics::TargetDefinedValue{
                 .arg0Val = arg0.toString(),
                 .op = getBuiltinOperationOpText(op),
                 .arg1Val = arg1.toString(),
                 .location = loc});
+
+            *foldFailureDiagnosed = true;
         }
 
         return nullptr;
@@ -2709,7 +2716,7 @@ Val* BuiltinOperationIntVal::_resolveImplOverride()
         if (newArg != arg)
             diff = true;
     }
-    if (auto resolved = tryFoldImpl(astBuilder, getType(), getOp(), newArgs, nullptr))
+    if (auto resolved = tryFoldImpl(astBuilder, getType(), getOp(), newArgs, nullptr, nullptr))
         return resolved;
     if (diff)
         return astBuilder->getOrCreate<BuiltinOperationIntVal>(
@@ -2736,7 +2743,7 @@ Val* BuiltinOperationIntVal::_substituteImplOverride(
     *ioDiff += diff;
     if (diff)
     {
-        if (auto newVal = tryFoldImpl(astBuilder, getType(), getOp(), newArgs, nullptr))
+        if (auto newVal = tryFoldImpl(astBuilder, getType(), getOp(), newArgs, nullptr, nullptr))
             return newVal;
         return astBuilder->getOrCreate<BuiltinOperationIntVal>(
             getType(),
@@ -2751,7 +2758,7 @@ Val* BuiltinOperationIntVal::_linkTimeResolveOverride(Dictionary<String, IntVal*
     List<IntVal*> newArgs;
     for (auto arg : getArgs())
         newArgs.add(as<IntVal>(arg->linkTimeResolve(map)));
-    return tryFoldImpl(getCurrentASTBuilder(), getType(), getOp(), newArgs, nullptr);
+    return tryFoldImpl(getCurrentASTBuilder(), getType(), getOp(), newArgs, nullptr, nullptr);
 }
 
 // !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! SizeOfIntVal !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!

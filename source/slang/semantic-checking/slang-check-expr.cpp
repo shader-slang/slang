@@ -2716,6 +2716,7 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
             opKind,
             newArgs,
             getFoldDiagnosticSink(circularityInfo),
+            &invokeExpr.getExpr()->foldFailureDiagnosed,
             funcDeclRefExpr.getExpr()->loc);
     }
 }
@@ -2890,14 +2891,19 @@ IntVal* SemanticsVisitor::tryConstantFoldBuiltinOperatorExpr(
     // If all operands are concrete, fold to a constant directly. Pass the operator expression's
     // location so a divide-by-zero diagnostic points at the offending operator (`1 / 0`) rather
     // than being location-less.
+    bool foldFailureDiagnosed{};
     if (auto folded = as<IntVal>(BuiltinOperationIntVal::tryFoldImpl(
             m_astBuilder,
             resultType,
             op,
             argVals,
             getFoldDiagnosticSink(circularityInfo),
+            &foldFailureDiagnosed,
             e->loc)))
         return folded;
+
+    if (foldFailureDiagnosed)
+        e->foldFailureDiagnosed = true;
 
     // Otherwise the result is symbolic. `+`/`-`/`*`/unary-`-` use `PolynomialIntVal` so value
     // unification can canonicalize (e.g. `N+1` == `1+N`); the rest use the decl-free
@@ -2913,10 +2919,19 @@ IntVal* SemanticsVisitor::tryConstantFoldBuiltinOperatorExpr(
     case BuiltinOperationKind::Neg:
         return PolynomialIntVal::neg(m_astBuilder, argVals[0]);
     default:
-        return m_astBuilder->getOrCreate<BuiltinOperationIntVal>(
-            resultType,
-            op,
-            argVals.getArrayView());
+        {
+            auto ret = m_astBuilder->getOrCreate<BuiltinOperationIntVal>(
+                resultType,
+                op,
+                argVals.getArrayView());
+
+            // if we diagnosed a fold failure (e.g., 1 << -1), we'll mark it so for
+            // this val to avoid rediagnosing it later.
+            if (foldFailureDiagnosed)
+                ret->foldFailureDiagnosed = true;
+
+            return ret;
+        }
     }
 }
 
