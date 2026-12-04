@@ -118,8 +118,9 @@ static bool _isSubCommand(const char* arg)
         "  -cache-rhi-device [true|false] Enable or disable RHI device caching (default: true)\n"
         "  -order-by-device [true|false]  Run the tests that need a GPU device in the order of\n"
         "                                 their device (API), so that a test process uses one\n"
-        "                                 device after the other (default: true). It has no\n"
-        "                                 effect with -shuffle-tests or -explicit-test-order\n"
+        "                                 device after the other (default: true). With\n"
+        "                                 -shuffle-tests or -explicit-test-order, the tests of\n"
+        "                                 one device keep that order of the files\n"
 #if _DEBUG
         "  -disable-debug-layers          Disable the debug layers (default enabled in debug "
         "build)\n"
@@ -770,12 +771,6 @@ static bool _parseBoolOperand(const char* value)
     {
         stdError.print("error: -shuffle-tests and -explicit-test-order are mutually exclusive\n");
         return SLANG_FAIL;
-    }
-
-    // A shuffled or explicit order is the order that the user asked for, so it wins.
-    if (optionsOut->shuffleTests || optionsOut->explicitTestOrder)
-    {
-        optionsOut->orderByDevice = false;
     }
 
     // first positional argument is source shader path

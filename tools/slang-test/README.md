@@ -78,12 +78,16 @@ Available APIs:
 - `-use-test-server`: Run tests using test server
 - `-use-fully-isolated-test-server`: Run each test in isolated server
 - `-cache-rhi-device [true|false]`: Reuse the GPU device between tests (default: true)
+- `-shuffle-tests`: Shuffle the order of the test files. `-shuffle-seed <seed>` sets the seed.
+- `-explicit-test-order`: Run the tests in the order of the test prefixes on the command line, and
+  in alphabetical order for the tests of one prefix. It cannot be used with `-shuffle-tests`.
 - `-order-by-device [true|false]`: Run the tests that need a GPU device in the order of
   their device (default: true). slang-test first runs all other tests. Then the test servers
   take the GPU tests from one list that is sorted by API. All servers work on the same device
   at the same time, so each server creates a device once, and does not switch between devices.
   When the key changes, a test server releases the devices that it created for the earlier keys.
-  It has no effect with `-shuffle-tests` or `-explicit-test-order`.
+  With `-shuffle-tests` or `-explicit-test-order`, the tests of one device follow the shuffled
+  or explicit order of the files.
 
 To see how well the device cache works, set the environment variable
 `SLANG_TEST_DEVICE_CACHE_STATS`. Each test server then prints the number of cache hits, misses

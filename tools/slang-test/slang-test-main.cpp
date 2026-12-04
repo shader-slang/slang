@@ -7153,7 +7153,14 @@ struct DeviceTest
     /// The tests with the same key use the same device. See _getDeviceOrderKey.
     String deviceKey;
 
-    /// The position of the test in its file, to keep the order of the tests of one file.
+    /// The position of the file of the test in the list of files that slang-test runs. It is
+    /// the shuffled order with `-shuffle-tests`, the order of the test prefixes with
+    /// `-explicit-test-order`, and the alphabetical order otherwise. It orders the tests that have
+    /// the same device key.
+    Index fileOrder = 0;
+
+    /// The position of the test in the run order of its file, to keep the order of the tests of
+    /// one file.
     Index subTestIndex = 0;
 };
 
@@ -7559,7 +7566,7 @@ static SlangResult _runTestsOnFile(
                 deviceTest.testName = testName.produceString();
                 deviceTest.options = testDetails.options;
                 deviceTest.deviceKey = deviceKey;
-                deviceTest.subTestIndex = subTestIndex;
+                deviceTest.subTestIndex = orderIdx;
 
                 std::lock_guard<std::mutex> lock(deviceTests->mutex);
                 deviceTests->tests.add(deviceTest);
@@ -7768,17 +7775,32 @@ void runTestsInParallel(TestContext* context, int count, const F& f)
 static void runDeviceTestsInDeviceOrder(
     TestContext* context,
     List<DeviceTest>& deviceTests,
+    const List<String>& files,
     bool useMultiThread)
 {
     // The threads of the first pass add the tests in a random order. We sort by the device key,
-    // and then by the position in the source, so that the order is the same in each run.
+    // then by the position of the file in `files`, and then by the position in the file. The
+    // tests of one device key follow the order of the files, so `-shuffle-tests` shuffles them
+    // inside the group of the key, and the order is the same in each run.
+    Dictionary<String, Index> fileOrders;
+    for (Index i = 0; i < files.getCount(); i++)
+        fileOrders.add(files[i], i);
+    for (auto& test : deviceTests)
+    {
+        Index fileOrder = 0;
+        const bool found = fileOrders.tryGetValue(test.filePath, fileOrder);
+        SLANG_ASSERT(found);
+        SLANG_UNUSED(found);
+        test.fileOrder = fileOrder;
+    }
+
     deviceTests.sort(
         [](const DeviceTest& a, const DeviceTest& b)
         {
             if (a.deviceKey != b.deviceKey)
                 return a.deviceKey < b.deviceKey;
-            if (a.filePath != b.filePath)
-                return a.filePath < b.filePath;
+            if (a.fileOrder != b.fileOrder)
+                return a.fileOrder < b.fileOrder;
             return a.subTestIndex < b.subTestIndex;
         });
 
@@ -7933,7 +7955,7 @@ void runTestsInDirectory(TestContext* context)
 
     if (deviceTests)
     {
-        runDeviceTestsInDeviceOrder(context, deviceTests->tests, useMultiThread);
+        runDeviceTestsInDeviceOrder(context, deviceTests->tests, files, useMultiThread);
     }
 }
 
