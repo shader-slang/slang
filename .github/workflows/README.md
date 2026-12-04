@@ -321,16 +321,17 @@ instead.
 Shared step bundles in [`../actions/`](../actions/), used as
 `uses: ./.github/actions/<name>`. Not workflows; they cannot be triggered.
 
-| Action                | Purpose                                                    |
-| --------------------- | ---------------------------------------------------------- |
-| `common-setup`        | Setup shared by every build job.                           |
-| `common-test-setup`   | Setup shared by every test job.                            |
-| `setup-llvm-from-gcs` | Fetches prebuilt LLVM, building only on a cache miss.      |
-| `setup-sccache`       | Installs and configures sccache.                           |
-| `setup-vulkan-icd`    | Works around a driver-specific Vulkan ICD failure.         |
-| `format-setup`        | Installs the formatting tools.                             |
-| `check-disk-space`    | Fails a job early when free disk space is low.             |
-| `claude-code-runner`  | Auth, setup, and result handling for the Claude workflows. |
+| Action                 | Purpose                                                    |
+| ---------------------- | ---------------------------------------------------------- |
+| `common-setup`         | Setup shared by every build job.                           |
+| `common-test-setup`    | Setup shared by every test job.                            |
+| `check-supported-apis` | Fails a test job early when a backend or API is missing.   |
+| `setup-llvm-from-gcs`  | Fetches prebuilt LLVM, building only on a cache miss.      |
+| `setup-sccache`        | Installs and configures sccache.                           |
+| `setup-vulkan-icd`     | Works around a driver-specific Vulkan ICD failure.         |
+| `format-setup`         | Installs the formatting tools.                             |
+| `check-disk-space`     | Fails a job early when free disk space is low.             |
+| `claude-code-runner`   | Auth, setup, and result handling for the Claude workflows. |
 
 ## 9. Other files here
 

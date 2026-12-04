@@ -3105,6 +3105,12 @@ local insts = {
 			min_operands = 2,
 		},
 	},
+	-- Declares that a debug variable lives at an address; operands are the debug variable and the address.
+	{
+		DebugDeclare = {
+			min_operands = 2,
+		},
+	},
 	{ DebugInlinedAt = { min_operands = 5 } },
 	{
 		DebugFunction = {

@@ -894,5 +894,6 @@ return {
 	["Type.BuiltinGenericType.HLSLStructuredBufferTypeBase.UnsizedRWStructuredBuffer"] = 918,
 	["sizedBufferToUnsizedBuffer"] = 919,
 	["Type.PtrTypeBase.BorrowInParamBase.ByValueBorrowInParam"] = 920,
-	["workgroupUniformLoad"] = 921
+	["DebugDeclare"] = 921,
+	["workgroupUniformLoad"] = 922
 }

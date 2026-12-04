@@ -561,6 +561,15 @@ IRInst* maybeSpecializeWithGeneric(
 }
 
 // Returns true if is not possible to produce side-effect from a value of `dataType`.
+//
+// We do not look into the elements of a composite type: a struct, tuple or array that holds a
+// pointer or class reference is still a value type here. This function only asks whether a value
+// of `dataType` can itself be used to access memory. Consider `struct Holder { Counter counter; }`
+// where `Counter` is a class. Code that receives a `Holder` must first extract `counter` with a
+// projection such as `get_field` before it can access the object, and the analysis of that
+// projected value already treats the object as unknown memory. For example, a callee that reads
+// `h.counter.value` is not inferred `ReadNone`, so its callers do not need to inspect the fields
+// of the `Holder` argument.
 bool isValueType(IRInst* dataType)
 {
     dataType = getResolvedInstForDecorations(unwrapAttributedType(dataType));
@@ -570,7 +579,6 @@ bool isValueType(IRInst* dataType)
     {
     case kIROp_StructType:
     case kIROp_InterfaceType:
-    case kIROp_ClassType:
     case kIROp_VectorType:
     case kIROp_MatrixType:
     case kIROp_TupleType:
@@ -903,6 +911,11 @@ void getTypeNameHint(StringBuilder& sb, IRInst* type)
     case kIROp_UnsizedArrayType:
         sb << "runtime_array<";
         getTypeNameHint(sb, type->getOperand(0));
+        sb << ">";
+        break;
+    case kIROp_OptionalType:
+        sb << "Optional<";
+        getTypeNameHint(sb, as<IROptionalType>(type)->getValueType());
         sb << ">";
         break;
     case kIROp_SubpassInputType:
@@ -1653,6 +1666,9 @@ bool isPtrLikeOrHandleType(IRInst* type)
     case kIROp_BorrowInParamType:
     case kIROp_ByValueBorrowInParamType:
     case kIROp_GLSLShaderStorageBufferType:
+    // A class-typed value is a reference to an object that any other reference to it can read
+    // and write, so it is a handle to mutable storage just like a pointer.
+    case kIROp_ClassType:
     // Work-graph output records are mutable handles, so treat them as pointer-like.
     case kIROp_ThreadNodeOutputRecordsType:
     case kIROp_GroupNodeOutputRecordsType:
@@ -1847,6 +1863,37 @@ bool canInstHaveSideEffectAtAddress(
         break;
     }
     return false;
+}
+
+bool canCallAccessAddress(
+    IRGlobalValueWithCode* func,
+    IRCall* call,
+    IRInst* addr,
+    Dictionary<IRInst*, bool>* calleeSideEffectCache)
+{
+    // A callee without side effects can still read memory. Consider this example, where `Counter`
+    // is a class and `gShared` refers to the same object as `c`:
+    //
+    //     int readShared() { return gShared.value; }
+    //
+    //     c.value = 1;
+    //     int r = readShared();
+    //     c.value = 2;
+    //
+    // `readShared` is `NoSideEffect`, but it reads the value of the first store. Unless `addr` is
+    // memory that only `func` can reach, only a `ReadNone` callee, which reads no memory beyond
+    // what its arguments point to, is known not to read it.
+    //
+    if (!isCallerExclusiveRoot(func, getRootAddr(addr)))
+    {
+        auto callee = call->getCallee();
+        if (!callee || !isReadNoneCallee(callee))
+            return true;
+    }
+
+    // Memory that the arguments point to is covered by the same check as for writes: an argument
+    // that may alias `addr` lets the callee both read and write it.
+    return canInstHaveSideEffectAtAddress(func, call, addr, calleeSideEffectCache);
 }
 
 IRInst* getUnitPoisonVal(IRBuilder* builder)
@@ -3330,6 +3377,14 @@ void legalizeDefUse(IRGlobalValueWithCode* func, TargetProgram* target)
                                 builder.setInsertBefore(use->getUser());
                                 IRCloneEnv env;
                                 auto clonedInst = Slang::cloneInst(&env, &builder, inst);
+
+                                // A hoistable clone (e.g. a type) is placed next to its
+                                // operands, not at the insert point. If it still does not
+                                // reach the use, rerunning would loop forever.
+                                if (!isInstAvailableAtBlock(*dom, clonedInst, userBlock))
+                                    SLANG_UNEXPECTED("legalizeDefUse: cannot make a hoistable inst "
+                                                     "available at its use site");
+
                                 builder.replaceOperand(use, clonedInst);
 
                                 // If any operands of the gep inst is not defined at the use site,
@@ -3665,6 +3720,7 @@ bool isDebugInfoInst(IRInst* inst)
     switch (inst->getOp())
     {
     case kIROp_DebugValue:
+    case kIROp_DebugDeclare:
     case kIROp_DebugVar:
     case kIROp_DebugLine:
     case kIROp_DebugLocationDecoration:
