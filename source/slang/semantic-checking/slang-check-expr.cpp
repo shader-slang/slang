@@ -78,6 +78,43 @@ Expr* SemanticsContext::ExprLocalScope::hoistBindings(ASTBuilder* astBuilder, Ex
     return expr;
 }
 
+/// Create a local temporary variable that is initialized with `expr`, and return it.
+///
+/// We declare the temporary in a `ScopeDecl`, so that it is a local variable wherever the
+/// expression appears. An expression in a statement already has one: the scope of the
+/// enclosing block. An expression that is not part of a statement does not. Consider this
+/// example:
+///
+///     interface IFoo { int f(); }
+///     IFoo makeFoo();
+///     struct S { int x = makeFoo().f(); }
+///
+/// Calling `f` opens the existential `makeFoo()`, which moves it into a temporary. The
+/// innermost container around the initial-value expression is the `struct` itself, and a
+/// variable declared there would be another field of `S`; likewise, one declared in a module
+/// would be a global shader parameter. We give such a temporary a `ScopeDecl` of its own
+/// instead. That scope has the container as its parent without being one of its members,
+/// like the scope of a block statement.
+///
+VarDecl* SemanticsVisitor::createLocalTempVar(Expr* expr)
+{
+    ContainerDecl* outerDecl = m_outerScope ? m_outerScope->containerDecl : nullptr;
+    ScopeDecl* scopeDecl = as<ScopeDecl>(outerDecl);
+    if (!scopeDecl)
+    {
+        scopeDecl = m_astBuilder->create<ScopeDecl>();
+        scopeDecl->parentDecl = outerDecl;
+    }
+
+    VarDecl* varDecl = m_astBuilder->create<VarDecl>();
+    scopeDecl->addMember(varDecl);
+    addModifier(varDecl, m_astBuilder->create<LocalTempVarModifier>());
+    varDecl->checkState = DeclCheckState::DefinitionChecked;
+    varDecl->nameAndLoc.loc = expr->loc;
+    varDecl->initExpr = expr;
+    varDecl->type.type = expr->type.type;
+    return varDecl;
+}
 
 /// Move `expr` into a temporary variable and execute `func` on that variable.
 ///
@@ -87,15 +124,7 @@ Expr* SemanticsContext::ExprLocalScope::hoistBindings(ASTBuilder* astBuilder, Ex
 template<typename F>
 Expr* SemanticsVisitor::moveTemp(Expr* const& expr, F const& func)
 {
-    VarDecl* varDecl = m_astBuilder->create<VarDecl>();
-    varDecl->parentDecl = nullptr;
-    if (m_outerScope && m_outerScope->containerDecl)
-        m_outerScope->containerDecl->addMember(varDecl);
-    addModifier(varDecl, m_astBuilder->create<LocalTempVarModifier>());
-    varDecl->checkState = DeclCheckState::DefinitionChecked;
-    varDecl->nameAndLoc.loc = expr->loc;
-    varDecl->initExpr = expr;
-    varDecl->type.type = expr->type.type;
+    VarDecl* varDecl = createLocalTempVar(expr);
 
     auto varDeclRef = makeDeclRef(varDecl);
 
