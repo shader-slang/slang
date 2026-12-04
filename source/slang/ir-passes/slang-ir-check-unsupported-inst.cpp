@@ -1,5 +1,6 @@
 #include "slang-ir-check-unsupported-inst.h"
 
+#include "slang-ir-sccp.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
 #include "slang/slang-rich-diagnostics.h"
@@ -205,6 +206,48 @@ void checkUnsupportedResourceLocals(IRModule* module, TargetRequest* target, Dia
         if (func)
             checkUnsupportedResourceLocals(func, target, shouldUseD3DStorageRules, sink);
     }
+}
+
+/// Return true if `target` rejects an instruction with opcode `op` whose operands are constants and
+/// whose result is target-defined. WGSL rejects every such division, remainder and shift when the
+/// shader is created, because its operands are const-expressions. The DXIL validator rejects such a
+/// division or remainder, because DXC folds it to an undefined value, but HLSL masks the shift
+/// count, so shifts are accepted.
+static bool doesTargetRejectTargetDefinedConstantIntOp(TargetRequest* target, IROp op)
+{
+    if (isWGPUTarget(target))
+        return true;
+    if (isD3DTarget(target))
+        return op == kIROp_Div || op == kIROp_IRem;
+    return false;
+}
+
+void checkTargetDefinedConstantIntOps(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
+{
+    if (!isWGPUTarget(target) && !isD3DTarget(target))
+        return;
+
+    overAllBlocks(
+        module,
+        [&](IRBlock* block)
+        {
+            for (auto inst : block->getChildren())
+            {
+                if (!doesTargetRejectTargetDefinedConstantIntOp(target, inst->getOp()))
+                    continue;
+
+                TargetDefinedConstantIntOp targetDefinedOp;
+                if (!isTargetDefinedConstantIntOp(inst, targetDefinedOp))
+                    continue;
+
+                sink->diagnose(Diagnostics::TargetDefinedValueNotSupportedOnTarget{
+                    .arg0Val = targetDefinedOp.arg0Val,
+                    .op = targetDefinedOp.op,
+                    .arg1Val = targetDefinedOp.arg1Val,
+                    .target = target->getTarget(),
+                    .location = inst->sourceLoc});
+            }
+        });
 }
 
 // True if `target` is a C++/CUDA *kernel* output target. The `String` type is

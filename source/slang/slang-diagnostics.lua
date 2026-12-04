@@ -6570,6 +6570,13 @@ warning(
     span { loc = "location", message = "the entry point runs with ~targetWaveSize:int-lane waves, so code that assumes ~waveSize:int lanes per wave computes wrong results" }
 )
 
+err(
+    "target-defined-value-not-supported-on-target",
+    56116,
+    "target-defined value is not supported on this target",
+    span { loc = "location", message = "the value of expression ~arg0Val ~op ~arg1Val is target-defined, and target '~target:CodeGenTarget' rejects it." }
+)
+
 -- SPIRV (57001-57007)
 
 warning(

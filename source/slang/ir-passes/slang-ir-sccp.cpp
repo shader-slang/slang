@@ -75,6 +75,61 @@ static MathIntType getMathIntTypeOfIRIntType(const IRType* type)
     return getMathIntTypeOfIRIntType(type->getOp());
 }
 
+/// Return the `MathIntValue` of the integer constant `irConst`, in the type of the constant.
+static MathIntValue getMathIntValueOfIRIntLit(IRIntLit* irConst)
+{
+    return MathIntValue::constructFromValue(
+        getMathIntTypeOfIRIntType(irConst->getDataType()),
+        irConst->value.intVal);
+}
+
+bool isTargetDefinedConstantIntOp(IRInst* inst, TargetDefinedConstantIntOp& outOp)
+{
+    MathIntResult (*evalFunc)(const MathIntType&, const MathIntValue&, const MathIntValue&) =
+        nullptr;
+    const char* opName = nullptr;
+    switch (inst->getOp())
+    {
+    case kIROp_Div:
+        evalFunc = MathIntOps::div;
+        opName = "/";
+        break;
+    case kIROp_IRem:
+        evalFunc = MathIntOps::rem;
+        opName = "%";
+        break;
+    case kIROp_Lsh:
+        evalFunc = MathIntOps::lsh;
+        opName = "<<";
+        break;
+    case kIROp_Rsh:
+        evalFunc = MathIntOps::rsh;
+        opName = ">>";
+        break;
+    default:
+        return false;
+    }
+
+    // Vector operands and non-constant operands are not folded by SCCP, so their results are not
+    // known to be target-defined.
+    auto lhs = as<IRIntLit>(inst->getOperand(0));
+    auto rhs = as<IRIntLit>(inst->getOperand(1));
+    if (!lhs || !rhs)
+        return false;
+
+    const MathIntValue lhsVal = getMathIntValueOfIRIntLit(lhs);
+    const MathIntValue rhsVal = getMathIntValueOfIRIntLit(rhs);
+    const MathIntResult res =
+        evalFunc(getMathIntTypeOfIRIntType(inst->getDataType()), lhsVal, rhsVal);
+    if ((res.flags & MathIntResult::TargetDefined) == 0U)
+        return false;
+
+    outOp.arg0Val = lhsVal.toString();
+    outOp.op = opName;
+    outOp.arg1Val = rhsVal.toString();
+    return true;
+}
+
 // This file implements the Sparse Conditional Constant Propagation (SCCP) optimization.
 //
 // We will apply the optimization over individual functions, so we will start with
