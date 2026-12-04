@@ -380,6 +380,14 @@ public:
 
     SourceFile* loadSourceFile(String pathFrom, String path);
 
+    /// Load a file dependency recorded in a binary module, other than the module's own source.
+    /// Such paths are recorded relative to the module's source file, so that location is tried
+    /// before the regular lookup from the binary module's path and the search directories.
+    SourceFile* loadBinaryModuleFileDependency(
+        String const& binaryModulePath,
+        String const& moduleSourcePath,
+        String const& dependencyPath);
+
     void loadParsedModule(
         RefPtr<FrontEndCompileRequest> compileRequest,
         RefPtr<TranslationUnitRequest> translationUnit,
