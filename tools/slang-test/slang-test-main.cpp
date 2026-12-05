@@ -92,6 +92,19 @@ struct TestOptions
     }
     bool isNonExhaustiveDiagTest() const { return commandOptions.containsKey("non-exhaustive"); }
 
+    /// Return false when the test line has the option `cache-device=false`.
+    ///
+    /// A test can grow the memory that a device holds, and the device keeps that memory until it
+    /// is destroyed. For example, `tests/bugs/stk-chk.slang` puts 16 KB arrays on the stack of
+    /// each thread, and the Vulkan driver then holds about 4 GB of memory for the device. A
+    /// cached device stays alive for the next tests in the same test-server, so such a test opts
+    /// out of the cache and gets a device that is destroyed when the test ends.
+    bool allowsDeviceCache() const
+    {
+        String value;
+        return !commandOptions.tryGetValue("cache-device", value) || value != "false";
+    }
+
     Type type = Type::Normal;
 
     String command;
@@ -661,6 +674,15 @@ static SlangResult _addTestLine(
         }
         return SLANG_E_INVALID_ARG;
     };
+
+    String cacheDeviceValue;
+    if (testDetails.options.commandOptions.tryGetValue("cache-device", cacheDeviceValue) &&
+        cacheDeviceValue != "false")
+    {
+        return reportError(
+            "the only value of the option 'cache-device=' is 'false'. The value is ",
+            cacheDeviceValue);
+    }
 
     const bool isMultiTargetLine = _isMultiTargetLine(testDetails.options);
 
@@ -4045,7 +4067,7 @@ TestResult runCompileTarget(TestContext* context, TestInput& input)
     CommandLine cmdLine;
     cmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "render-test"));
     cmdLine.addArg(input.filePath);
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -5056,7 +5078,7 @@ TestResult runPerformanceProfile(TestContext* context, TestInput& input)
     cmdLine.addArg(input.filePath);
     cmdLine.addArg("-performance-profile");
 
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -5221,7 +5243,7 @@ TestResult runComputeComparisonImpl(
     cmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "render-test"));
     cmdLine.addArg(filePath999);
 
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -5356,7 +5378,7 @@ TestResult doRenderComparisonTestRun(
     cmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "render-test"));
     cmdLine.addArg(filePath);
 
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -8144,6 +8166,14 @@ SlangResult innerMain(int argc, char** argv)
     if (options.verbosity >= VerbosityLevel::Info)
     {
         StdWriters::getOut().print("Supported backends:%s\n", supportedBackends.getBuffer());
+
+        // Log the server count together with the detected core count, so that a log shows
+        // whether the count came from the machine or from `-server-count`.
+        const unsigned int coreCount = std::thread::hardware_concurrency();
+        StdWriters::getOut().print(
+            "Test server count: %d (logical CPU cores: %s)\n",
+            options.serverCount,
+            coreCount == 0 ? "unknown" : String((int)coreCount).getBuffer());
     }
 
     context.setMaxTestRunnerThreadCount(options.serverCount);

@@ -8,6 +8,14 @@
 #include "core/slang-smart-pointer.h"
 #include "test-reporter.h"
 
+// The number of test servers that slang-test uses when the user does not pass `-server-count`.
+//
+// We pick the number of logical CPU cores, so that each test server can keep one core busy.
+// A cloud virtual machine can report many more cores than it can actually use, so we cap
+// the result at 32. When the core count is unknown, we use 4. For example, an unknown
+// core count gives 4, 2 cores give 2, 8 cores give 8, and 128 cores give 32.
+int getDefaultServerCount();
+
 enum class SpawnType
 {
     Default,          ///< Default - typically uses shared library, on CI may use TestServer
@@ -99,8 +107,9 @@ struct Options
     // If true, print detailed adapter information
     bool showAdapterInfo = false;
 
-    // Maximum number of test servers to run.
-    int serverCount = 1;
+    // Maximum number of test servers to run. The default depends on the core count of the machine.
+    // See `chooseDefaultServerCount`.
+    int serverCount = getDefaultServerCount();
 
     // The slangc optimization-level argument injected for tests that do not specify their own
     // optimization level. It can be set from "-O0" through "-O3" and defaults to "-O0".
