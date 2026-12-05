@@ -162,12 +162,9 @@ SLANG_UNIT_TEST(slangTestTargetArgs, NoRenderApi)
 SLANG_UNIT_TEST(slangTestTargetDefinition, NoRenderApi)
 {
     // The macro name is `TARGETS_` and the label in capital letters.
-    SLANG_CHECK(
-        getTestTargetDefinition(getTestTarget(TestTargetFlag::Metal)) == "-DTARGETS_METAL");
-    SLANG_CHECK(
-        getTestTargetDefinition(getTestTarget(TestTargetFlag::Dx12)) == "-DTARGETS_DX12");
-    SLANG_CHECK(
-        getTestTargetDefinition(getTestTarget(TestTargetFlag::Glsl)) == "-DTARGETS_GLSL");
+    SLANG_CHECK(getTestTargetDefinition(getTestTarget(TestTargetFlag::Metal)) == "-DTARGETS_METAL");
+    SLANG_CHECK(getTestTargetDefinition(getTestTarget(TestTargetFlag::Dx12)) == "-DTARGETS_DX12");
+    SLANG_CHECK(getTestTargetDefinition(getTestTarget(TestTargetFlag::Glsl)) == "-DTARGETS_GLSL");
 
     // Every target gives a valid macro name.
     for (Index i = 0; i < getTestTargetCount(); ++i)
