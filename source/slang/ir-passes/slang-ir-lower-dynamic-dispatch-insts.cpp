@@ -1084,9 +1084,10 @@ struct SequentialIDTagLoweringContext : public InstPassBase
 
 
     // Returns, for each interface, the sequential IDs that witness tables in this module already
-    // carry. Those IDs come from explicit overrides, such as
-    // `createTypeConformanceComponentType(..., conformanceIdOverride)` or the
-    // `-conformance Type:Interface=ID` option, which put an `IRSequentialIDDecoration` on the
+    // carry. Those IDs come from explicit sources, such as
+    // `createTypeConformanceComponentType(..., conformanceIdOverride)`, the
+    // `-conformance Type:Interface=ID` option, or a `[__ConformanceID(...)]` attribute on the
+    // conformance's declaration in source, which put an `IRSequentialIDDecoration` on the
     // conformance's witness table before this pass runs.
     //
     // Consider `-conformance TriHit:IHit=0 -conformance CurveHit:IHit=1` in a program that also

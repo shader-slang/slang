@@ -997,6 +997,24 @@ struct SharedSemanticsContext : public RefObject
     /// Needed for handling `__include`s.
     TranslationUnitRequest* m_translationUnitRequest = nullptr;
 
+    /// Explicit conformance IDs declared with `[__ConformanceID(...)]` in the module being
+    /// checked. The outer key is the mangled name of the *interface type* (not the
+    /// `InterfaceDecl`), so two specializations of one generic interface are separate ID
+    /// spaces while alias spellings of one interface share one space (the bases visitor
+    /// canonicalizes before registering). The inner dictionary maps each declared ID to
+    /// the location that first used it, for the duplicate diagnostic's "first declared
+    /// here" note. The check on inheritance declarations uses this for best-effort
+    /// detection of two visible conformances to the same interface that claim the same
+    /// ID; it cannot catch collisions across modules.
+    Dictionary<String, Dictionary<UInt, SourceLoc>> m_declaredConformanceIDsByInterfaceName;
+
+    /// The synthetic `&`-conjunction element currently being checked by the bases
+    /// visitor's flattening loop, or null. Only these elements cannot carry a per-base
+    /// attribute; the original declaration (the first element) can, even though its
+    /// base is rewritten to a syntax-less type too. Lives on the shared context so the
+    /// fresh visitor instances that `ensureDecl` creates can see it.
+    InheritanceDecl* m_flattenedConjunctionElement = nullptr;
+
     DiagnosticSink* getSink() { return m_sink; }
 
     CompilerOptionSet& getOptionSet() { return m_linkage->m_optionSet; }

@@ -11303,6 +11303,42 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             irWitnessTable->moveToEnd();
         }
 
+        // An explicit conformance ID from a `[__ConformanceID(...)]` attribute on the
+        // inheritance declaration decorates the witness table directly, using the same
+        // representation the API and command-line override paths use, so the automatic
+        // ID assignment pass keeps this ID and allocates around it.
+        //
+        // This must stay after the `!hasDecorationOrChild()` block above: that block
+        // links the table and fills its entries, but only runs on a table that has no
+        // decoration or child yet — an ID decoration added earlier would make its guard
+        // true and silently skip both the linkage name and every entry. Only a
+        // user-written inheritance declaration can reach here with an attribute (the
+        // checker's `&`-conjunction flattening creates modifier-less decls), and the
+        // `findDecoration` check keeps a table re-lowered for a type-conformance
+        // component from being decorated twice. The `(uint32_t)` cast is lossless
+        // because the attribute checker range-checked the folded value to
+        // [0, 0xFFFFFFFF] before storing it.
+        if (auto conformanceIDAttr = inheritanceDecl->findModifier<ConformanceIDAttribute>())
+        {
+            // The attribute checker guarantees a folded, in-range constant; the guard
+            // mirrors the checker-side one because a module deserialized from a
+            // `.slang-module` file is not re-checked before its AST is lowered, and the
+            // release assert keeps a malformed deserialized attribute loud instead of
+            // silently switching the conformance to an auto-assigned ID or truncating
+            // an out-of-range value.
+            auto idVal = as<ConstantIntVal>(conformanceIDAttr->id);
+            SLANG_RELEASE_ASSERT(
+                idVal && idVal->getValue() >= 0 && idVal->getValue() <= 0xFFFFFFFF);
+            {
+                if (!irWitnessTable->findDecoration<IRSequentialIDDecoration>())
+                {
+                    subBuilder->addSequentialIDDecoration(
+                        irWitnessTable,
+                        (uint32_t)idVal->getValue());
+                }
+            }
+        }
+
         return LoweredValInfo::simple(
             finishOuterGenerics(subBuilder, irWitnessTable, outerGeneric));
     }
@@ -16115,7 +16151,35 @@ struct TypeConformanceIRGenContext
         builder->addDynamicDispatchWitnessDecoration(witness);
         if (conformanceIdOverride != -1)
         {
-            builder->addSequentialIDDecoration(witness, conformanceIdOverride);
+            // A witness lowered here can already carry a `SequentialIDDecoration` from a
+            // `[__ConformanceID(...)]` attribute in the source module (the witness is
+            // lowered through the same `visitInheritanceDecl` path). The two are both
+            // explicit sources of the same ID, so they must agree: at link time the
+            // linker keeps whichever definition it picks and drops the other, which
+            // would silently mis-dispatch, so diagnose a conflict instead of racing.
+            if (auto existing = witness->findDecoration<IRSequentialIDDecoration>())
+            {
+                if (getIntVal(existing->getOperand(0)) != conformanceIdOverride)
+                {
+                    auto witnessTable = cast<IRWitnessTable>(witness);
+                    StringBuilder concreteTypeStr, interfaceTypeStr;
+                    printDiagnosticArg(concreteTypeStr, witnessTable->getConcreteType());
+                    printDiagnosticArg(
+                        interfaceTypeStr,
+                        cast<IRWitnessTableType>(witnessTable->getDataType())
+                            ->getConformanceType());
+                    sink->diagnose(Diagnostics::ConflictingExplicitConformanceId{
+                        .concreteType = concreteTypeStr.produceString(),
+                        .interfaceType = interfaceTypeStr.produceString(),
+                        .sourceId = (int64_t)getIntVal(existing->getOperand(0)),
+                        .overrideId = (int64_t)conformanceIdOverride,
+                        .location = witness->sourceLoc});
+                }
+            }
+            else
+            {
+                builder->addSequentialIDDecoration(witness, conformanceIdOverride);
+            }
         }
         module->buildMangledNameToGlobalInstMap();
         return module;
