@@ -59,7 +59,8 @@ def line_panel(labels, series, title, unit="", width=620, height=300):
     step = max(1, n // 6)
     for i, lab in enumerate(labels):
         if i % step == 0 or i == n - 1:
-            s.append(f'<text x="{x(i):.1f}" y="{height - 8}" text-anchor="middle" '
+            anchor = "start" if i == 0 else "end" if i == len(labels) - 1 else "middle"
+            s.append(f'<text x="{x(i):.1f}" y="{height - 8}" text-anchor="{anchor}" '
                      f'fill="#666">{esc(str(lab))}</text>')
     lx = pad_l
     for name, color, vs in series:

@@ -55,11 +55,13 @@ def lifecycle_graph(data, row, reference=False):
 
 
 def stack_body(values, used, maximum, svg):
+    label_width = min(420, max(155, 16 + 7 * max((len(label) for label,_ in values), default=0)))
+    plot_width = 1000 - label_width - 110
     for i,(label,parts) in enumerate(values):
-        y = 42+i*28; x=155
+        y = 42+i*28; x=label_width
         svg.append(f'<text x="8" y="{y+14}">{esc(label)}</text>')
         for name,color in used:
-            value=parts.get(name,0); width=value/maximum*735
+            value=parts.get(name,0); width=value/maximum*plot_width
             svg.append(f'<rect x="{x:.2f}" y="{y}" width="{width:.2f}" height="18" fill="{color}"><title>{esc(name)}: {value:.3f} ms</title></rect>')
             x+=width
         svg.append(f'<text x="{x+5:.2f}" y="{y+14}">{sum(parts.values()):.2f}</text>')
