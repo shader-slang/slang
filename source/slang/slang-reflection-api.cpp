@@ -849,8 +849,16 @@ SLANG_API SlangReflectionType* spReflectionType_applySpecializations(
     if (!type || !genericDeclRef)
         return nullptr;
 
-    return convert(
-        substituteType(SubstitutionSet(genericDeclRef), type->getASTBuilderForReflection(), type));
+    // `substituteType` and `convert` can resolve types, associated-type lookups, and type packs
+    // through the thread-local current AST builder. Reflection calls can run on a thread with no
+    // active builder or with a stale builder from another session, so we scope this type's own
+    // `getASTBuilderForReflection()` here (matching `spReflectionFunction_GetResultType`, whereas
+    // the variable, function, and generic `applySpecializations` siblings scope the builder from
+    // their declaration's owning module linkage).
+    auto astBuilder = type->getASTBuilderForReflection();
+    SLANG_AST_BUILDER_RAII(astBuilder);
+
+    return convert(substituteType(SubstitutionSet(genericDeclRef), astBuilder, type));
 }
 
 SLANG_API SlangResourceShape spReflectionType_GetResourceShape(SlangReflectionType* inType)
