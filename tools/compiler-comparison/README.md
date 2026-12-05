@@ -1,0 +1,189 @@
+# CUDA/HLSL compiler comparisons
+
+A focused Windows suite for tracking Slang against equivalent CUDA/NVRTC and
+HLSL/DXC implementations. Six fixed cases cover indexed local arrays, nested
+loops, and material specialization. Each has three editable shader files under
+`shaders/<case>/`: `main.slang`, `reference.cu`, and `reference.hlsl`.
+No benchmark shader source is generated. There are no ray-tracing workloads,
+Vulkan references, optimized-reference searches, or service dependencies.
+
+## Local run
+
+Build the standalone harness against the Slang package being measured. This does
+not build Slang. Use the same RHI source revision for daily and release runs.
+Initialize the repository's `external/slang-rhi` submodule first, or pass an
+explicit `-DSLANG_RHI_SOURCE_DIR=<pinned-checkout>`. Local validation uses RHI
+`b856e6350ea09f63a16a6c7497faa1d741fdd735`. Keep that checkout fixed when
+reproducing the local release comparisons.
+
+```powershell
+cmake -S tools/compiler-comparison -B tools/compiler-comparison/build -A x64 `
+  -DSLANG_ROOT=C:/slang-packages/2026.19 -DDXC_ROOT=C:/VulkanSDK/1.4.357.0
+cmake --build tools/compiler-comparison/build --config Release
+```
+
+CUDA headers are read from `CUDA_PATH`, or set `-DCUDA_ROOT=<toolkit>`.
+Copy `config.example.json` to `local.json` alongside it and set your package,
+compiler-library paths and actual GPU driver version. Paths are relative to the
+configuration file, unless absolute. The default architecture is 89 (RTX 4090);
+set the appropriate CUDA architecture when using another GPU.
+
+```powershell
+python tools/compiler-comparison/suite.py run `
+  --config tools/compiler-comparison/local.json --label my-local-run
+python tools/compiler-comparison/suite.py report
+```
+
+Open `tools/compiler-comparison/results/compiler-comparison/index.html` in a
+browser. It lists the six tests and measured backends. Each test page contains
+Slang/reference compile and runtime graphs plus separate phase stacks. Raw JSON
+links retain samples, dispersion, loaded-library paths and artifact hashes.
+Use `--results <directory>` on every command to choose another local results root.
+
+The default workload dimensions are fixed: 2,097,152 elements, with per-case
+batches specified in `suite.DEFAULTS`. Both implementations use the same batch.
+GPU samples require at least 20 ms per batch and at most 5% pooled relative MAD.
+Unstable/short samples remain archived but leave gaps in runtime graphs. This
+quality gate is not a regression threshold. Change dimensions explicitly in the
+config when tuning another machine; the report starts a separate comparison
+contract instead of joining incompatible points.
+
+## What is compared
+
+- Slang source to PTX versus CUDA C++ source to PTX through NVRTC.
+- Slang source to DXIL versus HLSL source to DXIL through DXC.
+- Execution of those exact binaries with the same RHI, GPU, input data, bindings,
+  dispatch dimensions and timestamp boundaries.
+
+This is an equivalent-algorithm comparison, not identical frontend work. The
+material Slang shaders use interfaces/generics; the CUDA/HLSL references flatten
+those abstractions into equivalent arithmetic. References are not claimed to be
+optimal hardware performance targets. All outputs are independently checked
+against CPU expectations before and after runtime sampling. A private one-entry
+RHI cache supplies the selected binary, using Slang only for matching reflection;
+cache misses fail rather than recompiling silently.
+
+Both paths use FP32, 64-thread groups, maximum optimization, the same CUDA
+architecture, and row-major defaults. DXIL uses compute shader model 6.6, HLSL
+2021, enabled 16-bit types and suppressed downstream warnings. CUDA uses C++17,
+default non-fast-math semantics with FMA contraction enabled, and suppressed
+warnings. The direct-reference options were checked against the NVRTC/DXC
+downstream drivers in Slang 2026.18 through 2026.23. When adding a release with a different downstream
+policy, audit that policy rather than silently treating changed semantics as
+comparable. CPU validation uses a relative/absolute floating-point tolerance,
+not bit equality between languages.
+
+Slang and references receive pinned NVRTC/DXC paths. The separate profiling
+process reports actual loaded modules; collection rejects a different compiler
+or downstream DLL. Compiler imports are dynamically loaded in the common harness,
+not linked/preloaded selectively. Generated PTX architecture is checked, and
+cold/warm output hashes must agree. RHI must report the same Slang version as the
+selected package. Hardware, driver, source, reference-library, dimensions, harness
+and phase-schema changes split history; Slang version changes do not.
+
+## Compile boundaries and phase attribution
+
+Lean comparisons use `compare-compile.exe`, without per-phase clocks or optional
+compiler performance logging. Successful diagnostic text is not copied/printed.
+
+| Metric       | Boundary                                                                                                                          |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| Cold API     | Fresh process: DLL load, compiler-context initialization, fresh request, compilation, copied PTX/DXIL output and request cleanup. |
+| Warm API     | Resident compiler context after two warmups: fresh session/program/request through output copying and request cleanup.            |
+| Cold command | Parent process wall time around one harness invocation, including file I/O, startup and teardown.                                 |
+| Warm service | Parent wall time around one resident-harness request, including IPC and file I/O.                                                 |
+
+API time is contained in command/service time; never add them. These are harness
+boundaries, not stock `slangc`, `nvcc` or `dxc` executable timings. Cold means
+process/context cold. OS caches are not flushed. GPU JIT, pipeline setup and GPU
+execution are outside compiler clocks. GPU timing covers a serialized batch of
+dispatches divided by batch size; it excludes compilation, uploads and validation.
+
+`compare-profile.exe` is a separate build of the same driver with phase clocks
+compiled in. Slang, NVRTC and DXC are profiled separately from lean comparisons.
+The API lifecycle stacks show DLL loading, explicit context/session/program
+creation, module loading, composition, linking, code generation, output copying,
+request cleanup, and a measured residual. Some libraries initialize lazily inside
+program creation or compilation; labels name measured API boundaries, not guessed
+internal activity. Slang's code-generation call includes downstream compilation.
+
+Each lifecycle sample's exclusive slices tile its measured API interval. Stacks
+use arithmetic means so they still tile the mean total; they are not rescaled to
+lean medians. `other` includes bookkeeping and profiler overhead. Global-context
+teardown is outside the API boundary and inside cold command time.
+
+A third, separate Slang CLI pass requests detailed compiler timers (coarse fallback
+is labeled). Its stack reuses compile-perf's exclusive phase buckets and colors.
+It explains `compileInner`; initialization outside that interval is not included.
+These CLI slices, API lifecycle stacks and lean totals are different observations;
+they must not be added together. API lifecycle profiling binaries must hash identically to the
+corresponding lean outputs. The CLI timer pass uses a separate compilation path.
+
+## Daily tracking and release backfills
+
+For a daily job, build Slang and both harnesses for the desired commit, record the
+actual 40-character compiler commit in `slang_revision` in the machine config,
+and invoke:
+
+```powershell
+python tools/compiler-comparison/suite.py run --config machine.json `
+  --kind daily --label (Get-Date -AsUTC -Format yyyy-MM-dd) --results C:/perf-local
+```
+
+The same command can be called by CI or a host scheduler. This branch provides
+the collection/archive contract; it does not activate a GPU job on this machine
+or change existing nightly jobs. Local runs do not masquerade as daily ToT runs.
+
+Release backfills use the same suite and fixed reference tools. Build the harness
+in a separate directory for each release package with `-DSLANG_ROOT=<package>`;
+keep RHI and GPU settings fixed. Each config names that release's harnesses and
+package. Existing `tools/compile-perf/fetch_releases.py` can fetch packages; package
+selection/download is deliberately separate from measurement.
+
+Create a matrix such as:
+
+```json
+[
+  { "release": "v2026.18", "config": "release-2026.18.json" },
+  { "release": "v2026.19", "config": "release-2026.19.json" }
+]
+```
+
+```powershell
+python tools/compiler-comparison/suite.py backfill --matrix releases.json --results C:/perf-local
+```
+
+Main release tags are required; patch tags are excluded. The reported compiler
+version must match the release label. Unsupported old compilers fail explicitly;
+other matrix entries still run. Daily and release histories are shown separately,
+with the latest 30 daily labels and last five main releases. Every attempt has a
+unique directory. Failed latest attempts stay visible instead of falling back to
+older successful results.
+
+## Store in slang-compile-perf later
+
+Local archives live under `compiler-comparison/<kind>/<label>/<attempt>/` and
+include binaries/logs for investigation. The JSON is self-contained for rendering.
+To stage observations in an existing `slang-compile-perf` checkout later:
+
+```powershell
+python tools/compiler-comparison/archive.py --source C:/perf-local `
+  --destination C:/work/slang-compile-perf
+```
+
+This copies immutable result JSON and regenerates HTML under
+`compiler-comparison/`. It excludes local binaries, intermediate files and machine
+configuration files. Identical replay is accepted; conflicting attempts are
+rejected. It neither commits nor pushes. CI can commit that directory through the
+results repository's normal publication workflow when enabled. No credentials or
+remote writes are needed for local runs.
+
+## Verification
+
+```powershell
+python -m unittest discover -s tools/compiler-comparison -p 'test_*.py'
+```
+
+CPU-only tests cover contract changes, phase/lean protocol separation, failed
+attempt publication, release matrices and authored-source coverage. Actual GPU
+coverage requires a successful collection on the requested backend.

@@ -1,0 +1,10 @@
+{
+  "slang_root": "C:/slang-packages/2026.19",
+  "compile_driver": "build/Release/compare-compile.exe",
+  "runtime_driver": "build/Release/compare-runtime.exe",
+  "profile_driver": "build/Release/compare-profile.exe",
+  "dxc": "C:/VulkanSDK/1.4.357.0/Bin/dxcompiler.dll",
+  "nvrtc": "C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.0/bin/x64/nvrtc64_130_0.dll",
+  "driver_id": "replace with actual GPU driver version",
+  "arch": "89"
+}
