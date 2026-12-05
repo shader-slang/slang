@@ -2,7 +2,7 @@
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-render-feature cooperative-vector -dx12-experimental -output-using-type -profile cs_6_9 -Xdxc -Vd
 //TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK):-output-using-type
 
-//TEST(compute):SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_9 -entry computeMain
+//TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_9 -entry computeMain
 //DXIL: result code = 0
 
 // CHECK: type: float

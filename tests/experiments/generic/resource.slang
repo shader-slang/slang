@@ -1,6 +1,6 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
-/* A test to use generics around resource/built in types. 
+/* A test to use generics around resource/built in types.
 
 This test shouldn't compile (wrong type for the Texture1D, but gives this error, which doesn't really explain the problem.
 
@@ -22,14 +22,14 @@ struct Another<T>
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
 
     Another<int> a;
-    
+
     a.z = index;
     a.tex = tex;
-    
+
 	outputBuffer[index] = a.z + a.tex.Load(index);
 }
 

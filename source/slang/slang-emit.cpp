@@ -2806,9 +2806,11 @@ Result linkAndOptimizeIR(
 
     // If we are generating code for CUDA, we should translate all immutable buffer loads to
     // using `__ldg` intrinsic for improved performance.
+    // For aligned loads and stores through device pointers, we will also create a wrapper struct
+    // type with an alignment decoration, and rewrite the access to go through the wrapper struct.
     if (isCUDATarget(targetRequest))
     {
-        SLANG_PASS(lowerImmutableBufferLoadForCUDA, targetProgram);
+        SLANG_PASS(lowerImmutableOrAlignedBufferLoadForCUDA, targetProgram);
     }
 
     SLANG_PASS(performForceInlining);
@@ -4010,27 +4012,15 @@ SlangResult emitLLVMForEntryPoints(CodeGenContext* codeGenContext, ComPtr<IArtif
     // lowered/legalized into host style.
     case CodeGenTarget::HostObjectCode:
     case CodeGenTarget::ShaderObjectCode:
-        {
-            IArtifact* artifact = nullptr;
-            emitLLVMObjectFromIR(codeGenContext, irModule, &artifact);
-            outArtifact = ComPtr<IArtifact>(artifact);
-        }
+        emitLLVMObjectFromIR(codeGenContext, irModule, outArtifact.writeRef());
         break;
     case CodeGenTarget::HostLLVMIR:
     case CodeGenTarget::ShaderLLVMIR:
-        {
-            IArtifact* artifact = nullptr;
-            emitLLVMAssemblyFromIR(codeGenContext, irModule, &artifact);
-            outArtifact = ComPtr<IArtifact>(artifact);
-        }
+        emitLLVMAssemblyFromIR(codeGenContext, irModule, outArtifact.writeRef());
         break;
     case CodeGenTarget::HostHostCallable:
     case CodeGenTarget::ShaderHostCallable:
-        {
-            IArtifact* artifact = nullptr;
-            emitLLVMJITFromIR(codeGenContext, irModule, &artifact);
-            outArtifact = ComPtr<IArtifact>(artifact);
-        }
+        emitLLVMJITFromIR(codeGenContext, irModule, outArtifact.writeRef());
         break;
     }
 
