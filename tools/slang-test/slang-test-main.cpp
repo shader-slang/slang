@@ -753,9 +753,9 @@ static SlangResult _addTestLine(
 }
 
 // Reports a gather-phase message on the reporter, or to stderr when no reporter exists (a
-// gather pass without a context). The reporter owns line handling, so the stderr form appends
-// the newline the reporter adds itself. Stating each message once keeps the gather paths of
-// `_gatherTestsForFile` short.
+// gather pass without a context). The stderr form ends with a newline, like the fprintf forms
+// it replaces; for error messages the reporter adds that line ending itself. Stating each
+// message once keeps the gather paths of `_gatherTestsForFile` short.
 static void _reportGatherMessage(
     TestReporter* testReporter,
     TestMessageType type,
