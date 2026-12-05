@@ -12,7 +12,7 @@
 //TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl
 
 // There are some issues with the Metal backend when using glsl-style syntax - this should be fixed.
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):-entry computeMain -source-language glsl -xslang -DTARGET_METAL
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):-entry computeMain -source-language glsl
 
 #version 430
 
