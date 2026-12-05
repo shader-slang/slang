@@ -124,6 +124,24 @@ void DeviceCache::enterGroup(const char* group)
     currentGroup = group;
 }
 
+void DeviceCache::releaseDevicesOfType(rhi::DeviceType deviceType)
+{
+    std::lock_guard<std::mutex> lock(getMutex());
+    auto& deviceCache = getDeviceCache();
+    for (auto it = deviceCache.begin(); it != deviceCache.end();)
+    {
+        if (it->first.deviceType == deviceType)
+        {
+            it = deviceCache.erase(it);
+            getStats().evictions++;
+        }
+        else
+        {
+            ++it;
+        }
+    }
+}
+
 SlangResult DeviceCache::acquireDevice(
     const rhi::DeviceDesc& desc,
     rhi::IDevice** outDevice,

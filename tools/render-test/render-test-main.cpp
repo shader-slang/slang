@@ -2100,7 +2100,9 @@ static SlangResult _innerMain(
             }
             else
             {
-                // Not caching: create the device wired to a fresh retained bridge.
+                // Not caching: create the device wired to a fresh retained bridge. A cached device
+                // of the same type is released first, so that this device is not a shared one.
+                DeviceCache::releaseDevicesOfType(desc.deviceType);
                 deviceBridge = renderer_test::createRetainedCoreToRHIDebugBridge();
                 desc.debugCallback = deviceBridge.Ptr();
                 res = rhi::getRHI()->createDevice(desc, rhiDevice.writeRef());
