@@ -23221,12 +23221,17 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
             }
 
             // An instance of a class is a reference-counted heap object, which only host C++
-            // code can allocate and free, so every class requires the host C++ target. The
-            // requirement combines with the `[require]` attributes of the class as the
-            // requirement of an enclosing declaration does: it narrows an alternative for C++,
-            // and it adds no alternative, so `[require(hlsl)] class` still requires `hlsl`.
+            // code can allocate and free, so every class requires the host C++ target, and its
+            // `[require]` attributes narrow that requirement further. If the attributes name
+            // only other targets, as in `[require(hlsl)] class`, the two have no target in
+            // common, and the requirement is the invalid set, which no target satisfies. We
+            // return the invalid set here because `nonDestructiveJoin` below leaves it out.
             if (as<ClassDecl>(parent))
-                localDeclaredCaps.nonDestructiveJoin(CapabilitySet(CapabilityName::cpu_host_cpp));
+            {
+                localDeclaredCaps.join(CapabilitySet(CapabilityName::cpu_host_cpp));
+                if (localDeclaredCaps.isInvalid())
+                    return localDeclaredCaps;
+            }
         }
         else
         {

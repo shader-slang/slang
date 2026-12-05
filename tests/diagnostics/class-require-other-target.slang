@@ -1,23 +1,28 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=HOST):-target host-cpp -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=HLSL):-target hlsl -stage compute -entry computeMain
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target host-cpp -stage compute -entry useCounter
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry useCounter
+//TEST:SIMPLE(filecheck=NARROWED):-target host-cpp -stage compute -entry useEitherTarget
 
-// Every class requires host C++, and a `[require]` attribute on a class adds to that
-// requirement rather than offering another way to satisfy it. The class below also requires
-// HLSL, so no target can use it: host C++ does not provide `hlsl`, and code generation for
-// HLSL reports the class, as it does for every class that reaches a shader target.
+// Every class requires host C++, and the `[require]` attributes of a class narrow that
+// requirement. `Counter` names only HLSL, which has nothing in common with host C++, so no
+// target can use it. `EitherTarget` names HLSL and C++, and host C++ satisfies what is left of
+// the two alternatives, so the class compiles for host C++.
 
 [require(hlsl)]
-/*HOST:
+/*CHECK:
  ^^^^^^^ see declaration of 'require'
 */
 class Counter
-/*HOST:
+/*CHECK:
       ^^^^^^^ see definition of 'Counter'
 */
-/*HLSL:
-      ^^^^^^^ 'class' is not supported on this target
-      ^^^^^^^ class 'Counter' is used by code generated for target
-*/
+{
+    int value;
+    __init(int start) { value = start; }
+}
+
+[require(hlsl)]
+[require(cpp)]
+class EitherTarget
 {
     int value;
     __init(int start) { value = start; }
@@ -26,15 +31,23 @@ class Counter
 RWStructuredBuffer<int> outputBuffer;
 
 [numthreads(1, 1, 1)]
-void computeMain()
-/*HOST:
-     ^^^^^^^^^^^ unavailable features in entry point
-     ^^^^^^^^^^^ entrypoint 'computeMain' uses features that are not available in 'compute' stage
+void useCounter()
+/*CHECK:
+     ^^^^^^^^^^ unavailable features in entry point
+     ^^^^^^^^^^ entrypoint 'useCounter' uses features that are not available in 'compute' stage
 */
 {
     Counter counter = new Counter(4);
-/*HOST:
+/*CHECK:
     ^^^^^^^ see using of 'Counter'
 */
     outputBuffer[0] = counter.value;
+}
+
+[numthreads(1, 1, 1)]
+void useEitherTarget()
+{
+    // NARROWED: slang_allocObject<EitherTarget_0>
+    EitherTarget either = new EitherTarget(3);
+    outputBuffer[0] = either.value;
 }
