@@ -148,5 +148,25 @@ class SuiteTests(unittest.TestCase):
         for case in suite.CASES:
             self.assertEqual({p.name for p in (root/case).iterdir()},{'main.slang','reference.hlsl','reference.cu'})
 
+    def test_separate_publication_contains_raw_links_but_archive_has_only_json(self):
+        import archive
+        with tempfile.TemporaryDirectory() as directory:
+            source=Path(directory)/'source'; target=Path(directory)/'checkout'
+            data,_=self.fixture()
+            relative=Path('compiler-comparison/daily/2026-12-01/attempt/results.json')
+            suite.write(source/relative,data)
+            archive.export(source,target,target/'analysis')
+            archive.export(source,target,target/'analysis')
+            self.assertEqual((source/relative).read_bytes(),(target/relative).read_bytes())
+            self.assertEqual((target/relative).read_bytes(),(target/'analysis'/relative).read_bytes())
+            self.assertFalse(list((target/'compiler-comparison').rglob('*.html')))
+            page=target/'analysis/compiler-comparison/loops_8.html'
+            self.assertIn('daily/2026-12-01/attempt/results.json',page.read_text(encoding='utf-8'))
+            data.update(complete=False,created='2026-12-02',error='failed latest')
+            suite.write(source/relative.parent.parent/'failed/results.json',data)
+            archive.export(source,target,target/'analysis')
+            self.assertIn('FAILED', (target/'analysis/compiler-comparison/index.html').read_text(encoding='utf-8'))
+            self.assertNotIn('<svg',page.read_text(encoding='utf-8'))
+
 
 if __name__ == '__main__': unittest.main()

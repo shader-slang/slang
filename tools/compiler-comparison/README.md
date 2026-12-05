@@ -183,11 +183,16 @@ To stage observations in an existing `slang-compile-perf` checkout later:
 
 ```powershell
 python tools/compiler-comparison/archive.py --source C:/perf-local `
-  --destination C:/work/slang-compile-perf
+  --destination C:/work/slang-compile-perf `
+  --report-directory C:/work/slang-compile-perf/analysis
 ```
 
-This copies immutable result JSON and regenerates HTML under
-`compiler-comparison/`. It excludes local binaries, intermediate files and machine
+This copies immutable result JSON under `compiler-comparison/` and generates a
+self-contained report, including raw JSON links, under
+`analysis/compiler-comparison/`. The results repository ignores `analysis/` on
+its data branch; its normal Pages publication deploys that directory separately.
+Omit `--report-directory` to render beside the JSON for a standalone local archive.
+The export excludes local binaries, intermediate files and machine
 configuration files. Identical replay is accepted; conflicting attempts are
 rejected. It neither commits nor pushes. CI can commit that directory through the
 results repository's normal publication workflow when enabled. No credentials or
