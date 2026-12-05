@@ -6974,11 +6974,11 @@ struct DeviceTestList
 // number of Direct3D 12, then `x`, which marks the experimental features.
 static String _getDeviceOrderKey(const TestDetails& details)
 {
-    // These APIs use a device from the cache of render-test. CPU and CUDA devices are cheap, or
-    // are not cached.
+    // These APIs use a device from the cache of render-test. CPU devices are cheap, so they are
+    // not cached.
     const RenderApiFlags kDeviceApis = RenderApiFlag::Vulkan | RenderApiFlag::D3D12 |
                                        RenderApiFlag::D3D11 | RenderApiFlag::Metal |
-                                       RenderApiFlag::WebGPU;
+                                       RenderApiFlag::WebGPU | RenderApiFlag::CUDA;
 
     const RenderApiFlags apis = details.requirements.usedRenderApiFlags & kDeviceApis;
     if (!apis)
