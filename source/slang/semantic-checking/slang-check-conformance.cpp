@@ -250,6 +250,13 @@ SubtypeWitness* SemanticsVisitor::checkAndConstructSubtypeWitness(
 
     SubtypeWitness* failureWitness = nullptr;
 
+    // Computing the inheritance of `subType` applies every candidate extension to it, which is
+    // expensive for a type seen for the first time. When `superType` is a `[sealed]` interface
+    // that nothing in scope provides for the declaration of `subType`, we can answer without it.
+    //
+    if (isNonConformanceToSealedInterfaceEvident(subType, superType))
+        return failureWitness;
+
     // In the common case, we can use the pre-computed inheritance information for `subType`
     // to enumerate all the types it transitively inherits from.
     //
@@ -391,6 +398,82 @@ SubtypeWitness* SemanticsVisitor::checkAndConstructSubtypeWitness(
     }
     // default is failure
     return failureWitness;
+}
+
+bool SemanticsVisitor::mightDeclaredBasesProvideInterface(
+    ContainerDecl* container,
+    InterfaceDecl* interfaceDecl)
+{
+    for (auto constraintDecl : container->getMembersOfType<TypeConstraintDecl>())
+    {
+        // Pseudo-inheritance such as the tag type of an `enum` does not contribute a base.
+        if (constraintDecl->hasModifier<IgnoreForLookupModifier>())
+            continue;
+
+        // Only an ordinary inheritance clause is understood here; anything else is
+        // conservatively treated as a possible provider.
+        auto inheritanceDecl = as<InheritanceDecl>(constraintDecl);
+        if (!inheritanceDecl)
+            return true;
+
+        ensureDecl(inheritanceDecl, DeclCheckState::CanUseBaseOfInheritanceDecl);
+        auto baseDeclRefType = as<DeclRefType>(inheritanceDecl->base.type);
+        if (!baseDeclRefType)
+            return true;
+        auto baseDecl = baseDeclRefType->getDeclRef().getDecl();
+        if (baseDecl == interfaceDecl)
+            return true;
+
+        // A base type that is not an interface could provide the interface through its own
+        // bases and extensions; we do not follow that here.
+        if (!as<InterfaceDecl>(baseDecl))
+            return true;
+
+        // An interface inherits only its declared bases (extensions do not apply to interface
+        // types), so its linearization is cheap to compute and cached.
+        auto baseInheritanceInfo = getShared()->getInheritanceInfo(baseDeclRefType);
+        for (auto facet : baseInheritanceInfo.facets)
+        {
+            if (facet->getDeclRef().getDecl() == interfaceDecl)
+                return true;
+        }
+    }
+    return false;
+}
+
+bool SemanticsVisitor::isNonConformanceToSealedInterfaceEvident(Type* subType, Type* superType)
+{
+    auto superDeclRefType = as<DeclRefType>(superType);
+    if (!superDeclRefType)
+        return false;
+    auto interfaceDecl = as<InterfaceDecl>(superDeclRefType->getDeclRef().getDecl());
+    if (!interfaceDecl || !interfaceDecl->hasModifier<SealedAttribute>())
+        return false;
+
+    // Only plain nominal types are handled: their bases are exactly their inheritance clauses
+    // and the extensions that apply to them. Generic parameters, associated types, `This` and
+    // interfaces acquire bases through constraints that are not examined here.
+    auto subDeclRefType = as<DeclRefType>(subType);
+    if (!subDeclRefType)
+        return false;
+    auto subDecl = subDeclRefType->getDeclRef().getDecl();
+    if (!as<StructDecl>(subDecl) && !as<ClassDecl>(subDecl) && !as<EnumDecl>(subDecl))
+        return false;
+    auto subAggTypeDecl = as<AggTypeDecl>(subDecl);
+
+    // An extension of a constrained generic parameter can apply to types of any declaration.
+    if (getShared()->mightBlanketExtensionProvideInterface(interfaceDecl, this))
+        return false;
+
+    if (mightDeclaredBasesProvideInterface(subAggTypeDecl, interfaceDecl))
+        return false;
+
+    for (auto extDecl : getShared()->getCandidateExtensionsForTypeDecl(subAggTypeDecl))
+    {
+        if (mightDeclaredBasesProvideInterface(extDecl, interfaceDecl))
+            return false;
+    }
+    return true;
 }
 
 bool SemanticsVisitor::isValidGenericConstraintType(Type* type)

@@ -1167,6 +1167,14 @@ public:
     /// Register a candidate extension `extDecl` for `typeDecl` encountered during checking.
     void registerCandidateExtension(Decl* typeDecl, ExtensionDecl* extDecl);
 
+    /// Whether a candidate extension of a generic type parameter (`extension<T : I> T : J`)
+    /// might make a type conform to `interfaceDecl`. Such extensions are registered on the
+    /// interface that constrains their parameter, so they can apply to types of any declaration.
+    /// The result is cached until the set of candidate extensions changes.
+    bool mightBlanketExtensionProvideInterface(
+        InterfaceDecl* interfaceDecl,
+        SemanticsVisitor* visitor);
+
     /// Invalidate inheritance info for `type`
     void invalidateInheritanceInfo(Type* type);
 
@@ -1265,6 +1273,14 @@ public:
 private:
     /// Mapping from type declarations to the known extensions that apply to them
     Dictionary<Decl*, RefPtr<CandidateExtensionList>> m_mapDeclToCandidateExtensions;
+
+    /// Incremented whenever an extension is added to `m_mapDeclToCandidateExtensions`.
+    Index m_candidateExtensionGeneration = 0;
+
+    /// Cached results of `mightBlanketExtensionProvideInterface`, valid for the candidate
+    /// extension generation they were computed at.
+    Dictionary<InterfaceDecl*, bool> m_mapInterfaceToMightHaveBlanketProvider;
+    Index m_blanketProviderCacheGeneration = -1;
 
     /// Is the `m_mapTypeDeclToCandidateExtensions` dictionary valid and up to date?
     bool m_candidateExtensionListsBuilt = false;
@@ -3713,6 +3729,16 @@ public:
         Type* subType,
         Type* superType,
         IsSubTypeOptions isSubTypeOptions);
+
+    /// Whether `container` (a type or `extension` declaration) has a declared base that might
+    /// make a type conform to `interfaceDecl`: the interface itself, an interface that inherits
+    /// from it, or any base that is not an interface.
+    bool mightDeclaredBasesProvideInterface(ContainerDecl* container, InterfaceDecl* interfaceDecl);
+
+    /// Whether `subType` evidently does not conform to `superType` without computing its
+    /// inheritance, because `superType` is a `[sealed]` interface that nothing in scope provides
+    /// for the declaration of `subType`.
+    bool isNonConformanceToSealedInterfaceEvident(Type* subType, Type* superType);
 
     Witness* getDiffTypeInfoWitness(Type* type);
     Witness* getDiffTypeInfoWitness(DeclRef<FunctionDeclBase> callableDeclRef);
