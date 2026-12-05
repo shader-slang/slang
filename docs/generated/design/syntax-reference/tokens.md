@@ -1,9 +1,9 @@
 ---
 generated: true
-model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 420d22e36762196fb735538454cabb173bfdf2b017241535d0a3ffa6e9e4a75d
+model: nvidia/zai-org/glm-5.3
+generated_at: 2026-12-02T23:09:36Z
+source_commit: 43188b6f022939299c12d0e1361c8ef0f20e548d
+watched_paths_digest: 6f43fee4e872d71848cddfee87660530f11e5e992e663365c7fe6333b665211b
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -266,8 +266,12 @@ implements several context-sensitive rules:
   it emits ordinary `OpLess`, path, and `OpGreater` tokens.
   `HandleIncludeDirective` in
   [slang-preprocessor.cpp](../../../../source/slang/preprocessor/slang-preprocessor.cpp)
-  reassembles the path by concatenating the contents of the tokens
-  between `<` and `>`; the quoted form is a single `StringLiteral`.
+  reassembles the path from the tokens between `<` and `>`, joining
+  their spellings with one space per whitespace or comment run; a
+  literal operand is read from the raw token stream (not subject to
+  macro expansion), while an operand whose `<` appears only after macro
+  expansion is read from the expanded stream; the quoted form is a
+  single `StringLiteral`.
 - **Raw string literals.** A string opened with `R"delimiter(` is
   closed only by `)delimiter"` for an arbitrary `delimiter`. Inside,
   no escape decoding is performed and newlines are kept, but the shared
