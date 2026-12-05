@@ -47,7 +47,6 @@ struct Compiler
 #undef NVRTC_FUNCTION
     std::string kind;
     std::string architecture;
-    std::string diagnosticsText;
 
     // DLL loading and compiler-context creation are inside the first API sample.
     void initialize(const std::string& path, const std::string& type, const std::string& arch)
@@ -125,8 +124,8 @@ struct Compiler
                 "benchmark.slang",
                 source.c_str(),
                 diagnostics.writeRef());
-            if (diagnostics)
-                diagnosticsText += static_cast<const char*>(diagnostics->getBufferPointer());
+            if (!module && diagnostics)
+                throw std::runtime_error(static_cast<const char*>(diagnostics->getBufferPointer()));
             check(module != nullptr, "Slang module failed");
             ComPtr<slang::IEntryPoint> entry;
             check(
@@ -146,8 +145,8 @@ struct Compiler
                 "Slang link failed");
             ComPtr<slang::IBlob> code;
             auto status = linked->getEntryPointCode(0, 0, code.writeRef(), diagnostics.writeRef());
-            if (diagnostics)
-                diagnosticsText += static_cast<const char*>(diagnostics->getBufferPointer());
+            if (SLANG_FAILED(status) && diagnostics)
+                throw std::runtime_error(static_cast<const char*>(diagnostics->getBufferPointer()));
             check(SLANG_SUCCEEDED(status) && code && code->getBufferSize(), "Slang codegen failed");
             auto data = static_cast<const char*>(code->getBufferPointer());
             return {data, data + code->getBufferSize()};
@@ -162,11 +161,14 @@ struct Compiler
                 "DXC API failed");
             HRESULT status;
             result->GetStatus(&status);
-            ComPtr<IDxcBlobUtf8> errors;
-            result->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(errors.writeRef()), nullptr);
-            if (errors && errors->GetStringLength())
-                diagnosticsText += errors->GetStringPointer();
-            check(SUCCEEDED(status), "DXC compile failed");
+            if (FAILED(status))
+            {
+                ComPtr<IDxcBlobUtf8> errors;
+                result->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(errors.writeRef()), nullptr);
+                throw std::runtime_error(
+                    errors && errors->GetStringLength() ? errors->GetStringPointer()
+                                                        : "DXC compile failed");
+            }
             ComPtr<IDxcBlob> code;
             check(
                 SUCCEEDED(
@@ -185,17 +187,14 @@ struct Compiler
         const char* args[] = {arch.c_str(), "--std=c++17", "--fmad=true"};
         auto status = p_nvrtcCompileProgram(program, 3, args);
         size_t size = 0;
-        p_nvrtcGetProgramLogSize(program, &size);
-        std::vector<char> log(size);
-        if (size)
-        {
-            p_nvrtcGetProgramLog(program, log.data());
-            diagnosticsText += log.data();
-        }
         if (status != NVRTC_SUCCESS)
         {
+            p_nvrtcGetProgramLogSize(program, &size);
+            std::vector<char> log(size);
+            if (size)
+                p_nvrtcGetProgramLog(program, log.data());
             p_nvrtcDestroyProgram(&program);
-            throw std::runtime_error("NVRTC compile failed");
+            throw std::runtime_error(size ? log.data() : "NVRTC compile failed");
         }
         check(p_nvrtcGetPTXSize(program, &size) == NVRTC_SUCCESS && size, "NVRTC size failed");
         std::vector<char> code(size);
@@ -244,8 +243,6 @@ int main(int argc, char** argv)
             }
             auto code = compiler.compile(source, argv[3]);
             double apiMs = milliseconds(start);
-            std::cerr << compiler.diagnosticsText;
-            compiler.diagnosticsText.clear();
             std::ofstream output(argv[6], std::ios::binary);
             output.write(code.data(), code.size());
             output.close();

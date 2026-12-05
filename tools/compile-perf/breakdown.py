@@ -129,12 +129,13 @@ def tree_view(runs, workload):
     show(tree_for(timers), 0)
 
 
-def render_stacked_svg(runs, label, metric):
+def render_stacked_svg(runs, label, metric, sort_by_time=True):
     """One horizontal stacked bar per workload, segments = phase buckets, bar
     length proportional to compileInner (so composition AND magnitude both read).
-    Sorted by compileInner descending."""
-    rows = sorted(((wl, sz, t) for wl, sz, t in runs if timer_ms(t, "compileInner") > 0),
-                  key=lambda r: -timer_ms(r[2], "compileInner"))
+    Sorted by compileInner descending unless a history caller preserves date order."""
+    rows = [(wl, sz, t) for wl, sz, t in runs if timer_ms(t, "compileInner") > 0]
+    if sort_by_time:
+        rows.sort(key=lambda r: -timer_ms(r[2], "compileInner"))
     max_ci = max((timer_ms(t, "compileInner") for _, _, t in rows), default=1.0)
     ml, mt = 168, 56          # left margin (labels), top margin (title)
     pw = 760                  # max bar pixel width (== max_ci)

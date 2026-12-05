@@ -6,6 +6,7 @@ import math
 import re
 
 from lib import render
+from compile_comparison_report import profile_plot
 import perf
 
 COLORS = ("#1769aa", "#e07818", "#8055ad", "#16816a")
@@ -190,14 +191,25 @@ def write_subtests(output, events, page, comparisons=None):
                     body += '<p class="note">No measurements available for this cadence.</p>'
                     continue
                 body += measurement_graphs(points)
+                phase_runs = {}
+                for event in points:
+                    for run in event["case"].get("compile_runs", []):
+                        if run.get("ok") and run.get("timers", {}).get("compileInner"):
+                            key = (run["workload"], run.get("timer_schema", "coarse"), fingerprint(runtime_contract(event)))
+                            label = event["record"]["label"] if kind == "release" else event["record"]["label"][:10]
+                            phase_runs.setdefault(key, []).append((label, run.get("size", 0),
+                                {k: v["median"] for k, v in run["timers"].items() if v}))
+                if phase_runs:
+                    body += '<h4>Instrumented Slang phases</h4><p>These separate CLI profiles partition compileInner; they are not lean compiler comparison totals.</p>'
+                for (workload, schema, contract), runs in phase_runs.items():
+                    body += profile_plot(runs, workload.removeprefix("runtime_") + ' / ' + schema + ' / ' + contract)
+
                 body += '<details><summary>Runs, status and raw data</summary><table><tr><th>Run</th><th>Status</th><th>Compiler</th></tr>'
                 for event in points:
                     body += (f'<tr><td><a href="{event["href"]}">{esc(event["record"]["label"])}</a></td>'
                              f'<td>{esc(event["case"]["status"])}</td><td>{esc(event["case"].get("compiler", "—"))}</td></tr>')
                 body += '</table></details>'
             if comparisons and (name, backend) in comparisons:
-                body += '<h3>Matched cold/warm compilation</h3>'
-                body += '<p>Fresh process/context vs resident service; fresh compilation requests in both. OS caches are not flushed. Command/service timings use the benchmark harness, not stock compiler CLIs.</p>'
                 body += ''.join(comparisons[(name, backend)])
             body += '</section>'
         page(output / filename(name), name, body)

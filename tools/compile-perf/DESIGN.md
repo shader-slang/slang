@@ -534,39 +534,37 @@ attempt for a label is shown, including a failed attempt; earlier attempts remai
 in the raw archive. Compilation charts keep individual image stages separate.
 One-time reference compilation is not plotted as a repeated compile benchmark.
 
-### Planned committed-source and profiling split
+### Committed sources and separate compiler measurements
 
-The matched cold/warm compile study is a measurement prototype. The next suite
-implementation should make committed shaders authoritative, as requested after
-that study began:
+The runtime corpus is now authoritative shader code under
+`tools/runtime-perf/shaders`, selected by `manifest.json`. All 23 existing cases
+and the 1/2/4/8/16 complexity ladder are committed, including equivalent CUDA,
+HLSL and GLSL sensitive references and their exploratory variants. The loaders
+retain their old Python call interfaces but no longer construct shader algorithms.
+Runtime execution and compiler measurements consume the same Slang files. Source
+hashes and workload version 4 prevent old calibrations from hiding source changes.
 
-- Store readable `.slang`, `.cu`, and `.hlsl` implementations beside each existing
-  comparison workload, with comments explaining equivalent behavior and intentional
-  language-structure differences. Store the other runtime shaders as source files
-  too. Migrate from generators once, then remove runtime regeneration of these
-  sources. Keep workload sizes and target flags in a small manifest; do not hide
-  algorithms in string templates or generated macros.
-- Use the exact same committed Slang files for runtime execution, lean compilation
-  comparisons, and phase profiling. Hash sources, transitive includes, manifest
-  settings and toolchains; source changes establish a new comparison contract.
-  Preserve CPU correctness validation and cross-language equivalence checks.
-- Separate **lean comparison** from **Slang profiling**. Lean comparison enables no
-  optional compiler phase/performance logging and no per-phase timers. Keep only
-  the enclosing measurement clock and required output retrieval/verification;
-  perform artifact logging and correctness checks outside the timed interval.
-  Retain fresh-process/context and resident-context conditions with fresh
-  compilation requests, and label uncontrolled OS caches explicitly.
-- Run Slang phase profiling separately with the existing compile-perf timing schema.
-  Reuse `lib.buckets` and its colors/order for stacked internal compiler slices,
-  including parent/self residuals and source-emission hierarchy. Show API lifecycle
-  profiling separately using the API timer tree. Never add nested or overlapping
-  raw timers, or combine phases from one run with a lean total from another.
-- On each subtest page, put Slang/reference lean totals together and show a distinct
-  Slang phase stack for attribution. Preserve cold/warm and daily/release controls.
-  Record measurement mode in archive/BenchView identities so instrumented results
-  cannot silently replace uninstrumented comparison points.
+There are two distinct compilation datasets:
 
-Implement in that order: committed-source migration with output/equivalence
-validation; lean/profile measurement modes; then shared phase-stack rendering and
-CI/BenchView export. The current explicit matched study remains separate from the
-scheduled suite until this redesign is implemented and validated.
+- **Lean comparison**, schema 2 under `compile-comparisons/`, compares Slang with
+  NVRTC/DXC using matched cold/warm API and process/service boundaries. It enables
+  no optional phase logging and processes diagnostic text only on failure. Output
+  retrieval is timed; hashing and GPU validation happen afterward. Legacy schema-1
+  studies remain labeled separately and are not merged into lean results.
+- **Slang phase profiling**, under `compile-profiles/`, invokes the Slang CLI with
+  detailed timers (or an explicitly labeled coarse fallback). It is a fresh-process
+  profile, not a warm API lifecycle measurement. Stacks reuse `lib.buckets` and
+  `breakdown.render_stacked_svg`, including source-emission nesting and self
+  residuals. The slices tile compileInner and are never combined with lean totals.
+
+Subtest pages place Slang/reference lean timings together and instrumented Slang
+phase stacks separately. Daily/release paired CLI histories also receive phase
+stacks, grouped by entry point and timer schema. A change in the timer schema
+must not imply that previously unmeasured compiler work became zero.
+
+Explicit comparison/profile studies are currently offline tools, not scheduled
+nightly jobs or BenchView exports. Scheduled paired Slang CLI profiling and its
+existing export continue. Scheduling the new studies must preserve measurement
+mode, source/toolchain identity and cold/warm boundary in the export contract;
+API lifecycle stacks remain future work rather than an inferred decomposition of
+CLI timings. See the runtime-perf README for commands and exact clock boundaries.

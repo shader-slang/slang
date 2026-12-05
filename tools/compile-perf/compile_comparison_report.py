@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import shutil
 
+from breakdown import render_stacked_svg
+
 
 def esc(value):
     return html.escape(str(value), quote=True)
@@ -54,14 +56,16 @@ def write_reports(root, output, page):
           'Cold command includes startup and teardown; warm service includes IPC and file I/O. '
           'API timing includes source-to-output work and request cleanup, excluding source/output file I/O and GPU JIT. '
           'Ratios above 1 mean Slang took longer. MAD is sample dispersion, not a confidence interval.</p>')
-    for path in sorted(Path(root).glob('compile-comparisons/*/results.json')):
+    for path in sorted(Path(root).glob('compile-comparisons/*/results.json'), reverse=True):
         data=json.loads(path.read_text(encoding='utf-8'))
-        if data.get('schema_version')!=1 or not data.get('complete'): continue
+        if data.get('schema_version') not in (1, 2) or not data.get('complete'): continue
+        if data['schema_version'] == 2 and data.get('measurement_mode') != 'lean_comparison': continue
+        mode = 'Lean compiler comparison (no phase logging)' if data['schema_version'] == 2 else 'Legacy comparison (successful diagnostics processed)'
         label=path.parent.name
         stamp=datetime.datetime.fromtimestamp(data['created_unix'],datetime.timezone.utc).isoformat()
         raw='compile-study-'+label+'.json'
         shutil.copyfile(path, output/raw)
-        context=(f'<p>Study {esc(label)} · {esc(stamp)} · Slang {esc(data["compiler"])} · '
+        context=(f'<h3>Matched cold/warm compilation</h3><h4>{esc(mode)}</h4><p>Study {esc(label)} · {esc(stamp)} · Slang {esc(data["compiler"])} · '
                  f'{esc(data["environment"]["host"])} · {data["policy"]["samples"]*data["policy"]["rounds"]} samples per condition. '
                  f'<a href="{esc(raw)}">Raw measurements and toolchain hashes</a></p>')
         body+='<h2>'+esc(label)+'</h2>'+context
@@ -89,6 +93,51 @@ def write_reports(root, output, page):
             plot=comparison(row)
             body+=f'<h3>{esc(row["case"])} / {esc(row["backend"])}</h3>'+plot
             sections.setdefault((row['case'],row['backend']),[]).append(context+plot)
+    profiles, profile_link = write_profiles(root, output, page)
+    for key, values in profiles.items():
+        sections.setdefault(key, []).extend(values)
+    body += profile_link
     if not sections: return {}, ''
     page(output/'compile-comparisons.html','Matched cold/warm compilation',body)
-    return sections, '<p><a href="compile-comparisons.html">Slang vs CUDA/HLSL: matched cold/warm compile measurements</a></p>'
+    return sections, '<p><a href="compile-comparisons.html">Slang vs CUDA/HLSL: matched cold/warm compile measurements</a></p>' + profile_link
+
+
+def profile_plot(runs, label):
+    """Use compile-perf's exclusive phase buckets, including unnamed residuals."""
+    return '<div class="chart">' + render_stacked_svg(runs, label, 'median', sort_by_time=False) + '</div>'
+
+
+def write_profiles(root, output, page):
+    """Publish instrumented profiles separately, never as compiler race totals."""
+    sections = {}
+    explanation = ('<p>Separate instrumented Slang CLI runs. Stacked slices sum to compileInner, '
+                   'not process wall time or lean API time. Nested timers are allocated exclusively '
+                   'with the same buckets as compile-perf; unnamed work appears as self/residual. '
+                   'Initialization outside compileInner is excluded; generateOutput self can include downstream compiler work. '
+                   'Do not compare these totals with the lean compiler ratios. Detailed and coarse '
+                   'timer schemas are labeled separately.</p>')
+    body = explanation
+    for path in sorted(Path(root).glob('compile-profiles/*/results.json'), reverse=True):
+        data = json.loads(path.read_text(encoding='utf-8'))
+        if (data.get('schema_version') != 1 or not data.get('complete') or
+                data.get('measurement_mode') != 'slang_phase_profile'):
+            continue
+        label = path.parent.name
+        raw = 'compile-profile-' + label + '.json'
+        shutil.copyfile(path, output / raw)
+        context = (f'<h4>Slang phase profiling: {esc(label)}</h4><p>{esc(data["compiler"])} · '
+                   f'{esc(data["environment"]["host"])} · <a href="{esc(raw)}">Raw profile data</a></p>')
+        body += context
+        for row in data['cases']:
+            run = row['run']
+            if not run.get('ok') or not run.get('timers', {}).get('compileInner'):
+                continue
+            timers = {key: value['median'] for key, value in run['timers'].items() if value}
+            plot = profile_plot([(row['case'].removeprefix('sensitive_'), run['size'], timers)],
+                                row['backend'] + ' / ' + run['timer_schema'])
+            body += plot
+            sections.setdefault((row['case'], row['backend']), []).append(context + explanation + plot)
+    if not sections:
+        return {}, ''
+    page(output / 'compile-profiles.html', 'Slang compiler phase profiles', body)
+    return sections, '<p><a href="compile-profiles.html">Slang compiler phases: separate stacked profiles</a></p>'

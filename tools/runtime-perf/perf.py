@@ -81,8 +81,8 @@ def settings(args):
     for key in ("adapter", "complexity", "samples", "max_samples", "warmup", "max_elements", "elements", "batch", "max_batch", "compile_samples"):
         if type(result[key]) is not int:
             raise ValueError(f"{key} must be an integer")
-    if not 1 <= result["complexity"] <= 64:
-        raise ValueError("complexity must be between 1 and 64")
+    if result["complexity"] not in workloads.COMPLEXITIES:
+        raise ValueError(f"complexity must select a committed variant: {workloads.COMPLEXITIES}")
     if not 3 <= result["samples"] <= result["max_samples"] <= 1000:
         raise ValueError("require 3 <= samples <= max_samples <= 1000")
     if not 1 <= result["warmup"] <= 1000 or result["adapter"] < 0 or result["compile_samples"] < 1:
@@ -178,6 +178,7 @@ def compile_case(slangc, case, config, source, output, native_record=None):
                                    downstream_required=True)
         record = bench.run_spec(str(slangc), spec, workloads.case_size(case, config["complexity"]), config["compile_samples"], 1,
                                 str(output / "compile-sources"), str(output / "compile-artifacts"))
+        record["measurement_mode"] = "slang_phase_profile"
         records.append(record)
     return records
 
@@ -205,6 +206,7 @@ def run(args):
         compiler_version = (compiler_version.stdout + compiler_version.stderr).strip()
     results = dict(schema_version=2, workload_version=workloads.VERSION, environment=env,
                    config=config, created_unix=time.time(), runner_sha256=digest(runner.read_bytes()),
+                   shader_manifest_sha256=workloads.shader_corpus.manifest_hash(),
                    generator_sha256=digest(b"".join(Path(module.__file__).read_bytes() for module in
                                                    (workloads, workloads.sensitive_workloads, workloads.raytrace_workloads))),
                    runner_source_sha256=runner_source_hash(), runs=[])

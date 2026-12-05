@@ -1,0 +1,343 @@
+{
+  "schema_version": 1,
+  "workload_version": 4,
+  "complexities": [1, 2, 4, 8, 16],
+  "cases": {
+    "arithmetic_basic": {
+      "family": "arithmetic",
+      "size": 4,
+      "slang": {
+        "1": ["arithmetic_basic/complexity-1/main.slang"],
+        "2": ["arithmetic_basic/complexity-2/main.slang"],
+        "4": ["arithmetic_basic/main.slang"],
+        "8": ["arithmetic_basic/complexity-8/main.slang"],
+        "16": ["arithmetic_basic/complexity-16/main.slang"]
+      },
+      "references": {}
+    },
+    "arithmetic_transcendental": {
+      "family": "arithmetic",
+      "size": 4,
+      "slang": {
+        "1": ["arithmetic_transcendental/complexity-1/main.slang"],
+        "2": ["arithmetic_transcendental/complexity-2/main.slang"],
+        "4": ["arithmetic_transcendental/main.slang"],
+        "8": ["arithmetic_transcendental/complexity-8/main.slang"],
+        "16": ["arithmetic_transcendental/complexity-16/main.slang"]
+      },
+      "references": {}
+    },
+    "matrix_row": {
+      "family": "matrix",
+      "size": 4,
+      "slang": {
+        "1": ["matrix_row/complexity-1/main.slang"],
+        "2": ["matrix_row/complexity-2/main.slang"],
+        "4": ["matrix_row/main.slang"],
+        "8": ["matrix_row/complexity-8/main.slang"],
+        "16": ["matrix_row/complexity-16/main.slang"]
+      },
+      "references": {}
+    },
+    "matrix_column": {
+      "family": "matrix",
+      "size": 4,
+      "slang": {
+        "1": ["matrix_column/complexity-1/main.slang"],
+        "2": ["matrix_column/complexity-2/main.slang"],
+        "4": ["matrix_column/main.slang"],
+        "8": ["matrix_column/complexity-8/main.slang"],
+        "16": ["matrix_column/complexity-16/main.slang"]
+      },
+      "references": {}
+    },
+    "resources_static": {
+      "family": "resources",
+      "size": 4,
+      "slang": {
+        "1": ["resources_static/complexity-1/main.slang"],
+        "2": ["resources_static/complexity-2/main.slang"],
+        "4": ["resources_static/main.slang"],
+        "8": ["resources_static/complexity-8/main.slang"],
+        "16": ["resources_static/complexity-16/main.slang"]
+      },
+      "references": {}
+    },
+    "resources_dynamic": {
+      "family": "resources",
+      "size": 4,
+      "slang": {
+        "1": ["resources_dynamic/complexity-1/main.slang"],
+        "2": ["resources_dynamic/complexity-2/main.slang"],
+        "4": ["resources_dynamic/main.slang"],
+        "8": ["resources_dynamic/complexity-8/main.slang"],
+        "16": ["resources_dynamic/complexity-16/main.slang"]
+      },
+      "references": {}
+    },
+    "dispatch_direct": {
+      "family": "dispatch",
+      "size": 4,
+      "slang": {
+        "1": ["dispatch_direct/complexity-1/main.slang"],
+        "2": ["dispatch_direct/complexity-2/main.slang"],
+        "4": ["dispatch_direct/main.slang"],
+        "8": ["dispatch_direct/complexity-8/main.slang"],
+        "16": ["dispatch_direct/complexity-16/main.slang"]
+      },
+      "references": {}
+    },
+    "dispatch_generic": {
+      "family": "dispatch",
+      "size": 4,
+      "slang": {
+        "1": ["dispatch_generic/complexity-1/main.slang"],
+        "2": ["dispatch_generic/complexity-2/main.slang"],
+        "4": ["dispatch_generic/main.slang"],
+        "8": ["dispatch_generic/complexity-8/main.slang"],
+        "16": ["dispatch_generic/complexity-16/main.slang"]
+      },
+      "references": {}
+    },
+    "dispatch_dynamic": {
+      "family": "dispatch",
+      "size": 4,
+      "slang": {
+        "1": ["dispatch_dynamic/complexity-1/main.slang"],
+        "2": ["dispatch_dynamic/complexity-2/main.slang"],
+        "4": ["dispatch_dynamic/main.slang"],
+        "8": ["dispatch_dynamic/complexity-8/main.slang"],
+        "16": ["dispatch_dynamic/complexity-16/main.slang"]
+      },
+      "references": {}
+    },
+    "autodiff_primal": {
+      "family": "autodiff",
+      "size": 4,
+      "slang": {
+        "1": ["autodiff_primal/complexity-1/main.slang"],
+        "2": ["autodiff_primal/complexity-2/main.slang"],
+        "4": ["autodiff_primal/main.slang"],
+        "8": ["autodiff_primal/complexity-8/main.slang"],
+        "16": ["autodiff_primal/complexity-16/main.slang"]
+      },
+      "references": {}
+    },
+    "autodiff_forward": {
+      "family": "autodiff",
+      "size": 4,
+      "slang": {
+        "1": ["autodiff_forward/complexity-1/main.slang"],
+        "2": ["autodiff_forward/complexity-2/main.slang"],
+        "4": ["autodiff_forward/main.slang"],
+        "8": ["autodiff_forward/complexity-8/main.slang"],
+        "16": ["autodiff_forward/complexity-16/main.slang"]
+      },
+      "references": {}
+    },
+    "autodiff_reverse": {
+      "family": "autodiff",
+      "size": 4,
+      "slang": {
+        "1": ["autodiff_reverse/complexity-1/main.slang"],
+        "2": ["autodiff_reverse/complexity-2/main.slang"],
+        "4": ["autodiff_reverse/main.slang"],
+        "8": ["autodiff_reverse/complexity-8/main.slang"],
+        "16": ["autodiff_reverse/complexity-16/main.slang"]
+      },
+      "references": {}
+    },
+    "autodiff_analytic": {
+      "family": "autodiff",
+      "size": 4,
+      "slang": {
+        "1": ["autodiff_analytic/complexity-1/main.slang"],
+        "2": ["autodiff_analytic/complexity-2/main.slang"],
+        "4": ["autodiff_analytic/main.slang"],
+        "8": ["autodiff_analytic/complexity-8/main.slang"],
+        "16": ["autodiff_analytic/complexity-16/main.slang"]
+      },
+      "references": {}
+    },
+    "image_pipeline": {
+      "family": "image",
+      "size": 4,
+      "slang": {
+        "1": [
+          "image_pipeline/complexity-1/horizontal.slang",
+          "image_pipeline/complexity-1/vertical.slang",
+          "image_pipeline/complexity-1/tone.slang"
+        ],
+        "2": [
+          "image_pipeline/complexity-2/horizontal.slang",
+          "image_pipeline/complexity-2/vertical.slang",
+          "image_pipeline/complexity-2/tone.slang"
+        ],
+        "4": [
+          "image_pipeline/horizontal.slang",
+          "image_pipeline/vertical.slang",
+          "image_pipeline/tone.slang"
+        ],
+        "8": [
+          "image_pipeline/complexity-8/horizontal.slang",
+          "image_pipeline/complexity-8/vertical.slang",
+          "image_pipeline/complexity-8/tone.slang"
+        ],
+        "16": [
+          "image_pipeline/complexity-16/horizontal.slang",
+          "image_pipeline/complexity-16/vertical.slang",
+          "image_pipeline/complexity-16/tone.slang"
+        ]
+      },
+      "references": {}
+    },
+    "sensitive_registers_16": {
+      "family": "sensitive",
+      "size": 16,
+      "slang": {
+        "fixed": ["sensitive_registers_16/main.slang"]
+      },
+      "references": {
+        "equivalent": {
+          "cuda": "sensitive_registers_16/reference.cu",
+          "hlsl": "sensitive_registers_16/reference.hlsl",
+          "glsl": "sensitive_registers_16/reference.glsl"
+        },
+        "unroll": {
+          "cuda": "sensitive_registers_16/variants/unroll/reference.cu",
+          "hlsl": "sensitive_registers_16/variants/unroll/reference.hlsl",
+          "glsl": "sensitive_registers_16/variants/unroll/reference.glsl"
+        }
+      }
+    },
+    "sensitive_registers_48": {
+      "family": "sensitive",
+      "size": 48,
+      "slang": {
+        "fixed": ["sensitive_registers_48/main.slang"]
+      },
+      "references": {
+        "equivalent": {
+          "cuda": "sensitive_registers_48/reference.cu",
+          "hlsl": "sensitive_registers_48/reference.hlsl",
+          "glsl": "sensitive_registers_48/reference.glsl"
+        },
+        "unroll": {
+          "cuda": "sensitive_registers_48/variants/unroll/reference.cu",
+          "hlsl": "sensitive_registers_48/variants/unroll/reference.hlsl",
+          "glsl": "sensitive_registers_48/variants/unroll/reference.glsl"
+        }
+      }
+    },
+    "sensitive_loops_8": {
+      "family": "sensitive",
+      "size": 8,
+      "slang": {
+        "fixed": ["sensitive_loops_8/main.slang"]
+      },
+      "references": {
+        "equivalent": {
+          "cuda": "sensitive_loops_8/reference.cu",
+          "hlsl": "sensitive_loops_8/reference.hlsl",
+          "glsl": "sensitive_loops_8/reference.glsl"
+        },
+        "unroll": {
+          "cuda": "sensitive_loops_8/variants/unroll/reference.cu",
+          "hlsl": "sensitive_loops_8/variants/unroll/reference.hlsl",
+          "glsl": "sensitive_loops_8/variants/unroll/reference.glsl"
+        }
+      }
+    },
+    "sensitive_loops_32": {
+      "family": "sensitive",
+      "size": 32,
+      "slang": {
+        "fixed": ["sensitive_loops_32/main.slang"]
+      },
+      "references": {
+        "equivalent": {
+          "cuda": "sensitive_loops_32/reference.cu",
+          "hlsl": "sensitive_loops_32/reference.hlsl",
+          "glsl": "sensitive_loops_32/reference.glsl"
+        },
+        "unroll": {
+          "cuda": "sensitive_loops_32/variants/unroll/reference.cu",
+          "hlsl": "sensitive_loops_32/variants/unroll/reference.hlsl",
+          "glsl": "sensitive_loops_32/variants/unroll/reference.glsl"
+        }
+      }
+    },
+    "sensitive_material_8": {
+      "family": "sensitive",
+      "size": 8,
+      "slang": {
+        "fixed": ["sensitive_material_8/main.slang"]
+      },
+      "references": {
+        "equivalent": {
+          "cuda": "sensitive_material_8/reference.cu",
+          "hlsl": "sensitive_material_8/reference.hlsl",
+          "glsl": "sensitive_material_8/reference.glsl"
+        },
+        "unroll": {
+          "cuda": "sensitive_material_8/variants/unroll/reference.cu",
+          "hlsl": "sensitive_material_8/variants/unroll/reference.hlsl",
+          "glsl": "sensitive_material_8/variants/unroll/reference.glsl"
+        },
+        "unroll-affine": {
+          "cuda": "sensitive_material_8/variants/unroll-affine/reference.cu",
+          "hlsl": "sensitive_material_8/variants/unroll-affine/reference.hlsl",
+          "glsl": "sensitive_material_8/variants/unroll-affine/reference.glsl"
+        }
+      }
+    },
+    "sensitive_material_32": {
+      "family": "sensitive",
+      "size": 32,
+      "slang": {
+        "fixed": ["sensitive_material_32/main.slang"]
+      },
+      "references": {
+        "equivalent": {
+          "cuda": "sensitive_material_32/reference.cu",
+          "hlsl": "sensitive_material_32/reference.hlsl",
+          "glsl": "sensitive_material_32/reference.glsl"
+        },
+        "unroll": {
+          "cuda": "sensitive_material_32/variants/unroll/reference.cu",
+          "hlsl": "sensitive_material_32/variants/unroll/reference.hlsl",
+          "glsl": "sensitive_material_32/variants/unroll/reference.glsl"
+        },
+        "unroll-affine": {
+          "cuda": "sensitive_material_32/variants/unroll-affine/reference.cu",
+          "hlsl": "sensitive_material_32/variants/unroll-affine/reference.hlsl",
+          "glsl": "sensitive_material_32/variants/unroll-affine/reference.glsl"
+        }
+      }
+    },
+    "rayquery_visibility": {
+      "family": "raytracing",
+      "size": 1,
+      "slang": {
+        "fixed": ["rayquery_visibility/main.slang"]
+      },
+      "references": {}
+    },
+    "rayquery_closest": {
+      "family": "raytracing",
+      "size": 1,
+      "slang": {
+        "fixed": ["rayquery_closest/main.slang"]
+      },
+      "references": {}
+    },
+    "raytrace_pipeline": {
+      "family": "raytracing",
+      "size": 1,
+      "slang": {
+        "fixed": ["raytrace_pipeline/main.slang"]
+      },
+      "references": {}
+    }
+  }
+}

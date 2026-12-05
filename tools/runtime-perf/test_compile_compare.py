@@ -46,6 +46,20 @@ class CompileComparisonTests(unittest.TestCase):
                 self.assertEqual(sections,{})
                 self.assertEqual(link,'')
 
+    def test_lean_identity_does_not_accept_profile_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);study=root/'compile-comparisons/study';study.mkdir(parents=True)
+            output=root/'analysis';output.mkdir()
+            data=self.fixture();data.update(schema_version=2,measurement_mode='lean_comparison')
+            (study/'results.json').write_text(json.dumps(data),encoding='utf-8')
+            sections,_=report.write_reports(root,output,runtime_report.page)
+            text=''.join(sections[('sensitive_loops_8','cuda')])
+            self.assertIn('Lean compiler comparison',text)
+            self.assertNotIn('Legacy comparison',text)
+            data['measurement_mode']='slang_phase_profile'
+            (study/'results.json').write_text(json.dumps(data),encoding='utf-8')
+            self.assertEqual(report.write_reports(root,output,runtime_report.page),({},''))
+
     def test_complete_study_links_raw_data_and_subtest(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);study=root/'compile-comparisons/study';study.mkdir(parents=True)

@@ -105,7 +105,8 @@ class ChartTests(unittest.TestCase):
             self.assertIn('test-arithmetic_basic.html#vulkan', index)
             for title in ("Daily runs", "Last five main releases", "GPU execution time", "Compilation time", "CLI wall", "Compiler internal"):
                 self.assertIn(title, page)
-            self.assertEqual(page.count("<svg"), 4)
+            self.assertEqual(page.count("<svg"), 6)
+            self.assertIn("Instrumented Slang phases", page)
             self.assertEqual(len(list(root.glob("test-*.html"))), len(perf.workloads.CASES))
 
 

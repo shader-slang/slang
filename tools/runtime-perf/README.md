@@ -196,7 +196,7 @@ the suite contains 23 runtime cases and 25 compile modules.
 
 ## Original stability workloads
 
-Six compute workload families share deterministic shader generators with
+Six compute workload families share committed shader sources with
 `tools/compile-perf`. This is a standalone, headless C++/slang-rhi runner with
 standard-library-only Python orchestration. Measurement requires no network,
 CI service, dashboard, Python packages, or credentials.
@@ -205,7 +205,7 @@ CI service, dashboard, Python packages, or credentials.
 
 | Family                    | Cases                                                                          | Complexity axis                                          |
 | ------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| Arithmetic                | `arithmetic_basic`, `arithmetic_transcendental`                                | Generated arithmetic-chain length                        |
+| Arithmetic                | `arithmetic_basic`, `arithmetic_transcendental`                                | Committed arithmetic-chain length                        |
 | Matrix transforms         | `matrix_row`, `matrix_column`                                                  | Matrix/vector multiplication-chain length                |
 | Resource arrays           | `resources_static`, `resources_dynamic`                                        | Number of buffer descriptors and accesses                |
 | Interface dispatch        | `dispatch_direct`, `dispatch_generic`, `dispatch_dynamic`                      | Material implementations and evaluations                 |
@@ -213,7 +213,7 @@ CI service, dashboard, Python packages, or credentials.
 | Image pipeline            | `image_pipeline`                                                               | Horizontal/vertical filter radius; tone mapping is fixed |
 
 There are 14 execution cases and 16 compile entries (the image pipeline has
-three shaders). `complexity` is 1–64, default 4. Element count is a runtime
+three shaders). `complexity` selects 1, 2, 4, 8, or 16, default 4. Element count is a runtime
 uniform and does not change shader bytes. Resource arrays have fixed 256-float
 buffers and uniform runtime descriptor indexing: increasing element count
 does not enlarge their cache working set. Nonuniform indexing is a future
@@ -468,7 +468,7 @@ in the compile-perf design.
 ## Paired compile benchmarks
 
 `--slangc` reuses `compile-perf/bench.py` for repeated compilation of the exact
-same generated sources, with the backend target, `sm_6_6`, row-major default
+same committed sources, with the backend target, `sm_6_6`, row-major default
 layout, and `-O3`. It checks the CLI compiler version against the runner's
 loaded compiler. The CLI and RHI API are distinct compilation paths; their
 timings should be labeled accordingly. Target-code hashes identify what the
@@ -501,11 +501,13 @@ The existing Python workflow runs them on Linux and Windows. GPU validation
 requires running the suite on the selected backend; unsupported backends are
 not treated as successful GPU coverage.
 
-Each subtest/backend/cadence shows two graphs: GPU execution time (suite Slang,
+Each subtest/backend/cadence shows two summary graphs: GPU execution time (suite Slang,
 matched-run Slang and equivalent reference) and compilation time (CLI wall and
 compiler internal timings, with separate series for image stages). Runtime series
 label their element counts; only matching dimensions support direct reference
 comparisons. Changed measurement contracts remain separate curves with gaps.
+Separate Slang phase stacks show the instrumented compiler breakdown for each
+entry point, timer schema and measurement contract.
 
 ## Matched reference compilation
 
@@ -534,12 +536,12 @@ and the same resulting binary; they do not compare two compiler implementations
 or an API with the vendor's command-line executable. **Do not add these times:**
 API time is already contained in command/service time.
 
-| Report label     | Clock boundary                                                                                                                                                                                                                                                       | What it answers                                                               |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| **Cold API**     | In a fresh process, start before compiler DLL loading and context initialization; stop after compilation, output retrieval/copying and compilation-request cleanup. Source-file reading and output-file writing are outside this clock.                              | What is the compiler's first-use cost, including initialization?              |
-| **Warm API**     | In an initialized, resident compiler context, start before creating a fresh compilation request; stop after compilation, output retrieval/copying and request cleanup.                                                                                               | How much does compilation cost once initialization is amortized?              |
-| **Cold command** | In the parent, start before launching the one-shot harness; stop after it exits. Includes process startup, source-file reading, Cold API, diagnostic/output-file writing, compiler-context teardown and process exit.                                                | How long does the complete one-shot operation take for its caller?            |
-| **Warm service** | In the parent, start before sending a request to an already-running harness; stop after receiving and decoding its response. Includes IPC, source-file reading, Warm API and diagnostic/output-file writing. Excludes process startup and compiler-context teardown. | How long does a request to the resident compiler service take for its caller? |
+| Report label     | Clock boundary                                                                                                                                                                                                                                            | What it answers                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| **Cold API**     | In a fresh process, start before compiler DLL loading and context initialization; stop after compilation, output retrieval/copying and compilation-request cleanup. Source-file reading and output-file writing are outside this clock.                   | What is the compiler's first-use cost, including initialization?              |
+| **Warm API**     | In an initialized, resident compiler context, start before creating a fresh compilation request; stop after compilation, output retrieval/copying and request cleanup.                                                                                    | How much does compilation cost once initialization is amortized?              |
+| **Cold command** | In the parent, start before launching the one-shot harness; stop after it exits. Includes process startup, source-file reading, Cold API, output-file writing, compiler-context teardown and process exit.                                                | How long does the complete one-shot operation take for its caller?            |
+| **Warm service** | In the parent, start before sending a request to an already-running harness; stop after receiving and decoding its response. Includes IPC, source-file reading, Warm API and output-file writing. Excludes process startup and compiler-context teardown. | How long does a request to the resident compiler service take for its caller? |
 
 The cold path is:
 
@@ -551,7 +553,7 @@ Parent starts Cold command clock
     Load compiler DLL and initialize compiler context
     Create request, compile, retrieve/copy binary, clean up request
   Stop Cold API clock
-  Write diagnostics and binary output
+  Write binary output
   Destroy compiler context and exit process
 Parent stops Cold command clock
 ```
@@ -565,7 +567,7 @@ Parent starts Warm service clock and sends request
   Start Warm API clock
     Create fresh request, compile, retrieve/copy binary, clean up request
   Stop Warm API clock
-  Write diagnostics and binary output, send response
+  Write binary output, send response
 Parent receives/decodes response and stops Warm service clock
 Process and compiler context remain available for the next request
 ```
@@ -580,8 +582,8 @@ are not reused.
 **Cold means process/compiler-context cold, not machine cold.** OS filesystem
 caches are not flushed. The Cold API interval can therefore include library and
 compiler-internal initialization I/O even though explicit source/output file I/O
-is outside that interval. Diagnostic writes occur outside the API clocks but
-inside the command/service clocks.
+is outside that interval. Successful lean samples do not retrieve or print diagnostic text. A failure
+retrieves diagnostics and invalidates the study; it is not a timing sample.
 
 These are **benchmark-harness command/service measurements, not timings of stock
 `slangc`, `nvcc` or `dxc` executables**. Both implementations produce final DXIL or
@@ -590,11 +592,43 @@ are outside all four compile measurements. Slang and native references use the
 same downstream DXC/NVRTC libraries. Archive hashes identify sources, libraries,
 driver and output artifacts.
 
-The matched comparison does not enable Slang's detailed phase-reporting option.
-The planned Slang phase/lifecycle profiling runs are separate instrumented
-measurements: their stacked slices explain cost, but must not be added to or
-substituted for the uninstrumented comparison totals. See the
-[committed-source and profiling plan](../compile-perf/DESIGN.md#planned-committed-source-and-profiling-split).
+The matched comparison uses `measurement_mode=lean_comparison` (schema 2). It
+never enables optional phase/performance logging and skips successful diagnostic
+retrieval/copying/printing. Required binary retrieval stays inside the API timer;
+artifact hashing, logging and GPU correctness checks stay outside it. Old schema-1
+studies are still readable but are explicitly labeled **legacy**, because they
+processed successful diagnostics. Their values are not merged with lean results.
+
+### Separate Slang phase profiling
+
+`compile_profile.py` is a Windows study tool using the same committed Slang files
+and target settings, but invoking an instrumented `slangc` in fresh processes:
+
+```powershell
+python tools/runtime-perf/compile_profile.py `
+  --slangc <release-package>/bin/slangc.exe `
+  --dxc <DXC>/dxcompiler.dll --nvrtc <CUDA>/nvrtc64_130_0.dll `
+  --backends cuda,d3d12 --arch 89 --samples 10 `
+  --output <results-root>/compile-profiles/<unique-study-label>
+```
+
+This path requests detailed timers when supported, otherwise labels the schema
+as coarse. It records compiler/library hashes, source hashes, commands and samples.
+It does **not** profile warm API lifecycle phases: one warmup CLI invocation only
+warms OS caches, and every measured invocation creates a new process. No GPU work
+is timed here. Successful output compilation is checked by compile-perf; functional
+GPU validation belongs to the lean/runtime runs of the same shaders.
+
+The report renders a separate stacked phase graph on each affected subtest page
+and a `compile-profiles.html` overview. Scheduled paired Slang CLI results also
+get phase stacks for daily and release histories. These reuse compile-perf's
+exclusive `lib.buckets` partition and colors: nested child timers are not added
+to their parents, and unnamed work is shown as a self/residual slice. Slices tile
+`compileInner`, **not** process wall time or lean API time. They are never rescaled
+to match a lean total. Initialization outside `compileInner` is excluded;
+`generateOutput (self)` can include downstream compiler work, so it is not
+labeled as Slang optimization time. Instrumented and uninstrumented totals answer different
+questions and remain separate graphs/datasets.
 
 Every condition checks deterministic output across samples, then validates its
 binary with the runtime harness's CPU expectations. The report reads completed
@@ -602,4 +636,28 @@ binary with the runtime harness's CPU expectations. The report reads completed
 graphs/tables to each affected subtest page. Incomplete studies are not plotted.
 The studies are separately dated and are not injected into older runtime history.
 This explicit study tool is not yet part of scheduled nightly measurement or the
-BenchView export; existing paired Slang CLI timing remains unchanged.
+BenchView export; scheduled paired Slang CLI profiling continues independently.
+
+## Editing the committed shader corpus
+
+`shaders/manifest.json` selects the authoritative files for every existing case.
+Edit `shaders/<case>/main.slang` (or its named image stage) directly. Each of the
+six sensitive cases also has `reference.cu`, `reference.hlsl`, and `reference.glsl`.
+The material references explicitly flatten Slang's generic/interface abstraction;
+the array and loop references express the same arithmetic and control flow.
+`variants/unroll/` and material-only `variants/unroll-affine/` retain exploratory
+optimized alternatives; they are not silently substituted for equivalent references.
+
+The committed complexity ladder is **1, 2, 4, 8, 16**. Complexity 4 lives at the
+case root; other authored variants live in `complexity-N/`. Sensitive and ray
+cases have fixed shader complexity. Adding a different complexity requires a
+reviewable shader and a manifest entry, rather than Python source synthesis.
+Changing runtime element counts does not change shader source complexity.
+
+Runtime execution, compile-perf paired profiling, lean comparisons and explicit
+Slang phase profiling all read this corpus. Legacy Python `generate()` entry
+points now only load files; no shader algorithms remain in Python string templates.
+The manifest version is 4, so previous generated-source calibrations must be
+recreated. Selected source bytes and manifest settings are hashed. The current
+shaders are standalone: if an include is added, extend the manifest, copying and
+hashing to cover it before using it in a benchmark.

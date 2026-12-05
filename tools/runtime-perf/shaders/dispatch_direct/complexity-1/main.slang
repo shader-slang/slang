@@ -1,0 +1,26 @@
+// Stability workload. Edit this committed shader directly.
+StructuredBuffer<float> inputData;
+RWStructuredBuffer<float> outputData;
+uniform uint count;
+uniform uint width;
+uniform uint dispatchWidth;
+[anyValueSize(16)] interface IMaterial { float eval(float x); };
+struct Material0 : IMaterial { float eval(float x) { return x * 0.75 + 1.0 * 0.005; } };
+float genericEval<T : IMaterial>(T m, float x) { return m.eval(x); }
+float evaluate(uint id, float x) {
+    switch (id) {
+    case 0: return Material0().eval(x);
+    default: return Material0().eval(x);
+    }
+}
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void computeMain(uint3 tid : SV_DispatchThreadID)
+{
+    uint i = tid.x + tid.y * dispatchWidth;
+    if (i >= count) return;
+    float x = inputData[i];
+    x = evaluate((i + 0) % 1, x);
+    outputData[i] = x;
+}

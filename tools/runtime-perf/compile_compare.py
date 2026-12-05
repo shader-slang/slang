@@ -14,7 +14,7 @@ import subprocess
 import time
 
 import perf
-from lib import sensitive_workloads as workloads
+from lib import sensitive_workloads as workloads, shader_corpus
 
 
 def digest(path):
@@ -75,7 +75,7 @@ def collect(args):
     driver = Path(args.driver).resolve()
     env = dict(os.environ, MATCHED_DXC=str(libraries['dxc'].parent), MATCHED_NVRTC=str(libraries['nvrtc'].with_suffix('')))
     env['PATH'] = ';'.join(str(p.parent) for p in libraries.values()) + ';' + env['PATH']
-    result = dict(schema_version=1, complete=False, created_unix=time.time(),
+    result = dict(schema_version=2, measurement_mode="lean_comparison", shader_manifest_sha256=shader_corpus.manifest_hash(), complete=False, created_unix=time.time(),
                   environment=dict(host=platform.node(), os=platform.platform(), cpu=platform.processor()),
                   compiler=subprocess.check_output([str(libraries['slang'].parent/'slangc.exe'),'-version'],env=env,text=True,stderr=subprocess.STDOUT).strip(),
                   driver_sha256=digest(driver), driver_source_sha256=digest(perf.HERE/'native/compile-compare.cpp'),
@@ -85,7 +85,9 @@ def collect(args):
                     warm='Resident command-line service after two warmups. Fresh Slang session/module, DXC compile or NVRTC program each request. Command includes IPC/read/write.',
                     cache='OS filesystem caches are not flushed; cold means process/context-cold, not machine-cold.',
                     api='In-memory source through copied DXIL/PTX output and request cleanup; no source/binary file I/O or GPU pipeline/JIT; cold includes library/context initialization.',
+                    instrumentation='No phase profiling or successful diagnostic retrieval/logging; errors invalidate the sample.',
                     flags='Slang O3, row-major, sm_6_6; DXC O3/Zpr/cs_6_6; NVRTC C++17/fmad, matching CUDA architecture.'),cases=[])
+    shutil.copyfile(shader_corpus.ROOT/"manifest.json", output/"shader-manifest.json")
     shutil.copyfile(perf.HERE/"native/compile-compare.cpp", output/"compile-compare.cpp")
     shutil.copyfile(driver, output/driver.name)
     perf.write_json(output/'results.json',result)
