@@ -944,6 +944,41 @@ static SlangResult _gatherTestsForFile(
         }
         else
         {
+            // An unrecognized directive that is shaped like a test keyword is likely a misspelled
+            // or stale one, for example `//DISABLED_TEST:`. Silently skipping such a line drops
+            // its tests from the run without a trace, so we fail the file instead. Directives of
+            // another shape, for example `//CHECK:` annotations and `//TEST_INPUT:` inputs, are
+            // not test keywords and stay silently ignored.
+            const UnownedStringSlice testSuffix = UnownedStringSlice::fromLiteral("_TEST");
+            const UnownedStringSlice testPrefix = UnownedStringSlice::fromLiteral("TEST_");
+            if ((command.endsWith(testSuffix) || command.startsWith(testPrefix)) &&
+                command != "TEST_INPUT" && command != "TEST_IGNORE_FILE")
+            {
+                if (testReporter)
+                {
+                    testReporter->messageFormat(
+                        TestMessageType::RunError,
+                        "Unrecognized test keyword '%.*s' in file '%s'. "
+                        "The test keywords are TEST and DISABLE_TEST. "
+                        "A line with an unknown keyword is not a test, so its tests would not run.",
+                        (int)command.getLength(),
+                        command.begin(),
+                        filePath.getBuffer());
+                }
+                else
+                {
+                    fprintf(
+                        stderr,
+                        "Unrecognized test keyword '%.*s' in file '%s'. "
+                        "The test keywords are TEST and DISABLE_TEST. "
+                        "A line with an unknown keyword is not a test, so its tests would not "
+                        "run.\n",
+                        (int)command.getLength(),
+                        command.begin(),
+                        filePath.getBuffer());
+                }
+                return SLANG_FAIL;
+            }
             // Hmm we don't know what kind of test this actually is.
             // Assume that's ok and this *isn't* a test and ignore.
             skipToEndOfLine(&cursor);
