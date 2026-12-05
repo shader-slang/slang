@@ -511,7 +511,7 @@ static void collectGenericAssemblyPossibleWrites(List<IRInst*>& possibleWrites, 
 {
     // Generic assembly does not expose operand effects, so the module-wide analysis treats the
     // entire instruction as a possible write.
-    for (auto inst = block->getFirstInst(); inst; inst = inst->next)
+    for (auto inst = block->getFirstInst(); inst; inst = inst->getNextInst())
     {
         if (as<IRGenericAsm>(inst))
             possibleWrites.add(inst);
@@ -1490,7 +1490,7 @@ static void checkConstructor(IRFunc* func, ReachabilityContext& reachability, Di
     // Work backwards, get exit points and find sources
     for (auto block : func->getBlocks())
     {
-        for (auto inst = block->getFirstInst(); inst; inst = inst->next)
+        for (auto inst = block->getFirstInst(); inst; inst = inst->getNextInst())
         {
             auto ret = as<IRReturn>(inst);
             if (!ret)
