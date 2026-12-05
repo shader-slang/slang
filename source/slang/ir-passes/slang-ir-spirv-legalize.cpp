@@ -850,9 +850,8 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
                 if (result == AddressSpace::Uniform)
                     result = addressSpace;
                 else
-                    SLANG_UNEXPECTED(
-                        "Var layout contains conflicting resource uses, cannot "
-                        "resolve a storage class address space.");
+                    SLANG_UNEXPECTED("Var layout contains conflicting resource uses, cannot "
+                                     "resolve a storage class address space.");
             }
         }
         auto systemValueAttr = varLayout->findSystemValueSemanticAttr();
