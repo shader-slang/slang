@@ -135,19 +135,6 @@ SlangResult DeviceCache::acquireDevice(
     *outDevice = nullptr;
     *outBridge = nullptr;
 
-    // CUDA is not cached (crashes); each call gets a fresh device wired to a fresh bridge.
-    if (desc.deviceType == rhi::DeviceType::CUDA)
-    {
-        Slang::RefPtr<renderer_test::CoreToRHIDebugBridge> bridge =
-            renderer_test::createRetainedCoreToRHIDebugBridge();
-        rhi::DeviceDesc localDesc = desc;
-        localDesc.debugCallback = bridge.Ptr();
-        SlangResult result = rhi::getRHI()->createDevice(localDesc, outDevice);
-        if (SLANG_SUCCEEDED(result))
-            *outBridge = bridge;
-        return result;
-    }
-
     std::lock_guard<std::mutex> lock(getMutex());
     auto& deviceCache = getDeviceCache();
     auto& nextUseOrder = getNextUseOrder();
