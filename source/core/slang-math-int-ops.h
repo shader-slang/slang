@@ -226,6 +226,20 @@ public:
     /// - convertFloatValue(UInt64Type, 18446744073709551616.0) sets TargetDefined
     static MathIntResult convertFloatValue(const MathIntType& resultType, double value);
 
+    /// @brief Converts the integer value `value` to a floating-point value.
+    ///
+    /// The conversion is always defined; a value that is not exactly representable as a
+    /// floating-point value rounds to the nearest representable one, like the same conversion
+    /// computed at run time. The value is read in its own type, so an unsigned type with the top
+    /// bit set converts to its unsigned value.
+    ///
+    /// Examples:
+    /// - convertIntToFloatValue(constructFromValue(MathIntType::UInt64Type,
+    ///   0xFFFFFFFFFFFFFFFFULL)) == 18446744073709551616.0 (2^64, after rounding)
+    /// - convertIntToFloatValue(constructFromValue(MathIntType::Int64Type, -1)) == -1.0
+    /// - convertIntToFloatValue(constructFromValue(MathIntType::BoolType, true)) == 1.0
+    static double convertIntToFloatValue(const MathIntValue& value);
+
     MathIntOps() = delete;
     ~MathIntOps() = delete;
 

@@ -432,9 +432,18 @@ struct SCCPContext
                 break;
             case kIROp_IntLit:
             case kIROp_BoolLit:
-                resultVal = getBuilder()->getFloatValue(
-                    type,
-                    (IRFloatingPointValue)irConstant->value.intVal);
+                {
+                    // The payload of the constant is an `IRIntegerValue`, which stores an
+                    // unsigned value with its top bit set as a negative number, so the value
+                    // is read in its source type. The conversion rounds like the same
+                    // conversion computed at run time.
+                    const MathIntValue value = MathIntValue::constructFromValue(
+                        getMathIntTypeOfIRIntType(irConstant->getDataType()->getOp()),
+                        irConstant->value.intVal);
+                    resultVal = getBuilder()->getFloatValue(
+                        type,
+                        MathIntOps::convertIntToFloatValue(value));
+                }
                 break;
             default:
                 return LatticeVal::getAny();

@@ -297,6 +297,18 @@ MathIntResult MathIntOps::convertFloatValue(const MathIntType& resultType, doubl
     return constructResult(resultType, static_cast<uint64_t>(truncated), 0U);
 }
 
+double MathIntOps::convertIntToFloatValue(const MathIntValue& value)
+{
+    // An integer-to-floating-point conversion is always defined, so no range check is needed.
+    // A value with more significant bits than a `double` holds rounds, exactly as the same
+    // conversion computed at run time does. Reading the value in its own type keeps the top
+    // bit of an unsigned value positive.
+    if (value.getType().isSigned)
+        return static_cast<double>(value.getSignedValue());
+
+    return static_cast<double>(value.getUnsignedValue());
+}
+
 MathIntResult MathIntOps::cast(const MathIntType& resultType, const MathIntValue& a)
 {
     const bool overflow = !valueInRange(resultType, extendToI128(a));
