@@ -82,7 +82,7 @@ def write_reports(root, output, page):
                     else:
                         body+='<td>Unavailable</td>'
             body+='</tr>'
-        body+='</table>' 
+        body+='</table>'
         for row in data['cases']:
             if not all(v.get('validated') for impl in row['implementations'].values() for v in impl.values()):
                 continue
