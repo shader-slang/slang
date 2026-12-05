@@ -1,6 +1,8 @@
 //TEST:SIMPLE(filecheck=CHECK):-target cuda -entry computeMain -stage compute -line-directive-mode none
-//TEST:SIMPLE(filecheck=NOT):-target cuda -entry computeMain -stage compute -line-directive-mode none
+//TEST:SIMPLE(filecheck=NOCOPY):-target cuda -entry computeMain -stage compute -line-directive-mode none
 //TEST:SIMPLE(filecheck=CPP):-target cpp -entry computeMain -stage compute -line-directive-mode none
+//TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute -line-directive-mode none
+//TEST:SIMPLE(filecheck=PTX):-target ptx -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SNAPSHOT):-target cuda -entry snapshotMain -stage compute -line-directive-mode none
 
 // Regression test for shader-slang/slang#14872: a struct read through a ConstantBuffer
@@ -22,19 +24,29 @@
 //   - `distanceToPlanes_0`: struct passed by value as an ordinary parameter,
 //   - `Params_method_0`: [noinline] member method called on the buffer struct (`this`),
 //   - `arraySum_0`: an array field of the buffer struct passed by value.
-// The `NOT` prefix asserts no whole-struct immutable-load temp anywhere: alone in a prefix,
-// a `NOT-NOT` covers the whole input.
+// The `NOCOPY` arm asserts no whole-struct immutable-load temp anywhere; its positive anchor
+// makes the `NOCOPY-NOT` directives cover anchor-to-end even under FileCheck builds that
+// treat a NOT-only prefix differently.
 //
 // The `CPP` arm pins the same three shapes for the CPU target, which shares the re-run's
 // gate. The CPU pipeline routes buffer access through bit-casts and kernel-context
 // specialization rather than storage casts, so it does not reproduce the copy; the arm
 // guards the CPU side against regressing to one. It is GPU-free like the CUDA arms.
 //
+// The `METAL` arm pins the same three shapes for the Metal target, which shares the re-run's
+// gate and materializes the same temps for these shapes; like the CUDA arms it is a
+// compile-only filecheck, GPU-free.
+//
+// The `PTX` arm pins the PTX target, whose codegen is the direct surface the reporter
+// measured (the copy shows up as `st.local` spilling): the callee must take the buffer
+// pointer and no struct may spill to local memory.
+//
 // The `SNAPSHOT` arm pins the other side of the re-run's placement: a local struct is not an
 // immutable location, so the by-value-to-borrow pass must keep passing a snapshot copy of it.
-// The re-run dissolves exactly load-initialized `[TempCallArgImmutableVar]` vars, so if it
-// ever moves after the borrow pass, this arm's snapshot temp is dissolved too and the check
-// fails.
+// The re-run dissolves load-initialized temp call-arg vars (both the `[TempCallArgImmutableVar]`
+// and `[TempCallArgVar]` decorations match; only the former still exists at this point in the
+// pipeline), so if it ever moves after the borrow pass, this arm's snapshot temp is dissolved
+// too and the check fails.
 
 struct LaunchParams
 {
@@ -101,14 +113,22 @@ float readLocal(const Params params)
 RWStructuredBuffer<float> gOut;
 
 // CHECK: distanceToPlanes_0((reinterpret_cast<Params_natural_0*>(
+// CHECK-SAME: ((&globalParams_0->gLaunch_0)->slots_0[int(3)]
 // CHECK: Params_method_0((reinterpret_cast<Params_natural_0*>(
 // CHECK: arraySum_0(&(reinterpret_cast<Params_natural_0*>(
-//NOT-NOT: Params_natural_0 {{.*}}= slang_ldg
-//NOT-NOT: distanceToPlanes_0(&_S
-//NOT-NOT: Params_method_0(&_S
+//NOCOPY: __global__ void computeMain
+//NOCOPY-NOT: Params_natural_0 {{.*}}= slang_ldg
+//NOCOPY-NOT: distanceToPlanes_0(&_S
+//NOCOPY-NOT: Params_method_0(&_S
 //CPP: distanceToPlanes_0((reinterpret_cast<Params_natural_0*>(
 //CPP: Params_method_0((reinterpret_cast<Params_natural_0*>(
 //CPP: arraySum_0(&(reinterpret_cast<Params_natural_0*>(
+//METAL: distanceToPlanes_0(bufferAt_0
+//METAL: Params_method_0(bufferAt_0
+//METAL: arraySum_0(&bufferAt_0
+//METAL-NOT: thread Params_natural_0
+//PTX: distanceToPlanes_0
+//PTX-NOT: st.local
 //SNAPSHOT: readLocal_0(&_S
 
 [shader("compute")]
