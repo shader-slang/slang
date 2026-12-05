@@ -2786,9 +2786,10 @@ Result linkAndOptimizeIR(
     // `[TempCallArgImmutableVar]` snapshot vars for arguments that are not from an immutable
     // location, and dissolving those would turn a by-value copy taken at the call into a live
     // pointer. The gate reuses the borrow pass's predicate, so host-family targets (executables
-    // and shared libraries) get their first `undoParameterCopy` run here and dissolve the same
-    // buffer-lowering vars; Metal shares this arm, though its constant and argument buffers keep
-    // the native layout its reflection reports, so fewer Metal shapes materialize the var.
+    // and shared libraries) get their first `undoParameterCopy` run here, which would dissolve
+    // the same buffer-lowering vars; Metal shares this arm, though its constant and argument
+    // buffers keep the native layout its reflection reports, so fewer Metal shapes materialize
+    // the var.
     if ((isCPUTarget(targetRequest) && !isCPUTargetViaLLVM(targetRequest)) ||
         isCUDATarget(targetRequest) || isMetalTarget(targetRequest))
     {
