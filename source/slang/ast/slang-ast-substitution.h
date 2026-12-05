@@ -4,6 +4,8 @@
 #include "core/slang-short-dictionary.h"
 #include "slang-ast-support-types.h"
 
+#include <optional>
+
 namespace Slang
 {
 
@@ -23,6 +25,9 @@ namespace Slang
 /// shallow generic code. `ShortDictionary` defers that allocation until an operation actually
 /// substitutes through more than a handful of unique Vals, which is exactly the deeply-shared-DAG
 /// case this cache exists for (see #12106 / #12100).
+///
+/// The `ShortDictionary` itself is only constructed by the first `add`, because most operations
+/// never add an entry (see `substituteValWithCache`).
 struct SubstitutionCache
 {
     struct Key
@@ -59,14 +64,22 @@ struct SubstitutionCache
         SLANG_ASSERT(subst.substitutionCache == this);
     }
 
-    const Result* tryGet(const Key& key) const { return m_entries.tryGetValue(key); }
+    const Result* tryGet(const Key& key) const
+    {
+        return m_entries ? m_entries->tryGetValue(key) : nullptr;
+    }
 
-    void add(const Key& key, const Result& result) { m_entries.add(key, result); }
+    void add(const Key& key, const Result& result)
+    {
+        if (!m_entries)
+            m_entries.emplace();
+        m_entries->add(key, result);
+    }
 
 private:
     ASTBuilder* m_astBuilder = nullptr;
     DeclRefBase* m_substitutionDeclRef = nullptr;
-    ShortDictionary<Key, Result> m_entries;
+    std::optional<ShortDictionary<Key, Result>> m_entries;
 };
 
 /// Dispatches a Val substitution through the operation-local cache.
@@ -78,6 +91,9 @@ private:
 /// cheap to substitute and almost never revisited within one operation (when compiling
 /// Falcor2's render module, 4.8K hits out of 1.8M leaf lookups), so they bypass the cache, and
 /// an operation that starts at a leaf does not create one.
+///
+/// The Val an operation starts at is dispatched without a cache lookup or entry: a Val cannot
+/// contain itself, so the operation cannot reach it again.
 template<typename TDispatcher>
 Val* substituteValWithCache(
     Val* val,
@@ -98,7 +114,10 @@ Val* substituteValWithCache(
     {
         SubstitutionCache cache(astBuilder, subst.declRef);
         subst.substitutionCache = &cache;
-        return substituteValWithCache(val, astBuilder, subst, ioDiff, dispatcher);
+        int diff = 0;
+        auto result = dispatcher(subst, &diff);
+        *ioDiff += diff;
+        return result;
     }
 
     auto cache = subst.substitutionCache;
