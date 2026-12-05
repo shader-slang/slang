@@ -122,6 +122,13 @@ request cleanup, and a measured residual. Some libraries initialize lazily insid
 program creation or compilation; labels name measured API boundaries, not guessed
 internal activity. Slang's code-generation call includes downstream compilation.
 
+For direct NVRTC/DXC, the compile-call slice includes the vendor frontend,
+optimization and emission, plus any initialization performed inside that call.
+It is not a backend-only measurement. Context/program creation and output/cleanup
+are still counted even when their bars are too small to see. Slang global-session
+creation and DXC compiler-object creation are different internal operations;
+compare complete API totals instead of treating those slices as equivalent work.
+
 Each lifecycle sample's exclusive slices tile its measured API interval. Stacks
 use arithmetic means so they still tile the mean total; they are not rescaled to
 lean medians. `other` includes bookkeeping and profiler overhead. Global-context
@@ -133,6 +140,13 @@ It explains `compileInner`; initialization outside that interval is not included
 These CLI slices, API lifecycle stacks and lean totals are different observations;
 they must not be added together. API lifecycle profiling binaries must hash identically to the
 corresponding lean outputs. The CLI timer pass uses a separate compilation path.
+
+Every CLI timer sample starts a new process and measures its first compilation.
+The CLI warmup runs in another process; it does not retain a global session or
+downstream compiler for the measured samples. Consequently, `compileInner` can
+exceed the complete warm API time even though it excludes DLL loading and global
+session creation. Compare it with the first-compilation portion of cold API.
+It is not a detailed decomposition of a warm API sample.
 
 ## Daily tracking and release backfills
 
