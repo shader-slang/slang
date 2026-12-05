@@ -54,7 +54,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // HLSL-DAG: 0.10000000149011612f * oneF_0
     // HLSL-DAG: (1.0f / 0.0f) * oneF_0
     // HLSL-DAG: 0.10000000000000001L * oneD_0
-    // HLSL-DAG: (0.0L / 0.0L) * oneD_0
+    // HLSL-DAG: asdouble(0x00000000U, 0x{{[7F]}}FF80000U) * oneD_0
     // HLSL-DAG: 65504.0h * oneH_0
     // HLSL-DAG: (-1.0h / 0.0h) * oneH_0
 
