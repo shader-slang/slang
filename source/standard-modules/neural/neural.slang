@@ -26,6 +26,7 @@ __include "inline-vector";
 __include "istorages";
 __include "bindless-storage";
 __include "accelerate-vector-coopmat";
+__include "accelerate-vector-coopvec";
 __include "WaveMatrix";
 __include "mma-linear-layout-help";
 __include "network-parameter-layout-converter";
