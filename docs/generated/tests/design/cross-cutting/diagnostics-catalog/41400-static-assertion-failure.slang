@@ -14,7 +14,7 @@
 // A static_assert(false, "msg") with a literal-string message
 // triggers the static-assertion-with-message failure diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 [numthreads(1,1,1)]
 void main() {

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Extension inside a struct is not allowed (caught by parser).
 // Extension inside another extension is also not allowed.

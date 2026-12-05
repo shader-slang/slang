@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_INVALID,non-exhaustive): -experimental-feature -DINVALID
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_DUPLICATE,non-exhaustive): -experimental-feature -DDUPLICATE
+//TEST:SIMPLE(diag=CHECK_INVALID,non-exhaustive): -experimental-feature -DINVALID
+//TEST:SIMPLE(diag=CHECK_DUPLICATE,non-exhaustive): -experimental-feature -DDUPLICATE
 import experimental.workgraph;
 
 // Test that invalid or duplicate NodeLaunch attributes produce diagnostics.

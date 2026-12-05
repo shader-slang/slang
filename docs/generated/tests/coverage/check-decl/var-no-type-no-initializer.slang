@@ -14,7 +14,7 @@
 // type annotation or an initializer to infer from. With neither present,
 // the decl checker cannot assign a type. CHECK pins the observed E30620.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 [numthreads(1, 1, 1)]
 void main()

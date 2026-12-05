@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 // Check the diagnostic output if a token uses \ line split
 

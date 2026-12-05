@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 202c
+//TEST:SIMPLE(diag=CHECK): -std 202c
 
 // Confirm that conversion-cost queries honor Slang 202c overload-resolution rules.
 

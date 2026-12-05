@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 // Test preprocessor expected token diagnostics
 // This tests the Expect/ExpectRaw helper functions in slang-preprocessor.cpp

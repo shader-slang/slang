@@ -15,7 +15,7 @@
 // the comma operator's own advisory warning so the file records everything the
 // compiler said about this statement.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [NoDiscard]
 int f()

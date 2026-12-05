@@ -4,7 +4,7 @@
 // note should also report which argument failed to match and the expected vs.
 // actual type, so the user can see precisely why the call did not resolve.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Test {}
 

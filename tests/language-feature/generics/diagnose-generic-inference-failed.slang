@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // When an ordinary generic parameter cannot be inferred from the call
 // arguments, the focused "generic parameter could not be inferred" diagnostic

@@ -1,6 +1,6 @@
 // missing-return.slang
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):
+//TEST:SIMPLE(diag=CHECK,exit-code=0):
 
 // Non-`void` function that fails to return
 

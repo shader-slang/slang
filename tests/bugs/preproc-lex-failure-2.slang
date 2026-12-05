@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):-E
+//TEST:SIMPLE(diag=diag):-E
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2):-E
 
 // Test that diagnostics appear for invalid tokens.

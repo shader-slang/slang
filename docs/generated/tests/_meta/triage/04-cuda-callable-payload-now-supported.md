@@ -11,7 +11,7 @@ expects CUDA to _reject_ a `callable` entry point that takes an `inout`
 payload:
 
 ```slang
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cuda -entry main -stage callable
+//TEST:SIMPLE(diag=CHECK):-target cuda -entry main -stage callable
 [shader("callable")]
 void main(inout CallData p)
 //CHECK:  ^ target does not support ray tracing entry point parameters

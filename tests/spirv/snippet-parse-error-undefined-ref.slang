@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
 
 // A `%name` operand referencing an instruction the snippet never defines is malformed user input
 // and must be reported as spirv-snippet-undefined-id (E29001), not abort the compiler.

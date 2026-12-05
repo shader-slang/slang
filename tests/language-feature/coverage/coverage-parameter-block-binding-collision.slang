@@ -2,7 +2,7 @@
 // descriptor slots occupied by `ParameterBlock<T>` members, not just
 // top-level global parameters.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -stage compute -entry computeMain -profile spirv_1_5 -trace-coverage-binding 0 0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -stage compute -entry computeMain -profile spirv_1_5 -trace-coverage-binding 0 0
 
 struct Params
 {

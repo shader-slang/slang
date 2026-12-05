@@ -2,7 +2,7 @@
 // type cannot be determined at the call site, the compiler must reject the program
 // because dynamic dispatch would be required for a specialization-only interface.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -gnone
+//TEST:SIMPLE(diag=CHECK): -target spirv -gnone
 
 #lang slang 2025
 

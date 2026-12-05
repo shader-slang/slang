@@ -12,7 +12,7 @@
 // declarations (a plain scalar `float`) yields SubscriptNonArray (E30013)
 // "no subscript declarations found for type 'float'".
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
 
 void test() { float x = 1.0; float y = x[0]; }
 //CHECK:                                ^ invalid subscript expression

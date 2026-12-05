@@ -1,5 +1,5 @@
 // x-macro-line-continuation.slang
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag,non-exhaustive):
+//TEST:SIMPLE(diag=diag,non-exhaustive):
 
 // Tests line continuations on diagnostic output of macros
 // Using non-exhaustive because the macro error causes cascading parse errors

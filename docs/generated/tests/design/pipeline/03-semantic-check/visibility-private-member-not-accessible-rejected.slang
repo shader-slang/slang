@@ -14,7 +14,7 @@
 // the test puts the reader in the same file but outside the type and asserts it
 // is still rejected. CHECK pins E30600 and the message naming the member.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S
 {

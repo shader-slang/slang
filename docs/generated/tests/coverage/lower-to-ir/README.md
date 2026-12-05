@@ -149,7 +149,7 @@ the reason.
   Every spelling tried (`__last(D)` / `__trimLast(D)` under
   `where nonempty(D)`, `__shapePermute` on a `MockTile`-style generic) either
   folds at check time or is diagnosed before lowering; the one hand-written
-  test of the shape ops is a `DIAGNOSTIC_TEST` that errors out first. Would
+  test of the shape ops is a `TEST` that errors out first. Would
   need a genuinely unspecialized shape transform surviving to lowering.
 - **`visitTypeCoercionConstraintDecl`, `visitNonEmptyPackConstraintDecl`,
   `visitGenericVariadicPackCountConstraintDecl`,

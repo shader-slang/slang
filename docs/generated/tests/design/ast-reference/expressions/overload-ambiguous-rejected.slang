@@ -15,7 +15,7 @@
 // `float` overload at the same cost. The CHECKs pin the ambiguity error plus
 // the two candidate notes the checker attaches.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry notMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry notMain -stage compute
 
 void f(int x) { }
 /*CHECK:

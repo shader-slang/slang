@@ -615,7 +615,7 @@ the sink entirely. The sink-based internal-error path is the
 7. Call `sink->diagnose(Slang::Diagnostics::<Name>{...})` from the
    site that detects the condition, including
    `slang-rich-diagnostics.h` in that translation unit.
-8. Add a `DIAGNOSTIC_TEST` regression test under
+8. Add a `TEST` regression test under
    [tests/](../../../../tests) (see
    [CLAUDE.md](../../../../CLAUDE.md) for the test directive
    conventions).

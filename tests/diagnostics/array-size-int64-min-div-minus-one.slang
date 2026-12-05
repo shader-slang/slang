@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF):-output-using-type -Xslang -warnings-disable -Xslang 30005
 
 // Signed 64-bit `INT64_MIN / -1` and `INT64_MIN % -1` overflow, and a host division instruction

@@ -14,7 +14,7 @@
 // message contains that exact name in quotes, which can only happen if the
 // call site's argument was substituted into the span message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 void main()
 {
     int a = mysteryIdent;

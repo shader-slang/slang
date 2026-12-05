@@ -12,7 +12,7 @@
 // ForStmt is listed as scope-bearing (in contrast to UnscopedForStmt
 // in HLSL mode). The loop variable lives in the ForStmt's scope only.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

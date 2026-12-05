@@ -11,7 +11,7 @@
 // -----------
 //
 // 1. Enable diagnostic annotations in your test:
-//    //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//    //TEST:SIMPLE(diag=CHECK):
 //
 // 2. Add annotations to indicate expected diagnostics:
 //    void test() {
@@ -112,7 +112,7 @@
 // If the compiler produces diagnostics that aren't annotated, the test fails.
 //
 // Example (fails in exhaustive mode):
-//     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//     //TEST:SIMPLE(diag=CHECK):
 //     void test() {
 //         if (1);
 //     //CHECK:  ^ empty statement
@@ -120,7 +120,7 @@
 //     }
 //
 // Use non-exhaustive mode to only check that annotations match:
-//     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//     //TEST:SIMPLE(diag=CHECK):
 //     void test() {
 //         if (1);
 //     //CHECK:  ^ empty statement

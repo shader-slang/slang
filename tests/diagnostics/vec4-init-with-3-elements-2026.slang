@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2026 -target cpp -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -std 2026 -target cpp -entry computeMain -stage compute
 
 // The 2026 companion of `vec4-init-with-3-elements.slang`. Under Slang language
 // version 2026 the two confusing 3-component initializers for a 4-component

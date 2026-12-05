@@ -16,7 +16,7 @@
 // InvalidTorchKernelParamType (E55102) and bails. This is the parameter
 // counterpart to the return-type guard (E55101). The CHECK pins the error code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target torch -line-directive-mode none
+//TEST:SIMPLE(diag=CHECK):-target torch -line-directive-mode none
 
 [TorchEntryPoint]
 export __extern_cpp void runCompute(String s)

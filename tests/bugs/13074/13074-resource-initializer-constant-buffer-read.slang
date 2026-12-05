@@ -2,7 +2,7 @@
 // initializer from module initialization to the start of each entry point could therefore select a
 // different texture.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -validate-ir
 
 struct Parameters
 {

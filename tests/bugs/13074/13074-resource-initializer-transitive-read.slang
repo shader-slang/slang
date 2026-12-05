@@ -1,7 +1,7 @@
 // A function with no side effects may still read mutable global state. Moving this resource
 // initializer could therefore change which value `chooseTexture` reads.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -validate-ir
 
 Texture2D<float4> textures[2];
 static uint textureIndex = 0;

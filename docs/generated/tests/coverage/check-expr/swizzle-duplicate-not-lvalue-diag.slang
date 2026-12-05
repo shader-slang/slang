@@ -12,7 +12,7 @@
 // the duplicated 'x' sets anyDuplicates, clearing isLeftValue, so the
 // assignment-target check reports "left of '=' is not an l-value" (E30011).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
 
 void test(out float4 v) { v.xx = float2(1, 2); }
 //CHECK:                       ^ left of '=' is not an l-value

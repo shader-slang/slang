@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK_WARN):-target spirv-asm -entry computeMain -stage compute -DWARN
+//TEST:SIMPLE(filecheck=CHECK_WARN):-target spirv-asm -entry computeMain -stage compute -DWARN
 //TEST:SIMPLE(filecheck=CHECK_OK):-target spirv-asm -entry computeMain -stage compute -DNO_WARN
 
 // Check that direct layout-sensitive OpType declarations in spirv_asm warn,

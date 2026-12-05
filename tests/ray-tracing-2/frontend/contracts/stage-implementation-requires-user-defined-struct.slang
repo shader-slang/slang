@@ -3,7 +3,7 @@
 // Generic extension targets are also rejected for now: the check sees T before it can validate
 // the concrete implementations. Supporting them is tracked in
 // https://github.com/shader-slang/slang/issues/13618.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -experimental-feature -no-codegen
+//TEST:SIMPLE(diag=CHECK): -experimental-feature -no-codegen
 
 import slang.raytracing.portable;
 

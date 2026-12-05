@@ -13,7 +13,7 @@
 // `@` is not a valid start-of-decl token, so the parser emits a
 // diagnostic when it encounters it.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 @ int x = 1;
 /*CHECK:

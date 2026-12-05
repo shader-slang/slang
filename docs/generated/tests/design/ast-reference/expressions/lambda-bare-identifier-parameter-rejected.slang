@@ -16,7 +16,7 @@
 // pins E20001 at the arrow, which is what tells a reader the failure is the
 // missing parentheses and not something about the body.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int callWith(IFunc<int, int> f, int x)
 {

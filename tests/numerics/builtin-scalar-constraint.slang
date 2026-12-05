@@ -1,7 +1,7 @@
 // Verify that a user-defined scalar capability does not satisfy a builtin representation
 // constraint.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK, non-exhaustive): -experimental-feature
+//TEST:SIMPLE(diag=CHECK, non-exhaustive): -experimental-feature
 
 import slang.numerics;
 

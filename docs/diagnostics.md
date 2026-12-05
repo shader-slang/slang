@@ -110,7 +110,7 @@ Test files can verify expected diagnostics using inline annotations. The test ru
 ## Enabling Diagnostic Tests
 
 ```slang
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 ```
 
 Options:

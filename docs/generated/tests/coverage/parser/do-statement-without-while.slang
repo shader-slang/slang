@@ -15,7 +15,7 @@
 // "while' or 'catch" so that the quoting in the rendered message comes out as
 // `expected 'while' or 'catch'`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 [numthreads(1, 1, 1)]
 void main()

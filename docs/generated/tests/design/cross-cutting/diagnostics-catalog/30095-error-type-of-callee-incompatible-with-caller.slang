@@ -13,7 +13,7 @@
 
 // Callee's error type doesn't match caller's declared error type.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct ErrA {}
 struct ErrB {}

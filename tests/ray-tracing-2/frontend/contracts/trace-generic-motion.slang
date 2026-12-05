@@ -2,14 +2,14 @@
 //TEST:SIMPLE: -experimental-feature -entry TestMiss -target metal -profile metallib_2_4 -no-codegen -DTEST_MOTION=InstanceMotion
 //TEST:SIMPLE: -experimental-feature -entry TestMiss -target metal -profile metallib_2_4 -no-codegen -DTEST_MOTION=PrimitiveAndInstanceMotion
 //TEST:SIMPLE: -experimental-feature -entry TestMiss -target spirv -capability raytracing_motionblur -no-codegen -DTEST_MOTION=InstanceMotion
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -experimental-feature -entry TestMiss -target hlsl -profile sm_6_5 -no-codegen -DTEST_MOTION=PrimitiveMotion
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -experimental-feature -entry TestMiss -target hlsl -profile sm_6_5 -no-codegen -DTEST_MOTION=InstanceMotion
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -experimental-feature -entry TestMiss -target hlsl -profile sm_6_5 -no-codegen -DTEST_MOTION=PrimitiveAndInstanceMotion
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -experimental-feature -entry TestMiss -target spirv -capability raytracing_motionblur -no-codegen -DTEST_MOTION=PrimitiveMotion
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -experimental-feature -entry TestMiss -target spirv -capability raytracing_motionblur -no-codegen -DTEST_MOTION=PrimitiveAndInstanceMotion
-//DIAGNOSTIC_TEST:SIMPLE(diag=VERSION): -experimental-feature -entry TestMiss -target metal -profile metallib_2_3 -restrictive-capability-check -no-codegen -DTEST_MOTION=PrimitiveMotion
-//DIAGNOSTIC_TEST:SIMPLE(diag=VERSION): -experimental-feature -entry TestMiss -target metal -profile metallib_2_3 -restrictive-capability-check -no-codegen -DTEST_MOTION=InstanceMotion
-//DIAGNOSTIC_TEST:SIMPLE(diag=VERSION): -experimental-feature -entry TestMiss -target metal -profile metallib_2_3 -restrictive-capability-check -no-codegen -DTEST_MOTION=PrimitiveAndInstanceMotion
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -experimental-feature -entry TestMiss -target hlsl -profile sm_6_5 -no-codegen -DTEST_MOTION=PrimitiveMotion
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -experimental-feature -entry TestMiss -target hlsl -profile sm_6_5 -no-codegen -DTEST_MOTION=InstanceMotion
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -experimental-feature -entry TestMiss -target hlsl -profile sm_6_5 -no-codegen -DTEST_MOTION=PrimitiveAndInstanceMotion
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -experimental-feature -entry TestMiss -target spirv -capability raytracing_motionblur -no-codegen -DTEST_MOTION=PrimitiveMotion
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -experimental-feature -entry TestMiss -target spirv -capability raytracing_motionblur -no-codegen -DTEST_MOTION=PrimitiveAndInstanceMotion
+//TEST:SIMPLE(diag=VERSION): -experimental-feature -entry TestMiss -target metal -profile metallib_2_3 -restrictive-capability-check -no-codegen -DTEST_MOTION=PrimitiveMotion
+//TEST:SIMPLE(diag=VERSION): -experimental-feature -entry TestMiss -target metal -profile metallib_2_3 -restrictive-capability-check -no-codegen -DTEST_MOTION=InstanceMotion
+//TEST:SIMPLE(diag=VERSION): -experimental-feature -entry TestMiss -target metal -profile metallib_2_3 -restrictive-capability-check -no-codegen -DTEST_MOTION=PrimitiveAndInstanceMotion
 
 // The helper needs to know only that motion is enabled. Selecting a concrete motion type
 // at the call site must still enforce that type's target and Metal version requirements.

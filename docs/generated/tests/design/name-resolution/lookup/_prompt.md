@@ -23,7 +23,7 @@ duplicate scopes claims.
 The test surface is exactly the same shape as scopes: positive tests
 observe a runtime value via `//TEST:INTERPRET(filecheck=CHECK):` and
 negative tests observe a diagnostic via
-`//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`. Lookup is fixed at semantic
+`//TEST:SIMPLE(diag=CHECK):`. Lookup is fixed at semantic
 check, so a single directive per claim is sufficient (the
 `_common.md` "Multi-backend rule" calls this case out as primary
 `INTERPRET`).
@@ -40,7 +40,7 @@ check, so a single directive per claim is sufficient (the
    - **a same-name overload set accumulates and a specific overload
      fires** — positive `//TEST:INTERPRET`;
    - **two reachable decls cause an ambiguity** —
-     `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):` matching
+     `//TEST:SIMPLE(diag=CHECK,non-exhaustive):` matching
      `ambiguous reference to '~name'` (code 39999);
    - **a name is filtered out by `LookupMask`** — observable through
      either a positive resolution that finds the _other_ category
@@ -52,7 +52,7 @@ check, so a single directive per claim is sufficient (the
      inherited / transparent / deref'd member through its breadcrumb
      chain;
    - **a member lookup miss** —
-     `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` matching
+     `//TEST:SIMPLE(diag=CHECK):` matching
      `'~name' is not a member of '~type'` (code 30027) at the
      `expr.name` site.
 
@@ -172,16 +172,16 @@ every target. Pick the lightest-weight runner per claim:
 
 - Positive resolution of a name → `//TEST:INTERPRET(filecheck=CHECK):`.
 - "Name X is ambiguous" →
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):` (the
+  `//TEST:SIMPLE(diag=CHECK,non-exhaustive):` (the
   ambiguity diagnostic fires alongside cascading "see candidates"
   notes; using `non-exhaustive` keeps the test pinned to the
   ambiguity error).
 - "Name X is not a member of T" →
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` (the diagnostic fires
+  `//TEST:SIMPLE(diag=CHECK):` (the diagnostic fires
   twice — once short, once with the name interpolated; both must be
   annotated in exhaustive mode).
 - "Forward reference inside a block is rejected" →
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` (the
+  `//TEST:SIMPLE(diag=CHECK):` (the
   `undefined identifier` diagnostic also fires twice). This
   duplicates scopes' `block-scope-forward-ref-rejected.slang` if
   written naively; **angle differently here**, e.g. by showing a
@@ -193,7 +193,7 @@ at semantic check, so one directive per claim is enough.
 
 Do not use any GPU-only directive.
 
-## DIAGNOSTIC_TEST gotchas (from earlier bundles)
+## TEST gotchas (from earlier bundles)
 
 These apply here:
 
@@ -202,7 +202,7 @@ These apply here:
 - The runner's "Suggested annotations you can copy" output is the
   source of truth for exact column positions.
 - `non-exhaustive` is an argument inside the parens:
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):`.
+  `//TEST:SIMPLE(diag=CHECK,non-exhaustive):`.
 - The `undefined identifier` and `member not found` diagnostics fire
   twice (once short, once with the name interpolated). Both must be
   annotated in exhaustive mode.
@@ -246,14 +246,14 @@ When in doubt, write a one-line note in `README.md` under
       override-wins, generic-resolves) is represented by at least
       one test.
 - [ ] Each of the failure modes (ambiguous, member-not-found,
-      forward-ref-in-block) has a `DIAGNOSTIC_TEST`.
+      forward-ref-in-block) has a `TEST`.
 - [ ] At least one test exercises a transparent-member resolution
       (the `cbuffer`/`ConstantBuffer` lowering or an explicit
       transparent member of a struct).
 - [ ] At least one test exercises a pointer-like
       `ConstantBuffer`/`ParameterBlock` auto-dereference.
 - [ ] No test depends on a GPU. Only `//TEST:INTERPRET` and
-      `//DIAGNOSTIC_TEST` directives are used.
+      `//TEST` directives are used.
 - [ ] No test was written by inspecting an uncovered source line. If
       you find yourself thinking "this would cover the branch at
       `slang-lookup.cpp:NNNN`", stop. Re-read the doc.

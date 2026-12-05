@@ -16,7 +16,7 @@
 // undefined-identifier code E30015 at the declaration, which can only
 // fire if the module's names are absent from lookup entirely.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry computeMain -stage compute
 
 RWStructuredBuffer<float> outBuf;
 

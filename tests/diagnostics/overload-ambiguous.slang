@@ -1,7 +1,7 @@
 // https://github.com/shader-slang/slang/issues/4476
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -enable-experimental-rich-diagnostics
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -enable-experimental-rich-diagnostics
 
 RWStructuredBuffer<uint> outputBuffer;
 

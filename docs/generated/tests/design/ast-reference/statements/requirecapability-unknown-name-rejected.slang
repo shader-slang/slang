@@ -14,7 +14,7 @@
 // be rejected; the CHECK pins the E36105 unknown-capability diagnostic
 // on the offending name.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute
 
 void helper()
 {

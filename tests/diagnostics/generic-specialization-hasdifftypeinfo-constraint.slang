@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // A differentiable-type-info constraint (`where __hasDiffTypeInfo(T)`) that
 // fails while the generic argument is being inferred from the call must report
