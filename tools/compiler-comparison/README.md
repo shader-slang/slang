@@ -83,6 +83,21 @@ and phase-schema changes split history; Slang version changes do not.
 
 ## Compile boundaries and phase attribution
 
+New runs use result schema 2 and `compiler_cache_policy: "disabled"`. Every
+lean compilation, API lifecycle profile and separate CLI phase-profile child
+receives `CUDA_CACHE_DISABLE=1`. This disables NVRTC persistent backend caching;
+it does not flush OS caches or remove intentional resident compiler state in
+warm services. Both Slang and reference paths receive the same environment.
+DXC uses fresh compile requests with no application result cache; the CUDA
+setting is not claimed to control DXC internals.
+
+GPU runtime children retain the original environment, independently of this
+compiler setting. Results record the effective compiler mechanism and inherited
+runtime cache setting. Schema 1 results are labelled
+`legacy/default-or-unrecorded` and never connected to schema 2 cache-policy
+series. Earlier process-cold CUDA measurements may have hit a persistent cache;
+they must not be interpreted as uncached compiler throughput.
+
 Lean comparisons use `compare-compile.exe`, without per-phase clocks or optional
 compiler performance logging. Successful diagnostic text is not copied/printed.
 

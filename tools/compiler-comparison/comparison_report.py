@@ -21,7 +21,7 @@ def panel(labels, series, title, unit):
 def contract(data, row):
     """Compiler identity may change; hardware, shaders, harness and reference may not."""
     case = row['case']
-    payload = dict(environment=data['environment'], harness=data['harness'],
+    payload = dict(cache_policy=data.get('cache_policy', {'requested': 'legacy/default-or-unrecorded'}), environment=data['environment'], harness=data['harness'],
                    sources={k:v for k,v in data['sources'].items() if f'/{case}/' in k.replace('\\','/')},
                    reference=data['libraries'][row['reference']],
                    policy={k:data['config'][k] for k in ('arch','elements','compile_samples','runtime_samples','profile_samples','rounds','max_mad','min_batch_ms')},
@@ -84,7 +84,7 @@ def render(results):
     runs = []
     for path in root.glob('*/*/*/results.json'):
         data=json.loads(path.read_text(encoding='utf-8'))
-        if data.get('schema_version') == 1:
+        if data.get('schema_version') in (1, 2):
             data['href']=path.relative_to(root).as_posix(); runs.append(data)
     runs.sort(key=lambda d:d['created'])
     # The latest attempt remains visible even if it failed; never substitute an older success.
@@ -112,6 +112,7 @@ def render(results):
                 body+=f'<h3>{title}</h3>'
                 for key,points in cohorts.items():
                     body+=f'<p>Comparison contract {key} · {points[0][0]["config"]["elements"]:,} elements / batch {points[0][1].get("batch",points[0][0]["config"].get("batch"))}</p>'
+                    body+=f'<p>Compiler cache policy: {esc(points[0][0].get("cache_policy", {}).get("requested", "legacy/default-or-unrecorded"))}. Cold means process-cold; OS caches are not flushed.</p>'
                     indexed={d['label']:(d,r) for d,r in points}; labels=[d['label'] for d in selected]
                     series=[]
                     ref=points[0][1]['reference']

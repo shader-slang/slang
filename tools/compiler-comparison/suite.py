@@ -15,14 +15,12 @@ import uuid
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'compile-perf'))
-import bench
-from lib.manifest import WorkloadSpec
 from measure import compile_pair, digest, summary, lifecycle
 
 CASES = ('registers_16', 'registers_48', 'loops_8', 'loops_32', 'material_8', 'material_32')
 DEFAULTS = dict(cases=list(CASES), backends=['cuda', 'd3d12'], arch='89', elements=2097152,
                 batches=dict(registers_16=32, registers_48=8, loops_8=256, loops_32=64, material_8=2048, material_32=512), compile_samples=7, runtime_samples=10, profile_samples=5, rounds=2,
-                max_mad=0.05, min_batch_ms=20)
+                max_mad=0.05, min_batch_ms=20, compiler_cache_policy="disabled")
 PATHS = ('slang_root', 'compile_driver', 'runtime_driver', 'profile_driver', 'dxc', 'nvrtc')
 
 
@@ -38,6 +36,7 @@ def config(path):
     data = dict(DEFAULTS, **json.loads(path.read_text(encoding='utf-8')))
     unknown = set(data) - set(DEFAULTS) - set(PATHS) - {'driver_id', 'slang_revision'}
     if unknown: raise ValueError(f'Unknown settings: {sorted(unknown)}')
+    if data['compiler_cache_policy'] != 'disabled': raise ValueError('Only disabled compiler caching is supported')
     for key in PATHS:
         data[key] = str((path.parent / data[key]).resolve())
     if not data.get('driver_id'): raise ValueError('Record the actual GPU driver_id')
@@ -63,6 +62,32 @@ def label_check(kind, label):
     if kind == 'daily': dt.date.fromisoformat(label)
 
 
+def compiler_environment(runtime_env):
+    """Disable persistent CUDA compilation caching without changing GPU execution."""
+    return dict(runtime_env, CUDA_CACHE_DISABLE='1')
+
+
+def cache_contract(compile_env, runtime_env):
+    return dict(requested='disabled',
+                cuda=dict(mechanism='CUDA_CACHE_DISABLE', value=compile_env['CUDA_CACHE_DISABLE']),
+                dxc='No application result cache; fresh compile requests',
+                slang='Fresh sessions/modules; global session retained only in warm service',
+                os_cache='Not flushed', runtime_cuda_cache_disable=runtime_env.get('CUDA_CACHE_DISABLE'),
+                cold='Fresh process and compiler context', warm='Fresh requests in resident context')
+
+
+def profile_cli(slangc, spec, samples, directory, env):
+    request = directory/'profile-request.json'
+    result = directory/'profile-result.json'
+    write(request, dict(slangc=str(slangc), spec=spec, samples=samples,
+                        source=str(directory/'profile-source'), output=str(directory/'profile-output')))
+    process = subprocess.run([sys.executable, str(HERE/'profile_worker.py'), str(request), str(result)],
+                             env=env, capture_output=True, text=True, timeout=600)
+    (directory/'profile-worker.log').write_text(process.stdout+process.stderr, encoding='utf-8')
+    if process.returncode: raise RuntimeError('CLI profiling failed: '+process.stderr)
+    return json.loads(result.read_text(encoding='utf-8'))
+
+
 def collect(settings, results, kind, label):
     label_check(kind, label)
     if kind == 'daily' and not re.fullmatch(r'[0-9a-f]{40}', settings.get('slang_revision', '')):
@@ -70,7 +95,7 @@ def collect(settings, results, kind, label):
     stamp = dt.datetime.now(dt.timezone.utc).isoformat()
     output = Path(results).resolve() / 'compiler-comparison' / kind / label / uuid.uuid4().hex[:12]
     output.mkdir(parents=True)
-    data = dict(schema_version=1, complete=False, kind=kind, label=label, created=stamp,
+    data = dict(schema_version=2, complete=False, kind=kind, label=label, created=stamp,
                 compiler='unavailable', rows=[])
     write(output/'results.json', data)
     try:
@@ -78,13 +103,15 @@ def collect(settings, results, kind, label):
         libraries = dict(slang=slangc.parent / 'slang-compiler.dll', dxc=Path(settings['dxc']), nvrtc=Path(settings['nvrtc']))
         env = dict(os.environ, MATCHED_DXC=str(libraries['dxc'].parent), MATCHED_NVRTC=str(libraries['nvrtc'].with_suffix('')))
         env['PATH'] = ';'.join(str(p.parent) for p in libraries.values()) + ';' + env['PATH']
+        runtime_env = env
+        env = compiler_environment(runtime_env)
         version = subprocess.check_output([str(slangc), '-version'], env=env, stderr=subprocess.STDOUT, text=True).strip()
         if kind == 'release' and version.lstrip('v') != label[1:]: raise ValueError(f'Release label differs from compiler: {version}')
         source_hashes = {p.relative_to(HERE).as_posix(): digest(p) for case in settings['cases'] for p in sorted((HERE/'shaders'/case).iterdir())}
         harness = {p.relative_to(HERE).as_posix(): digest(p) for p in sorted((HERE/'native').iterdir())}
-        harness.update({name: digest(HERE/name) for name in ('suite.py', 'measure.py')})
-        data = dict(schema_version=1, complete=False, kind=kind, label=label, created=stamp,
-                    compiler=version, config=settings, environment=dict(host=platform.node(), os=platform.platform(), driver=settings['driver_id']),
+        harness.update({name: digest(HERE/name) for name in ('suite.py', 'measure.py', 'profile_worker.py')})
+        data = dict(schema_version=2, complete=False, kind=kind, label=label, created=stamp,
+                    compiler=version, config=settings, cache_policy=cache_contract(env, runtime_env), environment=dict(host=platform.node(), os=platform.platform(), driver=settings['driver_id']),
                     sources=source_hashes, harness=harness, libraries={k:digest(v) for k,v in libraries.items()},
                     binaries={key:digest(settings[key]) for key in ('compile_driver','runtime_driver','profile_driver')}, rows=[])
     except Exception as error:
@@ -111,7 +138,7 @@ def collect(settings, results, kind, label):
                     for impl in order:
                         command = [settings['runtime_driver'], backend, case, str(directory), str(directory/(impl+'.bin')),
                                    str(settings['elements']), str(batch), str(settings['runtime_samples'])]
-                        process = subprocess.run(command, env=env, capture_output=True, text=True, timeout=600)
+                        process = subprocess.run(command, env=runtime_env, capture_output=True, text=True, timeout=600)
                         (directory/f'{impl}-runtime-{round_index}.log').write_text(process.stderr, encoding='utf-8')
                         if process.returncode: raise RuntimeError(f'{backend}/{case}/{impl}: {process.stderr}')
                         sample = json.loads(process.stdout)
@@ -124,10 +151,9 @@ def collect(settings, results, kind, label):
                 flags = ['-target', 'ptx' if backend == 'cuda' else 'dxil', '-profile', 'sm_6_6', '-O3', '-matrix-layout-row-major',
                          '-dxc-path', str(libraries['dxc'].parent), '-nvrtc-path', str(libraries['nvrtc'].with_suffix(''))]
                 if backend == 'cuda': flags += ['-capability', f"cuda_sm_{str(settings['arch'])[:-1]}_{str(settings['arch'])[-1]}"]
-                spec = WorkloadSpec(name=case, bucket='compiler_comparison', default_size=1,
+                spec = dict(name=case, bucket='compiler_comparison', default_size=1,
                                     source_dir=str(directory), main_file='main.slang', extra_flags=flags, downstream_required=True)
-                profile = bench.run_spec(str(slangc), spec, 1, settings['profile_samples'], 1,
-                                         str(directory/'profile-source'), str(directory/'profile-output'))
+                profile = profile_cli(slangc, spec, settings['profile_samples'], directory, env)
                 if not profile['ok']: raise RuntimeError(f"Phase profiling failed: {profile['error']}")
                 stable = all(v['relative_mad'] <= settings['max_mad'] and v['median']*batch >= settings['min_batch_ms']
                              for v in runtime_summary.values())

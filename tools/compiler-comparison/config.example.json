@@ -6,5 +6,6 @@
   "dxc": "C:/VulkanSDK/1.4.357.0/Bin/dxcompiler.dll",
   "nvrtc": "C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.0/bin/x64/nvrtc64_130_0.dll",
   "driver_id": "replace with actual GPU driver version",
-  "arch": "89"
+  "arch": "89",
+  "compiler_cache_policy": "disabled"
 }

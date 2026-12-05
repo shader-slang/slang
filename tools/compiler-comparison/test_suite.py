@@ -1,8 +1,10 @@
 """Archive, comparison-contract, failure and profiling boundary regression tests."""
 import copy
 import json
+import os
 from pathlib import Path
 import tempfile
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +14,42 @@ from measure import summary, validate_record
 
 
 class SuiteTests(unittest.TestCase):
+    def test_compiler_policy_does_not_mutate_runtime_or_parent(self):
+        runtime = dict(PATH='test', CUDA_CACHE_DISABLE='0')
+        compiler = suite.compiler_environment(runtime)
+        self.assertEqual(compiler['CUDA_CACHE_DISABLE'], '1')
+        self.assertEqual(runtime['CUDA_CACHE_DISABLE'], '0')
+        with tempfile.TemporaryDirectory() as directory:
+            result = suite.subprocess.check_output(
+                [sys.executable, '-c', 'import os; print(os.environ["CUDA_CACHE_DISABLE"])'],
+                env=dict(os.environ, **compiler), text=True)
+        self.assertEqual(result.strip(), '1')
+
+    def test_cli_profile_receives_compiler_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = suite.compiler_environment(dict(os.environ))
+            def child(command, **kwargs):
+                self.assertEqual(kwargs['env']['CUDA_CACHE_DISABLE'], '1')
+                self.assertEqual(Path(command[1]).name, 'profile_worker.py')
+                Path(command[3]).write_text('{"ok": true}')
+                return suite.subprocess.CompletedProcess(command, 0, '', '')
+            with patch.object(suite.subprocess, 'run', side_effect=child):
+                self.assertTrue(suite.profile_cli('slangc', {}, 3, root, env)['ok'])
+
+    def test_legacy_and_disabled_cache_histories_are_separate(self):
+        data, row = self.fixture()
+        legacy = report.contract(data, row)
+        data.update(schema_version=2, cache_policy=suite.cache_contract(
+            {'CUDA_CACHE_DISABLE': '1'}, {}))
+        self.assertNotEqual(legacy, report.contract(data, row))
+        with tempfile.TemporaryDirectory() as directory:
+            suite.write(Path(directory)/'compiler-comparison/daily/2026-12-01/new/results.json', data)
+            report.render(directory)
+            page = (Path(directory)/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')
+            self.assertIn('Compiler cache policy: disabled', page)
+            self.assertIn('<svg', page)
+
     def fixture(self):
         timing = {k:summary([1,1,1]) for k in ('api_ms','command_ms')}
         compiled = {impl:{mode:dict(timers=timing) for mode in ('cold','warm')} for impl in ('slang','nvrtc')}
