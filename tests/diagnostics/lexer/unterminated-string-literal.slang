@@ -11,19 +11,23 @@
 // caught from diagnostic-only output without ASAN/MSAN; the value-pinning
 // path through `-dump-ast` is a follow-up.
 
-//DIAGNOSTIC_TEST:SIMPLE:
+//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
 
 // (1) Top-of-loop bound check: `while (cursor < end)` exits before
 // trying to read the missing closing quote.
 String a = "abc
+//diag:        ^ newline in literal
 ;
 
 // (2) Octal sub-loop bound check: `\1` is the start of an octal escape;
 // the inner sub-loop must stop before reading the byte that would have
 // followed.
 String b = "abc\1
+//diag:          ^ newline in literal
 ;
 
 // (3) Hex sub-loop bound check: same as (2) but for `\x`.
 String c = "abc\x
+//diag:          ^ newline in literal
+//diag:    ^^^^^^ invalid string escape: '\x'
 ;
