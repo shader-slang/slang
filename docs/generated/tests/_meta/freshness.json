@@ -253,11 +253,11 @@
       "watched_paths_digest": "09168b7fa49b0664dbc3216f46ea8649191551f93e69bc1a00badd7941dc461b"
     },
     "design/ir-reference/values": {
-      "generated_at": "2026-11-09T10:42:00+00:00",
-      "model": "claude-sonnet-5-5",
-      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
-      "source_doc_digest": "9a7338c2886de3e46aa91b8cc4df606d8bef50403dd0909897e9a96bb0490745",
-      "watched_paths_digest": "09168b7fa49b0664dbc3216f46ea8649191551f93e69bc1a00badd7941dc461b"
+      "generated_at": "2026-11-30T11:03:43+00:00",
+      "model": "nanoclaw-slang-fixer",
+      "source_commit": "f59293c01338cfb584222b3dc9fadbda0935f8cd",
+      "source_doc_digest": "b561e5bf7c4280ca2eb4e043ff0330d7c438e5593e73236e61a2184eea1a232c",
+      "watched_paths_digest": "1dec02fda73193affd8d4f8bd4812561a13b470616b18c5f503a2ce069de6c95"
     },
     "design/name-resolution/lookup": {
       "generated_at": "2026-11-09T10:42:00+00:00",
