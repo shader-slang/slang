@@ -1,6 +1,6 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
-/* A test of a generic function returning a generic struct.  types. 
+/* A test of a generic function returning a generic struct.  types.
 
 Was unable to determine T
 
@@ -22,15 +22,15 @@ vector<T> makeVector4<T>(T values[4])
     v.w = values[3];
     return v;
 }
-    
+
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
 
     float values[] = { 1, 2, 3, 4};
-    
+
     let vec = makeVector4(values);
-    
+
 	outputBuffer[index] = dot(vec, vec);
 }

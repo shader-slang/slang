@@ -1,4 +1,3 @@
-//TEST_CATEGORY(wave, compute)
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature subgroup-partitioned-ext
 //TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=CHECK):
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-xslang -DCUDA

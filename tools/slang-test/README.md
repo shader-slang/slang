@@ -13,7 +13,7 @@ If no test prefix is specified, all tests will be run. Test prefixes can be used
 Example:
 
 ```bash
-slang-test -bindir path/to/bin -category full tests/compute/array-param
+slang-test -bindir path/to/bin tests/compute/array-param
 ```
 
 ## Command Line Options
@@ -26,23 +26,6 @@ slang-test -bindir path/to/bin -category full tests/compute/array-param
 - `-v`: Enable verbose output
 - `-verbose-paths`: Use verbose paths in output
 - `-hide-ignored`: Hide results from ignored tests
-
-### Test Selection and Categories
-
-- `-category <name>`: Only run tests in specified category
-- `-exclude <name>`: Exclude tests in specified category
-
-Available test categories:
-
-- `full`: All tests
-- `quick`: Quick tests
-- `smoke`: Basic smoke tests
-- `render`: Rendering-related tests
-- `compute`: Compute shader tests
-- `vulkan`: Vulkan-specific tests
-- `compatibility-issue`: Tests for compatibility issues
-
-A test may be in one or more categories. The categories are specified on top of a test, for example: //TEST(smoke,compute):COMPARE_COMPUTE:
 
 ### API Control Options
 
@@ -383,7 +366,7 @@ Render-test-backed tests, such as `COMPARE_COMPUTE_EX`, must forward the
 optimization option to slangc:
 
 ```text
-//TEST(compute):COMPARE_COMPUTE_EX:-vk -compute -shaderobj -Xslang -O3
+//TEST:COMPARE_COMPUTE_EX:-vk -compute -shaderobj -Xslang -O3
 ```
 
 Besides `-Xslang <option>`, the forwarding forms `-compile-arg <option>`,
