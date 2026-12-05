@@ -23207,12 +23207,6 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
         if (!as<AggTypeDeclBase>(parent) || !parent->inferredCapabilityRequirements ||
             parent->inferredCapabilityRequirements->isEmpty())
         {
-            // An instance of a class is a reference-counted heap object, which only host C++
-            // code can allocate and free, so every class requires the host C++ target as if
-            // it were declared with `[require(cpu_host_cpp)]`.
-            if (as<ClassDecl>(parent))
-                localDeclaredCaps.unionWith(CapabilitySet(CapabilityName::cpu_host_cpp));
-
             for (auto mod : parent->modifiers)
             {
                 if (auto decoration = as<RequireCapabilityAttribute>(mod))
@@ -23225,6 +23219,14 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
                                       ? entrypoint->capabilitySet->getTargetStage()
                                       : CapabilityAtom::Invalid;
             }
+
+            // An instance of a class is a reference-counted heap object, which only host C++
+            // code can allocate and free, so every class requires the host C++ target. The
+            // requirement combines with the `[require]` attributes of the class as the
+            // requirement of an enclosing declaration does: it narrows an alternative for C++,
+            // and it adds no alternative, so `[require(hlsl)] class` still requires `hlsl`.
+            if (as<ClassDecl>(parent))
+                localDeclaredCaps.nonDestructiveJoin(CapabilitySet(CapabilityName::cpu_host_cpp));
         }
         else
         {
