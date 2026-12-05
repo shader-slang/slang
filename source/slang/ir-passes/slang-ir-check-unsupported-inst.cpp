@@ -565,6 +565,24 @@ static void checkUnsupportedMetalInsts(IRModule* module, DiagnosticSink* sink)
     }
 }
 
+void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
+{
+    if (doesTargetSupportClassInstances(target))
+        return;
+
+    for (auto globalInst : module->getGlobalInsts())
+    {
+        if (!as<IRClassType>(globalInst))
+            continue;
+        auto loc =
+            globalInst->sourceLoc.isValid() ? globalInst->sourceLoc : findFirstUseLoc(globalInst);
+        sink->diagnose(Diagnostics::ClassTypeNotSupportedOnTarget{
+            .type = globalInst,
+            .target = target->getTarget(),
+            .location = loc});
+    }
+}
+
 void checkUnsupportedInst(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
 {
     if (isMetalTarget(target))

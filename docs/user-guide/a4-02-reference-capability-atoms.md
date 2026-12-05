@@ -21,8 +21,13 @@ Targets
 `c`
 > Represents the C programming language code generation target.
 
-`cpp`
-> Represents the C++ programming language code generation target.
+`cpu_device_cpp`
+> Represents C++ code generation for a shader kernel, such as a program compiled with
+> `-target cpp` or `-target shader-sharedlib`.
+
+`cpu_host_cpp`
+> Represents C++ code generation for host code, such as a program compiled with
+> `-target host-cpp`, `-target exe` or `-target sharedlib`.
 
 `cuda`
 > Represents the CUDA code generation target.
@@ -1132,6 +1137,10 @@ Compound Capabilities
 
 `cooperative_vector_training`
 > Capabilities needed to train cooperative vectors
+
+`cpp`
+> Represents both C++ code generation targets: the C++ of a shader kernel and host C++.
+> A `case cpp:` arm of a `__target_switch` applies to both targets.
 
 `cpp_cuda`
 > CPP and CUDA code-gen targets

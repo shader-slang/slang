@@ -1,0 +1,926 @@
+// slang-ir-explicit-ownership.cpp
+//
+// # Explicit ownership of class instances
+//
+// A class value is a reference to a heap object that lives until its last reference is gone.
+// This file implements the pass that makes the counting of those references explicit, so that a
+// back end executes `retain` and `release` instructions instead of deriving ownership itself.
+// The conventions the pass follows (borrowed parameters, owned results, owned memory locations)
+// are documented on `insertExplicitOwnership` in the header.
+//
+// The pass handles one function at a time and never needs information from another function,
+// because the conventions fix what each side of a call does. `processFunction` is the body of
+// the pass; its comment lists the steps and shows them on an example. The sections of this file
+// provide what those steps need:
+//
+// * "Classification" decides whether a reference-holding value is borrowed or owned, and
+//   whether a use borrows the value or consumes it.
+// * "Liveness" finds where an owned value or a variable stops being used, on every path through
+//   the function.
+// * "Applying the plan" inserts the `retain` and `release` instructions.
+// * "Destroy functions" completes the function that the front end generates for each class,
+//   which is processed like any other function: the fields of an object are released before the
+//   object is freed.
+//
+// The pass counts the references of a value as a whole. It emits one `retain` or `release` for
+// a value of any reference-holding type, such as a struct with a class-typed field, and
+// `expandAggregateOps` later replaces an instruction on an aggregate with one instruction for
+// each reference in it.
+//
+// The pass uses only what the SSA form of one function shows locally. Removing the retains and
+// releases that need knowledge about aliases or side effects to be proven redundant is the job
+// of `foldRetainRelease`, which runs right after this pass.
+//
+#include "slang-ir-explicit-ownership.h"
+
+#include "slang/ir/slang-ir-insts.h"
+#include "slang/ir/slang-ir-util.h"
+#include "slang/ir/slang-ir.h"
+
+namespace Slang
+{
+namespace
+{
+
+/// Describes how an instruction treats one operand that holds references.
+enum class OperandOwnership
+{
+    /// The instruction reads the value and does not keep it, as a call argument does.
+    Borrow,
+    /// The instruction takes over the references the value holds, as a store, a return, a branch
+    /// argument, or an aggregate constructor does.
+    Consume,
+};
+
+/// Describes how an instruction that produces a reference-holding value relates to the
+/// references in its result.
+enum class ProducerKind
+{
+    /// The result holds references of its own, such as the result of `allocObj` or of a call.
+    Owned,
+    /// The result reads references that something else holds, such as a `load` from memory or a
+    /// `get_field` of an aggregate. The pass retains such a result right after it is produced, so
+    /// it becomes an owned value that later stores to the same memory cannot invalidate. The
+    /// exception is a borrowed projection, which is not retained; see `isBorrowedProjection`.
+    Projection,
+};
+
+/// One position where a tracked value or variable stops being used on some path.
+///
+/// Consider `x` defined before `ifElse(c, %t, %f, %m)` and used only in `%t`: `x` dies after its
+/// last use in `%t`, and along the edge to `%f`, where nothing uses it.
+struct DeathPoint
+{
+    /// The value dies after this instruction, which is its last user in that block, or the value
+    /// itself when nothing in its defining block uses it. Null for a death along an edge.
+    IRInst* after = nullptr;
+    /// The value dies along the control-flow edge that this use of a block represents.
+    IRUse* edgeUse = nullptr;
+};
+
+/// The actions the pass applies along one control-flow edge, collected so that values dying on
+/// the same edge share one inserted block.
+struct EdgeReleases
+{
+    IRUse* edgeUse = nullptr;
+    List<IRInst*> values;
+    List<IRVar*> variables;
+};
+
+/// The instructions that use one value or variable, in the order they were found and without
+/// duplicates.
+struct UserList
+{
+    List<IRInst*> list;
+    HashSet<IRInst*> set;
+
+    bool add(IRInst* user)
+    {
+        if (!set.add(user))
+            return false;
+        list.add(user);
+        return true;
+    }
+};
+
+struct ExplicitOwnershipContext
+{
+    explicit ExplicitOwnershipContext(IRModule* module)
+        : m_module(module)
+    {
+    }
+
+    // ## Reference-holding types
+
+    /// Return whether a value of `type` holds at least one counted reference. We cache the
+    /// answer of `holdsCountedReferences`, because the pass asks it for every instruction.
+    bool containsReference(IRInst* type)
+    {
+        if (!type)
+            return false;
+        if (auto cached = m_containsReferenceCache.tryGetValue(type))
+            return *cached;
+        bool result = holdsCountedReferences((IRType*)type);
+        m_containsReferenceCache[type] = result;
+        return result;
+    }
+
+    // ## Destroy functions
+
+    /// Emit, before `freeObject`, a release of every reference that the fields of the freed
+    /// object hold.
+    ///
+    /// The front end generates the destroy function of a class with a body that only frees the
+    /// object. Consider `class Node { int value; Node next; }`:
+    ///
+    ///     func Node.$destroy(%this : Node)
+    ///     {
+    ///         freeObject(%this)
+    ///         return
+    ///     }
+    ///
+    /// `freeObject` ends the lifetime of the fields of the object, as the last use of a variable
+    /// ends the lifetime of the variable, so the pass treats it the same way: the references
+    /// that `next` holds are released first. Releasing `next` may destroy the next node in turn;
+    /// each back end decides how deep such nested destruction may go before it defers objects to
+    /// a worklist.
+    void emitFieldReleasesBefore(IRInst* freeObject)
+    {
+        auto object = freeObject->getOperand(0);
+        auto classType = cast<IRClassType>(unwrapAttributedType(object->getDataType()));
+
+        IRBuilder builder(m_module);
+        builder.setInsertBefore(freeObject);
+        for (auto field : classType->getFields())
+        {
+            auto fieldType = field->getFieldType();
+            if (!containsReference(fieldType))
+                continue;
+            // The fields of an object are addressed through the reference to it.
+            auto fieldAddress = builder.emitFieldAddress(object, field->getKey());
+            builder.emitRelease(builder.emitLoad(fieldAddress));
+        }
+    }
+
+    // ## Classification
+
+    /// Classify an instruction that produces a reference-holding value. Every other producer is
+    /// out of contract and reported loudly, so that a new instruction kind cannot silently skip
+    /// reference counting.
+    static ProducerKind classifyProducer(IRInst* inst)
+    {
+        switch (inst->getOp())
+        {
+        case kIROp_AllocObj:
+        case kIROp_Call:
+        case kIROp_MakeStruct:
+        case kIROp_MakeArray:
+        case kIROp_MakeTuple:
+        case kIROp_UpdateElement:
+        case kIROp_DefaultConstruct:
+            return ProducerKind::Owned;
+
+        case kIROp_Load:
+        case kIROp_FieldExtract:
+        case kIROp_GetElement:
+        case kIROp_GetTupleElement:
+        case kIROp_Select:
+        case kIROp_MakeArrayFromElement:
+        case kIROp_GetValueFromBoundInterface:
+            return ProducerKind::Projection;
+
+        default:
+            SLANG_UNEXPECTED(
+                (String("explicit ownership: unhandled producer of a counted reference: ") +
+                 getIROpInfo(inst->getOp()).name)
+                    .getBuffer());
+        }
+    }
+
+    /// Return whether `inst` reads a part of an SSA aggregate, and every use of the result only
+    /// borrows it.
+    ///
+    /// Consider `%node = get_field(%holder, node)` followed by `call sumChain(%node)`. An SSA
+    /// aggregate cannot change, so `%node` is valid for as long as `%holder` holds its
+    /// references. The pass does not retain such a projection. It counts the users of `%node`
+    /// as users of `%holder` instead (see `collectUsers`), which keeps `%holder` alive until
+    /// the call returns. A projection that some use consumes, such as one that is stored or
+    /// returned, needs a reference of its own and is retained like every other projection.
+    static bool isBorrowedProjection(IRInst* inst)
+    {
+        switch (inst->getOp())
+        {
+        case kIROp_FieldExtract:
+        case kIROp_GetElement:
+        case kIROp_GetTupleElement:
+            break;
+        default:
+            return false;
+        }
+        for (auto use = inst->firstUse; use; use = use->nextUse)
+        {
+            if (getOperandOwnership(use) == OperandOwnership::Consume)
+                return false;
+        }
+        return true;
+    }
+
+    /// Return how `use` treats the references its operand holds.
+    static OperandOwnership getOperandOwnership(IRUse* use)
+    {
+        auto user = use->getUser();
+        switch (user->getOp())
+        {
+        case kIROp_Store:
+            return use == user->getOperands() + 1 ? OperandOwnership::Consume
+                                                  : OperandOwnership::Borrow;
+        case kIROp_Return:
+        case kIROp_MakeStruct:
+        case kIROp_MakeArray:
+        case kIROp_MakeTuple:
+        case kIROp_UpdateElement:
+        case kIROp_UnconditionalBranch:
+        case kIROp_Loop:
+            // A tracked value is never a block, so a use by a branch is a block argument.
+            return OperandOwnership::Consume;
+        default:
+            return OperandOwnership::Borrow;
+        }
+    }
+
+    // ## Liveness
+
+    /// Return whether `inst` computes an address inside the storage that its first operand
+    /// refers to, so that uses of `inst` keep that storage, or the object holding it, alive.
+    static bool isAddressProjection(IRInst* inst)
+    {
+        switch (inst->getOp())
+        {
+        case kIROp_FieldAddress:
+        case kIROp_GetElementPtr:
+        case kIROp_GetOffsetPtr:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    /// Collect the instructions that use `value` directly, through addresses derived from it, or
+    /// through borrowed projections of it.
+    void collectUsers(IRInst* value, UserList& users)
+    {
+        for (auto use = value->firstUse; use; use = use->nextUse)
+        {
+            auto user = use->getUser();
+            if (!as<IRBlock>(user->getParent()))
+                continue;
+            if (!users.add(user))
+                continue;
+            if (user->getOperand(0) != value)
+                continue;
+            if (isAddressProjection(user) || m_borrowedProjections.contains(user))
+                collectUsers(user, users);
+        }
+    }
+
+    /// Compute where `value`, defined in `defBlock` and used by `users`, stops being used.
+    ///
+    /// We find the blocks where the value is live on entry by walking backward from its uses,
+    /// and look only at those blocks and `defBlock`, so the cost depends on how far the value
+    /// reaches rather than on the size of the function. A block whose successors all lack the
+    /// value is where the value dies, after its last use; a block with some live and some dead
+    /// successors passes the value only along the live edges, so it dies along each of the
+    /// others.
+    void computeDeathPoints(
+        IRInst* value,
+        IRBlock* defBlock,
+        List<IRInst*> const& users,
+        List<DeathPoint>& outDeathPoints)
+    {
+        // The blocks other than `defBlock` where the value is live on entry, in the order we
+        // find them, which keeps the inserted code deterministic.
+        List<IRBlock*> liveBlocks;
+        HashSet<IRBlock*> liveIn;
+        Dictionary<IRBlock*, IRInst*> lastUserInBlock;
+        for (auto user : users)
+        {
+            auto block = cast<IRBlock>(user->getParent());
+            if (auto lastUser = lastUserInBlock.tryGetValue(block))
+            {
+                if (getInstOrder(user) > getInstOrder(*lastUser))
+                    *lastUser = user;
+            }
+            else
+            {
+                lastUserInBlock[block] = user;
+            }
+            if (block != defBlock && liveIn.add(block))
+                liveBlocks.add(block);
+        }
+        for (Index i = 0; i < liveBlocks.getCount(); i++)
+        {
+            for (auto pred : liveBlocks[i]->getPredecessors())
+            {
+                if (pred != defBlock && liveIn.add(pred))
+                    liveBlocks.add(pred);
+            }
+        }
+
+        auto addDeathPointsInBlock = [&](IRBlock* block)
+        {
+            bool hasLiveSuccessor = false;
+            bool hasDeadSuccessor = false;
+            for (auto succ : block->getSuccessors())
+            {
+                if (liveIn.contains(succ))
+                    hasLiveSuccessor = true;
+                else
+                    hasDeadSuccessor = true;
+            }
+
+            if (!hasLiveSuccessor)
+            {
+                IRInst* lastUser = nullptr;
+                if (!lastUserInBlock.tryGetValue(block, lastUser))
+                {
+                    // Only the defining block can be live without a use: the value is unused.
+                    SLANG_ASSERT(block == defBlock);
+                    lastUser = value;
+                }
+                outDeathPoints.add(DeathPoint{lastUser, nullptr});
+            }
+            else if (hasDeadSuccessor)
+            {
+                auto successors = block->getSuccessors();
+                for (auto iter = successors.begin(); iter != successors.end(); ++iter)
+                {
+                    if (!liveIn.contains(*iter))
+                        outDeathPoints.add(DeathPoint{nullptr, iter.getEdge().getUse()});
+                }
+            }
+        };
+        addDeathPointsInBlock(defBlock);
+        for (auto block : liveBlocks)
+            addDeathPointsInBlock(block);
+    }
+
+    /// Record the position of every instruction of `func`, so that `getInstOrder` can tell which
+    /// of two instructions of one block comes first.
+    void numberInsts(IRFunc* func)
+    {
+        m_instOrder.clear();
+        Index order = 0;
+        for (auto block : func->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+                m_instOrder[inst] = order++;
+        }
+    }
+
+    Index getInstOrder(IRInst* inst) { return m_instOrder.getValue(inst); }
+
+    /// Return the store that gives `variable` its first value, if nothing can access the
+    /// variable before that store.
+    ///
+    /// Consider `Node node = makeChain(3);`, which lowers to `%node = var` followed by
+    /// `store(%node, %chain)`. The store is the first user of `%node` in the block that declares
+    /// it, so nothing reads the variable before the store runs. Such a variable needs no initial
+    /// value, and its first store overwrites nothing that would have to be released. `users`
+    /// are the users of `variable`.
+    IRStore* findInitializingStore(IRVar* variable, List<IRInst*> const& users)
+    {
+        IRInst* firstUser = nullptr;
+        for (auto user : users)
+        {
+            if (user->getParent() != variable->getParent())
+                continue;
+            if (!firstUser || getInstOrder(user) < getInstOrder(firstUser))
+                firstUser = user;
+        }
+        if (!firstUser)
+            return nullptr;
+        auto store = as<IRStore>(firstUser);
+        if (!store || store->getPtr() != variable)
+            return nullptr;
+        return store;
+    }
+
+    /// Return how many operands of `user` consume `value`.
+    static Index countConsumingUses(IRInst* user, IRInst* value)
+    {
+        Index count = 0;
+        for (UInt i = 0; i < user->getOperandCount(); i++)
+        {
+            auto use = user->getOperands() + i;
+            if (use->get() == value && getOperandOwnership(use) == OperandOwnership::Consume)
+                count++;
+        }
+        return count;
+    }
+
+    // ## Applying the plan
+
+    /// Emit `count` retains of `value` before `user`.
+    void emitRetainsBefore(IRInst* user, IRInst* value, Index count)
+    {
+        IRBuilder builder(m_module);
+        builder.setInsertBefore(user);
+        for (Index i = 0; i < count; i++)
+            builder.emitRetain(value);
+    }
+
+    /// Position `builder` after `inst` and after the retain the pass inserted right after it,
+    /// if there is one.
+    ///
+    /// Consider `%next = get_field(%cur, next)` as the last use of `%cur`. The pass retains
+    /// `%next` right after the `get_field`, and `%cur` must stay alive until that retain has run:
+    /// releasing `%cur` first could destroy the node and the object `%next` refers to.
+    void setInsertAfterRetainOf(IRBuilder& builder, IRInst* inst)
+    {
+        if (auto retain = m_retainAfter.tryGetValue(inst))
+            inst = *retain;
+        setInsertAfterOrdinaryInst(&builder, inst);
+    }
+
+    /// Emit a release of the references `value` holds right after `inst`.
+    void emitReleaseAfter(IRInst* inst, IRInst* value)
+    {
+        IRBuilder builder(m_module);
+        setInsertAfterRetainOf(builder, inst);
+        builder.emitRelease(value);
+    }
+
+    /// Emit a release of the references that `variable` currently holds at the builder's
+    /// insertion point.
+    void emitReleaseContents(IRBuilder& builder, IRVar* variable)
+    {
+        builder.emitRelease(builder.emitLoad(variable));
+    }
+
+    /// Return a builder positioned for code that runs only along the edge `edgeUse` represents.
+    ///
+    /// If the successor has no other incoming edge, the code goes at its start. Otherwise we
+    /// insert a block along the edge, so the code does not run on the other paths into the
+    /// successor.
+    IRBuilder getBuilderForEdge(IRUse* edgeUse)
+    {
+        auto successor = cast<IRBlock>(edgeUse->get());
+        IRBuilder builder(m_module);
+
+        Index predecessorEdgeCount = 0;
+        for (auto pred : successor->getPredecessors())
+        {
+            SLANG_UNUSED(pred);
+            predecessorEdgeCount++;
+        }
+        if (predecessorEdgeCount == 1)
+        {
+            builder.setInsertBefore(successor->getFirstOrdinaryInst());
+            return builder;
+        }
+
+        // The edge leads to the inserted block afterwards, and that block holds only the branch
+        // to the successor.
+        IRBuilder::insertBlockAlongEdge(m_module, IREdge(edgeUse));
+        auto edgeBlock = cast<IRBlock>(edgeUse->get());
+        builder.setInsertBefore(edgeBlock->getTerminator());
+        return builder;
+    }
+
+    /// Make the counting of the references in `func` explicit.
+    ///
+    /// The goal is that every reference in the function is accounted for. Each value and each
+    /// variable of a reference-holding type either owns the references it holds or borrows them
+    /// from something that outlives it, and an owned reference is given up exactly once on every
+    /// path: by a `release`, or by an instruction that takes the reference over, such as a store
+    /// or a return.
+    ///
+    /// Consider this function, where `Node` is a class:
+    ///
+    ///     Node pickLonger(Node a, int count)
+    ///     {
+    ///         Node b = makeChain(count);
+    ///         Node result = a;
+    ///         if (length(b) > length(a))
+    ///             result = b;
+    ///         return result;
+    ///     }
+    ///
+    /// The function reaches the pass in SSA form, with `result` turned into a block parameter:
+    ///
+    ///     func pickLonger(%a : Node, %count : Int) -> Node
+    ///     {
+    ///     block %entry:
+    ///         %b = call makeChain(%count)
+    ///         %lengthB = call length(%b)
+    ///         %lengthA = call length(%a)
+    ///         %isLonger = cmpGT(%lengthB, %lengthA)
+    ///         ifElse(%isLonger, %then, %else, %merge)
+    ///     block %then:
+    ///         unconditionalBranch(%merge, %b)
+    ///     block %else:
+    ///         unconditionalBranch(%merge, %a)
+    ///     block %merge(%result : Node):
+    ///         return_val(%result)
+    ///     }
+    ///
+    /// The pass works in four steps:
+    ///
+    /// 1. It collects the values and variables of reference-holding types and classifies the
+    ///    values. `%a` is a parameter of the function, so it is borrowed from the caller. `%b`
+    ///    is the result of a call and `%result` is a block parameter, so each owns a reference.
+    ///    A value that is read out of memory or out of another value, such as a `load`, would
+    ///    get a `retain` right after it in this step, which makes it an owned value too.
+    /// 2. It finds where each owned value and each variable dies. `%b` is last used by the
+    ///    branch in `%then`, and the path through `%else` does not use it, so it dies at that
+    ///    branch and along the edge from `%entry` to `%else`. `%result` dies at the return.
+    /// 3. It plans a `release` wherever an owned value dies, unless the value dies at a use that
+    ///    consumes it. The branch in `%then` and the return consume their operands, so `%b`
+    ///    needs a release only on the edge to `%else`. It also plans a `retain` in front of
+    ///    every consuming use that cannot take over a reference this way. The branch in `%else`
+    ///    is one, because `%a` is borrowed and `%result` needs a reference of its own. The whole
+    ///    plan is computed before anything is inserted, so that the code inserted for one value
+    ///    cannot change where another one dies.
+    /// 4. It applies the plan, and then handles the memory locations: a variable that may be
+    ///    read before it is written starts out holding no references, a `store` releases the
+    ///    value it overwrites, and a `freeObject` releases the fields of the object first.
+    ///
+    /// The function then reads:
+    ///
+    ///     block %entry:
+    ///         %b = call makeChain(%count)
+    ///         %lengthB = call length(%b)
+    ///         %lengthA = call length(%a)
+    ///         %isLonger = cmpGT(%lengthB, %lengthA)
+    ///         ifElse(%isLonger, %then, %else, %merge)
+    ///     block %then:
+    ///         unconditionalBranch(%merge, %b)  // hands the reference of `%b` to `%result`
+    ///     block %else:
+    ///         release(%b)                      // `%b` dies on this path
+    ///         retain(%a)                       // `%result` gets its own reference to `%a`
+    ///         unconditionalBranch(%merge, %a)
+    ///     block %merge(%result : Node):
+    ///         return_val(%result)              // hands the reference of `%result` to the caller
+    ///
+    /// A write to memory shows the remaining rules. `void setNext(Node node, Node next) {
+    /// node.next = next; }` becomes:
+    ///
+    ///         %nextAddr = get_field_addr(%node, next)
+    ///         retain(%next)                    // the field gets its own reference to `%next`
+    ///         %old = load(%nextAddr)
+    ///         store(%nextAddr, %next)
+    ///         release(%old)                    // the field gives up the reference it held
+    ///
+    /// Two passes continue from this result. `foldRetainRelease` removes the instructions that
+    /// this pass cannot prove redundant from the SSA form alone: a `retain` and a later `release`
+    /// of the same value with nothing in between that can drop a reference, for example around
+    /// a read like `node.next.value`, and the releases of one value on every path into a block,
+    /// which it merges into one. `expandAggregateOps` then replaces a `retain` or `release` of
+    /// an aggregate, such as a struct with a `Node` field, with one instruction for each
+    /// reference the aggregate holds.
+    void processFunction(IRFunc* func)
+    {
+        IRBuilder builder(m_module);
+        m_borrowedProjections.clear();
+        m_retainAfter.clear();
+
+        // Step 1: collect the variables and values that hold references, and classify the
+        // values. Parameters of the entry block are borrowed from the caller; every other value
+        // holds references of its own, and a projection retains what it reads to get them,
+        // unless all of its uses borrow it.
+        List<IRVar*> variables;
+        List<IRInst*> borrowedValues;
+        List<IRInst*> ownedValues;
+        List<IRInst*> stores;
+        List<IRInst*> elementUpdates;
+        List<IRInst*> objectFrees;
+        auto entryBlock = func->getFirstBlock();
+        for (auto block : func->getBlocks())
+        {
+            List<IRInst*> insts;
+            for (auto inst : block->getChildren())
+                insts.add(inst);
+
+            for (auto inst : insts)
+            {
+                if (auto store = as<IRStore>(inst))
+                {
+                    if (containsReference(store->getVal()->getDataType()))
+                        stores.add(store);
+                    continue;
+                }
+                if (inst->getOp() == kIROp_FreeObject)
+                {
+                    objectFrees.add(inst);
+                    continue;
+                }
+                if (auto variable = as<IRVar>(inst))
+                {
+                    if (containsReference(variable->getDataType()->getValueType()))
+                        variables.add(variable);
+                    continue;
+                }
+                if (!containsReference(inst->getDataType()))
+                    continue;
+                if (as<IRParam>(inst))
+                {
+                    (block == entryBlock ? borrowedValues : ownedValues).add(inst);
+                    continue;
+                }
+
+                // An undefined value of a reference-holding type is all-zero by convention (see
+                // `insertExplicitOwnership`), so it holds no references: nothing retains or
+                // releases it, and whatever consumes it receives no reference.
+                if (as<IRUndefined>(inst))
+                    continue;
+
+                if (inst->getOp() == kIROp_UpdateElement)
+                    elementUpdates.add(inst);
+
+                switch (classifyProducer(inst))
+                {
+                case ProducerKind::Owned:
+                    ownedValues.add(inst);
+                    break;
+                case ProducerKind::Projection:
+                    if (!inst->hasUses())
+                        break;
+                    if (isBorrowedProjection(inst))
+                    {
+                        m_borrowedProjections.add(inst);
+                        break;
+                    }
+                    setInsertAfterOrdinaryInst(&builder, inst);
+                    m_retainAfter[inst] = builder.emitRetain(inst);
+                    ownedValues.add(inst);
+                    break;
+                }
+            }
+        }
+
+        // Steps 2 and 3: find where each value and variable dies, and plan the retains and
+        // releases. We plan everything before changing any control flow, so that the liveness
+        // of each value is computed on the original CFG and values dying along the same edge
+        // share a block. Nothing is inserted while we plan, so the positions recorded here stay
+        // valid.
+        numberInsts(func);
+
+        struct PlannedRelease
+        {
+            IRInst* after;
+            IRInst* value;
+        };
+        struct PlannedRetain
+        {
+            IRInst* before;
+            IRInst* value;
+            Index count;
+        };
+        List<PlannedRelease> releases;
+        List<PlannedRelease> variableReleases;
+        List<PlannedRetain> retains;
+        List<EdgeReleases> edgeReleases;
+        Dictionary<IRUse*, Index> edgeReleaseIndices;
+        HashSet<IRInst*> initializingStores;
+        List<IRVar*> variablesWithoutInitializingStore;
+        auto getEdgeReleases = [&](IRUse* edgeUse) -> EdgeReleases&
+        {
+            Index index = 0;
+            if (!edgeReleaseIndices.tryGetValue(edgeUse, index))
+            {
+                index = edgeReleases.getCount();
+                edgeReleases.add(EdgeReleases{edgeUse, {}, {}});
+                edgeReleaseIndices[edgeUse] = index;
+            }
+            return edgeReleases[index];
+        };
+
+        // A borrowed value is never released here, so every consumer gets its own retain.
+        for (auto value : borrowedValues)
+        {
+            UserList users;
+            collectUsers(value, users);
+            for (auto user : users.list)
+            {
+                if (auto count = countConsumingUses(user, value))
+                    retains.add(PlannedRetain{user, value, count});
+            }
+        }
+
+        // An owned value is released where it dies, unless its last use there consumes it, in
+        // which case the consumer takes over its references. Every other consumer gets a retain.
+        for (auto value : ownedValues)
+        {
+            UserList users;
+            collectUsers(value, users);
+            auto defBlock = cast<IRBlock>(value->getParent());
+
+            List<DeathPoint> deathPoints;
+            computeDeathPoints(value, defBlock, users.list, deathPoints);
+
+            HashSet<IRInst*> consumingDeathPoints;
+            for (auto deathPoint : deathPoints)
+            {
+                if (deathPoint.edgeUse)
+                {
+                    getEdgeReleases(deathPoint.edgeUse).values.add(value);
+                    continue;
+                }
+                auto consumingUses =
+                    deathPoint.after == value ? 0 : countConsumingUses(deathPoint.after, value);
+                if (consumingUses == 0)
+                {
+                    SLANG_ASSERT(!as<IRTerminatorInst>(deathPoint.after));
+                    releases.add(PlannedRelease{deathPoint.after, value});
+                    continue;
+                }
+                consumingDeathPoints.add(deathPoint.after);
+                if (consumingUses > 1)
+                    retains.add(PlannedRetain{deathPoint.after, value, consumingUses - 1});
+            }
+
+            for (auto user : users.list)
+            {
+                if (consumingDeathPoints.contains(user))
+                    continue;
+                if (auto count = countConsumingUses(user, value))
+                    retains.add(PlannedRetain{user, value, count});
+            }
+        }
+
+        // A variable releases what it holds once nothing uses its address any more.
+        for (auto variable : variables)
+        {
+            UserList users;
+            collectUsers(variable, users);
+            List<DeathPoint> deathPoints;
+            computeDeathPoints(
+                variable,
+                cast<IRBlock>(variable->getParent()),
+                users.list,
+                deathPoints);
+            for (auto deathPoint : deathPoints)
+            {
+                if (deathPoint.edgeUse)
+                {
+                    getEdgeReleases(deathPoint.edgeUse).variables.add(variable);
+                    continue;
+                }
+                SLANG_ASSERT(!as<IRTerminatorInst>(deathPoint.after));
+                variableReleases.add(PlannedRelease{deathPoint.after, variable});
+            }
+            if (auto store = findInitializingStore(variable, users.list))
+                initializingStores.add(store);
+            else
+                variablesWithoutInitializingStore.add(variable);
+        }
+
+        // Step 4: apply the plan. Positions are relative to instructions that already exist,
+        // so the order of application does not matter.
+        for (auto retain : retains)
+            emitRetainsBefore(retain.before, retain.value, retain.count);
+        for (auto release : releases)
+            emitReleaseAfter(release.after, release.value);
+        for (auto release : variableReleases)
+        {
+            setInsertAfterRetainOf(builder, release.after);
+            emitReleaseContents(builder, cast<IRVar>(release.value));
+        }
+        for (auto& edge : edgeReleases)
+        {
+            auto edgeBuilder = getBuilderForEdge(edge.edgeUse);
+            for (auto value : edge.values)
+                edgeBuilder.emitRelease(value);
+            for (auto variable : edge.variables)
+                emitReleaseContents(edgeBuilder, variable);
+        }
+
+        // A variable that may be read before its first store starts out holding no references,
+        // so that a store can release the value it overwrites and the variable can release its
+        // contents when it dies. An undefined value of a reference-holding type is all-zero by
+        // convention, so storing one puts the variable into that state. The store sits right
+        // after the variable, which is where the variable starts to exist: a back end may
+        // declare a variable of a loop body once for the whole function, and the store still
+        // clears the variable in every iteration.
+        for (auto variable : variablesWithoutInitializingStore)
+        {
+            builder.setInsertBefore(variable);
+            auto noReferences =
+                builder.emitLoadFromUninitializedMemory(variable->getDataType()->getValueType());
+            builder.setInsertAfter(variable);
+            builder.emitStore(variable, noReferences);
+        }
+
+        // A store overwrites the references at its destination, so it releases them once the
+        // new value is in place. Releasing after the store keeps `x = x` correct. The store
+        // that gives a variable its first value overwrites nothing; see `findInitializingStore`.
+        for (auto inst : stores)
+        {
+            auto store = cast<IRStore>(inst);
+            if (initializingStores.contains(store))
+                continue;
+            builder.setInsertBefore(store);
+            auto oldValue = builder.emitLoad(store->getPtr());
+            builder.setInsertAfter(store);
+            builder.emitRelease(oldValue);
+        }
+
+        // `updateElement` builds a new aggregate from the old one with one element replaced. The
+        // new aggregate takes over the old one's references except the replaced element's, which
+        // nothing holds any more.
+        for (auto inst : elementUpdates)
+        {
+            auto update = cast<IRUpdateElement>(inst);
+            auto replacedType = update->getElementValue()->getDataType();
+            if (!containsReference(replacedType))
+                continue;
+            builder.setInsertBefore(update);
+            auto accessChain = update->getAccessChain();
+            auto replaced =
+                builder.emitElementExtract(update->getOldValue(), accessChain.getArrayView());
+            builder.emitRelease(replaced);
+        }
+
+        for (auto freeObject : objectFrees)
+            emitFieldReleasesBefore(freeObject);
+    }
+
+    void processModule()
+    {
+        bool hasClassType = false;
+        List<IRFunc*> funcs;
+        for (auto inst : m_module->getGlobalInsts())
+        {
+            if (as<IRClassType>(inst))
+                hasClassType = true;
+            else if (auto func = as<IRFunc>(inst))
+            {
+                if (func->getFirstBlock())
+                    funcs.add(func);
+            }
+        }
+        if (!hasClassType)
+            return;
+
+        for (auto func : funcs)
+            processFunction(func);
+    }
+
+    IRModule* m_module;
+    Dictionary<IRInst*, bool> m_containsReferenceCache;
+
+    // The state below describes the function that `processFunction` is working on.
+
+    // The projections that are not retained, because every use borrows them.
+    HashSet<IRInst*> m_borrowedProjections;
+    // Maps a projection to the retain inserted right after it.
+    Dictionary<IRInst*, IRInst*> m_retainAfter;
+    // Maps an instruction to its position in the function; see `numberInsts`.
+    Dictionary<IRInst*, Index> m_instOrder;
+};
+
+} // namespace
+
+bool holdsCountedReferences(IRType* type)
+{
+    if (!type)
+        return false;
+    switch (type->getOp())
+    {
+    case kIROp_ClassType:
+        return true;
+    case kIROp_StructType:
+        for (auto field : cast<IRStructType>(type)->getFields())
+        {
+            if (holdsCountedReferences(field->getFieldType()))
+                return true;
+        }
+        return false;
+    case kIROp_ArrayType:
+        return holdsCountedReferences(cast<IRArrayType>(type)->getElementType());
+    case kIROp_TupleType:
+        for (UInt i = 0; i < type->getOperandCount(); i++)
+        {
+            if (holdsCountedReferences((IRType*)type->getOperand(i)))
+                return true;
+        }
+        return false;
+    case kIROp_AttributedType:
+        return holdsCountedReferences(cast<IRAttributedType>(type)->getBaseType());
+    default:
+        return false;
+    }
+}
+
+bool isUndefinedValueWithArbitraryContents(IRInst* value)
+{
+    return as<IRUndefined>(value) && !holdsCountedReferences(value->getDataType());
+}
+
+void insertExplicitOwnership(IRModule* module)
+{
+    ExplicitOwnershipContext context(module);
+    context.processModule();
+}
+
+} // namespace Slang
