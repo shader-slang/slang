@@ -4245,6 +4245,30 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         //
         emitDecorations(irFunc, getID(spvFunc));
 
+        // A declaration that still has an import decoration here, such as an `extern` function,
+        // is a symbol that the IR linker left unresolved, which it allows only under
+        // `-incomplete-library`. Another module defines the symbol, and a later `spirv-link`
+        // combines that module with this one. The SPIR-V specification allows a function
+        // without a body only as an import, so the declaration gets Import linkage under the
+        // module's `Linkage` capability. The providing and importing sides are two compiles of
+        // the same function: the precompiled module's copy gets its Export from the
+        // `DownstreamModuleExportDecoration` case in `emitDecoration`, while the importing
+        // compile's copy gets its Import from the `DownstreamModuleImportDecoration` case. A
+        // function can never reach this branch carrying both decorations, or it would get two
+        // `LinkageAttributes`.
+        //
+        if (auto importDecoration = irFunc->findDecoration<IRImportDecoration>())
+        {
+            SLANG_ASSERT(!irFunc->findDecoration<IRDownstreamModuleImportDecoration>());
+            requireSPIRVCapability(SpvCapabilityLinkage);
+            emitOpDecorateLinkageAttributes(
+                getSection(SpvLogicalSectionID::Annotations),
+                importDecoration,
+                getID(spvFunc),
+                importDecoration->getMangledName(),
+                SpvLinkageTypeImport);
+        }
+
         return spvFunc;
     }
 
