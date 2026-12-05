@@ -36,8 +36,11 @@ On non-Windows platforms (Linux/macOS), run cmake directly to build:
 cmake --preset default
 
 # Configure with visual studio 2022 settings (Preferred on Windows)
-# On Windows, include -DSLANG_IGNORE_ABORT_MSG=ON to suppress
-# modal abort dialogs during unattended/LLM-driven builds.
+# On Windows, SLANG_IGNORE_ABORT_MSG is ON by default, so CRT assertions,
+# abort() and crashes print to stderr and exit instead of opening modal
+# dialogs during unattended/LLM-driven builds and test runs. Pass
+# -DSLANG_IGNORE_ABORT_MSG=OFF to get the dialogs back, for example to attach
+# a debugger.
 # Use -DSLANG_EMBED_CORE_MODULE=OFF to keep core module compilation separate
 # from C++ source compilation. This way errors in *.meta.slang files (e.g.
 # hlsl.meta.slang) do not break the C++ compile — slangc and slang-test still
@@ -50,7 +53,7 @@ cmake --preset default
 # `REQUIRES generate_core_module_cache`, so even `--target slangc` runs it.
 # What OFF buys you is a clean separation of meta-source errors from C++
 # compilation errors, not a build that ignores meta-source errors.
-cmake.exe --preset vs2022 -DSLANG_IGNORE_ABORT_MSG=ON -DSLANG_EMBED_CORE_MODULE=OFF
+cmake.exe --preset vs2022 -DSLANG_EMBED_CORE_MODULE=OFF
 
 # Build Release/Debug binaries.
 # It can take from 5 minutes to 20 minutes depending on the machine.
@@ -320,8 +323,9 @@ slang-test must run from repository root
 
 **Writing Tests Without GPU**:
 
-- Use CPU compute: `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type`
+- Use CPU compute: `//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type`
 - Use interpreter: `//TEST:INTERPRET(filecheck=CHECK):`
+- Choose the target of a `COMPARE_COMPUTE` line with the `targets=` option (for example `targets=cpu`, `targets=vk`, `targets=cuda`, `targets=all`). Do not use the arguments `-cpu`, `-vk`, `-cuda`, `-metal`, `-wgpu`, `-llvm` or `-emit-spirv-via-glsl`; `slang-test` gives a warning for them.
 - Example test structure in `tests/language-feature/lambda/lambda-0.slang`
 
 **Diagnostic Tests** (see `docs/diagnostics.md` for full details):
@@ -495,7 +499,7 @@ wrong-method dispatch for any caller compiled against an older header.
 slangc -dump-ir -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py
 
 # Dump IR before/after a specific pass
-slangc -dump-ir-before lowerGenerics -dump-ir-after lowerGenerics -target spirv-asm -o tmp.spv test.slang > pass.dump
+slangc -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang > pass.dump
 ```
 
 - Always combine `-dump-ir` with `-target` (otherwise compilation stops early) and `-o <file>` (otherwise target code mixes with IR on stdout)
@@ -528,8 +532,15 @@ On Windows, assertion failures normally open a modal dialog that blocks executio
 | `release-assert-only` | Skip debug-only assertions (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`) and continue; `SLANG_RELEASE_ASSERT` still fires           |
 | _(unset)_             | Throws an exception                                                                                                            |
 
-The behavior on Windows after an exception is thrown is controlled by the CMake option `SLANG_IGNORE_ABORT_MSG`.
-This option is highly recommended for unattended automation with LLM workflow; it bakes the behavior into all built executables at compile time.
+On Windows, the CMake option `SLANG_IGNORE_ABORT_MSG`, which is ON by default, links an initializer into every
+executable and DLL that `slang_add_target` builds. It makes CRT assertions (`_ASSERTE`, STL debug checks,
+debug-heap checks such as `__acrt_first_block == header`), `assert()`, `abort()` and uncaught exceptions print
+a message naming the failing module to stderr and exit at once, instead of opening a modal dialog that blocks
+until someone clicks it. A crash such as an access violation exits with the exception code as its exit code,
+without the Windows Error Reporting or just-in-time debugger dialog. A CRT assertion still breaks into an
+attached debugger. The `system` mode above goes through `assert()`, so with this option it prints and exits as
+well. The default suits unattended automation with LLM workflow; configure with `-DSLANG_IGNORE_ABORT_MSG=OFF`
+when you want the modal dialogs, for example to attach a debugger. Toggling the option only relinks binaries.
 
 #### RTX Remix Testing
 

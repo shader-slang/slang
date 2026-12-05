@@ -78,6 +78,21 @@ Available APIs:
 - `-use-shared-library`: Run tests in-process using shared library
 - `-use-test-server`: Run tests using test server
 - `-use-fully-isolated-test-server`: Run each test in isolated server
+- `-cache-rhi-device [true|false]`: Reuse the GPU device between tests (default: true)
+- `-shuffle-tests`: Shuffle the order of the test files. `-shuffle-seed <seed>` sets the seed.
+- `-explicit-test-order`: Run the tests in the order of the test prefixes on the command line, and
+  in alphabetical order for the tests of one prefix. It cannot be used with `-shuffle-tests`.
+- `-order-by-device [true|false]`: Run the tests that need a GPU device in the order of
+  their device (default: true). slang-test first runs all other tests. Then the test servers
+  take the GPU tests from one list that is sorted by API. All servers work on the same device
+  at the same time, so each server creates a device once, and does not switch between devices.
+  When the key changes, a test server releases the devices that it created for the earlier keys.
+  With `-shuffle-tests` or `-explicit-test-order`, the tests of one device follow the shuffled
+  or explicit order of the files.
+
+To see how well the device cache works, set the environment variable
+`SLANG_TEST_DEVICE_CACHE_STATS`. Each test server then prints the number of cache hits, misses
+and evictions, and the peak number of devices, when it exits.
 
 ### Output Options
 
@@ -249,6 +264,16 @@ Follow these rules:
 - Use `+` between the names, and not a comma. A comma separates the options of the test line, so `targets=vk,cpu` is the option `targets=vk` and the option `cpu`. `slang-test` reports an error for this.
 - An unknown name is an error. `slang-test` does not skip it.
 - Other test commands, such as `SIMPLE`, do not support `targets=`. `slang-test` reports an error for them.
+
+#### The option `cache-device=false`
+
+By default, a test-server keeps the GPU device of a test and gives it to the next tests (see `-cache-rhi-device`). Some tests make a device hold much memory until the device is destroyed. For example, `tests/bugs/stk-chk.slang` puts large arrays on the stack of each thread, and the Vulkan driver then holds about 4 GB of memory for that device. Add `cache-device=false` to such a line. The test then gets its own device, and the device is destroyed when the test ends:
+
+```
+//TEST:COMPARE_COMPUTE(targets=all-dx11-metal, cache-device=false):-g0
+```
+
+The only value of the option is `false`. Another value is an error.
 
 #### Predefined macros
 

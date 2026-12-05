@@ -109,6 +109,19 @@ struct TestOptions
     bool isHGVMInterpreterTest() const { return commandOptions.containsKey("hgvm"); }
     bool isNonExhaustiveDiagTest() const { return commandOptions.containsKey("non-exhaustive"); }
 
+    /// Return false when the test line has the option `cache-device=false`.
+    ///
+    /// A test can grow the memory that a device holds, and the device keeps that memory until it
+    /// is destroyed. For example, `tests/bugs/stk-chk.slang` puts 16 KB arrays on the stack of
+    /// each thread, and the Vulkan driver then holds about 4 GB of memory for the device. A
+    /// cached device stays alive for the next tests in the same test-server, so such a test opts
+    /// out of the cache and gets a device that is destroyed when the test ends.
+    bool allowsDeviceCache() const
+    {
+        String value;
+        return !commandOptions.tryGetValue("cache-device", value) || value != "false";
+    }
+
     Type type = Type::Normal;
 
     String command;
@@ -750,6 +763,15 @@ static SlangResult _addTestLine(
         return SLANG_E_INVALID_ARG;
     };
 
+    String cacheDeviceValue;
+    if (testDetails.options.commandOptions.tryGetValue("cache-device", cacheDeviceValue) &&
+        cacheDeviceValue != "false")
+    {
+        return reportError(
+            "the only value of the option 'cache-device=' is 'false'. The value is ",
+            cacheDeviceValue);
+    }
+
     const bool isMultiTargetLine = _isMultiTargetLine(testDetails.options);
 
     String targetsValue;
@@ -1260,8 +1282,6 @@ Result spawnAndWaitExe(
     const CommandLine& cmdLine,
     ExecuteResult& outRes)
 {
-    std::lock_guard<std::mutex> lock(context->mutex);
-
     const auto& options = context->options;
 
     if (options.verbosity == VerbosityLevel::Verbose)
@@ -1273,7 +1293,19 @@ Result spawnAndWaitExe(
             commandLine.begin());
     }
 
-    Result res = ProcessUtil::execute(cmdLine, outRes);
+    // The lock covers only the start of the process. A thread that waits for its child does not
+    // hold the lock, so the other threads keep running their tests while the child runs. On
+    // Windows, `Process::create` makes pipes that a child can inherit. Two threads that start
+    // processes at the same time can leak pipe handles into each other's children, so we start
+    // the processes one at a time.
+    RefPtr<Process> process;
+    Result res;
+    {
+        std::lock_guard<std::mutex> lock(context->mutex);
+        res = Process::create(cmdLine, 0, process);
+    }
+    if (SLANG_SUCCEEDED(res))
+        res = ProcessUtil::readUntilTermination(process, outRes);
     if (SLANG_FAILED(res))
     {
         //        fprintf(stderr, "failed to run test '%S'\n", testPath.ToWString());
@@ -3084,22 +3116,17 @@ static bool receivedNullResult(JSONRPCConnection* connection)
 
 TestResult runLanguageServerTest(TestContext* context, TestInput& input)
 {
-    // We don't support running language server tests in parallel yet.
-    std::lock_guard lock(context->mutex);
-
-    if (!context->m_languageServerConnection)
+    // Each thread has its own language server, so the tests of different threads do not share
+    // any state and need no lock.
+    auto connection = context->getOrCreateLanguageServerConnection();
+    if (!connection)
     {
-        if (SLANG_FAILED(context->createLanguageServerJSONRPCConnection(
-                context->m_languageServerConnection)))
-        {
-            return TestResult::Fail;
-        }
+        return TestResult::Fail;
     }
     if (context->isCollectingRequirements())
     {
         return TestResult::Pass;
     }
-    auto connection = context->m_languageServerConnection.Ptr();
     LanguageServerProtocol::InitializeParams initParams;
     LanguageServerProtocol::WorkspaceFolder wsFolder;
     wsFolder.name = "test";
@@ -4392,7 +4419,7 @@ TestResult runCompileTarget(TestContext* context, TestInput& input)
     CommandLine cmdLine;
     cmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "render-test"));
     cmdLine.addArg(input.filePath);
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -5403,7 +5430,7 @@ TestResult runPerformanceProfile(TestContext* context, TestInput& input)
     cmdLine.addArg(input.filePath);
     cmdLine.addArg("-performance-profile");
 
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -5568,7 +5595,7 @@ TestResult runComputeComparisonImpl(
     cmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "render-test"));
     cmdLine.addArg(filePath999);
 
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -5703,7 +5730,7 @@ TestResult doRenderComparisonTestRun(
     cmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "render-test"));
     cmdLine.addArg(filePath);
 
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -7380,7 +7407,124 @@ static String _getTestOutputStem(
     return stem.produceString();
 }
 
-static SlangResult _runTestsOnFile(TestContext* context, String filePath)
+// A test that needs a GPU device, and that `-order-by-device` runs after all other tests.
+struct DeviceTest
+{
+    String filePath;
+    String outputStem;
+    String testName;
+    TestOptions options;
+
+    /// The tests with the same key use the same device. See _getDeviceOrderKey.
+    String deviceKey;
+
+    /// The position of the file of the test in the list of files that slang-test runs. It is
+    /// the shuffled order with `-shuffle-tests`, the order of the test prefixes with
+    /// `-explicit-test-order`, and the alphabetical order otherwise. It orders the tests that have
+    /// the same device key.
+    Index fileOrder = 0;
+
+    /// The position of the test in the run order of its file, to keep the order of the tests of
+    /// one file.
+    Index subTestIndex = 0;
+};
+
+/// The tests that `_runTestsOnFile` collects instead of running them. Many threads add to it.
+struct DeviceTestList
+{
+    std::mutex mutex;
+    List<DeviceTest> tests;
+};
+
+// Returns the key of the device that a test uses, or an empty string if the test does not need a
+// GPU device. The tests with the same key can share one device, so running them one after the
+// other makes a test process create each device once.
+//
+// The key has the render API and the options of the test line that change the device (see
+// `DeviceCache::makeKey` in render-test). The key only orders the tests. A wrong key makes the
+// order worse, but it never changes what a test does.
+//
+// Consider the test line `//TEST:COMPARE_COMPUTE:-dx12 -dx12-experimental`. The key is the
+// number of Direct3D 12, then `x`, which marks the experimental features.
+static String _getDeviceOrderKey(const TestDetails& details)
+{
+    // These APIs use a device from the cache of render-test. CPU and CUDA devices are cheap, or
+    // are not cached.
+    const RenderApiFlags kDeviceApis = RenderApiFlag::Vulkan | RenderApiFlag::D3D12 |
+                                       RenderApiFlag::D3D11 | RenderApiFlag::Metal |
+                                       RenderApiFlag::WebGPU;
+
+    const RenderApiFlags apis = details.requirements.usedRenderApiFlags & kDeviceApis;
+    if (!apis)
+        return String();
+
+    // A test that uses several APIs has the first one in the key.
+    const int apiIndex = ByteEncodeUtil::calcMsb8(apis);
+
+    bool hasExperimentalFeatures = false;
+    bool hasValidation = false;
+    String nvapiSlot;
+    const auto& args = details.options.args;
+    for (Index i = 0; i < args.getCount(); i++)
+    {
+        if (args[i] == "-dx12-experimental")
+            hasExperimentalFeatures = true;
+        else if (args[i] == "-enable-debug-layers")
+            hasValidation = true;
+        else if (args[i] == "-nvapi-slot" && i + 1 < args.getCount())
+            nvapiSlot = args[i + 1];
+    }
+
+    StringBuilder key;
+    key << char('0' + apiIndex / 10) << char('0' + apiIndex % 10)
+        << (hasExperimentalFeatures ? 'x' : '-') << (hasValidation ? 'v' : '-') << nvapiSlot;
+    return key.produceString();
+}
+
+// Runs one test and records the result. A failed test goes to the list of the tests that we run
+// again, and the counters of the consecutive passes and failures change. The caller has started
+// the scope of the test in the reporter.
+static void _runTestAndRecordResult(
+    TestContext* context,
+    const String& filePath,
+    const String& outputStem,
+    const String& testName,
+    const TestOptions& options)
+{
+    TestResult testResult = runTest(context, filePath, outputStem, testName, options);
+    if (testResult == TestResult::Fail && !context->options.disableRetries &&
+        !context->getTestReporter()->isExpectedFailure(testName))
+    {
+        RefPtr<FileTestInfoImpl> fileTestInfo = new FileTestInfoImpl();
+        fileTestInfo->filePath = filePath;
+        fileTestInfo->testName = testName;
+        fileTestInfo->outputStem = outputStem;
+        fileTestInfo->options = options;
+
+        std::lock_guard lock(context->mutexFailedTests);
+        context->failedFileTests.add(fileTestInfo);
+
+        // Mark test as pending retry - it won't be counted in statistics yet
+        context->getTestReporter()->addResult(TestResult::PendingRetry);
+    }
+    else
+    {
+        context->getTestReporter()->addResult(testResult);
+    }
+
+    // Track consecutive failures for early abort on systemic issues
+    if (testResult == TestResult::Fail || testResult == TestResult::PendingRetry)
+        context->reportTestFailure();
+    else if (testResult == TestResult::Pass)
+        context->reportTestPass();
+}
+
+// Gathers the tests of a file and runs them. If `deviceTests` is not null, the tests that need a
+// GPU device go to `deviceTests` and do not run here (see `-order-by-device`).
+static SlangResult _runTestsOnFile(
+    TestContext* context,
+    String filePath,
+    DeviceTestList* deviceTests = nullptr)
 {
     // Gather a list of tests to run
     FileTestList testList;
@@ -7664,26 +7808,50 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
             continue;
         }
 
+        // A `.expected` file that the test line never reads is an error, so that
+        // such files do not stay in the repository.
+        const String unusedExpectedFile =
+            (testDetails.options.isSynthesized || testDetails.options.target)
+                ? String()
+                : _findUnusedExpectedFile(filePath, subTestIndex, testList);
+        const bool canIgnore = _canIgnore(context, testDetails, fileHasRunnableApiTest);
+        const bool hasBothFileCheckAndDiag = _hasBothFileCheckAndDiag(testDetails.options);
+
+        // A test that runs and needs a GPU device waits for the other tests. The tests that do
+        // not run, and the tests with an error in the test line, report their result here.
+        if (deviceTests && !canIgnore && !hasBothFileCheckAndDiag &&
+            unusedExpectedFile.getLength() == 0)
+        {
+            const String deviceKey = _getDeviceOrderKey(testDetails);
+            if (deviceKey.getLength())
+            {
+                DeviceTest deviceTest;
+                deviceTest.filePath = filePath;
+                deviceTest.outputStem = outputStem;
+                deviceTest.testName = testName.produceString();
+                deviceTest.options = testDetails.options;
+                deviceTest.deviceKey = deviceKey;
+                deviceTest.subTestIndex = orderIdx;
+
+                std::lock_guard<std::mutex> lock(deviceTests->mutex);
+                deviceTests->tests.add(deviceTest);
+                continue;
+            }
+        }
+
         // Report the test and run/ignore
         {
             TestReporter::TestScope scope(context->getTestReporter(), testName);
 
             TestResult testResult = TestResult::Fail;
 
-            // A `.expected` file that the test line never reads is an error, so that
-            // such files do not stay in the repository.
-            const String unusedExpectedFile =
-                (testDetails.options.isSynthesized || testDetails.options.target)
-                    ? String()
-                    : _findUnusedExpectedFile(filePath, subTestIndex, testList);
-
             // If this test can be ignored
-            if (_canIgnore(context, testDetails, fileHasRunnableApiTest))
+            if (canIgnore)
             {
                 testResult = TestResult::Ignored;
                 context->getTestReporter()->addResult(testResult);
             }
-            else if (_hasBothFileCheckAndDiag(testDetails.options))
+            else if (hasBothFileCheckAndDiag)
             {
                 context->getTestReporter()->message(
                     TestMessageType::TestFailure,
@@ -7704,32 +7872,12 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
             }
             else
             {
-                testResult = runTest(context, filePath, outputStem, testName, testDetails.options);
-                if (testResult == TestResult::Fail && !context->options.disableRetries &&
-                    !context->getTestReporter()->isExpectedFailure(testName))
-                {
-                    RefPtr<FileTestInfoImpl> fileTestInfo = new FileTestInfoImpl();
-                    fileTestInfo->filePath = filePath;
-                    fileTestInfo->testName = testName;
-                    fileTestInfo->outputStem = outputStem;
-                    fileTestInfo->options = testDetails.options;
-
-                    std::lock_guard lock(context->mutexFailedTests);
-                    context->failedFileTests.add(fileTestInfo);
-
-                    // Mark test as pending retry - it won't be counted in statistics yet
-                    context->getTestReporter()->addResult(TestResult::PendingRetry);
-                }
-                else
-                {
-                    context->getTestReporter()->addResult(testResult);
-                }
-
-                // Track consecutive failures for early abort on systemic issues
-                if (testResult == TestResult::Fail || testResult == TestResult::PendingRetry)
-                    context->reportTestFailure();
-                else if (testResult == TestResult::Pass)
-                    context->reportTestPass();
+                _runTestAndRecordResult(
+                    context,
+                    filePath,
+                    outputStem,
+                    testName.produceString(),
+                    testDetails.options);
             }
         }
     }
@@ -7883,6 +8031,73 @@ void runTestsInParallel(TestContext* context, int count, const F& f)
     context->setTestReporter(originalReporter);
 }
 
+// Runs the tests that need a GPU device, in the order of their device key.
+//
+// The threads take the tests one after the other from the same sorted list. So at one time, all
+// test processes work on the same device or on the next one. A process creates each device once,
+// and does not switch between devices. In the order of the files, each process uses every API,
+// and the device cache creates and destroys devices again and again.
+static void runDeviceTestsInDeviceOrder(
+    TestContext* context,
+    List<DeviceTest>& deviceTests,
+    const List<String>& files,
+    bool useMultiThread)
+{
+    // The threads of the first pass add the tests in a random order. We sort by the device key,
+    // then by the position of the file in `files`, and then by the position in the file. The
+    // tests of one device key follow the order of the files, so `-shuffle-tests` shuffles them
+    // inside the group of the key, and the order is the same in each run.
+    Dictionary<String, Index> fileOrders;
+    for (Index i = 0; i < files.getCount(); i++)
+        fileOrders.add(files[i], i);
+    for (auto& test : deviceTests)
+    {
+        Index fileOrder = 0;
+        const bool found = fileOrders.tryGetValue(test.filePath, fileOrder);
+        SLANG_ASSERT(found);
+        SLANG_UNUSED(found);
+        test.fileOrder = fileOrder;
+    }
+
+    deviceTests.sort(
+        [](const DeviceTest& a, const DeviceTest& b)
+        {
+            if (a.deviceKey != b.deviceKey)
+                return a.deviceKey < b.deviceKey;
+            if (a.fileOrder != b.fileOrder)
+                return a.fileOrder < b.fileOrder;
+            return a.subTestIndex < b.subTestIndex;
+        });
+
+    auto runDeviceTest = [&](int index)
+    {
+        const DeviceTest& test = deviceTests[index];
+
+        // The group tells the test process that the tests of this device key run now, so that it
+        // can release the devices of the earlier keys. See DeviceCache::enterGroup.
+        TestOptions options = test.options;
+        options.args.add("-device-group");
+        options.args.add(test.deviceKey);
+
+        TestReporter::TestScope scope(context->getTestReporter(), test.testName);
+        _runTestAndRecordResult(context, test.filePath, test.outputStem, test.testName, options);
+    };
+
+    if (useMultiThread)
+    {
+        runTestsInParallel(context, (int)deviceTests.getCount(), runDeviceTest);
+    }
+    else
+    {
+        for (Index i = 0; i < deviceTests.getCount(); i++)
+        {
+            if (context->stopSchedulingTests.load())
+                break;
+            runDeviceTest((int)i);
+        }
+    }
+}
+
 void runTestsInDirectory(TestContext* context)
 {
     List<String> files;
@@ -7947,11 +8162,18 @@ void runTestsInDirectory(TestContext* context)
             { return getPrefixIndex(a) < getPrefixIndex(b); });
     }
 
+    // With `-order-by-device`, the first pass runs all tests that need no GPU device and collects
+    // the others. The second pass runs the collected tests in the order of their device.
+    // A dry run only prints the names of the tests, so it needs no second pass.
+    DeviceTestList deviceTestList;
+    DeviceTestList* const deviceTests =
+        (context->options.orderByDevice && !context->options.dryRun) ? &deviceTestList : nullptr;
+
     auto processFile = [&](String file)
     {
         if (shouldRunTest(context, file))
         {
-            SlangResult result = _runTestsOnFile(context, file);
+            SlangResult result = _runTestsOnFile(context, file, deviceTests);
             if (SLANG_FAILED(result))
             {
                 {
@@ -7994,6 +8216,11 @@ void runTestsInDirectory(TestContext* context)
             context,
             (int)files.getCount(),
             [&](int index) { processFile(files[index]); });
+    }
+
+    if (deviceTests)
+    {
+        runDeviceTestsInDeviceOrder(context, deviceTests->tests, files, useMultiThread);
     }
 }
 
@@ -8697,9 +8924,6 @@ int main(int argc, char** argv)
     // returns EPIPE instead of killing this process (exit code 141).
     signal(SIGPIPE, SIG_IGN);
 #endif
-
-    // Suppress modal dialogs in unattended/LLM-driven builds.
-    Slang::TestToolUtil::suppressDebugDialogs();
 
     // Fallback: run without cleanup if context initialization fails
     SlangResult res = innerMain(argc, argv);

@@ -308,9 +308,6 @@ SlangResult TestServer::init(int argc, const char* const* argv)
     _startParentMonitorFromArgs(argc, argv);
 #endif
 
-    // Suppress modal dialogs in unattended/LLM-driven builds.
-    Slang::TestToolUtil::suppressDebugDialogs();
-
     String canonicalPath;
     if (SLANG_SUCCEEDED(Path::getCanonical(m_exePath, canonicalPath)))
     {

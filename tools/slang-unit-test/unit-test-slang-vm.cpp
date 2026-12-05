@@ -504,6 +504,89 @@ SLANG_UNIT_TEST(slangVM, NoRenderApi)
     SLANG_CHECK(*returnVal == 100);
 }
 
+// The byte code of the Slang VM has no representation for debug info, so compiling for it with
+// debug info enabled produces the same runnable code as compiling without. The functions below
+// take `inout` and `__ref` parameters and declare locals, so that the front end describes them with
+// `DebugVar`, `DebugValue` and `DebugDeclare` instructions that the byte code emitter never sees.
+SLANG_UNIT_TEST(slangVMCompilesWithDebugInfo, NoRenderApi)
+{
+    const char* testSource = R"(
+        void addOne(inout int x)
+        {
+            x = x + 1;
+        }
+        int readTwice(__ref int x)
+        {
+            int twice = x + x;
+            return twice;
+        }
+        [shader("dispatch")]
+        int dispatchMain(uniform int v)
+        {
+            int local = v;
+            addOne(local);
+            return readTwice(local);
+        }
+    )";
+
+    ComPtr<slang::IBlob> code;
+    {
+        ComPtr<slang::IGlobalSession> globalSession;
+        SLANG_CHECK(
+            slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
+
+        slang::TargetDesc targetDesc = {};
+        targetDesc.format = SLANG_HOST_VM;
+
+        slang::CompilerOptionEntry debugInfoOption = {};
+        debugInfoOption.name = slang::CompilerOptionName::DebugInformation;
+        debugInfoOption.value.kind = slang::CompilerOptionValueKind::Int;
+        debugInfoOption.value.intValue0 = SLANG_DEBUG_INFO_LEVEL_STANDARD;
+
+        slang::SessionDesc sessionDesc = {};
+        sessionDesc.targetCount = 1;
+        sessionDesc.targets = &targetDesc;
+        sessionDesc.compilerOptionEntries = &debugInfoOption;
+        sessionDesc.compilerOptionEntryCount = 1;
+
+        ComPtr<slang::ISession> session;
+        SLANG_CHECK(globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);
+
+        ComPtr<slang::IBlob> diagnosticBlob;
+        auto module = session->loadModuleFromSourceString(
+            "debug-info-test",
+            "debug-info-test.slang",
+            testSource,
+            diagnosticBlob.writeRef());
+        SLANG_CHECK_ABORT(module != nullptr);
+
+        ComPtr<slang::IComponentType> linkedProgram;
+        SLANG_CHECK(module->link(linkedProgram.writeRef(), diagnosticBlob.writeRef()) == SLANG_OK);
+        SLANG_CHECK(
+            linkedProgram->getTargetCode(0, code.writeRef(), diagnosticBlob.writeRef()) ==
+            SLANG_OK);
+        SLANG_CHECK_ABORT(code != nullptr);
+        SLANG_CHECK(code->getBufferSize() > 0);
+    }
+
+    ComPtr<slang::IByteCodeRunner> runner;
+    slang::ByteCodeRunnerDesc runnerDesc = {};
+    SLANG_CHECK(slang_createByteCodeRunner(&runnerDesc, runner.writeRef()) == SLANG_OK);
+    SLANG_CHECK(runner->loadModule(code) == SLANG_OK);
+
+    int funcIndex = runner->findFunctionByName("dispatchMain");
+    SLANG_CHECK_ABORT(funcIndex >= 0);
+    SLANG_CHECK(runner->selectFunctionByIndex((uint32_t)funcIndex) == SLANG_OK);
+
+    int argument = 4;
+    SLANG_CHECK(runner->execute(&argument, sizeof(argument)) == SLANG_OK);
+
+    size_t returnValueSize = 0;
+    int* returnValue = (int*)runner->getReturnValue(&returnValueSize);
+    SLANG_CHECK(returnValueSize == sizeof(int));
+    SLANG_CHECK(*returnValue == 10);
+}
+
 SLANG_UNIT_TEST(slangVMRejectMalformedByteCodeOffsets, NoRenderApi)
 {
     auto validByteCode = makeMinimalVMByteCode();

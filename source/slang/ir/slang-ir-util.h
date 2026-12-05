@@ -598,6 +598,16 @@ bool canInstHaveSideEffectAtAddress(
     IRInst* addr,
     Dictionary<IRInst*, bool>* calleeSideEffectCache = nullptr);
 
+// Returns true if `call` may read or write the memory at `addr`. Unlike
+// `canInstHaveSideEffectAtAddress`, which answers whether the call may change that memory, this
+// also accounts for a callee that only reads it, which matters when deciding whether a store
+// before the call is dead.
+bool canCallAccessAddress(
+    IRGlobalValueWithCode* func,
+    IRCall* call,
+    IRInst* addr,
+    Dictionary<IRInst*, bool>* calleeSideEffectCache = nullptr);
+
 /// Get a unit-type (aka `void`) value using the `poison` instruction,
 /// which indicates an undefined (and potentially unstable) value.
 ///

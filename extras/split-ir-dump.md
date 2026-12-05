@@ -51,14 +51,14 @@ This creates a directory `dump-000/` (or `dump-001/`, etc.) containing:
 You can now ask an LLM to read specific sections:
 
 ```
-Read dump-000/032-AFTER-lowerGenerics.txt and explain what changed
+Read dump-000/032-AFTER-specializeModule.txt and explain what changed
 ```
 
 Or compare sections:
 
 ```
-Compare dump-000/031-AFTER-checkGetStringHashInsts.txt
-with dump-000/032-AFTER-lowerGenerics.txt and show what changed
+Compare dump-000/032-AFTER-specializeModule.txt
+with dump-000/069-AFTER-checkGetStringHashInsts.txt and show what changed
 ```
 
 ## Output Format
@@ -66,7 +66,7 @@ with dump-000/032-AFTER-lowerGenerics.txt and show what changed
 Each section file contains:
 
 ```
-# Section: AFTER-lowerGenerics:
+# Section: AFTER specializeModule:
 # Original section number: 32
 #======================================================================
 
@@ -91,6 +91,7 @@ Sections:
 ## Directory Naming
 
 The script automatically finds the next available directory:
+
 - First run: `dump-000/`
 - Second run: `dump-001/`
 - Third run: `dump-002/`
@@ -103,6 +104,7 @@ This prevents overwriting previous analyses.
 The Slang compiler provides several options for dumping IR:
 
 ### `-dump-ir`
+
 Dumps IR after every compilation pass. This is the most comprehensive option and generates output for all passes in the pipeline.
 
 ```bash
@@ -110,37 +112,40 @@ slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang | python extras/spli
 ```
 
 ### `-dump-ir-before <pass-name>`
+
 Dumps IR only before the specified pass. Can be specified multiple times for different passes.
 
 ```bash
-# Dump IR before the lowerGenerics pass
-slangc.exe -dump-ir-before lowerGenerics -target spirv-asm -o tmp.spv test.slang > before.dump
+# Dump IR before the specializeModule pass
+slangc.exe -dump-ir-before specializeModule -target spirv-asm -o tmp.spv test.slang > before.dump
 
 # Dump before multiple passes (useful with split script)
-slangc.exe -dump-ir-before lowerGenerics -dump-ir-before eliminateDeadCode -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py
+slangc.exe -dump-ir-before specializeModule -dump-ir-before eliminateDeadCode -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py
 ```
 
 ### `-dump-ir-after <pass-name>`
+
 Dumps IR only after the specified pass. Can be specified multiple times for different passes.
 
 ```bash
-# Dump IR after the lowerGenerics pass
-slangc.exe -dump-ir-after lowerGenerics -target spirv-asm -o tmp.spv test.slang > after.dump
+# Dump IR after the specializeModule pass
+slangc.exe -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang > after.dump
 
 # Dump after multiple passes (useful with split script)
-slangc.exe -dump-ir-after lowerGenerics -dump-ir-after eliminateDeadCode -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py
+slangc.exe -dump-ir-after specializeModule -dump-ir-after eliminateDeadCode -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py
 ```
 
 ### Combining Options
+
 You can combine `-dump-ir-before` and `-dump-ir-after` to dump IR around specific passes:
 
 ```bash
-# Dump IR before and after lowerGenerics to see exactly what it does
+# Dump IR before and after specializeModule to see exactly what it does
 # For just 2 sections, save directly to file instead of using split script
-slangc.exe -dump-ir-before lowerGenerics -dump-ir-after lowerGenerics -target spirv-asm -o tmp.spv test.slang > lowerGenerics.dump
+slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang > specializeModule.dump
 
 # For multiple passes, use split script
-slangc.exe -dump-ir-before lowerGenerics -dump-ir-after lowerGenerics -dump-ir-before eliminateDeadCode -dump-ir-after eliminateDeadCode -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py
+slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -dump-ir-before eliminateDeadCode -dump-ir-after eliminateDeadCode -target spirv-asm -o tmp.spv test.slang | python extras/split-ir-dump.py
 ```
 
 **Tip**: Use selective dumping with `-dump-ir-before` and `-dump-ir-after` when you already know which pass is problematic. For just 1-2 passes, save directly to a file. For multiple passes, pipe to `split-ir-dump.py`.
@@ -163,7 +168,7 @@ If you already know which pass to investigate:
 
 1. Use selective dumping to see only that pass:
    ```bash
-   slangc.exe -dump-ir-before lowerGenerics -dump-ir-after lowerGenerics -target spirv-asm -o tmp.spv test.slang > lowerGenerics.dump
+   slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang > specializeModule.dump
    ```
 2. The dump contains only 2 sections: BEFORE and AFTER the pass
 3. Search for `### BEFORE` and `### AFTER` to compare the IR before and after the pass
@@ -180,15 +185,16 @@ If you've already generated a full dump and want to find specific passes:
 
 ```bash
 # Search for the pass in the index
-grep -i "lowerGenerics" dump-000/000-INDEX.txt
+grep -i "specializeModule" dump-000/000-INDEX.txt
 
 # Read just that section
-cat dump-000/032-AFTER-lowerGenerics.txt
+cat dump-000/032-AFTER-specializeModule.txt
 ```
 
 **Better approach**: Use selective dumping from the start:
+
 ```bash
-slangc.exe -dump-ir-before lowerGenerics -dump-ir-after lowerGenerics -target spirv-asm -o tmp.spv test.slang > lowerGenerics.dump
+slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang > specializeModule.dump
 ```
 
 ### Use with InstTrace
@@ -227,6 +233,7 @@ Make sure you're passing the correct path to the dump file.
 ### No sections found
 
 Your dump might be incomplete. Try:
+
 1. Adding `-target spirv-asm` to see full pipeline
 2. Checking if compilation succeeded
 3. Verifying the dump file isn't empty
@@ -269,5 +276,5 @@ Sections:
  72. 072-AFTER-checkUnsupportedInst.txt                 (   50 lines)
 
 # Read a specific section
-$ cat dump-000/032-AFTER-lowerGenerics.txt
+$ cat dump-000/032-AFTER-specializeModule.txt
 ```

@@ -176,6 +176,14 @@ class InitializerListExpr : public Expr
     FIDDLE() List<Expr*> args;
 
     bool useCStyleInitialization = true;
+
+    // Whether this list default-initializes an interface value, such as `IHelper h = {};`, in a
+    // module whose language version predates Slang 2026. That is deprecated rather than an error
+    // there, so semantic checking records it and IR generation reports it (E30521) when it
+    // materializes the value. A default argument that the compiler synthesizes for an interface
+    // member is checked once but materialized at each call that omits it, so only IR generation
+    // knows whether the deprecated default is ever used.
+    FIDDLE() bool isDeprecatedInterfaceDefault = false;
 };
 
 FIDDLE()

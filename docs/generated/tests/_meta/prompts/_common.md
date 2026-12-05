@@ -317,14 +317,14 @@ to add.
   multiple sections, pick the most specific anchor and mention the
   others in the Gap cell.
 - **Kind** is one value from the controlled vocabulary:
-  | Kind                     | When to use                                                                                                                 |
+  | Kind | When to use |
   | ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-  | `missing-example`        | Doc names a claim but does not include a minimal example shader that exercises it.                                          |
-  | `missing-surface`        | Doc names an IR / AST / internal construct but does not name the user-level syntax or builtin that produces it.             |
-  | `undocumented-behavior`  | Observed compiler behavior is real and reachable but the doc is silent about it (no claim, no caveat, no warning).          |
-  | `cascading-only-mention` | Doc describes a diagnostic or behavior that is always shadowed in practice by an earlier diagnostic or pass.                |
-  | `ambiguous-claim`        | Doc claim has more than one reasonable interpretation; tests cannot anchor to it without making a guess.                    |
-  | `drift-from-source`      | Observed compiler behavior contradicts what the doc says (e.g., doc says "lowers to `select`" but actually emits `ifElse`). |
+  | `missing-example` | Doc names a claim but does not include a minimal example shader that exercises it. |
+  | `missing-surface` | Doc names an IR / AST / internal construct but does not name the user-level syntax or builtin that produces it. |
+  | `undocumented-behavior` | Observed compiler behavior is real and reachable but the doc is silent about it (no claim, no caveat, no warning). |
+  | `cascading-only-mention` | Doc describes a diagnostic or behavior that is always shadowed in practice by an earlier diagnostic or pass. |
+  | `ambiguous-claim` | Doc claim has more than one reasonable interpretation; tests cannot anchor to it without making a guess. |
+  | `drift-from-source` | Observed compiler behavior contradicts what the doc says (e.g., doc says "lowers to `select`" but actually emits `ifElse`). |
 - **Gap** is one to three sentences naming what the doc lacks, in the
   voice of a reader of the doc. Quote the doc literally when the gap
   is about its exact wording. Do **not** describe internal compiler
@@ -656,6 +656,7 @@ correspond to a real, recurring failure class — follow every one.
    most diagnostics emit a **short + long message pair** at the same caret
    span, plus secondary notes (`candidate: ...`, `argument N does not
 match: ...`, `see declaration of ...`). Rules:
+
    - Annotate the _actual_ text the compiler emits (a substring is fine),
      not a plausible-sounding guess. If you cannot be sure of the wording,
      assert the **error code** (`//CHECK: E39999`) which is stable.
@@ -1043,7 +1044,7 @@ standard output = {
 }
 ```
 
-so the target text always lands in a block *after* the entire IR
+so the target text always lands in a block _after_ the entire IR
 dump. An ordered `CHECK` / `CHECK-LABEL` / `CHECK-NEXT` anchored in
 the IR dump is therefore unaffected by it. The one thing to keep in
 mind: a `CHECK-NOT` or `CHECK-DAG` whose region runs to the end of
@@ -1064,8 +1065,10 @@ only the IR.
   address, but a plain `int x = a;` is collapsed.
 - **Phase names for `-dump-ir-after`** — if you genuinely need a
   later snapshot (e.g. to observe what a specific IR pass produced),
-  use `-dump-ir-after <passName>` and name the pass exactly as it
-  appears in `source/slang/slang-ir-*.cpp` (e.g. `lowerGenerics`).
+  use `-dump-ir-after <passName>` and name the pass by the function
+  name at a `SLANG_PASS` call site in `source/slang/slang-emit.cpp`
+  (e.g. `specializeModule`; most pass implementations live under
+  `source/slang/ir-passes/`).
   Beware: legalization passes that depend on the active target are
   internal; their snapshots are unstable across compiler revisions
   and tests anchored to them tend to bit-rot. Prefer the final text

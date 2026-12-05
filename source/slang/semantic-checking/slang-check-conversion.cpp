@@ -952,8 +952,21 @@ bool SemanticsVisitor::createInvokeExprForSynthesizedCtor(
 
             return true;
         }
+        // The constructor call was checked against a temporary sink so that a C-style type can
+        // fall back to the legacy initializer-list logic in `_coerceInitializerList`. For any
+        // other type the errors are final when we build the result expression: we report them
+        // and return `true`, so that the legacy logic does not check the same initializer list
+        // again, as `createInvokeExprForExplicitCtor` does. Consider `S s = { impl, {1, 2, 3} };`
+        // for `struct S { IHelper h; int2 v; }`: the constructor call reports "too many
+        // initializers" for `{1, 2, 3}`, and the legacy logic would report it a second time. A
+        // `canCoerce` probe passes `outExpr == nullptr`; it reports nothing and still lets the
+        // legacy logic decide whether the coercion is viable.
         else if (!isCStyle)
         {
+            if (!outExpr)
+                return false;
+            *outExpr = CreateErrorExpr(ctorInvokeExpr);
+
             Slang::ComPtr<ISlangBlob> blob;
             tempSink.getBlobIfNeeded(blob.writeRef());
             getSink()->diagnoseRaw(
@@ -986,7 +999,7 @@ bool SemanticsVisitor::createInvokeExprForSynthesizedCtor(
                 }
             }
 
-            return false;
+            return true;
         }
     }
     return false;
@@ -1006,6 +1019,10 @@ bool SemanticsVisitor::_readAggregateValueFromInitializerList(
     // In the case where we need to build a result expression,
     // we will collect the new arguments here
     List<Expr*> coercedArgs;
+
+    // Whether the result default-initializes an interface value in a module where that is
+    // deprecated; see `InitializerListExpr::isDeprecatedInterfaceDefault`.
+    bool isDeprecatedInterfaceDefault = false;
 
     if (isEffectivelyScalarForInitializerLists(toType))
     {
@@ -1035,6 +1052,23 @@ bool SemanticsVisitor::_readAggregateValueFromInitializerList(
             // as an `InitializerListExpr` with zero arguments,
             // and then have the IR generation logic deal with
             // synthesizing default values.
+            //
+            // An interface value has no meaningful default, because there is
+            // no concrete type to dispatch to. Slang 2026 rejects it here, at
+            // the list the module wrote, whether or not anything constructs the
+            // value. Earlier language versions only deprecate it, and there the
+            // empty list may also be one that `constructDefaultConstructorForType`
+            // synthesizes as a default argument, which matters only if a call
+            // omits that argument; we record the case on the list and leave the
+            // warning to IR generation, which materializes each use.
+            if (outToExpr && isDeclRefTypeOf<InterfaceDecl>(toType))
+            {
+                if (isSlang2026OrLater(this))
+                    getSink()->diagnose(Diagnostics::InterfaceDefaultInitializerError{
+                        .expr = fromInitializerListExpr});
+                else
+                    isDeprecatedInterfaceDefault = true;
+            }
         }
     }
     else if (auto toVecType = as<VectorExpressionType>(toType))
@@ -1390,6 +1424,7 @@ bool SemanticsVisitor::_readAggregateValueFromInitializerList(
         toInitializerListExpr->loc = fromInitializerListExpr->loc;
         toInitializerListExpr->type = QualType(toType);
         toInitializerListExpr->args = coercedArgs;
+        toInitializerListExpr->isDeprecatedInterfaceDefault = isDeprecatedInterfaceDefault;
 
         // Wrap initalizer list args if we're creating a non-differentiable struct within a
         // differentiable function.
@@ -1460,11 +1495,14 @@ bool SemanticsVisitor::_coerceInitializerList(
         return true;
     }
 
-    // We will fall back to the legacy logic of initialize list.
+    // We will fall back to the legacy logic of initialize list. A `canCoerce` probe passes
+    // `outToExpr == nullptr`, so we pass no output either, which keeps the probe from building
+    // expressions or reporting the diagnostics that `_readAggregateValueFromInitializerList`
+    // guards on its output.
     Expr* outInitListExpr = nullptr;
     if (!_readAggregateValueFromInitializerList(
             toType,
-            &outInitListExpr,
+            outToExpr ? &outInitListExpr : nullptr,
             fromInitializerListExpr,
             argIndex))
         return false;

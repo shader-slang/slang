@@ -3637,15 +3637,21 @@ private:
                 SLANG_ASSERT(flatField);
                 auto flatMember = _emitFieldAccess(builder, flatVal, flatField->getKey());
 
+                // The source is an address exactly when its base is a pointer, because
+                // `_emitFieldAccess` reads a field of a value base as a value. We therefore decide
+                // whether to load from the base rather than from the field type: a pointer-typed
+                // field read from a struct value is already the value to store.
                 IRInst* dst = structMember;
                 IRInst* src = flatMember;
+                IRInst* srcBase = flatVal;
                 if constexpr (copyOptions == (int)CopyOptions::StructIntoFlatStruct)
                 {
                     dst = flatMember;
                     src = structMember;
+                    srcBase = structVal;
                 }
-                SLANG_ASSERT(as<IRPtrTypeBase>(dst->getDataType()));
-                if (as<IRPtrTypeBase>(src->getDataType()))
+                SLANG_RELEASE_ASSERT(as<IRPtrTypeBase>(dst->getDataType()));
+                if (as<IRPtrTypeBase>(srcBase->getDataType()))
                     src = builder.emitLoad(src);
                 builder.emitStore(dst, src);
             }
