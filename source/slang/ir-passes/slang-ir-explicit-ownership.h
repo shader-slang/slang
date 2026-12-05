@@ -51,6 +51,14 @@ void insertExplicitOwnership(IRModule* module);
 /// `Node[4]` holds four.
 bool holdsCountedReferences(IRType* type);
 
+/// Return whether a value of `type` holds at least one reference to a COM interface, either
+/// because it is such a reference or because it is an aggregate with an element that holds one.
+///
+/// `insertExplicitOwnership` does not count COM references. The C++ back end holds each of them
+/// in a `ComPtr`, which releases its reference when it is assigned another one, so overwriting a
+/// value of such a type can lower the count of an object without a `release` in the IR.
+bool holdsComReferences(IRType* type);
+
 /// Return whether `value` is an undefined value (`Poison` or `LoadFromUninitializedMemory`) whose
 /// contents nothing depends on, so that a pass may leave out a store of it.
 ///

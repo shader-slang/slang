@@ -24,9 +24,14 @@
 //   the object is invalid afterwards.
 //
 // Every other instruction with side effects, a call in particular, may do all of the above,
-// except for the few that `mayDropReference` lists as unable to lower a count. A store is one
-// of them: it replaces the references in a memory location, and the release of the references
-// it overwrites is a separate `release` instruction.
+// except for the few that `mayDropReference` lists as unable to lower a count. A store of a
+// value without COM references is one of them: it replaces the references in a memory location,
+// and the release of the references it overwrites is a separate `release` instruction.
+//
+// A store of a value that holds a COM reference may lower a count. The ownership pass does not
+// count COM references, and the generated C++ holds each of them in a `ComPtr`, whose
+// assignment releases the reference it overwrites. The object behind a COM interface can be a
+// class instance, so such a store can destroy objects as a `release` does.
 //
 // A memory location holds a reference of its own to every object it refers to, from the store
 // that puts the reference there until a `release` of the contents of the location.
@@ -147,6 +152,7 @@
 #include "slang-ir-fold-retain-release.h"
 
 #include "slang-ir-dominators.h"
+#include "slang-ir-explicit-ownership.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
@@ -174,11 +180,15 @@ bool mayDropReference(IRInst* inst)
 
     switch (inst->getOp())
     {
+    case kIROp_Store:
+        // A store only writes memory, and the class references it overwrites are released
+        // separately. A COM reference it overwrites is released by the store itself, because
+        // the generated C++ assigns to a `ComPtr`.
+        return holdsComReferences(cast<IRStore>(inst)->getVal()->getDataType());
     case kIROp_Retain:
         // A retain only raises a count.
-    case kIROp_Store:
     case kIROp_SwizzledStore:
-        // A store only writes memory; the references it overwrites are released separately.
+        // A swizzled store writes elements of a vector, which holds no references.
     case kIROp_Printf:
     case kIROp_IncrementCoverageCounter:
         // Printing and coverage counting write to an output stream and to a counter buffer,

@@ -879,37 +879,55 @@ struct ExplicitOwnershipContext
     Dictionary<IRInst*, Index> m_instOrder;
 };
 
-} // namespace
-
-bool holdsCountedReferences(IRType* type)
+/// Return whether `type` is a reference type according to `isReference`, or an aggregate with an
+/// element of such a type. The aggregates are the ones whose values hold their elements inline:
+/// structs, arrays and tuples.
+template<typename IsReference>
+bool holdsReferenceOfKind(IRType* type, const IsReference& isReference)
 {
     if (!type)
         return false;
+    if (isReference(type))
+        return true;
     switch (type->getOp())
     {
-    case kIROp_ClassType:
-        return true;
     case kIROp_StructType:
         for (auto field : cast<IRStructType>(type)->getFields())
         {
-            if (holdsCountedReferences(field->getFieldType()))
+            if (holdsReferenceOfKind(field->getFieldType(), isReference))
                 return true;
         }
         return false;
     case kIROp_ArrayType:
-        return holdsCountedReferences(cast<IRArrayType>(type)->getElementType());
+        return holdsReferenceOfKind(cast<IRArrayType>(type)->getElementType(), isReference);
     case kIROp_TupleType:
         for (UInt i = 0; i < type->getOperandCount(); i++)
         {
-            if (holdsCountedReferences((IRType*)type->getOperand(i)))
+            if (holdsReferenceOfKind((IRType*)type->getOperand(i), isReference))
                 return true;
         }
         return false;
     case kIROp_AttributedType:
-        return holdsCountedReferences(cast<IRAttributedType>(type)->getBaseType());
+        return holdsReferenceOfKind(cast<IRAttributedType>(type)->getBaseType(), isReference);
     default:
         return false;
     }
+}
+
+} // namespace
+
+bool holdsCountedReferences(IRType* type)
+{
+    return holdsReferenceOfKind(
+        type,
+        [](IRType* candidate) { return candidate->getOp() == kIROp_ClassType; });
+}
+
+bool holdsComReferences(IRType* type)
+{
+    return holdsReferenceOfKind(
+        type,
+        [](IRType* candidate) { return isComInterfaceType(candidate); });
 }
 
 bool isUndefinedValueWithArbitraryContents(IRInst* value)

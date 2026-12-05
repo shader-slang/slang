@@ -223,6 +223,46 @@ int releaseAtJoin(bool readCount)
     return result;
 }
 
+[COM("5E0B0F5A-6C1D-4B8E-9A37-41D2C8E6F0A3")]
+interface IOwner
+{
+    int getValue();
+}
+
+// A class behind a COM interface that owns a node.
+class Owner : IOwner
+{
+    Node head;
+
+    __init(int v)
+    {
+        head = new Node(v);
+    }
+
+    int getValue()
+    {
+        return head.value;
+    }
+}
+
+// The generated C++ holds a COM reference in a `ComPtr`, whose assignment releases the reference
+// it overwrites. The store to `slot` can therefore destroy the owner and release its node, so
+// the node stays retained across the store.
+//
+// IR-LABEL: nameHint("readAcrossComStore")
+// IR: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: %Node{{.*}}= load(
+// IR-NEXT: retain([[NODE]])
+// IR-NEXT: store(
+// IR: release([[NODE]])
+// IR-NEXT: return_val(
+[noinline]
+int readAcrossComStore(Owner owner, inout IOwner slot, IOwner replacement)
+{
+    Node node = owner.head;
+    slot = replacement;
+    return node.value;
+}
+
 // The loop reads `last` before the first iteration assigns it, which the compiler warns about,
 // so the block parameter that stands for `last` in the loop receives an undefined value on
 // entry. An undefined reference is null by convention, and the first iteration releases it when
@@ -253,7 +293,11 @@ RWStructuredBuffer<int> outputBuffer;
 void computeMain()
 {
     Node node = new Node(1);
+    Owner owner = new Owner(14);
+    IOwner slot = owner;
+    IOwner replacement = new Owner(15);
     outputBuffer[0] = borrowField() + assignVariable() + readThroughVariable() +
                       assignField(node) + readHeldNode() + readReplacedNode() +
-                      releaseAtJoin(true) + sumEarlierNodes(3);
+                      releaseAtJoin(true) + readAcrossComStore(owner, slot, replacement) +
+                      sumEarlierNodes(3);
 }
