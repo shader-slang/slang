@@ -7448,6 +7448,12 @@ struct DeviceTestList
 // number of Direct3D 12, then `x`, which marks the experimental features.
 static String _getDeviceOrderKey(const TestDetails& details)
 {
+    // An interpreter test runs `slangi`, which creates its own device in each run and does not
+    // take render-test's `-device-group`. Its `-api <name>` is a used API only so that the test is
+    // ignored when that API is unavailable, so the test has no cached device to order by.
+    if (details.options.command == "INTERPRET")
+        return String();
+
     // These APIs use a device from the cache of render-test. CPU and CUDA devices are cheap, or
     // are not cached.
     const RenderApiFlags kDeviceApis = RenderApiFlag::Vulkan | RenderApiFlag::D3D12 |
