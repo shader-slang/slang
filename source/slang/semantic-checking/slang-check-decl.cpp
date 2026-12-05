@@ -19535,6 +19535,47 @@ List<ExtensionDecl*> const& SharedSemanticsContext::getCandidateExtensionsForTyp
     return _getCandidateExtensionList(decl, m_mapDeclToCandidateExtensions);
 }
 
+bool SharedSemanticsContext::mightBlanketExtensionProvideInterface(
+    InterfaceDecl* interfaceDecl,
+    SemanticsVisitor* visitor)
+{
+    // Make sure the candidate extension lists are up to date before we scan them.
+    getCandidateExtensionsForTypeDecl(interfaceDecl);
+
+    if (m_blanketProviderCacheGeneration != m_candidateExtensionGeneration)
+    {
+        m_mapInterfaceToMightHaveBlanketProvider.clear();
+        m_blanketProviderCacheGeneration = m_candidateExtensionGeneration;
+    }
+    if (auto found = m_mapInterfaceToMightHaveBlanketProvider.tryGetValue(interfaceDecl))
+        return *found;
+
+    // An extension of a generic type parameter is registered on the interface that constrains
+    // the parameter, so we scan the candidate lists of all interfaces. Copy the lists first:
+    // checking declared bases can register further extensions.
+    List<ExtensionDecl*> blanketExtensions;
+    for (auto& entry : m_mapDeclToCandidateExtensions)
+    {
+        if (!as<InterfaceDecl>(entry.first) || !entry.second)
+            continue;
+        blanketExtensions.addRange(entry.second->candidateExtensions);
+    }
+    bool result = false;
+    for (auto extDecl : blanketExtensions)
+    {
+        if (visitor->mightDeclaredBasesProvideInterface(extDecl, interfaceDecl))
+        {
+            result = true;
+            break;
+        }
+    }
+
+    // Checking declared bases may have registered extensions, which makes the result stale.
+    if (m_blanketProviderCacheGeneration == m_candidateExtensionGeneration)
+        m_mapInterfaceToMightHaveBlanketProvider[interfaceDecl] = result;
+    return result;
+}
+
 void SharedSemanticsContext::invalidateInheritanceInfo(Type* type)
 {
     if (auto declRefType = as<DeclRefType>(type))
@@ -19566,6 +19607,7 @@ void SharedSemanticsContext::registerCandidateExtension(Decl* typeDecl, Extensio
     // new extension we just added.
     //
     _getCandidateExtensionList(typeDecl, m_mapDeclToCandidateExtensions).add(extDecl);
+    m_candidateExtensionGeneration++;
 
     bool hasImplicitCastMember = false;
     for (auto member : extDecl->getDirectMemberDecls())
@@ -19631,6 +19673,7 @@ void SharedSemanticsContext::_addCandidateExtensionsFromModule(ModuleDecl* modul
         auto& list = _getCandidateExtensionList(entryKey, m_mapDeclToCandidateExtensions);
         list.addRange(entryValue->candidateExtensions);
     }
+    m_candidateExtensionGeneration++;
 }
 
 /// Get a reference to the associated decl list for `decl` in the given dictionary
