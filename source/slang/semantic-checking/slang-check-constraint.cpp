@@ -3919,6 +3919,58 @@ bool SemanticsVisitor::TryUnifyFuncTypesByStructuralMatch(
         sndFunType->getResultType());
 }
 
+/// Returns false when every facet of `type`, other than the type itself, is known to come from
+/// an interface or an `extension` without computing the type's inheritance.
+///
+/// The facets of a `struct`, `class` or `enum` type are the type itself, its declared bases,
+/// the `extension`s that apply to it, and the facets of those. An `extension` and an interface
+/// can only inherit from interfaces. A non-interface facet can therefore only come from a
+/// declared base that is not an interface (struct inheritance), from a constraint of an
+/// enclosing generic on the type (such as an equality constraint), or from the constraints
+/// that apply to a type reached through an interface lookup. Any of these makes this function
+/// conservatively return true, as does any other kind of type declaration.
+static bool _mightHaveNonInterfaceFacet(SharedSemanticsContext* shared, DeclRefType* type)
+{
+    auto declRef = type->getDeclRef();
+    auto decl = declRef.getDecl();
+    if (as<InterfaceDecl>(decl))
+        return false;
+    if (!as<StructDecl>(decl) && !as<ClassDecl>(decl) && !as<EnumDecl>(decl))
+        return true;
+    if (SubstitutionSet(declRef).findLookupDeclRef())
+        return true;
+
+    auto isInterfaceBase = [](TypeConstraintDecl* constraintDecl)
+    {
+        if (auto genericConstraintDecl = as<GenericTypeConstraintDecl>(constraintDecl))
+        {
+            if (genericConstraintDecl->isEqualityConstraint)
+                return false;
+        }
+        return isDeclRefTypeOf<InterfaceDecl>(constraintDecl->getSup().type) != nullptr;
+    };
+
+    for (auto constraintDecl : as<ContainerDecl>(decl)->getMembersOfType<TypeConstraintDecl>())
+    {
+        // An enum's tag type takes the syntactic form of a base but is not one.
+        if (constraintDecl->hasModifier<IgnoreForLookupModifier>())
+            continue;
+        if (!isInterfaceBase(constraintDecl))
+            return true;
+    }
+
+    if (auto genericDeclRef = shared->getDependentGenericParent(declRef))
+    {
+        for (auto constraintDecl :
+             genericDeclRef.getDecl()->getMembersOfType<GenericTypeConstraintDecl>())
+        {
+            if (!isInterfaceBase(constraintDecl))
+                return true;
+        }
+    }
+    return false;
+}
+
 bool SemanticsVisitor::TryUnifyTypesByStructuralMatch(
     GenericInferenceContext& constraints,
     UnificationOptions unificationOptions,
@@ -3977,6 +4029,13 @@ bool SemanticsVisitor::TryUnifyTypesByStructuralMatch(
             // matches the other type, if so we can unify them.
             if (fstDeclRef.getDecl() != sndDeclRef.getDecl())
             {
+                // Computing the inheritance of a type can be expensive, and most pairs of
+                // types compared here are unrelated (such as `float` and `matrix<T, R, C, L>`
+                // while inferring generic arguments). A declaration that is not an interface
+                // can only be a facet of a type that has a non-interface facet.
+                bool fstIsInterface = fstDeclRef.as<InterfaceDecl>() != nullptr;
+                bool sndIsInterface = sndDeclRef.as<InterfaceDecl>() != nullptr;
+                if (sndIsInterface || _mightHaveNonInterfaceFacet(getShared(), fstDeclRefType))
                 {
                     auto fstTypeInheritanceInfo = getShared()->getInheritanceInfo(fstDeclRefType);
                     for (auto supType : fstTypeInheritanceInfo.facets)
@@ -3989,6 +4048,7 @@ bool SemanticsVisitor::TryUnifyTypesByStructuralMatch(
                     }
                 }
                 // try the other direction
+                if (fstIsInterface || _mightHaveNonInterfaceFacet(getShared(), sndDeclRefType))
                 {
                     auto sndTypeInheritanceInfo = getShared()->getInheritanceInfo(sndDeclRefType);
                     for (auto supType : sndTypeInheritanceInfo.facets)
