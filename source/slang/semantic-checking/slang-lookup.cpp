@@ -185,6 +185,41 @@ static bool _isUncheckedLocalVar(const Decl* decl)
 /// This function does *not* deal with looking up through `extension`s,
 /// inheritance clauses, etc.
 ///
+static bool _shouldLookUpTransparentMembers(LookupRequest const& request)
+{
+    // Don't look up transparent members if we are looking for attributes, since
+    // they are always defined at global scope in the core module. Trying to lookup transparent
+    // members during attribute lookup can lead to infinite recursion on transparent types.
+    if ((int)request.mask & (int)LookupMask::Attribute)
+        return false;
+
+    // Also skip transparent members if they're explicitly excluded by the
+    // request. This prevents cyclic lookups e.g. when looking up UnscopedEnum's
+    // underlying types.
+    if (((int)request.options & (int)LookupOptions::IgnoreTransparentMembers) != 0)
+        return false;
+
+    return true;
+}
+
+/// Whether `_lookUpDirectAndTransparentMembers` might find anything for `name` in
+/// `containerDecl`: a member with that name, or a transparent member to look into.
+static bool _mightDirectOrTransparentMembersMatch(
+    ContainerDecl* containerDecl,
+    Name* name,
+    LookupRequest const& request)
+{
+    if (request.isCompletionRequest())
+        return true;
+
+    auto declsOfName = containerDecl->getDirectMemberDeclsOfName(name);
+    if (declsOfName.begin() != declsOfName.end())
+        return true;
+
+    return _shouldLookUpTransparentMembers(request) &&
+           containerDecl->getTransparentDirectMemberDecls().getCount() != 0;
+}
+
 static void _lookUpDirectAndTransparentMembers(
     ASTBuilder* astBuilder,
     Name* name,
@@ -258,16 +293,7 @@ static void _lookUpDirectAndTransparentMembers(
         }
     }
 
-    // Don't look up transparent members if we are looking for attributes, since
-    // they are always defined at global scope in the core module. Trying to lookup transparent
-    // members during attribute lookup can lead to infinite recursion on transparent types.
-    if ((int)request.mask & (int)LookupMask::Attribute)
-        return;
-
-    // Also skip transparent members if they're explicitly excluded by the
-    // request. This prevents cyclic lookups e.g. when looking up UnscopedEnum's
-    // underlying types.
-    if (((int)request.options & (int)LookupOptions::IgnoreTransparentMembers) != 0)
+    if (!_shouldLookUpTransparentMembers(request))
         return;
 
     for (auto transparentMemberDecl : containerDecl->getTransparentDirectMemberDecls())
@@ -872,6 +898,23 @@ static void _lookUpInScopes(
                     // we don't want to do so again.
                     continue;
                 }
+            }
+
+            // Most links in a scope chain, such as the files of the current and the imported
+            // modules, declare nothing named `name`. A container that is neither a type nor an
+            // `extension` is only searched for its direct and transparent members, so when none
+            // of those could match, we skip it without forming a reference to it.
+            //
+            if (!as<AggTypeDeclBase>(containerDecl) &&
+                !as<InterfaceDefaultImplDecl>(containerDecl) &&
+                !_mightDirectOrTransparentMembersMatch(containerDecl, name, request))
+            {
+                if (_doesScopeBlockUseOfEnclosingThisExpr(containerDecl))
+                {
+                    thisBreadcrumbKind = LookupResultItem::Breadcrumb::Kind::ThisType;
+                    thisBreadcrumbScope = nullptr;
+                }
+                continue;
             }
 
             // TODO: If we need default substitutions to be applied to
