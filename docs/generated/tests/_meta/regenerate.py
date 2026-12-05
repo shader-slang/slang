@@ -2667,7 +2667,7 @@ def _lint_test_file(spec: BundleSpec, tf: Path) -> list[LintIssue]:
                 )
             )
 
-    # Each //TEST or //TEST directive that declares a
+    # Each //TEST directive that declares a
     # matcher (filecheck=NAME, filecheck-buffer=NAME, or diag=NAME)
     # must have at least one matching `// NAME:` / `//NAME:` /
     # `/*NAME:` line in the file. Otherwise the directive runs but
