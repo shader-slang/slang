@@ -1960,6 +1960,13 @@ public:
     /// Is `item` usable as a static member?
     bool isUsableAsStaticMember(LookupResultItem const& item);
 
+    /// Create a local temporary variable that is initialized with `expr`, and return it.
+    ///
+    /// The variable is not bound to an expression yet: the caller adds a `LetExpr` for it to the
+    /// expression-local scope.
+    ///
+    VarDecl* createLocalTempVar(Expr* expr);
+
     /// Move `expr` into a temporary variable and execute `func` on that variable.
     ///
     /// Returns an expression that wraps both the creation and initialization of
