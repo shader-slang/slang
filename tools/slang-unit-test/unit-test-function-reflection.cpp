@@ -245,6 +245,7 @@ SLANG_UNIT_TEST(functionReflection, NoRenderApi)
     SLANG_CHECK(UnownedStringSlice(userAttribute->getName()) == "MyFuncProperty");
     SLANG_CHECK(userAttribute->getArgumentCount() == 1);
     SLANG_CHECK(getTypeFullName(userAttribute->getArgumentType(0)) == "int");
+    SLANG_CHECK(userAttribute->getArgumentType(1) == nullptr);
     int val = 0;
     auto result = userAttribute->getArgumentValueInt(0, &val);
     SLANG_CHECK(result == SLANG_OK);
