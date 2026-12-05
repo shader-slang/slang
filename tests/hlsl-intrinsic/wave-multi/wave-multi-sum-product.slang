@@ -1,6 +1,6 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature subgroup-partitioned-ext
 //TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=CHECK):
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-xslang -DCUDA
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):
 
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-xslang -DUSE_GLSL_SYNTAX -render-feature subgroup-partitioned-ext
 
@@ -61,7 +61,7 @@ bool testSumProduct(uint4 mask)
         & testVSumProduct<double, 3>(mask)
         & testVSumProduct<double, 4>(mask)
 
-#if !defined(CUDA)
+#if !defined(TARGETS_CUDA)
         & test1SumProduct<int8_t>(mask)
         & testVSumProduct<int8_t, 2>(mask)
         & testVSumProduct<int8_t, 3>(mask)
