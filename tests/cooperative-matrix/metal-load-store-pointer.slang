@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-cpu-llvm-cuda, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHECK):-output-using-type
 
 // CHECK: 1.0
 // CHECK-NEXT: 2.0
