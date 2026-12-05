@@ -790,9 +790,13 @@ struct InheritanceInfo
 /// transitive facets. We snapshot the epoch for each contributing declaration so
 /// we can validate lazily instead of eagerly scanning and invalidating large
 /// global cache dictionaries when a new extension is registered.
+///
+/// A stamp refers to the declaration's epoch cell in the owning
+/// `SharedSemanticsContext`, so validating it reads the current epoch without a
+/// dictionary lookup.
 struct DeclExtensionEpochStamp
 {
-    Decl* decl = nullptr;
+    UInt const* epochCell = nullptr;
     UInt epoch = 0;
 };
 
@@ -1329,12 +1333,16 @@ private:
     UInt getDeclExtensionEpoch(Decl* decl) const;
     void bumpDeclExtensionEpoch(Decl* decl);
 
+    /// Get the cell holding the extension epoch of `decl`, creating it if needed.
+    /// The cell stays at the same address for the lifetime of this context.
+    UInt* _getDeclExtensionEpochCell(Decl* decl);
+
     bool _isInheritanceInfoCacheEntryUpToDate(InheritanceInfoCacheEntry const& entry) const;
 
     void _collectInheritanceInfoDependencyEpochs(
         Decl* subjectDecl,
         InheritanceInfo const& info,
-        List<DeclExtensionEpochStamp>& outDependencyEpochs) const;
+        List<DeclExtensionEpochStamp>& outDependencyEpochs);
 
     UInt _getInheritanceInfoCacheGeneration(
         Type* type,
@@ -1468,7 +1476,11 @@ private:
         m_specializeInterfaceInheritanceWitnessCache;
     Dictionary<ImplicitCastMethodKey, ImplicitCastMethod> m_mapTypePairToImplicitCastMethod;
     Dictionary<Type*, bool> m_isCStyleTypeCache;
-    Dictionary<Decl*, UInt> m_mapDeclToExtensionEpoch;
+    /// The extension epoch cell of each declaration that has been bumped or that a
+    /// cache entry depends on. The cells are allocated from
+    /// `m_extensionEpochCellArena` so that cache entries can point at them.
+    Dictionary<Decl*, UInt*> m_mapDeclToExtensionEpochCell;
+    MemoryArena m_extensionEpochCellArena{4096};
     UInt m_nextInheritanceInfoCacheGeneration = 1;
 };
 

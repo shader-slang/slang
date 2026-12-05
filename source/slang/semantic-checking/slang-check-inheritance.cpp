@@ -13,10 +13,20 @@ UInt SharedSemanticsContext::getDeclExtensionEpoch(Decl* decl) const
     if (!decl)
         return 0;
 
-    if (auto epoch = m_mapDeclToExtensionEpoch.tryGetValue(decl))
-        return *epoch;
+    if (auto cell = m_mapDeclToExtensionEpochCell.tryGetValue(decl))
+        return **cell;
 
     return 0;
+}
+
+UInt* SharedSemanticsContext::_getDeclExtensionEpochCell(Decl* decl)
+{
+    if (auto cell = m_mapDeclToExtensionEpochCell.tryGetValue(decl))
+        return *cell;
+
+    auto cell = (UInt*)m_extensionEpochCellArena.allocateAndZero(sizeof(UInt));
+    m_mapDeclToExtensionEpochCell.add(decl, cell);
+    return cell;
 }
 
 void SharedSemanticsContext::bumpDeclExtensionEpoch(Decl* decl)
@@ -24,15 +34,17 @@ void SharedSemanticsContext::bumpDeclExtensionEpoch(Decl* decl)
     if (!decl)
         return;
 
-    m_mapDeclToExtensionEpoch[decl] = getDeclExtensionEpoch(decl) + 1;
+    ++*_getDeclExtensionEpochCell(decl);
 }
 
 bool SharedSemanticsContext::_isInheritanceInfoCacheEntryUpToDate(
     InheritanceInfoCacheEntry const& entry) const
 {
+    // Cache hits validate every dependency (millions of times when compiling a large module),
+    // so each stamp reads its declaration's epoch cell directly.
     for (auto const& stamp : entry.dependencyEpochs)
     {
-        if (getDeclExtensionEpoch(stamp.decl) != stamp.epoch)
+        if (*stamp.epochCell != stamp.epoch)
             return false;
     }
 
@@ -42,7 +54,7 @@ bool SharedSemanticsContext::_isInheritanceInfoCacheEntryUpToDate(
 void SharedSemanticsContext::_collectInheritanceInfoDependencyEpochs(
     Decl* subjectDecl,
     InheritanceInfo const& info,
-    List<DeclExtensionEpochStamp>& outDependencyEpochs) const
+    List<DeclExtensionEpochStamp>& outDependencyEpochs)
 {
     outDependencyEpochs.clear();
 
@@ -51,15 +63,16 @@ void SharedSemanticsContext::_collectInheritanceInfoDependencyEpochs(
         if (!decl)
             return;
 
+        auto cell = _getDeclExtensionEpochCell(decl);
         for (auto const& stamp : outDependencyEpochs)
         {
-            if (stamp.decl == decl)
+            if (stamp.epochCell == cell)
                 return;
         }
 
         DeclExtensionEpochStamp stamp;
-        stamp.decl = decl;
-        stamp.epoch = getDeclExtensionEpoch(decl);
+        stamp.epochCell = cell;
+        stamp.epoch = *cell;
         outDependencyEpochs.add(stamp);
     };
 
