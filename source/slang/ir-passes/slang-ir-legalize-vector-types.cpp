@@ -225,10 +225,17 @@ struct VectorTypeLoweringContext
         // every function with a 1-vector type as we process it, and
         // cleaning up at the end. This involves less copying, but is
         // necessarily a little less type-safe.
+        IRBuilder builder(module);
         for (const auto& [old, replacement] : replacements)
         {
             if (old != replacement)
             {
+                if (old->findDecoration<IRPreciseDecoration>() && 
+                    !replacement->findDecoration<IRPreciseDecoration>())
+                {
+                    builder.addDecoration(replacement, kIROp_PreciseDecoration);
+                }    
+                
                 old->replaceUsesWith(replacement);
                 old->removeAndDeallocate();
             }
