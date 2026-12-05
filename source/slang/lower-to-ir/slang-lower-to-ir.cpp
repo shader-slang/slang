@@ -12793,6 +12793,24 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
         addTargetRequirementDecorations(irAggType, decl);
 
+        if (auto classDecl = as<ClassDecl>(decl))
+        {
+            // `release` runs the destroy function of the class when the last reference to an
+            // instance is dropped, so the class names that function. The function is a member
+            // of the class (see `findClassDestroyFunc`), and a reference to a member of a class
+            // nested in generics specializes the member to the parameters of those generics.
+            auto destroyDecl = findClassDestroyFunc(classDecl);
+            SLANG_RELEASE_ASSERT(destroyDecl);
+            auto destroyDeclRef = createDefaultSpecializedDeclRef(subContext, nullptr, destroyDecl)
+                                      .as<FunctionDeclBase>();
+            FuncDeclBaseTypeInfo destroyInfo;
+            _lowerFuncDeclBaseTypeInfo(subContext, destroyDeclRef, destroyInfo);
+            subBuilder->setInsertBefore(irAggType);
+            auto destroyFunc =
+                getSimpleVal(subContext, emitDeclRef(subContext, destroyDeclRef, destroyInfo.type));
+            subBuilder->addObjectDestroyFunctionDecoration(irAggType, destroyFunc);
+        }
+
         return LoweredValInfo::simple(finalFinishedVal);
     }
 
@@ -14438,6 +14456,17 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             }
 
             lowerStmt(subContext, decl->body);
+
+            // The destroy function of a class has an empty body in the AST, because its work
+            // has no source form (see `findClassDestroyFunc`). The function frees the object as
+            // its last step, and `insertExplicitOwnership` inserts the releases of the object's
+            // fields in front of the `freeObject`, once the class is specialized and the fields
+            // that hold references are known.
+            if (isClassDestroyFunc(decl))
+            {
+                subContext->irBuilder->emitFreeObject(
+                    getSimpleVal(subContext, subContext->thisVal));
+            }
 
             // We need to carefully add a terminator instruction to the end
             // of the body, in case the user didn't do so.
