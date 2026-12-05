@@ -73,6 +73,11 @@ private:
 ///
 /// Entries are added only after dispatch returns, so recursive cycles retain their existing
 /// behavior. The saved diff is a delta because substituteImpl is specified to increment ioDiff.
+///
+/// A Val without Val operands is a leaf of the shared Val DAG the cache exists for. Leaves are
+/// cheap to substitute and almost never revisited within one operation (when compiling
+/// Falcor2's render module, 4.8K hits out of 1.8M leaf lookups), so they bypass the cache, and
+/// an operation that starts at a leaf does not create one.
 template<typename TDispatcher>
 Val* substituteValWithCache(
     Val* val,
@@ -81,6 +86,14 @@ Val* substituteValWithCache(
     int* ioDiff,
     const TDispatcher& dispatcher)
 {
+    if (!val->hasValOperands())
+    {
+        int diff = 0;
+        auto result = dispatcher(subst, &diff);
+        *ioDiff += diff;
+        return result;
+    }
+
     if (!subst.substitutionCache)
     {
         SubstitutionCache cache(astBuilder, subst.declRef);

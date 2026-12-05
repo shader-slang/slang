@@ -460,6 +460,17 @@ class Val : public NodeBase
 
     Index getOperandCount() const { return m_operands.getCount(); }
 
+    /// Whether any operand of this value is itself a value.
+    bool hasValOperands() const
+    {
+        for (auto const& operand : m_operands)
+        {
+            if (operand.kind == ValNodeOperandKind::ValNode)
+                return true;
+        }
+        return false;
+    }
+
     template<typename... TArgs>
     void setOperands(TArgs... args)
     {
