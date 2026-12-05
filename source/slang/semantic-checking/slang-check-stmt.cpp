@@ -180,7 +180,7 @@ void SemanticsStmtVisitor::visitBreakStmt(BreakStmt* stmt)
     // this `break` is meant to break out of.
     //
     BreakableStmt* targetOuterStmt = nullptr;
-    if (stmt->targetLabel.type == TokenType::Identifier)
+    if (stmt->targetLabel.getTypeTag() == TokenType::Identifier)
     {
         // If this is a `break` statement that specifies
         // an explicit label, then we will search for
@@ -508,8 +508,8 @@ void SemanticsStmtVisitor::visitTargetSwitchStmt(TargetSwitchStmt* stmt)
             if (!isStage && caseStmt->capability != (int32_t)CapabilityName::Invalid)
             {
                 getSink()->diagnose(Diagnostics::UnknownStageName{
-                    .stageName = String(caseStmt->capabilityToken.getContent()),
-                    .location = caseStmt->capabilityToken.loc});
+                    .stageName = String(caseStmt->capabilityToken.getLogicalSpelling()),
+                    .location = caseStmt->capabilityToken.getLoc()});
             }
             caseStmt->capability = (int32_t)canonicalStage;
         }
@@ -518,15 +518,15 @@ void SemanticsStmtVisitor::visitTargetSwitchStmt(TargetSwitchStmt* stmt)
             if (isStage)
             {
                 getSink()->diagnose(Diagnostics::TargetSwitchCaseCannotBeAStage{
-                    .location = caseStmt->capabilityToken.loc});
+                    .location = caseStmt->capabilityToken.getLoc()});
             }
             else if (
-                caseStmt->capabilityToken.getContentLength() != 0 &&
+                caseStmt->capabilityToken.getLogicalSpellingLength() != 0 &&
                 (set.getCapabilityTargetSets().getCount() != 1 || set.isInvalid() || set.isEmpty()))
             {
                 getSink()->diagnose(Diagnostics::InvalidTargetSwitchCase{
                     .capability = capabilityNameToString((CapabilityName)caseStmt->capability),
-                    .location = caseStmt->capabilityToken.loc});
+                    .location = caseStmt->capabilityToken.getLoc()});
             }
         }
 

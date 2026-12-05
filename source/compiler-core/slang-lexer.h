@@ -20,6 +20,8 @@ struct TokenList
     List<Token> m_tokens;
 };
 
+using LexemeList = TokenList;
+
 struct TokenSpan
 {
     TokenSpan();
@@ -136,8 +138,11 @@ struct Lexer
     /// Lex all tokens (up to the end of the stream) that are semantically relevant
     TokenList lexAllSemanticTokens();
 
-    /// Lex all tokens (up to the end of the stream) that are relevant to things like markup
-    TokenList lexAllMarkupTokens();
+    /// Read the lexemes used for markup extraction.
+    ///
+    /// Includes comments and omits horizontal whitespace and newlines.
+    /// Stores an EOF sentinel after the range visited by iteration.
+    LexemeList lexAllMarkupLexemes();
 
     /// Lex all tokens (up to the end of the stream) whether relevant or not.
     TokenList lexAllTokens();
