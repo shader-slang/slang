@@ -514,7 +514,7 @@ When adding a pass:
    `calcRequiredLoweringPassSet`, so that modules without the
    construct skip the whole-module walk.
 5. Add tests under [tests/](../../../../tests) — typically a
-   `COMPARE_COMPUTE` or `INTERPRET` test, plus a `TEST` if
+   `COMPARE_COMPUTE` or `INTERPRET` test, plus a `TEST` line with `diag=` if
    the pass emits errors.
 6. Run `./extras/formatting.sh` before committing.
 

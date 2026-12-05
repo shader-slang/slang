@@ -2674,7 +2674,7 @@ def _lint_test_file(spec: BundleSpec, tf: Path) -> list[LintIssue]:
     # verifies nothing.
     matcher_names = set()
     for m in re.finditer(
-        r"//(?:DIAGNOSTIC_)?TEST[^\n]*?(?:filecheck|filecheck-buffer|diag)=([A-Za-z_][A-Za-z0-9_-]*)",
+        r"//(?:DISABLE_)?TEST[^\n]*?(?:filecheck|filecheck-buffer|diag)=([A-Za-z_][A-Za-z0-9_-]*)",
         text,
     ):
         matcher_names.add(m.group(1))
@@ -3119,7 +3119,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
     This is the local-verify step prompts call out before commit. It
     surfaces the two failure modes agents miss most often: unnecessary
-    `non-exhaustive` on TEST, and CHECK lines that don't
+    `non-exhaustive` on a `diag=` TEST line, and CHECK lines that don't
     match actual compiler output. Tests whose target backend the
     runner lacks (e.g. `-target dxil` with no DXC) are reported as
     `ignored` and do not fail this command — CI nightly validates
@@ -3294,7 +3294,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
             "Fix every FAILED test before commit. Most common causes:"
         )
         print(
-            "  - TEST with unnecessary 'non-exhaustive' (omit it"
+            "  - a diag= TEST with unnecessary 'non-exhaustive' (omit it"
         )
         print(
             "    by default; the runner errors when all diagnostics match)."

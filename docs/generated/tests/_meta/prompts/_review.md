@@ -71,7 +71,7 @@ For each test in the bundle:
      mentions. Ask of each pinned token: if it changed, would the claim be
      false? If no, it should be wild or absent (rule 8);
    - a feature asserted on a target that does not support it;
-   - a `TEST` with an invented message string, a mis-aligned
+   - a `TEST` line with `diag=` and an invented message string, a mis-aligned
      caret, or a wrong `non-exhaustive` (present when all diagnostics are
      annotated / absent when secondary notes remain).
 5. **Intent classified correctly.** `functional` for a primary doc

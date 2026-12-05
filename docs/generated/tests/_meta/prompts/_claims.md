@@ -155,7 +155,7 @@ _implies_.
    - **clean, expected-shape output** → keep the test; pin the `CHECK` to
      the **real emitted text** you observed.
    - **clean rejection / diagnostic** → keep it as a **negative test**
-     anchored to the capability or type rule (`TEST`, exact
+     anchored to the capability or type rule (`TEST:SIMPLE(diag=...)`, exact
      `E####`).
    - **abort / crash / internal error / malformed output** → this is a
      **finding (compiler bug), not a test** (see
