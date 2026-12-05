@@ -209,6 +209,62 @@ public:
     /// Get the downstream compiler for a transition
     IDownstreamCompiler* getDownstreamCompiler(CodeGenTarget source, CodeGenTarget target);
 
+private:
+    /// A global session's share of the builtin modules of a frozen template session.
+    ///
+    /// Global sessions created by `createWithSharedBuiltinModules()` do not load builtin
+    /// modules themselves. Instead, a private "template" global session loads them once and
+    /// freezes them (see `freezeBuiltinModulesForSharing()`), and every such global session
+    /// refers to the template's builtin AST and IR. The lease counts the global session as a
+    /// user of the template session, so the template session lives until its last user is
+    /// destroyed.
+    ///
+    /// The lease is declared as the first data member of `Session` so that it is destroyed
+    /// after all other members, which may refer to state owned by the template session.
+    ///
+    struct SharedBuiltinModulesLease
+    {
+        ~SharedBuiltinModulesLease();
+
+        /// The template session that owns the shared builtin modules, or null if the global
+        /// session owns its builtin modules.
+        Session* templateSession = nullptr;
+
+        /// Whether the shared builtin modules include the GLSL module.
+        bool enableGLSL = false;
+    };
+    SharedBuiltinModulesLease m_sharedBuiltinModules;
+
+public:
+    /// Create a global session that shares the frozen builtin modules of a template session
+    /// matching `desc` with other global sessions, creating the template session if needed.
+    ///
+    /// The returned global session behaves like one that loaded its own builtin modules, except
+    /// that operations that would modify the builtin modules fail (see
+    /// `sharesBuiltinModules()`).
+    ///
+    static SlangResult createWithSharedBuiltinModules(
+        SlangGlobalSessionDesc const& desc,
+        slang::IGlobalSession** outGlobalSession);
+
+    /// Does this global session share its builtin modules with other global sessions?
+    ///
+    /// The builtin modules of such a session are frozen: loading, compiling or adding builtin
+    /// modules fails, because these operations would modify state shared with other sessions.
+    ///
+    bool sharesBuiltinModules() const { return m_sharedBuiltinModules.templateSession != nullptr; }
+
+    /// Prepare the builtin modules of this global session to be shared by other global sessions,
+    /// and freeze them.
+    ///
+    /// Several threads, each working for a different global session, can read the builtin
+    /// modules without synchronization afterwards. We therefore deserialize every builtin
+    /// declaration that would otherwise be read on demand, and fill in every cache that would
+    /// otherwise be filled in lazily on shared AST nodes, before freezing the root AST builder
+    /// and the name pool (see `ASTBuilder::isFrozen()` and `NamePool::freeze()`).
+    ///
+    void freezeBuiltinModulesForSharing();
+
     // This needs to be atomic not because of contention between threads as `Session` is
     // *not* multithreaded, but can be used exclusively on one thread at a time.
     // The need for atomic is purely for visibility. If the session is used on a different
@@ -364,6 +420,13 @@ private:
     };
 
     BuiltinModuleInfo getBuiltinModuleInfo(slang::BuiltinModuleName name);
+
+    /// Initialize the state of this global session that does not depend on its builtin modules.
+    void _initSessionState();
+
+    /// Initialize this global session to use the builtin modules of the frozen template session
+    /// recorded in `m_sharedBuiltinModules`, instead of loading its own.
+    void _initWithSharedBuiltinModules();
 
     void _initCodeGenTransitionMap();
 

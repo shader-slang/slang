@@ -253,6 +253,9 @@ class CapabilitySetVal : public Val
 private:
     friend struct CapabilitySet;
 
+    /// Compute the result of `thaw()` without consulting or filling any cache.
+    CapabilitySet _thawUncached() const;
+
     /// Helper method for implies operations
     CapabilitySet::ImpliesReturnFlags _implies(
         CapabilitySetVal const* other,
@@ -261,6 +264,11 @@ private:
     // It's a lot quicker to cache and copy the Capability set, thawing is done
     // about 130000 times for the core module, but only 360 unique results are
     // ever returned.
+    //
+    // A value owned by a frozen AST builder is shared by several global sessions and must not
+    // be modified (see `ASTBuilder::isFrozen()`). Such a value has this cache filled in before
+    // its builder is frozen if it existed then, and otherwise uses a per-builder cache (see
+    // `thaw()`).
     mutable std::optional<CapabilitySet> cachedThawedCapabilitySet;
 };
 } // namespace Slang

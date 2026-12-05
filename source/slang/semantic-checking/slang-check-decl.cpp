@@ -2052,6 +2052,11 @@ void SemanticsVisitor::ensureDecl(Decl* decl, DeclCheckState state, SemanticsCon
     if (decl->isChecked(state))
         return;
 
+    // The declarations of builtin modules that several global sessions share are fully checked
+    // before they are frozen (see `Session::freezeBuiltinModulesForSharing`), so checking can
+    // never need to modify them.
+    SLANG_ASSERT(!decl->getASTBuilder()->isFrozen());
+
     // Is the declaration already being checked, somewhere up the
     // call stack from us?
     //
@@ -14737,7 +14742,10 @@ List<Val*> getDefaultSubstitutionArgs(
         }
     }
 
-    if (shouldCache)
+    // A generic declaration of a frozen builder is shared by several global sessions, so its
+    // cache was filled before freezing (see `Session::freezeBuiltinModulesForSharing`) and is
+    // never written afterwards; arguments that could not be cached then are recomputed.
+    if (shouldCache && !genericDecl->getASTBuilder()->isFrozen())
         genericDecl->_cachedArgsForDefaultSubstitution = args;
 
     return args;

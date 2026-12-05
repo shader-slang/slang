@@ -835,6 +835,24 @@ public:
     public:
         ReadContext() = default;
 
+        /// Get the object that has been completely read from the fossilized object whose data is
+        /// at `fossilizedObjectData`, without reading anything.
+        ///
+        /// Returns null if no such object has been read. Because this query does not modify the
+        /// context, several threads can make it concurrently while no reading is in progress.
+        ///
+        void* findCompletelyReadObject(void const* fossilizedObjectData) const
+        {
+            auto found = mapFossilizedObjectPtrToObjectInfo.tryGetValue(
+                const_cast<void*>(fossilizedObjectData));
+            if (!found)
+                return nullptr;
+            ObjectInfo const* objectInfo = *found;
+            if (objectInfo->state != ObjectState::ReadingComplete)
+                return nullptr;
+            return objectInfo->resurrectedObjectPtr;
+        }
+
     private:
         friend struct SerialReader;
 

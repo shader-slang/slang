@@ -7,6 +7,9 @@
 
 #include "core/slang-basic.h"
 
+#include <memory>
+#include <mutex>
+
 namespace Slang
 {
 
@@ -57,8 +60,48 @@ struct NamePool
     // If the name does not exist, return nullptr
     Name* tryGetName(String const& text);
 
+    /// Freeze the names currently in this pool, so that other threads can look them up
+    /// concurrently.
+    ///
+    /// A frozen pool belongs to a global session whose builtin modules are shared by other
+    /// global sessions (see `Session::freezeBuiltinModulesForSharing`). The names that exist at
+    /// the time of freezing are never modified again, so lookups of them take no lock. A name
+    /// created through a frozen pool afterwards is added under a lock to a separate dictionary,
+    /// which keeps the pool usable (if slower) for code that reaches it through the shared
+    /// builtin AST.
+    void freeze();
+
+    /// Has `freeze()` been called on this pool?
+    bool isFrozen() const { return m_frozenState != nullptr; }
+
+    /// Make this pool look up names in the frozen `basePool` before its own names.
+    ///
+    /// Consider two global sessions that share the builtin modules of a frozen template
+    /// session. Each session owns a pool layered on the template's frozen pool, so a name that
+    /// appears in the builtin modules, such as `float`, resolves to the template's `Name`
+    /// object in every session. Builtin declarations, and tables keyed by their names, thus
+    /// keep matching names produced while parsing user code, while names that first appear in
+    /// user code are created in the session's own pool without synchronization.
+    void setFrozenBasePool(NamePool* basePool);
+
     // The mapping from text strings to the corresponding name.
     Dictionary<String, RefPtr<Name>> names;
+
+private:
+    /// Find `text` among the names that existed when this frozen pool was frozen.
+    Name* _findFrozenName(UnownedStringSlice text) const;
+
+    /// Find or create the `Name` for `text` in a frozen pool.
+    Name* _getNameInFrozenPool(UnownedStringSlice text, bool createIfMissing);
+
+    struct FrozenState
+    {
+        std::mutex mutex;
+        Dictionary<String, RefPtr<Name>> namesAddedAfterFreeze;
+    };
+
+    NamePool* m_frozenBasePool = nullptr;
+    std::unique_ptr<FrozenState> m_frozenState;
 };
 
 } // namespace Slang
