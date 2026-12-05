@@ -841,69 +841,73 @@ struct SCCPContext
             v1,
             [](IRIntegerValue c0, IRIntegerValue c1) { return c0 ^ c1; });
     }
+    /// Fold a constant shift through the shared `MathIntOps` definition, so SCCP and the
+    /// front end agree on what a shift means. `shiftFunc` is `MathIntOps::lsh` or `rsh`,
+    /// `type` is the shift's result type, and the operands are typed from their own IR
+    /// types. When the shift count is negative or at least the operand width, the result
+    /// is target-defined; the fold then declines so the target compiler decides the value,
+    /// the same way `evalCast` leaves a target-defined conversion unfolded.
+    template<typename TMathIntOpsFunc>
+    LatticeVal evalShiftImpl(
+        IRType* type,
+        LatticeVal v0,
+        LatticeVal v1,
+        const TMathIntOpsFunc& shiftFunc)
+    {
+        SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
+        auto c0 = as<IRConstant>(v0.value);
+        SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v1)
+        auto c1 = as<IRConstant>(v1.value);
+        IRInst* resultVal = nullptr;
+        switch (type->getOp())
+        {
+        case kIROp_Int8Type:
+        case kIROp_Int16Type:
+        case kIROp_IntType:
+        case kIROp_Int64Type:
+        case kIROp_IntPtrType:
+        case kIROp_UInt8Type:
+        case kIROp_UInt16Type:
+        case kIROp_UIntType:
+        case kIROp_UInt64Type:
+        case kIROp_UIntPtrType:
+        case kIROp_BoolType:
+            {
+                // MathIntOps keys the shift's width and signedness off the result type,
+                // which matches the front end (it folds with the result type too); the
+                // operands are normalized from their own IR types. BoolType has width 1,
+                // so every count except 0 is oversized and declines as target-defined.
+                const MathIntValue valueToShift = MathIntValue::constructFromValue(
+                    getMathIntTypeOfIRIntType(c0->getDataType()->getOp()),
+                    c0->value.intVal);
+                const MathIntValue shiftCount = MathIntValue::constructFromValue(
+                    getMathIntTypeOfIRIntType(c1->getDataType()->getOp()),
+                    c1->value.intVal);
+                const MathIntResult res =
+                    shiftFunc(getMathIntTypeOfIRIntType(type->getOp()), valueToShift, shiftCount);
+                // `Any` (not `None`) is the decline flavor: the rewrite step replaces
+                // only Constant values, so the shift survives SCCP as a live instruction.
+                if (res.flags & MathIntResult::TargetDefined)
+                    return LatticeVal::getAny();
+                // `getSignedValue` reinterprets the two's-complement raw bits as the
+                // signed integer the IR constant holds, whatever the shift's signedness.
+                resultVal = getBuilder()->getIntValue(type, res.value.getSignedValue());
+            }
+            break;
+        default:
+            break;
+        }
+        if (!resultVal)
+            return LatticeVal::getAny();
+        return LatticeVal::getConstant(resultVal);
+    }
     LatticeVal evalLsh(IRType* type, LatticeVal v0, LatticeVal v1)
     {
-        const auto bitWidthOpt = maybeGetIntTypeWidth(type);
-        const IRUnsignedIntegerValue bitWidth =
-            bitWidthOpt ? static_cast<IRUnsignedIntegerValue>(*bitWidthOpt)
-                        : std::numeric_limits<IRUnsignedIntegerValue>::digits;
-        bool isSigned = getIntTypeSigned(type);
-        if (isSigned == false)
-        {
-            return evalBinaryIntImpl(
-                type,
-                v0,
-                v1,
-                [bitWidth](IRUnsignedIntegerValue c0, IRUnsignedIntegerValue c1)
-                {
-                    if (c1 >= bitWidth)
-                        return IRUnsignedIntegerValue(0);
-                    return c0 << c1;
-                });
-        }
-        return evalBinaryIntImpl(
-            type,
-            v0,
-            v1,
-            [bitWidth](IRIntegerValue c0, IRIntegerValue c1)
-            {
-                if (static_cast<IRUnsignedIntegerValue>(c1) >= bitWidth)
-                    return IRIntegerValue(0);
-                return static_cast<IRIntegerValue>(
-                    static_cast<IRUnsignedIntegerValue>(c0)
-                    << static_cast<IRUnsignedIntegerValue>(c1));
-            });
+        return evalShiftImpl(type, v0, v1, MathIntOps::lsh);
     }
     LatticeVal evalRsh(IRType* type, LatticeVal v0, LatticeVal v1)
     {
-        const auto bitWidthOpt = maybeGetIntTypeWidth(type);
-        const IRUnsignedIntegerValue bitWidth =
-            bitWidthOpt ? static_cast<IRUnsignedIntegerValue>(*bitWidthOpt)
-                        : std::numeric_limits<IRUnsignedIntegerValue>::digits;
-        bool isSigned = getIntTypeSigned(type);
-        if (isSigned == false)
-        {
-            return evalBinaryIntImpl(
-                type,
-                v0,
-                v1,
-                [bitWidth](IRUnsignedIntegerValue c0, IRUnsignedIntegerValue c1)
-                {
-                    if (c1 >= bitWidth)
-                        return IRUnsignedIntegerValue(0);
-                    return c0 >> c1;
-                });
-        }
-        return evalBinaryIntImpl(
-            type,
-            v0,
-            v1,
-            [bitWidth](IRIntegerValue c0, IRIntegerValue c1)
-            {
-                if (static_cast<IRUnsignedIntegerValue>(c1) >= bitWidth)
-                    return (c0 < 0) ? IRIntegerValue(-1) : IRIntegerValue(0);
-                return c0 >> static_cast<IRUnsignedIntegerValue>(c1);
-            });
+        return evalShiftImpl(type, v0, v1, MathIntOps::rsh);
     }
     LatticeVal evalNeg(IRType* type, LatticeVal v0)
     {

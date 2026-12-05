@@ -23,11 +23,14 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     uint3 r7 = countbits(int8_t3(int8_t(0b0) << 4, int8_t(0b1) << 4, int8_t(0b11) << 4));
     uint4 r8 = countbits(int8_t4(int8_t(0b0) << 4, int8_t(0b1) << 4, int8_t(0b11) << 4, int8_t(0b111) << 4));
 
-    uint8_t smallShiftU8 = uint8_t(0b111) << 8;
-    int8_t smallShiftI8 = int8_t(0b1111) << 8;
+    // A shift whose count is at least the operand width has a target-defined
+    // value, so it cannot feed a portable runtime assertion. A zero operand
+    // keeps the countbits-of-zero coverage without an oversized count.
+    uint8_t shiftedZeroU8 = uint8_t(0) << 4;
+    int8_t shiftedZeroI8 = int8_t(0) << 4;
 
-    uint bitCountBigShiftU8 = countbits(smallShiftU8);
-    uint bitCountBigShiftI8 = countbits(smallShiftI8);
+    uint bitCountShiftedZeroU8 = countbits(shiftedZeroU8);
+    uint bitCountShiftedZeroI8 = countbits(shiftedZeroI8);
 
     outputBuffer[0] = true
         && (r1 == 1)
@@ -38,6 +41,6 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
         && (r6.x == 0 && r6.y == 1)
         && (r7.x == 0 && r7.y == 1 && r7.z == 2)
         && (r8.x == 0 && r8.y == 1 && r8.z == 2 && r8.w == 3)
-        && (bitCountBigShiftU8 == 0 && bitCountBigShiftI8 == 0)
+        && (bitCountShiftedZeroU8 == 0 && bitCountShiftedZeroI8 == 0)
         ;
 }
