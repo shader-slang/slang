@@ -34,9 +34,197 @@
 namespace Slang
 {
 
-//
-// Legalization of IR for direct SPIRV emit.
-//
+// Prepare function control flow before queuing its blocks for SPIR-V legalization.
+// After the worklist finishes, simplify the IR and remove unreachable and dead code.
+
+// Check that the arm entry blocks are distinct and referenced only by this selection.
+static bool hasPrivateSelectionArms(IRIfElse* selection)
+{
+    auto trueBlock = selection->getTrueBlock();
+    auto falseBlock = selection->getFalseBlock();
+    if (trueBlock == falseBlock)
+        return false;
+    for (auto block : {trueBlock, falseBlock})
+    {
+        for (auto use = block->firstUse; use; use = use->nextUse)
+        {
+            if (use->getUser() != selection)
+                return false;
+        }
+    }
+    return true;
+}
+
+// Check that the selection has private arms and its merge is one of the arm entry blocks.
+static bool isPrivateFallthroughSelection(IRIfElse* selection)
+{
+    if (!selection || !hasPrivateSelectionArms(selection))
+        return false;
+    auto merge = selection->getAfterBlock();
+    return merge == selection->getTrueBlock() || merge == selection->getFalseBlock();
+}
+
+static IRUnconditionalBranch* getPlainBranch(IRBlock* block)
+{
+    // Match only the plain branch opcode, excluding IRLoop.
+    auto terminator = block->getTerminator();
+    return terminator->getOp() == kIROp_UnconditionalBranch
+               ? cast<IRUnconditionalBranch>(terminator)
+               : nullptr;
+}
+
+// Check that two distinct branches target the join and allow only the given structural use
+// in addition to those branches.
+static bool isExclusiveJoin(
+    IRBlock* join,
+    IRUse* structuralUse,
+    IRUnconditionalBranch* first,
+    IRUnconditionalBranch* second)
+{
+    if (!first || !second || first == second || first->getTargetBlock() != join ||
+        second->getTargetBlock() != join)
+        return false;
+    for (auto use = join->firstUse; use; use = use->nextUse)
+    {
+        if (use != structuralUse && use != first->getTargetBlockUse() &&
+            use != second->getTargetBlockUse())
+            return false;
+    }
+    return true;
+}
+
+// Remove the inliner's loop wrapper and use its exit as the selection merge.
+static void mergeSimpleBreakableRegion(IRLoop* loop)
+{
+    auto entry = loop->getTargetBlock();
+    for (auto use = entry->firstUse; use; use = use->nextUse)
+    {
+        if (use->getUser() != loop)
+            return;
+    }
+    auto selection = as<IRIfElse>(entry->getTerminator());
+    auto join = loop->getBreakBlock();
+    if (!isPrivateFallthroughSelection(selection) || loop->getArgCount() != 0 ||
+        !isExclusiveJoin(
+            join,
+            &loop->breakBlock,
+            getPlainBranch(selection->getTrueBlock()),
+            getPlainBranch(selection->getFalseBlock())))
+        return;
+
+    selection->afterBlock.set(join);
+    IRBuilder builder(loop);
+    IRBuilderSourceLocRAII sourceLoc(&builder, loop->sourceLoc);
+    builder.setInsertBefore(loop);
+    builder.emitBranch(entry);
+    loop->removeAndDeallocate();
+}
+
+// Find the branch to the requested join through private blocks and fully joined selections.
+static IRUnconditionalBranch* findSelectionArmExit(IRBlock* block, IRBlock* join)
+{
+    for (;;)
+    {
+        if (auto branch = getPlainBranch(block))
+        {
+            auto target = branch->getTargetBlock();
+            if (target == join)
+                return branch;
+            if (target->firstUse != branch->getTargetBlockUse() || target->hasMoreThanOneUse())
+                return nullptr;
+            block = target;
+            continue;
+        }
+
+        auto selection = as<IRIfElse>(block->getTerminator());
+        if (!selection || !hasPrivateSelectionArms(selection))
+            return nullptr;
+        auto merge = selection->getAfterBlock();
+        if (merge == join || !isExclusiveJoin(
+                                 merge,
+                                 &selection->afterBlock,
+                                 getPlainBranch(selection->getTrueBlock()),
+                                 getPlainBranch(selection->getFalseBlock())))
+            return nullptr;
+        block = merge;
+    }
+}
+
+// Use the continue block as the selection merge and set the loop's continue target to its entry.
+// Return false without changing the IR if the rewrite does not apply.
+static bool tryMergeSimpleContinue(IRLoop* loop)
+{
+    auto join = loop->getContinueBlock();
+    auto predecessors = join->getPredecessors();
+    if (predecessors.getCount() != 2)
+        return false;
+    for (auto predecessor : predecessors)
+    {
+        auto armPredecessors = predecessor->getPredecessors();
+        if (armPredecessors.getCount() != 1)
+            continue;
+        auto header = *armPredecessors.begin();
+        auto selection = as<IRIfElse>(header->getTerminator());
+        if (!isPrivateFallthroughSelection(selection))
+            continue;
+        if (!isExclusiveJoin(
+                join,
+                &loop->continueBlock,
+                findSelectionArmExit(selection->getTrueBlock(), join),
+                findSelectionArmExit(selection->getFalseBlock(), join)))
+            continue;
+
+        // Preserve the branch arguments that carry loop state to the merge.
+        selection->afterBlock.set(join);
+        loop->continueBlock.set(loop->getTargetBlock());
+        return true;
+    }
+    return false;
+}
+
+// Redirect the two return arms to a shared return block before SPIRV-Tools inlining.
+static void mergeSimpleReturns(IRFunc* func)
+{
+    auto entry = func->getFirstBlock();
+    if (!entry)
+        return;
+    auto selection = as<IRIfElse>(entry->getTerminator());
+    if (!selection || !hasPrivateSelectionArms(selection))
+        return;
+
+    auto trueBlock = selection->getTrueBlock();
+    auto falseBlock = selection->getFalseBlock();
+    for (auto block : func->getBlocks())
+    {
+        if (block != entry && block != trueBlock && block != falseBlock)
+            return;
+    }
+
+    auto trueReturn = as<IRReturn>(trueBlock->getTerminator());
+    auto falseReturn = as<IRReturn>(falseBlock->getTerminator());
+    if (!trueReturn || !falseReturn)
+        return;
+
+    IRBuilder builder(func);
+    builder.setInsertInto(func);
+    auto mergeBlock = builder.emitBlock();
+    auto resultType = as<IRFuncType>(func->getDataType())->getResultType();
+    const bool returnsValue = resultType->getOp() != kIROp_VoidType;
+    if (returnsValue)
+        builder.emitReturn(builder.emitParam(resultType));
+    else
+        builder.emitReturn();
+
+    for (auto returnInst : {trueReturn, falseReturn})
+    {
+        IRBuilderSourceLocRAII sourceLoc(&builder, returnInst->sourceLoc);
+        builder.setInsertBefore(returnInst);
+        auto value = returnsValue ? returnInst->getVal() : nullptr;
+        builder.emitBranch(mergeBlock, returnsValue ? 1 : 0, &value);
+        returnInst->removeAndDeallocate();
+    }
+    selection->afterBlock.set(mergeBlock);
+}
 
 struct SPIRVLegalizationContext : public SourceEmitterBase
 {
@@ -1598,6 +1786,36 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         breakBlockUse->set(block);
     }
 
+    // Use standard continue elimination at -O0. With optimization, also simplify eligible loops
+    // and merge simple returns in non-entry-point functions.
+    void prepareFunctionControlFlow(IRFunc* func)
+    {
+        if (m_sharedContext->m_targetProgram->getOptionSet().getOptimizationLevel() ==
+            OptimizationLevel::None)
+        {
+            eliminateContinueBlocksInFunc(m_module, func);
+            return;
+        }
+
+        List<IRLoop*> loops;
+        for (auto block : getPostorder(func))
+        {
+            if (auto loop = as<IRLoop>(block->getTerminator()))
+                loops.add(loop);
+        }
+        // Rewrite inner breakable regions before matching the enclosing continue.
+        for (auto loop : loops)
+        {
+            if (loop->getContinueBlock() == loop->getTargetBlock())
+                mergeSimpleBreakableRegion(loop);
+            else if (!tryMergeSimpleContinue(loop))
+                eliminateContinueBlocks(m_module, loop);
+        }
+
+        if (!func->findDecoration<IREntryPointDecoration>())
+            mergeSimpleReturns(func);
+    }
+
     void processLoop(IRLoop* loop)
     {
         // 2.11.1. Rules for Structured Control-flow Declarations
@@ -1619,9 +1837,8 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         //       - the back-edge block must structurally post dominate the
         //         Continue Target
 
-        // By this point, we should have already eliminated all continue jumps and
-        // turned them into a break jump. So all loop insts should satisfy
-        // continueBlock == targetBlock.
+        // Control-flow preparation has already made each loop's continue block
+        // the same as its target block.
         const auto t = loop->getTargetBlock();
         auto c = loop->getContinueBlock();
 
@@ -2538,7 +2755,7 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
                 }
                 break;
             case kIROp_Func:
-                eliminateContinueBlocksInFunc(m_module, as<IRFunc>(inst));
+                prepareFunctionControlFlow(as<IRFunc>(inst));
                 [[fallthrough]];
             default:
                 for (auto child = inst->getLastChild(); child; child = child->getPrevInst())
