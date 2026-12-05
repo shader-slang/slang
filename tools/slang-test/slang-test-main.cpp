@@ -753,9 +753,10 @@ static SlangResult _addTestLine(
 }
 
 // Reports a gather-phase message on the reporter, or to stderr when no reporter exists (a
-// gather pass without a context). The stderr form ends with a newline, like the fprintf forms
-// it replaces; for error messages the reporter adds that line ending itself. Stating each
-// message once keeps the gather paths of `_gatherTestsForFile` short.
+// gather pass without a context). The two sinks disagree about who owns the line ending: the
+// stderr form appends it, while the reporter path relies on the reporter adding it for
+// error messages. Stating each message once keeps the gather paths of `_gatherTestsForFile`
+// short.
 static void _reportGatherMessage(
     TestReporter* testReporter,
     TestMessageType type,
@@ -941,8 +942,7 @@ static SlangResult _gatherTestsForFile(
                     filePath.getBuffer());
                 return SLANG_FAIL;
             }
-            // Hmm we don't know what kind of test this actually is.
-            // Assume that's ok and this *isn't* a test and ignore.
+            // The line is data (classified Ignore), not a test; skip it.
             skipToEndOfLine(&cursor);
         }
     }

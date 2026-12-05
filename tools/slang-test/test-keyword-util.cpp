@@ -16,8 +16,8 @@ namespace Slang
     if (command == "TEST_INPUT" || command == "TEST_IGNORE_FILE")
         return Decision::Ignore;
 
-    // Everything the harness recognizes, and every misspelling it has had to clean up, ends
-    // with `_TEST` or starts with `TEST_` (see the header). Anything else is data.
+    // The shape rule and the keyword set it derives from are defined in the header; anything
+    // of another shape is data.
     const UnownedStringSlice testSuffix = UnownedStringSlice::fromLiteral("_TEST");
     const UnownedStringSlice testPrefix = UnownedStringSlice::fromLiteral("TEST_");
     if (!command.endsWith(testSuffix) && !command.startsWith(testPrefix))

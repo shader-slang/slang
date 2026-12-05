@@ -208,11 +208,14 @@ namespace Slang
 /// See the extensive documentation above for usage details.
 struct DiagnosticAnnotationUtil
 {
-    /// The leading text of the directive line the failure output suggests the author copy when
-    /// they choose non-exhaustive checking over annotating every diagnostic. `TEST` is the test
-    /// keyword and `diag=` the option that runs the annotation check. A unit test pins the
-    /// spelling so the suggestion keeps naming a keyword the harness recognizes.
+    /// The leading and trailing text around the annotation prefix of the directive line the
+    /// failure output suggests the author copy when they choose non-exhaustive checking over
+    /// annotating every diagnostic: `kSuggestedDiagTestDirective + "CHECK" +
+    /// kSuggestedNonExhaustiveDirectiveSuffix` is the complete line. `TEST` is the test keyword
+    /// and `diag=` the option that runs the annotation check. A unit test pins the composed
+    /// line so the suggestion keeps naming a working non-exhaustive directive.
     static constexpr char kSuggestedDiagTestDirective[] = "  //TEST:SIMPLE(diag=";
+    static constexpr char kSuggestedNonExhaustiveDirectiveSuffix[] = ",non-exhaustive):";
 
     /// Check diagnostic annotations in source file against machine-readable diagnostic output
     ///
