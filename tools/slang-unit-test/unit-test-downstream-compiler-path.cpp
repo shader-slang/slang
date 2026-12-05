@@ -103,7 +103,7 @@ SLANG_UNIT_TEST(getDownstreamCompilerPath, AllOf)
         if (handle)
         {
             // The glslang downstream binds to whichever compile entry point the library exposes,
-            // trying glslang_compile then the versioned glslang_compile_1_1/_1_2/_1_3
+            // trying glslang_compile then the versioned glslang_compile_1_1/_1_2/_1_3/_1_4
             // (slang-glslang-compiler.cpp init). At least one must resolve from the returned
             // library; requiring the unversioned name alone would wrongly reject a versioned-only
             // build, so accept any of them.
@@ -111,7 +111,8 @@ SLANG_UNIT_TEST(getDownstreamCompilerPath, AllOf)
                 SharedLibrary::findSymbolAddressByName(handle, "glslang_compile") != nullptr ||
                 SharedLibrary::findSymbolAddressByName(handle, "glslang_compile_1_1") != nullptr ||
                 SharedLibrary::findSymbolAddressByName(handle, "glslang_compile_1_2") != nullptr ||
-                SharedLibrary::findSymbolAddressByName(handle, "glslang_compile_1_3") != nullptr;
+                SharedLibrary::findSymbolAddressByName(handle, "glslang_compile_1_3") != nullptr ||
+                SharedLibrary::findSymbolAddressByName(handle, "glslang_compile_1_4") != nullptr;
             SLANG_CHECK(anyCompileSymbol);
             // Both link callers treat a missing `glslang_freeLinkResult` as an older library and
             // skip the free, so dropping the export would silently bring back the link-result leak.

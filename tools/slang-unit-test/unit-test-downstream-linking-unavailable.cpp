@@ -150,7 +150,7 @@ public:
         // At least one compile entry point must resolve, otherwise `init` rejects the library and
         // we would be testing the load-failure path instead of the missing-capability one. Only the
         // _1_3 symbol is exported, because that is the signature `fakeCompileIdentity` has -- and
-        // the one `_invoke` prefers.
+        // one `_invoke` still accepts.
         if (symbol == "glslang_compile_1_3")
         {
             return (void*)fakeCompileIdentity;

@@ -1049,6 +1049,20 @@ typedef uint32_t SlangSizeT;
         LegacyMSBFirstMSVC = 2,
     };
 
+    // The function inlining pass the SPIR-V optimizer runs at `-O1` and above
+    // (`CompilerOptionName::SPIRVInlineMode`, `-spirv-inline`).
+    enum class SPIRVInlineMode
+    {
+        // Inline every function call into its caller (SPIRV-Tools' exhaustive inliner).
+        Exhaustive = 0,
+        // Inline only calls that pass or return an image, a sampler or a sampled image
+        // (SPIRV-Tools' opaque inliner).
+        Opaque = 1,
+        // Don't run an inlining pass. Functions that Slang inlines itself, such as
+        // `[ForceInline]` functions, are still inlined.
+        None = 2,
+    };
+
     enum class CompilerOptionName
     {
         MacroDefine = 0, // stringValue0: macro name;  stringValue1: macro value
@@ -1374,6 +1388,11 @@ typedef uint32_t SlangSizeT;
         // the downstream tool is not available, cannot run, or reports an error, and also if the
         // target has no downstream tool.
         ValidateWithDownstreamCompiler = 165,
+
+        // intValue0: slang::SPIRVInlineMode. The function inlining pass of the SPIR-V optimizer's
+        // `-O1`/`-O2`/`-O3` presets. Defaults to `Exhaustive`; the other passes of the preset
+        // are unchanged. Has no effect at `-O0` or on other targets.
+        SPIRVInlineMode = 166,
 
         // Do not assign an explicit value to CountOf. It must remain one past the last option,
         // which it derives implicitly from the preceding (highest-valued) enumerator.
