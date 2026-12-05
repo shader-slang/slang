@@ -1768,9 +1768,12 @@ static void _routeVulkanValidationMessagesToDebugCallback()
 #endif
 }
 
+/// Run one render-test command line with the global session `session`. `isSharedSession` is
+/// true when `session` is the global session that the process keeps for all requests.
 static SlangResult _innerMain(
     Slang::StdWriters* stdWriters,
     SlangSession* session,
+    bool isSharedSession,
     int argcIn,
     const char* const* argvIn)
 {
@@ -1785,6 +1788,14 @@ static SlangResult _innerMain(
 
     // Parse command-line options
     SLANG_RETURN_ON_FAIL(Options::parse(argcIn, argvIn, StdWriters::getError(), options));
+
+    // The device cache keys a device by its global session. A global session that is made for
+    // this request only, such as one that loads its own core module, never comes again, so a
+    // cached device of it is never used again. It would only keep the session and its core module
+    // alive until the cache evicts the device. So such a request does not use the cache.
+    if (!isSharedSession)
+        options.cacheRhiDevice = false;
+
     if (options.deviceType == DeviceType::Default)
     {
         return SLANG_OK;
@@ -2100,7 +2111,9 @@ static SlangResult _innerMain(
             }
             else
             {
-                // Not caching: create the device wired to a fresh retained bridge.
+                // Not caching: create the device wired to a fresh retained bridge. A cached device
+                // of the same type is released first, so that this device is not a shared one.
+                DeviceCache::releaseDevicesOfType(desc.deviceType);
                 deviceBridge = renderer_test::createRetainedCoreToRHIDebugBridge();
                 desc.debugCallback = deviceBridge.Ptr();
                 res = rhi::getRHI()->createDevice(desc, rhiDevice.writeRef());
@@ -2219,6 +2232,7 @@ SLANG_TEST_TOOL_API SlangResult innerMain(
 
     // Assume we will used the shared session
     ComPtr<slang::IGlobalSession> session(sharedSession);
+    bool isSharedSession = true;
 
     // The sharedSession always has a pre-loaded core module.
     // This differed test checks if the command line has an option to setup the core module.
@@ -2228,12 +2242,13 @@ SLANG_TEST_TOOL_API SlangResult innerMain(
     {
         SLANG_RETURN_ON_FAIL(
             slang_createGlobalSessionWithoutCoreModule(SLANG_API_VERSION, session.writeRef()));
+        isSharedSession = false;
     }
 
     SlangResult res = SLANG_FAIL;
     try
     {
-        res = _innerMain(stdWriters, session, inArgc, inArgv);
+        res = _innerMain(stdWriters, session, isSharedSession, inArgc, inArgv);
     }
     catch (const Slang::Exception& exception)
     {
