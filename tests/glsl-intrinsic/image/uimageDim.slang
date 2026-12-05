@@ -391,7 +391,7 @@ bool checkAllImageAtomicCompSwap()
 // CHECK_SPV: OpEntryPoint
 void computeMain()
 {
-    outputBuffer.data[0] = true
+    outputBuffer.data[0] = uint(true
         && checkAllImageSize()
         && checkAllImageLoad()
         && checkAllImageStore()
@@ -404,6 +404,6 @@ void computeMain()
         && checkAllImageAtomicOr()
         && checkAllImageAtomicXor()
         && checkAllImageAtomicCompSwap()
-        ;
+        );
     // BUF: 1
 }

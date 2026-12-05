@@ -26,8 +26,8 @@ int loadDefaultData(DefaultData noInit)
 void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
 {
     DefaultData noInit;
-    outputBuffer[0] = true
-        && loadDefaultData(noInit) == 0;
+    outputBuffer[0] = int(true
+        && loadDefaultData(noInit) == 0);
         ;
     // BUF: 1
     // BUF-NEXT: 1

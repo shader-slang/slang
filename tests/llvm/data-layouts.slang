@@ -42,49 +42,49 @@ void computeMain()
     // CHECK: 1
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
-    outputBuffer[0] = d.a.f0 == s.a.f0;
-    outputBuffer[1] = d.a.f0 == c.a.f0;
-    outputBuffer[2] = s.a.f0 == c.a.f0;
+    outputBuffer[0] = int(d.a.f0 == s.a.f0);
+    outputBuffer[1] = int(d.a.f0 == c.a.f0);
+    outputBuffer[2] = int(s.a.f0 == c.a.f0);
 
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
-    outputBuffer[3] = d.a.f1 == s.a.f1;
-    outputBuffer[4] = d.a.f1 == c.a.f1;
-    outputBuffer[5] = s.a.f1 == c.a.f1;
+    outputBuffer[3] = int(d.a.f1 == s.a.f1);
+    outputBuffer[4] = int(d.a.f1 == c.a.f1);
+    outputBuffer[5] = int(s.a.f1 == c.a.f1);
 
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
-    outputBuffer[6] = d.test1 == s.test1;
-    outputBuffer[7] = d.test1 == c.test1;
-    outputBuffer[8] = s.test1 == c.test1;
+    outputBuffer[6] = int(d.test1 == s.test1);
+    outputBuffer[7] = int(d.test1 == c.test1);
+    outputBuffer[8] = int(s.test1 == c.test1);
 
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
-    outputBuffer[9] = all(d.b.f == s.b.f);
-    outputBuffer[10] = all(d.b.f == c.b.f);
-    outputBuffer[11] = all(s.b.f == c.b.f);
+    outputBuffer[9] = int(all(d.b.f == s.b.f));
+    outputBuffer[10] = int(all(d.b.f == c.b.f));
+    outputBuffer[11] = int(all(s.b.f == c.b.f));
 
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
-    outputBuffer[12] = d.test2 == s.test2;
-    outputBuffer[13] = d.test2 == c.test2;
-    outputBuffer[14] = s.test2 == c.test2;
+    outputBuffer[12] = int(d.test2 == s.test2);
+    outputBuffer[13] = int(d.test2 == c.test2);
+    outputBuffer[14] = int(s.test2 == c.test2);
 
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
-    outputBuffer[15] = d.c == s.c;
-    outputBuffer[16] = d.c == c.c;
-    outputBuffer[17] = s.c == c.c;
+    outputBuffer[15] = int(d.c == s.c);
+    outputBuffer[16] = int(d.c == c.c);
+    outputBuffer[17] = int(s.c == c.c);
 
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
-    outputBuffer[18] = d.d == s.d;
-    outputBuffer[19] = d.d == c.d;
-    outputBuffer[20] = s.d == c.d;
+    outputBuffer[18] = int(d.d == s.d);
+    outputBuffer[19] = int(d.d == c.d);
+    outputBuffer[20] = int(s.d == c.d);
 }

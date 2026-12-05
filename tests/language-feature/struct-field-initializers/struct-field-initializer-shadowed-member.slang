@@ -14,7 +14,7 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
 {
     TextureHandle texHandle = TextureHandle(1);
     // BUF: 1
-    outputBuffer[0] = true
+    outputBuffer[0] = int(true
         && texHandle.packedData == 1
-        ;
+        );
 }

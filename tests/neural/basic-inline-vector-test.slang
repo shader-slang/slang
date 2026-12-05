@@ -165,11 +165,11 @@ void computeMain()
 {
     setupParameters();
 
-    testResult[0] = BasicTestWithoutBias();
+    testResult[0] = uint(BasicTestWithoutBias());
 
     cleanupDParameters();
 
-    testResult[1] = BasicTestWithBias();
+    testResult[1] = uint(BasicTestWithBias());
 
     // BUFFER: 1
     // BUFFER: 1

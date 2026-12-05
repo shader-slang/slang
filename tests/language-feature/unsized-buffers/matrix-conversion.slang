@@ -39,12 +39,12 @@ __UnsizedRWStructuredBuffer<T> makeWritableView<T>(RWStructuredBuffer<T> buffer)
 void computeMain()
 {
     let view = makeView(source);
-    output[0] = source[0].matrix[0][1] == view[0].matrix[0][1];
-    output[1] = source[0].matrix[1][0] == view[0].matrix[1][0];
+    output[0] = uint(source[0].matrix[0][1] == view[0].matrix[0][1]);
+    output[1] = uint(source[0].matrix[1][0] == view[0].matrix[1][0]);
 
     let writableView = makeWritableView(destination);
     writableView[0].matrix[0][1] = 7.0;
-    output[2] = destination[0].matrix[0][1] == 7.0;
+    output[2] = uint(destination[0].matrix[0][1] == 7.0);
 }
 
 // WGSL: struct _MatrixStorage_float2x2_ColMajorstd430

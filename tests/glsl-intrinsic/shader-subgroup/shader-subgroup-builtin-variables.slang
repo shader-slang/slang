@@ -28,7 +28,7 @@ layout(local_size_x = 32) in;
 void computeMain()
 {
     if (gl_GlobalInvocationID.x == 3) {
-        outputBuffer.data[0] = true
+        outputBuffer.data[0] = uint(true
             && gl_SubgroupSize == 32
             && gl_SubgroupInvocationID == 3
             // These intrinsics are only available on Vulkan(SPIRV and GLSL).
@@ -41,7 +41,7 @@ void computeMain()
             && gl_SubgroupLeMask == uvec4(0b1111,0,0,0)
             && gl_SubgroupLtMask == uvec4(0b111,0,0,0)
 #endif
-            ;
+            );
     }
     // CHECK_GLSL: void main(
     // CHECK_SPV: OpEntryPoint

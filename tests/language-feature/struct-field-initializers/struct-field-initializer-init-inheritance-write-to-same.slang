@@ -25,8 +25,8 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
 {
     DefaultStructWithInit withInit = DefaultStructWithInit();
     // BUF: 1
-    outputBuffer[0] = true
+    outputBuffer[0] = int(true
         && withInit.data0 == 3
         && withInit.data1 == 3
-        ;
+        );
 }

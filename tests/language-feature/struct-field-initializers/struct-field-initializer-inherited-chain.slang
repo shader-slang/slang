@@ -35,7 +35,7 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     DefaultStruct_top s4 = {};
 
     // BUF: 1
-    outputBuffer[0] = true
+    outputBuffer[0] = int(true
         && s1.data0 == 1
 
         && s2.data0 == 1
@@ -49,5 +49,5 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
         && s4.data1 == 1
         && s4.data2 == 1
         && s4.data3 == 1
-        ;
+        );
 }

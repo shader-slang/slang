@@ -120,9 +120,9 @@ bool testBackwardPass()
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    testResult[0] = testForwardPass();
-    testResult[1] = testParameterCount();
-    testResult[2] = testBackwardPass();
+    testResult[0] = uint(testForwardPass());
+    testResult[1] = uint(testParameterCount());
+    testResult[2] = uint(testBackwardPass());
     // BUFFER: 1
     // BUFFER: 1
     // BUFFER: 1

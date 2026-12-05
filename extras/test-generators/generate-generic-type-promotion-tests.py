@@ -172,24 +172,17 @@ def getTypeCode(t):
 
 def shouldSkipPair(ta, tb, inferred):
     """Skip success pairs that produce compiler warnings or backend errors:
-    - Integer + half -> T=half: E30081 'implicit conversion not recommended'
-      and CPU backend cannot convert half<->int.
+    - Integer + half -> T=half: the CPU backend cannot convert half<->int.
     - float + double -> T=double: E30082 'implicit float-to-double conversion'
       warns about performance.
-    - Bool + floating or pointer-sized signed -> T=non-bool: the `bool`
-      operand converts at general-conversion cost, which emits the E30081
-      warning the strict compute harness rejects (the bool-loses rule itself
-      is pinned by the hand-written diagnostic tests)."""
+    Every bool pair stays: the bool operand's implicit element conversion to
+    the joined type is intended, so the directives pass `-Wno-30081` and the
+    harness never sees the E30081 warning it would otherwise reject."""
     if inferred.name == "half":
         if ta.isInteger() or tb.isInteger():
             return True
     if inferred.name == "double":
         if (ta.name == "float" or tb.name == "float"):
-            return True
-    if ta.kind == kKind_Bool or tb.kind == kKind_Bool:
-        if inferred.kind == kKind_Float or (
-            inferred.kind == kKind_Signed and inferred.rank == kRank_IntPtr
-        ):
             return True
     return False
 
@@ -258,14 +251,16 @@ def generateTestFile(pairs, description, testDirectives, extraNote=""):
 // identity (getInferredTypeCode). The type code encodes sizeof(T) with sign:
 //   positive = unsigned type, negative = signed or float type.
 //
-// Bool pairs always join: against integer types the integer side is
-// strictly better, and against floating-point types the one-off
-// bool-loses tie-break applies, matching TryJoinTypes. Bool itself
-// therefore never appears as an inferred type here.
+// Bool pairs join against integer types (the integer side is strictly
+// better) and, against floating-point or pointer-sized signed types,
+// through the one-off bool-loses tie-break, matching TryJoinTypes. Bool itself
+// therefore never appears as an inferred type here. The bool operand's
+// implicit element conversion to the joined type is intended, so the
+// directives pass `-Wno-30081` to keep its E30081 warning out of the
+// strict stderr check.
 //
-// Excluded pairs: integer+half (E30081, CPU backend limitation),
-// float+double (E30082 performance warning), and bool+floating or
-// bool+pointer-sized-signed (E30081 for the `bool` operand).
+// Excluded pairs: integer+half (CPU backend cannot convert half<->int) and
+// float+double (E30082 performance warning).
 {extraNote}
 {directives}
 
@@ -377,7 +372,7 @@ def main():
     ]
     coreFile = "gen-generic-type-promotion-inference.slang"
     coreDirectives = [
-        "//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu, filecheck-buffer=CHECK): -output-using-type",
+        "//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu, filecheck-buffer=CHECK): -output-using-type -xslang -Wno-30081",
     ]
     with open(coreFile, "w") as f:
         f.write(
@@ -398,7 +393,7 @@ def main():
 
     ext64File = "gen-generic-type-promotion-inference-64bit.slang"
     ext64Directives = [
-        "//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK): -output-using-type",
+        "//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK): -output-using-type -xslang -Wno-30081",
     ]
     extNote = (
         "//\n"

@@ -16,8 +16,8 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
     DefaultStructNoInit2 noInit2 = {};
     modifyOut(noInit2);
     // BUF: 1
-    outputBuffer[0] = true
+    outputBuffer[0] = int(true
         && noInit.data0 == 2
         && noInit2.data0 == 2
-        ;
+        );
 }

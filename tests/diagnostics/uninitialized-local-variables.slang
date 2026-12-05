@@ -37,6 +37,8 @@ int conditional()
     return (k > 0);
 //CHK:        ^ use of uninitialized variable
 //CHK:        ^ use of uninitialized variable 'k'
+//CHK:     ^ implicit conversion not recommended
+//CHK:     ^ implicit conversion from 'bool' to 'int' is not recommended
 }
 
 // Using unitialized values

@@ -53,13 +53,13 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     uint unorm4x8Packed = packUnorm4x8(unorm4x8Expected);
     float4 unorm4x8Actual = unpackUnorm4x8ToFloat(unorm4x8Packed);
     // BUF: 1
-    outputBuffer[index++] = verifyResultVector(unorm4x8Expected, unorm4x8Actual);
+    outputBuffer[index++] = uint(verifyResultVector(unorm4x8Expected, unorm4x8Actual));
 
     half4 unorm4x8HalfExpected = half4(0.123h, 0.456h, 0.789h, 0.321h);
     uint unorm4x8HalfPacked = packUnorm4x8(unorm4x8HalfExpected);
     half4 unorm4x8HalfActual = unpackUnorm4x8ToHalf(unorm4x8HalfPacked);
     // BUF-NEXT: 1
-    outputBuffer[index++] = verifyResultVector(unorm4x8HalfExpected, unorm4x8HalfActual);
+    outputBuffer[index++] = uint(verifyResultVector(unorm4x8HalfExpected, unorm4x8HalfActual));
 
     //
     // Snorm4x8
@@ -82,13 +82,13 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     uint snorm4x8Packed = packSnorm4x8(snorm4x8Expected);
     float4 snorm4x8Actual = unpackSnorm4x8ToFloat(snorm4x8Packed);
     // BUF-NEXT: 1
-    outputBuffer[index++] = verifyResultVector(snorm4x8Expected, snorm4x8Actual);
+    outputBuffer[index++] = uint(verifyResultVector(snorm4x8Expected, snorm4x8Actual));
 
     half4 snorm4x8HalfExpected = half4(-0.333h, 0.666h, -1.000h, 0.500h);
     uint snorm4x8HalfPacked = packSnorm4x8(snorm4x8HalfExpected);
     half4 snorm4x8HalfActual = unpackSnorm4x8ToHalf(snorm4x8HalfPacked);
     // BUF-NEXT: 1
-    outputBuffer[index++] = verifyResultVector(snorm4x8HalfExpected, snorm4x8HalfActual);
+    outputBuffer[index++] = uint(verifyResultVector(snorm4x8HalfExpected, snorm4x8HalfActual));
 
     //
     // Unorm2x16
@@ -111,13 +111,13 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     uint unorm2x16Packed = packUnorm2x16(unorm2x16Expected);
     float2 unorm2x16Actual = unpackUnorm2x16ToFloat(unorm2x16Packed);
     // BUF-NEXT: 1
-    outputBuffer[index++] = verifyResultVector(unorm2x16Expected, unorm2x16Actual);
+    outputBuffer[index++] = uint(verifyResultVector(unorm2x16Expected, unorm2x16Actual));
 
     half2 unorm2x16HalfExpected = half2(0.7777h, 0.7777h);
     uint unorm2x16HalfPacked = packUnorm2x16(unorm2x16HalfExpected);
     half2 unorm2x16HalfActual = unpackUnorm2x16ToHalf(unorm2x16HalfPacked);
     // BUF-NEXT: 1
-    outputBuffer[index++] = verifyResultVector(unorm2x16HalfExpected, unorm2x16HalfActual);
+    outputBuffer[index++] = uint(verifyResultVector(unorm2x16HalfExpected, unorm2x16HalfActual));
 
     //
     // Snorm2x16
@@ -140,13 +140,13 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     uint snorm2x16Packed = packSnorm2x16(snorm2x16Expected);
     float2 snorm2x16Actual = unpackSnorm2x16ToFloat(snorm2x16Packed);
     // BUF-NEXT: 1
-    outputBuffer[index++] = verifyResultVector(snorm2x16Expected, snorm2x16Actual);
+    outputBuffer[index++] = uint(verifyResultVector(snorm2x16Expected, snorm2x16Actual));
 
     half2 snorm2x16HalfExpected = half2(-0.9999h, 0.3333h);
     uint snorm2x16HalfPacked = packSnorm2x16(snorm2x16HalfExpected);
     half2 snorm2x16HalfActual = unpackSnorm2x16ToHalf(snorm2x16HalfPacked);
     // BUF-NEXT: 1
-    outputBuffer[index++] = verifyResultVector(snorm2x16HalfExpected, snorm2x16HalfActual);
+    outputBuffer[index++] = uint(verifyResultVector(snorm2x16HalfExpected, snorm2x16HalfActual));
 
     //
     // Half2x16
@@ -164,11 +164,11 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     uint half2x16Packed = packHalf2x16(half2x16Expected);
     float2 half2x16Actual = unpackHalf2x16ToFloat(half2x16Packed);
     // BUF-NEXT: 1
-    outputBuffer[index++] = verifyResultVector(half2x16Expected.x, half2x16Actual.x, 0.1);
+    outputBuffer[index++] = uint(verifyResultVector(half2x16Expected.x, half2x16Actual.x, 0.1));
 
     half2 half2x16HalfExpected = half2(-2.1111h, 4450.9999h);
     uint half2x16HalfPacked = packHalf2x16(half2x16HalfExpected);
     half2 half2x16HalfActual = unpackHalf2x16ToHalf(half2x16HalfPacked);
     // BUF-NEXT: 1
-    outputBuffer[index++] = verifyResultVector(half2x16HalfExpected, half2x16HalfActual);
+    outputBuffer[index++] = uint(verifyResultVector(half2x16HalfExpected, half2x16HalfActual));
 }

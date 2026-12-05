@@ -191,15 +191,15 @@ void computeMain(uint tid : SV_DispatchThreadID)
 
     if (tid == 0)
     {
-        testResult[0] = results[0];
-        testResult[1] = results[1];
-        testResult[2] = results[2];
-        testResult[3] = results[3];
-        testResult[4] = results[4];
-        testResult[5] = results[5];
-        testResult[6] = results[6];
-        testResult[7] = results[7];
-        testResult[8] = results[8];
+        testResult[0] = uint(results[0]);
+        testResult[1] = uint(results[1]);
+        testResult[2] = uint(results[2]);
+        testResult[3] = uint(results[3]);
+        testResult[4] = uint(results[4]);
+        testResult[5] = uint(results[5]);
+        testResult[6] = uint(results[6]);
+        testResult[7] = uint(results[7]);
+        testResult[8] = uint(results[8]);
     }
 
     // BUFFER: 1

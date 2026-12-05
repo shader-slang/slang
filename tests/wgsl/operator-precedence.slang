@@ -31,8 +31,8 @@ void computeMain()
     outputBuffer[10] = a<<b & c;
     outputBuffer[11] = a & b<<c;
 
-    outputBuffer[12] = a<b && b!=c;
-    outputBuffer[13] = a==b || b>=c;
+    outputBuffer[12] = uint(a<b && b!=c);
+    outputBuffer[13] = uint(a==b || b>=c);
 
     outputBuffer[14] = a*b ^ c;
     outputBuffer[15] = a ^ b*c;

@@ -286,7 +286,7 @@ bool checkAllImageAtomicMax()
 // CHECK_SPV: OpEntryPoint
 void computeMain()
 {
-    outputBuffer.data[0] = true
+    outputBuffer.data[0] = uint(true
         && checkAllImageSize()
         && checkAllImageLoad()
         && checkAllImageStore()
@@ -297,6 +297,6 @@ void computeMain()
         && checkAllImageAtomicMin()
         && checkAllImageAtomicMax()
 #endif // #ifdef TEST_when_shader_atomic_float2_is_available
-        ;
+        );
     // BUF: 1
 }

@@ -1786,6 +1786,26 @@ static bool isMatrixLayoutConversion(Type* toType, Type* fromType)
     return false;
 }
 
+// Return the `BaseType` of the element of `type` when `type` is a basic
+// scalar, or a vector or matrix of a basic element type, so that a coercion
+// between two such types can be classified by its element conversion alone
+// (for example `bool2` coerced to `uint2` classifies as `bool` to `uint`).
+// Returns `false` for any other type.
+static bool tryGetBasicElementBaseType(Type* type, BaseType& outBaseType)
+{
+    type = unwrapModifiedType(type);
+    if (auto vectorType = as<VectorExpressionType>(type))
+        type = vectorType->getElementType();
+    else if (auto matrixType = as<MatrixExpressionType>(type))
+        type = matrixType->getElementType();
+    if (auto basicType = as<BasicExpressionType>(type))
+    {
+        outBaseType = basicType->getBaseType();
+        return true;
+    }
+    return false;
+}
+
 bool SemanticsVisitor::_coerce(
     CoercionSite site,
     Type* toType,
@@ -2985,6 +3005,12 @@ bool SemanticsVisitor::_coerce(
                 }
             }
 
+            // Element base types of the coercion, extracted once so the
+            // type-keyed `bool`-to-integer warning below can classify the
+            // conversion without regard for its cost.
+            BaseType fromElement = BaseType::Void;
+            BaseType toElement = BaseType::Void;
+
             if (cost >= kConversionCost_Explicit)
             {
                 if (sink)
@@ -3015,6 +3041,30 @@ bool SemanticsVisitor::_coerce(
                         }
                     }
                 }
+            }
+            // A `bool` coerced to an integer type is cheap (bool to
+            // int/uint/int64_t costs only 120/150/200), so it stays below the
+            // general-cost warning below, yet code like `count += flag` or
+            // `a + b` on bools is more often a mistyped `|`/`&&` than an
+            // intended count. We warn for these conversions by element type
+            // rather than by cost, so every integer width and bool vectors
+            // and matrices are covered, and the conversion cost (and with it
+            // overload resolution, which prefers `int` for a `bool`
+            // argument) is unchanged. The branch also takes the one
+            // general-cost integer target, `intptr_t` (bool to intptr_t
+            // costs 900), deliberately skipping the constant-in-range
+            // suppression of the cost-based branch: the warning is about
+            // the bool-to-integer idiom, not about whether a constant value
+            // survives the conversion.
+            else if (
+                !isCoreModule && sink && tryGetBasicElementBaseType(fromType.type, fromElement) &&
+                tryGetBasicElementBaseType(toType, toElement) && fromElement == BaseType::Bool &&
+                isIntegerBaseType(toElement))
+            {
+                sink->diagnose(Diagnostics::UnrecommendedImplicitConversion{
+                    .fromType = fromType.type,
+                    .toType = toType,
+                    .expr = fromExpr});
             }
             // For general implicit conversions with high cost, emit a warning
             // unless the value is a known constant within the target type's

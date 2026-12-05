@@ -44,11 +44,11 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     // holds 5.0). Guarded to a single invocation to avoid overlapping writes.
     if (dispatchThreadID.x == 0)
     {
-        outputBuffer[4] = int(reinterpret<uint64_t>(d+1)-reinterpret<uint64_t>(d)) == 256;
+        outputBuffer[4] = int(int(reinterpret<uint64_t>(d+1)-reinterpret<uint64_t>(d)) == 256);
         // CHECK: 1
         Data next = *(d + 1);
         float4x4 m2 = next.mats[0];
-        outputBuffer[5] = int(m2[0][0]) == 5;
+        outputBuffer[5] = int(int(m2[0][0]) == 5);
         // CHECK: 1
     }
 }

@@ -37,4 +37,14 @@ void main()
     // A vector/scalar join whose element types do not tie still succeeds:
     // the element join picks `float`, so `T` is the vector type.
     joinArgs(float3(0.0f), 2U);
+
+    // A `bool` operand also loses against integer operands: the integer
+    // side is strictly better, so `T` is the integer type and the `bool`
+    // argument's implicit conversion to the integer element warns.
+    joinArgs(int(0), false);
+/*CHECK: implicit conversion from 'bool' to 'int' is not recommended
+*/
+    joinArgs(int3(0), bool3(true));
+/*CHECK: implicit conversion from 'vector<bool,3>' to 'vector<int,3>' is not recommended
+*/
 }

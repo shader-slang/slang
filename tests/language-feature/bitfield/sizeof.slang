@@ -36,8 +36,8 @@ struct Q {
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    outputBuffer[0] = sizeof(S) == sizeof(int);
-    outputBuffer[1] = sizeof(T) == sizeof(int64_t);
-    outputBuffer[2] = sizeof(P) == sizeof(int) * 2;
-    outputBuffer[3] = sizeof(Q) == sizeof(int64_t);
+    outputBuffer[0] = uint(sizeof(S) == sizeof(int));
+    outputBuffer[1] = uint(sizeof(T) == sizeof(int64_t));
+    outputBuffer[2] = uint(sizeof(P) == sizeof(int) * 2);
+    outputBuffer[3] = uint(sizeof(Q) == sizeof(int64_t));
 }

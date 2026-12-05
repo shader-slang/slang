@@ -174,13 +174,13 @@ bool testFFLayerSine()
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    testResult[0] = testFFLayerReLU();
-    testResult[1] = testFFLayerLeakyReLU();
-    testResult[2] = testFFLayerSigmoid();
-    testResult[3] = testFFLayerTanh();
-    testResult[4] = testFFLayerExp();
-    testResult[5] = testFFLayerIdentity();
-    testResult[6] = testFFLayerSine();
+    testResult[0] = uint(testFFLayerReLU());
+    testResult[1] = uint(testFFLayerLeakyReLU());
+    testResult[2] = uint(testFFLayerSigmoid());
+    testResult[3] = uint(testFFLayerTanh());
+    testResult[4] = uint(testFFLayerExp());
+    testResult[5] = uint(testFFLayerIdentity());
+    testResult[6] = uint(testFFLayerSine());
 
     // BUFFER: 1
     // BUFFER: 1

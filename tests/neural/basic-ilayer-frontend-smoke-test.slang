@@ -64,8 +64,8 @@ bool parameterCountTest()
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    testResult[0] = forwardTest();
-    testResult[1] = parameterCountTest();
+    testResult[0] = uint(forwardTest());
+    testResult[1] = uint(parameterCountTest());
 
     // BUFFER: 1
     // BUFFER-NEXT: 1

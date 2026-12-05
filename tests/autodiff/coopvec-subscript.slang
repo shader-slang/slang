@@ -138,16 +138,16 @@ void computeMain()
 
     for (int i = 0; i < 4; ++i)
     {
-        testResult[i] = floatResults[i];
-        testResult[i + 4] = halfResults[i];
+        testResult[i] = uint(floatResults[i]);
+        testResult[i + 4] = uint(halfResults[i]);
     }
-    testResult[8] = testArrayConversion();
+    testResult[8] = uint(testArrayConversion());
 
     var repeatedValue = diffPair(CoopVec<float, VectorSize>(1.0, 2.0, 3.0));
     bwd_diff(sumRepeatedElements)(repeatedValue, 1.0);
-    testResult[9] = repeatedValue.d[0] == 1.0 &&
+    testResult[9] = uint(repeatedValue.d[0] == 1.0 &&
                     repeatedValue.d[1] == 2.0 &&
-                    repeatedValue.d[2] == 0.0;
+                    repeatedValue.d[2] == 0.0);
 
     // CHECK: 1
     // CHECK-NEXT: 1

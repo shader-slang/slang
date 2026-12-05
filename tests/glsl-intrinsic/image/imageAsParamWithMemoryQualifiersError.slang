@@ -20,8 +20,8 @@ bool checkAllImageSizes(writeonly image2D val)
 
 void computeMain()
 {
-    outputBuffer.data[0] = true
-        && checkAllImageSizes(someImage);
+    outputBuffer.data[0] = uint(true
+        && checkAllImageSizes(someImage));
         /*CHECK:
                               ^^^^^^^^^ error E30048
                               ^^^^^^^^^ argument passed in to parameter has a memory qualifier the parameter type is missing: 'readonly'

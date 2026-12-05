@@ -4790,9 +4790,12 @@ Type* SemanticsExprVisitor::coerceOperandsOfBuiltinBinaryExpr(
     // matrix/scalar) form preserves the canonical IR that backends optimize -- e.g. a
     // `vector * scalar` stays a two-shape `mul`, which SPIR-V lowers to `OpVectorTimesScalar`
     // rather than a splat followed by a component-wise multiply. Because the common element base
-    // is the wider / no-narrowing one, the conversions here are not narrowing, so they do not
-    // emit the "implicit conversion not recommended" warning (which would break the
-    // warning-fatal core module bootstrap).
+    // is the wider / no-narrowing one, the conversions here are promotions below the cost-based
+    // "implicit conversion not recommended" threshold — except for `bool` operands: an element
+    // joining an integer base warns through the type-keyed branch in `_coerce` (the core module
+    // is exempt there via `isCoreModule`, so the warning-fatal bootstrap is unaffected), and
+    // joining a floating base already warns through the pre-existing cost-based branch
+    // (bool-to-float is a GeneralConversion).
     Type* leftTarget = substituteElementOfCompositeType(leftArg->type.type, commonElementType);
     Type* rightTarget = substituteElementOfCompositeType(rightArg->type.type, commonElementType);
     if (!leftArg->type.type->equals(leftTarget))

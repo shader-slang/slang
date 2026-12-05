@@ -135,9 +135,9 @@ bool testShuffleX() {
 void computeMain()
 {
 
-    outputBuffer.data[0] = true
+    outputBuffer.data[0] = uint(true
         & testShuffleX()
-        ;
+        );
 
     // CHECK_GLSL: void main(
     // CHECK_SPV: OpEntryPoint

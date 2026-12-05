@@ -23,6 +23,6 @@ void computeMain()
     s.breaker = 9999;
     outputBuffer[0] = s.foo;
     outputBuffer[1] = s.bar;
-    outputBuffer[2] = sizeof(S) == sizeof(int) * 2;
+    outputBuffer[2] = uint(sizeof(S) == sizeof(int) * 2);
     outputBuffer[3] = s.breaker;
 }

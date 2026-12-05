@@ -13,9 +13,13 @@ void computeMain()
     int j = j < 2;
 //CHECK:    ^ undefined identifier
 //CHECK:    ^ undefined identifier 'j'.
+//CHECK:      ^ implicit conversion not recommended
+//CHECK:      ^ implicit conversion from 'bool' to 'int' is not recommended
     int a = buf[0], b = b < a;
 //CHECK:                ^ undefined identifier
 //CHECK:                ^ undefined identifier 'b'.
+//CHECK:                  ^ implicit conversion not recommended
+//CHECK:                  ^ implicit conversion from 'bool' to 'int' is not recommended
 
     // A type specifier with at least one declarator forms a group, and the
     // group's shared modifiers are not diagnosed on the type. This pins the
@@ -47,5 +51,7 @@ int useBeforeGroupWithLessThan()
 //CHECK:    ^ undefined identifier
 //CHECK:    ^ undefined identifier 'j'.
     int j = 1, k = j < 2;
+//CHECK:             ^ implicit conversion not recommended
+//CHECK:             ^ implicit conversion from 'bool' to 'int' is not recommended
     return y + j + k;
 }

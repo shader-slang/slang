@@ -31,8 +31,8 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     SomeStruct<bool(1)> c;
     SomeStruct<bool(0)> d;
 
-    AnotherStruct<true> e;
-    AnotherStruct<false> f;
+    AnotherStruct<int(true)> e;
+    AnotherStruct<int(false)> f;
     AnotherStruct<2> g;
     AnotherStruct<-2> h;
 
@@ -43,10 +43,10 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     switch (tid)
     {
         default:
-        case 0: outVal = a.value; break;
-        case 1: outVal = b.value; break;
-        case 2: outVal = c.value; break;
-        case 3: outVal = d.value; break;
+        case 0: outVal = int(a.value); break;
+        case 1: outVal = int(b.value); break;
+        case 2: outVal = int(c.value); break;
+        case 3: outVal = int(d.value); break;
         case 4: outVal = e.value; break;
         case 5: outVal = f.value; break;
         case 6: outVal = g.value; break;

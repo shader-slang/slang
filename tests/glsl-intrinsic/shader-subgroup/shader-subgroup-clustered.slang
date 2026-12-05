@@ -153,12 +153,12 @@ bool testArithmetic() {
 
 void computeMain()
 {
-    outputBuffer.data[0] = true
+    outputBuffer.data[0] = uint(true
         & testLogical()
-        ;
-    outputBuffer.data[1] = true
+        );
+    outputBuffer.data[1] = uint(true
         & testArithmetic()
-        ;
+        );
 
     // CHECK_GLSL: void main(
     // CHECK_SPV: OpEntryPoint
