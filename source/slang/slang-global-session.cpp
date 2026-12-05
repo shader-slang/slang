@@ -399,7 +399,9 @@ const char* getBuiltinModuleNameStr(slang::BuiltinModuleName name)
         result = "glsl";
         break;
     case slang::BuiltinModuleName::Autodiff:
-        result = "autodiff";
+        // This is a compiler-generated dependency, not a public module name. Using
+        // "autodiff" here would intercept imports of user-authored autodiff.slang files.
+        result = "__slang_autodiff";
         break;
     default:
         SLANG_UNEXPECTED("Unknown builtin module");

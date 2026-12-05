@@ -1873,15 +1873,10 @@ RefPtr<Module> Linkage::_findOrImportModuleWithoutPolicy(
 
     if (moduleName == getSessionImpl()->autodiffModuleName)
     {
-        // This is the builtin autodiff supplement, loaded lazily (unlike `glsl` above, which is
-        // always compiled eagerly): a reference to it can reach this point either because a
-        // module currently being checked from source is about to `import` it explicitly (once
-        // that becomes a supported spelling), or because `_readImportedModule` is reconstructing
-        // a dependency that was recorded when some module was originally checked and its checking
-        // triggered an on-demand load of the supplement (see `SemanticsContext::
-        // ensureAutodiffModuleLoaded`, which records that dependency the same way an explicit
-        // `import` does). Either way, resolving the name here just means loading the supplement
-        // if it is not already loaded.
+        // Semantic checking records this private builtin as a dependency whenever it loads
+        // derivative implementations. `_readImportedModule` resolves that dependency here when
+        // deserializing a user module, through the same path as an ordinary import. The private
+        // name keeps this automatic builtin lookup from intercepting user module names.
         Module* autodiffModule = nullptr;
         const SlangResult loadResult = getSessionImpl()->loadAutodiffModuleIfNeeded(autodiffModule);
         if (SLANG_FAILED(loadResult))
