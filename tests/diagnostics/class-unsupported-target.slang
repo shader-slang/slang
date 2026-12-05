@@ -4,20 +4,19 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CAPABILITY):-target metal -stage compute -entry computeMain
 //DIAGNOSTIC_TEST:SIMPLE(diag=CAPABILITY):-target wgsl -stage compute -entry computeMain
 //DIAGNOSTIC_TEST:SIMPLE(diag=CAPABILITY):-target cuda -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CODEGEN):-target cpp -stage compute -entry computeMain
+//DIAGNOSTIC_TEST:SIMPLE(diag=CAPABILITY):-target cpp -stage compute -entry computeMain
 //DIAGNOSTIC_TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry computeMain -ignore-capabilities
 //DIAGNOSTIC_TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry readHolderMain
 
 // An instance of a class lives on a heap and is reference counted, which only host C++ code
 // can represent, so every class requires the capability `cpu_host_cpp`. A shader target
 // cannot provide that capability, and capability checking rejects an entry point that uses
-// a class and points at the use.
+// a class and points at the use. `-target cpp` generates C++ for a shader kernel, whose
+// prelude has no object support; its target is `cpu_device_cpp`, so capability checking
+// rejects the class there too.
 //
 // Code generation reports a class that capability checking lets through, instead of emitting
-// code that the target cannot compile. `-target cpp` generates C++ for a shader kernel, whose
-// prelude has no object support. That target has the capability `cpp`, from which
-// `cpu_host_cpp` is derived, and capability checking treats a derived capability as one that
-// the target can enable. `-ignore-capabilities` turns capability checking off.
+// code that the target cannot compile. `-ignore-capabilities` turns capability checking off.
 
 class Counter
 /*CAPABILITY:
