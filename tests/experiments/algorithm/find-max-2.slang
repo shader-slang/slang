@@ -1,6 +1,6 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
-/* Find max algorithm. 
+/* Find max algorithm.
 
 Works.
  */
@@ -38,7 +38,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     int index = dispatchThreadID.x;
 
     int values[] = { 1, 3, - 1};
-    
+
 	outputBuffer[index] = findMax<int, 3>(values);
 }
 

@@ -2,9 +2,9 @@
 
 #include "core/slang-blob-builder.h"
 #include "slang-com-ptr.h"
-#include "slang/slang-fossil.h"
-#include "slang/slang-serialize-fossil.h"
-#include "slang/slang-serialize.h"
+#include "slang/serialization/slang-fossil.h"
+#include "slang/serialization/slang-serialize-fossil.h"
+#include "slang/serialization/slang-serialize.h"
 #include "unit-test/slang-unit-test.h"
 
 #include <limits>
@@ -62,7 +62,7 @@ void _forceReallocation(SerializedArray<Int64>& array)
 
 } // namespace
 
-SLANG_UNIT_TEST(serializedArrayCopyOfOwnedDoesNotAliasSource)
+SLANG_UNIT_TEST(serializedArrayCopyOfOwnedDoesNotAliasSource, NoRenderApi)
 {
     SerializedArray<Int64> source;
     _fillOwned(source, 8);
@@ -80,7 +80,7 @@ SLANG_UNIT_TEST(serializedArrayCopyOfOwnedDoesNotAliasSource)
     SLANG_CHECK(_matchesPattern(copy, 8));
 }
 
-SLANG_UNIT_TEST(serializedArrayCopyAssignmentOfOwnedDoesNotAliasSource)
+SLANG_UNIT_TEST(serializedArrayCopyAssignmentOfOwnedDoesNotAliasSource, NoRenderApi)
 {
     SerializedArray<Int64> source;
     _fillOwned(source, 8);
@@ -95,7 +95,7 @@ SLANG_UNIT_TEST(serializedArrayCopyAssignmentOfOwnedDoesNotAliasSource)
     SLANG_CHECK(_matchesPattern(copy, 8));
 }
 
-SLANG_UNIT_TEST(serializedArrayMoveOfOwnedLeavesDestinationSelfContained)
+SLANG_UNIT_TEST(serializedArrayMoveOfOwnedLeavesDestinationSelfContained, NoRenderApi)
 {
     SerializedArray<Int64> source;
     _fillOwned(source, 8);
@@ -116,7 +116,7 @@ SLANG_UNIT_TEST(serializedArrayMoveOfOwnedLeavesDestinationSelfContained)
     SLANG_CHECK(moved[0] == Int64(1));
 }
 
-SLANG_UNIT_TEST(serializedArrayViewCopiesAndMovesAsAView)
+SLANG_UNIT_TEST(serializedArrayViewCopiesAndMovesAsAView, NoRenderApi)
 {
     const Int64 backing[4] = {10, 20, 30, 40};
 
@@ -143,7 +143,7 @@ SLANG_UNIT_TEST(serializedArrayViewCopiesAndMovesAsAView)
     SLANG_CHECK(view.getCount() == 0);
 }
 
-SLANG_UNIT_TEST(serializedArrayEmptyViewIsStillAView)
+SLANG_UNIT_TEST(serializedArrayEmptyViewIsStillAView, NoRenderApi)
 {
     // The case that motivated storing `_isView` instead of deriving it. Inferring "view"
     // from "`_count` non-zero and `_owned` empty" classified a zero-length view as owned,
@@ -160,7 +160,7 @@ SLANG_UNIT_TEST(serializedArrayEmptyViewIsStillAView)
     SLANG_CHECK(copied.isView());
 }
 
-SLANG_UNIT_TEST(serializedArrayMakeOwnedDetachesFromTheBlob)
+SLANG_UNIT_TEST(serializedArrayMakeOwnedDetachesFromTheBlob, NoRenderApi)
 {
     List<Int64> blob;
     blob.add(5);
@@ -186,7 +186,7 @@ SLANG_UNIT_TEST(serializedArrayMakeOwnedDetachesFromTheBlob)
     SLANG_CHECK(array[2] == 7);
 }
 
-SLANG_UNIT_TEST(serializedArrayMakeOwnedOnOwnedIsANoOp)
+SLANG_UNIT_TEST(serializedArrayMakeOwnedOnOwnedIsANoOp, NoRenderApi)
 {
     SerializedArray<Int64> array;
     _fillOwned(array, 5);
@@ -199,7 +199,7 @@ SLANG_UNIT_TEST(serializedArrayMakeOwnedOnOwnedIsANoOp)
     SLANG_CHECK(_matchesPattern(array, 5));
 }
 
-SLANG_UNIT_TEST(serializedArrayBeginOwnedDiscardsAView)
+SLANG_UNIT_TEST(serializedArrayBeginOwnedDiscardsAView, NoRenderApi)
 {
     const Int64 backing[3] = {1, 2, 3};
     SerializedArray<Int64> array;
@@ -217,7 +217,7 @@ SLANG_UNIT_TEST(serializedArrayBeginOwnedDiscardsAView)
     SLANG_CHECK(array.getBuffer() != backing);
 }
 
-SLANG_UNIT_TEST(serializedArraySelfAssignmentPreservesContents)
+SLANG_UNIT_TEST(serializedArraySelfAssignmentPreservesContents, NoRenderApi)
 {
     // Both assignment operators short-circuit on self-assignment. Without that guard the
     // move path would move `_owned` into itself and then reset the source -- which is this
@@ -318,7 +318,7 @@ ComPtr<ISlangBlob> _roundTripThroughFossil(BulkReadProbe& in, BulkReadProbe& out
 // leaves every value correct and writes a single element past the destination buffer.
 // That is a memory error, not a wrong answer, and it belongs to the sanitizer build --
 // where every module load already exercises the same code.
-SLANG_UNIT_TEST(serializedArrayBulkScalarPathsAreTakenAtEverySize)
+SLANG_UNIT_TEST(serializedArrayBulkScalarPathsAreTakenAtEverySize, NoRenderApi)
 {
     BulkReadProbe in;
     in.leading = 0x0102030405060708ll;
@@ -381,7 +381,7 @@ SLANG_UNIT_TEST(serializedArrayBulkScalarPathsAreTakenAtEverySize)
 
 // Boundary counts describe views only; the predicate must not dereference them. This
 // exercises rejection without asking the IR decoder to accept malformed serialized data.
-SLANG_UNIT_TEST(serializedArrayViewContainment)
+SLANG_UNIT_TEST(serializedArrayViewContainment, NoRenderApi)
 {
     Int64 storage[5] = {};
     const void* blob = storage + 1;

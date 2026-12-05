@@ -5,11 +5,11 @@
 #include "core/slang-riff.h"
 #include "core/slang-stream.h"
 #include "slang-com-ptr.h"
+#include "slang/ir/slang-ir-insts.h"
+#include "slang/serialization/slang-serialize-ir.h"
+#include "slang/serialization/slang-serialize-types.h"
+#include "slang/serialization/slang-serialize.h"
 #include "slang/slang-compiler-api.h"
-#include "slang/slang-ir-insts.h"
-#include "slang/slang-serialize-ir.h"
-#include "slang/slang-serialize-types.h"
-#include "slang/slang-serialize.h"
 #include "unit-test/slang-unit-test.h"
 
 #include <atomic>
@@ -854,7 +854,7 @@ CrossRegionResult _roundTripCrossRegion(
 // rule were implemented or not. The IR permits the shape (decorations can be declared
 // `parent = true`), which is what makes the rule worth having and worth testing, and
 // building the module directly is the only way to test it that cannot go vacuous.
-SLANG_UNIT_TEST(irDeferredBodyKeepsDecorationChildren)
+SLANG_UNIT_TEST(irDeferredBodyKeepsDecorationChildren, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -904,7 +904,7 @@ SLANG_UNIT_TEST(irDeferredBodyKeepsDecorationChildren)
 // docs/user-guide/08-compiling.md, which `irDeferredBodyMaterializesOnTheSupportedConcurrentPath`
 // covers; this test drives the same protocol directly. Both are clean at 16 threads in
 // either mode.
-SLANG_UNIT_TEST(irDeferredBodyConcurrentMaterialization)
+SLANG_UNIT_TEST(irDeferredBodyConcurrentMaterialization, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -930,7 +930,7 @@ SLANG_UNIT_TEST(irDeferredBodyConcurrentMaterialization)
 // This one follows docs/user-guide/08-compiling.md -- load, specialize and `link()` on one
 // thread, then `getEntryPointCode()` from many. `link()` leaves bodies it did not need
 // encoded, so emit is what walks them, and these threads reach them concurrently.
-SLANG_UNIT_TEST(irDeferredBodyMaterializesOnTheSupportedConcurrentPath)
+SLANG_UNIT_TEST(irDeferredBodyMaterializesOnTheSupportedConcurrentPath, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -1050,7 +1050,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 //
 // A containment check that stopped rejecting shows up here directly: the `Mismatched` case
 // would then defer, and the loader-installed assertion below would fail.
-SLANG_UNIT_TEST(irDeferralDeclinesWhenTheBlobDoesNotBackTheSpans)
+SLANG_UNIT_TEST(irDeferralDeclinesWhenTheBlobDoesNotBackTheSpans, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -1105,7 +1105,7 @@ SLANG_UNIT_TEST(irDeferralDeclinesWhenTheBlobDoesNotBackTheSpans)
 // unreachable to report -- and invisible to peak-RSS measurement, which loads once and
 // exits. What does show it is asking the module how many references it has: after the
 // round trip, the only one should be the caller's.
-SLANG_UNIT_TEST(irDeferredBodyLoaderDoesNotRetainItsModule)
+SLANG_UNIT_TEST(irDeferredBodyLoaderDoesNotRetainItsModule, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -1155,7 +1155,7 @@ SLANG_UNIT_TEST(irDeferredBodyLoaderDoesNotRetainItsModule)
 // global's decorations are always contiguous at the front. The module is therefore built
 // directly, for the same reason `irDeferredBodyKeepsDecorationChildren` is -- a
 // shader-driven test would pass whether the rule held or not.
-SLANG_UNIT_TEST(irDeferredBodyTreatsATrailingDecorationAsBody)
+SLANG_UNIT_TEST(irDeferredBodyTreatsATrailingDecorationAsBody, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -1198,7 +1198,7 @@ SLANG_UNIT_TEST(irDeferredBodyTreatsATrailingDecorationAsBody)
 // The control matters as much as the case. Without it a green result could mean the guard
 // fired, or merely that this module never deferred for some unrelated reason -- so the
 // same module is round-tripped without the cross-region edge and must install a loader.
-SLANG_UNIT_TEST(irDeferralDeclinesOnACrossRegionReference)
+SLANG_UNIT_TEST(irDeferralDeclinesOnACrossRegionReference, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -1242,7 +1242,7 @@ SLANG_UNIT_TEST(irDeferralDeclinesOnACrossRegionReference)
 // Built rather than compiled, for the reason the neighbouring tests give: the mutation has
 // to run inside the window where the body is still encoded, and reaching that window
 // through a compile means racing whichever pass decodes first.
-SLANG_UNIT_TEST(irDeferredBodySurvivesMutationOfItsParent)
+SLANG_UNIT_TEST(irDeferredBodySurvivesMutationOfItsParent, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -1282,7 +1282,7 @@ SLANG_UNIT_TEST(irDeferredBodySurvivesMutationOfItsParent)
     }
 }
 
-SLANG_UNIT_TEST(irDeferredBodyPreservesForwardReferences)
+SLANG_UNIT_TEST(irDeferredBodyPreservesForwardReferences, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -1315,7 +1315,7 @@ SLANG_UNIT_TEST(irDeferredBodyPreservesForwardReferences)
     SLANG_CHECK(returnInst->getOperand(0) == sum);
 }
 
-SLANG_UNIT_TEST(irDeferredBodyMatchesEagerContents)
+SLANG_UNIT_TEST(irDeferredBodyMatchesEagerContents, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -1338,7 +1338,7 @@ SLANG_UNIT_TEST(irDeferredBodyMatchesEagerContents)
     }
 }
 
-SLANG_UNIT_TEST(irDeferredBodyReserializesWithoutFirstTouch)
+SLANG_UNIT_TEST(irDeferredBodyReserializesWithoutFirstTouch, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(

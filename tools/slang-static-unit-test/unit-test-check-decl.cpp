@@ -12,8 +12,9 @@
 // (no target code generation) and then walk the resulting `ModuleDecl`
 // directly.
 
-#include "slang/slang-ast-builder.h"
-#include "slang/slang-check-impl.h"
+#include "slang/ast/slang-ast-builder.h"
+#include "slang/ast/slang-syntax.h"
+#include "slang/semantic-checking/slang-check-impl.h"
 #include "slang/slang-mangle.h"
 #include "slang/slang-module.h"
 #include "static-unit-test-env.h"
@@ -65,7 +66,7 @@ bool isDirectMember(ContainerDecl* containerDecl, Decl* candidate)
 
 // The checker produces a `ModuleDecl` whose direct members are the declarations
 // written in the source.
-SLANG_UNIT_TEST(checkedModuleExposesTopLevelDeclarations)
+SLANG_UNIT_TEST(checkedModuleExposesTopLevelDeclarations, NoRenderApi)
 {
     StaticUnitTestEnv env(unitTestContext);
 
@@ -87,7 +88,7 @@ SLANG_UNIT_TEST(checkedModuleExposesTopLevelDeclarations)
 // Struct fields keep their source order and each is resolved to a type. Field
 // order is observable in memory layout, so a checker that reordered members
 // would corrupt any buffer written by a host application.
-SLANG_UNIT_TEST(checkedStructPreservesFieldOrderAndTypes)
+SLANG_UNIT_TEST(checkedStructPreservesFieldOrderAndTypes, NoRenderApi)
 {
     StaticUnitTestEnv env(unitTestContext);
 
@@ -133,7 +134,7 @@ SLANG_UNIT_TEST(checkedStructPreservesFieldOrderAndTypes)
 // parameter types receive different mangled names. Mangling is what keeps
 // overloads distinct across separately-compiled modules, so a collision here
 // would let one overload satisfy a reference to the other.
-SLANG_UNIT_TEST(checkedOverloadsMangleDistinctly)
+SLANG_UNIT_TEST(checkedOverloadsMangleDistinctly, NoRenderApi)
 {
     StaticUnitTestEnv env(unitTestContext);
 
@@ -164,7 +165,7 @@ SLANG_UNIT_TEST(checkedOverloadsMangleDistinctly)
 // lookup cannot expose it. The synthesized-declaration registry is the only whole-module path that
 // advances both its outer generic signature and inner function through the normal semantic phases
 // to `CapabilityChecked`.
-SLANG_UNIT_TEST(detachedGenericWitnessReachesFinalCheckState)
+SLANG_UNIT_TEST(detachedGenericWitnessReachesFinalCheckState, NoRenderApi)
 {
     StaticUnitTestEnv env(unitTestContext);
 
@@ -214,7 +215,7 @@ SLANG_UNIT_TEST(detachedGenericWitnessReachesFinalCheckState)
 // Registration is idempotent and persistent across phase drains. A root published after an early
 // drain must catch up in the next drain, while a speculative candidate that is never published
 // must remain untouched.
-SLANG_UNIT_TEST(synthesizedDeclarationRegistryPersistsAcrossPhases)
+SLANG_UNIT_TEST(synthesizedDeclarationRegistryPersistsAcrossPhases, NoRenderApi)
 {
     StaticUnitTestEnv env(unitTestContext);
 
@@ -264,7 +265,7 @@ SLANG_UNIT_TEST(synthesizedDeclarationRegistryPersistsAcrossPhases)
 // A registry drain must keep consuming roots appended by declarations it checks. This fixture
 // registers a detached struct whose property conformance resolves storage through a transparent
 // member and synthesizes another detached declaration. One drain must complete both roots.
-SLANG_UNIT_TEST(synthesizedDeclarationRegistryDrainsNewRoots)
+SLANG_UNIT_TEST(synthesizedDeclarationRegistryDrainsNewRoots, NoRenderApi)
 {
     StaticUnitTestEnv env(unitTestContext);
 
@@ -318,10 +319,184 @@ SLANG_UNIT_TEST(synthesizedDeclarationRegistryDrainsNewRoots)
     SLANG_CHECK(sink.getErrorCount() == 0);
 }
 
+// Moving mangling to the checked effective `this` parameter information must not change the
+// established names. In particular, only explicitly `[mutating]` and `[__ref]` ordinary methods
+// had mode suffixes; a borrowed method, a setter's writable default, and a direct function-type
+// declaration did not.
+SLANG_UNIT_TEST(checkedEffectiveThisManglingPreservesLegacySuffixes, NoRenderApi)
+{
+    StaticUnitTestEnv env(unitTestContext);
+
+    String diagnostics;
+    Module* module = env.checkModuleFromSource(
+        "checkedEffectiveThisManglingPreservesLegacySuffixes",
+        "struct Receiver\n"
+        "{\n"
+        "    [constref] int ordinaryBorrow(int value) { return value; }\n"
+        "    [mutating] int ordinaryMutating(int value) { return value; }\n"
+        "    [__ref] int ordinaryRef(int value) { return value; }\n"
+        "    [NoDiffThis] static int staticNoDiffThis(int value) { return value; }\n"
+        "    property int item { get { return 0; } set {} }\n"
+        "}\n"
+        "[__NonCopyableType]\n"
+        "struct NonCopyableReceiver\n"
+        "{\n"
+        "    int defaultBorrow() { return 0; }\n"
+        "}\n"
+        "interface DirectRequirement\n"
+        "{\n"
+        "    [constref] __associatedfunc functype(int) -> int directBorrow;\n"
+        "    [mutating] __associatedfunc functype(int) -> int directMutating;\n"
+        "    [__ref] __associatedfunc functype(int) -> int directRef;\n"
+        "}\n"
+        "[NoDiffThis] int freeNoDiffThis(int value) { return value; }\n",
+        &diagnostics);
+    SLANG_CHECK_ABORT(module != nullptr);
+
+    auto moduleDecl = module->getModuleDecl();
+    auto receiverDecl = findMemberDecl<StructDecl>(moduleDecl, "Receiver");
+    auto nonCopyableReceiverDecl = findMemberDecl<StructDecl>(moduleDecl, "NonCopyableReceiver");
+    auto interfaceDecl = findMemberDecl<InterfaceDecl>(moduleDecl, "DirectRequirement");
+    auto freeNoDiffThis = findMemberDecl<FuncDecl>(moduleDecl, "freeNoDiffThis");
+    SLANG_CHECK_ABORT(receiverDecl != nullptr);
+    SLANG_CHECK_ABORT(nonCopyableReceiverDecl != nullptr);
+    SLANG_CHECK_ABORT(interfaceDecl != nullptr);
+    SLANG_CHECK_ABORT(freeNoDiffThis != nullptr);
+
+    auto ordinaryBorrow = findMemberDecl<FuncDecl>(receiverDecl, "ordinaryBorrow");
+    auto ordinaryMutating = findMemberDecl<FuncDecl>(receiverDecl, "ordinaryMutating");
+    auto ordinaryRef = findMemberDecl<FuncDecl>(receiverDecl, "ordinaryRef");
+    auto staticNoDiffThis = findMemberDecl<FuncDecl>(receiverDecl, "staticNoDiffThis");
+    auto propertyDecl = findMemberDecl<PropertyDecl>(receiverDecl, "item");
+    auto defaultBorrow = findMemberDecl<FuncDecl>(nonCopyableReceiverDecl, "defaultBorrow");
+    auto directBorrow = findMemberDecl<FuncDecl>(interfaceDecl, "directBorrow");
+    auto directMutating = findMemberDecl<FuncDecl>(interfaceDecl, "directMutating");
+    auto directRef = findMemberDecl<FuncDecl>(interfaceDecl, "directRef");
+    SLANG_CHECK_ABORT(ordinaryBorrow != nullptr);
+    SLANG_CHECK_ABORT(ordinaryMutating != nullptr);
+    SLANG_CHECK_ABORT(ordinaryRef != nullptr);
+    SLANG_CHECK_ABORT(staticNoDiffThis != nullptr);
+    SLANG_CHECK_ABORT(propertyDecl != nullptr);
+    SLANG_CHECK_ABORT(defaultBorrow != nullptr);
+    SLANG_CHECK_ABORT(directBorrow != nullptr);
+    SLANG_CHECK_ABORT(directMutating != nullptr);
+    SLANG_CHECK_ABORT(directRef != nullptr);
+
+    SetterDecl* setterDecl = nullptr;
+    for (auto member : propertyDecl->getDirectMemberDecls())
+    {
+        if (auto setter = as<SetterDecl>(member))
+        {
+            setterDecl = setter;
+            break;
+        }
+    }
+    SLANG_CHECK_ABORT(setterDecl != nullptr);
+
+    auto astBuilder = env.getASTBuilder();
+    SLANG_CHECK(getMangledName(astBuilder, freeNoDiffThis).endsWith("n"));
+    SLANG_CHECK(getMangledName(astBuilder, ordinaryBorrow).endsWith("ii"));
+    SLANG_CHECK(getMangledName(astBuilder, ordinaryMutating).endsWith("m"));
+    SLANG_CHECK(getMangledName(astBuilder, ordinaryRef).endsWith("r"));
+    SLANG_CHECK(getMangledName(astBuilder, staticNoDiffThis).endsWith("n"));
+    SLANG_CHECK(!getMangledName(astBuilder, setterDecl).endsWith("m"));
+    SLANG_CHECK(!getMangledName(astBuilder, defaultBorrow).endsWith("c"));
+    SLANG_CHECK(getMangledName(astBuilder, directBorrow).endsWith("B"));
+    SLANG_CHECK(getMangledName(astBuilder, directMutating).endsWith("B"));
+    SLANG_CHECK(getMangledName(astBuilder, directRef).endsWith("B"));
+}
+
+// Synthesized witness wrappers use the checked effective `this` parameter mode as part of their
+// internal symbol identity. This keeps wrappers with different calling conventions distinct when
+// linking coalesces declarations with the same mangled name.
+SLANG_UNIT_TEST(synthesizedEffectiveThisManglingEncodesMode, NoRenderApi)
+{
+    StaticUnitTestEnv env(unitTestContext);
+
+    String diagnostics;
+    Module* module = env.checkModuleFromSource(
+        "synthesizedEffectiveThisManglingEncodesMode",
+        "struct Receiver { int method() { return 0; } }\n",
+        &diagnostics);
+    SLANG_CHECK_ABORT(module != nullptr);
+
+    auto receiverDecl = findMemberDecl<StructDecl>(module->getModuleDecl(), "Receiver");
+    SLANG_CHECK_ABORT(receiverDecl != nullptr);
+    auto methodDecl = findMemberDecl<FuncDecl>(receiverDecl, "method");
+    SLANG_CHECK_ABORT(methodDecl != nullptr);
+    auto thisParamInfo = methodDecl->findModifier<ThisParamInfoAttribute>();
+    SLANG_CHECK_ABORT(thisParamInfo != nullptr);
+
+    auto astBuilder = env.getASTBuilder();
+    auto legacyName = getMangledName(astBuilder, methodDecl);
+    auto synthesizedMode = astBuilder->create<SynthesizedParamPassingModeModifier>();
+    addModifier(methodDecl, synthesizedMode);
+
+    struct ModeCase
+    {
+        ParamPassingMode mode;
+        char const* suffix;
+    };
+    ModeCase cases[] = {
+        {ParamPassingMode::In, "ti_"},
+        {ParamPassingMode::Out, "to_"},
+        {ParamPassingMode::BorrowInOut, "tio_"},
+        {ParamPassingMode::BorrowIn, "tc_"},
+        {ParamPassingMode::RefReadWrite, "tr_"},
+    };
+
+    List<String> mangledNames;
+    for (auto modeCase : cases)
+    {
+        synthesizedMode->mode = modeCase.mode;
+        thisParamInfo->info.mode = modeCase.mode;
+        auto mangledName = getMangledName(astBuilder, methodDecl);
+        SLANG_CHECK(mangledName.endsWith(modeCase.suffix));
+        SLANG_CHECK(mangledName != legacyName);
+        for (auto previousName : mangledNames)
+            SLANG_CHECK(mangledName != previousName);
+        mangledNames.add(mangledName);
+    }
+}
+
+// `ParamInfo` and a type carrying a parameter-passing-mode wrapper are two encodings of the same
+// information. The wrapper represents only the mode; semantic modifiers such as `no_diff` remain
+// part of the value type in both directions.
+SLANG_UNIT_TEST(paramInfoWrappedTypeRoundTrips, NoRenderApi)
+{
+    StaticUnitTestEnv env(unitTestContext);
+    auto astBuilder = env.getASTBuilder();
+    auto noDiffIntType =
+        astBuilder->getModifiedType(astBuilder->getIntType(), astBuilder->getNoDiffModifierVal());
+
+    ParamPassingMode modes[] = {
+        ParamPassingMode::In,
+        ParamPassingMode::Out,
+        ParamPassingMode::BorrowInOut,
+        ParamPassingMode::BorrowIn,
+        ParamPassingMode::RefReadWrite,
+        ParamPassingMode::RefReadOnly,
+        ParamPassingMode::RefWriteOnly,
+    };
+    for (auto mode : modes)
+    {
+        ParamInfo original;
+        original.type = noDiffIntType;
+        original.mode = mode;
+
+        auto wrappedType = getParamTypeWithModeWrapper(astBuilder, original);
+        auto decoded = getParamInfoFromTypeWithModeWrapper(wrappedType);
+
+        SLANG_CHECK(decoded.mode == original.mode);
+        SLANG_CHECK(decoded.type->equals(original.type));
+        SLANG_CHECK(doesTypeHaveNoDiffModifier(decoded.type));
+    }
+}
+
 // Source that fails to check reports a diagnostic rather than returning a
 // module. This pins the contract the other tests here depend on: a non-null
 // module means checking actually succeeded.
-SLANG_UNIT_TEST(checkedModuleReportsDiagnosticOnInvalidSource)
+SLANG_UNIT_TEST(checkedModuleReportsDiagnosticOnInvalidSource, NoRenderApi)
 {
     StaticUnitTestEnv env(unitTestContext);
 

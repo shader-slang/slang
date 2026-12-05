@@ -24,7 +24,7 @@ using namespace Slang;
 // The buffer is poisoned in place rather than freed: freed memory often still reads back
 // intact, which would let this pass under the bug, and overwriting keeps the test itself
 // free of any read-after-free.
-SLANG_UNIT_TEST(addLibraryReferenceDoesNotAliasCallerBuffer)
+SLANG_UNIT_TEST(addLibraryReferenceDoesNotAliasCallerBuffer, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
