@@ -1,9 +1,9 @@
 //TEST:EXECUTABLE:
 
-// A host executable is generated from host C++, so its target has the capability
-// `cpu_host_cpp`. The `case cpu_host_cpp:` arm is selected over the `case cpp:` arm, and a
-// switch that has only a `case cpp:` arm selects that arm, because `cpu_host_cpp` is derived
-// from `cpp`.
+// A host executable is generated from host C++, so its target is `cpu_host_cpp`. The
+// capability `cpp` covers both `cpu_device_cpp` and `cpu_host_cpp`, so a switch that has only a
+// `case cpp:` arm selects that arm, and a `case cpu_host_cpp:` arm takes precedence over the
+// `case cpp:` arm.
 
 int selectHostOrDevice()
 {

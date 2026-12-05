@@ -569,8 +569,7 @@ static void checkUnsupportedMetalInsts(IRModule* module, DiagnosticSink* sink)
 // `getDeclaredCapabilitySet`), so this check is only a backstop: it reports the classes that
 // reach a back end that cannot represent them because the front-end check was turned off with
 // `-ignore-capabilities`, or let the use through. The capability check lets through a class that
-// a program reaches only through a struct field, and a class on kernel C++ (`-target cpp`),
-// whose capability `cpp` is one that `cpu_host_cpp` is derived from.
+// a program reaches only through a struct field.
 void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
 {
     if (doesTargetSupportClassInstances(target))
