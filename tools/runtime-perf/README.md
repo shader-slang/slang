@@ -525,23 +525,76 @@ python tools/runtime-perf/compile_compare.py `
   --output <results-root>/compile-comparisons/<unique-study-label>
 ```
 
-The default study interleaves both implementations in alternating order over two
-rounds of ten samples for each case/backend/condition. Cold samples use fresh
-processes: the API timer includes compiler DLL loading/context initialization,
-while parent wall time includes process startup, source reading, binary writing
-and teardown. Warm samples use a resident command-line service after two warmup
-requests per round. Each request creates fresh compilation state (Slang session
-and module, DXC compilation, or NVRTC program); compiled outputs are not reused.
-The warm API interval covers in-memory source through copied binary and request
-cleanup. The warm command interval additionally includes IPC and file I/O.
+### What API, command, cold and warm mean
 
-These are matched benchmark-harness command boundaries, **not stock compiler CLI
-measurements**. OS filesystem caches are not flushed: cold means process/context
-cold, not a cold machine. Warm contexts retain compiler initialization and
-builtins; global-context teardown is excluded from warm requests. Both targets
-produce final DXIL or PTX; GPU pipeline creation and PTX driver JIT are excluded.
-Slang and native references use the same downstream DXC/NVRTC libraries. Archive
-hashes identify sources, libraries, driver and output artifacts.
+Each compilation has two overlapping clocks. **API time** measures compiler work
+inside the native harness. **Command/service time** measures the enclosing
+operation from the Python caller. Both clocks observe the same compiler API calls
+and the same resulting binary; they do not compare two compiler implementations
+or an API with the vendor's command-line executable. **Do not add these times:**
+API time is already contained in command/service time.
+
+| Report label     | Clock boundary                                                                                                                                                                                                                                                       | What it answers                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| **Cold API**     | In a fresh process, start before compiler DLL loading and context initialization; stop after compilation, output retrieval/copying and compilation-request cleanup. Source-file reading and output-file writing are outside this clock.                              | What is the compiler's first-use cost, including initialization?              |
+| **Warm API**     | In an initialized, resident compiler context, start before creating a fresh compilation request; stop after compilation, output retrieval/copying and request cleanup.                                                                                               | How much does compilation cost once initialization is amortized?              |
+| **Cold command** | In the parent, start before launching the one-shot harness; stop after it exits. Includes process startup, source-file reading, Cold API, diagnostic/output-file writing, compiler-context teardown and process exit.                                                | How long does the complete one-shot operation take for its caller?            |
+| **Warm service** | In the parent, start before sending a request to an already-running harness; stop after receiving and decoding its response. Includes IPC, source-file reading, Warm API and diagnostic/output-file writing. Excludes process startup and compiler-context teardown. | How long does a request to the resident compiler service take for its caller? |
+
+The cold path is:
+
+```text
+Parent starts Cold command clock
+  Launch harness process
+  Read shader source into memory
+  Start Cold API clock
+    Load compiler DLL and initialize compiler context
+    Create request, compile, retrieve/copy binary, clean up request
+  Stop Cold API clock
+  Write diagnostics and binary output
+  Destroy compiler context and exit process
+Parent stops Cold command clock
+```
+
+The warm path is:
+
+```text
+Process and compiler context already initialized; two warmup requests completed
+Parent starts Warm service clock and sends request
+  Read shader source into memory
+  Start Warm API clock
+    Create fresh request, compile, retrieve/copy binary, clean up request
+  Stop Warm API clock
+  Write diagnostics and binary output, send response
+Parent receives/decodes response and stops Warm service clock
+Process and compiler context remain available for the next request
+```
+
+The default study interleaves both implementations in alternating order over two
+rounds of ten samples for each case/backend/condition. Each warm service receives
+two warmup requests per round. Slang retains its global session but creates a fresh
+session/module; DXC makes a fresh compile request; NVRTC creates a fresh program.
+Warm contexts can retain initialization and builtins, but compiled workload outputs
+are not reused.
+
+**Cold means process/compiler-context cold, not machine cold.** OS filesystem
+caches are not flushed. The Cold API interval can therefore include library and
+compiler-internal initialization I/O even though explicit source/output file I/O
+is outside that interval. Diagnostic writes occur outside the API clocks but
+inside the command/service clocks.
+
+These are **benchmark-harness command/service measurements, not timings of stock
+`slangc`, `nvcc` or `dxc` executables**. Both implementations produce final DXIL or
+PTX. GPU execution, pipeline creation, PTX driver JIT and correctness validation
+are outside all four compile measurements. Slang and native references use the
+same downstream DXC/NVRTC libraries. Archive hashes identify sources, libraries,
+driver and output artifacts.
+
+The matched comparison does not enable Slang's detailed phase-reporting option.
+The planned Slang phase/lifecycle profiling runs are separate instrumented
+measurements: their stacked slices explain cost, but must not be added to or
+substituted for the uninstrumented comparison totals. See the
+[committed-source and profiling plan](../compile-perf/DESIGN.md#planned-committed-source-and-profiling-split).
 
 Every condition checks deterministic output across samples, then validates its
 binary with the runtime harness's CPU expectations. The report reads completed
