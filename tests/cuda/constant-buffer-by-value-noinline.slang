@@ -1,5 +1,7 @@
 //TEST:SIMPLE(filecheck=CHECK):-target cuda -entry computeMain -stage compute -line-directive-mode none
 //TEST:SIMPLE(filecheck=NOT):-target cuda -entry computeMain -stage compute -line-directive-mode none
+//TEST:SIMPLE(filecheck=CPP):-target cpp -entry computeMain -stage compute -line-directive-mode none
+//TEST:SIMPLE(filecheck=SNAPSHOT):-target cuda -entry snapshotMain -stage compute -line-directive-mode none
 
 // Regression test for shader-slang/slang#14872: a struct read through a ConstantBuffer
 // and passed by value to a [noinline] callee must reach the callee by address, with no
@@ -22,6 +24,17 @@
 //   - `arraySum_0`: an array field of the buffer struct passed by value.
 // The `NOT` prefix asserts no whole-struct immutable-load temp anywhere: alone in a prefix,
 // a `NOT-NOT` covers the whole input.
+//
+// The `CPP` arm pins the same three shapes for the CPU target, which shares the re-run's
+// gate. The CPU pipeline routes buffer access through bit-casts and kernel-context
+// specialization rather than storage casts, so it does not reproduce the copy; the arm
+// guards the CPU side against regressing to one. It is GPU-free like the CUDA arms.
+//
+// The `SNAPSHOT` arm pins the other side of the re-run's placement: a local struct is not an
+// immutable location, so the by-value-to-borrow pass must keep passing a snapshot copy of it.
+// The re-run dissolves exactly load-initialized `[TempCallArgImmutableVar]` vars, so if it
+// ever moves after the borrow pass, this arm's snapshot temp is dissolved too and the check
+// fails.
 
 struct LaunchParams
 {
@@ -31,6 +44,7 @@ struct LaunchParams
 uniform LaunchParams gLaunch;
 
 __target_intrinsic(cuda, "reinterpret_cast<$TR>($0)")
+__target_intrinsic(cpp, "reinterpret_cast<$TR>($0)")
 ConstantBuffer<T> bufferAt<T>(uint64_t address);
 
 struct Params
@@ -78,6 +92,12 @@ float arraySum(float4 planes[4])
     return s;
 }
 
+[noinline]
+float readLocal(const Params params)
+{
+    return params.planeCount;
+}
+
 RWStructuredBuffer<float> gOut;
 
 // CHECK: distanceToPlanes_0((reinterpret_cast<Params_natural_0*>(
@@ -86,6 +106,10 @@ RWStructuredBuffer<float> gOut;
 //NOT-NOT: Params_natural_0 {{.*}}= slang_ldg
 //NOT-NOT: distanceToPlanes_0(&_S
 //NOT-NOT: Params_method_0(&_S
+//CPP: distanceToPlanes_0((reinterpret_cast<Params_natural_0*>(
+//CPP: Params_method_0((reinterpret_cast<Params_natural_0*>(
+//CPP: arraySum_0(&(reinterpret_cast<Params_natural_0*>(
+//SNAPSHOT: readLocal_0(&_S
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
@@ -96,4 +120,14 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     float m = gParams.method(p);
     float a = arraySum(gParams.planes);
     gOut[tid.x] = d + m + a;
+}
+
+[shader("compute")]
+[numthreads(4, 1, 1)]
+void snapshotMain(uint3 tid : SV_DispatchThreadID)
+{
+    Params localParams;
+    localParams.transform = float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+    localParams.planeCount = tid.x;
+    gOut[tid.x] = readLocal(localParams);
 }

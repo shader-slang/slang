@@ -2765,20 +2765,35 @@ Result linkAndOptimizeIR(
     // how `lowerBufferElementTypeToStorageType` sees array parameters. On the CUDA family the pass
     // also passes entry-point uniform parameters to such callees by address.
     //
-    // `lowerBufferElementTypeToStorageType` (which now runs before this pass) materializes a
-    // load of a whole buffer-backed struct or array that is passed to a callee into a
-    // write-once `[TempCallArgImmutableVar]` local, so the callee's argument is a pointer to a
-    // copy rather than the buffer address. The first `undoParameterCopy` run happens before that
-    // materialization, so it cannot remove these temps. Re-running it here presents the borrow
-    // pass with the original load, letting it pass the address of an immutable buffer location
-    // through directly instead of the temp, exactly as it did before the pass reordering. It
-    // must run before `transformByValueParamsToBorrows` (not after) so the snapshot temps that
-    // pass deliberately creates for arguments that are not from an immutable location keep their
-    // by-value copy semantics.
+    // `lowerBufferElementTypeToStorageType` materializes a whole-composite load that goes through
+    // a storage-to-logical cast into a local var decorated `[TempCallArgImmutableVar]`, a
+    // write-once temp (slang-ir-lower-buffer-element-type.cpp). Its cast-propagation steps
+    // dissolve that var again for most uses, but a value that reaches a call argument keeps it,
+    // so the callee receives the address of a per-thread copy of the buffer data instead of the
+    // buffer location. The first `undoParameterCopy` run above happens before buffer lowering,
+    // so it cannot remove these vars. Consider:
+    //
+    //     property ConstantBuffer<Params> gParams { get { return bufferAt<Params>(address); } }
+    //     [noinline] float distanceToPlanes(const Params params, float3 p);
+    //     distanceToPlanes(gParams, p);
+    //
+    // Re-running the pass here dissolves the var and hands the call the buffer location. For a
+    // callee that buffer lowering already specialized to a borrow-in parameter, this re-run is
+    // what forwards the address, since the borrow pass skips those callees; for a callee still
+    // taking the value by value, such as an array parameter, the argument is again a load from
+    // an immutable buffer location, which the borrow pass then forwards directly. The re-run
+    // must stay before the borrow pass: that pass creates its own load-initialized
+    // `[TempCallArgImmutableVar]` snapshot vars for arguments that are not from an immutable
+    // location, and dissolving those would turn a by-value copy taken at the call into a live
+    // pointer. The gate reuses the borrow pass's predicate, so host-family targets (executables
+    // and shared libraries) get their first `undoParameterCopy` run here and dissolve the same
+    // buffer-lowering vars; Metal shares this arm, though its constant and argument buffers keep
+    // the native layout its reflection reports, so fewer Metal shapes materialize the var.
     if ((isCPUTarget(targetRequest) && !isCPUTargetViaLLVM(targetRequest)) ||
         isCUDATarget(targetRequest) || isMetalTarget(targetRequest))
     {
         SLANG_PASS(undoParameterCopy);
+        validateIRModuleIfEnabled(codeGenContext, irModule);
         SLANG_PASS(transformByValueParamsToBorrows, targetRequest, codeGenContext->getSink());
     }
 
