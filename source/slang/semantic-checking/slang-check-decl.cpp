@@ -10587,6 +10587,47 @@ bool SemanticsVisitor::findDefaultInterfaceImpl(
     return doesSignatureMatch;
 }
 
+/// Returns whether to record higher-order conformances for a synthesized forward derivative.
+/// For a generic call such as `curve.eval(t)`, later differentiation looks up the member's
+/// derivative through an interface witness table. Free functions use direct references and
+/// synthesize their derivatives on demand. Core-module members omit these conformances to keep
+/// the witness tables small.
+static bool shouldRecordHigherOrderDiffWitness(SynthesizedFuncDecl* synFuncDecl)
+{
+    SLANG_RELEASE_ASSERT(
+        synFuncDecl->irOp == kIROp_ForwardDifferentiate && synFuncDecl->operands.getCount() == 1);
+    auto baseDeclRef = as<DeclRefBase>(synFuncDecl->operands[0]);
+    auto baseDecl = baseDeclRef ? as<FunctionDeclBase>(baseDeclRef->getDecl()) : nullptr;
+    SLANG_RELEASE_ASSERT(baseDecl);
+    return !isFromCoreModule(baseDecl) && getParentAggTypeDeclBase(baseDecl) != nullptr;
+}
+
+SubtypeWitness* SemanticsVisitor::findSynthesizedHigherOrderDiffWitness(
+    SynthesizedFuncDecl* synFuncDecl,
+    Type* subType,
+    Type* superType)
+{
+    SubtypeWitness* result = nullptr;
+    auto candidateExtensions = getShared()->getCandidateExtensionsForTypeDecl(synFuncDecl);
+    for (auto extDecl : candidateExtensions)
+    {
+        auto extDeclRef = applyExtensionToType(extDecl, subType);
+        if (!extDeclRef)
+            continue;
+        for (auto inheritanceDecl : extDecl->getDirectMemberDeclsOfType<InheritanceDecl>())
+        {
+            auto inheritanceDeclRef = m_astBuilder->getMemberDeclRef(extDeclRef, inheritanceDecl);
+            auto baseType = getBaseType(m_astBuilder, inheritanceDeclRef);
+            if (!baseType || !baseType->equals(superType))
+                continue;
+            SLANG_RELEASE_ASSERT(!result);
+            result =
+                m_astBuilder->getDeclaredSubtypeWitness(subType, superType, inheritanceDeclRef);
+        }
+    }
+    return result;
+}
+
 Type* SemanticsVisitor::getForwardDiffFuncInterfaceType(Type* baseType)
 {
     auto diffTypeInfoWitness = getDiffTypeInfoWitness(baseType);
@@ -10897,15 +10938,8 @@ bool SemanticsVisitor::findWitnessForInterfaceRequirement(
             {
                 ensureDecl(constraintSubCallableDeclRef, DeclCheckState::ReadyForLookup);
 
-                // `IForwardDifferentiable.fwd_diff` is `[MaybeDifferentiable]`, so a witness table
-                // may omit the higher-order derivative of a synthesized forward derivative
-                // function. If we eagerly chase that optional constraint while building the first
-                // `IForwardDifferentiable` witness table, lookup can recurse through the same
-                // synthesized `fwd_diff` conformance. Record absence here; explicit higher-order
-                // differentiation still goes through the hard conformance paths. This uses the
-                // same `NoneWitness` representation as the ordinary optional-constraint fallback
-                // below and the generic solver's optional witness arguments; `visitNoneWitness`
-                // lowers it to the sentinel witness table consumed by optional constraint checks.
+                // Resolving this optional constraint in general can recurse through the same
+                // synthesized conformance, so it is looked up directly.
                 if (isOptionalConstraint &&
                     as<FuncConstraintDecl>(requiredConstraintDeclRef.getDecl()))
                 {
@@ -10914,9 +10948,17 @@ bool SemanticsVisitor::findWitnessForInterfaceRequirement(
                     {
                         if (synFuncDecl->irOp == kIROp_ForwardDifferentiate)
                         {
+                            SubtypeWitness* witness = nullptr;
+                            if (shouldRecordHigherOrderDiffWitness(synFuncDecl))
+                                witness = findSynthesizedHigherOrderDiffWitness(
+                                    synFuncDecl,
+                                    constraintSub,
+                                    constraintSup);
                             witnessTable->add(
                                 requiredConstraintDeclRef.getDecl(),
-                                m_astBuilder->getOrCreate<NoneWitness>());
+                                witness
+                                    ? RequirementWitness(witness)
+                                    : RequirementWitness(m_astBuilder->getOrCreate<NoneWitness>()));
                             return true;
                         }
                     }
