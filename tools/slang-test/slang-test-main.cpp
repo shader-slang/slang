@@ -2591,8 +2591,10 @@ static SlangResult _initSlangCompiler(TestContext* context, CommandLine& ioCmdLi
             String rootPath;
             SLANG_RETURN_ON_FAIL(TestToolUtil::getRootPath(context->exePath.getBuffer(), rootPath));
             String includePath;
-            SLANG_RETURN_ON_FAIL(
-                TestToolUtil::getIncludePath(rootPath, "external/nvapi/nvHLSLExtns.h", includePath))
+            SLANG_RETURN_ON_FAIL(TestToolUtil::getIncludePath(
+                rootPath,
+                "external/nvapi/nvHLSLExtns.h",
+                includePath));
 
             StringBuilder buf;
 
@@ -8096,7 +8098,7 @@ SlangResult innerMain(int argc, char** argv)
 
     // The context holds useful things used during testing
     TestContext context;
-    SLANG_RETURN_ON_FAIL(context.init(argv[0]))
+    SLANG_RETURN_ON_FAIL(context.init(argv[0]));
 
     // Work out what backends/pass-thrus are available. The "Supported backends:" line is
     // informational and gated on verbosity, which is only known after Options::parse below, so we
