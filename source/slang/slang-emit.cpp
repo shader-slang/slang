@@ -2764,9 +2764,23 @@ Result linkAndOptimizeIR(
     // passed by reference. SPIR-V does the same transformation earlier, because the pass changes
     // how `lowerBufferElementTypeToStorageType` sees array parameters. On the CUDA family the pass
     // also passes entry-point uniform parameters to such callees by address.
+    //
+    // `lowerBufferElementTypeToStorageType` (which now runs before this pass) materializes a
+    // load of a whole buffer-backed struct or array that is passed to a callee into a
+    // write-once `[TempCallArgImmutableVar]` local, so the callee's argument is a pointer to a
+    // copy rather than the buffer address. The first `undoParameterCopy` run happens before that
+    // materialization, so it cannot remove these temps. Re-running it here presents the borrow
+    // pass with the original load, letting it pass the address of an immutable buffer location
+    // through directly instead of the temp, exactly as it did before the pass reordering. It
+    // must run before `transformByValueParamsToBorrows` (not after) so the snapshot temps that
+    // pass deliberately creates for arguments that are not from an immutable location keep their
+    // by-value copy semantics.
     if ((isCPUTarget(targetRequest) && !isCPUTargetViaLLVM(targetRequest)) ||
         isCUDATarget(targetRequest) || isMetalTarget(targetRequest))
+    {
+        SLANG_PASS(undoParameterCopy);
         SLANG_PASS(transformByValueParamsToBorrows, targetRequest, codeGenContext->getSink());
+    }
 
     // Rewrite functions that return arrays to return them via `out` parameter,
     // since our target languages doesn't allow returning arrays. This runs after
