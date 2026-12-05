@@ -850,8 +850,9 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
                 if (result == AddressSpace::Uniform)
                     result = addressSpace;
                 else
-                    SLANG_UNEXPECTED("Var layout contains conflicting resource uses, cannot "
-                                     "resolve a storage class address space.");
+                    SLANG_UNEXPECTED(
+                        "Var layout contains conflicting resource uses, cannot "
+                        "resolve a storage class address space.");
             }
         }
         auto systemValueAttr = varLayout->findSystemValueSemanticAttr();
@@ -1148,8 +1149,11 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
                 }
             }
 
-            // If the user is requesting variable pointers, we don't need to do any transform.
-            if (m_sharedContext->m_needVariablePointer)
+            // Variable pointers only lift the memory-object-declaration rule for
+            // StorageBuffer and Workgroup pointers (not Function, Private, etc.).
+            if (m_sharedContext->m_needVariablePointer &&
+                (ptrType->getAddressSpace() == AddressSpace::StorageBuffer ||
+                 ptrType->getAddressSpace() == AddressSpace::GroupShared))
             {
                 newArgs.add(arg);
                 continue;
