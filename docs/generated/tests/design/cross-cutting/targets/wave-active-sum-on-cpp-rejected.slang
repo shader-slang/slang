@@ -16,7 +16,7 @@
 // HLSL accepts it (see the smoke test on per-target lowering) while
 // C++ rejects with E36107.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cpp -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cpp -entry main -stage compute
 
 RWStructuredBuffer<int> outBuf;
 

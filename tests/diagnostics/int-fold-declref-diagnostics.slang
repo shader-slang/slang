@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Fold diagnostics for a `static const` are reported once, by the fold that first sees the
 // operand values (see `SemanticsVisitor::getFoldDiagnosticSink`).

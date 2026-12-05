@@ -14,7 +14,7 @@
 // A struct declared to conform to an interface but missing one
 // of its required members triggers E38100.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IFoo
 {

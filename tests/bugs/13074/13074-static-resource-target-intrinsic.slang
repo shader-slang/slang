@@ -2,7 +2,7 @@
 // the current target. Resource-global legalization must reject the applicable HLSL definition
 // below, while allowing the CUDA-only function whose body is emitted for HLSL.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment
 
 Texture2D<float4> inputTexture;
 static Texture2D<float4> cachedTexture;

@@ -1,6 +1,6 @@
 // Test that [WaveSize(3)] produces error E31103 (must be power of 2 between 4-128).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
 
 [WaveSize(3)]
 /*CHECK:

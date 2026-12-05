@@ -14,7 +14,7 @@
 // listed in the base list. A `float` tag drives the invalid-tag-type
 // branch. CHECK pins the observed E32000 and the `'float'` substitution.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 enum E : float { A, B }
 //CHECK: ^^^^^ invalid enum tag type

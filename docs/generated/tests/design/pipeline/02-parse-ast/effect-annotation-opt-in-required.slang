@@ -17,7 +17,7 @@
 // separator rather than about the annotation syntax as a whole is what shows
 // the clause was never recognised as an annotation at all.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 Texture2D tex <string uiName = "Tex"; int uiOrder = 3;>;
 //CHECK:                            ^ error E20001

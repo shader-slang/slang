@@ -3,7 +3,7 @@
 // or an rvalue cannot be aliased as thread-group-shared memory, so it is rejected
 // (shader-slang/slang#10641; aligns with HLSL proposal 0043, `groupshared` Arguments).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry computeMain -stage compute
 
 static const uint N = 8;
 groupshared uint sharedData[N];

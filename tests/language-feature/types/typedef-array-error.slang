@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // shader-slang/slang#11567: parseTypeDef now reads the alias name through the shared
 // declarator parser (parseDeclarator -> expectIdentifier) instead of a bare

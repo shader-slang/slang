@@ -16,7 +16,7 @@
 // resolves; the bare `a` falls through every scope and is reported as
 // an undefined identifier.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
 
 cbuffer C { float a; } c;
 

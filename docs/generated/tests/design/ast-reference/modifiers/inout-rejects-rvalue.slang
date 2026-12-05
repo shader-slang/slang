@@ -14,7 +14,7 @@
 // reject the call; CHECK pins the argument-not-an-l-value error code rather than
 // the message wording, which is the stable part of the diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void inc(inout int x)
 {

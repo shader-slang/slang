@@ -16,7 +16,7 @@
 // mismatch, proving misuse is rejected up front rather than reaching the
 // GLSL backend and producing invalid output.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target glsl -entry main -stage fragment
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target glsl -entry main -stage fragment
 
 [shader("fragment")]
 float4 main() : SV_Target

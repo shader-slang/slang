@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -DDEFAULT_UNSCOPED=0
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -unscoped-enum -DDEFAULT_UNSCOPED=1
+//TEST:SIMPLE(diag=CHECK): -DDEFAULT_UNSCOPED=0
+//TEST:SIMPLE(diag=CHECK): -unscoped-enum -DDEFAULT_UNSCOPED=1
 
 // Complementary test for unscoped-enum.slang. This test verifies that
 // an enumeration is not unscoped in the following cases:

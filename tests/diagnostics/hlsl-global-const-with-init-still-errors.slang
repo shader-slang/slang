@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag): -target hlsl -entry main
+//TEST:SIMPLE(diag=diag): -target hlsl -entry main
 
 // Test to ensure HLSL mode still produces the diagnostic for global const with initializers
 // This verifies our fix doesn't break existing HLSL behavior

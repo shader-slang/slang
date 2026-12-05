@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -no-codegen
+//TEST:SIMPLE(diag=CHECK): -no-codegen
 
 signed signedValue;
 /*CHECK:

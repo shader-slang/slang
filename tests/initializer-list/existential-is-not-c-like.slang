@@ -1,7 +1,7 @@
 // Test that in Slang 2026, it is no longer valid to default initialize an existential value.
 #lang 2026
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv
 interface IBSDF
 {
     float3 eval(float3 wi, float3 wo);

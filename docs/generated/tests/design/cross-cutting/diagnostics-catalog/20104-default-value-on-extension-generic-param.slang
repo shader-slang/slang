@@ -15,7 +15,7 @@
 // default value for one can never be used. The CHECK pins the error that
 // rejects the default on the extension's generic parameter.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 struct S<T> { T v; }
 extension<T = int> S<T> { int f() { return 0; } }
 void main() {}

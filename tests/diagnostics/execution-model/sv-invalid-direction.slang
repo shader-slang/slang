@@ -5,7 +5,7 @@
 // Complements `sv-output-direction-mismatch.slang`, which covers the
 // pure-`out` path through system-value validation.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

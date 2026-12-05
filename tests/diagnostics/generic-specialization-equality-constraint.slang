@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // A failing *equality* constraint (`where T == int`) is solved by the same
 // routine as interface-conformance constraints, but its right-hand side is a

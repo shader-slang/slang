@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target host-callable -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target host-callable -entry main -stage compute
 
 // On a CPU-like target neither `checkGetStringHashInsts` nor `performTypeInlining` runs -- both are
 // gated on the same `!isCpuLikeTarget(...)` predicate -- so the pass that would fold this argument
@@ -11,7 +11,7 @@
 // The check below matches two diagnostics: the getStringHash rejection this test is about (E99999 --
 // the emitter cannot report the checker's E41023 because the checker is skipped here), and the
 // incidental E40100, which host-callable emits because it renames the `main` entry point. The
-// exhaustive DIAGNOSTIC_TEST form requires both to be annotated.
+// exhaustive TEST form requires both to be annotated.
 
 RWStructuredBuffer<uint> outputBuffer;
 uniform int sel;

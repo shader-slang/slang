@@ -16,7 +16,7 @@
 // `public` member would be legal. The CHECK pins the E30601 rejection of
 // `g`, which can only fire if `Inner` resolved to `internal` transitively.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2026
+//TEST:SIMPLE(diag=CHECK):-std 2026
 
 public module nestedAggregateTransitive2026;
 

@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E20019.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 struct Wrap<T> { T value; }
 Wrap<volatile int> w;
 void main() { w.value; }

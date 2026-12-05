@@ -34,6 +34,7 @@
 #include "slangc-tool.h"
 #include "slangi-tool.h"
 #include "test-context.h"
+#include "test-keyword-util.h"
 #include "test-output-path-util.h"
 #include "test-reporter.h"
 #include "test-target-util.h"
@@ -71,12 +72,6 @@ static const char* kValidateWithDownstreamCompilerOption = "-validate-with-downs
 // Options for a particular test
 struct TestOptions
 {
-    enum Type
-    {
-        Normal,     ///< A regular test
-        Diagnostic, ///< Diagnostic tests will always run (as form of failure is being tested)
-    };
-
     // Small helper to help consistently interrogating for filecheck usage
     bool getFileCheckPrefix(String& prefix) const
     {
@@ -104,8 +99,6 @@ struct TestOptions
         String value;
         return !commandOptions.tryGetValue("cache-device", value) || value != "false";
     }
-
-    Type type = Type::Normal;
 
     String command;
     List<String> args;
@@ -759,6 +752,29 @@ static SlangResult _addTestLine(
     return SLANG_OK;
 }
 
+// Reports a gather-phase message on the reporter, or to stderr when no reporter exists (a
+// gather pass without a context). The two sinks disagree about who owns the line ending: the
+// stderr form appends it, while the reporter path relies on the reporter adding it for
+// error messages. Stating each message once keeps the gather paths of `_gatherTestsForFile`
+// short.
+static void _reportGatherMessage(
+    TestReporter* testReporter,
+    TestMessageType type,
+    const char* format,
+    ...)
+{
+    va_list args;
+    va_start(args, format);
+    StringBuilder builder;
+    StringUtil::append(format, args, builder);
+    va_end(args);
+
+    if (testReporter)
+        testReporter->message(type, builder.produceString());
+    else
+        fprintf(stderr, "%s\n", builder.getBuffer());
+}
+
 // Try to read command-line options from the test file itself
 static SlangResult _gatherTestsForFile(
     String filePath,
@@ -780,22 +796,12 @@ static SlangResult _gatherTestsForFile(
     {
         if (retryCount)
         {
-            if (testReporter)
-            {
-                testReporter->messageFormat(
-                    TestMessageType::Info,
-                    "Retrying to read test file '%s' (attempt %d)",
-                    filePath.getBuffer(),
-                    retryCount + 1);
-            }
-            else
-            {
-                fprintf(
-                    stderr,
-                    "Retrying to read test file '%s' (attempt %d)\n",
-                    filePath.getBuffer(),
-                    retryCount + 1);
-            }
+            _reportGatherMessage(
+                testReporter,
+                TestMessageType::Info,
+                "Retrying to read test file '%s' (attempt %d)",
+                filePath.getBuffer(),
+                retryCount + 1);
             std::this_thread::sleep_for(std::chrono::milliseconds(retryCount * 100));
         }
         readResult = Slang::File::readAllText(filePath, fileContents);
@@ -803,23 +809,12 @@ static SlangResult _gatherTestsForFile(
     if (SLANG_FAILED(readResult))
     {
         // Log file reading failure with details (thread-safe)
-        if (testReporter)
-        {
-            testReporter->messageFormat(
-                TestMessageType::RunError,
-                "Failed to read test file '%s' (error: 0x%08X)",
-                filePath.getBuffer(),
-                (unsigned int)readResult);
-        }
-        else
-        {
-            // Fallback to stderr if no context available
-            fprintf(
-                stderr,
-                "Failed to read test file '%s' (error: 0x%08X)\n",
-                filePath.getBuffer(),
-                (unsigned int)readResult);
-        }
+        _reportGatherMessage(
+            testReporter,
+            TestMessageType::RunError,
+            "Failed to read test file '%s' (error: 0x%08X)",
+            filePath.getBuffer(),
+            (unsigned int)readResult);
         return readResult;
     }
 
@@ -865,13 +860,22 @@ static SlangResult _gatherTestsForFile(
 
         const UnownedStringSlice disablePrefix = UnownedStringSlice::fromLiteral("DISABLE_");
 
+        // The keyword as the file spells it, for error messages; `command` below loses the
+        // DISABLE_ prefix to the strip.
+        const UnownedStringSlice originalCommand = command;
+
         TestDetails testDetails;
+
+        // Whether the line carried the DISABLE_ prefix, so an error about the line can name
+        // the keyword that preserves its state.
+        bool hadDisablePrefix = false;
 
         {
             if (command.startsWith(disablePrefix))
             {
                 testDetails.options.isEnabled = false;
                 command = command.tail(disablePrefix.getLength());
+                hadDisablePrefix = true;
             }
         }
 
@@ -880,22 +884,12 @@ static SlangResult _gatherTestsForFile(
             SlangResult testRes = _gatherTestOptions(&cursor, testDetails.options);
             if (SLANG_FAILED(testRes))
             {
-                if (context && context->getTestReporter())
-                {
-                    context->getTestReporter()->messageFormat(
-                        TestMessageType::RunError,
-                        "Failed to parse TEST directive in file '%s' (error: 0x%08X)",
-                        filePath.getBuffer(),
-                        (unsigned int)testRes);
-                }
-                else
-                {
-                    fprintf(
-                        stderr,
-                        "Failed to parse TEST directive in file '%s' (error: 0x%08X)\n",
-                        filePath.getBuffer(),
-                        (unsigned int)testRes);
-                }
+                _reportGatherMessage(
+                    testReporter,
+                    TestMessageType::RunError,
+                    "Failed to parse TEST directive in file '%s' (error: 0x%08X)",
+                    filePath.getBuffer(),
+                    (unsigned int)testRes);
                 return testRes;
             }
             applyMacroSubstitution(filePath, testDetails);
@@ -910,42 +904,45 @@ static SlangResult _gatherTestsForFile(
 
             SLANG_RETURN_ON_FAIL(_addTestLine(filePath, testDetails, outTestList, context));
         }
-        else if (command == "DIAGNOSTIC_TEST")
-        {
-            SlangResult diagRes = _gatherTestOptions(&cursor, testDetails.options);
-            if (SLANG_FAILED(diagRes))
-            {
-                if (context && context->getTestReporter())
-                {
-                    context->getTestReporter()->messageFormat(
-                        TestMessageType::RunError,
-                        "Failed to parse DIAGNOSTIC_TEST directive in file '%s' (error: 0x%08X)",
-                        filePath.getBuffer(),
-                        (unsigned int)diagRes);
-                }
-                else
-                {
-                    fprintf(
-                        stderr,
-                        "Failed to parse DIAGNOSTIC_TEST directive in file '%s' (error: 0x%08X)\n",
-                        filePath.getBuffer(),
-                        (unsigned int)diagRes);
-                }
-                return diagRes;
-            }
-            applyMacroSubstitution(filePath, testDetails);
-
-            SLANG_RETURN_ON_FAIL(
-                _normalizeTestOutputPaths(filePath, testDetails.options.args, context));
-
-            // Mark that it is a diagnostic test
-            testDetails.options.type = TestOptions::Type::Diagnostic;
-            SLANG_RETURN_ON_FAIL(_addTestLine(filePath, testDetails, outTestList, context));
-        }
         else
         {
-            // Hmm we don't know what kind of test this actually is.
-            // Assume that's ok and this *isn't* a test and ignore.
+            // An unrecognized directive that is shaped like a test keyword is likely a misspelled
+            // or stale one, for example `//DISABLED_TEST:`. Silently skipping such a line drops
+            // its tests from the run without a trace, so we fail the file instead. Directives of
+            // another shape, for example `//CHECK:` annotations and `//TEST_INPUT:` inputs, are
+            // not test keywords and stay silently ignored. TestKeywordUtil::classify owns which
+            // tokens count as test-shaped, and its unit tests pin the outcomes.
+            const auto decision = TestKeywordUtil::classify(command);
+            if (decision == TestKeywordUtil::Decision::FailRemovedDiagnosticTest)
+            {
+                // A stale DIAGNOSTIC_TEST line names the keyword that the diag= option replaced,
+                // so give the one fix that makes the line a test again. The replacement preserves
+                // the line's disabled state.
+                _reportGatherMessage(
+                    testReporter,
+                    TestMessageType::RunError,
+                    "The DIAGNOSTIC_TEST keyword is removed. Use %s in file '%s': the diag= "
+                    "option does the diagnostic work.",
+                    TestKeywordUtil::getRemovedDiagnosticTestReplacement(hadDisablePrefix),
+                    filePath.getBuffer());
+                return SLANG_FAIL;
+            }
+            if (decision == TestKeywordUtil::Decision::FailUnrecognized)
+            {
+                // The message spells the keyword as the file does, before the DISABLE_ strip, so
+                // the reader can find the line it names.
+                _reportGatherMessage(
+                    testReporter,
+                    TestMessageType::RunError,
+                    "Unrecognized test keyword '%.*s' in file '%s'. "
+                    "The test keywords are TEST, DISABLE_TEST and TEST_IGNORE_FILE. "
+                    "A line with an unknown keyword is not a test, so its tests would not run.",
+                    (int)originalCommand.getLength(),
+                    originalCommand.begin(),
+                    filePath.getBuffer());
+                return SLANG_FAIL;
+            }
+            // The line is data (classified Ignore), not a test; skip it.
             skipToEndOfLine(&cursor);
         }
     }
@@ -2702,49 +2699,6 @@ static SlangResult _executeBinary(const UnownedStringSlice& hexDump, ExecuteResu
     return _executeBinaryFile(UnownedStringSlice(fileName), outExeRes);
 }
 
-static bool _areDiagnosticsEqual(const UnownedStringSlice& a, const UnownedStringSlice& b)
-{
-    ParseDiagnosticUtil::OutputInfo outA, outB;
-
-    // If we can't parse, we can't match, so fail.
-    if (SLANG_FAILED(ParseDiagnosticUtil::parseOutputInfo(a, outA)) ||
-        SLANG_FAILED(ParseDiagnosticUtil::parseOutputInfo(b, outB)))
-    {
-        fprintf(stderr, "Error: Unable to parse diagnostics for diagnostic test\n");
-        return false;
-    }
-
-    // The result codes must match, and std out
-    if (outA.resultCode != outB.resultCode ||
-        !StringUtil::areLinesEqual(outA.stdOut.getUnownedSlice(), outB.stdOut.getUnownedSlice()))
-    {
-        return false;
-    }
-
-    // Parse the compiler diagnostics and make sure they are the same.
-    // Ignores line number differences
-    return ParseDiagnosticUtil::areEqual(
-        outA.stdError.getUnownedSlice(),
-        outB.stdError.getUnownedSlice(),
-        ParseDiagnosticUtil::EqualityFlag::IgnoreLineNos);
-}
-
-static bool _areResultsEqual(TestOptions::Type type, const String& a, const String& b)
-{
-    switch (type)
-    {
-    case TestOptions::Type::Diagnostic:
-        return _areDiagnosticsEqual(a.getUnownedSlice(), b.getUnownedSlice());
-    case TestOptions::Type::Normal:
-        return a == b;
-    default:
-        {
-            SLANG_ASSERT(!"Unknown test type");
-            return false;
-        }
-    }
-}
-
 static String _calcModulePath(const TestInput& input)
 {
     // Make the module name the same as the source file
@@ -2799,7 +2753,7 @@ TestResult runDocTest(TestContext* context, TestInput& input)
     TestResult result = TestResult::Pass;
 
     // Otherwise we compare to the expected output
-    if (!_areResultsEqual(input.testOptions->type, expectedOutput, actualOutput))
+    if (expectedOutput != actualOutput)
     {
         context->getTestReporter()->dumpOutputDifference(expectedOutput, actualOutput);
         result = TestResult::Fail;
@@ -3654,7 +3608,7 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
     }
     else
     {
-        if (!_areResultsEqual(input.testOptions->type, expectedOutput, actualOutput))
+        if (expectedOutput != actualOutput)
         {
             if (expectedOutput.startsWith("CONTAINS"))
             {
@@ -3855,7 +3809,9 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
         actualOutput,
         exitCodeMismatch,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
-        [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
+        // Exact string comparison, not _validateOutput's default line-based compare: this
+        // preserves the byte-exact .expected comparison the tests are written against.
+        [](auto e, auto a) { return e == a; });
 }
 
 TestResult runSimpleLineTest(TestContext* context, TestInput& input)
@@ -3974,7 +3930,9 @@ TestResult runInterpreterTest(TestContext* context, TestInput& input)
         actualOutput,
         exitCodeMismatch,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
-        [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
+        // Exact string comparison, not _validateOutput's default line-based compare: this
+        // preserves the byte-exact .expected comparison the tests are written against.
+        [](auto e, auto a) { return e == a; });
 }
 
 TestResult runDispatcherTest(TestContext* context, TestInput& input)
@@ -4009,7 +3967,9 @@ TestResult runDispatcherTest(TestContext* context, TestInput& input)
         actualOutput,
         false,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
-        [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
+        // Exact string comparison, not _validateOutput's default line-based compare: this
+        // preserves the byte-exact .expected comparison the tests are written against.
+        [](auto e, auto a) { return e == a; });
 }
 
 TestResult runCompile(TestContext* context, TestInput& input)
@@ -6437,27 +6397,6 @@ TestResult runTest(
     String const& testName,
     TestOptions const& testOptions)
 {
-    // A diagnostic test needs the same backends as a test of the same command line. Consider this
-    // example:
-    //
-    //     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target dxil -profile ps_6_0 -entry main
-    //
-    // slangc looks for dxc before it emits code for `-target dxil`, so the test cannot see the
-    // diagnostic on a machine without dxc. We read the requirements from the arguments, as the
-    // `SIMPLE` runner does, and return without a run, because a diagnostic test has nothing else
-    // to report while we collect requirements.
-    if (context->isCollectingRequirements() && testOptions.type == TestOptions::Diagnostic)
-    {
-        CommandLine cmdLine;
-        for (const auto& arg : testOptions.args)
-            cmdLine.addArg(arg);
-        const SlangResult res =
-            _extractSlangCTestRequirements(cmdLine, context->getTestRequirements());
-        SLANG_ASSERT(SLANG_SUCCEEDED(res));
-        SLANG_UNUSED(res);
-        return TestResult::Pass;
-    }
-
     auto testInfo = _findTestCommandInfoByCommand(testOptions.command.getUnownedSlice());
 
     if (testInfo)
@@ -6875,7 +6814,7 @@ static bool _readsExpectedFile(const TestOptions& options)
 // `_validateOutput` runs only the `diag=` check for such a line, so the `CHECK` lines of
 // `filecheck=` are never run. Consider a preprocessor test:
 //
-//     //DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,diag=diag):-E
+//     //TEST:SIMPLE(filecheck=CHECK,diag=diag):-E
 //
 // The `diag=` check looks only at the diagnostics in the standard error. The text that `-E` writes
 // to the standard output is never checked, and a wrong `CHECK` line stays unnoticed. We report the
@@ -6893,7 +6832,7 @@ static bool _hasBothFileCheckAndDiag(const TestOptions& options)
 // Consider a file with two test lines:
 //
 //     //TEST:SIMPLE(filecheck=CHECK): -target spirv
-//     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//     //TEST:SIMPLE(diag=CHECK): -target hlsl
 //
 // Output of line 1 is checked with the annotations, and `foo.slang.1.expected` is never read. The
 // file is dead, and it can show an old output format that misleads people.

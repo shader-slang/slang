@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag,exit-code=0):
+//TEST:SIMPLE(diag=diag,exit-code=0):
 
 // For-loop trip-count inference with operand types. For a loop of the form
 // `for (T i = init; i OP bound; i STEP step)` with constant `init`, `bound` and `step`, the

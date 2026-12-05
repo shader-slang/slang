@@ -26,7 +26,7 @@ snapshot taken at the end of Phase D, and the tests FileCheck that block
 with
 `//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -dump-ir -o - -entry main -stage compute`.
 For the Phase D validators, which surface as diagnostics rather than as
-IR shape, the tests use `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` with
+IR shape, the tests use `//TEST:SIMPLE(diag=CHECK):` with
 caret-anchored annotations and the diagnostic code.
 
 Every conditional gate the doc lists is covered by a paired test: the

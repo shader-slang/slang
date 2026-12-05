@@ -13,7 +13,7 @@
 // private to S, so the visibility step rejects it from a call site outside S.
 // CHECK pins the not-accessible diagnostic on the member name.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S
 {

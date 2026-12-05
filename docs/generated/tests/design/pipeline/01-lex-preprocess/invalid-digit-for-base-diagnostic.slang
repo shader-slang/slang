@@ -16,7 +16,7 @@
 // rather than on the whole token, and it is pinned to E10003 with the
 // offending digit and base in the message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 static const int bad = 0b102;
 //CHECK:                   ^ invalid digit for base-2 literal: '2'

@@ -15,7 +15,7 @@
 // a range test, not just an upper-limit test. The caret-anchored CHECK
 // pins the reported column on the subscript expression.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cuda -entry computeMain -stage compute
 
 RWStructuredBuffer<int> outBuf;
 static const int arr[4] = { 1, 2, 3, 4 };

@@ -1,8 +1,8 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=SLANG): -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE_EX(diag=GLSL): -lang glsl tests/diagnostics/declaration-as-condition.slang -DGLSL_TEST -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE_EX(diag=SCOPE): -lang hlsl tests/diagnostics/declaration-as-condition.slang -DSCOPE_TEST -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE_EX(diag=DO_WHILE): -lang hlsl tests/diagnostics/declaration-as-condition.slang -DDO_WHILE_TEST -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE_EX(diag=DECLARATOR): -lang hlsl tests/diagnostics/declaration-as-condition.slang -DDECLARATOR_TEST -no-codegen
+//TEST:SIMPLE(diag=SLANG): -no-codegen
+//TEST:SIMPLE_EX(diag=GLSL): -lang glsl tests/diagnostics/declaration-as-condition.slang -DGLSL_TEST -no-codegen
+//TEST:SIMPLE_EX(diag=SCOPE): -lang hlsl tests/diagnostics/declaration-as-condition.slang -DSCOPE_TEST -no-codegen
+//TEST:SIMPLE_EX(diag=DO_WHILE): -lang hlsl tests/diagnostics/declaration-as-condition.slang -DDO_WHILE_TEST -no-codegen
+//TEST:SIMPLE_EX(diag=DECLARATOR): -lang hlsl tests/diagnostics/declaration-as-condition.slang -DDECLARATOR_TEST -no-codegen
 
 // The Slang-mode run checks for diagnostics on declarations in `if` and `while` conditions.
 // The GLSL-mode run expects a diagnostic for a declaration in an `if` condition. The HLSL

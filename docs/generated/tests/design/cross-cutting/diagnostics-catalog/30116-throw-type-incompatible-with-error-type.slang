@@ -13,7 +13,7 @@
 
 // Throwing a value whose type doesn't match the declared error type triggers the diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct MyErr {}
 

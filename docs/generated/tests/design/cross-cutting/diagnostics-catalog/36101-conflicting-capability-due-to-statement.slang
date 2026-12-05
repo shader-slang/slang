@@ -14,7 +14,7 @@
 // A `__target_switch` case that conflicts with the enclosing
 // function's [require(...)] declaration triggers E36101.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -emit-spirv-directly -entry main -stage compute -skip-spirv-validation
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -emit-spirv-directly -entry main -stage compute -skip-spirv-validation
 
 [require(glsl, _sm_4_0)]
 public void use1()

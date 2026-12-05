@@ -17,7 +17,7 @@
 // assertion: the single annotated suffix error is the *only* diagnostic, so a
 // regression that let the range warning through as well would fail the test.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

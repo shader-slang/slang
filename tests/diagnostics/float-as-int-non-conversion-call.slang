@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // `__floatAsInt` folds a one-argument call on a literal only when the call converts the
 // literal to the floating-point type, as in `float(5)`. A call that reinterprets the bits

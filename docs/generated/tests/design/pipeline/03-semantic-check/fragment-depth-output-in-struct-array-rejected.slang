@@ -15,7 +15,7 @@
 // depth output and accept the signature. CHECK pins E30705, proving the
 // nested contributor was counted.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 struct DepthOut
 {

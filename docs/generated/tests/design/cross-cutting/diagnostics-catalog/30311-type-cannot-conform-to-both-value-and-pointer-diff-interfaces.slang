@@ -13,7 +13,7 @@
 
 // A type cannot conform to both IDifferentiable and IDifferentiablePtrType.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S : IDifferentiable, IDifferentiablePtrType {}
 

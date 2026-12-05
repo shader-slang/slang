@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 // non-exhaustive: cascading notes for visibility errors
 
 // Test that visibility diagnostics for constructors in various declaration

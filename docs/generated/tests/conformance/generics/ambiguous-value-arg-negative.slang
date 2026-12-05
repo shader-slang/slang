@@ -16,7 +16,7 @@
 // the conflicting 7/6 requirements (non-exhaustive skips the
 // trailing "see declaration" note).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 uint len<let N : uint>(int[N] arr, int[N] arr2)
 {

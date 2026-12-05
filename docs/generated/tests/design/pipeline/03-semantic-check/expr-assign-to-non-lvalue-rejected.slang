@@ -13,7 +13,7 @@
 // denotes a value, not a storage location, so the assignment must be
 // rejected before any lowering happens; CHECK pins E30011 on the assignment.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

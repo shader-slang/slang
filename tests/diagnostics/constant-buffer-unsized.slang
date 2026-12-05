@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag): -target spirv
+//TEST:SIMPLE(diag=diag): -target spirv
 
 struct T2 {
     float4 _m0;

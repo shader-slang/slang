@@ -14,7 +14,7 @@
 // HLSL-style mesh output arrays must declare a length. An unbounded
 // `[]` array triggers the missing-size error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage mesh
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage mesh
 
 struct V { float4 pos : SV_POSITION; };
 

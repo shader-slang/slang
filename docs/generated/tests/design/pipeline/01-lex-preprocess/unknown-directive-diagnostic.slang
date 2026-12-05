@@ -13,7 +13,7 @@
 // diagnostic for `#`-introduced names that are not in the directive
 // callback table.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #not_a_real_directive
 /*CHECK:

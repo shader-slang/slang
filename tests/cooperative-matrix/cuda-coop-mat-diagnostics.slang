@@ -3,26 +3,26 @@
 
 // Test 1: double element type is not supported on CUDA (only half / bfloat16 /
 // int8 / uint8 / FloatE4M3 / FloatE5M2 are valid for MatrixA / MatrixB).
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_TYPE, non-exhaustive): -target cuda -entry testUnsupportedType -stage compute
+//TEST:SIMPLE(diag=CHECK_TYPE, non-exhaustive): -target cuda -entry testUnsupportedType -stage compute
 
 // Test 2: invalid shape (8x16 instead of 16x16) for MatrixA on CUDA
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_SHAPE, non-exhaustive): -target cuda -entry testInvalidShape -stage compute
+//TEST:SIMPLE(diag=CHECK_SHAPE, non-exhaustive): -target cuda -entry testInvalidShape -stage compute
 
 // Test 3a: invalid (A, B, C, D) type combination — AType != BType
 // (A=int8 but B=half is not a valid pairing for CUDA mma).
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_COMBO, non-exhaustive): -target cuda -capability cuda_sm_8_0 -entry testInvalidCombinationMismatchedAB -stage compute
+//TEST:SIMPLE(diag=CHECK_COMBO, non-exhaustive): -target cuda -capability cuda_sm_8_0 -entry testInvalidCombinationMismatchedAB -stage compute
 
 // Test 3b: invalid accumulator family — int8/int8 inputs with a half accumulator
 // (integer mma only supports an int32 accumulator).
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_COMBO, non-exhaustive): -target cuda -capability cuda_sm_8_0 -entry testInvalidCombinationInt8HalfAcc -stage compute
+//TEST:SIMPLE(diag=CHECK_COMBO, non-exhaustive): -target cuda -capability cuda_sm_8_0 -entry testInvalidCombinationInt8HalfAcc -stage compute
 
 // Test 3c: invalid accumulator family — bfloat16/bfloat16 inputs with an int
 // accumulator (bf16 mma only supports a float accumulator).
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_COMBO, non-exhaustive): -target cuda -capability cuda_sm_8_0 -entry testInvalidCombinationBf16IntAcc -stage compute
+//TEST:SIMPLE(diag=CHECK_COMBO, non-exhaustive): -target cuda -capability cuda_sm_8_0 -entry testInvalidCombinationBf16IntAcc -stage compute
 
 // Test 3d: invalid accumulator family — fp8/fp8 inputs with mixed half C / float
 // D (the prelude's fp8 helpers only specialize CType == DType).
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_COMBO, non-exhaustive): -target cuda -capability cuda_sm_8_9 -entry testInvalidCombinationFp8MixedAccOutput -stage compute
+//TEST:SIMPLE(diag=CHECK_COMBO, non-exhaustive): -target cuda -capability cuda_sm_8_9 -entry testInvalidCombinationFp8MixedAccOutput -stage compute
 
 // CHECK_TYPE: error 50000: unsupported element type for cooperative matrix
 

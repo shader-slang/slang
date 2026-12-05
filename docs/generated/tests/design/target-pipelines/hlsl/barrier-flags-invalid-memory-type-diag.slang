@@ -24,7 +24,7 @@
 // second caret free for the note, and the code is the identity that survives a
 // message rewording.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
 
 import experimental.workgraph;
 

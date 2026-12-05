@@ -11,7 +11,7 @@
 //META: catalog_name=custom-derivative-signature-mismatch-at-position
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [BackwardDerivativeOf(orig)]
 void derivFunc(inout DifferentialPair<int> p, float dOut) {}
