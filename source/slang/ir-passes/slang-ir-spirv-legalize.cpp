@@ -1148,8 +1148,11 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
                 }
             }
 
-            // If the user is requesting variable pointers, we don't need to do any transform.
-            if (m_sharedContext->m_needVariablePointer)
+            // Variable pointers only lift the memory-object-declaration rule for
+            // StorageBuffer and Workgroup pointers (not Function, Private, etc.).
+            if (m_sharedContext->m_needVariablePointer &&
+                (ptrType->getAddressSpace() == AddressSpace::StorageBuffer ||
+                 ptrType->getAddressSpace() == AddressSpace::GroupShared))
             {
                 newArgs.add(arg);
                 continue;
