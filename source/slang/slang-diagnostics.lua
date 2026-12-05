@@ -5015,7 +5015,7 @@ err(
 
 err(
     "unable-to-load-autodiff-module",
-    38038,
+    38094,
     "unable to load autodiff builtin module",
     span { loc = "location", message = "unable to load the autodiff builtin module" }
 )

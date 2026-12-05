@@ -68,7 +68,7 @@ SlangResult SemanticsContext::ensureAutodiffModuleLoaded(SourceLoc location)
     {
         // The load only fails if the embedded supplement blob is corrupt, or a source-only build
         // fails to compile the supplement on demand. Neither is reachable from a `.slang`
-        // regression test without fault injection, so this diagnostic (38038) has no automated
+        // regression test without fault injection, so this diagnostic has no automated
         // test; the caller in `_checkHigherOrderInvokeExpr` then returns an error expression.
         m_sink->diagnose(Diagnostics::UnableToLoadAutodiffModule{.location = location});
         return loadResult;
