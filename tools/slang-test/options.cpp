@@ -21,7 +21,10 @@ bool isRemovedTestCategoryDirective(const UnownedStringSlice& command, char cons
     return *cursor == '(';
 }
 
-void applyApiAvailability(Options* options, RenderApiFlags userEnabledApis, RenderApiFlags availableApis)
+void applyApiAvailability(
+    Options* options,
+    RenderApiFlags userEnabledApis,
+    RenderApiFlags availableApis)
 {
     options->enabledApis &= availableApis;
     options->synthesizedTestApis &= userEnabledApis;

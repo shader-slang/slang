@@ -360,18 +360,23 @@ SLANG_UNIT_TEST(slangTestDetectsRemovedCategoryDirectives, NoRenderApi)
 {
     using Slang::UnownedStringSlice;
     SLANG_CHECK(isRemovedTestCategoryDirective(
-        UnownedStringSlice::fromLiteral("TEST"), "(compute, vulkan):SIMPLE:"));
+        UnownedStringSlice::fromLiteral("TEST"),
+        "(compute, vulkan):SIMPLE:"));
     SLANG_CHECK(isRemovedTestCategoryDirective(
-        UnownedStringSlice::fromLiteral("DIAGNOSTIC_TEST"), "(dxc):SIMPLE(diag=CHK):"));
+        UnownedStringSlice::fromLiteral("DIAGNOSTIC_TEST"),
+        "(dxc):SIMPLE(diag=CHK):"));
     SLANG_CHECK(isRemovedTestCategoryDirective(
-        UnownedStringSlice::fromLiteral("TEST_CATEGORY"), "(wave, compute)"));
-    SLANG_CHECK(isRemovedTestCategoryDirective(
-        UnownedStringSlice::fromLiteral("TEST_CATEGORY"), ""));
+        UnownedStringSlice::fromLiteral("TEST_CATEGORY"),
+        "(wave, compute)"));
+    SLANG_CHECK(
+        isRemovedTestCategoryDirective(UnownedStringSlice::fromLiteral("TEST_CATEGORY"), ""));
 
     // The command's own options, such as `SIMPLE(filecheck=CHECK)`, follow a ':' and are not
     // category syntax, and an unrelated directive is left alone.
     SLANG_CHECK(!isRemovedTestCategoryDirective(
-        UnownedStringSlice::fromLiteral("TEST"), ":SIMPLE(filecheck=CHECK):"));
+        UnownedStringSlice::fromLiteral("TEST"),
+        ":SIMPLE(filecheck=CHECK):"));
     SLANG_CHECK(!isRemovedTestCategoryDirective(
-        UnownedStringSlice::fromLiteral("TEST_INPUT"), "(stride=4):"));
+        UnownedStringSlice::fromLiteral("TEST_INPUT"),
+        "(stride=4):"));
 }

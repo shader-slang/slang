@@ -6642,9 +6642,9 @@ static void _calcSynthesizedTests(
 //     //TEST:COMPARE_COMPUTE(targets=cuda): -option-b
 //
 // The first line makes a `cuda` test with `-option-a`, and the second line makes a `cuda` test with
-// `-option-b`. They are two different tests. The option `-synthesizedTestApi` of `slang-test` limits
-// every line. A target of an API that the machine does not have is made too: the run loop reports
-// it as ignored (see `_canIgnore`), so the run shows why it did not run. The function sets
+// `-option-b`. They are two different tests. The option `-synthesizedTestApi` of `slang-test`
+// limits every line. A target of an API that the machine does not have is made too: the run loop
+// reports it as ignored (see `_canIgnore`), so the run shows why it did not run. The function sets
 // `outTargetApis` to the APIs that it made tests for.
 static void _calcTargetTests(
     TestContext* context,
@@ -8172,7 +8172,8 @@ SlangResult innerMain(int argc, char** argv)
     {
         SlangSession* session = context.getSession();
 
-        const bool hasLlvm = SLANG_SUCCEEDED(session->checkPassThroughSupport(SLANG_PASS_THROUGH_LLVM));
+        const bool hasLlvm =
+            SLANG_SUCCEEDED(session->checkPassThroughSupport(SLANG_PASS_THROUGH_LLVM));
 
         if (hasLlvm)
         {
@@ -8193,12 +8194,8 @@ SlangResult innerMain(int argc, char** argv)
         context.setInnerMainFunc("slangi", &SlangITool::innerMain);
     }
 
-    SLANG_RETURN_ON_FAIL(Options::parse(
-        argc,
-        argv,
-        StdWriters::getOut(),
-        StdWriters::getError(),
-        &context.options));
+    SLANG_RETURN_ON_FAIL(
+        Options::parse(argc, argv, StdWriters::getOut(), StdWriters::getError(), &context.options));
 
     Options& options = context.options;
 
