@@ -99,6 +99,11 @@ def c : target + textualTarget;
 /// [Target]
 def cpp : target + textualTarget;
 
+/// Represents C++ code generation for host code, such as a program compiled with
+/// `-target host-cpp`, `-target exe` or `-target sharedlib`.
+/// [Target]
+def cpu_host_cpp : cpp;
+
 /// Represents the CUDA code generation target.
 /// [Target]
 def cuda : target + textualTarget;

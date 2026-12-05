@@ -1,18 +1,29 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target glsl -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target metal -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target wgsl -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cuda -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cpp -stage compute -entry computeMain
+//DIAGNOSTIC_TEST:SIMPLE(diag=CAPABILITY):-target spirv -stage compute -entry computeMain
+//DIAGNOSTIC_TEST:SIMPLE(diag=CAPABILITY):-target glsl -stage compute -entry computeMain
+//DIAGNOSTIC_TEST:SIMPLE(diag=CAPABILITY):-target hlsl -stage compute -entry computeMain
+//DIAGNOSTIC_TEST:SIMPLE(diag=CAPABILITY):-target metal -stage compute -entry computeMain
+//DIAGNOSTIC_TEST:SIMPLE(diag=CAPABILITY):-target wgsl -stage compute -entry computeMain
+//DIAGNOSTIC_TEST:SIMPLE(diag=CAPABILITY):-target cuda -stage compute -entry computeMain
+//DIAGNOSTIC_TEST:SIMPLE(diag=CODEGEN):-target cpp -stage compute -entry computeMain
+//DIAGNOSTIC_TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry computeMain -ignore-capabilities
+//DIAGNOSTIC_TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry readHolderMain
 
 // An instance of a class lives on a heap and is reference counted, which only host C++ code
-// can represent. Every other target reports the class that the generated code still uses,
-// instead of emitting code that the target cannot compile. `-target cpp` generates C++ for a
-// shader kernel, whose prelude has no object support, so it is one of those targets.
+// can represent, so every class requires the capability `cpu_host_cpp`. A shader target
+// cannot provide that capability, and capability checking rejects an entry point that uses
+// a class and points at the use.
+//
+// Code generation reports a class that capability checking lets through, instead of emitting
+// code that the target cannot compile. `-target cpp` generates C++ for a shader kernel, whose
+// prelude has no object support. That target has the capability `cpp`, from which
+// `cpu_host_cpp` is derived, and capability checking treats a derived capability as one that
+// the target can enable. `-ignore-capabilities` turns capability checking off.
 
 class Counter
-/*CHECK:
+/*CAPABILITY:
+      ^^^^^^^ see definition of 'Counter'
+*/
+/*CODEGEN:
       ^^^^^^^ 'class' is not supported on this target
       ^^^^^^^ class 'Counter' is used by code generated for target
 */
@@ -21,11 +32,40 @@ class Counter
     __init(int start) { value = start; }
 }
 
+struct Holder
+{
+    Counter counter;
+    int count;
+}
+
+int readCount(Holder holder)
+{
+    return holder.count;
+}
+
 RWStructuredBuffer<int> outputBuffer;
 
 [numthreads(1, 1, 1)]
 void computeMain()
+/*CAPABILITY:
+     ^^^^^^^^^^^ unavailable features in entry point
+     ^^^^^^^^^^^ entrypoint 'computeMain' uses features that are not available in 'compute' stage
+*/
 {
     Counter counter = new Counter(4);
+/*CAPABILITY:
+    ^^^^^^^ see using of 'Counter'
+*/
     outputBuffer[0] = counter.value;
+}
+
+// Capability checking follows the declarations that code refers to. This entry point refers
+// to `Holder`, and to neither `Counter` nor the field of that type, so it passes capability
+// checking and code generation reports the class.
+[numthreads(1, 1, 1)]
+void readHolderMain()
+{
+    Holder holder;
+    holder.count = 3;
+    outputBuffer[0] = readCount(holder);
 }

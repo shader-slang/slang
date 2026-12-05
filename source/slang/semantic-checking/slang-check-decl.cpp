@@ -23207,6 +23207,12 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
         if (!as<AggTypeDeclBase>(parent) || !parent->inferredCapabilityRequirements ||
             parent->inferredCapabilityRequirements->isEmpty())
         {
+            // An instance of a class is a reference-counted heap object, which only host C++
+            // code can allocate and free, so every class requires the host C++ target as if
+            // it were declared with `[require(cpu_host_cpp)]`.
+            if (as<ClassDecl>(parent))
+                localDeclaredCaps.unionWith(CapabilitySet(CapabilityName::cpu_host_cpp));
+
             for (auto mod : parent->modifiers)
             {
                 if (auto decoration = as<RequireCapabilityAttribute>(mod))

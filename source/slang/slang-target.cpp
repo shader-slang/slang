@@ -198,14 +198,9 @@ CapabilitySet TargetRequest::getTargetCaps()
     case CodeGenTarget::CPPSource:
     case CodeGenTarget::CPPHeader:
     case CodeGenTarget::PyTorchCppBinding:
-    case CodeGenTarget::HostExecutable:
     case CodeGenTarget::ShaderSharedLibrary:
-    case CodeGenTarget::HostSharedLibrary:
-    case CodeGenTarget::HostHostCallable:
     case CodeGenTarget::ShaderHostCallable:
-    case CodeGenTarget::HostObjectCode:
     case CodeGenTarget::ShaderObjectCode:
-    case CodeGenTarget::HostLLVMIR:
     case CodeGenTarget::ShaderLLVMIR:
         if (isCPUTargetViaLLVM(this))
         {
@@ -214,6 +209,29 @@ CapabilitySet TargetRequest::getTargetCaps()
         else
         {
             atoms.add(CapabilityName::cpp);
+        }
+        break;
+
+    // Host code is generated as host C++ unless it goes through LLVM. Host C++ has the
+    // capability `cpu_host_cpp`, which is derived from `cpp`: it can use everything that the
+    // C++ of a shader kernel can use, and also the object model of the host prelude, which
+    // declarations such as classes require.
+    case CodeGenTarget::HostCPPSource:
+    case CodeGenTarget::HostExecutable:
+    case CodeGenTarget::HostSharedLibrary:
+    case CodeGenTarget::HostHostCallable:
+    case CodeGenTarget::HostObjectCode:
+    case CodeGenTarget::HostLLVMIR:
+        if (isCPUTargetViaLLVM(this))
+        {
+            atoms.add(CapabilityName::llvm);
+        }
+        else
+        {
+            // Every class requires `cpu_host_cpp`, so a target that has this capability is one
+            // for which the compiler generates the reference counting of class instances.
+            SLANG_ASSERT(doesTargetSupportClassInstances(this));
+            atoms.add(CapabilityName::cpu_host_cpp);
         }
         break;
 
