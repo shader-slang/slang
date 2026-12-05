@@ -34,6 +34,7 @@
 #include "slangc-tool.h"
 #include "slangi-tool.h"
 #include "test-context.h"
+#include "test-keyword-util.h"
 #include "test-output-path-util.h"
 #include "test-reporter.h"
 #include "test-target-util.h"
@@ -751,6 +752,28 @@ static SlangResult _addTestLine(
     return SLANG_OK;
 }
 
+// Reports a gather-phase message on the reporter, or to stderr when no reporter exists (a
+// gather pass without a context). The reporter owns line handling, so the stderr form appends
+// the newline the reporter adds itself. Stating each message once keeps the gather paths of
+// `_gatherTestsForFile` short.
+static void _reportGatherMessage(
+    TestReporter* testReporter,
+    TestMessageType type,
+    const char* format,
+    ...)
+{
+    va_list args;
+    va_start(args, format);
+    StringBuilder builder;
+    StringUtil::append(format, args, builder);
+    va_end(args);
+
+    if (testReporter)
+        testReporter->message(type, builder.produceString());
+    else
+        fprintf(stderr, "%s\n", builder.getBuffer());
+}
+
 // Try to read command-line options from the test file itself
 static SlangResult _gatherTestsForFile(
     String filePath,
@@ -772,22 +795,12 @@ static SlangResult _gatherTestsForFile(
     {
         if (retryCount)
         {
-            if (testReporter)
-            {
-                testReporter->messageFormat(
-                    TestMessageType::Info,
-                    "Retrying to read test file '%s' (attempt %d)",
-                    filePath.getBuffer(),
-                    retryCount + 1);
-            }
-            else
-            {
-                fprintf(
-                    stderr,
-                    "Retrying to read test file '%s' (attempt %d)\n",
-                    filePath.getBuffer(),
-                    retryCount + 1);
-            }
+            _reportGatherMessage(
+                testReporter,
+                TestMessageType::Info,
+                "Retrying to read test file '%s' (attempt %d)",
+                filePath.getBuffer(),
+                retryCount + 1);
             std::this_thread::sleep_for(std::chrono::milliseconds(retryCount * 100));
         }
         readResult = Slang::File::readAllText(filePath, fileContents);
@@ -795,23 +808,12 @@ static SlangResult _gatherTestsForFile(
     if (SLANG_FAILED(readResult))
     {
         // Log file reading failure with details (thread-safe)
-        if (testReporter)
-        {
-            testReporter->messageFormat(
-                TestMessageType::RunError,
-                "Failed to read test file '%s' (error: 0x%08X)",
-                filePath.getBuffer(),
-                (unsigned int)readResult);
-        }
-        else
-        {
-            // Fallback to stderr if no context available
-            fprintf(
-                stderr,
-                "Failed to read test file '%s' (error: 0x%08X)\n",
-                filePath.getBuffer(),
-                (unsigned int)readResult);
-        }
+        _reportGatherMessage(
+            testReporter,
+            TestMessageType::RunError,
+            "Failed to read test file '%s' (error: 0x%08X)",
+            filePath.getBuffer(),
+            (unsigned int)readResult);
         return readResult;
     }
 
@@ -857,13 +859,22 @@ static SlangResult _gatherTestsForFile(
 
         const UnownedStringSlice disablePrefix = UnownedStringSlice::fromLiteral("DISABLE_");
 
+        // The keyword as the file spells it, for error messages; `command` below loses the
+        // DISABLE_ prefix to the strip.
+        const UnownedStringSlice originalCommand = command;
+
         TestDetails testDetails;
+
+        // Whether the line carried the DISABLE_ prefix, so an error about the line can name
+        // the keyword that preserves its state.
+        bool hadDisablePrefix = false;
 
         {
             if (command.startsWith(disablePrefix))
             {
                 testDetails.options.isEnabled = false;
                 command = command.tail(disablePrefix.getLength());
+                hadDisablePrefix = true;
             }
         }
 
@@ -872,22 +883,12 @@ static SlangResult _gatherTestsForFile(
             SlangResult testRes = _gatherTestOptions(&cursor, testDetails.options);
             if (SLANG_FAILED(testRes))
             {
-                if (context && context->getTestReporter())
-                {
-                    context->getTestReporter()->messageFormat(
-                        TestMessageType::RunError,
-                        "Failed to parse TEST directive in file '%s' (error: 0x%08X)",
-                        filePath.getBuffer(),
-                        (unsigned int)testRes);
-                }
-                else
-                {
-                    fprintf(
-                        stderr,
-                        "Failed to parse TEST directive in file '%s' (error: 0x%08X)\n",
-                        filePath.getBuffer(),
-                        (unsigned int)testRes);
-                }
+                _reportGatherMessage(
+                    testReporter,
+                    TestMessageType::RunError,
+                    "Failed to parse TEST directive in file '%s' (error: 0x%08X)",
+                    filePath.getBuffer(),
+                    (unsigned int)testRes);
                 return testRes;
             }
             applyMacroSubstitution(filePath, testDetails);
@@ -908,63 +909,36 @@ static SlangResult _gatherTestsForFile(
             // or stale one, for example `//DISABLED_TEST:`. Silently skipping such a line drops
             // its tests from the run without a trace, so we fail the file instead. Directives of
             // another shape, for example `//CHECK:` annotations and `//TEST_INPUT:` inputs, are
-            // not test keywords and stay silently ignored.
-            const UnownedStringSlice testSuffix = UnownedStringSlice::fromLiteral("_TEST");
-            const UnownedStringSlice testPrefix = UnownedStringSlice::fromLiteral("TEST_");
-            if ((command.endsWith(testSuffix) || command.startsWith(testPrefix)) &&
-                command != "TEST_INPUT" && command != "TEST_IGNORE_FILE")
+            // not test keywords and stay silently ignored. TestKeywordUtil::classify owns which
+            // tokens count as test-shaped, and its unit tests pin the outcomes.
+            const auto decision = TestKeywordUtil::classify(command);
+            if (decision == TestKeywordUtil::Decision::FailRemovedDiagnosticTest)
             {
                 // A stale DIAGNOSTIC_TEST line names the keyword that the diag= option replaced,
-                // so give the one fix that makes the line a test again. A DISABLE_ prefix was
-                // stripped before the check, so name the replacement that preserves the line's
-                // disabled state; "Use TEST" alone would re-enable it.
-                if (command == "DIAGNOSTIC_TEST")
-                {
-                    const char* replacement =
-                        testDetails.options.isEnabled ? "TEST" : "DISABLE_TEST";
-                    if (testReporter)
-                    {
-                        testReporter->messageFormat(
-                            TestMessageType::RunError,
-                            "The DIAGNOSTIC_TEST keyword is removed. Use %s in file '%s': the "
-                            "diag= option does the diagnostic work.",
-                            replacement,
-                            filePath.getBuffer());
-                    }
-                    else
-                    {
-                        fprintf(
-                            stderr,
-                            "The DIAGNOSTIC_TEST keyword is removed. Use %s in file '%s': the "
-                            "diag= option does the diagnostic work.\n",
-                            replacement,
-                            filePath.getBuffer());
-                    }
-                    return SLANG_FAIL;
-                }
-                if (testReporter)
-                {
-                    testReporter->messageFormat(
-                        TestMessageType::RunError,
-                        "Unrecognized test keyword '%.*s' in file '%s'. "
-                        "The test keywords are TEST and DISABLE_TEST. "
-                        "A line with an unknown keyword is not a test, so its tests would not run.",
-                        (int)command.getLength(),
-                        command.begin(),
-                        filePath.getBuffer());
-                }
-                else
-                {
-                    fprintf(
-                        stderr,
-                        "Unrecognized test keyword '%.*s' in file '%s'. "
-                        "The test keywords are TEST and DISABLE_TEST. "
-                        "A line with an unknown keyword is not a test, so its tests would not "
-                        "run.\n",
-                        (int)command.getLength(),
-                        command.begin(),
-                        filePath.getBuffer());
-                }
+                // so give the one fix that makes the line a test again. The replacement preserves
+                // the line's disabled state.
+                _reportGatherMessage(
+                    testReporter,
+                    TestMessageType::RunError,
+                    "The DIAGNOSTIC_TEST keyword is removed. Use %s in file '%s': the diag= "
+                    "option does the diagnostic work.",
+                    TestKeywordUtil::getRemovedDiagnosticTestReplacement(hadDisablePrefix),
+                    filePath.getBuffer());
+                return SLANG_FAIL;
+            }
+            if (decision == TestKeywordUtil::Decision::FailUnrecognized)
+            {
+                // The message spells the keyword as the file does, before the DISABLE_ strip, so
+                // the reader can find the line it names.
+                _reportGatherMessage(
+                    testReporter,
+                    TestMessageType::RunError,
+                    "Unrecognized test keyword '%.*s' in file '%s'. "
+                    "The test keywords are TEST, DISABLE_TEST and TEST_IGNORE_FILE. "
+                    "A line with an unknown keyword is not a test, so its tests would not run.",
+                    (int)originalCommand.getLength(),
+                    originalCommand.begin(),
+                    filePath.getBuffer());
                 return SLANG_FAIL;
             }
             // Hmm we don't know what kind of test this actually is.
@@ -3835,6 +3809,8 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
         actualOutput,
         exitCodeMismatch,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
+        // Exact string comparison, not _validateOutput's default line-based compare: this
+        // preserves the byte-exact .expected comparison the tests are written against.
         [](auto e, auto a) { return e == a; });
 }
 
@@ -3954,6 +3930,8 @@ TestResult runInterpreterTest(TestContext* context, TestInput& input)
         actualOutput,
         exitCodeMismatch,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
+        // Exact string comparison, not _validateOutput's default line-based compare: this
+        // preserves the byte-exact .expected comparison the tests are written against.
         [](auto e, auto a) { return e == a; });
 }
 
@@ -3989,6 +3967,8 @@ TestResult runDispatcherTest(TestContext* context, TestInput& input)
         actualOutput,
         false,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
+        // Exact string comparison, not _validateOutput's default line-based compare: this
+        // preserves the byte-exact .expected comparison the tests are written against.
         [](auto e, auto a) { return e == a; });
 }
 

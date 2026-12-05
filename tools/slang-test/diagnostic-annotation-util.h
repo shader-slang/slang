@@ -120,7 +120,7 @@
 //     }
 //
 // Use non-exhaustive mode to only check that annotations match:
-//     //TEST:SIMPLE(diag=CHECK):
+//     //TEST:SIMPLE(diag=CHECK,non-exhaustive):
 //     void test() {
 //         if (1);
 //     //CHECK:  ^ empty statement
@@ -208,6 +208,12 @@ namespace Slang
 /// See the extensive documentation above for usage details.
 struct DiagnosticAnnotationUtil
 {
+    /// The leading text of the directive line the failure output suggests the author copy when
+    /// they choose non-exhaustive checking over annotating every diagnostic. `TEST` is the test
+    /// keyword and `diag=` the option that runs the annotation check. A unit test pins the
+    /// spelling so the suggestion keeps naming a keyword the harness recognizes.
+    static constexpr char kSuggestedDiagTestDirective[] = "  //TEST:SIMPLE(diag=";
+
     /// Check diagnostic annotations in source file against machine-readable diagnostic output
     ///
     /// @param sourceText The source file contents containing annotations

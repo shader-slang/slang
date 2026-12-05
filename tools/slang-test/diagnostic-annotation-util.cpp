@@ -790,7 +790,7 @@ static bool checkAnnotations(
 
             // Suggest using non-exhaustive mode as an alternative
             sb << "\n  Or add 'non-exhaustive' to skip checking unannotated diagnostics:\n";
-            sb << "  //TEST:SIMPLE(diag=" << prefix << "):\n";
+            sb << DiagnosticAnnotationUtil::kSuggestedDiagTestDirective << prefix << "):\n";
 
             outMissingAnnotations.add(sb.produceString());
         }

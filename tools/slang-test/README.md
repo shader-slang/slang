@@ -115,6 +115,8 @@ Tests are identified by a special comment at the start of the test file: `//TEST
 
 To ignore a test, use `//DISABLE_TEST` instead of `//TEST`.
 
+`slang-test` recognizes `TEST`, `DISABLE_TEST` and `TEST_IGNORE_FILE` as the keywords of a directive line. A line whose keyword is shaped like one of them (it ends with `_TEST` or starts with `TEST_`), but is none of them, fails the whole file with an error instead of being silently skipped — a typo like `//DISABLED_TEST:` used to drop its tests from the run without a trace. Other comment directives, for example `//CHECK:` annotations and `//TEST_INPUT:` inputs, are data and stay silently ignored. A stale `//DIAGNOSTIC_TEST:` line gets its own error: the keyword is removed, use `TEST` (or `DISABLE_TEST` to preserve a disabled line) — the `diag=` option does the diagnostic work.
+
 Available test types:
 
 - `SIMPLE`: Runs the slangc compiler with specified options after the command
