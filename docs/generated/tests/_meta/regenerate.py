@@ -2627,7 +2627,7 @@ def _lint_test_file(spec: BundleSpec, tf: Path) -> list[LintIssue]:
     #     annotations" output produces.
     #   - For diagnostics-catalog bundles, a bare numeric (slang codes
     #     emit without an `E` prefix in some legacy paths).
-    if re.search(r"^//TEST:[A-Z_]*\(diag=", text, re.MULTILINE):
+    if re.search(r"^//(DISABLE_)?TEST:[A-Z_]*\([^)]*diag=", text, re.MULTILINE):
         has_prefixed_code = bool(
             re.search(r"CHECK[^:]*:\s*[^\n]*\b[EWNI]\d+\b", text)
         )

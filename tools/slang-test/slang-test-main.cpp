@@ -915,23 +915,29 @@ static SlangResult _gatherTestsForFile(
                 command != "TEST_INPUT" && command != "TEST_IGNORE_FILE")
             {
                 // A stale DIAGNOSTIC_TEST line names the keyword that the diag= option replaced,
-                // so give the one fix that makes the line a test again.
+                // so give the one fix that makes the line a test again. A DISABLE_ prefix was
+                // stripped before the check, so name the replacement that preserves the line's
+                // disabled state; "Use TEST" alone would re-enable it.
                 if (command == "DIAGNOSTIC_TEST")
                 {
+                    const char* replacement =
+                        testDetails.options.isEnabled ? "TEST" : "DISABLE_TEST";
                     if (testReporter)
                     {
                         testReporter->messageFormat(
                             TestMessageType::RunError,
-                            "The DIAGNOSTIC_TEST keyword is removed. Use TEST in file '%s': the "
+                            "The DIAGNOSTIC_TEST keyword is removed. Use %s in file '%s': the "
                             "diag= option does the diagnostic work.",
+                            replacement,
                             filePath.getBuffer());
                     }
                     else
                     {
                         fprintf(
                             stderr,
-                            "The DIAGNOSTIC_TEST keyword is removed. Use TEST in file '%s': the "
+                            "The DIAGNOSTIC_TEST keyword is removed. Use %s in file '%s': the "
                             "diag= option does the diagnostic work.\n",
+                            replacement,
                             filePath.getBuffer());
                     }
                     return SLANG_FAIL;
