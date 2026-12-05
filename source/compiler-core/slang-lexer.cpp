@@ -503,6 +503,13 @@ static void _lexDigits(Lexer* lexer, int base)
         int digitVal = 0;
         switch (c)
         {
+        // A `_` digit separator may appear anywhere in a run of digits. It does not end the
+        // token; `getIntegerLiteralValue` skips it and `getFloatingPointLiteralValue` strips it
+        // before decoding.
+        case '_':
+            _advance(lexer);
+            continue;
+
         case '0':
         case '1':
         case '2':
@@ -658,7 +665,8 @@ static TokenType _lexNumberAfterDecimalPoint(Lexer* lexer, int base)
 
 static TokenType _lexNumber(Lexer* lexer, int base)
 {
-    // TODO(tfoley): Need to consider whether to allow any kind of digit separator character.
+    // TODO: Decide whether to also accept `'` digit separators (#13544); `_` is handled
+    // by `_lexDigits`.
 
     TokenType tokenType = TokenType::IntegerLiteral;
 
@@ -703,7 +711,6 @@ static int _maybeReadDigit(char const** ioCursor, int base)
         default:
             return -1;
 
-        // TODO: need to decide on digit separator characters
         case '_':
             cursor++;
             continue;
@@ -780,6 +787,7 @@ static int _readOptionalBase(char const** ioCursor)
         case '9':
             return 8;
 
+        // `0_…` is decimal; the leading-`0` dispatch in `_lexTokenImpl` makes the same choice.
         default:
             return 10;
         }
@@ -1200,6 +1208,7 @@ FloatingPointLiteralValue getFloatingPointLiteralValue(
             case '9':
             case '+':
             case '-':
+            case '_':
                 expChar = true;
                 break;
 
@@ -1218,8 +1227,8 @@ FloatingPointLiteralValue getFloatingPointLiteralValue(
     }
     else
     {
-        // regular float: the number chars (incl. exponent) are distinct from
-        // suffix chars
+        // regular float: the number runs up to the first suffix letter, so a `_` before
+        // the suffix belongs to the number (`1.0_f` is the number `1.0_` with suffix `f`)
         while (cursor != end)
         {
             bool numberChar{};
@@ -1240,6 +1249,7 @@ FloatingPointLiteralValue getFloatingPointLiteralValue(
             case '+':
             case '-':
             case '.':
+            case '_':
                 numberChar = true;
                 break;
 
@@ -1258,6 +1268,18 @@ FloatingPointLiteralValue getFloatingPointLiteralValue(
     }
 
     UnownedStringSlice number{numberStart, cursor};
+
+    // fast_float and `_hexFloatLiteralToDouble` do not understand digit separators, so we
+    // decode a copy of the number with them removed. `numberToDecode`, and `cursor` once
+    // decoding has advanced it, may point into that local copy: they are only compared
+    // against each other, and `outErrorContent` slices `content` instead.
+    String numberWithoutSeparators;
+    UnownedStringSlice numberToDecode = number;
+    if (number.indexOf('_') >= 0)
+    {
+        numberWithoutSeparators = StringUtil::replaceAll(number, toSlice("_"), toSlice(""));
+        numberToDecode = numberWithoutSeparators.getUnownedSlice();
+    }
     FloatingPointLiteralValue value{};
     bool isInfinity{};
 
@@ -1293,16 +1315,15 @@ FloatingPointLiteralValue getFloatingPointLiteralValue(
     bool isOutOfRange{};
     bool precisionLost{};
 
-    // Cursor is updated to be at the end of parsed number
     if (isInfinity)
     {
-        cursor = number.end();
+        cursor = numberToDecode.end();
     }
     else if (hexFloat)
     {
         value = _hexFloatLiteralToDouble(
-            number.begin(),
-            number.end(),
+            numberToDecode.begin(),
+            numberToDecode.end(),
             cursor,
             isOutOfRange,
             precisionLost);
@@ -1332,7 +1353,7 @@ FloatingPointLiteralValue getFloatingPointLiteralValue(
         if (literalType == FloatingPointLiteralType::Float)
         {
             float f{};
-            result = fast_float::from_chars(number.begin(), number.end(), f);
+            result = fast_float::from_chars(numberToDecode.begin(), numberToDecode.end(), f);
             value = f;
         }
         else if (literalType == FloatingPointLiteralType::Half)
@@ -1342,7 +1363,7 @@ FloatingPointLiteralValue getFloatingPointLiteralValue(
             // half. This effectively performs double rounding (decimal ->
             // double -> half), and therefore in rare cases, the result may
             // differ from a single correctly-rounded decimal -> half.
-            result = fast_float::from_chars(number.begin(), number.end(), value);
+            result = fast_float::from_chars(numberToDecode.begin(), numberToDecode.end(), value);
 
             if (result.ec == std::errc{})
             {
@@ -1358,7 +1379,7 @@ FloatingPointLiteralValue getFloatingPointLiteralValue(
         else
         {
             // in all other cases, parse as double
-            result = fast_float::from_chars(number.begin(), number.end(), value);
+            result = fast_float::from_chars(numberToDecode.begin(), numberToDecode.end(), value);
         }
 
         cursor = result.ptr;
@@ -1377,8 +1398,7 @@ FloatingPointLiteralValue getFloatingPointLiteralValue(
         }
     }
 
-    // check for special exponent for infinity
-    if (cursor != number.end())
+    if (cursor != numberToDecode.end())
     {
         literalType = FloatingPointLiteralType::BadSignificand;
         errorContent = UnownedStringSlice(content.begin(), number.end());
@@ -2095,6 +2115,13 @@ static TokenType _lexTokenImpl(Lexer* lexer)
                     _advance(lexer);
                     return _lexNumberAfterDecimalPoint(lexer, 10);
                 }
+
+            // A leading `0` followed by a separator is a decimal number, not octal: `0_7` is 7
+            // and `0_0.5` is 0.5. Lexing it with `_lexNumber` is what lets the token continue
+            // past the integer part; the decoder `_readOptionalBase` independently picks base
+            // 10 for `0_`, and the two must stay in agreement.
+            case '_':
+                return _lexNumber(lexer, 10);
 
             case 'x':
             case 'X':
