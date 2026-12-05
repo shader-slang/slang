@@ -7,7 +7,7 @@
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=BUF):-profile cs_6_6 -render-feature hardware-device -output-using-type
 
 // 16 bit variants are not supported by WGSL.
-//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-xslang -DWGSL -render-feature half -output-using-type
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-render-feature half -output-using-type
 // Debug info for inlining errors can be given out, so disable them for this test.
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUF):-g0 -output-using-type
 
