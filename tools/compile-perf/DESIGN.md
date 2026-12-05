@@ -533,3 +533,40 @@ tags available for its backend. Release tags are sorted numerically. The latest
 attempt for a label is shown, including a failed attempt; earlier attempts remain
 in the raw archive. Compilation charts keep individual image stages separate.
 One-time reference compilation is not plotted as a repeated compile benchmark.
+
+### Planned committed-source and profiling split
+
+The matched cold/warm compile study is a measurement prototype. The next suite
+implementation should make committed shaders authoritative, as requested after
+that study began:
+
+- Store readable `.slang`, `.cu`, and `.hlsl` implementations beside each existing
+  comparison workload, with comments explaining equivalent behavior and intentional
+  language-structure differences. Store the other runtime shaders as source files
+  too. Migrate from generators once, then remove runtime regeneration of these
+  sources. Keep workload sizes and target flags in a small manifest; do not hide
+  algorithms in string templates or generated macros.
+- Use the exact same committed Slang files for runtime execution, lean compilation
+  comparisons, and phase profiling. Hash sources, transitive includes, manifest
+  settings and toolchains; source changes establish a new comparison contract.
+  Preserve CPU correctness validation and cross-language equivalence checks.
+- Separate **lean comparison** from **Slang profiling**. Lean comparison enables no
+  optional compiler phase/performance logging and no per-phase timers. Keep only
+  the enclosing measurement clock and required output retrieval/verification;
+  perform artifact logging and correctness checks outside the timed interval.
+  Retain fresh-process/context and resident-context conditions with fresh
+  compilation requests, and label uncontrolled OS caches explicitly.
+- Run Slang phase profiling separately with the existing compile-perf timing schema.
+  Reuse `lib.buckets` and its colors/order for stacked internal compiler slices,
+  including parent/self residuals and source-emission hierarchy. Show API lifecycle
+  profiling separately using the API timer tree. Never add nested or overlapping
+  raw timers, or combine phases from one run with a lean total from another.
+- On each subtest page, put Slang/reference lean totals together and show a distinct
+  Slang phase stack for attribution. Preserve cold/warm and daily/release controls.
+  Record measurement mode in archive/BenchView identities so instrumented results
+  cannot silently replace uninstrumented comparison points.
+
+Implement in that order: committed-source migration with output/equivalence
+validation; lean/profile measurement modes; then shared phase-stack rendering and
+CI/BenchView export. The current explicit matched study remains separate from the
+scheduled suite until this redesign is implemented and validated.

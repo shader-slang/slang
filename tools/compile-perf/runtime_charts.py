@@ -159,10 +159,12 @@ def ordered(events, kind):
                                                      e["record"]["created_unix"]))[-30:]
 
 
-def write_subtests(output, events, page):
+def write_subtests(output, events, page, comparisons=None):
     tests = {}
     for event in events:
         tests.setdefault(event["case"]["workload"], {}).setdefault(event["backend"], []).append(event)
+    for name, backend in comparisons or {}:
+        tests.setdefault(name, {}).setdefault(backend, [])
     rows = []
     for name in list(perf.workloads.CASES) + sorted(set(tests) - set(perf.workloads.CASES)):
         backends = tests.get(name, {})
@@ -174,7 +176,7 @@ def write_subtests(output, events, page):
                 'Changes to GPU, driver, workload size or measurement contract start separate curves.</p>'
                 '<p>Reference curves use Slang and equivalent implementations measured at matching dimensions. '
                 'Compare Slang and reference curves with matching element counts; suite timings may use larger dimensions. Compilation time shows CLI wall and internal compiler timings together, measuring repeated Slang CLI compilation '
-                'of the executed source; reference compilation is a one-time observation and is not overlaid. '
+                'of the executed source. Separate matched compile studies below compare Slang with NVRTC/DXC. '
                 'Image stages remain separate, not summed medians.</p>')
         if not backends:
             body += '<p>No measurements have been archived for this subtest.</p>'
@@ -193,6 +195,10 @@ def write_subtests(output, events, page):
                     body += (f'<tr><td><a href="{event["href"]}">{esc(event["record"]["label"])}</a></td>'
                              f'<td>{esc(event["case"]["status"])}</td><td>{esc(event["case"].get("compiler", "—"))}</td></tr>')
                 body += '</table></details>'
+            if comparisons and (name, backend) in comparisons:
+                body += '<h3>Matched cold/warm compilation</h3>'
+                body += '<p>Fresh process/context vs resident service; fresh compilation requests in both. OS caches are not flushed. Command/service timings use the benchmark harness, not stock compiler CLIs.</p>'
+                body += ''.join(comparisons[(name, backend)])
             body += '</section>'
         page(output / filename(name), name, body)
     return ('<h2>Subtests</h2><table><tr><th>Subtest</th><th>Family</th><th>Measured backends</th></tr>' +

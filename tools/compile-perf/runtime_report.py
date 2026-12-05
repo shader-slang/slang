@@ -9,6 +9,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime-perf"))
 import perf as runtime_perf
 import runtime_charts
+import compile_comparison_report
 
 
 def esc(value):
@@ -211,7 +212,9 @@ def write_report(results, outdir):
         intro += '<p>No runtime nightlies have been collected. Existing compile-only history is unchanged.</p>'
     if manifests and manifests[-1][0].get("reason"):
         intro += '<p>Latest attempt failed before collection: ' + esc(manifests[-1][0]["reason"]) + '</p>'
-    intro += runtime_charts.write_subtests(output, chart_events, page)
+    comparisons, comparison_link = compile_comparison_report.write_reports(root, output, page)
+    intro += comparison_link
+    intro += runtime_charts.write_subtests(output, chart_events, page, comparisons)
     intro += '<details><summary>Run archive and measurement health</summary><ul>' + ''.join(reversed(links)) + '</ul></details>'
     if errors:
         intro += '<h2>Unreadable history</h2><pre>' + esc('\n'.join(errors)) + '</pre>'

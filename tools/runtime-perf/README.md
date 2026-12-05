@@ -506,3 +506,47 @@ matched-run Slang and equivalent reference) and compilation time (CLI wall and
 compiler internal timings, with separate series for image stages). Runtime series
 label their element counts; only matching dimensions support direct reference
 comparisons. Changed measurement contracts remain separate curves with gaps.
+
+## Matched reference compilation
+
+`compile_compare.py` compares the six existing sensitive workloads through Slang,
+DXC and NVRTC APIs. Build its Windows-only driver separately against the chosen
+Slang package, DXC headers and CUDA toolkit:
+
+```powershell
+cmake -S tools/runtime-perf/compile-native -B build/compile-compare -A x64 `
+  -DSLANG_ROOT=<release-package> -DDXC_ROOT=<Vulkan-SDK> -DCUDA_ROOT=<CUDA-toolkit>
+cmake --build build/compile-compare --config Release
+python tools/runtime-perf/compile_compare.py `
+  --driver build/compile-compare/Release/compile-compare.exe `
+  --slang <release-package>/bin/slang-compiler.dll `
+  --dxc <DXC>/dxcompiler.dll --nvrtc <CUDA>/nvrtc64_130_0.dll `
+  --runner <runtime-runner.exe> --arch 89 `
+  --output <results-root>/compile-comparisons/<unique-study-label>
+```
+
+The default study interleaves both implementations in alternating order over two
+rounds of ten samples for each case/backend/condition. Cold samples use fresh
+processes: the API timer includes compiler DLL loading/context initialization,
+while parent wall time includes process startup, source reading, binary writing
+and teardown. Warm samples use a resident command-line service after two warmup
+requests per round. Each request creates fresh compilation state (Slang session
+and module, DXC compilation, or NVRTC program); compiled outputs are not reused.
+The warm API interval covers in-memory source through copied binary and request
+cleanup. The warm command interval additionally includes IPC and file I/O.
+
+These are matched benchmark-harness command boundaries, **not stock compiler CLI
+measurements**. OS filesystem caches are not flushed: cold means process/context
+cold, not a cold machine. Warm contexts retain compiler initialization and
+builtins; global-context teardown is excluded from warm requests. Both targets
+produce final DXIL or PTX; GPU pipeline creation and PTX driver JIT are excluded.
+Slang and native references use the same downstream DXC/NVRTC libraries. Archive
+hashes identify sources, libraries, driver and output artifacts.
+
+Every condition checks deterministic output across samples, then validates its
+binary with the runtime harness's CPU expectations. The report reads completed
+`compile-comparisons/*/results.json` studies and adds a comparison overview plus
+graphs/tables to each affected subtest page. Incomplete studies are not plotted.
+The studies are separately dated and are not injected into older runtime history.
+This explicit study tool is not yet part of scheduled nightly measurement or the
+BenchView export; existing paired Slang CLI timing remains unchanged.
