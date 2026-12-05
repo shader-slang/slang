@@ -1,1 +1,1 @@
-"v2026.4", "SPIRV-Tools v2026.4 v2026.4.rc2-0-gef96ed76"
+"v2026.5", "SPIRV-Tools v2026.5 v2026.5-15-g4032a7e1"

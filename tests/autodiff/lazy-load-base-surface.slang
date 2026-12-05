@@ -18,6 +18,8 @@ struct PlainAggregate : IDifferentiable
 {
     float values[2];
     Optional<float> optionalValue;
+    Conditional<float, true> enabledValue;
+    Conditional<float, false> disabledValue;
 }
 
 PlainAggregate.Differential makeDifferential()

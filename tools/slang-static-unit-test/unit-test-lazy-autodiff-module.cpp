@@ -13,8 +13,8 @@
 
 // `slang-global-session.h` returns `RefPtr<ASTBuilder>` by value, so it needs that type
 // complete; include its definition rather than relying on a transitive include.
-#include "slang/slang-ast-builder.h"
-#include "slang/slang-check-impl.h"
+#include "slang/ast/slang-ast-builder.h"
+#include "slang/semantic-checking/slang-check-impl.h"
 #include "slang/slang-global-session.h"
 #include "slang/slang-module.h"
 #include "unit-test/slang-unit-test.h"
@@ -41,7 +41,7 @@ static ComPtr<slang::IModule> _loadModule(
     return module;
 }
 
-SLANG_UNIT_TEST(lazyAutodiffModuleLoading)
+SLANG_UNIT_TEST(lazyAutodiffModuleLoading, NoRenderApi)
 {
     // Deliberately not `StaticUnitTestEnv`, which shares one global session across the whole
     // suite. This test asserts on the loaded-module count of a session whose history it knows,
@@ -130,6 +130,14 @@ SLANG_UNIT_TEST(lazyAutodiffModuleLoading)
 
             // The `IDifferentiablePtrType` extensions for Array and Optional moved to the base
             // surface alongside the `IDifferentiable` ones.
+            // Conditional's conformance was added upstream after the original builtin split.
+            // Resolving it in ordinary generic code must not need the derivative supplement.
+            void requireDifferentiable<T : IDifferentiable>(T value) { }
+            void useConditional<let enabled : bool>(Conditional<float, enabled> value)
+            {
+                requireDifferentiable(value);
+            }
+
             void useArrayPtrConstraint<T : IDifferentiablePtrType>(T[2] values) { }
             void useOptionalPtrConstraint<T : IDifferentiablePtrType>(Optional<T> value) { }
         )");
@@ -218,7 +226,7 @@ SLANG_UNIT_TEST(lazyAutodiffModuleLoading)
 // this PR's ownership fix registers it against the module owning the *derivative*, which is the
 // supplement. Reading the maps directly rather than counting `extension` blocks in the source is
 // what distinguishes the two.
-SLANG_UNIT_TEST(lazyAutodiffModuleMergeDoesNotDuplicateEntries)
+SLANG_UNIT_TEST(lazyAutodiffModuleMergeDoesNotDuplicateEntries, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -299,7 +307,7 @@ SLANG_UNIT_TEST(lazyAutodiffModuleMergeDoesNotDuplicateEntries)
 
 // A differentiation expression is an independent load trigger. Keep it isolated from header
 // modifiers and concrete conformances so the count cannot be satisfied by an earlier trigger.
-SLANG_UNIT_TEST(lazyAutodiffDifferentiateExprLoadsSupplement)
+SLANG_UNIT_TEST(lazyAutodiffDifferentiateExprLoadsSupplement, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -326,7 +334,7 @@ SLANG_UNIT_TEST(lazyAutodiffDifferentiateExprLoadsSupplement)
 
 // The serialized supplement references declarations in core. The public builtin-module loading
 // APIs reject an out-of-order request immediately instead of admitting null cross-module links.
-SLANG_UNIT_TEST(lazyAutodiffBuiltinRequiresCore)
+SLANG_UNIT_TEST(lazyAutodiffBuiltinRequiresCore, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -361,7 +369,7 @@ SLANG_UNIT_TEST(lazyAutodiffBuiltinRequiresCore)
 // The narrowing matters if this is revisited: a generic constraint `T : IDifferentiable` and an
 // interface refining `IDifferentiable` both stay clean (asserted above). Only concrete conformance
 // on a struct trips it.
-SLANG_UNIT_TEST(lazyAutodiffConcreteDifferentiableConformanceLoadsSupplement)
+SLANG_UNIT_TEST(lazyAutodiffConcreteDifferentiableConformanceLoadsSupplement, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -399,7 +407,7 @@ SLANG_UNIT_TEST(lazyAutodiffConcreteDifferentiableConformanceLoadsSupplement)
 // test that this disjunct still loads the supplement, a regression that stopped firing it would
 // leave maybe-differentiable requirements checked against machinery that was never materialized,
 // and nothing here would notice.
-SLANG_UNIT_TEST(lazyAutodiffMaybeDifferentiableRequirementLoadsSupplement)
+SLANG_UNIT_TEST(lazyAutodiffMaybeDifferentiableRequirementLoadsSupplement, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -439,7 +447,7 @@ SLANG_UNIT_TEST(lazyAutodiffMaybeDifferentiableRequirementLoadsSupplement)
 // dropped this disjunct. This needs its own global session, for the same reason
 // `lazyAutodiffMaybeDifferentiableRequirementLoadsSupplement` does: the supplement stays loaded
 // once loaded, so sequencing after any other trigger would assert nothing.
-SLANG_UNIT_TEST(lazyAutodiffDifferentiableHeaderModifierLoadsSupplement)
+SLANG_UNIT_TEST(lazyAutodiffDifferentiableHeaderModifierLoadsSupplement, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -482,7 +490,7 @@ SLANG_UNIT_TEST(lazyAutodiffDifferentiableHeaderModifierLoadsSupplement)
 // dependency-tracking fix this test pins, nothing loaded the supplement for a module reached only
 // by deserialization, and linking a caller of such a module would fail with an unresolved external
 // symbol for the derivative.
-SLANG_UNIT_TEST(lazyAutodiffModuleDependencySurvivesSerialization)
+SLANG_UNIT_TEST(lazyAutodiffModuleDependencySurvivesSerialization, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> sourceGlobalSession;
     SLANG_CHECK_ABORT(

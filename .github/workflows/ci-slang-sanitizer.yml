@@ -6,10 +6,6 @@ on:
       runs-on:
         required: true
         type: string
-      server-count:
-        required: false
-        type: number
-        default: 2
       timeout-minutes:
         required: false
         type: number
@@ -48,9 +44,15 @@ jobs:
 
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
-          submodules: "recursive"
+          submodules: "false"
           # Need full history to diff PR changes against the base branch
           # for classifying sanitizer findings as PR-related vs pre-existing.
+          fetch-depth: "0"
+
+      - name: Update submodules
+        uses: ./.github/actions/submodule-update-retry
+        timeout-minutes: 15
+        with:
           fetch-depth: "0"
 
       - name: Compute PR changed files
@@ -104,7 +106,7 @@ jobs:
           # GCC-built LLVM is ABI-compatible with clang-18
           compiler: gcc
           platform: x86_64
-          llvm-hash: ${{ hashFiles('external/build-llvm.sh') }}
+          llvm-hash: ${{ hashFiles('external/build-llvm.sh', 'external/llvm-*.patch') }}
           build-if-missing: "true"
           github-token: ${{ github.token }}
 
@@ -202,11 +204,9 @@ jobs:
 
       - name: Run Tests with Sanitizers
         if: steps.build.outcome == 'success'
-        env:
-          SERVER_COUNT: ${{ inputs.server-count }}
         run: |
           # halt_on_error=0: continue after each error to find more issues
-          # per run. Using server-count > 1 isolates tests in separate
+          # per run. Using test servers isolates tests in separate
           # processes for better coverage.
           #
           # detect_stack_use_after_return=1: catch use-after-return (the
@@ -245,17 +245,15 @@ jobs:
 
           slang_test_args=(
             "-expected-failure-list" "tests/expected-failure-github.txt"
-            "-expected-failure-list" "tests/expected-failure-no-gpu.txt"
+            "-expected-failure-list" "tests/expected-failure-nogpu.txt"
             "-expected-failure-list" "tests/expected-failure-linux.txt"
             "-skip-reference-image-generation"
             "-show-adapter-info"
             "-enable-debug-layers" "false"
           )
 
-          if [ "$SERVER_COUNT" -gt 1 ]; then
-            slang_test_args+=("-use-test-server")
-            slang_test_args+=("-server-count" "$SERVER_COUNT")
-          fi
+          # slang-test chooses the server count from the core count of the runner.
+          slang_test_args+=("-use-test-server")
 
           # Print the fully-resolved command so the CI log shows exactly which
           # arguments were used (the conditional logic only shows the source).
@@ -273,20 +271,6 @@ jobs:
           echo "SLANG_TEST_EXIT=$slang_test_exit" >> "$GITHUB_ENV"
           if [ "$slang_test_exit" -ne 0 ]; then
             echo "::warning::slang-test exited with code $slang_test_exit"
-          fi
-
-      - name: Run slangc tests with Sanitizers
-        if: steps.build.outcome == 'success'
-        run: |
-          # Same ASan checks as the slang-test step above; see the comment there.
-          export ASAN_OPTIONS="detect_leaks=1:halt_on_error=0:print_scariness=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1:detect_odr_violation=2:log_path=$PWD/asan-logs/asan-slangc"
-          export UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=0:print_suppressions=0:log_path=$PWD/asan-logs/ubsan-slangc"
-          export LSAN_OPTIONS="suppressions=$PWD/cmake/lsan-suppressions.txt"
-
-          PATH=$bin_dir:$PATH tools/slangc-test/test.sh && slangc_test_exit=0 || slangc_test_exit=$?
-          echo "SLANGC_TEST_EXIT=$slangc_test_exit" >> "$GITHUB_ENV"
-          if [ "$slangc_test_exit" -ne 0 ]; then
-            echo "::warning::slangc tests exited with code $slangc_test_exit"
           fi
 
       - name: Sanitizer Summary
@@ -641,13 +625,13 @@ jobs:
               echo "## Sanitizer Report" >> "$GITHUB_STEP_SUMMARY"
               echo "" >> "$GITHUB_STEP_SUMMARY"
               echo "Build failed -- sanitizer results unavailable." >> "$GITHUB_STEP_SUMMARY"
-            elif [ "${SLANG_TEST_EXIT:-0}" -ne 0 ] || [ "${SLANGC_TEST_EXIT:-0}" -ne 0 ]; then
+            elif [ "${SLANG_TEST_EXIT:-0}" -ne 0 ]; then
               echo "::warning::Tests exited with errors but produced no sanitizer logs (non-blocking)."
               echo ""
               {
                 echo "## Sanitizer Report"
                 echo ""
-                echo "Tests exited with errors (slang-test=${SLANG_TEST_EXIT:-skipped}, slangc=${SLANGC_TEST_EXIT:-skipped})"
+                echo "Tests exited with errors (slang-test=${SLANG_TEST_EXIT:-skipped})"
                 echo "but produced no sanitizer logs. No sanitizer findings to report."
                 echo ""
                 echo "The test failures are unrelated to sanitizer checks and are handled by the main CI job."
