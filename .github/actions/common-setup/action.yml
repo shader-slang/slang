@@ -52,6 +52,8 @@ runs:
         # release jobs use it to build host generators before switching to
         # their explicit cross-compilation toolchain.
         arch: ${{ (inputs.os == 'windows' && runner.arch == 'ARM64') && 'arm64' || 'x64' }}
+        # Use the toolset that predates the Windows ARM64 compiler crashes.
+        toolset: ${{ (inputs.os == 'windows' && runner.arch == 'ARM64') && '14.44' || '' }}
 
     - name: Install dependencies (Linux only)
       if: inputs.os == 'linux'
@@ -126,6 +128,8 @@ runs:
         compiler: ${{ inputs.compiler }}
         platform: ${{ inputs.platform }}
         llvm-hash: ${{ hashFiles('external/build-llvm.sh') }}
+        # LLVM and Slang must use compatible MSVC standard-library symbols.
+        toolset: ${{ (inputs.os == 'windows' && runner.arch == 'ARM64') && 'msvc14.44' || '' }}
         build-if-missing: "true"
         github-token: ${{ github.token }}
 
