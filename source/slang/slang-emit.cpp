@@ -2788,8 +2788,8 @@ Result linkAndOptimizeIR(
     // `[TempCallArgImmutableVar]` snapshot vars for arguments that are not from an immutable
     // location, and dissolving those would turn a by-value copy taken at the call into a live
     // pointer. The gate reuses the borrow pass's predicate verbatim, so its scope is wider than
-    // the first run's target switch: PTX, the Metal library targets, and the host-family
-    // executables and shared libraries get their first `undoParameterCopy` run here, which
+    // the first run's target switch: PTX, the Metal library targets, the host-family executables
+    // and shared libraries, and C source get their first `undoParameterCopy` run here, which
     // would dissolve the same buffer-lowering vars. CPU targets that emit through LLVM are
     // excluded by the shared predicate — the borrow pass does not run there either, so a
     // materialized var feeds a plain by-value argument rather than a borrow. Metal shares this

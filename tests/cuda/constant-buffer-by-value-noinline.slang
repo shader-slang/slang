@@ -123,10 +123,10 @@ RWStructuredBuffer<float> gOut;
 //CPP: distanceToPlanes_0((reinterpret_cast<Params_natural_0*>(
 //CPP: Params_method_0((reinterpret_cast<Params_natural_0*>(
 //CPP: arraySum_0(&(reinterpret_cast<Params_natural_0*>(
+//METAL-NOT: thread Params_natural_0
 //METAL: distanceToPlanes_0(bufferAt_0
 //METAL: Params_method_0(bufferAt_0
 //METAL: arraySum_0(&bufferAt_0
-//METAL-NOT: thread Params_natural_0
 //PTX: distanceToPlanes_0
 //PTX-NOT: st.local
 //SNAPSHOT: readLocal_0(&_S
