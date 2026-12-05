@@ -1044,7 +1044,12 @@ SlangResult RenderTestApp::initialize(
     m_device = device;
 
     _initializeRenderPass();
-    _initializeAccelerationStructure();
+    // Only the tests with an acceleration structure input bind the acceleration structure. The
+    // first build on a device costs much memory that the device keeps: about 90 MB on Vulkan,
+    // 130 MB on D3D12 and 390 MB on CUDA, where OptiX builds it. So we build it only for those
+    // tests.
+    if (m_shaderInputLayout.usesAccelerationStructure())
+        _initializeAccelerationStructure();
 
     {
         switch (m_options.shaderType)
