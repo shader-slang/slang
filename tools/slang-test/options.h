@@ -10,8 +10,22 @@
 // Returns true when the directive `command`, followed in the test file by `cursor`, carries the
 // removed category syntax (shader-slang/slang#14864): a `(<category list>)` after TEST or
 // DIAGNOSTIC_TEST, or a TEST_CATEGORY directive. slang-test fails the gather of such a file, so
-// the line cannot parse to nothing and silently disappear from a run.
+// the line cannot parse to nothing and silently disappear from a run. The recognized directives
+// are TEST, DIAGNOSTIC_TEST (both also through their DISABLE_TEST spelling, whose `DISABLE_`
+// prefix the gather strips first) and TEST_CATEGORY. Parked comment spellings such as
+// TEST_DISABLED are not directives and stay inert. `cursor` points just past the directive name
+// in the file buffer and is read only for the TEST and DIAGNOSTIC_TEST spellings.
 bool isRemovedTestCategoryDirective(const Slang::UnownedStringSlice& command, char const* cursor);
+
+// Limits `enabledApis` to the APIs this machine has (`availableApis`, from the API probe), while
+// `synthesizedTestApis` keeps the APIs the user enabled with `-api` (all of them when no `-api`
+// was given) even when this machine lacks them: the target expansion makes their tests, and the
+// run loop reports those as ignored instead of silently dropping them (shader-slang/slang#14864).
+// `userEnabledApis` is the user's `-api` selection before the availability filter.
+void applyApiAvailability(
+    Options* options,
+    Slang::RenderApiFlags userEnabledApis,
+    Slang::RenderApiFlags availableApis);
 
 enum class SpawnType
 {

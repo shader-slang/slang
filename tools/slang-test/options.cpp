@@ -18,7 +18,13 @@ bool isRemovedTestCategoryDirective(const UnownedStringSlice& command, char cons
         return false;
     // At this cursor, right after the directive name, a '(' can only be the removed category
     // slot; the command's own options, such as `SIMPLE(filecheck=CHECK)`, follow a ':'.
-    return cursor != nullptr && *cursor == '(';
+    return *cursor == '(';
+}
+
+void applyApiAvailability(Options* options, RenderApiFlags userEnabledApis, RenderApiFlags availableApis)
+{
+    options->enabledApis &= availableApis;
+    options->synthesizedTestApis &= userEnabledApis;
 }
 
 /* We need a way to differentiate a subCommand from say a test prefix. Here
@@ -720,18 +726,7 @@ static bool _parseBoolOperand(const char* value)
     // availability filter below limits `enabledApis` to what this machine has.
     const RenderApiFlags userEnabledApis = optionsOut->enabledApis;
 
-    {
-        // Find out what apis are available
-        const int availableApis = RenderApiUtil::getAvailableApis();
-        // Only allow apis we know are available
-        optionsOut->enabledApis &= availableApis;
-
-        // `synthesizedTestApis` keeps the APIs the user enabled with `-api`, but not the
-        // availability limit: an unavailable API makes a target test that `_canIgnore` reports
-        // as ignored (so the run shows why it did not run), instead of silently dropping it
-        // (shader-slang/slang#14864).
-        optionsOut->synthesizedTestApis &= userEnabledApis;
-    }
+    applyApiAvailability(optionsOut, userEnabledApis, RenderApiUtil::getAvailableApis());
 
     // Check for conflicting options
     if (optionsOut->shuffleTests && optionsOut->explicitTestOrder)

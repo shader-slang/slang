@@ -316,6 +316,7 @@ static bool _isEndOfLineOrParens(char c)
 // right after the directive name) so the file's author does not have to re-scan by hand.
 static SlangResult _reportRemovedCategories(
     TestContext* context,
+    const UnownedStringSlice& command,
     const String& filePath,
     const UnownedStringSlice& fileContents,
     char const* cursor)
@@ -326,13 +327,19 @@ static SlangResult _reportRemovedCategories(
         line += (*c == '\n');
     }
 
+    // A TEST_CATEGORY line has no category list to remove: the whole directive has to go.
+    const bool isTestCategoryLine = command == "TEST_CATEGORY";
+
     if (context && context->getTestReporter())
     {
         // messageFormat takes a '\n'-free literal: the reporter adds its own separators.
         context->getTestReporter()->messageFormat(
             TestMessageType::RunError,
-            "Test categories were removed (shader-slang/slang#14864); remove the "
-            "'(<category list>)' from line %d of file '%s'",
+            isTestCategoryLine
+                ? "Test categories were removed (shader-slang/slang#14864); remove the "
+                  "'TEST_CATEGORY' directive from line %d of file '%s'"
+                : "Test categories were removed (shader-slang/slang#14864); remove the "
+                  "'(<category list>)' from line %d of file '%s'",
             int(line),
             filePath.getBuffer());
     }
@@ -340,8 +347,11 @@ static SlangResult _reportRemovedCategories(
     {
         fprintf(
             stderr,
-            "Test categories were removed (shader-slang/slang#14864); remove the "
-            "'(<category list>)' from line %d of file '%s'\n",
+            isTestCategoryLine
+                ? "Test categories were removed (shader-slang/slang#14864); remove the "
+                  "'TEST_CATEGORY' directive from line %d of file '%s'\n"
+                : "Test categories were removed (shader-slang/slang#14864); remove the "
+                  "'(<category list>)' from line %d of file '%s'\n",
             int(line),
             filePath.getBuffer());
     }
@@ -894,10 +904,17 @@ static SlangResult _gatherTestsForFile(
         }
 
         // A leftover category list (or a TEST_CATEGORY line) fails the gather of the file, so the
-        // line cannot parse to nothing and silently disappear from the run.
+        // line cannot parse to nothing and silently disappear from the run. The check runs after
+        // the DISABLE_ strip above on purpose: a DISABLE_TEST spelling reaches it as command
+        // TEST, with `cursor` at its category list.
         if (isRemovedTestCategoryDirective(command, cursor))
         {
-            return _reportRemovedCategories(context, filePath, fileContents.getUnownedSlice(), cursor);
+            return _reportRemovedCategories(
+                context,
+                command,
+                filePath,
+                fileContents.getUnownedSlice(),
+                cursor);
         }
 
         if (command == "TEST")
@@ -6463,29 +6480,17 @@ TestResult runTest(
     TestOptions const& testOptions)
 {
     // Diagnostic tests validate front-end diagnostics that slangc emits before any backend
-    // runs, so they normally need no backend and run everywhere. Two arguments make an exception.
-    // `-emit-cpu-via-llvm` forces the slang-llvm backend before the diagnostic is reached, and a
-    // `-pass-through` backend is by construction exercised for its error reporting (for example
-    // tests/cross-compile/dxc-error.hlsl pins DXC's own error text), so a machine without that
-    // backend reports the test as ignored. `-target` alone stays requirement-free: a front-end
-    // diagnostic aborts compilation before the target backend runs. This branch returns before
-    // the general `_extractSlangCTestRequirements` path runs, so the checks stay disjoint.
+    // runs, so they need no backend and run everywhere. The exception is `-emit-cpu-via-llvm`,
+    // which forces the slang-llvm backend before the diagnostic is reached; capture that here.
+    // This branch returns before the general `_extractSlangCTestRequirements` path runs, so the
+    // two checks stay disjoint. A test whose expected output comes from a downstream tool (for
+    // example DXC's own error text) is a plain TEST, whose general path records the backend
+    // requirement and reports the test as ignored on a machine without that tool.
     if (context->isCollectingRequirements() && testOptions.type == TestOptions::Diagnostic)
     {
         if (_hasOption(testOptions.args, "-emit-cpu-via-llvm"))
         {
             context->getTestRequirements()->addUsedBackEnd(SLANG_PASS_THROUGH_LLVM);
-        }
-
-        const Index passThroughIndex = testOptions.args.indexOf("-pass-through");
-        if (passThroughIndex >= 0 && passThroughIndex + 1 < testOptions.args.getCount())
-        {
-            const SlangPassThrough passThrough = TypeTextUtil::findPassThrough(
-                testOptions.args[passThroughIndex + 1].getUnownedSlice());
-            if (passThrough != SLANG_PASS_THROUGH_NONE)
-            {
-                context->getTestRequirements()->addUsedBackEnd(passThrough);
-            }
         }
         return TestResult::Pass;
     }

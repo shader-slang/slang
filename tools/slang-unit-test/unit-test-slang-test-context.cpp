@@ -323,16 +323,34 @@ SLANG_UNIT_TEST(slangTestOptionsRejectRemovedCategoryOptions, NoRenderApi)
 // A target line makes a test for an API the user enabled with `-api` even when the machine does not
 // have the API: the run reports that test as ignored instead of silently dropping it
 // (shader-slang/slang#14864). `synthesizedTestApis` therefore keeps the user's selection, while
-// `enabledApis` is limited to the available APIs. The check is host-independent, because the
-// synthesis scope is deliberately cut before availability filtering.
+// `enabledApis` is limited to the available APIs. The assertion is exact, and the
+// `applyApiAvailability` test below gives the old-vs-new distinction on every host.
 SLANG_UNIT_TEST(slangTestOptionsSynthesizedApisKeepUserEnabledApis, NoRenderApi)
 {
     Options options;
     StringBuilder text;
     SLANG_CHECK(SLANG_SUCCEEDED(parseTestOptions({"-api", "vk+dx12"}, options, text)));
-    SLANG_CHECK(
-        (options.synthesizedTestApis & (RenderApiFlag::Vulkan | RenderApiFlag::D3D12)) ==
-        (RenderApiFlag::Vulkan | RenderApiFlag::D3D12));
+    SLANG_CHECK(options.synthesizedTestApis == (RenderApiFlag::Vulkan | RenderApiFlag::D3D12));
+}
+
+// The availability filter is the seam that separates the two API sets: `enabledApis` drops APIs
+// this machine lacks, while `synthesizedTestApis` keeps the user's `-api` selection regardless of
+// availability, so the expansion makes those tests and the run loop reports them as ignored
+// (shader-slang/slang#14864). Feeding a fake availability mask makes the check host-independent —
+// the removed behavior (intersecting the synthesis scope with availability) would drop dx12 here.
+SLANG_UNIT_TEST(slangTestOptionsApplyApiAvailability, NoRenderApi)
+{
+    Options options;
+    options.enabledApis = RenderApiFlag::AllOf;
+    options.synthesizedTestApis = RenderApiFlag::AllOf;
+
+    applyApiAvailability(
+        &options,
+        RenderApiFlag::Vulkan | RenderApiFlag::D3D12,
+        RenderApiFlag::Vulkan);
+
+    SLANG_CHECK(options.enabledApis == RenderApiFlag::Vulkan);
+    SLANG_CHECK(options.synthesizedTestApis == (RenderApiFlag::Vulkan | RenderApiFlag::D3D12));
 }
 
 // The removed category syntax (shader-slang/slang#14864) must fail a file's gather, so a leftover
