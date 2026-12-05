@@ -204,20 +204,20 @@ A line that has both `targets=` and an argument that chooses the target is an er
 
 The value of `targets=` is a list of names, separated by plus signs (`+`). These names are valid:
 
-| Name         | Arguments of `render-test`   | Predefined macro   |
-| ------------ | ---------------------------- | ------------------ |
-| `vk`         | `-vk -emit-spirv-directly`   | `SLANG_TEST_VK`    |
-| `glsl`       | `-vk -emit-spirv-via-glsl`   | `SLANG_TEST_GLSL`  |
-| `dx11`       | `-dx11`                      | `SLANG_TEST_DX11`  |
-| `dx12`       | `-dx12`                      | `SLANG_TEST_DX12`  |
-| `metal`      | `-metal`                     | `SLANG_TEST_METAL` |
-| `cuda`       | `-cuda`                      | `SLANG_TEST_CUDA`  |
-| `cpu`        | `-cpu`                       | `SLANG_TEST_CPU`   |
-| `wgpu`       | `-wgpu`                      | `SLANG_TEST_WGPU`  |
-| `llvm`       | `-llvm`                      | `SLANG_TEST_LLVM`  |
-| `all`        | every target in this table   |                    |
-| `all-<name>` | every target except `<name>` |                    |
-| `none`       | no target                    |                    |
+| Name         | Arguments of `render-test`   | Predefined macro |
+| ------------ | ---------------------------- | ---------------- |
+| `vk`         | `-vk -emit-spirv-directly`   | `TARGETS_VK`     |
+| `glsl`       | `-vk -emit-spirv-via-glsl`   | `TARGETS_GLSL`   |
+| `dx11`       | `-dx11`                      | `TARGETS_DX11`   |
+| `dx12`       | `-dx12`                      | `TARGETS_DX12`   |
+| `metal`      | `-metal`                     | `TARGETS_METAL`  |
+| `cuda`       | `-cuda`                      | `TARGETS_CUDA`   |
+| `cpu`        | `-cpu`                       | `TARGETS_CPU`    |
+| `wgpu`       | `-wgpu`                      | `TARGETS_WGPU`   |
+| `llvm`       | `-llvm`                      | `TARGETS_LLVM`   |
+| `all`        | every target in this table   |                  |
+| `all-<name>` | every target except `<name>` |                  |
+| `none`       | no target                    |                  |
 
 Use `all-<name>` for a test that cannot run on a target. For example, `targets=all-vk-cuda` runs on every target except `vk` and `cuda`, and `targets=vk+metal+cpu` runs on these three targets only.
 
@@ -246,10 +246,10 @@ The only value of the option is `false`. Another value is an error.
 
 #### Predefined macros
 
-`slang-test` passes one macro definition to the Slang compiler for each test, as `-Xslang -DSLANG_TEST_<TARGET>`. The last column of the table above lists the macro of each target. `<TARGET>` is the name of the target in capital letters. A test defines the macro of its own target and no other macro. A shader uses the macro to pick the code for one target:
+`slang-test` passes one macro definition to the Slang compiler for each test, as `-Xslang -DTARGETS_<TARGET>`. The last column of the table above lists the macro of each target. `<TARGET>` is the name of the target in capital letters. A test defines the macro of its own target and no other macro. A shader uses the macro to pick the code for one target:
 
 ```
-#if defined(SLANG_TEST_METAL)
+#if defined(TARGETS_METAL)
 // Code for the Metal test only.
 #endif
 ```
