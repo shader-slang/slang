@@ -187,10 +187,10 @@ struct InputStream
     // for cases where we only care about certain details of the input.
 
     /// Peek the type of the next token in the input stream.
-    TokenType peekTokenType() { return peekToken().type; }
+    TokenType peekTokenType() { return peekToken().getTypeTag(); }
 
     /// Peek the location of the next token in the input stream.
-    SourceLoc peekLoc() { return peekToken().loc; }
+    SourceLoc peekLoc() { return peekToken().getLoc(); }
 
     /// Get the diagnostic sink to use for messages related to this stream
     DiagnosticSink* getSink();
@@ -334,7 +334,7 @@ struct InputStreamStack
             // it is not at its end, then we return its next token.
             //
             auto token = m_top->readToken();
-            if (token.type != TokenType::EndOfFile)
+            if (token.getTypeTag() != TokenType::EndOfFile)
                 return token;
 
             // If the top stream has run out of input we try to
@@ -406,7 +406,7 @@ struct InputStreamStack
         {
             SLANG_ASSERT(top);
             auto token = top->peekToken();
-            if (token.type != TokenType::EndOfFile)
+            if (token.getTypeTag() != TokenType::EndOfFile)
                 return token;
 
             auto parent = top->getParent();
@@ -421,34 +421,16 @@ struct InputStreamStack
     }
 
     /// Return type of the token that `peekToken()` will return
-    TokenType peekTokenType() { return peekToken().type; }
+    TokenType peekTokenType() { return peekToken().getTypeTag(); }
 
     /// Return location of the token that `peekToken()` will return
-    SourceLoc peekLoc() { return peekToken().loc; }
+    SourceLoc peekLoc() { return peekToken().getLoc(); }
 
-    /// Skip over all whitespace tokens in the input stream(s) to arrive at the next non-whitespace
-    /// token
-    void skipAllWhitespace()
+    /// Skip the newline markers emitted by the lexer stream.
+    void skipLineDelimiters()
     {
-        for (;;)
-        {
-            switch (peekTokenType())
-            {
-            default:
-                return;
-
-                // Note: We expect `NewLine` to be the only case of whitespace we
-                // encounter right now, because all the other cases will have been
-                // filtered out by the `LexerInputStream`.
-                //
-            case TokenType::NewLine:
-            case TokenType::WhiteSpace:
-            case TokenType::BlockComment:
-            case TokenType::LineComment:
-                readToken();
-                break;
-            }
-        }
+        while (peekTokenType() == TokenType::EndOfDirective)
+            readToken();
     }
 
     /// Get the top stream of the input stack
@@ -506,7 +488,7 @@ struct LexerInputStream : InputStream
     Token readToken() SLANG_OVERRIDE
     {
         auto result = m_lookaheadToken;
-        m_lookaheadToken = _readTokenImpl();
+        m_lookaheadToken = m_lexer.readTokenWithNewlines();
         return result;
     }
 
@@ -518,25 +500,6 @@ struct LexerInputStream : InputStream
     }
 
 private:
-    /// Read a token from the lexer, bypassing lookahead
-    Token _readTokenImpl()
-    {
-        for (;;)
-        {
-            Token token = m_lexer.lexToken();
-            switch (token.type)
-            {
-            default:
-                return token;
-
-            case TokenType::WhiteSpace:
-            case TokenType::BlockComment:
-            case TokenType::LineComment:
-                break;
-            }
-        }
-    }
-
     /// The lexer state that will provide input
     Lexer m_lexer;
 
@@ -851,7 +814,7 @@ struct ExpansionInputStream : InputStream
 
     Token peekRawToken() { return m_lookaheadToken; }
 
-    TokenType peekRawTokenType() { return peekRawToken().type; }
+    TokenType peekRawTokenType() { return peekRawToken().getTypeTag(); }
 
     void setInitiatingMacroSourceLoc(SourceLoc loc)
     {
@@ -1286,6 +1249,7 @@ struct Preprocessor
 
     /// Name pool to use when creating `Name`s from strings
     NamePool* namePool = nullptr;
+    TokenPool* tokenPool = nullptr;
 
     /// File system to use when looking up files
     ISlangFileSystemExt* fileSystem = nullptr;
@@ -1357,8 +1321,8 @@ static void reportIncludeFileForContentAssist(Preprocessor* preprocessor, Token 
     if (preprocessor->m_currentInputFile && preprocessor->m_currentInputFile->isIncludedFile())
         return;
     FileIncludeContentAssistInfo info;
-    info.loc = token.loc;
-    info.length = (int)token.getContentLength();
+    info.loc = token.getLoc();
+    info.length = (int)token.getLogicalSpellingLength();
     info.path = path;
     preprocessor->contentAssistInfo->fileIncludes.add(info);
 }
@@ -1383,9 +1347,12 @@ DiagnosticSink* InputStream::getSink()
 LexerInputStream::LexerInputStream(Preprocessor* preprocessor, SourceView* sourceView)
     : Super(preprocessor)
 {
-    MemoryArena* memoryArena = sourceView->getSourceManager()->getMemoryArena();
-    m_lexer.initialize(sourceView, GetSink(preprocessor), preprocessor->getNamePool(), memoryArena);
-    m_lookaheadToken = _readTokenImpl();
+    m_lexer.initialize(
+        sourceView,
+        GetSink(preprocessor),
+        preprocessor->getNamePool(),
+        preprocessor->tokenPool);
+    m_lookaheadToken = m_lexer.readTokenWithNewlines();
 }
 
 InputFile::InputFile(Preprocessor* preprocessor, SourceView* sourceView)
@@ -1502,11 +1469,11 @@ MacroInvocation::Arg ExpansionInputStream::_parseMacroArg(MacroInvocation* macro
     {
         arg.endTokenIndex = macroInvocation->m_argTokens.getCount();
 
-        m_inputStreams.skipAllWhitespace();
+        m_inputStreams.skipLineDelimiters();
         Token token = m_inputStreams.peekToken();
         macroInvocation->m_argTokens.add(token);
 
-        switch (token.type)
+        switch (token.getTypeTag())
         {
         case TokenType::EndOfFile:
             // End of input means end of the argument.
@@ -1588,6 +1555,12 @@ void ExpansionInputStream::_parseMacroArgs(MacroDefinition* macro, MacroInvocati
         {
         case TokenType::RParent:
         case TokenType::EndOfFile:
+            if (macro->isVariadic())
+            {
+                // A reference to the empty variadic argument needs a range
+                // end so its reader can report EOF at the closing token.
+                expansion->m_argTokens.add(m_inputStreams.peekToken());
+            }
             return;
         }
     }
@@ -1657,7 +1630,7 @@ void ExpansionInputStream::_maybeBeginMacroInvocation()
 
         // If the token is not an identifier, then it can't possibly name a macro.
         //
-        if (token.type != TokenType::Identifier)
+        if (token.getTypeTag() != TokenType::Identifier)
         {
             return;
         }
@@ -1674,7 +1647,7 @@ void ExpansionInputStream::_maybeBeginMacroInvocation()
             return;
         }
 
-        bool isStartOfLine = (token.flags & TokenFlag::AtStartOfLine) != 0;
+        bool isStartOfLine = (token.getFlags() & TokenFlag::AtStartOfLine) != 0;
         // Now we get to the slightly trickier cases.
         //
         // *If* the identifier names a macro, but we are currently in the
@@ -1717,7 +1690,7 @@ void ExpansionInputStream::_maybeBeginMacroInvocation()
         //
         if (!m_isInExpansion && activeStream == m_base)
         {
-            m_initiatingMacroInvocationLoc = token.loc;
+            m_initiatingMacroInvocationLoc = token.getLoc();
         }
 
         // The next steps depend on whether or not we are dealing
@@ -1740,7 +1713,7 @@ void ExpansionInputStream::_maybeBeginMacroInvocation()
                 MacroInvocation* invocation = new MacroInvocation(
                     preprocessor,
                     macro,
-                    token.loc,
+                    token.getLoc(),
                     m_initiatingMacroInvocationLoc,
                     isStartOfLine);
                 invocation->prime(busyMacros);
@@ -1775,9 +1748,9 @@ void ExpansionInputStream::_maybeBeginMacroInvocation()
                 // at the underlying input stream to see if the next non-whitespace
                 // token after the lookahead is a `(`.
                 //
-                m_inputStreams.skipAllWhitespace();
+                m_inputStreams.skipLineDelimiters();
                 Token maybeLeftParen = m_inputStreams.peekToken();
-                if (maybeLeftParen.type != TokenType::LParent)
+                if (maybeLeftParen.getTypeTag() != TokenType::LParent)
                 {
                     // If we see a token other then `(` then we aren't suppsoed to be
                     // expanding the macro after all. Luckily, there is no state
@@ -1798,14 +1771,14 @@ void ExpansionInputStream::_maybeBeginMacroInvocation()
                 MacroInvocation* invocation = new MacroInvocation(
                     preprocessor,
                     macro,
-                    token.loc,
+                    token.getLoc(),
                     m_initiatingMacroInvocationLoc,
                     isStartOfLine);
 
                 // We start by consuming the opening `(` that we checked for above.
                 //
                 Token leftParen = m_inputStreams.readToken();
-                SLANG_ASSERT(leftParen.type == TokenType::LParent);
+                SLANG_ASSERT(leftParen.getTypeTag() == TokenType::LParent);
 
                 // Next we parse any arguments to the macro invocation, which will
                 // consist of `()`-balanced sequences of tokens separated by `,`s.
@@ -1846,7 +1819,7 @@ void ExpansionInputStream::_maybeBeginMacroInvocation()
                             ->diagnose(Diagnostics::WrongNumberOfArgumentsToMacro{
                                 .expected = int(paramCount),
                                 .got = int(argCount),
-                                .location = leftParen.loc});
+                                .location = leftParen.getLoc()});
                         // The invocation was never pushed onto the input stream
                         // stack (which owns and eventually deletes its streams),
                         // so it must be freed here.
@@ -1868,7 +1841,7 @@ void ExpansionInputStream::_maybeBeginMacroInvocation()
                             ->diagnose(Diagnostics::WrongNumberOfArgumentsToMacro{
                                 .expected = int(requiredArgCount),
                                 .got = int(argCount),
-                                .location = leftParen.loc});
+                                .location = leftParen.getLoc()});
                         // See the non-variadic mismatch above: not pushed, so
                         // freed here.
                         delete invocation;
@@ -1993,7 +1966,7 @@ Token MacroInvocation::_readTokenImpl()
             // That detail is handled below in the logic for switching to a new
             // macro op.
             //
-            SLANG_ASSERT(token.type != TokenType::EndOfFile);
+            SLANG_ASSERT(token.getTypeTag() != TokenType::EndOfFile);
 
             // We can safely return with our invaraints intact, because
             // the next attempt to read a token will read a non-EOF.
@@ -2003,7 +1976,7 @@ Token MacroInvocation::_readTokenImpl()
             // as well, otherwise the expanded code could be invalid.
             if (m_isStartOfLine)
             {
-                token.flags |= TokenFlag::AtStartOfLine;
+                token = token.withFlags(token.getFlags() | TokenFlag::AtStartOfLine);
                 m_isStartOfLine = false;
             }
             return token;
@@ -2033,7 +2006,7 @@ Token MacroInvocation::_readTokenImpl()
             // as well, otherwise the expanded code could be invalid.
             if (m_isStartOfLine)
             {
-                token.flags |= TokenFlag::AtStartOfLine;
+                token = token.withFlags(token.getFlags() | TokenFlag::AtStartOfLine);
                 m_isStartOfLine = false;
             }
             return token;
@@ -2087,7 +2060,7 @@ Token MacroInvocation::_readTokenImpl()
                 // this loop have been EOFs, and setting the value to the first
                 // non-EOF token read.
                 //
-                if (token.type == TokenType::EndOfFile)
+                if (token.getTypeTag() == TokenType::EndOfFile)
                 {
                     token = m_currentOpStreams.readToken();
                     tokenOpIndex = m_macroOpIndex;
@@ -2100,7 +2073,7 @@ Token MacroInvocation::_readTokenImpl()
                 // The more complicated case is a token paste (`##`).
                 //
                 Index tokenPasteTokenIndex = nextOp.index0;
-                SourceLoc tokenPasteLoc = m_macro->tokens.m_tokens[tokenPasteTokenIndex].loc;
+                SourceLoc tokenPasteLoc = m_macro->tokens.m_tokens[tokenPasteTokenIndex].getLoc();
 
                 // A `##` must always appear between two macro ops (whether literal tokens
                 // or macro parameters) and it is supposed to paste together the last
@@ -2153,9 +2126,9 @@ Token MacroInvocation::_readTokenImpl()
                 //
                 if (tokenOpIndex == nextOpIndex - 1)
                 {
-                    if (token.type != TokenType::EndOfFile)
+                    if (token.getTypeTag() != TokenType::EndOfFile)
                     {
-                        pastedContent << token.getContent();
+                        pastedContent << token.getLogicalSpelling();
                     }
                 }
                 else
@@ -2181,8 +2154,8 @@ Token MacroInvocation::_readTokenImpl()
                 // to append that content to our paste result.
                 //
                 Token rightToken = m_currentOpStreams.readToken();
-                if (rightToken.type != TokenType::EndOfFile)
-                    pastedContent << rightToken.getContent();
+                if (rightToken.getTypeTag() != TokenType::EndOfFile)
+                    pastedContent << rightToken.getLogicalSpelling();
 
                 // Now we need to re-lex the token(s) that resulted from pasting, which requires
                 // us to create a fresh source file to represent the paste result.
@@ -2200,8 +2173,8 @@ Token MacroInvocation::_readTokenImpl()
                     sourceView,
                     GetSink(m_preprocessor),
                     m_preprocessor->getNamePool(),
-                    sourceManager->getMemoryArena());
-                auto lexedTokens = lexer.lexAllSemanticTokens();
+                    m_preprocessor->tokenPool);
+                auto lexedTokens = lexer.readAllTokens();
 
                 // The `lexedTokens` will always contain at least one token, representing an EOF for
                 // the end of the lexed token squence.
@@ -2249,7 +2222,7 @@ Token MacroInvocation::_readTokenImpl()
                 // (Otherwise, the `##` is being initialized as part of advancing through ops with
                 // empty expansion to the right of the op for a non-EOF `token`)
                 //
-                if ((tokenOpIndex == nextOpIndex - 1) || token.type == TokenType::EndOfFile)
+                if ((tokenOpIndex == nextOpIndex - 1) || token.getTypeTag() == TokenType::EndOfFile)
                 {
                     // Note that `tokenOpIndex` is being set here to the op index for the
                     // right-hand operand to the `##`. This is appropriate for cases where
@@ -2277,34 +2250,11 @@ void MacroInvocation::_pushSingleTokenStream(
     SourceLoc tokenLoc,
     UnownedStringSlice const& content)
 {
-    // The goal here is to push a token stream that represents a single token
-    // with exactly the given `content`, etc.
-    //
-    // We are going to keep the content alive using the slice pool for the source
-    // manager, which will also lead to it being shared if used multiple times.
-    //
-    SourceManager* sourceManager = m_preprocessor->getSourceManager();
-    auto& pool = sourceManager->getStringSlicePool();
-    auto poolHandle = pool.add(content);
-    auto slice = pool.getSlice(poolHandle);
-
-    Token token;
-    token.type = tokenType;
-    token.setContent(slice);
-    token.loc = tokenLoc;
-
+    auto pool = m_preprocessor->tokenPool;
     TokenList lexedTokens;
-    lexedTokens.add(token);
-
-    // Every token list needs to be terminated with an EOF,
-    // so we will construct one that matches the location
-    // for the `token`.
-    //
-    Token eofToken;
-    eofToken.type = TokenType::EndOfFile;
-    eofToken.loc = token.loc;
-    eofToken.flags = TokenFlag::AfterWhitespace | TokenFlag::AtStartOfLine;
-    lexedTokens.add(eofToken);
+    lexedTokens.add(pool->createToken(tokenType, content, tokenLoc));
+    lexedTokens.add(
+        pool->createEndOfFile(tokenLoc, TokenFlag::AfterWhitespace | TokenFlag::AtStartOfLine));
 
     SingleUseInputStream* inputStream = new SingleUseInputStream(m_preprocessor, lexedTokens);
     m_currentOpStreams.push(inputStream);
@@ -2509,7 +2459,7 @@ void MacroInvocation::_initCurrentOpStream()
             // Much of the initial logic is shared with the other parameter cases above.
             //
             Index tokenIndex = op.index0;
-            auto loc = m_macro->tokens.m_tokens[tokenIndex].loc;
+            auto loc = m_macro->tokens.m_tokens[tokenIndex].getLoc();
 
             Index paramIndex = op.index1;
             auto tokenReader = _getArgTokens(paramIndex);
@@ -2528,7 +2478,7 @@ void MacroInvocation::_initCurrentOpStream()
                 // for each token whether it was immediately preceded by whitespace,
                 // so we can check for whitespace that precedes any token except the first.
                 //
-                if (!first && (token.flags & TokenFlag::AfterWhitespace))
+                if (!first && (token.getFlags() & TokenFlag::AfterWhitespace))
                 {
                     builder.appendChar(' ');
                 }
@@ -2540,7 +2490,7 @@ void MacroInvocation::_initCurrentOpStream()
                 // literal value.
                 //
                 auto handler = StringEscapeUtil::getHandler(StringEscapeUtil::Style::Cpp);
-                handler->appendEscaped(token.getContent(), builder);
+                handler->appendEscaped(token.getLogicalSpelling(), builder);
             }
             builder.appendChar('"');
 
@@ -2652,13 +2602,13 @@ inline Token const& GetDirective(PreprocessorDirectiveContext* context)
 // Get the name of the directive being parsed.
 inline UnownedStringSlice GetDirectiveName(PreprocessorDirectiveContext* context)
 {
-    return context->m_directiveToken.getContent();
+    return context->m_directiveToken.getLogicalSpelling();
 }
 
 // Get the location of the directive being parsed.
-inline SourceLoc const& GetDirectiveLoc(PreprocessorDirectiveContext* context)
+inline SourceLoc GetDirectiveLoc(PreprocessorDirectiveContext* context)
 {
-    return context->m_directiveToken.loc;
+    return context->m_directiveToken.getLoc();
 }
 
 // Wrapper to get the diagnostic sink in the context of a directive.
@@ -2698,7 +2648,7 @@ static bool IsEndOfLine(PreprocessorDirectiveContext* context)
     switch (inputStream->peekRawTokenType())
     {
     case TokenType::EndOfFile:
-    case TokenType::NewLine:
+    case TokenType::EndOfDirective:
         return true;
 
     default:
@@ -2807,17 +2757,17 @@ static bool ExpectRaw(
                 sink->diagnose(Diagnostics::ExpectedTokenInPreprocessorExpression{
                     .expectedToken = tokenStr,
                     .openingToken =
-                        openingToken ? openingToken->getContent() : UnownedStringSlice(),
+                        openingToken ? openingToken->getLogicalSpelling() : UnownedStringSlice(),
                     .location = loc,
-                    .openingLoc = openingToken ? openingToken->loc : SourceLoc()});
+                    .openingLoc = openingToken ? openingToken->getLoc() : SourceLoc()});
                 break;
             case PreprocessorExpectDiag::TokenInDefinedExpr:
                 sink->diagnose(Diagnostics::ExpectedTokenInDefinedExpression{
                     .expectedToken = tokenStr,
                     .openingToken =
-                        openingToken ? openingToken->getContent() : UnownedStringSlice(),
+                        openingToken ? openingToken->getLogicalSpelling() : UnownedStringSlice(),
                     .location = loc,
-                    .openingLoc = openingToken ? openingToken->loc : SourceLoc()});
+                    .openingLoc = openingToken ? openingToken->getLoc() : SourceLoc()});
                 break;
             case PreprocessorExpectDiag::TokenInMacroParams:
                 sink->diagnose(Diagnostics::ExpectedTokenInMacroParameters{
@@ -2863,17 +2813,17 @@ static bool Expect(
                 sink->diagnose(Diagnostics::ExpectedTokenInPreprocessorExpression{
                     .expectedToken = tokenStr,
                     .openingToken =
-                        openingToken ? openingToken->getContent() : UnownedStringSlice(),
+                        openingToken ? openingToken->getLogicalSpelling() : UnownedStringSlice(),
                     .location = loc,
-                    .openingLoc = openingToken ? openingToken->loc : SourceLoc()});
+                    .openingLoc = openingToken ? openingToken->getLoc() : SourceLoc()});
                 break;
             case PreprocessorExpectDiag::TokenInDefinedExpr:
                 sink->diagnose(Diagnostics::ExpectedTokenInDefinedExpression{
                     .expectedToken = tokenStr,
                     .openingToken =
-                        openingToken ? openingToken->getContent() : UnownedStringSlice(),
+                        openingToken ? openingToken->getLogicalSpelling() : UnownedStringSlice(),
                     .location = loc,
-                    .openingLoc = openingToken ? openingToken->loc : SourceLoc()});
+                    .openingLoc = openingToken ? openingToken->getLoc() : SourceLoc()});
                 break;
             case PreprocessorExpectDiag::TokenInMacroParams:
                 sink->diagnose(Diagnostics::ExpectedTokenInMacroParameters{
@@ -2989,14 +2939,14 @@ static PreprocessorExpressionValue ParseAndEvaluateUnaryExpression(
     switch (PeekTokenType(context))
     {
     case TokenType::EndOfFile:
-    case TokenType::NewLine:
+    case TokenType::EndOfDirective:
         GetSink(context)->diagnose(
             Diagnostics::SyntaxErrorInPreprocessorExpression{.location = PeekLoc(context)});
         return 0;
     }
 
     auto token = AdvanceToken(context);
-    switch (token.type)
+    switch (token.getTypeTag())
     {
     // handle prefix unary ops
     case TokenType::OpSub:
@@ -3021,11 +2971,11 @@ static PreprocessorExpressionValue ParseAndEvaluateUnaryExpression(
         }
 
     case TokenType::IntegerLiteral:
-        return stringToInt(token.getContent());
+        return stringToInt(token.getLogicalSpelling());
 
     case TokenType::Identifier:
         {
-            if (token.getContent() == "defined")
+            if (token.getLogicalSpelling() == "defined")
             {
                 // handle `defined(someName)`
 
@@ -3049,7 +2999,7 @@ static PreprocessorExpressionValue ParseAndEvaluateUnaryExpression(
                 Name* name = nameToken.getName();
 
                 // If we saw an opening `(`, then expect one to close
-                if (leftParen.type != TokenType::Unknown)
+                if (leftParen.getTypeTag() != TokenType::Unknown)
                 {
                     if (!ExpectRaw(
                             context,
@@ -3064,7 +3014,7 @@ static PreprocessorExpressionValue ParseAndEvaluateUnaryExpression(
 
                 return LookupMacro(context, name) != NULL;
             }
-            else if (token.getContent() == "__has_feature")
+            else if (token.getLogicalSpelling() == "__has_feature")
             {
                 // handle `defined(someName)`
 
@@ -3087,7 +3037,7 @@ static PreprocessorExpressionValue ParseAndEvaluateUnaryExpression(
                 }
 
                 // If we saw an opening `(`, then expect one to close
-                if (leftParen.type != TokenType::Unknown)
+                if (leftParen.getTypeTag() != TokenType::Unknown)
                 {
                     if (!ExpectRaw(
                             context,
@@ -3100,7 +3050,7 @@ static PreprocessorExpressionValue ParseAndEvaluateUnaryExpression(
                     }
                 }
 
-                if (nameToken.getContent() == "hlsl_vk_buffer_pointer")
+                if (nameToken.getLogicalSpelling() == "hlsl_vk_buffer_pointer")
                 {
                     return 1;
                 }
@@ -3111,13 +3061,13 @@ static PreprocessorExpressionValue ParseAndEvaluateUnaryExpression(
             // just evaluate to zero (possibly with a warning)
             GetSink(context)->diagnose(Diagnostics::UndefinedIdentifierInPreprocessorExpression{
                 .identifier = token.getName()->text,
-                .location = token.loc});
+                .location = token.getLoc()});
             return 0;
         }
 
     default:
         GetSink(context)->diagnose(
-            Diagnostics::SyntaxErrorInPreprocessorExpression{.location = token.loc});
+            Diagnostics::SyntaxErrorInPreprocessorExpression{.location = token.getLoc()});
         return 0;
     }
 }
@@ -3128,12 +3078,12 @@ static int GetInfixOpPrecedence(Token const& opToken)
 {
     // If token is on another line, it is not part of the
     // expression
-    if (opToken.flags & TokenFlag::AtStartOfLine)
+    if (opToken.getFlags() & TokenFlag::AtStartOfLine)
         return -1;
 
     // otherwise we look at the token type to figure
     // out what precedence it should be parse with
-    switch (opToken.type)
+    switch (opToken.getTypeTag())
     {
     default:
         // tokens that aren't infix operators should
@@ -3192,7 +3142,7 @@ static PreprocessorExpressionValue EvaluateInfixOp(
     PreprocessorExpressionValue left,
     PreprocessorExpressionValue right)
 {
-    switch (opToken.type)
+    switch (opToken.getTypeTag())
     {
     default:
         //        SLANG_INTERNAL_ERROR(getSink(preprocessor), opToken);
@@ -3207,8 +3157,8 @@ static PreprocessorExpressionValue EvaluateInfixOp(
             {
                 if (!context->m_parseError)
                 {
-                    GetSink(context)->diagnose(
-                        Diagnostics::DivideByZeroInPreprocessorExpression{.location = opToken.loc});
+                    GetSink(context)->diagnose(Diagnostics::DivideByZeroInPreprocessorExpression{
+                        .location = opToken.getLoc()});
                 }
                 return 0;
             }
@@ -3220,8 +3170,8 @@ static PreprocessorExpressionValue EvaluateInfixOp(
             {
                 if (!context->m_parseError)
                 {
-                    GetSink(context)->diagnose(
-                        Diagnostics::DivideByZeroInPreprocessorExpression{.location = opToken.loc});
+                    GetSink(context)->diagnose(Diagnostics::DivideByZeroInPreprocessorExpression{
+                        .location = opToken.getLoc()});
                 }
                 return 0;
             }
@@ -3410,13 +3360,13 @@ static void HandleElseDirective(PreprocessorDirectiveContext* context)
     }
 
     // if we've already seen a `#else`, then it is an error
-    if (conditional->elseToken.type != TokenType::Unknown)
+    if (conditional->elseToken.getTypeTag() != TokenType::Unknown)
     {
         GetSink(context)->diagnose(Diagnostics::DirectiveAfterElse{
             .directive = GetDirectiveName(context),
-            .elseDirective = conditional->elseToken.getContent(),
+            .elseDirective = conditional->elseToken.getLogicalSpelling(),
             .location = GetDirectiveLoc(context),
-            .elseLoc = conditional->elseToken.loc});
+            .elseLoc = conditional->elseToken.getLoc()});
         return;
     }
     conditional->elseToken = context->m_directiveToken;
@@ -3453,7 +3403,7 @@ static void HandleElifDirective(PreprocessorDirectiveContext* context)
     switch (PeekRawTokenType(context))
     {
     case TokenType::EndOfFile:
-    case TokenType::NewLine:
+    case TokenType::EndOfDirective:
         GetSink(context)->diagnose(Diagnostics::DirectiveExpectsExpression{
             .directive = GetDirectiveName(context),
             .location = GetDirectiveLoc(context)});
@@ -3472,13 +3422,13 @@ static void HandleElifDirective(PreprocessorDirectiveContext* context)
     }
 
     // if we've already seen a `#else`, then it is an error
-    if (conditional->elseToken.type != TokenType::Unknown)
+    if (conditional->elseToken.getTypeTag() != TokenType::Unknown)
     {
         GetSink(context)->diagnose(Diagnostics::DirectiveAfterElse{
             .directive = GetDirectiveName(context),
-            .elseDirective = conditional->elseToken.getContent(),
+            .elseDirective = conditional->elseToken.getLogicalSpelling(),
             .location = GetDirectiveLoc(context),
-            .elseLoc = conditional->elseToken.loc});
+            .elseLoc = conditional->elseToken.getLoc()});
         return;
     }
 
@@ -3612,7 +3562,7 @@ static void HandleIncludeDirective(PreprocessorDirectiveContext* context)
         while (PeekRawTokenType(context) != TokenType::OpGreater &&
                PeekRawTokenType(context) != TokenType::EndOfFile)
         {
-            pathSB << AdvanceRawToken(context).getContent();
+            pathSB << AdvanceRawToken(context).getLogicalSpelling();
         }
         if (!Expect(context, TokenType::OpGreater, PreprocessorExpectDiag::TokenInDirective))
             return;
@@ -3639,9 +3589,9 @@ static void HandleIncludeDirective(PreprocessorDirectiveContext* context)
     if (!includeSystem)
     {
         GetSink(context)->diagnose(
-            Diagnostics::IncludeFailed{.path = path, .location = pathToken.loc});
+            Diagnostics::IncludeFailed{.path = path, .location = pathToken.getLoc()});
         GetSink(context)->diagnose(
-            Diagnostics::NoIncludeHandlerSpecified{.location = pathToken.loc});
+            Diagnostics::NoIncludeHandlerSpecified{.location = pathToken.getLoc()});
         return;
     }
 
@@ -3652,7 +3602,7 @@ static void HandleIncludeDirective(PreprocessorDirectiveContext* context)
                 ->findFile(path, includedFromPathInfo.foundPath, filePathInfo, includeMode)))
     {
         GetSink(context)->diagnose(
-            Diagnostics::IncludeFailed{.path = path, .location = pathToken.loc});
+            Diagnostics::IncludeFailed{.path = path, .location = pathToken.getLoc()});
         return;
     }
 
@@ -3660,7 +3610,7 @@ static void HandleIncludeDirective(PreprocessorDirectiveContext* context)
     if (!filePathInfo.hasUniqueIdentity())
     {
         GetSink(context)->diagnose(
-            Diagnostics::NoUniqueIdentity{.path = path, .location = pathToken.loc});
+            Diagnostics::NoUniqueIdentity{.path = path, .location = pathToken.getLoc()});
         return;
     }
 
@@ -3690,7 +3640,7 @@ static void HandleIncludeDirective(PreprocessorDirectiveContext* context)
         if (SLANG_FAILED(readFile(context, filePathInfo.foundPath, foundSourceBlob.writeRef())))
         {
             GetSink(context)->diagnose(
-                Diagnostics::IncludeFailed{.path = path, .location = pathToken.loc});
+                Diagnostics::IncludeFailed{.path = path, .location = pathToken.getLoc()});
             return;
         }
 
@@ -3702,8 +3652,9 @@ static void HandleIncludeDirective(PreprocessorDirectiveContext* context)
     if (context->m_preprocessor->includedFiles.contains(fileIdentity))
     {
         // This file has already been included, we should diagnose an error and return.
-        GetSink(context)->diagnose(
-            Diagnostics::CyclicInclude{.path = pathToken.getContent(), .location = pathToken.loc});
+        GetSink(context)->diagnose(Diagnostics::CyclicInclude{
+            .path = pathToken.getLogicalSpelling(),
+            .location = pathToken.getLoc()});
         return;
     }
 
@@ -3741,7 +3692,7 @@ static void _parseMacroOps(
         Index tokenIndex = cursor++;
         Token const& token = macro->tokens.m_tokens[tokenIndex];
         MacroDefinition::Op newOp;
-        switch (token.type)
+        switch (token.getTypeTag())
         {
         default:
             // Most tokens just continue our current span.
@@ -3766,11 +3717,11 @@ static void _parseMacroOps(
             {
                 auto paramNameTokenIndex = cursor;
                 auto paramNameToken = macro->tokens.m_tokens[paramNameTokenIndex];
-                if (paramNameToken.type != TokenType::Identifier)
+                if (paramNameToken.getTypeTag() != TokenType::Identifier)
                 {
                     GetSink(preprocessor)
                         ->diagnose(Diagnostics::ExpectedMacroParameterAfterStringize{
-                            .location = token.loc});
+                            .location = token.getLoc()});
                     continue;
                 }
                 auto paramName = paramNameToken.getName();
@@ -3779,7 +3730,7 @@ static void _parseMacroOps(
                 {
                     GetSink(preprocessor)
                         ->diagnose(Diagnostics::ExpectedMacroParameterAfterStringize{
-                            .location = token.loc});
+                            .location = token.getLoc()});
                     continue;
                 }
 
@@ -3795,14 +3746,14 @@ static void _parseMacroOps(
             if (macro->ops.getCount() == 0 && (spanBeginIndex == spanEndIndex))
             {
                 GetSink(preprocessor)
-                    ->diagnose(Diagnostics::TokenPasteAtStart{.location = token.loc});
+                    ->diagnose(Diagnostics::TokenPasteAtStart{.location = token.getLoc()});
                 continue;
             }
 
-            if (macro->tokens.m_tokens[cursor].type == TokenType::EndOfFile)
+            if (macro->tokens.m_tokens[cursor].getTypeTag() == TokenType::EndOfFile)
             {
                 GetSink(preprocessor)
-                    ->diagnose(Diagnostics::TokenPasteAtEnd{.location = token.loc});
+                    ->diagnose(Diagnostics::TokenPasteAtEnd{.location = token.getLoc()});
                 continue;
             }
 
@@ -3819,7 +3770,7 @@ static void _parseMacroOps(
         }
 
         if (spanBeginIndex != spanEndIndex ||
-            ((token.type == TokenType::EndOfFile) && (macro->ops.getCount() == 0)))
+            ((token.getTypeTag() == TokenType::EndOfFile) && (macro->ops.getCount() == 0)))
         {
             MacroDefinition::Op spanOp;
             spanOp.opcode = MacroDefinition::Opcode::RawSpan;
@@ -3827,7 +3778,7 @@ static void _parseMacroOps(
             spanOp.index1 = spanEndIndex;
             macro->ops.add(spanOp);
         }
-        if (token.type == TokenType::EndOfFile)
+        if (token.getTypeTag() == TokenType::EndOfFile)
             break;
 
         macro->ops.add(newOp);
@@ -3869,13 +3820,13 @@ static void HandleDefineDirective(PreprocessorDirectiveContext* context)
         {
             sink->diagnose(Diagnostics::BuiltinMacroRedefinition{
                 .name = name->text,
-                .location = nameToken.loc});
+                .location = nameToken.getLoc()});
         }
         else
         {
             sink->diagnose(Diagnostics::MacroRedefinition{
                 .name = name,
-                .location = nameToken.loc,
+                .location = nameToken.getLoc(),
                 .originalLocation = oldMacro->getLoc()});
         }
 
@@ -3889,8 +3840,8 @@ static void HandleDefineDirective(PreprocessorDirectiveContext* context)
     // If macro name is immediately followed (with no space) by `(`,
     // then we have a function-like macro
     auto maybeOpenParen = PeekRawToken(context);
-    if (maybeOpenParen.type == TokenType::LParent &&
-        !(maybeOpenParen.flags & TokenFlag::AfterWhitespace))
+    if (maybeOpenParen.getTypeTag() == TokenType::LParent &&
+        !(maybeOpenParen.getFlags() & TokenFlag::AfterWhitespace))
     {
         // This is a function-like macro, so we need to remember that
         // and start capturing parameters
@@ -3939,13 +3890,13 @@ static void HandleDefineDirective(PreprocessorDirectiveContext* context)
                     param.isVariadic = true;
                 }
 
-                if (paramNameToken.type != TokenType::Unknown)
+                if (paramNameToken.getTypeTag() != TokenType::Unknown)
                 {
                     // If we read an explicit name for the parameter, then we can use
                     // that name directly.
                     //
                     param.nameLoc.name = paramNameToken.getName();
-                    param.nameLoc.loc = paramNameToken.loc;
+                    param.nameLoc.loc = paramNameToken.getLoc();
                 }
                 else
                 {
@@ -3954,13 +3905,13 @@ static void HandleDefineDirective(PreprocessorDirectiveContext* context)
                     // only case where the logic above doesn't require a name to
                     // be read is when it already sees an ellipsis ahead.
                     //
-                    SLANG_ASSERT(ellipsisToken.type != TokenType::Unknown);
+                    SLANG_ASSERT(ellipsisToken.getTypeTag() != TokenType::Unknown);
 
                     // Any unnamed variadic parameter is treated as one named `__VA_ARGS__`
                     //
                     param.nameLoc.name =
                         context->m_preprocessor->getNamePool()->getName("__VA_ARGS__");
-                    param.nameLoc.loc = ellipsisToken.loc;
+                    param.nameLoc.loc = ellipsisToken.getLoc();
                 }
 
                 // TODO(tfoley): The C standard seems to disallow certain identifiers
@@ -4033,7 +3984,7 @@ static void HandleDefineDirective(PreprocessorDirectiveContext* context)
     for (;;)
     {
         Token token = PeekRawToken(context);
-        switch (token.type)
+        switch (token.getTypeTag())
         {
         default:
             // In the ordinary case, we just add the token to the definition,
@@ -4043,11 +3994,15 @@ static void HandleDefineDirective(PreprocessorDirectiveContext* context)
             continue;
 
         case TokenType::EndOfFile:
-        case TokenType::NewLine:
+        case TokenType::EndOfDirective:
             // The end of the current line/file ends the directive, and serves
             // as the end-of-file marker for the macro's definition as well.
             //
-            token.type = TokenType::EndOfFile;
+            token = context->m_preprocessor->tokenPool->createToken(
+                TokenType::EndOfFile,
+                token.getLogicalSpelling(),
+                token.getLoc(),
+                token.getFlags());
             macro->tokens.add(token);
             break;
         }
@@ -4084,7 +4039,7 @@ static void HandleUndefDirective(PreprocessorDirectiveContext* context)
     {
         // name wasn't defined
         GetSink(context)->diagnose(
-            Diagnostics::MacroNotDefined{.name = name->text, .location = nameToken.loc});
+            Diagnostics::MacroNotDefined{.name = name->text, .location = nameToken.getLoc()});
     }
 }
 
@@ -4095,14 +4050,14 @@ static String _readDirectiveMessage(PreprocessorDirectiveContext* context)
     while (!IsEndOfLine(context))
     {
         Token token = AdvanceRawToken(context);
-        if (token.flags & TokenFlag::AfterWhitespace)
+        if (token.getFlags() & TokenFlag::AfterWhitespace)
         {
             if (result.getLength() != 0)
             {
                 result.append(" ");
             }
         }
-        result.append(token.getContent());
+        result.append(token.getLogicalSpelling());
     }
 
     return result;
@@ -4174,17 +4129,17 @@ static void HandleLineDirective(PreprocessorDirectiveContext* context)
     switch (PeekTokenType(context))
     {
     case TokenType::IntegerLiteral:
-        line = stringToInt(AdvanceToken(context).getContent());
+        line = stringToInt(AdvanceToken(context).getLogicalSpelling());
         break;
 
     case TokenType::EndOfFile:
-    case TokenType::NewLine:
+    case TokenType::EndOfDirective:
         // `#line`
         _handleDefaultLineDirective(context);
         return;
 
     case TokenType::Identifier:
-        if (PeekToken(context).getContent() == "default")
+        if (PeekToken(context).getLogicalSpelling() == "default")
         {
             AdvanceToken(context);
             _handleDefaultLineDirective(context);
@@ -4202,7 +4157,7 @@ static void HandleLineDirective(PreprocessorDirectiveContext* context)
     switch (PeekTokenType(context))
     {
     case TokenType::EndOfFile:
-    case TokenType::NewLine:
+    case TokenType::EndOfDirective:
         file = sourceManager->getPathInfo(directiveLoc).foundPath;
         break;
 
@@ -4213,7 +4168,7 @@ static void HandleLineDirective(PreprocessorDirectiveContext* context)
     case TokenType::IntegerLiteral:
         // Note(tfoley): GLSL allows the "source string" to be indicated by an integer
         // TODO(tfoley): Figure out a better way to handle this, if it matters
-        file = AdvanceToken(context).getContent();
+        file = AdvanceToken(context).getLogicalSpelling();
         break;
 
     default:
@@ -4235,7 +4190,7 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handleUnknownPragmaDirective)
 {
     GetSink(context)->diagnose(Diagnostics::UnknownPragmaDirectiveIgnored{
         .directive = subDirectiveToken.getName()->text,
-        .location = subDirectiveToken.loc});
+        .location = subDirectiveToken.getLoc()});
     SkipToEndOfLine(context);
     return;
 }
@@ -4257,7 +4212,7 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaOnceDirective)
     if (!issuedFromPathInfo.hasUniqueIdentity())
     {
         GetSink(context)->diagnose(
-            Diagnostics::PragmaOnceIgnored{.location = subDirectiveToken.loc});
+            Diagnostics::PragmaOnceIgnored{.location = subDirectiveToken.getLoc()});
         return;
     }
 
@@ -4277,19 +4232,21 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
     AdvanceToken(context);
     Token tk = PeekToken(context);
     auto finish = [&]() -> void { SkipToEndOfLine(context); };
-    if (tk.type == TokenType::Identifier)
+    if (tk.getTypeTag() == TokenType::Identifier)
     {
         // #pragma warning (push)
-        if (tk.getContent() == "push")
+        if (tk.getLogicalSpelling() == "push")
         {
             AdvanceToken(context);
-            context->m_preprocessor->warningStateTracker->addPragmaPush(tk.loc);
+            context->m_preprocessor->warningStateTracker->addPragmaPush(tk.getLoc());
         }
         // #pragma warning (pop)
-        else if (tk.getContent() == "pop")
+        else if (tk.getLogicalSpelling() == "pop")
         {
             AdvanceToken(context);
-            context->m_preprocessor->warningStateTracker->addPragmaPop(tk.loc, GetSink(context));
+            context->m_preprocessor->warningStateTracker->addPragmaPop(
+                tk.getLoc(),
+                GetSink(context));
         }
         else
         {
@@ -4300,18 +4257,14 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
             // Parse a list of 'specifier : id-list', separated by ';'
             while (true)
             {
-                // Read the specifier
-                // We need the raw token location because if the token is a #definition,
-                // PeekToken().loc would be where the definition is, not the invocation
-                // PeekRawToken().loc is where the invocation of the macro is located:
-                // Example:
-                // #define SPEC suppress // (a)
-                // #pragma warning (SPEC : 12) (b)
-                // Here the raw token is 'SPEC' located at its invocation on line (b)
-                // and the token is 'suppress' located at the macro definition on line (a)
-                // The #pragma warning should take effect from line (b), not line (a),
-                // So we need the raw token location.
-                SourceLoc specifierLocation = PeekRawToken(context).loc;
+                // Consider this directive.
+                //
+                //     #define SPEC suppress
+                //     #pragma warning (SPEC : 12)
+                //
+                // The expanded `suppress` token points to the macro definition.
+                // We keep the location of `SPEC` to find the line after the directive.
+                SourceLoc specifierLocation = PeekRawToken(context).getLoc();
                 Token id;
                 if (PeekTokenType(context) != TokenType::Identifier)
                 {
@@ -4322,27 +4275,26 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
                 id = AdvanceToken(context);
                 PragmaWarningSpecifier specifier;
                 SourceLoc nextLineEnd = {}; // Needed for suppress
-                if (id.getContent() == "default")
+                if (id.getLogicalSpelling() == "default")
                 {
                     specifier = PragmaWarningSpecifier::Default;
                 }
-                else if (id.getContent() == "disable")
+                else if (id.getLogicalSpelling() == "disable")
                 {
                     specifier = PragmaWarningSpecifier::Disable;
                 }
-                else if (id.getContent() == "error")
+                else if (id.getLogicalSpelling() == "error")
                 {
                     specifier = PragmaWarningSpecifier::Error;
                 }
-                else if (id.getContent() == "once")
+                else if (id.getLogicalSpelling() == "once")
                 {
                     specifier = PragmaWarningSpecifier::Once;
                 }
-                else if (id.getContent() == "suppress")
+                else if (id.getLogicalSpelling() == "suppress")
                 {
                     specifier = PragmaWarningSpecifier::Suppress;
-                    // We need to start from subDirectiveToken.loc because the next tokens
-                    // might be macro invocations, and located before this #pragma warning line.
+                    // Count the end of the directive and the end of the line it suppresses.
                     nextLineEnd = FindNextEndOfLine(context, specifierLocation, 2);
                     if (!nextLineEnd.isValid())
                     {
@@ -4355,7 +4307,7 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
                 else
                 {
                     GetSink(context)->diagnose(Diagnostics::PragmaWarningUnknownSpecifier{
-                        .specifier = id.getContent(),
+                        .specifier = id.getLogicalSpelling(),
                         .location = specifierLocation});
                     return finish();
                 }
@@ -4370,12 +4322,12 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
                 while (true)
                 {
                     // Same logic as for the specifierLocation
-                    SourceLoc idLocation = PeekRawToken(context).loc;
+                    SourceLoc idLocation = PeekRawToken(context).getLoc();
                     Token warningNumberToken = PeekToken(context);
-                    if (warningNumberToken.type == TokenType::IntegerLiteral)
+                    if (warningNumberToken.getTypeTag() == TokenType::IntegerLiteral)
                     {
                         AdvanceToken(context);
-                        int warningNumber = stringToInt(warningNumberToken.getContent());
+                        int warningNumber = stringToInt(warningNumberToken.getLogicalSpelling());
                         context->m_preprocessor->warningStateTracker->addEntry(
                             idLocation,
                             nextLineEnd,
@@ -4388,22 +4340,22 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
                         break;
                     }
                 }
-                SourceLoc endLoc = PeekRawToken(context).loc;
+                SourceLoc endLoc = PeekRawToken(context).getLoc();
                 Token end = PeekToken(context);
-                if (end.type == TokenType::Semicolon)
+                if (end.getTypeTag() == TokenType::Semicolon)
                 {
                     // We need to parse the next 'spec : id-list'
                     AdvanceToken(context);
                     continue;
                 }
-                else if (end.type == TokenType::RParent)
+                else if (end.getTypeTag() == TokenType::RParent)
                 {
                     break;
                 }
                 else
                 {
                     GetSink(context)->diagnose(Diagnostics::UnexpectedToken{
-                        .tokenType = end.getContent(),
+                        .tokenType = end.getLogicalSpelling(),
                         .location = endLoc});
                     return finish();
                 }
@@ -4412,7 +4364,7 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
     }
     else
     {
-        GetSink(context)->diagnose(Diagnostics::SyntaxError{.location = tk.loc});
+        GetSink(context)->diagnose(Diagnostics::SyntaxError{.location = tk.getLoc()});
         return finish();
     }
     if (PeekTokenType(context) != TokenType::RParent)
@@ -4469,7 +4421,7 @@ static void HandlePragmaDirective(PreprocessorDirectiveContext* context)
     Token subDirectiveToken = PeekRawToken(context);
 
     // The sub-directive had better be an identifier
-    if (subDirectiveToken.type != TokenType::Identifier)
+    if (subDirectiveToken.getTypeTag() != TokenType::Identifier)
     {
         GetSink(context)->diagnose(
             Diagnostics::ExpectedPragmaDirectiveName{.location = GetDirectiveLoc(context)});
@@ -4553,7 +4505,7 @@ static void HandleVersionDirective(PreprocessorDirectiveContext* context)
     switch (PeekTokenType(context))
     {
     case TokenType::IntegerLiteral:
-        version = stringToInt(AdvanceToken(context).getContent());
+        version = stringToInt(AdvanceToken(context).getLogicalSpelling());
         break;
     default:
         GetSink(context)->diagnose(
@@ -4592,7 +4544,7 @@ static void HandleLanguageDirective(PreprocessorDirectiveContext* context)
     {
         // start by parsing the language (optional)
         auto token = AdvanceToken(context);
-        if (token.getContent().caseInsensitiveEquals(toSlice("slang")))
+        if (token.getLogicalSpelling().caseInsensitiveEquals(toSlice("slang")))
         {
             token = AdvanceToken(context);
             languageSpecified = true;
@@ -4619,7 +4571,7 @@ static void HandleLanguageDirective(PreprocessorDirectiveContext* context)
     {
         // Note: Returns SLANG_LANGUAGE_VERSION_UNKNOWN if the language version
         // is not found.
-        int version = TypeTextUtil::findLanguageVersion(versionToken.getContent());
+        int version = TypeTextUtil::findLanguageVersion(versionToken.getLogicalSpelling());
 
         if (isValidSlangLanguageVersion(version))
         {
@@ -4636,22 +4588,22 @@ static void HandleLanguageDirective(PreprocessorDirectiveContext* context)
         {
             // Invalid/bad version, figure out the correct diagnostics
 
-            if ((!languageSpecified) && (versionToken.type == TokenType::Identifier))
+            if ((!languageSpecified) && (versionToken.getTypeTag() == TokenType::Identifier))
             {
                 // Language not specified, so we interpret the bad identifier token as a language
                 GetSink(context)->diagnose(Diagnostics::UnknownLanguage{
-                    .language = versionToken.getContent(),
+                    .language = versionToken.getLogicalSpelling(),
                     .location = GetDirectiveLoc(context)});
             }
             else if (
-                (versionToken.type == TokenType::IntegerLiteral) ||
-                (versionToken.type == TokenType::Identifier))
+                (versionToken.getTypeTag() == TokenType::IntegerLiteral) ||
+                (versionToken.getTypeTag() == TokenType::Identifier))
             {
                 // Either:
                 // - integer literal (always interpreted as a version)
                 // - identifier token AND language was specified (interpret as a version)
                 GetSink(context)->diagnose(Diagnostics::UnknownLanguageVersion{
-                    .version = versionToken.getContent(),
+                    .version = versionToken.getLogicalSpelling(),
                     .location = GetDirectiveLoc(context)});
             }
             else
@@ -4759,13 +4711,13 @@ static void HandleDirective(PreprocessorDirectiveContext* context)
     // Try to read the directive name.
     context->m_directiveToken = PeekRawToken(context);
 
-    TokenType directiveTokenType = GetDirective(context).type;
+    TokenType directiveTokenType = GetDirective(context).getTypeTag();
 
     // An empty directive is allowed, and ignored.
     switch (directiveTokenType)
     {
     case TokenType::EndOfFile:
-    case TokenType::NewLine:
+    case TokenType::EndOfDirective:
         return;
 
     default:
@@ -4816,7 +4768,7 @@ void Preprocessor::popInputFile()
     //
     auto expansionStream = inputFile->getExpansionStream();
     Token eofToken = expansionStream->peekRawToken();
-    SLANG_ASSERT(eofToken.type == TokenType::EndOfFile);
+    SLANG_ASSERT(eofToken.getTypeTag() == TokenType::EndOfFile);
 
     // If there are any open preprocessor conditionals in the file, then
     // we need to diagnose them as an error, because they were not closed
@@ -4826,9 +4778,9 @@ void Preprocessor::popInputFile()
          conditional = conditional->parent)
     {
         GetSink(this)->diagnose(Diagnostics::EndOfFileInPreprocessorConditional{
-            .directive = conditional->ifToken.getContent(),
-            .location = eofToken.loc,
-            .directiveLoc = conditional->ifToken.loc});
+            .directive = conditional->ifToken.getLogicalSpelling(),
+            .location = eofToken.getLoc(),
+            .directiveLoc = conditional->ifToken.getLoc()});
     }
 
     {
@@ -4878,14 +4830,15 @@ static Token ReadToken(Preprocessor* preprocessor)
 
         // Look at the next raw token in the input.
         Token token = expansionStream->peekRawToken();
-        if (token.type == TokenType::EndOfFile)
+        if (token.getTypeTag() == TokenType::EndOfFile)
         {
             preprocessor->popInputFile();
             continue;
         }
 
         // If we have a directive (`#` at start of line) then handle it
-        if ((token.type == TokenType::Pound) && (token.flags & TokenFlag::AtStartOfLine))
+        if ((token.getTypeTag() == TokenType::Pound) &&
+            (token.getFlags() & TokenFlag::AtStartOfLine))
         {
             // Skip the `#`
             expansionStream->readRawToken();
@@ -4910,7 +4863,7 @@ static Token ReadToken(Preprocessor* preprocessor)
         }
 
         token = expansionStream->peekToken();
-        if (token.type == TokenType::EndOfFile)
+        if (token.getTypeTag() == TokenType::EndOfFile)
         {
             preprocessor->popInputFile();
             continue;
@@ -4954,8 +4907,8 @@ static void DefineMacro(Preprocessor* preprocessor, String const& key, String co
         valueView,
         GetSink(preprocessor),
         preprocessor->getNamePool(),
-        sourceManager->getMemoryArena());
-    macro->tokens = lexer.lexAllSemanticTokens();
+        preprocessor->tokenPool);
+    macro->tokens = lexer.readAllTokens();
 
     Dictionary<Name*, Index> mapParamNameToIndex;
     _parseMacroOps(preprocessor, macro, mapParamNameToIndex);
@@ -4983,7 +4936,7 @@ static TokenList ReadAllTokens(Preprocessor* preprocessor)
     {
         Token token = ReadToken(preprocessor);
 
-        switch (token.type)
+        switch (token.getTypeTag())
         {
         default:
             tokens.add(token);
@@ -4995,10 +4948,7 @@ static TokenList ReadAllTokens(Preprocessor* preprocessor)
             tokens.add(token);
             return tokens;
 
-        case TokenType::WhiteSpace:
-        case TokenType::NewLine:
-        case TokenType::LineComment:
-        case TokenType::BlockComment:
+        case TokenType::EndOfDirective:
         case TokenType::Invalid:
             break;
         }
@@ -5049,12 +4999,12 @@ Result findMacroValue(
     for (bool first = true;; first = false)
     {
         Token token = invocation->readToken();
-        if (token.type == TokenType::EndOfFile)
+        if (token.getTypeTag() == TokenType::EndOfFile)
             break;
 
-        if (!first && (token.flags & TokenFlag::AfterWhitespace))
+        if (!first && (token.getFlags() & TokenFlag::AfterWhitespace))
             value.append(" ");
-        value.append(token.getContent());
+        value.append(token.getLogicalSpelling());
     }
 
     delete invocation;
@@ -5070,6 +5020,7 @@ TokenList preprocessSource(
     IncludeSystem* includeSystem,
     Dictionary<String, String> const& defines,
     Linkage* linkage,
+    TokenPool* tokenPool,
     SourceLanguageDirective& outSourceLanguageDirective,
     SlangLanguageVersion& outLanguageVersion,
     PreprocessorHandler* handler)
@@ -5084,6 +5035,7 @@ TokenList preprocessSource(
 
     desc.fileSystem = linkage->getFileSystemExt();
     desc.namePool = linkage->getNamePool();
+    desc.tokenPool = tokenPool;
     desc.sourceManager = linkage->getSourceManager();
 
     if (linkage->isInLanguageServer())
@@ -5118,8 +5070,9 @@ TokenList preprocessSource(
     preprocessor.fileSystem = desc.fileSystem;
     preprocessor.namePool = desc.namePool;
 
-    preprocessor.endOfFileToken.type = TokenType::EndOfFile;
-    preprocessor.endOfFileToken.flags = TokenFlag::AtStartOfLine;
+    preprocessor.tokenPool = desc.tokenPool;
+    preprocessor.endOfFileToken =
+        desc.tokenPool->createEndOfFile(SourceLoc(), TokenFlag::AtStartOfLine);
     preprocessor.contentAssistInfo = desc.contentAssistInfo;
 
     preprocessor.warningStateTracker =

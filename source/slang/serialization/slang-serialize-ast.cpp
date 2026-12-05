@@ -790,22 +790,17 @@ void ASTSerialReadContext::handleName(ASTSerializer const& serializer, Name*& va
     value = _astBuilder->getNamePool()->getName(text);
 }
 
-//
-// A `Token` is *almost* an easy type to handle, and
-// the declaration for its fossilized representation
-// makes it look like it should be a simple `struct`
-// that we can let fiddle generate the implementation
-// for:
-//
+// The AST's token record stores the kind, location, flags, and logical spelling.
+// When loading the record, we use that spelling for both forms and attach no trivia.
 
 template<>
 struct FossilizedTypeTraits<Token>
 {
     struct FossilizedType
     {
-        Fossilized<decltype(Token::type)> type;
-        Fossilized<decltype(Token::loc)> loc;
-        Fossilized<decltype(Token::flags)> flags;
+        Fossilized<TokenType> type;
+        Fossilized<SourceLoc> loc;
+        Fossilized<TokenFlags> flags;
         Fossilized<String> content;
     };
 };
@@ -816,62 +811,42 @@ void serialize(S const& serializer, Token& value)
     serializer.getContext()->handleToken(serializer, value);
 }
 
-//
-// The cracks start to show when we look at the logic
-// for writing a `Token`:
-//
-
 void ASTSerialWriteContext::handleToken(ASTSerializer const& serializer, Token& value)
 {
     SLANG_SCOPED_SERIALIZER_STRUCT(serializer);
-    serialize(serializer, value.type);
-    serialize(serializer, value.loc);
+    auto type = value.getTypeTag();
+    auto loc = value.getLoc();
+    serialize(serializer, type);
+    serialize(serializer, loc);
 
-    // The flags stored in a `Token` have one bit
-    // (`TokenFlag::Name`) that we don't want
-    // to have read in on the other side, because
-    // it relates to some aspects of the underlying
-    // in-memory representation that don't actually
-    // relate to the semantic *value* we are serializing.
-
-    TokenFlags flags = TokenFlags(value.flags & ~TokenFlag::Name);
+    auto flags = value.getFlags();
     serialize(serializer, flags);
 
-    // The content of a token is basically just a
-    // string, but it can be encoded in different
-    // ways, so we extract it here for writing.
-    //
-    String content = value.getContent();
+    String content = value.getLogicalSpelling();
     serialize(serializer, content);
 }
-
-//
-// The reading logic adds yet more complexity...
-//
 
 void ASTSerialReadContext::handleToken(ASTSerializer const& serializer, Token& value)
 {
     SLANG_SCOPED_SERIALIZER_STRUCT(serializer);
-    serialize(serializer, value.type);
-    serialize(serializer, value.loc);
-
-    serialize(serializer, value.flags);
+    TokenType type = TokenType::Unknown;
+    SourceLoc loc;
+    TokenFlags flags = 0;
+    serialize(serializer, type);
+    serialize(serializer, loc);
+    serialize(serializer, flags);
 
     String content;
     serialize(serializer, content);
 
-    // Note that we cannot just call `value.setContent(...)`
-    // and pass in an `UnownedStringSlice` of `content`,
-    // because the `Token` will not take ownership of its own
-    // textual content.
-    //
-    // Instead, we need to get the text we just loaded
-    // into something that the `Token` can refer info,
-    // and the easiest way to accomplish that is to
-    // represent the text using a `Name`.
-    //
-    Name* name = _astBuilder->getNamePool()->getName(content);
-    value.setName(name);
+    if (type == TokenType::Unknown)
+    {
+        value = Token();
+        return;
+    }
+
+    auto name = _astBuilder->getNamePool()->getName(content);
+    value = _astBuilder->getTokenPool()->createToken(type, name, loc, flags);
 }
 
 //

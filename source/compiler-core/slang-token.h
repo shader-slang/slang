@@ -2,130 +2,373 @@
 #ifndef SLANG_TOKEN_H_INCLUDED
 #define SLANG_TOKEN_H_INCLUDED
 
+#include "core/slang-array-view.h"
 #include "core/slang-basic.h"
+#include "slang-lexeme-defs.h"
 #include "slang-name.h"
 #include "slang-source-loc.h"
+
+#include <type_traits>
 
 namespace Slang
 {
 
-class Name;
-
-enum class TokenType : uint8_t
-{
-#define TOKEN(NAME, DESC) NAME,
-#include "slang-token-defs.h"
-};
-
+using TokenType = LexemeTypeTag;
 char const* TokenTypeToString(TokenType type);
 
-typedef uint8_t TokenFlags;
+using TokenFlags = uint8_t;
+
+/// The logical whitespace context of a lexical occurrence.
 struct TokenFlag
 {
     enum Enum : TokenFlags
     {
         AtStartOfLine = 1 << 0,
         AfterWhitespace = 1 << 1,
-        ScrubbingNeeded = 1 << 2,
-        Name = 1 << 3, ///< Determines if 'name' is set or 'chars' in the charsNameUnion
     };
 };
 
-class Token
+class TokenPool;
+class TriviaList;
+
+/// A lexeme's shared kind, physical and logical spellings, and optional name.
+class LexemeObj
 {
 public:
-    TokenType type = TokenType::Unknown;
-    TokenFlags flags = 0;
+    LexemeTypeTag getTypeTag() const { return m_kind; }
+    UnownedStringSlice getPhysicalSpelling() const { return m_physicalSpelling; }
+    UnownedStringSlice getLogicalSpelling() const { return m_logicalSpelling; }
+    Name* getNameOrNull() const { return m_name; }
 
-    SourceLoc loc;
-    uint32_t charsCount = 0; ///< Amount of characters. Is set if name or not.
+private:
+    friend class TokenPool;
+    friend struct Lexeme;
+    friend struct Token;
 
-    union CharsNameUnion
+    LexemeObj(
+        TokenPool* pool,
+        LexemeTypeTag kind,
+        UnownedStringSlice physicalSpelling,
+        UnownedStringSlice logicalSpelling,
+        Name* name)
+        : m_pool(pool)
+        , m_physicalSpelling(physicalSpelling)
+        , m_logicalSpelling(logicalSpelling)
+        , m_name(name)
+        , m_kind(kind)
     {
-        const char* chars;
-        Name* name;
-    };
-
-    CharsNameUnion charsNameUnion;
-
-    bool hasContent() const { return charsCount > 0; }
-    Index getContentLength() const { return charsCount; }
-
-    UnownedStringSlice getContent() const;
-    /// Set content
-    void setContent(const UnownedStringSlice& content);
-
-    Name* getName() const;
-
-    Name* getNameOrNull() const;
-
-    SourceLoc getLoc() const { return loc; }
-
-    /// Set the name
-    SLANG_FORCE_INLINE void setName(Name* inName);
-
-    Token() { charsNameUnion.chars = nullptr; }
-
-    Token(
-        TokenType inType,
-        const UnownedStringSlice& inContent,
-        SourceLoc inLoc,
-        TokenFlags inFlags = 0)
-        : flags(inFlags)
-    {
-        SLANG_ASSERT((inFlags & TokenFlag::Name) == 0);
-        type = inType;
-        charsNameUnion.chars = inContent.begin();
-        charsCount = uint32_t(inContent.getLength());
-        loc = inLoc;
     }
-    Token(TokenType inType, Name* name, SourceLoc inLoc, TokenFlags inFlags = 0)
-    {
-        SLANG_ASSERT(name);
-        type = inType;
-        flags = inFlags | TokenFlag::Name;
-        charsNameUnion.name = name;
-        charsCount = uint32_t(name->text.getLength());
-        loc = inLoc;
-    }
+
+    TokenPool* m_pool;
+    UnownedStringSlice m_physicalSpelling;
+    UnownedStringSlice m_logicalSpelling;
+    Name* m_name;
+    LexemeTypeTag m_kind;
 };
 
-// ---------------------------------------------------------------------------
-SLANG_FORCE_INLINE UnownedStringSlice Token::getContent() const
+/// One occurrence of a raw token or trivia.
+///
+/// The default value is empty and tests as false. EOF is a non-empty occurrence.
+/// Each occurrence keeps its own location and whitespace flags, and borrows its kind,
+/// spellings, and name from the pool.
+struct Lexeme
 {
-    return (flags & TokenFlag::Name) ? charsNameUnion.name->text.getUnownedSlice()
-                                     : UnownedStringSlice(charsNameUnion.chars, charsCount);
+    static constexpr LexemeType type = LexemeTypes::Lexeme;
+
+    explicit operator bool() const { return m_object != nullptr; }
+    const LexemeObj* getObject() const { return m_object; }
+    SourceLoc getLoc() const { return m_loc; }
+    TokenFlags getFlags() const { return m_flags; }
+    TokenPool* getPool() const { return m_object ? m_object->m_pool : nullptr; }
+    LexemeTypeTag getTypeTag() const
+    {
+        return m_object ? m_object->getTypeTag() : LexemeTypeTag::Unknown;
+    }
+
+    /// The bytes consumed by the lexer, or the spelling supplied for a synthesized lexeme.
+    UnownedStringSlice getPhysicalSpelling() const
+    {
+        return m_object ? m_object->getPhysicalSpelling() : UnownedStringSlice();
+    }
+
+    /// The spelling after escaped newlines have been removed from lexed input.
+    UnownedStringSlice getLogicalSpelling() const
+    {
+        return m_object ? m_object->getLogicalSpelling() : UnownedStringSlice();
+    }
+
+    Index getPhysicalSpellingLength() const { return getPhysicalSpelling().getLength(); }
+    Index getLogicalSpellingLength() const { return getLogicalSpelling().getLength(); }
+    bool hasLogicalSpelling() const { return getLogicalSpellingLength() != 0; }
+    Name* getNameOrNull() const { return m_object ? m_object->getNameOrNull() : nullptr; }
+    Name* getName() const { return getNameOrNull(); }
+
+    /// Returns the location and the extent of the physical spelling in bytes.
+    ///
+    /// The end is one byte past the spelling. For a synthesized lexeme, this extent is
+    /// based on the supplied spelling. An occurrence without a location has an invalid range.
+    SourceRange getSpellingRange() const
+    {
+        return m_loc.isValid() ? SourceRange(m_loc, m_loc + getPhysicalSpellingLength())
+                               : SourceRange();
+    }
+
+    template<typename T>
+    bool is() const
+    {
+        static_assert(std::is_base_of_v<Lexeme, T>);
+        return T::type.contains(getTypeTag());
+    }
+
+    /// Returns the occurrence as `T` when its kind belongs to that class, or an empty `T`.
+    template<typename T>
+    T as() const
+    {
+        T result;
+        if (is<T>())
+            static_cast<Lexeme&>(result) = *this;
+        return result;
+    }
+
+private:
+    friend class TokenPool;
+    friend class TriviaList;
+    friend struct Token;
+
+    const LexemeObj* m_object = nullptr;
+    SourceLoc m_loc;
+    TokenFlags m_flags = 0;
+};
+
+#include "slang-raw-lexeme-types.h"
+
+/// The pooled record for a raw lexeme and its ordered leading and trailing trivia.
+class TokenObj
+{
+private:
+    friend class TokenPool;
+    friend struct Token;
+
+    TokenObj(
+        const LexemeObj* raw,
+        ConstArrayView<const LexemeObj*> leading,
+        ConstArrayView<const LexemeObj*> trailing,
+        Index leadingLength)
+        : m_raw(raw), m_leading(leading), m_trailing(trailing), m_leadingLength(leadingLength)
+    {
+    }
+
+    const LexemeObj* m_raw;
+    ConstArrayView<const LexemeObj*> m_leading;
+    ConstArrayView<const LexemeObj*> m_trailing;
+    Index m_leadingLength;
+};
+
+/// A raw token occurrence with its leading and trailing trivia.
+///
+/// The default value is empty and tests as false. EOF is a non-empty token and
+/// can have leading trivia. The location and spellings refer to the raw token.
+/// The flags describe logical whitespace, which may change during preprocessing
+/// independently of the physical trivia.
+/// The token borrows its shared record from the pool and keeps its own location and flags.
+struct Token
+{
+    static constexpr LexemeType type = LexemeTypes::Token;
+
+    explicit operator bool() const { return m_object != nullptr; }
+    const TokenObj* getObject() const { return m_object; }
+    SourceLoc getLoc() const { return m_loc; }
+    TokenFlags getFlags() const { return m_flags; }
+    TokenPool* getPool() const { return m_object ? m_object->m_raw->m_pool : nullptr; }
+    TokenType getTypeTag() const
+    {
+        return m_object ? m_object->m_raw->getTypeTag() : TokenType::Unknown;
+    }
+    UnownedStringSlice getPhysicalSpelling() const
+    {
+        return m_object ? m_object->m_raw->getPhysicalSpelling() : UnownedStringSlice();
+    }
+    UnownedStringSlice getLogicalSpelling() const
+    {
+        return m_object ? m_object->m_raw->getLogicalSpelling() : UnownedStringSlice();
+    }
+    Index getPhysicalSpellingLength() const { return getPhysicalSpelling().getLength(); }
+    Index getLogicalSpellingLength() const { return getLogicalSpelling().getLength(); }
+    bool hasLogicalSpelling() const { return getLogicalSpellingLength() != 0; }
+    Name* getNameOrNull() const { return m_object ? m_object->m_raw->getNameOrNull() : nullptr; }
+    Name* getName() const { return getNameOrNull(); }
+
+    /// Returns the spelling range of the raw lexeme.
+    SourceRange getSpellingRange() const { return getRawToken().getSpellingRange(); }
+
+    /// Returns the raw lexeme with this token's location and flags.
+    RawToken getRawToken() const;
+    TriviaList getLeadingTrivia() const;
+    TriviaList getTrailingTrivia() const;
+
+    /// Returns a token with the same location and shared record and with the supplied flags.
+    Token withFlags(TokenFlags flags) const
+    {
+        auto token = *this;
+        token.m_flags = flags;
+        return token;
+    }
+
+    template<typename T>
+    bool is() const
+    {
+        static_assert(std::is_base_of_v<Token, T>);
+        return T::type.contains(getTypeTag());
+    }
+
+    /// Returns the occurrence as `T` when its kind belongs to that class, or an empty `T`.
+    template<typename T>
+    T as() const
+    {
+        T result;
+        if (is<T>())
+            static_cast<Token&>(result) = *this;
+        return result;
+    }
+
+private:
+    friend class TokenPool;
+
+    const TokenObj* m_object = nullptr;
+    SourceLoc m_loc;
+    TokenFlags m_flags = 0;
+};
+
+#include "slang-token-types.h"
+
+/// A sequence of trivia adjacent to a token in the input.
+///
+/// Iteration yields individual occurrences in input order. Their locations are
+/// offsets from the raw token's location, or invalid if that location is invalid.
+/// Each returned `Trivia` has zero occurrence flags.
+class TriviaList
+{
+public:
+    /// Tracks the current trivia object and its location within the input.
+    struct Iterator
+    {
+        Trivia operator*() const { return makeTrivia(*cursor, loc); }
+        Iterator& operator++()
+        {
+            if (loc.isValid())
+                loc = loc + (*cursor)->getPhysicalSpelling().getLength();
+            ++cursor;
+            return *this;
+        }
+        bool operator!=(const Iterator& other) const { return cursor != other.cursor; }
+
+        const LexemeObj* const* cursor;
+        SourceLoc loc;
+    };
+
+    Iterator begin() const { return {m_objects.begin(), m_loc}; }
+    Iterator end() const { return {m_objects.end(), SourceLoc()}; }
+    Count getCount() const { return m_objects.getCount(); }
+    ConstArrayView<const LexemeObj*> getObjects() const { return m_objects; }
+
+private:
+    friend struct Token;
+
+    TriviaList() = default;
+    TriviaList(ConstArrayView<const LexemeObj*> objects, SourceLoc loc)
+        : m_objects(objects), m_loc(loc)
+    {
+    }
+
+    static Trivia makeTrivia(const LexemeObj* object, SourceLoc loc)
+    {
+        Trivia trivia;
+        trivia.m_object = object;
+        trivia.m_loc = loc;
+        return trivia;
+    }
+
+    ConstArrayView<const LexemeObj*> m_objects;
+    SourceLoc m_loc;
+};
+
+inline RawToken Token::getRawToken() const
+{
+    RawToken raw;
+    if (m_object)
+    {
+        raw.m_object = m_object->m_raw;
+        raw.m_loc = m_loc;
+        raw.m_flags = m_flags;
+    }
+    return raw;
 }
 
-// ---------------------------------------------------------------------------
-SLANG_FORCE_INLINE Name* Token::getName() const
-{
-    return getNameOrNull();
-}
+static_assert(std::is_trivially_copyable_v<Lexeme>);
+static_assert(std::is_trivially_copyable_v<Token>);
 
-// ---------------------------------------------------------------------------
-SLANG_FORCE_INLINE Name* Token::getNameOrNull() const
+/// Owns the shared objects, spellings, and names for a set of lexical occurrences.
+///
+/// The pool must outlive its occurrences. Allocation and interning use mutable
+/// tables and must be performed by one thread at a time.
+class TokenPool : public RefObject
 {
-    return (flags & TokenFlag::Name) ? charsNameUnion.name : nullptr;
-}
+public:
+    TokenPool();
+    ~TokenPool();
+    TokenPool(const TokenPool&) = delete;
+    TokenPool& operator=(const TokenPool&) = delete;
 
-// ---------------------------------------------------------------------------
-SLANG_FORCE_INLINE void Token::setContent(const UnownedStringSlice& content)
-{
-    flags &= ~TokenFlag::Name;
-    charsNameUnion.chars = content.begin();
-    charsCount = uint32_t(content.getLength());
-}
+    /// Interns a lexeme and returns its occurrence at `loc`.
+    ///
+    /// Requires a concrete kind. If supplied, `name` must have the same text as
+    /// `logicalSpelling`. Equal kinds, spelling bytes, and name pointers share a record.
+    /// The pool retains the name and owns the spelling bytes.
+    Lexeme createLexeme(
+        LexemeTypeTag kind,
+        UnownedStringSlice physicalSpelling,
+        UnownedStringSlice logicalSpelling,
+        SourceLoc loc = {},
+        TokenFlags flags = 0,
+        Name* name = nullptr);
 
-// ---------------------------------------------------------------------------
-SLANG_FORCE_INLINE void Token::setName(Name* inName)
-{
-    SLANG_ASSERT(inName);
-    flags |= TokenFlag::Name;
-    charsNameUnion.name = inName;
-    charsCount = uint32_t(inName->text.getLength());
-}
+    /// Interns a token with trivia in the supplied order.
+    ///
+    /// The raw lexeme and all trivia objects must belong to this pool. Trivia
+    /// must describe the bytes immediately before or after the raw lexeme.
+    Token createToken(
+        RawToken raw,
+        ConstArrayView<const LexemeObj*> leading = {},
+        ConstArrayView<const LexemeObj*> trailing = {});
 
+    /// Creates a token without trivia, using `spelling` for both spellings.
+    ///
+    /// Requires a raw token kind.
+    Token createToken(
+        TokenType kind,
+        UnownedStringSlice spelling,
+        SourceLoc loc = {},
+        TokenFlags flags = 0);
+
+    /// Creates a token without trivia, using the text of `name` for both spellings.
+    ///
+    /// Requires a raw token kind and a non-null name.
+    Token createToken(TokenType kind, Name* name, SourceLoc loc = {}, TokenFlags flags = 0);
+
+    /// Creates an EOF occurrence with no trivia.
+    EndOfFileToken createEndOfFile(SourceLoc loc = {}, TokenFlags flags = 0);
+
+    /// Returns the unconsumed second `>` from a `>>` token in this pool.
+    ///
+    /// In `Box<Box<int>>`, the first `>` closes the inner argument list. Its leading trivia
+    /// belongs to the consumed text. The returned token starts at the second `>` in the
+    /// physical spelling and keeps the original whitespace flags and trailing trivia.
+    Token splitRightShift(OpRshToken token);
+
+private:
+    struct Impl;
+    Impl* m_impl;
+};
 
 } // namespace Slang
 
