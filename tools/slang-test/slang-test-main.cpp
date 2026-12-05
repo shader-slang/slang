@@ -71,12 +71,6 @@ static const char* kValidateWithDownstreamCompilerOption = "-validate-with-downs
 // Options for a particular test
 struct TestOptions
 {
-    enum Type
-    {
-        Normal,     ///< A regular test
-        Diagnostic, ///< Diagnostic tests will always run (as form of failure is being tested)
-    };
-
     // Small helper to help consistently interrogating for filecheck usage
     bool getFileCheckPrefix(String& prefix) const
     {
@@ -104,8 +98,6 @@ struct TestOptions
         String value;
         return !commandOptions.tryGetValue("cache-device", value) || value != "false";
     }
-
-    Type type = Type::Normal;
 
     String command;
     List<String> args;
@@ -910,38 +902,6 @@ static SlangResult _gatherTestsForFile(
 
             SLANG_RETURN_ON_FAIL(_addTestLine(filePath, testDetails, outTestList, context));
         }
-        else if (command == "DIAGNOSTIC_TEST")
-        {
-            SlangResult diagRes = _gatherTestOptions(&cursor, testDetails.options);
-            if (SLANG_FAILED(diagRes))
-            {
-                if (context && context->getTestReporter())
-                {
-                    context->getTestReporter()->messageFormat(
-                        TestMessageType::RunError,
-                        "Failed to parse DIAGNOSTIC_TEST directive in file '%s' (error: 0x%08X)",
-                        filePath.getBuffer(),
-                        (unsigned int)diagRes);
-                }
-                else
-                {
-                    fprintf(
-                        stderr,
-                        "Failed to parse DIAGNOSTIC_TEST directive in file '%s' (error: 0x%08X)\n",
-                        filePath.getBuffer(),
-                        (unsigned int)diagRes);
-                }
-                return diagRes;
-            }
-            applyMacroSubstitution(filePath, testDetails);
-
-            SLANG_RETURN_ON_FAIL(
-                _normalizeTestOutputPaths(filePath, testDetails.options.args, context));
-
-            // Mark that it is a diagnostic test
-            testDetails.options.type = TestOptions::Type::Diagnostic;
-            SLANG_RETURN_ON_FAIL(_addTestLine(filePath, testDetails, outTestList, context));
-        }
         else
         {
             // An unrecognized directive that is shaped like a test keyword is likely a misspelled
@@ -954,6 +914,28 @@ static SlangResult _gatherTestsForFile(
             if ((command.endsWith(testSuffix) || command.startsWith(testPrefix)) &&
                 command != "TEST_INPUT" && command != "TEST_IGNORE_FILE")
             {
+                // A stale DIAGNOSTIC_TEST line names the keyword that the diag= option replaced,
+                // so give the one fix that makes the line a test again.
+                if (command == "DIAGNOSTIC_TEST")
+                {
+                    if (testReporter)
+                    {
+                        testReporter->messageFormat(
+                            TestMessageType::RunError,
+                            "The DIAGNOSTIC_TEST keyword is removed. Use TEST in file '%s': the "
+                            "diag= option does the diagnostic work.",
+                            filePath.getBuffer());
+                    }
+                    else
+                    {
+                        fprintf(
+                            stderr,
+                            "The DIAGNOSTIC_TEST keyword is removed. Use TEST in file '%s': the "
+                            "diag= option does the diagnostic work.\n",
+                            filePath.getBuffer());
+                    }
+                    return SLANG_FAIL;
+                }
                 if (testReporter)
                 {
                     testReporter->messageFormat(
@@ -2737,49 +2719,6 @@ static SlangResult _executeBinary(const UnownedStringSlice& hexDump, ExecuteResu
     return _executeBinaryFile(UnownedStringSlice(fileName), outExeRes);
 }
 
-static bool _areDiagnosticsEqual(const UnownedStringSlice& a, const UnownedStringSlice& b)
-{
-    ParseDiagnosticUtil::OutputInfo outA, outB;
-
-    // If we can't parse, we can't match, so fail.
-    if (SLANG_FAILED(ParseDiagnosticUtil::parseOutputInfo(a, outA)) ||
-        SLANG_FAILED(ParseDiagnosticUtil::parseOutputInfo(b, outB)))
-    {
-        fprintf(stderr, "Error: Unable to parse diagnostics for diagnostic test\n");
-        return false;
-    }
-
-    // The result codes must match, and std out
-    if (outA.resultCode != outB.resultCode ||
-        !StringUtil::areLinesEqual(outA.stdOut.getUnownedSlice(), outB.stdOut.getUnownedSlice()))
-    {
-        return false;
-    }
-
-    // Parse the compiler diagnostics and make sure they are the same.
-    // Ignores line number differences
-    return ParseDiagnosticUtil::areEqual(
-        outA.stdError.getUnownedSlice(),
-        outB.stdError.getUnownedSlice(),
-        ParseDiagnosticUtil::EqualityFlag::IgnoreLineNos);
-}
-
-static bool _areResultsEqual(TestOptions::Type type, const String& a, const String& b)
-{
-    switch (type)
-    {
-    case TestOptions::Type::Diagnostic:
-        return _areDiagnosticsEqual(a.getUnownedSlice(), b.getUnownedSlice());
-    case TestOptions::Type::Normal:
-        return a == b;
-    default:
-        {
-            SLANG_ASSERT(!"Unknown test type");
-            return false;
-        }
-    }
-}
-
 static String _calcModulePath(const TestInput& input)
 {
     // Make the module name the same as the source file
@@ -2834,7 +2773,7 @@ TestResult runDocTest(TestContext* context, TestInput& input)
     TestResult result = TestResult::Pass;
 
     // Otherwise we compare to the expected output
-    if (!_areResultsEqual(input.testOptions->type, expectedOutput, actualOutput))
+    if (expectedOutput != actualOutput)
     {
         context->getTestReporter()->dumpOutputDifference(expectedOutput, actualOutput);
         result = TestResult::Fail;
@@ -3689,7 +3628,7 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
     }
     else
     {
-        if (!_areResultsEqual(input.testOptions->type, expectedOutput, actualOutput))
+        if (expectedOutput != actualOutput)
         {
             if (expectedOutput.startsWith("CONTAINS"))
             {
@@ -3890,7 +3829,7 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
         actualOutput,
         exitCodeMismatch,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
-        [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
+        [](auto e, auto a) { return e == a; });
 }
 
 TestResult runSimpleLineTest(TestContext* context, TestInput& input)
@@ -4009,7 +3948,7 @@ TestResult runInterpreterTest(TestContext* context, TestInput& input)
         actualOutput,
         exitCodeMismatch,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
-        [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
+        [](auto e, auto a) { return e == a; });
 }
 
 TestResult runDispatcherTest(TestContext* context, TestInput& input)
@@ -4044,7 +3983,7 @@ TestResult runDispatcherTest(TestContext* context, TestInput& input)
         actualOutput,
         false,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
-        [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
+        [](auto e, auto a) { return e == a; });
 }
 
 TestResult runCompile(TestContext* context, TestInput& input)
@@ -6472,27 +6411,6 @@ TestResult runTest(
     String const& testName,
     TestOptions const& testOptions)
 {
-    // A diagnostic test needs the same backends as a test of the same command line. Consider this
-    // example:
-    //
-    //     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target dxil -profile ps_6_0 -entry main
-    //
-    // slangc looks for dxc before it emits code for `-target dxil`, so the test cannot see the
-    // diagnostic on a machine without dxc. We read the requirements from the arguments, as the
-    // `SIMPLE` runner does, and return without a run, because a diagnostic test has nothing else
-    // to report while we collect requirements.
-    if (context->isCollectingRequirements() && testOptions.type == TestOptions::Diagnostic)
-    {
-        CommandLine cmdLine;
-        for (const auto& arg : testOptions.args)
-            cmdLine.addArg(arg);
-        const SlangResult res =
-            _extractSlangCTestRequirements(cmdLine, context->getTestRequirements());
-        SLANG_ASSERT(SLANG_SUCCEEDED(res));
-        SLANG_UNUSED(res);
-        return TestResult::Pass;
-    }
-
     auto testInfo = _findTestCommandInfoByCommand(testOptions.command.getUnownedSlice());
 
     if (testInfo)
@@ -6910,7 +6828,7 @@ static bool _readsExpectedFile(const TestOptions& options)
 // `_validateOutput` runs only the `diag=` check for such a line, so the `CHECK` lines of
 // `filecheck=` are never run. Consider a preprocessor test:
 //
-//     //DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,diag=diag):-E
+//     //TEST:SIMPLE(filecheck=CHECK,diag=diag):-E
 //
 // The `diag=` check looks only at the diagnostics in the standard error. The text that `-E` writes
 // to the standard output is never checked, and a wrong `CHECK` line stays unnoticed. We report the
@@ -6928,7 +6846,7 @@ static bool _hasBothFileCheckAndDiag(const TestOptions& options)
 // Consider a file with two test lines:
 //
 //     //TEST:SIMPLE(filecheck=CHECK): -target spirv
-//     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//     //TEST:SIMPLE(diag=CHECK): -target hlsl
 //
 // Output of line 1 is checked with the annotations, and `foo.slang.1.expected` is never read. The
 // file is dead, and it can show an old output format that misleads people.
