@@ -176,12 +176,31 @@ cache or security mechanism. The much larger Slang load cost persisted in both
 orders. Evidence, thin reference bars and the process diagram are in
 `results/progress/cold-order.html` and `cold-order-audit.json`.
 
-Explicitly matched DLL preconditioning is a further control: precondition both
+Explicitly matched DLL preconditioning is a separate control: precondition both
 compiler paths in a fixed sequence before each fresh measured child, test both
 conditioning sequences, and compare the existing and diagnostic drivers under
 the same predecessor. It has not yet been added to the daily suite. Reversal
 alone does not reset Windows caches. A conditioned run remains a fresh-process,
 warm-OS experiment and must not be relabeled boot-cold.
+
+That matched diagnostic control also completed on 2026-12-06. Each measured
+child had two fresh conditioning workers using the same workload/backend:
+Slang then reference, or reference then Slang. Both sequences were applied to
+both measured compilers and to both profiling drivers over three rounds. The
+audit verified all 864 process identities and outputs, including 576 conditioners
+and 288 measured children. All 144 measured diagnostic children started with
+absent DLLs and uninitialized contexts.
+
+With the existing profiling driver, the mean of six workload DLL-load medians
+was 5.786 ms for DXC when conditioning ended with DXC and 7.522 ms when it ended
+with Slang. Corresponding Slang D3D DLL loads were 151.344 and 152.664 ms. NVRTC
+loads were 8.233 and 8.363 ms. Matching the preceding sequence therefore confirms
+a smaller order effect without removing the large Slang loading gap. The
+diagnostic-driver controls show the same direction for DXC; they are reported
+separately rather than assumed to have zero overhead. This diagnostic policy has
+not replaced daily collection or rewritten historical samples. See
+`results/progress/matched-preconditioning.html` and
+`matched-preconditioning-audit.json` for both drivers and workload-level ranges.
 
 ## DLL trust investigation and signing
 
