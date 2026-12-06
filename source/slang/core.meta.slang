@@ -1291,8 +1291,14 @@ ${
     case BaseType::Bool:
 $}
         [__unsafeForceInlineEarly] __intrinsic_op($(kIROp_Eql)) bool equals(This other);
-        [__unsafeForceInlineEarly] __intrinsic_op($(kIROp_Less)) bool lessThan(This other);
-        [__unsafeForceInlineEarly] __intrinsic_op($(kIROp_Leq)) bool lessThanOrEquals(This other);
+        // SPIR-V has no ordering comparison for Boolean operands, and GLSL and
+        // WGSL do not allow relational operators on Booleans, so the ordering
+        // `false < true` is defined with the logical operators that every
+        // target supports: `a < b` is `!a && b`, `a <= b` is `!a || b`. The
+        // non-short-circuit `and`/`or` keep both operands evaluated and the
+        // comparison branchless, as ordering comparisons are on other types.
+        [__unsafeForceInlineEarly] bool lessThan(This other) { return and(!this, other); }
+        [__unsafeForceInlineEarly] bool lessThanOrEquals(This other) { return or(!this, other); }
         [__unsafeForceInlineEarly] This shl(int other) { return __intCast<This>(__shl(__intCast<int>(this), other)); }
         [__unsafeForceInlineEarly] This shr(int other) { return __intCast<This>(__shr(__intCast<int>(this), other)); }
         [__unsafeForceInlineEarly] This bitAnd(This other) { return __intCast<This>(__and(__intCast<int>(this), __intCast<int>(other))); }
@@ -1578,10 +1584,15 @@ __intrinsic_op($(kIROp_AlignedAttr))
 internal int __align_attr(int alignment);
 
 __intrinsic_op($(kIROp_Load))
-internal T __load_aligned<T>(T* ptr, int alignmentAttr);
+internal T __load_aligned<T, Access access, AddressSpace addrSpace, L:IBufferDataLayout>(
+    Ptr<T, access, addrSpace, L> ptr,
+    int alignmentAttr);
 
 __intrinsic_op($(kIROp_Store))
-internal void __store_aligned<T>(T* ptr, T value, int alignmentAttr);
+internal void __store_aligned<T, AddressSpace addrSpace, L:IBufferDataLayout>(
+    Ptr<T, Access::ReadWrite, addrSpace, L> ptr,
+    T value,
+    int alignmentAttr);
 
 //@public:
 
@@ -1591,13 +1602,16 @@ internal void __store_aligned<T>(T* ptr, T value, int alignmentAttr);
 /// @param ptr The pointer to load from.
 /// @return The value loaded from the pointer.
 /// @remarks When targeting SPIRV, this function maps to an `OpLoad` instruction with the `Aligned` memory operand.
-/// The functions maps to normal load operation on other targets.
+/// When targeting CUDA, device-pointer loads use aligned wrapper types and immutable
+/// device-pointer loads may use `__ldg`.
+/// The function maps to normal load operation on other targets.
 ///
 [__NoSideEffect]
 [ForceInline]
-T loadAligned<int alignment, T>(T* ptr)
+__generic<int alignment, T, Access access, AddressSpace addrSpace, L:IBufferDataLayout>
+T loadAligned(Ptr<T, access, addrSpace, L> ptr)
 {
-    return __load_aligned(ptr, __align_attr(alignment));
+    return __load_aligned<T, access, addrSpace, L>(ptr, __align_attr(alignment));
 }
 
 /// Store a value to a pointer with a known alignment.
@@ -1606,12 +1620,14 @@ T loadAligned<int alignment, T>(T* ptr)
 /// @param ptr The pointer to store value to.
 /// @param value The value to store.
 /// @remarks When targeting SPIRV, this function maps to an `OpStore` instruction with the `Aligned` memory operand.
-/// The functions maps to normal store operation on other targets.
+/// When targeting CUDA, device-pointer stores use aligned wrapper types.
+/// The function maps to normal store operation on other targets.
 ///
 [ForceInline]
-void storeAligned<int alignment, T>(T* ptr, T value)
+__generic<int alignment, T, AddressSpace addrSpace, L:IBufferDataLayout>
+void storeAligned(Ptr<T, Access::ReadWrite, addrSpace, L> ptr, T value)
 {
-    __store_aligned(ptr, value, __align_attr(alignment));
+    __store_aligned<T, addrSpace, L>(ptr, value, __align_attr(alignment));
 }
 
 //@hidden:
@@ -4901,6 +4917,25 @@ enum _AttributeTargets
 /// @param target The type of declarations to which the attribute can be applied.
 __attributeTarget(StructDecl)
 attribute_syntax [__AttributeUsage(target : _AttributeTargets)] : AttributeUsageAttribute;
+
+/// Associate a root signature with a function declaration.
+///
+/// @param value A string that defines the root signature.
+///
+/// This attribute is allowed on any function declaration, but is intended
+/// for use with function declarations used as entry points.
+///
+/// This attribute is currently only intended for use when compiling for D3D12,
+/// in which case the string argument is expected to define a root signature
+/// using the root-signature DSL syntax introduced by HLSL.
+///
+/// An application can query for a root signature attribute and inspect
+/// its argument using the reflection API for user-defined attributes.
+[__AttributeUsage(_AttributeTargets.Function)]
+struct RootSignatureAttribute
+{
+    String value;
+};
 
 /// Specify the storage format of a read-write texture. Can only be used on a texture typed struct field or global parameter.
 /// @param format The storage format of the texture.

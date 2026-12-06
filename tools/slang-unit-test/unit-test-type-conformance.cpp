@@ -13,7 +13,7 @@ using namespace Slang;
 
 // Test the compilation API for adding type conformances.
 
-SLANG_UNIT_TEST(typeConformance)
+SLANG_UNIT_TEST(typeConformance, NoRenderApi)
 {
     const char* userSourceBody = R"(
         struct SurfaceInteraction {
@@ -146,11 +146,13 @@ SLANG_UNIT_TEST(typeConformance)
         meshIShape.writeRef(),
         0,
         diagnosticBlob.writeRef());
+    // Mesh and Sphere both conform to IShape, so they need distinct sequential IDs; sharing one
+    // would make dynamic dispatch on that ID ambiguous.
     session->createTypeConformanceComponentType(
         sphere,
         ishape,
         sphereIShape.writeRef(),
-        0,
+        1,
         diagnosticBlob.writeRef());
 
     slang::IComponentType* componentTypes[5] =

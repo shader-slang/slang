@@ -68,6 +68,45 @@ void ShaderInputLayout::ArrayVal::addField(ShaderInputLayout::Field const& field
     vals.add(field.val);
 }
 
+// Returns true if `val` or a value nested in it is an `AccelerationStructure` value.
+static bool _usesAccelerationStructure(ShaderInputLayout::Val* val)
+{
+    if (!val)
+        return false;
+    switch (val->kind)
+    {
+    case ShaderInputType::AccelerationStructure:
+        return true;
+    case ShaderInputType::Aggregate:
+        for (auto& field : static_cast<ShaderInputLayout::AggVal*>(val)->fields)
+        {
+            if (_usesAccelerationStructure(field.val))
+                return true;
+        }
+        return false;
+    case ShaderInputType::Array:
+        for (auto& element : static_cast<ShaderInputLayout::ArrayVal*>(val)->vals)
+        {
+            if (_usesAccelerationStructure(element))
+                return true;
+        }
+        return false;
+    case ShaderInputType::Object:
+        return _usesAccelerationStructure(
+            static_cast<ShaderInputLayout::ObjectVal*>(val)->contentVal);
+    case ShaderInputType::Specialize:
+        return _usesAccelerationStructure(
+            static_cast<ShaderInputLayout::SpecializeVal*>(val)->contentVal);
+    default:
+        return false;
+    }
+}
+
+bool ShaderInputLayout::usesAccelerationStructure() const
+{
+    return _usesAccelerationStructure(rootVal);
+}
+
 class ShaderInputLayoutFormatException : public Exception
 {
 public:
@@ -1044,9 +1083,18 @@ struct ShaderInputLayoutParser
         for (auto& line : lines)
         {
             lineNum++;
-            if (!line.startsWith("//"))
+            // A directive line is optional spaces or tabs, `//`, any further `/`, then
+            // `TEST_INPUT:` after optional spaces or tabs. This is the prefix rule of the
+            // `//TEST` scan in slang-test's `_gatherTestsForFile`; a line the two scans
+            // disagree on is skipped here without a diagnostic. Slashes are skipped only
+            // before the spaces, so `// //TEST_INPUT:` stays an ordinary comment.
+            UnownedStringSlice commentText = line.getUnownedSlice().trimStart();
+            if (!commentText.startsWith("//"))
                 continue;
-            line = line.getUnownedSlice().tail(2).trim();
+            commentText = commentText.tail(2);
+            while (commentText.startsWith("/"))
+                commentText = commentText.tail(1);
+            line = commentText.trim();
             if (line.startsWith("TEST_INPUT:"))
             {
                 auto lineContent = line.subString(11, line.getLength() - 11);

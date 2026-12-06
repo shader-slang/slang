@@ -13,13 +13,11 @@ slangc -help-style markdown -h
 
 ```
 Exit codes:
-  0   Success.
-  1   The command line was invalid, or the tool failed to run.
-  -1  The compilation failed because of errors in the input.
-  -2  The compiler hit an unexpected failure: an internal compiler error, an
-      assertion, an exception or an abort. This is a bug in the compiler.
-Where the exit status has only 8 bits (for example on Linux and macOS), -1 is
-reported as 255 and -2 as 254.
+  0  Success.
+  1  The command line was invalid, or the tool failed to run.
+  2  The compilation failed because of errors in the input.
+  3  The compiler hit an unexpected failure: an internal compiler error, an
+     assertion, an exception or an abort. This is a bug in the compiler.
 ```
 ### Quick Links
 
@@ -402,6 +400,11 @@ Reports information about dynamic dispatch sites for interface calls.
 <a id="skip-spirv-validation"></a>
 ### -skip-spirv-validation
 Skips spirv validation. 
+
+
+<a id="validate-with-downstream-compiler"></a>
+### -validate-with-downstream-compiler
+After emitting code, compile or validate it with the downstream compiler that matches the target: the SPIR-V validator for `spirv`, the Metal compiler for `metal`, DXC for `hlsl` with shader model 6.0 or higher and FXC below that, glslang for `glsl`, Tint for `wgsl`, NVRTC for `cuda`, and the C++ compiler for `cpp`. The exit code is not 0 if the downstream tool is not available, cannot run, or reports an error, or if the target has no downstream tool. `-skip-spirv-validation` has priority over this option for SPIR-V targets. 
 
 
 <a id="source-embed-style-1"></a>
@@ -1482,6 +1485,7 @@ A capability describes an optional feature that a target may or may not support.
 * `spvGroupNonUniformArithmetic` 
 * `spvGroupNonUniformQuad` 
 * `spvGroupNonUniformVote` 
+* `spvGroupNonUniformPartitionedEXT` 
 * `spvGroupNonUniformPartitionedNV` 
 * `spvGroupNonUniformRotateKHR` 
 * `spvRayTracingMotionBlurNV` 

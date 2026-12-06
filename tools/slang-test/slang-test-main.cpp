@@ -36,6 +36,7 @@
 #include "test-context.h"
 #include "test-output-path-util.h"
 #include "test-reporter.h"
+#include "test-target-util.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
@@ -65,6 +66,7 @@ using namespace Slang;
 
 // Constants for slang-test specific options
 static const char* kPreserveEmbeddedSourceOption = "-preserve-embedded-source";
+static const char* kValidateWithDownstreamCompilerOption = "-validate-with-downstream-compiler";
 
 // Options for a particular test
 struct TestOptions
@@ -74,21 +76,6 @@ struct TestOptions
         Normal,     ///< A regular test
         Diagnostic, ///< Diagnostic tests will always run (as form of failure is being tested)
     };
-
-    void addCategory(TestCategory* category)
-    {
-        if (categories.indexOf(category) < 0)
-        {
-            categories.add(category);
-        }
-    }
-    void addCategories(TestCategory* const* inCategories, Index count)
-    {
-        for (Index i = 0; i < count; ++i)
-        {
-            addCategory(inCategories[i]);
-        }
-    }
 
     // Small helper to help consistently interrogating for filecheck usage
     bool getFileCheckPrefix(String& prefix) const
@@ -105,6 +92,19 @@ struct TestOptions
     }
     bool isNonExhaustiveDiagTest() const { return commandOptions.containsKey("non-exhaustive"); }
 
+    /// Return false when the test line has the option `cache-device=false`.
+    ///
+    /// A test can grow the memory that a device holds, and the device keeps that memory until it
+    /// is destroyed. For example, `tests/bugs/stk-chk.slang` puts 16 KB arrays on the stack of
+    /// each thread, and the Vulkan driver then holds about 4 GB of memory for the device. A
+    /// cached device stays alive for the next tests in the same test-server, so such a test opts
+    /// out of the cache and gets a device that is destroyed when the test ends.
+    bool allowsDeviceCache() const
+    {
+        String value;
+        return !commandOptions.tryGetValue("cache-device", value) || value != "false";
+    }
+
     Type type = Type::Normal;
 
     String command;
@@ -112,11 +112,20 @@ struct TestOptions
 
     Dictionary<String, String> commandOptions;
 
-    // The categories that this test was assigned to
-    List<TestCategory*> categories;
-
     bool isEnabled = true;
+    // True for a test that the synthesis of other APIs, or the synthesis of compile-only tests,
+    // made from another test line. The test of one target of a line with `targets=` is not one of
+    // them: it has `target`.
     bool isSynthesized = false;
+
+    // For the test of one target of a line with `targets=`, the index of that line in the test list
+    // of the file. The test reads the expected file of the line, for example
+    // `foo.slang.1.expected.txt` for the line at index 1. It is -1 for any other test.
+    Index sourceIndex = -1;
+
+    // The target (a `TestTargetFlag`, for example `Vk`) that this test runs for. It is one bit for
+    // the test of one target of a line with `targets=`, and 0 for any other test.
+    TestTargetFlags target = 0;
 };
 
 struct FileTestInfoImpl : public FileTestInfo
@@ -179,10 +188,27 @@ static void _addRenderTestOptions(
 // Tries to read in order
 // - The file specific to this test:      input.outputStem + suffix
 // - The general file for a set of tests: input.fileName + suffix;
+//
+// The test of one target of a line reads the expected file of the line, for example
+// `foo.slang.1.expected.txt` for the line at index 1. It does not read the file of its position in
+// the test list. That position is not an index that the author wrote, and it can be the index of
+// another line. For example, in a file with a `COMPARE_COMPUTE` line at index 0 and a
+// `CROSS_COMPILE` line at index 1, the test of a target of the line 0 is at position 2, and it must
+// not read `foo.slang.2.expected`, which belongs to the line at index 2.
 static SlangResult _readTestFile(const TestInput& input, const String& suffix, String& out)
 {
     StringBuilder buf;
-    buf << input.outputStem << suffix;
+    if (input.testOptions && input.testOptions->sourceIndex >= 0)
+    {
+        buf << input.filePath;
+        if (input.testOptions->sourceIndex != 0)
+            buf << "." << input.testOptions->sourceIndex;
+    }
+    else
+    {
+        buf << input.outputStem;
+    }
+    buf << suffix;
     if (auto r = Slang::File::readAllText(buf, out); SLANG_SUCCEEDED(r))
     {
         return r;
@@ -295,54 +321,6 @@ static bool _isEndOfLineOrParens(char c)
     }
 }
 
-static SlangResult _parseCategories(
-    TestCategorySet* categorySet,
-    char const** ioCursor,
-    TestOptions& out)
-{
-    char const* cursor = *ioCursor;
-
-    // If don't have ( we don't have category list
-    if (*cursor == '(')
-    {
-        cursor++;
-        const char* const start = cursor;
-
-        // Find the end
-        for (; !_isEndOfLineOrParens(*cursor); ++cursor)
-            ;
-        if (*cursor != ')')
-        {
-            *ioCursor = cursor;
-            return SLANG_FAIL;
-        }
-        cursor++;
-
-        List<UnownedStringSlice> slices;
-        StringUtil::split(UnownedStringSlice(start, cursor - 1), ',', slices);
-
-        for (auto& slice : slices)
-        {
-            // Trim any whitespace
-            auto categoryName = slice.trim();
-
-            TestCategory* category = categorySet->find(categoryName);
-
-            if (!category)
-            {
-                // Mark this test as disabled, as we don't have all of the categories
-                out.isEnabled = false;
-                break;
-            }
-
-            out.addCategory(category);
-        }
-    }
-
-    *ioCursor = cursor;
-    return SLANG_OK;
-}
-
 static SlangResult _parseCommandArguments(char const** ioCursor, TestOptions& out)
 {
     char const* cursor = *ioCursor;
@@ -423,13 +401,8 @@ static SlangResult _parseArg(const char** ioCursor, UnownedStringSlice& outArg)
     }
 }
 
-static SlangResult _gatherTestOptions(
-    TestCategorySet* categorySet,
-    char const** ioCursor,
-    TestOptions& outOptions)
+static SlangResult _gatherTestOptions(char const** ioCursor, TestOptions& outOptions)
 {
-    SLANG_RETURN_ON_FAIL(_parseCategories(categorySet, ioCursor, outOptions));
-
     char const* cursor = *ioCursor;
 
     if (*cursor != ':')
@@ -510,21 +483,6 @@ static SlangResult _gatherTestOptions(
 
 static RenderApiFlags _getRequiredRenderApisByCommand(const UnownedStringSlice& name);
 
-static void _combineOptions(
-    TestCategorySet* categorySet,
-    const TestOptions& fileOptions,
-    TestOptions& ioOptions)
-{
-    // And the file categories
-    ioOptions.addCategories(fileOptions.categories.getBuffer(), fileOptions.categories.getCount());
-
-    // If no categories were specified, then add the default category
-    if (ioOptions.categories.getCount() == 0)
-    {
-        ioOptions.categories.add(categorySet->defaultCategory);
-    }
-}
-
 static SlangResult _extractCommand(const char** ioCursor, UnownedStringSlice& outCommand)
 {
     const char* cursor = *ioCursor;
@@ -586,9 +544,223 @@ static SlangResult _normalizeTestOutputPaths(
     return res;
 }
 
+static RenderApiType _getRenderApiFromArgs(const List<String>& args);
+
+// Returns the first target that runs on the render API of the arguments, for example `vk` for `-vk`
+// and `metal` for `-mtl`. It returns null if the arguments have no render API. The function only
+// tells the author which option replaces the argument. The target of a test is
+// `TestOptions::target`.
+static const TestTarget* _findTestTargetOfArgs(const List<String>& args)
+{
+    const RenderApiType api = _getRenderApiFromArgs(args);
+    for (Index i = 0; i < getTestTargetCount(); ++i)
+    {
+        if (getTestTargetAt(i).api == api)
+            return &getTestTargetAt(i);
+    }
+    return nullptr;
+}
+
+// Returns true if an argument of `args` names a language that implies a render API, for example
+// `-hlsl-rewrite` (Direct3D 11) or `-wgsl` (WebGPU). The language `slang` does not count, because
+// it is the default.
+static bool _hasImplicitDeviceLanguageArg(const List<String>& args)
+{
+    for (const auto& arg : args)
+    {
+        if (arg.getLength() < 2 || arg[0] != '-')
+            continue;
+
+        const UnownedStringSlice name(
+            arg.getUnownedSlice().begin() + 1,
+            arg.getUnownedSlice().end());
+        if (name == "slang")
+            continue;
+        if (name == "glsl" ||
+            RenderApiUtil::findImplicitLanguageRenderApiType(name) != RenderApiType::Unknown)
+            return true;
+    }
+    return false;
+}
+
+// Returns the option `targets=` that replaces the arguments of the test line that choose the
+// target, for example `targets=vk` for `-vk`, or `targets=glsl` for `-emit-spirv-via-glsl`. The
+// arguments are a render API (`-vk`), a language that implies one (`-wgsl`), or the path of the
+// compiler to the code of the target (`-emit-spirv-via-glsl`). It returns an empty string if the
+// arguments do not choose the target.
+static String _getTargetsOptionForArgs(const List<String>& args)
+{
+    // The path of the compiler is part of the target: `vk` and `glsl` differ in this path, and so
+    // do `cpu` and `llvm`.
+    static const struct
+    {
+        const char* argument;
+        const char* target;
+    } kPathArguments[] = {
+        {"-emit-spirv-directly", "vk"},
+        {"-emit-spirv-via-glsl", "glsl"},
+        {"-emit-cpu-via-cpp", "cpu"},
+        {"-emit-cpu-via-llvm", "llvm"},
+    };
+    for (const auto& path : kPathArguments)
+    {
+        if (args.contains(path.argument))
+            return String("targets=") + path.target;
+    }
+
+    if (const TestTarget* target = _findTestTargetOfArgs(args))
+    {
+        StringBuilder option;
+        option << "targets=" << target->label;
+        return option.produceString();
+    }
+    return _hasImplicitDeviceLanguageArg(args) ? String("targets=<name>") : String();
+}
+
+// Returns true if the test is a line that runs once for each of its targets: a line of a
+// COMPARE_COMPUTE command that does not choose its target with an argument.
+//
+// Consider this line:
+//
+//     //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -output-using-type
+//
+// The author does not choose an API. `slang-test` runs the line for each target (`targets=all`),
+// and the line itself does not run. A line with an argument that chooses the target, as in
+// `-output-using-type -vk`, has the old format. It is not a line of this kind: `slang-test` runs
+// it as one test, like the lines of the other commands, and `_addTestLine` prints a warning. The
+// test of one target has the same command, but it has the target in `TestOptions::target`, so it
+// is not a line.
+static bool _isMultiTargetLine(const TestOptions& options)
+{
+    return isTargetsOptionSupportedByCommand(options.command.getUnownedSlice()) &&
+           options.target == 0 && _getTargetsOptionForArgs(options.args).getLength() == 0;
+}
+
+// Adds the test line `testDetails` to `outTestList`, after it checks the line.
+//
+// The author of a COMPARE_COMPUTE line chooses the targets with the `targets=` option, and
+// `slang-test` makes one test for each target. A line that still names a render API in its
+// arguments (`-vk`) has the old format. It runs as one test on that API, and the function prints a
+// warning that tells the author to write `targets=vk`. A line that has both `targets=` and such an
+// argument is an error, because the two choose the target twice.
+//
+// Returns a failure, after it reports a run error, if the line is wrong. A test line that is wrong
+// must fail, because a silent skip would run the test on fewer targets than the author wants.
+static SlangResult _addTestLine(
+    const String& filePath,
+    TestDetails& testDetails,
+    FileTestList* outTestList,
+    TestContext* context)
+{
+    auto reportError = [&](const char* message, const String& detail)
+    {
+        if (context && context->getTestReporter())
+        {
+            context->getTestReporter()->messageFormat(
+                TestMessageType::RunError,
+                "Invalid test line in file '%s': %s%s",
+                filePath.getBuffer(),
+                message,
+                detail.getBuffer());
+        }
+        else
+        {
+            fprintf(
+                stderr,
+                "Invalid test line in file '%s': %s%s\n",
+                filePath.getBuffer(),
+                message,
+                detail.getBuffer());
+        }
+        return SLANG_E_INVALID_ARG;
+    };
+
+    String cacheDeviceValue;
+    if (testDetails.options.commandOptions.tryGetValue("cache-device", cacheDeviceValue) &&
+        cacheDeviceValue != "false")
+    {
+        return reportError(
+            "the only value of the option 'cache-device=' is 'false'. The value is ",
+            cacheDeviceValue);
+    }
+
+    const bool isMultiTargetLine = _isMultiTargetLine(testDetails.options);
+
+    String targetsValue;
+    const bool hasTargetsOption =
+        testDetails.options.commandOptions.tryGetValue("targets", targetsValue);
+
+    // A line of the old format chooses its target with an argument. `targets=` would choose it a
+    // second time.
+    if (isTargetsOptionSupportedByCommand(testDetails.options.command.getUnownedSlice()) &&
+        !isMultiTargetLine)
+    {
+        const String option = _getTargetsOptionForArgs(testDetails.options.args);
+        if (option.getLength())
+        {
+            if (hasTargetsOption)
+            {
+                return reportError(
+                    "the test line has the option 'targets=' and an argument that chooses the "
+                    "target. Remove the argument. The value of 'targets=' is ",
+                    targetsValue);
+            }
+
+            // A line that `DISABLE_TEST` disables does not run, so it needs no warning.
+            if (testDetails.options.isEnabled)
+            {
+                fprintf(
+                    stderr,
+                    "warning: the test line in file '%s' chooses the target with a render API or "
+                    "a SPIR-V path in its arguments. Remove the argument and add the option "
+                    "'%s'.\n",
+                    filePath.getBuffer(),
+                    option.getBuffer());
+                fflush(stderr);
+            }
+            outTestList->tests.add(testDetails);
+            return SLANG_OK;
+        }
+    }
+
+    if (!hasTargetsOption)
+    {
+        outTestList->tests.add(testDetails);
+        return SLANG_OK;
+    }
+
+    if (!isMultiTargetLine)
+    {
+        return reportError(
+            "the 'targets=' option is not supported by the command. Use it with COMPARE_COMPUTE, "
+            "COMPARE_COMPUTE_EX or COMPARE_RENDER_COMPUTE, not with ",
+            testDetails.options.command);
+    }
+
+    // A comma ends the value of `targets=`, because it also separates the options. In
+    // `(targets=vk,cpu)` the option `cpu` is a bare option, and the test would run on `vk` only.
+    for (const auto& [key, value] : testDetails.options.commandOptions)
+    {
+        if (isTestTargetName(key.getUnownedSlice()))
+        {
+            return reportError(
+                "the list of targets has a comma. Separate the names with '+', for example "
+                "targets=vk+cpu. The unexpected option is ",
+                key);
+        }
+    }
+
+    TestTargetFlags targets;
+    String error;
+    if (SLANG_FAILED(parseTestTargets(targetsValue.getUnownedSlice(), targets, error)))
+        return reportError("the 'targets=' option is wrong: ", error);
+
+    outTestList->tests.add(testDetails);
+    return SLANG_OK;
+}
+
 // Try to read command-line options from the test file itself
 static SlangResult _gatherTestsForFile(
-    TestCategorySet* categorySet,
     String filePath,
     FileTestList* outTestList,
     TestContext* context = nullptr)
@@ -654,9 +826,6 @@ static SlangResult _gatherTestsForFile(
     // Walk through the lines of the file, looking for test commands
     char const* cursor = fileContents.begin();
 
-    // Options that are specified across all tests in the file.
-    TestOptions fileOptions;
-
     while (*cursor)
     {
         // We are at the start of a line of input.
@@ -669,7 +838,9 @@ static SlangResult _gatherTestsForFile(
             continue;
         }
 
-        // Skip any extra slashes and spaces to handle malformed directives like ///TEST or // TEST
+        // Skip any extra slashes and spaces to handle malformed directives like ///TEST or // TEST.
+        // render-test's `ShaderInputLayoutParser::parse` uses the same prefix rule for
+        // `TEST_INPUT:` lines.
         while (*cursor == '/')
         {
             cursor++;
@@ -704,39 +875,9 @@ static SlangResult _gatherTestsForFile(
             }
         }
 
-        if (command == "TEST_CATEGORY")
-        {
-            SlangResult res = _parseCategories(categorySet, &cursor, fileOptions);
-
-            // If it failed we are done, unless it was just 'not available'
-            if (SLANG_FAILED(res) && res != SLANG_E_NOT_AVAILABLE)
-            {
-                if (context && context->getTestReporter())
-                {
-                    context->getTestReporter()->messageFormat(
-                        TestMessageType::RunError,
-                        "Failed to parse TEST_CATEGORY in file '%s' (error: 0x%08X)",
-                        filePath.getBuffer(),
-                        (unsigned int)res);
-                }
-                else
-                {
-                    fprintf(
-                        stderr,
-                        "Failed to parse TEST_CATEGORY in file '%s' (error: 0x%08X)\n",
-                        filePath.getBuffer(),
-                        (unsigned int)res);
-                }
-                return res;
-            }
-
-            skipToEndOfLine(&cursor);
-            continue;
-        }
-
         if (command == "TEST")
         {
-            SlangResult testRes = _gatherTestOptions(categorySet, &cursor, testDetails.options);
+            SlangResult testRes = _gatherTestOptions(&cursor, testDetails.options);
             if (SLANG_FAILED(testRes))
             {
                 if (context && context->getTestReporter())
@@ -764,16 +905,14 @@ static SlangResult _gatherTestsForFile(
                 _getRequiredRenderApisByCommand(testDetails.options.command.getUnownedSlice());
             testDetails.requirements.addUsedRenderApis(testRequiredApis);
 
-            // Apply the file wide options
-            _combineOptions(categorySet, fileOptions, testDetails.options);
             SLANG_RETURN_ON_FAIL(
                 _normalizeTestOutputPaths(filePath, testDetails.options.args, context));
 
-            outTestList->tests.add(testDetails);
+            SLANG_RETURN_ON_FAIL(_addTestLine(filePath, testDetails, outTestList, context));
         }
         else if (command == "DIAGNOSTIC_TEST")
         {
-            SlangResult diagRes = _gatherTestOptions(categorySet, &cursor, testDetails.options);
+            SlangResult diagRes = _gatherTestOptions(&cursor, testDetails.options);
             if (SLANG_FAILED(diagRes))
             {
                 if (context && context->getTestReporter())
@@ -796,14 +935,12 @@ static SlangResult _gatherTestsForFile(
             }
             applyMacroSubstitution(filePath, testDetails);
 
-            // Apply the file wide options
-            _combineOptions(categorySet, fileOptions, testDetails.options);
             SLANG_RETURN_ON_FAIL(
                 _normalizeTestOutputPaths(filePath, testDetails.options.args, context));
 
             // Mark that it is a diagnostic test
             testDetails.options.type = TestOptions::Type::Diagnostic;
-            outTestList->tests.add(testDetails);
+            SLANG_RETURN_ON_FAIL(_addTestLine(filePath, testDetails, outTestList, context));
         }
         else
         {
@@ -1019,8 +1156,6 @@ Result spawnAndWaitExe(
     const CommandLine& cmdLine,
     ExecuteResult& outRes)
 {
-    std::lock_guard<std::mutex> lock(context->mutex);
-
     const auto& options = context->options;
 
     if (options.verbosity == VerbosityLevel::Verbose)
@@ -1032,7 +1167,19 @@ Result spawnAndWaitExe(
             commandLine.begin());
     }
 
-    Result res = ProcessUtil::execute(cmdLine, outRes);
+    // The lock covers only the start of the process. A thread that waits for its child does not
+    // hold the lock, so the other threads keep running their tests while the child runs. On
+    // Windows, `Process::create` makes pipes that a child can inherit. Two threads that start
+    // processes at the same time can leak pipe handles into each other's children, so we start
+    // the processes one at a time.
+    RefPtr<Process> process;
+    Result res;
+    {
+        std::lock_guard<std::mutex> lock(context->mutex);
+        res = Process::create(cmdLine, 0, process);
+    }
+    if (SLANG_SUCCEEDED(res))
+        res = ProcessUtil::readUntilTermination(process, outRes);
     if (SLANG_FAILED(res))
     {
         //        fprintf(stderr, "failed to run test '%S'\n", testPath.ToWString());
@@ -1699,6 +1846,118 @@ static PassThroughFlags _getPassThroughFlagsForTarget(SlangCompileTarget target)
             SLANG_ASSERT(!"Unknown type");
             return 0;
         }
+    }
+}
+
+/// Returns the compile target that the arguments of a test select with `-target`, or
+/// `SLANG_TARGET_UNKNOWN` if there is none.
+static SlangCompileTarget _findTargetInArgs(const List<String>& args)
+{
+    const Index targetIndex = args.indexOf("-target");
+    if (targetIndex == Index(-1) || targetIndex + 1 >= args.getCount())
+        return SLANG_TARGET_UNKNOWN;
+    return TypeTextUtil::findCompileTargetFromName(args[targetIndex + 1].getUnownedSlice());
+}
+
+/// Returns true if the shader model that the arguments of a test select is 6.0 or higher.
+///
+/// The test names the shader model in `-profile` (for example `sm_6_0` or `cs_6_6`) or in
+/// `-capability` (for example `sm_6_6`). Without any of them, an HLSL target uses the shader
+/// model 5.1, as `slangc` does. A ray tracing `-stage` raises the shader model to 6.3, as
+/// `getEffectiveProfile` does. A stage that only a `[shader(...)]` attribute names is not seen
+/// here.
+static bool _usesShaderModel6OrHigher(const List<String>& args)
+{
+    const Index stageIndex = args.indexOf("-stage");
+    if (stageIndex != Index(-1) && stageIndex + 1 < args.getCount())
+    {
+        for (const char* stage :
+             {"raygeneration", "intersection", "closesthit", "anyhit", "miss", "callable"})
+        {
+            if (args[stageIndex + 1] == stage)
+                return true;
+        }
+    }
+    for (Index i = 0; i + 1 < args.getCount(); i++)
+    {
+        if (args[i] != "-profile" && args[i] != "-capability")
+            continue;
+        const UnownedStringSlice value = args[i + 1].getUnownedSlice();
+        for (const char* model : {"_6_", "_7_", "_8_", "_9_"})
+        {
+            if (value.indexOf(UnownedStringSlice(model)) != Index(-1))
+                return true;
+        }
+    }
+    return false;
+}
+
+/// Returns the flag of the downstream tool that `slangc -validate-with-downstream-compiler` uses
+/// to validate the output of the test with the given arguments, or 0 if the option needs no tool
+/// that `slang-test` can check.
+///
+/// `_getPassThroughFlagsForTarget` cannot be used for this, because it returns 0 for the text
+/// targets: a test with `-target metal` does not need a downstream compiler to run, but its
+/// validation does. A binary target such as `metallib` is not in this mapping, because `slangc`
+/// already runs its downstream compiler on it. A target with no downstream tool is not in this
+/// mapping either: `slangc` reports an error for it, and that error is a real test failure.
+static PassThroughFlags _getValidationPassThroughFlags(const List<String>& args)
+{
+    switch (_findTargetInArgs(args))
+    {
+    case SLANG_SPIRV:
+    case SLANG_SPIRV_ASM:
+    case SLANG_GLSL:
+        return PassThroughFlag::Glslang;
+    case SLANG_HLSL:
+        return _usesShaderModel6OrHigher(args) ? PassThroughFlag::Dxc : PassThroughFlag::Fxc;
+    case SLANG_METAL:
+        return PassThroughFlag::Metal;
+    case SLANG_WGSL:
+        return PassThroughFlag::Tint;
+    case SLANG_CUDA_SOURCE:
+        return PassThroughFlag::NVRTC;
+    case SLANG_CPP_SOURCE:
+    case SLANG_HOST_CPP_SOURCE:
+        return PassThroughFlag::Generic_C_CPP;
+    default:
+        return 0;
+    }
+}
+
+/// Prints a warning for each target whose `-validate-with-downstream-compiler` validation `SIMPLE`
+/// tests skip, because the machine does not have the downstream tool.
+///
+/// `runSimpleTest` removes the option from the `slangc` command line in this case. Without the
+/// warning, a run on a machine without the tool (for example, the Metal compiler on Linux) would
+/// not tell that these checks did not happen.
+static void _reportDisabledDownstreamValidation(TestContext* context)
+{
+    struct ValidationTool
+    {
+        const char* targetName;
+        PassThroughFlags flag;
+        const char* toolName;
+    };
+    static const ValidationTool tools[] = {
+        {"spirv", PassThroughFlag::Glslang, "SPIR-V validator (slang-glslang)"},
+        {"glsl", PassThroughFlag::Glslang, "glslang"},
+        {"hlsl (shader model 6 and higher)", PassThroughFlag::Dxc, "DXC"},
+        {"hlsl (shader model 5.1 and lower)", PassThroughFlag::Fxc, "FXC"},
+        {"metal", PassThroughFlag::Metal, "Metal compiler"},
+        {"wgsl", PassThroughFlag::Tint, "Tint"},
+        {"cuda", PassThroughFlag::NVRTC, "NVRTC"},
+        {"cpp", PassThroughFlag::Generic_C_CPP, "C++ compiler"},
+    };
+    for (const auto& tool : tools)
+    {
+        if (context->availableBackendFlags & tool.flag)
+            continue;
+        StdWriters::getOut().print(
+            "warning: %s not found; %s is removed from SIMPLE tests with -target %s\n",
+            tool.toolName,
+            kValidateWithDownstreamCompilerOption,
+            tool.targetName);
     }
 }
 
@@ -2708,22 +2967,17 @@ static bool receivedNullResult(JSONRPCConnection* connection)
 
 TestResult runLanguageServerTest(TestContext* context, TestInput& input)
 {
-    // We don't support running language server tests in parallel yet.
-    std::lock_guard lock(context->mutex);
-
-    if (!context->m_languageServerConnection)
+    // Each thread has its own language server, so the tests of different threads do not share
+    // any state and need no lock.
+    auto connection = context->getOrCreateLanguageServerConnection();
+    if (!connection)
     {
-        if (SLANG_FAILED(context->createLanguageServerJSONRPCConnection(
-                context->m_languageServerConnection)))
-        {
-            return TestResult::Fail;
-        }
+        return TestResult::Fail;
     }
     if (context->isCollectingRequirements())
     {
         return TestResult::Pass;
     }
-    auto connection = context->m_languageServerConnection.Ptr();
     LanguageServerProtocol::InitializeParams initParams;
     LanguageServerProtocol::WorkspaceFolder wsFolder;
     wsFolder.name = "test";
@@ -3437,12 +3691,19 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
     return result;
 }
 
-/// Checks the exit code of the tool under test for a FileCheck test.
+/// Checks the exit code of the tool under test for a FileCheck test or a diagnostic test.
 ///
-/// A FileCheck test only looks at the text of the output, so it does not notice when the tool
-/// fails. A test that expects a failure says so with `exit-code=N`. Tests that compare with an
-/// `.expected` file already check the result code, because it is a part of the text they compare.
-/// Diagnostic tests (`diag=`) do not check it yet (#14266).
+/// A FileCheck test or a diagnostic test only looks at the text of the output, so it does not
+/// notice when the tool fails, or when it does not fail. The expected exit code is 0 for a
+/// FileCheck test and 2 (a failed compilation) for a diagnostic test (`diag=`), because a
+/// diagnostic test usually checks an error. A test that expects another value says so with
+/// `exit-code=N`, for example a diagnostic test that has only warnings uses `exit-code=0`. N must
+/// be 0 (success), 1 (the command line was invalid, or the tool failed to run) or 2 (the
+/// compilation failed because of errors in the input), as in the exit codes that `slangc -help`
+/// lists. The test fails for another value. The exit code 3 is never an expected result, because it
+/// reports an internal compiler error, which is a bug in the compiler.
+/// Tests that compare with an `.expected` file do not need this check, because the result code is
+/// a part of the text they compare.
 ///
 /// Returns false if the test options are invalid. Otherwise sets `outMismatch` to true when the
 /// exit code is not the expected one, after it reports the mismatch.
@@ -3456,13 +3717,14 @@ static bool _checkExpectedExitCode(
 
     String diagPrefix;
     String fileCheckPrefix;
-    if (input.testOptions->getDiagTestPrefix(diagPrefix) ||
-        !input.testOptions->getFileCheckPrefix(fileCheckPrefix))
+    const bool isDiagTest = input.testOptions->getDiagTestPrefix(diagPrefix);
+    if (!isDiagTest && !input.testOptions->getFileCheckPrefix(fileCheckPrefix))
         return true;
 
     auto reporter = context->getTestReporter();
 
-    int expectedExitCode = 0;
+    int expectedExitCode =
+        isDiagTest ? int(ToolReturnCode::CompilationFailed) : int(ToolReturnCode::Success);
     String exitCodeOption;
     if (input.testOptions->commandOptions.tryGetValue("exit-code", exitCodeOption))
     {
@@ -3471,7 +3733,24 @@ static bool _checkExpectedExitCode(
         {
             reporter->message(
                 TestMessageType::TestFailure,
-                "the value of `exit-code` must be an integer");
+                "the value of `exit-code` must be 0, 1 or 2");
+            return false;
+        }
+        if (parsedExitCode == int(ToolReturnCode::InternalCompilerError))
+        {
+            reporter->message(
+                TestMessageType::TestFailure,
+                "`exit-code=3` is not allowed, because 3 reports an internal compiler error. "
+                "A test must never expect an internal compiler error. Fix the compiler bug "
+                "instead");
+            return false;
+        }
+        if (parsedExitCode < int(ToolReturnCode::Success) ||
+            parsedExitCode > int(ToolReturnCode::CompilationFailed))
+        {
+            reporter->message(
+                TestMessageType::TestFailure,
+                "the value of `exit-code` must be 0, 1 or 2");
             return false;
         }
         expectedExitCode = int(parsedExitCode);
@@ -3510,10 +3789,21 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
         cmdLine.addArg("-enable-machine-readable-diagnostics");
     }
 
+    // `slangc` reports an error if `-validate-with-downstream-compiler` is given and the downstream
+    // tool for the target is missing. A test cannot know which tools the machine has, so we remove
+    // the option here when the tool is missing. Only `SIMPLE` tests do this; the test runners that
+    // pass the option to `slangc` otherwise get the error.
+    const PassThroughFlags validationFlags =
+        _getValidationPassThroughFlags(input.testOptions->args);
+    const bool removeValidationOption =
+        (validationFlags & context->availableBackendFlags) == 0 && validationFlags != 0;
+
     for (auto arg : input.testOptions->args)
     {
         // Filter out slang-test specific options that shouldn't be passed to slangc
         if (arg == kPreserveEmbeddedSourceOption)
+            continue;
+        if (removeValidationOption && arg == kValidateWithDownstreamCompilerOption)
             continue;
         cmdLine.addArg(arg);
     }
@@ -3536,16 +3826,7 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
     }
 
     // See what kind of target it is
-    SlangCompileTarget target = SLANG_TARGET_UNKNOWN;
-    {
-        const auto& args = input.testOptions->args;
-        const Index targetIndex = args.indexOf("-target");
-        if (targetIndex != Index(-1) && targetIndex + 1 < args.getCount())
-        {
-            target =
-                TypeTextUtil::findCompileTargetFromName(args[targetIndex + 1].getUnownedSlice());
-        }
-    }
+    const SlangCompileTarget target = _findTargetInArgs(input.testOptions->args);
 
     // If it's executable we run it and use it's output
     if (target == SLANG_HOST_EXECUTABLE)
@@ -3786,7 +4067,7 @@ TestResult runCompileTarget(TestContext* context, TestInput& input)
     CommandLine cmdLine;
     cmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "render-test"));
     cmdLine.addArg(input.filePath);
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -4797,7 +5078,7 @@ TestResult runPerformanceProfile(TestContext* context, TestInput& input)
     cmdLine.addArg(input.filePath);
     cmdLine.addArg("-performance-profile");
 
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -4962,11 +5243,19 @@ TestResult runComputeComparisonImpl(
     cmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "render-test"));
     cmdLine.addArg(filePath999);
 
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
         cmdLine.addArg(arg);
+    }
+
+    // The test of a target defines `TARGETS_<TARGET>`, so that the shader can pick the code for
+    // one target.
+    if (input.testOptions->target)
+    {
+        cmdLine.addArg("-Xslang");
+        cmdLine.addArg(getTestTargetDefinition(getTestTarget(input.testOptions->target)));
     }
 
     for (int i = 0; i < int(numLangOpts); ++i)
@@ -5032,9 +5321,22 @@ TestResult runComputeComparisonImpl(
     return TestReporter::combine(compileResult, bufferResult);
 }
 
+// Returns true if the test file is a Slang file. The option `-slang` of `render-test` sets the
+// input language, and the default is Slang, so only a test file of another kind, for example a
+// `.hlsl` file, needs `-slang`. The last language option of the command line wins, so the runner
+// still adds `-slang` after another language option, such as `-hlsl`, which would make the file
+// native.
+static bool _isSlangSourceFile(const String& filePath)
+{
+    return Path::getPathExt(filePath) == "slang";
+}
+
 TestResult runSlangComputeComparisonTest(TestContext* context, TestInput& input)
 {
     const char* langOpts[] = {"-slang", "-compute"};
+    if (_isSlangSourceFile(input.filePath) &&
+        !_hasImplicitDeviceLanguageArg(input.testOptions->args))
+        return runComputeComparisonImpl(context, input, langOpts + 1, SLANG_COUNT_OF(langOpts) - 1);
     return runComputeComparisonImpl(context, input, langOpts, SLANG_COUNT_OF(langOpts));
 }
 
@@ -5052,6 +5354,9 @@ TestResult runHLSLComputeTest(TestContext* context, TestInput& input)
 TestResult runSlangRenderComputeComparisonTest(TestContext* context, TestInput& input)
 {
     const char* langOpts[] = {"-slang", "-gcompute"};
+    if (_isSlangSourceFile(input.filePath) &&
+        !_hasImplicitDeviceLanguageArg(input.testOptions->args))
+        return runComputeComparisonImpl(context, input, langOpts + 1, SLANG_COUNT_OF(langOpts) - 1);
     return runComputeComparisonImpl(context, input, langOpts, SLANG_COUNT_OF(langOpts));
 }
 
@@ -5073,7 +5378,7 @@ TestResult doRenderComparisonTestRun(
     cmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "render-test"));
     cmdLine.addArg(filePath);
 
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -5413,7 +5718,7 @@ TestResult skipTest(TestContext* /* context */, TestInput& /*input*/)
 //   //TEST:SPVDB_DEBUGGER(filecheck=SPVDB): -entry main -stage compute
 //
 // The args are forwarded to slangc (after -target spirv -g2 -o <stem>.spv).
-// libspvdb is vendored at tests/spvdb and is always linked in when slang-test
+// libspvdb is vendored at tools/spvdb and is always linked in when slang-test
 // is built (see the SLANG_ENABLE_SPVDB block in tools/CMakeLists.txt).
 // ---------------------------------------------------------------------------
 
@@ -6132,17 +6437,24 @@ TestResult runTest(
     String const& testName,
     TestOptions const& testOptions)
 {
-    // Diagnostic tests validate front-end diagnostics that slangc emits before any backend
-    // runs, so they normally need no backend and run everywhere. The exception is
-    // `-emit-cpu-via-llvm`, which forces the slang-llvm backend before the diagnostic is
-    // reached; capture that here too. This branch returns before the general
-    // `_extractSlangCTestRequirements` path runs, so the two checks stay disjoint.
+    // A diagnostic test needs the same backends as a test of the same command line. Consider this
+    // example:
+    //
+    //     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target dxil -profile ps_6_0 -entry main
+    //
+    // slangc looks for dxc before it emits code for `-target dxil`, so the test cannot see the
+    // diagnostic on a machine without dxc. We read the requirements from the arguments, as the
+    // `SIMPLE` runner does, and return without a run, because a diagnostic test has nothing else
+    // to report while we collect requirements.
     if (context->isCollectingRequirements() && testOptions.type == TestOptions::Diagnostic)
     {
-        if (_hasOption(testOptions.args, "-emit-cpu-via-llvm"))
-        {
-            context->getTestRequirements()->addUsedBackEnd(SLANG_PASS_THROUGH_LLVM);
-        }
+        CommandLine cmdLine;
+        for (const auto& arg : testOptions.args)
+            cmdLine.addArg(arg);
+        const SlangResult res =
+            _extractSlangCTestRequirements(cmdLine, context->getTestRequirements());
+        SLANG_ASSERT(SLANG_SUCCEEDED(res));
+        SLANG_UNUSED(res);
         return TestResult::Pass;
     }
 
@@ -6163,51 +6475,6 @@ TestResult runTest(
     return TestResult::Fail;
 }
 
-bool testCategoryMatches(TestCategory* sub, TestCategory* sup)
-{
-    auto ss = sub;
-    while (ss)
-    {
-        if (ss == sup)
-            return true;
-
-        ss = ss->parent;
-    }
-    return false;
-}
-
-bool testCategoryMatches(
-    TestCategory* categoryToMatch,
-    const Dictionary<TestCategory*, TestCategory*>& categorySet)
-{
-    for (const auto& [_, category] : categorySet)
-    {
-        if (testCategoryMatches(categoryToMatch, category))
-            return true;
-    }
-    return false;
-}
-
-bool testPassesCategoryMask(TestContext* context, TestOptions const& test)
-{
-    // Don't include a test we should filter out
-    for (auto testCategory : test.categories)
-    {
-        if (testCategoryMatches(testCategory, context->options.excludeCategories))
-            return false;
-    }
-
-    // Otherwise include any test the user asked for
-    for (auto testCategory : test.categories)
-    {
-        if (testCategoryMatches(testCategory, context->options.includeCategories))
-            return true;
-    }
-
-    // skip by default
-    return false;
-}
-
 static void _calcSynthesizedTests(
     TestContext* context,
     RenderApiType synthRenderApiType,
@@ -6217,6 +6484,10 @@ static void _calcSynthesizedTests(
     // Add the explicit parameter
     for (const auto& srcTest : srcTests)
     {
+        // A line with targets does not run. `_calcTargetTests` makes the test of each target.
+        if (_isMultiTargetLine(srcTest.options))
+            continue;
+
         const auto& requirements = srcTest.requirements;
 
         // Render tests use renderApis...
@@ -6276,14 +6547,9 @@ static void _calcSynthesizedTests(
         TestDetails synthTestDetails(srcTest.options);
         TestOptions& synthOptions = synthTestDetails.options;
 
-        // If there's a category associated with this render api, add it to the synthesized test
-        if (auto c = context->categorySet.find(RenderApiUtil::getApiName(synthRenderApiType)))
-        {
-            synthOptions.categories.add(c);
-        }
-
         // Mark as synthesized
         synthOptions.isSynthesized = true;
+
 
         StringBuilder builder;
         builder << "-";
@@ -6321,6 +6587,97 @@ static void _calcSynthesizedTests(
     }
 }
 
+// Adds the test of each target of each line with targets to `ioTests`, like a loop over the targets
+// of the line.
+//
+// Consider this line:
+//
+//     //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -output-using-type
+//
+// The line has no `targets=`, so it means `targets=all`. The function adds a copy of the line for
+// each target of `all`: `... -vk`, `... -dx11`, and so on. A line with `targets=all-vk-cuda` gets
+// the targets of that list, and a line with `targets=vk+cpu` gets exactly these two.
+//
+// A line makes the tests of all its targets. Another line of the file does not change that, even if
+// the line tests the same target. Consider these two lines:
+//
+//     //TEST:COMPARE_COMPUTE(targets=all): -option-a
+//     //TEST:COMPARE_COMPUTE(targets=cuda): -option-b
+//
+// The first line makes a `cuda` test with `-option-a`, and the second line makes a `cuda` test with
+// `-option-b`. They are two different tests. The option `-synthesizedTestApi` of `slang-test`, and
+// the APIs that the machine has, limit every line. The function sets `outTargetApis` to the APIs
+// that it made tests for.
+static void _calcTargetTests(
+    TestContext* context,
+    const List<TestDetails>& srcTests,
+    List<TestDetails>& ioTests,
+    RenderApiFlags& outTargetApis)
+{
+    struct TargetLine
+    {
+        const TestDetails* test;
+        Index index;
+        TestTargetFlags targets;
+    };
+    List<TargetLine> lines;
+
+    for (Index srcIndex = 0; srcIndex < srcTests.getCount(); ++srcIndex)
+    {
+        const TestDetails& srcTest = srcTests[srcIndex];
+
+        // A line that `DISABLE_TEST` disables does not run, and it makes no test.
+        if (!_isMultiTargetLine(srcTest.options) || !srcTest.options.isEnabled)
+            continue;
+
+        TargetLine line;
+        line.test = &srcTest;
+        line.index = srcIndex;
+
+        // The gather step checked the value, so the expansion cannot fail.
+        String value = "all";
+        srcTest.options.commandOptions.tryGetValue("targets", value);
+        String error;
+        SLANG_RETURN_VOID_ON_FAIL(parseTestTargets(value.getUnownedSlice(), line.targets, error));
+        lines.add(line);
+    }
+
+    // The tests of the highest API come first, as the tests of the other commands do.
+    for (int apiIndex = int(RenderApiType::CountOf) - 1; apiIndex >= 0; --apiIndex)
+    {
+        const RenderApiFlags apiBit = RenderApiFlags(1) << apiIndex;
+        if (!(context->options.synthesizedTestApis & apiBit))
+            continue;
+
+        const RenderApiType api = RenderApiType(apiIndex);
+        for (const auto& line : lines)
+        {
+            for (Index targetIndex = 0; targetIndex < getTestTargetCount(); ++targetIndex)
+            {
+                const TestTarget& target = getTestTargetAt(targetIndex);
+                if (!(line.targets & target.flag) || target.api != api)
+                    continue;
+
+                TestDetails targetTest(line.test->options);
+                TestOptions& targetOptions = targetTest.options;
+                targetOptions.commandOptions.remove("targets");
+                targetOptions.target = target.flag;
+                targetOptions.sourceIndex = line.index;
+                appendTestTargetArgs(target, targetOptions.args);
+
+                // Work out the info about this test
+                context->setTestRequirements(&targetTest.requirements);
+                runTest(context, "", "", "", targetOptions);
+                context->setTestRequirements(nullptr);
+
+                SLANG_ASSERT(targetTest.requirements.explicitRenderApi == api);
+                ioTests.add(targetTest);
+                outTargetApis |= apiBit;
+            }
+        }
+    }
+}
+
 static bool _isGpuComputeCommand(const String& command)
 {
     return command == "COMPARE_COMPUTE" || command == "COMPARE_COMPUTE_EX" ||
@@ -6354,6 +6711,8 @@ static void _calcSynthesizedCompileTargetTests(
 
     for (const auto& srcTest : srcTests)
     {
+        // The test of one target of a line has an explicit API and a target, so it is a source of a
+        // compile-only test. The tests that the old synthesis made are copies, and they are not.
         if (!srcTest.options.isEnabled || srcTest.options.isSynthesized ||
             !_isGpuComputeCommand(srcTest.options.command))
             continue;
@@ -6372,11 +6731,6 @@ static void _calcSynthesizedCompileTargetTests(
         TestOptions& synthOptions = synthDetails.options;
         synthOptions.command = "COMPILE_TARGET";
         synthOptions.isSynthesized = true;
-
-        if (auto c = context->categorySet.find("compile-target"))
-        {
-            synthOptions.categories.add(c);
-        }
 
         synthOptions.args = srcTest.options.args;
 
@@ -6408,7 +6762,24 @@ static void _calcSynthesizedCompileTargetTests(
     }
 }
 
-static bool _canIgnore(TestContext* context, const TestDetails& details)
+// The backends that only a machine with a GPU has. The CUDA toolkit, which has NVRTC, is installed
+// on the GPU hosts only, so a test line that uses NVRTC cannot run in the job that has no GPU, even
+// when the line needs no GPU API. For example, `-target ptx` compiles with NVRTC and does not
+// run the result.
+static const PassThroughFlags kGpuHostOnlyBackends = PassThroughFlag::NVRTC;
+
+// Returns true if the test `details` can be ignored in this run.
+//
+// `fileHasRunnableApiTest` tells whether the file of the test has a test line that uses a render
+// API and can run (see _hasRunnableApiTest). It matters only with `-compile-test false`, which
+// skips the compile tests, which are the test lines that use no API. A COMPILE line is not a
+// compile test in that case when the file has such a line, because the COMPILE line can prepare
+// the input of it. A line that uses a backend that only the GPU hosts have is not one either
+// (kGpuHostOnlyBackends).
+static bool _canIgnore(
+    TestContext* context,
+    const TestDetails& details,
+    bool fileHasRunnableApiTest)
 {
     if (details.options.isEnabled == false)
     {
@@ -6419,7 +6790,10 @@ static bool _canIgnore(TestContext* context, const TestDetails& details)
 
     // Check if it's possible in principal to run this test with the render api flags used by this
     // test
-    if (!context->canRunTestWithRenderApiFlags(requirements.usedRenderApiFlags))
+    const bool isCompileStep = details.options.command == "COMPILE";
+    const bool isNeededByGpuTests = (isCompileStep && fileHasRunnableApiTest) ||
+                                    (requirements.usedBackendFlags & kGpuHostOnlyBackends) != 0;
+    if (!context->canRunTestWithRenderApiFlags(requirements.usedRenderApiFlags, isNeededByGpuTests))
     {
         return true;
     }
@@ -6448,6 +6822,41 @@ static bool _canIgnore(TestContext* context, const TestDetails& details)
         return true;
     }
 
+    return false;
+}
+
+// Returns true if a test line in `tests` uses a render API and can run in this run.
+//
+// The `-compile-test false` option exists to keep the compile tests, which need no GPU, out of the
+// jobs that have a GPU, because the CPU job runs them. A test file can still use a COMPILE line to
+// prepare the input for a line that uses an API. Consider this example:
+//
+//     //TEST:COMPILE: tests/library/library.slang -o tests/library/library.slang-module
+//     //TEST:COMPARE_COMPUTE(targets=cuda): -r tests/library/library.slang-module
+//
+// The COMPILE line needs no API, but the COMPARE_COMPUTE line loads its output. If
+// `-compile-test false` skipped the COMPILE line, the COMPARE_COMPUTE line would fail. So when a
+// file has a line that uses an API and can run, the COMPILE lines of the file run too. The other
+// lines of the file that need no API, such as a SIMPLE line, are compile tests, and they do not
+// run.
+//
+// A COMPILE line that this keeps can run in the CPU job too, if the file also has a line for the
+// CPU. We do not look at which line reads the output of which, because the lines pass the files by
+// their names in the arguments, and the names do not tell us the producer.
+static bool _hasRunnableApiTest(TestContext* context, const List<TestDetails>& tests)
+{
+    for (const auto& details : tests)
+    {
+        // A line with targets does not run. The test of each target is in the list too.
+        if (_isMultiTargetLine(details.options))
+            continue;
+
+        if (details.requirements.usedRenderApiFlags == 0)
+            continue;
+
+        if (!_canIgnore(context, details, false))
+            return true;
+    }
     return false;
 }
 
@@ -6542,12 +6951,172 @@ static String insertSubtestIndex(const String& testName, int index)
 
 // Check if a prefix specifies a subtest index (e.g., "foo.slang.1" or "foo.slang.0")
 // Returns the subtest index if found, or -1 if not a subtest prefix.
-static SlangResult _runTestsOnFile(TestContext* context, String filePath)
+// Returns true if an entry of `entries` is the whole name of the test, for example
+// `tests/compute/parameter-block.slang (llvm)`. An entry that is a path or a path with an index
+// (`foo.slang.1`) selects the tests of a file or of a line, and an entry with the target selects
+// the one copy of a line for that target.
+static bool _isTestNameInList(const List<String>& entries, const UnownedStringSlice& testName)
+{
+    for (const auto& entry : entries)
+    {
+        if (entry.getUnownedSlice() == testName)
+            return true;
+    }
+    return false;
+}
+
+// The index that names a test in the test list, and in the command line entries that select it.
+//
+// The test of one target of a line has the index of that line, so that the name
+// `foo.slang.1 (vk)` says "the line 1 for the target vk", and it does not depend on the APIs that
+// the machine has. The target tells the tests of one line apart. Any other test has its position in
+// the list.
+static Index _getTestNameIndex(const TestOptions& options, Index positionInList)
+{
+    return options.sourceIndex >= 0 ? options.sourceIndex : positionInList;
+}
+
+// Returns the path that the file output of a test has as its prefix, for example `foo.slang.1`. The
+// test of one target of a line adds the target (`foo.slang.1.vk`), because the tests of one line
+// have the same name index, and they must not write the same files.
+static String _getTestOutputStem(
+    const String& filePath,
+    const TestOptions& options,
+    Index positionInList)
+{
+    StringBuilder stem;
+    stem << filePath;
+    const Index nameIndex = _getTestNameIndex(options, positionInList);
+    if (nameIndex != 0)
+        stem << "." << nameIndex;
+    if (options.sourceIndex >= 0 && options.target)
+        stem << "." << getTestTarget(options.target).label;
+    return stem.produceString();
+}
+
+// A test that needs a GPU device, and that `-order-by-device` runs after all other tests.
+struct DeviceTest
+{
+    String filePath;
+    String outputStem;
+    String testName;
+    TestOptions options;
+
+    /// The tests with the same key use the same device. See _getDeviceOrderKey.
+    String deviceKey;
+
+    /// The position of the file of the test in the list of files that slang-test runs. It is
+    /// the shuffled order with `-shuffle-tests`, the order of the test prefixes with
+    /// `-explicit-test-order`, and the alphabetical order otherwise. It orders the tests that have
+    /// the same device key.
+    Index fileOrder = 0;
+
+    /// The position of the test in the run order of its file, to keep the order of the tests of
+    /// one file.
+    Index subTestIndex = 0;
+};
+
+/// The tests that `_runTestsOnFile` collects instead of running them. Many threads add to it.
+struct DeviceTestList
+{
+    std::mutex mutex;
+    List<DeviceTest> tests;
+};
+
+// Returns the key of the device that a test uses, or an empty string if the test does not need a
+// GPU device. The tests with the same key can share one device, so running them one after the
+// other makes a test process create each device once.
+//
+// The key has the render API and the options of the test line that change the device (see
+// `DeviceCache::makeKey` in render-test). The key only orders the tests. A wrong key makes the
+// order worse, but it never changes what a test does.
+//
+// Consider the test line `//TEST:COMPARE_COMPUTE:-dx12 -dx12-experimental`. The key is the
+// number of Direct3D 12, then `x`, which marks the experimental features.
+static String _getDeviceOrderKey(const TestDetails& details)
+{
+    // These APIs use a device from the cache of render-test. CPU devices are cheap, so they are
+    // not cached.
+    const RenderApiFlags kDeviceApis = RenderApiFlag::Vulkan | RenderApiFlag::D3D12 |
+                                       RenderApiFlag::D3D11 | RenderApiFlag::Metal |
+                                       RenderApiFlag::WebGPU | RenderApiFlag::CUDA;
+
+    const RenderApiFlags apis = details.requirements.usedRenderApiFlags & kDeviceApis;
+    if (!apis)
+        return String();
+
+    // A test that uses several APIs has the first one in the key.
+    const int apiIndex = ByteEncodeUtil::calcMsb8(apis);
+
+    bool hasExperimentalFeatures = false;
+    bool hasValidation = false;
+    String nvapiSlot;
+    const auto& args = details.options.args;
+    for (Index i = 0; i < args.getCount(); i++)
+    {
+        if (args[i] == "-dx12-experimental")
+            hasExperimentalFeatures = true;
+        else if (args[i] == "-enable-debug-layers")
+            hasValidation = true;
+        else if (args[i] == "-nvapi-slot" && i + 1 < args.getCount())
+            nvapiSlot = args[i + 1];
+    }
+
+    StringBuilder key;
+    key << char('0' + apiIndex / 10) << char('0' + apiIndex % 10)
+        << (hasExperimentalFeatures ? 'x' : '-') << (hasValidation ? 'v' : '-') << nvapiSlot;
+    return key.produceString();
+}
+
+// Runs one test and records the result. A failed test goes to the list of the tests that we run
+// again, and the counters of the consecutive passes and failures change. The caller has started
+// the scope of the test in the reporter.
+static void _runTestAndRecordResult(
+    TestContext* context,
+    const String& filePath,
+    const String& outputStem,
+    const String& testName,
+    const TestOptions& options)
+{
+    TestResult testResult = runTest(context, filePath, outputStem, testName, options);
+    if (testResult == TestResult::Fail && !context->options.disableRetries &&
+        !context->getTestReporter()->isExpectedFailure(testName))
+    {
+        RefPtr<FileTestInfoImpl> fileTestInfo = new FileTestInfoImpl();
+        fileTestInfo->filePath = filePath;
+        fileTestInfo->testName = testName;
+        fileTestInfo->outputStem = outputStem;
+        fileTestInfo->options = options;
+
+        std::lock_guard lock(context->mutexFailedTests);
+        context->failedFileTests.add(fileTestInfo);
+
+        // Mark test as pending retry - it won't be counted in statistics yet
+        context->getTestReporter()->addResult(TestResult::PendingRetry);
+    }
+    else
+    {
+        context->getTestReporter()->addResult(testResult);
+    }
+
+    // Track consecutive failures for early abort on systemic issues
+    if (testResult == TestResult::Fail || testResult == TestResult::PendingRetry)
+        context->reportTestFailure();
+    else if (testResult == TestResult::Pass)
+        context->reportTestPass();
+}
+
+// Gathers the tests of a file and runs them. If `deviceTests` is not null, the tests that need a
+// GPU device go to `deviceTests` and do not run here (see `-order-by-device`).
+static SlangResult _runTestsOnFile(
+    TestContext* context,
+    String filePath,
+    DeviceTestList* deviceTests = nullptr)
 {
     // Gather a list of tests to run
     FileTestList testList;
 
-    SLANG_RETURN_ON_FAIL(_gatherTestsForFile(&context->categorySet, filePath, &testList, context));
+    SLANG_RETURN_ON_FAIL(_gatherTestsForFile(filePath, &testList, context));
 
     if (testList.tests.getCount() == 0)
     {
@@ -6569,6 +7138,10 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
         // We can get the test info for each of them
         for (auto& testDetails : testList.tests)
         {
+            // A line with targets does not run. The test of each target has its own requirements.
+            if (_isMultiTargetLine(testDetails.options))
+                continue;
+
             auto& requirements = testDetails.requirements;
 
             // Collect what the test needs (by setting restRequirements the test isn't actually run)
@@ -6593,8 +7166,14 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
     {
         List<TestDetails> synthesizedTests;
 
+        // The lines with targets (the lines of the COMPARE_COMPUTE commands) make their tests
+        // first.
+        RenderApiFlags targetApis = 0;
+        _calcTargetTests(context, testList.tests, synthesizedTests, targetApis);
+
         // What render options do we want to synthesize
-        RenderApiFlags missingApis = (~apiUsedFlags) & context->options.synthesizedTestApis;
+        RenderApiFlags missingApis =
+            (~(apiUsedFlags | targetApis)) & context->options.synthesizedTestApis;
 
         // const Index numInitialTests = testList.tests.getCount();
 
@@ -6632,17 +7211,19 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
         auto& prefixes = context->options.testPrefixes;
         auto getTestPrefixIndex = [&](Index testIdx) -> Index
         {
-            // Build the outputStem for this test
+            // Build the name of this test, as the loop below does
+            const TestOptions& testOptions = testList.tests[testIdx].options;
+            const Index nameIndex = _getTestNameIndex(testOptions, testIdx);
             StringBuilder stem;
             stem << filePath;
-            if (testIdx != 0)
-                stem << "." << testIdx;
+            if (nameIndex != 0)
+                stem << "." << nameIndex;
             String outputStem = stem.produceString();
 
             for (Index i = 0; i < prefixes.getCount(); i++)
             {
                 // Check if prefix matches this specific subtest
-                if (TestToolUtil::entryMatchesSubtest(prefixes[i], filePath, outputStem, testIdx))
+                if (TestToolUtil::entryMatchesSubtest(prefixes[i], filePath, outputStem, nameIndex))
                     return i;
             }
             return prefixes.getCount();
@@ -6654,6 +7235,12 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
             [&](Index a, Index b) { return getTestPrefixIndex(a) < getTestPrefixIndex(b); });
     }
 
+    // With `-compile-test false`, a COMPILE line runs only to prepare the input of a line that
+    // needs an API, so we need to know whether this file has such a line (see
+    // _hasRunnableApiTest).
+    const bool fileHasRunnableApiTest =
+        !context->options.compileTest && _hasRunnableApiTest(context, testList.tests);
+
     // We have found a test to run!
     for (Index orderIdx = 0; orderIdx < testOrder.getCount(); orderIdx++)
     {
@@ -6664,6 +7251,12 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
         Index subTestIndex = testOrder[orderIdx];
         auto& testDetails = testList.tests[subTestIndex];
 
+        // A line with targets does not run. The test of each target is in the list after the lines.
+        if (_isMultiTargetLine(testDetails.options))
+        {
+            continue;
+        }
+
         // When -only-synthesized is set, only run synthesized compile-target tests
         if (context->options.onlySynthesized &&
             !(testDetails.options.isSynthesized && testDetails.options.command == "COMPILE_TARGET"))
@@ -6671,28 +7264,19 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
             continue;
         }
 
-        // Check that the test passes our current category mask
-        if (!testPassesCategoryMask(context, testDetails.options))
-        {
-            continue;
-        }
-
         // Work out the test stem
 
-        StringBuilder outputStem;
-        outputStem << filePath;
-        if (subTestIndex != 0)
+        const Index nameIndex = _getTestNameIndex(testDetails.options, subTestIndex);
+        StringBuilder nameStem;
+        nameStem << filePath;
+        if (nameIndex != 0)
         {
-            outputStem << "." << subTestIndex;
+            nameStem << "." << nameIndex;
         }
+        const String outputStem = _getTestOutputStem(filePath, testDetails.options, subTestIndex);
 
         // Work out the test name - taking into account render api / if synthesized
-        StringBuilder testName(outputStem);
-
-        if (testDetails.options.isSynthesized)
-        {
-            testName << " syn";
-        }
+        StringBuilder testName(nameStem);
 
         const auto& requirements = testDetails.requirements;
 
@@ -6706,8 +7290,14 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
             }
         }
 
+        // A test line with `targets=` shows its target. The label tells `vk` from `glsl`,
+        // which use the same render API.
+        if (testDetails.options.target)
+        {
+            testName << " (" << getTestTarget(testDetails.options.target).label << ")";
+        }
         // Display list of used apis on render test
-        if (requirements.usedRenderApiFlags)
+        else if (requirements.usedRenderApiFlags)
         {
             RenderApiFlags usedFlags = requirements.usedRenderApiFlags;
             testName << " (";
@@ -6732,16 +7322,18 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
         // Per-subtest exclusion, and it has to happen HERE rather than in
         // shouldRunTest(): that runs before subtests are expanded, so it can
         // only see the source path. A synthesized variant such as
-        // `tests/compute/parameter-block.slang.6 syn (llvm)` can crash the
+        // `tests/compute/parameter-block.slang (llvm)` can crash the
         // worker outright, which also rules out -expected-failure-list —
         // that reclassifies a result only after the test returns, and this
         // one never does. The skip must be pre-dispatch, so it is.
-        if (TestToolUtil::isSubtestExcluded(
+        if (_isTestNameInList(context->options.excludePrefixes, testName.getUnownedSlice()) ||
+            _isTestNameInList(context->options.skipList, testName.getUnownedSlice()) ||
+            TestToolUtil::isSubtestExcluded(
                 context->options.excludePrefixes,
                 context->options.skipList,
                 filePath,
-                outputStem,
-                subTestIndex))
+                nameStem,
+                nameIndex))
         {
             if (context->options.verbosity >= VerbosityLevel::Info)
             {
@@ -6768,7 +7360,7 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
                 {
                     hasSpecificPrefix = true;
                 }
-                if (TestToolUtil::entryMatchesSubtest(p, filePath, outputStem, subTestIndex))
+                if (TestToolUtil::entryMatchesSubtest(p, filePath, nameStem, nameIndex))
                 {
                     matchesSpecificPrefix = true;
                     break;
@@ -6786,7 +7378,7 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
         {
             // For the first test, show .0 suffix only if there are multiple tests
             // so users know what to type to select just this test
-            if (subTestIndex == 0 && testList.tests.getCount() > 1)
+            if (nameIndex == 0 && testList.tests.getCount() > 1)
             {
                 printf("%s\n", insertSubtestIndex(testName, 0).getBuffer());
             }
@@ -6797,26 +7389,50 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
             continue;
         }
 
+        // A `.expected` file that the test line never reads is an error, so that
+        // such files do not stay in the repository.
+        const String unusedExpectedFile =
+            (testDetails.options.isSynthesized || testDetails.options.target)
+                ? String()
+                : _findUnusedExpectedFile(filePath, subTestIndex, testList);
+        const bool canIgnore = _canIgnore(context, testDetails, fileHasRunnableApiTest);
+        const bool hasBothFileCheckAndDiag = _hasBothFileCheckAndDiag(testDetails.options);
+
+        // A test that runs and needs a GPU device waits for the other tests. The tests that do
+        // not run, and the tests with an error in the test line, report their result here.
+        if (deviceTests && !canIgnore && !hasBothFileCheckAndDiag &&
+            unusedExpectedFile.getLength() == 0)
+        {
+            const String deviceKey = _getDeviceOrderKey(testDetails);
+            if (deviceKey.getLength())
+            {
+                DeviceTest deviceTest;
+                deviceTest.filePath = filePath;
+                deviceTest.outputStem = outputStem;
+                deviceTest.testName = testName.produceString();
+                deviceTest.options = testDetails.options;
+                deviceTest.deviceKey = deviceKey;
+                deviceTest.subTestIndex = orderIdx;
+
+                std::lock_guard<std::mutex> lock(deviceTests->mutex);
+                deviceTests->tests.add(deviceTest);
+                continue;
+            }
+        }
+
         // Report the test and run/ignore
         {
             TestReporter::TestScope scope(context->getTestReporter(), testName);
 
             TestResult testResult = TestResult::Fail;
 
-            // A `.expected` file that the test line never reads is an error, so that
-            // such files do not stay in the repository.
-            const String unusedExpectedFile =
-                testDetails.options.isSynthesized
-                    ? String()
-                    : _findUnusedExpectedFile(filePath, subTestIndex, testList);
-
             // If this test can be ignored
-            if (_canIgnore(context, testDetails))
+            if (canIgnore)
             {
                 testResult = TestResult::Ignored;
                 context->getTestReporter()->addResult(testResult);
             }
-            else if (_hasBothFileCheckAndDiag(testDetails.options))
+            else if (hasBothFileCheckAndDiag)
             {
                 context->getTestReporter()->message(
                     TestMessageType::TestFailure,
@@ -6837,32 +7453,12 @@ static SlangResult _runTestsOnFile(TestContext* context, String filePath)
             }
             else
             {
-                testResult = runTest(context, filePath, outputStem, testName, testDetails.options);
-                if (testResult == TestResult::Fail && !context->options.disableRetries &&
-                    !context->getTestReporter()->isExpectedFailure(testName))
-                {
-                    RefPtr<FileTestInfoImpl> fileTestInfo = new FileTestInfoImpl();
-                    fileTestInfo->filePath = filePath;
-                    fileTestInfo->testName = testName;
-                    fileTestInfo->outputStem = outputStem;
-                    fileTestInfo->options = testDetails.options;
-
-                    std::lock_guard lock(context->mutexFailedTests);
-                    context->failedFileTests.add(fileTestInfo);
-
-                    // Mark test as pending retry - it won't be counted in statistics yet
-                    context->getTestReporter()->addResult(TestResult::PendingRetry);
-                }
-                else
-                {
-                    context->getTestReporter()->addResult(testResult);
-                }
-
-                // Track consecutive failures for early abort on systemic issues
-                if (testResult == TestResult::Fail || testResult == TestResult::PendingRetry)
-                    context->reportTestFailure();
-                else if (testResult == TestResult::Pass)
-                    context->reportTestPass();
+                _runTestAndRecordResult(
+                    context,
+                    filePath,
+                    outputStem,
+                    testName.produceString(),
+                    testDetails.options);
             }
         }
     }
@@ -7016,6 +7612,73 @@ void runTestsInParallel(TestContext* context, int count, const F& f)
     context->setTestReporter(originalReporter);
 }
 
+// Runs the tests that need a GPU device, in the order of their device key.
+//
+// The threads take the tests one after the other from the same sorted list. So at one time, all
+// test processes work on the same device or on the next one. A process creates each device once,
+// and does not switch between devices. In the order of the files, each process uses every API,
+// and the device cache creates and destroys devices again and again.
+static void runDeviceTestsInDeviceOrder(
+    TestContext* context,
+    List<DeviceTest>& deviceTests,
+    const List<String>& files,
+    bool useMultiThread)
+{
+    // The threads of the first pass add the tests in a random order. We sort by the device key,
+    // then by the position of the file in `files`, and then by the position in the file. The
+    // tests of one device key follow the order of the files, so `-shuffle-tests` shuffles them
+    // inside the group of the key, and the order is the same in each run.
+    Dictionary<String, Index> fileOrders;
+    for (Index i = 0; i < files.getCount(); i++)
+        fileOrders.add(files[i], i);
+    for (auto& test : deviceTests)
+    {
+        Index fileOrder = 0;
+        const bool found = fileOrders.tryGetValue(test.filePath, fileOrder);
+        SLANG_ASSERT(found);
+        SLANG_UNUSED(found);
+        test.fileOrder = fileOrder;
+    }
+
+    deviceTests.sort(
+        [](const DeviceTest& a, const DeviceTest& b)
+        {
+            if (a.deviceKey != b.deviceKey)
+                return a.deviceKey < b.deviceKey;
+            if (a.fileOrder != b.fileOrder)
+                return a.fileOrder < b.fileOrder;
+            return a.subTestIndex < b.subTestIndex;
+        });
+
+    auto runDeviceTest = [&](int index)
+    {
+        const DeviceTest& test = deviceTests[index];
+
+        // The group tells the test process that the tests of this device key run now, so that it
+        // can release the devices of the earlier keys. See DeviceCache::enterGroup.
+        TestOptions options = test.options;
+        options.args.add("-device-group");
+        options.args.add(test.deviceKey);
+
+        TestReporter::TestScope scope(context->getTestReporter(), test.testName);
+        _runTestAndRecordResult(context, test.filePath, test.outputStem, test.testName, options);
+    };
+
+    if (useMultiThread)
+    {
+        runTestsInParallel(context, (int)deviceTests.getCount(), runDeviceTest);
+    }
+    else
+    {
+        for (Index i = 0; i < deviceTests.getCount(); i++)
+        {
+            if (context->stopSchedulingTests.load())
+                break;
+            runDeviceTest((int)i);
+        }
+    }
+}
+
 void runTestsInDirectory(TestContext* context)
 {
     List<String> files;
@@ -7080,11 +7743,18 @@ void runTestsInDirectory(TestContext* context)
             { return getPrefixIndex(a) < getPrefixIndex(b); });
     }
 
+    // With `-order-by-device`, the first pass runs all tests that need no GPU device and collects
+    // the others. The second pass runs the collected tests in the order of their device.
+    // A dry run only prints the names of the tests, so it needs no second pass.
+    DeviceTestList deviceTestList;
+    DeviceTestList* const deviceTests =
+        (context->options.orderByDevice && !context->options.dryRun) ? &deviceTestList : nullptr;
+
     auto processFile = [&](String file)
     {
         if (shouldRunTest(context, file))
         {
-            SlangResult result = _runTestsOnFile(context, file);
+            SlangResult result = _runTestsOnFile(context, file, deviceTests);
             if (SLANG_FAILED(result))
             {
                 {
@@ -7128,6 +7798,11 @@ void runTestsInDirectory(TestContext* context)
             (int)files.getCount(),
             [&](int index) { processFile(files[index]); });
     }
+
+    if (deviceTests)
+    {
+        runDeviceTestsInDeviceOrder(context, deviceTests->tests, files, useMultiThread);
+    }
 }
 
 static void _disableCPPBackends(TestContext* context)
@@ -7166,9 +7841,11 @@ static TestResult _asTestResult(ToolReturnCode retCode)
 }
 
 /// Loads a DLL containing unit test functions and run them one by one.
+///
+/// A test declares the render APIs that it uses (SLANG_UNIT_TEST), and a test that declares
+/// `NoRenderApi` is a compile test, so `-compile-test false` skips it.
 static SlangResult runUnitTestModule(
     TestContext* context,
-    TestOptions& testOptions,
     SpawnType spawnType,
     const char* moduleName)
 {
@@ -7208,6 +7885,7 @@ static SlangResult runUnitTestModule(
         UnitTestFunc testFunc;
         String testName;
         String command;
+        RenderApiFlags usedApis; ///< The render APIs that the test declares, or 0 for none
     };
 
     List<TestItem> tests;
@@ -7223,10 +7901,7 @@ static SlangResult runUnitTestModule(
 
         if (shouldRunTest(context, command))
         {
-            if (testPassesCategoryMask(context, testOptions))
-            {
-                tests.add(TestItem{testFunc, testName, command});
-            }
+            tests.add(TestItem{testFunc, testName, command, testModule->getTestUsedApis(i)});
         }
     }
 
@@ -7239,8 +7914,17 @@ static SlangResult runUnitTestModule(
         }
 
         auto reporter = context->getTestReporter();
-        TestOptions options = testOptions;
+        TestOptions options;
         options.command = test.command;
+
+        // A unit test that uses no API that `-api` has enabled, or that uses no API when
+        // `-compile-test false` is set, belongs to another kind of job, so we do not spawn it.
+        if (!context->canRunUnitTestUsingRenderApis(test.usedApis))
+        {
+            TestReporter::TestScope scopeTest(reporter, options.command);
+            reporter->addResult(TestResult::Ignored);
+            return;
+        }
 
         if (spawnType == SpawnType::UseTestServer ||
             spawnType == SpawnType::UseFullyIsolatedTestServer)
@@ -7414,53 +8098,9 @@ SlangResult innerMain(int argc, char** argv)
     TestContext context;
     SLANG_RETURN_ON_FAIL(context.init(argv[0]))
 
-    auto& categorySet = context.categorySet;
-
-    // Set up our test categories here
-    auto fullTestCategory = categorySet.add("full", nullptr);
-    auto quickTestCategory = categorySet.add("quick", fullTestCategory);
-    auto smokeTestCategory = categorySet.add("smoke", quickTestCategory);
-    auto renderTestCategory = categorySet.add("render", fullTestCategory);
-    /*auto computeTestCategory = */ categorySet.add("compute", fullTestCategory);
-    auto vulkanTestCategory = categorySet.add("vulkan", fullTestCategory);
-    auto unitTestCategory = categorySet.add("unit-test", fullTestCategory);
-    auto cudaTestCategory = categorySet.add("cuda", fullTestCategory);
-    auto optixTestCategory = categorySet.add("optix", cudaTestCategory);
-
-    auto waveTestCategory = categorySet.add("wave", fullTestCategory);
-    auto waveMaskCategory = categorySet.add("wave-mask", waveTestCategory);
-    auto waveActiveCategory = categorySet.add("wave-active", waveTestCategory);
-
-    auto compatibilityIssueCategory = categorySet.add("compatibility-issue", fullTestCategory);
-
-    auto sharedLibraryCategory = categorySet.add("shared-library", fullTestCategory);
-
-    categorySet.add("compile-target", fullTestCategory);
-
-#if SLANG_WINDOWS_FAMILY
-    auto windowsCategory = categorySet.add("windows", fullTestCategory);
-#endif
-
-#if SLANG_UNIX_FAMILY
-    auto unixCategory = categorySet.add("unix", fullTestCategory);
-#endif
-
-#if SLANG_PTR_IS_64
-    auto ptr64Category = categorySet.add("64-bit", fullTestCategory);
-#else
-    auto ptr32Category = categorySet.add("32-bit", fullTestCategory);
-#endif
-
-    // An un-categorized test will always belong to the `full` category
-    categorySet.defaultCategory = fullTestCategory;
-
-    // All following values are initialized to '0', so null.
-    TestCategory* passThroughCategories[SLANG_PASS_THROUGH_COUNT_OF] = {nullptr};
-
-    // Work out what backends/pass-thrus are available. This has to run before Options::parse below
-    // because `-category`/`-exclude <backend-name>` resolves against the categories registered
-    // here. The "Supported backends:" line, however, is informational and gated on verbosity, which
-    // is only known after the parse, so we accumulate it here and print it once options are parsed.
+    // Work out what backends/pass-thrus are available. The "Supported backends:" line is
+    // informational and gated on verbosity, which is only known after Options::parse below, so we
+    // accumulate it here and print it once options are parsed.
     StringBuilder supportedBackends;
     {
         SlangSession* session = context.getSession();
@@ -7483,13 +8123,9 @@ SlangResult innerMain(int argc, char** argv)
 
                 buf << " " << name;
 
-                SLANG_ASSERT(passThroughCategories[i] == nullptr);
-                passThroughCategories[i] = categorySet.add(buf.getBuffer() + 1, fullTestCategory);
-
-                // Each token keeps its leading space (the `+ 1` above strips it only for the
-                // category name), so the joined line reads "Supported backends: a b". CI greps the
-                // literal "Supported backends: " (with the trailing space), so this is
-                // load-bearing.
+                // Each token keeps its leading space, so the joined line reads "Supported
+                // backends: a b". CI greps the literal "Supported backends: " (with the trailing
+                // space), so this is load-bearing.
                 supportedBackends << buf;
             }
         }
@@ -7500,25 +8136,10 @@ SlangResult innerMain(int argc, char** argv)
 
         const bool hasLlvm =
             SLANG_SUCCEEDED(session->checkPassThroughSupport(SLANG_PASS_THROUGH_LLVM));
-        const auto hostCallableCompiler = session->getDownstreamCompilerForTransition(
-            SLANG_CPP_SOURCE,
-            SLANG_SHADER_HOST_CALLABLE);
 
         if (hasLlvm)
         {
             SLANG_RETURN_ON_FAIL(context.locateLLVMFileCheck());
-        }
-
-        if (hasLlvm && hostCallableCompiler == SLANG_PASS_THROUGH_LLVM && SLANG_PROCESSOR_X86)
-        {
-            // TODO(JS)
-            // For some reason host-callable with llvm/double produces different results on x86
-        }
-        else
-        {
-            // Special category to mark a test only works for targets that work correctly with
-            // double (ie not x86/llvm)
-            categorySet.add("war-double-host-callable", fullTestCategory);
         }
     }
 
@@ -7535,13 +8156,8 @@ SlangResult innerMain(int argc, char** argv)
         context.setInnerMainFunc("slangi", &SlangITool::innerMain);
     }
 
-    SLANG_RETURN_ON_FAIL(Options::parse(
-        argc,
-        argv,
-        &categorySet,
-        StdWriters::getOut(),
-        StdWriters::getError(),
-        &context.options));
+    SLANG_RETURN_ON_FAIL(
+        Options::parse(argc, argv, StdWriters::getOut(), StdWriters::getError(), &context.options));
 
     Options& options = context.options;
 
@@ -7550,6 +8166,14 @@ SlangResult innerMain(int argc, char** argv)
     if (options.verbosity >= VerbosityLevel::Info)
     {
         StdWriters::getOut().print("Supported backends:%s\n", supportedBackends.getBuffer());
+
+        // Log the server count together with the detected core count, so that a log shows
+        // whether the count came from the machine or from `-server-count`.
+        const unsigned int coreCount = std::thread::hardware_concurrency();
+        StdWriters::getOut().print(
+            "Test server count: %d (logical CPU cores: %s)\n",
+            options.serverCount,
+            coreCount == 0 ? "unknown" : String((int)coreCount).getBuffer());
     }
 
     context.setMaxTestRunnerThreadCount(options.serverCount);
@@ -7573,6 +8197,8 @@ SlangResult innerMain(int argc, char** argv)
     // sm_6_6.
     _disableD3D12Backend(&context);
 #endif
+
+    _reportDisabledDownstreamValidation(&context);
 
     // If -only-api-detection mode, run API detection and exit
     if (options.apiDetectionOnly)
@@ -7647,20 +8273,6 @@ SlangResult innerMain(int argc, char** argv)
             args.getBuffer());
     }
 
-    if (options.includeCategories.getCount() == 0)
-    {
-        options.includeCategories.add(fullTestCategory, fullTestCategory);
-    }
-
-    // Exclude rendering tests when building under AppVeyor.
-    //
-    // TODO: this is very ad hoc, and we should do something cleaner.
-    if (options.outputMode == TestOutputMode::AppVeyor)
-    {
-        options.excludeCategories.add(renderTestCategory, renderTestCategory);
-        options.excludeCategories.add(vulkanTestCategory, vulkanTestCategory);
-    }
-
     {
         // Setup the reporter
         TestReporter reporter;
@@ -7675,10 +8287,10 @@ SlangResult innerMain(int argc, char** argv)
         }
 
         // Run the unit tests (these are internal C++ tests - not specified via files in a
-        // directory) They are registered with SLANG_UNIT_TEST macro
+        // directory) They are registered with SLANG_UNIT_TEST macro.
         //
-        //
-        if (context.canRunUnitTests())
+        // With `-compile-test false`, runUnitTestModule still runs the unit tests that declare an
+        // enabled API, and it ignores the others.
         {
             TestReporter::SuiteScope suiteScope(&reporter, "unit tests");
             TestReporter::set(&reporter);
@@ -7698,18 +8310,8 @@ SlangResult innerMain(int argc, char** argv)
                 }
 
                 // Run the unit tests
-                {
-                    TestOptions testOptions;
-                    testOptions.categories.add(unitTestCategory);
-                    testOptions.categories.add(smokeTestCategory);
-                    runUnitTestModule(&context, testOptions, spawnType, "slang-unit-test-tool");
-                }
-
-                {
-                    TestOptions testOptions;
-                    testOptions.categories.add(unitTestCategory);
-                    runUnitTestModule(&context, testOptions, spawnType, "gfx-unit-test-tool");
-                }
+                runUnitTestModule(&context, spawnType, "slang-unit-test-tool");
+                runUnitTestModule(&context, spawnType, "gfx-unit-test-tool");
             }
 
             TestReporter::set(nullptr);
@@ -7814,11 +8416,6 @@ int main(int argc, char** argv)
     // Ignore SIGPIPE so that writing to a broken pipe (e.g. a crashed test-server)
     // returns EPIPE instead of killing this process (exit code 141).
     signal(SIGPIPE, SIG_IGN);
-#endif
-
-#if SLANG_IGNORE_ABORT_MSG && defined(_MSC_VER)
-    // Suppress the modal abort() dialog in unattended/LLM-driven builds.
-    _set_abort_behavior(0, _WRITE_ABORT_MSG);
 #endif
 
     // Fallback: run without cleanup if context initialization fails
