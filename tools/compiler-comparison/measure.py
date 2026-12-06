@@ -105,7 +105,22 @@ def compile_pair(driver, libraries, backend, architecture, directory, env, sampl
     return data
 
 
-def lifecycle(driver, library, backend, architecture, directory, env, samples, expected_hash, kind="slang", downstream=None):
+def validate_dependencies(record, dependencies):
+    """Require the selected companion modules in an untimed post-compile snapshot."""
+    if dependencies is None:
+        return
+    expected = [Path(p).resolve() for p in dependencies]
+    actual = record.get('compiler_dependencies')
+    if not isinstance(actual, list) or any(not isinstance(p, str) or not p for p in actual):
+        raise ValueError('Compiler dependency snapshot missing; rebuild the profiling driver')
+    # A configured empty list means no companion is expected, not "unchecked".
+    # Each worker serves only one backend, so reject unexpected families too.
+    selected = [Path(p).resolve() for p in actual]
+    if len(selected) != len(expected) or set(selected) != set(expected):
+        raise ValueError('Loaded compiler companions differ from the selected reference package')
+
+
+def lifecycle(driver, library, backend, architecture, directory, env, samples, expected_hash, kind="slang", downstream=None, dependencies=None):
     """Profile identical API boundaries and verify the actual loaded DLLs."""
     binary = directory / (kind+'-profile.bin')
     source = directory / ('main.slang' if kind == 'slang' else ('reference.cu' if kind == 'nvrtc' else 'reference.hlsl'))
@@ -118,6 +133,7 @@ def lifecycle(driver, library, backend, architecture, directory, env, samples, e
             raise ValueError('Loaded compiler library differs from requested library')
         if downstream and Path(record['downstream_library']).resolve() != Path(downstream).resolve():
             raise ValueError('Slang loaded a different downstream compiler than the reference')
+        validate_dependencies(record, dependencies)
         phases = record['phases_ms']
         if any(not math.isfinite(v) or v < 0 for v in phases.values()): raise ValueError('Invalid lifecycle phase')
         if not math.isclose(sum(phases.values()), record['api_ms'], rel_tol=1e-8): raise ValueError('Lifecycle phases do not tile API total')

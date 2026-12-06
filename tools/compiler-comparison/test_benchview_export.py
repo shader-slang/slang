@@ -68,6 +68,15 @@ class ComparisonBenchViewTests(unittest.TestCase):
                                        for c in profile['breakdown']['components']), total)
         self.assertEqual(json.loads(compile_row['artifacts'][0]['content']['text'])['row'], data['rows'][0])
 
+    def test_measured_branch_is_preserved_and_detached_branch_is_not_invented(self):
+        data = self.fixture()
+        original = copy.deepcopy(data)
+        self.assertNotIn('branch', self.convert(data)[0]['run']['vcs'])
+        payload = exporter.submissions(data, 'Windows', 'job-1', 'master')[0]
+        self.assertEqual(payload['run']['vcs']['branch'], 'master')
+        self.assertEqual(payload['run']['vcs']['revision'], data['config']['slang_revision'])
+        self.assertEqual(data, original)
+
     def test_unstable_pair_withholds_both_gpu_series_only(self):
         data = self.fixture()
         data['rows'][0]['runtime']['slang'][1]['gpu_ms'] = [1.2] * 3

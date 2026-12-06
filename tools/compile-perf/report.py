@@ -511,6 +511,12 @@ def main():
                 '<div class="links"><a href="sweep/index.html">all sweeps</a></div>'
                 "<p>Compile time vs workload size N — scaling curves and per-pass "
                 "growth attribution; every archived sweep on one page.</p></div>")
+    if os.path.isfile(os.path.join(outdir, "compiler-comparison", "index.html")):
+        rows.append('<div class="secrow"><b>Slang versus CUDA/HLSL</b>'
+                    '<div class="links"><a href="compiler-comparison/index.html">'
+                    'compiler and GPU comparisons</a></div>'
+                    '<p>Daily and main-release compile times, GPU runtimes, '
+                    'and separate Slang phase profiles for six authored workloads.</p></div>')
     # The movers tables live on the *-tot cadence pages (attached via
     # movers_block in the PAGES loop above), not here: the landing page stays
     # a pure navigation hub.

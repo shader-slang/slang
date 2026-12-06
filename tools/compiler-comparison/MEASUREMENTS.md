@@ -26,6 +26,21 @@ initialization. These labels describe API intervals, not equivalent internal
 operations: Slang global-session creation is not the same operation as constructing
 a DXC compiler object.
 
+CI pins DXC v1.10.2611. Its
+[`ValidateAndAssembleToContainer`](https://github.com/microsoft/DirectXShaderCompiler/blob/v1.10.2611/tools/clang/tools/dxcompiler/dxcutil.cpp#L133)
+calls the internal validator; compilation does not require the separate
+`dxil.dll` shipped in the archive. Both Slang and direct HLSL compilation use
+this same selected DXC library. An absent external validator mapping is therefore
+expected for this version, not evidence that validation was skipped.
+
+The separate profiling executable records loaded NVRTC-builtins and DXIL modules
+after the API timer stops. CI requires the selected NVRTC-builtins DLL, and an
+empty companion list for the pinned DXC. An empty configured list rejects
+unexpected modules; an omitted configuration preserves legacy local behavior.
+This is a post-call snapshot, not a trace of transient DLL loads. Requalify the
+contract when changing the pinned compiler version. The lean executable contains
+neither module enumeration nor the profiling clocks.
+
 Loading a DLL maps an image and can involve dependencies, runtime initialization
 and static constructors. It is not a simple measurement of file size divided by
 disk bandwidth. A larger DLL can load faster. See Microsoft's

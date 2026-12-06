@@ -189,9 +189,29 @@ python tools/compiler-comparison/suite.py run --config machine.json `
   --kind daily --label (Get-Date -AsUTC -Format yyyy-MM-dd) --results C:/perf-local
 ```
 
-The same command can be called by CI or a host scheduler. This branch provides
-the collection/archive contract; it does not activate a GPU job on this machine
-or change existing nightly jobs. Local runs do not masquerade as daily ToT runs.
+The same command can be called by CI or a host scheduler. Local runs use
+`--kind local` and do not masquerade as daily ToT runs.
+
+The integration in `.github/workflows/nightly-mdl-perf-test.yml` runs comparison
+collection serially after the existing compile-perf measurements on the same
+05:00 UTC schedule. Preparation builds the harness before any timings, pins RHI,
+NVRTC 13.0 and DXC v1.10.2611, and records the actual GPU and supported CUDA
+architecture. The `compiler-comparison` input can disable it; complexity sweeps
+skip it. `suite-ref` checkouts include both suites so main-release backfills can
+use the current harness against an older Slang build.
+
+Before enabling this on a runner, qualify it with `publish=false`,
+`compiler-comparison=true`, and `notify-slack=false`. This keeps observations,
+reports and BenchView staging in run artifacts without pushing results or
+creating the host collector's ready marker. Verify CUDA and D3D12 execution and
+the unchanged runtime quality gates on that GPU; a runner label or architecture
+query alone does not establish those properties. The workflow retains comparison
+failures as artifacts and lets existing compile-perf publication finish.
+
+With publication enabled, comparison JSON uses the normal `slang-compile-perf`
+push, pages share its `analysis/` tree, and comparison BenchView data is merged
+before the existing exporter writes its single ready marker. Local archive and
+export commands below still require no remote services.
 
 Release backfills use the same suite and fixed reference tools. Build the harness
 in a separate directory for each release package with `-DSLANG_ROOT=<package>`;
@@ -279,7 +299,8 @@ measurement dimensions. If either implementation fails runtime quality, both
 GPU series are withheld and reported as failed while valid compile metrics remain
 available. Raw evidence is retained in source artifacts. An incomplete collection
 also emits a collection failure listing missing cases; it does not invent their
-hardware identity or timing values. This adapter does not activate CI scheduling.
+hardware identity or timing values. The adapter itself performs no scheduling
+or remote submission; the nightly workflow owns those steps.
 
 ## Verification
 

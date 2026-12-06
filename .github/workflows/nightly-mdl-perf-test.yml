@@ -39,6 +39,9 @@ on:
       publish:
         description: "push results + update tracking + deploy pages (set false for one-off measurements: results are uploaded as a run artifact only)"
         default: "true"
+      compiler-comparison:
+        description: "run the six CUDA/HLSL compiler and runtime comparisons after compile-perf"
+        default: "true"
       notify-slack:
         description: "send the Slack notification for this manual run too (scheduled runs always notify) — lets the notification path be tested end-to-end without waiting for the cron"
         default: "false"
@@ -91,6 +94,7 @@ jobs:
           # suite root, so dropping it breaks --api backfills at bench time.
           sparse-checkout: |
             tools/compile-perf
+            tools/compiler-comparison
             include
 
       - name: Set up Python
@@ -140,6 +144,54 @@ jobs:
             -DSLANG_ENABLE_RELEASE_LTO=ON `
             -DSLANG_STANDARD_MODULE_DEVELOP_BUILD=OFF
           cmake --workflow --preset release
+
+      # Preparation is deliberately before ALL timing on this runner.
+      - name: Checkout pinned comparison RHI
+        id: comparison_rhi
+        if: github.event.inputs['compiler-comparison'] != 'false' && github.event.inputs.sweep != 'true'
+        continue-on-error: true
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          repository: shader-slang/slang-rhi
+          ref: b856e6350ea09f63a16a6c7497faa1d741fdd735
+          path: comparison-rhi
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Prepare compiler comparison
+        id: comparison_prepare
+        if: steps.comparison_rhi.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $suite = Join-Path $env:SUITE '../compiler-comparison'
+          if (!(Test-Path "$suite/ci_config.py")) { throw 'Selected suite lacks compiler-comparison CI support' }
+          $root = Join-Path $env:RUNNER_TEMP "comparison-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $root -ErrorAction Stop | Out-Null
+          # A fixed reference toolchain, independent of the measured Slang ref.
+          $dxcUrl = 'https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.10.2611/dxc_2026_11_26.zip'
+          Invoke-WebRequest -Uri $dxcUrl -OutFile "$root/dxc.zip"
+          if ((Get-FileHash "$root/dxc.zip" -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113') { throw 'DXC archive hash mismatch' }
+          Expand-Archive -LiteralPath "$root/dxc.zip" -DestinationPath "$root/dxc"
+          # The harness uses the SDK include layout; public DXC archives use inc/.
+          New-Item -ItemType Directory -Path "$root/dxc-sdk/Include/dxc" -Force | Out-Null
+          Copy-Item "$root/dxc/inc/*" "$root/dxc-sdk/Include/dxc" -Recurse
+          $cuda = 'C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.0'
+          cmake --install "$env:GITHUB_WORKSPACE/build" --config Release --prefix "$root/package"
+          if ($LASTEXITCODE) { throw 'Slang package installation failed' }
+          cmake -S $suite -B "$root/build" -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            "-DSLANG_ROOT=$root/package" "-DDXC_ROOT=$root/dxc-sdk" "-DCUDA_ROOT=$cuda" `
+            "-DSLANG_RHI_SOURCE_DIR=$env:GITHUB_WORKSPACE/comparison-rhi" -DSLANG_RHI_FETCH_DXC=OFF
+          if ($LASTEXITCODE) { throw 'Comparison configure failed' }
+          cmake --build "$root/build" --config Release
+          if ($LASTEXITCODE) { throw 'Comparison build failed' }
+          python "$suite/ci_config.py" --package "$root/package" --build "$root/build" `
+            --dxc "$root/dxc/bin/x64/dxcompiler.dll" --nvrtc "$cuda/bin/x64/nvrtc64_130_0.dll" `
+            --checkout "$env:GITHUB_WORKSPACE" --rhi "$env:GITHUB_WORKSPACE/comparison-rhi" `
+            --output "$env:GITHUB_WORKSPACE/comparison-results/preparation"
+          if ($LASTEXITCODE) { throw 'Comparison preflight failed' }
+          "config=$env:GITHUB_WORKSPACE/comparison-results/preparation/config.json" >> $env:GITHUB_OUTPUT
 
       - name: Checkout MDL-SDK corpus
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
@@ -307,6 +359,85 @@ jobs:
             --repo "$GITHUB_WORKSPACE" --samples "$SAMPLES" \
             --completed "$GITHUB_WORKSPACE/benchview-completed-releases.json"
 
+      # Same job/host, after daily, confirmation and release compile timings.
+      - name: Collect compiler comparison
+        id: comparison
+        if: steps.comparison_prepare.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          COMPARISON_CONFIG: ${{ steps.comparison_prepare.outputs.config }}
+          REF_INPUT: ${{ github.event.inputs.ref }}
+        run: |
+          # Preserve the attempt path even if collection exits nonzero.
+          $PSNativeCommandUseErrorActionPreference = $false
+          $suite = Join-Path $env:SUITE '../compiler-comparison'
+          $kind = 'daily'
+          $label = $env:PERF_LABEL.Substring(0, 10)
+          if ($env:REF_INPUT -match '^v[0-9]{4}\.[0-9]+$') {
+            $kind = 'release'
+            $label = $env:REF_INPUT
+          } elseif ($env:REF_INPUT -match '^v[0-9]{4}\.[0-9]+\.') {
+            throw 'Comparison backfills accept main releases only'
+          }
+          $results = "$env:GITHUB_WORKSPACE/comparison-results/observations"
+          python "$suite/suite.py" run --config $env:COMPARISON_CONFIG --kind $kind --label $label --results $results
+          $code = $LASTEXITCODE
+          $attempts = @(Get-ChildItem -LiteralPath "$results/compiler-comparison" -Filter results.json -Recurse)
+          if ($attempts.Count -ne 1) { throw 'Expected exactly one fresh comparison attempt' }
+          "result=$($attempts[0].FullName)" >> $env:GITHUB_OUTPUT
+          exit $code
+
+      - name: Archive comparison observations
+        id: comparison_archive
+        if: always() && steps.comparison.outputs.result != ''
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $suite = Join-Path $env:SUITE '../compiler-comparison'
+          $destination = "$env:GITHUB_WORKSPACE/bench-results"
+          if ($env:PUBLISH -eq 'true') { $destination = "$env:GITHUB_WORKSPACE/perf-results" }
+          python "$suite/archive.py" --source "$env:GITHUB_WORKSPACE/comparison-results/observations" `
+            --destination $destination --report-directory "$destination/analysis"
+          exit $LASTEXITCODE
+
+      - name: Stage comparison BenchView payloads
+        id: comparison_benchview
+        # Staging writes JSON only, so publish=false can qualify the adapter too.
+        # Only the existing publishing step below creates the host-ready marker.
+        if: always() && steps.comparison.outputs.result != ''
+        continue-on-error: true
+        shell: pwsh
+        env:
+          COMPARISON_RESULT: ${{ steps.comparison.outputs.result }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $suite = Join-Path $env:SUITE '../compiler-comparison'
+          $output = "$env:GITHUB_WORKSPACE/comparison-results/benchview-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.json"
+          $branch = git -C $env:GITHUB_WORKSPACE symbolic-ref --quiet --short HEAD
+          $branchArgs = @()
+          if ($LASTEXITCODE -eq 0 -and $branch) { $branchArgs = @('--branch', $branch) }
+          python "$suite/benchview_export.py" --results $env:COMPARISON_RESULT --os Windows `
+            --execution-id "github-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT-comparison" @branchArgs --output $output
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "staging=$output" >> $env:GITHUB_OUTPUT
+
+      - name: Archive comparison evidence
+        if: always() && steps.comparison_prepare.outcome != 'skipped'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: compiler-comparison-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            comparison-results/
+            bench-results/compiler-comparison/
+            bench-results/analysis/compiler-comparison/
+          if-no-files-found: warn
+
+      - name: Report comparison failure
+        if: always() && (steps.comparison_rhi.outcome == 'failure' || steps.comparison_prepare.outcome == 'failure' || steps.comparison.outcome == 'failure' || steps.comparison_archive.outcome == 'failure' || steps.comparison_benchview.outcome == 'failure')
+        shell: pwsh
+        run: Write-Output '::warning::Compiler comparison incomplete; inspect the comparison steps and evidence artifact. Compile-perf results are published independently.'
+
       - name: Push results
         if: env.PUBLISH == 'true'
         shell: bash
@@ -329,6 +460,7 @@ jobs:
         shell: bash
         env:
           EXPORT_RELEASES: ${{ steps.benchview_tools.outputs.releases }}
+          COMPARISON_EXPORT: ${{ steps.comparison_benchview.outputs.staging }}
         run: |
           set -euo pipefail
           # Use the measured checkout's branch, not the workflow or suite ref.
@@ -336,6 +468,7 @@ jobs:
           branch=$(git -C "$GITHUB_WORKSPACE" symbolic-ref --quiet --short HEAD || true)
           args=()
           if [[ -n "$branch" ]]; then args+=(--branch "$branch"); fi
+          if [[ -n "$COMPARISON_EXPORT" ]]; then args+=(--comparison-export "$COMPARISON_EXPORT"); fi
           if [[ "$EXPORT_RELEASES" == "true" ]]; then
             args+=(--completed-releases "$GITHUB_WORKSPACE/benchview-completed-releases.json"
                    --release-results "$GITHUB_WORKSPACE/perf-results/releases")

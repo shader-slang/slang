@@ -168,7 +168,7 @@ def observations(data, os_name):
     return output
 
 
-def submissions(data, os_name, execution):
+def submissions(data, os_name, execution, branch=None):
     """Build deterministic submission payloads from recorded measurement provenance."""
     benchview.timestamp(data['created'])
     if type(data.get('complete')) is not bool:
@@ -188,6 +188,8 @@ def submissions(data, os_name, execution):
            'suite': {'id': 'compiler-comparison', 'name': 'Slang versus CUDA/HLSL'},
            'vcs': {'repository': 'https://github.com/shader-slang/slang', 'revision': revision},
            'dimensions': dimensions, 'metadata': {'label': data['label']}}
+    if branch:
+        run['vcs']['branch'] = branch
     if data['kind'] == 'release':
         if not re.fullmatch(r'v\d{4}\.\d+', data['label']) or data['compiler'].lstrip('v') != data['label'][1:]:
             raise ValueError('Release label must match the measured main-release compiler')
@@ -215,12 +217,13 @@ def main():
     parser.add_argument('--results', required=True, type=Path)
     parser.add_argument('--os', required=True, help='Measured OS, not the exporting host')
     parser.add_argument('--execution-id', required=True)
+    parser.add_argument('--branch', help='Measured checkout branch; omit for detached commits/tags')
     parser.add_argument('--output', required=True, type=Path, help='New staging JSON file; no ready marker is written')
     args = parser.parse_args()
     if args.output.exists():
         raise ValueError('Use a new staging path for each run/attempt to avoid publishing stale results')
     data = json.loads(args.results.read_text(encoding='utf-8-sig'))
-    content = benchview.export_content(submissions(data, args.os, args.execution_id))
+    content = benchview.export_content(submissions(data, args.os, args.execution_id, args.branch))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     benchview.write_atomic(args.output, content)
     print(args.output)

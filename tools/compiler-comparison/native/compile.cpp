@@ -33,8 +33,39 @@ static double milliseconds(Clock::time_point start)
 
 // Only the separate profiling executable contains these clocks or accumulators.
 #ifdef COMPARISON_PROFILE
+#include <cstring>
 #include <iomanip>
 #include <map>
+#include <psapi.h>
+// Called only after apiMs is captured, in the separate profiling executable.
+// Capture what the loader actually selected, without opening another library.
+static void printCompilerDependencies()
+{
+    HMODULE modules[1024];
+    DWORD needed = 0;
+    check(
+        K32EnumProcessModules(GetCurrentProcess(), modules, sizeof(modules), &needed) &&
+            needed <= sizeof(modules),
+        "Cannot enumerate compiler dependencies");
+    std::cout << ",\"compiler_dependencies\":[";
+    bool first = true;
+    for (DWORD i = 0; i < needed / sizeof(HMODULE); ++i)
+    {
+        char path[32768] = {};
+        DWORD length = GetModuleFileNameA(modules[i], path, sizeof(path));
+        check(length > 0 && length < sizeof(path), "Cannot identify loaded dependency");
+        std::string fullPath(path);
+        std::string name = fullPath.substr(fullPath.find_last_of("/\\") + 1);
+        constexpr char prefix[] = "nvrtc-builtins64_";
+        if (_strnicmp(name.c_str(), prefix, sizeof(prefix) - 1) != 0 &&
+            _stricmp(name.c_str(), "dxil.dll") != 0)
+            continue;
+        std::cout << (first ? "" : ",") << std::quoted(fullPath);
+        first = false;
+    }
+    std::cout << "]";
+}
+
 static std::map<std::string, double> phaseTimes;
 struct Phase
 {
@@ -371,6 +402,7 @@ int main(int argc, char** argv)
                     "Cannot identify downstream library");
                 std::cout << ",\"downstream_library\":" << std::quoted(std::string(loaded));
             }
+            printCompilerDependencies();
             std::cout << ",\"api_ms\":" << apiMs << ",\"bytes\":" << code.size() << "}"
                       << std::endl;
 #else

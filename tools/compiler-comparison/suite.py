@@ -36,7 +36,7 @@ def write(path, data):
 def config(path):
     path = Path(path).resolve()
     data = dict(DEFAULTS, **json.loads(path.read_text(encoding='utf-8')))
-    unknown = set(data) - set(DEFAULTS) - set(PATHS) - {'driver_id', 'slang_revision'}
+    unknown = set(data) - set(DEFAULTS) - set(PATHS) - {'driver_id', 'slang_revision', 'expected_runtime', 'reference_dependencies'}
     if unknown: raise ValueError(f'Unknown settings: {sorted(unknown)}')
     if data['compiler_cache_policy'] != 'disabled': raise ValueError('Only disabled compiler caching is supported')
     for key in PATHS:
@@ -54,6 +54,25 @@ def config(path):
     for key in ('max_mad', 'max_round_spread', 'min_batch_ms'):
         if not isinstance(data[key], (float, int)) or not math.isfinite(data[key]) or data[key] <= 0:
             raise ValueError(f'Invalid {key}')
+    if 'expected_runtime' in data:
+        expected = data['expected_runtime']
+        if (not isinstance(expected, dict) or set(expected) != {'adapter', 'rhi'} or
+                not isinstance(expected['adapter'], str) or not expected['adapter'].strip() or
+                not isinstance(expected['rhi'], str) or not re.fullmatch(r'[0-9a-f]{40}', expected['rhi'])):
+            raise ValueError('Invalid expected_runtime preflight identity')
+    if 'reference_dependencies' in data:
+        dependencies = data['reference_dependencies']
+        if not isinstance(dependencies, dict) or set(dependencies) != {'nvrtc', 'dxc'}:
+            raise ValueError('Invalid reference dependency inventory')
+        for kind, paths in dependencies.items():
+            if (not isinstance(paths, list) or (kind == 'nvrtc' and not paths) or
+                    any(not isinstance(p, str) or not p.strip() for p in paths)):
+                raise ValueError('Invalid reference dependency paths')
+            resolved = [str((path.parent / p).resolve()) for p in paths]
+            names = [Path(p).name.lower() for p in resolved]
+            if len(set(names)) != len(names) or any(Path(p).suffix.lower() != '.dll' for p in resolved):
+                raise ValueError('Reference dependencies need unique DLL names')
+            dependencies[kind] = resolved
     return data
 
 
@@ -78,7 +97,7 @@ def cache_contract(compile_env, runtime_env):
                 cold='Fresh process and compiler context', warm='Fresh requests in resident context')
 
 
-def validate_runtime_sample(sample, version):
+def validate_runtime_sample(sample, version, expected_runtime=None):
     if not sample.get('validated') or sample.get('compiler', '').lstrip('v') != version.lstrip('v'):
         raise ValueError('Runtime validation/compiler identity mismatch; build runner against selected package')
     if sample.get('runtime_policy') != RUNTIME_POLICY:
@@ -88,6 +107,8 @@ def validate_runtime_sample(sample, version):
     if (type(duration) not in (int, float) or not math.isfinite(duration) or duration < 1000 or
             type(batches) is not int or not 1 <= batches <= 10000):
         raise ValueError('Runtime GPU conditioning is incomplete or invalid')
+    if expected_runtime and any(sample.get(key) != value for key, value in expected_runtime.items()):
+        raise ValueError('Runtime device/RHI differs from the preflight identity')
 
 
 def profile_cli(slangc, spec, samples, directory, env):
@@ -100,6 +121,12 @@ def profile_cli(slangc, spec, samples, directory, env):
     (directory/'profile-worker.log').write_text(process.stdout+process.stderr, encoding='utf-8')
     if process.returncode: raise RuntimeError('CLI profiling failed: '+process.stderr)
     return json.loads(result.read_text(encoding='utf-8'))
+
+
+def reference_dependencies(settings):
+    """Record companion files outside timing; this is not loaded-module telemetry."""
+    return {kind: {Path(p).name.lower(): digest(p) for p in paths}
+            for kind, paths in settings.get('reference_dependencies', {}).items()}
 
 
 def collect(settings, results, kind, label):
@@ -128,6 +155,8 @@ def collect(settings, results, kind, label):
                     compiler=version, config=settings, runtime_policy=RUNTIME_POLICY, cache_policy=cache_contract(env, runtime_env), environment=dict(host=platform.node(), os=platform.platform(), driver=settings['driver_id']),
                     sources=source_hashes, harness=harness, libraries={k:digest(v) for k,v in libraries.items()},
                     binaries={key:digest(settings[key]) for key in ('compile_driver','runtime_driver','profile_driver')}, rows=[])
+        if 'reference_dependencies' in settings:
+            data['reference_dependencies'] = reference_dependencies(settings)
     except Exception as error:
         data['error'] = str(error)
         write(output/'results.json', data)
@@ -156,7 +185,7 @@ def collect(settings, results, kind, label):
                         (directory/f'{impl}-runtime-{round_index}.log').write_text(process.stderr, encoding='utf-8')
                         if process.returncode: raise RuntimeError(f'{backend}/{case}/{impl}: {process.stderr}')
                         sample = json.loads(process.stdout)
-                        validate_runtime_sample(sample, version)
+                        validate_runtime_sample(sample, version, settings.get('expected_runtime'))
                         runtime[impl].append(sample)
                 identities = {(r['rhi'],r['adapter'],r['timestamp_frequency']) for rounds in runtime.values() for r in rounds}
                 if len(identities) != 1: raise ValueError('Runtime implementations used different devices or harnesses')
@@ -171,9 +200,11 @@ def collect(settings, results, kind, label):
                 runtime_quality = assess_pair(runtime, settings, batch)
                 stable = all(v['stable'] for v in runtime_quality.values())
                 api_profile = lifecycle(settings['profile_driver'], libraries['slang'], backend, str(settings['arch']), directory,
-                                        env, settings['profile_samples'], digest(directory/'slang.bin'), downstream=libraries[reference])
+                                        env, settings['profile_samples'], digest(directory/'slang.bin'), downstream=libraries[reference],
+                                        dependencies=settings.get('reference_dependencies', {}).get(reference))
                 reference_profile = lifecycle(settings['profile_driver'], libraries[reference], backend, str(settings['arch']), directory,
-                                              env, settings['profile_samples'], digest(directory/(reference+'.bin')), kind=reference)
+                                              env, settings['profile_samples'], digest(directory/(reference+'.bin')), kind=reference,
+                                              dependencies=settings.get('reference_dependencies', {}).get(reference))
                 row = dict(lifecycle=api_profile, reference_lifecycle=reference_profile, batch=batch, case=case, backend=backend, reference=reference, compile=compiled, runtime=runtime,
                            runtime_summary=runtime_summary, runtime_quality=runtime_quality, stable=stable, profile=profile)
                 data['rows'].append(row)

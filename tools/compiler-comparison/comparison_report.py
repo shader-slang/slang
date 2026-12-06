@@ -33,6 +33,8 @@ def contract(data, row):
                    policy={k:data['config'][k] for k in ('arch','elements','compile_samples','runtime_samples','profile_samples','rounds','max_mad','min_batch_ms')},
                    runtime={k:row['runtime']['slang'][0][k] for k in ('rhi','adapter','timestamp_frequency')},
                    batch=row.get('batch',data['config'].get('batch')), timer_schema=row['profile']['timer_schema'])
+    if 'reference_dependencies' in data:
+        payload['reference_dependencies'] = data['reference_dependencies'][row['reference']]
     if 'runtime_policy' in data:
         payload['runtime_policy'] = data['runtime_policy']
     payload['policy']['max_round_spread'] = data['config'].get('max_round_spread',DEFAULT_MAX_ROUND_SPREAD)
