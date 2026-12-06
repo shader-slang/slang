@@ -1,19 +1,54 @@
-// The native `determinant` intrinsics only accept single-precision matrices, so a
-// `double` matrix is computed with element-type arithmetic instead of being handed
-// to a float-only native overload that would silently narrow the matrix to `float`
-// and widen the result back to `double`.
+// A `double` matrix determinant is computed with element-type arithmetic on every
+// target rather than a native intrinsic: the native intrinsics are not uniformly
+// double-capable — on HLSL, DXC's `determinant` overloads are `float`-only and would
+// silently narrow a `double` matrix to `float`.
 
+// ---- Run 1: HLSL emission — the double matrix expands, the native call is absent ----
 //TEST:SIMPLE(filecheck=CHECK_DOUBLE):-target hlsl -profile cs_6_0 -entry computeDouble -line-directive-mode none
-//TEST:SIMPLE(filecheck=CHECK_FLOAT):-target hlsl -profile cs_6_0 -entry computeFloat -line-directive-mode none
+// CHECK_DOUBLE: outputs_0
+// CHECK_DOUBLE-NOT: determinant(
+// CHECK_DOUBLE: {{.*\*.*-.*}}
+// CHECK_DOUBLE: computeDouble
+// CHECK_DOUBLE-NOT: determinant(
 
-StructuredBuffer<double> inputs;
+// ---- Run 2: HLSL emission — the float matrix keeps the native intrinsic ----
+//TEST:SIMPLE(filecheck=CHECK_FLOAT):-target hlsl -profile cs_6_0 -entry computeFloat -line-directive-mode none
+// CHECK_FLOAT: determinant(float3x3
+
+// ---- Run 3: GLSL emission — the double matrix expands there too, not the native `determinant(dmat)` ----
+//TEST:SIMPLE(filecheck=CHECK_GLSL):-target glsl -profile glsl_450 -entry computeDouble -line-directive-mode none
+// CHECK_GLSL: dmat3x3
+// CHECK_GLSL-NOT: determinant(
+// CHECK_GLSL: {{.*\*.*-.*}}
+// CHECK_GLSL-NOT: determinant(
+
+// ---- Run 4: HLSL emission — the 1x1 double determinant expands too. A 1x1 matrix
+// ---- is rejected by every codegen target except HLSL (E39999), so the N=1 arm gets
+// ---- emission coverage here rather than a CPU runtime check.
+//TEST:SIMPLE(filecheck=CHECK_D1):-target hlsl -profile cs_6_0 -entry computeDouble1 -line-directive-mode none
+// CHECK_D1: matrix<double,1L,1L>
+// CHECK_D1-NOT: determinant(
+// CHECK_D1: return m_0
+// CHECK_D1-NOT: determinant(
+
+// ---- Run 5: CPU — the expansion matches independent oracles in full double precision ----
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK_CPU):-output-using-type
+
+// The input comes from a buffer so that no constant folding is involved. Words 0..1
+// carry `1 + 2^-30` as an IEEE-754 pair; the remaining words are the pi-digit
+// entries of the dense 4x4 integer matrix below.
+//TEST_INPUT:ubuffer(data=[0x400000 0x3ff00000 0 0x40080000 0 0x3ff00000 0 0x40100000 0 0x3ff00000 0 0x40140000 0 0x40220000 0 0x40000000 0 0x40180000 0 0x40140000 0 0x40080000 0 0x40140000 0 0x40200000 0 0x40220000 0 0x401C0000 0 0x40220000 0 0x40080000], stride=4):name=inBuf
+//TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
+
+RWStructuredBuffer<double> inBuf;
 RWStructuredBuffer<double> outputs;
+RWStructuredBuffer<int> outputBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeDouble()
 {
-    double x = inputs[0];
+    double x = inBuf[0];
     double3x3 m = double3x3(x, 0, 0, 0, 1, 0, 0, 0, 1);
     outputs[0] = determinant(m);
 }
@@ -27,35 +62,43 @@ void computeFloat()
     outputs[0] = double(determinant(m));
 }
 
-// A diagonal matrix with `1 + 2^-30` on the diagonal has that exact value as its
-// determinant, so the comparison below only succeeds if the whole expansion runs in
-// double precision: a detour through `float` rounds the result to `1.0`.
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK_CPU):-output-using-type
-
-//TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
-RWStructuredBuffer<int> outputBuffer;
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void computeDouble1()
+{
+    matrix<double, 1, 1> m = matrix<double, 1, 1>(inBuf[0]);
+    outputs[0] = determinant(m);
+}
 
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    double x = 1.0l + 1.0l / 1073741824.0l; // 1 + 2^-30
-    double3x3 m = double3x3(x, 0, 0, 0, 1, 0, 0, 0, 1);
-    double expected = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-                    - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-                    + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    outputBuffer[0] = int(determinant(m) == expected);
+    double x = inBuf[0];
+
+    // N=2: dense entries 3, 1, 4, 1 from the buffer; 3*1 - 1*4 == -1.
+    double2x2 m2 = double2x2(inBuf[1], inBuf[2], inBuf[3], inBuf[4]);
+    outputBuffer[0] = int(determinant(m2) == -1.0);
+
+    // N=3: the motivating case — a diagonal matrix with `1 + 2^-30` on the diagonal
+    // has that exact value as its determinant, so the comparison only succeeds if
+    // the whole expansion runs in double precision: a detour through `float` rounds
+    // the result to `1.0`.
+    double3x3 m3 = double3x3(x, 0, 0, 0, 1, 0, 0, 0, 1);
+    outputBuffer[1] = int(determinant(m3) == x);
+
+    // N=4: a dense integer matrix (every cofactor term nonzero) whose determinant
+    // is exactly 98, so a transposed index in the expansion miscompiles loudly.
+    // The integer arithmetic is exact in `double`, making the comparison
+    // bit-for-bit rather than tolerance-based.
+    double4x4 m4 = double4x4(
+        inBuf[1], inBuf[2], inBuf[3], inBuf[4],
+        inBuf[5], inBuf[6], inBuf[7], inBuf[8],
+        inBuf[9], inBuf[10], inBuf[11], inBuf[12],
+        inBuf[13], inBuf[14], inBuf[15], inBuf[16]);
+    outputBuffer[2] = int(determinant(m4) == 98.0);
 }
 
-// The expanded arithmetic appears in the emitted HLSL for the double matrix, and the
-// float-only native `determinant` call is absent from the computeDouble body.
-// CHECK_DOUBLE: outputs_0
-// CHECK_DOUBLE: {{.*\*.*-.*}}
-// CHECK_DOUBLE: computeDouble
-// CHECK_DOUBLE-NOT: determinant(
-
-// The float matrix keeps the native intrinsic.
-// CHECK_FLOAT: determinant(float3x3
-
-// The double determinant agrees bit-for-bit with explicit double cofactor arithmetic.
-// CHECK_CPU: type: int
-// CHECK_CPU: {{^1$}}
+// CHECK_CPU: type: int32_t
+// CHECK_CPU-NEXT: 1
+// CHECK_CPU-NEXT: 1
+// CHECK_CPU-NEXT: 1
