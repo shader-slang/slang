@@ -3,13 +3,20 @@
 // double-capable — on HLSL, DXC's `determinant` overloads are `float`-only and would
 // silently narrow a `double` matrix to `float`.
 
-// ---- Run 1: HLSL emission — the double matrix expands, the native call is absent ----
-//TEST:SIMPLE(filecheck=CHECK_DOUBLE):-target hlsl -profile cs_6_0 -entry computeDouble -line-directive-mode none
+// ---- Run 1: HLSL emission — the double matrix expands, the native call is absent.
+// ---- The emitted HLSL is validated with DXC where available (the harness drops
+// ---- the flag on machines without it), since DXC's float-only overloads are the
+// ---- downstream whose silent narrowing this fix removes.
+//TEST:SIMPLE(filecheck=CHECK_DOUBLE):-target hlsl -profile cs_6_0 -entry computeDouble -line-directive-mode none -validate-with-downstream-compiler
+// The arithmetic pattern pins that a cofactor line from the specialized
+// `determinant_0` body survives; paired with the -NOT probes below it means
+// "expansion present, native call absent, expansion still inlined".
 // CHECK_DOUBLE: outputs_0
 // CHECK_DOUBLE-NOT: determinant(
 // CHECK_DOUBLE: {{.*\*.*-.*}}
 // CHECK_DOUBLE: computeDouble
 // CHECK_DOUBLE-NOT: determinant(
+// CHECK_DOUBLE-NOT: __determinantExpansion
 
 // ---- Run 2: HLSL emission — the float matrix keeps the native intrinsic ----
 //TEST:SIMPLE(filecheck=CHECK_FLOAT):-target hlsl -profile cs_6_0 -entry computeFloat -line-directive-mode none
@@ -17,13 +24,16 @@
 
 // ---- Run 3: GLSL emission — the double matrix expands there too, not the native `determinant(dmat)` ----
 //TEST:SIMPLE(filecheck=CHECK_GLSL):-target glsl -profile glsl_450 -entry computeDouble -line-directive-mode none
+// The arithmetic pattern pins a cofactor line from the specialized `determinant_0` body.
 // CHECK_GLSL: dmat3x3
 // CHECK_GLSL-NOT: determinant(
 // CHECK_GLSL: {{.*\*.*-.*}}
 // CHECK_GLSL-NOT: determinant(
+// CHECK_GLSL-NOT: __determinantExpansion
 
 // ---- Run 4: HLSL emission — the 1x1 double determinant expands too. A 1x1 matrix
-// ---- is rejected by every codegen target except HLSL (E39999), so the N=1 arm gets
+// ---- is rejected by every codegen target except the D3D family (HLSL/DXIL) — the
+// ---- 1x1 validation gate exempts `isD3DTarget` targets — so the N=1 arm gets
 // ---- emission coverage here rather than a CPU runtime check.
 //TEST:SIMPLE(filecheck=CHECK_D1):-target hlsl -profile cs_6_0 -entry computeDouble1 -line-directive-mode none
 // CHECK_D1: matrix<double,1L,1L>
