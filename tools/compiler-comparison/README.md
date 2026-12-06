@@ -110,6 +110,9 @@ and phase-schema changes split history; Slang version changes do not.
 
 ## Compile boundaries and phase attribution
 
+See [measurement sequences](MEASUREMENTS.md) for cold/warm loading diagrams,
+collection order, cache boundaries, and the Windows DLL trust investigation.
+
 New runs use result schema 2 and `compiler_cache_policy: "disabled"`. Every
 lean compilation, API lifecycle profile and separate CLI phase-profile child
 receives `CUDA_CACHE_DISABLE=1`. This disables NVRTC persistent backend caching;
