@@ -16,11 +16,12 @@ import uuid
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'compile-perf'))
 from measure import compile_pair, digest, summary, lifecycle
+from runtime_quality import assess_pair, DEFAULT_MAX_ROUND_SPREAD
 
 CASES = ('registers_16', 'registers_48', 'loops_8', 'loops_32', 'material_8', 'material_32')
 DEFAULTS = dict(cases=list(CASES), backends=['cuda', 'd3d12'], arch='89', elements=2097152,
                 batches=dict(registers_16=32, registers_48=8, loops_8=256, loops_32=64, material_8=2048, material_32=512), compile_samples=7, runtime_samples=10, profile_samples=5, rounds=2,
-                max_mad=0.05, min_batch_ms=20, compiler_cache_policy="disabled")
+                max_mad=0.05, max_round_spread=DEFAULT_MAX_ROUND_SPREAD, min_batch_ms=20, compiler_cache_policy="disabled")
 PATHS = ('slang_root', 'compile_driver', 'runtime_driver', 'profile_driver', 'dxc', 'nvrtc')
 
 
@@ -49,7 +50,7 @@ def config(path):
     if set(data['batches']) != set(CASES) or any(type(v) is not int or not 1 <= v <= 2048 for v in data['batches'].values()):
         raise ValueError('Specify a fixed batch for every case')
     if not re.fullmatch(r'\d{2,3}', str(data['arch'])): raise ValueError('Invalid CUDA architecture')
-    for key in ('max_mad', 'min_batch_ms'):
+    for key in ('max_mad', 'max_round_spread', 'min_batch_ms'):
         if not isinstance(data[key], (float, int)) or not math.isfinite(data[key]) or data[key] <= 0:
             raise ValueError(f'Invalid {key}')
     return data
@@ -109,7 +110,7 @@ def collect(settings, results, kind, label):
         if kind == 'release' and version.lstrip('v') != label[1:]: raise ValueError(f'Release label differs from compiler: {version}')
         source_hashes = {p.relative_to(HERE).as_posix(): digest(p) for case in settings['cases'] for p in sorted((HERE/'shaders'/case).iterdir())}
         harness = {p.relative_to(HERE).as_posix(): digest(p) for p in sorted((HERE/'native').iterdir())}
-        harness.update({name: digest(HERE/name) for name in ('suite.py', 'measure.py', 'profile_worker.py')})
+        harness.update({name: digest(HERE/name) for name in ('suite.py', 'measure.py', 'profile_worker.py', 'runtime_quality.py')})
         data = dict(schema_version=2, complete=False, kind=kind, label=label, created=stamp,
                     compiler=version, config=settings, cache_policy=cache_contract(env, runtime_env), environment=dict(host=platform.node(), os=platform.platform(), driver=settings['driver_id']),
                     sources=source_hashes, harness=harness, libraries={k:digest(v) for k,v in libraries.items()},
@@ -155,14 +156,14 @@ def collect(settings, results, kind, label):
                                     source_dir=str(directory), main_file='main.slang', extra_flags=flags, downstream_required=True)
                 profile = profile_cli(slangc, spec, settings['profile_samples'], directory, env)
                 if not profile['ok']: raise RuntimeError(f"Phase profiling failed: {profile['error']}")
-                stable = all(v['relative_mad'] <= settings['max_mad'] and v['median']*batch >= settings['min_batch_ms']
-                             for v in runtime_summary.values())
+                runtime_quality = assess_pair(runtime, settings, batch)
+                stable = all(v['stable'] for v in runtime_quality.values())
                 api_profile = lifecycle(settings['profile_driver'], libraries['slang'], backend, str(settings['arch']), directory,
                                         env, settings['profile_samples'], digest(directory/'slang.bin'), downstream=libraries[reference])
                 reference_profile = lifecycle(settings['profile_driver'], libraries[reference], backend, str(settings['arch']), directory,
                                               env, settings['profile_samples'], digest(directory/(reference+'.bin')), kind=reference)
                 row = dict(lifecycle=api_profile, reference_lifecycle=reference_profile, batch=batch, case=case, backend=backend, reference=reference, compile=compiled, runtime=runtime,
-                           runtime_summary=runtime_summary, stable=stable, profile=profile)
+                           runtime_summary=runtime_summary, runtime_quality=runtime_quality, stable=stable, profile=profile)
                 data['rows'].append(row)
                 write(output/'results.json', data)
                 print(f'{backend}/{case}: validated; runtime stable={stable}', flush=True)

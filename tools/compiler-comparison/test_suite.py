@@ -11,6 +11,7 @@ from unittest.mock import patch
 import suite
 import comparison_report as report
 from measure import summary, validate_record
+from runtime_quality import assess, assess_pair
 
 
 class SuiteTests(unittest.TestCase):
@@ -53,7 +54,7 @@ class SuiteTests(unittest.TestCase):
     def fixture(self):
         timing = {k:summary([1,1,1]) for k in ('api_ms','command_ms')}
         compiled = {impl:{mode:dict(timers=timing) for mode in ('cold','warm')} for impl in ('slang','nvrtc')}
-        runtime = {impl:[dict(rhi='pinned',adapter='GPU',timestamp_frequency=1000)] for impl in compiled}
+        runtime = {impl:[dict(rhi='pinned',adapter='GPU',timestamp_frequency=1000,gpu_ms=[1,1,1]) for _ in range(3)] for impl in compiled}
         row = dict(case='loops_8',backend='cuda',reference='nvrtc',compile=compiled,runtime=runtime,
                    batch=256,runtime_summary={impl:summary([1,1,1]) for impl in compiled},stable=True,
                    profile=dict(timer_schema='detailed',timers=dict(compileInner=dict(median=100),frontEndExecute=dict(median=20))),
@@ -62,7 +63,85 @@ class SuiteTests(unittest.TestCase):
                     environment=dict(host='host',driver='driver'),harness=dict(source='hash'),
                     sources={'shaders/loops_8/main.slang':'a'},libraries=dict(slang='a',nvrtc='b'),
                     config=copy.deepcopy(suite.DEFAULTS),rows=[row])
+        data['config'].update(rounds=3,runtime_samples=3)
         return data,row
+
+    def test_round_clusters_fail_even_when_pooled_mad_is_zero(self):
+        rounds=[dict(gpu_ms=[value]*10) for value in (0.045,0.045,0.048)]
+        quality=assess(rounds,512,round_count=3,samples=10,max_mad=.05,min_batch_ms=20)
+        self.assertEqual(quality['pooled_relative_mad'],0)
+        self.assertFalse(quality['stable'])
+        self.assertEqual(quality['reasons'],['Between-round GPU variation'])
+        self.assertAlmostEqual(quality['relative_round_spread'],1/15)
+
+    def test_one_noisy_round_is_not_hidden_by_two_quiet_rounds(self):
+        rounds=[dict(gpu_ms=[1,1,1]),dict(gpu_ms=[1,1,1]),dict(gpu_ms=[.8,1,1.2])]
+        quality=assess(rounds,32,round_count=3,samples=3,max_mad=.05,min_batch_ms=20)
+        self.assertEqual(quality['pooled_relative_mad'],0)
+        self.assertEqual(quality['relative_round_spread'],0)
+        self.assertEqual(quality['reasons'],['Within-round GPU variation'])
+
+    def test_every_round_requires_a_long_enough_batch(self):
+        rounds=[dict(gpu_ms=[value]*3) for value in (.999,1.001,1.001)]
+        quality=assess(rounds,20,round_count=3,samples=3,max_mad=.05,min_batch_ms=20)
+        self.assertEqual(quality['reasons'],['Runtime batch too short'])
+
+    def test_missing_and_invalid_rounds_cannot_establish_stability(self):
+        for rounds in ([],[dict(gpu_ms=[1]*3)],
+                       [dict(gpu_ms=[1,1,float('nan')])]*3,
+                       [dict(gpu_ms=[1,1,-1])]*3):
+            with self.subTest(rounds=rounds):
+                self.assertFalse(assess(rounds,32,round_count=3,samples=3,max_mad=.05,min_batch_ms=20)['stable'])
+
+    def test_report_reassesses_legacy_rounds_and_retains_compile_data(self):
+        data,row=self.fixture()
+        del data['config']['max_round_spread']
+        row['runtime']['slang']=[dict(rhi='pinned',adapter='GPU',timestamp_frequency=1000,gpu_ms=[v]*3) for v in (1,1,1.07)]
+        row['runtime_summary']['slang']=summary([v for r in row['runtime']['slang'] for v in r['gpu_ms']])
+        self.assertTrue(row['stable'])  # Original pooled-only collection flag.
+        panels=[]
+        original=report.panel
+        def capture(labels,series,title,unit):
+            panels.append((title,series))
+            return original(labels,series,title,unit)
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'compiler-comparison/daily/2026-12-01/attempt/results.json'
+            suite.write(path,data)
+            before=path.read_bytes()
+            with patch.object(report,'panel',side_effect=capture):report.render(directory)
+            self.assertEqual(before,path.read_bytes())
+            page=(Path(directory)/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')
+            self.assertIn('Between-round GPU variation',page)
+            self.assertIn('Unavailable',page)
+            self.assertIn('Runtime samples by round',page)
+        runtime=next(series for title,series in panels if title=='GPU runtime per iteration')
+        self.assertTrue(all(values==[None] for _,_,values in runtime))
+        compile=next(series for title,series in panels if title=='Lean compilation — API only')
+        self.assertTrue(all(values==[1] for _,_,values in compile))
+
+    def test_runtime_quality_policy_changes_split_history(self):
+        data,row=self.fixture()
+        before=report.contract(data,row)
+        data['config']['max_round_spread']=.1
+        self.assertNotEqual(before,report.contract(data,row))
+        self.assertTrue(all(q['stable'] for q in assess_pair(row['runtime'],data['config'],row['batch']).values()))
+
+    def test_round_spread_configuration_rejects_nonpositive_or_nonfinite(self):
+        for value in (0,-1,float('nan'),float('inf')):
+            with self.subTest(value=value),tempfile.TemporaryDirectory() as directory:
+                path=Path(directory)/'config.json'
+                data=json.loads((suite.HERE/'config.example.json').read_text(encoding='utf-8'))
+                data['max_round_spread']=value
+                path.write_text(json.dumps(data),encoding='utf-8')
+                with self.assertRaisesRegex(ValueError,'Invalid max_round_spread'):suite.config(path)
+
+    def test_long_branch_names_have_readable_numbered_axis_and_full_key(self):
+        labels=['builtin-link-classification-919ec25bb','combined-ir-autodiff-8558c2d6c']
+        graph=report.panel(labels,[('slang','#1769aa',[1,2])],'Runtime','µs')
+        self.assertIn('<ol><li>'+labels[0]+'</li><li>'+labels[1]+'</li></ol>',graph)
+        svg=graph.split('</svg>')[0]
+        self.assertNotIn(labels[0],svg)
+        self.assertNotIn(labels[1],svg)
 
     def test_shader_edit_and_reference_change_split_history_but_slang_version_does_not(self):
         data,row = self.fixture(); before=report.contract(data,row)
@@ -122,6 +201,9 @@ class SuiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             data,row=self.fixture()
             row['runtime_summary']={impl:summary([0.025]*3) for impl in ('slang','nvrtc')}
+            row['batch']=1024
+            for rounds in row['runtime'].values():
+                for r in rounds:r['gpu_ms']=[.025]*3
             suite.write(Path(directory)/'compiler-comparison/daily/2026-12-01/attempt/results.json',data)
             report.render(directory)
             graph=(Path(directory)/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')

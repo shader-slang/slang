@@ -7,6 +7,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'compile-perf'))
 from lib.render import line_panel
 from lib.buckets import buckets, BUCKET_ORDER
+from runtime_quality import assess_pair, DEFAULT_MAX_ROUND_SPREAD
 
 
 def esc(value): return html.escape(str(value), quote=True)
@@ -14,8 +15,13 @@ def esc(value): return html.escape(str(value), quote=True)
 
 def panel(labels, series, title, unit):
     # Keep axis labels inside a responsive SVG, including the final release label.
-    svg = line_panel(labels, series, title, unit=unit, width=1000, height=300)
-    return '<div class="chart">' + svg.replace('<svg ', '<svg viewBox="0 0 1040 310" ', 1) + '</div>'
+    # Local branch names can exceed the available tick spacing. Number those
+    # ticks and retain every full name in a wrapping key beneath the graph.
+    numbered = any(len(label) > 14 for label in labels)
+    ticks = [str(i+1) for i in range(len(labels))] if numbered else labels
+    svg = line_panel(ticks, series, title, unit=unit, width=1000, height=300)
+    key = '<ol>'+''.join(f'<li>{esc(label)}</li>' for label in labels)+'</ol>' if numbered else ''
+    return '<div class="chart">' + svg.replace('<svg ', '<svg viewBox="0 0 1040 310" ', 1) + key + '</div>'
 
 
 def contract(data, row):
@@ -27,6 +33,7 @@ def contract(data, row):
                    policy={k:data['config'][k] for k in ('arch','elements','compile_samples','runtime_samples','profile_samples','rounds','max_mad','min_batch_ms')},
                    runtime={k:row['runtime']['slang'][0][k] for k in ('rhi','adapter','timestamp_frequency')},
                    batch=row.get('batch',data['config'].get('batch')), timer_schema=row['profile']['timer_schema'])
+    payload['policy']['max_round_spread'] = data['config'].get('max_round_spread',DEFAULT_MAX_ROUND_SPREAD)
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:12]
 
 
@@ -124,20 +131,37 @@ def render(results):
                         for impl,color in zip(('slang',ref),colors):
                             series.append((impl+' '+mode,color,[indexed[l][1]['compile'][impl][mode]['timers']['api_ms']['median'] if l in indexed else None for l in labels]))
                     body+=panel(labels,series,'Lean compilation — API only','ms')
-                    runtime=[(impl,color,[indexed[l][1]['runtime_summary'][impl]['median']*1000 if l in indexed and indexed[l][1]['stable'] else None for l in labels]) for impl,color in (('slang','#1769aa'),(ref,'#d47315'))]
+                    quality={d['label']:assess_pair(r['runtime'],d['config'],r.get('batch',d['config'].get('batch'))) for d,r in points}
+                    qualified={d['label']:r['stable'] and all(v['stable'] for v in quality[d['label']].values()) for d,r in points}
+                    runtime=[(impl,color,[indexed[l][1]['runtime_summary'][impl]['median']*1000 if l in indexed and qualified[l] else None for l in labels]) for impl,color in (('slang','#1769aa'),(ref,'#d47315'))]
                     body+=panel(labels,runtime,'GPU runtime per iteration','µs')
+                    body+='<p>Runtime quality is reassessed from archived samples without changing them. Both implementations must pass pooled and within-round MAD, minimum batch duration in every round, and between-round median spread. Failed quality checks leave both runtime series and the ratio unavailable; compile results remain visible.</p>'
+                    cfg=points[0][0]['config']
+                    body+=f'<p>Limits: MAD {cfg["max_mad"]:.1%}; round spread {cfg.get("max_round_spread",DEFAULT_MAX_ROUND_SPREAD):.1%}; each round’s median batch ≥ {cfg["min_batch_ms"]:g} ms. Round spread is (maximum − minimum round median) / median of round medians. These are repeatability checks, not regression thresholds.</p>'
                     body+=phase_graph(points)
                     body+='<details><summary>API lifecycle attribution: Slang and reference</summary><p>Each stack uses arithmetic means of disjoint phase durations, so it tiles mean API time. Other includes bookkeeping and profiler overhead. Global-context teardown and file I/O are outside the API boundary. Do not add these stacks to CLI phases or lean totals. API time is already contained in command/service time; never add them.</p>'
                     for d,r in points:
                         body+=lifecycle_graph(d,r)
                         if "reference_lifecycle" in r: body+=lifecycle_graph(d,r,reference=True)
                     body+='</details>'
-                    body+='<table><tr><th>Run</th><th>Compiler</th><th>GPU quality</th><th>Slang/reference GPU ratio</th><th>GPU MAD Slang/reference</th></tr>'
+                    body+='<table><tr><th>Run</th><th>Compiler</th><th>GPU quality</th><th>Slang/reference GPU ratio</th><th>Pooled MAD Slang/reference</th><th>Round spread Slang/reference</th></tr>'
                     for d,r in points:
                         a,b=r['runtime_summary']['slang'],r['runtime_summary'][ref]
-                        ratio=f'{a["median"]/b["median"]:.3f}×' if r['stable'] else 'Unavailable'
-                        body+=f'<tr><td><a href="{esc(d["href"])}">{esc(d["label"])}</a></td><td>{esc(d["compiler"])}</td><td>{"Stable" if r["stable"] else "Unstable / too short"}</td><td>{ratio}</td><td>{a["relative_mad"]:.1%} / {b["relative_mad"]:.1%}</td></tr>'
+                        q=quality[d['label']]
+                        ratio=f'{a["median"]/b["median"]:.3f}×' if qualified[d['label']] else 'Unavailable'
+                        reasons=[impl+': '+', '.join(v['reasons']) for impl,v in q.items() if not v['stable']]
+                        status='Stable' if qualified[d['label']] else '; '.join(reasons) or 'Collection quality gate failed'
+                        spread=' / '.join(f'{q[i]["relative_round_spread"]:.2%}' if q[i]['relative_round_spread'] is not None else 'Missing' for i in ('slang',ref))
+                        body+=f'<tr><td><a href="{esc(d["href"])}">{esc(d["label"])}</a></td><td>{esc(d["compiler"])}</td><td>{esc(status)}</td><td>{ratio}</td><td>{a["relative_mad"]:.1%} / {b["relative_mad"]:.1%}</td><td>{spread}</td></tr>'
                     body+='</table>'
+                    body+='<details><summary>Runtime samples by round</summary><table><tr><th>Run</th><th>Implementation</th><th>Round medians µs</th><th>Round MADs</th><th>Shortest median batch ms</th></tr>'
+                    for d,r in points:
+                        for impl,q in quality[d['label']].items():
+                            medians=', '.join(f'{v*1000:.3f}' for v in q['round_medians_ms']) or 'Missing'
+                            mads=', '.join(f'{v:.1%}' for v in q['round_relative_mads']) or 'Missing'
+                            batch=f'{q["shortest_batch_ms"]:.2f}' if q['shortest_batch_ms'] is not None else 'Missing'
+                            body+=f'<tr><td>{esc(d["label"])}</td><td>{esc(impl)}</td><td>{medians}</td><td>{mads}</td><td>{batch}</td></tr>'
+                    body+='</table></details>'
         page(root/(case+'.html'),case,body if measured else '<p>No results yet.</p>')
         links.append(f'<tr><td><a href="{case}.html">{case}</a></td><td>'+ ' · '.join(f'<a href="{case}.html#{b}">{b}</a>' for b in measured)+'</td></tr>')
     body='<p>Slang versus equivalent CUDA/NVRTC and HLSL/DXC shaders. Compile and runtime history plus separate Slang phase stacks. Ratios above 1 mean Slang is slower. Failed/unstable points leave gaps; changed contracts are not connected. Cold/warm command timings and raw samples are retained in each run JSON.</p><table><tr><th>Test</th><th>Backends</th></tr>'+''.join(links)+'</table>'

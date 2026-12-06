@@ -42,9 +42,20 @@ Use `--results <directory>` on every command to choose another local results roo
 
 The default workload dimensions are fixed: 2,097,152 elements, with per-case
 batches specified in `suite.DEFAULTS`. Both implementations use the same batch.
-GPU samples require at least 20 ms per batch and at most 5% pooled relative MAD.
-Unstable/short samples remain archived but leave gaps in runtime graphs. This
-quality gate is not a regression threshold. Change dimensions explicitly in the
+GPU samples require at least 20 ms for each round's median batch, at most 5%
+relative MAD both within every round and across pooled samples, and at most 5%
+spread between fresh-process round medians. Configure the latter independently
+with `max_round_spread`. Spread is `(max − min) / median` of the round medians.
+For example, medians of 45, 45 and 48 µs have zero pooled MAD but 6.7% spread:
+the majority must not hide a different process-level result. The report shows
+both the spread and each round's median/MAD.
+
+Unstable/short samples remain archived but leave gaps in both runtime series
+and no Slang/reference runtime ratio is reported. Compile measurements remain
+available. Historical quality is reassessed from the raw round samples under
+the displayed limits; archived JSON and original collection flags are unchanged.
+Missing round samples cannot establish stability. These quality gates are not
+regression thresholds or proof of a performance change. Change dimensions explicitly in the
 config when tuning another machine; the report starts a separate comparison
 contract instead of joining incompatible points.
 
