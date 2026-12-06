@@ -304,6 +304,15 @@ or remote submission; the nightly workflow owns those steps.
 
 ## Verification
 
+CI records the compile-perf CPU fingerprint and the NVIDIA GPU UUID in each
+comparison result. These form the hardware identity used for history grouping
+and BenchView; the observed guest hostname remains available as provenance.
+Renaming an otherwise identical CI guest does not start a new history. CPU/GPU,
+driver, toolchain and measurement-contract changes remain separate. Historical
+results without this identity retain their original grouping; no hardware
+identity is inferred for them. One-off CI runs also archive compile-perf metadata
+without registering tracking or publishing results.
+
 CUDA architecture selection uses the measured Slang compiler's capability vocabulary.
 An untimed discovery process selects the same option for API and CLI profiling:
 the named capability when available, otherwise an explicit NVRTC architecture argument.

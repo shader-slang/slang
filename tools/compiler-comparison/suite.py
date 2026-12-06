@@ -36,8 +36,11 @@ def write(path, data):
 def config(path):
     path = Path(path).resolve()
     data = dict(DEFAULTS, **json.loads(path.read_text(encoding='utf-8')))
-    unknown = set(data) - set(DEFAULTS) - set(PATHS) - {'driver_id', 'slang_revision', 'expected_runtime', 'reference_dependencies'}
+    unknown = set(data) - set(DEFAULTS) - set(PATHS) - {'driver_id', 'slang_revision', 'expected_runtime', 'reference_dependencies', 'measurement_identity'}
     if unknown: raise ValueError(f'Unknown settings: {sorted(unknown)}')
+    if 'measurement_identity' in data:
+        from machine_identity import validate
+        validate(data['measurement_identity'])
     if data['compiler_cache_policy'] != 'disabled': raise ValueError('Only disabled compiler caching is supported')
     for key in PATHS:
         data[key] = str((path.parent / data[key]).resolve())
@@ -163,13 +166,15 @@ def collect(settings, results, kind, label):
         if kind == 'release' and version.lstrip('v') != label[1:]: raise ValueError(f'Release label differs from compiler: {version}')
         source_hashes = {p.relative_to(HERE).as_posix(): digest(p) for case in settings['cases'] for p in sorted((HERE/'shaders'/case).iterdir())}
         harness = {p.relative_to(HERE).as_posix(): digest(p) for p in sorted((HERE/'native').iterdir())}
-        harness.update({name: digest(HERE/name) for name in ('suite.py', 'measure.py', 'profile_worker.py', 'runtime_quality.py')})
+        harness.update({name: digest(HERE/name) for name in ('suite.py', 'measure.py', 'profile_worker.py', 'runtime_quality.py', 'machine_identity.py')})
         data = dict(schema_version=2, complete=False, kind=kind, label=label, created=stamp,
                     compiler=version, config=settings, runtime_policy=RUNTIME_POLICY, cache_policy=cache_contract(env, runtime_env), environment=dict(host=platform.node(), os=platform.platform(), driver=settings['driver_id']),
                     sources=source_hashes, harness=harness, libraries={k:digest(v) for k,v in libraries.items()},
                     binaries={key:digest(settings[key]) for key in ('compile_driver','runtime_driver','profile_driver')}, rows=[])
         if 'reference_dependencies' in settings:
             data['reference_dependencies'] = reference_dependencies(settings)
+        if 'measurement_identity' in settings:
+            data['environment']['measurement_identity'] = settings['measurement_identity']
         if 'cuda' in settings['backends']:
             data['cuda_architecture_flags'] = cuda_architecture_flags(
                 settings['compile_driver'], libraries['slang'], settings['arch'], env)

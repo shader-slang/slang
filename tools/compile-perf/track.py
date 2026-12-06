@@ -107,7 +107,8 @@ def rebuild(results_dir, index_path):
     return out
 
 
-def register(results_dir, index_path, label, commit, date, corpus_sha="", commit_time=""):
+def write_meta(results_dir, label, commit, date, corpus_sha="", commit_time="", observed_at=""):
+    """Record measurement provenance without changing tracking or release history."""
     ddir = os.path.join(results_dir, "daily", label)
     rj = os.path.join(ddir, "results.json")
     if not os.path.exists(rj):
@@ -121,8 +122,15 @@ def register(results_dir, index_path, label, commit, date, corpus_sha="", commit
     # sibling points by code chronology in the tracking series and reports.
     if commit_time:
         meta["commit_time"] = commit_time
+    if observed_at:
+        meta["observed_at"] = observed_at
     with analyze.open_output(os.path.join(ddir, "meta.json")) as fh:
         json.dump(meta, fh, indent=2)
+    return meta
+
+
+def register(results_dir, index_path, label, commit, date, corpus_sha="", commit_time=""):
+    meta = write_meta(results_dir, label, commit, date, corpus_sha, commit_time)
     print(f"registered daily {label} (commit {commit[:9] or '?'}, runner {meta['runner']})")
     rebuild(results_dir, index_path)
 
@@ -170,7 +178,7 @@ def summary(results_dir, index_path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["register", "rebuild", "stamp-runner",
+    ap.add_argument("cmd", choices=["register", "write-meta", "rebuild", "stamp-runner",
                                     "runner-id", "summary", "merge-index"])
     ap.add_argument("--results", default=os.path.join(HERE, "results"))
     ap.add_argument("--index", default=os.path.join(HERE, "releases", "index.json"))
@@ -178,6 +186,7 @@ def main():
     ap.add_argument("--commit", default="")
     ap.add_argument("--date", default="")
     ap.add_argument("--corpus-sha", default="", dest="corpus_sha")
+    ap.add_argument("--observed-at", default="", help="Actual measurement timestamp for artifact metadata")
     ap.add_argument("--commit-time", default="", dest="commit_time",
                     help="the swept commit's full committer timestamp "
                          "(git log -1 --format=%%cI); orders same-date points")
@@ -189,11 +198,15 @@ def main():
         rebuild(args.results, args.index)
     elif args.cmd == "summary":
         summary(args.results, args.index)
-    elif args.cmd == "register":
+    elif args.cmd in ("register", "write-meta"):
         if not args.label:
-            ap.error("register needs --label")
-        register(args.results, args.index, args.label, args.commit, args.date,
-                 args.corpus_sha, args.commit_time)
+            ap.error(args.cmd + " needs --label")
+        if args.cmd == "register":
+            register(args.results, args.index, args.label, args.commit, args.date,
+                     args.corpus_sha, args.commit_time)
+        else:
+            write_meta(args.results, args.label, args.commit, args.date,
+                       args.corpus_sha, args.commit_time, args.observed_at)
     elif args.cmd == "merge-index":
         if not args.index or not os.path.exists(args.index):
             ap.error("merge-index needs --index <new-index.json>")

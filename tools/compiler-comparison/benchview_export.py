@@ -14,6 +14,7 @@ import benchview
 from lib.buckets import tree_for
 from comparison_report import contract
 from runtime_quality import assess_pair
+from machine_identity import machine_key
 
 
 def numbers(values, name, *, positive=True):
@@ -92,7 +93,7 @@ def observations(data, os_name):
     config = data['config']
     expected = {(backend, case) for backend in config['backends'] for case in config['cases']}
     seen, output = set(), []
-    identity = {'machine': data['environment']['host'], 'os': {'name': os_name}}
+    identity = {'machine': machine_key(data['environment']), 'os': {'name': os_name}}
     for row in data['rows']:
         key = row['backend'], row['case']
         if key not in expected or key in seen:

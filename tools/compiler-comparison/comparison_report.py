@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'compile-perf'))
 from lib.render import line_panel
 from lib.buckets import buckets, BUCKET_ORDER
 from runtime_quality import assess_pair, DEFAULT_MAX_ROUND_SPREAD
+from machine_identity import environment_contract
 
 
 def esc(value): return html.escape(str(value), quote=True)
@@ -55,7 +56,7 @@ def panel(labels, series, title, unit, configurations=False):
 def contract(data, row):
     """Compiler identity may change; hardware, shaders, harness and reference may not."""
     case = row['case']
-    payload = dict(cache_policy=data.get('cache_policy', {'requested': 'legacy/default-or-unrecorded'}), environment=data['environment'], harness=data['harness'],
+    payload = dict(cache_policy=data.get('cache_policy', {'requested': 'legacy/default-or-unrecorded'}), environment=environment_contract(data['environment']), harness=data['harness'],
                    sources={k:v for k,v in data['sources'].items() if f'/{case}/' in k.replace('\\','/')},
                    reference=data['libraries'][row['reference']],
                    policy={k:data['config'][k] for k in ('arch','elements','compile_samples','runtime_samples','profile_samples','rounds','max_mad','min_batch_ms')},

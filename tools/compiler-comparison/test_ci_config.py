@@ -80,7 +80,7 @@ class ConfigTests(unittest.TestCase):
             for path in paths:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b'fixture')
-            gpu = dict(name='NVIDIA GeForce RTX 5090', arch='120', driver='610.88')
+            gpu = dict(name='NVIDIA GeForce RTX 5090', arch='120', driver='610.88', uuid='GPU-fixture')
             args = (package, build, root/'dxc.dll', root/'nvrtc.dll', 'a'*40, gpu)
             settings = ci_config.make_config(*args, [89, 120])
             self.assertEqual(settings['arch'], '120')

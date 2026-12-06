@@ -15,6 +15,26 @@ from runtime_quality import assess, assess_pair
 
 
 class SuiteTests(unittest.TestCase):
+    def test_hardware_identity_survives_guest_rename_but_splits_machine_changes(self):
+        from machine_identity import machine_key
+        data, row = self.fixture()
+        legacy = report.contract(data, row)
+        data['environment']['measurement_identity'] = dict(cpu='Windows-test-14cpu', gpu_uuid='GPU-a')
+        expected, machine = report.contract(data, row), machine_key(data['environment'])
+        self.assertNotEqual(expected, legacy)
+        data['environment']['host'] = 'another-guest'
+        self.assertEqual(report.contract(data, row), expected)
+        self.assertEqual(machine_key(data['environment']), machine)
+        for field in ('cpu', 'gpu_uuid'):
+            changed = copy.deepcopy(data)
+            changed['environment']['measurement_identity'][field] += '-changed'
+            self.assertNotEqual(report.contract(changed, row), expected)
+            self.assertNotEqual(machine_key(changed['environment']), machine)
+        for invalid in (None, {}, dict(cpu='', gpu_uuid='GPU-a'), dict(cpu='cpu', gpu_uuid='GPU-')):
+            data['environment']['measurement_identity'] = invalid
+            with self.assertRaisesRegex(ValueError, 'hardware identity'):
+                report.contract(data, row)
+
     def test_cuda_architecture_uses_selected_compiler_vocabulary(self):
         for arch, capability, flags in (
             ('89', 'cuda_sm_8_9', ['-capability', 'cuda_sm_8_9']),

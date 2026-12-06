@@ -250,7 +250,8 @@ jobs:
           # (daily labels share the swept commit's DATE, so several points can
           # share a date and series order alone cannot identify this run's).
           echo "PERF_LABEL=$LABEL" >> "$GITHUB_ENV"
-          echo "PERF_OBSERVED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          OBSERVED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "PERF_OBSERVED_AT=$OBSERVED_AT" >> "$GITHUB_ENV"
           # Also a job OUTPUT, not only job-scoped env: the analyze job runs on
           # a different machine and cannot see this job's $GITHUB_ENV.
           echo "perf_label=$LABEL" >> "$GITHUB_OUTPUT"
@@ -282,6 +283,13 @@ jobs:
             python3 track.py register --results "$RESULTS" --index "$RESULTS/index.json" \
               --label "$LABEL" --commit "$COMMIT" --corpus-sha "$CORPUS_SHA" \
               --commit-time "$COMMIT_TIME"
+          elif python3 track.py --help | grep -q 'write-meta'; then
+            # Keep actual runner/provenance in one-off artifacts without registering tracking.
+            python3 track.py write-meta --results "$RESULTS" --label "$LABEL" \
+              --commit "$COMMIT" --corpus-sha "$CORPUS_SHA" --commit-time "$COMMIT_TIME" \
+              --observed-at "$OBSERVED_AT"
+          else
+            echo "::warning::Selected legacy suite cannot record one-off measurement metadata"
           fi
 
       # Confirmation must reuse this host and compiler, before publishing. A

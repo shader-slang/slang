@@ -7,9 +7,13 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 import suite
 from measure import digest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'compile-perf'))
+from track import runner_id
 
 
 RHI_REVISION = 'b856e6350ea09f63a16a6c7497faa1d741fdd735'
@@ -71,6 +75,7 @@ def make_config(package, build, dxc, nvrtc, revision, gpu, supported):
     return dict(suite.DEFAULTS, **{key: str(value.resolve()) for key, value in paths.items()},
                 driver_id='NVIDIA ' + gpu['driver'], arch=gpu['arch'],
                 slang_revision=revision, rounds=3,
+                measurement_identity=dict(cpu=runner_id(), gpu_uuid=gpu['uuid']),
                 reference_dependencies={key: [str(p.resolve()) for p in group]
                                         for key, group in dependencies.items()},
                 expected_runtime=dict(adapter=gpu['name'], rhi=RHI_REVISION))
@@ -99,7 +104,8 @@ def main():
     # Hashes split report cohorts if a provisioned compiler changes in place.
     # No claim of driver or hardware qualification follows from this preflight:
     # the complete collection still checks output, runtime identity and stability.
-    evidence = dict(gpu=gpu, rhi_revision=rhi, nvrtc_supported_architectures=supported,
+    evidence = dict(gpu=gpu, measurement_identity=settings['measurement_identity'],
+                    rhi_revision=rhi, nvrtc_supported_architectures=supported,
                     compiler_revision=revision,
                     reference_dependencies=suite.reference_dependencies(settings),
                     libraries={key: dict(path=str(path.resolve()), sha256=digest(path))

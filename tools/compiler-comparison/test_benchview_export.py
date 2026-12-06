@@ -45,6 +45,19 @@ class ComparisonBenchViewTests(unittest.TestCase):
     def convert(self, data=None):
         return exporter.submissions(data or self.fixture(), 'Windows', 'job-1')
 
+    def test_guest_names_do_not_change_hardware_series(self):
+        data = self.fixture()
+        data['environment']['measurement_identity'] = dict(cpu='Windows-test-14cpu', gpu_uuid='GPU-a')
+        original = self.convert(data)[0]['observations'][0]
+        data['environment']['host'] = 'another-guest'
+        renamed = self.convert(data)[0]['observations'][0]
+        self.assertEqual(original['environment'], renamed['environment'])
+        self.assertEqual(original['case']['dimensions']['contract'], renamed['case']['dimensions']['contract'])
+        data['environment']['measurement_identity']['gpu_uuid'] = 'GPU-b'
+        changed = self.convert(data)[0]['observations'][0]
+        self.assertNotEqual(original['environment'], changed['environment'])
+        self.assertNotEqual(original['case']['dimensions']['contract'], changed['case']['dimensions']['contract'])
+
     def test_determinism_boundaries_and_separate_phase_stack(self):
         data = self.fixture()
         original = copy.deepcopy(data)
