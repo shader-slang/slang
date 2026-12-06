@@ -13,7 +13,35 @@ from runtime_quality import assess_pair, DEFAULT_MAX_ROUND_SPREAD
 def esc(value): return html.escape(str(value), quote=True)
 
 
-def panel(labels, series, title, unit):
+def configuration_panel(labels, series, title, unit):
+    """Use a common scale for independent configurations, with thin reference bars."""
+    maximum = max(value for _,_,values in series for value in values if value is not None) or 1
+    body = ['<div class="chart"><h4>'+esc(title)+'</h4>']
+    for i,label in enumerate(labels):
+        body.append('<p><strong>'+esc(label)+'</strong></p>')
+        body.append(f'<svg viewBox="0 0 1000 {len(series)*30+8}" role="img" aria-label="{esc(label)}">')
+        for j,(name,color,values) in enumerate(series):
+            value = values[i]
+            y = j*30+4
+            body.append(f'<text x="8" y="{y+14}">{esc(name)}</text>')
+            if value is None:
+                body.append(f'<text x="160" y="{y+14}">Unavailable</text>')
+                continue
+            height = 18 if name == 'slang' or name.startswith('slang ') else 6
+            width = value/maximum*730
+            body.append(f'<rect x="160" y="{y+(18-height)//2}" width="{width:.3f}" height="{height}" fill="{color}">'
+                        f'<title>{esc(name)}: {value:.3f} {esc(unit)}</title></rect>'
+                        f'<text x="{165+width:.3f}" y="{y+14}">{value:.3f} {esc(unit)}</text>')
+        body.append('</svg>')
+    return ''.join(body)+'</div>'
+
+
+def panel(labels, series, title, unit, configurations=False):
+    if not any(value is not None for _,_,values in series for value in values):
+        return ('<div class="chart"><h4>'+esc(title)+'</h4>'
+                '<p>No qualified measurements. See the quality results below; compile results remain available.</p></div>')
+    if configurations:
+        return configuration_panel(labels, series, title, unit)
     # Keep axis labels inside a responsive SVG, including the final release label.
     # Local branch names can exceed the available tick spacing. Number those
     # ticks and retain every full name in a wrapping key beneath the graph.
@@ -135,11 +163,11 @@ def render(results):
                     for mode,colors in (('cold',('#1769aa','#d47315')),('warm',('#659eca','#f1b878'))):
                         for impl,color in zip(('slang',ref),colors):
                             series.append((impl+' '+mode,color,[indexed[l][1]['compile'][impl][mode]['timers']['api_ms']['median'] if l in indexed else None for l in labels]))
-                    body+=panel(labels,series,'Lean compilation — API only','ms')
+                    body+=panel(labels,series,'Lean compilation — API only','ms', configurations=kind=='local')
                     quality={d['label']:assess_pair(r['runtime'],d['config'],r.get('batch',d['config'].get('batch'))) for d,r in points}
                     qualified={d['label']:r['stable'] and all(v['stable'] for v in quality[d['label']].values()) for d,r in points}
                     runtime=[(impl,color,[indexed[l][1]['runtime_summary'][impl]['median']*1000 if l in indexed and qualified[l] else None for l in labels]) for impl,color in (('slang','#1769aa'),(ref,'#d47315'))]
-                    body+=panel(labels,runtime,'GPU runtime per iteration','µs')
+                    body+=panel(labels,runtime,'GPU runtime per iteration','µs', configurations=kind=='local')
                     body+='<p>Runtime quality is reassessed from archived samples without changing them. Both implementations must pass pooled and within-round MAD, minimum batch duration in every round, and between-round median spread. Failed quality checks leave both runtime series and the ratio unavailable; compile results remain visible.</p>'
                     cfg=points[0][0]['config']
                     body+=f'<p>Limits: MAD {cfg["max_mad"]:.1%}; round spread {cfg.get("max_round_spread",DEFAULT_MAX_ROUND_SPREAD):.1%}; each round’s median batch ≥ {cfg["min_batch_ms"]:g} ms. Round spread is (maximum − minimum round median) / median of round medians. These are repeatability checks, not regression thresholds.</p>'

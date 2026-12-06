@@ -126,9 +126,9 @@ class SuiteTests(unittest.TestCase):
         self.assertTrue(row['stable'])  # Original pooled-only collection flag.
         panels=[]
         original=report.panel
-        def capture(labels,series,title,unit):
+        def capture(labels,series,title,unit,configurations=False):
             panels.append((title,series))
-            return original(labels,series,title,unit)
+            return original(labels,series,title,unit,configurations=configurations)
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'compiler-comparison/daily/2026-12-01/attempt/results.json'
             suite.write(path,data)
