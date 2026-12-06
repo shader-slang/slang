@@ -13,6 +13,7 @@
 // "expansion present, native call absent, expansion still inlined".
 // CHECK_DOUBLE: outputs_0
 // CHECK_DOUBLE-NOT: determinant(
+// CHECK_DOUBLE-NOT: __determinantExpansion
 // CHECK_DOUBLE: {{.*\*.*-.*}}
 // CHECK_DOUBLE: computeDouble
 // CHECK_DOUBLE-NOT: determinant(
