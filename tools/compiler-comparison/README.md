@@ -304,6 +304,15 @@ or remote submission; the nightly workflow owns those steps.
 
 ## Verification
 
+CUDA architecture selection uses the measured Slang compiler's capability vocabulary.
+An untimed discovery process selects the same option for API and CLI profiling:
+the named capability when available, otherwise an explicit NVRTC architecture argument.
+This supports targets such as RTX 5090 (`compute_120`) before Slang names their
+capabilities. It does not enable Slang language features that require a newer
+capability. Both Slang and reference PTX must name the requested target before
+any GPU measurement. Older releases that cannot honor the downstream override
+remain failed, archived attempts; they never fall back to a different target.
+
 ```powershell
 python -m unittest discover -s tools/compiler-comparison -p 'test_*.py'
 ```

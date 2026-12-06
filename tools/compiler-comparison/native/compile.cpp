@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <iterator>
 #include <nvrtc.h>
@@ -34,7 +35,6 @@ static double milliseconds(Clock::time_point start)
 // Only the separate profiling executable contains these clocks or accumulators.
 #ifdef COMPARISON_PROFILE
 #include <cstring>
-#include <iomanip>
 #include <map>
 #include <psapi.h>
 // Called only after apiMs is captured, in the separate profiling executable.
@@ -149,6 +149,13 @@ struct Compiler
         }
     }
 
+    std::string cudaCapabilityName()
+    {
+        std::string name = "cuda_sm_" + architecture.substr(0, architecture.size() - 1) + "_" +
+                           architecture.substr(architecture.size() - 1);
+        return global->findCapability(name.c_str()) == SLANG_CAPABILITY_UNKNOWN ? "" : name;
+    }
+
     // Every call creates fresh session/program state; output caches are never reused.
     std::vector<char> compile(const std::string& source, const std::string& target)
     {
@@ -160,11 +167,25 @@ struct Compiler
             slang::CompilerOptionEntry options[2] = {};
             options[0].name = slang::CompilerOptionName::Optimization;
             options[0].value.intValue0 = SLANG_OPTIMIZATION_LEVEL_MAXIMAL;
-            options[1].name = slang::CompilerOptionName::Capability;
-            options[1].value.intValue0 = global->findCapability(
-                ("cuda_sm_" + architecture.substr(0, architecture.size() - 1) + "_" +
-                 architecture.substr(architecture.size() - 1))
-                    .c_str());
+            // Slang can use newer NVRTC targets before it names their capabilities.
+            // Never pass UNKNOWN as a capability: that silently selects NVRTC's default.
+            std::string archArgument = "--gpu-architecture=compute_" + architecture;
+            if (target == "cuda")
+            {
+                auto capability = cudaCapabilityName();
+                if (!capability.empty())
+                {
+                    options[1].name = slang::CompilerOptionName::Capability;
+                    options[1].value.intValue0 = global->findCapability(capability.c_str());
+                }
+                else
+                {
+                    options[1].name = slang::CompilerOptionName::DownstreamArgs;
+                    options[1].value.kind = slang::CompilerOptionValueKind::String;
+                    options[1].value.stringValue0 = "nvrtc";
+                    options[1].value.stringValue1 = archArgument.c_str();
+                }
+            }
             td.compilerOptionEntries = options;
             td.compilerOptionEntryCount = target == "cuda" ? 2 : 1;
             slang::SessionDesc desc = {};
@@ -335,6 +356,24 @@ struct Compiler
 // One-shot mode includes teardown in parent wall time; service mode retains only compiler context.
 int main(int argc, char** argv)
 {
+    // Untimed discovery runs in its own process, outside cold/warm measurements.
+    if (argc == 6 && std::string(argv[1]) == "slang" && std::string(argv[3]) == "cuda" &&
+        std::string(argv[5]) == "architecture")
+    {
+        try
+        {
+            Compiler compiler;
+            compiler.initialize(argv[2], argv[1], argv[4]);
+            std::cout << "{\"architecture\":" << std::quoted(compiler.architecture)
+                      << ",\"capability\":" << std::quoted(compiler.cudaCapabilityName()) << "}\n";
+            return 0;
+        }
+        catch (const std::exception& e)
+        {
+            std::cerr << e.what() << "\n";
+            return 1;
+        }
+    }
     if (argc != 8)
     {
         std::cerr << "kind library target architecture source output once|service\n";

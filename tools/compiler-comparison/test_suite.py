@@ -15,6 +15,26 @@ from runtime_quality import assess, assess_pair
 
 
 class SuiteTests(unittest.TestCase):
+    def test_cuda_architecture_uses_selected_compiler_vocabulary(self):
+        for arch, capability, flags in (
+            ('89', 'cuda_sm_8_9', ['-capability', 'cuda_sm_8_9']),
+            ('120', '', ['-Xnvrtc', '--gpu-architecture=compute_120']),
+            ('120', 'cuda_sm_12_0', ['-capability', 'cuda_sm_12_0']),
+        ):
+            with self.subTest(arch=arch, capability=capability):
+                with patch.object(suite.subprocess, 'check_output', return_value=json.dumps(
+                        dict(architecture=arch, capability=capability))) as query:
+                    self.assertEqual(suite.cuda_architecture_flags('driver', 'slang.dll', arch, {}), flags)
+                    self.assertEqual(query.call_args.args[0],
+                                     ['driver', 'slang', 'slang.dll', 'cuda', arch, 'architecture'])
+
+    def test_cuda_architecture_rejects_mismatched_discovery(self):
+        for result in ({}, dict(architecture='89', capability='cuda_sm_8_9'),
+                       dict(architecture='120', capability='cuda_sm_9_0')):
+            with patch.object(suite.subprocess, 'check_output', return_value=json.dumps(result)):
+                with self.assertRaises(ValueError):
+                    suite.cuda_architecture_flags('driver', 'slang.dll', '120', {})
+
     def test_compiler_policy_does_not_mutate_runtime_or_parent(self):
         runtime = dict(PATH='test', CUDA_CACHE_DISABLE='0')
         compiler = suite.compiler_environment(runtime)

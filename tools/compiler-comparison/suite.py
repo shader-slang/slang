@@ -123,6 +123,19 @@ def profile_cli(slangc, spec, samples, directory, env):
     return json.loads(result.read_text(encoding='utf-8'))
 
 
+def cuda_architecture_flags(driver, library, architecture, env):
+    """Use the selected Slang's capability vocabulary, queried in a separate process."""
+    arch = str(architecture)
+    result = json.loads(subprocess.check_output(
+        [str(driver), 'slang', str(library), 'cuda', arch, 'architecture'],
+        env=env, text=True, timeout=120))
+    capability = f'cuda_sm_{arch[:-1]}_{arch[-1]}'
+    if result.get('architecture') != arch or result.get('capability') not in ('', capability):
+        raise ValueError('Invalid CUDA architecture discovery result')
+    return (['-capability', capability] if result['capability'] else
+            ['-Xnvrtc', '--gpu-architecture=compute_' + arch])
+
+
 def reference_dependencies(settings):
     """Record companion files outside timing; this is not loaded-module telemetry."""
     return {kind: {Path(p).name.lower(): digest(p) for p in paths}
@@ -157,6 +170,9 @@ def collect(settings, results, kind, label):
                     binaries={key:digest(settings[key]) for key in ('compile_driver','runtime_driver','profile_driver')}, rows=[])
         if 'reference_dependencies' in settings:
             data['reference_dependencies'] = reference_dependencies(settings)
+        if 'cuda' in settings['backends']:
+            data['cuda_architecture_flags'] = cuda_architecture_flags(
+                settings['compile_driver'], libraries['slang'], settings['arch'], env)
     except Exception as error:
         data['error'] = str(error)
         write(output/'results.json', data)
@@ -174,7 +190,9 @@ def collect(settings, results, kind, label):
                 if backend == 'cuda':
                     for impl in ('slang', reference):
                         target = re.search(rb'\.target\s+sm_(\d+)', (directory/(impl+'.bin')).read_bytes())
-                        if not target or target[1].decode() != str(settings['arch']): raise ValueError('PTX target mismatch')
+                        if not target or target[1].decode() != str(settings['arch']):
+                            actual = target[1].decode() if target else 'missing'
+                            raise ValueError(f'{impl} PTX target sm_{actual} differs from requested sm_{settings["arch"]}; selected compiler may not support this architecture')
                 runtime = {impl: [] for impl in compiled}
                 for round_index in range(settings['rounds']):
                     order = list(compiled) if round_index % 2 == 0 else list(reversed(compiled))
@@ -192,7 +210,7 @@ def collect(settings, results, kind, label):
                 runtime_summary = {impl:summary([v for r in rounds for v in r['gpu_ms']]) for impl,rounds in runtime.items()}
                 flags = ['-target', 'ptx' if backend == 'cuda' else 'dxil', '-profile', 'sm_6_6', '-O3', '-matrix-layout-row-major',
                          '-dxc-path', str(libraries['dxc'].parent), '-nvrtc-path', str(libraries['nvrtc'].with_suffix(''))]
-                if backend == 'cuda': flags += ['-capability', f"cuda_sm_{str(settings['arch'])[:-1]}_{str(settings['arch'])[-1]}"]
+                if backend == 'cuda': flags += data['cuda_architecture_flags']
                 spec = dict(name=case, bucket='compiler_comparison', default_size=1,
                                     source_dir=str(directory), main_file='main.slang', extra_flags=flags, downstream_required=True)
                 profile = profile_cli(slangc, spec, settings['profile_samples'], directory, env)
