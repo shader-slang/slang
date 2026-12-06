@@ -10680,57 +10680,80 @@ matrix<T, N, M> degrees(matrix<T, N, M> x)
     }
 }
 
+// Compute the determinant of a matrix with element-type arithmetic (a Laplace
+// expansion along the first row), rather than through a target's native intrinsic,
+// so the result carries the precision of the element type on every target.
+// `determinant` routes `double` matrices here on all targets (the native intrinsics
+// are not uniformly double-capable: DXC's HLSL `determinant` overloads are
+// `float`-only, so a `double` matrix handed to the native intrinsic is silently
+// narrowed to `float`), and the targets without a native determinant intrinsic use
+// it as their fallback. It is forced inline so the fallback targets' textual
+// emission keeps the expansion inside `determinant` itself, as it was before the
+// helper was extracted.
+__generic<T : __BuiltinFloatingPointType, let N : int>
+[__readNone]
+[ForceInline]
+T __determinantExpansion(matrix<T,N,N> m)
+{
+    static_assert(N >= 1 && N <= 4, "determinant is only implemented up to 4x4 matrices");
+    if (N == 1)
+    {
+        return m[0][0];
+    }
+    else if (N == 2)
+    {
+        return m[0][0] * m[1][1] - m[0][1] * m[1][0];
+    }
+    else if (N == 3)
+    {
+        return
+            m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+          - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+          + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    }
+    else // if (N == 4)
+    {
+        // `a`..`f` are the six 2x2 minors of the bottom two rows; for example `a`
+        // spans columns 2 and 3. Every first-row cofactor below reuses two of them.
+        T a = m[2][2] * m[3][3] - m[2][3] * m[3][2];
+        T b = m[2][1] * m[3][3] - m[2][3] * m[3][1];
+        T c = m[2][1] * m[3][2] - m[2][2] * m[3][1];
+        T d = m[2][0] * m[3][3] - m[2][3] * m[3][0];
+        T e = m[2][0] * m[3][2] - m[2][2] * m[3][0];
+        T f = m[2][0] * m[3][1] - m[2][1] * m[3][0];
+        return
+            m[0][0] * (m[1][1] * a - m[1][2] * b + m[1][3] * c)
+          - m[0][1] * (m[1][0] * a - m[1][2] * d + m[1][3] * e)
+          + m[0][2] * (m[1][0] * b - m[1][1] * d + m[1][3] * f)
+          - m[0][3] * (m[1][0] * c - m[1][1] * e + m[1][2] * f);
+    }
+}
+
 /// Compute matrix determinant.
 /// @param m The matrix.
 /// @return The determinant of the matrix.
-/// @category math
 /// @remarks For `double` matrices the determinant is computed with element-type
-///     arithmetic (a Laplace expansion) rather than the target's native intrinsic,
-///     because the native `determinant` intrinsics are not available for `double`
-///     matrices and would silently narrow the matrix to `float`.
+///     arithmetic on every target rather than through the target's native
+///     intrinsic: the native intrinsics are not uniformly double-capable (on HLSL,
+///     for example, DXC's `determinant` overloads are `float`-only and would
+///     silently narrow a `double` matrix to `float`), so the expansion guarantees
+///     the same full-`double` result on every target.
+/// @category math
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [PreferCheckpoint]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm)]
 T determinant(matrix<T,N,N> m)
 {
+    // The native `determinant` intrinsics are not uniformly double-capable (on HLSL,
+    // for example, DXC provides `determinant` overloads for `float` matrices alone),
+    // so a `double` matrix handed to a native intrinsic is silently narrowed to
+    // `float` on the targets without a double overload. Computing `double` matrices
+    // with element-type arithmetic on every target keeps the precision uniform
+    // instead of depending on which targets happen to offer a double intrinsic.
     if (T is double)
     {
-        // The native `determinant` intrinsics are not available for `double` matrices
-        // (for example, DXC provides `determinant` overloads for `float` matrices
-        // alone), so a `double` matrix uses the same Laplace expansion as the
-        // fallback arm below instead of being narrowed to `float` by a float-only
-        // native overload.
-        static_assert(N >= 1 && N <= 4, "determinant is only implemented up to 4x4 matrices");
-        if (N == 1)
-        {
-            return m[0][0];
-        }
-        else if (N == 2)
-        {
-            return m[0][0] * m[1][1] - m[0][1] * m[1][0];
-        }
-        else if (N == 3)
-        {
-            return
-                m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-              - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-              + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-        }
-        else// if (N == 4)
-        {
-            T a = m[2][2] * m[3][3] - m[2][3] * m[3][2];
-            T b = m[2][1] * m[3][3] - m[2][3] * m[3][1];
-            T c = m[2][1] * m[3][2] - m[2][2] * m[3][1];
-            T d = m[2][0] * m[3][3] - m[2][3] * m[3][0];
-            T e = m[2][0] * m[3][2] - m[2][2] * m[3][0];
-            T f = m[2][0] * m[3][1] - m[2][1] * m[3][0];
-            return
-                m[0][0] * (m[1][1] * a - m[1][2] * b + m[1][3] * c)
-              - m[0][1] * (m[1][0] * a - m[1][2] * d + m[1][3] * e)
-              + m[0][2] * (m[1][0] * b - m[1][1] * d + m[1][3] * f)
-              - m[0][3] * (m[1][0] * c - m[1][1] * e + m[1][2] * f);
-        }
+        return __determinantExpansion(m);
     }
     __target_switch
     {
@@ -10743,36 +10766,7 @@ T determinant(matrix<T,N,N> m)
     case wgsl: __intrinsic_asm "determinant";
     case cuda:
     default:
-        static_assert(N >= 1 && N <= 4, "determinant is only implemented up to 4x4 matrices");
-        if (N == 1)
-        {
-            return m[0][0];
-        }
-        else if (N == 2)
-        {
-            return m[0][0] * m[1][1] - m[0][1] * m[1][0];
-        }
-        else if (N == 3)
-        {
-            return
-                m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-              - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-              + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-        }
-        else// if (N == 4)
-        {
-            T a = m[2][2] * m[3][3] - m[2][3] * m[3][2];
-            T b = m[2][1] * m[3][3] - m[2][3] * m[3][1];
-            T c = m[2][1] * m[3][2] - m[2][2] * m[3][1];
-            T d = m[2][0] * m[3][3] - m[2][3] * m[3][0];
-            T e = m[2][0] * m[3][2] - m[2][2] * m[3][0];
-            T f = m[2][0] * m[3][1] - m[2][1] * m[3][0];
-            return
-                m[0][0] * (m[1][1] * a - m[1][2] * b + m[1][3] * c)
-              - m[0][1] * (m[1][0] * a - m[1][2] * d + m[1][3] * e)
-              + m[0][2] * (m[1][0] * b - m[1][1] * d + m[1][3] * f)
-              - m[0][3] * (m[1][0] * c - m[1][1] * e + m[1][2] * f);
-        }
+        return __determinantExpansion(m);
     }
 }
 
