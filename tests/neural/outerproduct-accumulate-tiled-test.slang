@@ -8,9 +8,9 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0 -xslang -DTEST_SIZE=32
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0 -xslang -DTEST_SIZE=64
 
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0 -xslang -DTEST_SIZE=16 -xslang -DTEST_METAL=1
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0 -xslang -DTEST_SIZE=32 -xslang -DTEST_METAL=1
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0 -xslang -DTEST_SIZE=64 -xslang -DTEST_METAL=1
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0 -xslang -DTEST_SIZE=16
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0 -xslang -DTEST_SIZE=32
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0 -xslang -DTEST_SIZE=64
 
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUFFER):-output-using-type -xslang -experimental-feature -xslang -DTEST_HALF=0 -xslang -DTEST_SIZE=16
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUFFER):-output-using-type -xslang -experimental-feature -xslang -DTEST_HALF=0 -xslang -DTEST_SIZE=32
@@ -23,10 +23,6 @@
 #pragma warning(disable: 41017)
 import slang.neural;
 import common;
-
-#ifndef TEST_METAL
-#define TEST_METAL 0
-#endif
 
 // TEST_INPUT: ubuffer(data=[0], stride=4, count=1):out, name=resultBuffer
 RWStructuredBuffer<uint> resultBuffer;
@@ -52,7 +48,7 @@ static const int TotalShMemSizeA = ShMemSizeA * workgroupCount;
 static const int TotalShMemSizeB = ShMemSizeB * workgroupCount * sizeof(DType)/sizeof(half);
 
 public struct TestShMemSize : ISharedMemorySize {
-#if TEST_METAL
+#if defined(TARGETS_METAL)
     public static const uint Bytes = 32768;
 #else
     public static const uint Bytes = (TotalShMemSizeA + TotalShMemSizeB) * sizeof(uint4);

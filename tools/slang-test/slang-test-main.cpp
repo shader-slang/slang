@@ -5250,7 +5250,7 @@ TestResult runComputeComparisonImpl(
         cmdLine.addArg(arg);
     }
 
-    // The test of a target defines `SLANG_TEST_<TARGET>`, so that the shader can pick the code for
+    // The test of a target defines `TARGETS_<TARGET>`, so that the shader can pick the code for
     // one target.
     if (input.testOptions->target)
     {

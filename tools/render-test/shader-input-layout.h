@@ -341,6 +341,11 @@ public:
 
     Slang::Index findEntryIndexByName(const Slang::String& name) const;
 
+    /// Returns true if an input of the layout is an acceleration structure (an
+    /// `AccelerationStructure` value in a `TEST_INPUT` line). render-test builds its
+    /// acceleration structure only for such a layout.
+    bool usesAccelerationStructure() const;
+
     void parse(Slang::RandomGenerator* rand, const char* source);
 
     /// Writes a binding, if bindRoot is set, will try to honor the underlying type when outputting.

@@ -9,7 +9,7 @@
 //TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-output-using-type
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib
 
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):-output-using-type -xslang -DMETAL_COMPUTE
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 1 -1], stride=4):name=inputBuffer
 RWStructuredBuffer<int> inputBuffer;

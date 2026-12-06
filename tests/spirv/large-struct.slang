@@ -1,6 +1,6 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -profile glsl_460
-//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type -xslang -g0
-//TEST:COMPARE_COMPUTE(targets=dx12+cuda+cpu, filecheck-buffer=BUF):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF, cache-device=false):-output-using-type -xslang -g0
+//TEST:COMPARE_COMPUTE(targets=dx12+cuda+cpu, filecheck-buffer=BUF, cache-device=false):-output-using-type
 
 // Check that when generating spirv directly, we do not load the entire big array
 // from the constant buffer into registers.
