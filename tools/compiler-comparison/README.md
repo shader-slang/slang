@@ -304,6 +304,16 @@ or remote submission; the nightly workflow owns those steps.
 
 ## Verification
 
+CI uses 16,777,216 elements and 512 dispatches per batch for `material_8`, so
+each dispatch does more GPU work and depends less on repeated host submission.
+`material_32` uses 1,024 dispatches to clear the minimum batch duration on RTX 5090.
+Local configurations can use `elements_by_case` to override the default element
+count for an existing case. Actual element counts and batch sizes are recorded
+per result and split incompatible comparison histories. Runtime timestamps include
+CUDA parameter copies and gaps between dispatches; they exclude input buffer
+uploads, compilation, JIT and CPU validation. The 20 ms batch and 5% quality gates
+apply to both implementations.
+
 CI records the compile-perf CPU fingerprint and the NVIDIA GPU UUID in each
 comparison result. These form the hardware identity used for history grouping
 and BenchView; the observed guest hostname remains available as provenance.

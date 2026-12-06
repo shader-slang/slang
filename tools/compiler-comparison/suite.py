@@ -19,7 +19,7 @@ from measure import compile_pair, digest, summary, lifecycle
 from runtime_quality import assess_pair, DEFAULT_MAX_ROUND_SPREAD
 
 CASES = ('registers_16', 'registers_48', 'loops_8', 'loops_32', 'material_8', 'material_32')
-DEFAULTS = dict(cases=list(CASES), backends=['cuda', 'd3d12'], arch='89', elements=2097152,
+DEFAULTS = dict(cases=list(CASES), backends=['cuda', 'd3d12'], arch='89', elements=2097152, elements_by_case={},
                 batches=dict(registers_16=32, registers_48=8, loops_8=256, loops_32=64, material_8=2048, material_32=512), compile_samples=7, runtime_samples=10, profile_samples=5, rounds=2,
                 max_mad=0.05, max_round_spread=DEFAULT_MAX_ROUND_SPREAD, min_batch_ms=20, compiler_cache_policy="disabled")
 RUNTIME_POLICY = 'gpu-conditioning-1000ms-after-validation-v1'
@@ -50,7 +50,11 @@ def config(path):
     for key in ('compile_samples', 'runtime_samples', 'profile_samples'):
         if type(data[key]) is not int or not 3 <= data[key] <= 1000: raise ValueError(f'Invalid {key}')
     if type(data['rounds']) is not int or not 2 <= data['rounds'] <= 20: raise ValueError('Require at least two alternating rounds')
-    if not 65536 <= data['elements'] <= 16777216 or data['elements'] % 256: raise ValueError('Invalid element count')
+    if not isinstance(data['elements_by_case'], dict) or set(data['elements_by_case']) - set(CASES):
+        raise ValueError('Invalid per-case element counts')
+    if any(type(n) is not int or not 65536 <= n <= 16777216 or n % 256
+           for n in [data['elements'], *data['elements_by_case'].values()]):
+        raise ValueError('Invalid element count')
     if set(data['batches']) != set(CASES) or any(type(v) is not int or not 1 <= v <= 2048 for v in data['batches'].values()):
         raise ValueError('Specify a fixed batch for every case')
     if not re.fullmatch(r'\d{2,3}', str(data['arch'])): raise ValueError('Invalid CUDA architecture')
@@ -188,6 +192,7 @@ def collect(settings, results, kind, label):
             reference = 'nvrtc' if backend == 'cuda' else 'dxc'
             for case in settings['cases']:
                 batch = settings['batches'][case]
+                elements = settings.get('elements_by_case', {}).get(case, settings['elements'])
                 directory = output/backend/case
                 shutil.copytree(HERE/'shaders'/case, directory)
                 compiled = compile_pair(settings['compile_driver'], libraries, backend, str(settings['arch']), directory,
@@ -203,7 +208,7 @@ def collect(settings, results, kind, label):
                     order = list(compiled) if round_index % 2 == 0 else list(reversed(compiled))
                     for impl in order:
                         command = [settings['runtime_driver'], backend, case, str(directory), str(directory/(impl+'.bin')),
-                                   str(settings['elements']), str(batch), str(settings['runtime_samples'])]
+                                   str(elements), str(batch), str(settings['runtime_samples'])]
                         process = subprocess.run(command, env=runtime_env, capture_output=True, text=True, timeout=600)
                         (directory/f'{impl}-runtime-{round_index}.log').write_text(process.stderr, encoding='utf-8')
                         if process.returncode: raise RuntimeError(f'{backend}/{case}/{impl}: {process.stderr}')
@@ -228,7 +233,7 @@ def collect(settings, results, kind, label):
                 reference_profile = lifecycle(settings['profile_driver'], libraries[reference], backend, str(settings['arch']), directory,
                                               env, settings['profile_samples'], digest(directory/(reference+'.bin')), kind=reference,
                                               dependencies=settings.get('reference_dependencies', {}).get(reference))
-                row = dict(lifecycle=api_profile, reference_lifecycle=reference_profile, batch=batch, case=case, backend=backend, reference=reference, compile=compiled, runtime=runtime,
+                row = dict(lifecycle=api_profile, reference_lifecycle=reference_profile, elements=elements, batch=batch, case=case, backend=backend, reference=reference, compile=compiled, runtime=runtime,
                            runtime_summary=runtime_summary, runtime_quality=runtime_quality, stable=stable, profile=profile)
                 data['rows'].append(row)
                 write(output/'results.json', data)

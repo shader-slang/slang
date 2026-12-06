@@ -15,6 +15,23 @@ from runtime_quality import assess, assess_pair
 
 
 class SuiteTests(unittest.TestCase):
+    def test_per_case_size_splits_only_the_affected_contract_and_is_displayed(self):
+        data, row = self.fixture()
+        original = report.contract(data, row)
+        data['config']['elements_by_case'] = dict(material_8=16777216)
+        self.assertEqual(report.contract(data, row), original)
+        data['config']['elements_by_case']['loops_8'] = 16777216
+        row['elements'] = 16777216
+        self.assertNotEqual(report.contract(data, row), original)
+        with tempfile.TemporaryDirectory() as directory:
+            suite.write(Path(directory)/'compiler-comparison/daily/2026-12-01/new/results.json', data)
+            report.render(directory)
+            page = (Path(directory)/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')
+            self.assertIn('16,777,216 elements', page)
+        row['elements'] = 2097152
+        with self.assertRaisesRegex(ValueError, 'element count'):
+            report.contract(data, row)
+
     def test_hardware_identity_survives_guest_rename_but_splits_machine_changes(self):
         from machine_identity import machine_key
         data, row = self.fixture()

@@ -104,8 +104,16 @@ class ConfigTests(unittest.TestCase):
                 suite.write(path, dict(settings, expected_runtime=expected))
                 with self.subTest(expected=expected), self.assertRaisesRegex(ValueError, 'preflight'):
                     suite.config(path)
-            for name in ('cases', 'backends', 'elements', 'batches', 'compiler_cache_policy'):
+            for name in ('cases', 'backends', 'elements', 'compiler_cache_policy'):
                 self.assertEqual(settings[name], suite.DEFAULTS[name])
+            self.assertEqual(settings['elements_by_case'], dict(material_8=16777216))
+            self.assertEqual(settings['batches'], dict(suite.DEFAULTS['batches'], material_8=512, material_32=1024))
+            self.assertEqual(suite.DEFAULTS['batches']['material_8'], 2048)
+            for override in (None, [], {'unknown': 65536}, {'material_8': True},
+                             {'material_8': 16777217}, {'material_8': 2097152.0}):
+                suite.write(path, dict(settings, elements_by_case=override))
+                with self.subTest(override=override), self.assertRaisesRegex(ValueError, 'element count'):
+                    suite.config(path)
             with self.assertRaisesRegex(ValueError, 'does not support'):
                 ci_config.make_config(*args, [89])
             # Missing companion must fail before invoking any benchmark.

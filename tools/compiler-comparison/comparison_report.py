@@ -53,9 +53,17 @@ def panel(labels, series, title, unit, configurations=False):
     return '<div class="chart">' + svg.replace('<svg ', '<svg viewBox="0 0 1040 310" ', 1) + key + '</div>'
 
 
+def element_count(data, row):
+    elements = data['config'].get('elements_by_case', {}).get(row['case'], data['config']['elements'])
+    if row.get('elements', elements) != elements:
+        raise ValueError('Recorded element count differs from configuration')
+    return elements
+
+
 def contract(data, row):
     """Compiler identity may change; hardware, shaders, harness and reference may not."""
     case = row['case']
+    elements = element_count(data, row)
     payload = dict(cache_policy=data.get('cache_policy', {'requested': 'legacy/default-or-unrecorded'}), environment=environment_contract(data['environment']), harness=data['harness'],
                    sources={k:v for k,v in data['sources'].items() if f'/{case}/' in k.replace('\\','/')},
                    reference=data['libraries'][row['reference']],
@@ -64,6 +72,7 @@ def contract(data, row):
                    batch=row.get('batch',data['config'].get('batch')), timer_schema=row['profile']['timer_schema'])
     if 'reference_dependencies' in data:
         payload['reference_dependencies'] = data['reference_dependencies'][row['reference']]
+    payload['policy']['elements'] = elements
     if 'runtime_policy' in data:
         payload['runtime_policy'] = data['runtime_policy']
     payload['policy']['max_round_spread'] = data['config'].get('max_round_spread',DEFAULT_MAX_ROUND_SPREAD)
@@ -136,7 +145,7 @@ def render(results):
     for data in runs: latest[(data['kind'],data['label'])] = data
     links=[]
     for case in ('registers_16','registers_48','loops_8','loops_32','material_8','material_32'):
-        measured=[]; body='<p>Lean API timings compare Slang with NVRTC (CUDA) or DXC (HLSL). Cold includes library/context initialization; warm uses fresh requests in a resident context. OS caches are not flushed. GPU times are serialized batch throughput, excluding compile, JIT, upload and validation.</p>'
+        measured=[]; body='<p>Lean API timings compare Slang with NVRTC (CUDA) or DXC (HLSL). Cold includes library/context initialization; warm uses fresh requests in a resident context. OS caches are not flushed. GPU times are serialized batch throughput, excluding compile, JIT, input buffer uploads and validation. CUDA parameter copies and dispatch gaps are inside the GPU timestamp interval.</p>'
         body+='<p>Slang phases are measured separately with instrumentation. Exclusive slices tile compileInner, not lean API or process time. Initialization outside compileInner is excluded; output residuals may include downstream compiler work.</p>'
         for backend in ('cuda','d3d12'):
             backend_rows=[(d,r) for d in runs for r in d['rows'] if r['case']==case and r['backend']==backend]
@@ -155,7 +164,8 @@ def render(results):
                 if not cohorts: continue
                 body+=f'<h3>{title}</h3>'
                 for key,points in cohorts.items():
-                    body+=f'<p>Comparison contract {key} · {points[0][0]["config"]["elements"]:,} elements / batch {points[0][1].get("batch",points[0][0]["config"].get("batch"))}</p>'
+                    elements=element_count(*points[0])
+                    body+=f'<p>Comparison contract {key} · {elements:,} elements / batch {points[0][1].get("batch",points[0][0]["config"].get("batch"))}</p>'
                     body+=f'<p>Compiler cache policy: {esc(points[0][0].get("cache_policy", {}).get("requested", "legacy/default-or-unrecorded"))}. Cold means process-cold; OS caches are not flushed.</p>'
                     body+=f'<p>GPU warmup policy: {esc(points[0][0].get("runtime_policy", "legacy/unrecorded"))}. Conditioning is outside measured GPU samples.</p>'
                     indexed={d['label']:(d,r) for d,r in points}; labels=[d['label'] for d in selected]

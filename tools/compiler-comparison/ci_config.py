@@ -75,6 +75,8 @@ def make_config(package, build, dxc, nvrtc, revision, gpu, supported):
     return dict(suite.DEFAULTS, **{key: str(value.resolve()) for key, value in paths.items()},
                 driver_id='NVIDIA ' + gpu['driver'], arch=gpu['arch'],
                 slang_revision=revision, rounds=3,
+                elements_by_case=dict(material_8=16777216),
+                batches=dict(suite.DEFAULTS['batches'], material_8=512, material_32=1024),
                 measurement_identity=dict(cpu=runner_id(), gpu_uuid=gpu['uuid']),
                 reference_dependencies={key: [str(p.resolve()) for p in group]
                                         for key, group in dependencies.items()},
