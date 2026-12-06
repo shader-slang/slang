@@ -2,8 +2,8 @@
 
 #include "core/slang-smart-pointer.h"
 #include "slang-com-helper.h"
-#include "slang/ir/slang-ir.h"
 #include "slang.h" // `ISlangBlob`, named by `readSerializedModuleIR`
+#include "slang/ir/slang-ir.h"
 
 namespace Slang
 {
