@@ -10682,13 +10682,13 @@ matrix<T, N, M> degrees(matrix<T, N, M> x)
 
 // Compute the determinant of a matrix with element-type arithmetic (a Laplace
 // expansion along the first row), rather than through a target's native intrinsic,
-// so the result carries the precision of the element type on every target.
-// `determinant` routes `double` matrices here on all targets (the native intrinsics
-// are not uniformly double-capable: DXC's HLSL `determinant` overloads are
-// `float`-only, so a `double` matrix handed to the native intrinsic is silently
-// narrowed to `float`), and the targets without a native determinant intrinsic use
-// it as their fallback. It is forced inline so the fallback targets' textual
-// emission keeps the expansion inside `determinant` itself.
+// so the result carries the precision of the element type. This is the fallback
+// for targets without a native determinant intrinsic, and `determinant` also
+// routes `double` matrices here on every target that can emit `double` (the
+// routing rationale lives at the `T is double` branch in `determinant`). It is
+// forced inline so the emitted text keeps the expansion inside `determinant`
+// itself: without it an out-of-line `__determinantExpansion` function would
+// appear and change the shape of existing outputs.
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [ForceInline]
@@ -10749,8 +10749,9 @@ T determinant(matrix<T,N,N> m)
     // for example, DXC provides `determinant` overloads for `float` matrices alone),
     // so a `double` matrix handed to a native intrinsic is silently narrowed to
     // `float` on the targets without a double overload. Computing `double` matrices
-    // with element-type arithmetic on every target keeps the precision uniform
-    // instead of depending on which targets happen to offer a double intrinsic.
+    // with element-type arithmetic on every target that can emit `double` keeps the
+    // precision uniform instead of depending on which targets happen to offer a
+    // double intrinsic.
     if (T is double)
     {
         return __determinantExpansion(m);
