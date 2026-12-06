@@ -33,6 +33,8 @@ def contract(data, row):
                    policy={k:data['config'][k] for k in ('arch','elements','compile_samples','runtime_samples','profile_samples','rounds','max_mad','min_batch_ms')},
                    runtime={k:row['runtime']['slang'][0][k] for k in ('rhi','adapter','timestamp_frequency')},
                    batch=row.get('batch',data['config'].get('batch')), timer_schema=row['profile']['timer_schema'])
+    if 'runtime_policy' in data:
+        payload['runtime_policy'] = data['runtime_policy']
     payload['policy']['max_round_spread'] = data['config'].get('max_round_spread',DEFAULT_MAX_ROUND_SPREAD)
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:12]
 
@@ -124,6 +126,7 @@ def render(results):
                 for key,points in cohorts.items():
                     body+=f'<p>Comparison contract {key} · {points[0][0]["config"]["elements"]:,} elements / batch {points[0][1].get("batch",points[0][0]["config"].get("batch"))}</p>'
                     body+=f'<p>Compiler cache policy: {esc(points[0][0].get("cache_policy", {}).get("requested", "legacy/default-or-unrecorded"))}. Cold means process-cold; OS caches are not flushed.</p>'
+                    body+=f'<p>GPU warmup policy: {esc(points[0][0].get("runtime_policy", "legacy/unrecorded"))}. Conditioning is outside measured GPU samples.</p>'
                     indexed={d['label']:(d,r) for d,r in points}; labels=[d['label'] for d in selected]
                     series=[]
                     ref=points[0][1]['reference']

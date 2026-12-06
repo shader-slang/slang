@@ -1,5 +1,6 @@
 // Execute either compiler's exact output with identical bindings and GPU timing boundaries.
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -240,6 +241,20 @@ int main(int argc, char** argv)
             return 1;
     if (!bench.validate())
         return 1;
+    // CPU validation leaves the GPU idle. Recondition it for a fixed GPU-time budget
+    // before sampling; do not select samples or stop warming up based on stability.
+    double conditioningGpuMs = 0;
+    uint32_t conditioningBatches = 0;
+    auto conditioningStart = std::chrono::steady_clock::now();
+    while (conditioningGpuMs < 1000.0)
+    {
+        if (++conditioningBatches > 10000 || !bench.sample(ms))
+            return 1;
+        conditioningGpuMs += ms * bench.batch;
+    }
+    double conditioningWallMs = std::chrono::duration<double, std::milli>(
+                                    std::chrono::steady_clock::now() - conditioningStart)
+                                    .count();
     std::vector<double> timings(samples);
     for (auto& value : timings)
         if (!bench.sample(value))
@@ -247,7 +262,13 @@ int main(int argc, char** argv)
     if (!bench.validate())
         return 1;
     printf(
-        "{\"validated\":true,\"compiler\":\"%s\",\"rhi\":\"%s\",\"gpu_ms\":[",
+        "{\"runtime_policy\":\"gpu-conditioning-1000ms-after-validation-v1\",\"conditioning_gpu_"
+        "ms\":%.9g,\"conditioning_wall_ms\":%.9g,\"conditioning_batches\":%u,",
+        conditioningGpuMs,
+        conditioningWallMs,
+        conditioningBatches);
+    printf(
+        "\"validated\":true,\"compiler\":\"%s\",\"rhi\":\"%s\",\"gpu_ms\":[",
         bench.session->getGlobalSession()->getBuildTagString(),
         COMPARISON_RHI_REV);
     for (size_t i = 0; i < timings.size(); ++i)

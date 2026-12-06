@@ -66,6 +66,31 @@ class SuiteTests(unittest.TestCase):
         data['config'].update(rounds=3,runtime_samples=3)
         return data,row
 
+    def test_runtime_conditioning_rejects_old_or_incomplete_runners(self):
+        sample=dict(validated=True,compiler='2026.23',runtime_policy=suite.RUNTIME_POLICY,
+                    conditioning_gpu_ms=1010.5,conditioning_batches=32)
+        suite.validate_runtime_sample(sample,'v2026.23')
+        for field,value in [('runtime_policy',None),('runtime_policy','different'),
+                            ('conditioning_gpu_ms',999),('conditioning_gpu_ms',float('nan')),
+                            ('conditioning_gpu_ms',float('inf')),('conditioning_gpu_ms',True),
+                            ('conditioning_batches',0),('conditioning_batches',True),
+                            ('validated',False),('compiler','2026.22')]:
+            with self.subTest(field=field,value=value),self.assertRaises(ValueError):
+                suite.validate_runtime_sample(dict(sample,**{field:value}),'2026.23')
+
+    def test_runtime_conditioning_splits_history_and_is_displayed(self):
+        data,row=self.fixture()
+        original=report.contract(data,row)
+        data['runtime_policy']=suite.RUNTIME_POLICY
+        self.assertNotEqual(original,report.contract(data,row))
+        with tempfile.TemporaryDirectory() as directory:
+            suite.write(Path(directory)/'compiler-comparison/daily/2026-12-01/new/results.json',data)
+            report.render(directory)
+            page=(Path(directory)/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')
+            self.assertIn(suite.RUNTIME_POLICY,page)
+        del data['runtime_policy']
+        self.assertEqual(original,report.contract(data,row))
+
     def test_round_clusters_fail_even_when_pooled_mad_is_zero(self):
         rounds=[dict(gpu_ms=[value]*10) for value in (0.045,0.045,0.048)]
         quality=assess(rounds,512,round_count=3,samples=10,max_mad=.05,min_batch_ms=20)

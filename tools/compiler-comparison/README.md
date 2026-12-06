@@ -42,6 +42,22 @@ Use `--results <directory>` on every command to choose another local results roo
 
 The default workload dimensions are fixed: 2,097,152 elements, with per-case
 batches specified in `suite.DEFAULTS`. Both implementations use the same batch.
+Each runtime process performs three warmup batches, checks every output against
+CPU expectations, and then executes the same kernel batches for at least one
+second of accumulated GPU timestamp duration immediately before sampling. The
+CPU check can otherwise leave the GPU idle long enough to change timing behavior.
+This fixed warmup budget applies equally to Slang and reference binaries; it does
+not stop based on favorable timing or discard samples. The final CPU check remains
+after all timed samples. Conditioning and its wall-time overhead are excluded from
+GPU samples and compiler timings.
+
+Results record `runtime_policy`, actual conditioning GPU/wall duration, and batch
+count. Collection rejects an older runner or incomplete conditioning. The policy
+forms part of the history comparison contract, so older runtime results stay in
+separate cohorts. Existing quality checks still apply; conditioning does not prove
+that every GPU or driver will be stable. A three-round, six-case, two-backend suite
+has 72 runtime processes and therefore adds at least 72 seconds of GPU warmup.
+
 GPU samples require at least 20 ms for each round's median batch, at most 5%
 relative MAD both within every round and across pooled samples, and at most 5%
 spread between fresh-process round medians. Configure the latter independently

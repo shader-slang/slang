@@ -22,6 +22,7 @@ CASES = ('registers_16', 'registers_48', 'loops_8', 'loops_32', 'material_8', 'm
 DEFAULTS = dict(cases=list(CASES), backends=['cuda', 'd3d12'], arch='89', elements=2097152,
                 batches=dict(registers_16=32, registers_48=8, loops_8=256, loops_32=64, material_8=2048, material_32=512), compile_samples=7, runtime_samples=10, profile_samples=5, rounds=2,
                 max_mad=0.05, max_round_spread=DEFAULT_MAX_ROUND_SPREAD, min_batch_ms=20, compiler_cache_policy="disabled")
+RUNTIME_POLICY = 'gpu-conditioning-1000ms-after-validation-v1'
 PATHS = ('slang_root', 'compile_driver', 'runtime_driver', 'profile_driver', 'dxc', 'nvrtc')
 
 
@@ -77,6 +78,18 @@ def cache_contract(compile_env, runtime_env):
                 cold='Fresh process and compiler context', warm='Fresh requests in resident context')
 
 
+def validate_runtime_sample(sample, version):
+    if not sample.get('validated') or sample.get('compiler', '').lstrip('v') != version.lstrip('v'):
+        raise ValueError('Runtime validation/compiler identity mismatch; build runner against selected package')
+    if sample.get('runtime_policy') != RUNTIME_POLICY:
+        raise ValueError('Runtime conditioning policy mismatch; rebuild the runtime runner')
+    duration = sample.get('conditioning_gpu_ms')
+    batches = sample.get('conditioning_batches')
+    if (type(duration) not in (int, float) or not math.isfinite(duration) or duration < 1000 or
+            type(batches) is not int or not 1 <= batches <= 10000):
+        raise ValueError('Runtime GPU conditioning is incomplete or invalid')
+
+
 def profile_cli(slangc, spec, samples, directory, env):
     request = directory/'profile-request.json'
     result = directory/'profile-result.json'
@@ -112,7 +125,7 @@ def collect(settings, results, kind, label):
         harness = {p.relative_to(HERE).as_posix(): digest(p) for p in sorted((HERE/'native').iterdir())}
         harness.update({name: digest(HERE/name) for name in ('suite.py', 'measure.py', 'profile_worker.py', 'runtime_quality.py')})
         data = dict(schema_version=2, complete=False, kind=kind, label=label, created=stamp,
-                    compiler=version, config=settings, cache_policy=cache_contract(env, runtime_env), environment=dict(host=platform.node(), os=platform.platform(), driver=settings['driver_id']),
+                    compiler=version, config=settings, runtime_policy=RUNTIME_POLICY, cache_policy=cache_contract(env, runtime_env), environment=dict(host=platform.node(), os=platform.platform(), driver=settings['driver_id']),
                     sources=source_hashes, harness=harness, libraries={k:digest(v) for k,v in libraries.items()},
                     binaries={key:digest(settings[key]) for key in ('compile_driver','runtime_driver','profile_driver')}, rows=[])
     except Exception as error:
@@ -143,8 +156,7 @@ def collect(settings, results, kind, label):
                         (directory/f'{impl}-runtime-{round_index}.log').write_text(process.stderr, encoding='utf-8')
                         if process.returncode: raise RuntimeError(f'{backend}/{case}/{impl}: {process.stderr}')
                         sample = json.loads(process.stdout)
-                        if not sample['validated'] or sample['compiler'].lstrip('v') != version.lstrip('v'):
-                            raise ValueError('Runtime validation/compiler identity mismatch; build runner against selected package')
+                        validate_runtime_sample(sample, version)
                         runtime[impl].append(sample)
                 identities = {(r['rhi'],r['adapter'],r['timestamp_frequency']) for rounds in runtime.values() for r in rounds}
                 if len(identities) != 1: raise ValueError('Runtime implementations used different devices or harnesses')
