@@ -3,9 +3,9 @@
 // reflection reports, so `ByteAddressBuffer.Load<S>` reads `b` from byte 4
 // there and from byte 16 on Vulkan.
 
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=VK): -vk -shaderobj -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=NATURAL): -cuda -shaderobj -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=NATURAL): -cpu -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=VK):-shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=NATURAL):-shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=NATURAL):-shaderobj -output-using-type
 //TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute

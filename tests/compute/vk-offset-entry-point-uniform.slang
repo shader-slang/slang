@@ -9,11 +9,11 @@
 // targets `[vk::offset]` has no effect and the parameters keep their usual
 // layout.
 
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -vk -shaderobj -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -cuda -shaderobj -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -cpu -shaderobj -output-using-type
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHECK): -llvm -compute -shaderobj -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -wgpu -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE_EX(targets=llvm, filecheck-buffer=CHECK):-compute -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=CHECK):-shaderobj -output-using-type
 //TEST:SIMPLE(filecheck=CHECK_WGSL): -target wgsl -entry computeMain -stage compute
 //TEST:REFLECTION(filecheck=CHECK_REFL): -target spirv -entry computeMain -stage compute -no-codegen
 
