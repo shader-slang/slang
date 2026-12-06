@@ -278,6 +278,40 @@ def release_submissions(completed, results_dir, daily_meta, os_name, execution, 
     return payloads
 
 
+def comparison_exports(paths, existing):
+    """Reserve compile-perf capacity, then merge staged comparisons before publishing readiness."""
+    payloads = []
+    seen = {p["idempotencyKey"] for p in existing}
+    for path in paths:
+        try:
+            wrapper = json.loads(path.read_text(encoding="utf-8-sig"))
+            if (type(wrapper.get("schemaVersion")) is not int or wrapper["schemaVersion"] != 1
+                    or wrapper.get("kind") != "slang-compile-perf-benchview-export"
+                    or wrapper.get("submissionSchema") != "benchmark-submission-v1"
+                    or not isinstance(wrapper.get("submissions"), list) or not wrapper["submissions"]):
+                raise ValueError("Invalid comparison staging envelope")
+            candidate, keys = wrapper["submissions"], set()
+            for item in candidate:
+                if (type(item.get("schemaVersion")) is not int or item["schemaVersion"] != 1
+                        or item["project"]["id"] != "slang"
+                        or item["producer"]["name"] != "slang-compiler-comparison"
+                        or item["run"]["suite"]["id"] != "compiler-comparison"
+                        or not isinstance(item["observations"], list) or not item["observations"]):
+                    raise ValueError("Expected Slang compiler-comparison submissions")
+                expected = "compiler-comparison:" + hashlib.sha256(encode(
+                    {k: v for k, v in item.items() if k != "idempotencyKey"})).hexdigest()
+                if item["idempotencyKey"] != expected or expected in seen or expected in keys:
+                    raise ValueError("Invalid or duplicate comparison idempotency key")
+                keys.add(expected)
+            export_content(list(existing) + payloads + candidate)
+            payloads.extend(candidate)
+            seen.update(keys)
+        except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:
+            print(f"Warning: skipped BenchView comparison export {path}: {error}; "
+                  "staging file retained for a separate retry", file=sys.stderr)
+    return payloads
+
+
 def main():
     """Export results for collection and delivery by the benchmark host."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -293,6 +327,8 @@ def main():
                         help="Metadata written by new_release_check.py for this invocation")
     parser.add_argument("--release-results", type=Path,
                         help="Directory containing the completed releases' results")
+    parser.add_argument("--comparison-export", action="append", type=Path, default=[],
+                        help="Staged compiler-comparison bundle to merge before the final ready marker")
     parser.add_argument("--output", required=True, type=Path,
                         help="Directory for submissions.json and its submissions.ready marker")
     args = parser.parse_args()
@@ -319,6 +355,7 @@ def main():
         except (ValueError, OSError) as error:
             print(f"Warning: skipped BenchView release manifest: {error}; "
                   "export its archived results separately to retry", file=sys.stderr)
+    payloads.extend(comparison_exports(args.comparison_export, payloads))
     export(payloads, args.output)
     print(f"Exported {sum(len(p['observations']) for p in payloads)} observations")
 

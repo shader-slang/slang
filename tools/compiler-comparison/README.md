@@ -223,6 +223,45 @@ rejected. It neither commits nor pushes. CI can commit that directory through th
 results repository's normal publication workflow when enabled. No credentials or
 remote writes are needed for local runs.
 
+## BenchView staging
+
+Use the existing compile-perf host collector to publish comparisons. First stage
+one measured attempt into a new JSON path:
+
+```powershell
+python tools/compiler-comparison/benchview_export.py --results C:/perf-local/compiler-comparison/daily/2026-12-01/attempt/results.json --os Windows --execution-id comparison-job-1 --output C:/perf-local/benchview-staging/comparison-job-1.json
+```
+
+This command performs no network submission and writes no `submissions.ready`
+marker. Pass its output to the normal `tools/compile-perf/benchview.py` invocation
+with `--comparison-export C:/perf-local/benchview-staging/comparison-job-1.json`.
+That exporter combines the payloads before writing its single final ready marker.
+Do not append comparisons to a bundle that the host collector can already consume.
+Invalid or oversized comparison bundles produce a warning and remain available
+for retry; valid compile-perf results still publish. Use a fresh staging filename
+for each execution so a failed collection cannot accidentally publish old results.
+
+The recorded `config.slang_revision` must be a full compiler commit SHA, including
+for releases. Resolve release provenance from the matching release/tag, not the
+checkout running the exporter. The attempt's `created` timestamp supplies the
+observation time; file modification times and export time are not substituted.
+Daily, release and local runs remain separate, as do backend, implementation and
+the existing comparison contract. Missing provenance is rejected explicitly.
+
+Each workload exports cold/warm API and cold-command/warm-service samples. API
+time is contained in command/service wall time; these intervals are never added.
+Slang's separately instrumented CLI `compileInner` metric gets a stacked phase
+breakdown using the existing compile-perf allocation model. These slices are
+never attached to lean API measurements. Unaligned phase samples omit the stack
+while retaining the separately measured CLI total.
+
+Compile and runtime observations share the workload ID but have distinct
+measurement dimensions. If either implementation fails runtime quality, both
+GPU series are withheld and reported as failed while valid compile metrics remain
+available. Raw evidence is retained in source artifacts. An incomplete collection
+also emits a collection failure listing missing cases; it does not invent their
+hardware identity or timing values. This adapter does not activate CI scheduling.
+
 ## Verification
 
 ```powershell
