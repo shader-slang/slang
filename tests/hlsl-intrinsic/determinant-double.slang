@@ -31,7 +31,13 @@
 // CHECK_D1: return m_0
 // CHECK_D1-NOT: determinant(
 
-// ---- Run 5: CPU — the expansion matches independent oracles in full double precision ----
+// ---- Run 5: SPIR-V emission — the native glsl450 Determinant opcode is absent; the
+// ---- OpEntryPoint anchor fails the run if compilation breaks.
+//TEST:SIMPLE(filecheck=CHECK_SPV):-target spirv-asm -entry computeDouble -line-directive-mode none
+// CHECK_SPV: OpEntryPoint
+// CHECK_SPV-NOT: Determinant
+
+// ---- Run 6: CPU — the expansion matches independent oracles in full double precision ----
 //TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK_CPU):-output-using-type
 
 // The input comes from a buffer so that no constant folding is involved. Words 0..1
@@ -86,10 +92,9 @@ void computeMain()
     double3x3 m3 = double3x3(x, 0, 0, 0, 1, 0, 0, 0, 1);
     outputBuffer[1] = int(determinant(m3) == x);
 
-    // N=4: a dense integer matrix (every cofactor term nonzero) whose determinant
-    // is exactly 98, so a transposed index in the expansion miscompiles loudly.
-    // The integer arithmetic is exact in `double`, making the comparison
-    // bit-for-bit rather than tolerance-based.
+    // N=4: a dense integer matrix whose determinant is exactly 98, so a transposed
+    // index in the expansion miscompiles loudly. The integer arithmetic is exact
+    // in `double`, making the comparison bit-for-bit rather than tolerance-based.
     double4x4 m4 = double4x4(
         inBuf[1], inBuf[2], inBuf[3], inBuf[4],
         inBuf[5], inBuf[6], inBuf[7], inBuf[8],

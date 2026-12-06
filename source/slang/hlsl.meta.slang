@@ -10688,8 +10688,7 @@ matrix<T, N, M> degrees(matrix<T, N, M> x)
 // `float`-only, so a `double` matrix handed to the native intrinsic is silently
 // narrowed to `float`), and the targets without a native determinant intrinsic use
 // it as their fallback. It is forced inline so the fallback targets' textual
-// emission keeps the expansion inside `determinant` itself, as it was before the
-// helper was extracted.
+// emission keeps the expansion inside `determinant` itself.
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [ForceInline]
@@ -10714,7 +10713,8 @@ T __determinantExpansion(matrix<T,N,N> m)
     else // if (N == 4)
     {
         // `a`..`f` are the six 2x2 minors of the bottom two rows; for example `a`
-        // spans columns 2 and 3. Every first-row cofactor below reuses two of them.
+        // spans columns 2 and 3. Each minor is shared by two of the four
+        // first-row cofactors below.
         T a = m[2][2] * m[3][3] - m[2][3] * m[3][2];
         T b = m[2][1] * m[3][3] - m[2][3] * m[3][1];
         T c = m[2][1] * m[3][2] - m[2][2] * m[3][1];
