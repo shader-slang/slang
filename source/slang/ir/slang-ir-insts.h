@@ -833,12 +833,6 @@ struct IRMakeGraphicsPipeline : IRInst
     FIDDLE(leafInst())
 };
 
-FIDDLE()
-struct IRMakeRayTracer : IRInst
-{
-    FIDDLE(leafInst())
-};
-
 /// A deferred RT call. Operands identify its role, shader ABI, runtime controls, and parameters.
 FIDDLE()
 struct IRRayPipelineCall : IRInst
@@ -3972,13 +3966,6 @@ $(type_info.return_type) $(type_info.method_name)(
         Int argCount,
         IRInst* const* inArgs);
     IRInst* emitMakeGraphicsPipelineInst(IRType* type, ArrayView<IRInst*> operands);
-    IRInst* emitMakeRayTracerInst(
-        IRType* type,
-        IRType* payloadType,
-        IRInst* maxRecursion,
-        IRInst* rayGenerationFn,
-        IRInst* closestHitFn,
-        IRInst* missFn);
     IRInst* emitSlangEntryPointInst(
         IRType* type,
         IRStringLit* moduleName,

@@ -4138,11 +4138,34 @@ err(
     span { loc = "expr:Expr", message = "~stage:String shader ~reason:String" }
 )
 
+-- 30532 is retired: it was invalid-raytracing-recursion-depth.
+
 err(
-    "invalid-raytracing-recursion-depth",
-    30532,
-    "invalid ray-tracing recursion depth",
-    span { loc = "expr:Expr", message = "~value:Int is not a valid ray-tracing recursion depth; expected at least 1" }
+    "lambda-type-module-not-found",
+    30533,
+    "lambda type refers to an unavailable module",
+    span { loc = "expr:Expr", message = "module '~module:String' is not available to resolve lambda type '~identity:String'" }
+)
+
+err(
+    "lambda-type-identity-not-found",
+    30534,
+    "unknown lambda type identity",
+    span { loc = "expr:Expr", message = "module '~module:String' has no lambda with identity '~identity:String'" }
+)
+
+err(
+    "lambda-type-identity-ambiguous",
+    30535,
+    "ambiguous lambda type identity",
+    span { loc = "expr:Expr", message = "more than one declaration in module '~module:String' has identity '~identity:String'" }
+)
+
+err(
+    "lambda-type-generic-group-count-mismatch",
+    30536,
+    "wrong number of generic argument groups for lambda type",
+    span { loc = "expr:Expr", message = "lambda type '~identity:String' is nested in ~expected:Int generic declarations, but ~got:Int argument groups were given" }
 )
 
 --

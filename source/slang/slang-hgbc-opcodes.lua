@@ -1554,23 +1554,8 @@ M.opcodes = {
             }),
         }
     ),
-    opcode(
-        "MakeRayTracer",
-        0x9b,
-        "EMBD",
-        {
-            compiler_owned = true,
-            operands = operands({
-                type_id("type"),
-                result_id("result"),
-                type_id("payloadType"),
-                uint("maxRecursion"),
-                id("rayGenerationEntryPoint"),
-                id("closestHitEntryPoint"),
-                id("missEntryPoint"),
-            }),
-        }
-    ),
+    -- 0x9b is retired: it was MakeRayTracer, the legacy raytrace(...) dispatcher. Retired
+    -- opcode numbers are not reused.
     opcode(
         "CreateRaytracingScene",
         0x9c,

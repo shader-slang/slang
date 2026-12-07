@@ -14,5 +14,5 @@ void main()
 }
 
 // The runtime closure is eliminated, but its canonical reflection name and definition remain.
-// CHECK-DAG: "main._slang_Lambda_main_0"
+// CHECK-DAG: "__lambda_type(\"debug-lambda-definition\", _Sh{{[0-9A-F]+}})"
 // CHECK-DAG: OpDebugLambda {{.*}} 13 16

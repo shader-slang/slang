@@ -655,7 +655,7 @@ Deliverables, in order (each step deletes its opcodes):
    `GraphicsDrawParametersType`, `MakeGraphicsDrawParameters`.
 6. Ray tracing. Candidates: `RaytracingAccelerationStructureType`,
    `RaytracingBottomLevelAccelerationStructureType`, `AllocAccelerationStructure`,
-   `BuildAccelerationStructure`, `MakeRayTracer`, `CreateRaytracingScene`, `RaytracingPipelineType`,
+   `BuildAccelerationStructure`, `CreateRaytracingScene`, `RaytracingPipelineType`,
    `MakeRaytracingPipeline`, `SetRayMiss`, `RayHitGroup`, `SetRayHitGroup`, `DispatchRays`.
 
 Resource type opcodes (`RWStructuredBufferType`, `StructuredBufferType`, `Texture2DType`,

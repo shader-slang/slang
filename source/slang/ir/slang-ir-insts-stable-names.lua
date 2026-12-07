@@ -885,7 +885,7 @@ return {
 	["Decoration.ReflectionName"] = 951,
 	-- 921 is retired; DebugLexicalBlock uses upstream number 906.
 	-- 922 is retired.
-	["MakeRayTracer"] = 923,
+	-- 923 is retired; it was the legacy raytrace(...) dispatcher.
 	["Type.HGVMSurface"] = 924,
 	["Type.HGVMRenderTarget"] = 925,
 	["Type.HGVMRuntimeArray"] = 926,

@@ -666,43 +666,6 @@ static LegalVal legalizeRayPipelineCall(
         newOperands.getBuffer()));
 }
 
-/// Rebuilds an HGBC ray-tracing dispatcher after flattening its callable ABI.
-static LegalVal legalizeMakeRayTracer(
-    IRTypeLegalizationContext* context,
-    LegalType const& resultType,
-    ArrayView<LegalVal> operands)
-{
-    SLANG_RELEASE_ASSERT(resultType.flavor == LegalType::Flavor::simple);
-    SLANG_RELEASE_ASSERT(operands.getCount() == 5);
-    for (Index i = 0; i < 5; ++i)
-        SLANG_RELEASE_ASSERT(operands[i].flavor == LegalVal::Flavor::simple);
-
-    auto originalFuncType = as<IRFuncType>(resultType.getSimple());
-    SLANG_RELEASE_ASSERT(originalFuncType);
-    List<IRType*> parameterTypes;
-    for (UInt i = 0; i < originalFuncType->getParamCount(); ++i)
-    {
-        appendLegalParameterTypes(
-            parameterTypes,
-            legalizeType(context, originalFuncType->getParamType(i)));
-    }
-    auto legalResultType = legalizeType(context, originalFuncType->getResultType());
-    SLANG_RELEASE_ASSERT(legalResultType.flavor == LegalType::Flavor::simple);
-    auto funcType = context->builder->getFuncType(
-        parameterTypes.getCount(),
-        parameterTypes.getBuffer(),
-        legalResultType.getSimple());
-
-    auto newInst = context->builder->emitMakeRayTracerInst(
-        funcType,
-        cast<IRType>(operands[0].getSimple()),
-        operands[1].getSimple(),
-        operands[2].getSimple(),
-        operands[3].getSimple(),
-        operands[4].getSimple());
-    return LegalVal::simple(newInst);
-}
-
 /// Helper type for legalizing a `returnVal` instruction
 struct LegalReturnBuilder
 {
@@ -2337,9 +2300,6 @@ static LegalVal legalizeInst(
     case kIROp_MakeGraphicsPipeline:
         result = legalizeMakeGraphicsPipeline(context, type, args);
         break;
-    case kIROp_MakeRayTracer:
-        result = legalizeMakeRayTracer(context, type, args);
-        break;
     case kIROp_RayPipelineCall:
         result = legalizeRayPipelineCall(context, type, args);
         break;
@@ -2690,8 +2650,6 @@ static LegalVal legalizeInst(IRTypeLegalizationContext* context, IRInst* inst)
     if (inst->getOp() == kIROp_Abort)
         anyComplex = true;
     if (inst->getOp() == kIROp_MakeGraphicsPipeline)
-        anyComplex = true;
-    if (inst->getOp() == kIROp_MakeRayTracer)
         anyComplex = true;
     if (inst->getOp() == kIROp_RayPipelineCall)
         anyComplex = true;

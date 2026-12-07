@@ -7102,147 +7102,6 @@ Expr* SemanticsExprVisitor::visitMakeGraphicsPipelineExpr(MakeGraphicsPipelineEx
     return expr;
 }
 
-Expr* SemanticsExprVisitor::visitRayTraceExpr(RayTraceExpr* expr)
-{
-    if (expr->maxRecursionDepthExpr)
-    {
-        expr->maxRecursionDepthExpr = dispatchExpr(expr->maxRecursionDepthExpr, *this);
-        expr->maxRecursionDepthValue = CheckIntegerConstantExpression(
-            expr->maxRecursionDepthExpr,
-            IntegerConstantExpressionCoercionType::AnyInteger,
-            nullptr,
-            ConstantFoldingKind::CompileTime);
-        auto maxRecursionDepth = as<ConstantIntVal>(
-            expr->maxRecursionDepthValue ? expr->maxRecursionDepthValue->resolve() : nullptr);
-        if (!maxRecursionDepth)
-            return CreateErrorExpr(expr);
-        expr->maxRecursionDepthValue = maxRecursionDepth;
-        if (maxRecursionDepth->getValue() < 1)
-        {
-            getSink()->diagnose(Diagnostics::InvalidRaytracingRecursionDepth{
-                .value = int64_t(maxRecursionDepth->getValue()),
-                .expr = expr->maxRecursionDepthExpr});
-            return CreateErrorExpr(expr);
-        }
-    }
-    else
-    {
-        expr->maxRecursionDepthValue = m_astBuilder->getIntVal(m_astBuilder->getUIntType(), 1);
-    }
-
-    expr->baseFunction = _resolveHigherOrderFunctionExpr(this, expr->baseFunction);
-    expr->closestHitFunction = _resolveHigherOrderFunctionExpr(this, expr->closestHitFunction);
-    expr->missFunction = _resolveHigherOrderFunctionExpr(this, expr->missFunction);
-    if (IsErrorExpr(expr->baseFunction) || IsErrorExpr(expr->closestHitFunction) ||
-        IsErrorExpr(expr->missFunction))
-        return CreateErrorExpr(expr);
-
-    FuncType* rayGenerationType = _getHigherOrderBaseFunctionType(this, expr->baseFunction);
-    FuncType* closestHitType = _getHigherOrderBaseFunctionType(this, expr->closestHitFunction);
-    FuncType* missType = _getHigherOrderBaseFunctionType(this, expr->missFunction);
-    if (!rayGenerationType || !closestHitType || !missType)
-    {
-        Expr* invalidExpr = !rayGenerationType ? expr->baseFunction
-                            : !closestHitType  ? expr->closestHitFunction
-                                               : expr->missFunction;
-        getSink()->diagnose(Diagnostics::ExpectedFunction{.expr = invalidExpr});
-        return CreateErrorExpr(expr);
-    }
-
-    struct StageFunction
-    {
-        Expr* expr;
-        FuncType* type;
-        Stage expectedStage;
-        const char* name;
-    };
-    StageFunction functions[] = {
-        {expr->baseFunction, rayGenerationType, Stage::RayGeneration, "ray-generation"},
-        {expr->closestHitFunction, closestHitType, Stage::ClosestHit, "closest-hit"},
-        {expr->missFunction, missType, Stage::Miss, "miss"},
-    };
-    for (const auto& function : functions)
-    {
-        if (_getHigherOrderEntryPointStage(function.expr) != function.expectedStage)
-        {
-            getSink()->diagnose(Diagnostics::InvalidRaytracingShaderSignature{
-                .stage = String(function.name),
-                .reason = String("must have the matching [shader(...)] stage"),
-                .expr = function.expr});
-            return CreateErrorExpr(expr);
-        }
-        if (!function.type->getResultType()->equals(m_astBuilder->getVoidType()))
-        {
-            getSink()->diagnose(Diagnostics::InvalidRaytracingShaderSignature{
-                .stage = String(function.name),
-                .reason = String("must return void"),
-                .expr = function.expr});
-            return CreateErrorExpr(expr);
-        }
-    }
-
-    expr->rayPayloadType =
-        closestHitType->getParamCount() ? closestHitType->getParamValueType(0) : nullptr;
-    if (!expr->rayPayloadType || !_isRayPayloadType(expr->rayPayloadType))
-    {
-        getSink()->diagnose(Diagnostics::InvalidRaytracingShaderSignature{
-            .stage = String("pipeline"),
-            .reason = String("payload type must have the [raypayload] attribute"),
-            .expr = expr->closestHitFunction});
-        return CreateErrorExpr(expr);
-    }
-
-    auto hasMatchingPayload = [expr](FuncType* funcType)
-    {
-        return funcType->getParamCount() > 0 &&
-               as<BorrowInOutParamType>(funcType->getParamTypeWithModeWrapper(0)) &&
-               funcType->getParamValueType(0)->equals(expr->rayPayloadType);
-    };
-    if (!hasMatchingPayload(closestHitType) || !hasMatchingPayload(missType))
-    {
-        Expr* invalidExpr =
-            !hasMatchingPayload(closestHitType) ? expr->closestHitFunction : expr->missFunction;
-        const char* stage = !hasMatchingPayload(closestHitType) ? "closest-hit" : "miss";
-        getSink()->diagnose(Diagnostics::InvalidRaytracingShaderSignature{
-            .stage = String(stage),
-            .reason = String("must begin with an inout parameter of the pipeline payload type"),
-            .expr = invalidExpr});
-        return CreateErrorExpr(expr);
-    }
-    if (closestHitType->getParamCount() < 2)
-    {
-        getSink()->diagnose(Diagnostics::InvalidRaytracingShaderSignature{
-            .stage = String("closest-hit"),
-            .reason = String("must accept triangle intersection attributes"),
-            .expr = expr->closestHitFunction});
-        return CreateErrorExpr(expr);
-    }
-
-    List<Type*> paramTypes;
-    auto uint3Type = m_astBuilder->getVectorType(
-        m_astBuilder->getUIntType(),
-        m_astBuilder->getIntVal(m_astBuilder->getIntType(), 3));
-    paramTypes.add(uint3Type);
-    expr->newParameterNames.add(getName("dispatchSize"));
-    _addPipelineBindableParams(
-        expr->baseFunction,
-        rayGenerationType,
-        paramTypes,
-        expr->newParameterNames);
-    _addPipelineBindableParams(
-        expr->closestHitFunction,
-        closestHitType,
-        paramTypes,
-        expr->newParameterNames);
-    _addPipelineBindableParams(expr->missFunction, missType, paramTypes, expr->newParameterNames);
-
-    expr->type = m_astBuilder->getFuncType(
-        paramTypes.getArrayView(),
-        m_astBuilder->getVoidType(),
-        m_astBuilder->getBottomType());
-    return expr;
-}
-
 Expr* SemanticsExprVisitor::visitRayPipelineCallExpr(RayPipelineCallExpr* expr)
 {
     const bool isDispatch = expr->kind == RayPipelineCallExpr::Kind::Dispatch;
@@ -9654,6 +9513,134 @@ static void _declareDifferentiableLambdaState(SemanticsVisitor* semantics, Lambd
     selfDifferential->type.type =
         DeclRefType::create(astBuilder, semantics->getDefaultDeclRef(differentialDecl));
     differentialDecl->addMember(selfDifferential);
+}
+
+/// Finds the module named `moduleName` among the modules visible from `scope`, or returns null.
+///
+/// A reflection lookup scope lists each module of the program as a sibling scope (see
+/// `ComponentType::_getOrCreateScopeForLegacyLookup`), so the search visits every sibling of
+/// every enclosing scope.
+static Module* findModuleVisibleFromScope(Scope* scope, UnownedStringSlice moduleName)
+{
+    for (auto outer = scope; outer; outer = outer->parent)
+    {
+        for (auto sibling = outer; sibling; sibling = sibling->nextSibling)
+        {
+            if (!sibling->containerDecl)
+                continue;
+            auto moduleDecl = getModuleDecl(sibling->containerDecl);
+            if (moduleDecl && moduleDecl->getName() &&
+                getText(moduleDecl->getName()).getUnownedSlice() == moduleName)
+                return moduleDecl->module;
+        }
+    }
+    return nullptr;
+}
+
+/// Resolves a `__lambda_type` reflection name to the specialized lambda type it identifies.
+///
+/// Consider `__lambda_type("m", _Sh0123456789abcdef)<int, float><bool>` for a lambda declared
+/// in `Layer<each T>.forward<each U>` of module `m`. We find `m` among the modules of the
+/// program, look the lambda up by the hash of its mangled name, and walk from the module down
+/// to the lambda. At each enclosing generic we apply the next argument group through
+/// `checkGenericAppWithCheckedArgs`, as `Linkage::specializeGeneric` does, so packs, argument
+/// coercions and constraint witnesses come from ordinary generic application; every other
+/// enclosing declaration contributes a member reference. No step looks a name up, which is why
+/// an enclosing constructor (`$init`) or an overloaded method resolves as reliably as any
+/// other parent.
+Expr* SemanticsExprVisitor::visitLambdaTypeExpr(LambdaTypeExpr* expr)
+{
+    auto module = findModuleVisibleFromScope(expr->scope, expr->moduleName.getUnownedSlice());
+    if (!module)
+    {
+        getSink()->diagnose(Diagnostics::LambdaTypeModuleNotFound{
+            .module = expr->moduleName,
+            .identity = expr->identity,
+            .expr = expr});
+        return CreateErrorExpr(expr);
+    }
+
+    bool isAmbiguous = false;
+    auto lambdaDecl = as<LambdaDecl>(
+        module->findExportedDeclByHashedMangledName(expr->identity.getUnownedSlice(), isAmbiguous));
+    if (isAmbiguous)
+    {
+        getSink()->diagnose(Diagnostics::LambdaTypeIdentityAmbiguous{
+            .module = expr->moduleName,
+            .identity = expr->identity,
+            .expr = expr});
+        return CreateErrorExpr(expr);
+    }
+    if (!lambdaDecl)
+    {
+        getSink()->diagnose(Diagnostics::LambdaTypeIdentityNotFound{
+            .module = expr->moduleName,
+            .identity = expr->identity,
+            .expr = expr});
+        return CreateErrorExpr(expr);
+    }
+
+    // The declarations from just below the module down to the lambda, outermost first. A
+    // `FileDecl` is transparent: its members are referenced as members of the module.
+    List<Decl*> path;
+    Count genericCount = 0;
+    for (Decl* decl = lambdaDecl; decl && !as<ModuleDecl>(decl); decl = decl->parentDecl)
+    {
+        if (as<FileDecl>(decl))
+            continue;
+        if (as<GenericDecl>(decl))
+            ++genericCount;
+        path.add(decl);
+    }
+    path.reverse();
+
+    if (genericCount != expr->genericArgGroups.getCount())
+    {
+        getSink()->diagnose(Diagnostics::LambdaTypeGenericGroupCountMismatch{
+            .identity = expr->identity,
+            .expected = int(genericCount),
+            .got = int(expr->genericArgGroups.getCount()),
+            .expr = expr});
+        return CreateErrorExpr(expr);
+    }
+
+    DeclRef<Decl> current;
+    Index groupIndex = 0;
+    for (Index i = 0; i < path.getCount(); ++i)
+    {
+        auto decl = path[i];
+        DeclRef<Decl> declRef =
+            current ? m_astBuilder->getMemberDeclRef(current, decl) : makeDeclRef(decl);
+        auto genericDeclRef = declRef.as<GenericDecl>();
+        if (!genericDeclRef)
+        {
+            current = declRef;
+            continue;
+        }
+
+        auto group = as<GenericAppExpr>(expr->genericArgGroups[groupIndex++]);
+        SLANG_RELEASE_ASSERT(group);
+        auto baseExpr = m_astBuilder->create<DeclRefExpr>();
+        baseExpr->declRef = genericDeclRef;
+        baseExpr->loc = group->loc;
+        group->functionExpr = baseExpr;
+        for (auto& arg : group->arguments)
+            arg = CheckTerm(arg);
+        // Each group lists every argument of its generic, so an empty trailing pack is empty
+        // rather than left for call-site inference.
+        auto specialized = as<DeclRefExpr>(
+            checkGenericAppWithCheckedArgs(group, /* requireCompleteGenericApp */ true));
+        if (!specialized)
+            return CreateErrorExpr(expr);
+
+        // Generic application yields a reference to the generic's inner declaration, which is
+        // the next element of the path.
+        current = specialized->declRef;
+        ++i;
+        SLANG_RELEASE_ASSERT(i < path.getCount() && current.getDecl() == path[i]);
+    }
+    SLANG_RELEASE_ASSERT(current.getDecl() == lambdaDecl);
+    return ConstructDeclRefExpr(current, nullptr, lambdaDecl->getName(), expr->loc, expr);
 }
 
 /// Checks a lambda and synthesizes its anonymous callable type.
