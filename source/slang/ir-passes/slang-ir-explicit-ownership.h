@@ -11,27 +11,28 @@
 // reference-holding type: a class reference, or an aggregate (struct, array, tuple) with a
 // reference-holding element.
 //
-// ## Three states of a reference
+// ## Values and uses
 //
-// * Borrowed: the value reads a reference that something else keeps alive, and does not give
-//   it up. A parameter of a function is borrowed from the caller. A `get_field`, `get_element`
-//   or `getTupleElement` of an SSA aggregate whose uses all borrow it is borrowed from the
-//   aggregate, which stays alive until the last use of the projection.
-// * Owned: the value holds a reference of its own, which has to be given up exactly once on
-//   every path. The result of a call, of `allocObj`, of an aggregate constructor, and every
-//   block parameter other than a function parameter is owned. A value read out of memory or
-//   out of another value, such as a `load`, is retained right where it is produced, which
-//   makes it owned too.
-// * Transferred: a use takes over the reference its operand holds. The transferring uses are
-//   the value operand of a `store`, a `return`, an operand of `makeStruct`, `makeArray`,
-//   `makeTuple` or `updateElement`, and an argument of an `unconditionalBranch` or `loop`, which
-//   hands the reference to the parameter of the target block. Every other use borrows. The
-//   implementation calls a transferring use a consuming one (`OperandOwnership::Consume`).
+// A reference-holding value is either borrowed or owned, and a use of it either borrows or
+// acquires it.
+//
+// * A borrowed value reads references that something else keeps alive, and has no ownership of
+//   its own. A parameter of a function is borrowed from the caller. The result of an instruction
+//   that reads an existing reference, such as a `load` from memory or a `get_field` of an
+//   aggregate, is borrowed from what it reads.
+// * An owned value holds a reference of its own, which has to be given up exactly once on every
+//   path. The result of a call, of `allocObj`, of an aggregate constructor, and every block
+//   parameter other than a function parameter is owned.
+// * An acquiring use keeps the references its operand holds: the value operand of a `store`, a
+//   `return`, an operand of `makeStruct`, `makeArray`, `makeTuple` or `updateElement`, and an
+//   argument of an `unconditionalBranch` or `loop`, which goes to the parameter of the target
+//   block. The memory location, the caller, the new aggregate, or the block parameter then owns
+//   one reference to each object. Every other use borrows its operand.
 //
 // ## Conventions and invariants
 //
 // * A function borrows its parameters: the caller keeps them alive, and the callee neither
-//   retains nor releases them unless it transfers one.
+//   retains nor releases them unless a use acquires one.
 // * A function returns an owned reference, which the caller releases.
 // * A memory location of a reference-holding type always holds owned references or null. A
 //   store releases the value it overwrites, a variable releases its contents when its address
@@ -44,12 +45,18 @@
 //
 // ## How the pass rewrites a function
 //
-// * A borrowed value gets a `retain` in front of every use that transfers it.
+// * A borrowed value that is read out of memory or out of another value gets a `retain` right
+//   after it, which makes it owned, because what it reads from can change or be released before
+//   its last use. A `load` always gets one. A part of an SSA aggregate (`get_field`,
+//   `get_element`, `getTupleElement`) gets one only if some use acquires it; otherwise it stays
+//   borrowed from the aggregate, which cannot change and stays alive until the last use of the
+//   part.
+// * A value that stays borrowed gets a `retain` in front of every use that acquires it.
 // * An owned value gets a `release` after its last use on every path, and a memory location a
-//   `release` of its old contents when it is overwritten. If the last use of an owned value is
-//   a transfer, the transfer takes over its reference and no `release` is emitted.
-// * An owned value that some use transfers before its last use gets a `retain` in front of that
-//   use, so that the transfer does not consume the reference the value still needs.
+//   `release` of its old contents when it is overwritten. If the last use of an owned value
+//   acquires it, that use takes over the reference of the value and no `release` is emitted.
+// * An owned value that some use acquires before its last use gets a `retain` in front of that
+//   use, so that the value keeps a reference of its own until its last use.
 //
 // A `retain` or `release` that the pass emits applies to a value of any reference-holding type,
 // and stands for every reference the value holds. `expandAggregateOps` replaces the ones on

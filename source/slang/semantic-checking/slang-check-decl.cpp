@@ -24016,6 +24016,32 @@ static ClassDecl* findEnclosingClassDecl(Decl* decl)
     return nullptr;
 }
 
+/// Add a note that explains, in terms of the language, why `decl` cannot be used for the target
+/// and stage in `setToFind`, when the reason is one that the capability names alone do not make
+/// clear. `decl` is the declaration that a capability error blames.
+///
+/// The notes this function knows are:
+/// * A class, or a member of one, on a target other than host C++. Every class requires
+///   `cpu_host_cpp` (see `getDeclaredCapabilitySet`), and the members of a class inherit that
+///   requirement. A user who writes `class` in shader code may expect the HLSL keyword, so the
+///   note says what a Slang class is and where it is supported.
+static void maybeProvideDetailedExplanationForCapabilityError(
+    CompilerOptionSet& optionSet,
+    DiagnosticSink* sink,
+    Decl* decl,
+    CapabilitySet const& setToFind)
+{
+    if (auto classDecl = findEnclosingClassDecl(decl);
+        classDecl && setToFind.isIncompatibleWith(CapabilityName::cpu_host_cpp))
+    {
+        maybeDiagnose(
+            sink,
+            optionSet,
+            DiagnosticCategory::Capability,
+            Diagnostics::ClassRequiresHostCpp{.decl = classDecl});
+    }
+}
+
 void diagnoseMissingCapabilityProvenance(
     CompilerOptionSet& optionSet,
     DiagnosticSink* sink,
@@ -24074,16 +24100,11 @@ void diagnoseMissingCapabilityProvenance(
             optionSet,
             DiagnosticCategory::Capability,
             Diagnostics::SeeDefinitionOf{.decl = referencedDecl});
-        // Every class requires host C++ (see `getDeclaredCapabilitySet`), and the members of a
-        // class inherit that requirement. A user who writes `class` in shader code may expect
-        // the HLSL keyword, so if the class requirement rules out the target, we say why.
-        if (auto classDecl = findEnclosingClassDecl(referencedDecl);
-            classDecl && setToFind.isIncompatibleWith(CapabilityName::cpu_host_cpp))
-            maybeDiagnose(
-                sink,
-                optionSet,
-                DiagnosticCategory::Capability,
-                Diagnostics::ClassRequiresHostCpp{.decl = classDecl});
+        maybeProvideDetailedExplanationForCapabilityError(
+            optionSet,
+            sink,
+            referencedDecl,
+            setToFind);
         // If we find a 'require' modifier, this is contributing to the overall capability
         // incompatibility. We should hint to the user that this declaration is problematic.
         if (auto requireCapabilityAttribute =

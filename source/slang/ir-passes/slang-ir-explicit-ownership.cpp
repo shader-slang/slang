@@ -5,8 +5,8 @@
 // A class value is a reference to a heap object that lives until its last reference is gone.
 // This file implements the pass that makes the counting of those references explicit, so that a
 // back end executes `retain` and `release` instructions instead of deriving ownership itself.
-// The ownership rules the pass follows (borrowed parameters, owned results, owned memory
-// locations, and the uses that transfer a reference) are documented at the top of the header.
+// The ownership rules the pass follows (borrowed and owned values, borrowing and acquiring uses,
+// and owned memory locations) are documented at the top of the header.
 //
 // The pass handles one function at a time and never needs information from another function,
 // because the conventions fix what each side of a call does. `processFunction` is the body of
@@ -14,7 +14,7 @@
 // The sections of this file provide what those steps need:
 //
 // * "Classification" decides whether a reference-holding value is borrowed or owned, and
-//   whether a use borrows the value or consumes it.
+//   whether a use borrows the value or acquires it.
 // * "Liveness" finds where an owned value or a variable stops being used, on every path through
 //   the function.
 // * "Applying the plan" inserts the `retain` and `release` instructions.
@@ -47,9 +47,10 @@ enum class OperandOwnership
 {
     /// The instruction reads the value and does not keep it, as a call argument does.
     Borrow,
-    /// The instruction takes over the references the value holds, as a store, a return, a branch
-    /// argument, or an aggregate constructor does.
-    Consume,
+    /// The instruction keeps the references the value holds, as a store, a return, a branch
+    /// argument, or an aggregate constructor does, so it needs a reference of its own to each
+    /// object: either the reference the value gives up at its last use, or one retained for it.
+    Acquire,
 };
 
 /// Describes how an instruction that produces a reference-holding value relates to the
@@ -58,11 +59,13 @@ enum class ProducerKind
 {
     /// The result holds references of its own, such as the result of `allocObj` or of a call.
     Owned,
-    /// The result reads references that something else holds, such as a `load` from memory or a
-    /// `get_field` of an aggregate. The pass retains such a result right after it is produced, so
-    /// it becomes an owned value that later stores to the same memory cannot invalidate. The
-    /// exception is a borrowed projection, which is not retained; see `isBorrowedProjection`.
-    Projection,
+    /// The result reads references that something else holds and has no ownership of its own,
+    /// such as a `load` from memory or a `get_field` of an aggregate. The pass retains such a
+    /// result right after it is produced when it needs a reference of its own, which makes it an
+    /// owned value: a `load` always, because a later store to the same memory could release the
+    /// object, and a part of an SSA aggregate only if some use acquires it; see
+    /// `isBorrowedProjection`.
+    Borrowed,
 };
 
 /// One position where a tracked value or variable stops being used on some path.
@@ -187,7 +190,7 @@ struct ExplicitOwnershipContext
         case kIROp_Select:
         case kIROp_MakeArrayFromElement:
         case kIROp_GetValueFromBoundInterface:
-            return ProducerKind::Projection;
+            return ProducerKind::Borrowed;
 
         default:
             SLANG_UNEXPECTED(
@@ -204,8 +207,8 @@ struct ExplicitOwnershipContext
     /// aggregate cannot change, so `%node` is valid for as long as `%holder` holds its
     /// references. The pass does not retain such a projection. It counts the users of `%node`
     /// as users of `%holder` instead (see `collectUsers`), which keeps `%holder` alive until
-    /// the call returns. A projection that some use consumes, such as one that is stored or
-    /// returned, needs a reference of its own and is retained like every other projection.
+    /// the call returns. A projection that some use acquires, such as one that is stored or
+    /// returned, needs a reference of its own and is retained like a `load`.
     static bool isBorrowedProjection(IRInst* inst)
     {
         switch (inst->getOp())
@@ -219,7 +222,7 @@ struct ExplicitOwnershipContext
         }
         for (auto use = inst->firstUse; use; use = use->nextUse)
         {
-            if (getOperandOwnership(use) == OperandOwnership::Consume)
+            if (getOperandOwnership(use) == OperandOwnership::Acquire)
                 return false;
         }
         return true;
@@ -232,7 +235,7 @@ struct ExplicitOwnershipContext
         switch (user->getOp())
         {
         case kIROp_Store:
-            return use == user->getOperands() + 1 ? OperandOwnership::Consume
+            return use == user->getOperands() + 1 ? OperandOwnership::Acquire
                                                   : OperandOwnership::Borrow;
         case kIROp_Return:
         case kIROp_MakeStruct:
@@ -242,7 +245,7 @@ struct ExplicitOwnershipContext
         case kIROp_UnconditionalBranch:
         case kIROp_Loop:
             // A tracked value is never a block, so a use by a branch is a block argument.
-            return OperandOwnership::Consume;
+            return OperandOwnership::Acquire;
         default:
             return OperandOwnership::Borrow;
         }
@@ -405,14 +408,14 @@ struct ExplicitOwnershipContext
         return store;
     }
 
-    /// Return how many operands of `user` consume `value`.
-    static Index countConsumingUses(IRInst* user, IRInst* value)
+    /// Return how many operands of `user` acquire `value`.
+    static Index countAcquiringUses(IRInst* user, IRInst* value)
     {
         Index count = 0;
         for (UInt i = 0; i < user->getOperandCount(); i++)
         {
             auto use = user->getOperands() + i;
-            if (use->get() == value && getOperandOwnership(use) == OperandOwnership::Consume)
+            if (use->get() == value && getOperandOwnership(use) == OperandOwnership::Acquire)
                 count++;
         }
         return count;
@@ -530,15 +533,15 @@ struct ExplicitOwnershipContext
         // 1. It collects the values and variables of reference-holding types and classifies the
         //    values. `%a` is a parameter of the function, so it is borrowed from the caller. `%b`
         //    is the result of a call and `%result` is a block parameter, so each owns a reference.
-        //    A value that is read out of memory or out of another value, such as a `load`, would
-        //    get a `retain` right after it in this step, which makes it an owned value too.
+        //    A borrowed value that is read out of memory, such as a `load`, would get a `retain`
+        //    right after it in this step, which makes it an owned value.
         // 2. It finds where each owned value and each variable dies. `%b` is last used by the
         //    branch in `%then`, and the path through `%else` does not use it, so it dies at that
         //    branch and along the edge from `%entry` to `%else`. `%result` dies at the return.
         // 3. It plans a `release` wherever an owned value dies, unless the value dies at a use that
-        //    consumes it. The branch in `%then` and the return consume their operands, so `%b`
+        //    acquires it. The branch in `%then` and the return acquire their operands, so `%b`
         //    needs a release only on the edge to `%else`. It also plans a `retain` in front of
-        //    every consuming use that cannot take over a reference this way. The branch in `%else`
+        //    every acquiring use that cannot take over a reference this way. The branch in `%else`
         //    is one, because `%a` is borrowed and `%result` needs a reference of its own. The whole
         //    plan is computed before anything is inserted, so that the code inserted for one value
         //    cannot change where another one dies.
@@ -585,9 +588,9 @@ struct ExplicitOwnershipContext
         m_retainAfter.clear();
 
         // Step 1: collect the variables and values that hold references, and classify the
-        // values. Parameters of the entry block are borrowed from the caller; every other value
-        // holds references of its own, and a projection retains what it reads to get them,
-        // unless all of its uses borrow it.
+        // values. Parameters of the entry block are borrowed from the caller, and other block
+        // parameters are owned. A borrowed result is retained right after it, which makes it
+        // owned, unless it is a projection of an SSA aggregate that every use borrows.
         List<IRVar*> variables;
         List<IRInst*> borrowedValues;
         List<IRInst*> ownedValues;
@@ -630,7 +633,7 @@ struct ExplicitOwnershipContext
 
                 // An undefined value of a reference-holding type is all-zero by convention (see
                 // the ownership rules in the header), so it holds no references: nothing retains or
-                // releases it, and whatever consumes it receives no reference.
+                // releases it, and whatever acquires it receives no reference.
                 if (as<IRUndefined>(inst))
                     continue;
 
@@ -642,7 +645,7 @@ struct ExplicitOwnershipContext
                 case ProducerKind::Owned:
                     ownedValues.add(inst);
                     break;
-                case ProducerKind::Projection:
+                case ProducerKind::Borrowed:
                     if (!inst->hasUses())
                         break;
                     if (isBorrowedProjection(inst))
@@ -695,20 +698,21 @@ struct ExplicitOwnershipContext
             return edgeReleases[index];
         };
 
-        // A borrowed value is never released here, so every consumer gets its own retain.
+        // A borrowed value is never released here, so every acquiring use gets its own retain.
         for (auto value : borrowedValues)
         {
             UserList users;
             collectUsers(value, users);
             for (auto user : users.list)
             {
-                if (auto count = countConsumingUses(user, value))
+                if (auto count = countAcquiringUses(user, value))
                     retains.add(PlannedRetain{user, value, count});
             }
         }
 
-        // An owned value is released where it dies, unless its last use there consumes it, in
-        // which case the consumer takes over its references. Every other consumer gets a retain.
+        // An owned value is released where it dies, unless its last use there acquires it, in
+        // which case that use takes over its references. Every other acquiring use gets a
+        // retain.
         for (auto value : ownedValues)
         {
             UserList users;
@@ -718,7 +722,7 @@ struct ExplicitOwnershipContext
             List<DeathPoint> deathPoints;
             computeDeathPoints(value, defBlock, users.list, deathPoints);
 
-            HashSet<IRInst*> consumingDeathPoints;
+            HashSet<IRInst*> acquiringDeathPoints;
             for (auto deathPoint : deathPoints)
             {
                 if (deathPoint.edgeUse)
@@ -726,24 +730,24 @@ struct ExplicitOwnershipContext
                     getEdgeReleases(deathPoint.edgeUse).values.add(value);
                     continue;
                 }
-                auto consumingUses =
-                    deathPoint.after == value ? 0 : countConsumingUses(deathPoint.after, value);
-                if (consumingUses == 0)
+                auto acquiringUses =
+                    deathPoint.after == value ? 0 : countAcquiringUses(deathPoint.after, value);
+                if (acquiringUses == 0)
                 {
                     SLANG_ASSERT(!as<IRTerminatorInst>(deathPoint.after));
                     releases.add(PlannedRelease{deathPoint.after, value});
                     continue;
                 }
-                consumingDeathPoints.add(deathPoint.after);
-                if (consumingUses > 1)
-                    retains.add(PlannedRetain{deathPoint.after, value, consumingUses - 1});
+                acquiringDeathPoints.add(deathPoint.after);
+                if (acquiringUses > 1)
+                    retains.add(PlannedRetain{deathPoint.after, value, acquiringUses - 1});
             }
 
             for (auto user : users.list)
             {
-                if (consumingDeathPoints.contains(user))
+                if (acquiringDeathPoints.contains(user))
                     continue;
-                if (auto count = countConsumingUses(user, value))
+                if (auto count = countAcquiringUses(user, value))
                     retains.add(PlannedRetain{user, value, count});
             }
         }
@@ -873,7 +877,7 @@ struct ExplicitOwnershipContext
 
     // The projections that are not retained, because every use borrows them.
     HashSet<IRInst*> m_borrowedProjections;
-    // Maps a projection to the retain inserted right after it.
+    // Maps a borrowed result to the retain inserted right after it, which makes it owned.
     Dictionary<IRInst*, IRInst*> m_retainAfter;
     // Maps an instruction to its position in the function; see `numberInsts`.
     Dictionary<IRInst*, Index> m_instOrder;
