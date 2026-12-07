@@ -44,7 +44,7 @@ class FailureTests(unittest.TestCase):
                 self.assertEqual([o['status'] for o in observations], ['passed','failed','passed','failed'])
                 suite.write(Path(directory)/'compiler-comparison/daily/2026-12-01/a/results.json', data)
                 report.render(directory)
-                page = (Path(directory)/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')
+                page = (Path(directory)/'compiler-comparison/loops_8-cuda.html').read_text(encoding='utf-8')
                 self.assertIn('Lean compilation', page)
                 self.assertIn('No qualified measurements', page)
         data = fixture()
@@ -181,7 +181,7 @@ class FailureTests(unittest.TestCase):
                 observations = exporter.submissions(saved, saved['environment']['os'].split('-')[0], 'fixture')[0]['observations']
                 self.assertEqual(len([o for o in observations if o['status']=='passed' and o['case']['dimensions']['measurement']=='compile']), 4)
                 report.render(root)
-                page = (root/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')
+                page = (root/'compiler-comparison/loops_8-d3d12.html').read_text(encoding='utf-8')
                 self.assertIn('Lean compilation', page)
                 self.assertIn('failed stages', page)
 

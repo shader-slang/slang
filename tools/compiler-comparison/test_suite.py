@@ -15,6 +15,52 @@ from runtime_quality import assess, assess_pair
 
 
 class SuiteTests(unittest.TestCase):
+    def test_workload_pages_split_compilers_and_show_tot_before_history_without_selectors(self):
+        data, row = self.fixture()
+        d3d=copy.deepcopy(row)
+        d3d.update(backend='d3d12',reference='dxc')
+        for field in ('compile','runtime','runtime_summary'):
+            d3d[field]['dxc']=d3d[field].pop('nvrtc')
+        data['rows'].append(d3d)
+        data['libraries']['dxc']='dxc'
+        candidate=copy.deepcopy(data)
+        candidate.update(kind='local',label='candidate-fix',created='2026-12-02')
+        candidate['rows'][0]['compile']['slang']['warm']=dict(timers=dict(api_ms=dict(median=900)))
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)/'compiler-comparison'
+            for value in (data,candidate):
+                suite.write(root/value['kind']/value['label']/'a/results.json',value)
+            report.render(directory)
+            for backend,reference,other in (('cuda','CUDA / NVRTC','dxc cold'),('d3d12','HLSL / DXC','nvrtc cold')):
+                text=(root/f'loops_8-{backend}.html').read_text(encoding='utf-8')
+                self.assertIn(reference,text)
+                self.assertNotIn(other,text)
+                self.assertNotIn('<select',text)
+                self.assertNotIn('<script',text)
+                current=text.split('<section id="history">')[0]
+                self.assertIn('Latest recorded ToT',current)
+                self.assertIn('Cold compile',current)
+                self.assertIn('Warm compile',current)
+                self.assertIn('GPU runtime',current)
+                self.assertIn('1.000 ms',current)
+                self.assertNotIn('900.000',current)
+                self.assertIn('candidate-fix',text)
+            landing=(root/'index.html').read_text(encoding='utf-8')
+            self.assertIn('loops_8-cuda.html#tot',landing)
+            self.assertIn('loops_8-d3d12.html#tot',landing)
+
+    def test_release_history_is_not_used_as_a_tot_measurement(self):
+        data,_=self.fixture()
+        data.update(kind='release',label='v2026.23')
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)/'compiler-comparison'
+            suite.write(root/'release/v2026.23/a/results.json',data)
+            report.render(directory)
+            text=(root/'loops_8-cuda.html').read_text(encoding='utf-8')
+            self.assertIn('No ToT measurements recorded',text)
+            self.assertIn('Main releases',text)
+            self.assertIn('<svg',text.split('<section id="history">')[1])
+
     def test_overview_defaults_to_latest_tot_even_when_release_is_newer(self):
         daily,_=self.fixture()
         daily.update(label='2026-12-02',created='2026-12-02',href='daily.json',complete=False,error='failed newest ToT')
@@ -55,7 +101,7 @@ class SuiteTests(unittest.TestCase):
         self.assertIn('20.00', graph)
         self.assertIn('2/6 workloads', graph)
 
-    def test_report_keeps_changed_contracts_separately_selectable(self):
+    def test_report_keeps_changed_contract_histories_separate(self):
         data, row = self.fixture()
         changed = copy.deepcopy(data)
         changed.update(label='2026-12-02',created='2026-12-02')
@@ -64,7 +110,7 @@ class SuiteTests(unittest.TestCase):
             for value in (data,changed):
                 suite.write(Path(directory)/'compiler-comparison/daily'/value['label']/'a/results.json',value)
             report.render(directory)
-            content=(Path(directory)/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')
+            content=(Path(directory)/'compiler-comparison/loops_8-cuda.html').read_text(encoding='utf-8')
             for value in (data,changed):
                 self.assertIn('data-contract="'+report.contract(value,value['rows'][0])+'"',content)
             self.assertEqual(content.count('class="comparison-group"'),2)
@@ -80,7 +126,7 @@ class SuiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             suite.write(Path(directory)/'compiler-comparison/daily/2026-12-01/new/results.json', data)
             report.render(directory)
-            page = (Path(directory)/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')
+            page = (Path(directory)/'compiler-comparison/loops_8-cuda.html').read_text(encoding='utf-8')
             self.assertIn('16,777,216 elements', page)
         row['elements'] = 2097152
         with self.assertRaisesRegex(ValueError, 'element count'):
@@ -158,7 +204,7 @@ class SuiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             suite.write(Path(directory)/'compiler-comparison/daily/2026-12-01/new/results.json', data)
             report.render(directory)
-            page = (Path(directory)/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')
+            page = (Path(directory)/'compiler-comparison/loops_8-cuda.html').read_text(encoding='utf-8')
             self.assertIn('Compiler cache policy: disabled', page)
             self.assertIn('<svg', page)
 
@@ -197,7 +243,7 @@ class SuiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             suite.write(Path(directory)/'compiler-comparison/daily/2026-12-01/new/results.json',data)
             report.render(directory)
-            page=(Path(directory)/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')
+            page=(Path(directory)/'compiler-comparison/loops_8-cuda.html').read_text(encoding='utf-8')
             self.assertIn(suite.RUNTIME_POLICY,page)
         del data['runtime_policy']
         self.assertEqual(original,report.contract(data,row))
@@ -246,7 +292,7 @@ class SuiteTests(unittest.TestCase):
             before=path.read_bytes()
             with patch.object(report,'panel',side_effect=capture):report.render(directory)
             self.assertEqual(before,path.read_bytes())
-            page=(Path(directory)/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')
+            page=(Path(directory)/'compiler-comparison/loops_8-cuda.html').read_text(encoding='utf-8')
             self.assertIn('Between-round GPU variation',page)
             self.assertIn('Unavailable',page)
             self.assertIn('Runtime samples by round',page)
@@ -314,11 +360,11 @@ class SuiteTests(unittest.TestCase):
             root=Path(directory);data,_=self.fixture()
             suite.write(root/'compiler-comparison/daily/2026-12-01/first/results.json',data)
             report.render(root)
-            self.assertIn('<svg',(root/'compiler-comparison/loops_8.html').read_text(encoding='utf-8'))
+            self.assertIn('<svg',(root/'compiler-comparison/loops_8-cuda.html').read_text(encoding='utf-8'))
             data.update(complete=False,created='2026-12-02',error='failure')
             suite.write(root/'compiler-comparison/daily/2026-12-01/second/results.json',data)
             report.render(root)
-            self.assertNotIn('<svg',(root/'compiler-comparison/loops_8.html').read_text(encoding='utf-8'))
+            self.assertNotIn('<svg',(root/'compiler-comparison/loops_8-cuda.html').read_text(encoding='utf-8'))
             self.assertIn('FAILED',(root/'compiler-comparison/index.html').read_text(encoding='utf-8'))
 
     def test_release_matrix_continues_after_failure(self):
@@ -345,7 +391,7 @@ class SuiteTests(unittest.TestCase):
                 for r in rounds:r['gpu_ms']=[.025]*3
             suite.write(Path(directory)/'compiler-comparison/daily/2026-12-01/attempt/results.json',data)
             report.render(directory)
-            graph=(Path(directory)/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')
+            graph=(Path(directory)/'compiler-comparison/loops_8-cuda.html').read_text(encoding='utf-8')
             self.assertIn('27µs',graph)
             self.assertIn('GPU runtime per iteration',graph)
             self.assertIn('viewBox="0 0 1040 310"',graph)
@@ -381,7 +427,7 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual((source/relative).read_bytes(),(target/relative).read_bytes())
             self.assertEqual((target/relative).read_bytes(),(target/'analysis'/relative).read_bytes())
             self.assertFalse(list((target/'compiler-comparison').rglob('*.html')))
-            page=target/'analysis/compiler-comparison/loops_8.html'
+            page=target/'analysis/compiler-comparison/loops_8-cuda.html'
             self.assertIn('daily/2026-12-01/attempt/results.json',page.read_text(encoding='utf-8'))
             data.update(complete=False,created='2026-12-02',error='failed latest')
             suite.write(source/relative.parent.parent/'failed/results.json',data)

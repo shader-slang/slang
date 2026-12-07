@@ -45,13 +45,17 @@ Release and previous runs are secondary views. Both cold and warm stacked
 API phase bars use separate instrumented arithmetic means so the slices remain
 additive; they are not the geometric means in the comparison table.
 
-Follow the workload links for compile/runtime history or detailed Slang phases.
-Choose a backend, daily/release/configuration history, and (when settings differ)
-a measurement set. Compile/runtime comparisons and compile phase attribution
-have separate views. API lifecycle details show one selected run, with Slang and
-the reference on the same scale. Quality details and raw JSON retain samples,
-dispersion, loaded-library paths and artifact hashes. Navigation works offline;
-without JavaScript, the same measurements remain available as a longer page.
+Each workload has separate `<case>-cuda.html` and `<case>-d3d12.html` pages for
+NVRTC and DXC. A page shows the latest recorded ToT's cold/warm compile medians
+and conditioned GPU runtime first, then daily, release and local history, and
+the ToT's detailed phase stacks. These are static pages with no selectors or
+tabs. Histories with different measurement contracts remain separate. The suite
+measures one conditioned GPU runtime, not separate cold/warm GPU timings.
+
+Quality details and raw JSON retain samples, dispersion, loaded-library paths
+and artifact hashes. The workload pages work without JavaScript and offline;
+the landing page uses JavaScript only to switch between archived runs. The older
+`<case>.html` addresses remain link pages to the two compiler comparisons.
 Use `--results <directory>` on every command to choose another local results root.
 
 The default workload dimensions are fixed: 2,097,152 elements, with per-case
