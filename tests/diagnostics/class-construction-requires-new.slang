@@ -1,8 +1,10 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -no-codegen
 
-// A class object is created only by `new`, which calls a constructor that allocates the object.
-// An initializer list, a constructor call without `new`, and a variable declared without an
-// initializer would each produce a handle that refers to no object, so they are rejected.
+// A class object is created only by `new`, which calls a constructor that allocates the object,
+// and a class reference is never null. An initializer list, a constructor call without `new`,
+// and a variable declared without an initializer would each produce a reference to no object,
+// so they are rejected. `tests/diagnostics/class-reference-initialization.slang` covers fields
+// and `out` parameters, which constructors and functions must assign.
 
 class Counter
 /*CHECK:
@@ -18,18 +20,22 @@ class WithInit
     __init() { value = 1; }
 }
 
-// A field is exempt from the initializer requirement, because a constructor of its enclosing
-// type assigns it. The compiler does not construct such a field implicitly either: for `next`,
-// that would construct another `Node` without end.
-class Node
-{
-    Node next;
-    __init() { next = this; }
-}
-
+// The synthesized member-wise constructor of `Holder` has a `counter` parameter without a default
+// value, because a class reference has no default.
 struct Holder
+/*CHECK:
+       ^ candidate: Holder.init(Counter)
+*/
 {
     Counter counter;
+}
+
+// An explicit default constructor initializes the class reference, so a variable of this type
+// is default-constructed when it has no initializer.
+struct HolderWithDefault
+{
+    Counter counter;
+    __init() { counter = new Counter(); }
 }
 
 // A global shader parameter gets its value from the application, so it needs no initializer.
@@ -37,8 +43,8 @@ struct Holder
 Counter shaderParameter;
 
 static Counter global;
-//CHECK:       ^^^^^^ a variable of class type must be initialized
-//CHECK:       ^^^^^^ variable 'global' of class type 'Counter' must be initialized, for example with `new`
+//CHECK:       ^^^^^^ a variable that holds a class reference must be initialized
+//CHECK:       ^^^^^^ variable 'global' of type 'Counter' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
 
 void use()
 {
@@ -64,13 +70,30 @@ void use()
     */
     Counter uninitialized;
     /*CHECK:
-            ^^^^^^^^^^^^^ a variable of class type must be initialized
-            ^^^^^^^^^^^^^ variable 'uninitialized' of class type 'Counter' must be initialized, for example with `new`
+            ^^^^^^^^^^^^^ a variable that holds a class reference must be initialized
+            ^^^^^^^^^^^^^ variable 'uninitialized' of type 'Counter' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
     */
     WithInit uninitializedWithInit;
     /*CHECK:
-             ^^^^^^^^^^^^^^^^^^^^^ a variable of class type must be initialized
-             ^^^^^^^^^^^^^^^^^^^^^ variable 'uninitializedWithInit' of class type 'WithInit' must be initialized, for example with `new`
+             ^^^^^^^^^^^^^^^^^^^^^ a variable that holds a class reference must be initialized
+             ^^^^^^^^^^^^^^^^^^^^^ variable 'uninitializedWithInit' of type 'WithInit' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
+    */
+
+    // An array or a struct that holds a class reference needs an initializer as well.
+    Counter counters[2];
+    /*CHECK:
+            ^^^^^^^^ a variable that holds a class reference must be initialized
+            ^^^^^^^^ variable 'counters' of type 'Counter[2]' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
+    */
+    Holder uninitializedHolder;
+    /*CHECK:
+           ^^^^^^^^^^^^^^^^^^^ a variable that holds a class reference must be initialized
+           ^^^^^^^^^^^^^^^^^^^ variable 'uninitializedHolder' of type 'Holder' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
+    */
+    Holder holderFromEmptyList = {};
+    /*CHECK:
+                                 ^ not enough arguments to call
+                                 ^ not enough arguments to call (got 0, expected 1)
     */
 
     // A class without an explicit constructor gets only a default constructor.
@@ -82,4 +105,8 @@ void use()
 
     let fine = new Counter();
     let alsoFine = new WithInit();
+    let holder = Holder(new Counter());
+    HolderWithDefault defaultConstructed;
+    Optional<Counter> absent;
+    Counter counterPair[2] = { new Counter(), new Counter() };
 }

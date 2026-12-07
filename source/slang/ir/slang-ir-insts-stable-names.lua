@@ -895,5 +895,6 @@ return {
 	["sizedBufferToUnsizedBuffer"] = 919,
 	["Type.PtrTypeBase.BorrowInParamBase.ByValueBorrowInParam"] = 920,
 	["DebugDeclare"] = 921,
-	["Decoration.AlignmentDecoration"] = 922
+	["Decoration.AlignmentDecoration"] = 922,
+	["Decoration.HoldsClassReference"] = 923
 }

@@ -122,8 +122,7 @@ export __extern_cpp int main()
     printf("value seen by call: %d\n", writeReadWrite(counter));
     printf("value after second store: %d\n", counter.value);
 
-    Holder holder;
-    holder.counter = counter;
+    Holder holder = Holder(counter);
     printf("value seen through struct: %d\n", writeReadWriteHeld(holder));
 
     ReadableCounter readable = new ReadableCounter(0);

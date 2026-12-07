@@ -1,7 +1,8 @@
 //TEST:EXECUTABLE:
 
 // Every construction of a class goes through a constructor, which allocates the object and runs
-// the field initializers before the constructor's own body.
+// the field initializers before the constructor's own body. A class reference is never null, so
+// it is initialized wherever it is declared; a reference that may be absent is an `Optional`.
 
 // A class without an explicit constructor gets a synthesized default constructor.
 class Counter
@@ -19,6 +20,37 @@ class Configured
     __init(int s) { scale = s * base; }
 }
 
+// A constructor initializes each class reference on every path.
+class Pair
+{
+    Counter first = new Counter();
+    Counter second;
+    Optional<Counter> spare;
+
+    __init(bool shareFirst)
+    {
+        if (shareFirst)
+            second = first;
+        else
+            second = new Counter();
+        spare = none;
+    }
+}
+
+// An explicit default constructor lets a struct that holds a class reference be declared without
+// an initializer.
+struct Holder
+{
+    Counter counter;
+    __init() { counter = new Counter(); }
+}
+
+void makeCounter(int value, out Counter counter)
+{
+    counter = new Counter();
+    counter.value = value;
+}
+
 export __extern_cpp int main()
 {
     var counter = new Counter();
@@ -31,5 +63,25 @@ export __extern_cpp int main()
 
     let configured = new Configured(5);
     printf("explicit constructor: %d %d\n", configured.base, configured.scale);
+
+    var shared = new Pair(true);
+    shared.first.value = 10;
+    var separate = new Pair(false);
+    separate.first.value = 10;
+    printf("fields: %d %d\n", shared.second.value, separate.second.value);
+
+    shared.spare = counter;
+    int spareValue = 0;
+    if (let spare = shared.spare)
+        spareValue = spare.value;
+    printf("optional field: %d %d\n", spareValue, separate.spare.hasValue ? 1 : 0);
+
+    Holder holder;
+    printf("default-constructed struct: %d\n", holder.counter.value);
+
+    // A local is initialized at its declaration even when an `out` argument replaces it.
+    Counter made = other;
+    makeCounter(9, made);
+    printf("out parameter: %d\n", made.value);
     return 0;
 }

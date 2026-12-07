@@ -2498,6 +2498,15 @@ local insts = {
 				},
 			},
 			{
+				HoldsClassReference = {
+					-- Marks a struct field key, or an `out` parameter, whose type holds a class
+					-- reference. A class reference is never null, so
+					-- `checkClassReferenceInitialization` requires every constructor to
+					-- initialize such a field and every function to assign such a parameter.
+					struct_name = "HoldsClassReferenceDecoration",
+				},
+			},
+			{
 				alwaysFold = {
 					-- A call to the decorated function should always be folded into its use site.
 					struct_name = "AlwaysFoldIntoUseSiteDecoration",

@@ -10,6 +10,7 @@
 #include "slang/ast/slang-visitor.h"
 #include "slang/ir-passes/slang-ir-autodiff.h"
 #include "slang/ir-passes/slang-ir-bit-field-accessors.h"
+#include "slang/ir-passes/slang-ir-check-class-reference-initialization.h"
 #include "slang/ir-passes/slang-ir-check-differentiability.h"
 #include "slang/ir-passes/slang-ir-check-recursion.h"
 #include "slang/ir-passes/slang-ir-check-specialize-generic-with-existential.h"
@@ -12762,6 +12763,13 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // a "field" instruction.
             subBuilder->createStructField(irAggType, fieldKey, fieldType);
 
+            // A field that holds a class reference must be initialized by every constructor,
+            // which `checkClassReferenceInitialization` verifies on the lowered constructors. We
+            // record the fact on the key here, where the AST type of the field is still at hand;
+            // for a field of type `Box<Counter>`, the IR type is only a `specialize`.
+            if (doesTypeHoldClassReference(context->astBuilder, fieldDecl->getType()))
+                subBuilder->addDecoration(fieldKey, kIROp_HoldsClassReferenceDecoration);
+
             for (auto mod : fieldDecl->modifiers)
             {
                 if (auto packOffsetModifier = as<HLSLPackOffsetSemantic>(mod))
@@ -14118,6 +14126,12 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     addVarDecorations(context, irParam, paramDecl);
                     subBuilder->addHighLevelDeclDecoration(irParam, paramDecl);
                     irParam->sourceLoc = paramDecl->loc;
+
+                    // An `out` parameter that holds a class reference must be assigned before
+                    // the function returns, which `checkClassReferenceInitialization` verifies.
+                    if (paramInfo.actualParamPassingModeToUse == ParamPassingMode::Out &&
+                        doesTypeHoldClassReference(context->astBuilder, paramDecl->getType()))
+                        subBuilder->addDecoration(irParam, kIROp_HoldsClassReferenceDecoration);
                 }
 
                 // We will also add a name hint to the parameter. This will
@@ -15779,6 +15793,11 @@ RefPtr<IRModule> generateIRForTranslationUnit(
         if (!changed)
             break;
     }
+
+    // A class reference is never null. That is a rule of the language rather than a lint, so we
+    // check that constructors and `out` parameters assign class references even when
+    // non-essential validation is disabled.
+    checkClassReferenceInitialization(module, compileRequest->getSink());
 
     if (compileRequest->getLinkage()->m_optionSet.shouldRunNonEssentialValidation())
     {

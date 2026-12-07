@@ -3668,10 +3668,11 @@ static Expr* constructDefaultInitExprForType(SemanticsVisitor* visitor, VarDeclB
     if (!isDefaultInitializable(varDecl))
         return nullptr;
 
-    // A class handle has no default value: only `new` creates the object it refers to. Consider
-    // a `Counter counter;` field of a default-initialized struct: it stays without an initializer
-    // rather than receiving a handle to an object that was never allocated.
-    if (isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(varDecl->type.type)))
+    // A class reference is never null, and only `new` creates the object it refers to, so a type
+    // that holds a class reference has no default value. Consider a `Counter counter;` field of
+    // a default-initialized struct: it stays without an initializer, and a constructor of the
+    // struct must assign it (`checkClassReferenceInitialization`).
+    if (doesTypeHoldClassReference(visitor->getASTBuilder(), varDecl->type.type))
         return nullptr;
 
     if (auto defaultInitExpr = constructDefaultConstructorForType(
@@ -3944,26 +3945,19 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
     // Check for arrays of non-addressable types
     validateArrayElementTypeForVariable(varDecl);
 
-    // A class handle refers to an object, and only `new` creates one, so neither the
-    // zero-initialization nor the implicit default-constructor path below creates an object for
-    // a variable or field of class type. Consider `Counter c;`: we reject it rather than leave
-    // `c` referring to no object. A field is exempt from that error, because a constructor of
-    // its enclosing type assigns it; implicitly constructing a `Node next;` field of
-    // `class Node` would instead construct another `Node` without end. A global shader parameter
-    // is exempt as well: its value comes from the application, and type layout reports that a
-    // class cannot be a shader parameter.
+    // A class reference is never null, and only `new` creates the object it refers to, so neither
+    // zero-initialization nor the implicit default construction below creates a class object.
+    // Zero-initialization is skipped for every type that holds a class reference. Implicit
+    // default construction is skipped for a class type, where it would mean `Counter()` without
+    // `new`; a struct that holds a class reference can still be default-constructed by an
+    // explicit default constructor that assigns its class-typed fields.
     const bool isClassTyped = isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(varDecl->getType()));
-    if (isClassTyped && !varDecl->initExpr && as<VarDecl>(varDecl) &&
-        !as<AggTypeDeclBase>(getParentDecl(varDecl)) && !isGlobalShaderParameter(varDecl))
-    {
-        getSink()->diagnose(Diagnostics::ClassVariableRequiresInitializer{
-            .type = varDecl->getType(),
-            .decl = varDecl});
-    }
+    const bool holdsClassReference =
+        doesTypeHoldClassReference(getASTBuilder(), varDecl->getType());
 
     // if zero initialize is true, set everything to a default
     if (getOptionSet().hasOption(CompilerOptionName::ZeroInitialize) && !varDecl->initExpr &&
-        as<VarDecl>(varDecl) && !isClassTyped)
+        as<VarDecl>(varDecl) && !holdsClassReference)
     {
         varDecl->initExpr = constructDefaultInitExprForType(this, varDecl);
     }
@@ -4122,6 +4116,20 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
                 }
             }
         }
+    }
+
+    // A variable that holds a class reference and still has no initializer would refer to no
+    // object, so we reject it. Consider `Counter c;` or `Counter counters[2];`. Two kinds of
+    // declaration are exempt. A field is initialized by the constructors of its enclosing type,
+    // which `checkClassReferenceInitialization` checks after lowering. A global shader parameter
+    // gets its value from the application, and type layout reports that a class cannot be a
+    // shader parameter.
+    if (holdsClassReference && !varDecl->initExpr && as<VarDecl>(varDecl) &&
+        !as<AggTypeDeclBase>(getParentDecl(varDecl)) && !isGlobalShaderParameter(varDecl))
+    {
+        getSink()->diagnose(Diagnostics::ClassReferenceVariableRequiresInitializer{
+            .type = varDecl->getType(),
+            .decl = varDecl});
     }
 
     // Check after initialization and type inference: `let copy = input` is valid, while
@@ -5582,6 +5590,77 @@ Type* unwrapModifiedType(Type* type)
         else
             return type;
     }
+}
+
+static bool doesTypeHoldClassReferenceImpl(
+    ASTBuilder* astBuilder,
+    Type* type,
+    HashSet<Type*>& visitedStructTypes,
+    UInt nestingDepth)
+{
+    // Substitution can create a distinct type at every level, as in
+    // `struct Box<T> { Box<Box<T>> next; }`, so the visited set alone does not stop the walk. Such
+    // a type exceeds the nesting limit, which ordinary type validation diagnoses at its use, so we
+    // stop descending there.
+    if (nestingDepth >= kMaxTypeNestingDepth)
+        return false;
+
+    type = unwrapModifiedType(type);
+    if (!type)
+        return false;
+
+    if (isDeclRefTypeOf<ClassDecl>(type))
+        return true;
+
+    // `none` is a value of `Optional<Counter>`, so an optional reference never needs a class
+    // object.
+    if (as<OptionalType>(type))
+        return false;
+
+    if (auto arrayType = as<ArrayExpressionType>(type))
+        return doesTypeHoldClassReferenceImpl(
+            astBuilder,
+            arrayType->getElementType(),
+            visitedStructTypes,
+            nestingDepth + 1);
+
+    if (auto tupleType = as<TupleType>(type))
+    {
+        for (Index i = 0; i < tupleType->getMemberCount(); i++)
+        {
+            if (doesTypeHoldClassReferenceImpl(
+                    astBuilder,
+                    tupleType->getMember(i),
+                    visitedStructTypes,
+                    nestingDepth + 1))
+                return true;
+        }
+        return false;
+    }
+
+    if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
+    {
+        // A struct cannot contain itself by value, so a struct type that we are already visiting
+        // contributes nothing new.
+        if (!visitedStructTypes.add(type))
+            return false;
+        for (auto fieldDeclRef : getFields(astBuilder, structDeclRef, MemberFilterStyle::Instance))
+        {
+            if (doesTypeHoldClassReferenceImpl(
+                    astBuilder,
+                    getType(astBuilder, fieldDeclRef),
+                    visitedStructTypes,
+                    nestingDepth + 1))
+                return true;
+        }
+    }
+    return false;
+}
+
+bool doesTypeHoldClassReference(ASTBuilder* astBuilder, Type* type)
+{
+    HashSet<Type*> visitedStructTypes;
+    return doesTypeHoldClassReferenceImpl(astBuilder, type, visitedStructTypes, 0);
 }
 
 void discoverExtensionDecls(List<ExtensionDecl*>& decls, Decl* parent)
@@ -15847,8 +15926,9 @@ void SemanticsDeclBodyVisitor::visitAggTypeDecl(AggTypeDecl* aggTypeDecl)
     if (!structDecl && !as<ClassDecl>(aggTypeDecl))
         return;
 
-    // Only a base struct contributes inherited fields. Lowering represents the base of a class as
-    // a field that holds a separate reference, so a class has no inherited state to initialize.
+    // Only a struct can inherit fields, from a base struct. A class cannot inherit from a struct
+    // (E30814), and inheriting from another class is not supported (E30832), so a class has no
+    // inherited state to initialize.
     List<DeclAndCtorInfo> inheritanceDefaultCtorList{};
     if (structDecl)
     {
