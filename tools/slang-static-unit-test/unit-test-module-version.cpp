@@ -256,7 +256,7 @@ SLANG_UNIT_TEST(serializedModuleVersionValidation, NoRenderApi)
     SLANG_CHECK(*getModuleVersion(container) == IRModule::k_maxSupportedModuleVersion);
     // IRModuleInfo is private to slang-serialize-ir.cpp, so this literal must track
     // IRModuleInfo::kSupportedSerializationVersion.
-    SLANG_CHECK(*getSerializationVersion(container) == 2);
+    SLANG_CHECK(*getSerializationVersion(container) == 3);
 
     {
         ComPtr<slang::ISession> session;

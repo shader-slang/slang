@@ -450,16 +450,21 @@ bool SemanticsVisitor::isNonConformanceToSealedInterfaceEvident(Type* subType, T
     if (!interfaceDecl || !interfaceDecl->hasModifier<SealedAttribute>())
         return false;
 
-    // Only plain nominal types are handled: their bases are exactly their inheritance clauses
-    // and the extensions that apply to them. Generic parameters, associated types, `This` and
-    // interfaces acquire bases through constraints that are not examined here.
+    // This shortcut only inspects inheritance clauses and extensions of nominal types.
     auto subDeclRefType = as<DeclRefType>(subType);
     if (!subDeclRefType)
         return false;
-    auto subDecl = subDeclRefType->getDeclRef().getDecl();
+    auto subDeclRef = subDeclRefType->getDeclRef();
+    auto subDecl = subDeclRef.getDecl();
     if (!as<StructDecl>(subDecl) && !as<ClassDecl>(subDecl) && !as<EnumDecl>(subDecl))
         return false;
     auto subAggTypeDecl = as<AggTypeDecl>(subDecl);
+
+    // Full inheritance also considers constraints on lookup results and dependent types.
+    // A clause such as `where Box<T> : ITag` can supply a base absent from Box's declaration.
+    if (SubstitutionSet(subDeclRef).findLookupDeclRef() ||
+        getShared()->getDependentGenericParent(subDeclRef))
+        return false;
 
     // An extension of a constrained generic parameter can apply to types of any declaration.
     if (getShared()->mightBlanketExtensionProvideInterface(interfaceDecl, this))

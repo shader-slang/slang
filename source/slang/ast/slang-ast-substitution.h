@@ -32,8 +32,16 @@ struct SubstitutionCache
 {
     struct Key
     {
-        Val* val = nullptr;
-        int packExpansionIndex = -1;
+        // Explicit initialization lets Clang check constructibility for std::optional
+        // while SubstitutionCache is still being defined.
+        Key() : Key(nullptr, -1) {}
+        Key(Val* val, int packExpansionIndex)
+            : val(val), packExpansionIndex(packExpansionIndex)
+        {
+        }
+
+        Val* val;
+        int packExpansionIndex;
 
         bool operator==(const Key& other) const
         {
@@ -48,8 +56,11 @@ struct SubstitutionCache
 
     struct Result
     {
-        Val* val = nullptr;
-        int diff = 0;
+        Result() : Result(nullptr, 0) {}
+        Result(Val* val, int diff) : val(val), diff(diff) {}
+
+        Val* val;
+        int diff;
     };
 
     SubstitutionCache(ASTBuilder* astBuilder, DeclRefBase* substitutionDeclRef)
