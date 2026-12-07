@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK): -target hgbc
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hgbc
 
 // A ray dispatch's recursion depth is a pipeline setting, so it must be a positive compile-time
 // constant.

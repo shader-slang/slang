@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK): -target hgbc
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hgbc
 
 // Closest-hit shaders take the ray payload and the triangle's hit attributes, and miss shaders take
 // the payload; registering a shader with a different native signature is rejected.
