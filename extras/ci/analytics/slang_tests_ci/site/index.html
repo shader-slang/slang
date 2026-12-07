@@ -1,0 +1,83 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 The Khronos Group, Inc.
+     SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>slang-test in CI</title>
+</head>
+<body>
+<main>
+<link rel="stylesheet" href="./assets/css/slang-tests-ci.css">
+<div id="ci-tracker" data-source="./data/dashboard.json">
+  <section class="ci-hero">
+    <div class="container">
+      <h1>slang-test in CI</h1>
+      <p class="ci-intro">Executed test cases by operating system and render API.</p>
+      <p id="ci-provenance" aria-live="polite">Loading the latest recorded CI snapshot…</p>
+    </div>
+  </section>
+  <div class="container ci-content">
+    <noscript><p>This dashboard needs JavaScript. Download the <a href="./data/coverage.csv">coverage CSV</a> or <a href="./data/REPORT.md">full report</a>.</p></noscript>
+    <p id="ci-error" role="alert" hidden></p>
+    <div id="ci-loaded" hidden>
+      <section aria-labelledby="ci-os-heading">
+        <div class="ci-section-heading"><h2 id="ci-os-heading">Test execution by operating system</h2></div>
+        <div id="ci-os-cards" class="ci-os-cards"></div>
+        <p class="ci-note">The total counts distinct cases reported across CI jobs for the selected API, including ignored cases.</p>
+      </section>
+      <div class="ci-stats" id="ci-stats"></div>
+      <div class="ci-controls">
+        <label>Operating system<select id="ci-os"><option value="ALL">All operating systems</option><option value="linux">Linux</option><option value="windows">Windows</option><option value="macos">macOS</option></select></label>
+        <label>Render API / execution path<select id="ci-backend"><option value="ALL">All APIs and paths</option></select></label>
+        <a class="ci-download" href="./data/coverage.csv" download>Download coverage CSV</a>
+      </div>
+      <section aria-labelledby="ci-matrix-heading">
+        <div class="ci-section-heading"><h2 id="ci-matrix-heading">Execution by render API</h2></div>
+        <p class="ci-note">Each row uses the distinct cases reported for that API or path across all jobs as its denominator.</p>
+        <div class="ci-table-scroll"><table class="ci-table"><caption class="ci-sr-only">Execution counts and coverage percentages by render API and OS</caption><thead id="ci-matrix-head"></thead><tbody id="ci-matrix"></tbody></table></div>
+        <p class="ci-note">The runner distinguishes vk from glsl and cpu from llvm as execution paths. <strong>No render API</strong> includes compiler, reflection, diagnostic and language-server tests. Many still exercise compiler backends. A zero means no execution was recorded on that OS, including unsupported combinations.</p>
+      </section>
+      <section aria-labelledby="ci-jobs-heading">
+        <div class="ci-section-heading"><h2 id="ci-jobs-heading">CI jobs</h2><a href="./data/jobs.csv" download>Download job CSV</a></div>
+        <div class="ci-job-filters"><label>Build<select id="ci-config"><option value="ALL">Debug and release</option><option value="debug">Debug</option><option value="release">Release</option></select></label><label>Architecture<select id="ci-arch"><option value="ALL">All architectures</option><option value="x86_64">x86-64</option><option value="aarch64">ARM64</option></select></label></div>
+        <div class="ci-table-scroll"><table class="ci-table"><thead><tr><th scope="col">Job</th><th scope="col">Executed</th><th scope="col">Ignored</th><th scope="col">Observed</th><th scope="col">Executed / observed</th></tr></thead><tbody id="ci-jobs"></tbody></table></div>
+        <p class="ci-note">Job percentages use each job’s own observed cases. They differ from suite coverage above. Job results include backend probes and T4 follow-up passes; repeated cases within a job count once.</p>
+      </section>
+      <section aria-labelledby="ci-cases-heading">
+        <div class="ci-section-heading"><h2 id="ci-cases-heading">Explore logged test cases</h2><a href="./data/cases.csv" download>Download case CSV</a></div>
+        <div class="ci-file-filters"><label class="ci-search">Search case name<input id="ci-case-search" type="search" placeholder="tests/compute/" autocomplete="off"></label><label>Recorded status<select id="ci-case-status"><option value="executed">Executed</option><option value="not-executed">No execution recorded</option><option value="all">All observed cases</option></select></label></div>
+        <p id="ci-case-count" aria-live="polite"></p>
+        <div class="ci-table-scroll"><table class="ci-table"><thead><tr><th scope="col">Logged case and evidence</th><th scope="col">Render API / path</th><th scope="col">Linux</th><th scope="col">Windows</th><th scope="col">macOS</th></tr></thead><tbody id="ci-cases"></tbody></table></div>
+        <div class="ci-pagination"><button type="button" id="ci-case-prev">Previous</button><span id="ci-case-page" aria-live="polite"></span><button type="button" id="ci-case-next">Next</button></div>
+        <p class="ci-note">Executed means at least one job recorded a passed, failed, or expected-failure result. Ignored means the case was reported but never executed on that OS. Not reported means no matching result line was found. Open a case’s evidence to see the individual job outcomes and original CI logs.</p>
+      </section>
+      <section aria-labelledby="ci-files-heading">
+        <div class="ci-section-heading"><h2 id="ci-files-heading">Explore test files</h2><a href="./data/files.csv" download>Download inventory CSV</a></div>
+        <div class="ci-file-filters"><label class="ci-search">Search path<input id="ci-search" type="search" placeholder="tests/compute/" autocomplete="off"></label><label>Execution status<select id="ci-file-status"><option value="missing">No recorded execution</option><option value="all">All active files</option><option value="executed">Executed</option><option value="disabled">Disabled or ignored files</option></select></label></div>
+        <p id="ci-file-count" aria-live="polite"></p>
+        <div class="ci-table-scroll"><table class="ci-table"><thead><tr><th scope="col">Source file</th><th scope="col">Active directives</th><th scope="col">Disabled directives</th><th scope="col">Execution in selection</th></tr></thead><tbody id="ci-files"></tbody></table></div>
+        <div class="ci-pagination"><button type="button" id="ci-prev">Previous</button><span id="ci-page" aria-live="polite"></span><button type="button" id="ci-next">Next</button></div>
+      </section>
+      <section aria-labelledby="ci-history-heading">
+        <div class="ci-section-heading"><h2 id="ci-history-heading">CI execution history</h2><a href="history/">Open history</a></div>
+        <div class="ci-table-scroll"><table class="ci-table"><thead><tr><th scope="col">CI run</th><th scope="col">Run date (UTC)</th><th scope="col">Executed / reported cases</th><th scope="col">Case coverage</th></tr></thead><tbody id="ci-history"></tbody></table></div>
+        <p class="ci-note">Each row comes from one completed run. Changes in test variants, CI jobs, and the runner’s reporting can affect the counts.</p>
+      </section>
+      <details class="ci-method" open><summary>What is being counted?</summary>
+        <p>A source file contains one or more <code>TEST</code> or <code>DIAGNOSTIC_TEST</code> directives. A directive can expand into several backend-specific cases. Active file totals exclude files containing <code>TEST_IGNORE_FILE</code> and files with only disabled directives.</p>
+        <p><strong>Case coverage</strong> divides distinct executed cases by all distinct cases reported across the run, including ignored cases. The denominator excludes variants that every job filtered out before reporting.</p>
+        <p>Passed, failed, and expected-failure results all count as executed. Ignored results do not. This measures execution coverage, rather than pass rate or compiler code coverage. Retries, architectures, GPU tiers, and debug/release runs are deduplicated by runner case name in the coverage totals.</p>
+        <p><strong>A render API is different from a compiler backend.</strong> The labels in the result lines come from the runner’s render-API requirements or execution-target labels. An unlabelled result has no render API: it can still compile to SPIR-V, HLSL, C++, or another target. For example, <code>tests/spirv/abort-after-branch.slang</code> checks emitted SPIR-V but has no API label. This page does not claim exhaustive compiler-backend coverage; those targets are not recorded in the existing result lines.</p>
+        <p>Scope: standard <code>ci.yml</code> jobs running <code>slang-test</code>, restricted to source files under <code>tests/</code>. Separate unit tests, RHI, examples, <code>slangc-test</code>, sanitizer and nightly workflows are outside this snapshot. We do not infer compiler output targets from filenames.</p>
+        <p>The inventory uses the commit checked out by the CI jobs, including the generated merge commit for a pull request. The run linked above identifies the snapshot shown in the tables. The history lists the runs collected so far.</p>
+        <p id="ci-revision"></p>
+      </details>
+    </div>
+  </div>
+</div>
+<script src="./assets/js/slang-tests-ci.js" defer></script>
+</main>
+</body>
+</html>
