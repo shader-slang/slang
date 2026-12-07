@@ -4358,8 +4358,11 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
                 }
                 else
                 {
+                    const auto tokenDescription = end.is<EndOfDirectiveToken>()
+                                                      ? toSlice("end of directive")
+                                                      : end.getLogicalSpelling();
                     GetSink(context)->diagnose(Diagnostics::UnexpectedToken{
-                        .tokenType = end.getLogicalSpelling(),
+                        .tokenType = tokenDescription,
                         .location = endLoc});
                     return finish();
                 }
