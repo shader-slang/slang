@@ -1,0 +1,109 @@
+<style>
+  body {
+    margin: 28px 20px;
+    background: #f3f5f8;
+  }
+  main {
+    max-width: 1120px;
+  }
+  h1 {
+    font-size: 30px;
+  }
+  h2 {
+    font-size: 21px;
+  }
+  h3 {
+    font-size: 16px;
+    margin-bottom: 8px;
+  }
+  .boundary-note {
+    font-size: 13px;
+    color: #53647a;
+  }
+  .overview-backend {
+    background: white;
+    border: 1px solid #d9e0e9;
+    border-radius: 8px;
+    padding: 20px;
+    margin: 20px 0;
+  }
+  .overview-backend > h2 {
+    margin-top: 0;
+  }
+  .overview-backend .chart {
+    border: 0;
+    padding: 0;
+  }
+  .overview-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin: 22px 0;
+  }
+  .overview-controls label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    color: #53647a;
+  }
+  .overview-controls select {
+    font: 15px system-ui;
+    padding: 8px 12px;
+    border: 1px solid #c8d2df;
+    border-radius: 6px;
+    background: white;
+    max-width: 100%;
+  }
+  .overview-run > table {
+    background: white;
+  }
+  .failure {
+    padding: 12px;
+    background: #fff3cd;
+  }
+  [hidden] {
+    display: none !important;
+  }
+</style>
+<script>
+  (() => {
+    const runs = [...document.querySelectorAll(".overview-run")];
+    if (!runs.length) return;
+    const controls = document.createElement("div");
+    controls.className = "overview-controls";
+    function selector(title, options) {
+      const label = document.createElement("label");
+      label.textContent = title;
+      const select = document.createElement("select");
+      for (const [value, text] of options) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = text;
+        select.append(option);
+      }
+      label.append(select);
+      controls.append(label);
+      return select;
+    }
+    const run = selector(
+      "Measurement run",
+      runs.map((r) => [r.dataset.run, r.dataset.label]),
+    );
+    const mode = selector("Phase breakdown", [
+      ["warm", "Warm API"],
+      ["cold", "Cold API"],
+    ]);
+    runs[0].before(controls);
+    function update() {
+      for (const item of runs) {
+        item.hidden = item.dataset.run !== run.value;
+        for (const phase of item.querySelectorAll(".overview-phase"))
+          phase.hidden = phase.dataset.mode !== mode.value;
+      }
+    }
+    run.addEventListener("change", update);
+    mode.addEventListener("change", update);
+    update();
+  })();
+</script>

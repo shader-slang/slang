@@ -1,0 +1,236 @@
+<style>
+  body {
+    margin: 28px 20px;
+    background: #f3f5f8;
+  }
+  main {
+    max-width: 1120px;
+  }
+  h1 {
+    margin-bottom: 6px;
+    font-size: 32px;
+  }
+  h2 {
+    font-size: 20px;
+    margin: 24px 0 6px;
+  }
+  .report-intro,
+  .boundary-note {
+    color: #53647a;
+  }
+  .boundary-note {
+    font-size: 13px;
+    margin: 6px 0 12px;
+  }
+  .report-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin: 22px 0 12px;
+  }
+  .report-controls label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    color: #53647a;
+  }
+  .report-controls select,
+  .lifecycle-selector {
+    font: 15px system-ui;
+    color: #172b40;
+    padding: 8px 12px;
+    border: 1px solid #c8d2df;
+    border-radius: 6px;
+    background: white;
+  }
+  .report-tabs {
+    display: flex;
+    gap: 24px;
+    border-bottom: 1px solid #c8d2df;
+    margin-bottom: 20px;
+  }
+  .report-tabs button {
+    font: 15px system-ui;
+    color: #53647a;
+    background: none;
+    border: none;
+    padding: 12px 0;
+    cursor: pointer;
+  }
+  .report-tabs button[aria-pressed="true"] {
+    color: #174eae;
+    font-weight: 600;
+    border-bottom: 3px solid #174eae;
+  }
+  .chart {
+    border: 1px solid #d9e0e9;
+    border-radius: 8px;
+    padding: 16px;
+  }
+  .measurement-details,
+  .lifecycle-details {
+    padding: 16px;
+    background: white;
+    border: 1px solid #d9e0e9;
+    border-radius: 8px;
+    margin-top: 20px;
+  }
+  .measurement-details {
+    overflow-x: auto;
+  }
+  .measurement-details table {
+    font-size: 12px;
+  }
+  .measurement-details td {
+    overflow-wrap: anywhere;
+  }
+  .lifecycle-run h4 {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .report-enhanced .group-heading {
+    display: none;
+  }
+  [hidden] {
+    display: none !important;
+  }
+</style>
+<script>
+  (() => {
+    const main = document.querySelector("main");
+    const groups = [...main.querySelectorAll(".comparison-group")];
+    if (!groups.length) return;
+    const names = {
+      cuda: "CUDA / NVRTC",
+      d3d12: "D3D12 / DXC",
+      daily: "Daily history",
+      release: "Main releases",
+      local: "Configurations",
+    };
+    const controls = document.createElement("div");
+    controls.className = "report-controls";
+    function selector(title) {
+      const label = document.createElement("label");
+      label.textContent = title;
+      const select = document.createElement("select");
+      label.append(select);
+      controls.append(label);
+      return select;
+    }
+    const backend = selector("Backend");
+    const history = selector("Compare");
+    const contract = selector("Measurement set");
+    function options(select, values, labels) {
+      const old = select.value;
+      select.replaceChildren(
+        ...values.map((value, i) => {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = labels ? labels[i] : names[value] || value;
+          return option;
+        }),
+      );
+      if (values.includes(old)) select.value = old;
+    }
+    const tabs = document.createElement("div");
+    tabs.className = "report-tabs";
+    let view = "performance";
+    for (const [value, title] of [
+      ["performance", "Compile & runtime"],
+      ["phases", "Compile phases"],
+    ]) {
+      const button = document.createElement("button");
+      button.textContent = title;
+      button.dataset.view = value;
+      button.type = "button";
+      button.addEventListener("click", () => {
+        view = value;
+        update();
+      });
+      tabs.append(button);
+    }
+    const intro = main.querySelector(".report-intro");
+    intro.after(controls, tabs);
+    options(backend, [...new Set(groups.map((g) => g.dataset.backend))]);
+    const requested = location.hash.slice(1);
+    if ([...backend.options].some((o) => o.value === requested))
+      backend.value = requested;
+    function update() {
+      const backendGroups = groups.filter(
+        (g) => g.dataset.backend === backend.value,
+      );
+      options(history, [
+        ...new Set(backendGroups.map((g) => g.dataset.history)),
+      ]);
+      const historyGroups = backendGroups.filter(
+        (g) => g.dataset.history === history.value,
+      );
+      options(
+        contract,
+        historyGroups.map((g) => g.dataset.contract),
+        historyGroups.map(
+          (g, i) => "Set " + (i + 1) + " · " + g.dataset.contract,
+        ),
+      );
+      contract.parentElement.hidden = historyGroups.length < 2;
+      for (const group of groups) {
+        group.hidden =
+          !historyGroups.includes(group) ||
+          group.dataset.contract !== contract.value;
+        for (const panel of group.querySelectorAll("[data-view]"))
+          panel.hidden = panel.dataset.view !== view;
+      }
+      for (const button of tabs.children)
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.view === view),
+        );
+    }
+    for (const select of [backend, history, contract])
+      select.addEventListener("change", update);
+    for (const details of main.querySelectorAll(".lifecycle-details")) {
+      const runs = [...details.querySelectorAll(".lifecycle-run")];
+      if (!runs.length) continue;
+      const label = document.createElement("label");
+      label.textContent = "Run ";
+      const select = document.createElement("select");
+      select.className = "lifecycle-selector";
+      options(
+        select,
+        runs.map((r) => r.dataset.run),
+      );
+      select.selectedIndex = runs.length - 1;
+      label.append(select);
+      runs[0].before(label);
+      const choose = () => {
+        for (const run of runs) run.hidden = run.dataset.run !== select.value;
+      };
+      select.addEventListener("change", choose);
+      choose();
+    }
+    main.classList.add("report-enhanced");
+    update();
+    const requestedHistory = new URLSearchParams(location.search).get(
+      "history",
+    );
+    if ([...history.options].some((o) => o.value === requestedHistory)) {
+      history.value = requestedHistory;
+      update();
+    }
+    const requestedContract = new URLSearchParams(location.search).get(
+      "contract",
+    );
+    if ([...contract.options].some((o) => o.value === requestedContract)) {
+      contract.value = requestedContract;
+      update();
+    }
+    const requestedRun = new URLSearchParams(location.search).get("run");
+    for (const select of main.querySelectorAll(".lifecycle-selector")) {
+      if ([...select.options].some((o) => o.value === requestedRun)) {
+        select.value = requestedRun;
+        select.dispatchEvent(new Event("change"));
+      }
+    }
+  })();
+</script>

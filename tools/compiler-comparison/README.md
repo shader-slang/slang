@@ -38,9 +38,18 @@ python tools/compiler-comparison/suite.py report
 ```
 
 Open `tools/compiler-comparison/results/compiler-comparison/index.html` in a
-browser. It lists the six tests and measured backends. Each test page contains
-Slang/reference compile and runtime graphs plus separate phase stacks. Raw JSON
-links retain samples, dispersion, loaded-library paths and artifact hashes.
+browser. Its landing page compares geometric-mean cold and warm API compilation
+against NVRTC and DXC for a selected run, with paired workload coverage. Stacked
+API phase bars use separate instrumented arithmetic means so the slices remain
+additive; they are not the geometric means in the comparison table.
+
+Follow the workload links for compile/runtime history or detailed Slang phases.
+Choose a backend, daily/release/configuration history, and (when settings differ)
+a measurement set. Compile/runtime comparisons and compile phase attribution
+have separate views. API lifecycle details show one selected run, with Slang and
+the reference on the same scale. Quality details and raw JSON retain samples,
+dispersion, loaded-library paths and artifact hashes. Navigation works offline;
+without JavaScript, the same measurements remain available as a longer page.
 Use `--results <directory>` on every command to choose another local results root.
 
 The default workload dimensions are fixed: 2,097,152 elements, with per-case

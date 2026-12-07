@@ -15,6 +15,46 @@ from runtime_quality import assess, assess_pair
 
 
 class SuiteTests(unittest.TestCase):
+    def test_overview_geometric_means_use_the_same_valid_pairs(self):
+        data, first = self.fixture()
+        second = copy.deepcopy(first)
+        for row, slang, reference in ((first,4,1),(second,16,4)):
+            for name,value in (('slang',slang),('nvrtc',reference)):
+                row['compile'][name]['warm'] = dict(timers=dict(api_ms=dict(median=value)))
+        invalid = copy.deepcopy(second)
+        invalid['compile']['slang']['warm']['timers']['api_ms']['median'] = 0
+        invalid['compile']['nvrtc']['warm']['timers']['api_ms']['median'] = 1000
+        result = report.geometric_summary([(data,first),(data,second),(data,invalid)], 'warm')
+        self.assertAlmostEqual(result['slang_ms'], 8)
+        self.assertAlmostEqual(result['reference_ms'], 2)
+        self.assertAlmostEqual(result['ratio'], 4)
+        self.assertEqual(result['count'], 2)
+
+    def test_overview_phases_average_workloads_not_sample_counts(self):
+        data, first = self.fixture()
+        second = copy.deepcopy(first)
+        first['reference_lifecycle'] = {'warm':[dict(phases_ms={'code_generation':10})]}
+        second['reference_lifecycle'] = {'warm':[dict(phases_ms={'code_generation':30})]}
+        second['lifecycle']['warm'] = [dict(phases_ms={'dll_load':180,'other':20})]*3
+        graph = report.overview_phases([(data,first),(data,second)], 'warm')
+        self.assertIn('150.00', graph)
+        self.assertIn('20.00', graph)
+        self.assertIn('2/6 workloads', graph)
+
+    def test_report_keeps_changed_contracts_separately_selectable(self):
+        data, row = self.fixture()
+        changed = copy.deepcopy(data)
+        changed.update(label='2026-12-02',created='2026-12-02')
+        changed['cache_policy'] = dict(requested='disabled')
+        with tempfile.TemporaryDirectory() as directory:
+            for value in (data,changed):
+                suite.write(Path(directory)/'compiler-comparison/daily'/value['label']/'a/results.json',value)
+            report.render(directory)
+            content=(Path(directory)/'compiler-comparison/loops_8.html').read_text(encoding='utf-8')
+            for value in (data,changed):
+                self.assertIn('data-contract="'+report.contract(value,value['rows'][0])+'"',content)
+            self.assertEqual(content.count('class="comparison-group"'),2)
+
     def test_per_case_size_splits_only_the_affected_contract_and_is_displayed(self):
         data, row = self.fixture()
         original = report.contract(data, row)
