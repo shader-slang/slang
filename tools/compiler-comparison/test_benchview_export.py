@@ -45,6 +45,20 @@ class ComparisonBenchViewTests(unittest.TestCase):
     def convert(self, data=None):
         return exporter.submissions(data or self.fixture(), 'Windows', 'job-1')
 
+    def test_module_operations_do_not_replace_full_source_metrics(self):
+        data=self.fixture(); row=data['rows'][0]
+        row['modules']=dict(valid=True,target_sha256='d'*64,artifact_sha256='d'*64,compiler_sha256='a',
+                            controls={n:dict(exit_code=1,diagnostics='error[E00001]: cannot load library') for n in ('missing','corrupt')},
+                            build=copy.deepcopy(row['compile']['slang']),consumer=copy.deepcopy(row['compile']['slang']))
+        observations=self.convert(data)[0]['observations']
+        metrics={m['id']:m for m in observations[0]['metrics']}
+        self.assertIn('compile.api.cold',metrics)
+        self.assertIn('compile.module.build.api.cold',metrics)
+        self.assertIn('compile.module.consumer.api.warm',metrics)
+        self.assertFalse(any('module.' in m['id'] for m in observations[2]['metrics']))
+        row['modules']['target_sha256']='e'*64
+        with self.assertRaises(ValueError): self.convert(data)
+
     def test_guest_names_do_not_change_hardware_series(self):
         data = self.fixture()
         data['environment']['measurement_identity'] = dict(cpu='Windows-test-14cpu', gpu_uuid='GPU-a')

@@ -11,11 +11,13 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import uuid
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'compile-perf'))
 from measure import compile_pair, digest, summary, lifecycle
+import module_measure
 from runtime_quality import assess_pair, DEFAULT_MAX_ROUND_SPREAD
 
 CASES = ('registers_16', 'registers_48', 'loops_8', 'loops_32', 'material_8', 'material_32')
@@ -30,7 +32,16 @@ def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix('.tmp')
     temporary.write_text(json.dumps(data, indent=2, allow_nan=False) + '\n', encoding='utf-8')
-    temporary.replace(path)
+    # Windows readers/scanners can briefly deny atomic replacement. Retry only
+    # sharing/access errors, outside compiler/GPU timing; persistent errors fail.
+    for attempt in range(21):
+        try:
+            temporary.replace(path)
+            break
+        except PermissionError as error:
+            if getattr(error, 'winerror', None) not in (5, 32) or attempt == 20:
+                raise
+            time.sleep(0.05)
 
 
 def config(path):
@@ -118,10 +129,13 @@ def validate_runtime_sample(sample, version, expected_runtime=None):
         raise ValueError('Runtime device/RHI differs from the preflight identity')
 
 
-def profile_cli(slangc, spec, samples, directory, env):
+def profile_cli(slangc, spec, samples, directory, env, source_files=None):
     request = directory/'profile-request.json'
     result = directory/'profile-result.json'
-    write(request, dict(slangc=str(slangc), spec=spec, samples=samples,
+    if source_files is None:
+        source_root = Path(spec['source_dir'])
+        source_files = [p.relative_to(source_root).as_posix() for p in sorted(source_root.rglob('*')) if p.is_file()]
+    write(request, dict(slangc=str(slangc), spec=spec, samples=samples, source_files=source_files,
                         source=str(directory/'profile-source'), output=str(directory/'profile-output')))
     process = subprocess.run([sys.executable, str(HERE/'profile_worker.py'), str(request), str(result)],
                              env=env, capture_output=True, text=True, timeout=600)
@@ -171,9 +185,9 @@ def collect(settings, results, kind, label):
         env = compiler_environment(runtime_env)
         version = subprocess.check_output([str(slangc), '-version'], env=env, stderr=subprocess.STDOUT, text=True).strip()
         if kind == 'release' and version.lstrip('v') != label[1:]: raise ValueError(f'Release label differs from compiler: {version}')
-        source_hashes = {p.relative_to(HERE).as_posix(): digest(p) for case in settings['cases'] for p in sorted((HERE/'shaders'/case).iterdir())}
+        source_hashes = {p.relative_to(HERE).as_posix(): digest(p) for case in settings['cases'] for p in sorted((HERE/'shaders'/case).rglob('*')) if p.is_file()}
         harness = {p.relative_to(HERE).as_posix(): digest(p) for p in sorted((HERE/'native').iterdir())}
-        harness.update({name: digest(HERE/name) for name in ('suite.py', 'measure.py', 'profile_worker.py', 'runtime_quality.py', 'machine_identity.py')})
+        harness.update({name: digest(HERE/name) for name in ('suite.py', 'measure.py', 'module_measure.py', 'profile_worker.py', 'runtime_quality.py', 'machine_identity.py')})
         data = dict(schema_version=2, complete=False, kind=kind, label=label, created=stamp,
                     compiler=version, config=settings, runtime_policy=RUNTIME_POLICY, cache_policy=cache_contract(env, runtime_env), environment=dict(host=platform.node(), os=platform.platform(), driver=settings['driver_id']),
                     sources=source_hashes, harness=harness, libraries={k:digest(v) for k,v in libraries.items()},
@@ -256,7 +270,9 @@ def collect(settings, results, kind, label):
                 spec = dict(name=case, bucket='compiler_comparison', default_size=1,
                                     source_dir=str(directory), main_file='main.slang', extra_flags=flags, downstream_required=True)
                 def profile_case():
-                    row['profile'] = profile_cli(slangc, spec, settings['profile_samples'], directory, env)
+                    authored_files = [p.relative_to(HERE/'shaders'/case).as_posix()
+                                      for p in sorted((HERE/'shaders'/case).rglob('*')) if p.is_file()]
+                    row['profile'] = profile_cli(slangc, spec, settings['profile_samples'], directory, env, authored_files)
                     if not row['profile']['ok']:
                         raise RuntimeError(f"Phase profiling failed: {row['profile']['error']}")
 
@@ -269,6 +285,15 @@ def collect(settings, results, kind, label):
                             downstream=libraries[reference] if impl == 'slang' else None,
                             dependencies=settings.get('reference_dependencies', {}).get(reference))
                     stage(key, profile_api)
+                if (directory/'module.json').exists():
+                    def module_case():
+                        row['modules'] = module_measure.collect(settings, libraries['slang'],
+                            backend, directory, env, digest(directory/'slang.bin'))
+                    if stage('modules', module_case):
+                        def module_profiles():
+                            row['modules']['profiles'] = module_measure.profile(settings, libraries['slang'],
+                                backend, directory, env, row['modules'])
+                        stage('module_profiles', module_profiles)
                 print(f'{backend}/{case}: runtime stable={row["stable"]}; failed stages={list(row["errors"])}', flush=True)
         failures = [f'{r["backend"]}/{r["case"]}/{name}: {error}'
                     for r in data['rows'] for name,error in r['errors'].items()]

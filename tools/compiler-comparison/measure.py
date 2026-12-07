@@ -113,6 +113,16 @@ def compile_pair(driver, libraries, backend, architecture, directory, env, sampl
     commands = {impl: [str(driver), impl, str(libraries[impl]), backend, architecture,
                 str(directory / ('main.slang' if impl == 'slang' else 'reference.' + ('cu' if backend == 'cuda' else 'hlsl')))]
                 for impl in ('slang', reference)}
+    return compile_requests(commands, directory, env, samples, rounds)
+
+
+def compile_requests(commands, directory, env, samples, rounds, operation=None):
+    """Measure fresh and resident compiler requests, optionally serializing a library.
+
+    Commands end with the input filename; outputs and logs stay in directory.
+    Module creation and entry-point compilation use the same timing boundaries.
+    """
+    extra = [operation] if operation else []
     data = {impl: {mode: dict(samples=[], hashes=[]) for mode in ('cold', 'warm')} for impl in commands}
     for round_index in range(rounds):
         order = list(commands) if round_index % 2 == 0 else list(reversed(commands))
@@ -120,7 +130,7 @@ def compile_pair(driver, libraries, backend, architecture, directory, env, sampl
             for impl in order if i % 2 == 0 else order[::-1]:
                 binary = directory / (impl + '.bin')
                 start = time.perf_counter()
-                process = subprocess.run(commands[impl] + [str(binary), 'once'], env=env,
+                process = subprocess.run(commands[impl] + [str(binary), 'once'] + extra, env=env,
                                          capture_output=True, text=True, timeout=120)
                 elapsed = (time.perf_counter() - start) * 1000
                 (directory / (impl + '-cold.log')).write_text(process.stderr, encoding='utf-8')
@@ -133,7 +143,7 @@ def compile_pair(driver, libraries, backend, architecture, directory, env, sampl
         with ExitStack() as stack:
             for impl in order:
                 services[impl] = stack.enter_context(Service(
-                    commands[impl] + [str(directory / (impl + '.bin')), 'service'],
+                    commands[impl] + [str(directory / (impl + '.bin')), 'service'] + extra,
                     env, directory / f'{impl}-warm-{round_index}.log'))
                 for _ in range(2): services[impl].sample()
             for i in range(samples):
@@ -164,11 +174,12 @@ def validate_dependencies(record, dependencies):
         raise ValueError('Loaded compiler companions differ from the selected reference package')
 
 
-def lifecycle(driver, library, backend, architecture, directory, env, samples, expected_hash, kind="slang", downstream=None, dependencies=None):
+def lifecycle(driver, library, backend, architecture, directory, env, samples, expected_hash, kind="slang", downstream=None, dependencies=None, source_name=None, operation=None):
     """Profile identical API boundaries and verify the actual loaded DLLs."""
     binary = directory / (kind+'-profile.bin')
-    source = directory / ('main.slang' if kind == 'slang' else ('reference.cu' if kind == 'nvrtc' else 'reference.hlsl'))
+    source = directory / (source_name or ('main.slang' if kind == 'slang' else ('reference.cu' if kind == 'nvrtc' else 'reference.hlsl')))
     command = [str(driver), kind, str(library), backend, architecture, str(source), str(binary)]
+    extra = [operation] if operation else []
     result = dict(cold=[], warm=[])
     def accept(record):
         if record.get('mode') != 'compiler_lifecycle' or record.get('compiler_kind') != kind:
@@ -184,10 +195,10 @@ def lifecycle(driver, library, backend, architecture, directory, env, samples, e
         if digest(binary) != expected_hash: raise ValueError('Profile output differs from lean output')
         return record
     for _ in range(samples):
-        process = subprocess.run(command+['once'], env=env, capture_output=True, text=True, timeout=120)
+        process = subprocess.run(command+['once']+extra, env=env, capture_output=True, text=True, timeout=120)
         if process.returncode: raise RuntimeError(process.stderr)
         result['cold'].append(accept(json.loads(process.stdout)))
-    with Service(command+['service'], env, directory/(kind+'-lifecycle.log'), profiling=True) as service:
+    with Service(command+['service']+extra, env, directory/(kind+'-lifecycle.log'), profiling=True) as service:
         for _ in range(2): service.sample()
         for _ in range(samples): result['warm'].append(accept(service.sample()))
     return result

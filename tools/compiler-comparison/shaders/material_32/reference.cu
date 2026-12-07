@@ -1,3 +1,5 @@
+#include "material_library.cuh"
+
 typedef unsigned int uint;
 struct Buffer { float* data; unsigned long long size; };
 struct Params { uint count; uint dispatchWidth; };
@@ -17,11 +19,7 @@ extern "C" __global__ void computeMain()
     {
         float y = inputData[(i + j * 17) % count];
 
-        if (((i + j) & 3) == 0)
-            x = x * 0.83f + y * y * 0.13f;
-        else
-            x = x * 0.91f + y * 0.07f;
-        x = (x * 0.98f + 0.001f) * 0.98f + 0.001f;
+        x = evaluateMaterial(x, y, ((i + j) & 3) == 0);
 
     }
     outputData[i] = x;

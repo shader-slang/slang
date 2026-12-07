@@ -239,7 +239,7 @@ class SuiteTests(unittest.TestCase):
                 Path(command[3]).write_text('{"ok": true}')
                 return suite.subprocess.CompletedProcess(command, 0, '', '')
             with patch.object(suite.subprocess, 'run', side_effect=child):
-                self.assertTrue(suite.profile_cli('slangc', {}, 3, root, env)['ok'])
+                self.assertTrue(suite.profile_cli('slangc', {'source_dir':str(root)}, 3, root, env)['ok'])
 
     def test_legacy_and_disabled_cache_histories_are_separate(self):
         data, row = self.fixture()
@@ -463,10 +463,30 @@ class SuiteTests(unittest.TestCase):
             data['error']='mutated';suite.write(path,data)
             with self.assertRaises(ValueError): archive.export(source,target)
 
-    def test_only_authored_shader_triples(self):
+    def test_authored_shader_entries_and_multifile_library(self):
+        import module_measure
         root=suite.HERE/'shaders'
         for case in suite.CASES:
-            self.assertEqual({p.name for p in (root/case).iterdir()},{'main.slang','reference.hlsl','reference.cu'})
+            self.assertTrue({'main.slang','reference.hlsl','reference.cu'} <= {p.name for p in (root/case).iterdir()})
+        spec=module_measure.manifest(root/'material_32')
+        self.assertEqual(spec['source'],'material_library.slang')
+        self.assertFalse(list(root.rglob('*.slang-module')))
+        self.assertIn('import material_library;', (root/'material_32/main.slang').read_text())
+        for extension,entry in (('cuh','reference.cu'),('hlsli','reference.hlsl')):
+            self.assertIn('#include "material_library.'+extension+'"',(root/'material_32'/entry).read_text())
+
+    def test_module_report_has_separate_operations_without_vendor_reuse_ratios(self):
+        data,row=self.fixture()
+        row['modules']=dict(valid=True, build=row['compile']['slang'], consumer=row['compile']['slang'])
+        graph=report.module_graph([(data,row)], configurations=True)
+        self.assertIn('slang build cold',graph)
+        self.assertIn('slang consumer warm',graph)
+        self.assertIn('library creation is excluded',graph)
+        self.assertNotIn('nvrtc',graph)
+        self.assertNotIn('Slang / reference',graph)
+        row['modules']['valid']=False
+        row['errors']={'modules':'invalid artifact'}
+        self.assertIn('No qualified measurements',report.module_graph([(data,row)]))
 
     def test_separate_publication_contains_raw_links_but_archive_has_only_json(self):
         import archive

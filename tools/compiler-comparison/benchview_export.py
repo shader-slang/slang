@@ -147,6 +147,22 @@ def observations(data, os_name):
                 if family == 'compile':
                     metrics = compile_metrics(row['compile'][implementation], config)
                     if implementation == 'slang':
+                        modules=row.get('modules',{})
+                        if modules.get('valid'):
+                            if (modules.get('target_sha256') != row['compile']['slang']['cold']['hashes'][0] or
+                                    modules.get('target_sha256') != modules['consumer']['cold']['hashes'][0] or
+                                    modules.get('artifact_sha256') != modules['build']['cold']['hashes'][0] or
+                                    modules.get('compiler_sha256') != data['libraries']['slang'] or
+                                    set(modules.get('controls',{})) != {'missing','corrupt'} or
+                                    any(type(c.get('exit_code')) is not int or c['exit_code']!=1 or
+                                        'error[' not in c.get('diagnostics','') for c in modules['controls'].values())):
+                                raise ValueError('Module reuse lacks target identity or fallback controls')
+                            for operation in ('build','consumer'):
+                                for metric in compile_metrics(modules[operation],config):
+                                    metric['id']='compile.module.'+operation+'.'+metric['id'].removeprefix('compile.')
+                                    metric['name']='Module '+operation+' '+metric['name']
+                                    metric['metadata']['operation']=('Library creation and serialization' if operation=='build' else 'Entry-point compile with precompiled library; library build excluded')
+                                    metrics.append(metric)
                         try:
                             metrics.append(profile_metric(row['profile']))
                         except (ValueError, KeyError) as error:

@@ -2,8 +2,12 @@
 
 A focused Windows suite for tracking Slang against equivalent CUDA/NVRTC and
 HLSL/DXC implementations. Six fixed cases cover indexed local arrays, nested
-loops, and material specialization. Each has three editable shader files under
+loops, and material specialization. Each has editable shader entry files under
 `shaders/<case>/`: `main.slang`, `reference.cu`, and `reference.hlsl`.
+`material_32` imports an authored Slang library with a shared helper header;
+its CUDA and HLSL implementations include equivalent library/helper headers.
+The suite also measures building and reusing that Slang binary module, separately
+from the full-source vendor comparison. No runtime cases are added.
 No benchmark shader source is generated. There are no ray-tracing workloads,
 Vulkan references, optimized-reference searches, or service dependencies.
 
@@ -56,6 +60,16 @@ Local fix candidates are excluded from the landing page and workload histories.
 Only a local run labeled `tot-baseline-*` or `current-baseline-*` can supply the
 ToT fallback when no daily run exists. Keep experimental comparisons in separate
 investigation reports.
+
+For `material_32`, workload pages also show cold/warm API library-build and
+binary-consumer times, their daily/release histories and separate API phase
+profiles. `module.json` names the authored library and its `.slang-module`
+artifact. Each selected compiler builds its own artifact; release backfills
+never reuse a different compiler version's serialization. Missing/corrupt
+module controls must fail, and the consumer target must match the full-source
+target byte for byte before its GPU validation is reused. Module metrics are
+archived and exported to BenchView with distinct `compile.module.*` IDs; they
+do not contribute to the vendor ratios or landing-page geometric means.
 
 Raw JSON links retain samples, dispersion, loaded-library paths and artifact
 hashes. Detailed validation tables are not rendered in the normal report;

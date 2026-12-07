@@ -121,19 +121,19 @@ def phase_graph(points):
 
 def lifecycle_graph(data, row, reference=False):
     values = []
-    names = ('dll_load','global_session','compiler_context','program_create','session_create','module_load','entry_point','composition','link','code_generation','output_copy','request_cleanup','other')
+    names = ('dll_load','global_session','compiler_context','program_create','request_create','session_create','module_load','entry_point','composition','link','code_generation','output_copy','request_cleanup','other')
     for mode in ('cold','warm'):
         samples = row['reference_lifecycle' if reference else 'lifecycle'][mode]
         values.append((mode, {name:sum(s['phases_ms'].get(name,0) for s in samples)/len(samples) for name in names}))
-    colors = ('#636363','#252525','#88419d','#8c96c6','#74c476','#238b45','#a1d99b','#9e9ac8','#756bb1','#e6550d','#fdae6b','#3182bd','#bdbdbd')
+    colors = ('#636363','#252525','#88419d','#8c96c6','#bcbddc','#74c476','#238b45','#a1d99b','#9e9ac8','#756bb1','#e6550d','#fdae6b','#3182bd','#bdbdbd')
     title = data['label'] + ' — ' + (row['reference'] if reference else 'Slang') + ' API lifecycle (instrumented mean ms)'
     return stacked(values, list(zip(names,colors)), title)
 
 
 def lifecycle_comparison(data, row):
     """Place Slang and reference lifecycle means on the same scale for one run."""
-    names = ('dll_load','global_session','compiler_context','program_create','session_create','module_load','entry_point','composition','link','code_generation','output_copy','request_cleanup','other')
-    colors = ('#636363','#252525','#88419d','#8c96c6','#74c476','#238b45','#a1d99b','#9e9ac8','#756bb1','#e6550d','#fdae6b','#3182bd','#bdbdbd')
+    names = ('dll_load','global_session','compiler_context','program_create','request_create','session_create','module_load','entry_point','composition','link','code_generation','output_copy','request_cleanup','other')
+    colors = ('#636363','#252525','#88419d','#8c96c6','#bcbddc','#74c476','#238b45','#a1d99b','#9e9ac8','#756bb1','#e6550d','#fdae6b','#3182bd','#bdbdbd')
     values, thin = [], []
     for mode in ('cold', 'warm'):
         for label, key in (('Slang', 'lifecycle'), (row['reference'].upper(), 'reference_lifecycle')):
@@ -202,7 +202,7 @@ def overview_phases(points, mode):
         ('Global/compiler context', '#252525', ('global_session','compiler_context')),
         ('Module frontend', '#238b45', ('module_load',)),
         ('Generate output / backend', '#e6550d', ('code_generation',)),
-        ('Request setup / cleanup', '#756bb1', ('program_create','session_create','entry_point','composition','link','output_copy','request_cleanup')),
+        ('Request setup / cleanup', '#756bb1', ('program_create','request_create','session_create','entry_point','composition','link','output_copy','request_cleanup')),
         ('Other API work', '#bdbdbd', ('other',)),
     )
     values=[]
@@ -301,8 +301,40 @@ def tot_sections(data, case, backend):
     phases+='<h3>API lifecycle phases</h3><p class="boundary-note">Separate instrumented means. Cold includes DLL loading and compiler context initialization; warm uses the resident context. These profiles are not added to the lean compile times.</p>'
     phases+=lifecycle_comparison(data,row)
     phases+='<h3>Slang CLI compile phases</h3><p class="boundary-note">Separate instrumented CLI runs; slices are derived from timer medians. compileInner excludes DLL loading and global-session setup. This is a different measurement boundary from the API profiles above.</p>'
-    phases+=phase_graph([(data,row)])+'</section>'
-    return body+'</section>',phases
+    phases+=phase_graph([(data,row)])
+    body+=module_graph([(data,row)], configurations=True)
+    if row.get('modules',{}).get('valid') and row['modules'].get('profiles'):
+        profiles=row['modules'].get('profiles',{})
+        values=[]
+        for operation in ('build','consumer'):
+            for mode in ('cold','warm'):
+                samples=profiles.get(operation,{}).get(mode,[])
+                if samples:
+                    names=set().union(*(s['phases_ms'] for s in samples))
+                    values.append((operation+' '+mode,{n:sum(s['phases_ms'].get(n,0) for s in samples)/len(samples) for n in names}))
+        names=sorted(set().union(*(v for _,v in values)))
+        colors=('#636363','#252525','#88419d','#8c96c6','#bcbddc','#74c476','#238b45','#a1d99b','#9e9ac8','#756bb1','#e6550d','#fdae6b','#3182bd','#bdbdbd')
+        phases+='<h3>Slang module API phases</h3><p>Separate instrumented means. Build serializes the library; consumer imports the prebuilt binary.</p>'
+        phases+=stacked(values,[(n,colors[i%len(colors)]) for i,n in enumerate(names)],'Library build and consumer API (instrumented mean ms)')
+    return body+'</section>',phases+'</section>'
+
+
+def module_graph(points, configurations=False):
+    """Keep precompiled-library work separate from the full-source vendor comparison."""
+    if not any(r.get('modules',{}).get('valid') or 'modules' in r.get('errors',{}) for _,r in points):
+        return ''
+    labels=[d['label'] for d,_ in points]
+    series=[]
+    for operation,colors in (('build',('#1769aa','#659eca')),('consumer',('#238b45','#74c476'))):
+        for mode,color in zip(('cold','warm'),colors):
+            series.append(('slang '+operation+' '+mode,color,[
+                r['modules'][operation][mode]['timers']['api_ms']['median']
+                if r.get('modules',{}).get('valid') else None for _,r in points]))
+    return ('<h3>Slang binary module</h3><p>Library build includes parsing, semantic checking, IR generation and serialization. '
+            'Consumer compiles the entry point using that binary; library creation is excluded. '
+            'These are separate operations, not full-source CUDA/HLSL comparisons. '
+            'The consumer target must match the full-source target byte for byte; GPU validation is reported separately.</p>'
+            +panel(labels,series,'Library build and consumer compilation — API only','ms',configurations))
 
 
 def render(results):
@@ -364,6 +396,7 @@ def render(results):
                     runtime=[(impl,color,[indexed[l][1]['runtime_summary'][impl]['median']*1000 if l in indexed and qualified[l] else None for l in labels]) for impl,color in (('slang','#1769aa'),(ref,'#d47315'))]
                     body+=panel(labels,runtime,'GPU runtime per iteration','µs')
                     body+='<p class="boundary-note">Conditioned execution medians; compilation, JIT, uploads and validation are excluded. Unqualified runtime pairs remain gaps.</p>'
+                    body+=module_graph([(d,indexed[d['label']][1]) if d['label'] in indexed else (d,{}) for d in selected])
                     body+='<details class="raw-measurements"><summary>Raw measurements</summary><ul>'
                     for d,r in points:
                         status='' if qualified[d['label']] else ' — GPU runtime unavailable'

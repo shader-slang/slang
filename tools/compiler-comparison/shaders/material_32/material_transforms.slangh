@@ -1,0 +1,16 @@
+#pragma once
+
+public interface Transform
+{
+    float apply(float x, float y);
+}
+
+public struct Diffuse : Transform
+{
+    public float apply(float x, float y) { return x * 0.91 + y * 0.07; }
+}
+
+public struct Glossy : Transform
+{
+    public float apply(float x, float y) { return x * 0.83 + y * y * 0.13; }
+}

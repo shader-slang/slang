@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -89,6 +90,7 @@ struct Compiler
     HMODULE library = nullptr;
     ComPtr<slang::IGlobalSession> global;
     ComPtr<IDxcCompiler3> dxc;
+    ComPtr<IDxcUtils> dxcUtils;
 #define NVRTC_FUNCTION(name) decltype(&name) p_##name = nullptr;
     NVRTC_FUNCTION(nvrtcCreateProgram)
     NVRTC_FUNCTION(nvrtcCompileProgram)
@@ -131,6 +133,11 @@ struct Compiler
                               "compiler_context",
                               create(CLSID_DxcCompiler, IID_PPV_ARGS(dxc.writeRef())))),
                 "DXC initialization failed");
+            check(
+                SUCCEEDED(TIME_PHASE(
+                    "compiler_context",
+                    create(CLSID_DxcUtils, IID_PPV_ARGS(dxcUtils.writeRef())))),
+                "DXC utilities initialization failed");
         }
         else
         {
@@ -157,8 +164,13 @@ struct Compiler
     }
 
     // Every call creates fresh session/program state; output caches are never reused.
-    std::vector<char> compile(const std::string& source, const std::string& target)
+    std::vector<char> compile(
+        const std::string& source,
+        const std::string& target,
+        const std::filesystem::path& sourcePath,
+        bool serializeModule)
     {
+        const std::string directory = sourcePath.parent_path().string();
         if (kind == "slang")
         {
             slang::TargetDesc td = {};
@@ -192,22 +204,51 @@ struct Compiler
             desc.targets = &td;
             desc.targetCount = 1;
             desc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_ROW_MAJOR;
+            const char* searchPath = directory.c_str();
+            desc.searchPaths = &searchPath;
+            desc.searchPathCount = 1;
             ComPtr<slang::ISession> session;
             check(
                 SLANG_SUCCEEDED(
                     TIME_PHASE("session_create", global->createSession(desc, session.writeRef()))),
                 "Slang session failed");
             ComPtr<slang::IBlob> diagnostics;
+            const std::string moduleName =
+                serializeModule ? sourcePath.stem().string() : "benchmark";
+            const std::string sourceName = sourcePath.string();
             auto module = TIME_PHASE(
                 "module_load",
                 session->loadModuleFromSourceString(
-                    "benchmark",
-                    "benchmark.slang",
+                    moduleName.c_str(),
+                    sourceName.c_str(),
                     source.c_str(),
                     diagnostics.writeRef()));
             if (!module && diagnostics)
                 throw std::runtime_error(static_cast<const char*>(diagnostics->getBufferPointer()));
             check(module != nullptr, "Slang module failed");
+            if (serializeModule)
+            {
+                ComPtr<slang::IBlob> serialized;
+                check(
+                    SLANG_SUCCEEDED(
+                        TIME_PHASE("module_serialize", module->serialize(serialized.writeRef()))) &&
+                        serialized && serialized->getBufferSize(),
+                    "Slang module serialization failed");
+                auto data = static_cast<const char*>(serialized->getBufferPointer());
+                auto output = TIME_PHASE(
+                    "output_copy",
+                    std::vector<char>(data, data + serialized->getBufferSize()));
+                TIME_PHASE(
+                    "request_cleanup",
+                    (
+                        [&]()
+                        {
+                            serialized.setNull();
+                            diagnostics.setNull();
+                            session.setNull();
+                        })());
+                return output;
+            }
             ComPtr<slang::IEntryPoint> entry;
             check(
                 SLANG_SUCCEEDED(TIME_PHASE(
@@ -259,6 +300,14 @@ struct Compiler
         }
         if (kind == "dxc")
         {
+            // A fresh include handler avoids retaining source-file caches between requests.
+            ComPtr<IDxcIncludeHandler> includes;
+            check(
+                SUCCEEDED(TIME_PHASE(
+                    "request_create",
+                    dxcUtils->CreateDefaultIncludeHandler(includes.writeRef()))),
+                "DXC include handler failed");
+            const std::wstring includeDirectory = sourcePath.parent_path().wstring();
             DxcBuffer buffer = {source.data(), source.size(), DXC_CP_UTF8};
             const wchar_t* args[] = {
                 L"-T",
@@ -270,12 +319,14 @@ struct Compiler
                 L"-no-warnings",
                 L"-enable-16bit-types",
                 L"-HV",
-                L"2021"};
+                L"2021",
+                L"-I",
+                includeDirectory.c_str()};
             ComPtr<IDxcResult> result;
             check(
                 SUCCEEDED(TIME_PHASE(
                     "code_generation",
-                    dxc->Compile(&buffer, args, 10, nullptr, IID_PPV_ARGS(result.writeRef())))),
+                    dxc->Compile(&buffer, args, 12, includes, IID_PPV_ARGS(result.writeRef())))),
                 "DXC API failed");
             HRESULT status;
             result->GetStatus(&status);
@@ -304,6 +355,7 @@ struct Compiler
                     {
                         code.setNull();
                         result.setNull();
+                        includes.setNull();
                     })());
             return output;
 #else
@@ -311,20 +363,23 @@ struct Compiler
 #endif
         }
         nvrtcProgram program = nullptr;
+        const std::string sourceName = sourcePath.string();
         check(
             TIME_PHASE(
                 "program_create",
                 p_nvrtcCreateProgram(
                     &program,
                     source.c_str(),
-                    "benchmark.cu",
+                    sourceName.c_str(),
                     0,
                     nullptr,
                     nullptr)) == NVRTC_SUCCESS,
             "NVRTC program failed");
         std::string arch = "--gpu-architecture=compute_" + architecture;
-        const char* args[] = {arch.c_str(), "--std=c++17", "--fmad=true", "-w"};
-        auto status = TIME_PHASE("code_generation", p_nvrtcCompileProgram(program, 4, args));
+        const std::string includeDirectory = "--include-path=" + directory;
+        const char* args[] =
+            {arch.c_str(), "--std=c++17", "--fmad=true", "-w", includeDirectory.c_str()};
+        auto status = TIME_PHASE("code_generation", p_nvrtcCompileProgram(program, 5, args));
         size_t size = 0;
         if (status != NVRTC_SUCCESS)
         {
@@ -347,6 +402,7 @@ struct Compiler
     ~Compiler()
     {
         dxc.setNull();
+        dxcUtils.setNull();
         global.setNull();
         if (library)
             FreeLibrary(library);
@@ -374,14 +430,23 @@ int main(int argc, char** argv)
             return 1;
         }
     }
-    if (argc != 8)
+    if (argc != 8 && argc != 9)
     {
-        std::cerr << "kind library target architecture source output once|service\n";
+        std::cerr << "kind library target architecture source output once|service [module]\n";
         return 1;
     }
     try
     {
         Compiler compiler;
+        const bool serializeModule = argc == 9;
+        check(
+            !serializeModule ||
+                (std::string(argv[8]) == "module" && std::string(argv[1]) == "slang"),
+            "Module serialization requires Slang and the module operation");
+        check(
+            std::string(argv[7]) == "once" || std::string(argv[7]) == "service",
+            "Expected once or service mode");
+        const auto sourcePath = std::filesystem::absolute(argv[5]);
         bool initialized = false;
         const bool service = std::string(argv[7]) == "service";
         std::string command;
@@ -403,7 +468,7 @@ int main(int argc, char** argv)
                 compiler.initialize(argv[2], argv[1], argv[4]);
                 initialized = true;
             }
-            auto code = compiler.compile(source, argv[3]);
+            auto code = compiler.compile(source, argv[3], sourcePath, serializeModule);
             double apiMs = milliseconds(start);
             std::ofstream output(argv[6], std::ios::binary);
             output.write(code.data(), code.size());
@@ -428,7 +493,7 @@ int main(int argc, char** argv)
                 "Cannot identify compiler library");
             std::cout << "},\"compiler_kind\":" << std::quoted(compiler.kind)
                       << ",\"compiler_library\":" << std::quoted(std::string(loaded));
-            if (compiler.kind == "slang")
+            if (compiler.kind == "slang" && !serializeModule)
             {
                 std::string downstream =
                     std::string(argv[3]) == "cuda"

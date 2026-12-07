@@ -47,6 +47,49 @@ disk bandwidth. A larger DLL can load faster. See Microsoft's
 [LoadLibrary documentation](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibrarya)
 and [CRT initialization description](https://learn.microsoft.com/en-us/cpp/build/run-time-library-behavior?view=msvc-170).
 
+## Multi-file source and binary modules
+
+The `material_32` entry points use an authored library and shared helper file in
+each language. Slang imports `material_library.slang`, which includes
+`material_transforms.slangh`. CUDA and HLSL include the equivalent `.cuh` and
+`.hlsli` files. Every staged file is hashed into the measurement contract;
+changing a helper starts a separate history cohort.
+
+The main source file is read before the API timer in all three paths. Loading
+imports/includes happens inside the compiler request and therefore inside API
+time. Slang receives the real source path and search directory, NVRTC receives
+an include directory, and DXC receives an include directory and a fresh default
+include handler on every request. DXC's resident context includes `IDxcUtils`
+as well as `IDxcCompiler3`; its `request_create` phase covers the include handler.
+Warm runs retain the compiler context, not a loaded user module or include handler.
+
+CLI phase profiling copies the declared authored file inventory byte for byte,
+including headers and nested imports, then uses compile-perf's prepared-input
+mode. Compiler outputs and logs are not copied back into the input corpus.
+
+Two additional Slang operations are measured separately:
+
+| Operation       | Input                                         | Timed work                                                                                                     | Output          |
+| --------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------- |
+| Library build   | Authored library and helper source            | Session creation, source-module load, `IModule::serialize`, output copy and request cleanup                    | `.slang-module` |
+| Binary consumer | Authored entry point and the prebuilt library | Fresh session, binary-module import, entry-point composition/link, backend compilation and output copy/cleanup | PTX or DXIL     |
+
+Both have process-cold and resident-context warm measurements, with fresh
+requests and two untimed warmups. API time remains contained in command/service
+time. Artifact writing and staging are outside API time. Library creation is
+excluded from consumer time; no CUDA/HLSL ratio is assigned to these operations.
+Separate instrumented runs report lifecycle slices, including `module_serialize`.
+
+The consumer directory contains only the authored entry point and the binary
+library, not the library source or helper. The producer's source files remain
+available for compiler dependency validation. Untimed negative controls require
+both a missing and a corrupt binary to produce module diagnostics rather than
+falling back to source or crashing. Each artifact records its source and compiler
+hashes; different releases or branches build their own artifacts. The suite
+requires identical consumer/full-source target bytes before applying the existing
+GPU validation to the consumer. A mismatch fails this stage and remains visible
+in the raw record instead of being treated as an equivalent runtime measurement.
+
 ## Cold process and cold command
 
 The following diagram illustrates one Slang-first pair. Each compiler invocation

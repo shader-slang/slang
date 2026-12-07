@@ -1,3 +1,4 @@
+#include "material_library.hlsli"
 
 [[vk::binding(0, 0)]] StructuredBuffer<float> inputData : register(t0);
 [[vk::binding(1, 0)]] RWStructuredBuffer<float> outputData : register(u0);
@@ -18,11 +19,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     {
         float y = inputData[(i + j * 17) % count];
 
-        if (((i + j) & 3) == 0)
-            x = x * 0.83 + y * y * 0.13;
-        else
-            x = x * 0.91 + y * 0.07;
-        x = (x * 0.98 + 0.001) * 0.98 + 0.001;
+        x = evaluateMaterial(x, y, ((i + j) & 3) == 0);
 
     }
     outputData[i] = x;
