@@ -550,7 +550,7 @@ struct DiffTransposePass
         for (auto param : diffParamBlock->getParams())
             paramsToProcess.add(param);
 
-        SLANG_RELEASE_ASSERT(paramsToProcess.getCount() == primalFuncType->getParamCount());
+        SLANG_RELEASE_ASSERT(UInt(paramsToProcess.getCount()) == primalFuncType->getParamCount());
         for (Index paramIndex = 0; paramIndex < paramsToProcess.getCount(); ++paramIndex)
         {
             auto param = paramsToProcess[paramIndex];

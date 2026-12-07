@@ -6076,7 +6076,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         operands.add(builder->getIntValue(builder->getUIntType(), expr->drawParameterCount));
         operands.add(builder->getIntValue(builder->getUIntType(), expr->vertexArgumentCount));
         SLANG_RELEASE_ASSERT(
-            expr->shaderParameterIndices.getCount() ==
+            UInt(expr->shaderParameterIndices.getCount()) ==
             type->getParamCount() - expr->drawParameterCount);
         for (auto index : expr->shaderParameterIndices)
             operands.add(builder->getIntValue(builder->getUIntType(), index));

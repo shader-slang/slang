@@ -658,12 +658,12 @@ void ASTPrinter::addExpr(Expr* expr)
         }
         sb << ")";
     }
-    else if (const auto indexExpr = as<IndexOfTypeInPackExpr>(expr))
+    else if (const auto indexOfTypeExpr = as<IndexOfTypeInPackExpr>(expr))
     {
         sb << "__index_of_type_in_pack<";
-        addExpr(indexExpr->elementType.exp);
+        addExpr(indexOfTypeExpr->elementType.exp);
         sb << ", ";
-        addExpr(indexExpr->packType.exp);
+        addExpr(indexOfTypeExpr->packType.exp);
         sb << ">";
     }
     else if (const auto packQueryExpr = as<PackQueryExpr>(expr))

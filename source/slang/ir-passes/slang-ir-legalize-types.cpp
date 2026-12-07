@@ -592,8 +592,8 @@ static LegalVal legalizeMakeGraphicsPipeline(
 {
     auto originalType = as<IRFuncType>(resultType.getSimple());
     SLANG_RELEASE_ASSERT(originalType && operands.getCount() >= 5);
-    auto drawCount = cast<IRIntLit>(operands[3].getSimple())->getValue();
-    auto vertexCount = cast<IRIntLit>(operands[4].getSimple())->getValue();
+    auto drawCount = UInt(cast<IRIntLit>(operands[3].getSimple())->getValue());
+    auto vertexCount = UInt(cast<IRIntLit>(operands[4].getSimple())->getValue());
     List<IRType*> parameterTypes;
     List<IRInst*> newOperands;
     for (Index i = 0; i < 5; ++i)
@@ -635,7 +635,7 @@ static LegalVal legalizeRayPipelineCall(
 {
     auto originalType = as<IRFuncType>(resultType.getSimple());
     SLANG_RELEASE_ASSERT(
-        originalType && operands.getCount() == 11 + 2 * originalType->getParamCount());
+        originalType && UInt(operands.getCount()) == 11 + 2 * originalType->getParamCount());
     List<IRInst*> newOperands;
     for (Index i = 0; i < 11; ++i)
     {
