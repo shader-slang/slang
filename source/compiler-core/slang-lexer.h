@@ -161,11 +161,15 @@ struct Lexer
     /// The view and token pool must remain alive during scanning. Returned
     /// lexemes and tokens borrow their storage from the pool. When supplied,
     /// `namePool` provides interned names for identifiers and completion requests.
+    ///
+    /// If supplied, `directiveDelimiter` provides the shared record for zero-width
+    /// newline markers. It must belong to `tokenPool` and have empty spelling and trivia.
     void initialize(
         SourceView* sourceView,
         DiagnosticSink* sink,
         NamePool* namePool,
-        TokenPool* tokenPool);
+        TokenPool* tokenPool,
+        const EndOfDirectiveToken* directiveDelimiter = nullptr);
 
     /// Estimates the spelling extent for a diagnostic underline.
     ///
@@ -190,7 +194,9 @@ struct Lexer
     ///
     /// The caller sees each unescaped newline outside a comment before the next
     /// raw token. The same newline remains in the trivia preceding or following
-    /// an adjacent raw token.
+    /// an adjacent raw token. A delimiter takes its location and flags from that
+    /// newline. It also takes its spelling from the newline unless a shared
+    /// delimiter was supplied to `initialize`.
     Token readTokenWithNewlines();
 
     /// Reads the remaining tokens with trivia, including EOF.
@@ -253,6 +259,7 @@ private:
     UnownedStringSlice _getLogicalSpelling(UnownedStringSlice physical);
 
     TokenPool* m_tokenPool = nullptr;
+    const TokenObj* m_directiveDelimiter = nullptr;
     List<const LexemeObj*> m_leadingTrivia;
     List<const LexemeObj*> m_trailingTrivia;
     NewLineTrivia m_pendingNewline;

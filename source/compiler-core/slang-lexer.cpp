@@ -119,13 +119,23 @@ void Lexer::initialize(
     SourceView* sourceView,
     DiagnosticSink* sink,
     NamePool* namePool,
-    TokenPool* tokenPool)
+    TokenPool* tokenPool,
+    const EndOfDirectiveToken* directiveDelimiter)
 {
     m_sourceView = sourceView;
     m_sink = sink;
     m_namePool = namePool;
     SLANG_RELEASE_ASSERT(tokenPool);
     m_tokenPool = tokenPool;
+    if (directiveDelimiter)
+    {
+        SLANG_ASSERT(*directiveDelimiter && directiveDelimiter->getPool() == tokenPool);
+        SLANG_ASSERT(directiveDelimiter->getPhysicalSpellingLength() == 0);
+        SLANG_ASSERT(directiveDelimiter->getLogicalSpellingLength() == 0);
+        SLANG_ASSERT(directiveDelimiter->getLeadingTrivia().getCount() == 0);
+        SLANG_ASSERT(directiveDelimiter->getTrailingTrivia().getCount() == 0);
+    }
+    m_directiveDelimiter = directiveDelimiter ? directiveDelimiter->getObject() : nullptr;
     m_leadingTrivia.clear();
     m_trailingTrivia.clear();
     m_pendingNewline = {};
@@ -2665,6 +2675,16 @@ Token Lexer::_readToken(bool shouldReturnNewlines)
 
 Token Lexer::_makeDirectiveEnd(NewLineTrivia newline)
 {
+    if (m_directiveDelimiter)
+    {
+        Token occurrence;
+        occurrence.m_object = m_directiveDelimiter;
+        occurrence.m_tag = EndOfDirectiveToken::tag;
+        occurrence.m_loc = newline.getLoc();
+        occurrence.m_flags = newline.getFlags();
+        return occurrence;
+    }
+
     // The stream uses a distinct token kind for the delimiter. It still
     // describes the same input bytes as the newline attached to a token.
     auto delimiter = m_tokenPool->createLexeme(

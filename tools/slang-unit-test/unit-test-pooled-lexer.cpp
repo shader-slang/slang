@@ -153,6 +153,11 @@ SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
     Lexer lexer;
     lexer.initialize(view, &sink, nullptr, &pool);
 
+    const auto marker =
+        pool.createToken(TokenType::EndOfDirective, UnownedStringSlice()).as<EndOfDirectiveToken>();
+    Lexer lexerWithMarker;
+    lexerWithMarker.initialize(view, &sink, nullptr, &pool, &marker);
+
     // Comment newlines and escaped newlines are part of their lexemes.
     // Preprocessing sees the other newlines in input order, even though
     // grouping puts some before a token and others after it.
@@ -179,6 +184,19 @@ SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
         SLANG_CHECK(token.getLoc() > prevLoc);
         prevLoc = token.getLoc();
 
+        auto marked = lexerWithMarker.readTokenWithNewlines();
+        SLANG_CHECK(marked.getTypeTag() == item.kind);
+        SLANG_CHECK(marked.getLoc() == token.getLoc());
+        SLANG_CHECK(marked.getFlags() == token.getFlags());
+        if (item.kind == TokenType::EndOfDirective)
+        {
+            SLANG_CHECK(marked.getObject() == marker.getObject());
+        }
+        else
+        {
+            SLANG_CHECK(marked.getObject() == token.getObject());
+        }
+
         if (token.getLogicalSpelling() == "first")
         {
             StringBuilder trailing;
@@ -187,6 +205,9 @@ SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
             SLANG_CHECK(trailing.getUnownedSlice() == " /* comment\ncontinues */\r\n");
         }
     }
+
+    lexerWithMarker.initialize(view, &sink, nullptr, &pool);
+    SLANG_CHECK(lexerWithMarker.readTokenWithNewlines().getLogicalSpelling() == "\n");
 }
 
 SLANG_UNIT_TEST(lexerSplitSplicedRightShift, NoRenderApi)

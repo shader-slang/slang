@@ -1237,6 +1237,9 @@ struct Preprocessor
     /// The spelling-free EOF used to mark the end of a macro argument or replacement span.
     EndOfFileToken macroRangeEnd;
 
+    /// Lexer streams reuse this token's record for their newline markers.
+    EndOfDirectiveToken endOfDirectiveToken;
+
     /// Callback handlers
     PreprocessorHandler* handler = nullptr;
 
@@ -1354,7 +1357,8 @@ LexerInputStream::LexerInputStream(Preprocessor* preprocessor, SourceView* sourc
         sourceView,
         GetSink(preprocessor),
         preprocessor->getNamePool(),
-        preprocessor->tokenPool);
+        preprocessor->tokenPool,
+        &preprocessor->endOfDirectiveToken);
     m_lookaheadToken = m_lexer.readTokenWithNewlines();
 }
 
@@ -5080,6 +5084,9 @@ TokenList preprocessSource(
     preprocessor.tokenPool = desc.tokenPool;
     preprocessor.macroRangeEnd = desc.tokenPool->createEndOfFile();
     preprocessor.endOfFileToken = preprocessor.macroRangeEnd.withFlags(TokenFlag::AtStartOfLine);
+    preprocessor.endOfDirectiveToken =
+        desc.tokenPool->createToken(TokenType::EndOfDirective, UnownedStringSlice())
+            .as<EndOfDirectiveToken>();
     preprocessor.contentAssistInfo = desc.contentAssistInfo;
 
     preprocessor.warningStateTracker =
