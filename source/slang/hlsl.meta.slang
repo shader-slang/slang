@@ -30209,7 +30209,7 @@ $}
 [require(hlsl)]
 void __requirePrelude_hlsl_cm_scale()
 {
-    __requirePrelude("#include \"dx/linalg.h\"");
+    __requirePrelude("#include <dx/linalg.h>");
     __requirePrelude(R"(
 template<
     dx::linalg::ComponentEnum CT,
