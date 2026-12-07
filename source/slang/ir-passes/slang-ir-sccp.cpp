@@ -631,19 +631,27 @@ struct SCCPContext
             getBuilder()->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
     }
 
-    /// The operands and the operator of an instruction that has been evaluated to a
-    /// target-defined result, formatted for the E30005 diagnostic.
-    struct PendingTargetDefinedReport
+    /// A diagnostic about an instruction that SCCP has found while the propagation has not yet
+    /// converged: a target-defined result (E30005), with the operands and the operator formatted
+    /// for the message, or a division or remainder by zero (E30002).
+    struct PendingFoldReport
     {
+        enum class Kind
+        {
+            TargetDefinedValue,
+            DivideByZero,
+        };
+
+        Kind kind;
         String arg0Val;
         const char* op = nullptr;
         String arg1Val;
     };
 
-    /// Instructions that have been evaluated to a target-defined result that is not reported yet,
-    /// in the order in which they were found. We report a result only if the converged lattice
-    /// proves the operands constant, because until then the lattice value of a loop-carried
-    /// variable is a guess, not a fact about the program. Consider this example:
+    /// Instructions with a diagnostic that is not reported yet, in the order in which they were
+    /// found. We report a diagnostic only if the converged lattice still proves the operands that
+    /// it depends on constant, because until then the lattice value of a loop-carried variable is
+    /// a guess, not a fact about the program. Consider this example:
     ///
     ///     int count = 32;
     ///     for (uint i = tid.x; i < tid.y; i++)
@@ -656,15 +664,16 @@ struct SCCPContext
     /// SCCP cannot decide the guard, and it evaluates `1 << count` with `count == 32` before it
     /// visits the back edge that sets `count` to 1. The shift never runs with a count of 32,
     /// because the first iteration skips it, so reporting that guess would be a false positive.
-    /// Once the shift has the lattice value `Any`, `updateValueForInst` does not evaluate it again
-    /// when `count` also becomes `Any`, so `reportPendingTargetDefinedFolds` checks the operands.
+    /// The same holds for a divisor that is 0 only on the first iteration. Once the instruction
+    /// has the lattice value `Any`, `updateValueForInst` does not evaluate it again when its
+    /// operand also becomes `Any`, so `reportPendingFoldDiagnostics` checks the operands.
     ///
-    /// Whether an operation may run with a target-defined value at run time, for example on the
-    /// first iteration of a loop, depends on every value that its operands can take. Constant
-    /// propagation does not track that, so E30005 does not cover such operations; a range analysis
-    /// would be needed. `tests/diagnostics/sccp-target-defined-loop-carried.slang` covers these
-    /// cases.
-    OrderedDictionary<IRInst*, PendingTargetDefinedReport> pendingTargetDefinedReports;
+    /// Whether an operation may run with a target-defined value or a zero divisor at run time,
+    /// for example on the first iteration of a loop, depends on every value that its operands can
+    /// take. Constant propagation does not track that, so E30005 and E30002 do not cover such
+    /// operations; a range analysis would be needed. `sccp-target-defined-loop-carried.slang` and
+    /// `sccp-div-rem-by-zero-loop-carried.slang` in `tests/diagnostics` cover these cases.
+    OrderedDictionary<IRInst*, PendingFoldReport> pendingFoldReports;
 
     /// Return true if the lattice value of every operand of `inst` is a constant.
     bool areAllOperandsConstantInLattice(IRInst* inst)
@@ -677,25 +686,58 @@ struct SCCPContext
         return true;
     }
 
-    /// Report the target-defined results in `pendingTargetDefinedReports` whose operands are still
-    /// constants in the converged lattice, and mark each reported instruction. A lattice value only
-    /// moves from `None` to a constant to `Any`, so an operand that is still a constant has the
-    /// value that the report was made from.
-    void reportPendingTargetDefinedFolds()
+    /// Return true if the converged lattice still proves the operands that `report` depends on
+    /// constant: every operand for a target-defined result, and the divisor for a division by
+    /// zero. A lattice value only moves from `None` to a constant to `Any`, so an operand that is
+    /// still a constant has the value that the report was made from.
+    bool doesPendingFoldReportHold(IRInst* inst, const PendingFoldReport& report)
     {
-        for (const auto& [inst, report] : pendingTargetDefinedReports)
+        switch (report.kind)
         {
-            if (!areAllOperandsConstantInLattice(inst))
+        case PendingFoldReport::Kind::TargetDefinedValue:
+            return areAllOperandsConstantInLattice(inst);
+        case PendingFoldReport::Kind::DivideByZero:
+            return getLatticeVal(inst->getOperand(1)).flavor == LatticeVal::Flavor::Constant;
+        }
+        SLANG_UNEXPECTED("unknown pending fold report kind");
+    }
+
+    /// Report the diagnostics in `pendingFoldReports` that hold for the converged lattice values.
+    /// A reported target-defined result is also marked, so that later SCCP runs do not report it
+    /// again.
+    void reportPendingFoldDiagnostics()
+    {
+        for (const auto& [inst, report] : pendingFoldReports)
+        {
+            if (!doesPendingFoldReportHold(inst, report))
                 continue;
 
-            shared->sink->diagnose(Diagnostics::TargetDefinedValue{
-                .arg0Val = report.arg0Val,
-                .op = report.op,
-                .arg1Val = report.arg1Val,
-                .location = inst->sourceLoc});
-            markTargetDefinedFoldReported(inst);
+            switch (report.kind)
+            {
+            case PendingFoldReport::Kind::TargetDefinedValue:
+                shared->sink->diagnose(Diagnostics::TargetDefinedValue{
+                    .arg0Val = report.arg0Val,
+                    .op = report.op,
+                    .arg1Val = report.arg1Val,
+                    .location = inst->sourceLoc});
+                markTargetDefinedFoldReported(inst);
+                break;
+            case PendingFoldReport::Kind::DivideByZero:
+                shared->sink->diagnose(Diagnostics::DivideByZero{.location = inst->sourceLoc});
+                break;
+            }
         }
-        pendingTargetDefinedReports.clear();
+        pendingFoldReports.clear();
+    }
+
+    /// Return true if `divisor` is the integer constant 0. SCCP leaves a division or remainder
+    /// by such a divisor unfolded and reports it as E30002 once the propagation has converged.
+    static bool isIntegerZeroDivisor(const LatticeVal& divisor)
+    {
+        if (divisor.flavor != LatticeVal::Flavor::Constant ||
+            !isIntegralType(divisor.value->getDataType()))
+            return false;
+        return as<IRConstant>(divisor.value)->value.intVal == 0;
     }
 
     /// Replace each reported constexpr op in `targetDefinedConstexprInsts` with its
@@ -841,7 +883,8 @@ struct SCCPContext
                     {
                         // We report the result once the propagation has converged, because an
                         // operand may still turn out not to be a constant.
-                        pendingTargetDefinedReports[inst] = PendingTargetDefinedReport{
+                        pendingFoldReports[inst] = PendingFoldReport{
+                            .kind = PendingFoldReport::Kind::TargetDefinedValue,
                             .arg0Val = std::get<0>(argsTuple).toString(),
                             .op = opName,
                             .arg1Val = std::get<1>(argsTuple).toString()};
@@ -1290,21 +1333,15 @@ struct SCCPContext
         case kIROp_Div:
         case kIROp_ConstexprDiv:
             {
-                // Detect divide by zero error.
+                // A division by zero is reported once the propagation has converged, because
+                // the divisor may still turn out not to be a constant.
                 auto divisor = getLatticeVal(inst->getOperand(1));
-                if (divisor.flavor == LatticeVal::Flavor::Constant)
+                if (isIntegerZeroDivisor(divisor))
                 {
-                    if (isIntegralType(divisor.value->getDataType()))
-                    {
-                        auto c = as<IRConstant>(divisor.value);
-                        if (c->value.intVal == 0)
-                        {
-                            if (shared->sink)
-                                shared->sink->diagnose(
-                                    Diagnostics::DivideByZero{.location = inst->sourceLoc});
-                            return LatticeVal::getAny();
-                        }
-                    }
+                    if (shared->sink)
+                        pendingFoldReports[inst] =
+                            PendingFoldReport{.kind = PendingFoldReport::Kind::DivideByZero};
+                    return LatticeVal::getAny();
                 }
                 return evalDiv(inst, getLatticeVal(inst->getOperand(0)), divisor);
             }
@@ -1312,21 +1349,15 @@ struct SCCPContext
         case kIROp_IRem:
         case kIROp_ConstexprIRem:
             {
-                // Detect divide by zero error.
+                // A division by zero is reported once the propagation has converged, because
+                // the divisor may still turn out not to be a constant.
                 auto divisor = getLatticeVal(inst->getOperand(1));
-                if (divisor.flavor == LatticeVal::Flavor::Constant)
+                if (isIntegerZeroDivisor(divisor))
                 {
-                    if (isIntegralType(divisor.value->getDataType()))
-                    {
-                        auto c = as<IRConstant>(divisor.value);
-                        if (c->value.intVal == 0)
-                        {
-                            if (shared->sink)
-                                shared->sink->diagnose(
-                                    Diagnostics::DivideByZero{.location = inst->sourceLoc});
-                            return LatticeVal::getAny();
-                        }
-                    }
+                    if (shared->sink)
+                        pendingFoldReports[inst] =
+                            PendingFoldReport{.kind = PendingFoldReport::Kind::DivideByZero};
+                    return LatticeVal::getAny();
                 }
                 return evalRem(inst, getLatticeVal(inst->getOperand(0)), divisor);
             }
@@ -1728,9 +1759,9 @@ struct SCCPContext
             updateValueForInst(inst);
         }
 
-        // The lattice values have converged, so we report the pending target-defined results
-        // whose operands are still constants.
-        reportPendingTargetDefinedFolds();
+        // The lattice values have converged, so we report the pending diagnostics whose operands
+        // are still constants.
+        reportPendingFoldDiagnostics();
 
         bool changed = false;
         // Replace the insts with their values.
@@ -1891,9 +1922,9 @@ struct SCCPContext
         // We are now equiped to start using the information we've gathered
         // to modify the code.
 
-        // The lattice values have converged, so we report the pending target-defined results
-        // whose operands are still constants.
-        reportPendingTargetDefinedFolds();
+        // The lattice values have converged, so we report the pending diagnostics whose operands
+        // are still constants.
+        reportPendingFoldDiagnostics();
 
         // First, we will walk through all the code and replace instructions
         // with constants where it is possible.
