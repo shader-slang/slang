@@ -643,9 +643,9 @@ struct SCCPContext
         };
 
         Kind kind;
-        String arg0Val;
+        String arg0Val{};
         const char* op = nullptr;
-        String arg1Val;
+        String arg1Val{};
     };
 
     /// Instructions with a diagnostic that is not reported yet, in the order in which they were
