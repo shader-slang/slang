@@ -671,7 +671,14 @@ DeclRefExpr* SemanticsVisitor::ConstructDeclRefExpr(
             // The member's `QualType` supplies its own l-value status. An ordinary instance
             // member additionally requires an l-value base. Buffer accesses and property
             // accessors have the separate rules below when the base is not an l-value.
-            if (!baseExpr->type.isLeftValue)
+            //
+            // A class handle is the exception: it names separate object storage. Consider
+            // `let box = new Box(); box.value = 1;`: the assignment changes the object without
+            // rebinding `box`. The same rule lets an ordinary class method assign to
+            // `this.value` while `this` itself stays immutable. The member's own qualifiers
+            // still apply, so immutable fields remain unwritable.
+            if (!baseExpr->type.isLeftValue &&
+                !isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(baseExpr->type.type)))
             {
                 // A GLSL buffer interface block provides mutable storage even though its
                 // parameter expression is not an l-value. The member is writable only when
@@ -3820,6 +3827,13 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
     //          | e [ expr ]
     //
     // We will unwrap the `e.name` and `e[expr]` cases in a loop.
+    //
+    // A class member declared in source always receives `this` with the `In` mode, because
+    // receiver-mode specifiers such as `[mutating]` are rejected on class members, so suggesting
+    // `[mutating]` would be wrong for it. A member reached through a class handle is writable
+    // unless the member itself is immutable (see `ConstructDeclRefExpr`), so the receiver cannot
+    // be the reason such an assignment fails, and we stop as soon as the walk reaches a
+    // class-typed base.
     Expr* e = expr;
     for (;;)
     {
@@ -3839,13 +3853,23 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
         {
             return;
         }
+
+        if (isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(e->type.type)))
+            return;
     }
 
     // Check if we're trying to assign to a non-l-value (const variable, immutable member, etc.)
-    if (!expr->type.isLeftValue)
-    {
+    if (expr->type.isLeftValue)
+        return;
+
+    // Consider `class Counter { void reset() { this = new Counter(); } }`. The class receiver is
+    // passed by value, so the assignment could only rebind a local copy that the caller never
+    // observes; we explain that rather than suggesting `[mutating]`, which a class member
+    // cannot use.
+    if (as<ThisExpr>(expr) && isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(expr->type.type)))
+        getSink()->diagnose(Diagnostics::ClassThisIsNotAssignable{.expr = expr});
+    else
         getSink()->diagnose(Diagnostics::AttemptingToAssignToConstVariable{.expr = expr});
-    }
 }
 
 Expr* SemanticsVisitor::checkAssignWithCheckedOperands(AssignExpr* expr)
@@ -10222,9 +10246,8 @@ Expr* SemanticsVisitor::checkThisExprWithoutCapturing(ThisExpr* expr)
             if (thisParamInfo)
             {
                 expr->type.type = thisParamInfo->type;
-                expr->type.isLeftValue = isThisExprWritable(
-                    getDefaultDeclRef(funcDeclBase).as<CallableDecl>(),
-                    *thisParamInfo);
+                expr->type.isLeftValue =
+                    doesParamPassingModeIndicateWritableStorage(thisParamInfo->mode);
                 return expr;
             }
         }

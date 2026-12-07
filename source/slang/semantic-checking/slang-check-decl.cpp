@@ -7342,8 +7342,7 @@ static void _configureSynthesizedEffectiveThisParam(
         addModifier(callableDecl, noDiffThisModifier);
     }
 
-    thisExpr->type.isLeftValue =
-        isThisExprWritable(makeDeclRef(callableDecl).as<CallableDecl>(), paramInfo);
+    thisExpr->type.isLeftValue = doesParamPassingModeIndicateWritableStorage(paramInfo.mode);
 }
 
 static void populateParams(

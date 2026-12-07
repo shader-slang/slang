@@ -1006,15 +1006,6 @@ ParamInfo getEffectiveThisParamInfo(ASTBuilder* astBuilder, DeclRef<Decl> declRe
     return *result;
 }
 
-bool isThisExprWritable(DeclRef<CallableDecl> callableDeclRef, ParamInfo const& thisParamInfo)
-{
-    if (doesParamPassingModeIndicateWritableStorage(thisParamInfo.mode))
-        return true;
-
-    return callableDeclRef.is<SetterDecl>() &&
-           isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(thisParamInfo.type));
-}
-
 bool doesTypeHaveNoDiffModifier(Type* type)
 {
     if (auto modifiedType = as<ModifiedType>(type))

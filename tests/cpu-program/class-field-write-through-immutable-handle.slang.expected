@@ -1,0 +1,12 @@
+result code = 0
+standard error = {
+}
+standard output = {
+let binding: 1
+method: 3
+method through this: 10
+property setter: 20
+subscript setter: 7
+extension method: 0
+differentiable method: 1 3
+}
