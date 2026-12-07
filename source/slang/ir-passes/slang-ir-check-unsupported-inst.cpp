@@ -264,6 +264,45 @@ void checkTargetDefinedConstantIntOps(IRModule* module, TargetRequest* target, D
         });
 }
 
+/// Report E40012 for `inst` if it is a `constexpr*TargetDefined` instruction. Lowering and SCCP
+/// create these instructions only for an operation whose operands are all constants, so the
+/// instruction is where constant folding failed, and the constant expressions that use it are not
+/// reported separately.
+static void checkUnevaluableConstExprInst(IRInst* inst, DiagnosticSink* sink)
+{
+    switch (inst->getOp())
+    {
+    case kIROp_ConstexprShlTargetDefined:
+    case kIROp_ConstexprShrTargetDefined:
+    case kIROp_ConstexprDivTargetDefined:
+    case kIROp_ConstexprIRemTargetDefined:
+        break;
+    default:
+        return;
+    }
+
+    for (UInt i = 0; i < inst->getOperandCount(); i++)
+        SLANG_ASSERT(as<IRIntLit>(inst->getOperand(i)));
+
+    sink->diagnose(Diagnostics::NeedCompileTimeConstant{.location = inst->sourceLoc});
+}
+
+void checkUnevaluableConstExprInsts(IRModule* module, DiagnosticSink* sink)
+{
+    // The instructions are hoistable, so they are usually at module scope, but we also check
+    // function bodies so that the check does not depend on where the instructions are placed.
+    for (auto globalInst : module->getGlobalInsts())
+        checkUnevaluableConstExprInst(globalInst, sink);
+
+    overAllBlocks(
+        module,
+        [&](IRBlock* block)
+        {
+            for (auto inst : block->getChildren())
+                checkUnevaluableConstExprInst(inst, sink);
+        });
+}
+
 // True if `target` is a C++/CUDA *kernel* output target. The `String` type is
 // implemented in terms of the Slang core runtime (`Slang::String`), which is
 // available for host C++ output and for the LLVM-backed CPU path, but not in the

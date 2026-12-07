@@ -2004,6 +2004,13 @@ Result linkAndOptimizeIR(
     // count in a cast.
     SLANG_PASS(checkTargetDefinedConstantIntOps, targetRequest, sink);
 
+    // A constant expression with a target-defined value, such as an array size of `1 << 32` from a
+    // generic type argument, can never be evaluated. Later passes, such as the buffer element type
+    // lowering, need the values of such expressions, so we stop here when one is reported.
+    SLANG_PASS(checkUnevaluableConstExprInsts, sink);
+    if (sink->getErrorCount() != 0)
+        return SLANG_FAIL;
+
     if ((target == CodeGenTarget::HLSL || isD3DTarget(targetRequest)) &&
         requiredLoweringPassSet.barrierFlagValidation)
     {
