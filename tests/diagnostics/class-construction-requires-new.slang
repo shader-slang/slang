@@ -38,6 +38,27 @@ struct HolderWithDefault
     __init() { counter = new Counter(); }
 }
 
+// A generic constructor is an explicit constructor, so the class gets no default constructor.
+class WithGenericInit
+{
+    int value;
+    __init<T>(T input) { value = 7; }
+    /*CHECK:
+    ^^^^^^ see declaration of WithGenericInit.init<T>
+    */
+}
+
+// A static member has no constructor to initialize it, so it needs an initializer, while an
+// instance field is checked against the constructors of its type.
+struct WithStaticMember
+{
+    static Counter missing;
+//CHECK:           ^^^^^^^ a variable that holds a class reference must be initialized
+//CHECK:           ^^^^^^^ variable 'missing' of type 'Counter' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
+    static Counter shared = new Counter();
+    int value;
+}
+
 // A global shader parameter gets its value from the application, so it needs no initializer.
 // Type layout rejects a class shader parameter, which is outside this `-no-codegen` test.
 Counter shaderParameter;
@@ -103,7 +124,16 @@ void use()
                        ^^^ too many arguments to call (got 1, expected 0)
     */
 
+    let withoutGenericArgument = new WithGenericInit();
+    /*CHECK:
+                                 ^^^ generic parameter could not be inferred
+                                 ^^^ could not infer generic argument for parameter 'T'
+    */
+
     let fine = new Counter();
+    let withGenericArgument = new WithGenericInit(1);
+    Holder holderFromList = { new Counter() };
+    WithStaticMember withStaticMember = {};
     let alsoFine = new WithInit();
     let holder = Holder(new Counter());
     HolderWithDefault defaultConstructed;

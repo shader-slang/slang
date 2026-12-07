@@ -4119,13 +4119,16 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
     }
 
     // A variable that holds a class reference and still has no initializer would refer to no
-    // object, so we reject it. Consider `Counter c;` or `Counter counters[2];`. Two kinds of
-    // declaration are exempt. A field is initialized by the constructors of its enclosing type,
-    // which `checkClassReferenceInitialization` checks after lowering. A global shader parameter
-    // gets its value from the application, and type layout reports that a class cannot be a
-    // shader parameter.
-    if (holdsClassReference && !varDecl->initExpr && as<VarDecl>(varDecl) &&
-        !as<AggTypeDeclBase>(getParentDecl(varDecl)) && !isGlobalShaderParameter(varDecl))
+    // object, so we reject it. Consider `Counter c;`, `Counter counters[2];`, or a member
+    // `static Counter shared;`. Two kinds of declaration are exempt. An instance field is
+    // initialized by the constructors of its enclosing type, which
+    // `checkClassReferenceInitialization` checks after lowering; a static member has no
+    // constructor to initialize it, so it is not exempt. A global shader parameter gets its value
+    // from the application, and type layout reports that a class cannot be a shader parameter.
+    const bool isInstanceField =
+        as<AggTypeDeclBase>(getParentDecl(varDecl)) && !isEffectivelyStatic(varDecl);
+    if (holdsClassReference && !varDecl->initExpr && as<VarDecl>(varDecl) && !isInstanceField &&
+        !isGlobalShaderParameter(varDecl))
     {
         getSink()->diagnose(Diagnostics::ClassReferenceVariableRequiresInitializer{
             .type = varDecl->getType(),
@@ -22380,8 +22383,18 @@ void SemanticsDeclAttributesVisitor::visitClassDecl(ClassDecl* classDecl)
     // lowering allocates the object at its start. Unlike a struct, a class gets no member-init
     // constructor, so construction logic beyond the field initializers lives in an explicit
     // `__init`. We synthesize the signature here, before overload resolution can look it up.
+    //
+    // A generic constructor such as `__init<T>(T input)` is an explicit constructor too, so a
+    // class that declares one gets no default constructor, and `new C()` cannot bypass it.
+    // `_hasExplicitConstructor` looks only at non-generic constructors, which a struct relies on
+    // to keep its synthesized constructors next to a generic one.
     if (_hasExplicitConstructor(classDecl, true))
         return;
+    for (auto genericDecl : classDecl->getMembersOfType<GenericDecl>())
+    {
+        if (as<ConstructorDecl>(genericDecl->inner))
+            return;
+    }
     createCtor(classDecl, getDeclVisibility(classDecl));
 }
 
