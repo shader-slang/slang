@@ -53,4 +53,4 @@ void computeMain()
 // CHECK-NEXT: {{^-?[0-9]+$}}
 // CHECK-NEXT: {{^-?[0-9]+$}}
 // CHECK-NEXT: {{^-?[0-9]+$}}
-// CHECK-NEXT: -2
+// CHECK-NEXT: {{^}}-2{{$}}

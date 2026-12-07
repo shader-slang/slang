@@ -320,7 +320,8 @@ class BuiltinOperationIntVal : public IntVal
     // Return true if every argument is a constant and the result of the operation is
     // target-defined, so that the operation cannot be folded. For example, `1 << 40` on `int`
     // and `INT_MIN / -1` have target-defined results. AST-to-IR lowering emits such an operation
-    // as a target-defined constexpr op, because the front end has already reported it.
+    // as a target-defined constexpr op. The front end reports the failed fold when it folds with a
+    // diagnostic sink, but not when it substitutes generic arguments, which folds without one.
     bool hasTargetDefinedValue();
 
     bool _isLinkTimeValOverride()

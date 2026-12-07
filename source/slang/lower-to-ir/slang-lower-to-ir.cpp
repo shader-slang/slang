@@ -2018,10 +2018,12 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
         auto resType =
             maybeAddRateType(builder, specConstRateType, lowerType(context, val->getType()));
 
-        // An operation whose arguments are constants but whose result is target-defined has
-        // already been reported by the front end when it failed to fold. We emit it as a
-        // target-defined constexpr op, which IR SCCP neither folds nor reports again. For example,
-        // `int a[1 << 40]` lowers its size to `constexprShlTargetDefined(1, 40)`.
+        // An operation whose arguments are constants but whose result is target-defined cannot be
+        // folded. We emit it as a target-defined constexpr op, which IR SCCP neither folds nor
+        // reports. For example, `int a[1 << 40]` lowers its size to
+        // `constexprShlTargetDefined(1, 40)`. The front end reported the failed fold if it folded
+        // the operation with a diagnostic sink. Generic arguments substituted by the front end, as
+        // in `ShiftedArray<1, 32>`, are folded without a sink, so that value is not reported.
         if (val->hasTargetDefinedValue())
         {
             return LoweredValInfo::simple(builder->emitIntrinsicInst(
