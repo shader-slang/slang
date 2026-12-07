@@ -48,6 +48,7 @@ def ensure_revision(repo, remote, revision):
 
 
 def write_csv(path, rows, fields=None):
+    """Write CSV using explicit fields or the first row's keys. Empty inputs require fields."""
     rows = list(rows)
     with path.open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields or list(rows[0]))
@@ -56,6 +57,7 @@ def write_csv(path, rows, fields=None):
 
 
 def inventory(repo, revision):
+    """Read allowed test files with directives or an ignore marker from the tested tree."""
     archive = command(["git", "archive", revision, "tests", "tools/slang-test/slang-test-main.cpp"], repo)
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         runner = tar.extractfile("tools/slang-test/slang-test-main.cpp").read().decode("utf-8")
@@ -71,9 +73,9 @@ def inventory(repo, revision):
             encoding = "utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
             content = data.decode(encoding, errors="replace")
             directives = DIRECTIVE.findall(content)
-            if not directives:
-                continue
             ignored = bool(IGNORE.search(content))
+            if not directives and not ignored:
+                continue
             active = sum(not disabled for disabled, _ in directives)
             rows[member.name] = dict(path=member.name, active_directives=active,
                                      disabled_directives=len(directives)-active,
@@ -102,6 +104,10 @@ def parse_results(text):
 
 
 def split_name(name, files):
+    """Resolve a logged name with optional subtest and API labels to an inventoried file.
+
+    An unknown test file raises RuntimeError.
+    """
     label = re.search(r" \(([^)]+)\)$", name)
     backend = label[1] if label else "No render API"
     stem = name[:label.start()] if label else name
@@ -118,6 +124,7 @@ def percent(n, d):
 
 
 def checkout_revisions(log):
+    """Return all checkout SHAs reported by the job environment or checkout step."""
     # Older container jobs did not print their environment. The actions/checkout
     # step also records the commit using git log -1 --format=%H.
     environment = re.findall(r"\bGITHUB_SHA=([0-9a-f]{40})\b", log)
@@ -178,6 +185,7 @@ def main():
         api_command.append("--allow-escape-sequences")
 
     def download(job):
+        """Read a job log from the run-attempt cache, downloading it on the first read."""
         path = cache / f"{job['databaseId']}.log"
         if not path.exists():
             data = command([*api_command, f"repos/{args.repo}/actions/jobs/{job['databaseId']}/logs"])

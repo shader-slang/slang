@@ -21,6 +21,7 @@
     ? run.sample_date || run.tested_commit_date.slice(0, 10)
     : run.run_created;
 
+  // Draw time-ordered points on the shared scale. Missing values and changes in metric version break a line.
   function drawChart(canvas, points, {showPercent, focusIndex, largest, range}) {
     const {width, height} = canvas.getBoundingClientRect();
     if (!width || !height || !points.length) return;
@@ -130,6 +131,7 @@
     return wrapper;
   }
 
+  // Replace one table group with newest-first run totals and links to the run and tested commit.
   function renderRuns({key, title, runs}) {
     const table = el(`runs-${key}`);
     table.replaceChildren();
@@ -180,6 +182,7 @@
     picker.selectedIndex = Math.max(0, runs.length - 1);
   }
 
+  // Update one panel from rows indexed by run and OS. The case denominator is shared across OSes for the run and API.
   function renderChart(panel, period, metrics, api, showPercent, largest) {
     const hasData = metrics.some((entries) => entries.some(Boolean));
     panel.empty.textContent = period.runs.length
@@ -215,6 +218,7 @@
     drawChart(panel.canvas, points, {showPercent, focusIndex, largest, range: period.range});
   }
 
+  // Add a chart panel for each period. A shared control changes the metric or API, with an independent run selector per panel.
   function mountCharts(host, periods, control, getOptions) {
     const panels = periods.map((period) => {
       const fragment = el("panel-template").content.cloneNode(true);
@@ -244,6 +248,7 @@
     draw();
   }
 
+  // Read the versioned history index, select monthly replays and recent original runs, and populate the page.
   async function load() {
     try {
       const response = await fetch(root.dataset.history, {cache: "no-cache"});

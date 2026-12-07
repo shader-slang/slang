@@ -88,16 +88,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tracker=ci_analytics_repo/slang-tests-ci
-          if [ ! -e "$tracker" ]; then
-            staged=$(mktemp -d ci_analytics_repo/.slang-tests-ci-seed.XXXXXX)
-            trap 'rm -rf -- "$staged"' EXIT
-            python3 extras/ci/analytics/slang_tests_ci/publish_data.py \
-              ci_analytics_test_seed/slang-tests-ci/data "$staged/site"
-            mv "$staged/site" "$tracker"
-          fi
           python3 extras/ci/analytics/slang_tests_ci/refresh.py \
             --source "$GITHUB_WORKSPACE" \
-            --destination "$tracker"
+            --destination "$tracker" \
+            --seed ci_analytics_test_seed/slang-tests-ci/data
 
       - name: Generate visualizations
         run: |

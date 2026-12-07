@@ -47,6 +47,8 @@
     }).join("") || '<tr><td colspan="5">No jobs match these filters.</td></tr>';
   }
 
+  // Filter the source inventory. Execution status uses the selected OS and API.
+  // Clamp the current page and replace its rows and pagination controls.
   function renderFiles() {
     const query = el("search").value.trim().toLowerCase();
     const status = el("file-status").value;
@@ -68,6 +70,8 @@
     el("next").disabled = page === pageCount - 1;
   }
 
+  // Filter logged runner case names by the current search, OS, API, and execution status.
+  // Each case's evidence indexes data.jobs. Rerendering replaces the rows for the current page.
   function renderCases() {
     const {os, backend} = selected();
     const query = el("case-search").value.trim().toLowerCase();
@@ -92,6 +96,7 @@
     el("case-next").disabled = casePage === pages - 1;
   }
 
+  // Redraw the snapshot from the current controls. Matrix denominators span all OSes.
   function renderSelection() {
     const selection = selected();
     const total = matrix(selection.os, selection.backend);
@@ -109,6 +114,7 @@
     renderMatrix(); renderJobs(); renderCases(); renderFiles();
   }
 
+  // Load the snapshot and bind its controls. An initialization error reveals the CSV fallback.
   async function load() {
     try {
       const response = await fetch(root.dataset.source, {cache: "no-cache"});
@@ -140,7 +146,7 @@
       el("loaded").hidden = false;
     } catch (error) {
       el("provenance").textContent = "Coverage snapshot unavailable";
-      el("error").textContent = `The coverage data could not be loaded. ${error.message}. Try reloading, or download the coverage CSV.`;
+      el("error-message").textContent = `The coverage data could not be loaded. ${error.message}. Try reloading or download the coverage CSV.`;
       el("error").hidden = false;
     }
   }

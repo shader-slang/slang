@@ -19,6 +19,7 @@ PUBLIC_FILES = (
 
 
 def validate(data):
+    """Check that the dashboard's job, case, and inventory totals agree."""
     summary = data["summary"]
     assert len(data["jobs"]) == summary["jobs"], "Job count mismatch"
     assert len(data["cases"]) == summary["observed_unique_cases"], "Case count mismatch"
@@ -35,6 +36,7 @@ def validate(data):
 
 
 def publish_site(destination):
+    """Copy the static templates and version their browser asset URLs."""
     shutil.copytree(SITE, destination, dirs_exist_ok=True)
     shutil.copyfile(FONT_LICENSE, destination / "assets/fonts/OFL-1.1.txt")
     assets = sorted(path for path in (SITE / "assets").rglob("*") if path.suffix in {".css", ".js", ".woff2"})
@@ -51,6 +53,7 @@ def publish_site(destination):
 
 
 def publish_snapshot(source, destination):
+    """Import history and replace public files in place. Use a staged destination for rollback."""
     validate(json.loads((source / "dashboard.json").read_text(encoding="utf-8")))
     data = destination / "data"
     data.mkdir(parents=True, exist_ok=True)

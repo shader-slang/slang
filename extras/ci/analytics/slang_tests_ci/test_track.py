@@ -77,6 +77,7 @@ class TestResults(unittest.TestCase):
             "tools/slang-test/slang-test-main.cpp": b'const char* allowedExtensions[] = {".slang", ".hlsl"};',
             "tests/utf16.slang": "// TEST:SIMPLE: -target hlsl\n".encode("utf-16"),
             "tests/disabled.slang": b"///DISABLE_TEST:SIMPLE:\n",
+            "tests/ignored-only.slang": b"//TEST_IGNORE_FILE",
             "tests/ignored.slang": b"//TEST:SIMPLE:\n//TEST_IGNORE_FILE:\n",
             "tests/ignored-bare.hlsl": b"//TEST:SIMPLE:\r\n/// TEST_IGNORE_FILE\r\n",
             "tests/ignored-eof.hlsl": b"//TEST:SIMPLE:\n//TEST_IGNORE_FILE",
@@ -97,6 +98,9 @@ class TestResults(unittest.TestCase):
         self.assertFalse(rows["tests/ignored-eof.hlsl"]["eligible"])
         self.assertTrue(rows["tests/similar-marker.hlsl"]["eligible"])
         self.assertFalse(rows["tests/disabled.slang"]["eligible"])
+        self.assertEqual(rows["tests/ignored-only.slang"]["active_directives"], 0)
+        self.assertTrue(rows["tests/ignored-only.slang"]["ignore_file"])
+        self.assertFalse(rows["tests/ignored-only.slang"]["eligible"])
         self.assertNotIn("tests/helper.txt", rows)
         self.assertEqual(rows["tests/multi.hlsl"]["active_directives"], 2)
         self.assertEqual(rows["tests/multi.hlsl"]["disabled_directives"], 1)

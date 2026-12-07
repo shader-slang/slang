@@ -23,7 +23,10 @@
   </section>
   <div class="container ci-content">
     <noscript><p>This dashboard needs JavaScript. Download the <a href="./data/coverage.csv">coverage CSV</a> or <a href="./data/REPORT.md">full report</a>.</p></noscript>
-    <p id="ci-error" role="alert" hidden></p>
+    <div id="ci-error" role="alert" hidden>
+      <p id="ci-error-message"></p>
+      <a href="./data/coverage.csv" download>Download coverage CSV</a>
+    </div>
     <div id="ci-loaded" hidden>
       <section aria-labelledby="ci-os-heading">
         <div class="ci-section-heading"><h2 id="ci-os-heading">Test execution by operating system</h2></div>

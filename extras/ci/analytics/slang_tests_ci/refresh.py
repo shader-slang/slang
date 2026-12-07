@@ -4,6 +4,7 @@
 """Refresh the test tracker alongside the daily CI analytics report."""
 
 import argparse
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import shutil
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 
+from history import import_records, regenerate
 from publish_data import publish_site, publish_snapshot
 from track import gh_json
 
@@ -20,6 +22,7 @@ SYSTEMS = ("linux", "windows", "macos")
 
 
 def latest_test_run():
+    """Select the newest successful merge-queue run with passing tests on all three OSes."""
     candidates = gh_json([
         "run", "list", "-R", REPO, "--workflow", "ci.yml", "--event", "merge_group",
         "--status", "success", "--limit", "20", "--json", "databaseId",
@@ -40,6 +43,7 @@ def latest_test_run():
 
 
 def collect(source, work, previous, run):
+    """Collect into work and reject snapshots missing the selected run and attempt."""
     out = work / "collection"
     out.mkdir()
     old_history = previous / "data/history.csv"
@@ -58,26 +62,15 @@ def collect(source, work, previous, run):
     return out
 
 
-def refresh(source, destination):
-    run = latest_test_run()
-    summary = destination / "data/summary.json"
-    published = json.loads(summary.read_bytes()) if summary.exists() else None
-    same_run = published and str(run["databaseId"]) == str(published["run_id"])
-    same_or_older = published and (run["createdAt"] < published["run_created"] or (
-        same_run and run["attempt"] <= published.get("attempt", 1)))
-
+@contextmanager
+def stage_site(destination):
+    """Stage changes beside destination and replace it only after the staging block succeeds."""
     with tempfile.TemporaryDirectory(prefix=".slang-tests-ci-", dir=destination.parent) as tmp:
         work = Path(tmp)
         staged = work / "site"
         if destination.exists():
             shutil.copytree(destination, staged)
-        if same_or_older:
-            publish_site(staged)
-            print("The published test snapshot already contains this CI run or a newer one.")
-        else:
-            publish_snapshot(collect(source, work, destination, run), staged)
-
-        # Stage a complete site before handing its files to the analytics commit.
+        yield work, staged
         backup = work / "previous"
         if destination.exists():
             destination.rename(backup)
@@ -89,12 +82,49 @@ def refresh(source, destination):
             raise
 
 
+def restore_seed(seed, destination):
+    """Restore missing history, preserving an existing snapshot and its recorded runs."""
+    archive = destination / "data/history"
+    if (archive / "index.json").is_file():
+        return
+    if not (seed / "history/index.json").is_file():
+        raise RuntimeError(f"The initial slang-test history seed is missing in {seed}")
+    with stage_site(destination) as (_, staged):
+        if (staged / "data/dashboard.json").is_file():
+            staged_archive = staged / "data/history"
+            import_records(seed / "history", staged_archive)
+            regenerate(staged_archive)
+            publish_site(staged)
+        else:
+            publish_snapshot(seed, staged)
+
+
+def refresh(source, destination):
+    """Refresh a tracker under an existing parent directory, preserving it on collection errors."""
+    run = latest_test_run()
+    summary = destination / "data/summary.json"
+    published = json.loads(summary.read_bytes()) if summary.exists() else None
+    same_run = published and str(run["databaseId"]) == str(published["run_id"])
+    same_or_older = published and (run["createdAt"] < published["run_created"] or (
+        same_run and run["attempt"] <= published.get("attempt", 1)))
+    with stage_site(destination) as (work, staged):
+        if same_or_older:
+            publish_site(staged)
+            print("The published test snapshot already contains this CI run or a newer one.")
+        else:
+            publish_snapshot(collect(source, work, destination, run), staged)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True, help="Local Slang checkout")
     parser.add_argument("--destination", type=Path, required=True, help="Tracker directory in the analytics checkout")
+    parser.add_argument("--seed", type=Path, help="Public snapshot data used when the history index is missing")
     args = parser.parse_args()
-    refresh(args.source.resolve(), args.destination.resolve())
+    destination = args.destination.resolve()
+    if args.seed:
+        restore_seed(args.seed.resolve(), destination)
+    refresh(args.source.resolve(), destination)
 
 
 if __name__ == "__main__":

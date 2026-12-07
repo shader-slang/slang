@@ -16,6 +16,7 @@ METRIC_VERSION = 1
 
 
 def write_atomic(path, text):
+    """Replace a UTF-8 file after its complete contents have been written beside it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="", dir=path.parent,
                                      delete=False) as stream:
@@ -28,6 +29,7 @@ def write_atomic(path, text):
 
 
 def capture(summary, run, jobs, commit_date, kind, sample_date=None):
+    """Build a history record after checking run metadata, test job completion, and counts."""
     if kind not in {"original", "replay"} or run["attempt"] < 1:
         raise ValueError("Invalid run kind or attempt")
     if str(run["databaseId"]) != summary["run_id"] or run["conclusion"] != summary["conclusion"]:
@@ -59,6 +61,10 @@ def capture(summary, run, jobs, commit_date, kind, sample_date=None):
 
 
 def store(archive, record):
+    """Validate the schema and identity, then keep the first record for each run attempt.
+
+    Replay workflow status may change after capture. Different measurements raise an error.
+    """
     if record["schema_version"] != SCHEMA_VERSION:
         raise ValueError("Unsupported history record schema")
     identity = f'{record["run_id"]}-{record["attempt"]}'
@@ -66,18 +72,26 @@ def store(archive, record):
         raise ValueError("Invalid history record identity")
     path = archive / "runs" / f"{identity}.json"
     if path.exists():
-        if json.loads(path.read_text(encoding="utf-8")) != record:
+        existing = json.loads(path.read_text(encoding="utf-8"))
+        if existing["kind"] == record["kind"] == "replay":
+            # Unrelated jobs can finish after the replay's test matrix was captured.
+            status_fields = {"conclusion", "workflow_status_at_capture"}
+            existing = {key: value for key, value in existing.items() if key not in status_fields}
+            record = {key: value for key, value in record.items() if key not in status_fields}
+        if existing != record:
             raise ValueError(f"Archived run {identity} already exists with different data")
         return
     write_atomic(path, json.dumps(record, indent=2) + "\n")
 
 
 def import_records(source, destination):
+    """Store available records from source. A missing source archive has no records."""
     for path in sorted((source / "runs").glob("*.json")):
         store(destination, json.loads(path.read_text(encoding="utf-8")))
 
 
 def regenerate(archive):
+    """Replace the index and execution CSV from stored records when the archive has data."""
     runs = [json.loads(path.read_text(encoding="utf-8")) for path in (archive / "runs").glob("*.json")]
     runs.sort(key=lambda run: (run["run_created"], run["run_id"], run["attempt"]))
     if not runs:
