@@ -90,6 +90,43 @@ struct Holder
     int count;
 }
 
+// A class with a class-typed field, which a caller passes as an `out` or `inout` argument.
+class Box
+{
+    Node item;
+
+    __init(Node n)
+    {
+        item = n;
+    }
+}
+
+// A struct whose elements are reached through a subscript and a property. An `out` or `inout`
+// argument of either form goes through a temporary that is written back after the call.
+struct Pair
+{
+    Node first;
+    Node second;
+
+    __subscript(int index)->Node
+    {
+        get { return index == 0 ? first : second; }
+        set
+        {
+            if (index == 0)
+                first = newValue;
+            else
+                second = newValue;
+        }
+    }
+
+    property Node firstProperty
+    {
+        get { return first; }
+        set { first = newValue; }
+    }
+}
+
 // A class nested in a generic struct is generic itself, so its destroy function is specialized
 // together with it.
 struct Wrapper<T>
@@ -440,6 +477,163 @@ int testClassInGenericStruct()
     return cell.payload.value * 10 + plain.payload;
 }
 
+// The parameter tests below print the number of objects that are alive, counted from the start
+// of the test, inside the callee before and after it stores to its parameter, and in the caller
+// after the call. An `out`, `inout` or `__ref` parameter refers to the caller's memory, which
+// holds an owned reference, so the store in the callee releases the object that the memory held
+// before. A test that prints the same count before and after a store therefore shows that the
+// old object was released when the callee replaced it, not before the call and not never.
+static int64_t gLiveObjectBaseline;
+
+int liveObjectsInTest()
+{
+    return int(liveObjectCount() - gLiveObjectBaseline);
+}
+
+[noinline]
+void produceNode(out Node node, int value)
+{
+    printf("  before the store: %d live\n", liveObjectsInTest());
+    node = new Node(value);
+    printf("  after the store: %d live\n", liveObjectsInTest());
+}
+
+[noinline]
+void addToNode(inout Node node, int value)
+{
+    printf("  before the store: %d live\n", liveObjectsInTest());
+    node = new Node(node.value + value);
+    printf("  after the store: %d live\n", liveObjectsInTest());
+}
+
+[noinline]
+int readInoutNode(inout Node node)
+{
+    return node.value;
+}
+
+[noinline]
+void addThroughReference(__ref Node node, int value)
+{
+    printf("  before the store: %d live\n", liveObjectsInTest());
+    node = new Node(node.value + value);
+    printf("  after the store: %d live\n", liveObjectsInTest());
+}
+
+[noinline]
+void produceNodes(out Node nodes[2], int value)
+{
+    nodes[0] = new Node(value);
+    nodes[1] = new Node(value + 1);
+}
+
+[noinline]
+void addToNodes(inout Node nodes[2], int value)
+{
+    nodes[1] = new Node(nodes[0].value + value);
+}
+
+// The variable holds an object before the call, and the callee releases it when it stores the
+// new one.
+[noinline]
+int testOutParameter()
+{
+    gLiveObjectBaseline = liveObjectCount();
+    Node node = new Node(1);
+    printf("out parameter\n");
+    produceNode(node, 2);
+    printf("  after the call: %d live\n", liveObjectsInTest());
+    return node.value;
+}
+
+// An `inout` parameter that is replaced releases the old object; one that is only read leaves
+// the count of the object as it was.
+[noinline]
+int testInoutParameter()
+{
+    gLiveObjectBaseline = liveObjectCount();
+    Node node = new Node(1);
+    printf("inout parameter\n");
+    addToNode(node, 10);
+    printf("  after the call: %d live\n", liveObjectsInTest());
+    int read = readInoutNode(node);
+    printf("  count after a call that only reads: %d\n", int(referenceCountAtObjectStart(node)));
+    return node.value * 100 + read;
+}
+
+[noinline]
+int testReferenceParameter()
+{
+    gLiveObjectBaseline = liveObjectCount();
+    Node node = new Node(1);
+    printf("__ref parameter\n");
+    addThroughReference(node, 3);
+    printf("  after the call: %d live\n", liveObjectsInTest());
+    return node.value;
+}
+
+// A whole array and an array element as `out` and `inout` arguments.
+[noinline]
+int testArrayArguments()
+{
+    gLiveObjectBaseline = liveObjectCount();
+    Node nodes[2];
+    nodes[0] = new Node(1);
+    nodes[1] = new Node(2);
+    produceNodes(nodes, 5);
+    printf("array arguments\n");
+    printf("  after the out array: %d live\n", liveObjectsInTest());
+    addToNodes(nodes, 10);
+    printf("  after the inout array: %d live\n", liveObjectsInTest());
+    printf("out element\n");
+    produceNode(nodes[0], 7);
+    printf("inout element\n");
+    addToNode(nodes[1], 20);
+    printf("  after the element arguments: %d live\n", liveObjectsInTest());
+    return nodes[0].value * 100 + nodes[1].value;
+}
+
+// A field of a local struct and a field of a class instance as `out` and `inout` arguments. The
+// callee writes the field itself, so it releases the old object at its store.
+[noinline]
+int testFieldArguments()
+{
+    gLiveObjectBaseline = liveObjectCount();
+    Holder holder;
+    holder.node = new Node(1);
+    holder.count = 0;
+    printf("inout struct field\n");
+    addToNode(holder.node, 4);
+    printf("out struct field\n");
+    produceNode(holder.node, 9);
+    Box box = new Box(new Node(2));
+    printf("inout class field\n");
+    addToNode(box.item, 4);
+    printf("out class field\n");
+    produceNode(box.item, 8);
+    printf("  after the field arguments: %d live\n", liveObjectsInTest());
+    return holder.node.value * 10 + box.item.value;
+}
+
+// A subscript and a property as `inout` and `out` arguments. The callee writes a temporary,
+// which holds its own reference to the old object, so the old object stays alive until the
+// setter writes the temporary back after the call and releases it.
+[noinline]
+int testWriteBackArguments()
+{
+    gLiveObjectBaseline = liveObjectCount();
+    Pair pair;
+    pair.first = new Node(1);
+    pair.second = new Node(2);
+    printf("inout subscript\n");
+    addToNode(pair[1], 10);
+    printf("  after the call: %d live\n", liveObjectsInTest());
+    printf("out property\n");
+    produceNode(pair.firstProperty, 30);
+    printf("  after the call: %d live\n", liveObjectsInTest());
+    return pair.first.value * 100 + pair.second.value;
+}
+
 export __extern_cpp int main()
 {
     testObjectLayout();
@@ -462,6 +656,12 @@ export __extern_cpp int main()
     printf("held across call: %d\n", testHeldAcrossCall());
     printf("release at join: %d %d\n", testReleaseAtJoin(true), testReleaseAtJoin(false));
     printf("class in generic struct: %d\n", testClassInGenericStruct());
+    printf("out parameter: %d\n", testOutParameter());
+    printf("inout parameter: %d\n", testInoutParameter());
+    printf("__ref parameter: %d\n", testReferenceParameter());
+    printf("array arguments: %d\n", testArrayArguments());
+    printf("field arguments: %d\n", testFieldArguments());
+    printf("write-back arguments: %d\n", testWriteBackArguments());
     printf("live objects: %d\n", int(liveObjectCount()));
     return 0;
 }

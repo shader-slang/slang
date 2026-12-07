@@ -33,5 +33,55 @@ variable assignment: 21
 held across call: 3561
 release at join: 7 0
 class in generic struct: 113
+out parameter
+  before the store: 1 live
+  after the store: 1 live
+  after the call: 1 live
+out parameter: 2
+inout parameter
+  before the store: 1 live
+  after the store: 1 live
+  after the call: 1 live
+  count after a call that only reads: 1
+inout parameter: 1111
+__ref parameter
+  before the store: 1 live
+  after the store: 1 live
+  after the call: 1 live
+__ref parameter: 4
+array arguments
+  after the out array: 2 live
+  after the inout array: 2 live
+out element
+  before the store: 2 live
+  after the store: 2 live
+inout element
+  before the store: 2 live
+  after the store: 2 live
+  after the element arguments: 2 live
+array arguments: 735
+inout struct field
+  before the store: 1 live
+  after the store: 1 live
+out struct field
+  before the store: 1 live
+  after the store: 1 live
+inout class field
+  before the store: 3 live
+  after the store: 3 live
+out class field
+  before the store: 3 live
+  after the store: 3 live
+  after the field arguments: 3 live
+field arguments: 98
+inout subscript
+  before the store: 2 live
+  after the store: 3 live
+  after the call: 2 live
+out property
+  before the store: 2 live
+  after the store: 3 live
+  after the call: 2 live
+write-back arguments: 3012
 live objects: 0
 }
