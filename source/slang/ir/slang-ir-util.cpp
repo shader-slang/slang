@@ -624,28 +624,6 @@ bool isPtrToClassType(IRInst* type)
     return false;
 }
 
-bool isHeapObjectAddress(IRInst* address)
-{
-    for (; address && isAddressInst(address);)
-    {
-        if (as<IRHGVMRuntimeArrayGetElementPtr>(address))
-            return true;
-        if (auto fieldAddress = as<IRFieldAddress>(address))
-        {
-            if (isPtrToClassType(fieldAddress->getBase()->getDataType()))
-                return true;
-            address = fieldAddress->getBase();
-        }
-        else
-        {
-            if (address->getOperandCount() == 0)
-                break;
-            address = address->getOperand(0);
-        }
-    }
-    return false;
-}
-
 bool isPtrToArrayType(IRInst* type)
 {
     return isPointerOfType(type, kIROp_ArrayType) || isPointerOfType(type, kIROp_UnsizedArrayType);
@@ -2681,17 +2659,11 @@ int getParamIndexInBlock(IRParam* paramInst)
 
 bool isGlobalOrUnknownMutableAddress(IRGlobalValueWithCode* parentFunc, IRInst* inst)
 {
-    // A class field or runtime-array element address crosses a local handle slot and addresses
-    // shared heap storage. Treat the resulting address as unknown mutable memory even though
-    // getRootAddr() returns the local variable. Nested value fields retain that classification.
-    if (isHeapObjectAddress(inst))
-        return true;
+    auto root = getRootAddr(inst);
 
     auto type = unwrapAttributedType(inst->getDataType());
     if (!isPtrLikeOrHandleType(type))
         return false;
-
-    auto root = getRootAddr(inst);
 
     if (root)
     {

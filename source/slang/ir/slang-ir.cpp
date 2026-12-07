@@ -10497,6 +10497,8 @@ bool isMovableInst(IRInst* inst)
     case kIROp_Or:
     case kIROp_Not:
     case kIROp_Neg:
+    case kIROp_FieldExtract:
+    case kIROp_FieldAddress:
     case kIROp_GetElement:
     case kIROp_GetElementPtr:
     case kIROp_NodeOutputRecordGetElementPtr:
@@ -10554,14 +10556,6 @@ bool isMovableInst(IRInst* inst)
     case kIROp_ExtractExistentialValue:
     case kIROp_ExtractExistentialWitnessTable:
         return true;
-    case kIROp_FieldExtract:
-        // A class field is shared heap storage, so another call can change the value without
-        // changing the class handle operand. Struct field extraction remains freely movable.
-        return !isClassType(as<IRFieldExtract>(inst)->getBase()->getDataType());
-    case kIROp_FieldAddress:
-        // Forming a class field address reads the class handle through Ptr<Class>. If that local
-        // handle slot is reassigned, a later field-address operation must resolve the new object.
-        return !isPtrToClassType(as<IRFieldAddress>(inst)->getBase()->getDataType());
     case kIROp_Call:
         // Similar to the case in IRInst::mightHaveSideEffects, pure
         // calls are ok

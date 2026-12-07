@@ -298,7 +298,7 @@ SLANG_UNIT_TEST(hgvmStagedRecordCanonicalTypes, NoRenderApi)
     arrayDescriptor.kind = HeapObjectKind::RuntimeArray;
     arrayDescriptor.typeAddress = arrayType;
     Address box = builder.emitBox(slot, slot, &boxDescriptor, 8);
-    Address field = builder.emitFieldExtract(slot, slot, 16, 8, type);
+    Address field = builder.emitFieldAddress(slot, slot, 16, type);
     Address allocation =
         builder.emitAllocateRuntimeArray(slot, slot, &arrayDescriptor, 8, ScalarType::UInt32);
     StagedRecord::TaggedUnionCase cases[] = {{0, {}}, {1, type}};
@@ -309,7 +309,7 @@ SLANG_UNIT_TEST(hgvmStagedRecordCanonicalTypes, NoRenderApi)
         storage.getRecord<StagedRecord::Box>(uint32_t(box.getUnsignedPayload()));
     SLANG_CHECK(boxRecord->boxDescriptor == &boxDescriptor);
     SLANG_CHECK(
-        storage.getRecord<StagedRecord::FieldExtract>(uint32_t(field.getUnsignedPayload()))
+        storage.getRecord<StagedRecord::FieldAddress>(uint32_t(field.getUnsignedPayload()))
             ->classTypeAddress.value == type.value);
     const auto* arrayRecord = storage.getRecord<StagedRecord::AllocateRuntimeArray>(
         uint32_t(allocation.getUnsignedPayload()));

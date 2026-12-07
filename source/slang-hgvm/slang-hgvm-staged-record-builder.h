@@ -243,8 +243,7 @@ public:
         Address resultAddress,
         Address baseAddress,
         uint32_t fieldByteOffset,
-        uint32_t byteSize,
-        Address classTypeAddress);
+        uint32_t byteSize);
 
     /// Emits one complete ElementAddress record from resolved operands.
     Address emitElementAddress(

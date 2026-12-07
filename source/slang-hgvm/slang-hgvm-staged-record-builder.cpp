@@ -520,8 +520,7 @@ Address StagedRecordBuilder::emitFieldExtract(
     Address resultAddress,
     Address baseAddress,
     uint32_t fieldByteOffset,
-    uint32_t byteSize,
-    Address classTypeAddress)
+    uint32_t byteSize)
 {
     StagedRecord::FieldExtract record;
     record.header = makeHeader(
@@ -532,7 +531,6 @@ Address StagedRecordBuilder::emitFieldExtract(
     record.baseAddress = baseAddress;
     record.fieldByteOffset = fieldByteOffset;
     record.byteSize = byteSize;
-    record.classTypeAddress = classTypeAddress;
     return emitRecord(record);
 }
 

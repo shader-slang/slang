@@ -109,18 +109,6 @@ public:
                     break;
                 }
 
-                if (auto fieldExtract = as<IRFieldExtract>(inst))
-                {
-                    // Unlike a struct extraction, reading a class field observes shared heap
-                    // storage that another call can mutate. Such a function may still have no
-                    // side effects, but it is not ReadNone.
-                    if (isClassType(fieldExtract->getBase()->getDataType()))
-                    {
-                        preventsReadNone = true;
-                        break;
-                    }
-                }
-
                 // The generic side-effect query recognizes instructions such as buffer stores and
                 // discard, but it deliberately does not classify ordinary loads as side effects.
                 // The address check below detects loads from mutable storage. Dedicated resource

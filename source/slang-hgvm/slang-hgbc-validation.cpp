@@ -192,13 +192,6 @@ private:
         return record && record->opcode == opcode;
     }
 
-    const HGBC::StructTypeDescriptor* findAggregateType(HGBCId typeId) const
-    {
-        if (const HGBC::StructTypeDescriptor* type = m_program.findStructType(typeId))
-            return type;
-        return m_program.findClassType(typeId);
-    }
-
     bool isBufferType(HGBCId typeId) const
     {
         const Record* record = findTypeRecord(typeId);
@@ -1927,18 +1920,32 @@ private:
         return true;
     }
 
+    // Returns the struct or class whose field `OpFieldAddress` selects from `baseId`, or null if
+    // the base does not designate aggregate storage.
+    //
+    // A struct field lives in the storage a `Ptr<Struct>` addresses, while a class field lives in
+    // the heap object that a class value refers to. Consider `%weight : Ptr<float> =
+    // OpFieldAddress %sample %weightName`: `%sample` is either a `Ptr<Sample>` for a struct or a
+    // `Sample` value for a class. A `Ptr<Class>` addresses only the slot that holds a reference,
+    // so its fields are reached by loading the reference first.
+    const HGBC::StructTypeDescriptor* findFieldAddressBaseType(HGBCId baseId)
+    {
+        if (HGBCId addressedTypeId = getAddressedTypeId(baseId))
+            return m_program.findStructType(addressedTypeId);
+        return m_program.findClassType(getValueTypeId(baseId));
+    }
+
     // Ensures that a field address has an address result wrapping the selected field type.
     //
-    // Consider `%weight : Ptr<float> = OpFieldAddress %sample %weightName`: the base wrapper
+    // Consider `%weight : Ptr<float> = OpFieldAddress %sample %weightName`: the base type
     // identifies `Sample`, and its field table identifies `float`. Neither the validator nor an
     // interpreter needs to infer address-ness from `OpFieldAddress` itself.
     bool validateFieldAddress(const Record& record)
     {
-        HGBCId baseTypeId = getAddressedTypeId(record.operands[2]);
-        const HGBC::StructTypeDescriptor* baseType = findAggregateType(baseTypeId);
+        const HGBC::StructTypeDescriptor* baseType = findFieldAddressBaseType(record.operands[2]);
         const std::string* fieldName = m_program.findString(record.operands[3]);
         if (!baseType || !fieldName)
-            return fail(record, "base is not an aggregate storage reference");
+            return fail(record, "base is not a struct address or a class reference");
         auto fieldIt = baseType->fieldIndices.find(*fieldName);
         if (fieldIt == baseType->fieldIndices.end())
             return fail(record, "field does not exist in the base aggregate");
@@ -1951,13 +1958,17 @@ private:
         return true;
     }
 
+    // Ensures that a field extraction reads a field of a struct value.
+    //
+    // A class field is not part of the class value: it lives in the referenced heap object, so it
+    // is read with `OpLoad` of an `OpFieldAddress` on the reference instead.
     bool validateFieldExtract(const Record& record)
     {
         HGBCId baseTypeId = getValueTypeId(record.operands[2]);
-        const HGBC::StructTypeDescriptor* baseType = findAggregateType(baseTypeId);
+        const HGBC::StructTypeDescriptor* baseType = m_program.findStructType(baseTypeId);
         const std::string* fieldName = m_program.findString(record.operands[3]);
         if (!baseType || !fieldName)
-            return fail(record, "base is not an aggregate value");
+            return fail(record, "base is not a struct value");
         auto fieldIt = baseType->fieldIndices.find(*fieldName);
         if (fieldIt == baseType->fieldIndices.end())
             return fail(record, "field does not exist in the base aggregate");
