@@ -30,33 +30,10 @@ Use Grep to search for the same pattern when a change is made at multiple locati
 - A null check added to one `as<T>()` call but not to parallel calls nearby
 - A new target backend added to some dispatch tables but missed in others
 
-**Unprincipled compiler fixes:**
-Apply the Code craft rules from `CLAUDE.md` when judging compiler changes. Flag changes that
-make a consumer compensate for a bad AST/IR/`Val`/witness representation instead of fixing the
-producer. Start by inventorying every new helper, fallback, `try...` function, and special case in
-the diff; small helpers are often where representation workarounds hide.
-
-- New custom semantic equivalence over `DeclRef`, `Val`, `Type`, `Witness`, or IR shapes when an
-  existing canonicalization, `substitute`, `resolve`, `getCanonicalType`, `equals`, or builder path
-  should make the values identical
-- New helpers that recreate substitution, resolution, AST copy, generic solving, lookup, lowering,
-  or structural matching for one local case
-- Semantic-to-syntax reconstruction, such as rebuilding an `Expr` or `TypeExp` from a checked
-  `Val`, `Type`, `DeclRef`, or witness instead of preserving the checked semantic source of truth
-- Graph walking through operands, substitutions, witnesses, lookup paths, or IR users to rediscover
-  generic arguments, requirement keys, canonical paths, or parent declarations
-- Lowering, emit, specialization, typeflow, or backend logic that patches malformed front-end or IR
-  shapes rather than tracing the producer
-- Hardcoded representation trivia such as specific `DeclRef` subclasses, builtin magic type names,
-  generic argument indices, witness-table entry order, or nested-vs-flat specialization shapes
-- Guards that silently return defaults for impossible shapes instead of asserting or explaining why
-  the shape is valid input
-
-For these findings, name the exact input shape, its producer, the downstream consumer, the semantic
-source of truth that should have been reused, and the test or missing coverage that proves the
-current layer owns the logic. When practical, ask for or perform a revert drill: remove the helper or
-special case, run the smallest failing test, and use that failure to trace the real producer-consumer
-break.
+**Code craft:**
+Apply the Code craft rules in `CLAUDE.md`, including its check for code that repairs a
+shape that an earlier phase should have built correctly. Name the input shape, its producer, and
+the test that proves this layer owns the logic.
 
 **Semantic checker (`slang-check-*.cpp`):**
 
@@ -74,7 +51,7 @@ break.
 
 ## What to SKIP
 
-- Formatting/style (CI enforces), naming preferences, pre-existing issues, minor suggestions
+- Formatting/style (CI enforces), pre-existing issues, minor suggestions
 
 ## Output Format
 
