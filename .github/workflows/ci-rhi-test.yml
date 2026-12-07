@@ -54,6 +54,12 @@ jobs:
           config: ${{ inputs.config }}
           artifact-suffix: ${{ inputs.artifact-suffix }}
 
+      - name: Check supported APIs
+        uses: ./.github/actions/check-supported-apis
+        with:
+          os: ${{ inputs.os }}
+          platform: ${{ inputs.platform }}
+
       - name: Run slang-rhi tests
         run: |
           export SLANG_RHI_EXCLUDE_TESTS="md-clear*,cmd-copy*,cmd-upload*,fence*,staging-heap*,texture-create*"

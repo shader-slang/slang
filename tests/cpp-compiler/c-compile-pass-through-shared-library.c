@@ -1,4 +1,4 @@
-// TEST(smoke):CPP_COMPILER_COMPILE: -pass-through c -entry test -target callable
+// TEST:CPP_COMPILER_COMPILE: -pass-through c -entry test -target callable
 
 #include <stdio.h>
 #include <stdlib.h>

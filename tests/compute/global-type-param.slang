@@ -1,4 +1,4 @@
-//DISABLED_TEST(smoke,compute):COMPARE_COMPUTE: -shaderobj
+//DISABLED_TEST:COMPARE_COMPUTE: -shaderobj
 
 //TEST_INPUT:type Wrapper<Impl>
 
@@ -15,7 +15,7 @@ struct Wrapper<T : IBase> : IBase
     T obj;
     float compute()
     {
-        return obj.compute();        
+        return obj.compute();
     }
 };
 

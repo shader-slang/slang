@@ -469,6 +469,7 @@ void calcRequiredLoweringPassSet(
     switch (inst->getOp())
     {
     case kIROp_DebugValue:
+    case kIROp_DebugDeclare:
     case kIROp_DebugVar:
     case kIROp_DebugLine:
     case kIROp_DebugLocationDecoration:
@@ -1178,8 +1179,11 @@ Result linkAndOptimizeIR(
 
     // Debug info is added by the front-end. If the target cannot express debug info, or if the user
     // specifies -g0, we need to stripped them out now to allow more optimization and cleanups.
+    // The byte code of the Slang VM has no representation for debug info and its emitter has no
+    // case for a debug instruction, so we strip debug info for that target at every debug level.
     if (requiredLoweringPassSet.debugInfo &&
-        (targetCompilerOptions.getDebugInfoLevel() == DebugInfoLevel::None))
+        (targetCompilerOptions.getDebugInfoLevel() == DebugInfoLevel::None ||
+         target == CodeGenTarget::HostVM))
         SLANG_PASS(stripDebugInfo);
 
     if (!isKhronosTarget(targetRequest) && requiredLoweringPassSet.glslSSBO)
@@ -2802,9 +2806,11 @@ Result linkAndOptimizeIR(
 
     // If we are generating code for CUDA, we should translate all immutable buffer loads to
     // using `__ldg` intrinsic for improved performance.
+    // For aligned loads and stores through device pointers, we will also create a wrapper struct
+    // type with an alignment decoration, and rewrite the access to go through the wrapper struct.
     if (isCUDATarget(targetRequest))
     {
-        SLANG_PASS(lowerImmutableBufferLoadForCUDA, targetProgram);
+        SLANG_PASS(lowerImmutableOrAlignedBufferLoadForCUDA, targetProgram);
     }
 
     SLANG_PASS(performForceInlining);
@@ -4006,27 +4012,15 @@ SlangResult emitLLVMForEntryPoints(CodeGenContext* codeGenContext, ComPtr<IArtif
     // lowered/legalized into host style.
     case CodeGenTarget::HostObjectCode:
     case CodeGenTarget::ShaderObjectCode:
-        {
-            IArtifact* artifact = nullptr;
-            emitLLVMObjectFromIR(codeGenContext, irModule, &artifact);
-            outArtifact = ComPtr<IArtifact>(artifact);
-        }
+        emitLLVMObjectFromIR(codeGenContext, irModule, outArtifact.writeRef());
         break;
     case CodeGenTarget::HostLLVMIR:
     case CodeGenTarget::ShaderLLVMIR:
-        {
-            IArtifact* artifact = nullptr;
-            emitLLVMAssemblyFromIR(codeGenContext, irModule, &artifact);
-            outArtifact = ComPtr<IArtifact>(artifact);
-        }
+        emitLLVMAssemblyFromIR(codeGenContext, irModule, outArtifact.writeRef());
         break;
     case CodeGenTarget::HostHostCallable:
     case CodeGenTarget::ShaderHostCallable:
-        {
-            IArtifact* artifact = nullptr;
-            emitLLVMJITFromIR(codeGenContext, irModule, &artifact);
-            outArtifact = ComPtr<IArtifact>(artifact);
-        }
+        emitLLVMJITFromIR(codeGenContext, irModule, outArtifact.writeRef());
         break;
     }
 
