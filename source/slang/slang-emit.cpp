@@ -2871,8 +2871,8 @@ Result linkAndOptimizeIR(
 
     // The ownership pass releases each reference after the last use it sees, so it runs after
     // the last pass that creates or duplicates class values. It runs before `eliminatePhis`, so
-    // that a branch argument hands its reference to the block parameter it becomes: the store
-    // and the load that `eliminatePhis` makes of them move that reference without counting it.
+    // that the block parameter acquires the reference of its branch argument: the store and the
+    // load that `eliminatePhis` makes of them move that reference without counting it.
     // `foldRetainRelease` then removes the retains and releases that are redundant, and
     // `expandAggregateOps` turns the remaining ones that apply to an aggregate into one
     // instruction per reference, which is the form the emitter implements.

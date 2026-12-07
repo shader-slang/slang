@@ -49,7 +49,7 @@ enum class OperandOwnership
     Borrow,
     /// The instruction keeps the references the value holds, as a store, a return, a branch
     /// argument, or an aggregate constructor does, so it needs a reference of its own to each
-    /// object: either the reference the value gives up at its last use, or one retained for it.
+    /// object: either the value's own reference, at the value's last use, or one retained for it.
     Acquire,
 };
 
@@ -490,9 +490,8 @@ struct ExplicitOwnershipContext
         return builder;
     }
 
-    /// Make the counting of the references in `func` explicit, so that every owned reference
-    /// is given up exactly once on every path, by a `release` or by an instruction that takes
-    /// it over.
+    /// Make the counting of the references in `func` explicit, so that on every path each owned
+    /// reference is either released or acquired by a use, exactly once.
     void processFunction(IRFunc* func)
     {
         // Each value and each variable of a reference-holding type either owns the references it
@@ -541,10 +540,10 @@ struct ExplicitOwnershipContext
         // 3. It plans a `release` wherever an owned value dies, unless the value dies at a use that
         //    acquires it. The branch in `%then` and the return acquire their operands, so `%b`
         //    needs a release only on the edge to `%else`. It also plans a `retain` in front of
-        //    every acquiring use that cannot take over a reference this way. The branch in `%else`
-        //    is one, because `%a` is borrowed and `%result` needs a reference of its own. The whole
-        //    plan is computed before anything is inserted, so that the code inserted for one value
-        //    cannot change where another one dies.
+        //    every acquiring use that cannot acquire the value's own reference this way. The
+        //    branch in `%else` is one, because `%a` is borrowed and `%result` needs a reference of
+        //    its own. The whole plan is computed before anything is inserted, so that the code
+        //    inserted for one value cannot change where another one dies.
         // 4. It applies the plan, and then handles the memory locations: a variable that may be
         //    read before it is written starts out holding no references, a `store` releases the
         //    value it overwrites, and a `freeObject` releases the fields of the object first.
@@ -558,13 +557,13 @@ struct ExplicitOwnershipContext
         //         %isLonger = cmpGT(%lengthB, %lengthA)
         //         ifElse(%isLonger, %then, %else, %merge)
         //     block %then:
-        //         unconditionalBranch(%merge, %b)  // hands the reference of `%b` to `%result`
+        //         unconditionalBranch(%merge, %b)  // `%result` acquires the reference of `%b`
         //     block %else:
         //         release(%b)                      // `%b` dies on this path
         //         retain(%a)                       // `%result` gets its own reference to `%a`
         //         unconditionalBranch(%merge, %a)
         //     block %merge(%result : Node):
-        //         return_val(%result)              // hands the reference of `%result` to caller
+        //         return_val(%result)              // the caller acquires the reference
         //
         // A write to memory shows the remaining rules. `void setNext(Node node, Node next) {
         // node.next = next; }` becomes:
@@ -573,7 +572,7 @@ struct ExplicitOwnershipContext
         //         retain(%next)                    // the field gets its own reference to `%next`
         //         %old = load(%nextAddr)
         //         store(%nextAddr, %next)
-        //         release(%old)                    // the field gives up the reference it held
+        //         release(%old)                    // releases the reference the field held
         //
         // Two passes continue from this result. `foldRetainRelease` removes the instructions
         // that this pass cannot prove redundant from the SSA form alone: a `retain` and a later
@@ -711,7 +710,7 @@ struct ExplicitOwnershipContext
         }
 
         // An owned value is released where it dies, unless its last use there acquires it, in
-        // which case that use takes over its references. Every other acquiring use gets a
+        // which case the value's own references go to that use. Every other acquiring use gets a
         // retain.
         for (auto value : ownedValues)
         {
@@ -830,7 +829,7 @@ struct ExplicitOwnershipContext
         }
 
         // `updateElement` builds a new aggregate from the old one with one element replaced. The
-        // new aggregate takes over the old one's references except the replaced element's, which
+        // new aggregate acquires the old one's references except the replaced element's, which
         // nothing holds any more.
         for (auto inst : elementUpdates)
         {

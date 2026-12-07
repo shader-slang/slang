@@ -20,9 +20,9 @@
 //   its own. A parameter of a function is borrowed from the caller. The result of an instruction
 //   that reads an existing reference, such as a `load` from memory or a `get_field` of an
 //   aggregate, is borrowed from what it reads.
-// * An owned value holds a reference of its own, which has to be given up exactly once on every
-//   path. The result of a call, of `allocObj`, of an aggregate constructor, and every block
-//   parameter other than a function parameter is owned.
+// * An owned value holds a reference of its own, which has to be released, or acquired by a
+//   use, exactly once on every path. The result of a call, of `allocObj`, of an aggregate
+//   constructor, and every block parameter other than a function parameter is owned.
 // * An acquiring use keeps the references its operand holds: the value operand of a `store`, a
 //   `return`, an operand of `makeStruct`, `makeArray`, `makeTuple` or `updateElement`, and an
 //   argument of an `unconditionalBranch` or `loop`, which goes to the parameter of the target
@@ -54,7 +54,7 @@
 // * A value that stays borrowed gets a `retain` in front of every use that acquires it.
 // * An owned value gets a `release` after its last use on every path, and a memory location a
 //   `release` of its old contents when it is overwritten. If the last use of an owned value
-//   acquires it, that use takes over the reference of the value and no `release` is emitted.
+//   acquires it, the value's own reference goes to that use and no `release` is emitted.
 // * An owned value that some use acquires before its last use gets a `retain` in front of that
 //   use, so that the value keeps a reference of its own until its last use.
 //
