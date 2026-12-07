@@ -1,8 +1,13 @@
 //TEST:COMPARE_COMPUTE(targets=vk+cuda, filecheck-buffer=CHECK):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk+cuda, filecheck-buffer=CHECK_BAB):-Xslang -DBAB
+//TEST:SIMPLE(filecheck=HLSL):-target hlsl -profile cs_6_10 -entry computeMain -DBAB
 
 //DISABLE_TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_10 -entry computeMain -Xdxc -Ibuild/dxc/include -DBAB
 //DXIL: result code = 0
+
+// HLSL-NOT: #include "dx/linalg.h"
+// HLSL: #include <dx/linalg.h>
+// HLSL-NOT: #include "dx/linalg.h"
 
 // CHECK: 4.500000
 // CHECK-NEXT: 9.000000
