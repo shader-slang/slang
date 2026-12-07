@@ -19,9 +19,9 @@ def assess(rounds, batch, *, round_count, samples, max_mad, min_batch_ms,
                   shortest_batch_ms=None)
     if len(rounds) != round_count or round_count < 2:
         result['reasons'].append('Missing runtime rounds')
-    values = [r.get('gpu_ms', []) for r in rounds]
-    if not values or any(len(v) != samples or not v or any(
-            not isinstance(x, (int, float)) or not math.isfinite(x) or x <= 0 for x in v)
+    values = [r.get('gpu_ms', []) if isinstance(r, dict) else None for r in rounds]
+    if not values or any(not isinstance(v, list) or len(v) != samples or not v or any(
+            type(x) not in (int, float) or not math.isfinite(x) or x <= 0 for x in v)
             for v in values):
         result['reasons'].append('Missing or invalid GPU samples')
         return result

@@ -139,8 +139,7 @@ class ComparisonBenchViewTests(unittest.TestCase):
                      lambda d: d['rows'].append(copy.deepcopy(d['rows'][0])),
                      lambda d: d['rows'][0]['compile']['slang']['cold']['samples'][0].update(api_ms=True),
                      lambda d: d['rows'][0]['compile']['slang']['cold']['samples'][0].update(command_ms=1),
-                     lambda d: d['rows'][0]['compile']['slang']['cold']['samples'][0].update(round=1),
-                     lambda d: d['rows'][0]['runtime']['nvrtc'][0].update(adapter='different')]
+                     lambda d: d['rows'][0]['compile']['slang']['cold']['samples'][0].update(round=1)]
         for mutate in mutations:
             with self.subTest(mutation=mutate):
                 data = self.fixture()
@@ -196,11 +195,15 @@ class ComparisonBenchViewTests(unittest.TestCase):
                 self.assertEqual(benchview.comparison_exports([staged], base), [])
             self.assertTrue(staged.exists())
 
-    def test_source_artifact_limit_is_enforced(self):
+    def test_large_evidence_has_a_descriptor_without_losing_metrics(self):
         data = self.fixture()
         data['extra'] = 'x' * 262144
-        with self.assertRaisesRegex(ValueError, 'inline artifact'):
-            self.convert(data)
+        observations = self.convert(data)[0]['observations']
+        evidence = json.loads(observations[0]['artifacts'][0]['content']['text'])
+        self.assertEqual(evidence['storage'], 'archived-results')
+        self.assertGreater(evidence['bytes'], 262144)
+        self.assertEqual(len(evidence['sha256']), 64)
+        self.assertEqual(observations[0]['metrics'][0]['distribution']['samples'], [2] * 6)
 
     def test_existing_exporter_cli_merges_comparisons_before_readiness(self):
         with tempfile.TemporaryDirectory() as directory:

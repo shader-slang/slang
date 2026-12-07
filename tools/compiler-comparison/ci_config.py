@@ -52,6 +52,13 @@ def nvrtc_architectures(path):
 
 
 def make_config(package, build, dxc, nvrtc, revision, gpu, supported):
+    """Return suite settings for existing packages and the selected GPU.
+
+    The caller must first verify NVRTC 13.0 and query supported architectures
+    from that same library. This function checks paths, revision, architecture
+    and the runtime DLL copy, raising ValueError on mismatches; it does not
+    load the compiler or prove which companion modules execution will load.
+    """
     if not re.fullmatch(r'[0-9a-f]{40}', revision):
         raise ValueError('Require the measured compiler full revision')
     if int(gpu['arch']) not in supported:

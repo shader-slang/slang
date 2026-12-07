@@ -3,6 +3,7 @@
 #include <atomic>
 #include <mutex>
 
+// Owns binary storage; intrusive reference counting deletes the blob at its last release.
 class ReferenceBlob : public ISlangBlob
 {
 public:
@@ -29,6 +30,8 @@ public:
     }
 };
 
+// Benchmark-owned single-entry cache. Initialize key/code before RHI queries.
+// Reference counting is a no-op: Benchmark must outlive every RHI consumer.
 class ReferenceCode : public IPersistentCache
 {
 public:

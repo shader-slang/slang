@@ -68,8 +68,9 @@ def contract(data, row):
                    sources={k:v for k,v in data['sources'].items() if f'/{case}/' in k.replace('\\','/')},
                    reference=data['libraries'][row['reference']],
                    policy={k:data['config'][k] for k in ('arch','elements','compile_samples','runtime_samples','profile_samples','rounds','max_mad','min_batch_ms')},
-                   runtime={k:row['runtime']['slang'][0][k] for k in ('rhi','adapter','timestamp_frequency')},
-                   batch=row.get('batch',data['config'].get('batch')), timer_schema=row['profile']['timer_schema'])
+                   runtime={k:v for k,v in next(iter(row.get('runtime', {}).get('slang', [])), {}).items()
+                            if k in ('rhi','adapter','timestamp_frequency')},
+                   batch=row.get('batch',data['config'].get('batch')), timer_schema=row.get('profile', {}).get('timer_schema'))
     if 'reference_dependencies' in data:
         payload['reference_dependencies'] = data['reference_dependencies'][row['reference']]
     payload['policy']['elements'] = elements
@@ -87,6 +88,9 @@ def stacked(values, used, title, thin_rows=()):
 
 
 def phase_graph(points):
+    points = [(d,r) for d,r in points if r.get('profile', {}).get('timers') and r['profile'].get('ok', True)]
+    if not points:
+        return '<p>Slang phase profiling unavailable; lean compilation remains available.</p>'
     values = [(data['label'], buckets({k:v['median'] for k,v in row['profile']['timers'].items() if v})) for data,row in points]
     used = [(name,color) for name,color in BUCKET_ORDER if any(v.get(name,0)>0 for _,v in values)]
     return stacked(values, used, 'Slang compiler internals: instrumented compileInner (ms)')
@@ -133,6 +137,12 @@ def page(path, title, body):
 
 
 def render(results):
+    """Replace index/six case HTML pages from compiler-comparison/kind/label/attempt/results.json.
+
+    Read schemas 1 and 2, retaining raw JSON links. The latest attempt for a label
+    suppresses older successes even if it failed. Completed compile stages remain
+    visible in partial attempts; missing/failed runtime and profiles are withheld.
+    """
     root = Path(results)/'compiler-comparison'; root.mkdir(parents=True,exist_ok=True)
     runs = []
     for path in root.glob('*/*/*/results.json'):
@@ -157,15 +167,17 @@ def render(results):
                 selected=selected[-(5 if kind=='release' else 30):]
                 cohorts={}
                 for d in selected:
-                    if not d['complete']: continue
                     for row in d['rows']:
-                        if row['case']==case and row['backend']==backend:
+                        if row['case']==case and row['backend']==backend and row.get('compile_valid', d['complete'] and bool(row.get('compile'))):
                             cohorts.setdefault(contract(d,row),[]).append((d,row))
                 if not cohorts: continue
                 body+=f'<h3>{title}</h3>'
                 for key,points in cohorts.items():
                     elements=element_count(*points[0])
                     body+=f'<p>Comparison contract {key} · {elements:,} elements / batch {points[0][1].get("batch",points[0][0]["config"].get("batch"))}</p>'
+                    for d,r in points:
+                        if r.get('errors'):
+                            body+='<p>'+esc(d['label'])+' — failed stages: '+esc(r['errors'])+'</p>'
                     body+=f'<p>Compiler cache policy: {esc(points[0][0].get("cache_policy", {}).get("requested", "legacy/default-or-unrecorded"))}. Cold means process-cold; OS caches are not flushed.</p>'
                     body+=f'<p>GPU warmup policy: {esc(points[0][0].get("runtime_policy", "legacy/unrecorded"))}. Conditioning is outside measured GPU samples.</p>'
                     indexed={d['label']:(d,r) for d,r in points}; labels=[d['label'] for d in selected]
@@ -176,7 +188,7 @@ def render(results):
                             series.append((impl+' '+mode,color,[indexed[l][1]['compile'][impl][mode]['timers']['api_ms']['median'] if l in indexed else None for l in labels]))
                     body+=panel(labels,series,'Lean compilation — API only','ms', configurations=kind=='local')
                     quality={d['label']:assess_pair(r['runtime'],d['config'],r.get('batch',d['config'].get('batch'))) for d,r in points}
-                    qualified={d['label']:r['stable'] and all(v['stable'] for v in quality[d['label']].values()) for d,r in points}
+                    qualified={d['label']:r.get('stable') is True and bool(r.get('runtime_summary')) and all(v['stable'] for v in quality[d['label']].values()) for d,r in points}
                     runtime=[(impl,color,[indexed[l][1]['runtime_summary'][impl]['median']*1000 if l in indexed and qualified[l] else None for l in labels]) for impl,color in (('slang','#1769aa'),(ref,'#d47315'))]
                     body+=panel(labels,runtime,'GPU runtime per iteration','µs', configurations=kind=='local')
                     body+='<p>Runtime quality is reassessed from archived samples without changing them. Both implementations must pass pooled and within-round MAD, minimum batch duration in every round, and between-round median spread. Failed quality checks leave both runtime series and the ratio unavailable; compile results remain visible.</p>'
@@ -185,18 +197,19 @@ def render(results):
                     body+=phase_graph(points)
                     body+='<details><summary>API lifecycle attribution: Slang and reference</summary><p>Each stack uses arithmetic means of disjoint phase durations, so it tiles mean API time. Other includes bookkeeping and profiler overhead. Global-context teardown and file I/O are outside the API boundary. Do not add these stacks to CLI phases or lean totals. API time is already contained in command/service time; never add them.</p>'
                     for d,r in points:
-                        body+=lifecycle_graph(d,r)
+                        if "lifecycle" in r: body+=lifecycle_graph(d,r)
                         if "reference_lifecycle" in r: body+=lifecycle_graph(d,r,reference=True)
                     body+='</details>'
                     body+='<table><tr><th>Run</th><th>Compiler</th><th>GPU quality</th><th>Slang/reference GPU ratio</th><th>Pooled MAD Slang/reference</th><th>Round spread Slang/reference</th></tr>'
                     for d,r in points:
-                        a,b=r['runtime_summary']['slang'],r['runtime_summary'][ref]
+                        a,b=(r.get('runtime_summary', {}).get(i, {}) for i in ('slang',ref))
                         q=quality[d['label']]
                         ratio=f'{a["median"]/b["median"]:.3f}×' if qualified[d['label']] else 'Unavailable'
                         reasons=[impl+': '+', '.join(v['reasons']) for impl,v in q.items() if not v['stable']]
                         status='Stable' if qualified[d['label']] else '; '.join(reasons) or 'Collection quality gate failed'
                         spread=' / '.join(f'{q[i]["relative_round_spread"]:.2%}' if q[i]['relative_round_spread'] is not None else 'Missing' for i in ('slang',ref))
-                        body+=f'<tr><td><a href="{esc(d["href"])}">{esc(d["label"])}</a></td><td>{esc(d["compiler"])}</td><td>{esc(status)}</td><td>{ratio}</td><td>{a["relative_mad"]:.1%} / {b["relative_mad"]:.1%}</td><td>{spread}</td></tr>'
+                        mad=' / '.join(f'{q[i]["pooled_relative_mad"]:.1%}' if q[i]['pooled_relative_mad'] is not None else 'Missing' for i in ('slang',ref))
+                        body+=f'<tr><td><a href="{esc(d["href"])}">{esc(d["label"])}</a></td><td>{esc(d["compiler"])}</td><td>{esc(status)}</td><td>{ratio}</td><td>{mad}</td><td>{spread}</td></tr>'
                     body+='</table>'
                     body+='<details><summary>Runtime samples by round</summary><table><tr><th>Run</th><th>Implementation</th><th>Round medians µs</th><th>Round MADs</th><th>Shortest median batch ms</th></tr>'
                     for d,r in points:

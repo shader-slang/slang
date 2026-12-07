@@ -233,6 +233,9 @@ class SuiteTests(unittest.TestCase):
         self.assertNotEqual(before,report.contract(data,row))
         data['sources']={'shaders\\loops_8\\main.slang':'changed'}
         self.assertNotEqual(before,report.contract(data,row))
+        windows_before = report.contract(data,row)
+        data['sources']['shaders\\loops_8\\main.slang']='another edit'
+        self.assertNotEqual(windows_before,report.contract(data,row))
         data,row=self.fixture();data['libraries']['nvrtc']='new reference'
         self.assertNotEqual(before,report.contract(data,row))
 

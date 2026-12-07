@@ -129,8 +129,8 @@ def write_meta(results_dir, label, commit, date, corpus_sha="", commit_time="", 
     return meta
 
 
-def register(results_dir, index_path, label, commit, date, corpus_sha="", commit_time=""):
-    meta = write_meta(results_dir, label, commit, date, corpus_sha, commit_time)
+def register(results_dir, index_path, label, commit, date, corpus_sha="", commit_time="", observed_at=""):
+    meta = write_meta(results_dir, label, commit, date, corpus_sha, commit_time, observed_at)
     print(f"registered daily {label} (commit {commit[:9] or '?'}, runner {meta['runner']})")
     rebuild(results_dir, index_path)
 
@@ -203,7 +203,7 @@ def main():
             ap.error(args.cmd + " needs --label")
         if args.cmd == "register":
             register(args.results, args.index, args.label, args.commit, args.date,
-                     args.corpus_sha, args.commit_time)
+                     args.corpus_sha, args.commit_time, args.observed_at)
         else:
             write_meta(args.results, args.label, args.commit, args.date,
                        args.corpus_sha, args.commit_time, args.observed_at)

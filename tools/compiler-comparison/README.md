@@ -11,14 +11,17 @@ Vulkan references, optimized-reference searches, or service dependencies.
 
 Build the standalone harness against the Slang package being measured. This does
 not build Slang. Use the same RHI source revision for daily and release runs.
-Initialize the repository's `external/slang-rhi` submodule first, or pass an
-explicit `-DSLANG_RHI_SOURCE_DIR=<pinned-checkout>`. Local validation uses RHI
-`b856e6350ea09f63a16a6c7497faa1d741fdd735`. Keep that checkout fixed when
-reproducing the local release comparisons.
+Use a separate pinned RHI checkout: ordinary submodule initialization selects the
+parent repository's gitlink, which can differ from the comparison revision.
+The commands below select the same RHI revision as CI and initialize its dependencies.
 
 ```powershell
+git clone https://github.com/shader-slang/slang-rhi.git C:/perf-deps/slang-rhi
+git -C C:/perf-deps/slang-rhi checkout --detach b856e6350ea09f63a16a6c7497faa1d741fdd735
+git -C C:/perf-deps/slang-rhi submodule update --init --recursive
 cmake -S tools/compiler-comparison -B tools/compiler-comparison/build -A x64 `
-  -DSLANG_ROOT=C:/slang-packages/2026.19 -DDXC_ROOT=C:/VulkanSDK/1.4.357.0
+  -DSLANG_ROOT=C:/slang-packages/2026.19 -DDXC_ROOT=C:/VulkanSDK/1.4.357.0 `
+  -DSLANG_RHI_SOURCE_DIR=C:/perf-deps/slang-rhi
 cmake --build tools/compiler-comparison/build --config Release
 ```
 
@@ -280,12 +283,20 @@ Invalid or oversized comparison bundles produce a warning and remain available
 for retry; valid compile-perf results still publish. Use a fresh staging filename
 for each execution so a failed collection cannot accidentally publish old results.
 
+Large sample configurations are allowed locally. Evidence objects above BenchView's
+256 KiB inline limit are represented by their canonical JSON SHA-256 and byte count;
+the full evidence stays in the archived `results.json`. Exported metric distributions
+retain every raw sample. The host collector's separate 8 MiB total bundle limit still
+applies; a bundle exceeding it is rejected explicitly, never truncated or sampled down.
+
 The recorded `config.slang_revision` must be a full compiler commit SHA, including
 for releases. Resolve release provenance from the matching release/tag, not the
 checkout running the exporter. The attempt's `created` timestamp supplies the
 observation time; file modification times and export time are not substituted.
 Daily, release and local runs remain separate, as do backend, implementation and
-the existing comparison contract. Missing provenance is rejected explicitly.
+the existing comparison contract. Missing provenance is rejected for measurements.
+A preflight failure with no measured rows can emit a collection-only failure without
+inventing compiler or machine identity.
 
 Each workload exports cold/warm API and cold-command/warm-service samples. API
 time is contained in command/service wall time; these intervals are never added.
@@ -339,3 +350,12 @@ python -m unittest discover -s tools/compiler-comparison -p 'test_*.py'
 CPU-only tests cover contract changes, phase/lean protocol separation, failed
 attempt publication, release matrices and authored-source coverage. Actual GPU
 coverage requires a successful collection on the requested backend.
+
+Collection checkpoints completed compile, runtime and profiling stages separately.
+A later failure retains earlier samples and its stage error, and independent stages
+and cases continue. The attempt remains incomplete and the command exits nonzero.
+Compile comparisons require matching targets; absent or failed GPU qualification
+withholds both runtime series. Reaching the finite 10,000-batch conditioning limit
+emits a runtime record without timed samples; the 1,000 ms requirement is unchanged.
+Partial attempts can display completed compile stages but never substitute an older
+successful attempt for the same label.

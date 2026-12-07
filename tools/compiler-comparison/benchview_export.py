@@ -81,37 +81,53 @@ def profile_metric(profile):
 
 
 def source_artifact(value):
+    """Inline small evidence; identify larger archived records without duplicating them.
+
+    Metric distributions remain lossless. The digest covers canonical JSON of
+    this evidence object, not the differently formatted results.json file.
+    """
     text = benchview.encode(value).decode()
     if len(text.encode()) > 262144:
-        raise ValueError('Source record exceeds BenchView inline artifact limit')
+        text = benchview.encode(dict(storage='archived-results',
+            sha256=hashlib.sha256(text.encode()).hexdigest(), bytes=len(text.encode()),
+            encoding='benchview.encode canonical JSON',
+            note='Full evidence is retained in the immutable comparison results.json; exceeds inline artifact limit')).decode()
     return {'id': 'source-record', 'name': 'Original comparison evidence', 'fileName': 'record.json',
             'mediaType': 'application/json', 'content': {'kind': 'inline-text', 'text': text}}
 
 
 def observations(data, os_name):
     """Retain compile results when both GPU series must be withheld for poor repeatability."""
-    config = data['config']
-    expected = {(backend, case) for backend in config['backends'] for case in config['cases']}
+    config = data.get('config', {})
+    expected = {(backend, case) for backend in config.get('backends', []) for case in config.get('cases', [])}
     seen, output = set(), []
-    identity = {'machine': machine_key(data['environment']), 'os': {'name': os_name}}
+    identity = ({'machine': machine_key(data['environment']), 'os': {'name': os_name}}
+                if data.get('environment', {}).get('host') else None)
     for row in data['rows']:
         key = row['backend'], row['case']
         if key not in expected or key in seen:
             raise ValueError('Unexpected or duplicate comparison case')
         seen.add(key)
         reference = {'cuda': 'nvrtc', 'd3d12': 'dxc'}[row['backend']]
-        if row['reference'] != reference or set(row['compile']) != {'slang', reference}:
+        if row['reference'] != reference:
+            raise ValueError('Mismatched reference implementation')
+        if not row.get('compile_valid', bool(row.get('compile'))):
+            # Preserve the failed row as collection evidence, not comparable metrics.
+            if data['complete']:
+                raise ValueError('Complete attempt contains invalid compilation')
+            continue
+        if set(row['compile']) != {'slang', reference}:
             raise ValueError('Mismatched reference implementation')
         if set(row['runtime']) != {'slang', reference}:
             raise ValueError('Both runtime implementations are required')
-        identities = {(s['rhi'], s['adapter'], s['timestamp_frequency'])
-                      for rounds in row['runtime'].values() for s in rounds}
-        if len(identities) != 1:
-            raise ValueError('Runtime implementations used different devices or harnesses')
+        identities = {(s.get('rhi'), s.get('adapter'), s.get('timestamp_frequency'))
+                      for rounds in row['runtime'].values() for s in rounds if isinstance(s, dict)}
         comparison = contract(data, row)
         quality = assess_pair(row['runtime'], config, row.get('batch', config.get('batch')))
-        qualified = row.get('stable') is True and all(v['stable'] for v in quality.values())
+        qualified = row.get('stable') is True and len(identities) == 1 and all(v['stable'] for v in quality.values())
         try:
+            if len(identities) > 1:
+                raise ValueError('Runtime implementations used different devices or harnesses')
             for rounds in row['runtime'].values():
                 for sample in rounds:
                     numbers(sample['gpu_ms'], 'GPU runtime')
@@ -120,7 +136,7 @@ def observations(data, os_name):
                     if sample.get('compiler', '').lstrip('v') != data['compiler'].lstrip('v'):
                         raise ValueError('Runtime compiler identity mismatch')
             runtime_error = None
-        except ValueError as error:
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
             qualified, runtime_error = False, str(error)
         evidence = source_artifact({'row': row, 'provenance': {k: v for k, v in data.items() if k != 'rows'}})
         for implementation in ('slang', reference):
@@ -162,10 +178,12 @@ def observations(data, os_name):
         # Report it separately instead of inventing a comparable runtime or compile series.
         output.append({'test': {'id': 'compiler-comparison/collection', 'name': 'Comparison collection'},
             'case': {'dimensions': {'measurement': 'collection'}}, 'observedAt': data['created'],
-            'status': 'failed', 'environment': {'identity': identity}, 'metrics': [],
+            'status': 'failed', **({'environment': {'identity': identity}} if identity else {}), 'metrics': [],
             'error': {'message': str(data.get('error') or 'Incomplete comparison attempt')[:4096]},
-            'metadata': {'missingCases': [list(k) for k in sorted(expected - seen)]},
-            'artifacts': [source_artifact({k: v for k, v in data.items() if k != 'rows'})]})
+            'metadata': {'missingCases': [list(k) for k in sorted(expected - seen)],
+                         'failedStages': [{k:r[k] for k in ('case','backend','errors') if k in r}
+                                          for r in data['rows'] if r.get('errors')]},
+            'artifacts': [source_artifact(data)]})
     return output
 
 
@@ -174,25 +192,33 @@ def submissions(data, os_name, execution, branch=None):
     benchview.timestamp(data['created'])
     if type(data.get('complete')) is not bool:
         raise ValueError('Recorded collection status is required')
-    revision = data['config'].get('slang_revision', '')
-    if not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{40}', revision):
+    collection_only = not data['complete'] and not data['rows']
+    revision = data.get('config', {}).get('slang_revision', '')
+    valid_revision = isinstance(revision, str) and re.fullmatch(r'[0-9a-f]{40}', revision)
+    if not valid_revision and not collection_only:
         raise ValueError('Recorded full Slang revision is required, including release backfills')
     if not isinstance(execution, str) or not execution:
         raise ValueError('Execution ID is required')
     if data['kind'] not in ('local', 'daily', 'release'):
         raise ValueError('Unknown comparison run kind')
     os_prefixes = ('Darwin-', 'macOS-') if os_name == 'Darwin' else (os_name + '-',)
-    if not data['environment'].get('host') or not data['environment']['os'].startswith(os_prefixes):
+    environment = data.get('environment', {})
+    if (environment and (not environment.get('host') or not environment.get('os', '').startswith(os_prefixes))) or (not environment and not collection_only):
         raise ValueError('Measured host/OS provenance is missing or disagrees with --os')
     dimensions = {'kind': data['kind']}
-    run = {'key': 'git:' + revision + '/suite:compiler-comparison/config:' + hashlib.sha256(benchview.encode(dimensions)).hexdigest(),
+    provenance_key = ('git:' + revision if valid_revision else
+                      'collection-failure:' + hashlib.sha256(benchview.encode([data['created'], data['kind'], data['label'], execution])).hexdigest())
+    run = {'key': provenance_key + '/suite:compiler-comparison/config:' + hashlib.sha256(benchview.encode(dimensions)).hexdigest(),
            'suite': {'id': 'compiler-comparison', 'name': 'Slang versus CUDA/HLSL'},
-           'vcs': {'repository': 'https://github.com/shader-slang/slang', 'revision': revision},
            'dimensions': dimensions, 'metadata': {'label': data['label']}}
-    if branch:
+    if valid_revision:
+        run['vcs'] = {'repository': 'https://github.com/shader-slang/slang', 'revision': revision}
+    else:
+        run['metadata']['provenanceUnavailable'] = 'Compiler discovery failed; no measured revision recorded'
+    if branch and valid_revision:
         run['vcs']['branch'] = branch
     if data['kind'] == 'release':
-        if not re.fullmatch(r'v\d{4}\.\d+', data['label']) or data['compiler'].lstrip('v') != data['label'][1:]:
+        if not re.fullmatch(r'v\d{4}\.\d+', data['label']) or (not collection_only and data['compiler'].lstrip('v') != data['label'][1:]):
             raise ValueError('Release label must match the measured main-release compiler')
         run['metadata']['release'] = {'label': data['label']}
     envelope = {'schemaVersion': 1, 'project': {'id': 'slang', 'name': 'Slang',

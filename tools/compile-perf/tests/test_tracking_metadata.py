@@ -12,6 +12,18 @@ import track
 
 
 class MetadataTests(unittest.TestCase):
+    def test_register_cli_preserves_observation_timestamp(self):
+        with tempfile.TemporaryDirectory() as directory:
+            daily = Path(directory)/'daily/fixture'
+            daily.mkdir(parents=True)
+            (daily/'results.json').write_text('[]')
+            argv = ['track.py', 'register', '--results', directory, '--label', 'fixture',
+                    '--observed-at', '2026-12-07T12:00:00Z']
+            with patch('sys.argv', argv), patch.object(track, 'rebuild'):
+                track.main()
+            self.assertEqual(json.loads((daily/'meta.json').read_text())['observed_at'],
+                             '2026-12-07T12:00:00Z')
+
     def test_write_meta_cli_leaves_tracking_and_index_unchanged(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -246,16 +246,19 @@ int main(int argc, char** argv)
     double conditioningGpuMs = 0;
     uint32_t conditioningBatches = 0;
     auto conditioningStart = std::chrono::steady_clock::now();
-    while (conditioningGpuMs < 1000.0)
+    while (conditioningGpuMs < 1000.0 && conditioningBatches < 10000)
     {
-        if (++conditioningBatches > 10000 || !bench.sample(ms))
+        ++conditioningBatches;
+        if (!bench.sample(ms))
             return 1;
         conditioningGpuMs += ms * bench.batch;
     }
     double conditioningWallMs = std::chrono::duration<double, std::milli>(
                                     std::chrono::steady_clock::now() - conditioningStart)
                                     .count();
-    std::vector<double> timings(samples);
+    // A capped warmup is an unqualified runtime observation, not lost compile data.
+    // Emit provenance and an empty sample array so the collector can retain the failure.
+    std::vector<double> timings(conditioningGpuMs >= 1000.0 ? samples : 0);
     for (auto& value : timings)
         if (!bench.sample(value))
             return 1;

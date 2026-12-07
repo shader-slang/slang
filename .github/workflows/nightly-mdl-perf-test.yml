@@ -431,7 +431,9 @@ jobs:
           "staging=$output" >> $env:GITHUB_OUTPUT
 
       - name: Archive comparison evidence
+        id: comparison_evidence
         if: always() && steps.comparison_prepare.outcome != 'skipped'
+        continue-on-error: true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: compiler-comparison-${{ github.run_id }}-${{ github.run_attempt }}
@@ -442,7 +444,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Report comparison failure
-        if: always() && (steps.comparison_rhi.outcome == 'failure' || steps.comparison_prepare.outcome == 'failure' || steps.comparison.outcome == 'failure' || steps.comparison_archive.outcome == 'failure' || steps.comparison_benchview.outcome == 'failure')
+        if: always() && (steps.comparison_rhi.outcome == 'failure' || steps.comparison_prepare.outcome == 'failure' || steps.comparison.outcome == 'failure' || steps.comparison_archive.outcome == 'failure' || steps.comparison_benchview.outcome == 'failure' || steps.comparison_evidence.outcome == 'failure')
         shell: pwsh
         run: Write-Output '::warning::Compiler comparison incomplete; inspect the comparison steps and evidence artifact. Compile-perf results are published independently.'
 

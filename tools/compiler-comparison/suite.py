@@ -157,7 +157,10 @@ def collect(settings, results, kind, label):
     output = Path(results).resolve() / 'compiler-comparison' / kind / label / uuid.uuid4().hex[:12]
     output.mkdir(parents=True)
     data = dict(schema_version=2, complete=False, kind=kind, label=label, created=stamp,
-                compiler='unavailable', rows=[])
+                compiler='unavailable', rows=[], config=settings,
+                environment=dict(host=platform.node(), os=platform.platform(), driver=settings.get('driver_id')))
+    if 'measurement_identity' in settings:
+        data['environment']['measurement_identity'] = settings['measurement_identity']
     write(output/'results.json', data)
     try:
         slangc = Path(settings['slang_root']) / 'bin/slangc.exe'
@@ -195,49 +198,82 @@ def collect(settings, results, kind, label):
                 elements = settings.get('elements_by_case', {}).get(case, settings['elements'])
                 directory = output/backend/case
                 shutil.copytree(HERE/'shaders'/case, directory)
-                compiled = compile_pair(settings['compile_driver'], libraries, backend, str(settings['arch']), directory,
-                                        env, settings['compile_samples'], settings['rounds'])
-                if backend == 'cuda':
-                    for impl in ('slang', reference):
-                        target = re.search(rb'\.target\s+sm_(\d+)', (directory/(impl+'.bin')).read_bytes())
-                        if not target or target[1].decode() != str(settings['arch']):
-                            actual = target[1].decode() if target else 'missing'
-                            raise ValueError(f'{impl} PTX target sm_{actual} differs from requested sm_{settings["arch"]}; selected compiler may not support this architecture')
-                runtime = {impl: [] for impl in compiled}
-                for round_index in range(settings['rounds']):
-                    order = list(compiled) if round_index % 2 == 0 else list(reversed(compiled))
-                    for impl in order:
-                        command = [settings['runtime_driver'], backend, case, str(directory), str(directory/(impl+'.bin')),
-                                   str(elements), str(batch), str(settings['runtime_samples'])]
-                        process = subprocess.run(command, env=runtime_env, capture_output=True, text=True, timeout=600)
-                        (directory/f'{impl}-runtime-{round_index}.log').write_text(process.stderr, encoding='utf-8')
-                        if process.returncode: raise RuntimeError(f'{backend}/{case}/{impl}: {process.stderr}')
-                        sample = json.loads(process.stdout)
-                        validate_runtime_sample(sample, version, settings.get('expected_runtime'))
-                        runtime[impl].append(sample)
-                identities = {(r['rhi'],r['adapter'],r['timestamp_frequency']) for rounds in runtime.values() for r in rounds}
-                if len(identities) != 1: raise ValueError('Runtime implementations used different devices or harnesses')
-                runtime_summary = {impl:summary([v for r in rounds for v in r['gpu_ms']]) for impl,rounds in runtime.items()}
+                row = dict(elements=elements, batch=batch, case=case, backend=backend,
+                           reference=reference, compile={}, compile_valid=False,
+                           runtime={impl: [] for impl in ('slang', reference)}, stable=False, errors={})
+                data['rows'].append(row)
+
+                def stage(name, action):
+                    """Checkpoint a stage even on failure; independent later stages may proceed."""
+                    try:
+                        action()
+                        return True
+                    except Exception as error:
+                        row['errors'][name] = str(error)
+                        return False
+                    finally:
+                        write(output/'results.json', data)
+
+                def compile_case():
+                    row['compile'] = compile_pair(settings['compile_driver'], libraries, backend,
+                        str(settings['arch']), directory, env, settings['compile_samples'], settings['rounds'])
+                    if backend == 'cuda':
+                        for impl in ('slang', reference):
+                            target = re.search(rb'\.target\s+sm_(\d+)', (directory/(impl+'.bin')).read_bytes())
+                            if not target or target[1].decode() != str(settings['arch']):
+                                actual = target[1].decode() if target else 'missing'
+                                raise ValueError(f'{impl} PTX target sm_{actual} differs from requested sm_{settings["arch"]}; selected compiler may not support this architecture')
+                    row['compile_valid'] = True
+
+                if not stage('compile', compile_case):
+                    continue
+
+                def runtime_case():
+                    runtime = row['runtime']
+                    for round_index in range(settings['rounds']):
+                        order = list(runtime) if round_index % 2 == 0 else list(reversed(runtime))
+                        for impl in order:
+                            command = [settings['runtime_driver'], backend, case, str(directory), str(directory/(impl+'.bin')),
+                                       str(elements), str(batch), str(settings['runtime_samples'])]
+                            process = subprocess.run(command, env=runtime_env, capture_output=True, text=True, timeout=600)
+                            (directory/f'{impl}-runtime-{round_index}.log').write_text(process.stderr, encoding='utf-8')
+                            (directory/f'{impl}-runtime-{round_index}.json').write_text(process.stdout, encoding='utf-8')
+                            if process.returncode: raise RuntimeError(f'{backend}/{case}/{impl}: {process.stderr}')
+                            sample = json.loads(process.stdout)
+                            runtime[impl].append(sample)
+                            write(output/'results.json', data)
+                            validate_runtime_sample(sample, version, settings.get('expected_runtime'))
+                    identities = {(r['rhi'],r['adapter'],r['timestamp_frequency']) for rounds in runtime.values() for r in rounds}
+                    if len(identities) != 1: raise ValueError('Runtime implementations used different devices or harnesses')
+                    row['runtime_quality'] = assess_pair(runtime, settings, batch)
+                    row['runtime_summary'] = {impl:summary([v for r in rounds for v in r['gpu_ms']]) for impl,rounds in runtime.items()}
+                    row['stable'] = all(v['stable'] for v in row['runtime_quality'].values())
+
+                stage('runtime', runtime_case)
                 flags = ['-target', 'ptx' if backend == 'cuda' else 'dxil', '-profile', 'sm_6_6', '-O3', '-matrix-layout-row-major',
                          '-dxc-path', str(libraries['dxc'].parent), '-nvrtc-path', str(libraries['nvrtc'].with_suffix(''))]
                 if backend == 'cuda': flags += data['cuda_architecture_flags']
                 spec = dict(name=case, bucket='compiler_comparison', default_size=1,
                                     source_dir=str(directory), main_file='main.slang', extra_flags=flags, downstream_required=True)
-                profile = profile_cli(slangc, spec, settings['profile_samples'], directory, env)
-                if not profile['ok']: raise RuntimeError(f"Phase profiling failed: {profile['error']}")
-                runtime_quality = assess_pair(runtime, settings, batch)
-                stable = all(v['stable'] for v in runtime_quality.values())
-                api_profile = lifecycle(settings['profile_driver'], libraries['slang'], backend, str(settings['arch']), directory,
-                                        env, settings['profile_samples'], digest(directory/'slang.bin'), downstream=libraries[reference],
-                                        dependencies=settings.get('reference_dependencies', {}).get(reference))
-                reference_profile = lifecycle(settings['profile_driver'], libraries[reference], backend, str(settings['arch']), directory,
-                                              env, settings['profile_samples'], digest(directory/(reference+'.bin')), kind=reference,
-                                              dependencies=settings.get('reference_dependencies', {}).get(reference))
-                row = dict(lifecycle=api_profile, reference_lifecycle=reference_profile, elements=elements, batch=batch, case=case, backend=backend, reference=reference, compile=compiled, runtime=runtime,
-                           runtime_summary=runtime_summary, runtime_quality=runtime_quality, stable=stable, profile=profile)
-                data['rows'].append(row)
-                write(output/'results.json', data)
-                print(f'{backend}/{case}: validated; runtime stable={stable}', flush=True)
+                def profile_case():
+                    row['profile'] = profile_cli(slangc, spec, settings['profile_samples'], directory, env)
+                    if not row['profile']['ok']:
+                        raise RuntimeError(f"Phase profiling failed: {row['profile']['error']}")
+
+                stage('profile', profile_case)
+                for impl, key in (('slang', 'lifecycle'), (reference, 'reference_lifecycle')):
+                    def profile_api():
+                        row[key] = lifecycle(settings['profile_driver'], libraries[impl], backend,
+                            str(settings['arch']), directory, env, settings['profile_samples'],
+                            digest(directory/(impl+'.bin')), kind=impl,
+                            downstream=libraries[reference] if impl == 'slang' else None,
+                            dependencies=settings.get('reference_dependencies', {}).get(reference))
+                    stage(key, profile_api)
+                print(f'{backend}/{case}: runtime stable={row["stable"]}; failed stages={list(row["errors"])}', flush=True)
+        failures = [f'{r["backend"]}/{r["case"]}/{name}: {error}'
+                    for r in data['rows'] for name,error in r['errors'].items()]
+        if failures:
+            raise RuntimeError('\n'.join(failures))
         data['complete'] = True
     except Exception as error:
         data['error'] = str(error)
