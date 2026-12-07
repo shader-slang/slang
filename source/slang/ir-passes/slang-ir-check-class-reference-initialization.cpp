@@ -97,7 +97,7 @@ IRInst* getAggregateTypeOfFields(IRType* type)
 List<IRStructKey*> collectClassReferenceFieldKeys(IRInst* aggregateType)
 {
     List<IRStructKey*> keys;
-    auto addKeys = [&](auto fields)
+    auto addKeys = [&](IRFilteredInstList<IRStructField> fields)
     {
         for (auto field : fields)
         {
