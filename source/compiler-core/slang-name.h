@@ -57,8 +57,32 @@ struct NamePool
     // If the name does not exist, return nullptr
     Name* tryGetName(String const& text);
 
-    // The mapping from text strings to the corresponding name.
-    Dictionary<String, RefPtr<Name>> names;
+private:
+    // The dictionary owns its keys. We hash and compare their bytes directly so
+    // lookup can borrow the caller's spelling.
+    struct NameTextHash : Hash<String>
+    {
+        using is_transparent = void;
+        using Hash<String>::operator();
+        HashCode operator()(UnownedStringSlice text) const { return text.getHashCode(); }
+    };
+
+    struct NameTextEqual
+    {
+        using is_transparent = void;
+
+        bool operator()(const String& left, const String& right) const
+        {
+            return left.getUnownedSlice() == right.getUnownedSlice();
+        }
+
+        bool operator()(UnownedStringSlice left, const String& right) const
+        {
+            return left == right.getUnownedSlice();
+        }
+    };
+
+    Dictionary<String, RefPtr<Name>, NameTextHash, NameTextEqual> names;
 };
 
 } // namespace Slang
