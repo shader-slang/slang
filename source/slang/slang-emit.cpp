@@ -1923,7 +1923,10 @@ Result linkAndOptimizeIR(
         // as the later target pipelines do.
         SLANG_PASS(cleanUpVoidType);
         SLANG_PASS(simplifyIR, targetProgram, defaultIRSimplificationOptions, sink);
-        return SLANG_OK;
+        // The bytecode cannot represent a constant expression that can never be evaluated, such
+        // as an array size of `1 << 32`, so we report it as the other targets do below.
+        SLANG_PASS(checkUnevaluableConstExprInsts, sink);
+        return sink->getErrorCount() == 0 ? SLANG_OK : SLANG_FAIL;
     }
 
     // After dynamic dispatch logic is resolved into ordinary function calls,

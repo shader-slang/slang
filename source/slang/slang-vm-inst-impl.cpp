@@ -2,6 +2,9 @@
 
 #include "slang-vm.h"
 
+#include <limits>
+#include <type_traits>
+
 using namespace slang;
 
 namespace Slang
@@ -30,14 +33,11 @@ ByteCodeInterpreter* convert(IByteCodeRunner* runner)
 SIMPLE_BINARY_SCALAR_FUNC(Add, +);
 SIMPLE_BINARY_SCALAR_FUNC(Sub, -);
 SIMPLE_BINARY_SCALAR_FUNC(Mul, *);
-SIMPLE_BINARY_SCALAR_FUNC(Div, /);
 SIMPLE_BINARY_SCALAR_FUNC(And, &&);
 SIMPLE_BINARY_SCALAR_FUNC(Or, ||);
 SIMPLE_BINARY_SCALAR_FUNC(BitAnd, &);
 SIMPLE_BINARY_SCALAR_FUNC(BitOr, |);
 SIMPLE_BINARY_SCALAR_FUNC(BitXor, ^);
-SIMPLE_BINARY_SCALAR_FUNC(Shl, <<);
-SIMPLE_BINARY_SCALAR_FUNC(Shr, >>);
 SIMPLE_BINARY_SCALAR_FUNC(Less, <);
 SIMPLE_BINARY_SCALAR_FUNC(Leq, <=);
 SIMPLE_BINARY_SCALAR_FUNC(Greater, >);
@@ -45,10 +45,80 @@ SIMPLE_BINARY_SCALAR_FUNC(Geq, >=);
 SIMPLE_BINARY_SCALAR_FUNC(Equal, ==);
 SIMPLE_BINARY_SCALAR_FUNC(Neq, !=);
 
+// Slang leaves the results of signed `MIN / -1`, signed `MIN % -1`, and shifts whose count is
+// negative or at least the width of the shifted type target-defined. The VM is a target, so it
+// defines them: `MIN / -1` is `MIN`, `MIN % -1` is 0, and a shift count is masked to the width,
+// as on most GPU targets. Computing them with the C++ operators instead would trap (SIGFPE on
+// x86) or be undefined behavior in the process that runs the VM. Division by zero is not defined.
+
+/// Return true if `a / b` is the signed integer division `MIN / -1`, whose quotient does not fit
+/// in the type.
+template<typename T1, typename T2>
+static bool isSignedIntMinDivMinusOne(T1 a, T2 b)
+{
+    if constexpr (std::is_integral_v<T1> && std::is_signed_v<T1> && std::is_integral_v<T2>)
+        return a == std::numeric_limits<T1>::min() && b == T2(-1);
+    else
+        return false;
+}
+
+/// Return the shift count `count` masked to the width of `T`, so that `1 << 33` on a 32-bit
+/// integer shifts by 1 and `1 << -1` shifts by 31.
+template<typename T, typename TCount>
+static unsigned maskShiftCount(TCount count)
+{
+    return unsigned(uint64_t(count) & (sizeof(T) * 8 - 1));
+}
+
+struct DivScalarFunc
+{
+    template<typename TR, typename T1, typename T2>
+    static void run(TR* dst, const T1* src1, const T2* src2)
+    {
+        T1 a;
+        ::memcpy((void*)&a, (void*)src1, sizeof(T1));
+        T2 b;
+        ::memcpy((void*)&b, (void*)src2, sizeof(T2));
+        TR result = isSignedIntMinDivMinusOne(a, b) ? TR(a) : TR(a / b);
+        ::memcpy((void*)dst, (void*)&result, sizeof(TR));
+    }
+};
+
+struct ShlScalarFunc
+{
+    template<typename TR, typename T1, typename T2>
+    static void run(TR* dst, const T1* src1, const T2* src2)
+    {
+        T1 a;
+        ::memcpy((void*)&a, (void*)src1, sizeof(T1));
+        T2 count;
+        ::memcpy((void*)&count, (void*)src2, sizeof(T2));
+        // We shift the unsigned value, because shifting a bit into or past the sign bit of a
+        // signed value is undefined behavior in C++17.
+        using UnsignedT1 = std::make_unsigned_t<T1>;
+        TR result = TR(UnsignedT1(UnsignedT1(a) << maskShiftCount<T1>(count)));
+        ::memcpy((void*)dst, (void*)&result, sizeof(TR));
+    }
+};
+
+struct ShrScalarFunc
+{
+    template<typename TR, typename T1, typename T2>
+    static void run(TR* dst, const T1* src1, const T2* src2)
+    {
+        T1 a;
+        ::memcpy((void*)&a, (void*)src1, sizeof(T1));
+        T2 count;
+        ::memcpy((void*)&count, (void*)src2, sizeof(T2));
+        TR result = TR(a >> maskShiftCount<T1>(count));
+        ::memcpy((void*)dst, (void*)&result, sizeof(TR));
+    }
+};
+
 template<typename TR, typename T1, typename T2>
 void scalarMod(TR* dst, const T1* src1, const T2* src2)
 {
-    *dst = *src1 % *src2;
+    *dst = isSignedIntMinDivMinusOne(*src1, *src2) ? TR(0) : TR(*src1 % *src2);
 }
 
 template<>
