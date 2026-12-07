@@ -44,10 +44,56 @@ class SuiteTests(unittest.TestCase):
                 self.assertIn('GPU runtime',current)
                 self.assertIn('1.000 ms',current)
                 self.assertNotIn('900.000',current)
-                self.assertIn('candidate-fix',text)
+                self.assertNotIn('candidate-fix',text)
+                self.assertNotIn('history-local',text)
+                self.assertNotIn('Runtime samples by round',text)
+                self.assertNotIn('Pooled MAD',text)
+                self.assertIn('API lifecycle phases',text)
+                self.assertIn('Slang CLI compile phases',text)
             landing=(root/'index.html').read_text(encoding='utf-8')
+            self.assertNotIn('candidate-fix',landing)
             self.assertIn('loops_8-cuda.html#tot',landing)
             self.assertIn('loops_8-d3d12.html#tot',landing)
+
+    def test_local_tot_fallback_does_not_expose_other_local_runs(self):
+        baseline,_=self.fixture()
+        baseline.update(kind='local',label='tot-baseline-test')
+        candidate=copy.deepcopy(baseline)
+        candidate.update(label='candidate-fix',created='2026-12-02')
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)/'compiler-comparison'
+            for value in (baseline,candidate):
+                suite.write(root/value['kind']/value['label']/'a/results.json',value)
+            report.render(directory)
+            for name in ('index.html','loops_8-cuda.html'):
+                text=(root/name).read_text(encoding='utf-8')
+                self.assertIn('tot-baseline-test',text)
+                self.assertNotIn('candidate-fix',text)
+                self.assertNotIn('history-local',text)
+            # Experimental records remain archived even though normal reports exclude them.
+            self.assertTrue((root/'local/candidate-fix/a/results.json').exists())
+            daily=copy.deepcopy(baseline)
+            daily.update(kind='daily',label='2026-12-03',created='2026-12-03')
+            suite.write(root/'daily/2026-12-03/a/results.json',daily)
+            report.render(directory)
+            for name in ('index.html','loops_8-cuda.html'):
+                text=(root/name).read_text(encoding='utf-8')
+                self.assertIn('2026-12-03',text)
+                self.assertNotIn('tot-baseline-test',text)
+                self.assertNotIn('candidate-fix',text)
+
+    def test_only_fix_candidates_do_not_become_tot_or_history(self):
+        candidate,_=self.fixture()
+        candidate.update(kind='local',label='candidate-fix')
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)/'compiler-comparison'
+            suite.write(root/'local/candidate-fix/a/results.json',candidate)
+            report.render(directory)
+            for name in ('index.html','loops_8-cuda.html'):
+                text=(root/name).read_text(encoding='utf-8')
+                self.assertNotIn('candidate-fix',text)
+                self.assertNotIn('<svg',text)
+                self.assertIn('No ToT',text)
 
     def test_release_history_is_not_used_as_a_tot_measurement(self):
         data,_=self.fixture()
@@ -205,7 +251,8 @@ class SuiteTests(unittest.TestCase):
             suite.write(Path(directory)/'compiler-comparison/daily/2026-12-01/new/results.json', data)
             report.render(directory)
             page = (Path(directory)/'compiler-comparison/loops_8-cuda.html').read_text(encoding='utf-8')
-            self.assertIn('Compiler cache policy: disabled', page)
+            self.assertIn('data-contract="'+report.contract(data,row)+'"', page)
+            self.assertIn('daily/2026-12-01/new/results.json', page)
             self.assertIn('<svg', page)
 
     def fixture(self):
@@ -235,7 +282,7 @@ class SuiteTests(unittest.TestCase):
             with self.subTest(field=field,value=value),self.assertRaises(ValueError):
                 suite.validate_runtime_sample(dict(sample,**{field:value}),'2026.23')
 
-    def test_runtime_conditioning_splits_history_and_is_displayed(self):
+    def test_runtime_conditioning_splits_history_and_remains_in_raw_data(self):
         data,row=self.fixture()
         original=report.contract(data,row)
         data['runtime_policy']=suite.RUNTIME_POLICY
@@ -244,7 +291,11 @@ class SuiteTests(unittest.TestCase):
             suite.write(Path(directory)/'compiler-comparison/daily/2026-12-01/new/results.json',data)
             report.render(directory)
             page=(Path(directory)/'compiler-comparison/loops_8-cuda.html').read_text(encoding='utf-8')
-            self.assertIn(suite.RUNTIME_POLICY,page)
+            self.assertIn('data-contract="'+report.contract(data,row)+'"',page)
+            self.assertIn('daily/2026-12-01/new/results.json',page)
+            self.assertNotIn(suite.RUNTIME_POLICY,page)
+            raw=json.loads((Path(directory)/'compiler-comparison/daily/2026-12-01/new/results.json').read_text())
+            self.assertEqual(raw['runtime_policy'],suite.RUNTIME_POLICY)
         del data['runtime_policy']
         self.assertEqual(original,report.contract(data,row))
 
@@ -293,9 +344,11 @@ class SuiteTests(unittest.TestCase):
             with patch.object(report,'panel',side_effect=capture):report.render(directory)
             self.assertEqual(before,path.read_bytes())
             page=(Path(directory)/'compiler-comparison/loops_8-cuda.html').read_text(encoding='utf-8')
-            self.assertIn('Between-round GPU variation',page)
+            self.assertNotIn('Between-round GPU variation',page)
             self.assertIn('Unavailable',page)
-            self.assertIn('Runtime samples by round',page)
+            self.assertNotIn('Runtime samples by round',page)
+            self.assertIn('GPU runtime unavailable',page)
+            self.assertIn('daily/2026-12-01/attempt/results.json',page)
         runtime=next(series for title,series in panels if title=='GPU runtime per iteration')
         self.assertTrue(all(values==[None] for _,_,values in runtime))
         compile=next(series for title,series in panels if title=='Lean compilation — API only')

@@ -47,13 +47,21 @@ additive; they are not the geometric means in the comparison table.
 
 Each workload has separate `<case>-cuda.html` and `<case>-d3d12.html` pages for
 NVRTC and DXC. A page shows the latest recorded ToT's cold/warm compile medians
-and conditioned GPU runtime first, then daily, release and local history, and
+and conditioned GPU runtime first, then daily and release history, and
 the ToT's detailed phase stacks. These are static pages with no selectors or
 tabs. Histories with different measurement contracts remain separate. The suite
 measures one conditioned GPU runtime, not separate cold/warm GPU timings.
 
-Quality details and raw JSON retain samples, dispersion, loaded-library paths
-and artifact hashes. The workload pages work without JavaScript and offline;
+Local fix candidates are excluded from the landing page and workload histories.
+Only a local run labeled `tot-baseline-*` or `current-baseline-*` can supply the
+ToT fallback when no daily run exists. Keep experimental comparisons in separate
+investigation reports.
+
+Raw JSON links retain samples, dispersion, loaded-library paths and artifact
+hashes. Detailed validation tables are not rendered in the normal report;
+quality checks still withhold unqualified runtime pairs. API lifecycle phase
+means and CLI compileInner median-derived slices are separately labeled because
+their measurement boundaries differ. The workload pages work without JavaScript and offline;
 the landing page uses JavaScript only to switch between archived runs. The older
 `<case>.html` addresses remain link pages to the two compiler comparisons.
 Use `--results <directory>` on every command to choose another local results root.
@@ -81,13 +89,13 @@ relative MAD both within every round and across pooled samples, and at most 5%
 spread between fresh-process round medians. Configure the latter independently
 with `max_round_spread`. Spread is `(max − min) / median` of the round medians.
 For example, medians of 45, 45 and 48 µs have zero pooled MAD but 6.7% spread:
-the majority must not hide a different process-level result. The report shows
-both the spread and each round's median/MAD.
+the majority must not hide a different process-level result. Raw measurements
+retain the round samples needed to inspect spread and each round's median/MAD.
 
 Unstable/short samples remain archived but leave gaps in both runtime series
 and no Slang/reference runtime ratio is reported. Compile measurements remain
 available. Historical quality is reassessed from the raw round samples under
-the displayed limits; archived JSON and original collection flags are unchanged.
+the recorded configuration limits; archived JSON and original collection flags are unchanged.
 Missing round samples cannot establish stability. These quality gates are not
 regression thresholds or proof of a performance change. Change dimensions explicitly in the
 config when tuning another machine; the report starts a separate comparison

@@ -63,7 +63,7 @@ def configuration_panel(labels, series, title, unit):
 def panel(labels, series, title, unit, configurations=False):
     if not any(value is not None for _,_,values in series for value in values):
         return ('<div class="chart"><h4>'+esc(title)+'</h4>'
-                '<p>No qualified measurements. See the quality results below; compile results remain available.</p></div>')
+                '<p>No qualified measurements. Compile results remain available; raw measurements are linked below.</p></div>')
     if configurations:
         return configuration_panel(labels, series, title, unit)
     # Keep axis labels inside a responsive SVG, including the final release label.
@@ -116,7 +116,7 @@ def phase_graph(points):
         return '<p>Slang phase profiling unavailable; lean compilation remains available.</p>'
     values = [(data['label'], buckets({k:v['median'] for k,v in row['profile']['timers'].items() if v})) for data,row in points]
     used = [(name,color) for name,color in BUCKET_ORDER if any(v.get(name,0)>0 for _,v in values)]
-    return stacked(values, used, 'Slang compiler internals: instrumented compileInner (ms)')
+    return stacked(values, used, 'Slang CLI compileInner (instrumented median-derived ms)')
 
 
 def lifecycle_graph(data, row, reference=False):
@@ -221,10 +221,13 @@ def overview(latest):
     body='<p>Cold and warm compilation against CUDA/NVRTC and HLSL/DXC across six workloads.</p>'
     body+='<p class="boundary-note">Geometric means use paired lean API medians. Slang/reference above 1× means Slang is slower; percentage change is 100 × (ratio − 1). Missing workloads are excluded from both means and coverage is shown.</p>'
     datasets=[]
-    for kind in ('daily','release','local'):
+    for kind in ('daily','release'):
         selected=[d for (k,_),d in latest.items() if k==kind]
         selected.sort(key=lambda d:tuple(map(int,d['label'][1:].split('.'))) if kind=='release' else d['label'])
         datasets.extend(selected[-(5 if kind=='release' else 30):])
+    tot=latest_tot(latest)
+    if tot is not None and tot['kind']=='local':
+        datasets.append(tot)
     datasets.sort(key=lambda d:d['created'],reverse=True)
     datasets.sort(key=tot_priority)
     for i,data in enumerate(datasets):
@@ -295,8 +298,10 @@ def tot_sections(data, case, backend):
     body+=panel(['ToT'],series,'ToT cold and warm compilation','ms',configurations=True)
     runtime=[(impl,color,[row['runtime_summary'][impl]['median']*1000 if qualified else None]) for impl,color in (('slang','#1769aa'),(ref,'#d47315'))]
     body+=panel(['ToT'],runtime,'ToT GPU runtime per iteration','µs',configurations=True)
-    phases+='<p class="boundary-note">Separate instrumented measurements. API lifecycle includes startup; CLI compileInner excludes DLL/global-session setup. Neither is added to the lean API measurements.</p>'
-    phases+=lifecycle_comparison(data,row)+phase_graph([(data,row)])+'</section>'
+    phases+='<h3>API lifecycle phases</h3><p class="boundary-note">Separate instrumented means. Cold includes DLL loading and compiler context initialization; warm uses the resident context. These profiles are not added to the lean compile times.</p>'
+    phases+=lifecycle_comparison(data,row)
+    phases+='<h3>Slang CLI compile phases</h3><p class="boundary-note">Separate instrumented CLI runs; slices are derived from timer medians. compileInner excludes DLL loading and global-session setup. This is a different measurement boundary from the API profiles above.</p>'
+    phases+=phase_graph([(data,row)])+'</section>'
     return body+'</section>',phases
 
 
@@ -320,15 +325,12 @@ def render(results):
     links=[]
     tot=latest_tot(latest)
     for case in CASES:
-        measured=[]
         for backend in ('cuda','d3d12'):
-            backend_rows=[(d,r) for d in runs for r in d['rows'] if r['case']==case and r['backend']==backend]
-            if backend_rows: measured.append(backend)
             reference='CUDA / NVRTC' if backend=='cuda' else 'HLSL / DXC'
             body=f'<p class="report-intro">Slang versus {reference}. Lower times are better.</p><nav class="workload-nav"><a href="#tot">ToT results</a> · <a href="#history">History</a> · <a href="#phases">ToT compile phases</a></nav>'
             current,phases=tot_sections(tot,case,backend)
             body+=current+'<section id="history"><h2>History</h2>'
-            for kind,title in (('daily','Daily'),('release','Main releases'),('local','Local')):
+            for kind,title in (('daily','Daily'),('release','Main releases')):
                 selected=[d for (k,_),d in latest.items() if k==kind]
                 selected.sort(key=lambda d: tuple(map(int,d['label'][1:].split('.'))) if kind=='release' else d['label'])
                 selected=selected[-(5 if kind=='release' else 30):]
@@ -337,7 +339,7 @@ def render(results):
                     for row in d['rows']:
                         if row['case']==case and row['backend']==backend and row.get('compile_valid', d['complete'] and bool(row.get('compile'))):
                             cohorts.setdefault(contract(d,row),[]).append((d,row))
-                body+=f'<h3 id="history-{kind}">{title if kind!="local" else "Local configurations"}</h3>'
+                body+=f'<h3 id="history-{kind}">{title}</h3>'
                 if not cohorts:
                     body+='<p>No valid measurements recorded.</p>'
                     continue
@@ -346,55 +348,35 @@ def render(results):
                     body+=f'<section class="comparison-group" data-backend="{backend}" data-history="{kind}" data-contract="{key}">'
                     if len(cohorts)>1:
                         body+=f'<p class="boundary-note">Measurement set {key}; settings differ between sets, so their histories are kept separate.</p>'
-                    metadata=f'<p>Comparison contract {key} · {elements:,} elements / batch {points[0][1].get("batch",points[0][0]["config"].get("batch"))}</p>'
+                    body+=f'<p class="boundary-note">{elements:,} elements / batch {points[0][1].get("batch",points[0][0]["config"].get("batch"))}</p>'
                     for d,r in points:
                         if r.get('errors'):
                             body+='<p>'+esc(d['label'])+' — failed stages: '+esc(r['errors'])+'</p>'
-                    metadata+=f'<p>Compiler cache policy: {esc(points[0][0].get("cache_policy", {}).get("requested", "legacy/default-or-unrecorded"))}. Cold means process-cold; OS caches are not flushed.</p>'
-                    metadata+=f'<p>GPU warmup policy: {esc(points[0][0].get("runtime_policy", "legacy/unrecorded"))}. Conditioning is outside measured GPU samples.</p>'
                     indexed={d['label']:(d,r) for d,r in points}; labels=[d['label'] for d in selected]
                     series=[]
                     ref=points[0][1]['reference']
                     for mode,colors in (('cold',('#1769aa','#d47315')),('warm',('#659eca','#f1b878'))):
                         for impl,color in zip(('slang',ref),colors):
                             series.append((impl+' '+mode,color,[indexed[l][1]['compile'][impl][mode]['timers']['api_ms']['median'] if l in indexed else None for l in labels]))
-                    body+='<h4>Compile time</h4>'
-                    body+=panel(labels,series,'Lean compilation — API only','ms', configurations=kind=='local')
+                    body+=panel(labels,series,'Lean compilation — API only','ms')
                     quality={d['label']:assess_pair(r.get('runtime',{}),d['config'],r.get('batch',d['config'].get('batch'))) for d,r in points}
                     qualified={d['label']:r.get('stable') is True and bool(r.get('runtime_summary')) and all(v['stable'] for v in quality[d['label']].values()) for d,r in points}
                     runtime=[(impl,color,[indexed[l][1]['runtime_summary'][impl]['median']*1000 if l in indexed and qualified[l] else None for l in labels]) for impl,color in (('slang','#1769aa'),(ref,'#d47315'))]
-                    body+='<h4>GPU runtime</h4><p class="boundary-note">Median time per iteration; compilation, JIT, input uploads and validation are excluded. Both implementations must pass the runtime quality checks.</p>'
-                    body+=panel(labels,runtime,'GPU runtime per iteration','µs', configurations=kind=='local')
-                    metadata+='<p>Runtime quality is reassessed from archived samples without changing them. Both implementations must pass pooled and within-round MAD, minimum batch duration in every round, and between-round median spread. Failed quality checks leave both runtime series and the ratio unavailable; compile results remain visible. CUDA parameter copies and dispatch gaps remain inside the GPU timestamp interval.</p>'
-                    cfg=points[0][0]['config']
-                    metadata+=f'<p>Limits: MAD {cfg["max_mad"]:.1%}; round spread {cfg.get("max_round_spread",DEFAULT_MAX_ROUND_SPREAD):.1%}; each round’s median batch ≥ {cfg["min_batch_ms"]:g} ms. Round spread is (maximum − minimum round median) / median of round medians. These are repeatability checks, not regression thresholds.</p>'
-                    body+='<details class="measurement-details"><summary>Measurement details, quality and raw data</summary>'+metadata
-                    body+='<table><tr><th>Run</th><th>Compiler</th><th>GPU quality</th><th>Slang/reference GPU ratio</th><th>Pooled MAD Slang/reference</th><th>Round spread Slang/reference</th></tr>'
+                    body+=panel(labels,runtime,'GPU runtime per iteration','µs')
+                    body+='<p class="boundary-note">Conditioned execution medians; compilation, JIT, uploads and validation are excluded. Unqualified runtime pairs remain gaps.</p>'
+                    body+='<details class="raw-measurements"><summary>Raw measurements</summary><ul>'
                     for d,r in points:
-                        a,b=(r.get('runtime_summary', {}).get(i, {}) for i in ('slang',ref))
-                        q=quality[d['label']]
-                        ratio=f'{a["median"]/b["median"]:.3f}×' if qualified[d['label']] else 'Unavailable'
-                        reasons=[impl+': '+', '.join(v['reasons']) for impl,v in q.items() if not v['stable']]
-                        status='Stable' if qualified[d['label']] else '; '.join(reasons) or 'Collection quality gate failed'
-                        spread=' / '.join(f'{q[i]["relative_round_spread"]:.2%}' if q[i]['relative_round_spread'] is not None else 'Missing' for i in ('slang',ref))
-                        mad=' / '.join(f'{q[i]["pooled_relative_mad"]:.1%}' if q[i]['pooled_relative_mad'] is not None else 'Missing' for i in ('slang',ref))
-                        body+=f'<tr><td><a href="{esc(d["href"])}">{esc(d["label"])}</a></td><td>{esc(d["compiler"])}</td><td>{esc(status)}</td><td>{ratio}</td><td>{mad}</td><td>{spread}</td></tr>'
-                    body+='</table>'
-                    body+='<details><summary>Runtime samples by round</summary><table><tr><th>Run</th><th>Implementation</th><th>Round medians µs</th><th>Round MADs</th><th>Shortest median batch ms</th></tr>'
-                    for d,r in points:
-                        for impl,q in quality[d['label']].items():
-                            medians=', '.join(f'{v*1000:.3f}' for v in q['round_medians_ms']) or 'Missing'
-                            mads=', '.join(f'{v:.1%}' for v in q['round_relative_mads']) or 'Missing'
-                            batch=f'{q["shortest_batch_ms"]:.2f}' if q['shortest_batch_ms'] is not None else 'Missing'
-                            body+=f'<tr><td>{esc(d["label"])}</td><td>{esc(impl)}</td><td>{medians}</td><td>{mads}</td><td>{batch}</td></tr>'
-                    body+='</table></details></details></section>'
+                        status='' if qualified[d['label']] else ' — GPU runtime unavailable'
+                        body+=f'<li><a href="{esc(d["href"])}">{esc(d["label"])}</a> · {esc(d["compiler"])}{status}</li>'
+                    body+='</ul></details></section>'
             body+='</section>'+phases
             page(root/workload_path(case,backend),case+' — '+reference,body,workload=True)
         # Keep old workload URLs as small link pages; all result pages are compiler-specific.
         destinations=' · '.join(f'<a href="{workload_path(case,b)}">'+('CUDA / NVRTC' if b=='cuda' else 'HLSL / DXC')+'</a>' for b in ('cuda','d3d12'))
         page(root/(case+'.html'),case,'<p>'+destinations+'</p>')
         links.append(f'<tr><td>{case}</td><td>'+destinations+'</td></tr>')
-    body=overview(latest) if latest else '<p>No results yet.</p><table><tr><th>Test</th><th>Backends</th></tr>'+''.join(links)+'</table>'
-    body+='<details><summary>All archived attempts</summary><ul>'+''.join(f'<li><a href="{esc(d["href"])}">{esc(d["kind"]+" / "+d["label"])}</a> — {"complete" if d["complete"] else "FAILED: "+esc(d.get("error","interrupted"))}</li>' for d in reversed(runs))+'</ul></details>'
+    normal_runs=[d for d in runs if d['kind'] in ('daily','release') or (tot is not None and (d['kind'],d['label'])==(tot['kind'],tot['label']))]
+    body=overview(latest) if normal_runs else '<p>No ToT or history measurements recorded.</p><table><tr><th>Test</th><th>Backends</th></tr>'+''.join(links)+'</table>'
+    body+='<details><summary>Archived ToT and history measurements</summary><ul>'+''.join(f'<li><a href="{esc(d["href"])}">{esc(d["kind"]+" / "+d["label"])}</a> — {"complete" if d["complete"] else "FAILED: "+esc(d.get("error","interrupted"))}</li>' for d in reversed(normal_runs))+'</ul></details>'
     body+=(Path(__file__).with_name('overview_ui.html').read_text(encoding='utf-8'))
     page(root/'index.html','CUDA/HLSL compiler comparisons',body)

@@ -167,7 +167,7 @@ class FailureTests(unittest.TestCase):
                      patch.object(suite, 'profile_cli', side_effect=profile), \
                      patch.object(suite, 'lifecycle', side_effect=lifecycle):
                     with self.assertRaises(RuntimeError):
-                        suite.collect(settings, root, 'local', failed)
+                        suite.collect(settings, root, 'daily', '2026-12-01')
                 saved = json.loads(next(root.rglob('results.json')).read_text())
                 self.assertEqual(len(saved['rows']), 2)
                 first, second = saved['rows']
