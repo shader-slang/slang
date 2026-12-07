@@ -13,7 +13,7 @@ import publish_data
 
 
 class TestPublishing(unittest.TestCase):
-    def test_asset_change_versions_both_pages(self):
+    def test_asset_boundaries_and_names_version_both_pages(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             source = root / "site"
@@ -21,7 +21,9 @@ class TestPublishing(unittest.TestCase):
             (source / "history").mkdir(parents=True)
             (source / "assets/fonts").mkdir(parents=True)
             asset = source / "assets/tracker.js"
-            asset.write_text("first", encoding="utf-8")
+            other_asset = source / "assets/view.js"
+            asset.write_bytes(b"first\n")
+            other_asset.write_bytes(b"second\n")
             for page in ("index.html", "history/index.html"):
                 (source / page).write_text('src="tracker.js?v=__ASSET_VERSION__"', encoding="utf-8")
             license_text = root / "font-license.txt"
@@ -37,11 +39,21 @@ class TestPublishing(unittest.TestCase):
                 publish_data.publish_site(destination)
                 first = versions()
                 self.assertEqual(first[0], first[1])
-                asset.write_text("updated", encoding="utf-8")
+                # The concatenated contents stay the same as the first publish.
+                asset.write_bytes(asset.read_bytes() + other_asset.read_bytes())
+                other_asset.write_bytes(b"")
                 publish_data.publish_site(destination)
                 updated = versions()
                 self.assertEqual(updated[0], updated[1])
                 self.assertNotEqual(first, updated)
+                renamed = asset.rename(asset.with_name("tracker-renamed.js"))
+                publish_data.publish_site(destination)
+                renamed_version = versions()
+                self.assertEqual(renamed_version[0], renamed_version[1])
+                self.assertNotEqual(updated, renamed_version)
+                renamed.write_bytes(renamed.read_bytes().replace(b"\n", b"\r\n"))
+                publish_data.publish_site(destination)
+                self.assertEqual(renamed_version, versions())
                 self.assertEqual((destination / "assets/fonts/OFL-1.1.txt").read_bytes(),
                                  license_text.read_bytes())
 

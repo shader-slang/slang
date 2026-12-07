@@ -45,7 +45,9 @@ def publish_site(destination):
         content = path.read_bytes()
         if path.suffix in {".css", ".js"}:
             content = content.replace(b"\r\n", b"\n")
-        digest.update(content)
+        digest.update(path.relative_to(SITE).as_posix().encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(hashlib.sha256(content).digest())
     version = digest.hexdigest()[:12].encode("ascii")
     for name in ("index.html", "history/index.html"):
         page = destination / name
