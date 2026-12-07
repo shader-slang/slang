@@ -534,10 +534,10 @@ DeclRef<StructDecl> findBaseStructDeclRef(
 }
 
 ConstructorDecl* SemanticsVisitor::_getSynthesizedConstructor(
-    StructDecl* structDecl,
+    AggTypeDecl* aggTypeDecl,
     ConstructorDecl::ConstructorFlavor flavor)
 {
-    for (auto ctor : structDecl->getMembersOfType<ConstructorDecl>())
+    for (auto ctor : aggTypeDecl->getMembersOfType<ConstructorDecl>())
     {
         if (ctor->containsFlavor(flavor))
             return ctor;
@@ -565,6 +565,11 @@ bool SemanticsVisitor::isCStyleType(Type* type, HashSet<Type*>& isVisit)
         as<BasicExpressionType>(type) || isDeclRefTypeOf<EnumDecl>(type).getDecl() ||
         as<PtrType>(type))
         return cacheResult(true);
+
+    // A class type is a reference to an object that only a constructor called by `new` creates,
+    // so there is no class value to build from an initializer list or to default-initialize.
+    if (isDeclRefTypeOf<ClassDecl>(type))
+        return cacheResult(false);
 
     // Slang 2026 language fix: an interface type is not C-style.
     if (isSlang2026OrLater(this))
@@ -1473,6 +1478,17 @@ bool SemanticsVisitor::_coerceInitializerList(
     if (!as<InitializerListType>(fromInitializerListExpr->type) &&
         !canCoerce(toType, fromInitializerListExpr->type, nullptr))
         return _failedCoercion(toType, outToExpr, fromInitializerListExpr, getSink());
+
+    // A class object comes into existence only through `new`, which calls a constructor that
+    // allocates it. Consider `Counter c = {};`: building the value from the list would produce a
+    // handle that refers to no object, so we reject the list, as we reject `Counter()`.
+    if (isDeclRefTypeOf<ClassDecl>(toType))
+    {
+        if (outToExpr)
+            getSink()->diagnose(
+                Diagnostics::ClassCanOnlyBeInitializedWithNew{.expr = fromInitializerListExpr});
+        return false;
+    }
 
     // Try to invoke the user-defined constructor if it exists. This call will
     // report error diagnostics if the used-defined constructor exists but does not

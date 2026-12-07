@@ -4431,9 +4431,9 @@ public:
         Expr** outExpr);
 
     Expr* _createCtorInvokeExpr(Type* toType, const SourceLoc& loc, const List<Expr*>& coercedArgs);
-    bool _hasExplicitConstructor(StructDecl* structDecl, bool checkBaseType);
+    bool _hasExplicitConstructor(AggTypeDecl* aggTypeDecl, bool checkBaseType);
     ConstructorDecl* _getSynthesizedConstructor(
-        StructDecl* structDecl,
+        AggTypeDecl* aggTypeDecl,
         ConstructorDecl::ConstructorFlavor flavor);
     bool isCStyleType(Type* type, HashSet<Type*>& isVisit);
 

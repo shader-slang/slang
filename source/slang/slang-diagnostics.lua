@@ -1716,6 +1716,13 @@ err(
 )
 
 err(
+    "class-variable-requires-initializer",
+    30045,
+    "a variable of class type must be initialized",
+    span { loc = "decl:Decl", message = "variable '~decl' of class type '~type:Type' must be initialized, for example with `new`" }
+)
+
+err(
     "mutating-method-on-function-input-parameter-error",
     30067,
     "mutating method called on `in` parameter",

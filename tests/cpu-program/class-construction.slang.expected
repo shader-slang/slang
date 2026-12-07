@@ -1,0 +1,8 @@
+result code = 0
+standard error = {
+}
+standard output = {
+synthesized default constructor: 5 2
+separate object: 3
+explicit constructor: 7 35
+}
