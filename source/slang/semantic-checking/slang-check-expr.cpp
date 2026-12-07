@@ -669,15 +669,19 @@ DeclRefExpr* SemanticsVisitor::ConstructDeclRefExpr(
                 expr->type.isLeftValue && as<VarDeclBase>(declRef.getDecl());
 
             // The member's `QualType` supplies its own l-value status. An ordinary instance
-            // member additionally requires an l-value base. Buffer accesses and property
-            // accessors have the separate rules below when the base is not an l-value.
+            // member additionally requires a base that provides writable storage: an l-value,
+            // or a class handle. Buffer accesses and property accessors have the separate rules
+            // below when the base provides no writable storage.
             //
-            // A class handle is the exception: it names separate object storage. Consider
+            // A class handle names separate object storage, so it provides writable storage
+            // even when the handle itself is not an l-value. Consider
             // `let box = new Box(); box.value = 1;`: the assignment changes the object without
             // rebinding `box`. The same rule lets an ordinary class method assign to
             // `this.value` while `this` itself stays immutable. The member's own qualifiers
             // still apply, so immutable fields remain unwritable.
-            if (!baseExpr->type.isLeftValue && !isClassHandleType(baseExpr->type.type))
+            const bool doesBaseProvideWritableStorage =
+                baseExpr->type.isLeftValue || isClassHandleType(baseExpr->type.type);
+            if (!doesBaseProvideWritableStorage)
             {
                 // A GLSL buffer interface block provides mutable storage even though its
                 // parameter expression is not an l-value. The member is writable only when
