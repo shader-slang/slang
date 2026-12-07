@@ -184,7 +184,7 @@ struct Lexer
     LexemeList readAllLexemes();
 
     /// Reads the remaining raw tokens and comments, including EOF.
-    LexemeList lexAllMarkupLexemes();
+    LexemeList readAllMarkupLexemes();
 
     TokenPool* getTokenPool() const { return m_tokenPool; }
 
@@ -215,10 +215,14 @@ struct Lexer
     bool m_hasLineSplice = false;
 
 private:
+    /// Determines how `_readLexeme` handles trivia at the cursor.
     enum class LexemeReadMode
     {
+        /// Reads the next lexeme, including trivia.
         Any,
+        /// Reads trivia when present. Otherwise returns an empty lexeme without advancing.
         Trivia,
+        /// Reads a raw token after the caller has consumed any preceding trivia.
         RawToken,
     };
 

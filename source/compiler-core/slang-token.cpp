@@ -11,6 +11,10 @@ namespace Slang
 // to identify each combination of a raw lexeme and its leading and trailing trivia.
 struct TokenPool::Impl
 {
+    /// Identifies a lexeme by kind, physical and logical spellings, and nullable name pointer.
+    ///
+    /// Lookup keys can borrow spelling bytes. The pool keeps the bytes alive for stored keys.
+    /// A key uses one slice for both spellings when they match so hashing reads the bytes once.
     struct LexemeKey
     {
         LexemeTypeTag kind;
@@ -20,8 +24,6 @@ struct TokenPool::Impl
 
         HashCode getHashCode() const
         {
-            // `createLexeme` makes equal spellings refer to the same slice before lookup.
-            // We can then hash that slice once and still hash both distinct spellings.
             auto hash = combineHash(Slang::getHashCode(kind), physical.getHashCode());
             if (physical.begin() != logical.begin() || physical.getLength() != logical.getLength())
                 hash = combineHash(hash, logical.getHashCode());
@@ -36,6 +38,9 @@ struct TokenPool::Impl
         }
     };
 
+    /// Identifies a token by its pooled raw lexeme and the ordered trivia on each side.
+    ///
+    /// Lookup keys can borrow the trivia arrays. Stored keys refer to arrays owned by the pool.
     struct TokenKey
     {
         const LexemeObj* raw;

@@ -465,7 +465,7 @@ struct CapabilityDefParser
 
     SlangResult parseDefs()
     {
-        m_lexemes = m_lexer->lexAllMarkupLexemes();
+        m_lexemes = m_lexer->readAllMarkupLexemes();
         m_nextLexeme = 0;
         AutoDocInfo successiveComments = AutoDocInfo();
         HumaneSourceLoc successiveCommentLine = {};

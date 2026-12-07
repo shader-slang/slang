@@ -920,7 +920,7 @@ SlangResult DocMarkupExtractor::extract(
                 Lexer lexer;
                 lexer.initialize(sourceView, sink, &namePool, tokenPool);
 
-                lexemes = lexer.lexAllMarkupLexemes();
+                lexemes = lexer.readAllMarkupLexemes();
 
                 // Let's work out the access
 

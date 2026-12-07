@@ -100,8 +100,9 @@ struct Lexeme
     Index getPhysicalSpellingLength() const { return getPhysicalSpelling().getLength(); }
     Index getLogicalSpellingLength() const { return getLogicalSpelling().getLength(); }
     bool hasLogicalSpelling() const { return getLogicalSpellingLength() != 0; }
+
+    /// Returns the lexeme's name if one was supplied, or `nullptr`.
     Name* getNameOrNull() const { return m_object ? m_object->getNameOrNull() : nullptr; }
-    Name* getName() const { return getNameOrNull(); }
 
     /// Returns the location and the extent of the physical spelling in bytes.
     ///
@@ -195,7 +196,11 @@ struct Token
     Index getPhysicalSpellingLength() const { return getPhysicalSpelling().getLength(); }
     Index getLogicalSpellingLength() const { return getLogicalSpelling().getLength(); }
     bool hasLogicalSpelling() const { return getLogicalSpellingLength() != 0; }
+
+    /// Returns the raw lexeme's name if one was supplied, or `nullptr`.
     Name* getNameOrNull() const { return m_object ? m_object->m_raw->getNameOrNull() : nullptr; }
+
+    /// Returns the same nullable name as `getNameOrNull()`.
     Name* getName() const { return getNameOrNull(); }
 
     /// Returns the spelling range of the raw lexeme.

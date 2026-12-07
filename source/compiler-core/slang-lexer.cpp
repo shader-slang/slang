@@ -2692,7 +2692,7 @@ LexemeList Lexer::readAllLexemes()
     }
 }
 
-LexemeList Lexer::lexAllMarkupLexemes()
+LexemeList Lexer::readAllMarkupLexemes()
 {
     // The markup search only needs comments and the raw tokens used to find
     // declarations. It uses the file's line map for the positions of line breaks.
