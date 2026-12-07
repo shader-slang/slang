@@ -1,4 +1,4 @@
-//TEST(smoke):SIMPLE:
+//TEST:SIMPLE:
 
 interface IModel
 {
