@@ -1031,6 +1031,39 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         return;
     }
 
+    /// Return true if `rootAddr`, the root of an access chain, is known to point into
+    /// StorageBuffer or Workgroup memory, the two storage classes for which the
+    /// VariablePointers capabilities lift the memory-object restriction on `OpFunctionCall`
+    /// pointer operands.
+    ///
+    /// Address-space specialization runs after `processCall`, so most pointers do not carry a
+    /// concrete address space yet. A root qualifies only if it is a structured-buffer element
+    /// pointer, has the `groupshared` rate (a call may be processed before
+    /// `processGlobalVar` gives the variable its GroupShared pointer type), or already has an
+    /// explicit StorageBuffer or GroupShared address space. Every other root, including a local
+    /// variable or a parameter whose address space is still generic, is treated as Function
+    /// memory.
+    static bool isVariablePointerStorageAddress(IRInst* rootAddr)
+    {
+        if (!rootAddr)
+            return false;
+        if (rootAddr->getOp() == kIROp_RWStructuredBufferGetElementPtr)
+            return true;
+        if (as<IRGroupSharedRate>(rootAddr->getRate()))
+            return true;
+        auto ptrType = as<IRPtrTypeBase>(rootAddr->getDataType());
+        if (!ptrType || !ptrType->hasAddressSpace())
+            return false;
+        switch (ptrType->getAddressSpace())
+        {
+        case AddressSpace::StorageBuffer:
+        case AddressSpace::GroupShared:
+            return true;
+        default:
+            return false;
+        }
+    }
+
     void processCall(IRCall* inst)
     {
         auto funcValue = inst->getOperand(0);
@@ -1148,8 +1181,11 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
                 }
             }
 
-            // If the user is requesting variable pointers, we don't need to do any transform.
-            if (m_sharedContext->m_needVariablePointer)
+            // Variable pointers lift the memory-object restriction only for StorageBuffer and
+            // Workgroup pointers, so a module that enables them still needs a temp var for any
+            // other argument, such as the address of a field of a local struct or of a `this`
+            // parameter.
+            if (m_sharedContext->m_needVariablePointer && isVariablePointerStorageAddress(root))
             {
                 newArgs.add(arg);
                 continue;
