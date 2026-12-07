@@ -1,5 +1,5 @@
-//TEST(smoke):EXTERNAL(tool=test-process,filecheck=CHECK): "count" "3"
-//TEST(smoke):EXTERNAL(tool=test-process): count 0
+//TEST:EXTERNAL(tool=test-process,filecheck=CHECK): "count" "3"
+//TEST:EXTERNAL(tool=test-process): count 0
 
 // The process runner must preserve arguments and capture stdout even when the suite uses
 // -use-test-server. Asset-tool tests use this same path to launch Python and headless Blender.

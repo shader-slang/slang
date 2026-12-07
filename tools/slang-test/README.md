@@ -13,7 +13,7 @@ If no test prefix is specified, all tests will be run. Test prefixes can be used
 Example:
 
 ```bash
-slang-test -bindir path/to/bin -category full tests/compute/array-param
+slang-test -bindir path/to/bin tests/compute/array-param
 ```
 
 ## Command Line Options
@@ -27,23 +27,6 @@ slang-test -bindir path/to/bin -category full tests/compute/array-param
 - `-v`: Enable verbose output
 - `-verbose-paths`: Use verbose paths in output
 - `-hide-ignored`: Hide results from ignored tests
-
-### Test Selection and Categories
-
-- `-category <name>`: Only run tests in specified category
-- `-exclude <name>`: Exclude tests in specified category
-
-Available test categories:
-
-- `full`: All tests
-- `quick`: Quick tests
-- `smoke`: Basic smoke tests
-- `render`: Rendering-related tests
-- `compute`: Compute shader tests
-- `vulkan`: Vulkan-specific tests
-- `compatibility-issue`: Tests for compatibility issues
-
-A test may be in one or more categories. The categories are specified on top of a test, for example: //TEST(smoke,compute):COMPARE_COMPUTE:
 
 ### API Control Options
 
@@ -74,7 +57,9 @@ Available APIs:
 
 ### Test Execution Options
 
-- `-server-count <n>`: Set number of test servers (default: 1)
+- `-server-count <n>`: Set number of test servers. The default is the number of logical CPU cores,
+  at most 32 (virtual machines can report more cores than they can use). The default is 4 when
+  the core count is unknown. A count of 1 runs the tests in-process, without a test server.
 - `-use-shared-library`: Run tests in-process using shared library
 - `-use-test-server`: Run tests using test server
 - `-use-fully-isolated-test-server`: Run each test in isolated server
@@ -235,20 +220,20 @@ A line that has both `targets=` and an argument that chooses the target is an er
 
 The value of `targets=` is a list of names, separated by plus signs (`+`). These names are valid:
 
-| Name         | Arguments of `render-test`   | Predefined macro   |
-| ------------ | ---------------------------- | ------------------ |
-| `vk`         | `-vk -emit-spirv-directly`   | `SLANG_TEST_VK`    |
-| `glsl`       | `-vk -emit-spirv-via-glsl`   | `SLANG_TEST_GLSL`  |
-| `dx11`       | `-dx11`                      | `SLANG_TEST_DX11`  |
-| `dx12`       | `-dx12`                      | `SLANG_TEST_DX12`  |
-| `metal`      | `-metal`                     | `SLANG_TEST_METAL` |
-| `cuda`       | `-cuda`                      | `SLANG_TEST_CUDA`  |
-| `cpu`        | `-cpu`                       | `SLANG_TEST_CPU`   |
-| `wgpu`       | `-wgpu`                      | `SLANG_TEST_WGPU`  |
-| `llvm`       | `-llvm`                      | `SLANG_TEST_LLVM`  |
-| `all`        | every target in this table   |                    |
-| `all-<name>` | every target except `<name>` |                    |
-| `none`       | no target                    |                    |
+| Name         | Arguments of `render-test`   | Predefined macro |
+| ------------ | ---------------------------- | ---------------- |
+| `vk`         | `-vk -emit-spirv-directly`   | `TARGETS_VK`     |
+| `glsl`       | `-vk -emit-spirv-via-glsl`   | `TARGETS_GLSL`   |
+| `dx11`       | `-dx11`                      | `TARGETS_DX11`   |
+| `dx12`       | `-dx12`                      | `TARGETS_DX12`   |
+| `metal`      | `-metal`                     | `TARGETS_METAL`  |
+| `cuda`       | `-cuda`                      | `TARGETS_CUDA`   |
+| `cpu`        | `-cpu`                       | `TARGETS_CPU`    |
+| `wgpu`       | `-wgpu`                      | `TARGETS_WGPU`   |
+| `llvm`       | `-llvm`                      | `TARGETS_LLVM`   |
+| `all`        | every target in this table   |                  |
+| `all-<name>` | every target except `<name>` |                  |
+| `none`       | no target                    |                  |
 
 Use `all-<name>` for a test that cannot run on a target. For example, `targets=all-vk-cuda` runs on every target except `vk` and `cuda`, and `targets=vk+metal+cpu` runs on these three targets only.
 
@@ -277,10 +262,10 @@ The only value of the option is `false`. Another value is an error.
 
 #### Predefined macros
 
-`slang-test` passes one macro definition to the Slang compiler for each test, as `-Xslang -DSLANG_TEST_<TARGET>`. The last column of the table above lists the macro of each target. `<TARGET>` is the name of the target in capital letters. A test defines the macro of its own target and no other macro. A shader uses the macro to pick the code for one target:
+`slang-test` passes one macro definition to the Slang compiler for each test, as `-Xslang -DTARGETS_<TARGET>`. The last column of the table above lists the macro of each target. `<TARGET>` is the name of the target in capital letters. A test defines the macro of its own target and no other macro. A shader uses the macro to pick the code for one target:
 
 ```
-#if defined(SLANG_TEST_METAL)
+#if defined(TARGETS_METAL)
 // Code for the Metal test only.
 #endif
 ```
@@ -408,7 +393,7 @@ Render-test-backed tests, such as `COMPARE_COMPUTE_EX`, must forward the
 optimization option to slangc:
 
 ```text
-//TEST(compute):COMPARE_COMPUTE_EX:-vk -compute -shaderobj -Xslang -O3
+//TEST:COMPARE_COMPUTE_EX:-vk -compute -shaderobj -Xslang -O3
 ```
 
 Besides `-Xslang <option>`, the forwarding forms `-compile-arg <option>`,

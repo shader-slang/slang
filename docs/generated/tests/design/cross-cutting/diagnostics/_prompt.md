@@ -24,6 +24,7 @@ diagnostic system behaves are observable through `slang-test`.
    source doc. The doc is mostly meta — it describes how diagnostics
    are declared, what fields they have, and how they reach the user.
    The testable consequences observable to `slangc` callers are:
+
    - **severity-name claims** — the rendered names of `Severity::Error`,
      `Severity::Warning`, `Severity::Note` (`error`, `warning`, `note`)
      appear in formatted output for diagnostics emitted at those
@@ -150,7 +151,7 @@ These apply here too:
 - The default mode is **exhaustive**: every emitted diagnostic must
   be matched. If you want to assert only a specific diagnostic and
   ignore cascading errors, use the `non-exhaustive` option:
-  `//DIAGNOSTIC_TEST(non-exhaustive):SIMPLE(diag=CHECK):`. Prefer
+  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):`. Prefer
   exhaustive when feasible — it catches drift in the diagnostic set
   for the same input.
 - `slangi` is not the right runner for diagnostic tests — it suppresses

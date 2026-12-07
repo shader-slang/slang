@@ -2814,15 +2814,7 @@ void SemanticsVisitor::maybeExpandArgList(List<Expr*>& args)
                 auto localScope = getExprLocalScope();
                 SLANG_ASSERT(localScope);
 
-                VarDecl* varDecl = m_astBuilder->create<VarDecl>();
-                varDecl->parentDecl = nullptr;
-                if (m_outerScope && m_outerScope->containerDecl)
-                    m_outerScope->containerDecl->addMember(varDecl);
-                addModifier(varDecl, m_astBuilder->create<LocalTempVarModifier>());
-                varDecl->checkState = DeclCheckState::DefinitionChecked;
-                varDecl->nameAndLoc.loc = expr->loc;
-                varDecl->initExpr = expr;
-                varDecl->type.type = expr->type.type;
+                VarDecl* varDecl = createLocalTempVar(expr);
                 LetExpr* letExpr = m_astBuilder->create<LetExpr>();
                 letExpr->decl = varDecl;
                 localScope->addBinding(letExpr);

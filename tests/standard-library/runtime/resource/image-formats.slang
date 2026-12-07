@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// TEST(render):INTERPRET(hgvm): -api d3d12
-// TEST(render):INTERPRET(hgvm): -api vulkan
+// TEST:INTERPRET(hgvm): -api d3d12
+// TEST:INTERPRET(hgvm): -api vulkan
 
 import slang.runtime;
 

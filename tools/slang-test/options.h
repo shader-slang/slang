@@ -8,32 +8,13 @@
 #include "core/slang-smart-pointer.h"
 #include "test-reporter.h"
 
-// A category that a test can be tagged with
-struct TestCategory : public Slang::RefObject
-{
-    // The name of the category, from the user perspective
-    Slang::String name;
-
-    // The logical "super-category" of this category
-    TestCategory* parent;
-};
-
-struct TestCategorySet
-{
-public:
-    /// Find a category with the specified name. Returns nullptr if not found
-    TestCategory* find(Slang::String const& name);
-    /// Adds a category with the specified name, and parent. Returns the category object.
-    /// Parent can be nullptr
-    TestCategory* add(Slang::String const& name, TestCategory* parent);
-    /// Finds a category by name, else reports and writes an error
-    TestCategory* findOrError(Slang::String const& name);
-
-    Slang::RefPtr<TestCategory> defaultCategory; ///< The default category
-
-protected:
-    Slang::Dictionary<Slang::String, Slang::RefPtr<TestCategory>> m_categoryMap;
-};
+// The number of test servers that slang-test uses when the user does not pass `-server-count`.
+//
+// We pick the number of logical CPU cores, so that each test server can keep one core busy.
+// A cloud virtual machine can report many more cores than it can actually use, so we cap
+// the result at 32. When the core count is unknown, we use 4. For example, an unknown
+// core count gives 4, 2 cores give 2, 8 cores give 8, and 128 cores give 32.
+int getDefaultServerCount();
 
 enum class SpawnType
 {
@@ -109,12 +90,6 @@ struct Options
     // kind of output to generate
     TestOutputMode outputMode = TestOutputMode::Default;
 
-    // Only run tests that match one of the given categories
-    Slang::Dictionary<TestCategory*, TestCategory*> includeCategories;
-
-    // Exclude test that match one these categories
-    Slang::Dictionary<TestCategory*, TestCategory*> excludeCategories;
-
     // By default we can test against all apis. If is set to anything other than AllOf only tests
     // that *require* the API will be run.
     Slang::RenderApiFlags enabledApis = Slang::RenderApiFlag::AllOf;
@@ -135,8 +110,9 @@ struct Options
     // If true, print detailed adapter information
     bool showAdapterInfo = false;
 
-    // Maximum number of test servers to run.
-    int serverCount = 1;
+    // Maximum number of test servers to run. The default depends on the core count of the machine.
+    // See `chooseDefaultServerCount`.
+    int serverCount = getDefaultServerCount();
 
     // The slangc optimization-level argument injected for tests that do not specify their own
     // optimization level. It can be set from "-O0" through "-O3" and defaults to "-O0".
@@ -170,7 +146,6 @@ struct Options
     static SlangResult parse(
         int argc,
         char** argv,
-        TestCategorySet* categorySet,
         Slang::WriterHelper stdOut,
         Slang::WriterHelper stdError,
         Options* optionsOut);

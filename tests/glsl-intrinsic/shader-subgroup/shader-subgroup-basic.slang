@@ -8,7 +8,7 @@
 //DISABLE_TEST:SIMPLE_EX(filecheck=CHECK_CPP): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-basic.slang -stage compute -entry computeMain -target cpp -DTARGET_CPP
 
 //TEST:COMPARE_COMPUTE(targets=vk+glsl+metal, filecheck-buffer=BUF):-entry computeMain -source-language glsl
-//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl -xslang -DWGPU
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl
 
 #version 430
 
@@ -25,7 +25,7 @@ shared uint shareMem;
 [[ForceInline]]
 void _barrier()
 {
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
     subgroupBarrier();
 #else
     GroupMemoryBarrier();
@@ -35,7 +35,7 @@ void _barrier()
 [[ForceInline]]
 void _memoryBarrier()
 {
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
     subgroupMemoryBarrier();
 #else
     GroupMemoryBarrier();
@@ -45,7 +45,7 @@ void _memoryBarrier()
 [[ForceInline]]
 void _memoryBarrierShared()
 {
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
     subgroupMemoryBarrierShared();
 #else
     GroupMemoryBarrier();
@@ -55,7 +55,7 @@ void _memoryBarrierShared()
 [[ForceInline]]
 void _memoryBarrierBuffer()
 {
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
     subgroupMemoryBarrierBuffer();
 #else
     GroupMemoryBarrier();

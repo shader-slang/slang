@@ -1,5 +1,5 @@
 //TEST:COMPILE: tests/autodiff/optional-diff-library.slang -o tests/autodiff/optional-diff-library.slang-module
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-cpu -compute -shaderobj -output-using-type -xslang -experimental-feature
+//TEST:COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-cpu -compute -shaderobj -output-using-type -xslang -experimental-feature
 
 // Import prefers the precompiled module. This checks optional pack evidence and the
 // pointer receiver's associated function declarations after an AST/IR serialization round trip.

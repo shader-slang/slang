@@ -5,40 +5,23 @@
 #include "core/slang-string-util.h"
 #include "slang-test-optimization-options.h"
 
+#include <algorithm>
 #include <stdio.h>
 #include <stdlib.h>
+#include <thread>
 
 using namespace Slang;
 
-/* !!!!!!!!!!!!!!!!!!!!!!!!!!!!! CategorySet !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! */
-
-TestCategory* TestCategorySet::add(String const& name, TestCategory* parent)
+int getDefaultServerCount()
 {
-    RefPtr<TestCategory> category(new TestCategory);
-    category->name = name;
-    category->parent = parent;
+    const unsigned int fallbackServerCount = 4;
+    const unsigned int maxServerCount = 32;
 
-    m_categoryMap.add(name, category);
-    return category;
-}
-
-TestCategory* TestCategorySet::find(String const& name)
-{
-    if (auto category = m_categoryMap.tryGetValue(name))
-    {
-        return category->Ptr();
-    }
-    return nullptr;
-}
-
-TestCategory* TestCategorySet::findOrError(String const& name)
-{
-    TestCategory* category = find(name);
-    if (!category)
-    {
-        StdWriters::getError().print("error: unknown test category name '%s'\n", name.getBuffer());
-    }
-    return category;
+    // `hardware_concurrency` returns zero when the core count is not known.
+    unsigned int coreCount = std::thread::hardware_concurrency();
+    if (coreCount == 0)
+        return (int)fallbackServerCount;
+    return (int)std::min(coreCount, maxServerCount);
 }
 
 /* We need a way to differentiate a subCommand from say a test prefix. Here
@@ -76,8 +59,6 @@ static bool _isSubCommand(const char* arg)
         "  -hide-ignored                  Hide results from ignored tests\n"
         "  -compile-test [true|false]     Run the tests that use no render API (default: true)\n"
         "  -verbose-paths                 Use verbose paths in output\n"
-        "  -category <name>               Only run tests in specified category\n"
-        "  -exclude <name>                Exclude tests in specified category\n"
         "  -exclude-prefix <prefix>       Exclude tests with specified path prefix\n"
         "  -api <expr>                    Enable specific APIs, e.g. 'vk+dx12', 'all-vk',\n"
         "                                 or '+dx11'. '+'/'-' add/remove an API; a leading\n"
@@ -87,7 +68,8 @@ static bool _isSubCommand(const char* arg)
         "  -synthesizedTestApi <expr>     Set APIs for synthesized tests (same <expr> as -api)\n"
         "  -skip-api-detection            Skip API availability detection\n"
         "  -only-api-detection            Only run API detection and print results, then exit\n"
-        "  -server-count <n>              Set number of test servers (default: 1)\n"
+        "  -server-count <n>              Set number of test servers\n"
+        "                                 (default: core count, from 1 to 32; 4 if unknown)\n"
         "  -OX                            Set the default slangc optimization level for tests,\n"
         "                                 where X is between 0 and 3\n"
         "  -show-adapter-info             Show detailed adapter information\n"
@@ -191,7 +173,6 @@ static bool _parseBoolOperand(const char* value)
 /* static */ Result Options::parse(
     int argc,
     char** argv,
-    TestCategorySet* categorySet,
     Slang::WriterHelper stdOut,
     Slang::WriterHelper stdError,
     Options* optionsOut)
@@ -466,33 +447,17 @@ static bool _parseBoolOperand(const char* value)
         {
             optionsOut->outputMode = TestOutputMode::TeamCity;
         }
-        else if (strcmp(arg, "-category") == 0)
+        else if (strcmp(arg, "-category") == 0 || strcmp(arg, "-exclude") == 0)
         {
-            if (argCursor == argEnd)
-            {
-                stdError.print("error: expected operand for '%s'\n", arg);
-                showHelp(stdError);
-                return SLANG_FAIL;
-            }
-            auto category = categorySet->findOrError(*argCursor++);
-            if (category)
-            {
-                optionsOut->includeCategories.add(category, category);
-            }
-        }
-        else if (strcmp(arg, "-exclude") == 0)
-        {
-            if (argCursor == argEnd)
-            {
-                stdError.print("error: expected operand for '%s'\n", arg);
-                showHelp(stdError);
-                return SLANG_FAIL;
-            }
-            auto category = categorySet->findOrError(*argCursor++);
-            if (category)
-            {
-                optionsOut->excludeCategories.add(category, category);
-            }
+            // The test category feature is gone. We reject the options instead of ignoring them,
+            // because ignoring would silently run a different set of tests than the user asked
+            // for.
+            stdError.print(
+                "error: the option '%s' was removed together with the test category feature. "
+                "Select tests with test prefixes, '-include-list', '-exclude-prefix' or "
+                "'-exclude-list' instead. See https://github.com/shader-slang/slang/issues/14864\n",
+                arg);
+            return SLANG_FAIL;
         }
         else if (strcmp(arg, "-exclude-prefix") == 0)
         {

@@ -1,4 +1,3 @@
-//TEST_CATEGORY(wave, compute)
 //TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0 -render-feature hardware-device
 //TEST:COMPARE_COMPUTE(targets=vk):-render-feature hardware-device
 //TEST:COMPARE_COMPUTE(targets=cuda):-capability cuda_sm_7_0

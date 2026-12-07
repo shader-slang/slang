@@ -219,7 +219,7 @@ update gold images to make the suite pass.
 
 Slang tests:
 
-- Use leading directives such as `//TEST(smoke):SIMPLE:`.
+- Use leading directives such as `//TEST:SIMPLE:`.
 - Use `//DISABLE_TEST` only with a clear reason.
 - For targeted runs, pass a prefix, for example
   `build/Debug/bin/slang-test tests/diagnostics/my-test`.

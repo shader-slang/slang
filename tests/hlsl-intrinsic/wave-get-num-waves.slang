@@ -1,4 +1,3 @@
-//TEST_CATEGORY(wave, compute)
 // Test WaveGetNumWaves - returns the number of waves (subgroups) in current workgroup
 // Equivalent to GLSL gl_NumSubgroups
 

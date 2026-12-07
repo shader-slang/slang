@@ -1,4 +1,4 @@
-//TEST(compute, vulkan):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -output-using-type
+//TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -output-using-type
 
 // Debug updates must follow the resource/ordinary field split through nested aggregates.
 // The texture has no function-local debug storage, while the UV and marker fields still do.

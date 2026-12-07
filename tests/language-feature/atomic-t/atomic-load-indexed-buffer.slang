@@ -1,7 +1,7 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry computeMain
 //TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -vk -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -d3d12 -output-using-type
+//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -vk -output-using-type
+//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -d3d12 -output-using-type
 
 // A buffer subscript has get/set and ref accessors. Atomic.load must bind its receiver
 // to the element's storage instead of copying the getter's value into a local atomic.

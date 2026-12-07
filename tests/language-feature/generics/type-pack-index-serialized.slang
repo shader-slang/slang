@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //TEST:COMPILE: tests/language-feature/generics/type-pack-index-library.slang -o tests/language-feature/generics/type-pack-index-library.slang-module
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -cpu -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -cpu -shaderobj -output-using-type
 
 import type_pack_index_library;
 

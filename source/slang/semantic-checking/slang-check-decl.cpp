@@ -15692,10 +15692,7 @@ void SemanticsDeclBodyVisitor::synthesizeCtorBodyForMemberVar(
     Index& paramIndex)
 {
     // Static variables are initialized at start of runtime, not inside a constructor
-    // Once thing to notice is that if a member variable doesn't have name, it must be synthesized
-    // instead of defined by user, we should not put it into the constructor because it's not a real
-    // member.
-    if (varDeclBase->hasModifier<HLSLStaticModifier>() || varDeclBase->getName() == nullptr)
+    if (varDeclBase->hasModifier<HLSLStaticModifier>())
         return;
 
     Expr* initExpr = nullptr;
