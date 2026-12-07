@@ -26,8 +26,9 @@ The archive in slang-tests-ci/data/history/runs/ stores one JSON file per
 run ID and attempt. The publisher preserves existing records and rebuilds
 index.json and execution.csv. The two charts for each metric show monthly
 replay samples and original CI runs from the last 30 UTC days. The source PR
-contains the collector and static page assets. The initial snapshots belong
-in a separate seed change in the analytics repository.
+contains the collector and static page assets. On first publication, the
+workflow imports the initial snapshots from a pinned seed commit in the
+analytics repository.
 
 Use --kind replay --sample-date YYYY-MM-DD on an older Slang snapshot. Pass
 one --expected-test-job per job in the historical matrix to archive a replay

@@ -74,15 +74,35 @@ jobs:
           python3 extras/ci/analytics/ci_status.py \
             --output ci_analytics_repo
 
+      - name: Checkout initial slang-test results
+        if: ${{ hashFiles('ci_analytics_repo/slang-tests-ci/data/history/index.json') == '' }}
+        continue-on-error: true
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          repository: shader-slang/slang-ci-analytics
+          ref: 36aacab75104ab98b3377b7325a325d53a9c0119
+          sparse-checkout: slang-tests-ci/data
+          path: ci_analytics_test_seed
+          token: ${{ secrets.CI_ANALYTICS_PAT }}
+          persist-credentials: false
+
       - name: Refresh slang-test execution tracker
         # Missing or expired test logs should not block the rest of the analytics report.
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          tracker=ci_analytics_repo/slang-tests-ci
+          if [ ! -e "$tracker" ]; then
+            staged=$(mktemp -d ci_analytics_repo/.slang-tests-ci-seed.XXXXXX)
+            trap 'rm -rf -- "$staged"' EXIT
+            python3 extras/ci/analytics/slang_tests_ci/publish_data.py \
+              ci_analytics_test_seed/slang-tests-ci/data "$staged/site"
+            mv "$staged/site" "$tracker"
+          fi
           python3 extras/ci/analytics/slang_tests_ci/refresh.py \
             --source "$GITHUB_WORKSPACE" \
-            --destination ci_analytics_repo/slang-tests-ci
+            --destination "$tracker"
 
       - name: Push to analytics repo
         run: |
