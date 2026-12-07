@@ -1,4 +1,4 @@
-//TEST(compute):COMPARE_COMPUTE(targets=cpu+vk,filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu+vk,filecheck-buffer=CHECK):-output-using-type
 //TEST:SIMPLE(filecheck=FOLD):-target spirv-asm -entry computeMain -stage compute -O0
 
 // IR SCCP folds a shift whose count is in [0, width) in the type of the shifted value. For each

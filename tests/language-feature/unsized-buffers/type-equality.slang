@@ -1,9 +1,9 @@
-//TEST(compute):COMPARE_COMPUTE(targets=cpu, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
-//TEST(compute):COMPARE_COMPUTE(targets=cuda, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
-//TEST(compute):COMPARE_COMPUTE(targets=llvm, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
-//TEST(compute, vulkan):COMPARE_COMPUTE(targets=vk, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
-//TEST(compute):COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
-//TEST(compute, metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
+//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
 //TEST:SIMPLE(filecheck=NATIVE): -target hlsl -entry computeMain -stage compute -validate-ir -O0
 //TEST:SIMPLE(filecheck=NATIVE): -target metal -entry computeMain -stage compute -validate-ir -O0
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -validate-ir -O0

@@ -18,10 +18,6 @@ on:
       runs-on:
         required: true
         type: string
-      server-count:
-        required: false
-        type: number
-        default: 8
       artifact-suffix:
         required: false
         type: string
@@ -203,11 +199,8 @@ jobs:
 
           slang_test_args+=("-api" "$api_expr")
 
-          # Add test server arguments only if server count > 1
-          if [ "${{ inputs.server-count }}" -gt 1 ]; then
-            slang_test_args+=("-use-test-server")
-            slang_test_args+=("-server-count" "${{ inputs.server-count }}")
-          fi
+          # slang-test chooses the server count from the core count of the runner.
+          slang_test_args+=("-use-test-server")
 
           # Add no-GPU failure list for the jobs that have no GPU
           if [[ "${{ inputs.gpu-tier }}" == "nogpu" ]]; then

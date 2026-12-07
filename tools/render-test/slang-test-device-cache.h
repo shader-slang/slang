@@ -105,6 +105,14 @@ public:
     // the devices of one group only. An empty group does nothing.
     static void enterGroup(const char* group);
 
+    // Releases the cached devices of `deviceType`. A test that runs without the cache calls this
+    // before it creates its own device. Some APIs give one device for each adapter in a process:
+    // D3D12CreateDevice returns the device that exists already. If a cached device stayed alive,
+    // the device of the test would be the cached device, and the memory that the test makes the
+    // driver hold (such as the large stacks of tests/bugs/stk-chk.slang) would stay until the
+    // cache releases that device.
+    static void releaseDevicesOfType(rhi::DeviceType deviceType);
+
     static void cleanCache();
 };
 

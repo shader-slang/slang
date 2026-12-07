@@ -1,7 +1,7 @@
 //TEST:COMPARE_COMPUTE(targets=dx11, filecheck-buffer=DX11):-output-using-type -render-feature hardware-device
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=DX12):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=DX12CS6):-profile cs_6_0 -output-using-type -xslang -DCS60
-//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=VK):-output-using-type -render-feature hardware-device -xslang -DVK
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=VK):-output-using-type -render-feature hardware-device
 
 //TEST_INPUT: Texture1D(size=4, format=D32Float, content = one):name t1D
 Texture1D<float> t1D;
@@ -102,7 +102,7 @@ float testOperations<let isShadow : int>(
     val += x2DArray.SampleLevel(samplerState, float3(u, u, 0), 0, int2(1, 1));
 
     // Status variant
-#if !defined(VK)
+#if !defined(TARGETS_VK)
     val += x1D.SampleLevel(samplerState, u, 0, 1, status);
     val += x2D.SampleLevel(samplerState, float2(u, u), 0, int2(1, 1), status);
     val += x3D.SampleLevel(samplerState, float3(u, u, u), 0, int3(1, 1, 1), status);
@@ -129,7 +129,7 @@ float testOperations<let isShadow : int>(
     // TextureCube does not have an offset version of this
 
     // Status variant
-    #if !defined(VK)
+    #if !defined(TARGETS_VK)
 
     val += x1D.SampleCmpLevelZero(shadowSampler, u, 0, 0, status);
     val += x2D.SampleCmpLevelZero(shadowSampler, float2(u, u), 0, int2(0, 0), status);
@@ -143,7 +143,7 @@ float testOperations<let isShadow : int>(
         These require SM 6.7 for dx12 but functional compute tests currently do not run with the cs_6_7,
         hence only enable these for vk.
     */
-#if defined(VK)
+#if defined(TARGETS_VK)
     float level = 1.0;
     val += x1D.SampleCmpLevel(shadowSampler, u, 0, level);
     val += x2D.SampleCmpLevel(shadowSampler, float2(u, u), 0, level);
@@ -278,7 +278,7 @@ float testOperations<let isShadow : int>(
     val += elements;
 
     // fxc 47.0: (95): error X4598:  The array element count of GetDimensions on TextureCubeArray objects is unavailable on cs_5_0
-#if defined(CS60) || defined(VK)
+#if defined(CS60) || defined(TARGETS_VK)
     xCubeArray.GetDimensions(fwidth, fheight, felements);
     val += fwidth;
     val += fheight;
@@ -291,7 +291,7 @@ float testOperations<let isShadow : int>(
     val += elements;
     val += numLevels;
 
-#if defined(CS60) || defined(VK)
+#if defined(CS60) || defined(TARGETS_VK)
     xCubeArray.GetDimensions(0, fwidth, fheight, felements, fnumLevels);
     val += fwidth;
     val += fheight;
@@ -332,7 +332,7 @@ float testOperations<let isShadow : int>(
     val += f4.x;  val += f4.y;  val += f4.z;  val += f4.w;
 
     // status variant
-#if !defined(VK)
+#if !defined(TARGETS_VK)
     f4 = t2D_RGBA.GatherGreen(samplerState, float2(u, u), int2(1, 2), status);
     val += f4.x;  val += f4.y;  val += f4.z;  val += f4.w;
 
@@ -383,7 +383,7 @@ float testOperations<let isShadow : int>(
     val += x2DArray.SampleGrad(samplerState, float3(u, u, 0.0f), float2(_ddx, _ddx), float2(_ddy, _ddy), int2(0, 0));
 
     // Status variant
-#if !defined(VK)
+#if !defined(TARGETS_VK)
     val += x1D.SampleGrad(samplerState, 0.0f, _ddx, _ddy, 0, clamp,  status);
     val += x2D.SampleGrad(samplerState, float2(u, u), float2(_ddx, _ddx), float2(_ddy, _ddy), int2(0, 0), clamp, status);
     val += x3D.SampleGrad(samplerState, float3(u, u, u), float3(_ddx, _ddx, _ddx), float3(_ddy, _ddy, _ddy), int3(0, 0, 0), clamp, status);

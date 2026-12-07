@@ -1064,8 +1064,10 @@ only the IR.
   address, but a plain `int x = a;` is collapsed.
 - **Phase names for `-dump-ir-after`** — if you genuinely need a
   later snapshot (e.g. to observe what a specific IR pass produced),
-  use `-dump-ir-after <passName>` and name the pass exactly as it
-  appears in `source/slang/slang-ir-*.cpp` (e.g. `lowerGenerics`).
+  use `-dump-ir-after <passName>` and name the pass by the function
+  name at a `SLANG_PASS` call site in `source/slang/slang-emit.cpp`
+  (e.g. `specializeModule`; most pass implementations live under
+  `source/slang/ir-passes/`).
   Beware: legalization passes that depend on the active target are
   internal; their snapshots are unstable across compiler revisions
   and tests anchored to them tend to bit-rot. Prefer the final text

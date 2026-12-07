@@ -1,7 +1,7 @@
 //TEST:COMPARE_COMPUTE(targets=vk+cuda, filecheck-buffer=CHECK):-entry computeMain
 //TEST:COMPARE_COMPUTE(targets=vk+cuda, filecheck-buffer=CHECK):-entry computeMain -Xslang -DBAB
 
-//DISABLE_TEST(compute):SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_10 -entry computeMain -Xdxc -Ibuild/dxc/include -DBAB
+//DISABLE_TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_10 -entry computeMain -Xdxc -Ibuild/dxc/include -DBAB
 //DXIL: result code = 0
 
 // Source-output regression for shader-slang/slang#12059: the HLSL lowering of
