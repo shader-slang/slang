@@ -8,6 +8,15 @@
 //
 // Each operation runs twice: with constant operands, which SCCP leaves unfolded, and with
 // operands that are computed in a loop, which SCCP cannot fold at all.
+//
+// An array size of `1 << N` is a compile-time constant when the shift is in range, as for
+// `Shifted<3>` below. `tests/byte-code/target-defined-array-size-diagnostic.slang` covers
+// `Shifted<32>`, whose size is target-defined.
+
+struct Shifted<let N : int>
+{
+    int values[1 << N];
+}
 
 /// Return `value` after a loop that SCCP cannot evaluate, so that the result is not a constant.
 int runtimeInt(int value)
@@ -89,6 +98,10 @@ void main()
 
     // CHECK: constant uint: 1 1073741824
     printf("constant uint: %u %u\n", uOne << 32, uHigh >> 33);
+
+    // CHECK: in-range array size: 8
+    Shifted<3> shifted;
+    printf("in-range array size: %d\n", shifted.values.getCount());
 
     // CHECK: runtime uint: 1 1073741824
     printf("runtime uint: %u %u\n",
