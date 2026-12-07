@@ -32,6 +32,7 @@ Two occurrences share a `LexemeObj` when the kind, both spellings, and name poin
 The spliced identifier in the example can have the same interned name as an unbroken `value`, but the two physical spellings require separate lexeme objects.
 Two token occurrences share a `TokenObj` when their raw lexeme object and both ordered lists of trivia objects match.
 The `Lexeme` and `Token` values keep the shared object's pointer with the location and logical whitespace flags of each occurrence.
+Each value also caches the pooled lexeme's kind so classification can read it directly from the occurrence.
 During macro expansion, the preprocessor can change the flags while retaining the spelling and trivia from the macro definition.
 
 The builder that owns the AST also owns the token pool.

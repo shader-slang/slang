@@ -76,8 +76,8 @@ private:
 /// One occurrence of a raw token or trivia.
 ///
 /// The default value is empty and tests as false. EOF is a non-empty occurrence.
-/// Each occurrence keeps its own location and whitespace flags, and borrows its kind,
-/// spellings, and name from the pool.
+/// Each occurrence stores its kind, location, and whitespace flags, and borrows its
+/// spellings and name from the pool.
 struct Lexeme
 {
     static constexpr LexemeType type = LexemeTypes::Lexeme;
@@ -87,10 +87,7 @@ struct Lexeme
     SourceLoc getLoc() const { return m_loc; }
     TokenFlags getFlags() const { return m_flags; }
     TokenPool* getPool() const { return m_object ? m_object->m_pool : nullptr; }
-    LexemeTypeTag getTypeTag() const
-    {
-        return m_object ? m_object->getTypeTag() : LexemeTypeTag::Unknown;
-    }
+    LexemeTypeTag getTypeTag() const { return m_tag; }
 
     /// The bytes consumed by the lexer, or the spelling supplied for a synthesized lexeme.
     UnownedStringSlice getPhysicalSpelling() const
@@ -147,6 +144,8 @@ private:
     const LexemeObj* m_object = nullptr;
     SourceLoc m_loc;
     TokenFlags m_flags = 0;
+    // Mirrors the pooled lexeme's tag so kind checks can read the occurrence directly.
+    LexemeTypeTag m_tag = LexemeTypeTag::Unknown;
 };
 
 #include "slang-raw-lexeme-types.h"
@@ -179,7 +178,7 @@ private:
 /// can have leading trivia. The location and spellings refer to the raw token.
 /// The flags describe logical whitespace, which may change during preprocessing
 /// independently of the physical trivia.
-/// The token keeps its own location and flags. A pool normally owns the shared record.
+/// The token keeps its own kind, location, and flags. A pool normally owns the shared record.
 /// A reader without a token array uses a static EOF record with no pool.
 struct Token
 {
@@ -190,10 +189,7 @@ struct Token
     SourceLoc getLoc() const { return m_loc; }
     TokenFlags getFlags() const { return m_flags; }
     TokenPool* getPool() const { return m_object ? m_object->m_raw->m_pool : nullptr; }
-    TokenType getTypeTag() const
-    {
-        return m_object ? m_object->m_raw->getTypeTag() : TokenType::Unknown;
-    }
+    TokenType getTypeTag() const { return m_tag; }
     UnownedStringSlice getPhysicalSpelling() const
     {
         return m_object ? m_object->m_raw->getPhysicalSpelling() : UnownedStringSlice();
@@ -253,6 +249,8 @@ private:
     const TokenObj* m_object = nullptr;
     SourceLoc m_loc;
     TokenFlags m_flags = 0;
+    // Mirrors the pooled lexeme's tag so kind checks can read the occurrence directly.
+    LexemeTypeTag m_tag = LexemeTypeTag::Unknown;
 };
 
 #include "slang-token-types.h"
@@ -300,6 +298,7 @@ private:
     {
         Trivia trivia;
         trivia.m_object = object;
+        trivia.m_tag = object->getTypeTag();
         trivia.m_loc = loc;
         return trivia;
     }
@@ -316,12 +315,14 @@ inline RawToken Token::getRawToken() const
         raw.m_object = m_object->m_raw;
         raw.m_loc = m_loc;
         raw.m_flags = m_flags;
+        raw.m_tag = m_tag;
     }
     return raw;
 }
 
 static_assert(std::is_trivially_copyable_v<Lexeme>);
 static_assert(std::is_trivially_copyable_v<Token>);
+static_assert(sizeof(void*) != 8 || (sizeof(Lexeme) == 16 && sizeof(Token) == 16));
 
 /// Owns the shared objects, spellings, and names for a set of lexical occurrences.
 ///
