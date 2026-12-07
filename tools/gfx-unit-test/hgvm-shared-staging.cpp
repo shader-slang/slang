@@ -56,6 +56,8 @@ RefPtr<Program> makeRecursiveAliasProgram()
         Entry,
         Object,
         Result,
+        UIntPointer,
+        ValueAddress,
     };
     HGBC::Program code;
     auto append = [&](HGBCSectionTag section,
@@ -84,6 +86,7 @@ RefPtr<Program> makeRecursiveAliasProgram()
 
     append(HGBCSectionTag::TYPE, HGBCOpcode::UIntType, {UInt});
     append(HGBCSectionTag::TYPE, HGBCOpcode::StringType, {StringType});
+    append(HGBCSectionTag::TYPE, HGBCOpcode::PtrType, {UIntPointer, UInt});
     append(
         HGBCSectionTag::TYPE,
         HGBCOpcode::ClassType,
@@ -112,7 +115,11 @@ RefPtr<Program> makeRecursiveAliasProgram()
     append(HGBCSectionTag::FUNC, HGBCOpcode::Func, {FunctionType, Main});
     append(HGBCSectionTag::FUNC, HGBCOpcode::Block, {Entry});
     append(HGBCSectionTag::FUNC, HGBCOpcode::AllocateObject, {SecondNode, Object});
-    append(HGBCSectionTag::FUNC, HGBCOpcode::FieldExtract, {UInt, Result, Object, ValueName});
+    append(
+        HGBCSectionTag::FUNC,
+        HGBCOpcode::FieldAddress,
+        {UIntPointer, ValueAddress, Object, ValueName});
+    append(HGBCSectionTag::FUNC, HGBCOpcode::Load, {UInt, Result, ValueAddress});
     append(HGBCSectionTag::FUNC, HGBCOpcode::Return, {Result});
     append(HGBCSectionTag::FUNC, HGBCOpcode::BlockEnd, {});
     append(HGBCSectionTag::FUNC, HGBCOpcode::FunctionEnd, {});
@@ -131,7 +138,7 @@ RefPtr<Program> makeRecursiveAliasProgram()
 SLANG_UNIT_TEST(hgvmSharedStagingRecursiveAlias, NoRenderApi)
 {
     // Distinct HGBC IDs may carry one lowered nominal identity. A recursive alias must receive
-    // the completed allocation offsets before its own AllocateObject and FieldExtract stage.
+    // the completed allocation offsets before its own AllocateObject and FieldAddress stage.
     auto program = makeRecursiveAliasProgram();
     InterpreterCore interpreter;
     RefPtr<BoundFunction> function;

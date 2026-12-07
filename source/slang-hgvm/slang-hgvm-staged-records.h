@@ -391,7 +391,9 @@ struct Store
 /// Produces a field address using the offset calculated once during staging.
 ///
 /// Consider `&sample.weight` where `weight` begins at byte four: execution reads the absolute base
-/// address, adds four, and stores the resulting absolute address in `header.resultAddress`.
+/// address, adds four, and stores the resulting absolute address in `header.resultAddress`. For a
+/// class field the base is the class reference itself, and `classTypeAddress` names the class so
+/// that execution can check the reference before forming the address; it is null for a struct.
 struct FieldAddress
 {
     Header header;
@@ -411,7 +413,6 @@ struct FieldExtract
     Address baseAddress;
     uint32_t fieldByteOffset = 0;
     uint32_t byteSize = 0;
-    Address classTypeAddress;
 };
 
 /// Produces one fixed-array element address using precomputed stride and bounds metadata.

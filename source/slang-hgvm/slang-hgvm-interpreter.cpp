@@ -3812,18 +3812,24 @@ private:
     ///
     /// Consider `sample.inner.value`: each source `OpFieldAddress` becomes one address read and one
     /// precomputed offset addition, so nested access composes without inspecting either struct.
+    /// The base is either a struct address or a class reference. Both slots hold an address, so
+    /// execution reads the base the same way; for a class it also checks that the reference
+    /// designates a live object of the class, which `classTypeAddress` identifies.
     void stageFieldAddress(const HGBC::Record& record)
     {
         const StagedValueInfo& base = getValue(record.operands[2]);
-        SLANG_ASSERT(base.kind == ValueKind::Address);
         const TypeLayout& baseLayout = getTypeLayout(base.typeId);
         const FieldLayout& field = getFieldLayout(base.typeId, record.operands[3]);
 
         Address classTypeAddress;
-        if (baseLayout.kind == TypeKind::HeapObject &&
-            baseLayout.heapObjectKind == HeapObjectKind::Class)
+        if (base.kind == ValueKind::HeapObject)
         {
+            SLANG_ASSERT(baseLayout.heapObjectKind == HeapObjectKind::Class);
             classTypeAddress = baseLayout.typeInfoAddress;
+        }
+        else
+        {
+            SLANG_ASSERT(base.kind == ValueKind::Address);
         }
         m_builder->emitFieldAddress(
             getValue(HGBC::getResultId(record)).address,
@@ -3839,24 +3845,13 @@ private:
     void stageFieldExtract(const HGBC::Record& record)
     {
         const StagedValueInfo& base = getValue(record.operands[2]);
-        const TypeLayout& baseLayout = getTypeLayout(base.typeId);
+        SLANG_ASSERT(base.kind == ValueKind::Struct);
         const FieldLayout& field = getFieldLayout(base.typeId, record.operands[3]);
         const TypeLayout& resultLayout = getTypeLayout(record.operands[0]);
         Address resultAddress = getValue(HGBC::getResultId(record)).address;
         stageReleaseValue(resultAddress, resultLayout);
 
-        Address classTypeAddress;
-        if (baseLayout.kind == TypeKind::HeapObject &&
-            baseLayout.heapObjectKind == HeapObjectKind::Class)
-        {
-            classTypeAddress = baseLayout.typeInfoAddress;
-        }
-        m_builder->emitFieldExtract(
-            resultAddress,
-            base.address,
-            field.byteOffset,
-            field.byteSize,
-            classTypeAddress);
+        m_builder->emitFieldExtract(resultAddress, base.address, field.byteOffset, field.byteSize);
         stageRetainValue(resultAddress, resultLayout);
     }
 
@@ -8530,11 +8525,7 @@ struct InterpreterState
         const auto& record = readRecord<StagedRecord::FieldAddress>(programCounter);
         Address baseAddress = readValue<Address>(record.baseAddress);
         if (record.classTypeAddress)
-        {
-            Address classHandle = readValue<Address>(baseAddress);
-            validateClassHandle(classHandle, record.classTypeAddress);
-            baseAddress = classHandle;
-        }
+            validateClassHandle(baseAddress, record.classTypeAddress);
         Address fieldAddress = baseAddress.addByteOffset(record.fieldByteOffset);
         SLANG_ASSERT(fieldAddress.getKind() == AddressKind::Native);
         writeValue(record.header.resultAddress, fieldAddress);
@@ -8552,12 +8543,6 @@ struct InterpreterState
             StagedRecord::getRecordWordCount<StagedRecord::FieldExtract>());
         const auto& record = readRecord<StagedRecord::FieldExtract>(programCounter);
         Address sourceAddress = record.baseAddress;
-        if (record.classTypeAddress)
-        {
-            Address classHandle = readValue<Address>(record.baseAddress);
-            validateClassHandle(classHandle, record.classTypeAddress);
-            sourceAddress = classHandle;
-        }
         uint64_t sourceExtent = uint64_t(record.fieldByteOffset) + record.byteSize;
         SLANG_ASSERT(sourceExtent <= std::numeric_limits<uint32_t>::max());
         AddressRef<const uint8_t> source =

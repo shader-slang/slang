@@ -355,7 +355,7 @@ SLANG_UNIT_TEST(hgvmOwnedErasureValidation, NoRenderApi)
     auto& field = findErasureRecord(forgedField, HGBCOpcode::MakeStruct);
     field.opcode = HGBCOpcode::FieldExtract;
     field.operands = {UIntType, StructValue, UnionValue, FieldName};
-    checkErasureValidation(forgedField, "base is not an aggregate value");
+    checkErasureValidation(forgedField, "base is not a struct value");
 
     // Generic value copies must not provide a second way to smuggle pointer bytes into a box.
     // Each instruction below copies an ordinary value slot at runtime; an OpLoad is required
@@ -380,7 +380,7 @@ SLANG_UNIT_TEST(hgvmOwnedErasureValidation, NoRenderApi)
     auto& fieldSource = findErasureRecord(forgedFieldSource, HGBCOpcode::MakeStruct);
     fieldSource.opcode = HGBCOpcode::FieldExtract;
     fieldSource.operands = {BoxType, StructValue, BoxHolderAddress, FieldName};
-    checkErasureValidation(forgedFieldSource, "base is not an aggregate value");
+    checkErasureValidation(forgedFieldSource, "base is not a struct value");
     auto forgedArraySource = source;
     auto& arraySource = findErasureRecord(forgedArraySource, HGBCOpcode::MakeStruct);
     arraySource.opcode = HGBCOpcode::ExtractElement;

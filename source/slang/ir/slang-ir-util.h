@@ -174,9 +174,6 @@ bool isClassType(IRInst* type);
 
 bool isPtrToClassType(IRInst* type);
 
-/// Returns true if `address` directly or transitively addresses shared heap-object storage.
-bool isHeapObjectAddress(IRInst* address);
-
 bool isPtrToArrayType(IRInst* type);
 
 // True if ptrType is a pointer type to elementType
