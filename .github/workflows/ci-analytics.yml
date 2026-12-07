@@ -81,7 +81,8 @@ jobs:
         with:
           repository: shader-slang/slang-ci-analytics
           ref: 36aacab75104ab98b3377b7325a325d53a9c0119
-          sparse-checkout: slang-tests-ci/data
+          sparse-checkout: /slang-tests-ci/data/
+          sparse-checkout-cone-mode: false
           path: ci_analytics_test_seed
           token: ${{ secrets.CI_ANALYTICS_PAT }}
           persist-credentials: false
