@@ -1497,7 +1497,7 @@ SLANG_UNIT_TEST(hgvmEventsLambdaLocations, D3D12 | Vulkan)
                 continue;
             auto name = program->findString(record.operands[3]);
             SLANG_CHECK_ABORT(name);
-            SLANG_CHECK(name->find("_slang_Lambda_") != std::string::npos);
+            SLANG_CHECK(name->rfind("__lambda_type(\"hgvm_events\", _Sh", 0) == 0);
             ++lambdaArguments;
             auto location = map->findLambdaLocation(name->c_str(), "hgvm_events");
             if (level == SLANG_DEBUG_INFO_LEVEL_NONE)

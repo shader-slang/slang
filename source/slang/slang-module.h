@@ -411,6 +411,14 @@ public:
     Decl* getExportedDecl(Index index);
     UnownedStringSlice getExportedDeclMangledName(Index index);
 
+    /// Find an exported declaration by the `getHashedName` digest of its mangled name.
+    ///
+    /// Returns null when no export has that digest. When two exports share it, returns null
+    /// and sets `outIsAmbiguous`, so a caller can report the collision instead of choosing.
+    Decl* findExportedDeclByHashedMangledName(
+        const UnownedStringSlice& hashedName,
+        bool& outIsAmbiguous);
+
     /// Get the ASTBuilder
     ASTBuilder* getASTBuilder() { return m_astBuilder; }
 
@@ -531,6 +539,11 @@ private:
     // and m_mangledExportSymbols holds the NodeBase* values for each index.
     StringSlicePool m_mangledExportPool;
     List<Decl*> m_mangledExportSymbols;
+
+    // Maps the `getHashedName` digest of each exported mangled name to that mangled name, or to
+    // an empty string when several exports share the digest. Built on first use.
+    Dictionary<String, String> m_hashedExportMangledNames;
+    bool m_hashedExportMangledNamesBuilt = false;
 
     // Source files that have been pulled into the module with `__include`.
     Dictionary<SourceFile*, FileDecl*> m_mapSourceFileToFileDecl;

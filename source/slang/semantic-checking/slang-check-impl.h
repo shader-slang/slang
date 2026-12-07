@@ -3891,6 +3891,13 @@ public:
 
         bool disallowNestedConversions = false;
 
+        // Whether an explicit generic-argument list is the complete argument list. In source,
+        // `f<int>(x)` for a callable generic may leave later arguments to call-site inference,
+        // so running out of explicit arguments yields a partial application. A caller that
+        // already knows every argument, such as a reflection name with an explicitly empty
+        // trailing pack `<>`, sets this so the missing pack is empty rather than deferred.
+        bool requireCompleteGenericApp = false;
+
         Expr* baseExpr = nullptr;
 
         // Are we still trying out candidates, or are we
@@ -4265,7 +4272,9 @@ public:
         ArrayView<Val*> providedOrdinaryArgs);
 
     /// Check a generic application where the operands have already been checked.
-    Expr* checkGenericAppWithCheckedArgs(GenericAppExpr* genericAppExpr);
+    Expr* checkGenericAppWithCheckedArgs(
+        GenericAppExpr* genericAppExpr,
+        bool requireCompleteGenericApp = false);
 
     Expr* CheckExpr(Expr* expr);
 
@@ -4570,6 +4579,7 @@ public:
     Expr* visitApplyForBwdExpr(ApplyForBwdExpr* expr);
     Expr* visitPrimalSubstituteExpr(PrimalSubstituteExpr* expr);
     Expr* visitDispatchKernelExpr(DispatchKernelExpr* expr);
+    Expr* visitLambdaTypeExpr(LambdaTypeExpr* expr);
     Expr* visitMakeGraphicsPipelineExpr(MakeGraphicsPipelineExpr* expr);
     Expr* visitRayPipelineCallExpr(RayPipelineCallExpr* expr);
 

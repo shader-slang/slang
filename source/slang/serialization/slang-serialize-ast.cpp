@@ -713,6 +713,13 @@ public:
     ///
     Decl* findExportedDeclByMangledName(UnownedStringSlice const& mangledName);
 
+    /// Append the mangled name of every export in the fossilized module to `outNames`.
+    ///
+    /// Only the keys of the serialized export table are read, so no declaration is
+    /// deserialized. The slices point into the serialized data, which the module retains.
+    ///
+    void getExportedMangledNames(List<UnownedStringSlice>& outNames);
+
 private:
     Linkage* _linkage = nullptr;
     ASTBuilder* _astBuilder = nullptr;
@@ -2189,6 +2196,22 @@ Decl* ModuleDecl::_findSerializedDeclByMangledExportName(UnownedStringSlice cons
     // based on mangled names, so we delegate the actual work to it.
     //
     return sharedContext->findExportedDeclByMangledName(mangledName);
+}
+
+void ModuleDecl::_getSerializedExportMangledNames(List<UnownedStringSlice>& outNames)
+{
+    SLANG_ASSERT(isUsingOnDemandDeserializationForExports());
+    auto sharedContext =
+        as<ASTSerialReadContext>(_directMemberDecls.onDemandDeserialization.context);
+    sharedContext->getExportedMangledNames(outNames);
+}
+
+void ASTSerialReadContext::getExportedMangledNames(List<UnownedStringSlice>& outNames)
+{
+    auto const& dictionary = _fossilizedModuleInfo->mapMangledNameToDecl;
+    auto elements = dictionary.getBuffer();
+    for (Index i = 0; i < Index(dictionary.getElementCount()); ++i)
+        outNames.add(elements[i].key.get());
 }
 
 Decl* ASTSerialReadContext::findExportedDeclByMangledName(UnownedStringSlice const& mangledName)

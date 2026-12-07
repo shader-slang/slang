@@ -43,4 +43,6 @@ public void main(RWStructuredBuffer<float> values, float amount)
     addInPlace<float>(values, amount);
 }
 
-// CHECK: OpStringLit {{[0-9]+}} "addInPlace<float>._slang_Lambda_addInPlace_2"
+// The lambda is identified by its module and hashed mangled name. Its enclosing generic,
+// addInPlace<T>, contributes one argument group.
+// CHECK: OpStringLit {{[0-9]+}} "__lambda_type(\"generic-lambda-dispatch\", _Sh{{[0-9A-F]+}})<float>"

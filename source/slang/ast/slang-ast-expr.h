@@ -725,6 +725,26 @@ class GenericAppExpr : public AppExprBase
     FIDDLE(...)
 };
 
+/// A reference to a lambda type by declaration identity, written
+/// `__lambda_type("module", _Sh0123456789abcdef)<outer args><inner args>`.
+///
+/// Reflection names of lambda types use this form because a lambda's source path, such as one
+/// through a constructor or an overloaded method, cannot be resolved to one declaration. The
+/// identity is the `getHashedName` digest of the lambda's mangled name in the named module.
+/// Each element of `genericArgGroups` is a `GenericAppExpr` holding the arguments of one
+/// enclosing generic, outermost first; semantic checking supplies its `functionExpr`.
+FIDDLE()
+class LambdaTypeExpr : public Expr
+{
+    FIDDLE(...)
+    FIDDLE() String moduleName;
+    FIDDLE() String identity;
+    FIDDLE() List<Expr*> genericArgGroups;
+
+    // The scope whose modules are searched for `moduleName`.
+    Scope* scope = nullptr;
+};
+
 // An expression representing re-use of the syntax for a type in more
 // than once conceptually-distinct declaration
 FIDDLE()
