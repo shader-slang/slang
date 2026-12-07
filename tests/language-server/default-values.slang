@@ -1,4 +1,4 @@
-//TEST(smoke):LANG_SERVER:
+//TEST:LANG_SERVER:
 
 void bar()
 {

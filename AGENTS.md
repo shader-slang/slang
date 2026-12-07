@@ -180,12 +180,12 @@ Add tests near related coverage in `tests/`.
 
 Slang tests:
 
-- Use leading directives such as `//TEST(smoke):SIMPLE:`.
+- Use leading directives such as `//TEST:SIMPLE:`.
 - Use `//DISABLE_TEST` only with a clear reason.
 - For targeted runs, pass a prefix, for example
   `build/Debug/bin/slang-test tests/diagnostics/my-test`.
 
-Unit tests live under `tools/slang-unit-test` and typically use `SLANG_UNIT_TEST(name)`.
+Unit tests live under `tools/slang-unit-test` and typically use `SLANG_UNIT_TEST(name, NoRenderApi)`. A test that runs a render API names it, as in `SLANG_UNIT_TEST(name, Vulkan | CUDA)`.
 
 ## Problem-Solving Methodology
 

@@ -555,6 +555,39 @@ matcher will consume. A `//TEST` directive with no corresponding
 CHECK pattern is rejected by lint — such a test runs but verifies
 nothing.
 
+### Exit code of `filecheck=` tests (READ — `slang-test` enforces it)
+
+A `SIMPLE`, `SIMPLE_EX`, `INTERPRET` or `REFLECTION` test with
+`filecheck=PREFIX` (including the `//DIAGNOSTIC_TEST:SIMPLE(filecheck=...)`
+spelling) fails when the tool's exit code is not the expected one. The
+expected exit code is `0` unless the directive says otherwise with
+`exit-code=N`:
+
+```
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -entry main -stage compute
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2):
+```
+
+- A test whose claim is "the compiler rejects X" (an error diagnostic)
+  must set `exit-code=2`: `2` is a failed compile.
+- A test that passes a bad command-line option or a malformed option value
+  expects `exit-code=1`: `1` is a command-line error.
+- A positive test (valid code, emitted text) keeps the default `0`. If it
+  now fails with `2`, the code is rejected: read the diagnostic and fix
+  the test, never add `exit-code=2` to hide it.
+- Pair every `exit-code=2` with a `CHECK` on the diagnostic code (for
+  example `// CHECK: E30011`), so the test cannot pass on an unrelated error.
+  `CHECK-NOT: error` is useless: the FileCheck input always contains the
+  header `standard error`.
+- One test line cannot carry both `diag=` and `filecheck=`. Use one line for
+  each check.
+- A multi-line file numbers its test lines from 0 (`foo.slang`,
+  `foo.slang.1`, ...). Each line needs its own `exit-code=` if it fails.
+
+Run the test locally after editing the directive; the message
+`expected exit code 0, but the exit code is 2` means the directive needs
+`exit-code=2` (negative test) or the code is wrongly rejected (positive test).
+
 ### FileCheck / CHECK pattern hygiene (READ — most CHECK failures come from these)
 
 You are writing a pattern that must match the compiler's _actual_
@@ -1031,8 +1064,10 @@ only the IR.
   address, but a plain `int x = a;` is collapsed.
 - **Phase names for `-dump-ir-after`** — if you genuinely need a
   later snapshot (e.g. to observe what a specific IR pass produced),
-  use `-dump-ir-after <passName>` and name the pass exactly as it
-  appears in `source/slang/slang-ir-*.cpp` (e.g. `lowerGenerics`).
+  use `-dump-ir-after <passName>` and name the pass by the function
+  name at a `SLANG_PASS` call site in `source/slang/slang-emit.cpp`
+  (e.g. `specializeModule`; most pass implementations live under
+  `source/slang/ir-passes/`).
   Beware: legalization passes that depend on the active target are
   internal; their snapshots are unstable across compiler revisions
   and tests anchored to them tend to bit-rot. Prefer the final text
