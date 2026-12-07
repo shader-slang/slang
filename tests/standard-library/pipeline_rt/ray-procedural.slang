@@ -1,7 +1,7 @@
 // TEST:INTERPRET(hgvm): -api vulkan
 // TEST:INTERPRET(hgvm): -api d3d12
-// TEST:INTERPRET(hgvm,filecheck=KIND): -api vulkan -entry mismatchedKind
-// KIND: result code = {{-?[1-9][0-9]*}}
+// TEST:INTERPRET(hgvm,filecheck=KIND,exit-code=1): -api vulkan -entry mismatchedKind
+// KIND: result code = 1
 // KIND: HGVM hit-group geometry kind does not match the captured scene
 
 import slang.runtime.compute.grid;

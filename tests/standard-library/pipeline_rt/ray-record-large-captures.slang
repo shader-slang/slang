@@ -1,8 +1,8 @@
 // TEST:INTERPRET(hgvm): -api vulkan
 // TEST:INTERPRET(hgvm): -api d3d12
 // TEST:INTERPRET(hgvm): -api vulkan -entry largerCaptures
-// TEST:INTERPRET(hgvm,filecheck=LIMIT): -api d3d12 -entry largerCaptures
-// LIMIT: result code = {{-?[1-9][0-9]*}}
+// TEST:INTERPRET(hgvm,filecheck=LIMIT,exit-code=1): -api d3d12 -entry largerCaptures
+// LIMIT: result code = 1
 // LIMIT: D3D12 currently limits application data to 512 bytes (D3D12 driver blocker:
 // LIMIT-NOT: DXGI_ERROR_DEVICE_REMOVED
 

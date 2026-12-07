@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// TEST:INTERPRET(hgvm,filecheck=CHECK): -api vulkan -entry mipStart
-// TEST:INTERPRET(hgvm,filecheck=CHECK): -api vulkan -entry mipCount
-// TEST:INTERPRET(hgvm,filecheck=CHECK): -api vulkan -entry layerStart
-// TEST:INTERPRET(hgvm,filecheck=CHECK): -api vulkan -entry layerCount
-// TEST:INTERPRET(hgvm,filecheck=CHECK): -api d3d12 -entry mipStart
-// TEST:INTERPRET(hgvm,filecheck=CHECK): -api d3d12 -entry mipCount
-// TEST:INTERPRET(hgvm,filecheck=CHECK): -api d3d12 -entry layerStart
-// TEST:INTERPRET(hgvm,filecheck=CHECK): -api d3d12 -entry layerCount
+// TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api vulkan -entry mipStart
+// TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api vulkan -entry mipCount
+// TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api vulkan -entry layerStart
+// TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api vulkan -entry layerCount
+// TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api d3d12 -entry mipStart
+// TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api d3d12 -entry mipCount
+// TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api d3d12 -entry layerStart
+// TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api d3d12 -entry layerCount
 // CHECK: result code = 1
 // CHECK: HGVM texture clear subresource range is out of bounds
 

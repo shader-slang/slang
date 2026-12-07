@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// TEST:INTERPRET(hgvm,filecheck=CHECK): -api d3d12 -entry main
-// TEST:INTERPRET(hgvm,filecheck=CHECK): -api vulkan -entry main
+// TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api d3d12 -entry main
+// TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api vulkan -entry main
 
-// TEST:INTERPRET(hgvm,filecheck=GENERIC): -api d3d12 -entry genericMain
-// TEST:INTERPRET(hgvm,filecheck=GENERIC): -api vulkan -entry genericMain
+// TEST:INTERPRET(hgvm,filecheck=GENERIC,exit-code=1): -api d3d12 -entry genericMain
+// TEST:INTERPRET(hgvm,filecheck=GENERIC,exit-code=1): -api vulkan -entry genericMain
 
 import slang.runtime.compute.grid;
 
