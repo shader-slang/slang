@@ -6833,6 +6833,13 @@ standalone_note(
 )
 
 standalone_note(
+    "class-requires-host-cpp",
+    -1,
+    "'~decl:Decl' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host C++ target (cpu_host_cpp), not on GPU targets",
+    span { loc = "decl:Decl" }
+)
+
+standalone_note(
     "see-definition-of-conversion-function",
     -1,
     "see definition of the conversion function '~decl:Decl'",

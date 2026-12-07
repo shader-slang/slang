@@ -24004,6 +24004,18 @@ void validateStructuredBufferElementType(SemanticsVisitor* visitor, VarDeclBase*
     }
 }
 
+/// Return `decl` if it is a class, or else the innermost class that contains it, or null if
+/// there is none. For example, the constructor of `class Counter` returns `Counter`.
+static ClassDecl* findEnclosingClassDecl(Decl* decl)
+{
+    for (Decl* current = decl; current; current = getParentDecl(current))
+    {
+        if (auto classDecl = as<ClassDecl>(current))
+            return classDecl;
+    }
+    return nullptr;
+}
+
 void diagnoseMissingCapabilityProvenance(
     CompilerOptionSet& optionSet,
     DiagnosticSink* sink,
@@ -24062,6 +24074,16 @@ void diagnoseMissingCapabilityProvenance(
             optionSet,
             DiagnosticCategory::Capability,
             Diagnostics::SeeDefinitionOf{.decl = referencedDecl});
+        // Every class requires host C++ (see `getDeclaredCapabilitySet`), and the members of a
+        // class inherit that requirement. A user who writes `class` in shader code may expect
+        // the HLSL keyword, so if the class requirement rules out the target, we say why.
+        if (auto classDecl = findEnclosingClassDecl(referencedDecl);
+            classDecl && setToFind.isIncompatibleWith(CapabilityName::cpu_host_cpp))
+            maybeDiagnose(
+                sink,
+                optionSet,
+                DiagnosticCategory::Capability,
+                Diagnostics::ClassRequiresHostCpp{.decl = classDecl});
         // If we find a 'require' modifier, this is contributing to the overall capability
         // incompatibility. We should hint to the user that this declaration is problematic.
         if (auto requireCapabilityAttribute =

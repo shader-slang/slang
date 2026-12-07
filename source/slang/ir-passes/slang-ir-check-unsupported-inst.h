@@ -27,8 +27,9 @@ void checkUnsupportedResourceLocals(IRModule* module, TargetRequest* target, Dia
 /// remain are the ones that the generated code uses. A class that nothing uses is gone by then,
 /// together with the destroy function that the front end generated for it.
 ///
-/// Capability checking rejects most uses of a class earlier, because every class requires the
-/// capability `cpu_host_cpp`. This check reports the uses that capability checking accepts or
-/// does not see, so that no target receives a class that it cannot represent.
+/// The check is a backstop. The front end already rejects a class used on an unsupported target,
+/// because every class requires the capability `cpu_host_cpp`. This check reports a class only
+/// when that capability check is turned off (`-ignore-capabilities`) or lets the use through,
+/// so that no target receives a class that it cannot represent.
 void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, DiagnosticSink* sink);
 } // namespace Slang

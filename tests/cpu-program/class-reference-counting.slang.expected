@@ -16,6 +16,11 @@ type information pointer is null: 1
 value through the first interface: 6
 value through the second interface: 42
 second COM interface only: 15
+query for IScale through ICounter: 1
+query for ICounter through IScale: 1
+same ISlangUnknown through both interfaces: 1
+count while a query result is held: 4
+count after the query result is released: 3
 struct copy: 14
 borrowed parameters: 3
 array: 140

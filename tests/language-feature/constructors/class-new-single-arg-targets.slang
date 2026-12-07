@@ -12,6 +12,7 @@
 class Counter
 /*CHECK:
       ^^^^^^^ see definition of 'Counter'
+      ^^^^^^^ 'Counter' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host C++ target (cpu_host_cpp), not on GPU targets
 */
 {
     int v;

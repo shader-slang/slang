@@ -1,19 +1,27 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target host-cpp -stage compute -entry useCounter
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry useCounter
+//DIAGNOSTIC_TEST:SIMPLE(diag=HOST):-target host-cpp -stage compute -entry useCounter
+//DIAGNOSTIC_TEST:SIMPLE(diag=HLSL):-target hlsl -stage compute -entry useCounter
 //TEST:SIMPLE(filecheck=NARROWED):-target host-cpp -stage compute -entry useEitherTarget
 
 // Every class requires host C++, and the `[require]` attributes of a class narrow that
 // requirement. `Counter` names only HLSL, which has nothing in common with host C++, so no
 // target can use it. `EitherTarget` names HLSL and C++, and host C++ satisfies what is left of
-// the two alternatives, so the class compiles for host C++.
+// the two alternatives, so the class compiles for host C++. On HLSL, the class requirement
+// itself rules out the target, so the error also explains what a Slang class is.
 
 [require(hlsl)]
-/*CHECK:
+/*HOST:
+ ^^^^^^^ see declaration of 'require'
+*/
+/*HLSL:
  ^^^^^^^ see declaration of 'require'
 */
 class Counter
-/*CHECK:
+/*HOST:
       ^^^^^^^ see definition of 'Counter'
+*/
+/*HLSL:
+      ^^^^^^^ see definition of 'Counter'
+      ^^^^^^^ 'Counter' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host C++ target (cpu_host_cpp), not on GPU targets
 */
 {
     int value;
@@ -32,13 +40,20 @@ RWStructuredBuffer<int> outputBuffer;
 
 [numthreads(1, 1, 1)]
 void useCounter()
-/*CHECK:
+/*HOST:
+     ^^^^^^^^^^ unavailable features in entry point
+     ^^^^^^^^^^ entrypoint 'useCounter' uses features that are not available in 'compute' stage
+*/
+/*HLSL:
      ^^^^^^^^^^ unavailable features in entry point
      ^^^^^^^^^^ entrypoint 'useCounter' uses features that are not available in 'compute' stage
 */
 {
     Counter counter = new Counter(4);
-/*CHECK:
+/*HOST:
+    ^^^^^^^ see using of 'Counter'
+*/
+/*HLSL:
     ^^^^^^^ see using of 'Counter'
 */
     outputBuffer[0] = counter.value;

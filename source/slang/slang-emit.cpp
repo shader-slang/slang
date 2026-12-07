@@ -2880,7 +2880,7 @@ Result linkAndOptimizeIR(
     {
         SLANG_PASS(insertExplicitOwnership);
         SLANG_PASS(foldRetainRelease);
-        SLANG_PASS(expandAggregateOps);
+        SLANG_PASS(expandAggregateOps, CountedReferenceOpPolicy());
         validateIRModuleIfEnabled(codeGenContext, irModule);
     }
 

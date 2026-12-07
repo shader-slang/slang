@@ -4731,7 +4731,7 @@ void CLikeSourceEmitter::emitClass(IRClassType* classType)
         }
     }
     // Every class instance begins with the object header that explicit reference counting
-    // operates on; see `insertExplicitOwnership`.
+    // operates on; see the ownership rules in `slang-ir-explicit-ownership.h`.
     m_writer->emit("struct ");
 
     emitPostKeywordTypeAttributes(classType);

@@ -5,13 +5,13 @@
 // A class value is a reference to a heap object that lives until its last reference is gone.
 // This file implements the pass that makes the counting of those references explicit, so that a
 // back end executes `retain` and `release` instructions instead of deriving ownership itself.
-// The conventions the pass follows (borrowed parameters, owned results, owned memory locations)
-// are documented on `insertExplicitOwnership` in the header.
+// The ownership rules the pass follows (borrowed parameters, owned results, owned memory
+// locations, and the uses that transfer a reference) are documented at the top of the header.
 //
 // The pass handles one function at a time and never needs information from another function,
 // because the conventions fix what each side of a call does. `processFunction` is the body of
-// the pass; its comment lists the steps and shows them on an example. The sections of this file
-// provide what those steps need:
+// the pass; the comment at the start of its body lists the steps and shows them on an example.
+// The sections of this file provide what those steps need:
 //
 // * "Classification" decides whether a reference-holding value is borrowed or owned, and
 //   whether a use borrows the value or consumes it.
@@ -487,99 +487,99 @@ struct ExplicitOwnershipContext
         return builder;
     }
 
-    /// Make the counting of the references in `func` explicit.
-    ///
-    /// The goal is that every reference in the function is accounted for. Each value and each
-    /// variable of a reference-holding type either owns the references it holds or borrows them
-    /// from something that outlives it, and an owned reference is given up exactly once on every
-    /// path: by a `release`, or by an instruction that takes the reference over, such as a store
-    /// or a return.
-    ///
-    /// Consider this function, where `Node` is a class:
-    ///
-    ///     Node pickLonger(Node a, int count)
-    ///     {
-    ///         Node b = makeChain(count);
-    ///         Node result = a;
-    ///         if (length(b) > length(a))
-    ///             result = b;
-    ///         return result;
-    ///     }
-    ///
-    /// The function reaches the pass in SSA form, with `result` turned into a block parameter:
-    ///
-    ///     func pickLonger(%a : Node, %count : Int) -> Node
-    ///     {
-    ///     block %entry:
-    ///         %b = call makeChain(%count)
-    ///         %lengthB = call length(%b)
-    ///         %lengthA = call length(%a)
-    ///         %isLonger = cmpGT(%lengthB, %lengthA)
-    ///         ifElse(%isLonger, %then, %else, %merge)
-    ///     block %then:
-    ///         unconditionalBranch(%merge, %b)
-    ///     block %else:
-    ///         unconditionalBranch(%merge, %a)
-    ///     block %merge(%result : Node):
-    ///         return_val(%result)
-    ///     }
-    ///
-    /// The pass works in four steps:
-    ///
-    /// 1. It collects the values and variables of reference-holding types and classifies the
-    ///    values. `%a` is a parameter of the function, so it is borrowed from the caller. `%b`
-    ///    is the result of a call and `%result` is a block parameter, so each owns a reference.
-    ///    A value that is read out of memory or out of another value, such as a `load`, would
-    ///    get a `retain` right after it in this step, which makes it an owned value too.
-    /// 2. It finds where each owned value and each variable dies. `%b` is last used by the
-    ///    branch in `%then`, and the path through `%else` does not use it, so it dies at that
-    ///    branch and along the edge from `%entry` to `%else`. `%result` dies at the return.
-    /// 3. It plans a `release` wherever an owned value dies, unless the value dies at a use that
-    ///    consumes it. The branch in `%then` and the return consume their operands, so `%b`
-    ///    needs a release only on the edge to `%else`. It also plans a `retain` in front of
-    ///    every consuming use that cannot take over a reference this way. The branch in `%else`
-    ///    is one, because `%a` is borrowed and `%result` needs a reference of its own. The whole
-    ///    plan is computed before anything is inserted, so that the code inserted for one value
-    ///    cannot change where another one dies.
-    /// 4. It applies the plan, and then handles the memory locations: a variable that may be
-    ///    read before it is written starts out holding no references, a `store` releases the
-    ///    value it overwrites, and a `freeObject` releases the fields of the object first.
-    ///
-    /// The function then reads:
-    ///
-    ///     block %entry:
-    ///         %b = call makeChain(%count)
-    ///         %lengthB = call length(%b)
-    ///         %lengthA = call length(%a)
-    ///         %isLonger = cmpGT(%lengthB, %lengthA)
-    ///         ifElse(%isLonger, %then, %else, %merge)
-    ///     block %then:
-    ///         unconditionalBranch(%merge, %b)  // hands the reference of `%b` to `%result`
-    ///     block %else:
-    ///         release(%b)                      // `%b` dies on this path
-    ///         retain(%a)                       // `%result` gets its own reference to `%a`
-    ///         unconditionalBranch(%merge, %a)
-    ///     block %merge(%result : Node):
-    ///         return_val(%result)              // hands the reference of `%result` to the caller
-    ///
-    /// A write to memory shows the remaining rules. `void setNext(Node node, Node next) {
-    /// node.next = next; }` becomes:
-    ///
-    ///         %nextAddr = get_field_addr(%node, next)
-    ///         retain(%next)                    // the field gets its own reference to `%next`
-    ///         %old = load(%nextAddr)
-    ///         store(%nextAddr, %next)
-    ///         release(%old)                    // the field gives up the reference it held
-    ///
-    /// Two passes continue from this result. `foldRetainRelease` removes the instructions that
-    /// this pass cannot prove redundant from the SSA form alone: a `retain` and a later `release`
-    /// of the same value with nothing in between that can drop a reference, for example around
-    /// a read like `node.next.value`, and the releases of one value on every path into a block,
-    /// which it merges into one. `expandAggregateOps` then replaces a `retain` or `release` of
-    /// an aggregate, such as a struct with a `Node` field, with one instruction for each
-    /// reference the aggregate holds.
+    /// Make the counting of the references in `func` explicit, so that every owned reference
+    /// is given up exactly once on every path, by a `release` or by an instruction that takes
+    /// it over.
     void processFunction(IRFunc* func)
     {
+        // Each value and each variable of a reference-holding type either owns the references it
+        // holds or borrows them from something that outlives it, following the rules in the
+        // header.
+        //
+        // Consider this function, where `Node` is a class:
+        //
+        //     Node pickLonger(Node a, int count)
+        //     {
+        //         Node b = makeChain(count);
+        //         Node result = a;
+        //         if (length(b) > length(a))
+        //             result = b;
+        //         return result;
+        //     }
+        //
+        // The function reaches the pass in SSA form, with `result` turned into a block parameter:
+        //
+        //     func pickLonger(%a : Node, %count : Int) -> Node
+        //     {
+        //     block %entry:
+        //         %b = call makeChain(%count)
+        //         %lengthB = call length(%b)
+        //         %lengthA = call length(%a)
+        //         %isLonger = cmpGT(%lengthB, %lengthA)
+        //         ifElse(%isLonger, %then, %else, %merge)
+        //     block %then:
+        //         unconditionalBranch(%merge, %b)
+        //     block %else:
+        //         unconditionalBranch(%merge, %a)
+        //     block %merge(%result : Node):
+        //         return_val(%result)
+        //     }
+        //
+        // The pass works in four steps:
+        //
+        // 1. It collects the values and variables of reference-holding types and classifies the
+        //    values. `%a` is a parameter of the function, so it is borrowed from the caller. `%b`
+        //    is the result of a call and `%result` is a block parameter, so each owns a reference.
+        //    A value that is read out of memory or out of another value, such as a `load`, would
+        //    get a `retain` right after it in this step, which makes it an owned value too.
+        // 2. It finds where each owned value and each variable dies. `%b` is last used by the
+        //    branch in `%then`, and the path through `%else` does not use it, so it dies at that
+        //    branch and along the edge from `%entry` to `%else`. `%result` dies at the return.
+        // 3. It plans a `release` wherever an owned value dies, unless the value dies at a use that
+        //    consumes it. The branch in `%then` and the return consume their operands, so `%b`
+        //    needs a release only on the edge to `%else`. It also plans a `retain` in front of
+        //    every consuming use that cannot take over a reference this way. The branch in `%else`
+        //    is one, because `%a` is borrowed and `%result` needs a reference of its own. The whole
+        //    plan is computed before anything is inserted, so that the code inserted for one value
+        //    cannot change where another one dies.
+        // 4. It applies the plan, and then handles the memory locations: a variable that may be
+        //    read before it is written starts out holding no references, a `store` releases the
+        //    value it overwrites, and a `freeObject` releases the fields of the object first.
+        //
+        // The function then reads:
+        //
+        //     block %entry:
+        //         %b = call makeChain(%count)
+        //         %lengthB = call length(%b)
+        //         %lengthA = call length(%a)
+        //         %isLonger = cmpGT(%lengthB, %lengthA)
+        //         ifElse(%isLonger, %then, %else, %merge)
+        //     block %then:
+        //         unconditionalBranch(%merge, %b)  // hands the reference of `%b` to `%result`
+        //     block %else:
+        //         release(%b)                      // `%b` dies on this path
+        //         retain(%a)                       // `%result` gets its own reference to `%a`
+        //         unconditionalBranch(%merge, %a)
+        //     block %merge(%result : Node):
+        //         return_val(%result)              // hands the reference of `%result` to caller
+        //
+        // A write to memory shows the remaining rules. `void setNext(Node node, Node next) {
+        // node.next = next; }` becomes:
+        //
+        //         %nextAddr = get_field_addr(%node, next)
+        //         retain(%next)                    // the field gets its own reference to `%next`
+        //         %old = load(%nextAddr)
+        //         store(%nextAddr, %next)
+        //         release(%old)                    // the field gives up the reference it held
+        //
+        // Two passes continue from this result. `foldRetainRelease` removes the instructions
+        // that this pass cannot prove redundant from the SSA form alone: a `retain` and a later
+        // `release` of the same value with nothing in between that can drop a reference, for
+        // example around a read like `node.next.value`, and the releases of one value on every
+        // path into a block, which it merges into one. `expandAggregateOps` then replaces a
+        // `retain` or `release` of an aggregate, such as a struct with a `Node` field, with one
+        // instruction for each reference the aggregate holds.
+
         IRBuilder builder(m_module);
         m_borrowedProjections.clear();
         m_retainAfter.clear();
@@ -629,7 +629,7 @@ struct ExplicitOwnershipContext
                 }
 
                 // An undefined value of a reference-holding type is all-zero by convention (see
-                // `insertExplicitOwnership`), so it holds no references: nothing retains or
+                // the ownership rules in the header), so it holds no references: nothing retains or
                 // releases it, and whatever consumes it receives no reference.
                 if (as<IRUndefined>(inst))
                     continue;
@@ -921,6 +921,17 @@ bool holdsCountedReferences(IRType* type)
     return holdsReferenceOfKind(
         type,
         [](IRType* candidate) { return candidate->getOp() == kIROp_ClassType; });
+}
+
+bool CountedReferenceOpPolicy::isElementwiseOp(IROp op) const
+{
+    return op == kIROp_Retain || op == kIROp_Release;
+}
+
+bool CountedReferenceOpPolicy::doesOpAffectType(IROp op, IRType* type) const
+{
+    SLANG_RELEASE_ASSERT(isElementwiseOp(op));
+    return holdsCountedReferences(type);
 }
 
 bool holdsComReferences(IRType* type)

@@ -1,7 +1,6 @@
 // slang-ir-expand-aggregate-ops.cpp
 #include "slang-ir-expand-aggregate-ops.h"
 
-#include "slang-ir-explicit-ownership.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
@@ -10,40 +9,6 @@ namespace Slang
 {
 namespace
 {
-
-// ## The element-wise instructions
-//
-// The two functions below are the only places that name particular opcodes. The rest of the
-// pass works for any instruction that takes one operand and returns nothing.
-
-/// Return whether `op` is an instruction that the pass expands: one whose effect on an aggregate
-/// is its effect on every element of the aggregate.
-bool isElementwiseOp(IROp op)
-{
-    switch (op)
-    {
-    case kIROp_Retain:
-    case kIROp_Release:
-        return true;
-    default:
-        return false;
-    }
-}
-
-/// Return whether the element-wise instruction `op` does anything to a value of `type`. The pass
-/// emits nothing for an element that the instruction does not affect, such as the `int` field of
-/// a struct that is released.
-bool doesElementwiseOpAffectType(IROp op, IRType* type)
-{
-    switch (op)
-    {
-    case kIROp_Retain:
-    case kIROp_Release:
-        return holdsCountedReferences(type);
-    default:
-        SLANG_UNEXPECTED("not an element-wise instruction");
-    }
-}
 
 /// Identifies the function that applies `op` to every element of an array of type `arrayType`.
 struct ArrayHelperKey
@@ -63,8 +28,8 @@ struct ArrayHelperKey
 
 struct ExpandAggregateOpsContext
 {
-    explicit ExpandAggregateOpsContext(IRModule* module)
-        : m_module(module)
+    ExpandAggregateOpsContext(IRModule* module, const ElementwiseOpPolicy& policy)
+        : m_module(module), m_policy(policy)
     {
     }
 
@@ -98,7 +63,7 @@ struct ExpandAggregateOpsContext
             for (auto field : cast<IRStructType>(type)->getFields())
             {
                 auto fieldType = field->getFieldType();
-                if (!doesElementwiseOpAffectType(op, fieldType))
+                if (!m_policy.doesOpAffectType(op, fieldType))
                     continue;
                 emitElementwiseOp(
                     builder,
@@ -110,7 +75,7 @@ struct ExpandAggregateOpsContext
             for (UInt i = 0; i < type->getOperandCount(); i++)
             {
                 auto elementType = (IRType*)type->getOperand(i);
-                if (!doesElementwiseOpAffectType(op, elementType))
+                if (!m_policy.doesOpAffectType(op, elementType))
                     continue;
                 emitElementwiseOp(builder, op, builder.emitGetTupleElement(elementType, value, i));
             }
@@ -118,14 +83,14 @@ struct ExpandAggregateOpsContext
         case kIROp_ArrayType:
             {
                 auto arrayType = cast<IRArrayType>(type);
-                if (!doesElementwiseOpAffectType(op, arrayType->getElementType()))
+                if (!m_policy.doesOpAffectType(op, arrayType->getElementType()))
                     return;
                 auto helper = getArrayHelper(op, arrayType);
                 builder.emitCallInst(builder.getVoidType(), helper, 1, &value);
                 return;
             }
         default:
-            SLANG_ASSERT(doesElementwiseOpAffectType(op, type));
+            SLANG_ASSERT(m_policy.doesOpAffectType(op, type));
             builder.emitIntrinsicInst(builder.getVoidType(), op, 1, &value);
             return;
         }
@@ -219,7 +184,7 @@ struct ExpandAggregateOpsContext
             {
                 for (auto inst : block->getChildren())
                 {
-                    if (!isElementwiseOp(inst->getOp()))
+                    if (!m_policy.isElementwiseOp(inst->getOp()))
                         continue;
                     auto operandType = inst->getOperand(0)->getDataType();
                     if (isAggregateType((IRType*)unwrapAttributedType(operandType)))
@@ -238,14 +203,15 @@ struct ExpandAggregateOpsContext
     }
 
     IRModule* m_module;
+    const ElementwiseOpPolicy& m_policy;
     Dictionary<ArrayHelperKey, IRFunc*> m_arrayHelpers;
 };
 
 } // namespace
 
-void expandAggregateOps(IRModule* module)
+void expandAggregateOps(IRModule* module, const ElementwiseOpPolicy& policy)
 {
-    ExpandAggregateOpsContext context(module);
+    ExpandAggregateOpsContext context(module, policy);
     context.processModule();
 }
 

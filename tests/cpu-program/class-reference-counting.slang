@@ -284,6 +284,53 @@ void testMultipleComInterfaces()
     printf("value through the second interface: %d\n", scale.scale(7));
 }
 
+// Returns whether a COM query on `source` for the interface of `target` yields the pointer that
+// `target` holds. The query adds a reference to the object, which is released before returning.
+bool queryYieldsSamePointer(ICounter source, IScale target)
+{
+    __intrinsic_asm "([](auto const& source, auto const& target) { using Target = typename std::decay_t<decltype(target)>::Type; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target.get()); })($0, $1)";
+}
+
+bool queryYieldsSamePointer(IScale source, ICounter target)
+{
+    __intrinsic_asm "([](auto const& source, auto const& target) { using Target = typename std::decay_t<decltype(target)>::Type; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target.get()); })($0, $1)";
+}
+
+// Returns whether COM queries for `ISlangUnknown` on `first` and on `second` yield the same
+// pointer. The queries add references to the object, which are released before returning.
+bool queryUnknownIsSame(ICounter first, IScale second)
+{
+    __intrinsic_asm "([](auto const& first, auto const& second) { ISlangUnknown* a = nullptr; ISlangUnknown* b = nullptr; if (SLANG_FAILED(first->queryInterface(ISlangUnknown::getTypeGuid(), (void**)&a)) || SLANG_FAILED(second->queryInterface(ISlangUnknown::getTypeGuid(), (void**)&b))) return false; a->release(); b->release(); return a == b; })($0, $1)";
+}
+
+// Queries `source` for `ISlangUnknown`, and returns the reference count of `object` while the
+// result of the query is held. The result is released before returning.
+int64_t countWhileUnknownQueryHeld(IScale source, ScaledCounter object)
+{
+    __intrinsic_asm "([](auto const& source, void* object) { ISlangUnknown* unknown = nullptr; if (SLANG_FAILED(source->queryInterface(ISlangUnknown::getTypeGuid(), (void**)&unknown))) return int64_t(-1); int64_t count = *(int64_t*)object; unknown->release(); return count; })($0, $1)";
+}
+
+// An object that implements several COM interfaces has one identity: a query on any of its
+// interfaces finds each of the others, a query for `ISlangUnknown` yields the same pointer from
+// every interface, and every reference that a query adds is counted in the object header.
+[noinline]
+void testComIdentity()
+{
+    ScaledCounter object = new ScaledCounter(2);
+    ICounter counter = asCounterOfScaledCounter(object);
+    IScale scale = asScaleOfScaledCounter(object);
+    printf("query for IScale through ICounter: %d\n",
+           queryYieldsSamePointer(counter, scale) ? 1 : 0);
+    printf("query for ICounter through IScale: %d\n",
+           queryYieldsSamePointer(scale, counter) ? 1 : 0);
+    printf("same ISlangUnknown through both interfaces: %d\n",
+           queryUnknownIsSame(counter, scale) ? 1 : 0);
+    printf("count while a query result is held: %d\n",
+           int(countWhileUnknownQueryHeld(scale, object)));
+    printf("count after the query result is released: %d\n",
+           int(referenceCountAtObjectStart(object)));
+}
+
 [noinline]
 IScale makeScale(int value)
 {
@@ -400,6 +447,7 @@ export __extern_cpp int main()
     printf("COM only reference: %d\n", testComOnlyReference());
     testMultipleComInterfaces();
     printf("second COM interface only: %d\n", testSecondComInterfaceOnly());
+    testComIdentity();
     printf("struct copy: %d\n", testStructCopy());
     printf("borrowed parameters: %d\n", testBorrowedParameters());
     printf("array: %d\n", testArray());
