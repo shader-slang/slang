@@ -1591,15 +1591,105 @@ IRInst* lowerSimpleVal(IRGenContext* context, Val* val)
 
 static IRGeneric* getOuterGeneric(IRInst* value);
 
+/// Builds the reflection-name list of the arguments that `substSet` supplies to `genericDecl`.
+///
+/// The caller supplies default substitutions, so each generic's arguments are found by its
+/// declaration rather than by its position in an IR chain. One
+/// `FormatGenericArgReflectionNameList` operand covers ordinary arguments and packs alike: with
+/// `Rest = {float, bool}`, the arguments of `Layer<int, each Rest>` format as `int, float, bool`
+/// without the enclosing format having to predict the pack's length.
+static IRInst* emitGenericArgReflectionNameList(
+    IRGenContext* context,
+    SubstitutionSet substSet,
+    GenericDecl* genericDecl)
+{
+    Index parameterCount = 0;
+    for (auto member : genericDecl->getDirectMemberDecls())
+    {
+        if (isGenericParam(member))
+            ++parameterCount;
+    }
+
+    auto genericApp = substSet.findGenericAppDeclRef(genericDecl);
+    SLANG_RELEASE_ASSERT(genericApp);
+    auto args = genericApp->getArgs();
+    SLANG_RELEASE_ASSERT(args.getCount() >= parameterCount);
+    List<IRInst*> genericArgs;
+    for (Index i = 0; i < parameterCount; ++i)
+    {
+        IRInst* arg = nullptr;
+        if (auto typeArg = as<Type>(args[i]))
+            arg = lowerType(context, typeArg);
+        else
+            arg = lowerSimpleVal(context, args[i]);
+        SLANG_RELEASE_ASSERT(arg);
+        genericArgs.add(arg);
+    }
+    return context->irBuilder->emitFormatGenericArgReflectionNameList(
+        genericArgs.getCount(),
+        genericArgs.getBuffer());
+}
+
+/// Appends the reflection-name segment that identifies `lambdaDecl` by declaration rather than
+/// by source path.
+///
+/// Consider a lambda in a constructor, or in one of two overloads `add(uint)` and `add(int)`.
+/// Its enclosing callable is spelled `$init` or `add`, and reflection lookup cannot resolve that
+/// spelling to one declaration. The segment instead names the owning module and the hashed
+/// mangled name of the lambda; the mangled name encodes the signature of every enclosing
+/// callable, so overloads stay distinct. One argument group follows for each enclosing generic,
+/// outermost first: a lambda in `Layer<each T>.forward<each U>` becomes
+/// `__lambda_type("m", _Sh0123456789abcdef)<int, float><bool>`, which keeps the boundary
+/// between the two packs. The hash keeps the name at a fixed length however deeply the lambda
+/// is nested. The type checker resolves it against the module's own export table, where two
+/// declarations with the same hash are reported rather than confused.
+static void appendLambdaReflectionNameSegment(
+    IRGenContext* context,
+    SubstitutionSet substSet,
+    LambdaDecl* lambdaDecl,
+    StringBuilder& format,
+    List<IRInst*>& formatArgs)
+{
+    auto moduleDecl = findModuleDecl(lambdaDecl);
+    SLANG_RELEASE_ASSERT(moduleDecl && moduleDecl->getName());
+    auto moduleName = getText(moduleDecl->getName());
+    // The module name is spliced into a quoted literal inside a format string.
+    SLANG_RELEASE_ASSERT(
+        moduleName.indexOf('"') < 0 && moduleName.indexOf('\\') < 0 &&
+        moduleName.indexOf('{') < 0 && moduleName.indexOf('}') < 0);
+
+    // TODO: `getHashedName` is the 64-bit sdbm hash (`hash * 65599 + c`). Names that differ in
+    // one character cannot collide, and a collision within a module is reported (E30535) rather
+    // than resolved to another lambda, but the hash is linear, so colliding names can be
+    // constructed. A truncated SHA1 digest of the mangled name would mix properly; switching also
+    // requires `Module::findExportedDeclByHashedMangledName` to compute the same digest.
+    auto mangledName = getMangledName(context->astBuilder, lambdaDecl);
+    format << "__lambda_type(\"" << moduleName << "\", "
+           << getHashedName(mangledName.getUnownedSlice()) << ")";
+
+    List<GenericDecl*> genericDecls;
+    for (auto parent = lambdaDecl->parentDecl; parent; parent = parent->parentDecl)
+    {
+        if (auto genericDecl = as<GenericDecl>(parent))
+            genericDecls.add(genericDecl);
+    }
+    genericDecls.reverse();
+    for (auto genericDecl : genericDecls)
+    {
+        format << "<{}>";
+        formatArgs.add(emitGenericArgReflectionNameList(context, substSet, genericDecl));
+    }
+}
+
 /// Builds the semantic reflection name of a declaration reference.
 ///
 /// Generic arguments are represented as compile-time string operands so the
 /// name can be hoisted before those arguments become concrete. For example,
-/// `addInPlace<T>._lambda` becomes the format `addInPlace<{}>._lambda` with one
-/// `FormatGenericArgReflectionNameList` operand for all of its generic arguments. The same
-/// operation handles ordinary arguments and packs. For example, specializing
-/// `Layer<int, each Rest>` with `Rest = {float, bool}` produces `Layer<int, float, bool>` without
-/// requiring the outer format to predict the pack's length.
+/// `Wrapper<T>.Inner` becomes the format `Wrapper<{}>.Inner` with one
+/// `FormatGenericArgReflectionNameList` operand for all of its generic arguments.
+/// A path that passes through a lambda starts at that lambda instead, as described in
+/// `appendLambdaReflectionNameSegment`; for example, the `Differential` type of a differentiable
+/// lambda becomes `__lambda_type("m", _Sh...).Differential`.
 static IRInst* emitReflectionNameForDeclRef(IRGenContext* context, DeclRefBase* declRef)
 {
     auto builder = context->irBuilder;
@@ -1609,7 +1699,7 @@ static IRInst* emitReflectionNameForDeclRef(IRGenContext* context, DeclRefBase* 
     for (auto current = declRef; current; current = current->getParent())
     {
         auto decl = current->getDecl();
-        if (as<ExtensionDecl>(decl))
+        if (as<ExtensionDecl>(decl) || as<LambdaDecl>(decl))
         {
             declRefs.add(current);
             break;
@@ -1632,44 +1722,22 @@ static IRInst* emitReflectionNameForDeclRef(IRGenContext* context, DeclRefBase* 
             format << ".";
         isFirst = false;
 
-        if (auto name = decl->getName())
+        if (auto lambdaDecl = as<LambdaDecl>(decl))
         {
-            // Reflection lookup parses this path as source. For example, a lambda inside
-            // operator() needs `Context.operator().Lambda`, not `Context.().Lambda`.
+            appendLambdaReflectionNameSegment(context, substSet, lambdaDecl, format, formatArgs);
+        }
+        else if (auto name = decl->getName())
+        {
+            // Reflection lookup parses this path as source, so a member function appears with
+            // its declared spelling, such as `operator()`.
             if (as<FuncDecl>(maybeGetInner(decl)))
                 ASTPrinter::appendDeclName(decl, format);
             else
                 format << name->text;
             if (auto genericDecl = as<GenericDecl>(decl))
             {
-                List<IRInst*> genericArgs;
-                Index parameterCount = 0;
-                for (auto member : genericDecl->getDirectMemberDecls())
-                {
-                    if (isGenericParam(member))
-                        ++parameterCount;
-                }
-
-                // The caller supplies default substitutions, so each generic's arguments
-                // are identified by its declaration rather than its position in an IR chain.
-                auto genericApp = substSet.findGenericAppDeclRef(genericDecl);
-                SLANG_RELEASE_ASSERT(genericApp);
-                auto args = genericApp->getArgs();
-                SLANG_RELEASE_ASSERT(args.getCount() >= parameterCount);
-                for (Index i = 0; i < parameterCount; ++i)
-                {
-                    IRInst* arg = nullptr;
-                    if (auto typeArg = as<Type>(args[i]))
-                        arg = lowerType(context, typeArg);
-                    else
-                        arg = lowerSimpleVal(context, args[i]);
-                    SLANG_RELEASE_ASSERT(arg);
-                    genericArgs.add(arg);
-                }
                 format << "<{}>";
-                formatArgs.add(builder->emitFormatGenericArgReflectionNameList(
-                    genericArgs.getCount(),
-                    genericArgs.getBuffer()));
+                formatArgs.add(emitGenericArgReflectionNameList(context, substSet, genericDecl));
             }
         }
         else if (auto extensionDecl = as<ExtensionDecl>(decl))
@@ -6195,6 +6263,12 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     LoweredValInfo visitLambdaExpr(LambdaExpr*)
     {
         SLANG_UNEXPECTED("a valid ast should not contain an LambdaExpr.");
+        UNREACHABLE_RETURN(LoweredValInfo());
+    }
+
+    LoweredValInfo visitLambdaTypeExpr(LambdaTypeExpr*)
+    {
+        SLANG_UNEXPECTED("semantic checking replaces a LambdaTypeExpr with its declaration.");
         UNREACHABLE_RETURN(LoweredValInfo());
     }
 

@@ -9515,6 +9515,134 @@ static void _declareDifferentiableLambdaState(SemanticsVisitor* semantics, Lambd
     differentialDecl->addMember(selfDifferential);
 }
 
+/// Finds the module named `moduleName` among the modules visible from `scope`, or returns null.
+///
+/// A reflection lookup scope lists each module of the program as a sibling scope (see
+/// `ComponentType::_getOrCreateScopeForLegacyLookup`), so the search visits every sibling of
+/// every enclosing scope.
+static Module* findModuleVisibleFromScope(Scope* scope, UnownedStringSlice moduleName)
+{
+    for (auto outer = scope; outer; outer = outer->parent)
+    {
+        for (auto sibling = outer; sibling; sibling = sibling->nextSibling)
+        {
+            if (!sibling->containerDecl)
+                continue;
+            auto moduleDecl = getModuleDecl(sibling->containerDecl);
+            if (moduleDecl && moduleDecl->getName() &&
+                getText(moduleDecl->getName()).getUnownedSlice() == moduleName)
+                return moduleDecl->module;
+        }
+    }
+    return nullptr;
+}
+
+/// Resolves a `__lambda_type` reflection name to the specialized lambda type it identifies.
+///
+/// Consider `__lambda_type("m", _Sh0123456789abcdef)<int, float><bool>` for a lambda declared
+/// in `Layer<each T>.forward<each U>` of module `m`. We find `m` among the modules of the
+/// program, look the lambda up by the hash of its mangled name, and walk from the module down
+/// to the lambda. At each enclosing generic we apply the next argument group through
+/// `checkGenericAppWithCheckedArgs`, as `Linkage::specializeGeneric` does, so packs, argument
+/// coercions and constraint witnesses come from ordinary generic application; every other
+/// enclosing declaration contributes a member reference. No step looks a name up, which is why
+/// an enclosing constructor (`$init`) or an overloaded method resolves as reliably as any
+/// other parent.
+Expr* SemanticsExprVisitor::visitLambdaTypeExpr(LambdaTypeExpr* expr)
+{
+    auto module = findModuleVisibleFromScope(expr->scope, expr->moduleName.getUnownedSlice());
+    if (!module)
+    {
+        getSink()->diagnose(Diagnostics::LambdaTypeModuleNotFound{
+            .module = expr->moduleName,
+            .identity = expr->identity,
+            .expr = expr});
+        return CreateErrorExpr(expr);
+    }
+
+    bool isAmbiguous = false;
+    auto lambdaDecl = as<LambdaDecl>(
+        module->findExportedDeclByHashedMangledName(expr->identity.getUnownedSlice(), isAmbiguous));
+    if (isAmbiguous)
+    {
+        getSink()->diagnose(Diagnostics::LambdaTypeIdentityAmbiguous{
+            .module = expr->moduleName,
+            .identity = expr->identity,
+            .expr = expr});
+        return CreateErrorExpr(expr);
+    }
+    if (!lambdaDecl)
+    {
+        getSink()->diagnose(Diagnostics::LambdaTypeIdentityNotFound{
+            .module = expr->moduleName,
+            .identity = expr->identity,
+            .expr = expr});
+        return CreateErrorExpr(expr);
+    }
+
+    // The declarations from just below the module down to the lambda, outermost first. A
+    // `FileDecl` is transparent: its members are referenced as members of the module.
+    List<Decl*> path;
+    Count genericCount = 0;
+    for (Decl* decl = lambdaDecl; decl && !as<ModuleDecl>(decl); decl = decl->parentDecl)
+    {
+        if (as<FileDecl>(decl))
+            continue;
+        if (as<GenericDecl>(decl))
+            ++genericCount;
+        path.add(decl);
+    }
+    path.reverse();
+
+    if (genericCount != expr->genericArgGroups.getCount())
+    {
+        getSink()->diagnose(Diagnostics::LambdaTypeGenericGroupCountMismatch{
+            .identity = expr->identity,
+            .expected = int(genericCount),
+            .got = int(expr->genericArgGroups.getCount()),
+            .expr = expr});
+        return CreateErrorExpr(expr);
+    }
+
+    DeclRef<Decl> current;
+    Index groupIndex = 0;
+    for (Index i = 0; i < path.getCount(); ++i)
+    {
+        auto decl = path[i];
+        DeclRef<Decl> declRef =
+            current ? m_astBuilder->getMemberDeclRef(current, decl) : makeDeclRef(decl);
+        auto genericDeclRef = declRef.as<GenericDecl>();
+        if (!genericDeclRef)
+        {
+            current = declRef;
+            continue;
+        }
+
+        auto group = as<GenericAppExpr>(expr->genericArgGroups[groupIndex++]);
+        SLANG_RELEASE_ASSERT(group);
+        auto baseExpr = m_astBuilder->create<DeclRefExpr>();
+        baseExpr->declRef = genericDeclRef;
+        baseExpr->loc = group->loc;
+        group->functionExpr = baseExpr;
+        for (auto& arg : group->arguments)
+            arg = CheckTerm(arg);
+        // Each group lists every argument of its generic, so an empty trailing pack is empty
+        // rather than left for call-site inference.
+        auto specialized = as<DeclRefExpr>(
+            checkGenericAppWithCheckedArgs(group, /* requireCompleteGenericApp */ true));
+        if (!specialized)
+            return CreateErrorExpr(expr);
+
+        // Generic application yields a reference to the generic's inner declaration, which is
+        // the next element of the path.
+        current = specialized->declRef;
+        ++i;
+        SLANG_RELEASE_ASSERT(i < path.getCount() && current.getDecl() == path[i]);
+    }
+    SLANG_RELEASE_ASSERT(current.getDecl() == lambdaDecl);
+    return ConstructDeclRefExpr(current, nullptr, lambdaDecl->getName(), expr->loc, expr);
+}
+
 /// Checks a lambda and synthesizes its anonymous callable type.
 Expr* SemanticsExprVisitor::visitLambdaExpr(LambdaExpr* lambdaExpr)
 {

@@ -914,6 +914,10 @@ class ModuleDecl : public NamespaceDeclBase
     /// Find a declaration exported from this module by its `mangledName`.
     ///
     Decl* _findSerializedDeclByMangledExportName(UnownedStringSlice const& mangledName);
+
+    /// Append the mangled names of all serialized exports, without deserializing them.
+    ///
+    void _getSerializedExportMangledNames(List<UnownedStringSlice>& outNames);
 };
 
 // Represents a transparent scope of declarations that are defined in a single source file.

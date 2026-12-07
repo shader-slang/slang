@@ -323,10 +323,11 @@ bool SemanticsVisitor::TryCheckGenericOverloadCandidateTypes(
         argFoldingKind = ConstantFoldingKind::SpecializationConstant;
     }
 
-    // Only allow constructing a PartialGenericAppExpr when referencing a callable decl.
-    // Other types of generic decls must be fully specified.
+    // Only allow constructing a PartialGenericAppExpr when referencing a callable decl, and only
+    // when the caller has not declared the explicit arguments complete. Other types of generic
+    // decls must be fully specified.
     bool allowPartialGenericApp = false;
-    if (as<CallableDecl>(genericDeclRef.getDecl()->inner))
+    if (as<CallableDecl>(genericDeclRef.getDecl()->inner) && !context.requireCompleteGenericApp)
     {
         allowPartialGenericApp = true;
     }
@@ -4228,7 +4229,13 @@ Expr* SemanticsExprVisitor::visitGenericAppExpr(GenericAppExpr* genericAppExpr)
 }
 
 /// Check a generic application where the operands have already been checked.
-Expr* SemanticsVisitor::checkGenericAppWithCheckedArgs(GenericAppExpr* genericAppExpr)
+///
+/// When `requireCompleteGenericApp` is set, the explicit arguments are the whole argument list,
+/// so a callable generic is never left partially applied; see
+/// `OverloadResolveContext::requireCompleteGenericApp`.
+Expr* SemanticsVisitor::checkGenericAppWithCheckedArgs(
+    GenericAppExpr* genericAppExpr,
+    bool requireCompleteGenericApp)
 {
     // We are applying a generic to arguments, but there might be multiple generic
     // declarations with the same name, so this becomes a specialized case of
@@ -4262,6 +4269,7 @@ Expr* SemanticsVisitor::checkGenericAppWithCheckedArgs(GenericAppExpr* genericAp
     context.loc = genericAppExpr->loc;
     context.sourceScope = m_outerScope;
     context.baseExpr = GetBaseExpr(baseExpr);
+    context.requireCompleteGenericApp = requireCompleteGenericApp;
 
     AddGenericOverloadCandidates(baseExpr, context);
 

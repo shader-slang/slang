@@ -3094,12 +3094,9 @@ static void parseGenericClose(Parser* parser)
             .location = parser->tokenReader.peekToken().loc});
 }
 
-static Expr* parseGenericApp(Parser* parser, Expr* base)
+/// Parses a `<...>` generic argument list into `genericApp`, leaving its `functionExpr` alone.
+static void parseGenericAppArgs(Parser* parser, GenericAppExpr* genericApp)
 {
-    GenericAppExpr* genericApp = parser->astBuilder->create<GenericAppExpr>();
-
-    genericApp->loc = base->loc;
-    genericApp->functionExpr = base;
     auto opLess = parser->ReadToken(TokenType::OpLess);
     genericApp->argumentDelimeterLocs.add(opLess.loc);
     parser->genericDepth++;
@@ -3124,6 +3121,15 @@ static Expr* parseGenericApp(Parser* parser, Expr* base)
     parser->genericDepth--;
 
     parseGenericClose(parser);
+}
+
+static Expr* parseGenericApp(Parser* parser, Expr* base)
+{
+    GenericAppExpr* genericApp = parser->astBuilder->create<GenericAppExpr>();
+
+    genericApp->loc = base->loc;
+    genericApp->functionExpr = base;
+    parseGenericAppArgs(parser, genericApp);
     return genericApp;
 }
 
@@ -3466,6 +3472,31 @@ static Expr* parseDispatch(Parser* parser)
     return dispatchExpr;
 }
 
+/// Parses `__lambda_type("module", identity)<args>...`, the reflection-name form that refers to
+/// a lambda type by declaration identity. Each `<...>` group belongs to one enclosing generic of
+/// the lambda, outermost first; see `LambdaTypeExpr`.
+static Expr* parseLambdaType(Parser* parser)
+{
+    auto expr = parser->astBuilder->create<LambdaTypeExpr>();
+    expr->scope = parser->currentScope;
+
+    parser->ReadToken(TokenType::LParent);
+    expr->moduleName =
+        getStringLiteralTokenValue(parser->ReadToken(TokenType::StringLiteral), parser->sink);
+    parser->ReadToken(TokenType::Comma);
+    expr->identity = parser->ReadToken(TokenType::Identifier).getContent();
+    parser->ReadToken(TokenType::RParent);
+
+    while (parser->LookAheadToken(TokenType::OpLess))
+    {
+        auto group = parser->astBuilder->create<GenericAppExpr>();
+        group->loc = parser->tokenReader.peekLoc();
+        parseGenericAppArgs(parser, group);
+        expr->genericArgGroups.add(group);
+    }
+    return expr;
+}
+
 static Expr* parseMakeGraphicsPipeline(Parser* parser)
 {
     MakeGraphicsPipelineExpr* pipelineExpr = parser->astBuilder->create<MakeGraphicsPipelineExpr>();
@@ -3495,6 +3526,11 @@ static NodeBase* parseDispatch(Parser* parser, void* /* unused */)
 static NodeBase* parseMakeGraphicsPipeline(Parser* parser, void* /* unused */)
 {
     return parseMakeGraphicsPipeline(parser);
+}
+
+static NodeBase* parseLambdaType(Parser* parser, void* /* unused */)
+{
+    return parseLambdaType(parser);
 }
 
 static Expr* parseRayPipelineCall(Parser* parser, RayPipelineCallExpr::Kind kind)
@@ -12016,6 +12052,7 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     _makeParseExpr("__dispatch_kernel", parseDispatchKernel),
     _makeParseExpr("dispatch", parseDispatch),
     _makeParseExpr("__makeGraphicsPipeline", parseMakeGraphicsPipeline),
+    _makeParseExpr("__lambda_type", parseLambdaType),
     _makeParseExpr("__setRayMiss", parseSetRayMiss),
     _makeParseExpr("__setRayHitShader", parseSetRayHitShader),
     _makeParseExpr("__setRayHitGroup", parseSetRayHitGroup),

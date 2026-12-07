@@ -341,6 +341,52 @@ UnownedStringSlice Module::getExportedDeclMangledName(Index index)
     return m_mangledExportPool.getSlices()[index];
 }
 
+Decl* Module::findExportedDeclByHashedMangledName(
+    const UnownedStringSlice& hashedName,
+    bool& outIsAmbiguous)
+{
+    outIsAmbiguous = false;
+    if (!m_hashedExportMangledNamesBuilt)
+    {
+        m_hashedExportMangledNamesBuilt = true;
+
+        // A deserialized module keeps its export table in the serialized data. Reading only its
+        // keys avoids deserializing every declaration, as `findExportedDeclByMangledName` does.
+        List<UnownedStringSlice> mangledNames;
+        if (m_moduleDecl->isUsingOnDemandDeserializationForExports())
+        {
+            m_moduleDecl->_getSerializedExportMangledNames(mangledNames);
+        }
+        else
+        {
+            ensureExportLookupAcceleratorBuilt();
+            for (auto mangledName : m_mangledExportPool.getSlices())
+                mangledNames.add(mangledName);
+        }
+
+        // Each mangled name appears once in the export table, so a repeated digest is a
+        // genuine collision between two declarations.
+        for (auto mangledName : mangledNames)
+        {
+            auto digest = getHashedName(mangledName);
+            if (auto existing = m_hashedExportMangledNames.tryGetValue(digest))
+                *existing = String();
+            else
+                m_hashedExportMangledNames.add(digest, mangledName);
+        }
+    }
+
+    auto mangledName = m_hashedExportMangledNames.tryGetValue(String(hashedName));
+    if (!mangledName)
+        return nullptr;
+    if (mangledName->getLength() == 0)
+    {
+        outIsAmbiguous = true;
+        return nullptr;
+    }
+    return findExportedDeclByMangledName(mangledName->getUnownedSlice());
+}
+
 SLANG_NO_THROW SlangResult SLANG_MCALL Module::serialize(ISlangBlob** outSerializedBlob)
 {
     SLANG_AST_BUILDER_RAII(m_astBuilder);
