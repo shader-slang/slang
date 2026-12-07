@@ -3571,8 +3571,7 @@ static void HandleIncludeDirective(PreprocessorDirectiveContext* context)
     {
         StringBuilder pathSB;
         Expect(context, TokenType::OpLess, PreprocessorExpectDiag::TokenInDirective, &pathToken);
-        while (PeekRawTokenType(context) != TokenType::OpGreater &&
-               PeekRawTokenType(context) != TokenType::EndOfFile)
+        while (!IsEndOfLine(context) && PeekRawTokenType(context) != TokenType::OpGreater)
         {
             pathSB << AdvanceRawToken(context).getLogicalSpelling();
         }
