@@ -1,0 +1,58 @@
+name: CI (h-slang)
+
+# The h-slang branch carries the heterogeneous (HGVM) work and is kept in sync
+# with master by periodic merges. The main CI workflow (ci.yml) only runs for
+# pull requests that target master, so this workflow gives pull requests that
+# target h-slang a reduced but substantive gate: a Windows x86_64 release
+# build, the GPU tests on a T4 runner, and the no-GPU tests, which include the
+# slangi/HGVM interpreter tests that the GPU tier skips.
+#
+# The file exists only on h-slang. Master never touches it, so master syncs do
+# not conflict on it, and it reuses master's ci-slang-build.yml and
+# ci-slang-test.yml, so a sync that changes their inputs fails here right away.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [h-slang]
+    types: [opened, synchronize, reopened, ready_for_review]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-windows-release-cl-x86_64:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    uses: ./.github/workflows/ci-slang-build.yml
+    # id-token is requested for the reusable workflow's GCP Workload Identity
+    # auth step; it is never part of the default GITHUB_TOKEN.
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: release
+      runs-on: '["Windows", "self-hosted", "build"]'
+
+  test-windows-release-cl-x86_64-cpu:
+    needs: [build-windows-release-cl-x86_64]
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: release
+      runs-on: '["windows-2022"]'
+      gpu-tier: nogpu
+
+  test-windows-release-cl-x86_64-t4:
+    needs: [build-windows-release-cl-x86_64]
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: release
+      runs-on: '["Windows", "self-hosted", "GCP-T4"]'
+      gpu-tier: t4
