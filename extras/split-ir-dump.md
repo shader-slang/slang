@@ -91,7 +91,6 @@ Sections:
 ## Directory Naming
 
 The script automatically finds the next available directory:
-
 - First run: `dump-000/`
 - Second run: `dump-001/`
 - Third run: `dump-002/`
@@ -104,7 +103,6 @@ This prevents overwriting previous analyses.
 The Slang compiler provides several options for dumping IR:
 
 ### `-dump-ir`
-
 Dumps IR after every compilation pass. This is the most comprehensive option and generates output for all passes in the pipeline.
 
 ```bash
@@ -112,7 +110,6 @@ slangc.exe -dump-ir -target spirv-asm -o tmp.spv test.slang | python extras/spli
 ```
 
 ### `-dump-ir-before <pass-name>`
-
 Dumps IR only before the specified pass. Can be specified multiple times for different passes.
 
 ```bash
@@ -124,7 +121,6 @@ slangc.exe -dump-ir-before specializeModule -dump-ir-before eliminateDeadCode -t
 ```
 
 ### `-dump-ir-after <pass-name>`
-
 Dumps IR only after the specified pass. Can be specified multiple times for different passes.
 
 ```bash
@@ -136,7 +132,6 @@ slangc.exe -dump-ir-after specializeModule -dump-ir-after eliminateDeadCode -tar
 ```
 
 ### Combining Options
-
 You can combine `-dump-ir-before` and `-dump-ir-after` to dump IR around specific passes:
 
 ```bash
@@ -192,7 +187,6 @@ cat dump-000/032-AFTER-specializeModule.txt
 ```
 
 **Better approach**: Use selective dumping from the start:
-
 ```bash
 slangc.exe -dump-ir-before specializeModule -dump-ir-after specializeModule -target spirv-asm -o tmp.spv test.slang > specializeModule.dump
 ```
@@ -233,7 +227,6 @@ Make sure you're passing the correct path to the dump file.
 ### No sections found
 
 Your dump might be incomplete. Try:
-
 1. Adding `-target spirv-asm` to see full pipeline
 2. Checking if compilation succeeded
 3. Verifying the dump file isn't empty
