@@ -3,7 +3,7 @@
 // support VkPhysicalDeviceShaderAtomicFloat2FeaturesEXT::shaderBufferFloat16AtomicAdd.
 //
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute -emit-spirv-directly -O2
-//DISABLE_TEST(compute, vulkan):COMPARE_COMPUTE_EX(filecheck-buffer=BUFFER):-vk -compute -shaderobj -output-using-type -emit-spirv-directly -Xslang -O2
+//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUFFER):-vk -compute -shaderobj -output-using-type -emit-spirv-directly -Xslang -O2
 
 // SPIRV: OpCapability AtomicFloat16AddEXT
 // SPIRV: OpExtension "SPV_EXT_shader_atomic_float16_add"
