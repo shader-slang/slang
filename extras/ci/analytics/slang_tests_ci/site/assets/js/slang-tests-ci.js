@@ -111,7 +111,7 @@
 
   async function load() {
     try {
-      const response = await fetch(root.dataset.source);
+      const response = await fetch(root.dataset.source, {cache: "no-cache"});
       if (!response.ok) throw new Error(`Data request returned HTTP ${response.status}`);
       data = await response.json();
       if (!data.summary?.matrix?.length || !data.files?.length || !data.jobs?.length) throw new Error("Coverage snapshot is incomplete");

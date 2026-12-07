@@ -246,7 +246,7 @@
 
   async function load() {
     try {
-      const response = await fetch(root.dataset.history);
+      const response = await fetch(root.dataset.history, {cache: "no-cache"});
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const {schema_version: version, runs} = await response.json();
       if (version !== 1 || !runs?.length) throw new Error("History data is empty or incompatible");

@@ -3,6 +3,7 @@
 
 """Publish the static tracker and its public data into the analytics site."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -10,6 +11,7 @@ import shutil
 from history import import_records, regenerate
 
 SITE = Path(__file__).with_name("site")
+FONT_LICENSE = Path(__file__).resolve().parents[4] / "LICENSES/OFL-1.1.txt"
 PUBLIC_FILES = (
     "dashboard.json", "summary.json", "coverage.csv", "jobs.csv", "files.csv",
     "cases.csv", "uncovered-files.csv", "history.csv", "REPORT.md",
@@ -34,6 +36,18 @@ def validate(data):
 
 def publish_site(destination):
     shutil.copytree(SITE, destination, dirs_exist_ok=True)
+    shutil.copyfile(FONT_LICENSE, destination / "assets/fonts/OFL-1.1.txt")
+    assets = sorted(path for path in (SITE / "assets").rglob("*") if path.suffix in {".css", ".js", ".woff2"})
+    digest = hashlib.sha256()
+    for path in assets:
+        content = path.read_bytes()
+        if path.suffix in {".css", ".js"}:
+            content = content.replace(b"\r\n", b"\n")
+        digest.update(content)
+    version = digest.hexdigest()[:12].encode("ascii")
+    for name in ("index.html", "history/index.html"):
+        page = destination / name
+        page.write_bytes(page.read_bytes().replace(b"__ASSET_VERSION__", version))
 
 
 def publish_snapshot(source, destination):

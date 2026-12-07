@@ -1,8 +1,19 @@
 /* SPDX-FileCopyrightText: 2026 The Khronos Group, Inc.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception */
+@font-face {
+  font-family: Poppins;
+  src: url("../fonts/Poppins-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: Chivo;
+  src: url("../fonts/Chivo-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; background: #f7f7f7; font: 1rem/1.5 system-ui, sans-serif; }
-h1, h2, h3 { line-height: 1.2; margin: 0 0 .5rem; }
+body { margin: 0; background: #f7f7f7; font: 1rem/1.5 Poppins, sans-serif; }
+h1, h2, h3 { font-family: Chivo, sans-serif; line-height: 1.2; margin: 0 0 .5rem; }
 p { margin: 0 0 1rem; }
 a { color: #105f65; }
 .container { max-width: 1200px; margin-inline: auto; padding-inline: 1.25rem; }
