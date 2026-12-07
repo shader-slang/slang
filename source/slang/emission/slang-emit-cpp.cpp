@@ -2392,6 +2392,48 @@ void CPPSourceEmitter::_emitForwardDeclarations(const List<EmitAction>& actions)
     }
 }
 
+void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerCallees(
+    const List<EmitAction>& actions)
+{
+    // `emitModuleImpl` emits every global variable before every function definition, so a
+    // function that the initializer of a global variable calls is declared up front. Consider
+    // `static S g = makeS(4);`: the initializer of `g` calls `makeS`, whose definition follows
+    // the definition of `g`.
+    HashSet<IRInst*> declaredFuncs;
+    for (auto action : actions)
+    {
+        if (action.level == EmitAction::Level::ForwardDeclaration &&
+            action.inst->getOp() == kIROp_Func)
+            declaredFuncs.add(action.inst);
+    }
+
+    for (auto action : actions)
+    {
+        auto globalVar = as<IRGlobalVar>(action.inst);
+        if (!globalVar || action.level != EmitAction::Level::Definition)
+            continue;
+        for (auto block : globalVar->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                auto call = as<IRCall>(inst);
+                if (!call)
+                    continue;
+                auto callee = as<IRFunc>(call->getCallee());
+                if (!callee || !declaredFuncs.add(callee))
+                    continue;
+
+                const bool isExternC = shouldWrapInExternCBlock(callee);
+                if (isExternC)
+                    m_writer->emit("extern \"C\" {\n");
+                emitForwardDeclaration(callee);
+                if (isExternC)
+                    m_writer->emit("}\n");
+            }
+        }
+    }
+}
+
 void CPPSourceEmitter::emitModuleImpl(IRModule* module, DiagnosticSink* sink)
 {
     SLANG_UNUSED(sink);
@@ -2400,6 +2442,7 @@ void CPPSourceEmitter::emitModuleImpl(IRModule* module, DiagnosticSink* sink)
     computeEmitActions(module, actions);
 
     _emitForwardDeclarations(actions);
+    _emitForwardDeclarationsOfGlobalVarInitializerCallees(actions);
 
     {
         // Output all the thread locals

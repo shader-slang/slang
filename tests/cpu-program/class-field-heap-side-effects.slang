@@ -81,7 +81,7 @@ int writeReadWriteThroughInterface(ReadableCounter c)
     return r;
 }
 
-static Counter gShared;
+static Counter gShared = new Counter(0);
 
 [noinline]
 int readShared()

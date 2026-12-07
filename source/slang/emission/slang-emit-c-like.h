@@ -850,5 +850,9 @@ protected:
     HashSet<String> m_reportedDiagnosticKeys;
 };
 
+/// Return whether the declaration and definition of `func` are wrapped in `extern "C" { ... }`,
+/// which is the case when it has an `ExternCDecoration`.
+bool shouldWrapInExternCBlock(IRFunc* func);
+
 } // namespace Slang
 #endif

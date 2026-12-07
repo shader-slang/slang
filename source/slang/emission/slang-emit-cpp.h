@@ -100,6 +100,10 @@ protected:
 
     void _emitForwardDeclarations(const List<EmitAction>& actions);
 
+    /// Emit a forward declaration of every function that the initializer of a global variable
+    /// calls, because global variables are emitted before function definitions.
+    void _emitForwardDeclarationsOfGlobalVarInitializerCallees(const List<EmitAction>& actions);
+
     void _emitInOutParamType(IRType* type, String const& name, IRType* valueType);
 
     static TypeDimension _getTypeDimension(IRType* type, bool vecSwap);

@@ -32,9 +32,13 @@ struct Holder
     Counter counter;
 }
 
-Counter global;
-//CHECK:^^^^^^ a variable of class type must be initialized
-//CHECK:^^^^^^ variable 'global' of class type 'Counter' must be initialized, for example with `new`
+// A global shader parameter gets its value from the application, so it needs no initializer.
+// Type layout rejects a class shader parameter, which is outside this `-no-codegen` test.
+Counter shaderParameter;
+
+static Counter global;
+//CHECK:       ^^^^^^ a variable of class type must be initialized
+//CHECK:       ^^^^^^ variable 'global' of class type 'Counter' must be initialized, for example with `new`
 
 void use()
 {

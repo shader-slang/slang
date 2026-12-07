@@ -3949,10 +3949,12 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
     // a variable or field of class type. Consider `Counter c;`: we reject it rather than leave
     // `c` referring to no object. A field is exempt from that error, because a constructor of
     // its enclosing type assigns it; implicitly constructing a `Node next;` field of
-    // `class Node` would instead construct another `Node` without end.
+    // `class Node` would instead construct another `Node` without end. A global shader parameter
+    // is exempt as well: its value comes from the application, and type layout reports that a
+    // class cannot be a shader parameter.
     const bool isClassTyped = isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(varDecl->getType()));
     if (isClassTyped && !varDecl->initExpr && as<VarDecl>(varDecl) &&
-        !as<AggTypeDeclBase>(getParentDecl(varDecl)))
+        !as<AggTypeDeclBase>(getParentDecl(varDecl)) && !isGlobalShaderParameter(varDecl))
     {
         getSink()->diagnose(Diagnostics::ClassVariableRequiresInitializer{
             .type = varDecl->getType(),
