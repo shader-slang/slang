@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// TEST:INTERPRET(hgvm,filecheck=CHECK): -api vulkan -entry constructorOverflow
-// TEST:INTERPRET(hgvm,filecheck=CHECK): -api vulkan -entry resizeOverflow
+// TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api vulkan -entry constructorOverflow
+// TEST:INTERPRET(hgvm,filecheck=CHECK,exit-code=1): -api vulkan -entry resizeOverflow
 // CHECK: result code = 1
 // CHECK: assertion failed
 

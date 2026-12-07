@@ -6,6 +6,7 @@
 #include "core/slang-blob.h"
 #include "core/slang-io.h"
 #include "core/slang-std-writers.h"
+#include "core/slang-test-tool-util.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "slangi-options.h"
@@ -395,14 +396,18 @@ int main(int argc, const char* const* argv)
     SlangITool::Options options;
     bool shouldExit = false;
     if (SLANG_FAILED(SlangITool::parseOptions(stdWriters, argc, argv, options, shouldExit)))
-        return -1;
+        return int(ToolReturnCode::Failed);
     if (shouldExit)
         return 0;
 
-    SlangResult result;
+    // The legacy interpreter returns the value that the program's `main` returns, and slangi
+    // exits with it as a native program would. The HGVM paths return the status of the tool
+    // instead, so we map it through TestToolUtil::getReturnCode as the test server does; for
+    // example, a program that fails at run time exits with 1 on both paths.
+    int exitCode;
     if (options.useLegacyInterpreter)
     {
-        result = compileAndRunLegacy(
+        exitCode = compileAndRunLegacy(
             options.fileName.getUnownedSlice(),
             options.entryPointName.getBuffer(),
             options.additionalSearchPaths,
@@ -414,6 +419,7 @@ int main(int argc, const char* const* argv)
     else
     {
 #if SLANGI_ENABLE_HGVM
+        SlangResult result;
         if (Path::getPathExt(options.fileName.getUnownedSlice()) == toSlice("hgbc"))
         {
             result = loadAndRunHGBC(
@@ -445,11 +451,12 @@ int main(int argc, const char* const* argv)
                 options.reportCheckpointIntermediates,
                 stdWriters);
         }
+        exitCode = int(TestToolUtil::getReturnCode(result));
 #else
         fprintf(stderr, "slangi was built without slang-rhi and cannot execute HGVM programs.\n");
-        result = SLANG_FAIL;
+        exitCode = int(ToolReturnCode::Failed);
 #endif
     }
     slang::shutdown();
-    return result;
+    return exitCode;
 }

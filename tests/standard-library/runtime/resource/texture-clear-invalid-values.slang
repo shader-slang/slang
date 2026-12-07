@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// TEST:INTERPRET(hgvm,filecheck=DEPTH): -api vulkan -entry invalidDepth
-// TEST:INTERPRET(hgvm,filecheck=STENCIL): -api vulkan -entry invalidStencil
-// TEST:INTERPRET(hgvm,filecheck=DEPTH): -api d3d12 -entry invalidDepth
-// TEST:INTERPRET(hgvm,filecheck=STENCIL): -api d3d12 -entry invalidStencil
-// TEST:INTERPRET(hgvm,filecheck=MIPS): -api vulkan -entry invalidMipCount
-// TEST:INTERPRET(hgvm,filecheck=MIPS): -api d3d12 -entry invalidMipCount
+// TEST:INTERPRET(hgvm,filecheck=DEPTH,exit-code=1): -api vulkan -entry invalidDepth
+// TEST:INTERPRET(hgvm,filecheck=STENCIL,exit-code=1): -api vulkan -entry invalidStencil
+// TEST:INTERPRET(hgvm,filecheck=DEPTH,exit-code=1): -api d3d12 -entry invalidDepth
+// TEST:INTERPRET(hgvm,filecheck=STENCIL,exit-code=1): -api d3d12 -entry invalidStencil
+// TEST:INTERPRET(hgvm,filecheck=MIPS,exit-code=1): -api vulkan -entry invalidMipCount
+// TEST:INTERPRET(hgvm,filecheck=MIPS,exit-code=1): -api d3d12 -entry invalidMipCount
 // DEPTH: result code = 1
 // DEPTH: HGVM depth clear value must be finite and in [0, 1]
 // STENCIL: result code = 1
