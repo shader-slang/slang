@@ -45,7 +45,8 @@ checkout that has the published tracker:
 python3 extras/ci/analytics/slang_tests_ci/history.py /tmp/slang-test/history /path/to/analytics/slang-tests-ci/data/history
 ```
 
-Commit the new run records and regenerated index and CSV in the analytics repo.
+Commit the new run records and regenerated index and CSV, then publish the
+commit to `main` in the analytics repo.
 The full-history charts use the sample date to place a replay in its week.
 
 ## Counting

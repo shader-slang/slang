@@ -91,7 +91,6 @@
       ctx.stroke();
     }
 
-    const runTypes = ["replay", "original"].map((kind) => points.filter((point) => point.kind === kind));
     for (let series = 0; series < points[0].values.length; series++) {
       const {color, dash} = seriesStyles[series];
       ctx.strokeStyle = color;
@@ -99,14 +98,16 @@
       ctx.lineWidth = 2;
       ctx.setLineDash(dash);
       ctx.beginPath();
-      for (const runs of runTypes) {
+      for (const kind of ["replay", "original"]) {
         let previousVersion;
-        for (const point of runs) {
+        for (const point of points) {
           const value = point.values[series];
+          // A missing value breaks both lines, even when it came from the other run type.
           if (!Number.isFinite(value)) {
             previousVersion = undefined;
             continue;
           }
+          if (point.kind !== kind) continue;
           if (previousVersion === point.version) ctx.lineTo(x(point.date), y(value));
           else ctx.moveTo(x(point.date), y(value));
           previousVersion = point.version;
