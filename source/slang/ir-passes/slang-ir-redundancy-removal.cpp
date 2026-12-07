@@ -602,6 +602,16 @@ bool tryRemoveRedundantStore(
                 hasAddrUse = true;
             }
             break;
+        case kIROp_Call:
+            if (canCallAccessAddress(
+                    func,
+                    as<IRCall>(next),
+                    store->getPtr(),
+                    calleeSideEffectCache))
+            {
+                hasAddrUse = true;
+            }
+            break;
         default:
             if (canInstHaveSideEffectAtAddress(func, next, store->getPtr(), calleeSideEffectCache))
             {

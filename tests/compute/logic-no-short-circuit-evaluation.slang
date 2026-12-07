@@ -1,8 +1,8 @@
-//TEST(compute):SIMPLE(filecheck=SM5):-target hlsl -profile cs_5_1 -entry computeMain
-//TEST(compute):SIMPLE(filecheck=HLSL2018):-target hlsl -profile cs_6_0 -capability hlsl_2018 -entry computeMain
-//TEST(compute):SIMPLE(filecheck=SM6):-target hlsl -profile cs_6_0 -entry computeMain
-//TEST(compute):SIMPLE(filecheck=WGS):-target wgsl -stage compute -entry computeMain
-//TEST(compute):SIMPLE(filecheck=MTL):-target metal -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=SM5):-target hlsl -profile cs_5_1 -entry computeMain
+//TEST:SIMPLE(filecheck=HLSL2018):-target hlsl -profile cs_6_0 -capability hlsl_2018 -entry computeMain
+//TEST:SIMPLE(filecheck=SM6):-target hlsl -profile cs_6_0 -entry computeMain
+//TEST:SIMPLE(filecheck=WGS):-target wgsl -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=MTL):-target metal -stage compute -entry computeMain
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHK): -output-using-type -xslang -Wno-30056
 
 // Testnig logical-AND, logical-OR and ternary operator with non-scalar operands

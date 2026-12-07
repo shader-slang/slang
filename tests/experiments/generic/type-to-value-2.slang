@@ -1,10 +1,10 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
 /* Test here is to try and associate a value with a type
 
 Lets see if we can do something with a built in type
 
-Doesn't work because 
+Doesn't work because
 
 error 30052: invalid swizzle pattern 'getType' on type 'int'
     let type = i.getType();
@@ -38,11 +38,11 @@ extension float : IHasType
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
 
     int i;
     let type = i.getType();
-    
+
     outputBuffer[dispatchThreadID.x] = int(type);
 }

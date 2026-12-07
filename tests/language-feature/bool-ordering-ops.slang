@@ -17,7 +17,7 @@
 // result of each comparison goes to its own group of four elements in `output`, one element
 // per thread.
 
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK,targets=all):-compute -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK,targets=all):-compute -shaderobj -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 1 0 1], stride=4):name=A
 StructuredBuffer<uint> A;
