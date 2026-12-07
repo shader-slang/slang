@@ -14,6 +14,13 @@
 
 RWStructuredBuffer<int> outputBuffer;
 
+// A `static const` initializer is lowered to a module-scope instruction, not to a function body.
+static const int kGlobalQuotient = int(0x80000000U) / -1;
+//WGSL:                                             ^ error E56116
+//WGSL:                                             ^ the value of expression -2147483648 / -1 is target-defined
+//HLSL:                                             ^ error E56116
+//HLSL:                                             ^ the value of expression -2147483648 / -1 is target-defined
+
 [numthreads(1, 1, 1)]
 void computeMain()
 {
@@ -55,4 +62,6 @@ void computeMain()
     // Well-defined operations are folded and accepted on every target.
     outputBuffer[8] = intMin / one;
     outputBuffer[9] = one << (width - 1);
+
+    outputBuffer[10] = kGlobalQuotient;
 }

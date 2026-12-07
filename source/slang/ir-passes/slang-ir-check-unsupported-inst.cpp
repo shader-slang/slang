@@ -222,31 +222,45 @@ static bool doesTargetRejectTargetDefinedConstantIntOp(TargetRequest* target, IR
     return false;
 }
 
+/// Report E56116 for `inst` if it is an integer operation with constant operands and a
+/// target-defined result that `target` rejects.
+static void checkTargetDefinedConstantIntOp(
+    IRInst* inst,
+    TargetRequest* target,
+    DiagnosticSink* sink)
+{
+    if (!doesTargetRejectTargetDefinedConstantIntOp(target, inst->getOp()))
+        return;
+
+    TargetDefinedConstantIntOp targetDefinedOp;
+    if (!isTargetDefinedConstantIntOp(inst, targetDefinedOp))
+        return;
+
+    sink->diagnose(Diagnostics::TargetDefinedValueNotSupportedOnTarget{
+        .arg0Val = targetDefinedOp.arg0Val,
+        .op = targetDefinedOp.op,
+        .arg1Val = targetDefinedOp.arg1Val,
+        .target = target->getTarget(),
+        .location = inst->sourceLoc});
+}
+
 void checkTargetDefinedConstantIntOps(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
 {
     if (!isWGPUTarget(target) && !isD3DTarget(target))
         return;
+
+    // A `static const` initializer is lowered to a module-scope instruction, which the emitter
+    // inlines at each use, so we check module-scope instructions as well as function bodies.
+    // For example, `static const int k = INT_MIN / -1;` becomes a module-scope `div`.
+    for (auto globalInst : module->getGlobalInsts())
+        checkTargetDefinedConstantIntOp(globalInst, target, sink);
 
     overAllBlocks(
         module,
         [&](IRBlock* block)
         {
             for (auto inst : block->getChildren())
-            {
-                if (!doesTargetRejectTargetDefinedConstantIntOp(target, inst->getOp()))
-                    continue;
-
-                TargetDefinedConstantIntOp targetDefinedOp;
-                if (!isTargetDefinedConstantIntOp(inst, targetDefinedOp))
-                    continue;
-
-                sink->diagnose(Diagnostics::TargetDefinedValueNotSupportedOnTarget{
-                    .arg0Val = targetDefinedOp.arg0Val,
-                    .op = targetDefinedOp.op,
-                    .arg1Val = targetDefinedOp.arg1Val,
-                    .target = target->getTarget(),
-                    .location = inst->sourceLoc});
-            }
+                checkTargetDefinedConstantIntOp(inst, target, sink);
         });
 }
 
