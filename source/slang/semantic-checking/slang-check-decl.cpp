@@ -23020,11 +23020,6 @@ struct CapabilityDeclReferenceVisitor
         // Vertex/fragment functions are payload shaders for a raster call, not graph code. The
         // graph-side invocation arguments are visited through their enclosing InvokeExpr.
     }
-    void visitRayTraceExpr(RayTraceExpr*)
-    {
-        // Ray-tracing stage functions are payload shaders, not graph code. Graph-side invocation
-        // arguments are visited through their enclosing InvokeExpr.
-    }
     void visitRayPipelineCallExpr(RayPipelineCallExpr* expr)
     {
         // The shader reference denotes separately compiled device code. Only registry/launch

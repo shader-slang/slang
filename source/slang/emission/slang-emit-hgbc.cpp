@@ -129,7 +129,6 @@ struct HGBCBuilder
     Dictionary<String, HGBCId> funcTypeIds;
     Dictionary<String, HGBCId> computeDispatcherIds;
     Dictionary<String, HGBCId> graphicsPipelineIds;
-    Dictionary<String, HGBCId> rayTracerIds;
     HGBCBuilder()
     {
         for (auto section : kHGBCRecordSections)
@@ -1170,37 +1169,6 @@ struct HGBCBuilder
             operands.add(getLayoutConverterId(hostLayoutId, shaderLayoutId));
         }
         emitInst(HGBCOpcode::MakeDispatcher, operands.getBuffer(), operands.getCount());
-        return resultId;
-    }
-
-    HGBCId getRayTracerId(
-        HGBCId typeId,
-        HGBCId payloadTypeId,
-        uint32_t maxRecursion,
-        HGBCId rayGenerationEntryPointId,
-        HGBCId closestHitEntryPointId,
-        HGBCId missEntryPointId)
-    {
-        StringBuilder keyBuilder;
-        keyBuilder << typeId << ":" << payloadTypeId << ":" << maxRecursion << ":"
-                   << rayGenerationEntryPointId << ":" << closestHitEntryPointId << ":"
-                   << missEntryPointId;
-        String key = keyBuilder.produceString();
-        if (auto existingId = rayTracerIds.tryGetValue(key))
-            return *existingId;
-
-        HGBCId resultId = allocId();
-        rayTracerIds.add(key, resultId);
-        uint32_t operands[] = {
-            typeId,
-            resultId,
-            payloadTypeId,
-            maxRecursion,
-            rayGenerationEntryPointId,
-            closestHitEntryPointId,
-            missEntryPointId,
-        };
-        emitInst(HGBCOpcode::MakeRayTracer, operands, SLANG_COUNT_OF(operands));
         return resultId;
     }
 
@@ -4329,45 +4297,6 @@ struct HGBCEmitter
         return SLANG_OK;
     }
 
-    SlangResult emitMakeRayTracerInst(IRMakeRayTracer* rayTracer)
-    {
-        if (rayTracer->getOperandCount() != 5)
-            return fail(rayTracer, "malformed ray-tracing dispatcher constructors");
-
-        HGBCId payloadTypeId = 0;
-        SLANG_RETURN_ON_FAIL(lowerType(rayTracer->getOperand(0), payloadTypeId));
-        auto maxRecursionInst = as<IRIntLit>(rayTracer->getOperand(1));
-        if (!maxRecursionInst || maxRecursionInst->getValue() < 1 ||
-            maxRecursionInst->getValue() > std::numeric_limits<uint32_t>::max())
-        {
-            return fail(rayTracer, "ray tracers with a valid constant recursion depth");
-        }
-
-        HGBCId rayGenerationEntryPointId = 0;
-        HGBCId closestHitEntryPointId = 0;
-        HGBCId missEntryPointId = 0;
-        SLANG_RETURN_ON_FAIL(
-            getDispatchEntryPointId(rayTracer->getOperand(2), rayGenerationEntryPointId));
-        SLANG_RETURN_ON_FAIL(
-            getDispatchEntryPointId(rayTracer->getOperand(3), closestHitEntryPointId));
-        SLANG_RETURN_ON_FAIL(getDispatchEntryPointId(rayTracer->getOperand(4), missEntryPointId));
-
-        auto dispatcherType = as<IRFuncType>(rayTracer->getDataType());
-        if (!dispatcherType)
-            return fail(rayTracer, "ray tracers with function type");
-        HGBCId dispatcherTypeId = 0;
-        SLANG_RETURN_ON_FAIL(getFuncTypeId(dispatcherType, dispatcherTypeId));
-        HGBCId dispatcherId = builder.getRayTracerId(
-            dispatcherTypeId,
-            payloadTypeId,
-            uint32_t(maxRecursionInst->getValue()),
-            rayGenerationEntryPointId,
-            closestHitEntryPointId,
-            missEntryPointId);
-        registerValueId(rayTracer, dispatcherId);
-        return SLANG_OK;
-    }
-
     SlangResult emitRayPipelineCallInst(IRCall* call, IRRayPipelineCall* recipe)
     {
         if (recipe->getOperandCount() != 11 + 2 * call->getArgCount())
@@ -4483,10 +4412,6 @@ struct HGBCEmitter
         {
             SLANG_RETURN_ON_FAIL(emitInstResultId(calleeInst, calleeId));
         }
-        else if (as<IRMakeRayTracer>(calleeInst))
-        {
-            SLANG_RETURN_ON_FAIL(emitInstResultId(calleeInst, calleeId));
-        }
         else
         {
             return fail(call, "non-direct graph function callees");
@@ -4527,9 +4452,6 @@ struct HGBCEmitter
 
         case kIROp_MakeGraphicsPipeline:
             return emitMakeGraphicsPipelineInst(cast<IRMakeGraphicsPipeline>(inst));
-
-        case kIROp_MakeRayTracer:
-            return emitMakeRayTracerInst(cast<IRMakeRayTracer>(inst));
 
         case kIROp_Call:
             return emitCallInst(cast<IRCall>(inst));

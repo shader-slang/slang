@@ -4571,7 +4571,6 @@ public:
     Expr* visitPrimalSubstituteExpr(PrimalSubstituteExpr* expr);
     Expr* visitDispatchKernelExpr(DispatchKernelExpr* expr);
     Expr* visitMakeGraphicsPipelineExpr(MakeGraphicsPipelineExpr* expr);
-    Expr* visitRayTraceExpr(RayTraceExpr* expr);
     Expr* visitRayPipelineCallExpr(RayPipelineCallExpr* expr);
 
     Expr* visitTreatAsDifferentiableExpr(TreatAsDifferentiableExpr* expr);

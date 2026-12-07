@@ -3884,27 +3884,6 @@ IRInst* IRBuilder::emitMakeGraphicsPipelineInst(IRType* type, ArrayView<IRInst*>
     return inst;
 }
 
-IRInst* IRBuilder::emitMakeRayTracerInst(
-    IRType* type,
-    IRType* payloadType,
-    IRInst* maxRecursion,
-    IRInst* rayGenerationFn,
-    IRInst* closestHitFn,
-    IRInst* missFn)
-{
-    IRInst* args[] = {
-        payloadType,
-        maxRecursion,
-        rayGenerationFn,
-        closestHitFn,
-        missFn,
-    };
-    auto inst =
-        createInst<IRMakeRayTracer>(this, kIROp_MakeRayTracer, type, SLANG_COUNT_OF(args), args);
-    addInst(inst);
-    return inst;
-}
-
 IRInst* IRBuilder::emitSlangEntryPointInst(
     IRType* type,
     IRStringLit* moduleName,
