@@ -24,16 +24,29 @@ The publisher copies the current static tracker and its public snapshot files.
 
 The archive in slang-tests-ci/data/history/runs/ stores one JSON file per
 run ID and attempt. The publisher preserves existing records and rebuilds
-index.json and execution.csv. The two charts for each metric show monthly
-replay samples and original CI runs from the last 30 UTC days. The source PR
-contains the collector and static page assets. On first publication, the
-workflow imports the initial snapshots from a pinned seed commit in the
-analytics repository. The `slang-tests-ci-seed-v1` tag retains that commit.
+index.json and execution.csv. Each full-history chart uses one point per
+Monday–Sunday UTC week, based on the latest original CI run or the latest
+replay when that week has no original CI run. The last-30-days charts show
+every original CI run from that period, and the run table lists the full
+archive. The workflow imports the initial snapshots from a pinned seed
+commit in the analytics repository when the published archive is missing.
+The `slang-tests-ci-seed-v1` tag retains that commit.
 
-Use --kind replay --sample-date YYYY-MM-DD on an older Slang snapshot. Pass
-one --expected-test-job per job in the historical matrix to archive a replay
-when all specified slang-test jobs pass. Replay records preserve the workflow
+To backfill an older snapshot, run its CI and collect the results with
+`track.py --kind replay --sample-date YYYY-MM-DD`. Pass one
+`--expected-test-job` per job in the historical matrix. The collector saves
+the replay when all specified slang-test jobs pass and records the workflow
 run, the tested commit, and the sample date.
+
+From the compiler repo, import the collected history into an analytics repo
+checkout that has the published tracker:
+
+```sh
+python3 extras/ci/analytics/slang_tests_ci/history.py /tmp/slang-test/history /path/to/analytics/slang-tests-ci/data/history
+```
+
+Commit the new run records and regenerated index and CSV in the analytics repo.
+The full-history charts use the sample date to place a replay in its week.
 
 ## Counting
 

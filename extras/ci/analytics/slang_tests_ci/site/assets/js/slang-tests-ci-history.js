@@ -5,8 +5,10 @@
   const root = document.querySelector("[data-history]");
   if (!root) return;
   const el = (name) => document.getElementById(`history-${name}`);
+  const day = 86_400_000;
   const formatCount = new Intl.NumberFormat("en-US");
   const formatDay = new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "short", timeZone: "UTC"});
+  const formatMonth = new Intl.DateTimeFormat("en-GB", {month: "short", year: "numeric", timeZone: "UTC"});
   const formatRunDate = new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
   const seriesStyles = [
     {color: "#177d84", dash: [], legend: "ci-legend-first"},
@@ -21,7 +23,18 @@
     ? run.sample_date || run.tested_commit_date.slice(0, 10)
     : run.run_created;
 
-  // Draw time-ordered points on the shared scale. Missing values and changes in metric version break a line.
+  // Select the latest original CI run in each UTC week, or the latest replay if the week has no original run.
+  function sampleWeeks(runs) {
+    const weeks = new Map();
+    for (const run of runs) {
+      // The Unix epoch is a Thursday, three days after the start of its week.
+      const week = Math.floor((Date.parse(timelineDate(run)) + 3 * day) / (7 * day));
+      if (run.kind === "original" || weeks.get(week)?.kind !== "original") weeks.set(week, run);
+    }
+    return [...weeks.values()];
+  }
+
+  // Draw each run type on the shared scale. Missing values and changes in metric version break a line.
   function drawChart(canvas, points, {showPercent, focusIndex, largest, range}) {
     const {width, height} = canvas.getBoundingClientRect();
     if (!width || !height || !points.length) return;
@@ -35,7 +48,7 @@
     const top = 14;
     const bottom = height - 31;
     const right = width - 18;
-    const [start, end] = range || [points[0].date, points.at(-1).date];
+    const [start, end] = range;
     const magnitude = 10 ** Math.floor(Math.log10(largest));
     const step = Math.max(1, Math.ceil(largest / (magnitude * 4)) * magnitude);
     const max = showPercent ? 100 : Math.ceil(largest / step) * step;
@@ -57,12 +70,15 @@
       ctx.fillText(showPercent ? `${value}%` : formatCount.format(Math.round(value)), left - 8, position);
     }
     const maxLabels = width < 500 ? 3 : 6;
-    const labelCount = range ? maxLabels : Math.min(points.length, maxLabels);
+    const labelCount = Math.min(maxLabels, Math.floor((end - start) / day) + 1);
+    const formatTick = end - start >= 180 * day ? formatMonth : formatDay;
     ctx.textAlign = "center";
     for (let index = 0; index < labelCount; index++) {
       const position = labelCount === 1 ? 0 : index / (labelCount - 1);
       const time = start + position * (end - start);
-      ctx.fillText(formatDay.format(time), Math.max(24, Math.min(width - 24, x(time))), bottom + 16);
+      const label = formatTick.format(time);
+      const margin = ctx.measureText(label).width / 2 + 4;
+      ctx.fillText(label, Math.max(margin, Math.min(width - margin, x(time))), bottom + 16);
     }
 
     if (points[focusIndex]) {
@@ -75,6 +91,7 @@
       ctx.stroke();
     }
 
+    const runTypes = ["replay", "original"].map((kind) => points.filter((point) => point.kind === kind));
     for (let series = 0; series < points[0].values.length; series++) {
       const {color, dash} = seriesStyles[series];
       ctx.strokeStyle = color;
@@ -82,25 +99,30 @@
       ctx.lineWidth = 2;
       ctx.setLineDash(dash);
       ctx.beginPath();
-      let previousVersion;
-      for (const point of points) {
-        const value = point.values[series];
-        if (!Number.isFinite(value)) {
-          previousVersion = undefined;
-          continue;
+      for (const runs of runTypes) {
+        let previousVersion;
+        for (const point of runs) {
+          const value = point.values[series];
+          if (!Number.isFinite(value)) {
+            previousVersion = undefined;
+            continue;
+          }
+          if (previousVersion === point.version) ctx.lineTo(x(point.date), y(value));
+          else ctx.moveTo(x(point.date), y(value));
+          previousVersion = point.version;
         }
-        if (previousVersion === point.version) ctx.lineTo(x(point.date), y(value));
-        else ctx.moveTo(x(point.date), y(value));
-        previousVersion = point.version;
       }
       ctx.stroke();
       ctx.setLineDash([]);
       for (const [index, point] of points.entries()) {
         const value = point.values[series];
         if (!Number.isFinite(value)) continue;
+        const replay = point.kind === "replay";
         ctx.beginPath();
         ctx.arc(x(point.date), y(value), index === focusIndex ? 5 : 3, 0, Math.PI * 2);
+        ctx.fillStyle = replay ? "#fff" : color;
         ctx.fill();
+        if (replay) ctx.stroke();
       }
     }
   }
@@ -177,7 +199,8 @@
     for (const [index, run] of runs.entries()) {
       const date = formatRunDate.format(Date.parse(timelineDate(run)));
       const attempt = run.attempt > 1 ? `, attempt ${run.attempt}` : "";
-      picker.add(new Option(`${date} · #${run.run_id}${attempt}`, index));
+      const kind = run.kind === "replay" ? "Replay" : "Original CI";
+      picker.add(new Option(`${date} · ${kind} #${run.run_id}${attempt}`, index));
     }
     picker.selectedIndex = Math.max(0, runs.length - 1);
   }
@@ -212,7 +235,7 @@
     });
     panel.legend.replaceChildren(...legend);
     const points = period.runs.map((run, index) => ({
-      date: Date.parse(timelineDate(run)), version: run.metric_version,
+      date: Date.parse(timelineDate(run)), kind: run.kind, version: run.metric_version,
       values: metrics[index].map((row) => showPercent ? row?.case_coverage_pct : row?.executed_cases),
     }));
     drawChart(panel.canvas, points, {showPercent, focusIndex, largest, range: period.range});
@@ -248,29 +271,32 @@
     draw();
   }
 
-  // Read the versioned history index, select monthly replays and recent original runs, and populate the page.
+  // Read the versioned history index and show the full archive alongside recent original CI runs.
   async function load() {
     try {
       const response = await fetch(root.dataset.history, {cache: "no-cache"});
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const {schema_version: version, runs} = await response.json();
       if (version !== 1 || !runs?.length) throw new Error("History data is empty or incompatible");
-      const day = 86_400_000;
       const today = Math.floor(Date.now() / day) * day;
       const recentRange = [today - 29 * day, today + day - 1];
       const byDate = (a, b) => Date.parse(timelineDate(a)) - Date.parse(timelineDate(b));
-      const replays = runs.filter((run) => run.kind === "replay").sort(byDate);
-      const recent = runs.filter((run) => {
+      const allRuns = runs.sort(byDate);
+      const replays = allRuns.filter((run) => run.kind === "replay");
+      const originals = allRuns.filter((run) => run.kind === "original");
+      const recent = originals.filter((run) => {
         const time = Date.parse(run.run_created);
-        return run.kind === "original" && time >= recentRange[0] && time <= recentRange[1];
-      }).sort(byDate);
+        return time >= recentRange[0] && time <= recentRange[1];
+      });
+      const fullRange = [Date.parse(timelineDate(allRuns[0])), Date.parse(timelineDate(allRuns.at(-1)))];
       const periods = [
-        {key: "replay", title: "Monthly replays", timeLabel: "Replay sample date (UTC)", runs: replays},
-        {key: "recent", title: "Last 30 days", timeLabel: "CI run date (UTC)", runs: recent, range: recentRange},
+        {title: "Full history", timeLabel: "Replay sample or CI run date (UTC)",
+          runs: sampleWeeks(allRuns), range: fullRange},
+        {title: "Last 30 days", timeLabel: "CI run date (UTC)", runs: recent, range: recentRange},
       ];
-      const displayedRuns = [...replays, ...recent];
-      el("range").textContent = `${formatCount.format(replays.length)} archived replay${replays.length === 1 ? "" : "s"} · ${formatCount.format(recent.length)} CI run${recent.length === 1 ? "" : "s"} in the last 30 days`;
-      const APIs = new Set(displayedRuns.flatMap((run) => run.matrix.map((row) => row.backend)));
+      const [firstDate, lastDate] = fullRange.map((time) => formatRunDate.format(time));
+      el("range").textContent = firstDate === lastDate ? firstDate : `${firstDate} – ${lastDate}`;
+      const APIs = new Set(allRuns.flatMap((run) => run.matrix.map((row) => row.backend)));
       APIs.delete("ALL");
       for (const api of [...APIs].sort()) el("api").add(new Option(apiNames[api] || api, api));
       if (APIs.has("vk")) el("api").value = "vk";
@@ -280,9 +306,8 @@
         api: "ALL", showPercent: el("mode").value === "percentage",
       }));
       mountCharts(el("api-panels"), periods, el("api"), () => ({api: el("api").value}));
-      el("runs-scroll").hidden = !displayedRuns.length;
-      el("runs-empty").hidden = !!displayedRuns.length;
-      periods.forEach(renderRuns);
+      renderRuns({key: "replay", title: "Historical replays", runs: replays});
+      renderRuns({key: "original", title: "Original CI runs", runs: originals});
     } catch (error) {
       el("range").textContent = "CI history unavailable";
       el("error").textContent = `The history could not be loaded. ${error.message}`;

@@ -26,6 +26,7 @@
     <p id="history-error" role="alert" hidden></p>
     <noscript><p><a href="../data/history/execution.csv">Download CI history CSV</a></p></noscript>
     <div id="history-loaded" hidden>
+      <p class="ci-note">Full history shows one point per UTC week. It uses the latest original CI run, or the latest replay for weeks without one. Open circles mark replays. Filled circles mark original CI runs.</p>
       <section aria-labelledby="history-execution-heading">
         <div class="ci-section-heading"><h2 id="history-execution-heading">Test execution by operating system</h2></div>
         <div class="ci-controls ci-history-controls">
@@ -49,15 +50,14 @@
           <h2 id="history-runs-heading">CI runs</h2>
           <a href="../data/history/execution.csv" download>Download execution CSV</a>
         </div>
-        <div class="ci-table-scroll" id="history-runs-scroll">
+        <div class="ci-table-scroll">
           <table class="ci-table">
             <caption class="ci-sr-only">Overall case counts across all operating systems and render APIs</caption>
             <thead><tr><th scope="col">Run date (UTC)</th><th scope="col">CI run</th><th scope="col">Tested commit</th><th scope="col">Executed</th><th scope="col">Reported</th><th scope="col">Executed %</th></tr></thead>
             <tbody id="history-runs-replay"></tbody>
-            <tbody id="history-runs-recent"></tbody>
+            <tbody id="history-runs-original"></tbody>
           </table>
         </div>
-        <p id="history-runs-empty" hidden>No archived runs in either period.</p>
         <p class="ci-note">Counts are deduplicated across OSes and APIs. Changes to the test matrix and reporting can affect comparisons between runs.</p>
       </section>
     </div>
