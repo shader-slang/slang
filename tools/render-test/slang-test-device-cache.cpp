@@ -1,6 +1,8 @@
 #include "slang-test-device-cache.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 
 // Static member accessor functions (Meyer's singleton pattern)
 // This ensures proper destruction order - function-local statics are destroyed
@@ -21,9 +23,21 @@ DeviceCache::getDeviceCache()
     return instance;
 }
 
-uint64_t& DeviceCache::getNextCreationOrder()
+uint64_t& DeviceCache::getNextUseOrder()
 {
     static uint64_t instance = 0;
+    return instance;
+}
+
+DeviceCache::Stats& DeviceCache::getStats()
+{
+    static Stats instance;
+    return instance;
+}
+
+std::string& DeviceCache::getGroup()
+{
+    static std::string instance;
     return instance;
 }
 
@@ -31,10 +45,9 @@ bool DeviceCache::DeviceCacheKey::operator==(const DeviceCacheKey& other) const
 {
     return deviceType == other.deviceType && enableValidation == other.enableValidation &&
            enableRayTracingValidation == other.enableRayTracingValidation &&
-           profileName == other.profileName && targetFlags == other.targetFlags &&
-           defaultMatrixLayoutMode == other.defaultMatrixLayoutMode &&
            nvapiExtUavSlot == other.nvapiExtUavSlot &&
-           dx12ExperimentalFeatures == other.dx12ExperimentalFeatures;
+           dx12ExperimentalFeatures == other.dx12ExperimentalFeatures &&
+           slangGlobalSession == other.slangGlobalSession;
 }
 
 std::size_t DeviceCache::DeviceCacheKeyHash::operator()(const DeviceCacheKey& key) const
@@ -42,43 +55,90 @@ std::size_t DeviceCache::DeviceCacheKeyHash::operator()(const DeviceCacheKey& ke
     std::size_t h1 = std::hash<int>{}(static_cast<int>(key.deviceType));
     std::size_t h2 = std::hash<bool>{}(key.enableValidation);
     std::size_t h3 = std::hash<bool>{}(key.enableRayTracingValidation);
-    std::size_t h4 = std::hash<std::string>{}(key.profileName);
-    std::size_t h5 = std::hash<unsigned int>{}(static_cast<unsigned int>(key.targetFlags));
-    std::size_t h6 = std::hash<int>{}(static_cast<int>(key.defaultMatrixLayoutMode));
-    std::size_t h7 = std::hash<uint32_t>{}(key.nvapiExtUavSlot);
-    std::size_t h8 = std::hash<bool>{}(key.dx12ExperimentalFeatures);
+    std::size_t h4 = std::hash<uint32_t>{}(key.nvapiExtUavSlot);
+    std::size_t h5 = std::hash<bool>{}(key.dx12ExperimentalFeatures);
+    std::size_t h6 = std::hash<slang::IGlobalSession*>{}(key.slangGlobalSession);
 
-    return h1 ^ (h2 << 1) ^ (h3 << 2) ^ (h4 << 3) ^ (h5 << 4) ^ (h6 << 5) ^ (h7 << 6) ^ (h8 << 7);
+    return h1 ^ (h2 << 1) ^ (h3 << 2) ^ (h4 << 3) ^ (h5 << 4) ^ (h6 << 5);
+}
+
+DeviceCache::DeviceCacheKey DeviceCache::makeKey(const rhi::DeviceDesc& desc)
+{
+    const bool isD3D =
+        desc.deviceType == rhi::DeviceType::D3D11 || desc.deviceType == rhi::DeviceType::D3D12;
+
+    DeviceCacheKey key;
+    key.deviceType = desc.deviceType;
+    key.enableValidation = desc.enableValidation;
+    key.enableRayTracingValidation = desc.enableRayTracingValidation;
+    key.nvapiExtUavSlot = isD3D ? desc.nvapiExtUavSlot : uint32_t(-1);
+    key.dx12ExperimentalFeatures =
+        desc.deviceType == rhi::DeviceType::D3D12 && desc.next != nullptr;
+    key.slangGlobalSession = desc.slang.slangGlobalSession;
+    return key;
 }
 
 DeviceCache::CachedDevice::CachedDevice()
-    : creationOrder(0)
+    : lastUseOrder(0)
 {
 }
 
-void DeviceCache::evictOldestDeviceIfNeeded()
+void DeviceCache::evictToFit(int reserve)
 {
     auto& deviceCache = getDeviceCache();
-    if (deviceCache.size() < MAX_CACHED_DEVICES)
+    auto& stats = getStats();
+
+    while (!deviceCache.empty() && int(deviceCache.size()) + reserve > MAX_CACHED_DEVICES)
+    {
+        // Find the least recently used device.
+        auto victimIt = deviceCache.begin();
+        for (auto it = deviceCache.begin(); it != deviceCache.end(); ++it)
+        {
+            if (it->second.lastUseOrder < victimIt->second.lastUseOrder)
+                victimIt = it;
+        }
+
+        // The ComPtr in the entry releases the device. We release it before the caller creates
+        // the next device, so the old device is gone before the new one exists.
+        deviceCache.erase(victimIt);
+        stats.evictions++;
+    }
+}
+
+void DeviceCache::enterGroup(const char* group)
+{
+    if (!group || !group[0])
         return;
 
-    // Find the oldest device to evict
-    auto oldestIt = deviceCache.end();
-    uint64_t oldestCreationOrder = UINT64_MAX;
+    std::lock_guard<std::mutex> lock(getMutex());
+    auto& currentGroup = getGroup();
+    if (currentGroup == group)
+        return;
 
-    for (auto it = deviceCache.begin(); it != deviceCache.end(); ++it)
+    // The order has moved on to the next group, and the cached devices belong to the groups
+    // before. We release them now, so that they do not use the resources of the driver while the
+    // tests of the new group run.
+    auto& deviceCache = getDeviceCache();
+    getStats().evictions += deviceCache.size();
+    deviceCache.clear();
+    currentGroup = group;
+}
+
+void DeviceCache::releaseDevicesOfType(rhi::DeviceType deviceType)
+{
+    std::lock_guard<std::mutex> lock(getMutex());
+    auto& deviceCache = getDeviceCache();
+    for (auto it = deviceCache.begin(); it != deviceCache.end();)
     {
-        if (it->second.creationOrder < oldestCreationOrder)
+        if (it->first.deviceType == deviceType)
         {
-            oldestCreationOrder = it->second.creationOrder;
-            oldestIt = it;
+            it = deviceCache.erase(it);
+            getStats().evictions++;
         }
-    }
-
-    // Remove the oldest device - ComPtr will handle the actual device release
-    if (oldestIt != deviceCache.end())
-    {
-        deviceCache.erase(oldestIt);
+        else
+        {
+            ++it;
+        }
     }
 }
 
@@ -93,48 +153,32 @@ SlangResult DeviceCache::acquireDevice(
     *outDevice = nullptr;
     *outBridge = nullptr;
 
-    // CUDA is not cached (crashes); each call gets a fresh device wired to a fresh bridge.
-    if (desc.deviceType == rhi::DeviceType::CUDA)
-    {
-        Slang::RefPtr<renderer_test::CoreToRHIDebugBridge> bridge =
-            renderer_test::createRetainedCoreToRHIDebugBridge();
-        rhi::DeviceDesc localDesc = desc;
-        localDesc.debugCallback = bridge.Ptr();
-        SlangResult result = rhi::getRHI()->createDevice(localDesc, outDevice);
-        if (SLANG_SUCCEEDED(result))
-            *outBridge = bridge;
-        return result;
-    }
-
     std::lock_guard<std::mutex> lock(getMutex());
     auto& deviceCache = getDeviceCache();
-    auto& nextCreationOrder = getNextCreationOrder();
+    auto& nextUseOrder = getNextUseOrder();
+    auto& stats = getStats();
 
-    // Create cache key
-    DeviceCacheKey key;
-    key.deviceType = desc.deviceType;
-    key.enableValidation = desc.enableValidation;
-    key.enableRayTracingValidation = desc.enableRayTracingValidation;
-    key.profileName = desc.slang.targetProfile ? desc.slang.targetProfile : "Unknown";
-    key.targetFlags = desc.slang.targetFlags;
-    key.defaultMatrixLayoutMode = desc.slang.defaultMatrixLayoutMode;
-    key.nvapiExtUavSlot = desc.nvapiExtUavSlot;
-    key.dx12ExperimentalFeatures = (desc.next != nullptr);
+    const DeviceCacheKey key = makeKey(desc);
 
-    // Evict oldest device if we've reached the limit
-    evictOldestDeviceIfNeeded();
-
-    // Check if we have a cached device
+    // Look up the key before we evict anything. A hit must not destroy a device.
     auto it = deviceCache.find(key);
     if (it != deviceCache.end() && it->second.device)
     {
         // Hit: return the cached device and the bridge it was created with (stored together).
         SLANG_ASSERT(it->second.bridge);
+        it->second.lastUseOrder = nextUseOrder++;
+        stats.hits++;
         *outDevice = it->second.device.get();
         (*outDevice)->addRef();
         *outBridge = it->second.bridge;
         return SLANG_OK;
     }
+
+    stats.misses++;
+
+    // Make room before we create the device. The oldest device must be gone first, because the
+    // driver has a small pool of resources that all devices share.
+    evictToFit(1);
 
     // Miss: create the device wired to a fresh retained bridge, and cache them together so a later
     // hit returns the same bridge.
@@ -154,7 +198,9 @@ SlangResult DeviceCache::acquireDevice(
     CachedDevice& cached = deviceCache[key];
     cached.device = device;
     cached.bridge = bridge;
-    cached.creationOrder = nextCreationOrder++;
+    cached.lastUseOrder = nextUseOrder++;
+    if (deviceCache.size() > stats.peakDevices)
+        stats.peakDevices = deviceCache.size();
 
     // Return the device with proper reference counting
     *outDevice = device.get();
@@ -171,6 +217,22 @@ SlangResult DeviceCache::acquireDevice(
 void DeviceCache::cleanCache()
 {
     std::lock_guard<std::mutex> lock(getMutex());
+
+    auto& stats = getStats();
+    if (getenv("SLANG_TEST_DEVICE_CACHE_STATS") && (stats.hits || stats.misses))
+    {
+        fprintf(
+            stderr,
+            "device-cache: hits=%llu misses=%llu evictions=%llu peak-devices=%llu\n",
+            (unsigned long long)stats.hits,
+            (unsigned long long)stats.misses,
+            (unsigned long long)stats.evictions,
+            (unsigned long long)stats.peakDevices);
+    }
+    stats = Stats();
+
+    getGroup().clear();
+
     // Bridges stay alive via the process-global retained list, so a late message from a released
     // device still hits a live (cleared) bridge, not freed storage.
     getDeviceCache().clear();

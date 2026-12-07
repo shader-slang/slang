@@ -99,6 +99,10 @@ struct Options
     // Whether to enable RHI device caching (default: false in render-test)
     bool cacheRhiDevice = false;
 
+    // The group of devices that the test belongs to (see DeviceCache::enterGroup). Empty means
+    // that the test does not belong to a group.
+    Slang::String deviceGroup;
+
     bool useLLVMDirectly = false;
 
     bool compileOnly = false;

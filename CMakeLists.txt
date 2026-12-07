@@ -157,12 +157,9 @@ option(
 option(SLANG_ENABLE_IR_BREAK_ALLOC "Enable _debugUID on IR allocation")
 option(
     SLANG_IGNORE_ABORT_MSG
-    "Ignore the system modal assert dialog while running build tools to help LLM workflow."
-    OFF
+    "On Windows, report CRT assertions, abort() and crashes on stderr instead of in modal dialogs, so unattended runs (CI, LLM workflows) never block."
+    ON
 )
-if(SLANG_IGNORE_ABORT_MSG)
-    add_compile_definitions(SLANG_IGNORE_ABORT_MSG=1)
-endif()
 option(
     SLANG_ENABLE_ASAN
     "Enable AddressSanitizer (ASan), and UndefinedBehaviorSanitizer (UBSan) if available as well"
@@ -207,6 +204,11 @@ set(SLANG_DISABLE_NOTE_IDS
 )
 
 option(SLANG_ENABLE_GFX "Enable gfx targets" ON)
+option(
+    SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY
+    "Build and install all standard modules in one shared library separate from the compiler, instead of loose module files"
+    OFF
+)
 option(SLANG_ENABLE_SLANGD "Enable language server target" ON)
 option(SLANG_ENABLE_SLANGC "Enable standalone compiler target" ON)
 option(SLANG_ENABLE_SLANGI "Enable Slang interpreter target" ON)
@@ -742,6 +744,7 @@ endif()
 # Our targets
 #
 
+add_subdirectory(source/slang-unattended-error-reporting)
 add_subdirectory(source/core)
 add_subdirectory(source/slang-rt)
 add_subdirectory(source/compiler-core)
@@ -763,6 +766,12 @@ if(TARGET slangc)
 endif()
 add_subdirectory(source/slang-dispatcher)
 add_subdirectory(source/standard-modules)
+if(SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY)
+    # Optional single-library packaging of the standard modules. Added after
+    # standard-modules so the SLANG_STANDARD_MODULE_FILES manifest it depends on
+    # is already populated.
+    add_subdirectory(source/slang-monolithic-standard-module-library)
+endif()
 add_subdirectory(examples)
 
 #
@@ -897,11 +906,6 @@ install(
     DESTINATION share/doc/slang
     PATTERN ".*" EXCLUDE
 )
-install(
-    DIRECTORY "${slang_SOURCE_DIR}/include"
-    DESTINATION .
-    PATTERN ".*" EXCLUDE
-)
 include(SlangUserSkills)
 slang_install_user_skills()
 include(CPack)
@@ -961,6 +965,21 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     # unresolved-symbol errors at link time. Static consumers should use
     # find_package(slang) instead, which the export above now supports.
     if(UNIX AND NOT ${SLANG_LIB_TYPE} STREQUAL "STATIC")
+        # Keep a relative includedir relative to the .pc file's relocatable
+        # prefix, but use an absolute one as is. pkg-config splits Cflags on
+        # unescaped spaces, so escape them.
+        string(
+            REPLACE
+            " "
+            "\\ "
+            slang_pc_includedir
+            "${CMAKE_INSTALL_INCLUDEDIR}"
+        )
+        if(IS_ABSOLUTE "${CMAKE_INSTALL_INCLUDEDIR}")
+            set(SLANG_PC_INCLUDEDIR "${slang_pc_includedir}")
+        else()
+            set(SLANG_PC_INCLUDEDIR "\${prefix}/${slang_pc_includedir}")
+        endif()
         configure_file(
             "${PROJECT_SOURCE_DIR}/extras/pkgconfig/slang-compiler.pc.in"
             "${PROJECT_BINARY_DIR}/slang-compiler.pc"

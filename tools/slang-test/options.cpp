@@ -5,40 +5,23 @@
 #include "core/slang-string-util.h"
 #include "slang-test-optimization-options.h"
 
+#include <algorithm>
 #include <stdio.h>
 #include <stdlib.h>
+#include <thread>
 
 using namespace Slang;
 
-/* !!!!!!!!!!!!!!!!!!!!!!!!!!!!! CategorySet !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! */
-
-TestCategory* TestCategorySet::add(String const& name, TestCategory* parent)
+int getDefaultServerCount()
 {
-    RefPtr<TestCategory> category(new TestCategory);
-    category->name = name;
-    category->parent = parent;
+    const unsigned int fallbackServerCount = 4;
+    const unsigned int maxServerCount = 32;
 
-    m_categoryMap.add(name, category);
-    return category;
-}
-
-TestCategory* TestCategorySet::find(String const& name)
-{
-    if (auto category = m_categoryMap.tryGetValue(name))
-    {
-        return category->Ptr();
-    }
-    return nullptr;
-}
-
-TestCategory* TestCategorySet::findOrError(String const& name)
-{
-    TestCategory* category = find(name);
-    if (!category)
-    {
-        StdWriters::getError().print("error: unknown test category name '%s'\n", name.getBuffer());
-    }
-    return category;
+    // `hardware_concurrency` returns zero when the core count is not known.
+    unsigned int coreCount = std::thread::hardware_concurrency();
+    if (coreCount == 0)
+        return (int)fallbackServerCount;
+    return (int)std::min(coreCount, maxServerCount);
 }
 
 /* We need a way to differentiate a subCommand from say a test prefix. Here
@@ -73,10 +56,8 @@ static bool _isSubCommand(const char* arg)
         "  -v [level]                     Set verbosity level (verbose, info, failure)\n"
         "                                 Default: verbose when -v used, info otherwise\n"
         "  -hide-ignored                  Hide results from ignored tests\n"
-        "  -api-only                      Only run tests that use specified APIs\n"
+        "  -compile-test [true|false]     Run the tests that use no render API (default: true)\n"
         "  -verbose-paths                 Use verbose paths in output\n"
-        "  -category <name>               Only run tests in specified category\n"
-        "  -exclude <name>                Exclude tests in specified category\n"
         "  -exclude-prefix <prefix>       Exclude tests with specified path prefix\n"
         "  -api <expr>                    Enable specific APIs, e.g. 'vk+dx12', 'all-vk',\n"
         "                                 or '+dx11'. '+'/'-' add/remove an API; a leading\n"
@@ -86,7 +67,8 @@ static bool _isSubCommand(const char* arg)
         "  -synthesizedTestApi <expr>     Set APIs for synthesized tests (same <expr> as -api)\n"
         "  -skip-api-detection            Skip API availability detection\n"
         "  -only-api-detection            Only run API detection and print results, then exit\n"
-        "  -server-count <n>              Set number of test servers (default: 1)\n"
+        "  -server-count <n>              Set number of test servers\n"
+        "                                 (default: core count, from 1 to 32; 4 if unknown)\n"
         "  -OX                            Set the default slangc optimization level for tests,\n"
         "                                 where X is between 0 and 3\n"
         "  -show-adapter-info             Show detailed adapter information\n"
@@ -94,7 +76,9 @@ static bool _isSubCommand(const char* arg)
         "  -skip-reference-image-generation Skip generating reference images for render tests\n"
         "  -emit-spirv-via-glsl           Emit SPIR-V through GLSL instead of directly\n"
         "  -expected-failure-list <file>  Specify file containing expected failures\n"
-        "  -skip-list <file>              Specify file containing tests to skip (path prefixes)\n"
+        "  -include-list <file>           Specify file containing tests to run (path prefixes)\n"
+        "  -exclude-list <file>           Specify file with tests to exclude (path prefixes)\n"
+        "  -skip-list <file>              Same as -exclude-list\n"
         "  -use-shared-library            Run tests in-process using shared library\n"
         "  -use-test-server               Run tests using test server\n"
         "  -use-fully-isolated-test-server  Run each test in isolated server\n"
@@ -114,6 +98,11 @@ static bool _isSubCommand(const char* arg)
         "  -enable-debug-layers [true|false] Enable or disable Validation Layer for Vulkan\n"
         "                                 and Debug Device for DX\n"
         "  -cache-rhi-device [true|false] Enable or disable RHI device caching (default: true)\n"
+        "  -order-by-device [true|false]  Run the tests that need a GPU device in the order of\n"
+        "                                 their device (API), so that a test process uses one\n"
+        "                                 device after the other (default: true). With\n"
+        "                                 -shuffle-tests or -explicit-test-order, the tests of\n"
+        "                                 one device keep that order of the files\n"
 #if _DEBUG
         "  -disable-debug-layers          Disable the debug layers (default enabled in debug "
         "build)\n"
@@ -130,10 +119,59 @@ static bool _isSubCommand(const char* arg)
         "all tests will be run.\n");
 }
 
+// Reads a test list file, such as the file of `-exclude-list`, and adds its entries to `entries`.
+//
+// Each line is a path prefix or the name of a subtest. Everything after a '#' is a comment, and
+// empty lines are ignored. Returns the number of entries that the file has, or a negative number if
+// the file cannot be read.
+static int _readTestListFile(const char* fileName, Slang::List<Slang::String>& entries)
+{
+    using namespace Slang;
+    String text;
+    if (SLANG_FAILED(File::readAllText(fileName, text)))
+    {
+        return -1;
+    }
+    List<UnownedStringSlice> lines;
+    StringUtil::split(text.getUnownedSlice(), '\n', lines);
+    int entryCount = 0;
+    for (auto line : lines)
+    {
+        // Remove comments (everything after '#' character)
+        auto trimmedLine = line;
+        auto commentIndex = line.indexOf('#');
+        if (commentIndex != -1)
+        {
+            trimmedLine = line.head(commentIndex);
+        }
+
+        // Trim whitespace and skip empty lines
+        trimmedLine = trimmedLine.trim();
+        if (trimmedLine.getLength() > 0)
+        {
+            StringBuilder sb;
+            Path::simplify(trimmedLine, Path::SimplifyStyle::NoRoot, sb);
+            entries.add(sb);
+            entryCount++;
+        }
+    }
+    return entryCount;
+}
+
+// Returns false if the operand of a boolean option, such as `-compile-test false`, reads as false
+// ("false", "no", "0" or "off"), and true otherwise.
+static bool _parseBoolOperand(const char* value)
+{
+    const bool isFalse =
+        value[0] == 'f' || value[0] == 'F' || value[0] == 'n' || value[0] == 'N' ||
+        value[0] == '0' ||
+        ((value[0] == 'o' || value[0] == 'O') && (value[1] == 'f' || value[1] == 'F'));
+    return !isFalse;
+}
+
 /* static */ Result Options::parse(
     int argc,
     char** argv,
-    TestCategorySet* categorySet,
     Slang::WriterHelper stdOut,
     Slang::WriterHelper stdError,
     Options* optionsOut)
@@ -281,10 +319,6 @@ static bool _isSubCommand(const char* arg)
         {
             optionsOut->hideIgnored = true;
         }
-        else if (strcmp(arg, "-api-only") == 0)
-        {
-            optionsOut->apiOnly = true;
-        }
         else if (strcmp(arg, "-verbose-paths") == 0)
         {
             optionsOut->verbosePaths = true;
@@ -402,33 +436,17 @@ static bool _isSubCommand(const char* arg)
         {
             optionsOut->outputMode = TestOutputMode::TeamCity;
         }
-        else if (strcmp(arg, "-category") == 0)
+        else if (strcmp(arg, "-category") == 0 || strcmp(arg, "-exclude") == 0)
         {
-            if (argCursor == argEnd)
-            {
-                stdError.print("error: expected operand for '%s'\n", arg);
-                showHelp(stdError);
-                return SLANG_FAIL;
-            }
-            auto category = categorySet->findOrError(*argCursor++);
-            if (category)
-            {
-                optionsOut->includeCategories.add(category, category);
-            }
-        }
-        else if (strcmp(arg, "-exclude") == 0)
-        {
-            if (argCursor == argEnd)
-            {
-                stdError.print("error: expected operand for '%s'\n", arg);
-                showHelp(stdError);
-                return SLANG_FAIL;
-            }
-            auto category = categorySet->findOrError(*argCursor++);
-            if (category)
-            {
-                optionsOut->excludeCategories.add(category, category);
-            }
+            // The test category feature is gone. We reject the options instead of ignoring them,
+            // because ignoring would silently run a different set of tests than the user asked
+            // for.
+            stdError.print(
+                "error: the option '%s' was removed together with the test category feature. "
+                "Select tests with test prefixes, '-include-list', '-exclude-prefix' or "
+                "'-exclude-list' instead. See https://github.com/shader-slang/slang/issues/14864\n",
+                arg);
+            return SLANG_FAIL;
         }
         else if (strcmp(arg, "-exclude-prefix") == 0)
         {
@@ -587,7 +605,7 @@ static bool _isSubCommand(const char* arg)
             fileInfo.count = fileEntryCount;
             optionsOut->expectedFailureFiles.add(fileInfo);
         }
-        else if (strcmp(arg, "-skip-list") == 0)
+        else if (strcmp(arg, "-skip-list") == 0 || strcmp(arg, "-exclude-list") == 0)
         {
             if (argCursor == argEnd)
             {
@@ -596,35 +614,34 @@ static bool _isSubCommand(const char* arg)
                 return SLANG_FAIL;
             }
             auto fileName = *argCursor++;
-            String text;
-            File::readAllText(fileName, text);
-            List<UnownedStringSlice> lines;
-            StringUtil::split(text.getUnownedSlice(), '\n', lines);
-            int fileEntryCount = 0;
-            for (auto line : lines)
-            {
-                // Remove comments (everything after '#' character)
-                auto trimmedLine = line;
-                auto commentIndex = line.indexOf('#');
-                if (commentIndex != -1)
-                {
-                    trimmedLine = line.head(commentIndex);
-                }
-
-                // Trim whitespace and skip empty lines
-                trimmedLine = trimmedLine.trim();
-                if (trimmedLine.getLength() > 0)
-                {
-                    Slang::StringBuilder sb;
-                    Slang::Path::simplify(trimmedLine, Slang::Path::SimplifyStyle::NoRoot, sb);
-                    optionsOut->skipList.add(sb);
-                    fileEntryCount++;
-                }
-            }
             Options::TestListFileInfo fileInfo;
             fileInfo.fileName = fileName;
-            fileInfo.count = fileEntryCount;
+            // A list that cannot be read has no entries, as before.
+            fileInfo.count = Math::Max(0, _readTestListFile(fileName, optionsOut->skipList));
             optionsOut->skipListFiles.add(fileInfo);
+        }
+        else if (strcmp(arg, "-include-list") == 0)
+        {
+            if (argCursor == argEnd)
+            {
+                stdError.print("error: expected operand for '%s'\n", arg);
+                showHelp(stdError);
+                return SLANG_FAIL;
+            }
+            auto fileName = *argCursor++;
+            Options::TestListFileInfo fileInfo;
+            fileInfo.fileName = fileName;
+            fileInfo.count = _readTestListFile(fileName, optionsOut->includeList);
+            // An include list that has no entries would select every test, which is the opposite
+            // of what the list is for, so a list that is missing or empty is an error.
+            if (fileInfo.count <= 0)
+            {
+                stdError.print(
+                    "error: the include list '%s' is missing, or it has no entries\n",
+                    fileName);
+                return SLANG_FAIL;
+            }
+            optionsOut->includeListFiles.add(fileInfo);
         }
         else if (strcmp(arg, "-test-dir") == 0)
         {
@@ -646,8 +663,6 @@ static bool _isSubCommand(const char* arg)
         }
         else if (strcmp(arg, "-enable-debug-layers") == 0)
         {
-            optionsOut->enableDebugLayers = true;
-
             if (argCursor == argEnd)
             {
                 stdError.print("error: expected operand for '%s'\n", arg);
@@ -655,19 +670,21 @@ static bool _isSubCommand(const char* arg)
                 return SLANG_FAIL;
             }
 
-            // Check for false variants
-            const char* value = *argCursor++;
-            if (value[0] == 'f' || value[0] == 'F' || value[0] == 'n' || value[0] == 'N' ||
-                value[0] == '0' ||
-                ((value[0] == 'o' || value[0] == 'O') && (value[1] == 'f' || value[1] == 'F')))
+            optionsOut->enableDebugLayers = _parseBoolOperand(*argCursor++);
+        }
+        else if (strcmp(arg, "-compile-test") == 0)
+        {
+            if (argCursor == argEnd)
             {
-                optionsOut->enableDebugLayers = false;
+                stdError.print("error: expected operand for '%s'\n", arg);
+                showHelp(stdError);
+                return SLANG_FAIL;
             }
+
+            optionsOut->compileTest = _parseBoolOperand(*argCursor++);
         }
         else if (strcmp(arg, "-cache-rhi-device") == 0)
         {
-            optionsOut->cacheRhiDevice = true;
-
             if (argCursor == argEnd)
             {
                 stdError.print("error: expected operand for '%s'\n", arg);
@@ -675,14 +692,18 @@ static bool _isSubCommand(const char* arg)
                 return SLANG_FAIL;
             }
 
-            // Check for false variants
-            const char* value = *argCursor++;
-            if (value[0] == 'f' || value[0] == 'F' || value[0] == 'n' || value[0] == 'N' ||
-                value[0] == '0' ||
-                ((value[0] == 'o' || value[0] == 'O') && (value[1] == 'f' || value[1] == 'F')))
+            optionsOut->cacheRhiDevice = _parseBoolOperand(*argCursor++);
+        }
+        else if (strcmp(arg, "-order-by-device") == 0)
+        {
+            if (argCursor == argEnd)
             {
-                optionsOut->cacheRhiDevice = false;
+                stdError.print("error: expected operand for '%s'\n", arg);
+                showHelp(stdError);
+                return SLANG_FAIL;
             }
+
+            optionsOut->orderByDevice = _parseBoolOperand(*argCursor++);
         }
 #if _DEBUG
         else if (strcmp(arg, "-disable-debug-layers") == 0)
@@ -727,6 +748,9 @@ static bool _isSubCommand(const char* arg)
         optionsOut->testPrefixes.add(sb);
     }
 
+    // The entries of the include lists select tests in the same way as the test prefixes do.
+    optionsOut->testPrefixes.addRange(optionsOut->includeList);
+
     if (optionsOut->binDir.getLength() == 0)
     {
         // If the binDir isn't set try using the path to the executable
@@ -757,6 +781,16 @@ static bool _isSubCommand(const char* arg)
     {
         stdOut.print("Skip lists:\n");
         for (const auto& fileInfo : optionsOut->skipListFiles)
+        {
+            stdOut.print(" - %s : %d entries\n", fileInfo.fileName.getBuffer(), fileInfo.count);
+        }
+    }
+
+    if (optionsOut->verbosity >= VerbosityLevel::Info &&
+        optionsOut->includeListFiles.getCount() > 0)
+    {
+        stdOut.print("Include lists:\n");
+        for (const auto& fileInfo : optionsOut->includeListFiles)
         {
             stdOut.print(" - %s : %d entries\n", fileInfo.fileName.getBuffer(), fileInfo.count);
         }
