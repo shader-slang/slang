@@ -22,7 +22,12 @@ SYSTEMS = ("linux", "windows", "macos")
 
 
 def latest_test_run():
-    """Select the newest successful merge-queue run with passing tests on all three OSes."""
+    """Return GitHub's metadata for the newest eligible run among the 20 latest successes.
+
+    Require a completed merge-queue workflow, passing standard slang-test jobs,
+    and at least one of those jobs on each of Linux, Windows, and macOS.
+    Raise RuntimeError if none qualifies.
+    """
     candidates = gh_json([
         "run", "list", "-R", REPO, "--workflow", "ci.yml", "--event", "merge_group",
         "--status", "success", "--limit", "20", "--json", "databaseId",
@@ -43,7 +48,12 @@ def latest_test_run():
 
 
 def collect(source, work, previous, run):
-    """Collect into work and reject snapshots missing the selected run and attempt."""
+    """Collect the selected GitHub run using the local Slang checkout at source.
+
+    Create and return work/collection, seeding its legacy history CSV from
+    previous when available. Require a record for the exact run attempt so a
+    rerun during collection cannot silently replace the selected attempt.
+    """
     out = work / "collection"
     out.mkdir()
     old_history = previous / "data/history.csv"
@@ -100,7 +110,11 @@ def restore_seed(seed, destination):
 
 
 def refresh(source, destination):
-    """Refresh a tracker under an existing parent directory, preserving it on collection errors."""
+    """Refresh the tracker from a Slang checkout under an existing destination parent.
+
+    Update the static site even when the published snapshot is current. Stage
+    all writes beside destination and replace it only after staging succeeds.
+    """
     run = latest_test_run()
     summary = destination / "data/summary.json"
     published = json.loads(summary.read_bytes()) if summary.exists() else None

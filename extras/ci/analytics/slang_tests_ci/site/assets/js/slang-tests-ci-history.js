@@ -23,7 +23,7 @@
     ? run.sample_date || run.tested_commit_date.slice(0, 10)
     : run.run_created;
 
-  // Select the latest original CI run in each UTC week, or the latest replay if the week has no original run.
+  // Sample runs in timeline order, keeping the latest original CI run or the latest replay per UTC week.
   function sampleWeeks(runs) {
     const weeks = new Map();
     for (const run of runs) {
@@ -34,7 +34,8 @@
     return [...weeks.values()];
   }
 
-  // Draw each run type on the shared scale. Missing values and changes in metric version break a line.
+  // Draw points in date order. Each point has a UTC timestamp, run type, metric version, and values in OS order.
+  // Missing values and metric version changes within a run type break the lines.
   function drawChart(canvas, points, {showPercent, focusIndex, largest, range}) {
     const {width, height} = canvas.getBoundingClientRect();
     if (!width || !height || !points.length) return;
@@ -154,7 +155,8 @@
     return wrapper;
   }
 
-  // Replace one table group with newest-first run totals and links to the run and tested commit.
+  // Replace one table group. Runs arrive in timeline order with matrix rows by OS and API.
+  // Write newest-first totals from the all-OS, all-API row alongside the run and tested commit links.
   function renderRuns({key, title, runs}) {
     const table = el(`runs-${key}`);
     table.replaceChildren();
@@ -206,7 +208,8 @@
     picker.selectedIndex = Math.max(0, runs.length - 1);
   }
 
-  // Update one panel from rows indexed by run and OS. The case denominator is shared across OSes for the run and API.
+  // Update the canvas, legend, and empty state from rows indexed by timeline run and OS.
+  // observed_case_universe counts distinct cases reported across all OSes for the run and selected API.
   function renderChart(panel, period, metrics, api, showPercent, largest) {
     const hasData = metrics.some((entries) => entries.some(Boolean));
     panel.empty.textContent = period.runs.length
@@ -242,7 +245,8 @@
     drawChart(panel.canvas, points, {showPercent, focusIndex, largest, range: period.range});
   }
 
-  // Add a chart panel for each period. A shared control changes the metric or API, with an independent run selector per panel.
+  // Append a chart per period, using its ordered runs and UTC range. Redraw on resize, run selection,
+  // or changes to the shared metric or API control. Missing rows leave gaps on the timeline.
   function mountCharts(host, periods, control, getOptions) {
     const panels = periods.map((period) => {
       const fragment = el("panel-template").content.cloneNode(true);
@@ -272,7 +276,8 @@
     draw();
   }
 
-  // Read the versioned history index and show the full archive alongside recent original CI runs.
+  // Load run records from the version 1 history index and populate both chart periods and the run table.
+  // Show the load error on the page if the history is unavailable or incompatible.
   async function load() {
     try {
       const response = await fetch(root.dataset.history, {cache: "no-cache"});
