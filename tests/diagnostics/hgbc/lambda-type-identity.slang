@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK): -target hgbc
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hgbc
 
 // `__lambda_type` names a lambda type by its module and the hashed mangled name of its
 // declaration, as HGVM reflection names do. Reflection names are parsed as expressions, so the
