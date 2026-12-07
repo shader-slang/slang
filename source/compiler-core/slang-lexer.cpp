@@ -66,6 +66,24 @@ TokenReader::TokenReader(Token const* begin, Token const* end)
     _updateLookaheadToken();
 }
 
+TokenReader::TokenReader(Token const* begin, Token const* end, const EndOfFileToken& rangeEnd)
+    : m_cursor(begin), m_end(end)
+{
+    SLANG_RELEASE_ASSERT(begin);
+    SLANG_RELEASE_ASSERT(end);
+    const Token& endToken = *end;
+    m_endOfFile = endToken;
+    if (!endToken.is<EndOfFileToken>())
+    {
+        SLANG_RELEASE_ASSERT(endToken && rangeEnd);
+        SLANG_ASSERT(rangeEnd.getPool() == endToken.getPool());
+        m_endOfFile = rangeEnd;
+        m_endOfFile.m_loc = endToken.getLoc();
+        m_endOfFile.m_flags = endToken.getFlags();
+    }
+    _updateLookaheadToken();
+}
+
 const Token& TokenReader::peekToken() const
 {
     return m_nextToken;

@@ -114,6 +114,33 @@ SLANG_UNIT_TEST(lexerPooledValues, NoRenderApi)
     SLANG_CHECK(reader.isAtEnd());
 }
 
+SLANG_UNIT_TEST(lexerBoundedReaderUsesSharedEndOfFile, NoRenderApi)
+{
+    TokenPool pool;
+    auto rangeEnd = pool.createEndOfFile();
+    auto comma = pool.createToken(
+        TokenType::Comma,
+        toSlice(","),
+        SourceLoc::fromRaw(10),
+        TokenFlag::AfterWhitespace);
+    auto definitionEnd =
+        pool.createToken(TokenType::EndOfFile, toSlice("\n"), SourceLoc::fromRaw(11));
+    const Token tokens[] = {comma, definitionEnd};
+
+    // An empty macro argument uses the delimiter's occurrence data.
+    TokenReader argument(tokens, tokens, rangeEnd);
+    auto end = argument.advanceIf<EndOfFileToken>();
+    SLANG_CHECK_ABORT(bool(end));
+    SLANG_CHECK(end.getObject() == rangeEnd.getObject());
+    SLANG_CHECK(end.getLoc() == comma.getLoc());
+    SLANG_CHECK(end.getFlags() == comma.getFlags());
+    SLANG_CHECK(argument.peekToken().getObject() == end.getObject());
+
+    TokenReader replacement(tokens, tokens + 1, rangeEnd);
+    SLANG_CHECK(bool(replacement.advanceIf<CommaToken>()));
+    SLANG_CHECK(replacement.peekToken().getObject() == definitionEnd.getObject());
+}
+
 SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
 {
     TokenPool pool;
