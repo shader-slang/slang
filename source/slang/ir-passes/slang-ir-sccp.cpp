@@ -631,6 +631,73 @@ struct SCCPContext
             getBuilder()->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
     }
 
+    /// The operands and the operator of an instruction that has been evaluated to a
+    /// target-defined result, formatted for the E30005 diagnostic.
+    struct PendingTargetDefinedReport
+    {
+        String arg0Val;
+        const char* op = nullptr;
+        String arg1Val;
+    };
+
+    /// Instructions that have been evaluated to a target-defined result that is not reported yet,
+    /// in the order in which they were found. We report a result only if the converged lattice
+    /// proves the operands constant, because until then the lattice value of a loop-carried
+    /// variable is a guess, not a fact about the program. Consider this example:
+    ///
+    ///     int count = 32;
+    ///     for (uint i = tid.x; i < tid.y; i++)
+    ///     {
+    ///         if (i != tid.x)
+    ///             outputBuffer[i] = 1 << count;
+    ///         count = 1;
+    ///     }
+    ///
+    /// SCCP cannot decide the guard, and it evaluates `1 << count` with `count == 32` before it
+    /// visits the back edge that sets `count` to 1. The shift never runs with a count of 32,
+    /// because the first iteration skips it, so reporting that guess would be a false positive.
+    /// Once the shift has the lattice value `Any`, `updateValueForInst` does not evaluate it again
+    /// when `count` also becomes `Any`, so `reportPendingTargetDefinedFolds` checks the operands.
+    ///
+    /// Whether an operation may run with a target-defined value at run time, for example on the
+    /// first iteration of a loop, depends on every value that its operands can take. Constant
+    /// propagation does not track that, so E30005 does not cover such operations; a range analysis
+    /// would be needed. `tests/diagnostics/sccp-target-defined-loop-carried.slang` covers these
+    /// cases.
+    OrderedDictionary<IRInst*, PendingTargetDefinedReport> pendingTargetDefinedReports;
+
+    /// Return true if the lattice value of every operand of `inst` is a constant.
+    bool areAllOperandsConstantInLattice(IRInst* inst)
+    {
+        for (UInt i = 0; i < inst->getOperandCount(); i++)
+        {
+            if (getLatticeVal(inst->getOperand(i)).flavor != LatticeVal::Flavor::Constant)
+                return false;
+        }
+        return true;
+    }
+
+    /// Report the target-defined results in `pendingTargetDefinedReports` whose operands are still
+    /// constants in the converged lattice, and mark each reported instruction. A lattice value only
+    /// moves from `None` to a constant to `Any`, so an operand that is still a constant has the
+    /// value that the report was made from.
+    void reportPendingTargetDefinedFolds()
+    {
+        for (const auto& [inst, report] : pendingTargetDefinedReports)
+        {
+            if (!areAllOperandsConstantInLattice(inst))
+                continue;
+
+            shared->sink->diagnose(Diagnostics::TargetDefinedValue{
+                .arg0Val = report.arg0Val,
+                .op = report.op,
+                .arg1Val = report.arg1Val,
+                .location = inst->sourceLoc});
+            markTargetDefinedFoldReported(inst);
+        }
+        pendingTargetDefinedReports.clear();
+    }
+
     /// Replace each reported constexpr op in `targetDefinedConstexprInsts` with its
     /// target-defined variant. We do this after the lattice values have been applied, so that the
     /// operands are constants. For example, after `S<1, 40>` is specialized,
@@ -772,12 +839,12 @@ struct SCCPContext
                 {
                     if constexpr (std::tuple_size_v<decltype(argsTuple)> == 2U)
                     {
-                        shared->sink->diagnose(Diagnostics::TargetDefinedValue{
+                        // We report the result once the propagation has converged, because an
+                        // operand may still turn out not to be a constant.
+                        pendingTargetDefinedReports[inst] = PendingTargetDefinedReport{
                             .arg0Val = std::get<0>(argsTuple).toString(),
                             .op = opName,
-                            .arg1Val = std::get<1>(argsTuple).toString(),
-                            .location = inst->sourceLoc});
-                        markTargetDefinedFoldReported(inst);
+                            .arg1Val = std::get<1>(argsTuple).toString()};
                     }
                     else
                     {
@@ -1661,6 +1728,10 @@ struct SCCPContext
             updateValueForInst(inst);
         }
 
+        // The lattice values have converged, so we report the pending target-defined results
+        // whose operands are still constants.
+        reportPendingTargetDefinedFolds();
+
         bool changed = false;
         // Replace the insts with their values.
 
@@ -1819,6 +1890,10 @@ struct SCCPContext
         //
         // We are now equiped to start using the information we've gathered
         // to modify the code.
+
+        // The lattice values have converged, so we report the pending target-defined results
+        // whose operands are still constants.
+        reportPendingTargetDefinedFolds();
 
         // First, we will walk through all the code and replace instructions
         // with constants where it is possible.
