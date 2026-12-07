@@ -31,7 +31,7 @@ Use Grep to search for the same pattern when a change is made at multiple locati
 - A new target backend added to some dispatch tables but missed in others
 
 **Unprincipled compiler fixes:**
-Apply the self-review criteria from `CLAUDE.md` when judging compiler changes. Flag changes that
+Apply the Code craft rules from `CLAUDE.md` when judging compiler changes. Flag changes that
 make a consumer compensate for a bad AST/IR/`Val`/witness representation instead of fixing the
 producer. Start by inventorying every new helper, fallback, `try...` function, and special case in
 the diff; small helpers are often where representation workarounds hide.
