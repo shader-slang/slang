@@ -72,6 +72,31 @@ void useExplicitInput(in Counter counter)
     */
 }
 
+// A parameter whose type names the class through an alias is a class handle as well.
+typealias CounterAlias = Counter;
+struct Wrapper<T>
+{
+    typealias Element = T;
+}
+
+void useAliasedInput(CounterAlias counter, in Wrapper<Counter>.Element element)
+{
+    counter.value = 1;
+    counter = new Counter();
+    /*CHECK:
+    ^^^^^^^ 'counter' is an immutable reference to a class object and cannot be reassigned; the object's fields can be assigned instead
+            ^ left of '=' is not an l-value
+            ^ left of '=' is not an l-value.
+    */
+    element.value = 1;
+    element = new Counter();
+    /*CHECK:
+    ^^^^^^^ 'element' is an immutable reference to a class object and cannot be reassigned; the object's fields can be assigned instead
+            ^ left of '=' is not an l-value
+            ^ left of '=' is not an l-value.
+    */
+}
+
 void useInOut(inout Counter counter)
 {
     counter.value = 1;
