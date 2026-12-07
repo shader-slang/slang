@@ -1,6 +1,5 @@
 /* SPDX-FileCopyrightText: 2026 The Khronos Group, Inc.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception */
-#ci-tracker .ci-history-back { display: inline-block; margin-bottom: 1.15rem; }
 #ci-tracker #history-range { font-size: .9rem; margin-bottom: 0; }
 #ci-tracker .ci-history-controls { margin-bottom: 1.15rem; }
 #ci-tracker .ci-history-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.15rem; }

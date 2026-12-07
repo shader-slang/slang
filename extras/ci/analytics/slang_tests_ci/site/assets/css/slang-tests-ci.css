@@ -10,6 +10,7 @@ a { color: #105f65; }
 #ci-tracker { color: #202b34; font-size: 1rem; }
 #ci-tracker [hidden] { display: none !important; }
 #ci-tracker .ci-hero { padding: 3.5rem 0 2.5rem; background: #eaf3f3; border-bottom: 1px solid #c9dedf; }
+#ci-tracker .ci-tracker-nav { margin-bottom: 1.15rem; }
 #ci-tracker h1 { font-size: clamp(2rem, 4vw, 3.3rem); max-width: 24ch; line-height: 1.12; }
 #ci-tracker .ci-intro { max-width: 58ch; font-size: 1.15rem; margin-top: 1rem; }
 #ci-tracker #ci-provenance { margin: 1.25rem 0 0; font-size: .875rem; }

@@ -13,6 +13,9 @@
 <div id="ci-tracker" data-source="./data/dashboard.json">
   <section class="ci-hero">
     <div class="container">
+      <nav class="ci-tracker-nav" aria-label="Test tracker">
+        <a href="history/">View CI history</a>
+      </nav>
       <h1>slang-test in CI</h1>
       <p class="ci-intro">Executed test cases by operating system and render API.</p>
       <p id="ci-provenance" aria-live="polite">Loading the latest recorded CI snapshot…</p>
@@ -61,7 +64,7 @@
         <div class="ci-pagination"><button type="button" id="ci-prev">Previous</button><span id="ci-page" aria-live="polite"></span><button type="button" id="ci-next">Next</button></div>
       </section>
       <section aria-labelledby="ci-history-heading">
-        <div class="ci-section-heading"><h2 id="ci-history-heading">CI execution history</h2><a href="history/">Open history</a></div>
+        <div class="ci-section-heading"><h2 id="ci-history-heading">CI execution history</h2></div>
         <div class="ci-table-scroll"><table class="ci-table"><thead><tr><th scope="col">CI run</th><th scope="col">Run date (UTC)</th><th scope="col">Executed / reported cases</th><th scope="col">Case coverage</th></tr></thead><tbody id="ci-history"></tbody></table></div>
         <p class="ci-note">Each row comes from one completed run. Changes in test variants, CI jobs, and the runner’s reporting can affect the counts.</p>
       </section>
