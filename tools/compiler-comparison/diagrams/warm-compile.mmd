@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant H as Benchmark controller
+    participant C as One resident compiler child
+    H->>C: Start service process
+    H->>C: Warmup request 1
+    C->>C: Load DLL; initialize; compile fresh request
+    C-->>H: Discard warmup timing
+    H->>C: Warmup request 2
+    C->>C: Compile fresh request in resident context
+    C-->>H: Discard warmup timing
+    loop Measured requests
+        H->>C: Send compile request (service clock starts)
+        C->>C: Read source file
+        Note over C: Begin warm API clock
+        C->>C: Fresh session/program/request; compile; copy; clean request
+        Note over C: End warm API clock
+        C-->>H: Write artifact and response (service clock ends)
+    end
+    H->>C: Close service; process exits

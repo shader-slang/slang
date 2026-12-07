@@ -52,28 +52,9 @@ and [CRT initialization description](https://learn.microsoft.com/en-us/cpp/build
 The following diagram illustrates one Slang-first pair. Each compiler invocation
 has its own child process. PID A and PID B are illustrative, not captured IDs.
 
-```mermaid
-sequenceDiagram
-    participant H as Benchmark controller
-    participant S as Slang child (PID A)
-    participant W as Windows loader and caches
-    participant R as Reference child (PID B)
-    H->>S: Start fresh process; read source
-    Note over S: Begin cold API clock
-    S->>W: Load Slang DLL
-    S->>S: Global session and Slang compilation
-    S->>W: Load downstream NVRTC or DXC when needed
-    S->>S: Downstream compilation; copy output; clean request
-    Note over S: End cold API clock
-    S-->>H: Write artifact and response; exit
-    Note over W: File pages and security-cache state may persist
-    H->>R: Start another fresh process; read source
-    Note over R: Begin cold API clock
-    R->>W: Load selected NVRTC or DXC DLL
-    R->>R: Initialize; compile; copy output; clean request
-    Note over R: End cold API clock
-    R-->>H: Write artifact and response; exit
-```
+![Cold Compile measurement sequence](diagrams/cold-compile.png)
+
+[Vector diagram](diagrams/cold-compile.svg) · [Editable Mermaid source](diagrams/cold-compile.mmd)
 
 Cold command time encloses process startup, source-file reading, the API interval,
 artifact/response writing, global-context teardown and process exit. Source-file
@@ -86,27 +67,9 @@ process's compiler objects, but do not reset system-wide cache state.
 
 ## Warm process and warm service
 
-```mermaid
-sequenceDiagram
-    participant H as Benchmark controller
-    participant C as One resident compiler child
-    H->>C: Start service process
-    H->>C: Warmup request 1
-    C->>C: Load DLL; initialize; compile fresh request
-    C-->>H: Discard warmup timing
-    H->>C: Warmup request 2
-    C->>C: Compile fresh request in resident context
-    C-->>H: Discard warmup timing
-    loop Measured requests
-        H->>C: Send compile request (service clock starts)
-        C->>C: Read source file
-        Note over C: Begin warm API clock
-        C->>C: Fresh session/program/request; compile; copy; clean request
-        Note over C: End warm API clock
-        C-->>H: Write artifact and response (service clock ends)
-    end
-    H->>C: Close service; process exits
-```
+![Warm Compile measurement sequence](diagrams/warm-compile.png)
+
+[Vector diagram](diagrams/warm-compile.svg) · [Editable Mermaid source](diagrams/warm-compile.mmd)
 
 Slang retains the global session, DXC retains its compiler object, and NVRTC
 retains its loaded library and process state. Each request creates fresh request

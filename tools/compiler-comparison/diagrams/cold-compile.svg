@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1120" viewBox="0 0 1400 1120" role="img" aria-labelledby="title desc">
+<title id="title">Cold Compile</title><desc id="desc">Compiler process and timing boundaries. API time is contained in command or service time.</desc>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#234b6b"/></marker></defs>
+<rect width="1400" height="1120" fill="white"/>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="17" fill="#173047">
+<rect x="25" y="20" width="270" height="50" rx="8" fill="#e6f0fa" stroke="#9db9d0"/><text x="160" y="51" text-anchor="middle">Benchmark controller</text><path d="M160,70 V1055" stroke="#b2bdc7" stroke-dasharray="6 5"/>
+<rect x="375" y="20" width="270" height="50" rx="8" fill="#e6f0fa" stroke="#9db9d0"/><text x="510" y="51" text-anchor="middle">Slang child (PID A)</text><path d="M510,70 V1055" stroke="#b2bdc7" stroke-dasharray="6 5"/>
+<rect x="725" y="20" width="270" height="50" rx="8" fill="#e6f0fa" stroke="#9db9d0"/><text x="860" y="51" text-anchor="middle">Windows loader / caches</text><path d="M860,70 V1055" stroke="#b2bdc7" stroke-dasharray="6 5"/>
+<rect x="1075" y="20" width="270" height="50" rx="8" fill="#e6f0fa" stroke="#9db9d0"/><text x="1210" y="51" text-anchor="middle">Reference child (PID B)</text><path d="M1210,70 V1055" stroke="#b2bdc7" stroke-dasharray="6 5"/>
+<path d="M160,120 H510" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="335.0" y="107" text-anchor="middle">Start fresh process; read source</text>
+<rect x="360.0" y="150" width="300" height="37" rx="5" fill="#fff1cc"/><text x="510.0" y="174" text-anchor="middle">Begin cold API clock</text>
+<path d="M510,244 H860" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="685.0" y="231" text-anchor="middle">Load Slang DLL</text>
+<rect x="357.0" y="274" width="306.0" height="37" rx="5" fill="#fff1cc"/><text x="510.0" y="298" text-anchor="middle">Global session and Slang compilation</text>
+<path d="M510,368 H860" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="685.0" y="355" text-anchor="middle">Load downstream NVRTC / DXC when needed</text>
+<rect x="314.5" y="398" width="391.0" height="37" rx="5" fill="#fff1cc"/><text x="510.0" y="422" text-anchor="middle">Downstream compile; copy output; clean request</text>
+<rect x="360.0" y="460" width="300" height="37" rx="5" fill="#fff1cc"/><text x="510.0" y="484" text-anchor="middle">End cold API clock</text>
+<path d="M510,554 H160" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="335.0" y="541" text-anchor="middle">Write artifact and response; exit</text>
+<rect x="626.25" y="584" width="467.5" height="37" rx="5" fill="#fff1cc"/><text x="860.0" y="608" text-anchor="middle">Windows file pages and security-cache state may persist</text>
+<path d="M160,678 H1210" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="685.0" y="665" text-anchor="middle">Start another fresh process; read source</text>
+<rect x="1060.0" y="708" width="300" height="37" rx="5" fill="#fff1cc"/><text x="1210.0" y="732" text-anchor="middle">Begin cold API clock</text>
+<path d="M1210,802 H860" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="1035.0" y="789" text-anchor="middle">Load selected NVRTC / DXC DLL</text>
+<rect x="980.5" y="832" width="399.5" height="37" rx="5" fill="#fff1cc"/><text x="1180.25" y="856" text-anchor="middle">Initialize; compile; copy output; clean request</text>
+<rect x="1060.0" y="894" width="300" height="37" rx="5" fill="#fff1cc"/><text x="1210.0" y="918" text-anchor="middle">End cold API clock</text>
+<path d="M1210,988 H160" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="685.0" y="975" text-anchor="middle">Write artifact and response; exit</text>
+<text x="700.0" y="1100" text-anchor="middle" font-weight="600">API time is contained in command/service time. Never add them.</text></g></svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1182" viewBox="0 0 1200 1182" role="img" aria-labelledby="title desc">
+<title id="title">Warm Compile</title><desc id="desc">Compiler process and timing boundaries. API time is contained in command or service time.</desc>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#234b6b"/></marker></defs>
+<rect width="1200" height="1182" fill="white"/>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="17" fill="#173047">
+<rect x="55" y="20" width="270" height="50" rx="8" fill="#e6f0fa" stroke="#9db9d0"/><text x="190" y="51" text-anchor="middle">Benchmark controller</text><path d="M190,70 V1117" stroke="#b2bdc7" stroke-dasharray="6 5"/>
+<rect x="655" y="20" width="270" height="50" rx="8" fill="#e6f0fa" stroke="#9db9d0"/><text x="790" y="51" text-anchor="middle">Resident compiler child</text><path d="M790,70 V1117" stroke="#b2bdc7" stroke-dasharray="6 5"/>
+<path d="M190,120 H790" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="490.0" y="107" text-anchor="middle">Start service process</text>
+<path d="M190,182 H790" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="490.0" y="169" text-anchor="middle">Warmup request 1</text>
+<rect x="607.25" y="212" width="365.5" height="37" rx="5" fill="#fff1cc"/><text x="790.0" y="236" text-anchor="middle">Load DLL; initialize; compile fresh request</text>
+<path d="M790,306 H190" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="490.0" y="293" text-anchor="middle">Discard warmup timing</text>
+<path d="M190,368 H790" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="490.0" y="355" text-anchor="middle">Warmup request 2</text>
+<rect x="615.75" y="398" width="348.5" height="37" rx="5" fill="#fff1cc"/><text x="790.0" y="422" text-anchor="middle">Compile fresh request in resident context</text>
+<path d="M790,492 H190" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="490.0" y="479" text-anchor="middle">Discard warmup timing</text>
+<rect x="20" y="522" width="442.0" height="37" rx="5" fill="#fff1cc"/><text x="241.0" y="546" text-anchor="middle">Repeat the following block for each measured request</text>
+<path d="M190,616 H790" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="490.0" y="603" text-anchor="middle">Send compile request (service clock starts)</text>
+<rect x="640.0" y="646" width="300" height="37" rx="5" fill="#fff1cc"/><text x="790.0" y="670" text-anchor="middle">Read source file</text>
+<rect x="640.0" y="708" width="300" height="37" rx="5" fill="#fff1cc"/><text x="790.0" y="732" text-anchor="middle">Begin warm API clock</text>
+<rect x="640.0" y="770" width="300" height="37" rx="5" fill="#fff1cc"/><text x="790.0" y="794" text-anchor="middle">Fresh session / program / request</text>
+<rect x="640.0" y="832" width="300" height="37" rx="5" fill="#fff1cc"/><text x="790.0" y="856" text-anchor="middle">Compile; copy output; clean request</text>
+<rect x="640.0" y="894" width="300" height="37" rx="5" fill="#fff1cc"/><text x="790.0" y="918" text-anchor="middle">End warm API clock</text>
+<path d="M790,988 H190" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="490.0" y="975" text-anchor="middle">Write artifact and response (service clock ends)</text>
+<path d="M190,1050 H790" fill="none" stroke="#234b6b" marker-end="url(#arrow)"/><text x="490.0" y="1037" text-anchor="middle">Close service after all requests; process exits</text>
+<text x="600.0" y="1162" text-anchor="middle" font-weight="600">API time is contained in command/service time. Never add them.</text></g></svg>
