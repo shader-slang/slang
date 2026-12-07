@@ -4,7 +4,9 @@
 """Regression checks for the counting boundaries used by the public tracker."""
 import io
 from pathlib import Path
+import subprocess
 import tarfile
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +14,39 @@ import track
 
 
 class TestResults(unittest.TestCase):
+    def test_missing_revision_is_fetched_at_depth_one_in_shallow_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            upstream = root / "upstream"
+            checkout = root / "checkout"
+            upstream.mkdir()
+
+            def git(repo, *args):
+                return subprocess.check_output(["git", "-C", str(repo), *args], stderr=subprocess.PIPE)
+
+            git(upstream, "init", "--initial-branch=main")
+            git(upstream, "config", "user.name", "Slang CI test")
+            git(upstream, "config", "user.email", "test@example.com")
+            source = upstream / "case.slang"
+            for content in ("before", "tested", "current"):
+                source.write_text(content, encoding="utf-8")
+                git(upstream, "add", "case.slang")
+                git(upstream, "commit", "-m", content)
+            revision = git(upstream, "rev-parse", "HEAD^").decode().strip()
+            remote = upstream.as_uri()
+            git(root, "clone", "--depth=1", remote, str(checkout))
+            head = git(checkout, "rev-parse", "HEAD")
+            with self.assertRaises(subprocess.CalledProcessError):
+                git(checkout, "cat-file", "-e", revision)
+
+            track.ensure_revision(checkout, remote, revision)
+
+            self.assertEqual(git(checkout, "rev-list", "--count", revision).strip(), b"1")
+            with tarfile.open(fileobj=io.BytesIO(git(checkout, "archive", revision))) as archive:
+                self.assertEqual(archive.extractfile("case.slang").read(), b"tested")
+            self.assertEqual(git(checkout, "rev-parse", "HEAD"), head)
+            self.assertFalse((checkout / ".git/FETCH_HEAD").exists())
+
     def test_execution_survives_ignored_followup_and_retry(self):
         text = "\n".join([
             "test-job\tUNKNOWN STEP\t2026-12-04T03:32:00.1234567Z ignored test: 'tests/a.slang.0 (cuda)' ",

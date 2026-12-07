@@ -37,6 +37,16 @@ def gh_json(args):
     return json.loads(command(["gh", *args]))
 
 
+def ensure_revision(repo, remote, revision):
+    """Fetch the tested commit without deepening a shallow CI checkout."""
+    exists = subprocess.run(["git", "cat-file", "-e", revision], cwd=repo, capture_output=True)
+    if not exists.returncode:
+        return
+    depth = ["--depth=1"] if command(["git", "rev-parse", "--is-shallow-repository"], repo).strip() == b"true" else []
+    command(["git", "fetch", *depth, "--no-tags", "--no-recurse-submodules",
+             "--no-write-fetch-head", remote, revision], repo)
+
+
 def write_csv(path, rows, fields=None):
     rows = list(rows)
     with path.open("w", encoding="utf-8-sig", newline="") as stream:
@@ -187,10 +197,7 @@ def main():
     if len(revisions) != 1:
         raise RuntimeError(f"CI jobs checked out different revisions: {revisions}")
     revision = revisions.pop()
-    exists = subprocess.run(["git", "cat-file", "-e", revision], cwd=args.source, capture_output=True)
-    if exists.returncode:
-        command(["git", "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head",
-                 f"https://github.com/{args.repo}.git", revision], args.source)
+    ensure_revision(args.source, f"https://github.com/{args.repo}.git", revision)
     files = inventory(args.source, revision)
     eligible = {p for p, row in files.items() if row["eligible"]}
     cases = defaultdict(dict)
