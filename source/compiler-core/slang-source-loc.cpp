@@ -639,18 +639,56 @@ ComPtr<ISlangBlob> SourceFile::decodeContentBlob(ISlangBlob* rawBlob)
         int(rawContentSize - offset),
         decodedBuffer);
 
-    auto size = decodedBuffer.getCount();
+    // Keep the guard in the allocation, outside the decoded byte count.
+    const auto size = decodedBuffer.getCount();
+    decodedBuffer.add('\0');
     ScopedAllocation temp;
-    temp.attach(decodedBuffer.detachBuffer(), size);
+    temp.attach(decodedBuffer.detachBuffer(), size + 1);
+    temp.setSizeInBytes(size);
     return RawBlob::moveCreate(temp);
+}
+
+static bool _hasSourceEndGuard(ISlangBlob* blob)
+{
+    const auto* bytes = static_cast<const char*>(blob->getBufferPointer());
+    if (!bytes)
+        return false;
+
+    // A caller's blob may include its terminator in the reported size. We
+    // keep that byte in the input and obtain a separate guard in that case.
+    const auto size = blob->getBufferSize();
+    if (size && bytes[size - 1] == 0)
+        return false;
+
+    ComPtr<ICastable> castable;
+    if (SLANG_FAILED(blob->queryInterface(SLANG_IID_PPV_ARGS(castable.writeRef()))))
+        return false;
+
+    return castable->castAs(SlangTerminatedChars::getTypeGuid()) == bytes;
 }
 
 void SourceFile::setContents(ISlangBlob* blob)
 {
+    _setContents(blob, /*inputHasEndGuard=*/false);
+}
+
+void SourceFile::_setContents(ISlangBlob* blob, bool inputHasEndGuard)
+{
     SLANG_ASSERT(blob->getBufferSize() == m_contentSize);
 
-    m_contentBlob = decodeContentBlob(blob);
+    auto decoded = decodeContentBlob(blob);
+    // When decoding allocates a new blob, it adds the guard as part of that
+    // allocation. An unchanged blob needs the same guarantee from its producer.
+    bool hasEndGuard = decoded.get() != blob || inputHasEndGuard;
+    if (!hasEndGuard)
+        hasEndGuard = _hasSourceEndGuard(blob);
+    if (!hasEndGuard)
+    {
+        decoded = RawBlob::create(blob->getBufferPointer(), blob->getBufferSize());
+        SLANG_RELEASE_ASSERT(decoded);
+    }
 
+    m_contentBlob = _Move(decoded);
     char const* decodedContentBegin = (char const*)m_contentBlob->getBufferPointer();
     const UInt decodedContentSize = m_contentBlob->getBufferSize();
     char const* decodedContentEnd = decodedContentBegin + decodedContentSize;
@@ -673,7 +711,7 @@ void SourceFile::setContents(ISlangBlob* blob)
 void SourceFile::setContents(const String& content)
 {
     ComPtr<ISlangBlob> contentBlob = StringUtil::createStringBlob(content);
-    setContents(contentBlob);
+    _setContents(contentBlob, /*inputHasEndGuard=*/true);
 }
 
 SourceFile::SourceFile(SourceManager* sourceManager, const PathInfo& pathInfo, size_t contentSize)

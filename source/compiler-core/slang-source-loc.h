@@ -304,7 +304,9 @@ public:
     /// Get the content size
     size_t getContentSize() const { return m_contentSize; }
 
-    /// Get the content
+    /// Returns the decoded bytes, followed in storage by one readable NUL.
+    ///
+    /// A file recorded only by its size has an empty slice.
     const UnownedStringSlice& getContent() const { return m_content; }
 
     /// Get path info
@@ -355,6 +357,13 @@ public:
 
     SHA1::Digest getDigest();
 
+private:
+    /// Installs the decoded contents with a NUL after the counted bytes.
+    ///
+    /// `inputHasEndGuard` indicates that `blob` already has a readable NUL at its
+    /// advertised size.
+    void _setContents(ISlangBlob* blob, bool inputHasEndGuard);
+
 protected:
     SourceManager* m_sourceManager; ///< The source manager this belongs to
     PathInfo
@@ -362,7 +371,7 @@ protected:
 
     ComPtr<ISlangBlob> m_contentBlob; ///< A blob that owns the storage for the file contents. If
                                       ///< nullptr, there is no contents
-    UnownedStringSlice m_content;     ///< The actual contents of the file.
+    UnownedStringSlice m_content = toSlice("");
     size_t m_contentSize; ///< Initially set to the raw blob size; updated by setContents() to
                           ///< the decoded content size after BOM/encoding processing.
 

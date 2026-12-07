@@ -221,33 +221,30 @@ static void _handleNewLineInner(Lexer* lexer, int c)
 // escaped newlines.
 static int _peek(Lexer* lexer, int offset = 0)
 {
-    int pos = 0;
-    int c = kEOF;
-
-    do
+    const char* cursor = lexer->m_cursor;
+    const char* end = lexer->m_end;
+    for (;;)
     {
-        if (lexer->m_cursor + pos >= lexer->m_end)
+        // The guard lets us read the first byte before checking for EOF.
+        // A zero inside the input still belongs to the input.
+        int c = *cursor;
+        if (c == 0 && cursor == end)
             return kEOF;
-
-        c = lexer->m_cursor[pos++];
+        ++cursor;
 
         while (c == '\\')
         {
-            // We might have a backslash-escaped newline.
-            // Look at the next byte (if any) to see.
-            //
-            // Note(tfoley): We are assuming a null-terminated input here,
-            // so that we can safely look at the next byte without issue.
-            int d = lexer->m_cursor[pos++];
+            // The byte after a final backslash is the source's NUL guard.
+            int d = *cursor++;
             switch (d)
             {
             case '\r':
             case '\n':
                 {
                     // The newline was escaped, so return the code point after *that*
-                    int e = lexer->m_cursor[pos++];
+                    int e = *cursor++;
                     if (_formsNewlinePair(d, e))
-                        c = lexer->m_cursor[pos++];
+                        c = *cursor++;
                     else
                         c = e;
                     continue;
@@ -263,19 +260,19 @@ static int _peek(Lexer* lexer, int offset = 0)
         if (isUtf8LeadingByte((Byte)c))
         {
             // Consume all unicode characters.
-            pos--;
+            --cursor;
             bool first{true};
             bool invalid{};
             c = getUnicodePointFromUTF8(
                 [&]() -> unsigned char
                 {
-                    if (lexer->m_cursor + pos >= lexer->m_end)
+                    if (cursor == end)
                         return 0U;
 
-                    if (first || isUtf8ContinuationByte(lexer->m_cursor[pos]))
+                    if (first || isUtf8ContinuationByte(*cursor))
                     {
                         first = false;
-                        return static_cast<unsigned char>(lexer->m_cursor[pos++]);
+                        return static_cast<unsigned char>(*cursor++);
                     }
 
                     // Current byte is not a continuation byte, so we don't
@@ -291,10 +288,13 @@ static int _peek(Lexer* lexer, int offset = 0)
             if (invalid)
                 c = ' ';
         }
-        // Default case is to just hand along the byte we read as an ASCII code point.
-    } while (offset--);
+        if (offset-- == 0)
+            return c;
 
-    return c;
+        // Looking past a backslash or splice can have read the guard.
+        if (cursor > end)
+            return kEOF;
+    }
 }
 
 // Get the next code point from the input, and advance the cursor.
@@ -304,20 +304,14 @@ static int _advance(Lexer* lexer)
     // escaped line endings.
     for (;;)
     {
-        // If we are at the end of the input, then the task is easy.
-        if (lexer->m_cursor >= lexer->m_end)
+        int c = *lexer->m_cursor;
+        if (c == 0 && lexer->m_cursor == lexer->m_end)
             return kEOF;
-
-        // Look at the next raw byte, and decide what to do
-        int c = *lexer->m_cursor++;
+        ++lexer->m_cursor;
 
         if (c == '\\')
         {
-            // We might have a backslash-escaped newline.
-            // Look at the next byte (if any) to see.
-            //
-            // Note(tfoley): We are assuming a null-terminated input here,
-            // so that we can safely look at the next byte without issue.
+            // The next byte is readable even when the backslash ends the input.
             int d = *lexer->m_cursor;
             switch (d)
             {

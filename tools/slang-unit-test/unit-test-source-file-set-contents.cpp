@@ -1,6 +1,7 @@
 // unit-test-source-file-set-contents.cpp
 
 #include "compiler-core/slang-source-loc.h"
+#include "core/slang-blob.h"
 #include "core/slang-crypto.h"
 #include "core/slang-string.h"
 #include "unit-test/slang-unit-test.h"
@@ -60,4 +61,56 @@ SLANG_UNIT_TEST(sourceFileSetContentsResetsCaches, NoRenderApi)
         SLANG_CHECK(sourceFile->calcLineIndexFromOffset(4) == 0);
         SLANG_CHECK(sourceFile->calcLineIndexFromOffset(6) == 1);
     }
+}
+
+SLANG_UNIT_TEST(sourceFileProvidesEndGuard, NoRenderApi)
+{
+    SLANG_UNUSED(unitTestContext);
+
+    SourceManager sourceManager;
+    sourceManager.initialize(nullptr, nullptr);
+
+    const auto path = PathInfo::makeUnknown();
+    auto* sizeOnly = sourceManager.createSourceFileWithSize(path, 8);
+    SLANG_CHECK(!sizeOnly->hasContent());
+    SLANG_CHECK_ABORT(sizeOnly->getContent().getLength() == 0);
+    SLANG_CHECK_ABORT(sizeOnly->getContent().begin() != nullptr);
+    SLANG_CHECK(*sizeOnly->getContent().end() == '\0');
+
+    // The byte following the advertised input belongs to the caller.
+    const char input[] = "guard!";
+    const size_t inputSize = sizeof(input) - 2;
+    auto unpadded = UnownedRawBlob::create(input, inputSize);
+    auto* copied = sourceManager.createSourceFileWithBlob(path, unpadded);
+    SLANG_CHECK_ABORT(copied->getContent() == "guard");
+    SLANG_CHECK(*copied->getContent().end() == '\0');
+
+    auto padded = RawBlob::create(input, inputSize);
+    SLANG_CHECK_ABORT(padded);
+    auto* shared = sourceManager.createSourceFileWithBlob(path, padded);
+    SLANG_CHECK(shared->getContentBlob() == padded.get());
+}
+
+SLANG_UNIT_TEST(sourceFileDecodedEndGuardPreservesZeroBytes, NoRenderApi)
+{
+    SLANG_UNUSED(unitTestContext);
+
+    SourceManager sourceManager;
+    sourceManager.initialize(nullptr, nullptr);
+
+    // The BOM identifies UTF-8 even with zero bytes in the input.
+    const char input[] = "\xEF\xBB\xBF"
+                         "before\0after\0";
+    auto blob = UnownedRawBlob::create(input, sizeof(input) - 1);
+    auto* file = sourceManager.createSourceFileWithBlob(PathInfo::makeUnknown(), blob);
+    const auto& decoded = file->getContent();
+    SLANG_CHECK_ABORT(decoded == UnownedStringSlice(input + 3, input + sizeof(input) - 1));
+
+    // Verify the blob advertises its terminator before reading it.
+    ComPtr<ICastable> castable;
+    const auto result =
+        file->getContentBlob()->queryInterface(SLANG_IID_PPV_ARGS(castable.writeRef()));
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(result));
+    SLANG_CHECK_ABORT(castable->castAs(SlangTerminatedChars::getTypeGuid()) == decoded.begin());
+    SLANG_CHECK(*decoded.end() == '\0');
 }
