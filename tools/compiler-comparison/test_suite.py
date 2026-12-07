@@ -15,6 +15,20 @@ from runtime_quality import assess, assess_pair
 
 
 class SuiteTests(unittest.TestCase):
+    def test_overview_defaults_to_latest_tot_even_when_release_is_newer(self):
+        daily,_=self.fixture()
+        daily.update(label='2026-12-02',created='2026-12-02',href='daily.json',complete=False,error='failed newest ToT')
+        release=copy.deepcopy(daily)
+        release.update(kind='release',label='v2026.23',created='2026-12-03',href='release.json',complete=True)
+        content=report.overview({('daily',daily['label']):daily,('release',release['label']):release})
+        first=content.split('class="overview-run"',2)[1]
+        self.assertIn('data-label="daily / 2026-12-02"',first)
+        self.assertIn('Latest recorded ToT',first)
+        self.assertIn('failed newest ToT',first)
+        self.assertIn('No valid paired measurements',first)
+        self.assertEqual(first.count('data-mode="cold"'),2)
+        self.assertEqual(first.count('data-mode="warm"'),2)
+
     def test_overview_geometric_means_use_the_same_valid_pairs(self):
         data, first = self.fixture()
         second = copy.deepcopy(first)

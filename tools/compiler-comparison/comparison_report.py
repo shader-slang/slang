@@ -178,23 +178,28 @@ def overview_phases(points, mode):
         return '<p>No paired lifecycle profiles available.</p>'
     # Keep every recorded phase. Coarse API output includes downstream compilation;
     # separate CLI timers must not be spliced into this API measurement.
-    phases = ('dll_load','global_session','compiler_context','program_create','session_create','module_load','entry_point','composition','link','code_generation','output_copy','request_cleanup','other')
-    titles = ('Compiler DLL load','Global session','Compiler context','Program creation','Session creation','Module frontend','Entry point','Composition','Link','Generate output / backend','Output copy','Request cleanup','Other API work')
-    colors = ('#636363','#252525','#88419d','#8c96c6','#74c476','#238b45','#a1d99b','#9e9ac8','#756bb1','#e6550d','#fdae6b','#3182bd','#bdbdbd')
+    groups = (
+        ('Compiler DLL load', '#636363', ('dll_load',)),
+        ('Global/compiler context', '#252525', ('global_session','compiler_context')),
+        ('Module frontend', '#238b45', ('module_load',)),
+        ('Generate output / backend', '#e6550d', ('code_generation',)),
+        ('Request setup / cleanup', '#756bb1', ('program_create','session_create','entry_point','composition','link','output_copy','request_cleanup')),
+        ('Other API work', '#bdbdbd', ('other',)),
+    )
     values=[]
     for label,key in (('Slang','lifecycle'),(paired[0][1]['reference'].upper(),'reference_lifecycle')):
         per_case=[]
         for _,row in paired:
             samples=row[key][mode]
-            per_case.append({name:sum(s['phases_ms'].get(name,0) for s in samples)/len(samples) for name in phases})
-        values.append((label,{title:sum(p[name] for p in per_case)/len(per_case) for name,title in zip(phases,titles)}))
-    used=[(title,color) for title,color in zip(titles,colors) if any(v.get(title,0)>0 for _,v in values)]
+            per_case.append({title:sum(sum(s['phases_ms'].get(name,0) for name in phases) for s in samples)/len(samples) for title,_,phases in groups})
+        values.append((label,{title:sum(p[title] for p in per_case)/len(per_case) for title,_,_ in groups}))
+    used=[(title,color) for title,color,_ in groups if any(v.get(title,0)>0 for _,v in values)]
     return f'<p class="boundary-note">Paired profiles: {len(paired)}/{len(CASES)} workloads. Arithmetic mean of each workload’s phase means; ms.</p>'+stacked(values,used,mode.title()+' API phase attribution',thin_rows=(1,))
 
 
 def overview(latest):
     """Summarize one archived run at a time without combining unlike machines or contracts."""
-    body='<p>Compilation across six authored workloads, compared with CUDA/NVRTC and HLSL/DXC. Select a run, inspect cold and warm gaps, then open a workload for history and detailed measurements.</p>'
+    body='<p>Cold and warm compilation against CUDA/NVRTC and HLSL/DXC across six workloads.</p>'
     body+='<p class="boundary-note">Geometric means use paired lean API medians. Slang/reference above 1× means Slang is slower; percentage change is 100 × (ratio − 1). Missing workloads are excluded from both means and coverage is shown.</p>'
     datasets=[]
     for kind in ('daily','release','local'):
@@ -202,12 +207,22 @@ def overview(latest):
         selected.sort(key=lambda d:tuple(map(int,d['label'][1:].split('.'))) if kind=='release' else d['label'])
         datasets.extend(selected[-(5 if kind=='release' else 30):])
     datasets.sort(key=lambda d:d['created'],reverse=True)
+    # Daily observations are ToT measurements. The local baseline labels below
+    # identify the preserved ToT snapshots used before scheduled publication.
+    def tot_priority(data):
+        if data['kind']=='daily':
+            return 0
+        if data['kind']=='local' and data['label'].startswith(('tot-baseline-','current-baseline-')):
+            return 1
+        return 2
+    datasets.sort(key=tot_priority)
     for i,data in enumerate(datasets):
         body+=f'<section class="overview-run" data-run="{i}" data-label="{esc(data["kind"]+" / "+data["label"])}">'
-        body+=f'<h2>{esc(data["kind"]+" / "+data["label"])}</h2><p class="boundary-note">{esc(data.get("compiler","Unavailable"))} · {esc(data["created"])}</p>'
+        title='Latest recorded ToT' if i==0 and tot_priority(data)<2 else data['kind']+' / '+data['label']
+        body+=f'<h2>{esc(title)}</h2><p class="boundary-note">{esc(data["label"])} · {esc(data.get("compiler","Unavailable"))} · {esc(data["created"])}</p>'
         if not data['complete']:
             body+='<p class="failure">Incomplete run: '+esc(data.get('error','interrupted'))+'. Completed compile stages remain visible; no older successful attempt is substituted.</p>'
-        summary='<h2>Geometric-mean compile time</h2><table class="overview-summary"><thead><tr><th>Backend / reference</th><th>Mode</th><th>Slang</th><th>Reference</th><th>Slang / reference</th><th>Workloads</th></tr></thead><tbody>'
+        summary='<h2>Compile times</h2><table class="overview-summary"><thead><tr><th>Backend / reference</th><th>Mode</th><th>Slang</th><th>Reference</th><th>Slang / reference</th><th>Workloads</th></tr></thead><tbody>'
         phase_cards=''
         for backend,title,reference in (('cuda','CUDA / NVRTC','nvrtc'),('d3d12','D3D12 / HLSL / DXC','dxc')):
             points=[(data,r) for r in data['rows'] if r['backend']==backend and r['case'] in CASES and r.get('compile_valid',data['complete'] and bool(r.get('compile')))]
@@ -217,7 +232,7 @@ def overview(latest):
                     summary+=f'<tr><th>{title}</th><td>{mode.title()}</td><td>{stats["slang_ms"]:.3f} ms</td><td>{stats["reference_ms"]:.3f} ms</td><td><strong>{stats["ratio"]:.2f}×</strong> ({100*(stats["ratio"]-1):+.1f}%)</td><td>{stats["count"]}/{len(CASES)}</td></tr>'
                 else:
                     summary+=f'<tr><th>{title}</th><td>{mode.title()}</td><td colspan="3">No valid paired measurements</td><td>0/{len(CASES)}</td></tr>'
-            phase_cards+=f'<section class="overview-backend"><h2>{title} — where the time goes</h2>'
+            phase_cards+=f'<section class="overview-backend"><h2>{title} — API phase breakdown</h2>'
             for mode in ('cold','warm'):
                 phase_cards+=f'<div class="overview-phase" data-mode="{mode}">'+overview_phases(points,mode)+'</div>'
             phase_cards+='</section>'
@@ -294,7 +309,7 @@ def render(results):
                     runtime=[(impl,color,[indexed[l][1]['runtime_summary'][impl]['median']*1000 if l in indexed and qualified[l] else None for l in labels]) for impl,color in (('slang','#1769aa'),(ref,'#d47315'))]
                     body+='<h2>GPU runtime</h2><p class="boundary-note">Median time per iteration; compilation, JIT, input uploads and validation are excluded. Both implementations must pass the runtime quality checks.</p>'
                     body+=panel(labels,runtime,'GPU runtime per iteration','µs', configurations=kind=='local')
-                    body+='</div><div data-view="phases"><h2>Where Slang compilation spends time</h2><p class="boundary-note">Separate instrumented CLI runs. Exclusive slices tile compileInner and exclude DLL/global-session startup. These are not warm API timings; do not add them to the comparison totals.</p>'
+                    body+='</div><div data-view="phases"><h2>Slang compile phase breakdown</h2><p class="boundary-note">Separate instrumented CLI runs. Exclusive slices tile compileInner and exclude DLL/global-session startup. These are not warm API timings; do not add them to the comparison totals.</p>'
                     metadata+='<p>Runtime quality is reassessed from archived samples without changing them. Both implementations must pass pooled and within-round MAD, minimum batch duration in every round, and between-round median spread. Failed quality checks leave both runtime series and the ratio unavailable; compile results remain visible. CUDA parameter copies and dispatch gaps remain inside the GPU timestamp interval.</p>'
                     cfg=points[0][0]['config']
                     metadata+=f'<p>Limits: MAD {cfg["max_mad"]:.1%}; round spread {cfg.get("max_round_spread",DEFAULT_MAX_ROUND_SPREAD):.1%}; each round’s median batch ≥ {cfg["min_batch_ms"]:g} ms. Round spread is (maximum − minimum round median) / median of round medians. These are repeatability checks, not regression thresholds.</p>'

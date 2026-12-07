@@ -90,20 +90,17 @@
       "Measurement run",
       runs.map((r) => [r.dataset.run, r.dataset.label]),
     );
-    const mode = selector("Phase breakdown", [
-      ["warm", "Warm API"],
-      ["cold", "Cold API"],
-    ]);
-    runs[0].before(controls);
+    const history = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Release and previous runs";
+    history.append(summary, controls);
+    runs[0].before(history);
     function update() {
       for (const item of runs) {
         item.hidden = item.dataset.run !== run.value;
-        for (const phase of item.querySelectorAll(".overview-phase"))
-          phase.hidden = phase.dataset.mode !== mode.value;
       }
     }
     run.addEventListener("change", update);
-    mode.addEventListener("change", update);
     update();
   })();
 </script>

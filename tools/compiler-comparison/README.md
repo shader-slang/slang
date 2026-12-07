@@ -38,8 +38,10 @@ python tools/compiler-comparison/suite.py report
 ```
 
 Open `tools/compiler-comparison/results/compiler-comparison/index.html` in a
-browser. Its landing page compares geometric-mean cold and warm API compilation
-against NVRTC and DXC for a selected run, with paired workload coverage. Stacked
+browser. Its landing page opens on the newest recorded daily ToT run (or a local
+ToT baseline when daily data is absent). It shows cold and warm API compilation
+together as geometric means against NVRTC and DXC, with paired workload coverage.
+Release and previous runs are secondary views. Both cold and warm stacked
 API phase bars use separate instrumented arithmetic means so the slices remain
 additive; they are not the geometric means in the comparison table.
 
