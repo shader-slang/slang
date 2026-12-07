@@ -11,7 +11,6 @@ import shutil
 from history import import_records, regenerate
 
 SITE = Path(__file__).with_name("site")
-FONT_LICENSE = Path(__file__).resolve().parents[4] / "LICENSES/OFL-1.1.txt"
 PUBLIC_FILES = (
     "dashboard.json", "summary.json", "coverage.csv", "jobs.csv", "files.csv",
     "cases.csv", "uncovered-files.csv", "history.csv", "REPORT.md",
@@ -44,13 +43,10 @@ def publish_site(destination):
     Existing site files are overwritten in place. The data directory is untouched.
     """
     shutil.copytree(SITE, destination, dirs_exist_ok=True)
-    shutil.copyfile(FONT_LICENSE, destination / "assets/fonts/OFL-1.1.txt")
-    assets = sorted(path for path in (SITE / "assets").rglob("*") if path.suffix in {".css", ".js", ".woff2"})
+    assets = sorted(path for path in (SITE / "assets").rglob("*") if path.suffix in {".css", ".js"})
     digest = hashlib.sha256()
     for path in assets:
-        content = path.read_bytes()
-        if path.suffix in {".css", ".js"}:
-            content = content.replace(b"\r\n", b"\n")
+        content = path.read_bytes().replace(b"\r\n", b"\n")
         digest.update(path.relative_to(SITE).as_posix().encode("utf-8"))
         digest.update(b"\0")
         digest.update(hashlib.sha256(content).digest())

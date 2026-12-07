@@ -6,21 +6,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>slang-test in CI</title>
+  <link rel="stylesheet" href="./assets/css/slang-tests-ci.css?v=__ASSET_VERSION__">
 </head>
 <body>
 <main>
-<link rel="stylesheet" href="./assets/css/slang-tests-ci.css?v=__ASSET_VERSION__">
 <div id="ci-tracker" data-source="./data/dashboard.json">
-  <section class="ci-hero">
+  <nav class="ci-tracker-nav" aria-label="Slang CI Analytics">
+    <a class="ci-nav-home" href="https://shader-slang.org/slang-ci-analytics/">Slang CI Analytics</a>
+    <a href="./" aria-current="page">CI snapshot</a>
+    <a href="history/">CI history</a>
+  </nav>
+  <header class="ci-hero">
     <div class="container">
-      <nav class="ci-tracker-nav" aria-label="Test tracker">
-        <a href="history/">View CI history</a>
-      </nav>
       <h1>slang-test in CI</h1>
       <p class="ci-intro">Executed test cases by operating system and render API.</p>
       <p id="ci-provenance" aria-live="polite">Loading the latest recorded CI snapshot…</p>
     </div>
-  </section>
+  </header>
   <div class="container ci-content">
     <noscript><p>This dashboard needs JavaScript. Download the <a href="./data/coverage.csv">coverage CSV</a> or <a href="./data/REPORT.md">full report</a>.</p></noscript>
     <div id="ci-error" role="alert" hidden>

@@ -11,9 +11,9 @@
   const formatMonth = new Intl.DateTimeFormat("en-GB", {month: "short", year: "numeric", timeZone: "UTC"});
   const formatRunDate = new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
   const seriesStyles = [
-    {color: "#177d84", dash: [], legend: "ci-legend-first"},
-    {color: "#69439c", dash: [5, 4], legend: "ci-legend-second"},
-    {color: "#a44c14", dash: [2, 4], legend: "ci-legend-third"},
+    {color: "#0d6efd", dash: [], legend: "ci-legend-first"},
+    {color: "#6f42c1", dash: [5, 4], legend: "ci-legend-second"},
+    {color: "#198754", dash: [2, 4], legend: "ci-legend-third"},
   ];
   const operatingSystems = [["linux", "Linux"], ["windows", "Windows"], ["macos", "macOS"]];
   const apiNames = {dx11: "DirectX 11", dx12: "DirectX 12", vk: "Vulkan", wgpu: "WebGPU",
@@ -44,7 +44,7 @@
     canvas.height = Math.round(height * resolution);
     const ctx = canvas.getContext("2d");
     ctx.scale(resolution, resolution);
-    ctx.font = "12px system-ui, sans-serif";
+    ctx.font = `12px ${getComputedStyle(canvas).fontFamily}`;
     const left = 54;
     const top = 14;
     const bottom = height - 31;
@@ -59,8 +59,8 @@
 
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = "#52616b";
-    ctx.strokeStyle = "#dce6e8";
+    ctx.fillStyle = "#495057";
+    ctx.strokeStyle = "#dee2e6";
     for (let index = 0; index <= ticks; index++) {
       const value = index / ticks * max;
       const position = y(value);
@@ -84,7 +84,7 @@
 
     if (points[focusIndex]) {
       const position = x(points[focusIndex].date);
-      ctx.strokeStyle = "#82949d";
+      ctx.strokeStyle = "#6c757d";
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(position, top);
@@ -226,6 +226,7 @@
     const legend = operatingSystems.map(([, label], series) => {
       const node = document.createElement("span");
       node.className = seriesStyles[series].legend;
+      node.style.setProperty("--ci-series-color", seriesStyles[series].color);
       const row = metrics[focusIndex]?.[series];
       let detail = "No cases reported";
       if (row) {

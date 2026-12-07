@@ -6,22 +6,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>slang-test CI history</title>
+  <link rel="stylesheet" href="../assets/css/slang-tests-ci.css?v=__ASSET_VERSION__">
+  <link rel="stylesheet" href="../assets/css/slang-tests-ci-history.css?v=__ASSET_VERSION__">
 </head>
 <body>
 <main>
-<link rel="stylesheet" href="../assets/css/slang-tests-ci.css?v=__ASSET_VERSION__">
-<link rel="stylesheet" href="../assets/css/slang-tests-ci-history.css?v=__ASSET_VERSION__">
 <div id="ci-tracker" data-history="../data/history/index.json">
-  <section class="ci-hero">
+  <nav class="ci-tracker-nav" aria-label="Slang CI Analytics">
+    <a class="ci-nav-home" href="https://shader-slang.org/slang-ci-analytics/">Slang CI Analytics</a>
+    <a href="../">CI snapshot</a>
+    <a href="./" aria-current="page">CI history</a>
+  </nav>
+  <header class="ci-hero">
     <div class="container">
-      <nav class="ci-tracker-nav" aria-label="Test tracker">
-        <a href="../">Current CI snapshot</a>
-      </nav>
       <h1>slang-test CI history</h1>
       <p class="ci-intro">Test execution by run, operating system, and render API.</p>
       <p id="history-range" aria-live="polite">Loading CI history…</p>
     </div>
-  </section>
+  </header>
   <div class="container ci-content">
     <p id="history-error" role="alert" hidden></p>
     <noscript><p><a href="../data/history/execution.csv">Download CI history CSV</a></p></noscript>

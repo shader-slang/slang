@@ -19,15 +19,13 @@ class TestPublishing(unittest.TestCase):
             source = root / "site"
             destination = root / "published"
             (source / "history").mkdir(parents=True)
-            (source / "assets/fonts").mkdir(parents=True)
+            (source / "assets").mkdir()
             asset = source / "assets/tracker.js"
             other_asset = source / "assets/view.js"
             asset.write_bytes(b"first\n")
             other_asset.write_bytes(b"second\n")
             for page in ("index.html", "history/index.html"):
                 (source / page).write_text('src="tracker.js?v=__ASSET_VERSION__"', encoding="utf-8")
-            license_text = root / "font-license.txt"
-            license_text.write_text("OFL license", encoding="utf-8")
 
             def versions():
                 return [
@@ -35,7 +33,7 @@ class TestPublishing(unittest.TestCase):
                     for page in ("index.html", "history/index.html")
                 ]
 
-            with patch.object(publish_data, "SITE", source), patch.object(publish_data, "FONT_LICENSE", license_text):
+            with patch.object(publish_data, "SITE", source):
                 publish_data.publish_site(destination)
                 first = versions()
                 self.assertEqual(first[0], first[1])
@@ -54,8 +52,6 @@ class TestPublishing(unittest.TestCase):
                 renamed.write_bytes(renamed.read_bytes().replace(b"\n", b"\r\n"))
                 publish_data.publish_site(destination)
                 self.assertEqual(renamed_version, versions())
-                self.assertEqual((destination / "assets/fonts/OFL-1.1.txt").read_bytes(),
-                                 license_text.read_bytes())
 
 
 if __name__ == "__main__":

@@ -1,76 +1,75 @@
 /* SPDX-FileCopyrightText: 2026 The Khronos Group, Inc.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception */
-@font-face {
-  font-family: Poppins;
-  src: url("../fonts/Poppins-Regular.woff2") format("woff2");
-  font-display: swap;
-}
-@font-face {
-  font-family: Chivo;
-  src: url("../fonts/Chivo-Bold.woff2") format("woff2");
-  font-weight: 700;
-  font-display: swap;
+:root {
+  --ci-heading: #212529;
+  --ci-muted: #495057;
+  --ci-border: #dee2e6;
+  --ci-panel: #f8f9fa;
+  --ci-link: #0a58ca;
 }
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; background: #f7f7f7; font: 1rem/1.5 Poppins, sans-serif; }
-h1, h2, h3 { font-family: Chivo, sans-serif; line-height: 1.2; margin: 0 0 .5rem; }
+body { margin: 0; background: #fff; color: #333; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.5; }
+h1, h2, h3 { color: var(--ci-heading); line-height: 1.2; margin: 0 0 .5rem; }
 p { margin: 0 0 1rem; }
-a { color: #105f65; }
-.container { max-width: 1200px; margin-inline: auto; padding-inline: 1.25rem; }
+a { color: var(--ci-link); }
+.container { max-width: 1400px; margin-inline: auto; padding-inline: 1.25rem; }
 
-#ci-tracker { color: #202b34; font-size: 1rem; }
 #ci-tracker [hidden] { display: none !important; }
-#ci-tracker .ci-hero { padding: 3.5rem 0 2.5rem; background: #eaf3f3; border-bottom: 1px solid #c9dedf; }
-#ci-tracker .ci-tracker-nav { margin-bottom: 1.15rem; }
-#ci-tracker h1 { font-size: clamp(2rem, 4vw, 3.3rem); max-width: 24ch; line-height: 1.12; }
-#ci-tracker .ci-intro { max-width: 58ch; font-size: 1.15rem; margin-top: 1rem; }
-#ci-tracker #ci-provenance { margin: 1.25rem 0 0; font-size: .875rem; }
-#ci-tracker .ci-content { padding-top: 2rem; padding-bottom: 4rem; }
+#ci-tracker .ci-tracker-nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem; padding: .625rem 1.25rem; background: #343a40; }
+#ci-tracker .ci-tracker-nav a { color: #adb5bd; text-decoration: none; }
+#ci-tracker .ci-tracker-nav .ci-nav-home { color: #fff; font-weight: 700; border-inline-end: 1px solid #6c757d; padding-inline-end: 1rem; }
+#ci-tracker .ci-tracker-nav a:hover, #ci-tracker .ci-tracker-nav [aria-current="page"] { color: #fff; text-decoration: underline; }
+#ci-tracker .ci-tracker-nav [aria-current="page"] { font-weight: 700; }
+#ci-tracker .ci-tracker-nav :focus-visible { outline-color: #9ec5fe; }
+#ci-tracker .ci-hero { padding-block: 1.5rem 1.25rem; border-bottom: 1px solid var(--ci-border); }
+#ci-tracker h1 { font-size: 2rem; }
+#ci-tracker .ci-intro { margin: .75rem 0 .5rem; }
+#ci-tracker #ci-provenance { margin: 0; font-size: .875rem; color: var(--ci-muted); }
+#ci-tracker .ci-content { padding-top: 1.25rem; padding-bottom: 4rem; }
 #ci-tracker section { margin-bottom: 2.75rem; }
 #ci-tracker .ci-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 2rem; }
-#ci-tracker .ci-stat, #ci-tracker .ci-os-card { border: 1px solid #d5dfe2; padding: 1.35rem; border-radius: .5rem; background: #fff; }
-#ci-tracker .ci-stat strong { display: block; font-size: 2rem; line-height: 1.25; color: #105f65; margin-bottom: .5rem; }
-#ci-tracker .ci-stat span, #ci-tracker .ci-note { color: #52616b; font-size: .875rem; }
+#ci-tracker .ci-stat, #ci-tracker .ci-os-card { padding: 1rem 1.25rem; border-radius: .5rem; background: var(--ci-panel); }
+#ci-tracker .ci-stat { text-align: center; }
+#ci-tracker .ci-stat strong { display: block; font-size: 2rem; line-height: 1.25; color: var(--ci-heading); margin-bottom: .5rem; }
+#ci-tracker .ci-stat span, #ci-tracker .ci-note { color: var(--ci-muted); font-size: .875rem; }
 #ci-tracker .ci-controls, #ci-tracker .ci-job-filters, #ci-tracker .ci-file-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem; margin-bottom: 1.25rem; }
-#ci-tracker .ci-controls { padding: 1.25rem; background: #f3f6f7; border-radius: .5rem; margin-bottom: 2.5rem; }
+#ci-tracker .ci-controls { padding: 1rem; background: var(--ci-panel); border-radius: .5rem; margin-bottom: 2rem; }
 #ci-tracker label { display: flex; flex-direction: column; gap: .35rem; font-size: .875rem; font-weight: 600; }
-#ci-tracker select, #ci-tracker input { appearance: none; font: inherit; color: #202b34; background-color: #fff; border: 1px solid #879ba3; border-radius: .3rem; padding: .65rem .85rem; min-height: 2.8rem; }
-#ci-tracker select { padding-right: 2.5rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23105f65' stroke-width='2'/%3E%3C/svg%3E"); background-position: right 1rem center; background-repeat: no-repeat; }
-#ci-tracker :focus-visible { outline: 3px solid #08818d; outline-offset: 3px; }
+#ci-tracker select, #ci-tracker input { font: inherit; color: var(--ci-heading); background-color: #fff; border: 1px solid #adb5bd; border-radius: .25rem; padding: .5rem .65rem; min-height: 2.5rem; }
+#ci-tracker :focus-visible { outline: 3px solid #0d6efd; outline-offset: 3px; }
 #ci-tracker .ci-download { margin-left: auto; padding: .65rem 0; font-size: .875rem; }
 #ci-tracker .ci-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
 #ci-tracker .ci-section-heading h2 { font-size: 1.6rem; margin: 0; }
 #ci-tracker .ci-section-heading > span, #ci-tracker .ci-section-heading > a { font-size: .875rem; }
 #ci-tracker .ci-os-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1rem; }
 #ci-tracker .ci-os-card h3 { font-size: 1.1rem; margin: 0 0 1rem; }
-#ci-tracker .ci-os-card strong { font-size: 1.85rem; color: #105f65; }
+#ci-tracker .ci-os-card strong { font-size: 1.85rem; color: var(--ci-heading); }
 #ci-tracker .ci-os-card p { margin: .4rem 0; font-size: .875rem; }
-#ci-tracker .ci-progress { height: .45rem; background: #e5edef; border-radius: 1rem; overflow: hidden; margin: .85rem 0; }
-#ci-tracker .ci-progress > span { display: block; height: 100%; background: #177d84; }
-#ci-tracker .ci-table-scroll { width: 100%; overflow-x: auto; border: 1px solid #d5dfe2; border-radius: .4rem; margin-bottom: 1rem; }
+#ci-tracker .ci-progress { height: .45rem; background: var(--ci-border); border-radius: 1rem; overflow: hidden; margin: .85rem 0; }
+#ci-tracker .ci-progress > span { display: block; height: 100%; background: #0d6efd; }
+#ci-tracker .ci-table-scroll { width: 100%; overflow-x: auto; margin-bottom: 1rem; }
 #ci-tracker .ci-table { border-collapse: collapse; width: 100%; font-size: .875rem; margin: 0; }
-#ci-tracker .ci-table th { background: #f2f6f7; font-weight: 600; white-space: nowrap; }
-#ci-tracker .ci-table td, #ci-tracker .ci-table th { padding: .85rem 1rem; text-align: left; vertical-align: middle; border-bottom: 1px solid #e1e8eb; }
-#ci-tracker .ci-table tr:last-child > * { border-bottom: 0; }
-#ci-tracker .ci-table tbody th { background: #fff; }
+#ci-tracker .ci-table th { background: var(--ci-panel); font-weight: 600; white-space: nowrap; }
+#ci-tracker .ci-table td, #ci-tracker .ci-table th { padding: .5rem; text-align: left; vertical-align: middle; border: 1px solid var(--ci-border); }
 #ci-tracker .ci-table .ci-number { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #ci-tracker .ci-cell { min-width: 8rem; }
 #ci-tracker .ci-cell strong { display: block; }
-#ci-tracker .ci-cell span { font-size: .875rem; color: #52616b; }
-#ci-tracker .ci-cell[data-level="high"] { background: #e7f3ef; }
-#ci-tracker .ci-cell[data-level="some"] { background: #f1f7f6; }
-#ci-tracker .ci-cell[data-level="zero"] { background: #f6f7f8; }
+#ci-tracker .ci-cell span { font-size: .875rem; color: var(--ci-muted); }
+#ci-tracker .ci-cell[data-level="high"] { background: #d1e7dd; }
+#ci-tracker .ci-cell[data-level="some"] { background: #e7f1ff; }
+#ci-tracker .ci-cell[data-level="zero"] { background: var(--ci-panel); }
 #ci-tracker .ci-search { flex: 1 1 20rem; }
 #ci-tracker #ci-files td:first-child { overflow-wrap: anywhere; min-width: 15rem; }
 #ci-tracker #ci-jobs td:first-child { min-width: 24rem; }
 #ci-tracker .ci-case-name { overflow-wrap: anywhere; min-width: 20rem; }
 #ci-tracker .ci-case-name details { margin-top: .5rem; }
-#ci-tracker .ci-case-name summary { cursor: pointer; color: #105f65; }
+#ci-tracker .ci-case-name summary { cursor: pointer; color: var(--ci-link); }
 #ci-tracker .ci-case-name ul { padding-left: 1.25rem; margin-top: .5rem; }
 #ci-tracker .ci-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 1rem; font-size: .875rem; }
-#ci-tracker button { color: #105f65; background: #fff; border: 1px solid #105f65; padding: .5rem .85rem; border-radius: .3rem; font: inherit; }
-#ci-tracker button:disabled { color: #68787d; border-color: #b7c5c8; cursor: default; }
-#ci-tracker .ci-method { border: 1px solid #c8d9dc; border-radius: .5rem; padding: 1.25rem; background: #f7fafa; font-size: .875rem; }
+#ci-tracker button { color: var(--ci-heading); background: #fff; border: 1px solid #adb5bd; padding: .5rem .85rem; border-radius: .25rem; font: inherit; cursor: pointer; }
+#ci-tracker button:not(:disabled):hover { background: var(--ci-panel); }
+#ci-tracker button:disabled { color: #6c757d; border-color: var(--ci-border); cursor: default; }
+#ci-tracker .ci-method { border: 1px solid var(--ci-border); border-radius: .5rem; padding: 1.25rem; background: var(--ci-panel); font-size: .875rem; }
 #ci-tracker .ci-method summary { font-size: 1.1rem; font-weight: 600; cursor: pointer; margin-bottom: 1rem; }
 #ci-tracker .ci-method p:last-child { margin-bottom: 0; }
 #ci-tracker .ci-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
@@ -79,7 +78,6 @@ a { color: #105f65; }
   #ci-tracker .ci-stats { grid-template-columns: repeat(2, 1fr); }
   #ci-tracker .ci-os-cards { grid-template-columns: 1fr; }
   #ci-tracker .ci-os-card { padding: 1rem; }
-  #ci-tracker .ci-hero { padding: 2.5rem 0 1.5rem; }
   #ci-tracker .ci-download { margin-left: 0; }
   #ci-tracker .ci-controls > label { flex: 1 1 12rem; }
 }
