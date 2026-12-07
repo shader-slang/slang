@@ -5,7 +5,7 @@
 // Atomic reduce-sum yields output[i]=8; a non-atomic load/add/store loop would
 // produce a smaller value due to lost updates under thread contention.
 //DISABLE_TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-dx12 -render-feature cooperative-vector -dx12-experimental -output-using-type -profile cs_6_10 -Xdxc -Vd
-//DISABLE_TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_10 -entry computeMain -Xdxc -Ibuild/dxc/include -Xdxc -Vd
+//TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_10 -entry computeMain -Xdxc -Ibuild/dxc/include -Xdxc -Vd
 //DXIL: result code = 0
 
 // CHECK: type: half
