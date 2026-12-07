@@ -3938,6 +3938,47 @@ static bool _initExprIsRuntimeValue(ASTBuilder* astBuilder, Expr* expr)
     return false;
 }
 
+/// Return whether `varDecl`, whose type holds a class reference when `holdsClassReference` is
+/// true, is left without the initializer it requires (E30045). A class reference is never null,
+/// so a variable such as `Counter c;`, `Counter counters[2];` or the member
+/// `static Counter shared;` would refer to no object; a reference that may be absent is an
+/// `Optional<Counter>`, whose type does not hold a class reference.
+static bool isMissingRequiredClassReferenceInitializer(
+    VarDeclBase* varDecl,
+    bool holdsClassReference)
+{
+    // A type that holds no class reference has a default value, so a declaration without an
+    // initializer is fine.
+    if (!holdsClassReference)
+        return false;
+
+    // The initializer is either written in the source or, for a struct with an explicit default
+    // constructor, the implicit default construction that `checkVarDeclCommon` adds before
+    // calling us.
+    if (varDecl->initExpr)
+        return false;
+
+    // Only a `VarDecl` is initialized at its declaration. A parameter gets its value from the
+    // caller, and a generic value parameter from the specialization.
+    if (!as<VarDecl>(varDecl))
+        return false;
+
+    // An instance field is initialized by the constructors of its enclosing type, which
+    // `checkClassReferenceInitialization` checks after lowering. A static member has no
+    // constructor to initialize it, so it needs an initializer like a global.
+    const bool isInstanceField =
+        as<AggTypeDeclBase>(getParentDecl(varDecl)) && !isEffectivelyStatic(varDecl);
+    if (isInstanceField)
+        return false;
+
+    // A global shader parameter gets its value from the application, and type layout reports
+    // that a class cannot be a shader parameter.
+    if (isGlobalShaderParameter(varDecl))
+        return false;
+
+    return true;
+}
+
 void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
 {
     DiagnoseIsAllowedInitExpr(varDecl, getSink());
@@ -4118,17 +4159,9 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
         }
     }
 
-    // A variable that holds a class reference and still has no initializer would refer to no
-    // object, so we reject it. Consider `Counter c;`, `Counter counters[2];`, or a member
-    // `static Counter shared;`. Two kinds of declaration are exempt. An instance field is
-    // initialized by the constructors of its enclosing type, which
-    // `checkClassReferenceInitialization` checks after lowering; a static member has no
-    // constructor to initialize it, so it is not exempt. A global shader parameter gets its value
-    // from the application, and type layout reports that a class cannot be a shader parameter.
-    const bool isInstanceField =
-        as<AggTypeDeclBase>(getParentDecl(varDecl)) && !isEffectivelyStatic(varDecl);
-    if (holdsClassReference && !varDecl->initExpr && as<VarDecl>(varDecl) && !isInstanceField &&
-        !isGlobalShaderParameter(varDecl))
+    // The check comes after implicit default construction, because an explicit default
+    // constructor of a struct is a valid way to initialize its class reference.
+    if (isMissingRequiredClassReferenceInitializer(varDecl, holdsClassReference))
     {
         getSink()->diagnose(Diagnostics::ClassReferenceVariableRequiresInitializer{
             .type = varDecl->getType(),
