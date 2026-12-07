@@ -677,8 +677,7 @@ DeclRefExpr* SemanticsVisitor::ConstructDeclRefExpr(
             // rebinding `box`. The same rule lets an ordinary class method assign to
             // `this.value` while `this` itself stays immutable. The member's own qualifiers
             // still apply, so immutable fields remain unwritable.
-            if (!baseExpr->type.isLeftValue &&
-                !isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(baseExpr->type.type)))
+            if (!baseExpr->type.isLeftValue && !isClassHandleType(baseExpr->type.type))
             {
                 // A GLSL buffer interface block provides mutable storage even though its
                 // parameter expression is not an l-value. The member is writable only when
@@ -3820,6 +3819,21 @@ Expr* SemanticsExprVisitor::visitTupleExpr(TupleExpr* expr)
 
 void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
 {
+    // Consider `void use(MyClass c) { c = new MyClass(); }`. An input parameter of class type is
+    // an immutable reference to its object (see `getTypeForDeclRef`), so we explain why the
+    // parameter cannot be rebound.
+    if (auto varExpr = as<VarExpr>(expr))
+    {
+        if (!expr->type.isLeftValue && isClassHandleType(expr->type.type) &&
+            varExpr->declRef.is<ParamDecl>())
+        {
+            getSink()->diagnose(Diagnostics::ClassHandleIsNotAssignable{
+                .name = getText(varExpr->declRef.getName()),
+                .expr = expr});
+        }
+        return;
+    }
+
     // We will try to handle expressions of the form:
     //
     //      e ::= "this"
@@ -3854,7 +3868,7 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
             return;
         }
 
-        if (isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(e->type.type)))
+        if (isClassHandleType(e->type.type))
             return;
     }
 
@@ -3866,8 +3880,8 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
     // passed by value, so the assignment could only rebind a local copy that the caller never
     // observes; we explain that rather than suggesting `[mutating]`, which a class member
     // cannot use.
-    if (as<ThisExpr>(expr) && isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(expr->type.type)))
-        getSink()->diagnose(Diagnostics::ClassThisIsNotAssignable{.expr = expr});
+    if (as<ThisExpr>(expr) && isClassHandleType(expr->type.type))
+        getSink()->diagnose(Diagnostics::ClassHandleIsNotAssignable{.name = "this", .expr = expr});
     else
         getSink()->diagnose(Diagnostics::AttemptingToAssignToConstVariable{.expr = expr});
 }

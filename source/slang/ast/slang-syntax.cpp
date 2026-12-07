@@ -1006,6 +1006,11 @@ ParamInfo getEffectiveThisParamInfo(ASTBuilder* astBuilder, DeclRef<Decl> declRe
     return *result;
 }
 
+bool isClassHandleType(Type* type)
+{
+    return bool(isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(type)));
+}
+
 bool doesTypeHaveNoDiffModifier(Type* type)
 {
     if (auto modifiedType = as<ModifiedType>(type))

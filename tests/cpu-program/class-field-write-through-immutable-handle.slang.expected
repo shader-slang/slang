@@ -9,4 +9,6 @@ property setter: 20
 subscript setter: 7
 extension method: 0
 differentiable method: 1 3
+input parameter: 7
+inout parameter: 42 7
 }

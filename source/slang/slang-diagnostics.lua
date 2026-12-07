@@ -1555,9 +1555,9 @@ standalone_note(
 )
 
 standalone_note(
-    "class-this-is-not-assignable",
+    "class-handle-is-not-assignable",
     30046,
-    "'this' in a class member refers to the object and cannot be reassigned; the object's fields can be assigned instead",
+    "'~name' is an immutable reference to a class object and cannot be reassigned; the object's fields can be assigned instead",
     span { loc = "expr:Expr" }
 )
 

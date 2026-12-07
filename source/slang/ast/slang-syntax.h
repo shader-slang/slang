@@ -651,6 +651,14 @@ ParamInfo getEffectiveThisParamInfo(ASTBuilder* astBuilder, DeclRef<Decl> declRe
 /// Returns true if `type` or one of its modified-type bases carries `no_diff`.
 bool doesTypeHaveNoDiffModifier(Type* type);
 
+/// Returns whether a value of `type` is a class handle, that is, a reference to a separate class
+/// object.
+///
+/// Type modifiers describe properties such as differentiability rather than what a value refers to,
+/// so we look through them. For example, the receiver of a `[Differentiable]` method of
+/// `class Counter` has type `no_diff Counter`, which is still a handle to a `Counter` object.
+bool isClassHandleType(Type* type);
+
 inline Type* getTagType(ASTBuilder* astBuilder, DeclRef<EnumDecl> declRef)
 {
     return declRef.substitute(astBuilder, declRef.getDecl()->tagType);

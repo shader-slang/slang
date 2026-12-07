@@ -40,6 +40,12 @@ extension Counter
     void reset() { value = 0; }
 }
 
+// An input parameter is an immutable reference to a mutable object, while an `inout` parameter
+// can also rebind the caller's reference.
+void writeThroughInput(Counter counter, int v) { counter.value = v; }
+
+void rebind(inout Counter counter, int v) { counter = new Counter(v); }
+
 export __extern_cpp int main()
 {
     let counter = new Counter(0);
@@ -57,5 +63,10 @@ export __extern_cpp int main()
     printf("extension method: %d\n", counter.value);
     float scaled = counter.countAndScale(1.5f);
     printf("differentiable method: %d %d\n", counter.value, int(scaled));
+    writeThroughInput(counter, 7);
+    printf("input parameter: %d\n", counter.value);
+    var slot = counter;
+    rebind(slot, 42);
+    printf("inout parameter: %d %d\n", slot.value, counter.value);
     return 0;
 }
