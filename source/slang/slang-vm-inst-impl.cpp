@@ -2,6 +2,7 @@
 
 #include "slang-vm.h"
 
+#include <cmath>
 #include <limits>
 #include <type_traits>
 
@@ -115,22 +116,14 @@ struct ShrScalarFunc
     }
 };
 
+/// Return the remainder `a % b`, computed with `fmod` for floating-point operands.
 template<typename TR, typename T1, typename T2>
-void scalarMod(TR* dst, const T1* src1, const T2* src2)
+static TR scalarMod(T1 a, T2 b)
 {
-    *dst = isSignedIntMinDivMinusOne(*src1, *src2) ? TR(0) : TR(*src1 % *src2);
-}
-
-template<>
-void scalarMod<float, float, float>(float* dst, const float* src1, const float* src2)
-{
-    *dst = fmodf(*src1, *src2);
-}
-
-template<>
-void scalarMod<double, double, double>(double* dst, const double* src1, const double* src2)
-{
-    *dst = fmod(*src1, *src2);
+    if constexpr (std::is_floating_point_v<T1>)
+        return TR(std::fmod(a, b));
+    else
+        return isSignedIntMinDivMinusOne(a, b) ? TR(0) : TR(a % b);
 }
 
 struct ModScalarFunc
@@ -138,7 +131,12 @@ struct ModScalarFunc
     template<typename TR, typename T1, typename T2>
     static void run(TR* dst, const T1* src1, const T2* src2)
     {
-        scalarMod<TR, T1, T2>(dst, src1, src2);
+        T1 a;
+        ::memcpy((void*)&a, (void*)src1, sizeof(T1));
+        T2 b;
+        ::memcpy((void*)&b, (void*)src2, sizeof(T2));
+        TR result = scalarMod<TR>(a, b);
+        ::memcpy((void*)dst, (void*)&result, sizeof(TR));
     }
 };
 
