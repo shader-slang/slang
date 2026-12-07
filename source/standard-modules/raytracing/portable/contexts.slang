@@ -56,6 +56,7 @@ public interface IStageContext
     /// This associated type has no conformance constraint. Use `void` when the stage has no
     /// record data. For a non-void type, the application must supply matching record data using
     /// the target's record layout; this declaration does not validate the host allocation.
+    [KnownBuiltin("RayTracingStageRecord")]
     associatedtype Record;
 }
 

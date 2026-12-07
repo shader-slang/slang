@@ -250,6 +250,7 @@ FIDDLE() namespace Slang
         RayTracingProgramHitGroups,
         RayTracingProgramMissShaders,
         RayTracingProgramCallableShaders = 24,
+        RayTracingStageRecord = 25,
         COUNT
     };
 
