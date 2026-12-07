@@ -288,7 +288,7 @@ working on repro handling. Inputs are validated before use.
 - **Lexer** (`source/compiler-core/slang-lexer.cpp`): Tokenizes source code
 - **Preprocessor** (`source/slang/preprocessor/slang-preprocessor.cpp`): Handles #include, macros, conditionals
 - **Parser** (`source/slang/parser/slang-parser.cpp`): Recursive descent parser producing AST
-- **Semantic Checker** (`source/slang/slang-check.cpp`): Type checking, name resolution, validation
+- **Semantic Checker** (`source/slang/slang-check.cpp`, `source/slang/semantic-checking/slang-check-*.cpp`): Type checking, name resolution, validation
 - **IR Generation** (`source/slang/lower-to-ir/slang-lower-to-ir.cpp`): Converts AST to Slang IR
 - **IR Passes** (`source/slang/ir-passes/slang-ir-*.cpp`): Optimization and lowering passes
 - **Code Emission** (`source/slang/emission/slang-emit-*.cpp`): Target-specific code generation
