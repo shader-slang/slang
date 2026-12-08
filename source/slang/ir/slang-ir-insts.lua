@@ -2536,6 +2536,35 @@ local insts = {
 				},
 			},
 			{
+				MayHoldClassReference = {
+					-- Marks a struct field key, an `out` parameter, or a local variable without
+					-- an initializer, whose type holds a class reference only for some type
+					-- arguments (`HeldClassReferenceKind::Dependent`), such as `T` or `Box<T>`.
+					-- `checkClassReferenceInitialization` tracks such storage like storage
+					-- marked `HoldsClassReference`, but records a use before assignment as a
+					-- `DeferredClassReferenceCheck` instead of reporting it.
+					struct_name = "MayHoldClassReferenceDecoration",
+				},
+			},
+			{
+				DeferredClassReferenceCheck = {
+					-- Records on a function that it uses a part of some storage before
+					-- assigning it, which is an error only in a specialization where that part
+					-- holds a class reference. `storageType` is the type of the value that the
+					-- storage holds, and the operands after `typeNameOperand` are the keys of
+					-- the fields that lead from such a value to the part. The other operands
+					-- say which diagnostic `checkSpecializedClassReferenceInitialization`
+					-- reports, at the location of the decoration.
+					struct_name = "DeferredClassReferenceCheckDecoration",
+					operands = {
+						{ "storageType", "IRType" },
+						{ "violationKindOperand", "IRIntLit" },
+						{ "nameOperand", "IRStringLit" },
+						{ "typeNameOperand", "IRStringLit" },
+					},
+				},
+			},
+			{
 				alwaysFold = {
 					-- A call to the decorated function should always be folded into its use site.
 					struct_name = "AlwaysFoldIntoUseSiteDecoration",

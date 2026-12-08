@@ -553,6 +553,20 @@ struct InliningPassBase
             SLANG_ASSERT(argCounter == (Int)call->getArgCount());
         }
 
+        // A `DeferredClassReferenceCheck` on the callee records that its body uses storage
+        // before assigning it, which `checkSpecializedClassReferenceInitialization` reports if
+        // that storage holds a class reference. The body now runs in the caller, so the caller
+        // takes over the record, with the type parameters of the callee replaced by the type
+        // arguments of this call.
+        if (auto caller = getParentFunc(call))
+        {
+            for (auto decoration : callee->getDecorations())
+            {
+                if (auto check = as<IRDeferredClassReferenceCheckDecoration>(decoration))
+                    cloneDecoration(&env, check, caller, m_module);
+            }
+        }
+
         inlineFuncBody(callSite, &env, &builder);
     }
 

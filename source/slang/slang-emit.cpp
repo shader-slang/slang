@@ -34,6 +34,7 @@
 #include "slang/ir-passes/slang-ir-autodiff.h"
 #include "slang/ir-passes/slang-ir-bind-existentials.h"
 #include "slang/ir-passes/slang-ir-byte-address-legalize.h"
+#include "slang/ir-passes/slang-ir-check-class-reference-initialization.h"
 #include "slang/ir-passes/slang-ir-check-optional-none-usage.h"
 #include "slang/ir-passes/slang-ir-check-recursion.h"
 #include "slang/ir-passes/slang-ir-check-shader-parameter-type.h"
@@ -1717,6 +1718,14 @@ Result linkAndOptimizeIR(
 
     if (requiredLoweringPassSet.optionalType)
         SLANG_PASS(lowerReinterpretOptional, targetProgram, sink);
+
+    // A generic can hold a class reference in storage whose type is a type parameter, which the
+    // checks at semantic checking and at lowering cannot decide. Every type is concrete now, and
+    // `Optional<C>` is still distinct from `C`, which `lowerOptionalType` below makes the same
+    // type.
+    SLANG_PASS(checkSpecializedClassReferenceInitialization, sink);
+    if (sink->getErrorCount() != 0)
+        return SLANG_FAIL;
 
     // Check for accessing .value on an Optional that is always none.
     // This must run after simplifyIR (which eliminates dead branches that

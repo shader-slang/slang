@@ -174,7 +174,8 @@ struct Carrier<T>
 
 // A variable that is written field by field is read before any store to the whole variable.
 // It starts out with an undefined value, which holds no references by convention, so the store
-// to its field releases a null.
+// to its field releases a null. The generated code therefore initializes the undefined value,
+// instead of declaring it without one.
 //
 // IR_FIELD-LABEL: nameHint("assignField")
 // IR_FIELD: [[UNDEFINED:%[0-9a-zA-Z_]+]]{{.*}}: %Carrier{{.*}}= LoadFromUninitializedMemory
@@ -183,6 +184,12 @@ struct Carrier<T>
 // IR_FIELD: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: %Node{{.*}}= load(
 // IR_FIELD-NEXT: store(
 // IR_FIELD-NEXT: release([[OLD]])
+//
+// CPP: assignField_0(
+// CPP: Carrier_0 [[UNDEFINED:[a-zA-Z0-9_]+]] = {};
+// CPP: Carrier_0 [[CARRIER:[a-zA-Z0-9_]+]] = [[UNDEFINED]];
+// CPP: Node_0* [[OLD:[a-zA-Z0-9_]+]] = (&[[CARRIER]])->item_0;
+// CPP: slang_releaseObject<{{.*}}>([[OLD]]);
 [noinline]
 int assignField<T>(T item, T replacement)
 {
@@ -290,36 +297,6 @@ int readAcrossComStore(Owner owner, inout IOwner slot, IOwner replacement)
     return node.value;
 }
 
-[noinline]
-int countValue<T>(T value)
-{
-    return 1;
-}
-
-// The loop reads `last` before the first iteration assigns it, which the compiler warns about,
-// so the block parameter that stands for `last` in the loop receives an undefined value on
-// entry. An undefined reference is null by convention, and the first iteration releases it when
-// it assigns the first value. The generated code therefore initializes the variable that
-// replaces the block parameter, instead of declaring it without a value.
-//
-// CPP: countEarlierValues_0(
-// CPP: Node_0* [[UNDEFINED:[a-zA-Z0-9_]+]] = {};
-// CPP: Node_0* [[LAST:[a-zA-Z0-9_]+]] = [[UNDEFINED]];
-// CPP: slang_releaseObject<{{.*}}>([[LAST]]);
-[noinline]
-int countEarlierValues<T>(T values[3])
-{
-    T last;
-    int sum = 0;
-    for (int i = 0; i < 3; i++)
-    {
-        if (i > 0)
-            sum += countValue(last);
-        last = values[i];
-    }
-    return sum;
-}
-
 RWStructuredBuffer<int> outputBuffer;
 
 [numthreads(1, 1, 1)]
@@ -329,9 +306,8 @@ void computeMain()
     Owner owner = new Owner(14);
     IOwner slot = owner;
     IOwner replacement = new Owner(15);
-    Node nodes[3] = { new Node(0), new Node(1), new Node(2) };
     outputBuffer[0] = borrowField() + assignVariable(new Node(2), new Node(3)).value +
                       readThroughVariable() + assignField(node, new Node(7)) + readHeldNode() +
                       readReplacedNode() + releaseAtJoin(true) +
-                      readAcrossComStore(owner, slot, replacement) + countEarlierValues(nodes);
+                      readAcrossComStore(owner, slot, replacement);
 }

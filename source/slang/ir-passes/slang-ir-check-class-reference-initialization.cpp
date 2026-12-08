@@ -1,18 +1,41 @@
 // slang-ir-check-class-reference-initialization.cpp
 //
-// This pass enforces that storage holding a class reference is assigned before anything can
-// observe it: a constructor initializes every field that holds a class reference, and a function
-// assigns every `out` parameter that holds one (see the header for the language rule).
+// The passes in this file enforce that storage holding a class reference is assigned before
+// anything can observe it: a constructor initializes every field that holds a class reference,
+// and a function assigns every `out` parameter and every local variable that holds one (see the
+// header for the language rule).
 //
-// The pass works on the IR right after lowering. For each constructor and each marked `out`
-// parameter it first finds the *tracked storage*: the object or address under construction, or
-// the parameter. It splits that storage into *slots*, the parts that hold a class reference and
-// that are assigned on their own, each named by the path of field keys that reaches it. It then
-// classifies every use of an address derived from the storage as an assignment, a read or a
-// return of some slots, and runs a forward must-analysis over the control-flow graph: a slot is
-// assigned at the start of a block only if it is assigned at the end of every predecessor. Once
-// the analysis converges, a second walk over each block reports every read or return of a slot
-// that is not assigned on all paths to it.
+// `checkClassReferenceInitialization` works on the IR right after lowering, where every local
+// variable is still a `var`. For each constructor, each marked `out` parameter and each marked
+// local variable it first finds the *tracked storage*: the object or address under construction,
+// the parameter, or the variable. It splits that storage into *slots*, the parts that hold a
+// class reference and that are assigned on their own, each named by the path of field keys that
+// reaches it. It then classifies every use of an address derived from the storage as an
+// assignment, a read or a return of some slots, and runs a forward must-analysis over the
+// control-flow graph: a slot is assigned at the start of a block only if it is assigned at the
+// end of every predecessor. Once the analysis converges, a second walk over each block finds
+// every read or return of a slot that is not assigned on all paths to it.
+//
+// What happens to such a use depends on how lowering marked the slot. A slot marked
+// `HoldsClassReference` holds a class reference whatever the type arguments are, and the use is
+// reported at once. A slot marked `MayHoldClassReference`, such as a field `T item;`, holds one
+// only for some type arguments, so the use is recorded on the function as a
+// `DeferredClassReferenceCheck`. `checkSpecializedClassReferenceInitialization` reports it for
+// each specialization of the function in which the slot does hold a class reference.
+//
+// We analyze the generic function before SSA construction, and not its specializations, because
+// the optimizations that run before specialization remove what the analysis looks for. Consider:
+//
+//     T pick<T>(bool flag, T a)
+//     {
+//         T result;
+//         if (flag)
+//             result = a;
+//         return result;
+//     }
+//
+// SSA construction turns `result` into a phi of `a` and an undefined value, and constant
+// propagation folds that phi to `a`. By the time `pick<Counter>` exists, its body is `return a;`.
 
 #include "slang-ir-check-class-reference-initialization.h"
 
@@ -33,6 +56,39 @@ using FieldPath = List<IRStructKey*>;
 // by value, so the bound only matters for pathological nesting; a struct that is not split is
 // tracked as a single slot, which is still sound.
 const UInt kMaxSlotNestingDepth = 16;
+
+// What lowering recorded about the class references that a field, a parameter or a variable
+// holds (`addClassReferenceMark`).
+enum class ClassReferenceMark
+{
+    // The storage holds no class reference.
+    None,
+    // The storage holds a class reference only for some type arguments
+    // (`MayHoldClassReferenceDecoration`).
+    Dependent,
+    // The storage holds a class reference (`HoldsClassReferenceDecoration`).
+    Definite,
+};
+
+ClassReferenceMark getClassReferenceMark(IRInst* storage)
+{
+    if (storage->findDecoration<IRHoldsClassReferenceDecoration>())
+        return ClassReferenceMark::Definite;
+    if (storage->findDecoration<IRMayHoldClassReferenceDecoration>())
+        return ClassReferenceMark::Dependent;
+    return ClassReferenceMark::None;
+}
+
+// A part of tracked storage that holds a class reference and is assigned on its own.
+struct Slot
+{
+    // The field keys that lead from the base of the storage to the slot.
+    FieldPath path;
+
+    // Whether the slot holds a class reference only for some type arguments. A violation in such
+    // a slot is recorded for the specializations of the function instead of reported.
+    bool isDependent = false;
+};
 
 // Storage whose class references must be assigned before they are observed, together with the
 // parts of it that the check tracks. Consider:
@@ -63,11 +119,17 @@ struct TrackedStorage
         ConstructorReturnDestination,
         // An `out` parameter.
         OutParam,
+        // A local variable that is declared without an initializer.
+        LocalVar,
     };
 
     Kind kind;
     IRInst* base = nullptr;
-    List<FieldPath> slots;
+    List<Slot> slots;
+
+    // The type of the value that the storage holds, as the function refers to it. In a generic
+    // it can be a type parameter or a `specialize`, which specialization makes concrete.
+    IRType* valueType = nullptr;
 
     // For a class constructor, the local `var` that lowering stores the `allocObj` into and that
     // the body loads to refer to `this`. A load of it is the object under construction itself.
@@ -82,6 +144,10 @@ struct TrackedStorage
     {
         return kind == Kind::ConstructorReturnDestination || kind == Kind::OutParam;
     }
+
+    // Whether diagnostics name the storage itself, as opposed to the fields of a value under
+    // construction.
+    bool isNamed() const { return kind == Kind::OutParam || kind == Kind::LocalVar; }
 };
 
 // How one operand use affects the tracked storage.
@@ -107,6 +173,104 @@ struct UseEffect
     // a single element lowers.
     bool isElementAccess = false;
 };
+
+// A use of tracked storage that breaks the rules for class references, with what the diagnostic
+// for it says. We keep it as data because a violation in a dependent slot is reported only after
+// specialization, from the `DeferredClassReferenceCheck` that stores it.
+struct Violation
+{
+    // A `DeferredClassReferenceCheck` stores the kind as an integer, and a serialized module
+    // keeps that decoration, so a new kind goes after the existing ones.
+    enum class Kind
+    {
+        ConstructorDoesNotInitializeField,
+        SynthesizedConstructorDoesNotInitializeField,
+        FieldUsedBeforeInitialization,
+        ConstructedValueUsedBeforeFieldInitialization,
+        OutParameterNotAssigned,
+        OutParameterUsedBeforeAssignment,
+        ArrayInitializedByElement,
+        VariableUsedBeforeAssignment,
+    };
+
+    Kind kind;
+
+    // The field, parameter, array or variable that the diagnostic names.
+    String name;
+
+    // The constructed type, which only `SynthesizedConstructorDoesNotInitializeField` names.
+    String typeName;
+
+    SourceLoc location;
+};
+
+void reportViolation(DiagnosticSink* sink, Violation const& violation)
+{
+    switch (violation.kind)
+    {
+    case Violation::Kind::ConstructorDoesNotInitializeField:
+        sink->diagnose(Diagnostics::ConstructorDoesNotInitializeClassReferenceField{
+            .fieldName = violation.name,
+            .location = violation.location,
+        });
+        break;
+    case Violation::Kind::SynthesizedConstructorDoesNotInitializeField:
+        sink->diagnose(Diagnostics::SynthesizedConstructorDoesNotInitializeClassReferenceField{
+            .fieldName = violation.name,
+            .typeName = violation.typeName,
+            .location = violation.location,
+        });
+        break;
+    case Violation::Kind::FieldUsedBeforeInitialization:
+        sink->diagnose(Diagnostics::ClassReferenceFieldUsedBeforeInitialization{
+            .fieldName = violation.name,
+            .location = violation.location,
+        });
+        break;
+    case Violation::Kind::ConstructedValueUsedBeforeFieldInitialization:
+        sink->diagnose(Diagnostics::ConstructedValueUsedBeforeClassReferenceFieldInitialization{
+            .fieldName = violation.name,
+            .location = violation.location,
+        });
+        break;
+    case Violation::Kind::OutParameterNotAssigned:
+        sink->diagnose(Diagnostics::OutParameterHoldingClassReferenceNotAssigned{
+            .paramName = violation.name,
+            .location = violation.location,
+        });
+        break;
+    case Violation::Kind::OutParameterUsedBeforeAssignment:
+        sink->diagnose(Diagnostics::OutParameterHoldingClassReferenceUsedBeforeAssignment{
+            .paramName = violation.name,
+            .location = violation.location,
+        });
+        break;
+    case Violation::Kind::ArrayInitializedByElement:
+        sink->diagnose(Diagnostics::ArrayHoldingClassReferenceInitializedByElement{
+            .name = violation.name,
+            .location = violation.location,
+        });
+        break;
+    case Violation::Kind::VariableUsedBeforeAssignment:
+        sink->diagnose(Diagnostics::VariableHoldingClassReferenceUsedBeforeAssignment{
+            .name = violation.name,
+            .location = violation.location,
+        });
+        break;
+    }
+}
+
+// Return the name of `type` as diagnostics show it.
+String getTypeName(IRInst* type)
+{
+    StringBuilder name;
+    printDiagnosticArg(name, type);
+
+    // `printDiagnosticArg` has no name for some types, such as a tuple.
+    if (name.getLength() == 0)
+        name << "<unnamed type>";
+    return name.produceString();
+}
 
 // Return whether `inst` refers to storage without reading or writing it.
 bool isNonAccessingInst(IRInst* inst)
@@ -146,58 +310,66 @@ IRFilteredInstList<IRStructField> getFieldsOfAggregate(IRInst* aggregateType)
     return cast<IRClassType>(aggregateType)->getFields();
 }
 
-// Return whether some field of `aggregateType` is marked as holding a class reference.
-bool hasClassReferenceField(IRInst* aggregateType)
+// Return the struct type whose marked fields are the slots of storage of type `type` that
+// lowering marked with `mark`, or null if the storage is a single slot.
+//
+// The marks on the fields of a struct say which of them hold what `mark` says about the whole
+// storage, except in one case. Consider a field `Box<Counter> box;` of a class, with
+// `struct Box<T> { T item; }`: `box` certainly holds a class reference, but the mark on `item`
+// is the same for every `Box<T>` and only says that it may hold one. Storage that certainly
+// holds a class reference is split only into fields of which at least one certainly holds one;
+// otherwise it stays a single slot, which the function assigns as a whole.
+IRStructType* getStructToSplitIntoSlots(IRType* type, ClassReferenceMark mark)
 {
-    for (auto field : getFieldsOfAggregate(aggregateType))
+    auto structType = as<IRStructType>(getAggregateTypeOfFields(type));
+    if (!structType)
+        return nullptr;
+    for (auto field : structType->getFields())
     {
-        if (field->getKey()->findDecoration<IRHoldsClassReferenceDecoration>())
-            return true;
+        auto fieldMark = getClassReferenceMark(field->getKey());
+        if (fieldMark != ClassReferenceMark::None && fieldMark >= mark)
+            return structType;
     }
-    return false;
+    return nullptr;
 }
 
-// Append to `slots` the path of each marked field of `aggregateType`, below `prefix`. A field
-// whose type is a struct with marked fields of its own is split into those fields, so that a
-// constructor or function can assign them one at a time; any other marked field, such as a class,
-// an `Optional` or an array, is a single slot. A field of a class type is a reference, so the
-// fields of the object it refers to are never part of the storage.
-void collectSlots(
-    IRInst* aggregateType,
-    FieldPath& prefix,
-    List<FieldPath>& slots,
-    UInt nestingDepth)
+// Append to `slots` each marked field of `aggregateType`, below `prefix`. A field whose type is
+// a struct with marked fields of its own is split into those fields
+// (`getStructToSplitIntoSlots`), so that a constructor or function can assign them one at a
+// time; any other marked field, for example a class, an `Optional` or an array, is a single
+// slot. A field of a class type is a reference, so the fields of the object it refers to are
+// never part of the storage.
+void collectSlots(IRInst* aggregateType, FieldPath& prefix, List<Slot>& slots, UInt nestingDepth)
 {
     for (auto field : getFieldsOfAggregate(aggregateType))
     {
-        auto key = field->getKey();
-        if (!key->findDecoration<IRHoldsClassReferenceDecoration>())
+        auto mark = getClassReferenceMark(field->getKey());
+        if (mark == ClassReferenceMark::None)
             continue;
-        prefix.add(key);
-        auto fieldStruct = as<IRStructType>(getAggregateTypeOfFields(field->getFieldType()));
-        if (fieldStruct && nestingDepth < kMaxSlotNestingDepth &&
-            hasClassReferenceField(fieldStruct))
+        prefix.add(field->getKey());
+        auto fieldStruct = getStructToSplitIntoSlots(field->getFieldType(), mark);
+        if (fieldStruct && nestingDepth < kMaxSlotNestingDepth)
             collectSlots(fieldStruct, prefix, slots, nestingDepth + 1);
         else
-            slots.add(prefix);
+            slots.add(Slot{prefix, mark == ClassReferenceMark::Dependent});
         prefix.removeLast();
     }
 }
 
-// Return the slots of storage whose value has type `valueType`: the marked fields of a struct,
-// split as `collectSlots` describes, or the whole storage for any other type.
-List<FieldPath> collectSlotsOfValue(IRType* valueType)
+// Return the slots of storage that lowering marked with `mark` and whose value has type
+// `valueType`: the marked fields of a struct, split as `collectSlots` describes, or the whole
+// storage for any other type.
+List<Slot> collectSlotsOfValue(IRType* valueType, ClassReferenceMark mark)
 {
-    List<FieldPath> slots;
-    auto structType = as<IRStructType>(getAggregateTypeOfFields(valueType));
-    if (structType && hasClassReferenceField(structType))
+    List<Slot> slots;
+    if (auto structType = getStructToSplitIntoSlots(valueType, mark))
     {
         FieldPath prefix;
         collectSlots(structType, prefix, slots, 0);
     }
     else
     {
-        slots.add(FieldPath());
+        slots.add(Slot{FieldPath(), mark == ClassReferenceMark::Dependent});
     }
     return slots;
 }
@@ -257,7 +429,7 @@ UseEffect makeEffect(TrackedStorage const& storage, UseEffect::Kind kind, FieldP
     effect.path = path;
     for (Index slot = 0; slot < storage.slots.getCount(); slot++)
     {
-        auto const& slotPath = storage.slots[slot];
+        auto const& slotPath = storage.slots[slot].path;
         bool isAffected = kind == UseEffect::Kind::Assign
                               ? isPathPrefix(path, slotPath)
                               : isPathPrefix(path, slotPath) || isPathPrefix(slotPath, path);
@@ -409,18 +581,66 @@ struct ClassReferenceInitializationChecker
         }
     }
 
+    // Report, or record for the specializations of the function, each slot that `effect` uses
+    // and that `assigned` does not contain.
     void diagnoseUnassignedSlots(IRInst* inst, UseEffect const& effect, SlotSet const& assigned)
     {
+        // Diagnostics name an `out` parameter or a variable as a whole, so one report covers
+        // every unassigned part of it, and a part that certainly holds a class reference makes
+        // the checks of the dependent parts redundant.
+        if (storage.isNamed())
+        {
+            for (auto slot : effect.slots)
+            {
+                if (assigned[slot] || storage.slots[slot].isDependent)
+                    continue;
+                reportViolation(sink, makeViolation(inst, effect, slot));
+                return;
+            }
+        }
+
         for (auto slot : effect.slots)
         {
             if (assigned[slot])
                 continue;
-            diagnoseUnassignedSlot(inst, effect, slot);
-
-            // An `out` parameter is reported once per use, whatever part of it is unassigned.
-            if (storage.kind == TrackedStorage::Kind::OutParam)
-                return;
+            auto violation = makeViolation(inst, effect, slot);
+            if (storage.slots[slot].isDependent)
+                deferViolation(violation, slot);
+            else
+                reportViolation(sink, violation);
         }
+    }
+
+    // Record `violation` of the dependent slot `slot` on the function. Specialization turns the
+    // type operand into the concrete type of the storage, from which
+    // `checkSpecializedClassReferenceInitialization` finds out whether the slot holds a class
+    // reference.
+    void deferViolation(Violation const& violation, Index slot)
+    {
+        IRBuilder builder(func);
+        List<IRInst*> operands;
+        operands.add(storage.valueType);
+        operands.add(builder.getIntValue(builder.getIntType(), IRIntegerValue(violation.kind)));
+        operands.add(builder.getStringValue(violation.name.getUnownedSlice()));
+        operands.add(builder.getStringValue(violation.typeName.getUnownedSlice()));
+        for (auto key : storage.slots[slot].path)
+            operands.add(key);
+        auto check = builder.addDecoration(
+            func,
+            kIROp_DeferredClassReferenceCheckDecoration,
+            operands.getBuffer(),
+            operands.getCount());
+        check->sourceLoc = violation.location;
+    }
+
+    // Return the name of the storage as written in source.
+    String getStorageName() const
+    {
+        StringBuilder name;
+        printDiagnosticArg(name, storage.base);
+        if (name.getLength() == 0)
+            name << "<unnamed>";
+        return name.produceString();
     }
 
     SourceLoc getLocation(IRInst* inst)
@@ -443,14 +663,20 @@ struct ClassReferenceInitializationChecker
         return name.produceString();
     }
 
-    void diagnoseUnassignedSlot(IRInst* inst, UseEffect const& effect, Index slot)
+    // Return the violation that `inst` commits by using `slot`, which is unassigned, as `effect`
+    // describes.
+    Violation makeViolation(IRInst* inst, UseEffect const& effect, Index slot)
     {
+        Violation violation;
+        violation.location = getLocation(inst);
+
         if (effect.isElementAccess)
         {
+            violation.kind = Violation::Kind::ArrayInitializedByElement;
             StringBuilder name;
-            if (storage.kind == TrackedStorage::Kind::OutParam)
+            if (storage.isNamed())
             {
-                printDiagnosticArg(name, storage.base);
+                name << getStorageName();
                 if (effect.path.getCount() != 0)
                     name << "." << getPathName(effect.path);
             }
@@ -458,74 +684,57 @@ struct ClassReferenceInitializationChecker
             {
                 name << getPathName(effect.path);
             }
-            sink->diagnose(Diagnostics::ArrayHoldingClassReferenceInitializedByElement{
-                .name = name.produceString(),
-                .location = getLocation(inst),
-            });
-            return;
+            violation.name = name.produceString();
+            return violation;
         }
 
         if (storage.kind == TrackedStorage::Kind::OutParam)
         {
-            StringBuilder paramName;
-            printDiagnosticArg(paramName, storage.base);
-            if (effect.kind == UseEffect::Kind::Return)
-                sink->diagnose(Diagnostics::OutParameterHoldingClassReferenceNotAssigned{
-                    .paramName = paramName.produceString(),
-                    .location = getLocation(inst),
-                });
-            else
-                sink->diagnose(Diagnostics::OutParameterHoldingClassReferenceUsedBeforeAssignment{
-                    .paramName = paramName.produceString(),
-                    .location = getLocation(inst),
-                });
-            return;
+            violation.kind = effect.kind == UseEffect::Kind::Return
+                                 ? Violation::Kind::OutParameterNotAssigned
+                                 : Violation::Kind::OutParameterUsedBeforeAssignment;
+            violation.name = getStorageName();
+            return violation;
         }
 
-        auto const& slotPath = storage.slots[slot];
-        auto fieldName = getPathName(slotPath);
+        if (storage.kind == TrackedStorage::Kind::LocalVar)
+        {
+            violation.kind = Violation::Kind::VariableUsedBeforeAssignment;
+            violation.name = getStorageName();
+            return violation;
+        }
+
+        auto const& slotPath = storage.slots[slot].path;
+        violation.name = getPathName(slotPath);
 
         if (effect.kind == UseEffect::Kind::Return)
         {
             if (isSynthesizedConstructor)
             {
                 // A synthesized constructor has no source of its own, so we point at the field.
-                StringBuilder typeName;
-                printDiagnosticArg(typeName, constructedType);
+                violation.kind = Violation::Kind::SynthesizedConstructorDoesNotInitializeField;
+                violation.typeName = getTypeName(constructedType);
                 SourceLoc loc = slotPath.getCount() ? slotPath[0]->sourceLoc : SourceLoc();
                 if (!loc.isValid())
                     loc = constructedType->sourceLoc;
                 if (!loc.isValid())
                     loc = func->sourceLoc;
-                sink->diagnose(
-                    Diagnostics::SynthesizedConstructorDoesNotInitializeClassReferenceField{
-                        .fieldName = fieldName,
-                        .typeName = typeName.produceString(),
-                        .location = loc,
-                    });
+                violation.location = loc;
             }
             else
             {
-                sink->diagnose(Diagnostics::ConstructorDoesNotInitializeClassReferenceField{
-                    .fieldName = fieldName,
-                    .location = getLocation(inst),
-                });
+                violation.kind = Violation::Kind::ConstructorDoesNotInitializeField;
             }
         }
         else if (effect.path.getCount() == 0)
         {
-            sink->diagnose(Diagnostics::ConstructedValueUsedBeforeClassReferenceFieldInitialization{
-                .fieldName = fieldName,
-                .location = getLocation(inst),
-            });
+            violation.kind = Violation::Kind::ConstructedValueUsedBeforeFieldInitialization;
         }
         else
         {
-            sink->diagnose(Diagnostics::ClassReferenceFieldUsedBeforeInitialization{
-                .fieldName = fieldName,
-                .location = getLocation(inst),
-            });
+            violation.kind = Violation::Kind::FieldUsedBeforeInitialization;
         }
+        return violation;
     }
 
     // Return whether control can pass from `pred` to its successor `block`. Lowering keeps both
@@ -659,13 +868,15 @@ void checkConstructor(IRFunc* func, DiagnosticSink* sink)
     if (!constructor)
         return;
 
-    auto checkStorage = [&](TrackedStorage::Kind kind, IRInst* base, IRInst* constructedType)
+    auto checkStorage =
+        [&](TrackedStorage::Kind kind, IRInst* base, IRType* valueType, IRInst* constructedType)
     {
         ClassReferenceInitializationChecker checker;
         checker.func = func;
         checker.sink = sink;
         checker.storage.kind = kind;
         checker.storage.base = base;
+        checker.storage.valueType = valueType;
         if (kind == TrackedStorage::Kind::ClassUnderConstruction)
             checker.storage.referenceVar = findReferenceVar(base);
         FieldPath prefix;
@@ -684,6 +895,7 @@ void checkConstructor(IRFunc* func, DiagnosticSink* sink)
             checkStorage(
                 TrackedStorage::Kind::ConstructorReturnDestination,
                 destination,
+                valueType,
                 constructedType);
         return;
     }
@@ -697,8 +909,28 @@ void checkConstructor(IRFunc* func, DiagnosticSink* sink)
             origin->getOp() == kIROp_AllocObj ? TrackedStorage::Kind::ClassUnderConstruction
                                               : TrackedStorage::Kind::StructUnderConstruction,
             origin,
+            func->getResultType(),
             constructedType);
     }
+}
+
+// Check the storage `base` of `func`, an `out` parameter or a local variable that lowering
+// marked with `mark`.
+void checkNamedStorage(
+    IRFunc* func,
+    DiagnosticSink* sink,
+    TrackedStorage::Kind kind,
+    IRInst* base,
+    ClassReferenceMark mark)
+{
+    ClassReferenceInitializationChecker checker;
+    checker.func = func;
+    checker.sink = sink;
+    checker.storage.kind = kind;
+    checker.storage.base = base;
+    checker.storage.valueType = cast<IRPtrTypeBase>(base->getDataType())->getValueType();
+    checker.storage.slots = collectSlotsOfValue(checker.storage.valueType, mark);
+    checker.check();
 }
 
 void checkOutParams(IRFunc* func, DiagnosticSink* sink)
@@ -710,16 +942,30 @@ void checkOutParams(IRFunc* func, DiagnosticSink* sink)
 
     for (auto param : func->getParams())
     {
-        if (param == returnDestination || !param->findDecoration<IRHoldsClassReferenceDecoration>())
+        auto mark = getClassReferenceMark(param);
+        if (param == returnDestination || mark == ClassReferenceMark::None)
             continue;
-        ClassReferenceInitializationChecker checker;
-        checker.func = func;
-        checker.sink = sink;
-        checker.storage.kind = TrackedStorage::Kind::OutParam;
-        checker.storage.base = param;
-        checker.storage.slots =
-            collectSlotsOfValue(cast<IRPtrTypeBase>(param->getDataType())->getValueType());
-        checker.check();
+        checkNamedStorage(func, sink, TrackedStorage::Kind::OutParam, param, mark);
+    }
+}
+
+// Check each local variable of `func` that lowering marked. Semantic checking requires an
+// initializer for a variable whose type holds a class reference, so the marked ones are the
+// variables of a dependent type such as `T` that are declared without an initializer.
+void checkLocalVars(IRFunc* func, DiagnosticSink* sink)
+{
+    for (auto block : func->getBlocks())
+    {
+        for (auto inst : block->getChildren())
+        {
+            auto var = as<IRVar>(inst);
+            if (!var)
+                continue;
+            auto mark = getClassReferenceMark(var);
+            if (mark == ClassReferenceMark::None)
+                continue;
+            checkNamedStorage(func, sink, TrackedStorage::Kind::LocalVar, var, mark);
+        }
     }
 }
 
@@ -729,6 +975,203 @@ void checkFunc(IRFunc* func, DiagnosticSink* sink)
         return;
     checkConstructor(func, sink);
     checkOutParams(func, sink);
+    checkLocalVars(func, sink);
+}
+
+// The class references that a value of a specialized IR type holds, as `HeldClassReferenceKind`
+// describes them for AST types: a class is a required reference, an `Optional` of a type that
+// holds a reference holds an optional one, and an array, tuple or struct holds what its elements
+// or fields hold. The enumerators are ordered so that the larger of two kinds describes a value
+// that holds the references of both.
+enum class HeldReferenceKind
+{
+    None,
+    Optional,
+    Required,
+};
+
+// Classifies specialized IR types by the class references that their values hold, and remembers
+// the kind of each type it has classified.
+struct SpecializedTypeClassifier
+{
+    Dictionary<IRType*, HeldReferenceKind> knownKinds;
+
+    // Return the kind of class reference that a value of `type` holds. A type that
+    // specialization left unresolved, such as a type parameter, counts as holding none.
+    HeldReferenceKind getKind(IRType* type)
+    {
+        for (;;)
+        {
+            if (auto attributedType = as<IRAttributedType>(type))
+                type = attributedType->getBaseType();
+            else if (auto rateQualifiedType = as<IRRateQualifiedType>(type))
+                type = rateQualifiedType->getValueType();
+            else
+                break;
+        }
+        if (!type)
+            return HeldReferenceKind::None;
+        if (auto knownKind = knownKinds.tryGetValue(type))
+            return *knownKind;
+
+        // A struct cannot contain itself by value, and we do not walk into the object that a
+        // class reference refers to, so the walk below ends. The entry we record first stands
+        // for a type that we are still visiting, which contributes nothing new.
+        knownKinds[type] = HeldReferenceKind::None;
+
+        auto kind = HeldReferenceKind::None;
+        auto addMember = [&](IRType* memberType)
+        {
+            auto memberKind = getKind(memberType);
+            if (memberKind > kind)
+                kind = memberKind;
+        };
+
+        if (as<IRClassType>(type))
+        {
+            kind = HeldReferenceKind::Required;
+        }
+        else if (auto optionalType = as<IROptionalType>(type))
+        {
+            // `none` is a value of `Optional<Counter>`, so every reference that the value type
+            // holds is optional here.
+            addMember(optionalType->getValueType());
+            if (kind != HeldReferenceKind::None)
+                kind = HeldReferenceKind::Optional;
+        }
+        else if (auto arrayType = as<IRArrayTypeBase>(type))
+        {
+            addMember(arrayType->getElementType());
+        }
+        else if (auto tupleType = as<IRTupleType>(type))
+        {
+            for (UInt i = 0; i < tupleType->getOperandCount(); i++)
+            {
+                auto operand = tupleType->getOperand(i);
+                if (as<IRAttr>(operand))
+                    break;
+                addMember((IRType*)operand);
+            }
+        }
+        else if (auto structType = as<IRStructType>(type))
+        {
+            for (auto field : structType->getFields())
+                addMember(field->getFieldType());
+        }
+        knownKinds[type] = kind;
+        return kind;
+    }
+};
+
+// The operands of a `DeferredClassReferenceCheck` from this index on are the keys of the path
+// to the part that the check is about.
+const UInt kFirstKeyOperandOfDeferredCheck = 4;
+
+// Return the type of the part of the storage that `check` is about, or null if the type of the
+// storage is not specialized far enough to have the fields on the path to that part.
+IRType* getTypeOfCheckedPart(IRDeferredClassReferenceCheckDecoration* check)
+{
+    IRType* type = check->getStorageType();
+    for (UInt i = kFirstKeyOperandOfDeferredCheck; i < check->getOperandCount(); i++)
+    {
+        if (!as<IRStructType>(type) && !as<IRClassType>(type))
+            return nullptr;
+        IRType* fieldType = nullptr;
+        for (auto field : getFieldsOfAggregate(type))
+        {
+            if (field->getKey() == check->getOperand(i))
+            {
+                fieldType = field->getFieldType();
+                break;
+            }
+        }
+        // Specialization keeps the field keys of a struct, so the key that the generic
+        // recorded is the key of one of the fields.
+        SLANG_RELEASE_ASSERT(fieldType);
+        type = fieldType;
+    }
+    return type;
+}
+
+// Report each violation that `checkClassReferenceInitialization` recorded on the generic that
+// `func` is a specialization of, if the part of the storage it is about holds a class reference
+// now that its type is concrete, and remove the records.
+void reportDeferredChecks(SpecializedTypeClassifier& classifier, IRFunc* func, DiagnosticSink* sink)
+{
+    List<IRDeferredClassReferenceCheckDecoration*> checks;
+    for (auto decoration : func->getDecorations())
+    {
+        if (auto check = as<IRDeferredClassReferenceCheckDecoration>(decoration))
+            checks.add(check);
+    }
+
+    // A use of an `out` parameter or a variable is recorded once for each unassigned part, and
+    // every one of those records leads to the same diagnostic. A new decoration goes in front of
+    // the existing ones, so we walk the records backwards to report them in the order in which
+    // they were found.
+    HashSet<String> reported;
+    for (Index i = checks.getCount() - 1; i >= 0; i--)
+    {
+        auto check = checks[i];
+        auto partType = getTypeOfCheckedPart(check);
+        if (partType && classifier.getKind(partType) != HeldReferenceKind::None)
+        {
+            Violation violation;
+            violation.kind = Violation::Kind(getIntVal(check->getViolationKindOperand()));
+            violation.name = check->getNameOperand()->getStringSlice();
+            violation.typeName = check->getTypeNameOperand()->getStringSlice();
+            violation.location = check->sourceLoc.isValid() ? check->sourceLoc : func->sourceLoc;
+
+            StringBuilder key;
+            key << Int(violation.kind) << ":" << violation.location.getRaw() << ":"
+                << violation.name;
+            if (reported.add(key.produceString()))
+            {
+                reportViolation(sink, violation);
+
+                // The error depends on the type arguments, so we show which call the
+                // specialization is for.
+                diagnoseCallStack(check, sink);
+            }
+        }
+        check->removeAndDeallocate();
+    }
+}
+
+// Report each value in `code` that holds a required class reference and is default-constructed.
+// Consider a generic function that is called as `makeDefault<Counter>()`:
+//
+//     T makeDefault<T>()
+//     {
+//         T result = {};
+//         return result;
+//     }
+//
+// `{}`, `__default<T>()` and an element that an initializer list omits all lower to a
+// `defaultConstruct`, which the specialization keeps with the type `Counter`. A class reference
+// has no default value, because only `new` creates the object it refers to, so no pass can
+// replace the instruction with a value. A type that holds only optional references has `none`
+// as its default value.
+void checkDefaultConstructedValues(
+    SpecializedTypeClassifier& classifier,
+    IRGlobalValueWithCode* code,
+    DiagnosticSink* sink)
+{
+    for (auto block : code->getBlocks())
+    {
+        for (auto inst : block->getChildren())
+        {
+            if (inst->getOp() != kIROp_DefaultConstruct || !inst->hasUses())
+                continue;
+            if (classifier.getKind(inst->getDataType()) != HeldReferenceKind::Required)
+                continue;
+            sink->diagnose(Diagnostics::ClassReferenceDefaultInitialized{
+                .typeName = getTypeName(inst->getDataType()),
+                .location = inst->sourceLoc.isValid() ? inst->sourceLoc : code->sourceLoc,
+            });
+            diagnoseCallStack(inst, sink);
+        }
+    }
 }
 } // namespace
 
@@ -746,6 +1189,35 @@ void checkClassReferenceInitialization(IRModule* module, DiagnosticSink* sink)
             if (auto genericFunc = as<IRFunc>(findInnerMostGenericReturnVal(generic)))
                 checkFunc(genericFunc, sink);
         }
+    }
+}
+
+void checkSpecializedClassReferenceInitialization(IRModule* module, DiagnosticSink* sink)
+{
+    // Only a class type makes a value hold a class reference, so in a module without one no
+    // value is worth looking at.
+    bool hasClassType = false;
+    for (auto inst : module->getGlobalInsts())
+    {
+        if (as<IRClassType>(inst))
+        {
+            hasClassType = true;
+            break;
+        }
+    }
+
+    SpecializedTypeClassifier classifier;
+    for (auto inst : module->getGlobalInsts())
+    {
+        // A generic that is still in the module was not specialized, so its types are not
+        // concrete and no code runs it as it is.
+        auto code = as<IRGlobalValueWithCode>(inst);
+        if (!code || as<IRGeneric>(code))
+            continue;
+        if (auto func = as<IRFunc>(code))
+            reportDeferredChecks(classifier, func, sink);
+        if (hasClassType)
+            checkDefaultConstructedValues(classifier, code, sink);
     }
 }
 
