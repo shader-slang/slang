@@ -990,10 +990,13 @@ bool isPublicOrExportedFunc(IRFunc* func)
 
 void CPPSourceEmitter::emitFunctionPreambleImpl(IRInst* inst)
 {
-    // A function that is not public or exported is `static`, to prevent linking clashes. Its
-    // forward declaration and its definition both get the specifier from here, so the two agree
-    // on the linkage of the function.
-    if (auto func = as<IRFunc>(inst); func && !isPublicOrExportedFunc(func))
+    // A function that this module defines and that is not public or exported is `static`, to
+    // prevent linking clashes. Its forward declaration and its definition both get the specifier
+    // from here, so the two agree on the linkage of the function. A function without a body,
+    // such as an `__extern_cpp` function, is defined outside the module and keeps external
+    // linkage: its declaration is `SLANG_PRELUDE_EXPORT`, and C++ rejects a declaration that is
+    // both `static` and `extern "C"`.
+    if (auto func = as<IRFunc>(inst); func && isDefinition(func) && !isPublicOrExportedFunc(func))
     {
         m_writer->emit("static ");
     }
@@ -2438,6 +2441,51 @@ void CPPSourceEmitter::_emitForwardDeclarations(const List<EmitAction>& actions)
     }
 }
 
+void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerCallees(
+    const List<EmitAction>& actions)
+{
+    // `emitModuleImpl` emits every global variable before every function definition, so a
+    // function that the initializer of a global variable calls is declared up front. Consider
+    // `static S g = makeS(4);`: the initializer of `g` calls `makeS`, whose definition follows
+    // the definition of `g`.
+    HashSet<IRInst*> declaredFuncs;
+    for (auto action : actions)
+    {
+        if (action.level == EmitAction::Level::ForwardDeclaration &&
+            action.inst->getOp() == kIROp_Func)
+            declaredFuncs.add(action.inst);
+    }
+
+    for (auto action : actions)
+    {
+        auto globalVar = as<IRGlobalVar>(action.inst);
+        if (!globalVar || action.level != EmitAction::Level::Definition)
+            continue;
+        for (auto block : globalVar->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                auto call = as<IRCall>(inst);
+                if (!call)
+                    continue;
+                auto callee = as<IRFunc>(call->getCallee());
+                if (!callee || isTargetIntrinsic(callee) || !declaredFuncs.add(callee))
+                    continue;
+
+                // `emitFunctionPreambleImpl` gives the declaration the storage class of the
+                // definition, because C++ rejects a function that is first declared with
+                // external linkage and then defined `static`.
+                const bool isExternC = shouldWrapInExternCBlock(callee);
+                if (isExternC)
+                    m_writer->emit("extern \"C\" {\n");
+                emitForwardDeclaration(callee);
+                if (isExternC)
+                    m_writer->emit("}\n");
+            }
+        }
+    }
+}
+
 void CPPSourceEmitter::emitModuleImpl(IRModule* module, DiagnosticSink* sink)
 {
     SLANG_UNUSED(sink);
@@ -2446,6 +2494,7 @@ void CPPSourceEmitter::emitModuleImpl(IRModule* module, DiagnosticSink* sink)
     computeEmitActions(module, actions);
 
     _emitForwardDeclarations(actions);
+    _emitForwardDeclarationsOfGlobalVarInitializerCallees(actions);
 
     {
         // Output all the thread locals

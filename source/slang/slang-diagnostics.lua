@@ -1723,6 +1723,20 @@ err(
 )
 
 err(
+    "optional-class-reference-variable-requires-initializer",
+    30044,
+    "a variable that holds an optional class reference must be initialized",
+    span { loc = "decl:Decl", message = "variable '~decl' of type '~type:Type' holds an optional class reference, which is neither 'none' nor a reference to an object until it is initialized; add an initializer" }
+)
+
+err(
+    "class-reference-variable-requires-initializer",
+    30045,
+    "a variable that holds a class reference must be initialized",
+    span { loc = "decl:Decl", message = "variable '~decl' of type '~type:Type' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent" }
+)
+
+err(
     "mutating-method-on-function-input-parameter-error",
     30067,
     "mutating method called on `in` parameter",
@@ -5614,6 +5628,55 @@ warning(
     41026,
     "switch fall-through will be restructured",
     span { loc = "location", message = "switch fall-through is not supported by this target and will be restructured; this may affect wave/subgroup convergence if the duplicated code contains wave operations" }
+)
+
+err(
+    "constructor-does-not-initialize-class-reference-field",
+    41038,
+    "constructor returns without initializing a field that holds a class reference",
+    span { loc = "location", message = "constructor returns without initializing field '~fieldName', which holds a class reference" }
+)
+
+err(
+    "synthesized-constructor-does-not-initialize-class-reference-field",
+    41039,
+    "field that holds a class reference has no initializer",
+    span { loc = "location", message = "field '~fieldName' holds a class reference, but it has no initializer and the synthesized constructor of '~typeName' does not assign it" }
+)
+
+err(
+    "class-reference-field-used-before-initialization",
+    41040,
+    "field that holds a class reference is used before it is initialized",
+    span { loc = "location", message = "field '~fieldName' holds a class reference and is used before the constructor initializes it" }
+)
+
+err(
+    "constructed-value-used-before-class-reference-field-initialization",
+    41041,
+    "value under construction is used before a field that holds a class reference is initialized",
+    span { loc = "location", message = "'this' is used before the constructor initializes field '~fieldName', which holds a class reference" }
+)
+
+err(
+    "out-parameter-holding-class-reference-not-assigned",
+    41042,
+    "out parameter that holds a class reference is not assigned",
+    span { loc = "location", message = "returning without assigning out parameter '~paramName', which holds a class reference" }
+)
+
+err(
+    "out-parameter-holding-class-reference-used-before-assignment",
+    41043,
+    "out parameter that holds a class reference is used before it is assigned",
+    span { loc = "location", message = "out parameter '~paramName' holds a class reference and is used before it is assigned" }
+)
+
+err(
+    "array-holding-class-reference-initialized-by-element",
+    41044,
+    "an array that holds a class reference must be initialized as a whole",
+    span { loc = "location", message = "'~name' is an array that holds a class reference; assign the whole array, for example from an initializer list, instead of its elements" }
 )
 
 err(
