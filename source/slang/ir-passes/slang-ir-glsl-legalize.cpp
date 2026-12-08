@@ -152,13 +152,16 @@ struct ScalarizedTupleValImpl : ScalarizedValImpl
     // A tuple normally splits a struct: one element per field, with `key`
     // naming the field. An element-array tuple instead splits a user array
     // whose element type is an aggregate: one element per array index, in
-    // index order. It is produced when GLSL legalization unrolls such an
-    // array into one varying per element per field, so that every leaf
-    // varying can carry its own Location. For these tuples, `type` is
+    // index order, and every element's `key` is null — key-based lookup on
+    // such a tuple is a contract violation (extractField asserts on it).
+    // It is produced when GLSL legalization unrolls such an array into one
+    // varying per element per field, so that every leaf varying can carry
+    // its own Location. For these tuples, `type` is
     // `Array<elementFullType, elementCount>`, where `elementFullType` is
-    // the full (outer-array-decorated) type each element val represents,
-    // so consumers can peel exactly one array layer to select an element.
-    // Elements are selected by array index, never by struct key.
+    // the full (enclosing-array-decorated) type each element val
+    // represents, so consumers can peel exactly one array layer to select
+    // an element. Elements are selected by array index, never by struct
+    // key. Comments elsewhere call the same shape an "unrolled user array".
     bool isElementArray = false;
 };
 
@@ -202,6 +205,11 @@ ScalarizedVal adaptType(
     IRType* fromType);
 IRInst* materializeValue(IRBuilder* builder, ScalarizedVal const& val);
 IRInst* materializeTupleValue(IRBuilder* builder, ScalarizedVal val);
+static ScalarizedVal selectElementOfElementArray(
+    IRBuilder* builder,
+    ScalarizedVal const& val,
+    ScalarizedTupleValImpl* tupleVal,
+    IRInst* indexVal);
 ScalarizedVal getSubscriptVal(
     IRBuilder* builder,
     IRType* elementType,
@@ -2105,10 +2113,15 @@ ScalarizedVal createSimpleGLSLGlobalVarying(
     return legalizedParamVal;
 }
 
-/// Whether an array element type will be SoA-split into several leaf
-/// varyings. Only aggregates split; a scalar, vector or matrix array is
-/// emitted as a single array variable whose Location covers all of its
-/// elements, so it never overlaps its siblings and needs no unrolling.
+/// Whether an array element type is SoA-split per field. Only aggregates
+/// split; the implemented criterion is "the element type splits at all" —
+/// even a single-field struct qualifies, because it then yields one varying
+/// *per element* once unrolled. A scalar, vector or matrix array stays a
+/// single variable whose layout size already accounts for all of its
+/// elements — N consecutive Locations — so the next sibling starts past it
+/// and no overlap can arise. The overlap that unrolling prevents exists
+/// only because a split element turns one field into several variables
+/// that each re-anchor at the field's struct offset.
 static bool isElementTypeSplitIntoMultipleVaryings(IRType* elementType)
 {
     if (as<IRStructType>(elementType))
@@ -2125,6 +2138,11 @@ static bool isElementTypeSplitIntoMultipleVaryings(IRType* elementType)
 /// no Locations, so all its elements keep the enclosing bindingIndex and it
 /// must stay one arrayed variable. Any array reached with an enclosing
 /// declarator is nested inside such a dimension and is a user array.
+///
+/// Stage::Domain is deliberately absent: domain patch *inputs* arrive with
+/// the hardcoded Stage::Hull, so (Domain, VaryingInput, no declarator) is
+/// only reachable by a domain patch-constant parameter — per-patch data
+/// that costs Locations and must unroll like any other user array.
 static bool isPerVertexArrayDimension(
     Stage stage,
     LayoutResourceKind kind,
@@ -2134,7 +2152,7 @@ static bool isPerVertexArrayDimension(
         return false;
     if (kind != LayoutResourceKind::VaryingInput)
         return false;
-    return stage == Stage::Geometry || stage == Stage::Hull || stage == Stage::Domain;
+    return stage == Stage::Geometry || stage == Stage::Hull;
 }
 
 ScalarizedVal createGLSLGlobalVaryingsImpl(
@@ -2233,62 +2251,79 @@ ScalarizedVal createGLSLGlobalVaryingsImpl(
         // the per-vertex (per-control-point) dimension and cost no
         // Locations, so they keep the single arrayed variable below.
         if (auto elementCountVal = as<IRIntLit>(elementCount);
-            elementCountVal && !isPerVertexArrayDimension(stage, kind, declarator) &&
+            elementCountVal && elementCountVal->getValue() != 0 &&
+            !isPerVertexArrayDimension(stage, kind, declarator) &&
             isElementTypeSplitIntoMultipleVaryings(elementType))
         {
-            RefPtr<ScalarizedTupleValImpl> tupleValImpl = new ScalarizedTupleValImpl();
-            tupleValImpl->isElementArray = true;
-
             // The element's own layout states how many locations one element
             // consumes; every element starts that far past the previous one.
+            // An element layout without a size attr for `kind` arises for
+            // shapes whose size lives only on the array layout; varying array
+            // layouts are exactly elementSize * count (no per-array padding),
+            // so the fallback division is exact.
             UInt elementStride = 0;
             if (auto elementSizeAttr = elementTypeLayout->findSizeAttr(kind))
                 elementStride = elementSizeAttr->getFiniteSize();
             else if (auto arraySizeAttr = arrayLayout->findSizeAttr(kind))
                 elementStride = arraySizeAttr->getFiniteSize() / UInt(elementCountVal->getValue());
-            SLANG_RELEASE_ASSERT(elementStride != 0);
 
-            auto nameSBLength = nameHintSB.getLength();
-            for (Index ii = 0; ii < Index(elementCountVal->getValue()); ++ii)
+            // An aggregate whose fields are all system-value consumes zero
+            // varying Locations, so its elements can never overlap and there
+            // is nothing to disambiguate: keep the single arrayed variable.
+            if (elementStride != 0)
             {
-                nameHintSB.reduceLength(nameSBLength);
-                nameHintSB << "." << ii;
-                auto elemVal = createGLSLGlobalVaryingsImpl(
-                    context,
-                    codeGenContext,
-                    builder,
-                    elementType,
-                    varLayout,
-                    elementTypeLayout,
-                    kind,
-                    stage,
-                    bindingIndex + UInt(ii) * elementStride,
-                    bindingSpace,
-                    declarator,
-                    outerParamInfo,
-                    leafVar,
-                    nameHintSB);
-                ScalarizedTupleValImpl::Element element = {};
-                if (elemVal.flavor != ScalarizedVal::Flavor::none)
-                    element.val = elemVal;
-                tupleValImpl->elements.add(element);
-            }
-            nameHintSB.reduceLength(nameSBLength);
+                RefPtr<ScalarizedTupleValImpl> tupleValImpl = new ScalarizedTupleValImpl();
+                tupleValImpl->isElementArray = true;
 
-            // `type` names the array of each element's full type, so that
-            // subscripting and materializing peel exactly one layer to
-            // select an element (see ScalarizedTupleValImpl::isElementArray).
-            IRType* elementFullType = arrayType->getElementType();
-            for (auto e : tupleValImpl->elements)
-            {
-                if (e.val.flavor == ScalarizedVal::Flavor::tuple)
+                auto nameSBLength = nameHintSB.getLength();
+                for (Index ii = 0; ii < Index(elementCountVal->getValue()); ++ii)
                 {
-                    elementFullType = as<ScalarizedTupleValImpl>(e.val.impl)->type;
-                    break;
+                    nameHintSB.reduceLength(nameSBLength);
+                    nameHintSB << "." << ii;
+                    auto elemVal = createGLSLGlobalVaryingsImpl(
+                        context,
+                        codeGenContext,
+                        builder,
+                        elementType,
+                        varLayout,
+                        elementTypeLayout,
+                        kind,
+                        stage,
+                        bindingIndex + UInt(ii) * elementStride,
+                        bindingSpace,
+                        declarator,
+                        outerParamInfo,
+                        leafVar,
+                        nameHintSB);
+                    ScalarizedTupleValImpl::Element element = {};
+                    if (elemVal.flavor != ScalarizedVal::Flavor::none)
+                        element.val = elemVal;
+                    tupleValImpl->elements.add(element);
                 }
+                nameHintSB.reduceLength(nameSBLength);
+
+                // `type` names the array of each element's full type, so that
+                // subscripting and materializing peel exactly one layer to
+                // select an element (see ScalarizedTupleValImpl::isElementArray).
+                // An element that SoA-split into a tuple carries the enclosing
+                // (declarator-wrapped) dimensions in its own `type`, while the
+                // raw `arrayType->getElementType()` does not; every element
+                // tuple is built from the same `elementType` and `declarator`,
+                // so they all agree on `type` and the first one is
+                // representative. The raw type is the right answer only when
+                // no element split into a tuple.
+                IRType* elementFullType = arrayType->getElementType();
+                for (auto e : tupleValImpl->elements)
+                {
+                    if (e.val.flavor == ScalarizedVal::Flavor::tuple)
+                    {
+                        elementFullType = as<ScalarizedTupleValImpl>(e.val.impl)->type;
+                        break;
+                    }
+                }
+                tupleValImpl->type = builder->getArrayType(elementFullType, elementCount);
+                return ScalarizedVal::tuple(tupleValImpl);
             }
-            tupleValImpl->type = builder->getArrayType(elementFullType, elementCount);
-            return ScalarizedVal::tuple(tupleValImpl);
         }
 
         GlobalVaryingDeclarator arrayDeclarator;
@@ -2761,7 +2796,14 @@ static IRType* getScalarizedValType(ScalarizedVal const& val)
         return as<IRPtrTypeBase>(val.irValue->getDataType())->getValueType();
     case ScalarizedVal::Flavor::tuple:
         return as<ScalarizedTupleValImpl>(val.impl)->type;
+    case ScalarizedVal::Flavor::typeAdapter:
+        // The adapter's pretend type is the full type the value logically
+        // has; the actual type only differs in how the leaf is stored.
+        return as<ScalarizedTypeAdapterValImpl>(val.impl)->pretendType;
     default:
+        // `none` has no value at all; `arrayIndex` and `fakeIndirection`
+        // never wrap an array-shaped value here (arrayIndex is only built
+        // for system-value shared-global leaves).
         SLANG_UNEXPECTED("no value type for this scalarized value");
         UNREACHABLE_RETURN(nullptr);
     }
@@ -2829,23 +2871,20 @@ void assign(
                     auto rightTupleVal = as<ScalarizedTupleValImpl>(right.impl);
                     if (rightTupleVal->isElementArray)
                     {
-                        // The right side is an unrolled user array and the left
-                        // side holds it as one value, so write it element by
-                        // element, mirroring how `materializeTupleValue` reads
-                        // such an array back.
-                        auto rightArrayType = as<IRArrayTypeBase>(rightTupleVal->type);
-                        SLANG_RELEASE_ASSERT(rightArrayType);
+                        // The right side is an element-array tuple (an
+                        // unrolled user array) and the left side holds the
+                        // array as one value, so write it element by
+                        // element, mirroring how `materializeTupleValue`
+                        // reads such an array back. The destination is
+                        // subscripted with its own element type: the right
+                        // tuple's element type may carry enclosing array
+                        // dimensions that the plain left side does not.
+                        auto leftElementType = getArrayElementTypeOfVal(left);
                         auto rightElementCount = rightTupleVal->elements.getCount();
-                        SLANG_RELEASE_ASSERT(
-                            rightElementCount ==
-                            (Index)getIntVal(rightArrayType->getElementCount()));
                         for (Index ee = 0; ee < rightElementCount; ++ee)
                         {
-                            auto leftElementVal = getSubscriptVal(
-                                builder,
-                                rightArrayType->getElementType(),
-                                left,
-                                (UInt)ee);
+                            auto leftElementVal =
+                                getSubscriptVal(builder, leftElementType, left, (UInt)ee);
                             assign(builder, leftElementVal, rightTupleVal->elements[ee].val, index);
                         }
                         break;
@@ -2877,14 +2916,31 @@ void assign(
             auto leftTupleVal = as<ScalarizedTupleValImpl>(left.impl);
             if (leftTupleVal->isElementArray)
             {
-                // The left side is an unrolled user array. Decompose the right
-                // side element by element — the write-side counterpart of
-                // `materializeTupleValue`'s per-element read. Without this,
-                // a field extract on the (array-typed) right side yields
-                // nothing and the assignment degenerates into stores of
-                // `void_constant`.
-                auto rightElementType = getArrayElementTypeOfVal(right);
+                // The left side is an element-array tuple (an unrolled user
+                // array). Decompose the right side element by element — the
+                // write-side counterpart of `materializeTupleValue`'s
+                // per-element read. Without this, a field extract on the
+                // (array-typed) right side yields nothing and the assignment
+                // degenerates into stores of `void_constant`.
                 auto leftElementCount = leftTupleVal->elements.getCount();
+                if (auto rightTupleVal = as<ScalarizedTupleValImpl>(right.impl);
+                    rightTupleVal && rightTupleVal->isElementArray)
+                {
+                    // Both sides are unrolled user arrays, so the elements
+                    // pair up by index directly; the source needs no
+                    // subscripting.
+                    SLANG_RELEASE_ASSERT(rightTupleVal->elements.getCount() == leftElementCount);
+                    for (Index ee = 0; ee < leftElementCount; ++ee)
+                    {
+                        assign(
+                            builder,
+                            leftTupleVal->elements[ee].val,
+                            rightTupleVal->elements[ee].val,
+                            index);
+                    }
+                    break;
+                }
+                auto rightElementType = getArrayElementTypeOfVal(right);
                 for (Index ee = 0; ee < leftElementCount; ++ee)
                 {
                     auto rightElementVal =
@@ -2937,8 +2993,11 @@ void assign(
 /// The user array `n` is unrolled into one global per element per field, each
 /// already arrayed over control points (`n_0_a : float[outputPoints]`).
 /// Selecting one control point of the whole output therefore means indexing
-/// the arrayed global inside every leaf; the tuple shape itself is unchanged,
-/// with each tuple's `type` dropping the outer dimension that was indexed.
+/// the arrayed global inside every leaf. The tuple shape itself is unchanged;
+/// a struct tuple's `type` drops the indexed (outermost) layer, while an
+/// element-array tuple's `type` keeps the user-array layer and is rebuilt
+/// from the subscripted elements, because the indexed dimension lives inside
+/// each element's full type, not at the tuple's own outer layer.
 static ScalarizedVal subscriptValThroughOuterArray(
     IRBuilder* builder,
     ScalarizedVal const& val,
@@ -2967,87 +3026,106 @@ static ScalarizedVal subscriptValThroughOuterArray(
             auto inputTuple = val.impl.as<ScalarizedTupleValImpl>();
             RefPtr<ScalarizedTupleValImpl> resultTuple = new ScalarizedTupleValImpl();
             resultTuple->isElementArray = inputTuple->isElementArray;
-            resultTuple->type = getArrayElementTypeOfVal(val);
             for (auto e : inputTuple->elements)
             {
                 ScalarizedTupleValImpl::Element resultElement = e;
                 resultElement.val = subscriptValThroughOuterArray(builder, e.val, indexVal);
                 resultTuple->elements.add(resultElement);
             }
+            if (inputTuple->isElementArray)
+            {
+                // The element vals kept the user-array element shape and
+                // dropped the indexed enclosing dimension, so the result
+                // type is rebuilt from them: the array of the subscripted
+                // element type, with the user array's element count. The
+                // unroll produces one element val per array index, so an
+                // element-array tuple always has at least one element.
+                SLANG_ASSERT(resultTuple->elements.getCount() != 0);
+                resultTuple->type = builder->getArrayType(
+                    getScalarizedValType(resultTuple->elements[0].val),
+                    as<IRArrayTypeBase>(inputTuple->type)->getElementCount());
+            }
+            else
+            {
+                // A struct tuple's fields are each arrayed over the indexed
+                // dimension, so the result type is the tuple's own type with
+                // that outer layer peeled.
+                resultTuple->type = getArrayElementTypeOfVal(val);
+            }
             return ScalarizedVal::tuple(resultTuple);
         }
+    case ScalarizedVal::Flavor::typeAdapter:
+        {
+            // A type-adapted leaf (a system-value field whose declared and
+            // stored types differ) can sit inside an unrolled user array.
+            // Subscript the stored leaf and re-wrap the result, mirroring
+            // getSubscriptVal's typeAdapter case.
+            auto inputAdapter = val.impl.as<ScalarizedTypeAdapterValImpl>();
+            auto pretendType = getElementType(*builder, inputAdapter->pretendType);
+            auto actualType = getElementType(*builder, inputAdapter->actualType);
+            auto subscriptVal = subscriptValThroughOuterArray(builder, inputAdapter->val, indexVal);
+            if (pretendType != actualType)
+            {
+                SLANG_ASSERT(pretendType);
+                SLANG_ASSERT(actualType);
+                RefPtr<ScalarizedTypeAdapterValImpl> resultAdapter =
+                    new ScalarizedTypeAdapterValImpl();
+                resultAdapter->pretendType = pretendType;
+                resultAdapter->actualType = actualType;
+                resultAdapter->val = subscriptVal;
+                subscriptVal = ScalarizedVal::typeAdapter(resultAdapter);
+            }
+            return subscriptVal;
+        }
     default:
+        // `none`, `arrayIndex` (only built for system-value shared-global
+        // leaves) and `fakeIndirection` never appear inside a value split
+        // by this pass.
         SLANG_UNEXPECTED("unimplemented");
         UNREACHABLE_RETURN(ScalarizedVal());
     }
 }
 
-/// Subscript an element-array tuple: a user array that legalization has
-/// unrolled into one element val per index.
+/// Select one element of an element-array tuple: a user array that
+/// legalization has unrolled into one element val per index.
 ///
-/// `elementType` says which array the index addresses. When it is the type
-/// each element val represents, the index selects a user-array element, and
-/// the result is that element's val; `materializeTupleValue` relies on this
-/// case, peeling the tuple's own array type and asking for each index in
-/// turn. When it is instead the whole user-array type, the index addresses
-/// an arrayed dimension *enclosing* the user array (a hull control-point
-/// index), and the subscript passes through to every leaf via
-/// `subscriptValThroughOuterArray`.
-static ScalarizedVal getSubscriptOfElementArray(
+/// This is the only operation that indexes the user array itself, and it is
+/// called exclusively from sites with that intent: `materializeTupleValue`'s
+/// per-element peel and the `GetElementPtr` case of
+/// `tryReplaceUsesOfStageInput`. Every other subscript of an element-array
+/// tuple addresses an arrayed dimension *enclosing* the user array (a
+/// per-vertex or control-point index) and goes through
+/// `subscriptValThroughOuterArray` instead. The two intents are kept as
+/// distinct entry points because they cannot be told apart by comparing
+/// types: array types are hash-consed, so an enclosing `Array<Nested, N>`
+/// and a user `Nested[N]` with equal counts are the same `IRType*`.
+///
+/// The elements are separate variables, so a runtime index cannot select one
+/// directly; materialize the conceptual array into a local and index that
+/// instead.
+static ScalarizedVal selectElementOfElementArray(
     IRBuilder* builder,
-    IRType* elementType,
     ScalarizedVal const& val,
-    IRInst* indexVal,
-    ScalarizedTupleValImpl* tupleVal)
+    ScalarizedTupleValImpl* tupleVal,
+    IRInst* indexVal)
 {
     auto arrayType = as<IRArrayTypeBase>(tupleVal->type);
     SLANG_RELEASE_ASSERT(arrayType);
 
-    if (elementType == arrayType->getElementType())
+    if (auto constantIndex = as<IRIntLit>(indexVal))
     {
-        // The index selects an element of the user array itself. The
-        // elements are separate variables, so a runtime index cannot select
-        // one directly; materialize the conceptual array into a local and
-        // index that instead.
-        if (auto constantIndex = as<IRIntLit>(indexVal))
-        {
-            auto index = constantIndex->getValue();
-            SLANG_RELEASE_ASSERT(
-                index >= 0 && index < (IRIntegerValue)tupleVal->elements.getCount());
-            return tupleVal->elements[Index(index)].val;
-        }
-        auto materialized = materializeTupleValue(builder, val);
-        auto localArray = builder->emitVar(materialized->getDataType());
-        builder->emitStore(localArray, materialized);
-        return getSubscriptVal(
-            builder,
-            arrayType->getElementType(),
-            ScalarizedVal::address(localArray),
-            indexVal);
+        auto index = constantIndex->getValue();
+        SLANG_RELEASE_ASSERT(index >= 0 && index < (IRIntegerValue)tupleVal->elements.getCount());
+        return tupleVal->elements[Index(index)].val;
     }
-
-    // The index addresses a dimension outside the user array; every element
-    // val is subscripted through it, and the result keeps the element-array
-    // shape with `type` naming the plain user-array type.
-    RefPtr<ScalarizedTupleValImpl> resultTuple = new ScalarizedTupleValImpl();
-    resultTuple->isElementArray = true;
-    List<ScalarizedTupleValImpl::Element> resultElements;
-    for (auto e : tupleVal->elements)
-    {
-        ScalarizedTupleValImpl::Element resultElement = e;
-        resultElement.val = subscriptValThroughOuterArray(builder, e.val, indexVal);
-        resultElements.add(resultElement);
-    }
-    if (resultElements.getCount() != 0)
-    {
-        resultTuple->type = builder->getArrayType(
-            getScalarizedValType(resultElements[0].val),
-            arrayType->getElementCount());
-    }
-    else
-        resultTuple->type = elementType;
-    resultTuple->elements = resultElements;
-    return ScalarizedVal::tuple(resultTuple);
+    auto materialized = materializeTupleValue(builder, val);
+    auto localArray = builder->emitVar(materialized->getDataType());
+    builder->emitStore(localArray, materialized);
+    return getSubscriptVal(
+        builder,
+        arrayType->getElementType(),
+        ScalarizedVal::address(localArray),
+        indexVal);
 }
 
 ScalarizedVal getSubscriptVal(
@@ -3075,7 +3153,14 @@ ScalarizedVal getSubscriptVal(
 
             if (inputTuple->isElementArray)
             {
-                return getSubscriptOfElementArray(builder, elementType, val, indexVal, inputTuple);
+                // A subscript reaching an element-array tuple through the
+                // generic entry always addresses an arrayed dimension
+                // *enclosing* the user array (a per-vertex or control-point
+                // index from the struct-field recursion, the hull
+                // control-point subscript, or a mesh output set): selecting
+                // a user-array element goes through
+                // `selectElementOfElementArray` by intent instead.
+                return subscriptValThroughOuterArray(builder, val, indexVal);
             }
 
             RefPtr<ScalarizedTupleValImpl> resultTuple = new ScalarizedTupleValImpl();
@@ -3172,8 +3257,17 @@ IRInst* materializeTupleValue(IRBuilder* builder, ScalarizedVal val)
 
         for (UInt ii = 0; ii < arrayElementCount; ++ii)
         {
+            // An element-array tuple is peeled by selecting each user-array
+            // element directly; routing through `getSubscriptVal` would pass
+            // the index through to an enclosing dimension instead.
             auto arrayElementPseudoVal =
-                getSubscriptVal(builder, arrayType->getElementType(), val, ii);
+                tupleVal->isElementArray
+                    ? selectElementOfElementArray(
+                          builder,
+                          val,
+                          tupleVal,
+                          builder->getIntValue(builder->getIntType(), ii))
+                    : getSubscriptVal(builder, arrayType->getElementType(), val, ii);
 
             auto arrayElementVal = materializeValue(builder, arrayElementPseudoVal);
 
@@ -3320,10 +3414,18 @@ ScalarizedVal getPtrToVal(IRBuilder* builder, ScalarizedVal val)
             // then we simply want to walk through the elements and
             // get a pointer to each, to re-assemble a new tuple.
             //
+            // The tuple's `type` and `isElementArray` describe the value
+            // the tuple represents, which taking the address of each leaf
+            // does not change, so both carry over to the rebuilt tuple;
+            // the dispatch in `assign`/`getSubscriptVal`/`extractField`
+            // keys off them.
+            //
             auto inputTupleValInfo = as<ScalarizedTupleValImpl>(val.impl);
             Index elementCount = inputTupleValInfo->elements.getCount();
 
             auto outputTupleValInfo = new ScalarizedTupleValImpl();
+            outputTupleValInfo->type = inputTupleValInfo->type;
+            outputTupleValInfo->isElementArray = inputTupleValInfo->isElementArray;
             for (Index ee = 0; ee < elementCount; ++ee)
             {
                 auto inputElement = inputTupleValInfo->elements[ee];
@@ -3378,10 +3480,16 @@ ScalarizedVal dereferenceVal(IRBuilder* builder, ScalarizedVal ptr)
             // then we simply want to walk through the elements and
             // dereference to each, to re-assemble a new tuple.
             //
+            // `type` and `isElementArray` describe the represented value,
+            // which dereferencing the leaves does not change, so both carry
+            // over (mirroring getPtrToVal).
+            //
             auto ptrTupleInfo = as<ScalarizedTupleValImpl>(ptr.impl);
             Index elementCount = ptrTupleInfo->elements.getCount();
 
             auto valTupleInfo = new ScalarizedTupleValImpl();
+            valTupleInfo->type = ptrTupleInfo->type;
+            valTupleInfo->isElementArray = ptrTupleInfo->isElementArray;
             for (Index ee = 0; ee < elementCount; ++ee)
             {
                 auto ptrTupleElement = ptrTupleInfo->elements[ee];
@@ -4431,13 +4539,30 @@ void tryReplaceUsesOfStageInput(
                         break;
                     case kIROp_GetElementPtr:
                         {
-                            auto arrayType = as<IRArrayTypeBase>(tupleVal->type);
-                            SLANG_ASSERT(arrayType);
-                            auto subscriptVal = getSubscriptVal(
-                                &builder,
-                                (IRType*)arrayType->getElementType(),
-                                val,
-                                user->getOperand(1));
+                            ScalarizedVal subscriptVal;
+                            if (tupleVal->isElementArray)
+                            {
+                                // The `GetElementPtr` subscripts the array
+                                // the tuple replaced — the user array itself,
+                                // since any enclosing per-vertex dimension
+                                // lives on an outer value — so this is always
+                                // an element select.
+                                subscriptVal = selectElementOfElementArray(
+                                    &builder,
+                                    val,
+                                    tupleVal,
+                                    user->getOperand(1));
+                            }
+                            else
+                            {
+                                auto arrayType = as<IRArrayTypeBase>(tupleVal->type);
+                                SLANG_ASSERT(arrayType);
+                                subscriptVal = getSubscriptVal(
+                                    &builder,
+                                    (IRType*)arrayType->getElementType(),
+                                    val,
+                                    user->getOperand(1));
+                            }
                             tryReplaceUsesOfStageInput(context, subscriptVal, user);
                         }
                         break;
