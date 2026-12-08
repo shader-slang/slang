@@ -8321,24 +8321,32 @@ SlangResult innerMain(int argc, char** argv)
 
         context.setTestReporter(&reporter);
 
-        // If the files run on several threads, the unit tests of slang-unit-test-tool run with
-        // them, and the scheduler orders them by device key as the tests of the files.
+        // If the files run on several threads, the unit tests run with them, and the scheduler
+        // orders them by device key as the tests of the files.
+        const char* const unitTestModuleNames[] = {"slang-unit-test-tool", "gfx-unit-test-tool"};
         const bool unitTestsRunWithFiles = _runsTestsInParallel(&context);
         {
             TestReporter::SuiteScope suiteScope(&reporter, "tests");
 
-            UnitTestModuleRun unitTestsWithFiles;
+            UnitTestModuleRun unitTestModules[SLANG_COUNT_OF(unitTestModuleNames)];
+            List<ScheduledTest> unitTests;
             if (unitTestsRunWithFiles)
             {
-                // A module that does not load has no tests, as when `runUnitTestModule` fails.
-                unitTestsWithFiles.load(
-                    &context,
-                    context.getFinalSpawnType(),
-                    "slang-unit-test-tool");
+                for (Index i = 0; i < SLANG_COUNT_OF(unitTestModuleNames); i++)
+                {
+                    // A module that does not load has no tests, as when `runUnitTestModule`
+                    // fails.
+                    unitTestModules[i].load(
+                        &context,
+                        context.getFinalSpawnType(),
+                        unitTestModuleNames[i]);
+                    for (auto& unitTest : unitTestModules[i].getScheduledTests())
+                        unitTests.add(unitTest);
+                }
             }
 
             // Enumerate test files according to policy
-            runTestsInDirectory(&context, unitTestsWithFiles.getScheduledTests());
+            runTestsInDirectory(&context, unitTests);
         }
 
         // Run the unit tests (these are internal C++ tests - not specified via files in a
@@ -8364,11 +8372,13 @@ SlangResult innerMain(int argc, char** argv)
                     context.failedUnitTests.clear();
                 }
 
-                // Run the unit tests. On the first pass, the unit tests of slang-unit-test-tool
-                // have run already, if the files ran on several threads.
+                // Run the unit tests. On the first pass, they have run already, if the files ran
+                // on several threads.
                 if (isRetry || !unitTestsRunWithFiles)
-                    runUnitTestModule(&context, spawnType, "slang-unit-test-tool");
-                runUnitTestModule(&context, spawnType, "gfx-unit-test-tool");
+                {
+                    for (const char* moduleName : unitTestModuleNames)
+                        runUnitTestModule(&context, spawnType, moduleName);
+                }
             }
 
             TestReporter::set(nullptr);
