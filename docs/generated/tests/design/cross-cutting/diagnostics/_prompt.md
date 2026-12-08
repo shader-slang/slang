@@ -150,7 +150,7 @@ These apply here too:
 - The default mode is **exhaustive**: every emitted diagnostic must
   be matched. If you want to assert only a specific diagnostic and
   ignore cascading errors, use the `non-exhaustive` option:
-  `//DIAGNOSTIC_TEST(non-exhaustive):SIMPLE(diag=CHECK):`. Prefer
+  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):`. Prefer
   exhaustive when feasible — it catches drift in the diagnostic set
   for the same input.
 - `slangi` is not the right runner for diagnostic tests — it suppresses

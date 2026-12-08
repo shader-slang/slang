@@ -78,6 +78,44 @@ Expr* SemanticsContext::ExprLocalScope::hoistBindings(ASTBuilder* astBuilder, Ex
     return expr;
 }
 
+/// Create a local temporary variable that is initialized with `expr`, and return it.
+///
+/// The temporary is declared in a `ScopeDecl`, so that it is a local variable wherever the
+/// expression appears.
+///
+VarDecl* SemanticsVisitor::createLocalTempVar(Expr* expr)
+{
+    // An expression in a statement already has a `ScopeDecl`: the scope of the enclosing
+    // block. An expression that is not part of a statement does not. Consider this example:
+    //
+    //     interface IFoo { int f(); }
+    //     IFoo makeFoo();
+    //     struct S { int x = makeFoo().f(); }
+    //
+    // Calling `f` opens the existential `makeFoo()`, which moves it into a temporary. The
+    // innermost container around the initial-value expression is the `struct` itself, and a
+    // variable declared there would be another field of `S`; likewise, one declared in a
+    // module would be a global shader parameter. We give such a temporary a `ScopeDecl` of
+    // its own instead. That scope has the container as its parent without being one of its
+    // members, like the scope of a block statement.
+    //
+    ContainerDecl* outerDecl = m_outerScope ? m_outerScope->containerDecl : nullptr;
+    ScopeDecl* scopeDecl = as<ScopeDecl>(outerDecl);
+    if (!scopeDecl)
+    {
+        scopeDecl = m_astBuilder->create<ScopeDecl>();
+        scopeDecl->parentDecl = outerDecl;
+    }
+
+    VarDecl* varDecl = m_astBuilder->create<VarDecl>();
+    scopeDecl->addMember(varDecl);
+    addModifier(varDecl, m_astBuilder->create<LocalTempVarModifier>());
+    varDecl->checkState = DeclCheckState::DefinitionChecked;
+    varDecl->nameAndLoc.loc = expr->loc;
+    varDecl->initExpr = expr;
+    varDecl->type.type = expr->type.type;
+    return varDecl;
+}
 
 /// Move `expr` into a temporary variable and execute `func` on that variable.
 ///
@@ -87,15 +125,7 @@ Expr* SemanticsContext::ExprLocalScope::hoistBindings(ASTBuilder* astBuilder, Ex
 template<typename F>
 Expr* SemanticsVisitor::moveTemp(Expr* const& expr, F const& func)
 {
-    VarDecl* varDecl = m_astBuilder->create<VarDecl>();
-    varDecl->parentDecl = nullptr;
-    if (m_outerScope && m_outerScope->containerDecl)
-        m_outerScope->containerDecl->addMember(varDecl);
-    addModifier(varDecl, m_astBuilder->create<LocalTempVarModifier>());
-    varDecl->checkState = DeclCheckState::DefinitionChecked;
-    varDecl->nameAndLoc.loc = expr->loc;
-    varDecl->initExpr = expr;
-    varDecl->type.type = expr->type.type;
+    VarDecl* varDecl = createLocalTempVar(expr);
 
     auto varDeclRef = makeDeclRef(varDecl);
 
@@ -639,9 +669,19 @@ DeclRefExpr* SemanticsVisitor::ConstructDeclRefExpr(
                 expr->type.isLeftValue && as<VarDeclBase>(declRef.getDecl());
 
             // The member's `QualType` supplies its own l-value status. An ordinary instance
-            // member additionally requires an l-value base. Buffer accesses and property
-            // accessors have the separate rules below when the base is not an l-value.
-            if (!baseExpr->type.isLeftValue)
+            // member additionally requires a base that provides writable storage: an l-value,
+            // or a class handle. Buffer accesses and property accessors have the separate rules
+            // below when the base provides no writable storage.
+            //
+            // A class handle names separate object storage, so it provides writable storage
+            // even when the handle itself is not an l-value. Consider
+            // `let box = new Box(); box.value = 1;`: the assignment changes the object without
+            // rebinding `box`. The same rule lets an ordinary class method assign to
+            // `this.value` while `this` itself stays immutable. The member's own qualifiers
+            // still apply, so immutable fields remain unwritable.
+            const bool doesBaseProvideWritableStorage =
+                baseExpr->type.isLeftValue || isClassHandleType(baseExpr->type.type);
+            if (!doesBaseProvideWritableStorage)
             {
                 // A GLSL buffer interface block provides mutable storage even though its
                 // parameter expression is not an l-value. The member is writable only when
@@ -3783,6 +3823,21 @@ Expr* SemanticsExprVisitor::visitTupleExpr(TupleExpr* expr)
 
 void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
 {
+    // Consider `void use(MyClass c) { c = new MyClass(); }`. An input parameter of class type is
+    // an immutable reference to its object (see `getTypeForDeclRef`), so we explain why the
+    // parameter cannot be rebound.
+    if (auto varExpr = as<VarExpr>(expr))
+    {
+        if (!expr->type.isLeftValue && isClassHandleType(expr->type.type) &&
+            varExpr->declRef.is<ParamDecl>())
+        {
+            getSink()->diagnose(Diagnostics::ClassHandleIsNotAssignable{
+                .name = getText(varExpr->declRef.getName()),
+                .expr = expr});
+        }
+        return;
+    }
+
     // We will try to handle expressions of the form:
     //
     //      e ::= "this"
@@ -3790,6 +3845,13 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
     //          | e [ expr ]
     //
     // We will unwrap the `e.name` and `e[expr]` cases in a loop.
+    //
+    // A class member declared in source always receives `this` with the `In` mode, because
+    // receiver-mode specifiers such as `[mutating]` are rejected on class members, so suggesting
+    // `[mutating]` would be wrong for it. A member reached through a class handle is writable
+    // unless the member itself is immutable (see `ConstructDeclRefExpr`), so the receiver cannot
+    // be the reason such an assignment fails, and we stop as soon as the walk reaches a
+    // class-typed base.
     Expr* e = expr;
     for (;;)
     {
@@ -3809,13 +3871,23 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
         {
             return;
         }
+
+        if (isClassHandleType(e->type.type))
+            return;
     }
 
     // Check if we're trying to assign to a non-l-value (const variable, immutable member, etc.)
-    if (!expr->type.isLeftValue)
-    {
+    if (expr->type.isLeftValue)
+        return;
+
+    // Consider `class Counter { void reset() { this = new Counter(); } }`. The class receiver is
+    // passed by value, so the assignment could only rebind a local copy that the caller never
+    // observes; we explain that rather than suggesting `[mutating]`, which a class member
+    // cannot use.
+    if (as<ThisExpr>(expr) && isClassHandleType(expr->type.type))
+        getSink()->diagnose(Diagnostics::ClassHandleIsNotAssignable{.name = "this", .expr = expr});
+    else
         getSink()->diagnose(Diagnostics::AttemptingToAssignToConstVariable{.expr = expr});
-    }
 }
 
 Expr* SemanticsVisitor::checkAssignWithCheckedOperands(AssignExpr* expr)
@@ -10192,9 +10264,8 @@ Expr* SemanticsVisitor::checkThisExprWithoutCapturing(ThisExpr* expr)
             if (thisParamInfo)
             {
                 expr->type.type = thisParamInfo->type;
-                expr->type.isLeftValue = isThisExprWritable(
-                    getDefaultDeclRef(funcDeclBase).as<CallableDecl>(),
-                    *thisParamInfo);
+                expr->type.isLeftValue =
+                    doesParamPassingModeIndicateWritableStorage(thisParamInfo->mode);
                 return expr;
             }
         }

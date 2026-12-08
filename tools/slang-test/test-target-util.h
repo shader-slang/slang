@@ -72,11 +72,11 @@ bool isTargetsOptionSupportedByCommand(const UnownedStringSlice& command);
 void appendTestTargetArgs(const TestTarget& target, List<String>& ioArgs);
 
 // Returns the macro definition that `slang-test` passes to the Slang compiler (as
-// `-Xslang <definition>`) for the test of `target`. The name of the macro is `SLANG_TEST_` and the
-// label in capital letters. For example, `metal` gives `-DSLANG_TEST_METAL` and `glsl` gives
-// `-DSLANG_TEST_GLSL`. A shader uses the macro to pick the code for one target:
+// `-Xslang <definition>`) for the test of `target`. The name of the macro is `TARGETS_` and the
+// label in capital letters. For example, `metal` gives `-DTARGETS_METAL` and `glsl` gives
+// `-DTARGETS_GLSL`. A shader uses the macro to pick the code for one target:
 //
-//     #if defined(SLANG_TEST_METAL)
+//     #if defined(TARGETS_METAL)
 //
 // A label has only letters and digits, so the result is a valid macro name.
 String getTestTargetDefinition(const TestTarget& target);

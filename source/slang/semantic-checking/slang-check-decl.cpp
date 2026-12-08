@@ -1740,12 +1740,19 @@ QualType getTypeForDeclRef(
             // are immutable unless their passing mode is meant to be written.
             const bool isModernParam = as<ModernParamDecl>(paramDecl) != nullptr;
 
+            // An input parameter of class type is an immutable reference to a mutable object.
+            // Consider `void use(MyClass c) { c.x = 2; c = new MyClass(); }`: the field
+            // assignment changes the caller's object, while rebinding `c` could only change a
+            // local copy that the caller never observes, so we reject it. An `inout` class
+            // parameter is a mutable reference whose rebinding the caller does observe.
+            const bool isImmutableInput = isModernParam || isClassHandleType(qualType.type);
+
             // The effective passing mode decides whether the body may write a parameter.
             switch (getParamPassingMode(paramDecl))
             {
             case ParamPassingMode::In:
-                // A legacy (C-style) `in` parameter is a mutable local copy.
-                if (isModernParam)
+                // A legacy (C-style) `in` parameter of a value type is a mutable local copy.
+                if (isImmutableInput)
                     isLValue = false;
                 break;
             case ParamPassingMode::BorrowIn:
@@ -1753,7 +1760,7 @@ QualType getTypeForDeclRef(
                 // not be able to write it, and code that does is already incorrect. Making it
                 // read-only is a bug fix that requires updating existing tests, so we leave it to a
                 // separate change. Until then, a borrow follows the rule for `in`.
-                if (isModernParam)
+                if (isImmutableInput)
                     isLValue = false;
                 break;
             case ParamPassingMode::Out:
@@ -7342,8 +7349,7 @@ static void _configureSynthesizedEffectiveThisParam(
         addModifier(callableDecl, noDiffThisModifier);
     }
 
-    thisExpr->type.isLeftValue =
-        isThisExprWritable(makeDeclRef(callableDecl).as<CallableDecl>(), paramInfo);
+    thisExpr->type.isLeftValue = doesParamPassingModeIndicateWritableStorage(paramInfo.mode);
 }
 
 static void populateParams(
@@ -15697,10 +15703,7 @@ void SemanticsDeclBodyVisitor::synthesizeCtorBodyForMemberVar(
     Index& paramIndex)
 {
     // Static variables are initialized at start of runtime, not inside a constructor
-    // Once thing to notice is that if a member variable doesn't have name, it must be synthesized
-    // instead of defined by user, we should not put it into the constructor because it's not a real
-    // member.
-    if (varDeclBase->hasModifier<HLSLStaticModifier>() || varDeclBase->getName() == nullptr)
+    if (varDeclBase->hasModifier<HLSLStaticModifier>())
         return;
 
     Expr* initExpr = nullptr;

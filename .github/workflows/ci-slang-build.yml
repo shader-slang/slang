@@ -26,10 +26,6 @@ on:
         required: false
         type: boolean
         default: true
-      server-count:
-        required: false
-        type: number
-        default: 8
       save-sccache:
         description: "Save sccache to GitHub Actions cache (for sccache-populate on master)"
         required: false

@@ -6175,10 +6175,14 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     // bounds once specialization resolves the real fields (shader-slang/slang#12708).
     // `SynthesizedStructDecl` is excluded for the same reason: it lowers to an autodiff-context
     // type, not `VarDecl` fields.
+    //
+    // An `__intrinsic_type` declaration such as `Optional<T>` owns no fields either, although the
+    // core module declares it as a `struct`: `visitDeclRefType` lowers it to an IR type with an
+    // opcode of its own (`IROptionalType`), and an IRMakeStruct of that type is not a value of it.
     static bool isConcreteFieldOwningAggregate(DeclRef<AggTypeDecl> aggTypeDeclRef)
     {
         auto decl = aggTypeDeclRef.getDecl();
-        if (!decl->hasBody || decl->aliasedType)
+        if (!decl->hasBody || decl->aliasedType || decl->findModifier<IntrinsicTypeModifier>())
             return false;
         return aggTypeDeclRef.as<StructDecl>() || aggTypeDeclRef.as<ClassDecl>() ||
                aggTypeDeclRef.as<GLSLInterfaceBlockDecl>();

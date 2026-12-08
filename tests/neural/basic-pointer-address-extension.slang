@@ -8,10 +8,10 @@
 // Currently, only CUDA supports atomicAdd on half. So we can only test fp16 on CUDA.
 
 
-//DISABLE_TEST(compute, vulkan):COMPARE_COMPUTE_EX(targets=cuda, filecheck-buffer=BUFFER): -compute -shaderobj -output-using-type -capability cuda_sm_7_0 -xslang -experimental-feature -xslang -DTEST_HALF=1
-//DISABLE_TEST(compute, vulkan):COMPARE_COMPUTE_EX(targets=cuda, filecheck-buffer=BUFFER): -compute -shaderobj -output-using-type -capability cuda_sm_7_0 -xslang -experimental-feature -xslang -DTEST_HALF=0
-//DISABLE_TEST(compute, vulkan):COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUFFER): -compute -shaderobj -output-using-type -xslang -experimental-feature -xslang -DTEST_HALF=0
-//DISABLE_TEST(compute, vulkan):COMPARE_COMPUTE_EX(targets=metal, filecheck-buffer=BUFFER): -compute -shaderobj -output-using-type -xslang -experimental-feature -xslang -DTEST_HALF=0
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=cuda, filecheck-buffer=BUFFER): -compute -shaderobj -output-using-type -capability cuda_sm_7_0 -xslang -experimental-feature -xslang -DTEST_HALF=1
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=cuda, filecheck-buffer=BUFFER): -compute -shaderobj -output-using-type -capability cuda_sm_7_0 -xslang -experimental-feature -xslang -DTEST_HALF=0
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUFFER): -compute -shaderobj -output-using-type -xslang -experimental-feature -xslang -DTEST_HALF=0
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=metal, filecheck-buffer=BUFFER): -compute -shaderobj -output-using-type -xslang -experimental-feature -xslang -DTEST_HALF=0
 
 import slang.neural;
 

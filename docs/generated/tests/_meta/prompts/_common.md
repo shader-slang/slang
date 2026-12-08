@@ -547,6 +547,7 @@ Allowed directives (any of these — pick what fits the claim):
 | `//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK): -output-using-type` | D3D12 compute kernel; verify the buffer values (CI-only).            |
 | `//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK): -output-using-type` | CUDA compute kernel; verify the buffer values (CI-only).             |
 | `//TEST:INTERPRET(filecheck=CHECK):`                                      | Run under `slangi` (byte-code interpreter).                          |
+| `//TEST:EXECUTABLE:`                                                      | Build and run a CPU program; compare its output with `.expected`.    |
 | `//TEST:SIMPLE...-dump-ir...`                                             | Inspect IR via FileCheck patterns.                                   |
 
 **Required for every directive:** at least one `// CHECK:` (or
@@ -897,8 +898,15 @@ These are not lint-enforced, but skip them only with a
   cleanest pattern for asserting compile-time-known values without
   buffer plumbing.
 - **`slangi` cannot instantiate `class`** — `class C { __init... } new C(...)`
-  crashes the interpreter. For class-reference-type / ref-accessor
-  observations, use `-target hlsl` (or other text-emit) instead.
+  crashes the interpreter. Classes are also a host-side feature: a GPU
+  shader kernel cannot allocate or use one, so never put a `class` in a
+  compute shader or compile one for a GPU target (HLSL, GLSL, SPIR-V,
+  Metal, WGSL, CUDA), except in a negative test of the diagnostic that
+  rejects it. Observe class semantics with a CPU program instead:
+  `//TEST:EXECUTABLE:` with an `export __extern_cpp int main()` that
+  prints through `printf`, plus a `<test>.slang.expected` file holding
+  the expected output (see `tests/cpu-program/class.slang`). For
+  ref-accessor observations, use `-target hlsl` (or other text-emit).
 - **Lambda direct-invocation fails under INTERPRET.**
   `let f = (int x) => ...; f(7)` does not execute on the interpreter.
   Use the `IFunc`-constrained helper idiom from
@@ -1064,8 +1072,10 @@ only the IR.
   address, but a plain `int x = a;` is collapsed.
 - **Phase names for `-dump-ir-after`** — if you genuinely need a
   later snapshot (e.g. to observe what a specific IR pass produced),
-  use `-dump-ir-after <passName>` and name the pass exactly as it
-  appears in `source/slang/slang-ir-*.cpp` (e.g. `lowerGenerics`).
+  use `-dump-ir-after <passName>` and name the pass by the function
+  name at a `SLANG_PASS` call site in `source/slang/slang-emit.cpp`
+  (e.g. `specializeModule`; most pass implementations live under
+  `source/slang/ir-passes/`).
   Beware: legalization passes that depend on the active target are
   internal; their snapshots are unstable across compiler revisions
   and tests anchored to them tend to bit-rot. Prefer the final text

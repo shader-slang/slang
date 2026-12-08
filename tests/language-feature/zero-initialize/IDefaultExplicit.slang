@@ -1,9 +1,9 @@
 //DISABLE_TEST:SIMPLE(filecheck=CHECK): -target glsl -stage compute -entry computeMain
 // CHECK-COUNT-6: {{.* }}= 0U;
 
-//DISABLE_TEST(compute, vulkan):COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUF): -compute -entry computeMain
-//DISABLE_TEST(compute, vulkan):COMPARE_COMPUTE_EX(targets=cpu, filecheck-buffer=BUF): -compute -entry computeMain
-//DISABLE_TEST(smoke,compute):COMPARE_COMPUTE_EX(targets=dx12, filecheck-buffer=BUF): -compute -entry computeMain -profile sm_6_2 -xslang -DDX12
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUF): -compute -entry computeMain
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=cpu, filecheck-buffer=BUF): -compute -entry computeMain
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=dx12, filecheck-buffer=BUF): -compute -entry computeMain -profile sm_6_2 -xslang -DDX12
 
 import glsl;
 
@@ -69,7 +69,7 @@ idefault3 getDefault3()
 idefault4 getDefault4()
 {
     idefault4 default4;
-    return default4;   
+    return default4;
 }
 
 idefault5 getDefault5()

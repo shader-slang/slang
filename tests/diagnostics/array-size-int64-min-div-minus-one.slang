@@ -1,5 +1,5 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv -entry computeMain -stage compute
-//TEST(compute):COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF):-output-using-type -Xslang -warnings-disable -Xslang 30005
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF):-output-using-type -Xslang -warnings-disable -Xslang 30005
 
 // Signed 64-bit `INT64_MIN / -1` and `INT64_MIN % -1` overflow, and a host division instruction
 // such as x86-64 `idiv` traps on them. The compiler must not perform that division while
