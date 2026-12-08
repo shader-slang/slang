@@ -49,8 +49,10 @@ public uint2 readEXRDimensions(String path)
     ByteStream stream = openByteStream(path, ByteStreamMode.read);
     if (readEXRField<uint>(stream) != 20000630)
         fail("Expected an OpenEXR image");
+    // The low byte is the format version (2). Bit 9 marks a tiled image, and bits 11 and above
+    // mark deep data or multiple parts; bit 10 (long attribute names) is allowed.
     uint version = readEXRField<uint>(stream);
-    if (version % 256 != 2 || (version / 512) % 2 != 0 || version / 2048 != 0)
+    if ((version & 0xffu) != 2u || (version & 0x200u) != 0u || (version >> 11) != 0u)
         fail("Expected a single-part scanline EXR");
     for (;;)
     {

@@ -6628,17 +6628,9 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         auto declRef = expr->declRef;
         if (auto fieldDeclRef = declRef.as<VarDecl>())
         {
-            // Consider `getBox().value = 1`: the class handle is an r-value, but its
-            // object's field is writable. Field-address IR takes the address of a
-            // handle slot, so materialize that handle using the existing temporary
-            // path. Only the handle is copied; the field still belongs to the same
-            // object, and no assignment back to `getBox()` is needed.
-            if (isLValueContext() && isDeclRefTypeOf<ClassDecl>(baseExpr->type.type) &&
-                loweredBase.flavor != LoweredValInfo::Flavor::Ptr)
-            {
-                loweredBase = moveIntoMutableTemp(context, loweredBase);
-            }
-            // Okay, easy enough: we have a reference to a field of a struct type...
+            // A class field is addressed through the object reference whatever form the base
+            // takes (see `extractField`), so `getBox().value = 1` needs no temporary for the
+            // r-value handle.
             return extractField(loweredType, loweredBase, fieldDeclRef);
         }
         else if (auto callableDeclRef = declRef.as<CallableDecl>())

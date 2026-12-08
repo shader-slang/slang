@@ -87,21 +87,6 @@ public extension<T : IDifferentiable, let Rank : int> Tensor<T, Rank>
     }
 }
 
-// Keep the dispatch lambda in a named function: HGVM cannot yet resolve callback types
-// nested directly inside a function extension.
-[host]
-void accumulateReadBackGradient<T : IDifferentiable, let Rank : int>(
-    Tensor<T.Differential, Rank> destination,
-    uint index,
-    T.Differential seed)
-{
-    let gradient = destination.buffer;
-    // One lane writes the element; separate queued readback derivatives accumulate in order.
-    Grid(1u).dispatch(
-        (uint threadIndex) =>
-        { gradient[index] = T.dadd(gradient[index], seed); });
-}
-
 /// Accumulates the host result's gradient into the element that was read.
 [host]
 public __func_extension<T : IDifferentiable, let Rank : int> bwd_diff(Tensor<T, Rank>::readBack)(
@@ -112,7 +97,11 @@ public __func_extension<T : IDifferentiable, let Rank : int> bwd_diff(Tensor<T, 
 {
     assert(!any(self.p.shape != self.d.shape));
     assert(index < self.p.elementCount());
-    accumulateReadBackGradient<T, Rank>(self.d, index, seed);
+    let gradient = self.d.buffer;
+    // One lane writes the element; separate queued readback derivatives accumulate in order.
+    Grid(1u).dispatch(
+        (uint threadIndex) =>
+        { gradient[index] = T.dadd(gradient[index], seed); });
 }
 
 /// Owns the saved primal contents and the original gradient destinations until queued work ends.
