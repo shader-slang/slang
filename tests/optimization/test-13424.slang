@@ -5,6 +5,7 @@
 // the same hint, so a shader mixing both keeps exactly one loop.
 
 //TEST:SIMPLE(filecheck=FOLDED): -target spirv-asm -entry foldMain -stage compute -O3
+//TEST:SIMPLE(filecheck=FOLDED): -target spirv-asm -entry foldMain -stage compute -O2
 //TEST:SIMPLE(filecheck=MIXED): -target spirv-asm -entry mixedMain -stage compute -emit-spirv-directly -O3
 //TEST:SIMPLE(filecheck=FOLDED): -target spirv-asm -entry foldMain -stage compute -emit-spirv-via-glsl -O3
 //TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=EQ):-output-using-type
