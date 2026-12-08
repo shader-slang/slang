@@ -1,5 +1,6 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv
 //CHECK: OpEntryPoint
+//CHECK: OpAtomicIIncrement
 
 struct Test {
     Atomic<int> test;
