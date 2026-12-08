@@ -256,7 +256,7 @@ The only value of the option is `false`. Another value is an error.
 - An id belongs to one file, and two files can use the same id. Two lines of one file can have the same id. A test that waits for the id starts after all of them.
 - A line with `targets=` makes one test for each target. A test that waits for an id starts after all the tests that have the id.
 - Use `+` between the names to wait for more than one id, for example `wait=compile1+compile2`.
-- `slang-test` runs the tests that have an id before the other tests of the same device, so the line with `wait=` can be anywhere in the file. A line cannot have both `id=` and `wait=`, and the line with the id must not need a device that runs later. `slang-test` reports an error for these mistakes and for a name that no line has. A wrong name does not make the run hang.
+- `slang-test` runs the tests that have an id before the other tests, so the line with `wait=` can be anywhere in the file. A line cannot have both `id=` and `wait=`, and the line with the id must not need a device that runs later. `slang-test` reports an error for these mistakes and for a name that no line has. A wrong name does not make the run hang.
 - A line that does not run, for example because of `-api` or `DISABLE_TEST`, does not stop the lines that wait for it.
 
 #### Predefined macros

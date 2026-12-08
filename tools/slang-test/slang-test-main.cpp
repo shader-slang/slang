@@ -7025,14 +7025,13 @@ static String _getTestOutputStem(
 // The scheduler collects all the tests, sorts them by the key, and runs them in this order.
 struct ScheduledTest
 {
+    /// True for a test that has `id=`. These tests are before all the other tests, so a test with
+    /// `wait=` starts after all the tests that it can wait for. See TestIdState.
+    bool hasId = false;
+
     /// The tests with the same key use the same device. The key is empty when the test needs no
     /// GPU device. See _getDeviceOrderKey.
     String deviceKey;
-
-    /// True for a test that has `id=`. Among the tests that have the same device key, these tests
-    /// are before the other tests, so a test with `wait=` starts after all the tests that it can
-    /// wait for. See TestIdState.
-    bool hasId = false;
 
     /// The position of the file of the test in the list of files that slang-test runs. It is
     /// the shuffled order with `-shuffle-tests`, the order of the test prefixes with
@@ -7188,11 +7187,11 @@ typedef Dictionary<String, std::shared_ptr<TestIdState>> TestIdStateMap;
 
 // Returns the reason why the `wait=` of a test is wrong, or an empty string if it is right.
 //
-// The scheduler sorts the tests by the device key, and then puts the tests that have `id=` before
-// the other tests of the same key. The threads take the tests in this order. So a test
-// that waits only for tests of the same device or of an earlier one cannot wait for ever: they are
-// before it in the order, and they do not wait themselves. `maxDeviceKeyOfId` has the highest
-// device key of the tests of each id of the file.
+// The scheduler puts the tests that have `id=` before all the other tests, and the threads take the
+// tests in this order. So a test that waits cannot wait for ever: the tests that it waits for are
+// before it in the order, and they do not wait themselves. The check of the device key below is
+// not needed for this order. `maxDeviceKeyOfId` has the highest device key of the tests of each
+// id of the file.
 static String _getWaitError(
     const TestOptions& options,
     const String& deviceKey,
@@ -7571,8 +7570,8 @@ static SlangResult _runTestsOnFile(
             }
 
             ScheduledTest scheduledTest;
-            scheduledTest.deviceKey = deviceKey;
             scheduledTest.hasId = id.getLength() != 0;
+            scheduledTest.deviceKey = deviceKey;
             scheduledTest.fileOrder = fileOrder;
             scheduledTest.subTestIndex = orderIdx;
             scheduledTest.run = [=]()
@@ -7797,18 +7796,18 @@ static void runTestsInDeviceOrder(
     List<ScheduledTest>& scheduledTests,
     bool useMultiThread)
 {
-    // The threads add the tests in a random order. We sort by the device key, then the tests that
-    // have `id=` come first, then by the position of the file, and then by the position in the
+    // The threads add the tests in a random order. The tests that have `id=` come first, then we
+    // sort by the device key, then by the position of the file, and then by the position in the
     // file. A test with `wait=` has no `id=`, so it is after all the tests that it waits for. The
-    // other tests of one device key follow the order of the files, so `-shuffle-tests` shuffles
-    // them inside the group of the key, and the order is the same in each run.
+    // tests of one device key follow the order of the files, so `-shuffle-tests` shuffles them
+    // inside the group of the key, and the order is the same in each run.
     scheduledTests.sort(
         [](const ScheduledTest& a, const ScheduledTest& b)
         {
-            if (a.deviceKey != b.deviceKey)
-                return a.deviceKey < b.deviceKey;
             if (a.hasId != b.hasId)
                 return a.hasId;
+            if (a.deviceKey != b.deviceKey)
+                return a.deviceKey < b.deviceKey;
             if (a.fileOrder != b.fileOrder)
                 return a.fileOrder < b.fileOrder;
             return a.subTestIndex < b.subTestIndex;
