@@ -208,12 +208,12 @@ CapabilitySet TargetRequest::getTargetCaps()
         }
         else
         {
-            atoms.add(CapabilityName::cpu_device_cpp);
+            atoms.add(CapabilityName::cpu_kernel_cpp);
         }
         break;
 
     // Host code is generated as host C++ unless it goes through LLVM. Host C++ and the C++ of a
-    // shader kernel are separate targets, `cpu_host_cpp` and `cpu_device_cpp`, which the
+    // shader kernel are separate targets, `cpu_host_cpp` and `cpu_kernel_cpp`, which the
     // capability `cpp` covers together. Only host C++ has the object model of the host prelude,
     // which declarations such as classes require.
     case CodeGenTarget::HostCPPSource:

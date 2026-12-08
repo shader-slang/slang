@@ -493,7 +493,7 @@ void SemanticsStmtVisitor::visitCaseStmt(CaseStmt* stmt)
 }
 
 /// Return the target atoms that the capability `name` stands for when it is a union of whole
-/// targets, and an empty list otherwise. For example, `cpp` is `cpu_device_cpp | cpu_host_cpp`
+/// targets, and an empty list otherwise. For example, `cpp` is `cpu_kernel_cpp | cpu_host_cpp`
 /// and stands for those two targets, `hlsl` stands for one target, and `_sm_6_6` is more than a
 /// whole target, so it yields an empty list.
 static List<CapabilityName> getWholeTargetsOfCapability(CapabilityName name)
@@ -527,10 +527,10 @@ static List<CapabilityName> getWholeTargetsOfCapability(CapabilityName name)
 ///     case cpp:          return 2;
 ///     }
 ///
-/// `cpp` is `cpu_device_cpp | cpu_host_cpp`, so `case cpp:` means the same as
-/// `case cpu_device_cpp: case cpu_host_cpp:`. A target that another `case` names on its own keeps
+/// `cpp` is `cpu_kernel_cpp | cpu_host_cpp`, so `case cpp:` means the same as
+/// `case cpu_kernel_cpp: case cpu_host_cpp:`. A target that another `case` names on its own keeps
 /// that `case`, and a target that an earlier `case` already covers keeps the earlier one, so the
-/// example becomes `case cpu_host_cpp: return 1; case cpu_device_cpp: return 2;`. Capability
+/// example becomes `case cpu_host_cpp: return 1; case cpu_kernel_cpp: return 2;`. Capability
 /// inference and `specializeTargetSwitch` therefore only see `case`s of a single target.
 static void expandMultiTargetCases(ASTBuilder* astBuilder, TargetSwitchStmt* stmt)
 {

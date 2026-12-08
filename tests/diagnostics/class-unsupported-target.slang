@@ -12,7 +12,7 @@
 // can represent, so every class requires the capability `cpu_host_cpp`. A shader target
 // cannot provide that capability, and capability checking rejects an entry point that uses
 // a class and points at the use. `-target cpp` generates C++ for a shader kernel, whose
-// prelude has no object support; its target is `cpu_device_cpp`, so capability checking
+// prelude has no object support; its target is `cpu_kernel_cpp`, so capability checking
 // rejects the class there too.
 //
 // Code generation reports a class that capability checking lets through, instead of emitting

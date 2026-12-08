@@ -1,14 +1,14 @@
 //TEST:SIMPLE(filecheck=HOST):-target host-cpp -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=DEVICE):-target cpp -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=KERNEL):-target cpp -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=CUDA):-target cuda -stage compute -entry computeMain
 
 // Host C++ and the C++ of a shader kernel are the separate targets `cpu_host_cpp` and
-// `cpu_device_cpp`, and the capability `cpp` covers both. A `case cpp:` arm therefore applies to
+// `cpu_kernel_cpp`, and the capability `cpp` covers both. A `case cpp:` arm therefore applies to
 // host C++ as it does to the C++ of a shader kernel, and a `case cpu_host_cpp:` arm takes
 // precedence over it on a host target only.
 // `tests/cpu-program/host-cpp-capability.slang` checks the same selection in an executable.
 
-int selectHostOrDevice()
+int selectHostOrKernel()
 {
     __target_switch
     {
@@ -55,12 +55,12 @@ RWStructuredBuffer<int> outputBuffer;
 // HOST-NOT: 1001
 // HOST: 2001
 //
-// DEVICE-NOT: 1002
-// DEVICE: 1001
-// DEVICE-NOT: 1002
-// DEVICE: 2001
+// KERNEL-NOT: 1002
+// KERNEL: 1001
+// KERNEL-NOT: 1002
+// KERNEL: 2001
 // HOST: 3001
-// DEVICE: 3001
+// KERNEL: 3001
 //
 // CUDA: 1000
 // CUDA: 2000
@@ -68,7 +68,7 @@ RWStructuredBuffer<int> outputBuffer;
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    outputBuffer[0] = selectHostOrDevice();
+    outputBuffer[0] = selectHostOrKernel();
     outputBuffer[1] = selectCpp();
     outputBuffer[2] = selectCppOrCuda();
 }

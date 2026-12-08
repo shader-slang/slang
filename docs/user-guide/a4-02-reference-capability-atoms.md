@@ -21,13 +21,13 @@ Targets
 `c`
 > Represents the C programming language code generation target.
 
-`cpu_device_cpp`
-> Represents C++ code generation for a shader kernel, such as a program compiled with
-> `-target cpp` or `-target shader-sharedlib`.
-
 `cpu_host_cpp`
 > Represents C++ code generation for host code, such as a program compiled with
 > `-target host-cpp`, `-target exe` or `-target sharedlib`.
+
+`cpu_kernel_cpp`
+> Represents C++ code generation for a shader kernel, such as a program compiled with
+> `-target cpp` or `-target shader-sharedlib`.
 
 `cuda`
 > Represents the CUDA code generation target.
