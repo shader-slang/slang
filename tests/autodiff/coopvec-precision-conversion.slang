@@ -1,7 +1,8 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature cooperative-vector -output-using-type
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-render-feature cooperative-vector -output-using-type -profile cs_6_9 -Xdxc -Vd
-// The cpu leg is omitted: the CPU backend cannot yet emit any float-to-half CoopVec
-// conversion (even non-differentiable ones fail C++ compilation) — a separate pre-existing gap.
+// The cpu leg is omitted: the CPU backend's generated C++ for this autodiff-transformed
+// float-to-half CoopVec conversion is rejected by clang, the compiler slang-test uses —
+// a pre-existing gap unrelated to this change.
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-output-using-type
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -profile sm_6_10 -entry computeMain -stage compute
 
@@ -20,8 +21,8 @@
 // float one, not by zero-filling. Before the fix the HLSL body of `copyFrom` was an
 // opaque `__intrinsic_asm` assignment, so the transcriber could not see through it and
 // materialized a zero differential instead.
-// HLSL: void s_bwdProp_W_x24init_0(out W_1 {{.*}}, W_0 {{.*}})
-// HLSL: vector<half,8>(
+// HLSL: void s_bwdProp_W_x24init_{{[0-9]+}}(out W_{{[0-9]+}} {{.*}}, W_{{[0-9]+}} {{.*}})
+// HLSL: {{.*}}vector<half,8>({{.*}})
 
 // A struct wrapping a CoopVec to make it differentiable, converting precision through
 // CoopVec's conversion constructor (the user-library pattern from the issue).
