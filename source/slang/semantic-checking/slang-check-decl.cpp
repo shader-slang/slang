@@ -22657,24 +22657,31 @@ static FunctionDeclBase* _getUserDefinedDerivativeFuncDecl(UserDefinedDerivative
 // SpecializedInterfaceDispatchScanner. A recursive generic whose type argument grows each
 // hop (`f<L>` calling `f<Wrap<L>>`) hash-conses a fresh specialization per level, so the
 // scan guard can never fire for it; folding is a best-effort requirement join, so a
-// cut-off subtree simply keeps its definition-time behavior.
+// cut-off subtree simply keeps its definition-time behavior. The value sits well above
+// observed dispatch-chain depths: it is a recursion backstop, not a precision knob.
 static const int kMaxSpecializedInterfaceDispatchScanDepth = 64;
 
 // The shared entry gate for a specialized-callee body scan, used by both
 // CapabilityDeclReferenceVisitor::maybePropagateSpecializedInterfaceDispatchRequirements
 // (a specialized reference in an ordinary walk) and SpecializedInterfaceDispatchScanner's
-// recursion (a resolved implementation or nested specialized callee). Returns the
-// substitution under which the callee's body should be scanned, or an empty
-// SubstitutionSet when this reference cannot concretize any interface dispatch:
+// recursion (a resolved implementation or nested specialized callee). This is a
+// claim-and-prepare step, not a pure query: a successful return records the callee in
+// `scanGuard` (a second call for the same callee returns empty) and ensures the callee is
+// capability-checked, so its body and frozen requirement set are final before the scan
+// reads them. Returns the substitution under which the callee's body should be scanned,
+// or an empty SubstitutionSet when this reference cannot concretize any interface
+// dispatch:
 //
 //   * the referenced decl must be a function with a body;
-//   * its substitution must carry at least one conformance witness over a concrete type —
-//     a witness whose sub is itself a generic parameter reference can never resolve a
-//     dispatch, so scanning under it is pure overhead;
+//   * the reference must actually carry a substitution (a plain unspecialized reference
+//     has none, which makes the fold a no-op for it);
+//   * its substitution must carry at least one conformance witness whose sub is not a
+//     bare generic parameter reference — a witness over a generic parameter can never
+//     resolve a dispatch, so scanning under it is pure overhead. Partially parametric
+//     subs like `Wrap<L>` are deliberately admitted: they can still concretize nested
+//     lookups, and the depth budget bounds what they can cost;
 //   * the callee must not have been scanned already in this computation (scanGuard) and
-//     must not be mid-check (a cyclic reference);
-//   * the callee is ensured capability-checked, so its body and frozen requirement set
-//     are final before the scan reads them.
+//     must not be mid-check (a cyclic reference).
 template<typename VisitorType>
 static SubstitutionSet getSpecializedInterfaceDispatchScanSubst(
     VisitorType& visitor,
@@ -22702,9 +22709,9 @@ static SubstitutionSet getSpecializedInterfaceDispatchScanSubst(
         });
     if (!hasConcreteWitnessArg)
         return SubstitutionSet();
-    if (!scanGuard.add(specializedBase))
-        return SubstitutionSet();
     if (funcDecl->checkState.isBeingChecked())
+        return SubstitutionSet();
+    if (!scanGuard.add(specializedBase))
         return SubstitutionSet();
     visitor.ensureDecl(funcDecl, DeclCheckState::CapabilityChecked);
     return subst;
@@ -22781,7 +22788,13 @@ struct SpecializedInterfaceDispatchScanner
     // computation to merge into, so it does not descend into case bodies: folding there
     // unconditionally would reject code that the equivalent direct call accepts. A
     // dispatch under a case therefore keeps its definition-time behavior (the caller's
-    // requirement set sees the interface requirement only).
+    // requirement set sees the interface requirement only) — in both directions: a
+    // dispatch under a case that does *not* match the compile is correctly not rejected,
+    // while one under a case that *does* match keeps the pre-existing miss (the direct
+    // spelling is rejected there); the latter is an accepted best-effort limitation of
+    // use-site folding. One override covers both statement kinds: `StageSwitchStmt`
+    // derives from `TargetSwitchStmt` and the generated visitor forwards
+    // `visitStageSwitchStmt` to `visitTargetSwitchStmt`.
     void visitTargetSwitchStmt(TargetSwitchStmt*) {}
 
     void visitDeclRefExpr(DeclRefExpr* expr)
@@ -22819,6 +22832,12 @@ struct SpecializedInterfaceDispatchScanner
             {
                 if (auto implDecl = resolved->getDecl())
                 {
+                    // An implementation whose own capability check is currently on the
+                    // stack — e.g. `Self::get` calling `via<Self>(Self())`, where the
+                    // scan of `via<Self>`'s body resolves `x.get()` back to the
+                    // mid-check `Self::get` — is skipped: joining its requirements would
+                    // be a cyclic reference, and skipping only under-approximates the
+                    // join.
                     if (!implDecl->checkState.isBeingChecked())
                     {
                         this->ensureDecl(implDecl, DeclCheckState::CapabilityChecked);

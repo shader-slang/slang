@@ -2,18 +2,26 @@
 // entry point through interface dispatch: the StructuredBuffer overload of
 // coopVecMatMul is not available on HLSL SM 6.10 (it lowers to dx::linalg, which
 // loads matrices only from ByteAddressBuffer), so the compute entry point must be
-// rejected whether the call is direct or reached through run<L : ILayer>.
+// rejected whether the call is direct, reached through run<L : ILayer>, or selected
+// as a generic entry point.
 //DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen
 //DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DDIRECT
 //DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry genericMain<Layer> -stage compute -target hlsl -profile sm_6_10 -no-codegen
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry staticMain -stage compute -target hlsl -profile sm_6_10 -no-codegen
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DBYTE_BUFFER
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DBYTE_BUFFER -DDIRECT
-// A dispatch under a __target_switch / __stage_switch case is only conditionally required:
-// folding it unconditionally would reject code the equivalent direct call accepts, so the
-// requirement keeps its definition-time behavior there (all four runs compile clean).
+//TEST:SIMPLE: -entry genericMain<Layer> -stage compute -target hlsl -profile sm_6_10 -no-codegen -DBYTE_BUFFER
+// A dispatch under a __target_switch / __stage_switch case is only conditionally
+// required, so the scan does not descend into case bodies and the dispatch keeps its
+// definition-time behavior. The first three runs use cases that do not match the
+// compile and compile clean, as do the equivalent direct calls. The matching-case pair
+// documents the accepted limitation of use-site folding: the dispatch under
+// `case hlsl:` compiles clean while the equivalent direct call is rejected.
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DTARGET_SWITCH
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DTARGET_SWITCH -DDIRECT
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DSTAGE_SWITCH
+//TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DMATCHING_SWITCH
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DMATCHING_SWITCH -DDIRECT
 
 //CHECK: error[E36107]
 //CHECK: see using of 'coopVecMatMul'
@@ -65,6 +73,14 @@ half run<L : ILayer>(L layer)
     default:
         return 0;
     }
+#elif defined(MATCHING_SWITCH)
+    __target_switch
+    {
+    case hlsl:
+        return evalLayer(layer);
+    default:
+        return 0;
+    }
 #else
     return evalLayer(layer);
 #endif
@@ -86,6 +102,14 @@ void main(uint tid : SV_DispatchThreadID)
     default:
         output[tid] = 0;
     }
+#elif defined(MATCHING_SWITCH)
+    __target_switch
+    {
+    case hlsl:
+        output[tid] = layer.eval(CoopVec<half, 16>(half(1.0)))[0];
+    default:
+        output[tid] = 0;
+    }
 #else
     output[tid] = layer.eval(CoopVec<half, 16>(half(1.0)))[0];
 #endif
@@ -102,4 +126,17 @@ void main(uint tid : SV_DispatchThreadID)
 void genericMain<L : ILayer>(uniform L genericLayer, uint tid : SV_DispatchThreadID)
 {
     output[tid] = run(genericLayer);
+}
+
+// The dispatch through a static generic method resolves the same way.
+struct Dispatcher
+{
+    static half run<L : ILayer>(L layer) { return evalLayer(layer); }
+}
+
+[shader("compute")]
+[numthreads(32, 1, 1)]
+void staticMain(uint tid : SV_DispatchThreadID)
+{
+    output[tid] = Dispatcher.run<Layer>(layer);
 }

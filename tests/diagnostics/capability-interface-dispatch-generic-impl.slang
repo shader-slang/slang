@@ -4,9 +4,17 @@
 // generic-implementation level down from the dispatch.
 //DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen
 //DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DDIRECT
+//TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DBYTE_BUFFER
+//TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DBYTE_BUFFER -DDIRECT
 
 //CHECK: error[E36107]
 //CHECK: see using of 'coopVecMatMul'
+
+#if defined(BYTE_BUFFER)
+#define MATRIX_TYPE ByteAddressBuffer
+#else
+#define MATRIX_TYPE StructuredBuffer<half>
+#endif
 
 interface IHelper
 {
@@ -15,7 +23,7 @@ interface IHelper
 
 struct Helper : IHelper
 {
-    StructuredBuffer<half> matrix;
+    MATRIX_TYPE matrix;
 
     CoopVec<half, 16> help(CoopVec<half, 16> x)
     {
