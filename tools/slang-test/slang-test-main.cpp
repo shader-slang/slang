@@ -51,6 +51,8 @@
 #include "slang-cpp-types.h"
 
 #include <atomic>
+#include <condition_variable>
+#include <memory>
 #include <thread>
 
 #if SLANG_UNIX_FAMILY
@@ -103,6 +105,31 @@ struct TestOptions
     {
         String value;
         return !commandOptions.tryGetValue("cache-device", value) || value != "false";
+    }
+
+    /// Returns the name that the option `id=` gives to this test, or an empty string. A test of
+    /// the same file can wait for this test with `wait=`. See TestIdState.
+    String getId() const
+    {
+        String id;
+        commandOptions.tryGetValue("id", id);
+        return id;
+    }
+
+    /// Returns the names in the option `wait=`, which separates them with '+'. The test starts
+    /// after the tests that have these names have finished.
+    List<String> getWaitIds() const
+    {
+        List<String> ids;
+        String value;
+        if (commandOptions.tryGetValue("wait", value))
+        {
+            List<UnownedStringSlice> names;
+            StringUtil::split(value.getUnownedSlice(), '+', names);
+            for (const auto& name : names)
+                ids.add(String(name.trim()));
+        }
+        return ids;
     }
 
     Type type = Type::Normal;
@@ -6995,13 +7022,17 @@ static String _getTestOutputStem(
 }
 
 // A test that the scheduler orders by its device key: a subtest of a test file, or a unit test.
-// The scheduler collects all the tests, sorts them by the key, and runs them in this order. The
-// tests of one file that need no device are one item, because they run in the order of the file.
+// The scheduler collects all the tests, sorts them by the key, and runs them in this order.
 struct ScheduledTest
 {
     /// The tests with the same key use the same device. The key is empty when the test needs no
     /// GPU device. See _getDeviceOrderKey.
     String deviceKey;
+
+    /// True for a test that has `id=`. Among the tests that have the same device key, these tests
+    /// are before the other tests, so a test with `wait=` starts after all the tests that it can
+    /// wait for. See TestIdState.
+    bool hasId = false;
 
     /// The position of the file of the test in the list of files that slang-test runs. It is
     /// the shuffled order with `-shuffle-tests`, the order of the test prefixes with
@@ -7114,6 +7145,72 @@ static void _runTestAndRecordResult(
         context->reportTestFailure();
     else if (testResult == TestResult::Pass)
         context->reportTestPass();
+}
+
+// Tells when the tests that have one `id=` in a file have finished, so that the tests that name
+// the id with `wait=` can start. For example, a test can read a module that an earlier test of the
+// same file writes:
+//
+//     //TEST:COMPILE(id=module): a.slang -o a.slang-module
+//     //TEST:COMPARE_COMPUTE(targets=all, wait=module): -xslang -r -xslang a.slang-module
+//
+// A line with `targets=` gives one test for each target, so an id can name many tests, and a
+// waiting test starts after all of them. `_runTestsOnFile` counts the tests of an id when it
+// gathers them, and the threads that run the tests only wait and signal.
+class TestIdState
+{
+public:
+    /// Counts one more test with this id.
+    void addTest() { m_pendingCount++; }
+
+    /// Tells that one test with this id has finished.
+    void finishTest()
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (--m_pendingCount == 0)
+            m_condition.notify_all();
+    }
+
+    /// Blocks until all the tests with this id have finished.
+    void waitUntilFinished()
+    {
+        std::unique_lock<std::mutex> lock(m_mutex);
+        m_condition.wait(lock, [&] { return m_pendingCount == 0; });
+    }
+
+private:
+    std::mutex m_mutex;
+    std::condition_variable m_condition;
+    int m_pendingCount = 0;
+};
+
+typedef Dictionary<String, std::shared_ptr<TestIdState>> TestIdStateMap;
+
+// Returns the reason why the `wait=` of a test is wrong, or an empty string if it is right.
+//
+// The scheduler sorts the tests by the device key, and then puts the tests that have `id=` before
+// the other tests of the same key. The threads take the tests in this order. So a test
+// that waits only for tests of the same device or of an earlier one cannot wait for ever: they are
+// before it in the order, and they do not wait themselves. `maxDeviceKeyOfId` has the highest
+// device key of the tests of each id of the file.
+static String _getWaitError(
+    const TestOptions& options,
+    const String& deviceKey,
+    const Dictionary<String, String>& maxDeviceKeyOfId)
+{
+    const List<String> waitIds = options.getWaitIds();
+    if (waitIds.getCount() && options.getId().getLength())
+        return "A test line cannot have both 'id=' and 'wait='.";
+    for (const auto& id : waitIds)
+    {
+        String maxDeviceKey;
+        if (!maxDeviceKeyOfId.tryGetValue(id, maxDeviceKey))
+            return String("'wait=") + id + "' names an id that no test line of this file has.";
+        if (deviceKey < maxDeviceKey)
+            return String("'wait=") + id +
+                   "' names a test that needs a device that runs after the device of this test.";
+    }
+    return String();
 }
 
 // Gathers the tests of a file and adds the tests that run to `scheduledTests`. The tests that do
@@ -7253,15 +7350,40 @@ static SlangResult _runTestsOnFile(
     const bool fileHasRunnableApiTest =
         !context->options.compileTest && _hasRunnableApiTest(context, testList.tests);
 
-    // The tests of this file that need no GPU device, in the order that they run.
-    List<std::function<void()>> testsWithoutDevice;
+    // The highest device key of the tests of each id. The ids are only in this file. See
+    // _getWaitError.
+    Dictionary<String, String> maxDeviceKeyOfId;
+    for (const auto& test : testList.tests)
+    {
+        const String id = test.options.getId();
+        if (_isMultiTargetLine(test.options) || id.getLength() == 0)
+            continue;
+        const String key =
+            _getDeviceOrderKey(context, test.requirements.usedRenderApiFlags, test.options.args);
+        String& maxKey = maxDeviceKeyOfId.getOrAddValue(id, String());
+        if (maxKey < key)
+            maxKey = key;
+    }
+
+    // The state of each id. See TestIdState.
+    TestIdStateMap idStates;
+    auto getIdState = [&](const String& id)
+    {
+        std::shared_ptr<TestIdState> state;
+        if (!idStates.tryGetValue(id, state))
+        {
+            state = std::make_shared<TestIdState>();
+            idStates.add(id, state);
+        }
+        return state;
+    };
 
     // We have found a test to run!
     for (Index orderIdx = 0; orderIdx < testOrder.getCount(); orderIdx++)
     {
         // Stop scheduling new tests if too many consecutive failures suggest a systemic issue.
         if (context->stopSchedulingTests.load())
-            break;
+            return SLANG_OK;
 
         Index subTestIndex = testOrder[orderIdx];
         auto& testDetails = testList.tests[subTestIndex];
@@ -7412,15 +7534,17 @@ static SlangResult _runTestsOnFile(
                 : _findUnusedExpectedFile(filePath, subTestIndex, testList);
         const bool canIgnore = _canIgnore(context, testDetails, fileHasRunnableApiTest);
         const bool hasBothFileCheckAndDiag = _hasBothFileCheckAndDiag(testDetails.options);
+        const String deviceKey = _getDeviceOrderKey(
+            context,
+            testDetails.requirements.usedRenderApiFlags,
+            testDetails.options.args);
+        const String waitError = _getWaitError(testDetails.options, deviceKey, maxDeviceKeyOfId);
 
         // A test that runs waits in the list of the scheduler. The tests that do not run, and the
         // tests with an error in the test line, report their result here.
-        if (!canIgnore && !hasBothFileCheckAndDiag && unusedExpectedFile.getLength() == 0)
+        if (!canIgnore && !hasBothFileCheckAndDiag && unusedExpectedFile.getLength() == 0 &&
+            waitError.getLength() == 0)
         {
-            const String deviceKey = _getDeviceOrderKey(
-                context,
-                testDetails.requirements.usedRenderApiFlags,
-                testDetails.options.args);
             TestOptions options = testDetails.options;
             if (deviceKey.getLength())
             {
@@ -7431,27 +7555,37 @@ static SlangResult _runTestsOnFile(
                 options.args.add(deviceKey);
             }
             const String testNameString = testName.produceString();
-            auto runTest = [=]()
-            {
-                TestReporter::TestScope scope(context->getTestReporter(), testNameString);
-                _runTestAndRecordResult(context, filePath, outputStem, testNameString, options);
-            };
 
-            // A test that needs no device can read a file that an earlier test of the same file
-            // writes. For example, `//TEST:COMPILE: a.slang -o a.slang-lib` comes before
-            // `//TEST:SIMPLE: b.slang -r a.slang-lib`. So these tests run in order, in the one
-            // item that we add after the loop.
-            if (deviceKey.getLength() == 0)
+            // The tests of an id add to its count while we gather, and no test runs before we
+            // have gathered all the tests. A test that waits for an id that has no test that runs
+            // finds a count of zero, and it does not wait.
+            List<std::shared_ptr<TestIdState>> waitStates;
+            for (const auto& id : testDetails.options.getWaitIds())
+                waitStates.add(getIdState(id));
+            std::shared_ptr<TestIdState> ownState;
+            const String id = testDetails.options.getId();
+            if (id.getLength())
             {
-                testsWithoutDevice.add(runTest);
-                continue;
+                ownState = getIdState(id);
+                ownState->addTest();
             }
 
             ScheduledTest scheduledTest;
             scheduledTest.deviceKey = deviceKey;
+            scheduledTest.hasId = id.getLength() != 0;
             scheduledTest.fileOrder = fileOrder;
             scheduledTest.subTestIndex = orderIdx;
-            scheduledTest.run = runTest;
+            scheduledTest.run = [=]()
+            {
+                for (const auto& state : waitStates)
+                    state->waitUntilFinished();
+
+                TestReporter::TestScope scope(context->getTestReporter(), testNameString);
+                _runTestAndRecordResult(context, filePath, outputStem, testNameString, options);
+
+                if (ownState)
+                    ownState->finishTest();
+            };
 
             std::lock_guard<std::mutex> lock(scheduledTests.mutex);
             scheduledTests.tests.add(scheduledTest);
@@ -7479,6 +7613,15 @@ static SlangResult _runTestsOnFile(
                 context->getTestReporter()->addResult(TestResult::Fail);
                 context->reportTestFailure();
             }
+            else if (waitError.getLength())
+            {
+                context->getTestReporter()->messageFormat(
+                    TestMessageType::TestFailure,
+                    "%s\n",
+                    waitError.getBuffer());
+                context->getTestReporter()->addResult(TestResult::Fail);
+                context->reportTestFailure();
+            }
             else
             {
                 SLANG_ASSERT(unusedExpectedFile.getLength() != 0);
@@ -7491,24 +7634,6 @@ static SlangResult _runTestsOnFile(
                 context->reportTestFailure();
             }
         }
-    }
-
-    if (testsWithoutDevice.getCount())
-    {
-        ScheduledTest scheduledTest;
-        scheduledTest.fileOrder = fileOrder;
-        scheduledTest.run = [context, testsWithoutDevice]()
-        {
-            for (const auto& runTest : testsWithoutDevice)
-            {
-                if (context->stopSchedulingTests.load())
-                    break;
-                runTest();
-            }
-        };
-
-        std::lock_guard<std::mutex> lock(scheduledTests.mutex);
-        scheduledTests.tests.add(scheduledTest);
     }
 
     return SLANG_OK;
@@ -7672,51 +7797,37 @@ static void runTestsInDeviceOrder(
     List<ScheduledTest>& scheduledTests,
     bool useMultiThread)
 {
-    // The threads add the tests in a random order. We sort by the device key, then by the position
-    // of the file, and then by the position in the file. The tests of one device key follow the
-    // order of the files, so `-shuffle-tests` shuffles them inside the group of the key, and the
-    // order is the same in each run.
+    // The threads add the tests in a random order. We sort by the device key, then the tests that
+    // have `id=` come first, then by the position of the file, and then by the position in the
+    // file. A test with `wait=` has no `id=`, so it is after all the tests that it waits for. The
+    // other tests of one device key follow the order of the files, so `-shuffle-tests` shuffles
+    // them inside the group of the key, and the order is the same in each run.
     scheduledTests.sort(
         [](const ScheduledTest& a, const ScheduledTest& b)
         {
             if (a.deviceKey != b.deviceKey)
                 return a.deviceKey < b.deviceKey;
+            if (a.hasId != b.hasId)
+                return a.hasId;
             if (a.fileOrder != b.fileOrder)
                 return a.fileOrder < b.fileOrder;
             return a.subTestIndex < b.subTestIndex;
         });
 
-    // The tests that need a device can use the files that the tests of the same file write
-    // without a device, so the first test that needs a device starts after the last test that
-    // needs none. The tests that need no device have the empty key, and they are at the start.
-    Index firstDeviceTest = 0;
-    while (firstDeviceTest < scheduledTests.getCount() &&
-           scheduledTests[firstDeviceTest].deviceKey.getLength() == 0)
+    if (useMultiThread)
     {
-        firstDeviceTest++;
+        runTestsInParallel(
+            context,
+            (int)scheduledTests.getCount(),
+            [&](int index) { scheduledTests[index].run(); });
     }
-
-    const Index ranges[][2] = {
-        {0, firstDeviceTest},
-        {firstDeviceTest, scheduledTests.getCount()},
-    };
-    for (const auto& range : ranges)
+    else
     {
-        if (useMultiThread)
+        for (auto& test : scheduledTests)
         {
-            runTestsInParallel(
-                context,
-                (int)(range[1] - range[0]),
-                [&](int index) { scheduledTests[range[0] + index].run(); });
-        }
-        else
-        {
-            for (Index i = range[0]; i < range[1]; i++)
-            {
-                if (context->stopSchedulingTests.load())
-                    break;
-                scheduledTests[i].run();
-            }
+            if (context->stopSchedulingTests.load())
+                break;
+            test.run();
         }
     }
 }

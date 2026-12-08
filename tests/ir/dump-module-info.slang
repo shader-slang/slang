@@ -1,6 +1,6 @@
-//TEST:COMPILE: tests/ir/dump-module-info.slang -o tests/ir/dump-module-info.slang-module 
+//TEST:COMPILE(id=compile): tests/ir/dump-module-info.slang -o tests/ir/dump-module-info.slang-module
 
-//TEST:SIMPLE(filecheck=CHECK): -get-module-info tests/ir/dump-module-info.slang-module
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -get-module-info tests/ir/dump-module-info.slang-module
 
 module "foo";
 
