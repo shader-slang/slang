@@ -964,7 +964,11 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
         // uses OptiX device APIs (for example OptiX cooperative vectors) sets `RequiresOptix`
         // above, from the CUDA extension tracker, based on what was actually emitted. Having
         // `optix_coopvec` in the target capabilities alone does not require OptiX.
-        if (options.pipelineType == DownstreamCompileOptions::PipelineType::RayTracing)
+        //
+        // For pass-through input, Slang does not emit the source, so the tracker cannot see
+        // OptiX use. There, the `optix_coopvec` capability is the explicit request for OptiX.
+        if (options.pipelineType == DownstreamCompileOptions::PipelineType::RayTracing ||
+            (isPassThroughEnabled() && getTargetCaps().implies(CapabilityAtom::optix_coopvec)))
         {
             options.flags |= DownstreamCompileOptions::Flag::RequiresOptix;
         }
