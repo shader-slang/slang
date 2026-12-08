@@ -13,8 +13,9 @@
 //TEST:SIMPLE: -entry genericMain<Layer> -stage compute -target hlsl -profile sm_6_10 -no-codegen -DBYTE_BUFFER
 // A dispatch under a __target_switch / __stage_switch case is only conditionally
 // required, so the scan does not descend into case bodies and the dispatch keeps its
-// definition-time behavior. The first three runs use cases that do not match the
-// compile and compile clean, as do the equivalent direct calls. The matching-case pair
+// definition-time behavior. The TARGET_SWITCH runs use a case that does not match the
+// compile target and the STAGE_SWITCH run's case content stays stage-conditional; all
+// three compile clean, as do the equivalent direct calls. The matching-case pair
 // documents the accepted limitation of use-site folding: the dispatch under
 // `case hlsl:` compiles clean while the equivalent direct call is rejected.
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DTARGET_SWITCH

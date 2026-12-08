@@ -22790,9 +22790,9 @@ struct SpecializedInterfaceDispatchScanner
     // dispatch under a case therefore keeps its definition-time behavior (the caller's
     // requirement set sees the interface requirement only) — in both directions: a
     // dispatch under a case that does *not* match the compile is correctly not rejected,
-    // while one under a case that *does* match keeps the pre-existing miss (the direct
-    // spelling is rejected there); the latter is an accepted best-effort limitation of
-    // use-site folding. One override covers both statement kinds: `StageSwitchStmt`
+    // while one under a `__target_switch` case that *does* match keeps the pre-existing
+    // miss (the direct spelling is rejected there); the latter is an accepted best-effort
+    // limitation of use-site folding. One override covers both statement kinds: `StageSwitchStmt`
     // derives from `TargetSwitchStmt` and the generated visitor forwards
     // `visitStageSwitchStmt` to `visitTargetSwitchStmt`.
     void visitTargetSwitchStmt(TargetSwitchStmt*) {}
