@@ -322,3 +322,14 @@ struct Derived : Base
 void leaveDerived(out Derived derived) {}
 //CHECK:                                ^ out parameter that holds a class reference is not assigned
 //CHECK:                                ^ returning without assigning out parameter 'derived', which holds a class reference
+
+// A branch on a constant condition takes only one edge, so `if (false)` never assigns the field.
+class AssignedUnderFalse
+{
+    Counter counter;
+    __init() { if (false) counter = new Counter(); }
+/*CHECK:
+    ^^^^^^ constructor returns without initializing a field that holds a class reference
+    ^^^^^^ constructor returns without initializing field 'counter', which holds a class reference
+*/
+}

@@ -528,6 +528,22 @@ struct ClassReferenceInitializationChecker
         }
     }
 
+    // Return whether control can pass from `pred` to its successor `block`. Lowering keeps both
+    // edges of a branch on a constant condition, and SCCP removes the edge that is never taken
+    // only after this check runs. Consider `__init() { if (true) counter = new Counter(); }`: the
+    // edge that skips the assignment is never taken, so it does not make `counter` unassigned.
+    static bool canBranchTo(IRBlock* pred, IRBlock* block)
+    {
+        auto branch = as<IRConditionalBranch>(pred->getTerminator());
+        if (!branch)
+            return true;
+        auto condition = as<IRBoolLit>(branch->getCondition());
+        if (!condition)
+            return true;
+        auto takenBlock = condition->getValue() ? branch->getTrueBlock() : branch->getFalseBlock();
+        return takenBlock == block;
+    }
+
     // Compute, for each block, the slots that are assigned on every path from the entry to the
     // start of the block, and then report each use that is not covered. A block that no path
     // reaches keeps every slot assigned, so we report nothing in it.
@@ -545,6 +561,8 @@ struct ClassReferenceInitializationChecker
             SlotSet assigned = makeSlotSet(true);
             for (auto pred : block->getPredecessors())
             {
+                if (!canBranchTo(pred, block))
+                    continue;
                 auto& predAssigned = assignedAtEnd[pred];
                 for (Index slot = 0; slot < assigned.getCount(); slot++)
                     assigned[slot] = assigned[slot] && predAssigned[slot];

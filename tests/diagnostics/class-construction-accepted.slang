@@ -52,6 +52,38 @@ Counter shaderParameter;
 
 static Counter global = new Counter();
 
+// A branch on a constant condition takes only one edge, so each of these constructors assigns
+// `counter` on every path that it can take.
+class AssignedUnderTrue
+{
+    Counter counter;
+    __init() { if (true) counter = new Counter(); }
+}
+
+class AssignedInElseOfFalse
+{
+    Counter counter;
+    __init()
+    {
+        if (false) {}
+        else
+            counter = new Counter();
+    }
+}
+
+class AssignedInInfiniteLoop
+{
+    Counter counter;
+    __init()
+    {
+        while (true)
+        {
+            counter = new Counter();
+            break;
+        }
+    }
+}
+
 void use()
 {
     let counter = new Counter();
