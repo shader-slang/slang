@@ -1420,6 +1420,7 @@ A capability describes an optional feature that a target may or may not support.
 * `glsl` 
 * `c` 
 * `cpp` 
+* `cpu_host_cpp` 
 * `cuda` 
 * `metal` 
 * `spirv` 
