@@ -513,6 +513,13 @@ static void validateDynInterfaceUseWithInheritanceDecl(
 }
 
 static ConstructorDecl* _getDefaultCtor(AggTypeDecl* aggTypeDecl);
+
+/// Return the constructors of `aggTypeDecl` that have a body, which are the ones whose bodies
+/// `synthesizeCtorBody` completes, excluding those inherited from a base type. A generic
+/// constructor such as `__init<T>(T input)` is returned as its inner `ConstructorDecl`. If one of
+/// the non-generic constructors is a default constructor, it is also written to
+/// `*defaultCtorOut`; otherwise `*defaultCtorOut` is left unchanged. A generic constructor is never
+/// the default constructor, because a call without arguments cannot infer its generic parameters.
 static List<ConstructorDecl*> _getCtorList(
     ASTBuilder* m_astBuilder,
     SemanticsVisitor* visitor,
@@ -3478,9 +3485,7 @@ static List<ConstructorDecl*> _getCtorList(
     // A generic constructor such as `__init<T>(T input)` runs the field initializers like any
     // other constructor, so we list its inner `ConstructorDecl` too. Lookup finds it as a
     // `GenericDecl`, which `DeclPassesLookupMask` counts as a value rather than a function, so
-    // the lookup above is not restricted to `LookupMask::Function`. A generic constructor is never
-    // the default constructor, because a call without arguments cannot infer its generic
-    // parameters.
+    // the lookup above is not restricted to `LookupMask::Function`.
     auto lookupResultHandle = [&](LookupResultItem& item)
     {
         auto decl = item.declRef.getDecl();
