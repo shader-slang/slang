@@ -198,7 +198,7 @@ void testRayPipelineStats(UnitTestContext* context, rhi::DeviceType api)
     deviceDesc.deviceType = api;
     deviceDesc.slang.slangGlobalSession = context->slangGlobalSession;
     deviceDesc.debugCallback = context->debugCallback;
-    auto device = rhi::getRHI()->createDevice(deviceDesc);
+    auto device = createHGVMTestDevice(context, deviceDesc);
     SLANG_CHECK_ABORT(device);
     if (!device->hasFeature(rhi::Feature::RayTracing) ||
         !device->hasFeature(rhi::Feature::TimestampQuery))

@@ -49,6 +49,7 @@ struct Options
     SlangDiagnosticColor diagnosticColor = SLANG_DIAGNOSTIC_COLOR_AUTO;
     SlangOptimizationLevel shaderOptimizationLevel = SLANG_OPTIMIZATION_LEVEL_DEFAULT;
     bool reportCheckpointIntermediates = false;
+    bool enableDebugLayers = false;
     int innerArgIndex = 0;
 };
 

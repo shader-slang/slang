@@ -410,6 +410,9 @@ class DAPAdapter : public IDebugSessionListener
             }
         }
         RefPtr<OutputSink> sink = new OutputSink(this);
+        NativeHGVMDeviceOptions deviceOptions;
+        deviceOptions.api = api;
+        deviceOptions.diagnosticColor = SLANG_DIAGNOSTIC_COLOR_NEVER;
         // The runtime owns the output sink and the interpreter throughout the DAP session.
         if (SLANG_FAILED(NativeHGVMRuntime::create(
                 code,
@@ -417,9 +420,7 @@ class DAPAdapter : public IDebugSessionListener
                 cwd.getLength() ? cwd.getBuffer() : Path::getParentDirectory(program).getBuffer(),
                 gpuExecution,
                 sink,
-                api,
-                SLANG_DIAGNOSTIC_COLOR_NEVER,
-                SLANG_OPTIMIZATION_LEVEL_DEFAULT,
+                deviceOptions,
                 m_runtime,
                 error,
                 nullptr,

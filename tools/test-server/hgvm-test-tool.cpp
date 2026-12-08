@@ -21,10 +21,7 @@ namespace
 
 struct EnvironmentEntry
 {
-    RenderApiType api = RenderApiType::Unknown;
-    SlangDiagnosticColor diagnosticColor = SLANG_DIAGNOSTIC_COLOR_AUTO;
-    SlangOptimizationLevel shaderOptimizationLevel = SLANG_OPTIMIZATION_LEVEL_DEFAULT;
-    bool reportCheckpointIntermediates = false;
+    SlangITool::NativeHGVMDeviceOptions deviceOptions;
     RefPtr<SlangITool::NativeHGVMEnvironment> environment;
 };
 
@@ -59,18 +56,13 @@ struct HGVMTestTool::Impl : RefObject
     List<EnvironmentEntry> environments;
 
     SlangResult getEnvironment(
-        RenderApiType api,
-        SlangDiagnosticColor diagnosticColor,
-        SlangOptimizationLevel shaderOptimizationLevel,
-        bool reportCheckpointIntermediates,
+        const SlangITool::NativeHGVMDeviceOptions& deviceOptions,
         RefPtr<SlangITool::NativeHGVMEnvironment>& outEnvironment,
         String& outError)
     {
         for (const EnvironmentEntry& entry : environments)
         {
-            if (entry.api == api && entry.diagnosticColor == diagnosticColor &&
-                entry.shaderOptimizationLevel == shaderOptimizationLevel &&
-                entry.reportCheckpointIntermediates == reportCheckpointIntermediates)
+            if (entry.deviceOptions == deviceOptions)
             {
                 outEnvironment = entry.environment;
                 return SLANG_OK;
@@ -78,17 +70,9 @@ struct HGVMTestTool::Impl : RefObject
         }
 
         EnvironmentEntry entry;
-        entry.api = api;
-        entry.diagnosticColor = diagnosticColor;
-        entry.shaderOptimizationLevel = shaderOptimizationLevel;
-        entry.reportCheckpointIntermediates = reportCheckpointIntermediates;
-        SLANG_RETURN_ON_FAIL(SlangITool::NativeHGVMEnvironment::create(
-            api,
-            diagnosticColor,
-            shaderOptimizationLevel,
-            entry.environment,
-            outError,
-            reportCheckpointIntermediates));
+        entry.deviceOptions = deviceOptions;
+        SLANG_RETURN_ON_FAIL(
+            SlangITool::NativeHGVMEnvironment::create(deviceOptions, entry.environment, outError));
         outEnvironment = entry.environment;
         environments.add(std::move(entry));
         return SLANG_OK;
@@ -170,13 +154,8 @@ SlangResult HGVMTestTool::execute(
 
     RefPtr<SlangITool::NativeHGVMEnvironment> environment;
     String error;
-    SlangResult environmentResult = m_impl->getEnvironment(
-        options.api,
-        options.diagnosticColor,
-        options.shaderOptimizationLevel,
-        options.reportCheckpointIntermediates,
-        environment,
-        error);
+    SlangResult environmentResult =
+        m_impl->getEnvironment(SlangITool::getNativeHGVMDeviceOptions(options), environment, error);
     if (SLANG_FAILED(environmentResult))
     {
         if (error.getLength())

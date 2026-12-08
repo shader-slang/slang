@@ -45,6 +45,8 @@ void writeUsage(ISlangWriter* writer)
     output.print("  -I <path>       Add a module search path.\n");
     output.print("  -report-checkpoint-intermediates  Report AD checkpoint storage for HGVM "
                  "and its downstream shaders.\n");
+    output.print("  -enable-debug-layers  Enable the RHI debug layers and validation on the "
+                 "HGVM device.\n");
     output.print("  -O<level>       Set downstream HGVM shader optimization: 0/none, 1/default, "
                  "2/high, or 3/maximal. (default: 1)\n");
     output.print("  -api <name>     Select the RHI API: default, d3d12, d3d11, vulkan, metal, "
@@ -298,6 +300,11 @@ SlangResult parseOptions(
             outOptions.reportCheckpointIntermediates = true;
             requiresHGVM = true;
         }
+        else if (argument == "-enable-debug-layers")
+        {
+            outOptions.enableDebugLayers = true;
+            requiresHGVM = true;
+        }
         else if (argument.startsWith("-O"))
         {
             UnownedStringSlice value = argument.tail(2);
@@ -333,7 +340,8 @@ SlangResult parseOptions(
     if (outOptions.useLegacyInterpreter && (requiresHGVM || outOptions.events.isEnabled()))
     {
         errorWriter.print("-legacy cannot be combined with -hgvm, -debug, -gpu-execution, "
-                          "-report-checkpoint-intermediates, or HGVM events.\n");
+                          "-report-checkpoint-intermediates, -enable-debug-layers, or HGVM "
+                          "events.\n");
         return SLANG_E_INVALID_ARG;
     }
     if (outOptions.useLegacyInterpreter &&

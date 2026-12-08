@@ -576,7 +576,7 @@ SLANG_UNIT_TEST(hgvmDebuggerGPUExecutionModes, Vulkan)
     deviceDesc.deviceType = rhi::DeviceType::Vulkan;
     deviceDesc.slang.slangGlobalSession = unitTestContext->slangGlobalSession;
     deviceDesc.debugCallback = unitTestContext->debugCallback;
-    ComPtr<rhi::IDevice> device = rhi::getRHI()->createDevice(deviceDesc);
+    ComPtr<rhi::IDevice> device = createHGVMTestDevice(unitTestContext, deviceDesc);
     SLANG_CHECK_ABORT(device);
     auto program = compileHGVMTestProgram(
         unitTestContext->slangGlobalSession,
@@ -702,7 +702,7 @@ SLANG_UNIT_TEST(hgvmDebuggerTextureMips, Vulkan)
     deviceDesc.deviceType = rhi::DeviceType::Vulkan;
     deviceDesc.slang.slangGlobalSession = unitTestContext->slangGlobalSession;
     deviceDesc.debugCallback = unitTestContext->debugCallback;
-    ComPtr<rhi::IDevice> device = rhi::getRHI()->createDevice(deviceDesc);
+    ComPtr<rhi::IDevice> device = createHGVMTestDevice(unitTestContext, deviceDesc);
     SLANG_CHECK_ABORT(device);
     auto program = compileHGVMTestProgram(
         unitTestContext->slangGlobalSession,

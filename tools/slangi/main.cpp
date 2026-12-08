@@ -60,10 +60,7 @@ static SlangResult executeHGBCWithEventOutput(
     const char* workingDirectory,
     const char* entryPointName,
     Slang::HGVM::GPUExecutionMode gpuExecution,
-    RenderApiType api,
-    SlangDiagnosticColor diagnosticColor,
-    SlangOptimizationLevel shaderOptimizationLevel,
-    bool reportCheckpointIntermediates,
+    const SlangITool::NativeHGVMDeviceOptions& deviceOptions,
     String& error,
     const SlangITool::EventOutputOptions& events,
     bool debug,
@@ -91,14 +88,11 @@ static SlangResult executeHGBCWithEventOutput(
         workingDirectory,
         entryPointName,
         gpuExecution,
-        api,
-        diagnosticColor,
-        shaderOptimizationLevel,
+        deviceOptions,
         error,
         sink,
         debug ? runHGVMDebugCLI : nullptr,
-        console,
-        reportCheckpointIntermediates);
+        console);
     if (console)
         console->finish();
     return result;
@@ -113,10 +107,7 @@ SlangResult loadAndRunHGBC(
     const SlangITool::EventOutputOptions& events,
     bool debug,
     HGVM::GPUExecutionMode gpuExecution,
-    RenderApiType api,
-    SlangDiagnosticColor diagnosticColor,
-    SlangOptimizationLevel shaderOptimizationLevel,
-    bool reportCheckpointIntermediates,
+    const SlangITool::NativeHGVMDeviceOptions& deviceOptions,
     StdWriters* stdWriters)
 {
     List<uint8_t> bytes;
@@ -139,10 +130,7 @@ SlangResult loadAndRunHGBC(
         sourceDirectory.getBuffer(),
         entryPointName,
         gpuExecution,
-        api,
-        diagnosticColor,
-        shaderOptimizationLevel,
-        reportCheckpointIntermediates,
+        deviceOptions,
         error,
         events,
         debug,
@@ -161,10 +149,7 @@ SlangResult compileAndRunHGBC(
     const SlangITool::EventOutputOptions& events,
     bool debug,
     HGVM::GPUExecutionMode gpuExecution,
-    RenderApiType api,
-    SlangDiagnosticColor diagnosticColor,
-    SlangOptimizationLevel shaderOptimizationLevel,
-    bool reportCheckpointIntermediates,
+    const SlangITool::NativeHGVMDeviceOptions& deviceOptions,
     StdWriters* stdWriters)
 {
     List<const char*> additionalSearchPathPointers;
@@ -182,10 +167,10 @@ SlangResult compileAndRunHGBC(
         // Line tables are always kept so validation and runtime failures can name the source line;
         // staging skips debug records, so they do not slow execution.
         debug ? SLANG_DEBUG_INFO_LEVEL_STANDARD : SLANG_DEBUG_INFO_LEVEL_MINIMAL,
-        diagnosticColor,
+        deviceOptions.diagnosticColor,
         code,
         diagnostics,
-        reportCheckpointIntermediates);
+        deviceOptions.reportCheckpointIntermediates);
     if (diagnostics.getLength())
         fprintf(stderr, "%s\n", diagnostics.getBuffer());
     if (SLANG_FAILED(result))
@@ -202,10 +187,7 @@ SlangResult compileAndRunHGBC(
         sourceDirectory.getBuffer(),
         entryPointName,
         gpuExecution,
-        api,
-        diagnosticColor,
-        shaderOptimizationLevel,
-        reportCheckpointIntermediates,
+        deviceOptions,
         error,
         events,
         debug,
@@ -429,10 +411,7 @@ int main(int argc, const char* const* argv)
                 options.events,
                 options.debug,
                 options.gpuExecution,
-                options.api,
-                options.diagnosticColor,
-                options.shaderOptimizationLevel,
-                options.reportCheckpointIntermediates,
+                SlangITool::getNativeHGVMDeviceOptions(options),
                 stdWriters);
         }
         else
@@ -445,10 +424,7 @@ int main(int argc, const char* const* argv)
                 options.events,
                 options.debug,
                 options.gpuExecution,
-                options.api,
-                options.diagnosticColor,
-                options.shaderOptimizationLevel,
-                options.reportCheckpointIntermediates,
+                SlangITool::getNativeHGVMDeviceOptions(options),
                 stdWriters);
         }
         exitCode = int(TestToolUtil::getReturnCode(result));

@@ -5,6 +5,20 @@
 
 namespace Slang::HGVM
 {
+/// Creates the RHI device that an HGVM unit test describes with `desc`, enabling the debug layers
+/// and device validation when the test run asks for them (`context->enableDebugLayers`). D3D12
+/// keeps one debug-layer state per process, and the test server runs every unit test and
+/// render-test in one process, so HGVM tests follow the same setting as `createTestingDevice`.
+inline ComPtr<rhi::IDevice> createHGVMTestDevice(UnitTestContext* context, rhi::DeviceDesc desc)
+{
+    if (context->enableDebugLayers)
+    {
+        rhi::getRHI()->enableDebugLayers();
+        desc.enableValidation = true;
+    }
+    return rhi::getRHI()->createDevice(desc);
+}
+
 /// Compiles a host program through the same HGBC path used by slangi.
 inline RefPtr<Program> compileHGVMTestProgram(
     slang::IGlobalSession* global,

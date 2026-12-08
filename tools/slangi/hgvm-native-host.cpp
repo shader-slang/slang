@@ -652,23 +652,26 @@ SlangResult NativeHGVMEnvironment::waitForIdle(String& outError)
 }
 
 SlangResult NativeHGVMEnvironment::create(
-    RenderApiType api,
-    SlangDiagnosticColor diagnosticColor,
-    SlangOptimizationLevel shaderOptimizationLevel,
+    const NativeHGVMDeviceOptions& deviceOptions,
     RefPtr<NativeHGVMEnvironment>& outEnvironment,
-    String& outError,
-    bool reportCheckpointIntermediates)
+    String& outError)
 {
+    const RenderApiType api = deviceOptions.api;
     outEnvironment = nullptr;
     RefPtr<NativeHGVMEnvironment> environment = new NativeHGVMEnvironment;
     environment->m_impl->platformScope = new PlatformScope();
     rhi::DeviceDesc deviceDesc = {};
     deviceDesc.deviceType = getRhiDeviceType(api);
     deviceDesc.debugCallback = &environment->m_impl->debugCallback;
+    if (deviceOptions.enableDebugLayers)
+    {
+        rhi::getRHI()->enableDebugLayers();
+        deviceDesc.enableValidation = true;
+    }
     slang::CompilerOptionEntry compilerOptions[4] = {};
     compilerOptions[0].name = slang::CompilerOptionName::DiagnosticColor;
     compilerOptions[0].value.kind = slang::CompilerOptionValueKind::Int;
-    compilerOptions[0].value.intValue0 = diagnosticColor;
+    compilerOptions[0].value.intValue0 = deviceOptions.diagnosticColor;
     // Shader programs compiled on demand by HGVM inherit the same experimental-language policy
     // as the host graph that submitted them.
     compilerOptions[1].name = slang::CompilerOptionName::ExperimentalFeature;
@@ -678,10 +681,10 @@ SlangResult NativeHGVMEnvironment::create(
     // option here lets callers tune downstream shaders without changing the HGBC host program.
     compilerOptions[2].name = slang::CompilerOptionName::Optimization;
     compilerOptions[2].value.kind = slang::CompilerOptionValueKind::Int;
-    compilerOptions[2].value.intValue0 = shaderOptimizationLevel;
+    compilerOptions[2].value.intValue0 = deviceOptions.shaderOptimizationLevel;
     compilerOptions[3].name = slang::CompilerOptionName::ReportCheckpointIntermediates;
     compilerOptions[3].value.kind = slang::CompilerOptionValueKind::Int;
-    compilerOptions[3].value.intValue0 = reportCheckpointIntermediates;
+    compilerOptions[3].value.intValue0 = deviceOptions.reportCheckpointIntermediates;
     deviceDesc.slang.compilerOptionEntries = compilerOptions;
     deviceDesc.slang.compilerOptionEntryCount = SLANG_COUNT_OF(compilerOptions);
     environment->m_impl->device = rhi::getRHI()->createDevice(deviceDesc);
@@ -726,50 +729,14 @@ SlangResult NativeHGVMRuntime::create(
     const char* workingDirectory,
     Slang::HGVM::GPUExecutionMode gpuExecution,
     IHGVMOutputSink* outputSink,
-    SlangDiagnosticColor diagnosticColor,
+    const NativeHGVMDeviceOptions& deviceOptions,
     RefPtr<NativeHGVMRuntime>& outRuntime,
     String& outError,
     IEventSink* eventSink,
     bool enableDebugging)
 {
-    return create(
-        code,
-        programName,
-        workingDirectory,
-        gpuExecution,
-        outputSink,
-        RenderApiType::Unknown,
-        diagnosticColor,
-        SLANG_OPTIMIZATION_LEVEL_DEFAULT,
-        outRuntime,
-        outError,
-        eventSink,
-        enableDebugging);
-}
-
-SlangResult NativeHGVMRuntime::create(
-    slang::IBlob* code,
-    const char* programName,
-    const char* workingDirectory,
-    Slang::HGVM::GPUExecutionMode gpuExecution,
-    IHGVMOutputSink* outputSink,
-    RenderApiType api,
-    SlangDiagnosticColor diagnosticColor,
-    SlangOptimizationLevel shaderOptimizationLevel,
-    RefPtr<NativeHGVMRuntime>& outRuntime,
-    String& outError,
-    IEventSink* eventSink,
-    bool enableDebugging,
-    bool reportCheckpointIntermediates)
-{
     RefPtr<NativeHGVMEnvironment> environment;
-    SLANG_RETURN_ON_FAIL(NativeHGVMEnvironment::create(
-        api,
-        diagnosticColor,
-        shaderOptimizationLevel,
-        environment,
-        outError,
-        reportCheckpointIntermediates));
+    SLANG_RETURN_ON_FAIL(NativeHGVMEnvironment::create(deviceOptions, environment, outError));
     return create(
         environment,
         code,
@@ -859,14 +826,11 @@ SlangResult executeNativeHGBCProgram(
     const char* workingDirectory,
     const char* entryPointName,
     Slang::HGVM::GPUExecutionMode gpuExecution,
-    RenderApiType api,
-    SlangDiagnosticColor diagnosticColor,
-    SlangOptimizationLevel shaderOptimizationLevel,
+    const NativeHGVMDeviceOptions& deviceOptions,
     String& outError,
     IEventSink* eventSink,
     DebugSessionRunner runDebugger,
-    IHGVMOutputSink* outputSink,
-    bool reportCheckpointIntermediates)
+    IHGVMOutputSink* outputSink)
 {
     if (!code || !entryPointName)
         return fail(outError, "Native HGVM execution requires code and an entry-point name");
@@ -878,14 +842,11 @@ SlangResult executeNativeHGBCProgram(
         workingDirectory,
         gpuExecution,
         outputSink,
-        api,
-        diagnosticColor,
-        shaderOptimizationLevel,
+        deviceOptions,
         runtime,
         outError,
         eventSink,
-        runDebugger != nullptr,
-        reportCheckpointIntermediates));
+        runDebugger != nullptr));
     SlangResult callResult =
         runDebugger
             ? runDebugger(
@@ -903,7 +864,7 @@ SlangResult executeNativeHGBCProgram(
 
     // RHI delivers successful shader compiler diagnostics through its debug callback too.
     // Checkpoint reports must reach the caller even when execution succeeds.
-    if (reportCheckpointIntermediates)
+    if (deviceOptions.reportCheckpointIntermediates)
         runtime->prependDebugMessages(outError);
     return SLANG_OK;
 }

@@ -37,7 +37,7 @@ void testAccelerationBuildEvents(UnitTestContext* context, rhi::DeviceType api)
     deviceDesc.deviceType = api;
     deviceDesc.slang.slangGlobalSession = context->slangGlobalSession;
     deviceDesc.debugCallback = context->debugCallback;
-    auto device = rhi::getRHI()->createDevice(deviceDesc);
+    auto device = createHGVMTestDevice(context, deviceDesc);
     SLANG_CHECK_ABORT(device);
     if (!device->hasFeature(rhi::Feature::RayQuery) ||
         !device->hasFeature(rhi::Feature::RayTracing) ||
@@ -215,7 +215,7 @@ SLANG_UNIT_TEST(hgvmRayAccelerationInvalidArguments, Vulkan)
     deviceDesc.deviceType = rhi::DeviceType::Vulkan;
     deviceDesc.slang.slangGlobalSession = unitTestContext->slangGlobalSession;
     deviceDesc.debugCallback = unitTestContext->debugCallback;
-    ComPtr<rhi::IDevice> device = rhi::getRHI()->createDevice(deviceDesc);
+    ComPtr<rhi::IDevice> device = createHGVMTestDevice(unitTestContext, deviceDesc);
     SLANG_CHECK_ABORT(device);
     if (!device->hasFeature(rhi::Feature::RayTracing))
     {

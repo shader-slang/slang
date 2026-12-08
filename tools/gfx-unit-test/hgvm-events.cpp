@@ -242,7 +242,7 @@ void testInterpreterEvents(UnitTestContext* context, rhi::DeviceType api)
     deviceDesc.deviceType = api;
     deviceDesc.slang.slangGlobalSession = context->slangGlobalSession;
     deviceDesc.debugCallback = context->debugCallback;
-    ComPtr<rhi::IDevice> device = rhi::getRHI()->createDevice(deviceDesc);
+    ComPtr<rhi::IDevice> device = createHGVMTestDevice(context, deviceDesc);
     SLANG_CHECK_ABORT(device);
 #if SLANG_ENABLE_HGVM_EVENT_TRACKING
     testExecutionQueryPools(device);
@@ -550,7 +550,7 @@ SLANG_UNIT_TEST(hgvmRayRegistryOwnership, Vulkan)
     deviceDesc.deviceType = rhi::DeviceType::Vulkan;
     deviceDesc.slang.slangGlobalSession = unitTestContext->slangGlobalSession;
     deviceDesc.debugCallback = unitTestContext->debugCallback;
-    ComPtr<rhi::IDevice> device = rhi::getRHI()->createDevice(deviceDesc);
+    ComPtr<rhi::IDevice> device = createHGVMTestDevice(unitTestContext, deviceDesc);
     SLANG_CHECK_ABORT(device);
 
     auto program = compileHGVMTestProgram(
@@ -670,7 +670,7 @@ SLANG_UNIT_TEST(hgvmRayRegistryInvalidArguments, Vulkan)
     deviceDesc.deviceType = rhi::DeviceType::Vulkan;
     deviceDesc.slang.slangGlobalSession = unitTestContext->slangGlobalSession;
     deviceDesc.debugCallback = unitTestContext->debugCallback;
-    ComPtr<rhi::IDevice> device = rhi::getRHI()->createDevice(deviceDesc);
+    ComPtr<rhi::IDevice> device = createHGVMTestDevice(unitTestContext, deviceDesc);
     SLANG_CHECK_ABORT(device);
 
     const char* declarations = R"(
@@ -786,7 +786,7 @@ SLANG_UNIT_TEST(hgvmRayDispatchInvalidArguments, Vulkan)
     deviceDesc.deviceType = rhi::DeviceType::Vulkan;
     deviceDesc.slang.slangGlobalSession = unitTestContext->slangGlobalSession;
     deviceDesc.debugCallback = unitTestContext->debugCallback;
-    ComPtr<rhi::IDevice> device = rhi::getRHI()->createDevice(deviceDesc);
+    ComPtr<rhi::IDevice> device = createHGVMTestDevice(unitTestContext, deviceDesc);
     SLANG_CHECK_ABORT(device);
     if (!device->hasFeature(rhi::Feature::RayTracing))
     {
@@ -937,7 +937,7 @@ SLANG_UNIT_TEST(hgvmRayDispatchPipelineReuse, Vulkan)
     deviceDesc.deviceType = rhi::DeviceType::Vulkan;
     deviceDesc.slang.slangGlobalSession = unitTestContext->slangGlobalSession;
     deviceDesc.debugCallback = unitTestContext->debugCallback;
-    ComPtr<rhi::IDevice> device = rhi::getRHI()->createDevice(deviceDesc);
+    ComPtr<rhi::IDevice> device = createHGVMTestDevice(unitTestContext, deviceDesc);
     SLANG_CHECK_ABORT(device);
     if (!device->hasFeature(rhi::Feature::RayTracing))
     {
@@ -1536,7 +1536,7 @@ static void testSurfaceWaitSubmissions(UnitTestContext* context, rhi::DeviceType
     deviceDesc.deviceType = api;
     deviceDesc.slang.slangGlobalSession = context->slangGlobalSession;
     deviceDesc.debugCallback = context->debugCallback;
-    ComPtr<rhi::IDevice> device = rhi::getRHI()->createDevice(deviceDesc);
+    ComPtr<rhi::IDevice> device = createHGVMTestDevice(context, deviceDesc);
     SLANG_CHECK_ABORT(device);
 
     struct Host : IHGVMHostServices
