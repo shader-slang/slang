@@ -239,20 +239,22 @@ is a fallback. Other aliases and queued GPU work can keep resources alive longer
 **Future tensor interop.** Automatic conversion to host tensor libraries with explicit
 ownership transfer is future work.
 
-## Rough edges
+<span id="rough-edges"></span>
 
-**Dynamic-language collection.** JavaScript may keep unreachable wrappers alive until a
-later GC. Dispose large resource values explicitly and close the VM when finished. Python
-cycles can also delay reclamation.
+???+ note "Rough edges"
 
-**Opaque resources.** Owning VM objects and fields use the same reference-counted handles in
-Python, C++, and JavaScript. Creating or using a GPU resource still requires a supporting backend;
-passing its handle does not convert it to a host-library resource.
+    **Dynamic-language collection.** JavaScript may keep unreachable wrappers alive until a
+    later GC. Dispose large resource values explicitly and close the VM when finished. Python
+    cycles can also delay reclamation.
 
-**Limited support for parameter passing modes.** Export concrete host functions with supported value parameters.
-`out`/`inout`/`ref` parameters are not yet fully supported on the inter-op boundary, and passing raw pointers requires manual lifetime management.
+    **Opaque resources.** Owning VM objects and fields use the same reference-counted handles in
+    Python, C++, and JavaScript. Creating or using a GPU resource still requires a supporting backend;
+    passing its handle does not convert it to a host-library resource.
 
-**Reloading.** A VM uses a source snapshot. Create a fresh VM after changing source files.
-The [native/Python API notes](../../source/slangvm/README.md)
-and [browser API notes](../../javascript/slangvm/README.md)
-track the current supported subset.
+    **Limited support for parameter passing modes.** Export concrete host functions with supported value parameters.
+    `out`/`inout`/`ref` parameters are not yet fully supported on the inter-op boundary, and passing raw pointers requires manual lifetime management.
+
+    **Reloading.** A VM uses a source snapshot. Create a fresh VM after changing source files.
+    The [native/Python API notes](../../source/slangvm/README.md)
+    and [browser API notes](../../javascript/slangvm/README.md)
+    track the current supported subset.
