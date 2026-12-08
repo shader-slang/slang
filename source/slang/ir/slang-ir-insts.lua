@@ -2500,7 +2500,8 @@ local insts = {
 			{
 				HoldsClassReference = {
 					-- Marks a struct field key, or an `out` parameter, whose type holds a class
-					-- reference. A class reference is never null, so
+					-- reference, optional or required (`getHeldClassReferenceKind`).
+					-- Uninitialized storage is neither `none` nor a reference to an object, so
 					-- `checkClassReferenceInitialization` requires every constructor to
 					-- initialize such a field and every function to assign such a parameter.
 					struct_name = "HoldsClassReferenceDecoration",

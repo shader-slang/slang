@@ -3668,11 +3668,12 @@ static Expr* constructDefaultInitExprForType(SemanticsVisitor* visitor, VarDeclB
     if (!isDefaultInitializable(varDecl))
         return nullptr;
 
-    // A class reference is never null, and only `new` creates the object it refers to, so a type
-    // that holds a class reference has no default value. Consider a `Counter counter;` field of
-    // a default-initialized struct: it stays without an initializer, and a constructor of the
+    // A required class reference is never null, and only `new` creates the object it refers to,
+    // so a type that holds one has no default value. Consider a `Counter counter;` field of a
+    // default-initialized struct: it stays without an initializer, and a constructor of the
     // struct must assign it (`checkClassReferenceInitialization`).
-    if (doesTypeHoldClassReference(visitor->getASTBuilder(), varDecl->type.type))
+    if (getHeldClassReferenceKind(visitor->getASTBuilder(), varDecl->type.type) ==
+        HeldClassReferenceKind::Required)
         return nullptr;
 
     if (auto defaultInitExpr = constructDefaultConstructorForType(
@@ -3938,23 +3939,22 @@ static bool _initExprIsRuntimeValue(ASTBuilder* astBuilder, Expr* expr)
     return false;
 }
 
-/// Return whether `varDecl`, whose type holds a class reference when `holdsClassReference` is
-/// true, is left without the initializer it requires (E30045). A class reference is never null,
-/// so a variable such as `Counter c;`, `Counter counters[2];` or the member
-/// `static Counter shared;` would refer to no object; a reference that may be absent is an
-/// `Optional<Counter>`, whose type does not hold a class reference.
+/// Return whether `varDecl`, whose type holds class references of kind `heldKind`, is left
+/// without the initializer it requires (E30044 and E30045). A required class reference is never
+/// null, so a variable such as `Counter c;`, `Counter counters[2];` or the member
+/// `static Counter shared;` would refer to no object. An optional reference is `none` or refers
+/// to an object, so `Optional<Counter> counters[2];` would hold neither.
 static bool isMissingRequiredClassReferenceInitializer(
     VarDeclBase* varDecl,
-    bool holdsClassReference)
+    HeldClassReferenceKind heldKind)
 {
-    // A type that holds no class reference has a default value, so a declaration without an
-    // initializer is fine.
-    if (!holdsClassReference)
+    // A variable that holds no class reference may stay uninitialized.
+    if (heldKind == HeldClassReferenceKind::None)
         return false;
 
-    // The initializer is either written in the source or, for a struct with an explicit default
-    // constructor, the implicit default construction that `checkVarDeclCommon` adds before
-    // calling us.
+    // The initializer is either written in the source or the implicit default construction that
+    // `checkVarDeclCommon` adds before calling us: the explicit default constructor of a struct,
+    // or the one of `Optional`, which makes `Optional<Counter> counter;` start as `none`.
     if (varDecl->initExpr)
         return false;
 
@@ -3986,19 +3986,19 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
     // Check for arrays of non-addressable types
     validateArrayElementTypeForVariable(varDecl);
 
-    // A class reference is never null, and only `new` creates the object it refers to, so neither
-    // zero-initialization nor the implicit default construction below creates a class object.
-    // Zero-initialization is skipped for every type that holds a class reference. Implicit
-    // default construction is skipped for a class type, where it would mean `Counter()` without
-    // `new`; a struct that holds a class reference can still be default-constructed by an
-    // explicit default constructor that assigns its class-typed fields.
+    // A required class reference is never null, and only `new` creates the object it refers to,
+    // so neither zero-initialization nor the implicit default construction below creates a class
+    // object. Zero-initialization is skipped for every type that holds a required class
+    // reference. Implicit default construction is skipped for a class type, where it would mean
+    // `Counter()` without `new`; a struct that holds a class reference can still be
+    // default-constructed by an explicit default constructor that assigns its class-typed fields.
     const bool isClassTyped = isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(varDecl->getType()));
-    const bool holdsClassReference =
-        doesTypeHoldClassReference(getASTBuilder(), varDecl->getType());
+    const HeldClassReferenceKind heldClassReferenceKind =
+        getHeldClassReferenceKind(getASTBuilder(), varDecl->getType());
 
     // if zero initialize is true, set everything to a default
     if (getOptionSet().hasOption(CompilerOptionName::ZeroInitialize) && !varDecl->initExpr &&
-        as<VarDecl>(varDecl) && !holdsClassReference)
+        as<VarDecl>(varDecl) && heldClassReferenceKind != HeldClassReferenceKind::Required)
     {
         varDecl->initExpr = constructDefaultInitExprForType(this, varDecl);
     }
@@ -4159,13 +4159,21 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
         }
     }
 
-    // The check comes after implicit default construction, because an explicit default
-    // constructor of a struct is a valid way to initialize its class reference.
-    if (isMissingRequiredClassReferenceInitializer(varDecl, holdsClassReference))
+    // The check comes after implicit default construction, because a default constructor is a
+    // valid way to initialize a class reference: the explicit one of a struct assigns its
+    // class-typed fields, and the one of `Optional` yields `none`. A variable that implicit
+    // default construction does not reach, such as `Optional<Counter> counters[2];`, has no
+    // initializer here and is reported.
+    if (isMissingRequiredClassReferenceInitializer(varDecl, heldClassReferenceKind))
     {
-        getSink()->diagnose(Diagnostics::ClassReferenceVariableRequiresInitializer{
-            .type = varDecl->getType(),
-            .decl = varDecl});
+        if (heldClassReferenceKind == HeldClassReferenceKind::Required)
+            getSink()->diagnose(Diagnostics::ClassReferenceVariableRequiresInitializer{
+                .type = varDecl->getType(),
+                .decl = varDecl});
+        else
+            getSink()->diagnose(Diagnostics::OptionalClassReferenceVariableRequiresInitializer{
+                .type = varDecl->getType(),
+                .decl = varDecl});
     }
 
     // Check after initialization and type inference: `let copy = input` is valid, while
@@ -5628,75 +5636,82 @@ Type* unwrapModifiedType(Type* type)
     }
 }
 
-static bool doesTypeHoldClassReferenceImpl(
+static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     ASTBuilder* astBuilder,
     Type* type,
-    HashSet<Type*>& visitedStructTypes,
+    Dictionary<Type*, HeldClassReferenceKind>& structKinds,
     UInt nestingDepth)
 {
     // Substitution can create a distinct type at every level, as in
-    // `struct Box<T> { Box<Box<T>> next; }`, so the visited set alone does not stop the walk. Such
+    // `struct Box<T> { Box<Box<T>> next; }`, so `structKinds` alone does not stop the walk. Such
     // a type exceeds the nesting limit, which ordinary type validation diagnoses at its use, so we
     // stop descending there.
     if (nestingDepth >= kMaxTypeNestingDepth)
-        return false;
+        return HeldClassReferenceKind::None;
 
     type = unwrapModifiedType(type);
     if (!type)
-        return false;
+        return HeldClassReferenceKind::None;
 
     if (isDeclRefTypeOf<ClassDecl>(type))
-        return true;
+        return HeldClassReferenceKind::Required;
 
-    // `none` is a value of `Optional<Counter>`, so an optional reference never needs a class
-    // object.
-    if (as<OptionalType>(type))
-        return false;
+    // `none` is a value of `Optional<Counter>`, so every reference that the value type holds is
+    // optional here, including the required one of `Optional<Holder>`.
+    if (auto optionalType = as<OptionalType>(type))
+    {
+        auto valueKind = getHeldClassReferenceKindImpl(
+            astBuilder,
+            optionalType->getValueType(),
+            structKinds,
+            nestingDepth + 1);
+        return valueKind == HeldClassReferenceKind::None ? HeldClassReferenceKind::None
+                                                         : HeldClassReferenceKind::Optional;
+    }
 
     if (auto arrayType = as<ArrayExpressionType>(type))
-        return doesTypeHoldClassReferenceImpl(
+        return getHeldClassReferenceKindImpl(
             astBuilder,
             arrayType->getElementType(),
-            visitedStructTypes,
+            structKinds,
             nestingDepth + 1);
+
+    // An aggregate holds the references of all its members, so its kind is the largest of theirs.
+    auto kind = HeldClassReferenceKind::None;
+    auto addMember = [&](Type* memberType)
+    {
+        auto memberKind =
+            getHeldClassReferenceKindImpl(astBuilder, memberType, structKinds, nestingDepth + 1);
+        if (memberKind > kind)
+            kind = memberKind;
+    };
 
     if (auto tupleType = as<TupleType>(type))
     {
         for (Index i = 0; i < tupleType->getMemberCount(); i++)
-        {
-            if (doesTypeHoldClassReferenceImpl(
-                    astBuilder,
-                    tupleType->getMember(i),
-                    visitedStructTypes,
-                    nestingDepth + 1))
-                return true;
-        }
-        return false;
+            addMember(tupleType->getMember(i));
     }
-
-    if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
+    else if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
     {
-        // A struct cannot contain itself by value, so a struct type that we are already visiting
-        // contributes nothing new.
-        if (!visitedStructTypes.add(type))
-            return false;
+        // A struct type that occurs again has the kind we computed for it the first time. We
+        // cannot skip it instead: in `Tuple<Optional<Holder>, Holder>`, the first member makes
+        // the reference of `Holder` optional and the second one holds it as a required reference.
+        // A struct cannot contain itself by value, so one that we are still visiting contributes
+        // nothing new, which is what the `None` recorded before the walk stands for.
+        if (auto knownKind = structKinds.tryGetValue(type))
+            return *knownKind;
+        structKinds[type] = HeldClassReferenceKind::None;
         for (auto fieldDeclRef : getFields(astBuilder, structDeclRef, MemberFilterStyle::Instance))
-        {
-            if (doesTypeHoldClassReferenceImpl(
-                    astBuilder,
-                    getType(astBuilder, fieldDeclRef),
-                    visitedStructTypes,
-                    nestingDepth + 1))
-                return true;
-        }
+            addMember(getType(astBuilder, fieldDeclRef));
+        structKinds[type] = kind;
     }
-    return false;
+    return kind;
 }
 
-bool doesTypeHoldClassReference(ASTBuilder* astBuilder, Type* type)
+HeldClassReferenceKind getHeldClassReferenceKind(ASTBuilder* astBuilder, Type* type)
 {
-    HashSet<Type*> visitedStructTypes;
-    return doesTypeHoldClassReferenceImpl(astBuilder, type, visitedStructTypes, 0);
+    Dictionary<Type*, HeldClassReferenceKind> structKinds;
+    return getHeldClassReferenceKindImpl(astBuilder, type, structKinds, 0);
 }
 
 void discoverExtensionDecls(List<ExtensionDecl*>& decls, Decl* parent)

@@ -1716,6 +1716,13 @@ err(
 )
 
 err(
+    "optional-class-reference-variable-requires-initializer",
+    30044,
+    "a variable that holds an optional class reference must be initialized",
+    span { loc = "decl:Decl", message = "variable '~decl' of type '~type:Type' holds an optional class reference, which is neither 'none' nor a reference to an object until it is initialized; add an initializer" }
+)
+
+err(
     "class-reference-variable-requires-initializer",
     30045,
     "a variable that holds a class reference must be initialized",
@@ -5620,14 +5627,14 @@ err(
     "constructor-does-not-initialize-class-reference-field",
     41038,
     "constructor returns without initializing a field that holds a class reference",
-    span { loc = "location", message = "constructor returns without initializing field '~fieldName', which holds a class reference and cannot be null" }
+    span { loc = "location", message = "constructor returns without initializing field '~fieldName', which holds a class reference" }
 )
 
 err(
     "synthesized-constructor-does-not-initialize-class-reference-field",
     41039,
     "field that holds a class reference has no initializer",
-    span { loc = "location", message = "field '~fieldName' holds a class reference, which cannot be null, but it has no initializer and the synthesized constructor of '~typeName' does not assign it" }
+    span { loc = "location", message = "field '~fieldName' holds a class reference, but it has no initializer and the synthesized constructor of '~typeName' does not assign it" }
 )
 
 err(
@@ -5648,7 +5655,7 @@ err(
     "out-parameter-holding-class-reference-not-assigned",
     41042,
     "out parameter that holds a class reference is not assigned",
-    span { loc = "location", message = "returning without assigning out parameter '~paramName', which holds a class reference and cannot be null" }
+    span { loc = "location", message = "returning without assigning out parameter '~paramName', which holds a class reference" }
 )
 
 err(

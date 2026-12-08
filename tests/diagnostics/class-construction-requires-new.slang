@@ -3,8 +3,10 @@
 // A class object is created only by `new`, which calls a constructor that allocates the object,
 // and a class reference is never null. An initializer list, a constructor call without `new`,
 // and a variable declared without an initializer would each produce a reference to no object,
-// so they are rejected. `tests/diagnostics/class-reference-initialization.slang` covers fields
-// and `out` parameters, which constructors and functions must assign.
+// so they are rejected. An optional reference is `none` or refers to an object, so a variable
+// that holds one is not left uninitialized either.
+// `tests/diagnostics/class-reference-initialization.slang` covers fields and `out` parameters,
+// which constructors and functions must assign.
 
 class Counter
 /*CHECK:
@@ -38,6 +40,15 @@ struct HolderWithDefault
     __init() { counter = new Counter(); }
 }
 
+// The default constructor of `Optional` initializes a single optional reference to `none`, as it
+// does for the `counter` field here, but a struct with only synthesized constructors is not
+// default-constructed implicitly.
+struct OptionalHolder
+{
+    Optional<Counter> counter;
+    int count;
+}
+
 // A generic constructor is an explicit constructor, so the class gets no default constructor.
 class WithGenericInit
 {
@@ -66,6 +77,10 @@ Counter shaderParameter;
 static Counter global;
 //CHECK:       ^^^^^^ a variable that holds a class reference must be initialized
 //CHECK:       ^^^^^^ variable 'global' of type 'Counter' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
+
+static Optional<Counter> globalOptionals[2];
+//CHECK:                 ^^^^^^^^^^^^^^^ a variable that holds an optional class reference must be initialized
+//CHECK:                 ^^^^^^^^^^^^^^^ variable 'globalOptionals' of type 'Optional<Counter>[2]' holds an optional class reference, which is neither 'none' nor a reference to an object until it is initialized; add an initializer
 
 void use()
 {
@@ -117,6 +132,32 @@ void use()
                                  ^ not enough arguments to call (got 0, expected 1)
     */
 
+    // An array, a tuple or a struct of optional references has no default constructor that
+    // would make its references `none`, so it needs an initializer as well.
+    Optional<Counter> optionalCounters[2];
+    /*CHECK:
+                      ^^^^^^^^^^^^^^^^ a variable that holds an optional class reference must be initialized
+                      ^^^^^^^^^^^^^^^^ variable 'optionalCounters' of type 'Optional<Counter>[2]' holds an optional class reference, which is neither 'none' nor a reference to an object until it is initialized; add an initializer
+    */
+    OptionalHolder uninitializedOptionalHolder;
+    /*CHECK:
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ a variable that holds an optional class reference must be initialized
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ variable 'uninitializedOptionalHolder' of type 'OptionalHolder' holds an optional class reference, which is neither 'none' nor a reference to an object until it is initialized; add an initializer
+    */
+    Tuple<Optional<Counter>, int> optionalTuple;
+    /*CHECK:
+                                  ^^^^^^^^^^^^^ a variable that holds an optional class reference must be initialized
+                                  ^^^^^^^^^^^^^ variable 'optionalTuple' of type 'Tuple<Optional<Counter>, int>' holds an optional class reference, which is neither 'none' nor a reference to an object until it is initialized; add an initializer
+    */
+
+    // A type that holds both kinds is reported for its required reference: the second `Holder`
+    // is one even though the first occurrence of the same struct is optional.
+    Tuple<Optional<Holder>, Holder> mixedTuple;
+    /*CHECK:
+                                    ^^^^^^^^^^ a variable that holds a class reference must be initialized
+                                    ^^^^^^^^^^ variable 'mixedTuple' of type 'Tuple<Optional<Holder>, Holder>' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
+    */
+
     // A class without an explicit constructor gets only a default constructor.
     let withArgument = new Counter(5);
     /*CHECK:
@@ -139,4 +180,7 @@ void use()
     HolderWithDefault defaultConstructed;
     Optional<Counter> absent;
     Counter counterPair[2] = { new Counter(), new Counter() };
+    Optional<Counter> optionalPair[2] = { none, none };
+    OptionalHolder optionalHolder = {};
+    Tuple<Optional<Counter>, int> initializedTuple = Tuple<Optional<Counter>, int>(none, 1);
 }

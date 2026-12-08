@@ -51,6 +51,31 @@ void makeCounter(int value, out Counter counter)
     counter.value = value;
 }
 
+// An array of optional references is initialized explicitly, here by a field initializer.
+class Slots
+{
+    Optional<Counter> slots[2] = { none, none };
+}
+
+int countFilled(Optional<Counter> slots[2])
+{
+    int filled = 0;
+    for (int i = 0; i < 2; i++)
+    {
+        if (slots[i].hasValue)
+            filled++;
+    }
+    return filled;
+}
+
+void findCounter(bool found, out Optional<Counter> result)
+{
+    if (found)
+        result = new Counter();
+    else
+        result = none;
+}
+
 export __extern_cpp int main()
 {
     var counter = new Counter();
@@ -83,5 +108,22 @@ export __extern_cpp int main()
     Counter made = other;
     makeCounter(9, made);
     printf("out parameter: %d\n", made.value);
+
+    // A single optional reference starts as `none`; an array of them starts as written.
+    Optional<Counter> absent;
+    Optional<Counter> pair[2] = { none, none };
+    pair[1] = counter;
+    let slots = new Slots();
+    printf(
+        "optional references: %d %d %d\n",
+        absent.hasValue ? 1 : 0,
+        countFilled(pair),
+        countFilled(slots.slots));
+
+    Optional<Counter> found = none;
+    findCounter(true, found);
+    Optional<Counter> missing = counter;
+    findCounter(false, missing);
+    printf("optional out parameter: %d %d\n", found.hasValue ? 1 : 0, missing.hasValue ? 1 : 0);
     return 0;
 }

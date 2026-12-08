@@ -12763,11 +12763,13 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // a "field" instruction.
             subBuilder->createStructField(irAggType, fieldKey, fieldType);
 
-            // A field that holds a class reference must be initialized by every constructor,
-            // which `checkClassReferenceInitialization` verifies on the lowered constructors. We
-            // record the fact on the key here, where the AST type of the field is still at hand;
-            // for a field of type `Box<Counter>`, the IR type is only a `specialize`.
-            if (doesTypeHoldClassReference(context->astBuilder, fieldDecl->getType()))
+            // A field that holds a class reference, optional or required, must be initialized by
+            // every constructor, which `checkClassReferenceInitialization` verifies on the lowered
+            // constructors. We record the fact on the key here, where the AST type of the field
+            // is still at hand; for a field of type `Box<Counter>`, the IR type is only a
+            // `specialize`.
+            if (getHeldClassReferenceKind(context->astBuilder, fieldDecl->getType()) !=
+                HeldClassReferenceKind::None)
                 subBuilder->addDecoration(fieldKey, kIROp_HoldsClassReferenceDecoration);
 
             for (auto mod : fieldDecl->modifiers)
@@ -14127,10 +14129,12 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     subBuilder->addHighLevelDeclDecoration(irParam, paramDecl);
                     irParam->sourceLoc = paramDecl->loc;
 
-                    // An `out` parameter that holds a class reference must be assigned before
-                    // the function returns, which `checkClassReferenceInitialization` verifies.
+                    // An `out` parameter that holds a class reference, optional or required, must
+                    // be assigned before the function returns, which
+                    // `checkClassReferenceInitialization` verifies.
                     if (paramInfo.actualParamPassingModeToUse == ParamPassingMode::Out &&
-                        doesTypeHoldClassReference(context->astBuilder, paramDecl->getType()))
+                        getHeldClassReferenceKind(context->astBuilder, paramDecl->getType()) !=
+                            HeldClassReferenceKind::None)
                         subBuilder->addDecoration(irParam, kIROp_HoldsClassReferenceDecoration);
                 }
 
