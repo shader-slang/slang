@@ -538,7 +538,7 @@ void emitVal(ManglingContext* context, Val* val)
 }
 
 // Emit the canonical constraints of a generic declaration: for each constrained
-// parameter, the constraint key followed by the sorted list of constraint types.
+// parameter, the parameter followed by the sorted list of types it must conform to.
 //
 // The constraints are a property of the generic declaration itself, so they are
 // emitted whether or not a particular reference to the generic carries
@@ -547,28 +547,31 @@ void emitVal(ManglingContext* context, Val* val)
 // specializes. Two generics that differ only in their constraints (for example
 // `extension<T : IA> T` versus `extension<T : IB> T`) would otherwise produce
 // the same mangled name for the same argument values.
+//
+// Emitting a constraint type can re-enter this helper for a generic named in that
+// type. This stays bounded because semantic checking rejects constraint cycles and
+// constraints whose witnesses would depend on the same generic's own clauses, so
+// the constraint graph reachable from a checked generic is shallow; the added
+// emission cost is linear in the generic's own constraint count.
 void emitCanonicalGenericConstraints(
     ManglingContext* context,
-    DeclRef<ContainerDecl> genericDeclRef)
+    DeclRef<GenericDecl> genericDeclRef)
 {
     auto canonicalizedConstraints =
         getCanonicalGenericConstraints2(context->astBuilder, genericDeclRef);
     for (auto& constraint : canonicalizedConstraints)
     {
-        if (constraint.value.getCount() > 0)
+        emitRaw(context, "C");
+        emitType(context, constraint.key);
+        int counter = 0;
+        for (auto type : constraint.value)
         {
-            emitRaw(context, "C");
-            emitType(context, constraint.key);
-            int counter = 0;
-            for (auto type : constraint.value)
+            if (counter > 0)
             {
-                if (counter > 0)
-                {
-                    emitRaw(context, "_");
-                }
-                ++counter;
-                emitType(context, type);
+                emitRaw(context, "_");
             }
+            ++counter;
+            emitType(context, type);
         }
     }
 }
