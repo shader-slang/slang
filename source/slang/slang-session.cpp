@@ -2144,65 +2144,42 @@ RefPtr<Module> Linkage::_findOrImportModuleWithoutPolicy(
     return nullptr;
 }
 
-// Find and load the source files that a serialized module records as its file dependencies,
-// adding one entry to `outSourceFiles` for each recorded path: the loaded file, or `nullptr` if it
-// can't be found.
-//
-// The recorded paths are the ones `encodeModuleDependencyPaths` writes. The first is the module's
-// own source file, relative to the first search directory that contains it, or else to the working
-// directory. The recorded path does not say which of these it is relative to, so we look it up the
-// way an `#include` from `binaryModulePath` would be found and then in the working directory, and
-// take the first match. A file at the same relative path under an earlier base is therefore taken
-// as the module's source: a module distributed without its sources is checked against, and depends
-// on, a `pkg/base.slang` that happens to exist under the working directory.
-//
-// Every later path is relative to the directory of that source file, so once the source file is
-// found we resolve the later paths against that directory alone. Searching the include directories
-// for them would accept any file with the same relative spelling under another search root, and
-// the module would then be checked against, and depend on, a file it was not compiled from.
-//
-// When the module's own source file can't be found, there is no directory to resolve against, and
-// we look up the later paths the way an `#include` from `binaryModulePath` would be found, without
-// the working-directory step. That lookup can match a namesake under another search root, but only
-// `loadSerializedModuleContents` uses its results: `isBinaryModuleUpToDate` accepts such a module
-// without looking at its later dependencies.
-void Linkage::loadSerializedModuleFileDependencies(
-    String const& binaryModulePath,
-    ModuleChunk const* moduleChunk,
-    List<SourceFile*>& outSourceFiles)
+// encodeModuleDependencyPaths records each include relative to the primary source file. Once
+// that source is located, searching other directories could select a different file.
+static SourceFile* loadSerializedModuleDependency(
+    IncludeSystem& includeSystem,
+    const String& searchFrom,
+    const String& moduleSourcePath,
+    const String& dependencyPath,
+    PathInfo& pathInfo)
 {
-    IncludeSystem includeSystem(&getSearchDirectories(), getFileSystemExt(), getSourceManager());
-
-    bool isModuleSourceFile = true;
-    String moduleSourcePath;
-    for (auto dependencyChunk : moduleChunk->getFileDependencies())
+    if (moduleSourcePath.getLength())
     {
-        String dependencyPath = dependencyChunk->getValue();
-
-        PathInfo pathInfo;
-        SlangResult findResult =
-            moduleSourcePath.getLength()
-                ? includeSystem
-                      .findFile(SLANG_PATH_TYPE_FILE, moduleSourcePath, dependencyPath, pathInfo)
-                : includeSystem.findFile(dependencyPath, binaryModulePath, pathInfo);
-        if (isModuleSourceFile && SLANG_FAILED(findResult))
-            findResult = includeSystem.findFile(
-                SLANG_PATH_TYPE_DIRECTORY,
-                String(),
-                dependencyPath,
-                pathInfo);
-
-        SourceFile* sourceFile = nullptr;
-        ComPtr<ISlangBlob> blob;
-        if (SLANG_FAILED(findResult) ||
-            SLANG_FAILED(includeSystem.loadFile(pathInfo, blob, sourceFile)))
-            sourceFile = nullptr;
-        outSourceFiles.add(sourceFile);
-
-        if (isModuleSourceFile && SLANG_SUCCEEDED(findResult))
-            moduleSourcePath = pathInfo.foundPath;
-        isModuleSourceFile = false;
+        SLANG_RETURN_NULL_ON_FAIL(includeSystem.findFile(
+            SLANG_PATH_TYPE_FILE,
+            moduleSourcePath,
+            dependencyPath,
+            pathInfo));
     }
+    else
+    {
+        SLANG_RETURN_NULL_ON_FAIL(includeSystem.findFile(dependencyPath, searchFrom, pathInfo));
+    }
+
+    ComPtr<ISlangBlob> blob;
+    SourceFile* sourceFile = nullptr;
+    SLANG_RETURN_NULL_ON_FAIL(includeSystem.loadFile(pathInfo, blob, sourceFile));
+    return sourceFile;
+}
+
+// The writer computes relative paths from the canonical source directory on disk. A virtual
+// file system can use paths that have no corresponding host file.
+static String getSerializedModuleSourcePath(IncludeSystem& includeSystem, const PathInfo& pathInfo)
+{
+    String path = pathInfo.foundPath;
+    if (includeSystem.getFileSystem()->getOSPathKind() == OSPathKind::Direct)
+        Path::getCanonical(path, path);
+    return path;
 }
 
 // Check if a serialized module is up-to-date with current compiler options and source files.
@@ -2219,18 +2196,42 @@ bool Linkage::isBinaryModuleUpToDate(String fromPath, RIFF::ListChunk const* bas
     digestBuilder.append(version);
     m_optionSet.buildHash(digestBuilder);
 
-    List<SourceFile*> dependencyFiles;
-    loadSerializedModuleFileDependencies(fromPath, moduleChunk, dependencyFiles);
-    for (Index i = 0; i < dependencyFiles.getCount(); i++)
+    IncludeSystem includeSystem(&getSearchDirectories(), getFileSystemExt(), getSourceManager());
+    String moduleSourcePath;
+    auto dependencies = moduleChunk->getFileDependencies();
+    for (auto dependency : dependencies)
     {
-        auto sourceFile = dependencyFiles[i];
-        if (!sourceFile)
+        String path = dependency->getValue();
+        PathInfo pathInfo;
+        auto sourceFile = loadSerializedModuleDependency(
+            includeSystem,
+            fromPath,
+            moduleSourcePath,
+            path,
+            pathInfo);
+        if (dependency == dependencies.getFirst())
         {
-            // If the module's own source file is unavailable, we can't prove staleness, so
-            // fall back to accepting the standalone precompiled module. Missing later
-            // dependencies still indicate a stale source-backed module cache.
-            return i == 0;
+            if (!sourceFile)
+            {
+                // Preserve the freshness check's retry relative to the primary source entry.
+                // For a bare filename this can find a source in the working directory.
+                String retryFrom = pathInfo.hasFoundPath()
+                                       ? getSerializedModuleSourcePath(includeSystem, pathInfo)
+                                       : path;
+                sourceFile = loadSerializedModuleDependency(
+                    includeSystem,
+                    retryFrom,
+                    moduleSourcePath,
+                    path,
+                    pathInfo);
+            }
+            if (!sourceFile)
+                return true; // Standalone binaries can be shipped without their source.
+            moduleSourcePath = getSerializedModuleSourcePath(includeSystem, pathInfo);
         }
+        else if (!sourceFile)
+            return false;
+
         digestBuilder.append(sourceFile->getDigest());
     }
     return digestBuilder.finalize() == existingDigest;
@@ -2613,15 +2614,23 @@ SlangResult Linkage::loadSerializedModuleContents(
     module->setIRModule(irModule);
 
     module->clearFileDependency();
-    List<SourceFile*> dependencyFiles;
-    loadSerializedModuleFileDependencies(
-        moduleFilePathInfo.foundPath,
-        moduleChunk,
-        dependencyFiles);
-    for (auto sourceFile : dependencyFiles)
+    IncludeSystem includeSystem(&getSearchDirectories(), getFileSystemExt(), getSourceManager());
+    String moduleSourcePath;
+    auto dependencies = moduleChunk->getFileDependencies();
+    for (auto dependency : dependencies)
     {
-        if (sourceFile)
+        PathInfo pathInfo;
+        if (auto sourceFile = loadSerializedModuleDependency(
+                includeSystem,
+                moduleFilePathInfo.foundPath,
+                moduleSourcePath,
+                dependency->getValue(),
+                pathInfo))
+        {
+            if (dependency == dependencies.getFirst())
+                moduleSourcePath = getSerializedModuleSourcePath(includeSystem, pathInfo);
             module->addFileDependency(sourceFile);
+        }
     }
     module->setPathInfo(moduleFilePathInfo);
     module->setDigest(moduleChunk->getDigest());

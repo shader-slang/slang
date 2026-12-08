@@ -378,11 +378,6 @@ public:
         RIFF::ListChunk const* containerChunk, //< The outer container, if there is one.
         DiagnosticSink* sink);
 
-    void loadSerializedModuleFileDependencies(
-        String const& binaryModulePath,
-        ModuleChunk const* moduleChunk,
-        List<SourceFile*>& outSourceFiles);
-
     void loadParsedModule(
         RefPtr<FrontEndCompileRequest> compileRequest,
         RefPtr<TranslationUnitRequest> translationUnit,

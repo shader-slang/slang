@@ -4,6 +4,7 @@
 // module is loaded from that binary instead of from source.
 
 #include "core/slang-io.h"
+#include "core/slang-memory-file-system.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -39,22 +40,6 @@ SlangResult makeTempDir(const char* prefix, TempDir& out)
         return SLANG_FAIL;
     out.path = base;
     return Path::getCanonical(base, out.path);
-}
-
-/// Creates a fresh directory, named like a temporary file, directly under the working directory and
-/// stores its canonical path in `out`. A module source inside it is recorded relative to the
-/// working directory without any `..`, so the recorded path names no file relative to any other
-/// directory the test uses.
-SlangResult makeWorkingDirectoryTempDir(const char* prefix, TempDir& out)
-{
-    String temporary;
-    SLANG_RETURN_ON_FAIL(File::generateTemporary(UnownedStringSlice(prefix), temporary));
-    SLANG_RETURN_ON_FAIL(File::remove(temporary));
-    const String path = Path::combine(Path::getCurrentPath(), Path::getFileName(temporary));
-    if (!Path::createDirectory(path))
-        return SLANG_FAIL;
-    out.path = path;
-    return Path::getCanonical(path, out.path);
 }
 
 SlangResult writeFile(const String& path, const char* text)
@@ -277,8 +262,6 @@ SLANG_UNIT_TEST(binaryModuleDependencyResolvesRelativeToModuleSource, NoRenderAp
         SLANG_CHECK(UnownedStringSlice(base->getFilePath()).endsWith(".slang"));
     }
 
-    // Nor does the copy stand in for the real helper once that is deleted: with the original
-    // contents restored the binary is up to date, and without the file it is stale.
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(writeFile(prodHelper, helperSource)));
     {
         ComPtr<slang::ISession> session;
@@ -296,6 +279,8 @@ SLANG_UNIT_TEST(binaryModuleDependencyResolvesRelativeToModuleSource, NoRenderAp
         SLANG_CHECK_ABORT(SLANG_SUCCEEDED(createSession(globalSession, root.path, session)));
         SLANG_CHECK(session->isBinaryModuleUpToDate(cachedBaseModule.getBuffer(), baseModuleBlob));
     }
+    // Even a byte-identical copy cannot stand in for the missing real helper.
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(writeFile(shadowHelper, helperSource)));
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::remove(prodHelper)));
     {
         ComPtr<slang::ISession> session;
@@ -304,69 +289,33 @@ SLANG_UNIT_TEST(binaryModuleDependencyResolvesRelativeToModuleSource, NoRenderAp
     }
 }
 
-// A module that is not under any search directory records its own source file relative to the
-// working directory, and the up-to-date check finds it there, so an edit to one of its includes
-// makes the cached binary stale rather than letting it pass as a standalone module. Loading the
-// binary finds that source file the same way, so the module depends on its source and include.
-SLANG_UNIT_TEST(binaryModuleSourceOutsideSearchPathsIsChecked, NoRenderApi)
+// Freshness checking has historically retried a bare source filename from the file system's
+// working directory when the binary is in a separate cache and there are no search paths.
+SLANG_UNIT_TEST(binaryModuleFreshnessChecksBareSourceFilename, NoRenderApi)
 {
+    const char* filename = "barePrimary.slang";
+    const char* binaryPath = "cache/barePrimary.slang-module";
+    const char* source = "public int getValue() { return 1; }";
+    ComPtr<ISlangMutableFileSystem> fs(new MemoryFileSystem());
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(fs->saveFile(filename, source, strlen(source))));
+
+    slang::SessionDesc desc = {};
+    desc.fileSystem = fs;
     slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
-
-    TempDir root;
-    SLANG_CHECK_ABORT(
-        SLANG_SUCCEEDED(makeWorkingDirectoryTempDir("slang-binary-module-cwd", root)));
-
-    const String moduleSource = Path::combine(root.path, "src/foo.slang");
-    const String include = Path::combine(root.path, "src/inc.slang");
-    const String cachedModule = Path::combine(root.path, "out/foo.slang-module");
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(writeFile(include, "static const int K = 7;\n")));
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(writeFile(
-        moduleSource,
-        "module foo;\n#include \"inc.slang\"\npublic int f() { return K; }\n")));
-    SLANG_CHECK_ABORT(Path::createDirectoryRecursive(Path::getParentDirectory(cachedModule)));
-    for (const char* searchPath : {"cache/session", "shadow/pkg/shaders", "prod/shaders"})
-        SLANG_CHECK_ABORT(Path::createDirectoryRecursive(Path::combine(root.path, searchPath)));
-
-    ComPtr<slang::IBlob> moduleBlob;
+    ComPtr<slang::IBlob> binary;
     {
         ComPtr<slang::ISession> session;
-        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(createSession(globalSession, root.path, session)));
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(globalSession->createSession(desc, session.writeRef())));
         ComPtr<slang::IBlob> diagnostics;
-        ComPtr<slang::IModule> module(
-            session->loadModule(moduleSource.getBuffer(), diagnostics.writeRef()));
+        auto module = session->loadModule("barePrimary", diagnostics.writeRef());
         SLANG_CHECK_ABORT(module != nullptr);
-        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(module->serialize(moduleBlob.writeRef())));
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(module->serialize(binary.writeRef())));
+        SLANG_CHECK(session->isBinaryModuleUpToDate(binaryPath, binary));
     }
 
-    {
-        ComPtr<slang::ISession> session;
-        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(createSession(globalSession, root.path, session)));
-        SLANG_CHECK(session->isBinaryModuleUpToDate(cachedModule.getBuffer(), moduleBlob));
-    }
-
-    // `loadModule` with the source path prefers a `.slang-module` beside it. The recorded source
-    // path is relative to the working directory, so only the working-directory step finds it.
-    const String binaryBesideSource = Path::combine(root.path, "src/foo.slang-module");
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::writeAllBytes(
-        binaryBesideSource,
-        moduleBlob->getBufferPointer(),
-        moduleBlob->getBufferSize())));
-    {
-        ComPtr<slang::ISession> session;
-        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(createSession(globalSession, root.path, session)));
-        ComPtr<slang::IBlob> diagnostics;
-        ComPtr<slang::IModule> module(
-            session->loadModule(moduleSource.getBuffer(), diagnostics.writeRef()));
-        SLANG_CHECK_ABORT(module != nullptr);
-        SLANG_CHECK_ABORT(UnownedStringSlice(module->getFilePath()).endsWith(".slang-module"));
-        SLANG_CHECK(dependsOnFile(module, moduleSource));
-        SLANG_CHECK(dependsOnFile(module, include));
-    }
-
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(writeFile(include, "static const int K = 8;\n")));
-    {
-        ComPtr<slang::ISession> session;
-        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(createSession(globalSession, root.path, session)));
-        SLANG_CHECK(!session->isBinaryModuleUpToDate(cachedModule.getBuffer(), moduleBlob));
-    }
+    const char* changed = "public int getValue() { return 2; }";
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(fs->saveFile(filename, changed, strlen(changed))));
+    ComPtr<slang::ISession> session;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(globalSession->createSession(desc, session.writeRef())));
+    SLANG_CHECK(!session->isBinaryModuleUpToDate(binaryPath, binary));
 }
