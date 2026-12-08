@@ -363,6 +363,7 @@ struct HSOut2
 struct PatchConst2
 {
     float tess[3] : SV_TessFactor;
+    Nested pn[2];
 }
 
 [domain("tri")]
@@ -384,11 +385,19 @@ PatchConst2 patchConst2()
     p.tess[0] = 1.0;
     p.tess[1] = 1.0;
     p.tess[2] = 1.0;
+    p.pn[0] = Nested(1.0, 2.0);
+    p.pn[1] = Nested(3.0, 4.0);
     return p;
 }
 
 //HS2_SPIRV-DAG: OpDecorate %entryPointParam_hsMain2_nn_1_2_a Location 12
 //HS2_SPIRV-DAG: OpDecorate %entryPointParam_hsMain2_nn_1_2_b Location 13
+// The patch-constant function's own user array unrolls element-major too
+// (Patch-decorated leaves in the per-patch interface).
+//HS2_SPIRV-DAG: OpDecorate %entryPointParam_patchConst2_pn_0_a Location 16
+//HS2_SPIRV-DAG: OpDecorate %entryPointParam_patchConst2_pn_0_a Patch
+//HS2_SPIRV-DAG: OpDecorate %entryPointParam_patchConst2_pn_1_b Location 19
+//HS2_SPIRV-DAG: OpDecorate %entryPointParam_patchConst2_pn_1_b Patch
 //HS2_SPIRV: %entryPointParam_hsMain2_nn_1_2_a = OpVariable %_ptr_Output__arr_float_int_3 Output
 // The per-control-point store must reach the nn_1_2 leaves through the
 // control-point index, not a dead local.
