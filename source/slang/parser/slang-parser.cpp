@@ -250,7 +250,9 @@ public:
     Stmt* ParseStatement(
         Stmt* parentStmt = nullptr,
         AllowCaseDefaultStatements allowCaseDefault = AllowCaseDefaultStatements::Disallow);
-    /// Parse a control-flow body, including the implicit scope of an unbraced HLSL body.
+    /// Parse the body of a statement such as `if`, a loop, `defer`, or a `catch` handler.
+    /// An unbraced body is wrapped in a scoped `BlockStmt`, so it behaves as if it were
+    /// enclosed in braces.
     Stmt* parseControlFlowBody(Stmt* parentStmt = nullptr);
     Stmt* parseBlockStatement(
         AllowCaseDefaultStatements allowCaseDefault = AllowCaseDefaultStatements::Disallow);
@@ -7316,7 +7318,7 @@ Stmt* parseCompileTimeForStmt(Parser* parser)
     parser->pushScopeAndSetParent(scopeDecl);
     AddMember(parser->currentScope, varDecl);
 
-    stmt->body = parser->ParseStatement();
+    stmt->body = parser->parseControlFlowBody();
 
     parser->PopScope();
 
@@ -7796,13 +7798,13 @@ Stmt* Parser::parseIfLetStatement()
     AddMember(positiveScopeDecl, varDecl);
 
     // Now parse the body with the variable in scope
-    ifStatement->positiveStatement = ParseStatement(ifStatement);
+    ifStatement->positiveStatement = parseControlFlowBody(ifStatement);
     PopScope();
 
     if (LookAheadToken("else"))
     {
         ReadToken("else");
-        ifStatement->negativeStatement = ParseStatement(ifStatement);
+        ifStatement->negativeStatement = parseControlFlowBody(ifStatement);
     }
 
     if (ifStatement->positiveStatement)
@@ -7835,16 +7837,24 @@ Stmt* Parser::parseIfLetStatement()
 
 Stmt* Parser::parseControlFlowBody(Stmt* parentStmt)
 {
-    if (getSourceLanguage() != SourceLanguage::HLSL)
-        return ParseStatement(parentStmt);
     if (LookAheadToken(TokenType::LBrace))
         return ParseStatement(parentStmt);
 
-    // Consider `for (int i = 0; i < 2; ++i) for (int i = 0; i < 3; ++i) {}`.
-    // HLSL places each initializer in the containing scope. The outer loop's body has an
-    // implicit scope even without braces, so the inner initializer must belong to that body,
-    // not the block containing the outer loop. We represent the body with an ordinary
-    // `BlockStmt` so checking and debug lowering use the same ownership as a braced body.
+    // An unbraced body has the same scope as the braced form of that body. Consider:
+    //
+    //     value = i;
+    //     if (c) int i = 1;
+    //     return i;
+    //
+    // Both references to `i` read the outer `i`, exactly as with `if (c) { int i = 1; }`,
+    // because the declaration belongs to the body's own scope rather than to the enclosing
+    // block. The same holds for HLSL `for` initializers, which HLSL places in the containing
+    // scope: in `for (int i = 0; i < 2; ++i) for (int i = 0; i < 3; ++i) {}`, the inner
+    // initializer belongs to the outer loop's body, not to the block containing the outer loop.
+    //
+    // We represent the body with an ordinary `BlockStmt`, so checking (which hides a local
+    // until its declaration), `defer` scoping, and debug lowering treat it exactly like a
+    // braced body.
     auto blockStmt = astBuilder->create<BlockStmt>();
     FillPosition(blockStmt);
     blockStmt->scopeDecl = astBuilder->create<ScopeDecl>();
@@ -8201,7 +8211,7 @@ CatchStmt* Parser::ParseDoCatchStatement(Stmt* body)
         }
 
         catchStatement->tryBody = body;
-        catchStatement->handleBody = ParseStatement();
+        catchStatement->handleBody = parseControlFlowBody();
 
         PopScope();
 
@@ -8273,7 +8283,7 @@ DeferStmt* Parser::ParseDeferStatement()
     DeferStmt* deferStatement = astBuilder->create<DeferStmt>();
     FillPosition(deferStatement);
     ReadToken("defer");
-    deferStatement->statement = ParseStatement();
+    deferStatement->statement = parseControlFlowBody();
     return deferStatement;
 }
 
