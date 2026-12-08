@@ -736,11 +736,6 @@ void CUDASourceEmitter::emitIntrinsicCallExprImpl(
     {
         m_extensionTracker->requireBaseType(BaseType::Half);
     }
-    else if (intrinsicDefinition.startsWith(toSlice("optix")))
-    {
-        // OptiX device intrinsics (for example `optixCoopVecLoad`) need the OptiX headers.
-        m_extensionTracker->requireOptiX();
-    }
 
     Super::emitIntrinsicCallExprImpl(inst, intrinsicDefinition, intrinsicInst, inOuterPrec);
 }

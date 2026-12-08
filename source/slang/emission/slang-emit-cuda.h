@@ -17,8 +17,6 @@ public:
     void requireBaseType(BaseType baseType) { m_baseTypeFlags |= _getFlag(baseType); }
     void requireBfloat16() { m_requireBF16 = true; }
     void requireFp8() { m_requireFp8 = true; }
-    /// The generated code uses OptiX device APIs (for example OptiX cooperative vectors), so
-    /// the downstream compile needs the OptiX headers.
     void requireOptiX() { m_requireOptix = true; }
     bool isBaseTypeRequired(BaseType baseType)
     {

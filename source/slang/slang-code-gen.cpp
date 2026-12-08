@@ -960,10 +960,6 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
             }
         }
 
-        // The generated code needs the OptiX headers for ray-tracing stages. Compute code that
-        // uses OptiX device APIs (for example OptiX cooperative vectors) sets `RequiresOptix`
-        // above, from the CUDA extension tracker, based on what was actually emitted. Having
-        // `optix_coopvec` in the target capabilities alone does not require OptiX.
         if (options.pipelineType == DownstreamCompileOptions::PipelineType::RayTracing)
         {
             options.flags |= DownstreamCompileOptions::Flag::RequiresOptix;
