@@ -1,8 +1,7 @@
 // Calling Bad.invoke through a generic interface constraint must retain its anyhit requirement.
-// Re-enable both generic-call runs after https://github.com/shader-slang/slang/issues/13995.
-//DISABLE_DIAGNOSTIC_TEST:SIMPLE(filecheck=GENERIC): -entry main -target hlsl -no-codegen -DCALL_MODE=0
-//DISABLE_DIAGNOSTIC_TEST:SIMPLE(filecheck=GENERIC): -entry main -target hlsl -no-codegen -DCALL_MODE=0 -std 2026
-// A fix may reject the implementation's conformance or the selected entry point.
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=GENERIC,exit-code=2): -entry main -target hlsl -no-codegen -DCALL_MODE=0
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=GENERIC,exit-code=2): -entry main -target hlsl -no-codegen -DCALL_MODE=0 -std 2026
+// The selected entry point is rejected.
 //GENERIC: error[E361
 
 // Direct calls and calls through an ordinary helper already reject the same stage mismatch.
