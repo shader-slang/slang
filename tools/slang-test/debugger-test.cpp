@@ -104,6 +104,44 @@ SlangResult collectDebuggerCommands(
     return SLANG_OK;
 }
 
+String findDebuggerDAPLaunchApi(const List<String>& commands)
+{
+    SourceManager sources;
+    sources.initialize(nullptr, nullptr);
+    DiagnosticSink diagnostics;
+    diagnostics.init(&sources, &JSONLexer::calcLexemeLocation);
+    JSONContainer json(&sources);
+    auto field = [&](JSONValue object, const char* name)
+    {
+        return object.getKind() == JSONValue::Kind::Object
+                   ? json.findObjectValue(object, json.getKey(UnownedStringSlice(name)))
+                   : JSONValue();
+    };
+    for (const auto& script : commands)
+    {
+        // The `capture` and `wait` directives are not requests, and a request that uses a capture
+        // outside a string, such as `"frameId":$frame`, is not JSON before `runDebuggerDAP`
+        // substitutes the capture. Neither can be the launch request, which only uses `$program`
+        // inside a string.
+        JSONValue request;
+        if (SLANG_FAILED(JSONRPCUtil::parseJSON(
+                script.getUnownedSlice().trim(),
+                &json,
+                &diagnostics,
+                request)))
+            continue;
+        auto command = field(request, "command");
+        if (command.getKind() != JSONValue::Kind::String ||
+            json.getString(command) != toSlice("launch"))
+            continue;
+        auto api = field(field(request, "arguments"), "api");
+        if (api.getKind() == JSONValue::Kind::String)
+            return json.getString(api);
+        break;
+    }
+    return "default";
+}
+
 SlangResult runDebuggerCLI(
     const CommandLine& commandLine,
     const List<String>& commands,
