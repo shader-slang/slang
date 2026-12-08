@@ -187,29 +187,31 @@ secondary-ray pattern with a bunny mesh.
 
 _Ambient-occlusion bunny: 64 accumulated frames, with 32 visibility rays per surface pixel per frame._
 
-## Rough edges
+<span id="rough-edges"></span>
 
-**Single `HWRaytracingContext<...>` instance.** A dispatch currently accepts one distinct context tracker. Copies of that context and handlers referring to their own context are supported; combining independent trackers is not.
-A context supports 1–15 ray types. Set a sufficient recursion depth when handlers trace secondary rays.
+???+ note "Rough edges"
 
-Supporting multiple contexts so different ray type sets can be combined dynamically is on the roadmap but not yet implemented.
+    **Single `HWRaytracingContext<...>` instance.** A dispatch currently accepts one distinct context tracker. Copies of that context and handlers referring to their own context are supported; combining independent trackers is not.
+    A context supports 1–15 ray types. Set a sufficient recursion depth when handlers trace secondary rays.
 
-**Bindless resources only.** Convert buffers, textures, and acceleration structures with
-`getDescriptorHandle()` before capture in ray-generation or hit/miss callbacks. Ordinary
-resource captures are rejected here. Use `nonuniform(handle)` when descriptor selection
-can vary across shader invocations.
+    Supporting multiple contexts so different ray type sets can be combined dynamically is on the roadmap but not yet implemented.
 
-Supporting bindful resources is on the roadmap, but not yet implemented. This can be helpful for re-using existing handlers with a SW ray tracing implementation for platforms like WebGPU.
+    **Bindless resources only.** Convert buffers, textures, and acceleration structures with
+    `getDescriptorHandle()` before capture in ray-generation or hit/miss callbacks. Ordinary
+    resource captures are rejected here. Use `nonuniform(handle)` when descriptor selection
+    can vary across shader invocations.
 
-**Record sizes.** Captured data must fit shader-binding-table record limits. The maximum size is currently limited at around 512 bytes though it can depend on the backend. Larger data should be placed in buffers and captured via descriptor handles or user-defined indices.
+    Supporting bindful resources is on the roadmap, but not yet implemented. This can be helpful for re-using existing handlers with a SW ray tracing implementation for platforms like WebGPU.
 
-## Behind the scenes
+    **Record sizes.** Captured data must fit shader-binding-table record limits. The maximum size is currently limited at around 512 bytes though it can depend on the backend. Larger data should be placed in buffers and captured via descriptor handles or user-defined indices.
 
-**Static context detection, dynamic handlers.** Compilation identifies context values in
-device arguments and captures. At dispatch, the VM enumerates the registered handlers and
-snapshots their captured values; registration itself does not create a native pipeline.
+???+ note "Behind the scenes"
 
-**Context to binding table.** Logically, the context describes a shader binding table. The
-VM creates or reuses a pipeline whose code satisfies those records, then builds the table
-with the current captures. Changing capture values can reuse the pipeline. Queued work
-retains its table, pipeline, and resources until completion.
+    **Static context detection, dynamic handlers.** Compilation identifies context values in
+    device arguments and captures. At dispatch, the VM enumerates the registered handlers and
+    snapshots their captured values; registration itself does not create a native pipeline.
+
+    **Context to binding table.** Logically, the context describes a shader binding table. The
+    VM creates or reuses a pipeline whose code satisfies those records, then builds the table
+    with the current captures. Changing capture values can reuse the pipeline. Queued work
+    retains its table, pipeline, and resources until completion.

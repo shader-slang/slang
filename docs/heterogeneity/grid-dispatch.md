@@ -94,23 +94,23 @@ The callback receives a global coordinate; you choose how to flatten it. Partial
 skip padding coordinates, so `Grid(1000).dispatch<128>(...)` calls the callback exactly
 1,000 times. Any zero dimension queues no work.
 
-### Rough edges
+???+ note "Rough edges"
 
-<!-- (should follow up but not really important enough to include in the docs)
-**Host vector conversions.** HGBC does not yet support general vector element-type
-casts. Construct host vectors from matching scalar types, such as
-`uint2(0u, 0u)`, and perform vector conversions such as `float2(size)` inside the
-device callback. The canvas example follows this workaround.
+    <!-- (should follow up but not really important enough to include in the docs)
+    **Host vector conversions.** HGBC does not yet support general vector element-type
+    casts. Construct host vectors from matching scalar types, such as
+    `uint2(0u, 0u)`, and perform vector conversions such as `float2(size)` inside the
+    device callback. The canvas example follows this workaround.
 
-**Browser presentation.** Use `TextureFormat::rgba8Unorm` for the canvas surface;
-the current WebGPU backend does not support explicit sRGB surface requests. The
-examples compute into `RWTexture2D<float4>` and blit to the surface. That path
-currently requires the adapter's `float32-filterable` feature. Keep acquired surface
-images local to the drawing helper so they are released before `resizeSurface`.
--->
+    **Browser presentation.** Use `TextureFormat::rgba8Unorm` for the canvas surface;
+    the current WebGPU backend does not support explicit sRGB surface requests. The
+    examples compute into `RWTexture2D<float4>` and blit to the surface. That path
+    currently requires the adapter's `float32-filterable` feature. Keep acquired surface
+    images local to the drawing helper so they are released before `resizeSurface`.
+    -->
 
-**Boolean captures on WebGPU.** WGSL does not permit `bool` in uniform data.
-To pass a flag to a WebGPU kernel, capture it as an `int` or `uint` (0 or 1) and compare it with zero inside the lambda.
+    **Boolean captures on WebGPU.** WGSL does not permit `bool` in uniform data.
+    To pass a flag to a WebGPU kernel, capture it as an `int` or `uint` (0 or 1) and compare it with zero inside the lambda.
 
 ## Raw dispatch
 
@@ -167,53 +167,53 @@ void main()
 }
 ```
 
-## Rough edges
+???+ note "Rough edges"
 
-**Push constant limits.**
-Non-resource arguments are passed via push constant by default. Large structs or arrays can exceed the backend's push/root constant budget. Pack large parameter data into a buffer and pass the buffer instead:
+    **Push constant limits.**
+    Non-resource arguments are passed via push constant by default. Large structs or arrays can exceed the backend's push/root constant budget. Pack large parameter data into a buffer and pass the buffer instead:
 
-<!-- runnable: packed-captures -->
+    <!-- runnable: packed-captures -->
 
-```slang
-import slang.runtime;
+    ```slang
+    import slang.runtime;
 
-[host]
-void main()
-{
-    let cpuParameters = RuntimeArray<float>::alloc(256);
-    for (uint i = 0; i < 256; ++i)
-        cpuParameters[i] = float(i);
-    let parameters = RWStructuredBuffer<float>::alloc(256);
+    [host]
+    void main()
+    {
+        let cpuParameters = RuntimeArray<float>::alloc(256);
+        for (uint i = 0; i < 256; ++i)
+            cpuParameters[i] = float(i);
+        let parameters = RWStructuredBuffer<float>::alloc(256);
 
-    // Upload all 256 values in one copy.
-    parameters[range(0, 256)].copyFrom(cpuParameters);
-    let output = RWStructuredBuffer<float>::alloc(1024);
+        // Upload all 256 values in one copy.
+        parameters[range(0, 256)].copyFrom(cpuParameters);
+        let output = RWStructuredBuffer<float>::alloc(1024);
 
-    // The kernel captures one buffer instead of 256 floats, so it stays within push-constant limits.
-    Grid(1024).dispatch((uint i) => { output[i] = parameters[i % 256]; });
-    print(output[255]); // 255.000000
-}
-```
+        // The kernel captures one buffer instead of 256 floats, so it stays within push-constant limits.
+        Grid(1024).dispatch((uint i) => { output[i] = parameters[i % 256]; });
+        print(output[255]); // 255.000000
+    }
+    ```
 
-At the moment, there is no explicit support for constant buffers, though support for this is on the roadmap.
+    At the moment, there is no explicit support for constant buffers, though support for this is on the roadmap.
 
-**`Grid::dispatch` assumes independent invocations.** For multi-dimensional dispatch, coordinate execution order is unspecified (e.g. row-major vs. col-major).
-This may additionally skip padding lanes and cause workgroup divergence. Workgroup-wide barriers and collectives should prefer using raw dispatch (#raw-dispatch) for now.
+    **`Grid::dispatch` assumes independent invocations.** For multi-dimensional dispatch, coordinate execution order is unspecified (e.g. row-major vs. col-major).
+    This may additionally skip padding lanes and cause workgroup divergence. Workgroup-wide barriers and collectives should prefer using [raw dispatch](#raw-dispatch) for now.
 
-## Behind the scenes
+???+ note "Behind the scenes"
 
-**Resource detection, pipelines, and binding.** Slang identifies the device entry point,
-specializes its code, and describes its parameter layout. HGVM finds resources in the
-arguments and closure, creates or reuses a compatible pipeline, and binds the values.
-Each host argument retains its original shader parameter index. Empty arguments, including
-callbacks with no captures, consume no GPU bindings; removing an empty host argument during
-compilation leaves the remaining parameter indices unchanged. Reflection determines the bytes
-and resource bindings needed by each parameter.
-`Grid::dispatch` adds coordinate generation and padding checks around this raw mechanism.
+    **Resource detection, pipelines, and binding.** Slang identifies the device entry point,
+    specializes its code, and describes its parameter layout. HGVM finds resources in the
+    arguments and closure, creates or reuses a compatible pipeline, and binds the values.
+    Each host argument retains its original shader parameter index. Empty arguments, including
+    callbacks with no captures, consume no GPU bindings; removing an empty host argument during
+    compilation leaves the remaining parameter indices unchanged. Reflection determines the bytes
+    and resource bindings needed by each parameter.
+    `Grid::dispatch` adds coordinate generation and padding checks around this raw mechanism.
 
-**Dispatch buffering.** Calls record GPU work into command batches rather than blocking
-for each kernel. The VM retains resources and orders dependent operations. A host readback
-flushes pending work and synchronizes; avoid inserting one between every pair of kernels.
+    **Dispatch buffering.** Calls record GPU work into command batches rather than blocking
+    for each kernel. The VM retains resources and orders dependent operations. A host readback
+    flushes pending work and synchronizes; avoid inserting one between every pair of kernels.
 
-See the standalone [grid dispatch example](../../examples/host-compute/grid-dispatch.slang)
-and [Grid implementation](../../source/standard-modules/host/runtime/compute/grid.slang).
+    See the standalone [grid dispatch example](../../examples/host-compute/grid-dispatch.slang)
+    and [Grid implementation](../../source/standard-modules/host/runtime/compute/grid.slang).

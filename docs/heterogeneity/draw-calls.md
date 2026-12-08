@@ -469,31 +469,31 @@ normal in the fragment stage from screen-space derivatives of the interpolated p
 so the vertices need no normals of their own. Change [`spin`](cell:render-icosahedron.slang#spin)
 and [`tilt`](cell:render-icosahedron.slang#tilt) to turn the shape.
 
-## Rough edges
+???+ note "Rough edges"
 
-**One color target.** `ColorTargetStates` can describe several outputs, but `.draw` currently
-accepts a single color texture, written through `SV_Target0`.
+    **One color target.** `ColorTargetStates` can describe several outputs, but `.draw` currently
+    accepts a single color texture, written through `SV_Target0`.
 
-**Vertex and fragment stages only.** As of right now, mesh, task, geometry, and tessellation
-stages are not exposed through the draw chain.
+    **Vertex and fragment stages only.** As of right now, mesh, task, geometry, and tessellation
+    stages are not exposed through the draw chain.
 
-**32-bit indices.** `IndexRange` accepts `uint` buffers only.
+    **32-bit indices.** `IndexRange` accepts `uint` buffers only.
 
-**Verbose state types.** Because state arguments are positional, changing a late setting such as
-the scissor enable requires repeating the defaults before it. Define a `typealias` once and reuse
-it.
+    **Verbose state types.** Because state arguments are positional, changing a late setting such as
+    the scissor enable requires repeating the defaults before it. Define a `typealias` once and reuse
+    it.
 
-## Behind the scenes
+???+ note "Behind the scenes"
 
-**Pipeline creation.** `.draw` passes the specialized vertex and fragment entry points and the
-folded state description to the runtime. The pipeline description is emitted once in the compiled
-module, and every draw that reaches it with the same types reuses it. Captured values, textures,
-and draw ranges are recorded per draw.
+    **Pipeline creation.** `.draw` passes the specialized vertex and fragment entry points and the
+    folded state description to the runtime. The pipeline description is emitted once in the compiled
+    module, and every draw that reaches it with the same types reuses it. Captured values, textures,
+    and draw ranges are recorded per draw.
 
-**Buffering and ordering.** Draws are recorded into command batches alongside compute dispatches.
-A dispatch that writes a vertex or index buffer can feed a draw without host synchronization, and
-a host read of a render target flushes pending work first, as with compute.
+    **Buffering and ordering.** Draws are recorded into command batches alongside compute dispatches.
+    A dispatch that writes a vertex or index buffer can feed a draw without host synchronization, and
+    a host read of a render target flushes pending work first, as with compute.
 
-See the [primitive stream API](../../source/standard-modules/host/runtime/raster/primitive_stream.slang),
-[render targets](../../source/standard-modules/host/runtime/raster/render_targets.slang), and
-[draw parameters](../../source/standard-modules/host/runtime/raster/draw_parameters.slang).
+    See the [primitive stream API](../../source/standard-modules/host/runtime/raster/primitive_stream.slang),
+    [render targets](../../source/standard-modules/host/runtime/raster/render_targets.slang), and
+    [draw parameters](../../source/standard-modules/host/runtime/raster/draw_parameters.slang).

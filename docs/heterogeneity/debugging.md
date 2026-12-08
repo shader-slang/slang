@@ -159,20 +159,20 @@ continuing or ending the session.
   <figcaption>Screenshot to be added: expanded buffer elements and a texture mip opened as EXR.</figcaption>
 </figure>
 
-## Rough edges
+???+ note "Rough edges"
 
-**Host debugging.** Stepping controls the host program, not GPU shader invocations. Debugging
-waits after each GPU operation by default. `-gpu-execution buffered` in the CLI, or
-`"gpuExecution": "buffered"` in VS Code, retains normal batching. Resource inspection then
-submits and waits for pending work. Pause takes effect after the current native operation returns.
+    **Host debugging.** Stepping controls the host program, not GPU shader invocations. Debugging
+    waits after each GPU operation by default. `-gpu-execution buffered` in the CLI, or
+    `"gpuExecution": "buffered"` in VS Code, retains normal batching. Resource inspection then
+    submits and waits for pending work. Pause takes effect after the current native operation returns.
 
-**Read-only inspection.** Watches accept variable/member paths, literal indices, and pointer
-dereferences, not arbitrary expressions or function calls. Variable writes, conditional
-breakpoints, logpoints, attach, and reverse execution are not supported.
+    **Read-only inspection.** Watches accept variable/member paths, literal indices, and pointer
+    dereferences, not arbitrary expressions or function calls. Variable writes, conditional
+    breakpoints, logpoints, attach, and reverse execution are not supported.
 
-**Resource limits.** Buffer reads and texture exports require `CopySource` usage. EXR export
-supports single-layer, single-sample 2D textures with float or unpacked normalized color formats;
-packed, compressed, integer, and depth/stencil formats are unsupported. The adapter requires
-native VS Code, not a browser-only extension host.
+    **Resource limits.** Buffer reads and texture exports require `CopySource` usage. EXR export
+    supports single-layer, single-sample 2D textures with float or unpacked normalized color formats;
+    packed, compressed, integer, and depth/stencil formats are unsupported. The adapter requires
+    native VS Code, not a browser-only extension host.
 
-See the [debugger reference](../hgvm-debugger.md) for the full command set and inspection limits.
+    See the [debugger reference](../hgvm-debugger.md) for the full command set and inspection limits.

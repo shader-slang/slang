@@ -73,24 +73,24 @@ In the browser, `processWindowEvents` already yields to the browser's frame sche
 `waitForSurface` checks readiness there; canvas acquisition stays inside final presentation so
 a suspended computation cannot retain an expired canvas texture.
 
-## Behind the scenes
+???+ note "Behind the scenes"
 
-**Reference counting.** Resource values retain their allocations. Copies and closures keep
-them alive, and queued GPU commands retain what they use until completion. You can return a
-buffer from a helper without managing a separate owner object.
+    **Reference counting.** Resource values retain their allocations. Copies and closures keep
+    them alive, and queued GPU commands retain what they use until completion. You can return a
+    buffer from a helper without managing a separate owner object.
 
-**Automatic barriers.** The VM tracks resource use and inserts the transitions and ordering
-needed between uploads, dispatches, draws, and readbacks. This does not resolve races between
-threads inside a shader.
+    **Automatic barriers.** The VM tracks resource use and inserts the transitions and ordering
+    needed between uploads, dispatches, draws, and readbacks. This does not resolve races between
+    threads inside a shader.
 
-**Allocation pooling.** The `h-slang` VM maintains a pool of allocated buffers. Released buffers aren't freed immediately unless evicted due to memory requirements (or VM tear-down), and are instead cached against the descriptor (size, stride, format, access flags). A subsequent allocation with an exact matching descriptor can reuse a cached buffer, avoiding a fresh native allocation.
+    **Allocation pooling.** The `h-slang` VM maintains a pool of allocated buffers. Released buffers aren't freed immediately unless evicted due to memory requirements (or VM tear-down), and are instead cached against the descriptor (size, stride, format, access flags). A subsequent allocation with an exact matching descriptor can reuse a cached buffer, avoiding a fresh native allocation.
 
-This leverages the fact the majority of subsequent allocation requests of the next frame/iteration usually have the same descriptor.
+    This leverages the fact the majority of subsequent allocation requests of the next frame/iteration usually have the same descriptor.
 
-A follow-up task is to implement more sophisticated pooling: if an exact match isn't available, use a closest match (e.g. closest larger buffer)
+    A follow-up task is to implement more sophisticated pooling: if an exact match isn't available, use a closest match (e.g. closest larger buffer)
 
-See [resource types and limitations](resources.md) and the
-[buffer pool implementation](../../source/slang-hgvm/slang-hgvm-buffer-pool.h).
+    See [resource types and limitations](resources.md) and the
+    [buffer pool implementation](../../source/slang-hgvm/slang-hgvm-buffer-pool.h).
 
 ## Host and device arithmetic
 

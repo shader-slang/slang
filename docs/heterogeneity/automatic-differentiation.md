@@ -52,24 +52,24 @@ The map callbacks are device code. Their custom dispatch wrappers retain the val
 needed for backward evaluation and accumulate into the supplied gradient tensors.
 Ordinary `Grid::dispatch`, `map`, and `reduce` do not acquire this behavior automatically.
 
-## Rough edges
+???+ note "Rough edges"
 
-**Replay and aliasing.** Differentiable map callbacks can access oher buffers, but subject to the constraint that the accessed data must not be mutated between the forward and backward passes.
-e.g.
+    **Replay and aliasing.** Differentiable map callbacks can access oher buffers, but subject to the constraint that the accessed data must not be mutated between the forward and backward passes.
+    e.g.
 
-```c
-var y = x.dmap((uint1 i, float value) ~ => 2.0 * value + 1.0);
+    ```c
+    var y = x.dmap((uint1 i, float value) ~ => 2.0 * value + 1.0);
 
-// This is okay provided y's data is not mutated later.
-var z = y.dmap((uint1 i, float value) ~ => y[i] * 2.0);
+    // This is okay provided y's data is not mutated later.
+    var z = y.dmap((uint1 i, float value) ~ => y[i] * 2.0);
 
-// e.g. doing this will cause issues
-Grid(size).dispatch((uint i) => y[i] = z[i] * 2.0);
-```
+    // e.g. doing this will cause issues
+    Grid(size).dispatch((uint i) => y[i] = z[i] * 2.0);
+    ```
 
-This will become less of an issue once the custom derivatives use the autodiff 2.0 system to store forward pass context explicitly.
+    This will become less of an issue once the custom derivatives use the autodiff 2.0 system to store forward pass context explicitly.
 
-**Captured gradients.** Tensor backward accumulation uses floating-point atomic addition, which may not be supported on some backends (D3D12, WebGPU, etc..). CUDA is recommended for running the backward passes.
+    **Captured gradients.** Tensor backward accumulation uses floating-point atomic addition, which may not be supported on some backends (D3D12, WebGPU, etc..). CUDA is recommended for running the backward passes.
 
-For differentiable captures and a full optimization loop, see the standalone
-[affine tensor fitting example](../../examples/host-compute/tensor-affine-fit.slang).
+    For differentiable captures and a full optimization loop, see the standalone
+    [affine tensor fitting example](../../examples/host-compute/tensor-affine-fit.slang).
