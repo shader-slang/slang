@@ -135,6 +135,15 @@ Independent HGBC representation checks belong in `tests/hgbc`. Runtime HGVM test
 the feature directory they exercise and use `INTERPRET(hgvm)`. Use
 `-use-test-server -server-count 1` for HGVM tests. The default run discovers only `tests/`.
 
+A test that runs a program on HGVM, which is an `INTERPRET(hgvm)` test or a `DEBUGGER` test, needs
+the device that HGVM creates. slang-test ignores the test when the API of that device is
+unavailable or is not enabled by `-api`, and shows the API in the test name, for example
+`tests/compute/hgvm/textures.slang (dx12)`. The option `-api <name>` after the directive selects
+the API, and so does the `api` argument of the launch request of a DAP test. Without them, or with
+the name `default`, HGVM creates the default device of the platform, which uses D3D12 on Windows,
+Vulkan on Linux and Metal on macOS. A run with `-api cpu+llvm`, such as a CI job without a GPU,
+therefore runs only the HGVM tests that select `-api cpu`.
+
 `$dirname` expands to the test file's parent directory in test arguments and debugger
 `PREFIX-SEND` commands, so external suites can resolve imports independently of the working
 directory. Run an external suite with `-test-dir <suite>/tests -exclude unit-test

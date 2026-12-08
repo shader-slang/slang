@@ -2138,25 +2138,70 @@ static SlangResult _extractSlangCTestRequirements(
     return SLANG_OK;
 }
 
-/// Records the RHI API that a `slangi` command line selects with `-api <name>` as the test's
-/// explicit render API, so that an HGVM interpreter test is ignored when its API is unavailable or
-/// disabled, exactly like a render-test test that selects an API with `-<name>`. Consider
-/// `// TEST:INTERPRET(hgvm): -api cuda`: on a machine without CUDA the test is reported as ignored
-/// instead of failing with a missing NVRTC. `-api default` lets HGVM choose a device at run time,
-/// so it records no requirement.
+/// Returns the render API of the device that HGVM creates when a program names no API. HGVM then
+/// asks slang-rhi for `DeviceType::Default`, and `RHI::createDeviceImpl` creates a D3D12 device on
+/// Windows, a Vulkan device on Linux and a Metal device on macOS. On Windows slang-rhi falls back
+/// to Vulkan when it cannot create a D3D12 device, which does not happen in practice, because
+/// Windows provides the WARP software device.
+static RenderApiType _getHGVMDefaultRenderApi()
+{
+#if SLANG_WINDOWS_FAMILY
+    return RenderApiType::D3D12;
+#elif SLANG_APPLE_FAMILY
+    return RenderApiType::Metal;
+#else
+    return RenderApiType::Vulkan;
+#endif
+}
+
+/// Records the render API of the device that HGVM creates for `apiName`, so that a test that runs
+/// an HGVM program is ignored when the API is unavailable or disabled, exactly like a render-test
+/// test that selects an API with `-<name>`. `apiName` is the value of the `-api` option of
+/// `slangi`, or of the `api` argument of a debug adapter launch request.
+///
+/// Consider `//TEST:INTERPRET(hgvm): -api cuda`: on a machine without CUDA the test is reported as
+/// ignored instead of failing with a missing NVRTC. The name `default` lets HGVM create the default
+/// device of the platform, which is a GPU device too. Consider
+/// `//TEST:INTERPRET(hgvm): -api default` on Windows: the test runs on D3D12, so a run with
+/// `-api cpu+llvm`, which is how the CI jobs without a GPU run, ignores it. A named API is the
+/// explicit render API of the test. The default device is not, because the test line does not
+/// name its API.
+static void _addHGVMDeviceRequirement(
+    const UnownedStringSlice& apiName,
+    TestRequirements* ioRequirements)
+{
+    if (apiName == "default")
+    {
+        ioRequirements->addUsedRenderApi(_getHGVMDefaultRenderApi());
+        return;
+    }
+
+    const RenderApiType renderApiType = RenderApiUtil::findApiTypeByName(apiName);
+    ioRequirements->explicitRenderApi = renderApiType;
+    ioRequirements->addUsedRenderApi(renderApiType);
+}
+
+/// Returns the name of the API that the option `-api <name>` selects among the `slangi` arguments
+/// `args`, or `default` when the arguments do not have the option.
+static String _getSlangiApiName(const List<String>& args)
+{
+    const Index index = args.indexOf("-api");
+    return index >= 0 && index + 1 < args.getCount() ? args[index + 1] : String("default");
+}
+
+/// Records the device that a `slangi` command line needs. `slangi` runs a program on HGVM, which
+/// creates the device that `-api <name>` selects, or the default device without the option. The
+/// legacy bytecode interpreter, which `-legacy` selects, creates no device.
 static SlangResult _extractSlangiTestRequirements(
     const CommandLine& cmdLine,
     TestRequirements* ioRequirements)
 {
-    String apiName;
-    if (SLANG_FAILED(_extractArg(cmdLine, "-api", apiName)) || apiName == "default")
+    if (_hasOption(cmdLine.m_args, "-legacy"))
     {
         return SLANG_OK;
     }
 
-    const RenderApiType renderApiType = RenderApiUtil::findApiTypeByName(apiName.getUnownedSlice());
-    ioRequirements->explicitRenderApi = renderApiType;
-    ioRequirements->addUsedRenderApi(renderApiType);
+    _addHGVMDeviceRequirement(_getSlangiApiName(cmdLine.m_args).getUnownedSlice(), ioRequirements);
     return SLANG_OK;
 }
 
@@ -2180,9 +2225,14 @@ static SlangResult _extractTestRequirements(const CommandLine& cmdLine, TestRequ
     {
         return _extractSlangCTestRequirements(cmdLine, ioInfo);
     }
-    else if (exeName == "slangi" || exeName == "slang")
+    else if (exeName == "slangi")
     {
         return _extractSlangiTestRequirements(cmdLine, ioInfo);
+    }
+    else if (exeName == "slang")
+    {
+        // The dispatcher tests run commands that create no device, such as `slang version`.
+        return SLANG_OK;
     }
     else if (exeName == "slang-reflection-test")
     {
@@ -4062,19 +4112,28 @@ TestResult runDebuggerTest(TestContext* context, TestInput& input)
             "DEBUGGER requires mode=CLI|DAP, a nonempty prefix, and optional precompile=0|1|2|3");
         return TestResult::Fail;
     }
-    if (context->isCollectingRequirements())
-        return TestResult::Pass;
-
     String source, error;
     List<String> commands;
-    if (SLANG_FAILED(File::readAllText(input.filePath, source)) ||
-        SLANG_FAILED(collectDebuggerCommands(
-            source,
-            input.filePath,
-            prefix,
-            commands,
-            error,
-            mode == "DAP")))
+    const bool hasScript = SLANG_SUCCEEDED(File::readAllText(input.filePath, source)) &&
+                           SLANG_SUCCEEDED(collectDebuggerCommands(
+                               source,
+                               input.filePath,
+                               prefix,
+                               commands,
+                               error,
+                               mode == "DAP"));
+    if (context->isCollectingRequirements())
+    {
+        // The session runs the program on HGVM, like an INTERPRET(hgvm) line, so the test needs
+        // the device that HGVM creates. A CLI session passes the arguments of the test line to
+        // `slangi`, so `-api <name>` among them selects the API. A DAP session starts the adapter
+        // without them, and the launch request of the script selects the API.
+        const String apiName = mode == "DAP" ? findDebuggerDAPLaunchApi(commands)
+                                             : _getSlangiApiName(input.testOptions->args);
+        _addHGVMDeviceRequirement(apiName.getUnownedSlice(), context->getTestRequirements());
+        return TestResult::Pass;
+    }
+    if (!hasScript)
     {
         reporter.messageFormat(
             TestMessageType::RunError,
@@ -6711,6 +6770,15 @@ TestResult runTest(
     return TestResult::Fail;
 }
 
+/// Returns true for the commands that run a program with `slangi`, which are INTERPRET and
+/// DEBUGGER. `slangi` selects the API of its device with `-api <name>` or with a debug adapter
+/// launch request, and it creates the device outside render-test's device cache, so these
+/// commands use neither render-test's `-<api>` flags nor its `-device-group`.
+static bool _isSlangiCommand(const String& command)
+{
+    return command == "INTERPRET" || command == "DEBUGGER";
+}
+
 static void _calcSynthesizedTests(
     TestContext* context,
     RenderApiType synthRenderApiType,
@@ -6727,9 +6795,9 @@ static void _calcSynthesizedTests(
         const auto& requirements = srcTest.requirements;
 
         // A synthesized test retargets a render-test command line by appending render-test's
-        // `-<api>` flag (and dropping `-cpu` for CUDA). An interpreter test selects its API with
-        // slangi's `-api <name>` instead, which that rewrite cannot retarget.
-        if (srcTest.options.command == "INTERPRET")
+        // `-<api>` flag (and dropping `-cpu` for CUDA). A test that runs `slangi` selects its API
+        // in another way, which that rewrite cannot retarget.
+        if (_isSlangiCommand(srcTest.options.command))
         {
             continue;
         }
@@ -7279,10 +7347,10 @@ struct DeviceTestList
 // number of Direct3D 12, then `x`, which marks the experimental features.
 static String _getDeviceOrderKey(const TestDetails& details)
 {
-    // An interpreter test runs `slangi`, which creates its own device in each run and does not
-    // take render-test's `-device-group`. Its `-api <name>` is a used API only so that the test is
-    // ignored when that API is unavailable, so the test has no cached device to order by.
-    if (details.options.command == "INTERPRET")
+    // A test that runs `slangi` does not take render-test's `-device-group`. Its API is a used API
+    // only so that the test is ignored when that API is unavailable, so the test has no cached
+    // device to order by.
+    if (_isSlangiCommand(details.options.command))
         return String();
 
     // These APIs use a device from the cache of render-test. CPU devices are cheap, so they are

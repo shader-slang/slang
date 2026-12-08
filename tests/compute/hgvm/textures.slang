@@ -39,7 +39,9 @@ RWTexture2D<float4> passThrough(RWTexture2D<float4> texture)
 [numthreads(1, 1, 1)]
 void writeColor<let format : int>(RWTexture2D<float4, 0, format> texture)
 {
-    texture[uint2(1, 2)] = float4(0.25, 0.5, 0.75, 1.0);
+    // The components are multiples of 1/255, so an 8-bit UNORM texture stores them exactly. A
+    // value between two steps, such as 0.5, is stored as 127 or as 128, depending on the device.
+    texture[uint2(1, 2)] = float4(0.2, 0.4, 0.6, 1.0);
 }
 
 [shader("compute")]
@@ -47,7 +49,7 @@ void writeColor<let format : int>(RWTexture2D<float4, 0, format> texture)
 void checkColor(RWTexture2D<float4> texture, RWStructuredBuffer<uint> result)
 {
     float4 actual = texture[uint2(1, 2)];
-    result[0] = all(actual == float4(0.25, 0.5, 0.75, 1.0)) ? 1 : 0;
+    result[0] = all(actual == float4(0.2, 0.4, 0.6, 1.0)) ? 1 : 0;
 }
 
 [shader("compute")]
@@ -69,7 +71,7 @@ void copyUInt(RWTexture2D<uint> texture, RWStructuredBuffer<uint> result)
 void checkUnorm(RWTexture2D<float4, 0, 10> texture, RWStructuredBuffer<uint> result)
 {
     float4 actual = texture[uint2(1, 2)];
-    result[0] = all(uint4(actual * 255.0f + 0.5f) == uint4(64, 127, 191, 255)) ? 1 : 0;
+    result[0] = all(uint4(actual * 255.0f + 0.5f) == uint4(51, 102, 153, 255)) ? 1 : 0;
 }
 
 [host]
