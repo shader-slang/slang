@@ -1,4 +1,3 @@
-//TEST_CATEGORY(wave-mask, compute)
 // Disabled because main tests is wave-shuffle.slang, this just tests VK
 //TEST:COMPARE_COMPUTE(targets=vk+glsl+dx12+cuda):
 

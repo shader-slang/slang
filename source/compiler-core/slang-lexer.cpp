@@ -298,9 +298,6 @@ static int _peek(Lexer* lexer, int offset = 0)
         // Default case is to just hand along the byte we read as an ASCII code point.
     } while (offset--);
 
-    // If we encounter a \0, return kEOF.
-    // if (c == 0)
-    //    return kEOF;
     return c;
 }
 
@@ -385,9 +382,15 @@ static int _advance(Lexer* lexer)
             }
         }
 
-        // If we encounter a \0, return kEOF, and move stream cursor to the end.
-        if (c == 0 || isInvalidStream)
+        // An embedded NUL is returned as a regular code point so the rest of the file is
+        // still lexed; _lexTokenImpl diagnoses it as an illegal character. An invalid
+        // stream means the input ended in the middle of a multi-byte UTF-8 sequence, so
+        // the cursor is already at the end of input here.
+        if (isInvalidStream)
         {
+            // Fail loudly if a future change sets the flag with input remaining, rather
+            // than silently discarding it.
+            SLANG_ASSERT(lexer->m_cursor == lexer->m_end);
             lexer->m_cursor = lexer->m_end;
         }
 
@@ -1756,6 +1759,16 @@ static void _lexStringLiteralBody(Lexer* lexer, char quote)
             }
             return;
 
+        case 0:
+            // An embedded NUL cannot be part of a literal; diagnose it and keep
+            // scanning so the rest of the input is still lexed.
+            if (auto sink = lexer->getDiagnosticSink())
+            {
+                diagnose(sink, _getSourceLoc(lexer), LexerDiagnostics::illegalCharacterHex, "0");
+            }
+            _advance(lexer);
+            continue;
+
         case '\\':
             // We'll do only the bare minimum escape processing to detect
             // correctly the end of the literal. The escape diagnostics is done
@@ -1821,6 +1834,17 @@ static void _lexRawStringLiteralBody(Lexer* lexer)
                 diagnose(sink, _getSourceLoc(lexer), LexerDiagnostics::endOfFileInLiteral);
             }
             return;
+
+        case 0:
+            // An embedded NUL cannot be part of a literal; diagnose it and keep
+            // scanning so the rest of the input is still lexed.
+            if (auto sink = lexer->getDiagnosticSink())
+            {
+                diagnose(sink, _getSourceLoc(lexer), LexerDiagnostics::illegalCharacterHex, "0");
+            }
+            _advance(lexer);
+            continue;
+
         default:
             _advance(lexer);
             continue;

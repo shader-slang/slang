@@ -1,6 +1,6 @@
-//DISABLE_TEST(compute, vulkan):COMPARE_COMPUTE_EX:-vk -compute -shaderobj -output-using-type
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj -output-using-type
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-cuda -compute -shaderobj -output-using-type
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-vk -compute -shaderobj -output-using-type
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj -output-using-type
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-cuda -compute -shaderobj -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;
@@ -22,7 +22,7 @@ struct myvector<T : IDFloat, let N : int> : IDifferentiable
 
     [DerivativeMember(Differential.values)]
     T values[N];
-    
+
     [Differentiable]
     __init(T c)
     {
@@ -127,7 +127,7 @@ DifferentialPair<T> dot_fwd_diff<T : IDFloat, let N : int>(dpvector<T, N> a, dpv
     {
         curr_p = curr_p + (a.p.values[i] * b.p.values[i]);
         curr_d = T.dadd(
-                    curr_d, 
+                    curr_d,
                     T.dadd(
                         __mul_p_d(a.p.values[i], b.d.values[i]),
                         __mul_p_d(b.p.values[i], a.d.values[i])));
@@ -333,7 +333,7 @@ G f<G : MyLinearArithmeticDifferentiableType>(G x)
     G a = x + x;
     G b = x * x;
 
-    return a * a + G.lscale((Real)3.0, x); 
+    return a * a + G.lscale((Real)3.0, x);
 }
 
 
