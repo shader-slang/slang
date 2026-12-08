@@ -318,6 +318,7 @@ SlangResult CUDASourceEmitter::calcTypeName(IRType* type, CodeGenTarget target, 
                 auto elemCount = int(getIntVal(coopVecType->getElementCount()));
                 auto elemType = coopVecType->getElementType();
 
+                m_extensionTracker->requireOptiX();
                 out << "OptixCoopVec<" << getBuiltinTypeName(elemType->getOp()) << ", " << elemCount
                     << ">";
                 return SLANG_OK;
@@ -735,6 +736,11 @@ void CUDASourceEmitter::emitIntrinsicCallExprImpl(
     {
         m_extensionTracker->requireBaseType(BaseType::Half);
     }
+    else if (intrinsicDefinition.startsWith(toSlice("optix")))
+    {
+        // OptiX device intrinsics (for example `optixCoopVecLoad`) need the OptiX headers.
+        m_extensionTracker->requireOptiX();
+    }
 
     Super::emitIntrinsicCallExprImpl(inst, intrinsicDefinition, intrinsicInst, inOuterPrec);
 }
@@ -974,6 +980,7 @@ bool CUDASourceEmitter::tryEmitInstStmtImpl(IRInst* inst)
                 return true;
             }
 
+            m_extensionTracker->requireOptiX();
             m_writer->emit("optixCoopVecOuterProductAccumulate(");
             emitOperand(outerProduct->getA(), getInfo(EmitOp::General));
             m_writer->emit(", ");
@@ -1015,6 +1022,7 @@ bool CUDASourceEmitter::tryEmitInstStmtImpl(IRInst* inst)
                 return true;
             }
 
+            m_extensionTracker->requireOptiX();
             m_writer->emit("optixCoopVecReduceSumAccumulate(");
             emitOperand(reduceSum->getValue(), getInfo(EmitOp::General));
             m_writer->emit(", (CUdeviceptr)(&(");
@@ -1337,6 +1345,7 @@ bool CUDASourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOu
                 }
             }
 
+            m_extensionTracker->requireOptiX();
             m_writer->emit("(");
             m_writer->emit("slangOptixCoopVecMatMul<");
             emitType(inst->getDataType());

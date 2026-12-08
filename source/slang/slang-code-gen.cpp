@@ -595,6 +595,10 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
             {
                 options.flags |= CompileOptions::Flag::EnableFloat8;
             }
+            if (cudaTracker->isOptiXRequired())
+            {
+                options.flags |= CompileOptions::Flag::RequiresOptix;
+            }
         }
         else if (ShaderExtensionTracker* glslTracker = as<ShaderExtensionTracker>(extensionTracker))
         {
@@ -956,10 +960,11 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
             }
         }
 
-        // The generated code needs the OptiX headers for ray-tracing stages, and for compute
-        // code that uses OptiX cooperative vectors (`optix_coopvec` capability).
-        if (options.pipelineType == DownstreamCompileOptions::PipelineType::RayTracing ||
-            getTargetCaps().implies(CapabilityAtom::optix_coopvec))
+        // The generated code needs the OptiX headers for ray-tracing stages. Compute code that
+        // uses OptiX device APIs (for example OptiX cooperative vectors) sets `RequiresOptix`
+        // above, from the CUDA extension tracker, based on what was actually emitted. Having
+        // `optix_coopvec` in the target capabilities alone does not require OptiX.
+        if (options.pipelineType == DownstreamCompileOptions::PipelineType::RayTracing)
         {
             options.flags |= DownstreamCompileOptions::Flag::RequiresOptix;
         }
