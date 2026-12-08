@@ -6021,6 +6021,84 @@ err(
     span { loc = "location", message = "Sequential ID '~id:Int' is assigned to both '~firstType' and '~secondType' for interface '~interfaceType', so dynamic dispatch on that ID is ambiguous. Give each conformance a distinct ID." }
 )
 
+err(
+    "conformance-requires-explicit-id",
+    50106,
+    "conformance to an interface requiring explicit IDs has no ID",
+    span { loc = "location", message = "Interface '~interfaceType' is marked [__RequiresExplicitConformanceIDs], so this conformance must attach an explicit ID with [__ConformanceID(...)]." }
+)
+
+err(
+    "interface-refines-requires-explicit-conformance-id",
+    50107,
+    "interface refines an interface that requires explicit conformance IDs",
+    span { loc = "location", message = "Interface '~refinedInterface' refines interface '~baseInterface', which is marked [__RequiresExplicitConformanceIDs]. Refining such an interface is not currently supported." }
+)
+
+err(
+    "duplicate-explicit-conformance-id",
+    50108,
+    "duplicate explicit conformance ID",
+    span { loc = "location", message = "Explicit conformance ID '~id:Int' is already used by another declared conformance to interface '~interfaceType'. Give each conformance a distinct ID." },
+    note { message = "the first conformance to use ID '~id:Int' on interface '~interfaceType' is here", span { loc = "firstLocation" } }
+)
+
+err(
+    "conformance-id-on-non-interface",
+    50109,
+    "conformance ID attribute on a non-interface base",
+    span { loc = "location", message = "[__ConformanceID(...)] can only be attached to a conformance to an interface, and '~baseType' is not an interface." }
+)
+
+err(
+    "invalid-conformance-id-value",
+    50110,
+    "invalid conformance ID value",
+    span { loc = "location", message = "The conformance ID given to [__ConformanceID(...)] must be a compile-time constant expression of integer or enum type, in the non-negative 32-bit range." }
+)
+
+err(
+    "conflicting-explicit-conformance-id",
+    50111,
+    "conflicting explicit conformance IDs",
+    span { loc = "location", message = "Conformance of '~concreteType' to interface '~interfaceType' is given explicit ID '~sourceId:Int' with [__ConformanceID(...)] and ID '~overrideId:Int' by the API or `-conformance` option. The two explicit sources of the same ID must agree; remove one or make them match." }
+)
+
+err(
+    "conformance-id-on-refinement",
+    50112,
+    "conformance ID attribute on an interface refinement",
+    span { loc = "location", message = "[__ConformanceID(...)] can only be attached to a conformance that produces its own witness table, but '~interfaceType' is being refined here, so the ID would have no effect. Attach the ID to the types that conform to '~interfaceType' instead." }
+)
+
+err(
+    "conformance-id-on-generic-conformance",
+    50113,
+    "conformance ID attribute on a generic conformance",
+    span { loc = "location", message = "[__ConformanceID(...)] is not supported on a generic conformance yet: every instantiation would share ID '~id:Int', which cannot identify one of them. Use a non-generic conformance, or let this one receive an automatically assigned ID." }
+)
+
+err(
+    "conformance-id-unavailable-on-conjunction",
+    50114,
+    "explicit conformance ID unavailable on a conjunction element",
+    span { loc = "location", message = "Interface '~interfaceType' requires an explicit conformance ID, but this base is a later element of an `&` conjunction, which cannot carry [__ConformanceID(...)]. Name the interface as the first element of the conjunction, or in its own inheritance clause." }
+)
+
+err(
+    "conformance-id-on-alias",
+    50115,
+    "conformance ID attribute on a link-time type alias",
+    span { loc = "location", message = "[__ConformanceID(...)] cannot be attached to the conformance of a link-time type alias: '~aliasType' delegates its conformance to the aliased implementation, whose witness table carries that implementation's own ID. Attach the attribute to the implementation's conformance instead." }
+)
+
+err(
+    "generic-conformance-requires-explicit-id",
+    50116,
+    "generic conformance to an interface requiring explicit IDs",
+    span { loc = "location", message = "Interface '~interfaceType' requires an explicit conformance ID, but this conformance is generic: each instantiation would need its own distinct ID, which a generic conformance cannot spell. Conform with a non-generic type instead." }
+)
+
 standalone_note(
     "dynamic-dispatch-code-generated-here",
     50102,
