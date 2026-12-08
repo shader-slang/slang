@@ -6995,7 +6995,8 @@ static String _getTestOutputStem(
 }
 
 // A test that the scheduler orders by its device key: a subtest of a test file, or a unit test.
-// The scheduler collects all the tests, sorts them by the key, and runs them in this order.
+// The scheduler collects all the tests, sorts them by the key, and runs them in this order. The
+// tests of one file that need no device are one item, because they run in the order of the file.
 struct ScheduledTest
 {
     /// The tests with the same key use the same device. The key is empty when the test needs no
@@ -7252,12 +7253,15 @@ static SlangResult _runTestsOnFile(
     const bool fileHasRunnableApiTest =
         !context->options.compileTest && _hasRunnableApiTest(context, testList.tests);
 
+    // The tests of this file that need no GPU device, in the order that they run.
+    List<std::function<void()>> testsWithoutDevice;
+
     // We have found a test to run!
     for (Index orderIdx = 0; orderIdx < testOrder.getCount(); orderIdx++)
     {
         // Stop scheduling new tests if too many consecutive failures suggest a systemic issue.
         if (context->stopSchedulingTests.load())
-            return SLANG_OK;
+            break;
 
         Index subTestIndex = testOrder[orderIdx];
         auto& testDetails = testList.tests[subTestIndex];
@@ -7427,16 +7431,27 @@ static SlangResult _runTestsOnFile(
                 options.args.add(deviceKey);
             }
             const String testNameString = testName.produceString();
+            auto runTest = [=]()
+            {
+                TestReporter::TestScope scope(context->getTestReporter(), testNameString);
+                _runTestAndRecordResult(context, filePath, outputStem, testNameString, options);
+            };
+
+            // A test that needs no device can read a file that an earlier test of the same file
+            // writes. For example, `//TEST:COMPILE: a.slang -o a.slang-lib` comes before
+            // `//TEST:SIMPLE: b.slang -r a.slang-lib`. So these tests run in order, in the one
+            // item that we add after the loop.
+            if (deviceKey.getLength() == 0)
+            {
+                testsWithoutDevice.add(runTest);
+                continue;
+            }
 
             ScheduledTest scheduledTest;
             scheduledTest.deviceKey = deviceKey;
             scheduledTest.fileOrder = fileOrder;
             scheduledTest.subTestIndex = orderIdx;
-            scheduledTest.run = [=]()
-            {
-                TestReporter::TestScope scope(context->getTestReporter(), testNameString);
-                _runTestAndRecordResult(context, filePath, outputStem, testNameString, options);
-            };
+            scheduledTest.run = runTest;
 
             std::lock_guard<std::mutex> lock(scheduledTests.mutex);
             scheduledTests.tests.add(scheduledTest);
@@ -7476,6 +7491,24 @@ static SlangResult _runTestsOnFile(
                 context->reportTestFailure();
             }
         }
+    }
+
+    if (testsWithoutDevice.getCount())
+    {
+        ScheduledTest scheduledTest;
+        scheduledTest.fileOrder = fileOrder;
+        scheduledTest.run = [context, testsWithoutDevice]()
+        {
+            for (const auto& runTest : testsWithoutDevice)
+            {
+                if (context->stopSchedulingTests.load())
+                    break;
+                runTest();
+            }
+        };
+
+        std::lock_guard<std::mutex> lock(scheduledTests.mutex);
+        scheduledTests.tests.add(scheduledTest);
     }
 
     return SLANG_OK;
@@ -7653,20 +7686,37 @@ static void runTestsInDeviceOrder(
             return a.subTestIndex < b.subTestIndex;
         });
 
-    if (useMultiThread)
+    // The tests that need a device can use the files that the tests of the same file write
+    // without a device, so the first test that needs a device starts after the last test that
+    // needs none. The tests that need no device have the empty key, and they are at the start.
+    Index firstDeviceTest = 0;
+    while (firstDeviceTest < scheduledTests.getCount() &&
+           scheduledTests[firstDeviceTest].deviceKey.getLength() == 0)
     {
-        runTestsInParallel(
-            context,
-            (int)scheduledTests.getCount(),
-            [&](int index) { scheduledTests[index].run(); });
+        firstDeviceTest++;
     }
-    else
+
+    const Index ranges[][2] = {
+        {0, firstDeviceTest},
+        {firstDeviceTest, scheduledTests.getCount()},
+    };
+    for (const auto& range : ranges)
     {
-        for (auto& test : scheduledTests)
+        if (useMultiThread)
         {
-            if (context->stopSchedulingTests.load())
-                break;
-            test.run();
+            runTestsInParallel(
+                context,
+                (int)(range[1] - range[0]),
+                [&](int index) { scheduledTests[range[0] + index].run(); });
+        }
+        else
+        {
+            for (Index i = range[0]; i < range[1]; i++)
+            {
+                if (context->stopSchedulingTests.load())
+                    break;
+                scheduledTests[i].run();
+            }
         }
     }
 }
