@@ -5,6 +5,7 @@
 // and a variable declared without an initializer would each produce a reference to no object,
 // so they are rejected. An optional reference is `none` or refers to an object, so a variable
 // that holds one is not left uninitialized either.
+// `tests/diagnostics/class-construction-accepted.slang` covers the accepted forms, and
 // `tests/diagnostics/class-reference-initialization.slang` covers fields and `out` parameters,
 // which constructors and functions must assign.
 
@@ -171,16 +172,4 @@ void use()
                                  ^^^ could not infer generic argument for parameter 'T'
     */
 
-    let fine = new Counter();
-    let withGenericArgument = new WithGenericInit(1);
-    Holder holderFromList = { new Counter() };
-    WithStaticMember withStaticMember = {};
-    let alsoFine = new WithInit();
-    let holder = Holder(new Counter());
-    HolderWithDefault defaultConstructed;
-    Optional<Counter> absent;
-    Counter counterPair[2] = { new Counter(), new Counter() };
-    Optional<Counter> optionalPair[2] = { none, none };
-    OptionalHolder optionalHolder = {};
-    Tuple<Optional<Counter>, int> initializedTuple = Tuple<Optional<Counter>, int>(none, 1);
 }

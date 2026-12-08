@@ -2269,7 +2269,7 @@ public:
     // minimum supported version when those values change so older modules are rejected before
     // their node IDs can be decoded as different AST classes.
     const static UInt k_minSupportedModuleVersion = 45;
-    const static UInt k_maxSupportedModuleVersion = 45;
+    const static UInt k_maxSupportedModuleVersion = 46;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

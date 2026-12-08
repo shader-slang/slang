@@ -192,3 +192,133 @@ void assignOptionalOnOnePath(out Optional<Counter> counter, bool flag)
 void assignOptional(out Optional<Counter> counter) { counter = none; }
 
 void forward(out Counter counter) { assign(counter); }
+
+// A struct is assigned one field at a time, whether it is an `out` parameter or a field of the
+// value under construction. Assigning only some of its class references leaves the rest
+// unassigned.
+struct Pair
+{
+    Counter first;
+    Counter second;
+    int count;
+}
+
+void fillPair(out Pair pair)
+{
+    pair.first = new Counter();
+    pair.second = new Counter();
+    pair.count = 2;
+}
+
+void fillHalfOfPair(out Pair pair)
+{
+    pair.first = new Counter();
+    pair.count = 1;
+}
+/*CHECK:
+^ out parameter that holds a class reference is not assigned
+^ returning without assigning out parameter 'pair', which holds a class reference
+*/
+
+class HoldsPair
+{
+    Pair pair;
+    __init()
+    {
+        pair.first = new Counter();
+        pair.second = pair.first;
+        pair.count = 2;
+    }
+}
+
+// An array is assigned as a whole, from an initializer list or another array, rather than one
+// element at a time.
+class HoldsArray
+{
+    Counter counters[2];
+    __init()
+/*CHECK:
+    ^^^^^^ constructor returns without initializing a field that holds a class reference
+    ^^^^^^ constructor returns without initializing field 'counters', which holds a class reference
+*/
+    {
+        counters[0] = new Counter();
+//CHECK:        ^ an array that holds a class reference must be initialized as a whole
+//CHECK:        ^ 'counters' is an array that holds a class reference; assign the whole array, for example from an initializer list, instead of its elements
+        counters[1] = new Counter();
+//CHECK:        ^ an array that holds a class reference must be initialized as a whole
+//CHECK:        ^ 'counters' is an array that holds a class reference; assign the whole array, for example from an initializer list, instead of its elements
+    }
+}
+
+class HoldsArrayAssignedAsWhole
+{
+    Counter counters[2];
+    __init() { counters = { new Counter(), new Counter() }; }
+}
+
+// A struct constructor that never assigns its class reference leaves it uninitialized, even when
+// its body is empty.
+struct EmptyConstructor
+{
+    Counter counter;
+    __init() {}
+/*CHECK:
+    ^^^^^^ constructor returns without initializing a field that holds a class reference
+    ^^^^^^ constructor returns without initializing field 'counter', which holds a class reference
+*/
+}
+
+// A non-copyable type returns the value it constructs through a hidden parameter, which the check
+// treats as the value under construction.
+[__NonCopyableType]
+struct NonCopyableHolder
+{
+    Counter counter;
+    __init() {}
+/*CHECK:
+    ^^^^^^ constructor returns without initializing a field that holds a class reference
+    ^^^^^^ constructor returns without initializing field 'counter', which holds a class reference
+*/
+}
+
+// A generic constructor of a generic type is checked like any other constructor.
+__generic<T>
+class GenericClass
+{
+    Counter counter;
+    T value;
+    __init<U>(U input, T v) { value = v; }
+/*CHECK:
+    ^^^^^^ constructor returns without initializing a field that holds a class reference
+    ^^^^^^ constructor returns without initializing field 'counter', which holds a class reference
+*/
+}
+
+__generic<T>
+struct GenericStruct
+{
+    Counter counter;
+    __init<U>(U input) {}
+/*CHECK:
+    ^^^^^^ constructor returns without initializing a field that holds a class reference
+    ^^^^^^ constructor returns without initializing field 'counter', which holds a class reference
+*/
+}
+
+// A struct that inherits from another struct holds the class references of its base.
+struct Base
+{
+    Counter counter;
+    __init() { counter = new Counter(); }
+}
+
+struct Derived : Base
+//CHECK:         ^^^^ support for inheritance is unstable and will be removed in future language versions, consider using composition instead
+{
+    int extra;
+}
+
+void leaveDerived(out Derived derived) {}
+//CHECK:                                ^ out parameter that holds a class reference is not assigned
+//CHECK:                                ^ returning without assigning out parameter 'derived', which holds a class reference

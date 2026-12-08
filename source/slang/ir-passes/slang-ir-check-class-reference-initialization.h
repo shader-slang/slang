@@ -16,6 +16,10 @@ class DiagnosticSink;
 /// - A function assigns each `out` parameter marked with `HoldsClassReferenceDecoration` before it
 ///   returns, and does not read the parameter before assigning it.
 ///
+/// Storage of a struct type can be assigned one field at a time, so `s.counter = new Counter();`
+/// assigns an `out S s` whose only class reference is `counter`. An array is assigned as a whole:
+/// writing its elements one at a time does not count as initializing it (E41044).
+///
 /// A field such as `Optional<Counter> spare;` passes without an explicit assignment, because
 /// the default constructor of `Optional` gives it an initializer that every constructor runs;
 /// `Optional<Counter> spares[2];` has no such initializer and needs one.

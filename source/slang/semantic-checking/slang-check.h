@@ -42,7 +42,9 @@ Type* unwrapModifiedType(Type* type);
 ///   value of an optional reference, so such a type has a default value.
 /// - `Counter`, `Counter[2]` and `struct Holder { Counter counter; }` hold a required reference:
 ///   one that always refers to an object. Only `new` creates that object, so such a type has no
-///   default value.
+///   zero or synthesized default value; storage of the type is initialized by an initializer or
+///   by an explicit constructor, such as a default constructor of `Holder` that assigns
+///   `counter`.
 ///
 /// Storage of a type that holds either kind is never left uninitialized, because uninitialized
 /// storage is neither `none` nor a reference to an object: `Counter counters[2];` and

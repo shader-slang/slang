@@ -5666,6 +5666,13 @@ err(
 )
 
 err(
+    "array-holding-class-reference-initialized-by-element",
+    41044,
+    "an array that holds a class reference must be initialized as a whole",
+    span { loc = "location", message = "'~name' is an array that holds a class reference; assign the whole array, for example from an initializer list, instead of its elements" }
+)
+
+err(
     "cannot-default-initialize-resource",
     41032,
     "cannot default-initialize resource type",

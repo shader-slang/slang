@@ -2423,13 +2423,15 @@ void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerCallees(
                 if (!callee || isTargetIntrinsic(callee) || !declaredFuncs.add(callee))
                     continue;
 
-                // The declaration carries the same storage class as the definition that
-                // `emitSimpleFuncImpl` emits, because C++ rejects a function that is first
-                // declared with external linkage and then defined `static`.
+                // A callee that this module defines is declared with the same storage class as
+                // the definition that `emitSimpleFuncImpl` emits, because C++ rejects a function
+                // that is first declared with external linkage and then defined `static`. A
+                // callee without a body, such as an `__extern_cpp` function, is defined elsewhere
+                // and keeps external linkage.
                 const bool isExternC = shouldWrapInExternCBlock(callee);
                 if (isExternC)
                     m_writer->emit("extern \"C\" {\n");
-                if (!isPublicOrExportedFunc(callee))
+                if (isDefinition(callee) && !isPublicOrExportedFunc(callee))
                     m_writer->emit("static ");
                 emitForwardDeclaration(callee);
                 if (isExternC)

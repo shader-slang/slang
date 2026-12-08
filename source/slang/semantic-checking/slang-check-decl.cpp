@@ -5701,6 +5701,9 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
         if (auto knownKind = structKinds.tryGetValue(type))
             return *knownKind;
         structKinds[type] = HeldClassReferenceKind::None;
+        // A struct that inherits from another struct holds the fields of its base as well.
+        if (auto baseStructType = findBaseStructType(astBuilder, structDeclRef))
+            addMember(baseStructType);
         for (auto fieldDeclRef : getFields(astBuilder, structDeclRef, MemberFilterStyle::Instance))
             addMember(getType(astBuilder, fieldDeclRef));
         structKinds[type] = kind;

@@ -2,5 +2,5 @@ result code = 0
 standard error = {
 }
 standard output = {
-point: 3 4, counter: 8
+point: 3 4, counter: 8, tripled: 6
 }

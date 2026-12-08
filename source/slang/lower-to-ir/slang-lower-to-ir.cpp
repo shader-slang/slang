@@ -12733,6 +12733,13 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                         (IRStructKey*)getSimpleVal(context, ensureDecl(context, inheritanceDecl));
                     auto irSuperType = lowerType(subContext, superType.type);
                     subBuilder->createStructField(irAggType, superKey, irSuperType);
+
+                    // The member for the base type holds the class references of the base, which
+                    // constructors must initialize like those of any other field.
+                    if (getHeldClassReferenceKind(context->astBuilder, superType.type) !=
+                            HeldClassReferenceKind::None &&
+                        !superKey->findDecoration<IRHoldsClassReferenceDecoration>())
+                        subBuilder->addDecoration(superKey, kIROp_HoldsClassReferenceDecoration);
                 }
             }
         }
@@ -14128,15 +14135,20 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     addVarDecorations(context, irParam, paramDecl);
                     subBuilder->addHighLevelDeclDecoration(irParam, paramDecl);
                     irParam->sourceLoc = paramDecl->loc;
-
-                    // An `out` parameter that holds a class reference, optional or required, must
-                    // be assigned before the function returns, which
-                    // `checkClassReferenceInitialization` verifies.
-                    if (paramInfo.actualParamPassingModeToUse == ParamPassingMode::Out &&
-                        getHeldClassReferenceKind(context->astBuilder, paramDecl->getType()) !=
-                            HeldClassReferenceKind::None)
-                        subBuilder->addDecoration(irParam, kIROp_HoldsClassReferenceDecoration);
                 }
+
+                // An `out` parameter that holds a class reference, optional or required, must be
+                // assigned before the function returns, which `checkClassReferenceInitialization`
+                // verifies. The same holds for the return destination through which the
+                // constructor of a non-copyable type returns the value it constructs; the check
+                // treats that parameter as the value under construction.
+                const bool isCheckedOutParam =
+                    paramInfo.decl || (paramInfo.isReturnDestination && as<ConstructorDecl>(decl));
+                if (isCheckedOutParam &&
+                    paramInfo.actualParamPassingModeToUse == ParamPassingMode::Out &&
+                    getHeldClassReferenceKind(context->astBuilder, paramInfo.type) !=
+                        HeldClassReferenceKind::None)
+                    subBuilder->addDecoration(irParam, kIROp_HoldsClassReferenceDecoration);
 
                 // We will also add a name hint to the parameter. This will
                 // often be computed from the AST-level declaration (for an IR
@@ -15712,6 +15724,13 @@ RefPtr<IRModule> generateIRForTranslationUnit(
     }
 
 
+    // A class reference is never null. That is a rule of the language rather than a lint, so we
+    // check that constructors and `out` parameters assign class references even when
+    // non-essential validation is disabled. The check reads the storage of a struct constructor
+    // as lowering emits it, a `var` with stores to its fields, so it runs before SSA construction
+    // promotes that `var` to values.
+    checkClassReferenceInitialization(module, compileRequest->getSink());
+
     // Next, attempt to promote local variables to SSA
     // temporaries and do basic simplifications.
     //
@@ -15797,11 +15816,6 @@ RefPtr<IRModule> generateIRForTranslationUnit(
         if (!changed)
             break;
     }
-
-    // A class reference is never null. That is a rule of the language rather than a lint, so we
-    // check that constructors and `out` parameters assign class references even when
-    // non-essential validation is disabled.
-    checkClassReferenceInitialization(module, compileRequest->getSink());
 
     if (compileRequest->getLinkage()->m_optionSet.shouldRunNonEssentialValidation())
     {
