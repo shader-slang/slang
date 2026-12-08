@@ -4813,6 +4813,10 @@ struct SemanticsDeclVisitorBase : public SemanticsVisitor
     void checkModule(ModuleDecl* programNode);
 
     ConstructorDecl* createCtor(AggTypeDecl* decl, DeclVisibility ctorVisibility);
+
+    /// Add the destroy function of the class `decl` to its members, and return it; see
+    /// `findClassDestroyFunc`.
+    FuncDecl* createClassDestroyFunc(ClassDecl* decl);
 };
 
 bool isUnsizedArrayType(Type* type);

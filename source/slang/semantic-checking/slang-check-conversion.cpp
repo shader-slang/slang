@@ -343,15 +343,18 @@ BuiltinConversionKind SemanticsVisitor::getImplicitConversionBuiltinKind(Decl* d
     return kBuiltinConversion_Unknown;
 }
 
+/// Return whether `type` is a sequence of elements that an initializer list initializes one by
+/// one: an array, a vector, a matrix or a cooperative vector.
+static bool isElementSequenceForInitializerLists(Type* type)
+{
+    type = unwrapModifiedType(type);
+    return as<CoopVectorExpressionType>(type) || as<ArrayExpressionType>(type) ||
+           as<VectorExpressionType>(type) || as<MatrixExpressionType>(type);
+}
+
 bool SemanticsVisitor::isEffectivelyScalarForInitializerLists(Type* type)
 {
-    if (as<CoopVectorExpressionType>(type))
-        return false;
-    if (as<ArrayExpressionType>(type))
-        return false;
-    if (as<VectorExpressionType>(type))
-        return false;
-    if (as<MatrixExpressionType>(type))
+    if (isElementSequenceForInitializerLists(type))
         return false;
 
     if (as<BasicExpressionType>(type))
@@ -401,11 +404,17 @@ bool SemanticsVisitor::shouldUseInitializerDirectly(Type* toType, Expr* fromExpr
     if (isEffectivelyScalarForInitializerLists(toType))
         return true;
 
-    // If the type we are initializing isn't effectively scalar,
-    // but the initialization expression *is*, then it doesn't
-    // seem like direct initialization is intended.
+    // A scalar initializer for an array, vector or matrix is one of its elements and
+    // never the whole value, although a scalar alone converts to a vector or matrix:
+    // `float2 v[2] = {1, 2, 3, 4}` supplies four components, not four vectors.
     //
-    if (isEffectivelyScalarForInitializerLists(fromExpr->type))
+    // Any other aggregate has no such rule, because a scalar may convert to the whole
+    // value, as `1` does in `Optional<int> a[2] = {none, 1}`. The conversion check
+    // below decides that case: a scalar that converts implicitly initializes the
+    // aggregate, and any other scalar initializes its first member.
+    //
+    if (isEffectivelyScalarForInitializerLists(fromExpr->type) &&
+        isElementSequenceForInitializerLists(toType))
         return false;
 
     // Once the above cases are handled, the main thing

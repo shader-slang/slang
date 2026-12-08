@@ -24,6 +24,10 @@ Targets
 `cpp`
 > Represents the C++ programming language code generation target.
 
+`cpu_host_cpp`
+> Represents C++ code generation for host code, such as a program compiled with
+> `-target host-cpp`, `-target exe` or `-target sharedlib`.
+
 `cuda`
 > Represents the CUDA code generation target.
 

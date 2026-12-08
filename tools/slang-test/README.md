@@ -244,6 +244,21 @@ By default, a test-server keeps the GPU device of a test and gives it to the nex
 
 The only value of the option is `false`. Another value is an error.
 
+#### The options `id=` and `wait=`
+
+`slang-test` runs the tests of one file in parallel, on different threads. A test can need a file that an earlier test of the same file writes. For example, one line compiles a module, and the next line links it. Give the first line an `id=` and add `wait=` with that id to the line that needs the file. The second test then starts after the first test finishes:
+
+```
+//TEST:COMPILE(id=compile): tests/serialization/serialized-module.slang -o tests/serialization/serialized-module.slang-module
+//TEST:COMPARE_COMPUTE(targets=all, wait=compile):-xslang -r -xslang tests/serialization/serialized-module.slang-module
+```
+
+- An id belongs to one file, and two files can use the same id. Two lines of one file can have the same id. A test that waits for the id starts after all of them.
+- A line with `targets=` makes one test for each target. A test that waits for an id starts after all the tests that have the id.
+- Use `+` between the names to wait for more than one id, for example `wait=compile1+compile2`.
+- `slang-test` runs the tests that have an id before the other tests, so the line with `wait=` can be anywhere in the file. A line cannot have both `id=` and `wait=`, and the line with the id must not need a device that runs later. `slang-test` reports an error for these mistakes and for a name that no line has. A wrong name does not make the run hang.
+- A line that does not run, for example because of `-api` or `DISABLE_TEST`, does not stop the lines that wait for it.
+
 #### Predefined macros
 
 `slang-test` passes one macro definition to the Slang compiler for each test, as `-Xslang -DTARGETS_<TARGET>`. The last column of the table above lists the macro of each target. `<TARGET>` is the name of the target in capital letters. A test defines the macro of its own target and no other macro. A shader uses the macro to pick the code for one target:

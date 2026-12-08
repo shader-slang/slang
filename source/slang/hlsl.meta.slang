@@ -30211,7 +30211,7 @@ $}
 [require(hlsl)]
 void __requirePrelude_hlsl_cm_scale()
 {
-    __requirePrelude("#include \"dx/linalg.h\"");
+    __requirePrelude("#include <dx/linalg.h>");
     __requirePrelude(R"(
 template<
     dx::linalg::ComponentEnum CT,
@@ -30641,6 +30641,15 @@ struct CoopMat
         __target_switch
         {
         case hlsl:
+            // The length depends only on the matrix type, but DXC's `Matrix::Length()` takes a matrix
+            // object. DXC passes an uninitialized object to `dx.op.linAlgMatrixLength` as `undef`, and
+            // the DXIL validator rejects that. We fill the temporary first; the fill is one DXIL
+            // operation and does not read memory.
+            // TODO: Remove the fill when DXC accepts an uninitialized matrix here.
+            // https://github.com/microsoft/DirectXShaderCompiler/issues/9198
+            This tmp;
+            tmp.fill(T(0));
+            return tmp.getCount();
         case cuda:
             This tmp;
             return tmp.getCount();

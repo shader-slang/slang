@@ -363,9 +363,9 @@ SlangResult CPPSourceEmitter::calcTypeName(IRType* type, CodeGenTarget target, S
         }
     case kIROp_ClassType:
         {
-            out << "RefPtr<";
+            // Class references are raw pointers whose reference counting is explicit in the IR.
             out << getName(type);
-            out << ">";
+            out << "*";
             return SLANG_OK;
         }
     case kIROp_TargetTupleType:
@@ -988,6 +988,17 @@ bool isPublicOrExportedFunc(IRFunc* func)
     return false;
 }
 
+void CPPSourceEmitter::emitFunctionPreambleImpl(IRInst* inst)
+{
+    // A function that is not public or exported is `static`, to prevent linking clashes. Its
+    // forward declaration and its definition both get the specifier from here, so the two agree
+    // on the linkage of the function.
+    if (auto func = as<IRFunc>(inst); func && !isPublicOrExportedFunc(func))
+    {
+        m_writer->emit("static ");
+    }
+}
+
 void CPPSourceEmitter::emitSimpleFuncImpl(IRFunc* func)
 {
     // Emit function decorations
@@ -997,14 +1008,8 @@ void CPPSourceEmitter::emitSimpleFuncImpl(IRFunc* func)
 
     auto name = getName(func);
 
-    // Deal with decorations that need
-    // to be emitted as attributes
+    emitFunctionPreambleImpl(func);
 
-    // If `func` is not public or exported, emit `static` to prevent linking clash.
-    if (!isPublicOrExportedFunc(func))
-    {
-        m_writer->emit("static ");
-    }
     // We start by emitting the result type and function name.
     //
     if (IREntryPointDecoration* const entryPointDecor =
@@ -1446,6 +1451,42 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
 {
     switch (inst->getOp())
     {
+    case kIROp_Retain:
+    case kIROp_FreeObject:
+        {
+            // The prelude implements the reference-count operations that
+            // `insertExplicitOwnership` inserted for class instances.
+            m_writer->emit(
+                inst->getOp() == kIROp_Retain ? "slang_retainObject(" : "slang_freeObject(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(")");
+            return true;
+        }
+    case kIROp_Release:
+        {
+            // A class has no subclasses, so the class of the released reference is the class of
+            // the object, and its destroy function is the one to run when the last reference
+            // is dropped.
+            auto classType =
+                cast<IRClassType>(unwrapAttributedType(inst->getOperand(0)->getDataType()));
+            auto destroyDecoration = classType->findDecoration<IRObjectDestroyFunctionDecoration>();
+            SLANG_RELEASE_ASSERT(destroyDecoration);
+            m_writer->emit("slang_releaseObject<");
+            m_writer->emit(getName(classType));
+            m_writer->emit(", &");
+            m_writer->emit(getName(destroyDecoration->getDestroyFunc()));
+            m_writer->emit(">(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(")");
+            return true;
+        }
+    case kIROp_AllocObj:
+        {
+            m_writer->emit("slang_allocObject<");
+            m_writer->emit(getName(inst->getDataType()));
+            m_writer->emit(">()");
+            return true;
+        }
     case kIROp_SizedBufferToUnsizedBuffer:
         {
             // Both forms are prelude aggregates. The unsized value retains only
@@ -1899,20 +1940,24 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
             m_writer->emit("ComPtr<");
             m_writer->emit(getName(rsType->getOperand(0)));
             m_writer->emit(">(");
+            // The COM interfaces of an object are a member inside it, so a COM reference to the
+            // object points at that member rather than at the object header.
+            SLANG_RELEASE_ASSERT(as<IRClassType>(inst->getOperand(0)->getDataType()));
             m_writer->emit("static_cast<");
             m_writer->emit(getName(rsType->getOperand(0)));
-            m_writer->emit("*>(");
-            auto prec = getInfo(EmitOp::Postfix);
-            emitOperand(inst->getOperand(0), leftSide(getInfo(EmitOp::General), prec));
-            m_writer->emit(".get()");
-            m_writer->emit("))");
+            m_writer->emit("*>(slang_getComInterfaces(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(")))");
             return true;
         }
     case kIROp_GetValueFromBoundInterface:
         {
-            m_writer->emit("static_cast<");
+            // A COM reference points at the COM interfaces inside an object, and the prelude
+            // steps back from there to the object header.
+            SLANG_RELEASE_ASSERT(as<IRClassType>(inst->getDataType()));
+            m_writer->emit("slang_getObjectOfComInterface<");
             m_writer->emit(getName(inst->getFullType()));
-            m_writer->emit("*>(");
+            m_writer->emit(">(");
             auto prec = getInfo(EmitOp::Postfix);
             emitOperand(inst->getOperand(0), leftSide(getInfo(EmitOp::General), prec));
             m_writer->emit(".get()");
@@ -2369,6 +2414,7 @@ void CPPSourceEmitter::_emitForwardDeclarations(const List<EmitAction>& actions)
                 {
                 case kIROp_Func:
                 case kIROp_StructType:
+                case kIROp_ClassType:
                 case kIROp_InterfaceType:
                     emitForwardDeclaration(action.inst);
                     break;

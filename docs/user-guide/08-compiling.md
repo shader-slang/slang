@@ -624,9 +624,13 @@ slangc macrodefine.slang -entry psMain -target spirv-asm -o targets.spvasm -Dmym
 #### Cooperative Vector and Matrix on DXIL (SM6.10)
 
 When targeting DXIL with cooperative vector or matrix operations on SM6.10, Slang emits
-`#include "dx/linalg.h"`, because the emitted HLSL uses `linalg` namespace.
-This header is **not** shipped with Slang, and the user must provide DXC's include
-directory explicitly:
+`#include <dx/linalg.h>`, because the emitted HLSL uses `linalg` namespace.
+Slang does not ship this header.
+
+* DXC v1.10.2611 and later has the header built in. It finds the header for the angle-bracket
+  include, so you do not need to pass an include path.
+* Older DXC versions ship the header in their include directory. For these versions, pass the
+  directory explicitly:
 
 ```
 -Xdxc -I<path_to_dxc_includes>
@@ -638,9 +642,8 @@ For example, if DXC is installed at `/opt/dxc`:
 slangc myshader.slang -target dxil -profile cs_6_10 -entry main -Xdxc -I/opt/dxc/include
 ```
 
-When building Slang from source, the DXC headers are automatically copied to
-`build/dxc/include/` during the build, so you can use `-Xdxc -Ibuild/dxc/include`
-for local development and testing.
+When you build Slang from source with an older DXC, the build copies the DXC headers to
+`build/dxc/include/`, so you can use `-Xdxc -Ibuild/dxc/include` for local development and testing.
 
 #### Querying Cooperative Type Metadata Used by a Shader
 

@@ -5,12 +5,12 @@
 
 // This didn't work for lib_6_2 when compiling via DXC (!). Even though it's stated elsewhere the feature is available from 6.1
 
-//TEST:COMPILE: tests/library/export-library.slang -incomplete-library -profile lib_6_3 -target dxil -o tests/library/export-library.dxil
-//TEST:COMPILE: tests/library/export-test.slang -incomplete-library -entry computeMain -profile cs_6_3 -target dxil -r tests/library/export-library.dxil -o tests/library/export-test.dxil
+//TEST:COMPILE(id=compile): tests/library/export-library.slang -incomplete-library -profile lib_6_3 -target dxil -o tests/library/export-library.dxil
+//TEST:COMPILE(wait=compile): tests/library/export-test.slang -incomplete-library -entry computeMain -profile cs_6_3 -target dxil -r tests/library/export-library.dxil -o tests/library/export-test.dxil
 
 // Test the produced kernel.
 
-//TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_3 -Xslang... -r tests/library/export-library.dxil -incomplete-library -X.
+//TEST:COMPARE_COMPUTE(targets=dx12, wait=compile):-profile cs_6_3 -Xslang... -r tests/library/export-library.dxil -incomplete-library -X.
 
 extern int foo(int a);
 

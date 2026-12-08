@@ -1095,7 +1095,35 @@ local insts = {
 			operands = { { "param", "IRGlobalGenericParam" }, { "val", "IRInst" } },
 		},
 	},
+	-- `allocObj` allocates an instance of the class that is its type and returns a reference to
+	-- it. The new object has a reference count of one, which the result owns, and all of its
+	-- fields are zero, so every reference in it is null. A back end has to allocate the object in
+	-- that state, because the ownership pass does not initialize the fields: the first store to a
+	-- field releases the null it overwrites, and the destroy function of the class releases a
+	-- field that was never assigned.
 	{ allocObj = {} },
+	-- Explicit reference counting of class instances. The ownership pass
+	-- (slang-ir-explicit-ownership.cpp) inserts these instructions, so every back end executes the
+	-- same reference-count operations instead of deriving its own.
+	--
+	-- The operand of `retain` and `release` is a class reference, or an aggregate (a struct, an
+	-- array or a tuple) that holds class references, in which case the instruction applies to
+	-- every reference in the aggregate. `expandAggregateOps` rewrites the aggregate form into
+	-- instructions on single references, so a back end implements only that form. A null
+	-- reference is ignored. An undefined value of such a type (`Poison` or
+	-- `LoadFromUninitializedMemory`) is the all-zero value by convention, so every reference in
+	-- it is null.
+	--
+	-- `retain(value)` adds one reference to each object that `value` refers to.
+	{ retain = { operands = { { "value" } } } },
+	-- `release(value)` drops one reference to each object that `value` refers to. When that was
+	-- the last reference to an object, it runs the destroy function that
+	-- `ObjectDestroyFunctionDecoration` names on the object's class.
+	{ release = { operands = { { "value" } } } },
+	-- `freeObject(value)` returns the storage of an object whose last reference was released to
+	-- the allocator. It appears only in the destroy function that the front end generates for a
+	-- class. The ownership pass inserts the releases of the object's fields in front of it.
+	{ freeObject = { operands = { { "value" } } } },
 	{ globalValueRef = { operands = { { "value" } } } },
 	{ makeUInt64 = { operands = { { "low" }, { "high" } } } },
 	{ makeVector = {} },
@@ -2742,6 +2770,18 @@ local insts = {
 			{
 				NonDynamicUniformReturnDecoration = {
 					-- Marks a function whose return value is never dynamic uniform.
+				},
+			},
+			{
+				ObjectDestroyFunctionDecoration = {
+					-- Names the function that releases the fields of an instance of the decorated class
+					-- and frees its storage. `release` calls it when an object's last reference is
+					-- dropped. The function is a member that semantic checking adds to the class, so a
+					-- module that imports the class links to the function of the module that defines
+					-- it. On a target that cannot represent class instances, a class that is still
+					-- used after dead-code elimination is an error, so no pass of such a target sees
+					-- the function.
+					operands = { { "destroyFunc" } },
 				},
 			},
 			{

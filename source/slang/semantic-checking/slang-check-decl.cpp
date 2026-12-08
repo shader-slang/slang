@@ -1749,12 +1749,19 @@ QualType getTypeForDeclRef(
             // are immutable unless their passing mode is meant to be written.
             const bool isModernParam = as<ModernParamDecl>(paramDecl) != nullptr;
 
+            // An input parameter of class type is an immutable reference to a mutable object.
+            // Consider `void use(MyClass c) { c.x = 2; c = new MyClass(); }`: the field
+            // assignment changes the caller's object, while rebinding `c` could only change a
+            // local copy that the caller never observes, so we reject it. An `inout` class
+            // parameter is a mutable reference whose rebinding the caller does observe.
+            const bool isImmutableInput = isModernParam || isClassHandleType(qualType.type);
+
             // The effective passing mode decides whether the body may write a parameter.
             switch (getParamPassingMode(paramDecl))
             {
             case ParamPassingMode::In:
-                // A legacy (C-style) `in` parameter is a mutable local copy.
-                if (isModernParam)
+                // A legacy (C-style) `in` parameter of a value type is a mutable local copy.
+                if (isImmutableInput)
                     isLValue = false;
                 break;
             case ParamPassingMode::BorrowIn:
@@ -1762,7 +1769,7 @@ QualType getTypeForDeclRef(
                 // not be able to write it, and code that does is already incorrect. Making it
                 // read-only is a bug fix that requires updating existing tests, so we leave it to a
                 // separate change. Until then, a borrow follows the rule for `in`.
-                if (isModernParam)
+                if (isImmutableInput)
                     isLValue = false;
                 break;
             case ParamPassingMode::Out:
@@ -3430,6 +3437,42 @@ ConstructorDecl* SemanticsDeclVisitorBase::createCtor(
     return ctor;
 }
 
+FuncDecl* SemanticsDeclVisitorBase::createClassDestroyFunc(ClassDecl* decl)
+{
+    auto destroyFunc = m_astBuilder->create<FuncDecl>();
+    addModifier(destroyFunc, m_astBuilder->create<SynthesizedModifier>());
+    addModifier(destroyFunc, m_astBuilder->create<ArtificialModifier>());
+    destroyFunc->ownedScope = m_astBuilder->create<Scope>();
+    destroyFunc->ownedScope->containerDecl = destroyFunc;
+    destroyFunc->ownedScope->parent = getScope(decl);
+    destroyFunc->parentDecl = decl;
+    destroyFunc->loc = decl->loc;
+    destroyFunc->closingSourceLoc = destroyFunc->loc;
+    destroyFunc->nameAndLoc.name = getName(kClassDestroyFuncName);
+    destroyFunc->nameAndLoc.loc = destroyFunc->loc;
+    destroyFunc->returnType.type = m_astBuilder->getVoidType();
+
+    // The work of the function has no source form, so its body is empty in the AST, and
+    // lowering emits that work; see `findClassDestroyFunc`.
+    auto body = m_astBuilder->create<BlockStmt>();
+    body->scopeDecl = m_astBuilder->create<ScopeDecl>();
+    body->scopeDecl->ownedScope = m_astBuilder->create<Scope>();
+    body->scopeDecl->ownedScope->parent = getScope(destroyFunc);
+    body->scopeDecl->parentDecl = destroyFunc;
+    body->scopeDecl->loc = destroyFunc->loc;
+    body->scopeDecl->closingSourceLoc = destroyFunc->loc;
+    body->closingSourceLoc = destroyFunc->closingSourceLoc;
+    body->body = m_astBuilder->create<SeqStmt>();
+    destroyFunc->body = body;
+
+    decl->addMember(destroyFunc);
+
+    // A module that imports the class releases its instances, so the function is as visible
+    // as the class.
+    addVisibilityModifier(destroyFunc, getDeclVisibility(decl));
+    return destroyFunc;
+}
+
 static inline bool _isDefaultCtor(ConstructorDecl* ctor)
 {
     auto allParamHaveInitExpr = [](ConstructorDecl* ctor)
@@ -3552,6 +3595,7 @@ void SemanticsDeclHeaderVisitor::visitClassDecl(ClassDecl* classDecl)
         classDecl->addTag(TypeTag::Incomplete);
     }
     checkVisibility(classDecl);
+    createClassDestroyFunc(classDecl);
 }
 
 bool DiagnoseIsAllowedInitExpr(VarDeclBase* varDecl, DiagnosticSink* sink)
@@ -7510,8 +7554,7 @@ static void _configureSynthesizedEffectiveThisParam(
         addModifier(callableDecl, noDiffThisModifier);
     }
 
-    thisExpr->type.isLeftValue =
-        isThisExprWritable(makeDeclRef(callableDecl).as<CallableDecl>(), paramInfo);
+    thisExpr->type.isLeftValue = doesParamPassingModeIndicateWritableStorage(paramInfo.mode);
 }
 
 static void populateParams(
@@ -23386,6 +23429,19 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
                                       ? entrypoint->capabilitySet->getTargetStage()
                                       : CapabilityAtom::Invalid;
             }
+
+            // An instance of a class is a reference-counted heap object, which only host C++
+            // code can allocate and free, so every class requires the host C++ target, and its
+            // `[require]` attributes narrow that requirement further. If the attributes name
+            // only other targets, as in `[require(hlsl)] class`, the two have no target in
+            // common, and the requirement is the invalid set, which no target satisfies. We
+            // return the invalid set here because `nonDestructiveJoin` below leaves it out.
+            if (as<ClassDecl>(parent))
+            {
+                localDeclaredCaps.join(CapabilitySet(CapabilityName::cpu_host_cpp));
+                if (localDeclaredCaps.isInvalid())
+                    return localDeclaredCaps;
+            }
         }
         else
         {
@@ -24158,6 +24214,44 @@ void validateStructuredBufferElementType(SemanticsVisitor* visitor, VarDeclBase*
     }
 }
 
+/// Return `decl` if it is a class, or else the innermost class that contains it, or null if
+/// there is none. For example, the constructor of `class Counter` returns `Counter`.
+static ClassDecl* findEnclosingClassDecl(Decl* decl)
+{
+    for (Decl* current = decl; current; current = getParentDecl(current))
+    {
+        if (auto classDecl = as<ClassDecl>(current))
+            return classDecl;
+    }
+    return nullptr;
+}
+
+/// Add a note that explains, in terms of the language, why `decl` cannot be used for the target
+/// and stage in `setToFind`, when the reason is one that the capability names alone do not make
+/// clear. `decl` is the declaration that a capability error blames.
+///
+/// The notes this function knows are:
+/// * A class, or a member of one, on a target other than host C++. Every class requires
+///   `cpu_host_cpp` (see `getDeclaredCapabilitySet`), and the members of a class inherit that
+///   requirement. A user who writes `class` in shader code may expect the HLSL keyword, so the
+///   note says what a Slang class is and where it is supported.
+static void maybeProvideDetailedExplanationForCapabilityError(
+    CompilerOptionSet& optionSet,
+    DiagnosticSink* sink,
+    Decl* decl,
+    CapabilitySet const& setToFind)
+{
+    if (auto classDecl = findEnclosingClassDecl(decl);
+        classDecl && setToFind.isIncompatibleWith(CapabilityName::cpu_host_cpp))
+    {
+        maybeDiagnose(
+            sink,
+            optionSet,
+            DiagnosticCategory::Capability,
+            Diagnostics::ClassRequiresHostCpp{.decl = classDecl});
+    }
+}
+
 void diagnoseMissingCapabilityProvenance(
     CompilerOptionSet& optionSet,
     DiagnosticSink* sink,
@@ -24216,6 +24310,11 @@ void diagnoseMissingCapabilityProvenance(
             optionSet,
             DiagnosticCategory::Capability,
             Diagnostics::SeeDefinitionOf{.decl = referencedDecl});
+        maybeProvideDetailedExplanationForCapabilityError(
+            optionSet,
+            sink,
+            referencedDecl,
+            setToFind);
         // If we find a 'require' modifier, this is contributing to the overall capability
         // incompatibility. We should hint to the user that this declaration is problematic.
         if (auto requireCapabilityAttribute =
