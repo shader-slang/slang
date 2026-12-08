@@ -1,3 +1,4 @@
+#include "hgvm-test-helpers.h"
 #include "slang-hgvm/slang-hgvm-buffer-pool.h"
 #include "unit-test/slang-unit-test.h"
 
@@ -32,7 +33,7 @@ void testBufferPool(UnitTestContext* context, rhi::DeviceType api)
     deviceDesc.debugCallback = context->debugCallback;
     deviceDesc.slang.compilerOptionEntries = &option;
     deviceDesc.slang.compilerOptionEntryCount = 1;
-    ComPtr<rhi::IDevice> device = rhi::getRHI()->createDevice(deviceDesc);
+    ComPtr<rhi::IDevice> device = HGVM::createHGVMTestDevice(context, deviceDesc);
     SLANG_CHECK_ABORT(device);
 
     // Exercise the real cache with actual resources, including every compatibility field.

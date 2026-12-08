@@ -3950,6 +3950,12 @@ TestResult runInterpreterTest(TestContext* context, TestInput& input)
     {
         cmdLine.addArg("-diagnostic-color");
         cmdLine.addArg("never");
+
+        // The test server runs this slangi invocation in the same process as render-test and
+        // the unit tests. D3D12 keeps one debug-layer state per process, so the HGVM device
+        // follows the same `-enable-debug-layers` setting as their devices.
+        if (context->options.enableDebugLayers)
+            cmdLine.addArg("-enable-debug-layers");
     }
     else
     {
