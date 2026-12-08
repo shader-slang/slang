@@ -163,6 +163,17 @@ struct ScalarizedTupleValImpl : ScalarizedValImpl
     // an element. Elements are selected by array index, never by struct
     // key. Comments elsewhere call the same shape an "unrolled user array".
     bool isElementArray = false;
+
+    // Set when the unrolled array sits inside an enclosing arrayed
+    // dimension (a per-vertex or per-control-point dimension, recorded by
+    // a non-null declarator at creation): the *declared* value's outermost
+    // array dimension is that enclosing one, while this tuple's outermost
+    // is the user array. The next generic subscript of the tuple therefore
+    // addresses the enclosing dimension (a pass-through), and only after
+    // one such subscript has consumed it does a subscript select a
+    // user-array element. `materializeTupleValue` likewise assembles the
+    // value enclosing-dimension-major to match the declared type.
+    bool enclosingDimPending = false;
 };
 
 // This is the case for a value that is stored with one type,
@@ -205,11 +216,6 @@ ScalarizedVal adaptType(
     IRType* fromType);
 IRInst* materializeValue(IRBuilder* builder, ScalarizedVal const& val);
 IRInst* materializeTupleValue(IRBuilder* builder, ScalarizedVal val);
-static ScalarizedVal selectElementOfElementArray(
-    IRBuilder* builder,
-    ScalarizedVal const& val,
-    ScalarizedTupleValImpl* tupleVal,
-    IRInst* indexVal);
 ScalarizedVal getSubscriptVal(
     IRBuilder* builder,
     IRType* elementType,
@@ -2113,31 +2119,60 @@ ScalarizedVal createSimpleGLSLGlobalVarying(
     return legalizedParamVal;
 }
 
-/// Whether an array element type is SoA-split per field. Only aggregates
-/// split; the implemented criterion is "the element type splits at all" —
-/// even a single-field struct qualifies, because it then yields one varying
-/// *per element* once unrolled. A scalar, vector or matrix array stays a
-/// single variable whose layout size already accounts for all of its
-/// elements — N consecutive Locations — so the next sibling starts past it
-/// and no overlap can arise. The overlap that unrolling prevents exists
-/// only because a split element turns one field into several variables
-/// that each re-anchor at the field's struct offset.
-static bool isElementTypeSplitIntoMultipleVaryings(IRType* elementType)
+/// Returns whether an array element type is SoA-split per field. Only
+/// aggregates split; the implemented criterion is "the element type splits
+/// at all" — even a single-field struct qualifies, because it then yields
+/// one varying *per element* once unrolled. A scalar, vector or matrix
+/// array stays a single variable whose layout size already accounts for
+/// all of its elements — N consecutive Locations — so the next sibling
+/// starts past it and no overlap can arise. The overlap that unrolling
+/// prevents exists only because a split element turns one field into
+/// several variables that each re-anchor at the field's struct offset.
+static bool isArrayElementTypeSplitPerField(IRType* elementType)
 {
     if (as<IRStructType>(elementType))
         return true;
     if (auto innerArray = as<IRArrayType>(elementType))
-        return isElementTypeSplitIntoMultipleVaryings(innerArray->getElementType());
+        return isArrayElementTypeSplitPerField(innerArray->getElementType());
     return false;
 }
 
-/// Distinguish the outermost array dimension a stage wraps around each
-/// invocation from user arrays. Geometry-shader vertex inputs and hull/domain
-/// patch inputs (which `legalizePatchParam` converts to plain arrays while
-/// hardcoding Stage::Hull for both) are that per-vertex dimension: it costs
-/// no Locations, so all its elements keep the enclosing bindingIndex and it
-/// must stay one arrayed variable. Any array reached with an enclosing
-/// declarator is nested inside such a dimension and is a user array.
+/// Returns whether a type transitively contains a system-value semantic
+/// field (a field whose key carries an `sv_*` semantic). Such fields map
+/// to singleton builtins (gl_Position, gl_ClipDistance, gl_TessLevel*, …):
+/// unrolling the enclosing array would either alias every element onto
+/// builtin slot 0 (the arrayed-semantic special case keys off the semantic
+/// index) or declare the same builtin twice, so arrays of aggregates with
+/// system-value fields keep the pre-existing single-variable path instead.
+static bool typeContainsSystemValueSemantic(IRType* type)
+{
+    if (auto structType = as<IRStructType>(type))
+    {
+        for (auto field : structType->getFields())
+        {
+            if (auto semanticDecor = field->getKey()->findDecoration<IRSemanticDecoration>())
+            {
+                if (semanticDecor->getSemanticName().startsWithCaseInsensitive(toSlice("sv_")))
+                    return true;
+            }
+            if (typeContainsSystemValueSemantic(field->getFieldType()))
+                return true;
+        }
+        return false;
+    }
+    if (auto arrayType = as<IRArrayTypeBase>(type))
+        return typeContainsSystemValueSemantic(arrayType->getElementType());
+    return false;
+}
+
+/// Distinguishes the outermost array dimension a stage wraps around each
+/// invocation from user arrays. Geometry-shader vertex inputs and
+/// hull/domain patch inputs (which `legalizePatchParam` converts to plain
+/// arrays while hardcoding Stage::Hull for both) are that per-vertex
+/// dimension: it costs no Locations, so all its elements keep the
+/// enclosing bindingIndex and it must stay one arrayed variable. Any array
+/// reached with an enclosing declarator is nested inside such a dimension
+/// and is a user array.
 ///
 /// Stage::Domain is deliberately absent: domain patch *inputs* arrive with
 /// the hardcoded Stage::Hull, so (Domain, VaryingInput, no declarator) is
@@ -2253,7 +2288,8 @@ ScalarizedVal createGLSLGlobalVaryingsImpl(
         if (auto elementCountVal = as<IRIntLit>(elementCount);
             elementCountVal && elementCountVal->getValue() != 0 &&
             !isPerVertexArrayDimension(stage, kind, declarator) &&
-            isElementTypeSplitIntoMultipleVaryings(elementType))
+            isArrayElementTypeSplitPerField(elementType) &&
+            !typeContainsSystemValueSemantic(elementType))
         {
             // The element's own layout states how many locations one element
             // consumes; every element starts that far past the previous one.
@@ -2274,6 +2310,7 @@ ScalarizedVal createGLSLGlobalVaryingsImpl(
             {
                 RefPtr<ScalarizedTupleValImpl> tupleValImpl = new ScalarizedTupleValImpl();
                 tupleValImpl->isElementArray = true;
+                tupleValImpl->enclosingDimPending = (declarator != nullptr);
 
                 auto nameSBLength = nameHintSB.getLength();
                 for (Index ii = 0; ii < Index(elementCountVal->getValue()); ++ii)
@@ -2305,22 +2342,19 @@ ScalarizedVal createGLSLGlobalVaryingsImpl(
                 // `type` names the array of each element's full type, so that
                 // subscripting and materializing peel exactly one layer to
                 // select an element (see ScalarizedTupleValImpl::isElementArray).
-                // An element that SoA-split into a tuple carries the enclosing
-                // (declarator-wrapped) dimensions in its own `type`, while the
-                // raw `arrayType->getElementType()` does not; every element
-                // tuple is built from the same `elementType` and `declarator`,
-                // so they all agree on `type` and the first one is
-                // representative. The raw type is the right answer only when
-                // no element split into a tuple.
-                IRType* elementFullType = arrayType->getElementType();
-                for (auto e : tupleValImpl->elements)
-                {
-                    if (e.val.flavor == ScalarizedVal::Flavor::tuple)
-                    {
-                        elementFullType = as<ScalarizedTupleValImpl>(e.val.impl)->type;
-                        break;
-                    }
-                }
+                // The raw `arrayType->getElementType()` is the pre-wrapping
+                // element type; each element that SoA-split carries the
+                // enclosing (declarator-wrapped) dimensions in its own tuple
+                // `type`, which is the full type needed here. Under the gate
+                // above, the element type is a struct or an array chain
+                // bottoming out at a struct, so the recursion returns a tuple
+                // for every element and the first element's `type` is
+                // representative (all are built from the same `elementType`
+                // and `declarator`).
+                SLANG_ASSERT(tupleValImpl->elements.getCount() != 0);
+                SLANG_ASSERT(tupleValImpl->elements[0].val.flavor == ScalarizedVal::Flavor::tuple);
+                IRType* elementFullType =
+                    as<ScalarizedTupleValImpl>(tupleValImpl->elements[0].val.impl)->type;
                 tupleValImpl->type = builder->getArrayType(elementFullType, elementCount);
                 return ScalarizedVal::tuple(tupleValImpl);
             }
@@ -2980,7 +3014,7 @@ void assign(
     }
 }
 
-/// Subscript every leaf of `val` by `indexVal`, preserving tuple structure.
+/// Subscripts every leaf of `val` by `indexVal`, preserving tuple structure.
 ///
 /// This applies when `indexVal` addresses an arrayed dimension that *encloses*
 /// a value the legalization pass has already split. Consider a hull shader
@@ -3039,8 +3073,11 @@ static ScalarizedVal subscriptValThroughOuterArray(
                 // type is rebuilt from them: the array of the subscripted
                 // element type, with the user array's element count. The
                 // unroll produces one element val per array index, so an
-                // element-array tuple always has at least one element.
+                // element-array tuple always has at least one element. The
+                // enclosing dimension is consumed by this subscript, so the
+                // result answers user-element selects directly.
                 SLANG_ASSERT(resultTuple->elements.getCount() != 0);
+                resultTuple->enclosingDimPending = false;
                 resultTuple->type = builder->getArrayType(
                     getScalarizedValType(resultTuple->elements[0].val),
                     as<IRArrayTypeBase>(inputTuple->type)->getElementCount());
@@ -3086,7 +3123,7 @@ static ScalarizedVal subscriptValThroughOuterArray(
     }
 }
 
-/// Select one element of an element-array tuple: a user array that
+/// Selects one element of an element-array tuple: a user array that
 /// legalization has unrolled into one element val per index.
 ///
 /// This is the only operation that indexes the user array itself, and it is
@@ -3243,6 +3280,39 @@ IRInst* materializeTupleValue(IRBuilder* builder, ScalarizedVal val)
 
     Index elementCount = tupleVal->elements.getCount();
     auto type = tupleVal->type;
+
+    if (tupleVal->isElementArray && tupleVal->enclosingDimPending)
+    {
+        // The tuple orders the unrolled user array outermost, but the
+        // declared value (e.g. an `InputPatch<NestedArr, 3>` parameter)
+        // orders the enclosing per-vertex dimension outermost. Assemble one
+        // user-ordered slab per enclosing-dimension index — each a pass-
+        // through subscript that consumes the enclosing dimension — so the
+        // result matches the declared type.
+        auto userArrayType = as<IRArrayTypeBase>(type);
+        SLANG_RELEASE_ASSERT(userArrayType);
+        auto elementFullType = as<IRArrayTypeBase>(userArrayType->getElementType());
+        SLANG_RELEASE_ASSERT(elementFullType);
+        auto enclosingCount = elementFullType->getElementCount();
+        UInt encCount = (UInt)getIntVal(enclosingCount);
+
+        List<IRInst*> slabVals;
+        IRType* slabType = nullptr;
+        for (UInt vv = 0; vv < encCount; ++vv)
+        {
+            auto slabPseudoVal = subscriptValThroughOuterArray(
+                builder,
+                val,
+                builder->getIntValue(builder->getIntType(), vv));
+            if (vv == 0)
+                slabType = getScalarizedValType(slabPseudoVal);
+            slabVals.add(materializeTupleValue(builder, slabPseudoVal));
+        }
+        return builder->emitMakeArray(
+            builder->getArrayType(slabType, enclosingCount),
+            slabVals.getCount(),
+            slabVals.getBuffer());
+    }
 
     if (auto arrayType = as<IRArrayType>(type))
     {
@@ -3426,6 +3496,7 @@ ScalarizedVal getPtrToVal(IRBuilder* builder, ScalarizedVal val)
             auto outputTupleValInfo = new ScalarizedTupleValImpl();
             outputTupleValInfo->type = inputTupleValInfo->type;
             outputTupleValInfo->isElementArray = inputTupleValInfo->isElementArray;
+            outputTupleValInfo->enclosingDimPending = inputTupleValInfo->enclosingDimPending;
             for (Index ee = 0; ee < elementCount; ++ee)
             {
                 auto inputElement = inputTupleValInfo->elements[ee];
@@ -3490,6 +3561,7 @@ ScalarizedVal dereferenceVal(IRBuilder* builder, ScalarizedVal ptr)
             auto valTupleInfo = new ScalarizedTupleValImpl();
             valTupleInfo->type = ptrTupleInfo->type;
             valTupleInfo->isElementArray = ptrTupleInfo->isElementArray;
+            valTupleInfo->enclosingDimPending = ptrTupleInfo->enclosingDimPending;
             for (Index ee = 0; ee < elementCount; ++ee)
             {
                 auto ptrTupleElement = ptrTupleInfo->elements[ee];
@@ -3911,8 +3983,30 @@ static void replaceAllUsesOfMeshOutputValWithLegalizedVal(
                 auto elementType = elementPtrType->getValueType();
                 auto elementIndex = elementPtr->getIndex();
 
-                auto replacementElementPtr =
-                    getSubscriptVal(builder, elementType, replacement, elementIndex);
+                // A `GetElementPtr` on an unrolled user array selects one of
+                // its elements (the mesh vertex/primitive index is consumed
+                // by the `MeshOutputRef`/`MeshOutputSet` handling above), so
+                // it takes the explicit element-select entry. The mark is
+                // still honored in case an enclosing dimension has not been
+                // consumed yet.
+                ScalarizedVal replacementElementPtr;
+                if (auto tupleVal = as<ScalarizedTupleValImpl>(replacement.impl);
+                    replacement.flavor == ScalarizedVal::Flavor::tuple && tupleVal->isElementArray)
+                {
+                    replacementElementPtr =
+                        tupleVal->enclosingDimPending
+                            ? subscriptValThroughOuterArray(builder, replacement, elementIndex)
+                            : selectElementOfElementArray(
+                                  builder,
+                                  replacement,
+                                  tupleVal,
+                                  elementIndex);
+                }
+                else
+                {
+                    replacementElementPtr =
+                        getSubscriptVal(builder, elementType, replacement, elementIndex);
+                }
 
                 replaceAllUsesOfMeshOutputValWithLegalizedVal(
                     context,
@@ -4068,6 +4162,12 @@ static void legalizeMeshOutputParam(
     case ScalarizedVal::Flavor::tuple:
         {
             auto v = as<ScalarizedTupleValImpl>(globalOutputVal.impl);
+
+            // An element-array tuple (an output array of aggregates unrolled
+            // into one element val per index) has null element keys and no
+            // fields to extract; the loop below discards its results anyway.
+            if (v->isElementArray)
+                break;
 
             Index elementCount = v->elements.getCount();
             for (Index ee = 0; ee < elementCount; ++ee)
@@ -4543,15 +4643,29 @@ void tryReplaceUsesOfStageInput(
                             if (tupleVal->isElementArray)
                             {
                                 // The `GetElementPtr` subscripts the array
-                                // the tuple replaced — the user array itself,
-                                // since any enclosing per-vertex dimension
-                                // lives on an outer value — so this is always
-                                // an element select.
-                                subscriptVal = selectElementOfElementArray(
-                                    &builder,
-                                    val,
-                                    tupleVal,
-                                    user->getOperand(1));
+                                // the tuple replaced. When the tuple still
+                                // carries an unconsumed enclosing dimension
+                                // (created under a per-vertex/per-control-point
+                                // declarator), the declared value's outermost
+                                // dimension is that enclosing one and the index
+                                // passes through to every leaf; otherwise the
+                                // tuple directly represents the indexed array
+                                // and the index selects a user element.
+                                if (tupleVal->enclosingDimPending)
+                                {
+                                    subscriptVal = subscriptValThroughOuterArray(
+                                        &builder,
+                                        val,
+                                        user->getOperand(1));
+                                }
+                                else
+                                {
+                                    subscriptVal = selectElementOfElementArray(
+                                        &builder,
+                                        val,
+                                        tupleVal,
+                                        user->getOperand(1));
+                                }
                             }
                             else
                             {
