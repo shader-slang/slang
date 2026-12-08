@@ -1,9 +1,9 @@
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -cpu -compute -output-using-type -xslang -matrix-layout-column-major
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -cuda -compute -output-using-type -xslang -matrix-layout-column-major
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -llvm -compute -output-using-type -xslang -matrix-layout-column-major
-//TEST(compute,vulkan):COMPARE_COMPUTE(filecheck-buffer=CHECK): -vk -compute -output-using-type -xslang -matrix-layout-column-major
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -wgpu -compute -output-using-type -xslang -matrix-layout-column-major
-//TEST(compute,metal):COMPARE_COMPUTE(filecheck-buffer=CHECK): -metal -compute -output-using-type -xslang -matrix-layout-column-major
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -compute -output-using-type -xslang -matrix-layout-column-major
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK): -compute -output-using-type -xslang -matrix-layout-column-major
+//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK): -compute -output-using-type -xslang -matrix-layout-column-major
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK): -compute -output-using-type -xslang -matrix-layout-column-major
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=CHECK): -compute -output-using-type -xslang -matrix-layout-column-major
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHECK): -compute -output-using-type -xslang -matrix-layout-column-major
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -validate-ir -O0 -matrix-layout-column-major
 //TEST:SIMPLE(filecheck=SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir -matrix-layout-column-major
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -validate-ir -O0 -matrix-layout-column-major

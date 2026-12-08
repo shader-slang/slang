@@ -1,4 +1,3 @@
-//TEST_CATEGORY(wave-mask, compute)
 //TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0
 // Disabled on VK because glsl can't do WaveReadLaneAt on matrix.
 //TEST:COMPARE_COMPUTE(targets=cuda):

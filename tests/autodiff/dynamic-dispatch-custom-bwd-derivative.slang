@@ -2,9 +2,9 @@
 
 // For the new auto-diff system, we don't support dynamic dispatch via generics. Use existentials instead.
 
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj -output-using-type
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-cuda -compute -shaderobj -output-using-type
-//DISABLE_TEST(compute, vulkan):COMPARE_COMPUTE_EX:-vk -compute -shaderobj -output-using-type
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj -output-using-type
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-cuda -compute -shaderobj -output-using-type
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-vk -compute -shaderobj -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;
@@ -68,9 +68,9 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     outputBuffer[1] = p.d; // B.calc, expect 3
 }
 
-// Current thinking: let's just do it via key-compression & figure out how it works with trying to store 
+// Current thinking: let's just do it via key-compression & figure out how it works with trying to store
 // the lookup-witness's returned type.
-// 
+//
 
 // Representing dynamic-dispatch stuff as Box-Each types.
 //
@@ -79,36 +79,36 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 // ForEachTypeOf(%interface : InterfaceType) : TypeEnumeratorType<%interface>
 // ForEachTableOf(%interface : InterfaceType) : TableEnumeratorType<%interface, WitnessTableType<%interface>>
 //
-// Lookup(%type_key, inst : TableEnumeratorType<%interface, WitnessTableType<%other_interface : InterfaceType>>) : 
+// Lookup(%type_key, inst : TableEnumeratorType<%interface, WitnessTableType<%other_interface : InterfaceType>>) :
 //     TypeEnumeratorType<%interface>
-// Lookup(%table_key, inst : TableEnumeratorType<%interface, WitnessTableType<%other_interface : InterfaceType>>) : 
+// Lookup(%table_key, inst : TableEnumeratorType<%interface, WitnessTableType<%other_interface : InterfaceType>>) :
 //     TableEnumeratorType<%interface, %other_interface[table_key].requirement_type>>
-// Lookup(%func_key, inst : TableEnumeratorType<%interface, WitnessTableType<%other_interface : InterfaceType>>) : 
+// Lookup(%func_key, inst : TableEnumeratorType<%interface, WitnessTableType<%other_interface : InterfaceType>>) :
 //     FuncEnumeratorType<%interface, %other_interface[func_key].requirement_type>>
 //
-// Box(%interface : InterfaceType, inst : TypeEnumeratorType(%interface)) : 
+// Box(%interface : InterfaceType, inst : TypeEnumeratorType(%interface)) :
 //      TypeKind
-// Box(%interface : InterfaceType, inst : TableEnumeratorType(%interface, WitnessTableType<%other_interface>)) : 
+// Box(%interface : InterfaceType, inst : TableEnumeratorType(%interface, WitnessTableType<%other_interface>)) :
 //      WitnessTableType<%other_interface> -> WitnessTableType()
 // Box(%interface : InterfaceType, inst : FuncEnumeratorType(%interface, %func_type)) : %func_type
 //
-// Box(Specialize(%some_generic_type, args : List<EnumeratorTypeBase<%interface, _>>) -> 
+// Box(Specialize(%some_generic_type, args : List<EnumeratorTypeBase<%interface, _>>) ->
 //        Specialize(%some_generic_type, [Box(arg) for arg in args]))
 //
 // Box(LookupWitness(func_key, inst : TableEnumeratorType<%interface>) -> Can not be lowered in general.
-// 
+//
 // // Special-case
 // FwdDiffFuncType(FuncTypeOf(Box(Lookup(func_key, (inst : TableEnumeratorType<%interface>))))) ->
 // => FwdDiffFuncType(%interface[func_key].type)
 //
-// 
-// Main issue right now: 
-// ACTUALLY NOT AN ISSUE... 
+//
+// Main issue right now:
+// ACTUALLY NOT AN ISSUE...
 // - How do we lower the IRWitnessTableType<..> properly so that the inside is a box type?
 // For lowering '%interface', we can ensure that all requirement types are under a Box(%interface, ...) type.
-// But what about something looked up from a witness table that is itself looked up from %interface? 
+// But what about something looked up from a witness table that is itself looked up from %interface?
 // It'll use the non-boxed type, because we're not representing it properly in the front-end.
-// 
+//
 // We just need a legalization pass to make sure that the looked-up witness-table-type is boxed properly,
 // by comparing the looked-up table's type with the type in the interface requirement entry & simply
 // copy it over if they don't match.
@@ -118,7 +118,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     interface %IFoo
     {
         InterfaceRequirementEntry("calc", float -> float);
-        InterfaceRequirementEntry("calc : IForwardDifferentiable<This.calc>", 
+        InterfaceRequirementEntry("calc : IForwardDifferentiable<This.calc>",
             WitnessTableType(Specialize(IForwardDifferentiable, Lookup(Box(%IFoo), "calc"))));
     }
 

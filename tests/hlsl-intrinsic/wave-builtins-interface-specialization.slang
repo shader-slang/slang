@@ -1,4 +1,3 @@
-//TEST_CATEGORY(wave, compute)
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-profile cs_6_0 -render-feature hardware-device
 //TEST:COMPARE_COMPUTE(targets=vk+glsl+metal+cuda, filecheck-buffer=CHECK):
 //TEST:SIMPLE(filecheck=WGSL):-target wgsl -entry computeMain -stage compute

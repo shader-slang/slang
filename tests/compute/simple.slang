@@ -1,5 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=all):
-//TEST(smoke):COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):
 
 // CHECK:      0
 // CHECK-NEXT: 3F800000

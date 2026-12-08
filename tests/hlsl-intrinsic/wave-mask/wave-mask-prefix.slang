@@ -1,4 +1,3 @@
-//TEST_CATEGORY(wave-mask, compute)
 // We need SM6.5 for these tests
 // Disable because version of dxc we are currently using doesn't support SM6.5
 // Disabled because we don't have GLSL intrinsics for these it seems

@@ -1,6 +1,6 @@
 //TEST:SIMPLE: -experimental-feature -no-codegen
-//TEST:COMPILE: tests/ray-tracing-2/frontend/module/refined_miss_library.slang -experimental-feature -o tests/ray-tracing-2/frontend/module/refined-miss-invoke-cache.slang-module
-//TEST:SIMPLE: -experimental-feature -r tests/ray-tracing-2/frontend/module/refined-miss-invoke-cache.slang-module -no-codegen
+//TEST:COMPILE(id=compile): tests/ray-tracing-2/frontend/module/refined_miss_library.slang -experimental-feature -o tests/ray-tracing-2/frontend/module/refined-miss-invoke-cache.slang-module
+//TEST:SIMPLE(wait=compile): -experimental-feature -r tests/ray-tracing-2/frontend/module/refined-miss-invoke-cache.slang-module -no-codegen
 
 import slang.raytracing.portable;
 import refined_miss_library;

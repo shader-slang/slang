@@ -1,4 +1,3 @@
-//TEST_CATEGORY(wave, compute)
 // Test WavePrefixMin and WavePrefixMax - exclusive prefix min/max operations
 // These are equivalent to GLSL subgroupExclusiveMin/Max
 

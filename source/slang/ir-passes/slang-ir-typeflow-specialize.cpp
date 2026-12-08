@@ -1682,27 +1682,12 @@ struct TypeFlowSpecializationContext
             if (!interfaceType || isComInterfaceType(interfaceType))
                 continue;
 
-            // Collect witness tables for the interface from -conformance flags.
-            IRBuilder builder(module);
-            HashSet<IRInst*>& tables = *module->getContainerPool().getHashSet<IRInst>();
-            collectExistentialTables(interfaceType, tables);
-            if (tables.getCount() > 0)
-            {
-                auto taggedUnion = makeTaggedUnionType(
-                    as<IRWitnessTableSet>(builder.getSet(kIROp_WitnessTableSet, tables)));
+            // The witness tables for the interface come from -conformance flags. Without any, we
+            // emit error 50100 so the user knows they need such flags.
+            if (auto taggedUnion = makeTaggedUnionOfAllConformances(interfaceType))
                 updateInfo(moduleInst, globalParam, taggedUnion, workQueue);
-            }
             else
-            {
-                // No conformances registered for a bare interface global param.
-                // Emit error 50100 so the user knows they need -conformance flags.
-                StringBuilder typeStr;
-                printDiagnosticArg(typeStr, interfaceType);
-                sink->diagnose(Diagnostics::NoTypeConformancesFoundForInterface{
-                    .interfaceType = typeStr.produceString(),
-                    .location = globalParam->sourceLoc});
-            }
-            module->getContainerPool().free(&tables);
+                diagnoseNoTypeConformances(interfaceType, globalParam->sourceLoc);
         }
     }
 
@@ -2272,7 +2257,6 @@ struct TypeFlowSpecializationContext
     {
         SLANG_UNUSED(context);
 
-        IRBuilder builder(module);
         if (auto interfaceType = as<IRInterfaceType>(inst->getDataType()))
         {
             if (isComInterfaceType(interfaceType))
@@ -2281,25 +2265,10 @@ struct TypeFlowSpecializationContext
                 return none();
             }
 
-            HashSet<IRInst*>& tables = *module->getContainerPool().getHashSet<IRInst>();
-            collectExistentialTables(interfaceType, tables);
-            if (tables.getCount() > 0)
-            {
-                auto resultTaggedUnionType = makeTaggedUnionType(
-                    as<IRWitnessTableSet>(builder.getSet(kIROp_WitnessTableSet, tables)));
-                module->getContainerPool().free(&tables);
-                return resultTaggedUnionType;
-            }
-            else
-            {
-                StringBuilder typeStr;
-                printDiagnosticArg(typeStr, interfaceType);
-                sink->diagnose(Diagnostics::NoTypeConformancesFoundForInterface{
-                    .interfaceType = typeStr.produceString(),
-                    .location = inst->sourceLoc});
-                module->getContainerPool().free(&tables);
-                return none();
-            }
+            if (auto taggedUnion = makeTaggedUnionOfAllConformances(interfaceType))
+                return taggedUnion;
+            diagnoseNoTypeConformances(interfaceType, inst->sourceLoc);
+            return none();
         }
 
         return none();
@@ -2543,25 +2512,10 @@ struct TypeFlowSpecializationContext
             //
             auto findGlobalTables = [&](IRInterfaceType* interfaceType) -> IRInst*
             {
-                HashSet<IRInst*>& tables = *module->getContainerPool().getHashSet<IRInst>();
-                collectExistentialTables(interfaceType, tables);
-                if (tables.getCount() > 0)
-                {
-                    auto resultTaggedUnionType = makeTaggedUnionType(
-                        as<IRWitnessTableSet>(builder.getSet(kIROp_WitnessTableSet, tables)));
-                    module->getContainerPool().free(&tables);
-                    return resultTaggedUnionType;
-                }
-                else
-                {
-                    StringBuilder typeStr;
-                    printDiagnosticArg(typeStr, interfaceType);
-                    sink->diagnose(Diagnostics::NoTypeConformancesFoundForInterface{
-                        .interfaceType = typeStr.produceString(),
-                        .location = loadInst->sourceLoc});
-                    module->getContainerPool().free(&tables);
-                    return none();
-                }
+                if (auto taggedUnion = makeTaggedUnionOfAllConformances(interfaceType))
+                    return taggedUnion;
+                diagnoseNoTypeConformances(interfaceType, loadInst->sourceLoc);
+                return none();
             };
 
             if (isResourcePointer(loadInst->getPtr()))
@@ -2624,25 +2578,10 @@ struct TypeFlowSpecializationContext
             {
                 if (!isComInterfaceType(interfaceType))
                 {
-                    HashSet<IRInst*>& tables = *module->getContainerPool().getHashSet<IRInst>();
-                    collectExistentialTables(interfaceType, tables);
-                    if (tables.getCount() > 0)
-                    {
-                        auto resultTaggedUnionType = makeTaggedUnionType(
-                            as<IRWitnessTableSet>(builder.getSet(kIROp_WitnessTableSet, tables)));
-                        module->getContainerPool().free(&tables);
-                        return resultTaggedUnionType;
-                    }
-                    else
-                    {
-                        StringBuilder typeStr;
-                        printDiagnosticArg(typeStr, interfaceType);
-                        sink->diagnose(Diagnostics::NoTypeConformancesFoundForInterface{
-                            .interfaceType = typeStr.produceString(),
-                            .location = inst->sourceLoc});
-                        module->getContainerPool().free(&tables);
-                        return none();
-                    }
+                    if (auto taggedUnion = makeTaggedUnionOfAllConformances(interfaceType))
+                        return taggedUnion;
+                    diagnoseNoTypeConformances(interfaceType, inst->sourceLoc);
+                    return none();
                 }
                 else
                 {
@@ -2867,18 +2806,12 @@ struct TypeFlowSpecializationContext
                 {
                     if (!isComInterfaceType(interfaceType))
                     {
-                        HashSet<IRInst*>& tables = *module->getContainerPool().getHashSet<IRInst>();
-                        collectExistentialTables(interfaceType, tables);
-                        if (tables.getCount() > 0)
+                        if (auto valueInfo = makeTaggedUnionOfAllConformances(interfaceType))
                         {
-                            auto valueInfo = makeTaggedUnionType(as<IRWitnessTableSet>(
-                                builder.getSet(kIROp_WitnessTableSet, tables)));
-                            module->getContainerPool().free(&tables);
                             return builder.getPtrTypeWithAddressSpace(
-                                (IRType*)valueInfo,
+                                valueInfo,
                                 as<IRPtrTypeBase>(fieldAddress->getDataType()));
                         }
-                        module->getContainerPool().free(&tables);
                     }
                 }
                 else if (
@@ -2929,16 +2862,8 @@ struct TypeFlowSpecializationContext
             {
                 if (!isComInterfaceType(interfaceType))
                 {
-                    HashSet<IRInst*>& tables = *module->getContainerPool().getHashSet<IRInst>();
-                    collectExistentialTables(interfaceType, tables);
-                    if (tables.getCount() > 0)
-                    {
-                        auto result = makeTaggedUnionType(
-                            as<IRWitnessTableSet>(builder.getSet(kIROp_WitnessTableSet, tables)));
-                        module->getContainerPool().free(&tables);
+                    if (auto result = makeTaggedUnionOfAllConformances(interfaceType))
                         return result;
-                    }
-                    module->getContainerPool().free(&tables);
                 }
             }
             else if (
@@ -3678,13 +3603,7 @@ struct TypeFlowSpecializationContext
                     HashSet<IRInst*>& tables = *module->getContainerPool().getHashSet<IRInst>();
                     collectExistentialTables(interfaceType, tables);
                     if (tables.getCount() == 0)
-                    {
-                        StringBuilder typeStr;
-                        printDiagnosticArg(typeStr, interfaceType);
-                        sink->diagnose(Diagnostics::NoTypeConformancesFoundForInterface{
-                            .interfaceType = typeStr.produceString(),
-                            .location = lookup->sourceLoc});
-                    }
+                        diagnoseNoTypeConformances(interfaceType, lookup->sourceLoc);
                     module->getContainerPool().free(&tables);
                 }
             }
@@ -8404,6 +8323,33 @@ struct TypeFlowSpecializationContext
                 }
             }
         }
+    }
+
+    // Return the tagged union over all witness tables of `interfaceType`, which is the info of a
+    // value that can hold any conforming type, or null if the interface has no conformances.
+    IRTaggedUnionType* makeTaggedUnionOfAllConformances(IRInterfaceType* interfaceType)
+    {
+        HashSet<IRInst*>& tables = *module->getContainerPool().getHashSet<IRInst>();
+        collectExistentialTables(interfaceType, tables);
+        IRTaggedUnionType* result = nullptr;
+        if (tables.getCount() != 0)
+        {
+            IRBuilder builder(module);
+            result = makeTaggedUnionType(
+                cast<IRWitnessTableSet>(builder.getSet(kIROp_WitnessTableSet, tables)));
+        }
+        module->getContainerPool().free(&tables);
+        return result;
+    }
+
+    // Report error 50100: `interfaceType` has no conformances, so we cannot dispatch on it.
+    void diagnoseNoTypeConformances(IRInterfaceType* interfaceType, SourceLoc loc)
+    {
+        StringBuilder typeStr;
+        printDiagnosticArg(typeStr, interfaceType);
+        sink->diagnose(Diagnostics::NoTypeConformancesFoundForInterface{
+            .interfaceType = typeStr.produceString(),
+            .location = loc});
     }
 
     bool processModule()
