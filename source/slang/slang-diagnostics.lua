@@ -1554,6 +1554,13 @@ standalone_note(
     span { loc = "expr:Expr" }
 )
 
+standalone_note(
+    "class-handle-is-not-assignable",
+    30046,
+    "'~name' is an immutable reference to a class object and cannot be reassigned; the object's fields can be assigned instead",
+    span { loc = "expr:Expr" }
+)
+
 warning(
     "potentially-aliased-out-parameter",
     30051,
