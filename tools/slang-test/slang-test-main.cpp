@@ -7679,7 +7679,30 @@ static void runDeviceTestsInDeviceOrder(
     }
 }
 
-void runTestsInDirectory(TestContext* context)
+// Returns true when `runTestsInDirectory` runs the tests on several threads, with one test server
+// for each thread.
+static bool _runsTestsInParallel(TestContext* context)
+{
+    switch (context->options.defaultSpawnType)
+    {
+    case SpawnType::UseFullyIsolatedTestServer:
+    case SpawnType::UseTestServer:
+        return context->options.serverCount > 1;
+    default:
+        return false;
+    }
+}
+
+// Runs the test files. The threads also run `unitTestCount` unit tests with `runUnitTest`, before
+// they take the files. A caller can only give unit tests when `_runsTestsInParallel` is true.
+//
+// The unit tests come first because the slowest of them take more than a minute, as they start a
+// second slang-test. If they ran after the files, most of the threads would have no work for that
+// time. The tests of the files are short, and they fill the time that is left.
+void runTestsInDirectory(
+    TestContext* context,
+    int unitTestCount = 0,
+    const std::function<void(int)>& runUnitTest = nullptr)
 {
     List<String> files;
     getFilesInDirectory(context->options.testDir, files);
@@ -7772,18 +7795,8 @@ void runTestsInDirectory(TestContext* context)
             }
         }
     };
-    bool useMultiThread = false;
-    switch (context->options.defaultSpawnType)
-    {
-    case SpawnType::UseFullyIsolatedTestServer:
-    case SpawnType::UseTestServer:
-        useMultiThread = true;
-        break;
-    }
-    if (context->options.serverCount == 1)
-    {
-        useMultiThread = false;
-    }
+    const bool useMultiThread = _runsTestsInParallel(context);
+    SLANG_ASSERT(useMultiThread || unitTestCount == 0);
     if (!useMultiThread)
     {
         for (auto file : files)
@@ -7795,8 +7808,14 @@ void runTestsInDirectory(TestContext* context)
     {
         runTestsInParallel(
             context,
-            (int)files.getCount(),
-            [&](int index) { processFile(files[index]); });
+            unitTestCount + (int)files.getCount(),
+            [&](int index)
+            {
+                if (index < unitTestCount)
+                    runUnitTest(index);
+                else
+                    processFile(files[index - unitTestCount]);
+            });
     }
 
     if (deviceTests)
@@ -7840,99 +7859,108 @@ static TestResult _asTestResult(ToolReturnCode retCode)
     }
 }
 
-/// Loads a DLL containing unit test functions and run them one by one.
-///
-/// A test declares the render APIs that it uses (SLANG_UNIT_TEST), and a test that declares
-/// `NoRenderApi` is a compile test, so `-compile-test false` skips it.
-static SlangResult runUnitTestModule(
-    TestContext* context,
-    SpawnType spawnType,
-    const char* moduleName)
+/// The unit tests that a pass runs. The unit tests that use no render API run together with the
+/// test files (see `runTestsInDirectory`), and the pass after the test files runs the others.
+enum class UnitTestSelection
 {
-    ISlangSharedLibraryLoader* loader = DefaultSharedLibraryLoader::getSingleton();
-    ComPtr<ISlangSharedLibrary> moduleLibrary;
+    All,
+    WithoutRenderApi,
+    WithRenderApi,
+};
 
-    SLANG_RETURN_ON_FAIL(loader->loadSharedLibrary(
-        Path::combine(context->dllDirectoryPath, moduleName).getBuffer(),
-        moduleLibrary.writeRef()));
-
-    UnitTestGetModuleFunc getModuleFunc =
-        (UnitTestGetModuleFunc)moduleLibrary->findFuncByName("slangUnitTestGetModule");
-    if (!getModuleFunc)
-        return SLANG_FAIL;
-
-    IUnitTestModule* testModule = getModuleFunc();
-    if (!testModule)
-        return SLANG_FAIL;
-
-    renderer_test::CoreDebugCallback coreDebugCallback;
-
-    UnitTestContext unitTestContext;
-    unitTestContext.slangGlobalSession = context->getSession();
-    unitTestContext.workDirectory = "";
-    // Intersect with probed available APIs so unit tests skip instead of fail
-    // when the required device type is not present on the current machine.
-    unitTestContext.enabledApis =
-        context->options.enabledApis & _getAvailableRenderApiFlags(context);
-    unitTestContext.enableDebugLayers = context->options.enableDebugLayers;
-    unitTestContext.executableDirectory = context->exeDirectoryPath.getBuffer();
-    unitTestContext.debugCallback = nullptr;
-
-    auto testCount = testModule->getTestCount();
-
-    struct TestItem
+/// The unit tests of one module, discovered and ready to run.
+class UnitTestModuleRun
+{
+public:
+    /// Loads `moduleName`, and collects the tests of `selection` that `shouldRunTest` accepts.
+    SlangResult load(
+        TestContext* context,
+        SpawnType spawnType,
+        const char* moduleName,
+        UnitTestSelection selection)
     {
-        UnitTestFunc testFunc;
-        String testName;
-        String command;
-        RenderApiFlags usedApis; ///< The render APIs that the test declares, or 0 for none
-    };
+        m_context = context;
+        m_spawnType = spawnType;
+        m_moduleName = moduleName;
 
-    List<TestItem> tests;
+        ISlangSharedLibraryLoader* loader = DefaultSharedLibraryLoader::getSingleton();
+        SLANG_RETURN_ON_FAIL(loader->loadSharedLibrary(
+            Path::combine(context->dllDirectoryPath, moduleName).getBuffer(),
+            m_moduleLibrary.writeRef()));
 
-    // Discover all tests first.
-    for (SlangInt i = 0; i < testCount; i++)
-    {
-        auto testFunc = testModule->getTestFunc(i);
-        auto testName = testModule->getTestName(i);
+        UnitTestGetModuleFunc getModuleFunc =
+            (UnitTestGetModuleFunc)m_moduleLibrary->findFuncByName("slangUnitTestGetModule");
+        if (!getModuleFunc)
+            return SLANG_FAIL;
 
-        auto command =
-            makeUnitTestKey(UnownedStringSlice(moduleName), UnownedStringSlice(testName));
+        m_testModule = getModuleFunc();
+        if (!m_testModule)
+            return SLANG_FAIL;
 
-        if (shouldRunTest(context, command))
+        m_unitTestContext.slangGlobalSession = context->getSession();
+        m_unitTestContext.workDirectory = "";
+        // Intersect with probed available APIs so unit tests skip instead of fail
+        // when the required device type is not present on the current machine.
+        m_unitTestContext.enabledApis =
+            context->options.enabledApis & _getAvailableRenderApiFlags(context);
+        m_unitTestContext.enableDebugLayers = context->options.enableDebugLayers;
+        m_unitTestContext.executableDirectory = context->exeDirectoryPath.getBuffer();
+        m_unitTestContext.debugCallback = nullptr;
+
+        // Discover all tests first.
+        const auto testCount = m_testModule->getTestCount();
+        for (SlangInt i = 0; i < testCount; i++)
         {
-            tests.add(TestItem{testFunc, testName, command, testModule->getTestUsedApis(i)});
+            auto testFunc = m_testModule->getTestFunc(i);
+            auto testName = m_testModule->getTestName(i);
+            const RenderApiFlags usedApis = m_testModule->getTestUsedApis(i);
+            if (selection == UnitTestSelection::WithoutRenderApi && usedApis != 0)
+                continue;
+            if (selection == UnitTestSelection::WithRenderApi && usedApis == 0)
+                continue;
+
+            auto command =
+                makeUnitTestKey(UnownedStringSlice(moduleName), UnownedStringSlice(testName));
+            if (shouldRunTest(context, command))
+                m_tests.add(TestItem{testFunc, testName, command, usedApis});
         }
+        return SLANG_OK;
     }
 
-    auto runUnitTest = [&](TestItem test)
+    Index getTestCount() const { return m_tests.getCount(); }
+
+    /// Runs the test with the given index. When the tests go through a test server, many threads
+    /// can call this function at the same time.
+    void runTest(Index index)
     {
-        if (context->options.dryRun)
+        const TestItem& test = m_tests[index];
+        if (m_context->options.dryRun)
         {
             printf("%s\n", test.command.getBuffer());
             return;
         }
 
-        auto reporter = context->getTestReporter();
+        auto reporter = m_context->getTestReporter();
         TestOptions options;
         options.command = test.command;
 
         // A unit test that uses no API that `-api` has enabled, or that uses no API when
         // `-compile-test false` is set, belongs to another kind of job, so we do not spawn it.
-        if (!context->canRunUnitTestUsingRenderApis(test.usedApis))
+        if (!m_context->canRunUnitTestUsingRenderApis(test.usedApis))
         {
             TestReporter::TestScope scopeTest(reporter, options.command);
             reporter->addResult(TestResult::Ignored);
             return;
         }
 
-        if (spawnType == SpawnType::UseTestServer ||
-            spawnType == SpawnType::UseFullyIsolatedTestServer)
+        if (m_spawnType == SpawnType::UseTestServer ||
+            m_spawnType == SpawnType::UseFullyIsolatedTestServer)
         {
             TestServerProtocol::ExecuteUnitTestArgs args;
-            args.enabledApis = context->options.enabledApis & _getAvailableRenderApiFlags(context);
-            args.enableDebugLayers = context->options.enableDebugLayers;
-            args.moduleName = moduleName;
+            args.enabledApis =
+                m_context->options.enabledApis & _getAvailableRenderApiFlags(m_context);
+            args.enableDebugLayers = m_context->options.enableDebugLayers;
+            args.moduleName = m_moduleName;
             args.testName = test.testName;
 
             {
@@ -7943,8 +7971,8 @@ static SlangResult runUnitTestModule(
                 exeRes.init();
 
                 SlangResult rpcRes = _executeRPC(
-                    context,
-                    spawnType,
+                    m_context,
+                    m_spawnType,
                     TestServerProtocol::ExecuteUnitTestArgs::g_methodName,
                     &args,
                     exeRes);
@@ -7984,13 +8012,13 @@ static SlangResult runUnitTestModule(
                 // name, so the key is built by makeUnitTestKey() rather than chosen here. That
                 // matters because choosing wrong has no visible symptom -- the lookup just never
                 // matches, and the only cost is the pointless retry this gate exists to avoid.
-                if (isFailed && !context->isRetry && !context->options.disableRetries &&
-                    !context->getTestReporter()->isExpectedFailure(makeUnitTestKey(
-                        UnownedStringSlice(moduleName),
+                if (isFailed && !m_context->isRetry && !m_context->options.disableRetries &&
+                    !m_context->getTestReporter()->isExpectedFailure(makeUnitTestKey(
+                        UnownedStringSlice(m_moduleName),
                         test.testName.getUnownedSlice())))
                 {
-                    std::lock_guard lock(context->mutexFailedTests);
-                    context->failedUnitTests.add(test.command);
+                    std::lock_guard lock(m_context->mutexFailedTests);
+                    m_context->failedUnitTests.add(test.command);
 
                     // Mark test as pending retry - it won't be counted in statistics yet
                     reporter->addResult(TestResult::PendingRetry);
@@ -8007,23 +8035,23 @@ static SlangResult runUnitTestModule(
 
             // TODO(JS): Problem here could be exception not handled properly across
             // shared library boundary.
-            testModule->setTestReporter(reporter);
+            m_testModule->setTestReporter(reporter);
 
             // Clear any previous debug messages
-            coreDebugCallback.clear();
+            m_coreDebugCallback.clear();
             auto rhiDebugBridge = renderer_test::createRetainedCoreToRHIDebugBridge();
-            unitTestContext.debugCallback = rhiDebugBridge.Ptr();
+            m_unitTestContext.debugCallback = rhiDebugBridge.Ptr();
             renderer_test::ScopedCoreDebugCallback scopedDebugCallback(
                 *rhiDebugBridge,
-                &coreDebugCallback);
+                &m_coreDebugCallback);
 
             try
             {
                 slang_replayMarker(test.testName.getBuffer());
-                test.testFunc(&unitTestContext);
+                test.testFunc(&m_unitTestContext);
 
                 // Check for VVL errors after test completion
-                String debugMessages = coreDebugCallback.getString();
+                String debugMessages = m_coreDebugCallback.getString();
                 if (debugMessages.getLength() > 0)
                 {
                     reporter->message(TestMessageType::TestFailure, debugMessages);
@@ -8038,46 +8066,85 @@ static SlangResult runUnitTestModule(
                 reporter->addResult(TestResult::Fail);
             }
         }
+    }
+
+    /// Runs all tests, on all the threads of `context` when the tests go through a test server.
+    void runAll()
+    {
+        bool useMultiThread = false;
+        if (m_spawnType == SpawnType::UseTestServer ||
+            m_spawnType == SpawnType::UseFullyIsolatedTestServer)
+        {
+            if (m_context->options.serverCount > 1)
+            {
+                useMultiThread = true;
+            }
+        }
+
+        if (useMultiThread)
+        {
+            runTestsInParallel(
+                m_context,
+                (int)m_tests.getCount(),
+                [&](int index) { runTest(index); });
+        }
+        else
+        {
+            auto reporter = TestReporter::get();
+
+            m_testModule->setTestReporter(reporter);
+
+            for (Index i = 0; i < m_tests.getCount(); i++)
+                runTest(i);
+        }
+
+        // Note `testModule->destroy()` is deliberately not called here. The registry it would empty
+        // has process lifetime and is filled in once, by the module's load-time static
+        // constructors, so this function must leave it intact for the retry pass to enumerate. (The
+        // test server, which holds the same kind of module, releases its own copy from its
+        // destructor at shutdown.)
+        //
+        // No unit test guards this: the cross-pass dlopen / static-constructor path it turns on
+        // cannot be driven from an in-process SLANG_UNIT_TEST, so a real two-pass run under CI is
+        // the only positive check. What does exist is a backstop -- reinstating the call would
+        // leave every unit-test deferral unredeemed, and `TestReporter::reconcilePendingRetries()`
+        // would then count them as failures. So the regression surfaces as red CI rather than as
+        // the silent green it used to be, but only because that safety net is there. Do not "tidy
+        // up" the missing destroy() on the assumption the unit tests cover it.
+    }
+
+private:
+    struct TestItem
+    {
+        UnitTestFunc testFunc;
+        String testName;
+        String command;
+        RenderApiFlags usedApis; ///< The render APIs that the test declares, or 0 for none
     };
 
-    bool useMultiThread = false;
-    if (spawnType == SpawnType::UseTestServer || spawnType == SpawnType::UseFullyIsolatedTestServer)
-    {
-        if (context->options.serverCount > 1)
-        {
-            useMultiThread = true;
-        }
-    }
+    TestContext* m_context = nullptr;
+    SpawnType m_spawnType = SpawnType::Default;
+    const char* m_moduleName = nullptr;
+    ComPtr<ISlangSharedLibrary> m_moduleLibrary;
+    IUnitTestModule* m_testModule = nullptr;
+    renderer_test::CoreDebugCallback m_coreDebugCallback;
+    UnitTestContext m_unitTestContext;
+    List<TestItem> m_tests;
+};
 
-    if (useMultiThread)
-    {
-        runTestsInParallel(
-            context,
-            (int)tests.getCount(),
-            [&](int index) { runUnitTest(tests[index]); });
-    }
-    else
-    {
-        auto reporter = TestReporter::get();
-
-        testModule->setTestReporter(reporter);
-
-        for (auto t : tests)
-            runUnitTest(t);
-    }
-
-    // Note `testModule->destroy()` is deliberately not called here. The registry it would empty has
-    // process lifetime and is filled in once, by the module's load-time static constructors, so
-    // this function must leave it intact for the retry pass to enumerate. (The test server, which
-    // holds the same kind of module, releases its own copy from its destructor at shutdown.)
-    //
-    // No unit test guards this: the cross-pass dlopen / static-constructor path it turns on cannot
-    // be driven from an in-process SLANG_UNIT_TEST, so a real two-pass run under CI is the only
-    // positive check. What does exist is a backstop -- reinstating the call would leave every
-    // unit-test deferral unredeemed, and `TestReporter::reconcilePendingRetries()` would then count
-    // them as failures. So the regression surfaces as red CI rather than as the silent green it
-    // used to be, but only because that safety net is there. Do not "tidy up" the missing
-    // destroy() on the assumption the unit tests cover it.
+/// Loads a DLL containing unit test functions and run them one by one.
+///
+/// A test declares the render APIs that it uses (SLANG_UNIT_TEST), and a test that declares
+/// `NoRenderApi` is a compile test, so `-compile-test false` skips it.
+static SlangResult runUnitTestModule(
+    TestContext* context,
+    SpawnType spawnType,
+    const char* moduleName,
+    UnitTestSelection selection = UnitTestSelection::All)
+{
+    UnitTestModuleRun run;
+    SLANG_RETURN_ON_FAIL(run.load(context, spawnType, moduleName, selection));
+    run.runAll();
     return SLANG_OK;
 }
 
@@ -8280,10 +8347,29 @@ SlangResult innerMain(int argc, char** argv)
 
         context.setTestReporter(&reporter);
 
+        // If the files run on several threads, the unit tests of slang-unit-test-tool that use no
+        // render API run together with the files. The other unit tests run after the files. They
+        // need a test server that has run a test that uses a GPU (see `UnitTestSelection`).
+        const bool unitTestsRunWithFiles = _runsTestsInParallel(&context);
         {
             TestReporter::SuiteScope suiteScope(&reporter, "tests");
+
+            UnitTestModuleRun unitTestsWithFiles;
+            if (unitTestsRunWithFiles)
+            {
+                // A module that does not load has no tests, as when `runUnitTestModule` fails.
+                unitTestsWithFiles.load(
+                    &context,
+                    context.getFinalSpawnType(),
+                    "slang-unit-test-tool",
+                    UnitTestSelection::WithoutRenderApi);
+            }
+
             // Enumerate test files according to policy
-            runTestsInDirectory(&context);
+            runTestsInDirectory(
+                &context,
+                (int)unitTestsWithFiles.getTestCount(),
+                [&](int index) { unitTestsWithFiles.runTest(index); });
         }
 
         // Run the unit tests (these are internal C++ tests - not specified via files in a
@@ -8309,8 +8395,14 @@ SlangResult innerMain(int argc, char** argv)
                     context.failedUnitTests.clear();
                 }
 
-                // Run the unit tests
-                runUnitTestModule(&context, spawnType, "slang-unit-test-tool");
+                // Run the unit tests. On the first pass, the unit tests that use no render API have
+                // run already, if the files ran on several threads.
+                runUnitTestModule(
+                    &context,
+                    spawnType,
+                    "slang-unit-test-tool",
+                    (!isRetry && unitTestsRunWithFiles) ? UnitTestSelection::WithRenderApi
+                                                        : UnitTestSelection::All);
                 runUnitTestModule(&context, spawnType, "gfx-unit-test-tool");
             }
 
