@@ -3611,6 +3611,39 @@ static SlangResult stripDbgSpirvFromArtifact(
     return SLANG_OK;
 }
 
+// Return whether the SPIR-V module `spirv` imports a symbol, that is, whether it has an
+// `OpDecorate %x LinkageAttributes "<name>" Import`. Such a module only becomes a whole program
+// once a `spirv-link` combines it with the modules that export those symbols. Slang emits every
+// `OpDecorate` into the Annotations section and dumps the sections in logical layout, so
+// decorations precede every function and the scan stops at the first `OpFunction`. The byte
+// count is a whole number of words, as `createArtifactFromIR` asserts of the buffers it hands
+// around.
+static bool doesSPIRVModuleImportSymbols(const List<uint8_t>& spirv)
+{
+    const auto words = reinterpret_cast<const SpvWord*>(spirv.getBuffer());
+    const Index wordCount = spirv.getCount() / Index(sizeof(SpvWord));
+    Index i = SpirvInstructionHelper::SPV_INDEX_INSTRUCTION_START;
+    while (i < wordCount)
+    {
+        const SpvOp opCode = SpvOp(words[i] & 0xFFFF);
+        const Index instWordCount = Index(words[i] >> 16);
+        SLANG_RELEASE_ASSERT(instWordCount != 0 && i + instWordCount <= wordCount);
+        if (opCode == SpvOpFunction)
+            break;
+
+        // The words of a LinkageAttributes decoration are the opcode, the target, the
+        // decoration, the name string (one or more words), then the linkage type.
+        if (opCode == SpvOpDecorate && instWordCount >= 5 &&
+            words[i + 2] == SpvDecorationLinkageAttributes &&
+            words[i + instWordCount - 1] == SpvLinkageTypeImport)
+        {
+            return true;
+        }
+        i += instWordCount;
+    }
+    return false;
+}
+
 static bool shouldRunSPIRVValidation(CodeGenContext* codeGenContext)
 {
     auto& optionSet = codeGenContext->getTargetProgram()->getOptionSet();
@@ -3744,10 +3777,23 @@ static SlangResult createArtifactFromIR(
     // (`glslang_optimizeSPIRV`), so skipping the call drops no bytes and no diagnostics.
     List<String> spirvOptArgs =
         codeGenContext->getTargetProgram()->getOptionSet().getDownstreamArgs("spirv-opt");
+
+    // The SPIRV-Tools optimizer assumes that every function it reaches has a body, and some of its
+    // passes (dead-branch elimination, local single-store elimination) crash on an imported
+    // function declaration. A module keeps its imports when this compile does not link it: an
+    // `-incomplete-library` module that calls an unresolved `extern`, the precompiled SPIR-V
+    // (`-embed-downstream-ir`) of a module that imports another precompiled module, and a compile
+    // with `SkipDownstreamLinking`. Such a module becomes a whole program only after a later link,
+    // so we skip the `-O` preset here. Passes named with `-Xspirv-opt` still run, because the user
+    // requested them explicitly. A module that is linked here has no imports left afterwards,
+    // because the link fails on any import it cannot resolve.
+    const bool hasUnresolvedImports = !needsLink && doesSPIRVModuleImportSymbols(spirv);
+    const OptimizationLevel optimizationLevel =
+        hasUnresolvedImports
+            ? OptimizationLevel::None
+            : codeGenContext->getTargetProgram()->getOptionSet().getOptimizationLevel();
     const bool needsOptimization =
-        codeGenContext->getTargetProgram()->getOptionSet().getOptimizationLevel() !=
-            OptimizationLevel::None ||
-        spirvOptArgs.getCount() != 0;
+        optimizationLevel != OptimizationLevel::None || spirvOptArgs.getCount() != 0;
     const bool needsValidation = shouldRunSPIRVValidation(codeGenContext);
     const bool needsDownstreamCompiler = needsLink || needsOptimization || needsValidation;
 
@@ -3795,8 +3841,20 @@ static SlangResult createArtifactFromIR(
 
         if (needsValidation)
         {
+            // The validator checks the module this compile links — or emits, when no link ran.
+            // The `spirv` list holds only the first input to a link: a module that may
+            // legitimately carry `Linkage` and `Import` for a library that is not yet whole,
+            // which the Vulkan validation rules reject. Without a link, the artifact is exactly
+            // `spirv`, so its blob covers both cases. When optimization follows, the shipped
+            // module is the optimizer's output — validation runs before optimization.
+            ComPtr<ISlangBlob> moduleToValidate;
+            SLANG_RETURN_ON_FAIL(
+                artifact->loadBlob(ArtifactKeep::Yes, moduleToValidate.writeRef()));
+            SpvWord* validateWords = (SpvWord*)moduleToValidate->getBufferPointer();
+            const int validateWordCount = int(moduleToValidate->getBufferSize() / sizeof(SpvWord));
+
             const SlangResult validationResult =
-                compiler->validate((uint32_t*)spirv.getBuffer(), int(spirv.getCount() / 4));
+                compiler->validate(validateWords, validateWordCount);
 
             if (validationResult == SLANG_E_NOT_AVAILABLE)
             {
@@ -3815,7 +3873,7 @@ static SlangResult createArtifactFromIR(
                 // `diagnose()` aborts the compile by throwing; the abort unwinds to the
                 // API-boundary guard that catches it. The `return SLANG_FAIL` below is reached
                 // only if that severity is ever lowered below `Severity::Fatal`.
-                compiler->disassemble((uint32_t*)spirv.getBuffer(), int(spirv.getCount() / 4));
+                compiler->disassemble(validateWords, validateWordCount);
                 codeGenContext->getSink()->diagnose(Diagnostics::SpirvValidationFailed{});
                 return SLANG_FAIL;
             }
@@ -3835,7 +3893,7 @@ static SlangResult createArtifactFromIR(
             // must outlive the compile() call below.
             SliceAllocator allocator;
             downstreamOptions.compilerSpecificArguments = allocator.allocate(spirvOptArgs);
-            switch (codeGenContext->getTargetProgram()->getOptionSet().getOptimizationLevel())
+            switch (optimizationLevel)
             {
             case OptimizationLevel::None:
                 downstreamOptions.optimizationLevel =
