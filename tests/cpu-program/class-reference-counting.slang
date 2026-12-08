@@ -186,9 +186,7 @@ void link(Node from, Node to)
 [noinline]
 int testStructCopy()
 {
-    Holder holder;
-    holder.node = makeChain(3);
-    holder.count = 1;
+    Holder holder = Holder(makeChain(3), 1);
     Holder copy = holder;
     // Overwriting the field releases the chain that `copy` still holds.
     holder.node = new Node(10);
@@ -207,9 +205,7 @@ int testBorrowedParameters()
 [noinline]
 int testArray()
 {
-    Node nodes[4];
-    for (int i = 0; i < 4; i++)
-        nodes[i] = new Node(i + 1);
+    Node nodes[4] = { new Node(1), new Node(2), new Node(3), new Node(4) };
     Node copy[4] = nodes;
     nodes[0] = nodes[3];
     int sum = 0;
@@ -274,11 +270,13 @@ class Slot
 static const int kSlotCount = 256;
 
 // Allocates a batch of objects, sets every field of each, and frees them all, which leaves the
-// allocator with freed memory that holds non-zero field values.
+// allocator with freed memory that holds non-zero field values. The array holds optional
+// references, which start out as `none`, because an array of class references has no value
+// until every element is given one.
 [noinline]
 int fillAndDropSlots()
 {
-    Slot slots[kSlotCount];
+    Optional<Slot> slots[kSlotCount] = {};
     for (int i = 0; i < kSlotCount; i++)
     {
         Slot slot = new Slot();
@@ -287,7 +285,7 @@ int fillAndDropSlots()
         slot.second = new Node(i);
         slots[i] = slot;
     }
-    return slots[kSlotCount - 1].tag;
+    return slots[kSlotCount - 1].value.tag;
 }
 
 // The fields of a new object are zero, so they hold no references. The objects are allocated
@@ -297,7 +295,7 @@ int fillAndDropSlots()
 int testNewObjectFields()
 {
     fillAndDropSlots();
-    Slot slots[kSlotCount];
+    Optional<Slot> slots[kSlotCount] = {};
     int nonZeroFields = 0;
     for (int i = 0; i < kSlotCount; i++)
     {
@@ -454,10 +452,7 @@ int testSwapInLoop(int count)
 [noinline]
 Holder makeHolder(int length)
 {
-    Holder holder;
-    holder.node = makeChain(length);
-    holder.count = length;
-    return holder;
+    return Holder(makeChain(length), length);
 }
 
 // The call only borrows the field it reads from the returned struct, which keeps its reference
@@ -475,13 +470,30 @@ void replaceNode(inout Holder holder, int value)
     holder.node = new Node(value);
 }
 
-// The first assignment to `holder` overwrites the null that the variable starts out with, and
-// the second one releases the node that `replaceNode` stored.
+[noinline]
+void replaceValue<T>(inout T value, T replacement)
+{
+    value = replacement;
+}
+
+// A variable of a type parameter needs no initializer, because `T` may hold no reference. The
+// first assignment to `value` therefore writes a variable that holds nothing yet, the call
+// replaces what that assignment stored, and the last assignment releases what the call stored.
+[noinline]
+T assignVariable<T>(T first, T second, T third)
+{
+    T value;
+    value = first;
+    replaceValue(value, second);
+    value = third;
+    return value;
+}
+
+// The assignment to `holder` at the end releases the node that `replaceNode` stored.
 [noinline]
 int testVariableAssignment()
 {
-    Holder holder;
-    holder = makeHolder(3);
+    Holder holder = assignVariable(makeHolder(3), makeHolder(4), makeHolder(2));
     replaceNode(holder, 20);
     int first = holder.node.value;
     holder = makeHolder(2);
@@ -575,8 +587,7 @@ void addThroughReference(__ref Node node, int value)
 [noinline]
 void produceNodes(out Node nodes[2], int value)
 {
-    nodes[0] = new Node(value);
-    nodes[1] = new Node(value + 1);
+    nodes = { new Node(value), new Node(value + 1) };
 }
 
 [noinline]
@@ -629,9 +640,7 @@ int testReferenceParameter()
 int testArrayArguments()
 {
     gLiveObjectBaseline = liveObjectCount();
-    Node nodes[2];
-    nodes[0] = new Node(1);
-    nodes[1] = new Node(2);
+    Node nodes[2] = { new Node(1), new Node(2) };
     produceNodes(nodes, 5);
     printf("array arguments\n");
     printf("  after the out array: %d live\n", liveObjectsInTest());
@@ -651,9 +660,7 @@ int testArrayArguments()
 int testFieldArguments()
 {
     gLiveObjectBaseline = liveObjectCount();
-    Holder holder;
-    holder.node = new Node(1);
-    holder.count = 0;
+    Holder holder = Holder(new Node(1), 0);
     printf("inout struct field\n");
     addToNode(holder.node, 4);
     printf("out struct field\n");
@@ -674,9 +681,7 @@ int testFieldArguments()
 int testWriteBackArguments()
 {
     gLiveObjectBaseline = liveObjectCount();
-    Pair pair;
-    pair.first = new Node(1);
-    pair.second = new Node(2);
+    Pair pair = Pair(new Node(1), new Node(2));
     printf("inout subscript\n");
     addToNode(pair[1], 10);
     printf("  after the call: %d live\n", liveObjectsInTest());

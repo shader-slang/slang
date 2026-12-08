@@ -1,5 +1,7 @@
 //TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir
 //TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
+//TEST:SIMPLE(filecheck=IR_VARIABLE):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
+//TEST:SIMPLE(filecheck=IR_FIELD):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=EXPAND):-target host-cpp -stage compute -entry computeMain -dump-ir-after expandAggregateOps
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
 
@@ -8,6 +10,12 @@
 // the folding pass leave out, how the ones on aggregates are expanded, and that the generated
 // C++ gives an undefined reference the value null.
 // `class-reference-counting.slang` checks that the counts balance when the code runs.
+//
+// A variable whose type holds a class reference needs an initializer, so the cases about a
+// variable without a value are generic functions: a variable of a type parameter needs none,
+// because the type argument may hold no reference. Where the specialization of a generic
+// function lands among the other functions of the dump is incidental, so each of those cases
+// is checked with a prefix of its own (`IR_VARIABLE`, `IR_FIELD`).
 
 class Node
 {
@@ -60,8 +68,9 @@ struct Holder
 [noinline]
 Holder makeHolder(int value)
 {
-    Holder holder;
-    holder.node = new Node(value);
+    Holder holder = Holder(new Node(value), 0);
+    // The store to a field keeps `holder` a variable, which a value that is only constructed
+    // and returned is not.
     holder.count = value;
     return holder;
 }
@@ -111,23 +120,30 @@ int borrowField()
     return readNode(holder.node) + holder.count;
 }
 
+[noinline]
+void replaceValue<T>(inout T value, T replacement)
+{
+    value = replacement;
+}
+
+// A variable of a type parameter needs no initializer, because `T` may hold no reference.
 // Nothing reads the variable before its first store, so the variable needs no initial value,
 // and nothing is loaded or released for that store.
 //
-// IR-LABEL: nameHint("assignVariable")
-// IR-NOT: LoadFromUninitializedMemory
-// IR: = var
-// IR-NOT: load(
-// IR: call %makeHolder
-// IR-NEXT: store(
-// IR-NEXT: call %replaceNode
+// IR_VARIABLE-LABEL: nameHint("assignVariable")
+// IR_VARIABLE-NOT: LoadFromUninitializedMemory
+// IR_VARIABLE: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
+// IR_VARIABLE-NOT: load(
+// IR_VARIABLE-NOT: release(
+// IR_VARIABLE: store([[VARIABLE]],
+// IR_VARIABLE-NEXT: call %replaceValue
 [noinline]
-int assignVariable()
+T assignVariable<T>(T first, T second)
 {
-    Holder holder;
-    holder = makeHolder(2);
-    replaceNode(holder, 3);
-    return holder.count;
+    T value;
+    value = first;
+    replaceValue(value, second);
+    return value;
 }
 
 // A reference that is loaded, read, and dropped with nothing in between that can release a
@@ -148,22 +164,33 @@ int readThroughVariable()
     return value + holder.count;
 }
 
+// A struct whose field holds a class reference only for some type arguments, so that a
+// variable of this type needs no initializer.
+struct Carrier<T>
+{
+    T item;
+    int count;
+}
+
 // A variable that is written field by field is read before any store to the whole variable.
 // It starts out with an undefined value, which holds no references by convention, so the store
 // to its field releases a null.
 //
-// IR-LABEL: nameHint("assignField")
-// IR: [[UNDEFINED:%[0-9a-zA-Z_]+]]{{.*}}: %Holder{{.*}}= LoadFromUninitializedMemory
-// IR: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
-// IR-NEXT: store([[VARIABLE]], [[UNDEFINED]])
+// IR_FIELD-LABEL: nameHint("assignField")
+// IR_FIELD: [[UNDEFINED:%[0-9a-zA-Z_]+]]{{.*}}: %Carrier{{.*}}= LoadFromUninitializedMemory
+// IR_FIELD: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
+// IR_FIELD-NEXT: store([[VARIABLE]], [[UNDEFINED]])
+// IR_FIELD: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: %Node{{.*}}= load(
+// IR_FIELD-NEXT: store(
+// IR_FIELD-NEXT: release([[OLD]])
 [noinline]
-int assignField(Node node)
+int assignField<T>(T item, T replacement)
 {
-    Holder holder;
-    holder.node = node;
-    holder.count = 2;
-    replaceNode(holder, 7);
-    return holder.count;
+    Carrier<T> carrier;
+    carrier.item = item;
+    carrier.count = 2;
+    replaceValue(carrier, Carrier<T>(replacement, 7));
+    return carrier.count;
 }
 
 // The variable `holder` holds the node while `bumpNode` runs, and `bumpNode` cannot reach the
@@ -263,26 +290,32 @@ int readAcrossComStore(Owner owner, inout IOwner slot, IOwner replacement)
     return node.value;
 }
 
+[noinline]
+int countValue<T>(T value)
+{
+    return 1;
+}
+
 // The loop reads `last` before the first iteration assigns it, which the compiler warns about,
 // so the block parameter that stands for `last` in the loop receives an undefined value on
 // entry. An undefined reference is null by convention, and the first iteration releases it when
-// it assigns the first node. The generated code therefore initializes the variable that
+// it assigns the first value. The generated code therefore initializes the variable that
 // replaces the block parameter, instead of declaring it without a value.
 //
-// CPP: sumEarlierNodes_0(int32_t
+// CPP: countEarlierValues_0(
 // CPP: Node_0* [[UNDEFINED:[a-zA-Z0-9_]+]] = {};
 // CPP: Node_0* [[LAST:[a-zA-Z0-9_]+]] = [[UNDEFINED]];
 // CPP: slang_releaseObject<{{.*}}>([[LAST]]);
 [noinline]
-int sumEarlierNodes(int count)
+int countEarlierValues<T>(T values[3])
 {
-    Node last;
+    T last;
     int sum = 0;
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < 3; i++)
     {
         if (i > 0)
-            sum += last.value;
-        last = new Node(i);
+            sum += countValue(last);
+        last = values[i];
     }
     return sum;
 }
@@ -296,8 +329,9 @@ void computeMain()
     Owner owner = new Owner(14);
     IOwner slot = owner;
     IOwner replacement = new Owner(15);
-    outputBuffer[0] = borrowField() + assignVariable() + readThroughVariable() +
-                      assignField(node) + readHeldNode() + readReplacedNode() +
-                      releaseAtJoin(true) + readAcrossComStore(owner, slot, replacement) +
-                      sumEarlierNodes(3);
+    Node nodes[3] = { new Node(0), new Node(1), new Node(2) };
+    outputBuffer[0] = borrowField() + assignVariable(new Node(2), new Node(3)).value +
+                      readThroughVariable() + assignField(node, new Node(7)) + readHeldNode() +
+                      readReplacedNode() + releaseAtJoin(true) +
+                      readAcrossComStore(owner, slot, replacement) + countEarlierValues(nodes);
 }

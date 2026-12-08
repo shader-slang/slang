@@ -990,10 +990,13 @@ bool isPublicOrExportedFunc(IRFunc* func)
 
 void CPPSourceEmitter::emitFunctionPreambleImpl(IRInst* inst)
 {
-    // A function that is not public or exported is `static`, to prevent linking clashes. Its
-    // forward declaration and its definition both get the specifier from here, so the two agree
-    // on the linkage of the function.
-    if (auto func = as<IRFunc>(inst); func && !isPublicOrExportedFunc(func))
+    // A function that this module defines and that is not public or exported is `static`, to
+    // prevent linking clashes. Its forward declaration and its definition both get the specifier
+    // from here, so the two agree on the linkage of the function. A function without a body,
+    // such as an `__extern_cpp` function, is defined outside the module and keeps external
+    // linkage: its declaration is `SLANG_PRELUDE_EXPORT`, and C++ rejects a declaration that is
+    // both `static` and `extern "C"`.
+    if (auto func = as<IRFunc>(inst); func && isDefinition(func) && !isPublicOrExportedFunc(func))
     {
         m_writer->emit("static ");
     }
@@ -2469,16 +2472,12 @@ void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerCallees(
                 if (!callee || isTargetIntrinsic(callee) || !declaredFuncs.add(callee))
                     continue;
 
-                // A callee that this module defines is declared with the same storage class as
-                // the definition that `emitSimpleFuncImpl` emits, because C++ rejects a function
-                // that is first declared with external linkage and then defined `static`. A
-                // callee without a body, such as an `__extern_cpp` function, is defined elsewhere
-                // and keeps external linkage.
+                // `emitFunctionPreambleImpl` gives the declaration the storage class of the
+                // definition, because C++ rejects a function that is first declared with
+                // external linkage and then defined `static`.
                 const bool isExternC = shouldWrapInExternCBlock(callee);
                 if (isExternC)
                     m_writer->emit("extern \"C\" {\n");
-                if (isDefinition(callee) && !isPublicOrExportedFunc(callee))
-                    m_writer->emit("static ");
                 emitForwardDeclaration(callee);
                 if (isExternC)
                     m_writer->emit("}\n");
