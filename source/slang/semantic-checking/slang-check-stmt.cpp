@@ -565,10 +565,20 @@ static void expandMultiTargetCases(ASTBuilder* astBuilder, TargetSwitchStmt* stm
 void SemanticsStmtVisitor::visitTargetSwitchStmt(TargetSwitchStmt* stmt)
 {
     generateUniqueIDForStmt(stmt);
+    WithOuterStmt subContext(this, stmt);
+
+    // We check the cases as the source spells them and expand them afterwards, because the
+    // expansion drops a `case` whose targets earlier cases already cover, and the body of such
+    // a `case` still has to be checked. Cases that share a body are checked once.
+    HashSet<Stmt*> checkedBodies;
+    for (auto caseStmt : stmt->targetCases)
+    {
+        if (checkedBodies.add(caseStmt->body))
+            subContext.checkStmt(caseStmt);
+    }
+
     if (!as<StageSwitchStmt>(stmt))
         expandMultiTargetCases(getASTBuilder(), stmt);
-    WithOuterStmt subContext(this, stmt);
-    HashSet<Stmt*> checkedStmt;
     for (auto caseStmt : stmt->targetCases)
     {
         CapabilitySet set((CapabilityName)caseStmt->capability);
@@ -601,11 +611,6 @@ void SemanticsStmtVisitor::visitTargetSwitchStmt(TargetSwitchStmt* stmt)
                     .location = caseStmt->capabilityToken.loc});
             }
         }
-
-        if (checkedStmt.contains(caseStmt->body))
-            continue;
-        subContext.checkStmt(caseStmt);
-        checkedStmt.add(caseStmt->body);
     }
 }
 

@@ -6,6 +6,7 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CAPABILITY):-target cuda -stage compute -entry computeMain
 //DIAGNOSTIC_TEST:SIMPLE(diag=CAPABILITY):-target cpp -stage compute -entry computeMain
 //DIAGNOSTIC_TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry computeMain -ignore-capabilities
+//DIAGNOSTIC_TEST:SIMPLE(diag=CODEGEN):-target cpp -stage compute -entry computeMain -ignore-capabilities
 //DIAGNOSTIC_TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry readHolderMain
 
 // An instance of a class lives on a heap and is reference counted, which only host C++ code

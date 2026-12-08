@@ -22912,6 +22912,7 @@ struct CapabilityDeclReferenceVisitor
         CapabilitySet set;
         auto targetCaseCount = stmt->targetCases.getCount();
         bool isStageSwitch = as<StageSwitchStmt>(stmt) != nullptr;
+        SourceLoc reportedCaseLoc;
 
         for (Index targetCaseIndex = 0; targetCaseIndex < targetCaseCount; targetCaseIndex++)
         {
@@ -22934,8 +22935,8 @@ struct CapabilityDeclReferenceVisitor
             // the other `case` statments did not specify which is legal for the current calling
             // function (based on the parent function `require` decl).
             CapabilitySet targetCap;
-            if (CapabilityName(stmt->targetCases[targetCaseIndex]->capability) ==
-                CapabilityName::Invalid)
+            auto targetCase = stmt->targetCases[targetCaseIndex];
+            if (CapabilityName(targetCase->capability) == CapabilityName::Invalid)
             {
                 // swap the `default` case to the end so that we process it last
                 if (targetCaseCount - 1 != targetCaseIndex)
@@ -22966,18 +22967,34 @@ struct CapabilityDeclReferenceVisitor
             }
             else
             {
-                targetCap =
-                    CapabilitySet(CapabilityName(stmt->targetCases[targetCaseIndex]->capability));
+                targetCap = CapabilitySet(CapabilityName(targetCase->capability));
 
                 if (maybeRequireCapability)
                 {
-                    CapabilitySet testingForInvalid{maybeRequireCapability->capabilitySet};
-                    // Ensure case statement is valid with parent `[require(...)]`
-                    testingForInvalid.join(targetCap);
-                    if (testingForInvalid.isInvalid())
+                    // We ensure that the `case` is valid with the parent `[require(...)]`, and
+                    // we judge it by the capability that the source names. Consider this example:
+                    //
+                    //     [require(cpu_host_cpp)]
+                    //     int f() { __target_switch { case cpp: return 1; } }
+                    //
+                    // `cpp` names the targets `cpu_kernel_cpp` and `cpu_host_cpp`, and semantic
+                    // checking has expanded `case cpp:` into one `case` per target, each with
+                    // the token `cpp`. The requirement reaches `cpu_host_cpp`, so `case cpp:` is
+                    // valid, and we skip the `case` of `cpu_kernel_cpp`, which `f` can never
+                    // select. A `case` whose targets the requirement cannot reach at all is an
+                    // error, which we report once for the cases that were expanded from it.
+                    CapabilitySet namedCap{
+                        findCapabilityName(targetCase->capabilityToken.getContent())};
+                    if (canRequirementReach(namedCap))
                     {
-                        StringBuilder targetCapSb, reqCapSb;
-                        printDiagnosticArg(targetCapSb, targetCap);
+                        if (!canRequirementReach(targetCap))
+                            continue;
+                    }
+                    else if (targetCase->capabilityToken.loc != reportedCaseLoc)
+                    {
+                        reportedCaseLoc = targetCase->capabilityToken.loc;
+                        StringBuilder namedCapSb, reqCapSb;
+                        printDiagnosticArg(namedCapSb, namedCap);
                         printDiagnosticArg(
                             reqCapSb,
                             CapabilitySet{maybeRequireCapability->capabilitySet});
@@ -22986,15 +23003,14 @@ struct CapabilityDeclReferenceVisitor
                             outerContext.getOptionSet(),
                             DiagnosticCategory::Capability,
                             Diagnostics::ConflictingCapabilityDueToStatement{
-                                .requiredCaps = targetCapSb.produceString(),
+                                .requiredCaps = namedCapSb.produceString(),
                                 .context = String("[require] attribute"),
                                 .existingCaps = reqCapSb.produceString(),
-                                .location = stmt->targetCases[targetCaseIndex]->loc});
+                                .location = targetCase->loc});
                         handleParentDiagnosticFunc(DiagnosticCategory::Capability);
                     }
                 }
             }
-            auto targetCase = stmt->targetCases[targetCaseIndex];
             auto oldCap = targetCap;
             auto bodyCap = getStatementCapabilityUsage(this, targetCase->body);
             targetCap.join(bodyCap);
@@ -23046,6 +23062,15 @@ struct CapabilityDeclReferenceVisitor
     }
 
 private:
+    /// Return whether the `[require(...)]` of the function that we visit allows code that needs
+    /// `caps`, which is the case when the two have a target and a stage in common.
+    bool canRequirementReach(const CapabilitySet& caps)
+    {
+        CapabilitySet joined{maybeRequireCapability->capabilitySet};
+        joined.join(caps);
+        return !joined.isInvalid();
+    }
+
     void mergeNewCapability(
         CapabilitySet& currentSet,
         CapabilitySet& newSet,
