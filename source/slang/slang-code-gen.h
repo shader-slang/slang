@@ -259,13 +259,39 @@ protected:
 
     SlangResult emitEntryPointsSourceFromIR(ComPtr<IArtifact>& outArtifact);
 
-    /* Emits the entry points with a downstream compiler. If `emittedSource` is not null, the
-    downstream compiler compiles it and the source is not emitted again. `emittedSourceTracker` is
-    then the extension tracker that was used to emit `emittedSource`. */
-    SlangResult emitWithDownstreamForEntryPoints(
-        ComPtr<IArtifact>& outArtifact,
-        IArtifact* emittedSource = nullptr,
-        ExtensionTracker* emittedSourceTracker = nullptr);
+    /* The source code that a downstream compiler compiles, with what the code that produced it
+    knows about it. With pass-through, the source is the original source of the user. Otherwise it
+    is the code that Slang emitted. `extensionTracker` holds what the emitter learned about the
+    code, such as the CUDA shader model that it needs. `preprocessorDefinitions` and `includePaths`
+    are only for pass-through. */
+    struct DownstreamCompileInput
+    {
+        ComPtr<IArtifact> artifact;
+        SourceLanguage language = SourceLanguage::Unknown;
+        RefPtr<ExtensionTracker> extensionTracker;
+        Dictionary<String, String> preprocessorDefinitions;
+        List<String> includePaths;
+    };
+
+    /* Finds and loads the downstream compiler for the source code of `sourceTarget` and the target
+    format. With pass-through, `sourceTarget` is not used. */
+    SlangResult findDownstreamCompiler(
+        CodeGenTarget sourceTarget,
+        PassThroughMode& outCompilerType,
+        IDownstreamCompiler*& outCompiler);
+
+    /* Compiles `input` to the target format with `compiler`. It does not emit source code. */
+    SlangResult compileSourceWithDownstream(
+        const DownstreamCompileInput& input,
+        PassThroughMode compilerType,
+        IDownstreamCompiler* compiler,
+        ComPtr<IArtifact>& outArtifact);
+
+    /* Gets the source code for the downstream compiler, and compiles it to the target format. */
+    SlangResult emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& outArtifact);
+
+    /* Compiles `emittedSource`, which was emitted with `emittedSourceTracker` for `sourceTarget`,
+    with the downstream compiler of the target, and discards the result. */
     SlangResult validateEmittedSourceWithDownstream(
         CodeGenTarget sourceTarget,
         IArtifact* emittedSource,
