@@ -4730,8 +4730,10 @@ void CLikeSourceEmitter::emitClass(IRClassType* classType)
             comWitnessTables.add(cast<IRWitnessTable>(decoration->getWitnessTable()));
         }
     }
-    // Every class instance begins with the object header that explicit reference counting
-    // operates on; see the ownership rules in `slang-ir-explicit-ownership.h`.
+    // An instance of a class begins with the object header that the reference-count functions
+    // of the host C++ prelude operate on; see `SlangObjectHeader` in `slang-cpp-host-prelude.h`.
+    // We declare no constructor in the struct, because `slang_allocObject` relies on the
+    // zero-initialization that C++ performs for a class without one.
     m_writer->emit("struct ");
 
     emitPostKeywordTypeAttributes(classType);

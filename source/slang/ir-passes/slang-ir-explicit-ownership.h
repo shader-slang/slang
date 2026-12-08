@@ -42,6 +42,10 @@
 //   that may be read before its first store is set to such a value where it is declared. A
 //   back end emits an undefined value of such a type as zero, and a later pass keeps a store
 //   of one; see `isUndefinedValueWithArbitraryContents`.
+// * A new object has all-zero fields, so its fields hold no references either. The pass stores
+//   nothing into the fields of the result of `allocObj`: allocating the object with a count of
+//   one and with zeroed fields is the contract of that instruction, which every back end that
+//   supports classes implements.
 //
 // ## How the pass rewrites a function
 //

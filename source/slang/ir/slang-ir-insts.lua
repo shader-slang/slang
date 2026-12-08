@@ -1095,6 +1095,12 @@ local insts = {
 			operands = { { "param", "IRGlobalGenericParam" }, { "val", "IRInst" } },
 		},
 	},
+	-- `allocObj` allocates an instance of the class that is its type and returns a reference to
+	-- it. The new object has a reference count of one, which the result owns, and all of its
+	-- fields are zero, so every reference in it is null. A back end has to allocate the object in
+	-- that state, because the ownership pass does not initialize the fields: the first store to a
+	-- field releases the null it overwrites, and the destroy function of the class releases a
+	-- field that was never assigned.
 	{ allocObj = {} },
 	-- Explicit reference counting of class instances. The ownership pass
 	-- (slang-ir-explicit-ownership.cpp) inserts these instructions, so every back end executes the

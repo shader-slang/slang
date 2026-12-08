@@ -261,6 +261,58 @@ void testObjectLayout()
     printf("owner: %d\n", owner.value);
 }
 
+// A class whose constructor assigns none of its fields.
+class Slot
+{
+    Optional<Node> first;
+    int tag;
+    Optional<Node> second;
+
+    __init() {}
+}
+
+static const int kSlotCount = 256;
+
+// Allocates a batch of objects, sets every field of each, and frees them all, which leaves the
+// allocator with freed memory that holds non-zero field values.
+[noinline]
+int fillAndDropSlots()
+{
+    Slot slots[kSlotCount];
+    for (int i = 0; i < kSlotCount; i++)
+    {
+        Slot slot = new Slot();
+        slot.first = new Node(i);
+        slot.tag = i + 1;
+        slot.second = new Node(i);
+        slots[i] = slot;
+    }
+    return slots[kSlotCount - 1].tag;
+}
+
+// The fields of a new object are zero, so they hold no references. The objects are allocated
+// right after a batch of the same class was freed with its fields set, so an allocator that
+// reuses that memory without clearing it would hand the old field values to the new objects.
+[noinline]
+int testNewObjectFields()
+{
+    fillAndDropSlots();
+    Slot slots[kSlotCount];
+    int nonZeroFields = 0;
+    for (int i = 0; i < kSlotCount; i++)
+    {
+        Slot slot = new Slot();
+        if (slot.first.hasValue)
+            nonZeroFields++;
+        if (slot.tag != 0)
+            nonZeroFields++;
+        if (slot.second.hasValue)
+            nonZeroFields++;
+        slots[i] = slot;
+    }
+    return nonZeroFields;
+}
+
 // Converts in a separate function, so that the caller holds a real COM reference rather than a
 // class reference the compiler has seen through.
 [noinline]
@@ -637,6 +689,7 @@ int testWriteBackArguments()
 export __extern_cpp int main()
 {
     testObjectLayout();
+    printf("fields of new objects that are not zero: %d\n", testNewObjectFields());
     testComObjectLayout();
     printf("COM only reference: %d\n", testComOnlyReference());
     testMultipleComInterfaces();

@@ -6,6 +6,7 @@ count at the start of a new object: 1
 count after linking the object: 2
 type information pointer is null: 1
 owner: 2
+fields of new objects that are not zero: 0
 count with a COM reference: 2
 type information pointer is null: 1
 value through the COM reference: 5

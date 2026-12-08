@@ -68,12 +68,17 @@ using Slang_FuncType = TResult(SLANG_MCALL*)(Args...);
 // `release` operations (see `insertExplicitOwnership`), so generated code holds class references
 // as raw pointers and calls the functions below.
 //
-// Every class instance begins with a `SlangObjectHeader`: the reference count, followed by a
-// pointer that is reserved for run-time type information. We use this one layout for every back
-// end that supports classes, so that the count and the type of an object sit at the same offsets
-// whichever back end produced the code that uses it. A positive count is a local-mode count
-// that only the owning thread changes, through a relaxed load and a relaxed store; zero and
-// negative counts are reserved for a future shared mode.
+// An instance of an ordinary Slang class, which is every class that the compiler supports
+// today, begins with a `SlangObjectHeader`: the reference count, followed by a pointer that is
+// reserved for run-time type information. We use this layout on every back end that supports
+// such classes, so that the count and the type of an object sit at the same offsets whichever
+// back end produced the code that uses it. The layout belongs to this prelude and not to the
+// IR: `retain`, `release` and `freeObject` do not say where the count of an object is, so a
+// class that has to follow the object model of another ecosystem can be given a layout of its
+// own.
+//
+// The count is atomic, so that the references to one object can be retained and released on
+// different threads, as the COM references that a program hands to its host can be.
 //
 // Generated C++ does not need run-time type information yet. A class has no subclasses, so the
 // class of a reference is known wherever the reference is released, and each release names the
@@ -111,19 +116,32 @@ inline int64_t slang_getLiveObjectCount()
     return slang_getLiveObjectCounter().load(std::memory_order_relaxed);
 }
 
-// Allocates a zero-initialized instance of class `T` with a count of one.
+// Allocates an instance of class `T` with a count of one and with every field zero, which is
+// what `allocObj` promises: the fields of a new object hold no references.
 template<typename T>
 inline T* slang_allocObject()
 {
     slang_getLiveObjectCounter().fetch_add(1, std::memory_order_relaxed);
+    // The fields are zero because `new T()` value-initializes the object. A generated class
+    // declares no constructor, so C++ first sets the whole object to zero and then runs the
+    // implicit constructor. `new T`, without the parentheses, would leave out the first step
+    // and give the fields arbitrary contents.
+    //
+    // We allocate with `new` rather than `calloc` because parts of an object are C++ objects
+    // that the implicit constructor has to set up: the header, whose constructor sets the count
+    // to one; the virtual table pointers of `comInterfaces`; and the fields of types such as
+    // `ComPtr` and `String`.
     return new T();
 }
 
-// Frees an instance whose fields the compiler-generated destroy function has already released.
+// Frees an instance whose counted references the compiler-generated destroy function has
+// already released.
 template<typename T>
 inline void slang_freeObject(T* object)
 {
     slang_getLiveObjectCounter().fetch_sub(1, std::memory_order_relaxed);
+    // `delete` runs the destructor of `T`, which releases what the IR does not count: the COM
+    // references and strings that fields of types such as `ComPtr` and `String` hold.
     delete object;
 }
 
@@ -135,27 +153,36 @@ inline void slang_destroyObjectThunk(SlangObjectHeader* object)
     destroy(static_cast<T*>(object));
 }
 
-// Runs `destroy` on an object whose last reference was released.
-//
-// Destroying an object releases its fields, which can destroy further objects, as in a long
-// linked list. We bound the nesting depth and queue deeper objects on a list that the outermost
-// destruction drains, so such a release does not overflow the stack. A queued object no longer
-// needs its header, so the list keeps the link to the next object in the count and the destroy
-// function in the type information pointer.
+// Runs `destroy` on an object whose last reference was released. The objects that this
+// releases in turn, such as the rest of a long linked list, are destroyed as well, without
+// overflowing the stack however long the chain is.
 inline void slang_destroyObject(SlangObjectHeader* object, SlangDestroyObjectFunc destroy)
 {
+    // The destroy function of an object releases the fields of the object, and a release that
+    // drops the last reference to another object calls this function again. A list of a million
+    // nodes would therefore nest a million calls, so we bound the nesting depth: an object that
+    // is reached at the bound is queued, and the outermost call destroys the queued objects
+    // once its own object is destroyed.
     static thread_local int depth = 0;
     static thread_local SlangObjectHeader* pending = nullptr;
     const int kMaxDestroyDepth = 64;
     if (depth >= kMaxDestroyDepth)
     {
+        // Nothing refers to a queued object any more, so nothing reads its header. We use the
+        // header as the list node: the count holds the link to the next queued object, and the
+        // type information pointer holds the destroy function to run on this one.
         object->rc.store(int64_t(intptr_t(pending)), std::memory_order_relaxed);
         object->rtti = reinterpret_cast<void*>(destroy);
         pending = object;
         return;
     }
+
     depth++;
     destroy(object);
+
+    // Only the outermost call drains the queue, because the stack is at its shallowest there.
+    // Destroying a queued object can queue further objects, which the same loop then destroys,
+    // so the loop ends when no object is left.
     if (depth == 1)
     {
         while (pending)
@@ -173,9 +200,10 @@ inline int64_t slang_retainObject(SlangObjectHeader* object)
 {
     if (!object)
         return 0;
-    int64_t count = object->rc.load(std::memory_order_relaxed) + 1;
-    object->rc.store(count, std::memory_order_relaxed);
-    return count;
+    // A thread retains an object through a reference that it already holds, so the count
+    // cannot drop to zero while the increment runs, and the increment needs no ordering
+    // against the other operations on the object.
+    return object->rc.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
 // Drops one reference to `object`, an instance of class `T`, and returns the new count. When
@@ -187,8 +215,9 @@ inline int64_t slang_releaseObject(T* object)
     if (!object)
         return 0;
     SlangObjectHeader* header = object;
-    int64_t count = header->rc.load(std::memory_order_relaxed) - 1;
-    header->rc.store(count, std::memory_order_relaxed);
+    // The thread that drops the last reference destroys the object, so its decrement has to
+    // observe everything that other threads wrote to the object before they dropped theirs.
+    int64_t count = header->rc.fetch_sub(1, std::memory_order_acq_rel) - 1;
     if (count == 0)
         slang_destroyObject(header, &slang_destroyObjectThunk<T, destroy>);
     return count;
@@ -204,8 +233,8 @@ inline int64_t slang_releaseObject(T* object)
 //         ...fields...
 //     };
 //
-// The object therefore begins with its header, as every class instance does, while a COM
-// reference to it points at `comInterfaces`, which begins with the virtual table pointer that
+// The object therefore begins with its header, as an instance of any other class does, while a
+// COM reference to it points at `comInterfaces`, which begins with the virtual table pointer that
 // COM requires. The two kinds of reference differ by the offset of the member, and they share
 // the count in the header, so the last release of either kind destroys the whole object.
 
