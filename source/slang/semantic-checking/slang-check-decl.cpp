@@ -22653,6 +22653,150 @@ static FunctionDeclBase* _getUserDefinedDerivativeFuncDecl(UserDefinedDerivative
     return _getFuncDeclFromExpr(attr->funcExpr);
 }
 
+// Walks the body of a specialized callee (e.g. `run<Layer>` for
+// `void run<L : ILayer>(L layer)`) under the callee reference's substitution, joining the
+// capability requirements of the interface-dispatch *implementations* the substitution
+// selects into the surrounding capability computation through `foldSink`.
+//
+// Consider this example:
+//
+//     interface ILayer { CoopVec<half, 16> eval(CoopVec<half, 16> x); }
+//     struct Layer : ILayer { ... eval(...) { return coopVecMatMul(..., matrix, ...); } }
+//     half run<L : ILayer>(L layer) { return layer.eval(...)[0]; }
+//
+// The definition-time capability walk of `run` sees `layer.eval(...)` as a reference to
+// the interface *requirement* `ILayer.eval` through a witness over the type parameter `L`,
+// so `run`'s inferred requirements cannot name the implementation `Layer.eval` (whose body
+// requires a target-restricted `coopVecMatMul` overload). The first point where the
+// selected implementation is known is a reference whose arguments are concrete — the call
+// `run(layer)` in the entry point, where `layer` has type `Layer`. Applying that
+// reference's substitution to the lookup's decl-ref concretizes its witness and resolves
+// to the implementation through `LookupDeclRef::tryResolve`.
+//
+// Unlike the full capability visitor, the scanner has no capability side effects of its
+// own: the callee's definition-time check already accounted its ordinary statements,
+// target-switch merges and derivative use-sites into its frozen requirement set (which the
+// ordinary walk joins separately). Only the substitution-resolved dispatches are new, so
+// `processReferencedDecl` / `processDeclModifiers` are no-ops, and case bodies of
+// `__target_switch` / `__stage_switch` are not descended into — their merge is part of the
+// frozen set, a dispatch under a conditional case must not fold unconditionally (that
+// would reject code the equivalent direct call accepts), and spawning per-case visitors
+// here would defeat the shared scan guard that makes mutually recursive specialized
+// callees terminate.
+template<typename ProcessFunc>
+struct SpecializedInterfaceDispatchScanner
+    : public SemanticsDeclReferenceVisitor<SpecializedInterfaceDispatchScanner<ProcessFunc>>
+{
+    typedef SemanticsDeclReferenceVisitor<SpecializedInterfaceDispatchScanner<ProcessFunc>>
+        ScannerBase;
+
+    // The surrounding capability computation's process func, through which a resolved
+    // implementation's requirements are joined and its provenance recorded.
+    const ProcessFunc& foldSink;
+    // Specialized callee references (hash-consed, so pointer identity is canonical)
+    // already re-walked within one capability computation; guards both repeat work and
+    // cyclic call chains. Shared with the visitor that spawned this scanner.
+    HashSet<DeclRefBase*>& scanGuard;
+    // The substitution of the specialized callee whose body is being walked.
+    SubstitutionSet activeSubst;
+
+    SpecializedInterfaceDispatchScanner(
+        SemanticsContext const& outer,
+        const ProcessFunc& foldSink,
+        HashSet<DeclRefBase*>& scanGuard)
+        : ScannerBase(outer), foldSink(foldSink), scanGuard(scanGuard)
+    {
+    }
+
+    void processReferencedDecl(Decl*) override {}
+    void processDeclModifiers(Decl*, SourceLoc) override {}
+
+    // A dispatch under a `__target_switch` / `__stage_switch` case is only conditionally
+    // required, and the full visitor's per-case merge is what records that
+    // conditionality in the callee's frozen requirement set. The scanner has no per-case
+    // computation to merge into, so it does not descend into case bodies: folding there
+    // unconditionally would reject code that the equivalent direct call accepts. A
+    // dispatch under a case therefore keeps its definition-time behavior (the caller's
+    // requirement set sees the interface requirement only).
+    void visitTargetSwitchStmt(TargetSwitchStmt*) {}
+
+    void visitDeclRefExpr(DeclRefExpr* expr)
+    {
+        ScannerBase::visitDeclRefExpr(expr);
+        maybeFoldResolvedRequirementImpl(expr->declRef, expr->loc);
+    }
+    void visitMemberExpr(MemberExpr* expr)
+    {
+        ScannerBase::visitMemberExpr(expr);
+        maybeFoldResolvedRequirementImpl(expr->declRef, expr->loc);
+    }
+    void visitStaticMemberExpr(StaticMemberExpr* expr)
+    {
+        ScannerBase::visitStaticMemberExpr(expr);
+        maybeFoldResolvedRequirementImpl(expr->declRef, expr->loc);
+    }
+
+    void maybeFoldResolvedRequirementImpl(DeclRef<Decl> declRef, SourceLoc refLoc)
+    {
+        // A dispatch to an interface requirement whose witness the active substitution
+        // concretizes resolves to the implementation the substitution selects; join the
+        // implementation's requirements at the use-site. A result that still contains a
+        // lookup means the witness remained parametric and nothing new is known.
+        if (activeSubst)
+        {
+            if (SubstitutionSet(declRef.declRefBase).findLookupDeclRef())
+            {
+                auto resolved =
+                    activeSubst.applyToDeclRef(this->getASTBuilder(), declRef.declRefBase);
+                if (resolved != declRef.declRefBase &&
+                    !SubstitutionSet(resolved).findLookupDeclRef())
+                {
+                    if (auto implDecl = resolved->getDecl())
+                    {
+                        if (!implDecl->checkState.isBeingChecked())
+                        {
+                            this->ensureDecl(implDecl, DeclCheckState::CapabilityChecked);
+                            foldSink(implDecl, implDecl->inferredCapabilityRequirements, refLoc);
+                        }
+                    }
+                }
+            }
+        }
+
+        // A nested call `g<L>(...)` inside the body being walked for `run<Layer>` resolves
+        // under the active substitution to `g<Layer>`; its own substitution then drives
+        // the recursive walk.
+        auto funcDecl = as<FunctionDeclBase>(declRef.getDecl());
+        if (!funcDecl || !funcDecl->body)
+            return;
+        DeclRefBase* specializedBase = declRef.declRefBase;
+        if (activeSubst)
+            specializedBase = activeSubst.applyToDeclRef(this->getASTBuilder(), specializedBase);
+        SubstitutionSet nestedSubst(specializedBase);
+        if (!nestedSubst)
+            return;
+        bool hasWitnessArg = false;
+        nestedSubst.forEachSubstitutionArg(
+            [&](Val* arg)
+            {
+                if (as<SubtypeWitness>(arg))
+                    hasWitnessArg = true;
+            });
+        if (!hasWitnessArg)
+            return;
+        if (!scanGuard.add(specializedBase))
+            return;
+        if (funcDecl->checkState.isBeingChecked())
+            return;
+        this->ensureDecl(funcDecl, DeclCheckState::CapabilityChecked);
+
+        SubstitutionSet savedSubst = activeSubst;
+        activeSubst = nestedSubst;
+        this->dispatchIfNotNull(funcDecl->body);
+        activeSubst = savedSubst;
+    }
+};
+
 template<typename ProcessFunc, typename ParentDiagnosticFunc>
 struct CapabilityDeclReferenceVisitor
     : public SemanticsDeclReferenceVisitor<
@@ -22821,12 +22965,65 @@ struct CapabilityDeclReferenceVisitor
     {
         Base::visitStaticMemberExpr(expr);
         maybePropagateForDiffMember(expr->declRef.getDecl(), expr->baseExpression);
+        maybePropagateSpecializedInterfaceDispatchRequirements(expr->declRef);
     }
     void visitMemberExpr(MemberExpr* expr)
     {
         Base::visitMemberExpr(expr);
         maybePropagateForDiffMember(expr->declRef.getDecl(), expr->baseExpression);
+        maybePropagateSpecializedInterfaceDispatchRequirements(expr->declRef);
     }
+    void visitDeclRefExpr(DeclRefExpr* expr)
+    {
+        Base::visitDeclRefExpr(expr);
+        maybePropagateSpecializedInterfaceDispatchRequirements(expr->declRef);
+    }
+    // The capability walk computes each function's requirements once, from its
+    // definition, where a call through an interface constraint references only the
+    // interface requirement through a parametric witness. When the walk reaches a
+    // specialized reference whose arguments are concrete, re-walk the callee's body under
+    // the reference's substitution and join the requirements of every implementation a
+    // dispatch through one of the specialization's conformance witnesses resolves to, so
+    // the caller's requirement set describes the code that actually executes. See
+    // SpecializedInterfaceDispatchScanner for the mechanics.
+    void maybePropagateSpecializedInterfaceDispatchRequirements(DeclRef<Decl> declRef)
+    {
+        auto funcDecl = as<FunctionDeclBase>(declRef.getDecl());
+        if (!funcDecl || !funcDecl->body)
+            return;
+        SubstitutionSet subst(declRef.declRefBase);
+        if (!subst)
+            return;
+
+        // Only a specialization carrying a conformance witness can concretize an
+        // interface dispatch; a type-only specialization selects no implementations.
+        bool hasWitnessArg = false;
+        subst.forEachSubstitutionArg(
+            [&](Val* arg)
+            {
+                if (as<SubtypeWitness>(arg))
+                    hasWitnessArg = true;
+            });
+        if (!hasWitnessArg)
+            return;
+
+        if (!m_specializedCalleeScanVisited.add(declRef.declRefBase))
+            return;
+        if (funcDecl->checkState.isBeingChecked())
+            return;
+        this->ensureDecl(funcDecl, DeclCheckState::CapabilityChecked);
+
+        SpecializedInterfaceDispatchScanner<ProcessFunc> scanner(
+            outerContext,
+            handleProcessFunc,
+            m_specializedCalleeScanVisited);
+        scanner.activeSubst = subst;
+        scanner.dispatchIfNotNull(funcDecl->body);
+    }
+    // Specialized callee references (hash-consed, so pointer identity is canonical)
+    // already re-walked within this capability computation; guards both repeat work and
+    // cyclic call chains.
+    HashSet<DeclRefBase*> m_specializedCalleeScanVisited;
     // A `fwd_diff(primal)` / `bwd_diff(primal)` that survives semantic checking as a
     // `HigherOrderInvokeExpr` — a bare (non-invoked) operator, or an invoked form that was not
     // rewritten to a `primal.fwd_diff` member reference (see `maybePropagateForDiffMember` for
@@ -23094,19 +23291,24 @@ CapabilitySet getDeclRefCapabilityRequirements(
     // calling main<MetalOnly>() in a function body. As in visitDeclRefExpr, include the selected
     // declaration itself as well as its operands.
     CapabilitySet requirements{declRef.getDecl()->inferredCapabilityRequirements};
-    visitReferencedDecls(
-        *visitor,
-        declRef.declRefBase,
-        declRef.getDecl()->loc,
-        nullptr,
-        [&](SyntaxNode* node, const CapabilitySetVal* nodeCaps, SourceLoc)
-        {
-            requirements.join(nodeCaps);
-            if (auto decl = as<Decl>(node);
-                decl && decl != declRef.getDecl() && nodeCaps && !nodeCaps->isEmpty())
-                outReferencedDecls.add(decl);
-        },
-        [](DiagnosticCategory) {});
+    auto processFunc = [&](SyntaxNode* node, const CapabilitySetVal* nodeCaps, SourceLoc)
+    {
+        requirements.join(nodeCaps);
+        if (auto decl = as<Decl>(node);
+            decl && decl != declRef.getDecl() && nodeCaps && !nodeCaps->isEmpty())
+            outReferencedDecls.add(decl);
+    };
+    auto parentDiagnosticFunc = [](DiagnosticCategory) {};
+    CapabilityDeclReferenceVisitor<decltype(processFunc), decltype(parentDiagnosticFunc)>
+        capVisitor(processFunc, parentDiagnosticFunc, nullptr, *visitor);
+    capVisitor.sourceLocStack.add(declRef.getDecl()->loc);
+    capVisitor.dispatchIfNotNull(declRef.declRefBase);
+    // A specialized selection (e.g. `-entry main<Impl>` for `main<L : ILayer>`) makes the
+    // interface dispatches in the selected body concrete, but the walk above reads only the
+    // definition-time requirement set, which was computed with the type parameter abstract.
+    // Fold the requirements of the implementations the specialization selects; for an
+    // unspecialized reference this is a no-op.
+    capVisitor.maybePropagateSpecializedInterfaceDispatchRequirements(declRef);
     return requirements;
 }
 
