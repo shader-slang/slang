@@ -8,12 +8,15 @@
 //  * writing a whole array/element to a stage output must lower through
 //    the split leaves instead of crashing the emitters.
 //
-// This covers a vertex output (struct return, nested struct array, and an
-// `out` parameter entry), a fragment input with a runtime index, geometry
-// inputs where the per-vertex dimension must stay arrayed (including the
-// case where its length equals the user array's), a domain patch-constant
-// struct (which costs Locations and must unroll), an `inout` entry, nested
-// arrays, and a hull control-point output.
+// This covers vertex outputs (struct return, `out` parameter, geometry
+// stream `Append`), a fragment input with a runtime index, geometry inputs
+// with the per-vertex dimension kept arrayed (struct-wrapped and bare, at
+// vertex counts equal to and different from the user array length), a hull
+// control-point output (flat and nested), a bare hull patch input, a domain
+// patch-constant struct, an `inout` entry, nested arrays, a single-field
+// struct, an all-system-value array (no Locations to disambiguate), an
+// arrayed system value inside an element (clip distance stays one shared
+// builtin), and an unwritten mesh output of array-typedef element type.
 
 struct Nested
 {
@@ -324,6 +327,14 @@ void vsInOut(inout VtxData io)
 //INOUT_SPIRV-DAG: OpDecorate %io_n_1_a_0 Location 2
 //INOUT_SPIRV-DAG: OpDecorate %io_n_1_b_0 Location 3
 
+// The same entry pinned for data flow: the copy-in reads the input leaves
+// into the local and the copy-out stores the local's fields to the output
+// leaves.
+//TEST:SIMPLE(filecheck=INOUT_GLSL): -target glsl -entry vsInOut -stage vertex
+//INOUT_GLSL: {{.*}} = io_n_0_a_0;
+//INOUT_GLSL: io_n_0_a_1 = {{.*}}
+//INOUT_GLSL: io_n_1_a_1 = {{.*}}
+
 // Arrays of arrays unroll recursively: nn[i][j].f sits at
 // base + (i*3 + j)*elementSize + fieldOffset, with double-indexed names.
 //TEST:SIMPLE(filecheck=NN_SPIRV): -target spirv-asm -entry vsMain2 -stage vertex
@@ -404,9 +415,181 @@ PatchConst2 patchConst2()
 //HS2_SPIRV: OpAccessChain %_ptr_Output_float %entryPointParam_hsMain2_nn_1_2_a %{{.*}}
 //HS2_SPIRV: OpAccessChain %_ptr_Output_float %entryPointParam_hsMain2_nn_1_2_b %{{.*}}
 
+// A geometry stream output carrying a user array: `Append` writes the
+// whole struct through a distinct route (the stream-output recursion plus
+// the append rewrite), and the stores must reach the unrolled leaves.
+//TEST:SIMPLE(filecheck=GSS_SPIRV): -target spirv-asm -entry gsStream -stage geometry
+struct GSInS
+{
+    float4 pos : SV_Position;
+}
+
+[maxvertexcount(3)]
+void gsStream(point GSInS input[1], inout TriangleStream<VSOut> stream)
+{
+    VSOut o;
+    o.pos = float4(0.0, 0.0, 0.0, 1.0);
+    o.n[0] = Nested(1.0, 2.0);
+    o.n[1] = Nested(3.0, 4.0);
+    o.m.arr[0] = Nested(5.0, 6.0);
+    o.m.arr[1] = Nested(7.0, 8.0);
+    stream.Append(o);
+    stream.Append(o);
+    stream.Append(o);
+    stream.RestartStrip();
+}
+
+//GSS_SPIRV-DAG: OpDecorate %stream_n_0_a Location 0
+//GSS_SPIRV-DAG: OpDecorate %stream_n_1_b Location 3
+//GSS_SPIRV-DAG: OpDecorate %stream_m_arr_0_a Location 4
+//GSS_SPIRV-DAG: OpDecorate %stream_m_arr_1_b Location 7
+//GSS_SPIRV: OpStore %stream_n_0_a %{{.*}}
+//GSS_SPIRV: OpStore %stream_n_1_b %{{.*}}
+
+// A per-vertex input whose element type is *directly* an array of
+// aggregates (no struct in between): the declared type orders vertices
+// outermost while the unrolled tuple orders user elements outermost, so
+// the first index must pass through to the leaves and only the second
+// selects a user element.
+//TEST:SIMPLE(filecheck=GSBARE_SPIRV): -target spirv-asm -entry gsBare -stage geometry
+//TEST:SIMPLE(filecheck=GSBARE_GLSL): -target glsl -entry gsBare -stage geometry
+typedef Nested NestedArr[2];
+
+[maxvertexcount(3)]
+void gsBare(triangle NestedArr input[3], uint vid : SV_PrimitiveID, inout TriangleStream<float4> stream)
+{
+    uint i = vid % 3;
+    uint j = vid & 1;
+    float r = input[i][j].a + input[0][1].b;
+    for (int v = 0; v < 3; ++v)
+        stream.Append(float4(r + float(v), 0.0, 0.0, 1.0));
+    stream.RestartStrip();
+}
+
+//GSBARE_SPIRV-DAG: OpDecorate %input_0_a Location 0
+//GSBARE_SPIRV-DAG: OpDecorate %input_0_b Location 1
+//GSBARE_SPIRV-DAG: OpDecorate %input_1_a Location 2
+//GSBARE_SPIRV-DAG: OpDecorate %input_1_b Location 3
+// The vertex index i subscripts the per-vertex leaf arrays directly...
+//GSBARE_GLSL: Nested_0(input_0_a_0[i_0], input_0_b_0[i_0])
+//GSBARE_GLSL: Nested_0(input_1_a_0[i_0], input_1_b_0[i_0])
+// ...the user index j applies to the materialized local afterwards...
+//GSBARE_GLSL: _S3[uint(gl_PrimitiveIDIn) & 1U].a_0
+// ...and the constant input[0][1] reads user element 1 of vertex 0.
+//GSBARE_GLSL: input_1_b_0[0]
+
+// The same shape as a hull patch input: materializing the whole patch
+// must assemble the declared vertex-major order even though the tuple is
+// user-element-major.
+//TEST:SIMPLE(filecheck=HSBARE_SPIRV): -target spirv-asm -entry hsBareInput -stage hull
+struct HSOut3
+{
+    float4 pos : SV_Position;
+}
+
+[domain("tri")]
+[partitioning("fractional_odd")]
+[outputtopology("triangle_cw")]
+[outputcontrolpoints(3)]
+[patchconstantfunc("patchConst")]
+HSOut3 hsBareInput(InputPatch<NestedArr, 3> patch, uint id : SV_OutputControlPointID)
+{
+    HSOut3 o;
+    uint i = id % 3;
+    uint j = id & 1;
+    o.pos = float4(patch[i][j].a + patch[0][1].b, 0.0, 0.0, 1.0);
+    return o;
+}
+
+//HSBARE_SPIRV-DAG: OpDecorate %patch_0_a Location 0
+//HSBARE_SPIRV-DAG: OpDecorate %patch_0_b Location 1
+//HSBARE_SPIRV-DAG: OpDecorate %patch_1_a Location 2
+//HSBARE_SPIRV-DAG: OpDecorate %patch_1_b Location 3
+// The whole-patch materialization produces the declared [vertex][user]
+// ordering: the function-local has type Nested[3][2]...
+//HSBARE_SPIRV: OpVariable %_ptr_Function__arr__arr_Nested_int_2_int_3 Function
+// ...the vertex index addresses its outer dimension...
+//HSBARE_SPIRV: OpAccessChain %_ptr_Function__arr_Nested_int_2 %{{.*}} %i
+// ...and the user index addresses the slab.
+//HSBARE_SPIRV: OpAccessChain %_ptr_Function_Nested %{{.*}} %j
+
+// A struct array whose elements carry an arrayed system value
+// (SV_ClipDistance): the unroll would alias every element onto slot 0 of
+// the shared builtin, so such arrays keep the single builtin global and
+// the per-field layout (a single user field cannot overlap).
+//TEST:SIMPLE(filecheck=CLIP_SPIRV): -target spirv-asm -entry fsClip -stage fragment
+struct ClipElem
+{
+    float clip : SV_ClipDistance;
+    float a;
+}
+
+struct FSInC
+{
+    ClipElem v[2];
+}
+
+float4 fsClip(FSInC i) : SV_Target
+{
+    return float4(i.v[0].clip + i.v[1].clip + i.v[0].a + i.v[1].a, 0.0, 0.0, 1.0);
+}
+
+// The user field stays one arrayed variable at Location 0, and the clip
+// leaves share one builtin global of the full length, indexed per element.
+//CLIP_SPIRV: OpDecorate %i_v_a Location 0
+//CLIP_SPIRV: %gl_ClipDistance = OpVariable %_ptr_Input__arr_float_int_2 Input
+//CLIP_SPIRV: %i_v_a = OpVariable %_ptr_Input__arr_float_int_2 Input
+//CLIP_SPIRV: OpAccessChain %_ptr_Input_float %gl_ClipDistance %int_0
+//CLIP_SPIRV: OpAccessChain %_ptr_Input_float %gl_ClipDistance %int_1
+
+// A single-field struct still unrolls one varying per element (the split
+// criterion is "the element type splits at all").
+//TEST:SIMPLE(filecheck=S1_SPIRV): -target spirv-asm -entry vsSingle -stage vertex
+struct Single
+{
+    float x;
+}
+
+struct VSOutS
+{
+    float4 pos : SV_Position;
+    Single s[3];
+}
+
+VSOutS vsSingle()
+{
+    VSOutS o;
+    o.pos = float4(0.0, 0.0, 0.0, 1.0);
+    o.s[0] = Single(1.0);
+    o.s[1] = Single(2.0);
+    o.s[2] = Single(3.0);
+    return o;
+}
+
+//S1_SPIRV-DAG: OpDecorate %entryPointParam_vsSingle_s_0_x Location 0
+//S1_SPIRV-DAG: OpDecorate %entryPointParam_vsSingle_s_1_x Location 1
+//S1_SPIRV-DAG: OpDecorate %entryPointParam_vsSingle_s_2_x Location 2
+
+// A mesh output whose element type is directly an array of aggregates:
+// declaring it without writing any element must compile (the per-element
+// legalization loop is not applicable to unrolled arrays). The unused
+// leaves are dead-code eliminated, so this pins the surviving entry point.
+//TEST:SIMPLE(filecheck=MESH_SPIRV): -target spirv-asm -entry meshBare -stage mesh
+[outputtopology("triangle")]
+[numthreads(3, 1, 1)]
+void meshBare(out OutputVertices<NestedArr, 3> verts, out OutputIndices<uint3, 1> tris)
+{
+    SetMeshOutputCounts(3, 1);
+}
+
+//MESH_SPIRV: OpEntryPoint MeshEXT %meshBare "main"
+//MESH_SPIRV: OpExecutionMode %meshBare OutputVertices 3
+
 // An aggregate whose fields are all system-value consumes no varying
 // Locations; its array keeps a single arrayed variable (zero-Location
-// elements cannot overlap) and its creation must not abort the compile.
+// elements cannot overlap). This entry pins only that creation no longer
+// aborts the compile; the unused arrayed variable is dead-code eliminated
+// before emission, so no layout line is pinned.
 //TEST:SIMPLE(filecheck=SYSV_SPIRV): -target spirv-asm -entry fsSys -stage fragment
 struct PerVtx
 {
