@@ -165,7 +165,7 @@ Revisions to D3D12 have added additional stages to the rasterization pipeline, a
 
 > #### Note
 >
-> The Slang system does not currently support mesh shaders.
+> Slang support for mesh shaders is currently experimental.
 
 The D3D12 rasterization pipeline provides alternative geometry processing stages that may be used as an alternative to the `vertex`, `hull`, `domain`, and `geometry` stages:
 
