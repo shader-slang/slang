@@ -10,6 +10,11 @@
 // when variable pointers are enabled. Function and Private derived pointers are therefore copied
 // into a function-local temporary variable before the call and written back after, whether or not
 // the target enables `SPV_KHR_variable_pointers`.
+//
+// A failure of this test means the compiler passed an access chain result directly as a call
+// operand, which `spirv-val` rejects with "Pointer operand must be a memory object declaration".
+// The SPIRV legs compile at -O0 because spirv-opt only runs at non-zero optimization levels and
+// can rewrite the temporary-copy shape the checks assert; -O0 pins Slang's raw emission.
 
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0 0 0], stride=4)
 RWStructuredBuffer<int> outputBuffer;
@@ -28,7 +33,6 @@ void increment(inout int x, int delta)
     x += delta;
 }
 
-[shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain(uint3 tid : SV_DispatchThreadID)
 {
