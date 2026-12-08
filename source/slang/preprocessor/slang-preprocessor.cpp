@@ -2759,6 +2759,25 @@ static void SkipToEndOfLine(PreprocessorDirectiveContext* context)
     }
 }
 
+// Append the spelling of `token` to `builder`, inserting a single space
+// when the token was preceded by whitespace or a comment, unless it is the
+// first token appended (a leading separator run contributes nothing). The
+// lexer marks a token `AfterWhitespace` when whitespace or a comment
+// precedes it, and the preprocessor's input stream then drops those
+// separator tokens, so the flag is the only surviving record of where a
+// separator occurred. This is how we reconstruct text that was assembled
+// out of tokens (an `#error`/`#warning` message, a `<...>` include
+// operand, or a macro's value for `findMacroValue`): each run of
+// whitespace or comment collapses to one space.
+static void _appendTokenSpelling(StringBuilder& builder, Token const& token)
+{
+    if ((token.flags & TokenFlag::AfterWhitespace) != 0 && builder.getLength() != 0)
+    {
+        builder.append(" ");
+    }
+    builder.append(token.getContent());
+}
+
 static SourceLoc FindNextEndOfLine(
     PreprocessorDirectiveContext* context,
     SourceLoc from,
@@ -3607,12 +3626,43 @@ static void HandleIncludeDirective(PreprocessorDirectiveContext* context)
     String path;
     if (PeekRawTokenType(context) == TokenType::OpLess)
     {
+        // A literal `<...>` operand is read from the raw token stream so that
+        // it is not subject to macro expansion, like a header-name token in
+        // C and C++. The loop is bounded by the end of the line, so an
+        // operand missing its `>` is diagnosed at its own line instead of
+        // silently consuming the rest of the file; the one way an operand
+        // can span physical lines is a block comment, which swallows the
+        // newlines inside it.
+        ExpectRaw(context, TokenType::OpLess, PreprocessorExpectDiag::TokenInDirective, &pathToken);
         StringBuilder pathSB;
-        Expect(context, TokenType::OpLess, PreprocessorExpectDiag::TokenInDirective, &pathToken);
         while (PeekRawTokenType(context) != TokenType::OpGreater &&
+               PeekRawTokenType(context) != TokenType::NewLine &&
                PeekRawTokenType(context) != TokenType::EndOfFile)
         {
-            pathSB << AdvanceRawToken(context).getContent();
+            _appendTokenSpelling(pathSB, AdvanceRawToken(context));
+        }
+        if (!ExpectRaw(context, TokenType::OpGreater, PreprocessorExpectDiag::TokenInDirective))
+            return;
+        path = pathSB.produceString();
+        includeMode = IncludeSystem::Mode::System;
+    }
+    else if (PeekTokenType(context) == TokenType::OpLess)
+    {
+        // If the `<` only appears after macro expansion, the header name is
+        // formed from the expanded token sequence, again like C and C++.
+        // Reading the operand from the expanded stream also expands any
+        // macros nested inside the operand. This loop mirrors the literal
+        // one above, and is likewise bounded by the end of the line: an
+        // expanded macro body can never contain a `NewLine` token, because
+        // a macro definition ends at its newline and macro arguments are
+        // gathered with whitespace (including newlines) skipped.
+        Expect(context, TokenType::OpLess, PreprocessorExpectDiag::TokenInDirective, &pathToken);
+        StringBuilder pathSB;
+        while (PeekTokenType(context) != TokenType::OpGreater &&
+               PeekTokenType(context) != TokenType::NewLine &&
+               PeekTokenType(context) != TokenType::EndOfFile)
+        {
+            _appendTokenSpelling(pathSB, AdvanceToken(context));
         }
         if (!Expect(context, TokenType::OpGreater, PreprocessorExpectDiag::TokenInDirective))
             return;
@@ -4094,15 +4144,7 @@ static String _readDirectiveMessage(PreprocessorDirectiveContext* context)
 
     while (!IsEndOfLine(context))
     {
-        Token token = AdvanceRawToken(context);
-        if (token.flags & TokenFlag::AfterWhitespace)
-        {
-            if (result.getLength() != 0)
-            {
-                result.append(" ");
-            }
-        }
-        result.append(token.getContent());
+        _appendTokenSpelling(result, AdvanceRawToken(context));
     }
 
     return result;
@@ -5045,16 +5087,14 @@ Result findMacroValue(
     //
     invocation->prime(/*nextBusyMacroInvocation:*/ nullptr);
 
-    String value;
-    for (bool first = true;; first = false)
+    StringBuilder value;
+    for (;;)
     {
         Token token = invocation->readToken();
         if (token.type == TokenType::EndOfFile)
             break;
 
-        if (!first && (token.flags & TokenFlag::AfterWhitespace))
-            value.append(" ");
-        value.append(token.getContent());
+        _appendTokenSpelling(value, token);
     }
 
     delete invocation;

@@ -1,9 +1,9 @@
 ---
 generated: true
-model: claude-sonnet-5-5
-generated_at: 2026-11-02T21:19:11Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 25c315302bec8a98147ed08e896ab7b882f1e7ddd78ee373f4e252ec03861394
+model: nvidia/zai-org/glm-5.3
+generated_at: 2026-12-02T23:09:36Z
+source_commit: 43188b6f022939299c12d0e1361c8ef0f20e548d
+watched_paths_digest: d7a0b750945dea4f43cb4ffa9d5e3ff96c8fc4b913f7252cf2fee28a6a7febf4
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -349,12 +349,18 @@ naming no object-like macro evaluates to `0` after the
 
 `#include` strings are resolved by `IncludeSystem` from
 [slang-include-system.cpp](../../../../source/compiler-core/slang-include-system.cpp),
-which consults the `Linkage`'s search paths. For angle-form includes,
+which consults the `Linkage`'s search paths. An angle-form operand is
+assembled from the tokens between `OpLess` and `OpGreater`, with each run
+of whitespace or comment contributing a single space to the file name.
 `HandleIncludeDirective`
 ([slang-preprocessor.cpp](../../../../source/slang/preprocessor/slang-preprocessor.cpp))
-concatenates the raw tokens between `OpLess` and `OpGreater` into the
-path string and selects `IncludeSystem::Mode::System`; quoted includes
-take the path from a single `StringLiteral` token. Resolution returns a
+reads a literal operand from the raw token stream so that it is not
+subject to macro expansion, while an operand whose `<` only appears after
+macro expansion is read from the expanded token sequence; the angle form
+selects `IncludeSystem::Mode::System`, and quoted includes take the path
+from a single `StringLiteral` token. Both angle loops are bounded by the
+end of the line, so an operand missing its closing `>` is diagnosed at its
+own line. Resolution returns a
 `SourceFile`; the preprocessor then pushes a fresh input stream for
 that file. The handler's `handleFileDependency` callback records dependencies.
 

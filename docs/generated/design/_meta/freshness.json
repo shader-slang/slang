@@ -199,10 +199,10 @@
       "watched_paths_digest": "a39bda949a6aee96678d87904efb315ace2ed593bf5e94a26786facff04438e6"
     },
     "pipeline/01-lex-preprocess.md": {
-      "generated_at": "2026-11-02T21:19:59+00:00",
-      "model": "claude-sonnet-5-5",
-      "source_commit": "be3c344414f6541ba6731813b36591a94cd05482",
-      "watched_paths_digest": "25c315302bec8a98147ed08e896ab7b882f1e7ddd78ee373f4e252ec03861394"
+      "generated_at": "2026-12-02T23:11:38+00:00",
+      "model": "nvidia/zai-org/glm-5.3",
+      "source_commit": "43188b6f022939299c12d0e1361c8ef0f20e548d",
+      "watched_paths_digest": "d7a0b750945dea4f43cb4ffa9d5e3ff96c8fc4b913f7252cf2fee28a6a7febf4"
     },
     "pipeline/02-parse-ast.md": {
       "generated_at": "2026-11-02T21:22:11+00:00",
@@ -265,10 +265,10 @@
       "watched_paths_digest": "686b8730f14d503c2c40ba8ae76a5c904f438901aace8656656d58178d874fee"
     },
     "syntax-reference/tokens.md": {
-      "generated_at": "2026-11-03T06:46:49+00:00",
-      "model": "claude-sonnet-5-5",
-      "source_commit": "c63c2fbd5115a98b2b2469f43618671653d40bf1",
-      "watched_paths_digest": "420d22e36762196fb735538454cabb173bfdf2b017241535d0a3ffa6e9e4a75d"
+      "generated_at": "2026-12-02T23:11:38+00:00",
+      "model": "nvidia/zai-org/glm-5.3",
+      "source_commit": "43188b6f022939299c12d0e1361c8ef0f20e548d",
+      "watched_paths_digest": "6f43fee4e872d71848cddfee87660530f11e5e992e663365c7fe6333b665211b"
     },
     "target-pipelines/cuda.md": {
       "generated_at": "2026-11-02T21:04:16+00:00",
