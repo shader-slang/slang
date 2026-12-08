@@ -15,7 +15,7 @@ void meshMain(out vertices VsOutput verts[3], out indices uint3 tris[1])
   for (uint i = 0; i < 3; i++) {
     verts[i].pos = float4(0.0);
 //CHECK:         ^ mesh output must be assigned as whole struct
-//CHECK:         ^ whole struct must be assiged to mesh output at once for Metal target.
+//CHECK:         ^ whole struct must be assigned to mesh output at once for Metal target; write the members into a local variable and assign the local to the output element instead.
   }
 
   // Output indices
