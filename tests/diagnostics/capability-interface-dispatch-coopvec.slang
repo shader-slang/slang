@@ -8,11 +8,12 @@
 //DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry genericMain<Layer> -stage compute -target hlsl -profile sm_6_10 -no-codegen
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DBYTE_BUFFER
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DBYTE_BUFFER -DDIRECT
-// A dispatch under a __target_switch case is only conditionally required: folding it
-// unconditionally would reject code the equivalent direct call accepts, so the
-// requirement keeps its definition-time behavior there (both runs compile clean).
+// A dispatch under a __target_switch / __stage_switch case is only conditionally required:
+// folding it unconditionally would reject code the equivalent direct call accepts, so the
+// requirement keeps its definition-time behavior there (all four runs compile clean).
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DTARGET_SWITCH
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DTARGET_SWITCH -DDIRECT
+//TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DSTAGE_SWITCH
 
 //CHECK: error[E36107]
 //CHECK: see using of 'coopVecMatMul'
@@ -52,6 +53,14 @@ half run<L : ILayer>(L layer)
     __target_switch
     {
     case spirv:
+        return evalLayer(layer);
+    default:
+        return 0;
+    }
+#elif defined(STAGE_SWITCH)
+    __stage_switch
+    {
+    case compute:
         return evalLayer(layer);
     default:
         return 0;
