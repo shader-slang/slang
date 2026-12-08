@@ -6994,38 +6994,42 @@ static String _getTestOutputStem(
     return stem.produceString();
 }
 
-// A test that needs a GPU device, and that `-order-by-device` runs after all other tests.
-struct DeviceTest
+// A test that the scheduler orders by its device key: a subtest of a test file, or a unit test.
+// The scheduler collects all the tests, sorts them by the key, and runs them in this order.
+struct ScheduledTest
 {
-    String filePath;
-    String outputStem;
-    String testName;
-    TestOptions options;
-
-    /// The tests with the same key use the same device. See _getDeviceOrderKey.
+    /// The tests with the same key use the same device. The key is empty when the test needs no
+    /// GPU device. See _getDeviceOrderKey.
     String deviceKey;
 
     /// The position of the file of the test in the list of files that slang-test runs. It is
     /// the shuffled order with `-shuffle-tests`, the order of the test prefixes with
     /// `-explicit-test-order`, and the alphabetical order otherwise. It orders the tests that have
-    /// the same device key.
+    /// the same device key. A unit test has the position -1, so it runs before the tests of the
+    /// files that have the same key. The slowest tests are unit tests, and they need to start
+    /// early.
     Index fileOrder = 0;
 
-    /// The position of the test in the run order of its file, to keep the order of the tests of
-    /// one file.
+    /// The position of the test in the run order of its file or of its unit test module, to keep
+    /// the order of the tests of one file.
     Index subTestIndex = 0;
+
+    /// Runs the test and records the result. Many threads can call it at the same time.
+    std::function<void()> run;
 };
 
-/// The tests that `_runTestsOnFile` collects instead of running them. Many threads add to it.
-struct DeviceTestList
+/// The tests that `_runTestsOnFile` collects, and the unit tests. Many threads add to it.
+struct ScheduledTestList
 {
     std::mutex mutex;
-    List<DeviceTest> tests;
+    List<ScheduledTest> tests;
 };
 
 // Returns the key of the device that a test uses, or an empty string if the test does not need a
-// GPU device. The tests with the same key can share one device, so running them one after the
-// other makes a test process create each device once.
+// GPU device, or if `-order-by-device` is off. A test uses the render APIs `usedApis`, and the
+// options `args` of its test line. A unit test has no options. The tests with the same key can
+// share one device, so running them one after the other makes a test process create each device
+// once.
 //
 // The key has the render API and the options of the test line that change the device (see
 // `DeviceCache::makeKey` in render-test). The key only orders the tests. A wrong key makes the
@@ -7033,15 +7037,21 @@ struct DeviceTestList
 //
 // Consider the test line `//TEST:COMPARE_COMPUTE:-dx12 -dx12-experimental`. The key is the
 // number of Direct3D 12, then `x`, which marks the experimental features.
-static String _getDeviceOrderKey(const TestDetails& details)
+static String _getDeviceOrderKey(
+    TestContext* context,
+    RenderApiFlags usedApis,
+    const List<String>& args)
 {
+    if (!context->options.orderByDevice)
+        return String();
+
     // These APIs use a device from the cache of render-test. CPU devices are cheap, so they are
     // not cached.
     const RenderApiFlags kDeviceApis = RenderApiFlag::Vulkan | RenderApiFlag::D3D12 |
                                        RenderApiFlag::D3D11 | RenderApiFlag::Metal |
                                        RenderApiFlag::WebGPU | RenderApiFlag::CUDA;
 
-    const RenderApiFlags apis = details.requirements.usedRenderApiFlags & kDeviceApis;
+    const RenderApiFlags apis = usedApis & kDeviceApis;
     if (!apis)
         return String();
 
@@ -7051,7 +7061,6 @@ static String _getDeviceOrderKey(const TestDetails& details)
     bool hasExperimentalFeatures = false;
     bool hasValidation = false;
     String nvapiSlot;
-    const auto& args = details.options.args;
     for (Index i = 0; i < args.getCount(); i++)
     {
         if (args[i] == "-dx12-experimental")
@@ -7106,12 +7115,14 @@ static void _runTestAndRecordResult(
         context->reportTestPass();
 }
 
-// Gathers the tests of a file and runs them. If `deviceTests` is not null, the tests that need a
-// GPU device go to `deviceTests` and do not run here (see `-order-by-device`).
+// Gathers the tests of a file and adds the tests that run to `scheduledTests`. The tests that do
+// not run, and the tests with an error in the test line, report their result here. `fileOrder` is
+// the position of the file in the list of files.
 static SlangResult _runTestsOnFile(
     TestContext* context,
     String filePath,
-    DeviceTestList* deviceTests = nullptr)
+    Index fileOrder,
+    ScheduledTestList& scheduledTests)
 {
     // Gather a list of tests to run
     FileTestList testList;
@@ -7398,26 +7409,38 @@ static SlangResult _runTestsOnFile(
         const bool canIgnore = _canIgnore(context, testDetails, fileHasRunnableApiTest);
         const bool hasBothFileCheckAndDiag = _hasBothFileCheckAndDiag(testDetails.options);
 
-        // A test that runs and needs a GPU device waits for the other tests. The tests that do
-        // not run, and the tests with an error in the test line, report their result here.
-        if (deviceTests && !canIgnore && !hasBothFileCheckAndDiag &&
-            unusedExpectedFile.getLength() == 0)
+        // A test that runs waits in the list of the scheduler. The tests that do not run, and the
+        // tests with an error in the test line, report their result here.
+        if (!canIgnore && !hasBothFileCheckAndDiag && unusedExpectedFile.getLength() == 0)
         {
-            const String deviceKey = _getDeviceOrderKey(testDetails);
+            const String deviceKey = _getDeviceOrderKey(
+                context,
+                testDetails.requirements.usedRenderApiFlags,
+                testDetails.options.args);
+            TestOptions options = testDetails.options;
             if (deviceKey.getLength())
             {
-                DeviceTest deviceTest;
-                deviceTest.filePath = filePath;
-                deviceTest.outputStem = outputStem;
-                deviceTest.testName = testName.produceString();
-                deviceTest.options = testDetails.options;
-                deviceTest.deviceKey = deviceKey;
-                deviceTest.subTestIndex = orderIdx;
-
-                std::lock_guard<std::mutex> lock(deviceTests->mutex);
-                deviceTests->tests.add(deviceTest);
-                continue;
+                // The group tells the test process that the tests of this device key run now, so
+                // that it can release the devices of the earlier keys. See
+                // DeviceCache::enterGroup.
+                options.args.add("-device-group");
+                options.args.add(deviceKey);
             }
+            const String testNameString = testName.produceString();
+
+            ScheduledTest scheduledTest;
+            scheduledTest.deviceKey = deviceKey;
+            scheduledTest.fileOrder = fileOrder;
+            scheduledTest.subTestIndex = orderIdx;
+            scheduledTest.run = [=]()
+            {
+                TestReporter::TestScope scope(context->getTestReporter(), testNameString);
+                _runTestAndRecordResult(context, filePath, outputStem, testNameString, options);
+            };
+
+            std::lock_guard<std::mutex> lock(scheduledTests.mutex);
+            scheduledTests.tests.add(scheduledTest);
+            continue;
         }
 
         // Report the test and run/ignore
@@ -7441,8 +7464,9 @@ static SlangResult _runTestsOnFile(
                 context->getTestReporter()->addResult(TestResult::Fail);
                 context->reportTestFailure();
             }
-            else if (unusedExpectedFile.getLength())
+            else
             {
+                SLANG_ASSERT(unusedExpectedFile.getLength() != 0);
                 context->getTestReporter()->messageFormat(
                     TestMessageType::TestFailure,
                     "'%s' is never read, because this test line uses 'filecheck=' or 'diag='. "
@@ -7450,15 +7474,6 @@ static SlangResult _runTestsOnFile(
                     unusedExpectedFile.getBuffer());
                 context->getTestReporter()->addResult(TestResult::Fail);
                 context->reportTestFailure();
-            }
-            else
-            {
-                _runTestAndRecordResult(
-                    context,
-                    filePath,
-                    outputStem,
-                    testName.produceString(),
-                    testDetails.options);
             }
         }
     }
@@ -7612,36 +7627,24 @@ void runTestsInParallel(TestContext* context, int count, const F& f)
     context->setTestReporter(originalReporter);
 }
 
-// Runs the tests that need a GPU device, in the order of their device key.
+// Runs the tests in the order of their device key. The tests that need no GPU device have the
+// empty key, so they run first.
 //
 // The threads take the tests one after the other from the same sorted list. So at one time, all
 // test processes work on the same device or on the next one. A process creates each device once,
 // and does not switch between devices. In the order of the files, each process uses every API,
 // and the device cache creates and destroys devices again and again.
-static void runDeviceTestsInDeviceOrder(
+static void runTestsInDeviceOrder(
     TestContext* context,
-    List<DeviceTest>& deviceTests,
-    const List<String>& files,
+    List<ScheduledTest>& scheduledTests,
     bool useMultiThread)
 {
-    // The threads of the first pass add the tests in a random order. We sort by the device key,
-    // then by the position of the file in `files`, and then by the position in the file. The
-    // tests of one device key follow the order of the files, so `-shuffle-tests` shuffles them
-    // inside the group of the key, and the order is the same in each run.
-    Dictionary<String, Index> fileOrders;
-    for (Index i = 0; i < files.getCount(); i++)
-        fileOrders.add(files[i], i);
-    for (auto& test : deviceTests)
-    {
-        Index fileOrder = 0;
-        const bool found = fileOrders.tryGetValue(test.filePath, fileOrder);
-        SLANG_ASSERT(found);
-        SLANG_UNUSED(found);
-        test.fileOrder = fileOrder;
-    }
-
-    deviceTests.sort(
-        [](const DeviceTest& a, const DeviceTest& b)
+    // The threads add the tests in a random order. We sort by the device key, then by the position
+    // of the file, and then by the position in the file. The tests of one device key follow the
+    // order of the files, so `-shuffle-tests` shuffles them inside the group of the key, and the
+    // order is the same in each run.
+    scheduledTests.sort(
+        [](const ScheduledTest& a, const ScheduledTest& b)
         {
             if (a.deviceKey != b.deviceKey)
                 return a.deviceKey < b.deviceKey;
@@ -7650,31 +7653,20 @@ static void runDeviceTestsInDeviceOrder(
             return a.subTestIndex < b.subTestIndex;
         });
 
-    auto runDeviceTest = [&](int index)
-    {
-        const DeviceTest& test = deviceTests[index];
-
-        // The group tells the test process that the tests of this device key run now, so that it
-        // can release the devices of the earlier keys. See DeviceCache::enterGroup.
-        TestOptions options = test.options;
-        options.args.add("-device-group");
-        options.args.add(test.deviceKey);
-
-        TestReporter::TestScope scope(context->getTestReporter(), test.testName);
-        _runTestAndRecordResult(context, test.filePath, test.outputStem, test.testName, options);
-    };
-
     if (useMultiThread)
     {
-        runTestsInParallel(context, (int)deviceTests.getCount(), runDeviceTest);
+        runTestsInParallel(
+            context,
+            (int)scheduledTests.getCount(),
+            [&](int index) { scheduledTests[index].run(); });
     }
     else
     {
-        for (Index i = 0; i < deviceTests.getCount(); i++)
+        for (auto& test : scheduledTests)
         {
             if (context->stopSchedulingTests.load())
                 break;
-            runDeviceTest((int)i);
+            test.run();
         }
     }
 }
@@ -7693,16 +7685,13 @@ static bool _runsTestsInParallel(TestContext* context)
     }
 }
 
-// Runs the test files. The threads also run `unitTestCount` unit tests with `runUnitTest`, before
-// they take the files. A caller can only give unit tests when `_runsTestsInParallel` is true.
+// Runs the test files and the unit tests `unitTests`. A caller can only give unit tests when
+// `_runsTestsInParallel` is true.
 //
-// The unit tests come first because the slowest of them take more than a minute, as they start a
-// second slang-test. If they ran after the files, most of the threads would have no work for that
-// time. The tests of the files are short, and they fill the time that is left.
-void runTestsInDirectory(
-    TestContext* context,
-    int unitTestCount = 0,
-    const std::function<void(int)>& runUnitTest = nullptr)
+// The first pass gathers the tests of all the files, and adds them to the unit tests in one list.
+// The second pass sorts the list by the device key and runs it. A unit test and a test of a file
+// are the same kind of item for the scheduler: the key comes from the render APIs of the test.
+void runTestsInDirectory(TestContext* context, List<ScheduledTest> unitTests)
 {
     List<String> files;
     getFilesInDirectory(context->options.testDir, files);
@@ -7766,18 +7755,19 @@ void runTestsInDirectory(
             { return getPrefixIndex(a) < getPrefixIndex(b); });
     }
 
-    // With `-order-by-device`, the first pass runs all tests that need no GPU device and collects
-    // the others. The second pass runs the collected tests in the order of their device.
-    // A dry run only prints the names of the tests, so it needs no second pass.
-    DeviceTestList deviceTestList;
-    DeviceTestList* const deviceTests =
-        (context->options.orderByDevice && !context->options.dryRun) ? &deviceTestList : nullptr;
-
-    auto processFile = [&](String file)
+    ScheduledTestList scheduledTestList;
+    for (auto& unitTest : unitTests)
     {
+        unitTest.fileOrder = -1;
+        scheduledTestList.tests.add(unitTest);
+    }
+
+    auto processFile = [&](Index fileOrder)
+    {
+        const String file = files[fileOrder];
         if (shouldRunTest(context, file))
         {
-            SlangResult result = _runTestsOnFile(context, file, deviceTests);
+            SlangResult result = _runTestsOnFile(context, file, fileOrder, scheduledTestList);
             if (SLANG_FAILED(result))
             {
                 {
@@ -7796,32 +7786,20 @@ void runTestsInDirectory(
         }
     };
     const bool useMultiThread = _runsTestsInParallel(context);
-    SLANG_ASSERT(useMultiThread || unitTestCount == 0);
+    SLANG_ASSERT(useMultiThread || unitTests.getCount() == 0);
     if (!useMultiThread)
     {
-        for (auto file : files)
+        for (Index fileOrder = 0; fileOrder < files.getCount(); fileOrder++)
         {
-            processFile(file);
+            processFile(fileOrder);
         }
     }
     else
     {
-        runTestsInParallel(
-            context,
-            unitTestCount + (int)files.getCount(),
-            [&](int index)
-            {
-                if (index < unitTestCount)
-                    runUnitTest(index);
-                else
-                    processFile(files[index - unitTestCount]);
-            });
+        runTestsInParallel(context, (int)files.getCount(), [&](int index) { processFile(index); });
     }
 
-    if (deviceTests)
-    {
-        runDeviceTestsInDeviceOrder(context, deviceTests->tests, files, useMultiThread);
-    }
+    runTestsInDeviceOrder(context, scheduledTestList.tests, useMultiThread);
 }
 
 static void _disableCPPBackends(TestContext* context)
@@ -7859,25 +7837,12 @@ static TestResult _asTestResult(ToolReturnCode retCode)
     }
 }
 
-/// The unit tests that a pass runs. The unit tests that use no render API run together with the
-/// test files (see `runTestsInDirectory`), and the pass after the test files runs the others.
-enum class UnitTestSelection
-{
-    All,
-    WithoutRenderApi,
-    WithRenderApi,
-};
-
 /// The unit tests of one module, discovered and ready to run.
 class UnitTestModuleRun
 {
 public:
-    /// Loads `moduleName`, and collects the tests of `selection` that `shouldRunTest` accepts.
-    SlangResult load(
-        TestContext* context,
-        SpawnType spawnType,
-        const char* moduleName,
-        UnitTestSelection selection)
+    /// Loads `moduleName`, and collects the tests that `shouldRunTest` accepts.
+    SlangResult load(TestContext* context, SpawnType spawnType, const char* moduleName)
     {
         m_context = context;
         m_spawnType = spawnType;
@@ -7914,11 +7879,6 @@ public:
             auto testFunc = m_testModule->getTestFunc(i);
             auto testName = m_testModule->getTestName(i);
             const RenderApiFlags usedApis = m_testModule->getTestUsedApis(i);
-            if (selection == UnitTestSelection::WithoutRenderApi && usedApis != 0)
-                continue;
-            if (selection == UnitTestSelection::WithRenderApi && usedApis == 0)
-                continue;
-
             auto command =
                 makeUnitTestKey(UnownedStringSlice(moduleName), UnownedStringSlice(testName));
             if (shouldRunTest(context, command))
@@ -7927,7 +7887,22 @@ public:
         return SLANG_OK;
     }
 
-    Index getTestCount() const { return m_tests.getCount(); }
+    /// Returns the tests of the module in the form that `runTestsInDirectory` orders. The device
+    /// key of a unit test comes from the render APIs that it declares, as for a test of a file.
+    List<ScheduledTest> getScheduledTests()
+    {
+        List<ScheduledTest> scheduledTests;
+        for (Index i = 0; i < m_tests.getCount(); i++)
+        {
+            ScheduledTest scheduledTest;
+            scheduledTest.deviceKey =
+                _getDeviceOrderKey(m_context, m_tests[i].usedApis, List<String>());
+            scheduledTest.subTestIndex = i;
+            scheduledTest.run = [this, i]() { runTest(i); };
+            scheduledTests.add(scheduledTest);
+        }
+        return scheduledTests;
+    }
 
     /// Runs the test with the given index. When the tests go through a test server, many threads
     /// can call this function at the same time.
@@ -8139,11 +8114,10 @@ private:
 static SlangResult runUnitTestModule(
     TestContext* context,
     SpawnType spawnType,
-    const char* moduleName,
-    UnitTestSelection selection = UnitTestSelection::All)
+    const char* moduleName)
 {
     UnitTestModuleRun run;
-    SLANG_RETURN_ON_FAIL(run.load(context, spawnType, moduleName, selection));
+    SLANG_RETURN_ON_FAIL(run.load(context, spawnType, moduleName));
     run.runAll();
     return SLANG_OK;
 }
@@ -8347,9 +8321,8 @@ SlangResult innerMain(int argc, char** argv)
 
         context.setTestReporter(&reporter);
 
-        // If the files run on several threads, the unit tests of slang-unit-test-tool that use no
-        // render API run together with the files. The other unit tests run after the files. They
-        // need a test server that has run a test that uses a GPU (see `UnitTestSelection`).
+        // If the files run on several threads, the unit tests of slang-unit-test-tool run with
+        // them, and the scheduler orders them by device key as the tests of the files.
         const bool unitTestsRunWithFiles = _runsTestsInParallel(&context);
         {
             TestReporter::SuiteScope suiteScope(&reporter, "tests");
@@ -8361,15 +8334,11 @@ SlangResult innerMain(int argc, char** argv)
                 unitTestsWithFiles.load(
                     &context,
                     context.getFinalSpawnType(),
-                    "slang-unit-test-tool",
-                    UnitTestSelection::WithoutRenderApi);
+                    "slang-unit-test-tool");
             }
 
             // Enumerate test files according to policy
-            runTestsInDirectory(
-                &context,
-                (int)unitTestsWithFiles.getTestCount(),
-                [&](int index) { unitTestsWithFiles.runTest(index); });
+            runTestsInDirectory(&context, unitTestsWithFiles.getScheduledTests());
         }
 
         // Run the unit tests (these are internal C++ tests - not specified via files in a
@@ -8395,14 +8364,10 @@ SlangResult innerMain(int argc, char** argv)
                     context.failedUnitTests.clear();
                 }
 
-                // Run the unit tests. On the first pass, the unit tests that use no render API have
-                // run already, if the files ran on several threads.
-                runUnitTestModule(
-                    &context,
-                    spawnType,
-                    "slang-unit-test-tool",
-                    (!isRetry && unitTestsRunWithFiles) ? UnitTestSelection::WithRenderApi
-                                                        : UnitTestSelection::All);
+                // Run the unit tests. On the first pass, the unit tests of slang-unit-test-tool
+                // have run already, if the files ran on several threads.
+                if (isRetry || !unitTestsRunWithFiles)
+                    runUnitTestModule(&context, spawnType, "slang-unit-test-tool");
                 runUnitTestModule(&context, spawnType, "gfx-unit-test-tool");
             }
 
