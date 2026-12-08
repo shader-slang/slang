@@ -10,5 +10,6 @@ optional field: 5 0
 default-constructed struct: 3
 out parameter: 9
 optional references: 0 1 0
+generic constructor: 3 5 8
 optional out parameter: 1 0
 }

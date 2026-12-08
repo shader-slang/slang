@@ -20,6 +20,23 @@ class Configured
     __init(int s) { scale = s * base; }
 }
 
+// A generic constructor runs the field initializers too, in a class and in a struct. The struct
+// also has a synthesized member-wise constructor, so the test passes an argument that only the
+// generic constructor accepts.
+class Owner
+{
+    Counter child = new Counter();
+    int extra = 5;
+    __init<T>(T input) {}
+}
+
+struct GenericallyConstructed
+{
+    int base = 4;
+    int scale;
+    __init<T>(T input) { scale = 2; }
+}
+
 // A constructor initializes each class reference on every path.
 class Pair
 {
@@ -119,6 +136,14 @@ export __extern_cpp int main()
         absent.hasValue ? 1 : 0,
         countFilled(pair),
         countFilled(slots.slots));
+
+    let owner = new Owner(1.0f);
+    let generic = GenericallyConstructed(new Counter());
+    printf(
+        "generic constructor: %d %d %d\n",
+        owner.child.value,
+        owner.extra,
+        generic.base * generic.scale);
 
     Optional<Counter> found = none;
     findCounter(true, found);

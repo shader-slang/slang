@@ -3469,19 +3469,29 @@ static List<ConstructorDecl*> _getCtorList(
         visitor->getName("$init"),
         DeclRefType::create(m_astBuilder, aggTypeDecl),
         aggTypeDecl->ownedScope,
-        LookupMask::Function,
+        LookupMask::Default,
         (LookupOptions)((Index)LookupOptions::IgnoreInheritance | (Index)LookupOptions::NoDeref));
 
     if (!ctorLookupResult.isValid())
         return ctorList;
 
+    // A generic constructor such as `__init<T>(T input)` runs the field initializers like any
+    // other constructor, so we list its inner `ConstructorDecl` too. Lookup finds it as a
+    // `GenericDecl`, which `DeclPassesLookupMask` counts as a value rather than a function, so
+    // the lookup above is not restricted to `LookupMask::Function`. A generic constructor is never
+    // the default constructor, because a call without arguments cannot infer its generic
+    // parameters.
     auto lookupResultHandle = [&](LookupResultItem& item)
     {
-        auto ctor = as<ConstructorDecl>(item.declRef.getDecl());
+        auto decl = item.declRef.getDecl();
+        const bool isGeneric = as<GenericDecl>(decl) != nullptr;
+        if (isGeneric)
+            decl = as<GenericDecl>(decl)->inner;
+        auto ctor = as<ConstructorDecl>(decl);
         if (!ctor || !ctor->body)
             return;
         ctorList.add(ctor);
-        if (_isDefaultCtor(ctor))
+        if (!isGeneric && _isDefaultCtor(ctor))
             *defaultCtorOut = ctor;
     };
     if (ctorLookupResult.items.getCount() == 0)
@@ -5639,11 +5649,11 @@ Type* unwrapModifiedType(Type* type)
 static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     ASTBuilder* astBuilder,
     Type* type,
-    Dictionary<Type*, HeldClassReferenceKind>& structKinds,
+    Dictionary<Type*, HeldClassReferenceKind>& knownKinds,
     UInt nestingDepth)
 {
     // Substitution can create a distinct type at every level, as in
-    // `struct Box<T> { Box<Box<T>> next; }`, so `structKinds` alone does not stop the walk. Such
+    // `struct Box<T> { Box<Box<T>> next; }`, so `knownKinds` alone does not stop the walk. Such
     // a type exceeds the nesting limit, which ordinary type validation diagnoses at its use, so we
     // stop descending there.
     if (nestingDepth >= kMaxTypeNestingDepth)
@@ -5653,68 +5663,63 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     if (!type)
         return HeldClassReferenceKind::None;
 
-    if (isDeclRefTypeOf<ClassDecl>(type))
-        return HeldClassReferenceKind::Required;
+    // A type that occurs again has the kind we computed for it the first time, so we walk each
+    // distinct type once: `Tuple<T, T>` nested n levels deep would otherwise take 2^n visits. We
+    // cannot skip a repeated type instead: in `Tuple<Optional<Holder>, Holder>`, the first member
+    // makes the reference of `Holder` optional and the second one holds it as a required
+    // reference. A struct cannot contain itself by value, so a type that we are still visiting
+    // contributes nothing new, which is what the `None` recorded before the walk stands for.
+    if (auto knownKind = knownKinds.tryGetValue(type))
+        return *knownKind;
+    knownKinds[type] = HeldClassReferenceKind::None;
 
-    // `none` is a value of `Optional<Counter>`, so every reference that the value type holds is
-    // optional here, including the required one of `Optional<Holder>`.
-    if (auto optionalType = as<OptionalType>(type))
-    {
-        auto valueKind = getHeldClassReferenceKindImpl(
-            astBuilder,
-            optionalType->getValueType(),
-            structKinds,
-            nestingDepth + 1);
-        return valueKind == HeldClassReferenceKind::None ? HeldClassReferenceKind::None
-                                                         : HeldClassReferenceKind::Optional;
-    }
-
-    if (auto arrayType = as<ArrayExpressionType>(type))
-        return getHeldClassReferenceKindImpl(
-            astBuilder,
-            arrayType->getElementType(),
-            structKinds,
-            nestingDepth + 1);
-
-    // An aggregate holds the references of all its members, so its kind is the largest of theirs.
+    // A value holds the references of all its members, so its kind is the largest of theirs.
     auto kind = HeldClassReferenceKind::None;
     auto addMember = [&](Type* memberType)
     {
         auto memberKind =
-            getHeldClassReferenceKindImpl(astBuilder, memberType, structKinds, nestingDepth + 1);
+            getHeldClassReferenceKindImpl(astBuilder, memberType, knownKinds, nestingDepth + 1);
         if (memberKind > kind)
             kind = memberKind;
     };
 
-    if (auto tupleType = as<TupleType>(type))
+    if (isDeclRefTypeOf<ClassDecl>(type))
+    {
+        kind = HeldClassReferenceKind::Required;
+    }
+    else if (auto optionalType = as<OptionalType>(type))
+    {
+        // `none` is a value of `Optional<Counter>`, so every reference that the value type holds
+        // is optional here, including the required one of `Optional<Holder>`.
+        addMember(optionalType->getValueType());
+        if (kind != HeldClassReferenceKind::None)
+            kind = HeldClassReferenceKind::Optional;
+    }
+    else if (auto arrayType = as<ArrayExpressionType>(type))
+    {
+        addMember(arrayType->getElementType());
+    }
+    else if (auto tupleType = as<TupleType>(type))
     {
         for (Index i = 0; i < tupleType->getMemberCount(); i++)
             addMember(tupleType->getMember(i));
     }
     else if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
     {
-        // A struct type that occurs again has the kind we computed for it the first time. We
-        // cannot skip it instead: in `Tuple<Optional<Holder>, Holder>`, the first member makes
-        // the reference of `Holder` optional and the second one holds it as a required reference.
-        // A struct cannot contain itself by value, so one that we are still visiting contributes
-        // nothing new, which is what the `None` recorded before the walk stands for.
-        if (auto knownKind = structKinds.tryGetValue(type))
-            return *knownKind;
-        structKinds[type] = HeldClassReferenceKind::None;
         // A struct that inherits from another struct holds the fields of its base as well.
         if (auto baseStructType = findBaseStructType(astBuilder, structDeclRef))
             addMember(baseStructType);
         for (auto fieldDeclRef : getFields(astBuilder, structDeclRef, MemberFilterStyle::Instance))
             addMember(getType(astBuilder, fieldDeclRef));
-        structKinds[type] = kind;
     }
+    knownKinds[type] = kind;
     return kind;
 }
 
 HeldClassReferenceKind getHeldClassReferenceKind(ASTBuilder* astBuilder, Type* type)
 {
-    Dictionary<Type*, HeldClassReferenceKind> structKinds;
-    return getHeldClassReferenceKindImpl(astBuilder, type, structKinds, 0);
+    Dictionary<Type*, HeldClassReferenceKind> knownKinds;
+    return getHeldClassReferenceKindImpl(astBuilder, type, knownKinds, 0);
 }
 
 void discoverExtensionDecls(List<ExtensionDecl*>& decls, Decl* parent)
