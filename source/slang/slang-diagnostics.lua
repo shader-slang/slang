@@ -6496,8 +6496,8 @@ err(
 err(
     "assign-to-ref-not-supported",
     56104,
-    "mesh output must be assigned as whole struct",
-    span { loc = "location", message = "whole struct must be assigned to mesh output at once for Metal target; write the members into a local variable and assign the local to the output element instead." }
+    "mesh output must be assigned as a whole struct",
+    span { loc = "location", message = "whole struct must be assigned to mesh output at once for Metal target; write the members into a local variable of the element type and assign that variable to the mesh output element instead." }
 )
 
 err(
