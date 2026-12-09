@@ -1,12 +1,13 @@
-// An implementation binds an associated type to an interface, and a value of that type crosses
-// dispatched calls.
+// Implementations bind an associated type to a type that holds an interface: the interface itself,
+// an array of interfaces, or a tuple that holds one. Values of that type cross dispatched calls,
+// and `runInLocalArray` also keeps them in a local array between the calls.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
-//TEST_INPUT:ubuffer(data=[0 1 2], stride=4):name=inputBuffer
+//TEST_INPUT:ubuffer(data=[0 1 2 3], stride=4):name=inputBuffer
 RWStructuredBuffer<int> inputBuffer;
 
-//TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;
 
 interface IBar
@@ -27,7 +28,7 @@ struct C : IBar
 
 IBar makeBar(int k)
 {
-    if (k == 1)
+    if (k % 2 == 1)
         return B(1.0f);
     return C();
 }
@@ -39,13 +40,6 @@ interface IFoo
     float use(Data d);
 }
 
-struct WithInterface : IFoo
-{
-    typealias Data = IBar;
-    IBar make(int k) { return makeBar(k); }
-    float use(IBar d) { return d.value(); }
-}
-
 struct Plain : IFoo
 {
     typealias Data = float;
@@ -53,11 +47,46 @@ struct Plain : IFoo
     float use(float d) { return d; }
 }
 
+struct WithInterface : IFoo
+{
+    typealias Data = IBar;
+    IBar make(int k) { return makeBar(k); }
+    float use(IBar d) { return d.value(); }
+}
+
+struct WithArray : IFoo
+{
+    typealias Data = IBar[2];
+    IBar[2] make(int k)
+    {
+        IBar r[2] = { makeBar(k), makeBar(k + 1) };
+        return r;
+    }
+    float use(IBar d[2]) { return d[0].value() + d[1].value(); }
+}
+
+struct WithTuple : IFoo
+{
+    typealias Data = Tuple<IBar, float>;
+    Tuple<IBar, float> make(int k)
+    {
+        Tuple<IBar, float> t;
+        t._0 = makeBar(k);
+        t._1 = 0.5f;
+        return t;
+    }
+    float use(Tuple<IBar, float> d) { return d._0.value() + d._1; }
+}
+
 IFoo makeFoo(int k)
 {
     if (k == 0)
         return Plain();
-    return WithInterface();
+    if (k == 1)
+        return WithInterface();
+    if (k == 2)
+        return WithArray();
+    return WithTuple();
 }
 
 float run<T : IFoo>(T foo, int k)
@@ -66,13 +95,33 @@ float run<T : IFoo>(T foo, int k)
     return foo.use(d);
 }
 
-[shader("compute"), numthreads(3, 1, 1)]
+float runInLocalArray<T : IFoo>(T foo, int k)
+{
+    T.Data ds[2];
+    for (int i = 0; i < 2; i++)
+        ds[i] = foo.make(k + i);
+    float sum = 0.0f;
+    for (int i = 0; i < 2; i++)
+        sum += foo.use(ds[i]);
+    return sum;
+}
+
+[shader("compute"), numthreads(4, 1, 1)]
 void computeMain(uint3 tid: SV_DispatchThreadID)
 {
     int k = inputBuffer[tid.x];
-    outputBuffer[tid.x] = run(makeFoo(k), k);
+    IFoo foo = makeFoo(k);
+    outputBuffer[2 * tid.x] = run(foo, k);
+    outputBuffer[2 * tid.x + 1] = runInLocalArray(foo, k);
 }
 
+// Thread k uses the k-th implementation, and `makeBar(k)` returns a `B` (1) for odd k and a `C` (2)
+// for even k, so every shape sees both conformances of `IBar`.
 // CHECK: 7.0
+// CHECK-NEXT: 14.0
 // CHECK-NEXT: 1.0
-// CHECK-NEXT: 2.0
+// CHECK-NEXT: 3.0
+// CHECK-NEXT: 3.0
+// CHECK-NEXT: 6.0
+// CHECK-NEXT: 1.5
+// CHECK-NEXT: 4.0
