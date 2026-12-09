@@ -40,6 +40,9 @@ const char* kOtherSource = "#include \"inc.slang\"\n"
                            "public struct OtherVal {}\n"
                            "public int otherValue() { return 2; }\n";
 const char* kExtraSource = "public struct Extra {}\n";
+// wrapper.slang only imports `other`, so its entry for the shared inc.slang is ImportedModule —
+// used to arbitrate the first-recorded-kind-wins rule across composite children.
+const char* kWrapperSource = "import other;\n";
 
 SlangResult saveSources(ISlangMutableFileSystem* fs)
 {
@@ -48,6 +51,7 @@ SlangResult saveSources(ISlangMutableFileSystem* fs)
     SLANG_RETURN_ON_FAIL(fs->saveFile("inc2.slang", kInclude2Source, strlen(kInclude2Source)));
     SLANG_RETURN_ON_FAIL(fs->saveFile("other.slang", kOtherSource, strlen(kOtherSource)));
     SLANG_RETURN_ON_FAIL(fs->saveFile("extra.slang", kExtraSource, strlen(kExtraSource)));
+    SLANG_RETURN_ON_FAIL(fs->saveFile("wrapper.slang", kWrapperSource, strlen(kWrapperSource)));
     return SLANG_OK;
 }
 
@@ -110,6 +114,19 @@ void checkDependencyKinds(slang::IModule* module)
     SLANG_CHECK(module->getDependencyKind(included) == slang::DependencyKind::IncludedFile);
     SLANG_CHECK(module->getDependencyKind(included2) == slang::DependencyKind::IncludedFile);
     SLANG_CHECK(module->getDependencyKind(imported) == slang::DependencyKind::ImportedModule);
+}
+
+/// Returns the index of `suffix` in a component type's internal file dependency list, or -1.
+Index findInternalDependency(ComponentType* component, const char* suffix)
+{
+    auto& files = component->getFileDependencies();
+    for (Index i = 0; i < files.getCount(); i++)
+    {
+        if (UnownedStringSlice(files[i]->getPathInfo().getMostUniqueIdentity().getBuffer())
+                .endsWith(suffix))
+            return i;
+    }
+    return -1;
 }
 
 } // namespace
@@ -183,6 +200,28 @@ SLANG_UNIT_TEST(moduleDependencyKind, NoRenderApi)
         {
             SLANG_CHECK(
                 compositeInternal->getFileDependencyKind(i) == module->getDependencyKind(i));
+        }
+
+        // only imports `other`, so it lists the shared inc.slang as ImportedModule; with
+        // wrapper first, the composite reports inc.slang as ImportedModule.
+        ComPtr<slang::IModule> wrapperModule(
+            session->loadModule("wrapper", diagnostics.writeRef()));
+        SLANG_CHECK_ABORT(wrapperModule != nullptr);
+        slang::IComponentType* wrapperFirstComponents[] = {wrapperModule, module};
+        ComPtr<slang::IComponentType> wrapperFirstComposite;
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(session->createCompositeComponentType(
+            wrapperFirstComponents,
+            SLANG_COUNT_OF(wrapperFirstComponents),
+            wrapperFirstComposite.writeRef(),
+            diagnostics.writeRef())));
+        auto wrapperFirstInternal = static_cast<ComponentType*>(wrapperFirstComposite.get());
+        Index sharedIndex = findInternalDependency(wrapperFirstInternal, "inc.slang");
+        SLANG_CHECK(sharedIndex != -1);
+        if (sharedIndex != -1)
+        {
+            SLANG_CHECK(
+                wrapperFirstInternal->getFileDependencyKind(sharedIndex) ==
+                slang::DependencyKind::ImportedModule);
         }
 
         // Renaming an entry point wraps it in a component that delegates kind queries.

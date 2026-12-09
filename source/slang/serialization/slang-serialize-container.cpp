@@ -454,7 +454,8 @@ void ModuleChunk::getFileDependencyKinds(List<slang::DependencyKind>& outKinds) 
     {
         // A binary written by a newer compiler, or a crafted one, can carry kind bytes outside
         // this build's enumeration; map those to Unknown so the public API only ever returns
-        // the documented kinds.
+        // the documented kinds. The bound is deliberately the largest enumerator this build
+        // knows: adding a DependencyKind value must raise it in the same commit.
         uint8_t kind = payload[i];
         if (kind > uint8_t(slang::DependencyKind::ImportedModule))
             kind = uint8_t(slang::DependencyKind::Unknown);
