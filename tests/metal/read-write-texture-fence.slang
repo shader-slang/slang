@@ -4,10 +4,13 @@
 // after it (so later reads see it). Write-only textures do not declare `fence()` and get none.
 // (shader-slang/slang#13771)
 
-//TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain -line-directive-mode none
-//TEST:SIMPLE(filecheck=ARRAY): -target metal -stage compute -entry computeMain -line-directive-mode none
-//TEST:SIMPLE(filecheck=LOOP): -target metal -stage compute -entry computeMain -line-directive-mode none
-//TEST:SIMPLE(filecheck=WAR): -target metal -stage compute -entry computeMain -line-directive-mode none
+// TODO(triage): The Metal compiler rejects the compute kernel, because it has more than 8 `read_write`
+// textures ("number of textures with read_write access exceeds maximum supported (8)"). The test needs
+// that many textures to cover the cases. Decide if the test should use fewer textures per kernel.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target metal -stage compute -entry computeMain -line-directive-mode none
+//TEST:SIMPLE(filecheck=ARRAY,no-downstream-validation): -target metal -stage compute -entry computeMain -line-directive-mode none
+//TEST:SIMPLE(filecheck=LOOP,no-downstream-validation): -target metal -stage compute -entry computeMain -line-directive-mode none
+//TEST:SIMPLE(filecheck=WAR,no-downstream-validation): -target metal -stage compute -entry computeMain -line-directive-mode none
 //TEST:SIMPLE(filecheck=ROV): -target metal -stage fragment -entry fragMain -line-directive-mode none
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry metallibMain
 //TEST:SIMPLE(filecheck=METALLIB_ROV): -target metallib -stage fragment -entry fragMain

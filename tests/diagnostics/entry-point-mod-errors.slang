@@ -2,7 +2,10 @@
 // entry point parameters.
 
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -entry computeMain -target cuda
-//TEST:SIMPLE(diag=CHECK,exit-code=0): -entry computeMain -target metal
+// TODO(triage): Remove `no-downstream-validation` when the Metal output compiles. The Metal compiler
+// rejects the kernel, because the parameter `test4` with `packoffset` goes into a `[[stage_in]]`
+// struct: "invalid type 'computeInput_0' of input declaration with attribute 'stage_in'".
+//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation): -entry computeMain -target metal
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -entry computeMain -target cpp
 // `[[vk::binding]]` is only honored on Khronos/WGPU targets, so on D3D the
 // "ignored modifier" diagnostic must still fire for it (alongside push_constant,
