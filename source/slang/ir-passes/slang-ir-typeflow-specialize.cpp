@@ -1187,7 +1187,9 @@ struct TypeFlowSpecializationContext
 
     // Returns the payload type of the declared type `type`: `type` with each interface, also inside
     // tuples and arrays, replaced by the tagged union of its conformances. A concrete type is its
-    // own payload type. Returns null, diagnosing once per type, if `type` has no payload type.
+    // own payload type. Returns null if `type` has no payload type: we report E41014 for such a
+    // type at once, and E50100 for an interface without conformances after propagation (see
+    // `diagnosePayloadInterfacesWithoutConformances`).
     //
     IRType* getPayloadType(IRInst* type, SourceLoc loc)
     {
@@ -1198,8 +1200,8 @@ struct TypeFlowSpecializationContext
         if (auto interfaceType = as<IRInterfaceType>(type))
         {
             auto payloadType = makeTaggedUnionOfAllConformances(interfaceType);
-            if (!payloadType && diagnosedNoTypeConformancesInterfaces.add(interfaceType))
-                diagnoseNoTypeConformances(interfaceType, loc);
+            if (!payloadType)
+                payloadInterfacesWithoutConformances.addIfNotExists(interfaceType, loc);
             return payloadType;
         }
 
@@ -8652,14 +8654,31 @@ struct TypeFlowSpecializationContext
         return result;
     }
 
-    // Report error 50100: `interfaceType` has no conformances, so we cannot dispatch on it.
+    // Reports error 50100: `interfaceType` has no conformances, so we cannot dispatch on it. We
+    // record the interface so that the fallback reports, which run later, do not repeat it.
     void diagnoseNoTypeConformances(IRInterfaceType* interfaceType, SourceLoc loc)
     {
+        diagnosedNoTypeConformancesInterfaces.add(interfaceType);
         StringBuilder typeStr;
         printDiagnosticArg(typeStr, interfaceType);
         sink->diagnose(Diagnostics::NoTypeConformancesFoundForInterface{
             .interfaceType = typeStr.produceString(),
             .location = loc});
+    }
+
+    // Reports E50100 for each interface without conformances that a payload type needed, unless
+    // the interface was already reported. A value of such an interface is reported where it comes
+    // from, such as a buffer load; the report at the dispatched call is the fallback for a value
+    // without such an origin, such as an uninitialized local. We report after propagation because
+    // the call can be analyzed before the value's origin.
+    //
+    void diagnosePayloadInterfacesWithoutConformances()
+    {
+        for (const auto& [interfaceType, loc] : payloadInterfacesWithoutConformances)
+        {
+            if (!diagnosedNoTypeConformancesInterfaces.contains(interfaceType))
+                diagnoseNoTypeConformances(interfaceType, loc);
+        }
     }
 
     bool processModule()
@@ -8674,6 +8693,7 @@ struct TypeFlowSpecializationContext
         //    instructions), then function scope.
         //
         performInformationPropagation();
+        diagnosePayloadInterfacesWithoutConformances();
 
         if (sink->getErrorCount() > 0)
         {
@@ -8739,9 +8759,13 @@ struct TypeFlowSpecializationContext
     // non-concrete result types during propagation.
     HashSet<IRInst*> diagnosedBitCasts;
 
-    // Interfaces that `getPayloadType` or `diagnoseUnresolvedLookupWitnesses` already reported with
-    // E50100 "no type conformances", so that we report each interface at most once.
+    // Interfaces already reported with E50100 "no type conformances". The fallback reports, for
+    // payload types and in `diagnoseUnresolvedLookupWitnesses`, skip them.
     HashSet<IRInst*> diagnosedNoTypeConformancesInterfaces;
+
+    // Interfaces without conformances that a payload type needed, each with the location of the
+    // first use. `diagnosePayloadInterfacesWithoutConformances` reports them after propagation.
+    OrderedDictionary<IRInterfaceType*, SourceLoc> payloadInterfacesWithoutConformances;
 
     // Non-concrete types that `getPayloadType` already diagnosed as having no payload type.
     HashSet<IRInst*> diagnosedUnsupportedPayloadTypes;
