@@ -871,16 +871,20 @@ static bool isStaticConst(IRInst* inst)
     return false;
 }
 
-// Returns true when a function-local SSA temporary can be declared as a WGSL `let`. A `let`
-// names an immutable value: its declaration must have an initializer, and it cannot be stored
-// to afterwards. Two emission shapes violate those rules:
+// Returns true when an instruction that reaches the `default:` branch of `emitVarKeywordImpl`
+// at function scope can be declared as a WGSL `let`. A `let` names an immutable value: its
+// declaration must have an initializer, and it cannot be stored to afterwards. Two emission
+// shapes violate those rules:
 //   - `LoadFromUninitializedMemory`, `Poison` and `DefaultConstruct` are emitted by
 //     `_emitInstAsDefaultInitializedVar` with no initializer (`var x : T;`).
 //   - `SwizzleSet` and `UpdateElement` are declared and then stored into element-wise
 //     (`tmp.xy = b;`, `tmp[k] = v;`).
-// Every other function-local temporary is emitted by `emitInstResultDecl` together with its
-// single initializer and is never assigned again, which is exactly the shape of a `let`
-// declaration.
+// Every other instruction that reaches that branch is emitted by `emitInstResultDecl` together
+// with its single initializer and is never stored into again, which is exactly the shape of a
+// `let` declaration.
+//
+// The answer classifies only the instruction's op; the function-local half of the question is
+// the caller's `isFunctionScope` test, and the answer is meaningless at module scope.
 static bool canEmitAsLet(IRInst* inst)
 {
     switch (inst->getOp())
@@ -918,7 +922,10 @@ void WGSLSourceEmitter::emitVarKeywordImpl(IRType* type, IRInst* varDecl)
             const bool isFunctionScope = varDecl->getParent()->getOp() != kIROp_ModuleInst;
 
             // A function-local temporary whose emission shape is incompatible with `let`
-            // (no initializer, or stored into after its declaration) stays a `var`.
+            // (no initializer, or stored into after its declaration) stays a `var`. This check
+            // must run before `isStaticConst`: a constant-operand `SwizzleSet` satisfies that
+            // predicate too, and would otherwise be emitted `const` and then stored into,
+            // which is invalid WGSL.
             if (isFunctionScope && !canEmitAsLet(varDecl))
             {
                 m_writer->emit("var");
@@ -943,10 +950,10 @@ void WGSLSourceEmitter::emitVarKeywordImpl(IRType* type, IRInst* varDecl)
             // implementations (e.g. WebKit) enforce; without this, temporaries from inlined
             // callees accumulate in the caller and moderately large kernels exceed the limit
             // although none of their temporaries is ever reassigned.
-            if (isFunctionScope)
-                m_writer->emit("let");
-            else
-                m_writer->emit("var");
+            //
+            // Module scope is handled above: a module child satisfies `isStaticConst` and
+            // leaves as `const`, so only function-scope instructions arrive here.
+            m_writer->emit("let");
         }
         break;
     }

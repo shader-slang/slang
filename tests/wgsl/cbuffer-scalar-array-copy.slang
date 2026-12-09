@@ -11,7 +11,7 @@
 //     out2_0[i32(0)].a_0[i32(1)] = _S1;
 //
 // The regression guard is the `-NOT` lines (no constant-buffer read left as a bare statement)
-// together with each `var` declaration bound to its later use. The element-0 store records the
+// together with each `let` declaration bound to its later use. The element-0 store records the
 // current output shape, in which the first read is inlined into its store.
 
 struct S2 { float a[2]; };
