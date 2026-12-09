@@ -2913,7 +2913,7 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
             break;
     }
 
-    if (auto intLitExpr = expr.as<IntegerLiteralExpr>())
+    if (auto intLitExpr = getIntegerLiteral(expr.getExpr()))
     {
         return getIntVal(intLitExpr);
     }
@@ -3278,8 +3278,6 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
     {
         return tryFoldIndexExpr(indexExpr.getExpr(), kind, circularityInfo);
     }
-    // Note: FloatBitCastExpr (__floatAsInt) is folded directly in visitFloatBitCastExpr
-    // and replaced with an IntegerLiteralExpr, so we don't need to handle it here.
     return nullptr;
 }
 
@@ -4197,8 +4195,8 @@ static bool _exprsDefinitelyAlias(Expr* a, Expr* b)
             return false;
         // Only compare constant integer indices; dynamic indices are
         // conservatively treated as non-aliasing (may be different).
-        auto aLit = as<IntegerLiteralExpr>(aIndex->indexExprs[0]);
-        auto bLit = as<IntegerLiteralExpr>(bIndex->indexExprs[0]);
+        auto aLit = getIntegerLiteral(aIndex->indexExprs[0]);
+        auto bLit = getIntegerLiteral(bIndex->indexExprs[0]);
         if (!aLit || !bLit || aLit->value != bLit->value)
             return false;
         return _exprsDefinitelyAlias(aIndex->baseExpression, bIndex->baseExpression);
@@ -7482,7 +7480,7 @@ Expr* SemanticsExprVisitor::visitFloatBitCastExpr(FloatBitCastExpr* expr)
     }
 
     auto floatLiteral = as<FloatingPointLiteralExpr>(literal);
-    auto intLiteral = as<IntegerLiteralExpr>(literal);
+    auto intLiteral = getIntegerLiteral(literal);
     if (floatLiteral || intLiteral)
     {
         double floatVal = floatLiteral ? floatLiteral->value : (double)intLiteral->value;
@@ -7503,13 +7501,11 @@ Expr* SemanticsExprVisitor::visitFloatBitCastExpr(FloatBitCastExpr* expr)
             break;
         }
 
-        // Create the folded integer literal expression
-        auto foldedExpr = m_astBuilder->create<FoldedIntegerLiteralExpr>();
-        foldedExpr->loc = expr->loc;
-        foldedExpr->type = QualType(resultType);
-        foldedExpr->value = resultValue;
-        foldedExpr->sourceOperand = expr->value;
-        return foldedExpr;
+        expr->foldedValue = m_astBuilder->create<IntegerLiteralExpr>();
+        expr->foldedValue->loc = expr->loc;
+        expr->foldedValue->type = expr->type;
+        expr->foldedValue->value = resultValue;
+        return expr;
     }
 
     // Could not constant fold - emit error
@@ -8228,7 +8224,7 @@ Expr* SemanticsExprVisitor::visitTypeCastExpr(TypeCastExpr* expr)
             if (expr->arguments.getCount() == 1)
             {
                 auto arg = expr->arguments[0];
-                if (auto intLitArg = as<IntegerLiteralExpr>(arg))
+                if (auto intLitArg = getIntegerLiteral(arg))
                 {
                     if (getIntegerLiteralValue(intLitArg->token, getSink()) == 0)
                     {

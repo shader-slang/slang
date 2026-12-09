@@ -164,7 +164,7 @@ inline BasicTypeKey makeBasicTypeKey(QualType typeIn, Expr* exprIn = nullptr)
     if (auto basicType = as<BasicExpressionType>(typeIn))
     {
         auto rs = makeBasicTypeKey(basicType->getBaseType());
-        if (auto constInt = as<IntegerLiteralExpr>(exprIn))
+        if (auto constInt = getIntegerLiteral(exprIn))
         {
             if (constInt->value < 0)
             {
@@ -885,7 +885,7 @@ struct ImplicitCastMethodKey
         , isConstant(false)
         , isLValue(fromType.isLeftValue)
     {
-        if (auto constInt = as<IntegerLiteralExpr>(fromExpr))
+        if (auto constInt = getIntegerLiteral(fromExpr))
         {
             constantVal = constInt->value;
             isConstant = true;

@@ -1682,7 +1682,7 @@ ConversionCost SemanticsVisitor::getImplicitConversionCostWithKnownArg(
     {
         while (auto operand = getIdentityCastOperand(arg))
             arg = operand;
-        auto knownVal = as<IntegerLiteralExpr>(arg);
+        auto knownVal = getIntegerLiteral(arg);
         if (!knownVal)
             return candidateCost;
         if (getIntValueBitSize(knownVal->value) <= getMaximumTypeBitSize(toType))

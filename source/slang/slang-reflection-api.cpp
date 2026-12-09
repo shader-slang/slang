@@ -390,7 +390,7 @@ SLANG_API SlangResult spReflectionUserAttribute_GetArgumentValueFloat(
     else if (auto implicitCastExpr = as<ImplicitCastExpr>(userAttr->args[index]))
     {
         auto base = implicitCastExpr->arguments[0];
-        if (auto intLit = as<IntegerLiteralExpr>(base))
+        if (auto intLit = getIntegerLiteral(base))
         {
             *rs = (float)intLit->value;
             return 0;
@@ -3590,7 +3590,7 @@ static bool appendSpecialFloatLiteralDefaultValue(Type* type, Expr* expr, List<u
     {
         value = float(floatLiteral->value);
     }
-    else if (auto intLiteral = as<IntegerLiteralExpr>(expr))
+    else if (auto intLiteral = getIntegerLiteral(expr))
     {
         value = float(intLiteral->value);
     }
@@ -3758,7 +3758,7 @@ static bool appendScalarDefaultValue(BasicExpressionType* type, Expr* expr, List
 {
     expr = unwrapDefaultValueCastExpr(expr);
 
-    auto intLiteral = as<IntegerLiteralExpr>(expr);
+    auto intLiteral = getIntegerLiteral(expr);
     auto floatLiteral = as<FloatingPointLiteralExpr>(expr);
     auto boolLiteral = as<BoolLiteralExpr>(expr);
 
@@ -4258,7 +4258,7 @@ spReflectionVariable_GetDefaultValueInt(SlangReflectionVariable* inVar, int64_t*
                 }
             }
         }
-        if (auto cexpr = as<IntegerLiteralExpr>(varDecl->initExpr))
+        if (auto cexpr = getIntegerLiteral(varDecl->initExpr))
         {
             *rs = cexpr->value;
             return 0;
@@ -4266,7 +4266,7 @@ spReflectionVariable_GetDefaultValueInt(SlangReflectionVariable* inVar, int64_t*
         else if (auto implicitCastExpr = as<ImplicitCastExpr>(varDecl->initExpr))
         {
             auto base = implicitCastExpr->arguments[0];
-            if (auto intLit = as<IntegerLiteralExpr>(base))
+            if (auto intLit = getIntegerLiteral(base))
             {
                 *rs = (int64_t)intLit->value;
                 return 0;
@@ -4304,7 +4304,7 @@ spReflectionVariable_GetDefaultValueFloat(SlangReflectionVariable* inVar, float*
         else if (auto implicitCastExpr = as<ImplicitCastExpr>(varDecl->initExpr))
         {
             auto base = implicitCastExpr->arguments[0];
-            if (auto intLit = as<IntegerLiteralExpr>(base))
+            if (auto intLit = getIntegerLiteral(base))
             {
                 *rs = (float)intLit->value;
                 return 0;

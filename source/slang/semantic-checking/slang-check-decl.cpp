@@ -1192,10 +1192,7 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
     // Expr Visitor
     void visitExpr(Expr*) {}
 
-    void visitFoldedIntegerLiteralExpr(FoldedIntegerLiteralExpr* expr)
-    {
-        dispatchIfNotNull(expr->sourceOperand);
-    }
+    void visitFloatBitCastExpr(FloatBitCastExpr* expr) { dispatchIfNotNull(expr->value); }
 
     void visitOpenRefExpr(OpenRefExpr* expr) { dispatchIfNotNull(expr->innerExpr); }
 

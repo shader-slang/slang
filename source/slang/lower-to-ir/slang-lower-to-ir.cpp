@@ -5628,12 +5628,9 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             args.getArrayView().getBuffer()));
     }
 
-    LoweredValInfo visitFloatBitCastExpr(FloatBitCastExpr* /*expr*/)
+    LoweredValInfo visitFloatBitCastExpr(FloatBitCastExpr* expr)
     {
-        // __floatAsInt should always be constant-folded during semantic checking.
-        // If we reach here, something went wrong.
-        SLANG_UNEXPECTED("__floatAsInt should be constant-folded during type checking");
-        UNREACHABLE_RETURN(LoweredValInfo());
+        return visitIntegerLiteralExpr(expr->foldedValue);
     }
 
     LoweredValInfo visitOverloadedExpr(OverloadedExpr* /*expr*/)
@@ -13778,7 +13775,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 builder->getFloatValue(builder->getFloatType(), floatLitExpr->value));
         }
 
-        auto intLitExpr = as<IntegerLiteralExpr>(expr);
+        auto intLitExpr = getIntegerLiteral(expr);
         SLANG_ASSERT(intLitExpr);
         return as<IRFloatLit>(builder->getFloatValue(
             builder->getFloatType(),
@@ -13789,7 +13786,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
     {
         SLANG_ASSERT(attrib->args.getCount() > index);
         Expr* expr = attrib->args[index];
-        auto intLitExpr = as<IntegerLiteralExpr>(expr);
+        auto intLitExpr = getIntegerLiteral(expr);
         SLANG_ASSERT(intLitExpr);
         return as<IRIntLit>(builder->getIntValue(builder->getIntType(), intLitExpr->value));
     }

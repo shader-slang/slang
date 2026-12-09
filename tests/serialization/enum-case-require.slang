@@ -2,6 +2,8 @@
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry namedMain -stage compute
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry aliasMain -stage compute
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry defaultsMain -stage compute
+//TEST:SIMPLE(filecheck=BITS):-target hlsl -entry bitCastDefaultMain -stage compute
+//DIAGNOSTIC_TEST:SIMPLE(diag=BIT_CAST_DEFAULT,non-exhaustive):-target spirv -entry bitCastDefaultMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry castMain -stage compute -emit-spirv-directly -warnings-as-errors all
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry overridesMain -stage compute -emit-spirv-directly -warnings-as-errors all
 //DIAGNOSTIC_TEST:SIMPLE(diag=NAMED,non-exhaustive):-target spirv -entry namedMain -stage compute
@@ -116,4 +118,12 @@ void defaultsMain()
     outputBuffer[3] = readTypeDefault();
     outputBuffer[4] = useNestedDefault();
     outputBuffer[5] = useExplicitGenericDefault();
+}
+
+// BITS: 1065353216
+[numthreads(1, 1, 1)]
+void bitCastDefaultMain()
+//BIT_CAST_DEFAULT: entrypoint 'bitCastDefaultMain' uses features that are not available
+{
+    outputBuffer[0] = useBitCastDefault();
 }

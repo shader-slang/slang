@@ -34,3 +34,6 @@ public int useNestedDefault(int value = readFoldedDefault()) { return value; }
 
 // The ordinary default must retain this explicit generic argument's source requirement too.
 public int useExplicitGenericDefault(int value = readValue<Mode.A>()) { return value; }
+
+typealias PickFloat<let V : Mode> = float;
+public int useBitCastDefault(int value = __floatAsInt(PickFloat<Mode.A>(1.0f))) { return value; }

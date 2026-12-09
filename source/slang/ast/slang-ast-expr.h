@@ -132,16 +132,6 @@ class IntegerLiteralExpr : public LiteralExpr
     FIDDLE() bool signedMinimumIntException;
 };
 
-// An integer literal produced by folding a checked expression. Its numeric value is
-// sufficient for constant evaluation and lowering. The frontend also visits the checked
-// operand so references in the original expression still contribute their requirements.
-FIDDLE()
-class FoldedIntegerLiteralExpr : public IntegerLiteralExpr
-{
-    FIDDLE(...)
-    Expr* sourceOperand = nullptr;
-};
-
 FIDDLE()
 class FloatingPointLiteralExpr : public LiteralExpr
 {
@@ -653,7 +643,19 @@ class FloatBitCastExpr : public Expr
     FIDDLE(...)
     /// The floating-point expression being bit-cast
     FIDDLE() Expr* value = nullptr;
+    /// Computed during checking. Keep the operand for source-level declaration analysis.
+    FIDDLE() IntegerLiteralExpr* foldedValue = nullptr;
 };
+
+/// Returns the integer literal supplied by the expression, including a checked __floatAsInt.
+inline IntegerLiteralExpr* getIntegerLiteral(Expr* expr)
+{
+    if (auto literal = as<IntegerLiteralExpr>(expr))
+        return literal;
+    if (auto bitCast = as<FloatBitCastExpr>(expr))
+        return bitCast->foldedValue;
+    return nullptr;
+}
 
 FIDDLE()
 class AddressOfExpr : public Expr
