@@ -57,20 +57,21 @@ void ModuleDependencyList::_addDependency(Module* module)
 // FileDependencyList
 //
 
-void FileDependencyList::addDependency(SourceFile* sourceFile)
+void FileDependencyList::addDependency(SourceFile* sourceFile, slang::DependencyKind kind)
 {
     if (m_fileSet.contains(sourceFile))
         return;
 
     m_fileList.add(sourceFile);
+    m_fileKinds.add(kind);
     m_fileSet.add(sourceFile);
 }
 
-void FileDependencyList::addDependency(Module* module)
+void FileDependencyList::addDependency(Module* module, slang::DependencyKind kind)
 {
     for (SourceFile* sourceFile : module->getFileDependencyList())
     {
-        addDependency(sourceFile);
+        addDependency(sourceFile, kind);
     }
 }
 

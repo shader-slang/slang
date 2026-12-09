@@ -82,12 +82,12 @@ SHA1::Digest Module::computeDigest()
 void Module::addModuleDependency(Module* module)
 {
     m_moduleDependencyList.addDependency(module);
-    m_fileDependencyList.addDependency(module);
+    m_fileDependencyList.addDependency(module, slang::DependencyKind::ImportedModule);
 }
 
-void Module::addFileDependency(SourceFile* sourceFile)
+void Module::addFileDependency(SourceFile* sourceFile, slang::DependencyKind kind)
 {
-    m_fileDependencyList.addDependency(sourceFile);
+    m_fileDependencyList.addDependency(sourceFile, kind);
 }
 
 void Module::setModuleDecl(ModuleDecl* moduleDecl)

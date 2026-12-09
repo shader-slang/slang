@@ -334,7 +334,7 @@ public:
     void addModuleDependency(Module* module);
 
     /// Register a source file that this module depends on
-    void addFileDependency(SourceFile* sourceFile);
+    void addFileDependency(SourceFile* sourceFile, slang::DependencyKind kind);
 
     void clearFileDependency() { m_fileDependencyList.clear(); }
     /// Set the AST for this module.
@@ -394,6 +394,10 @@ public:
     List<SourceFile*> const& getFileDependencies() SLANG_OVERRIDE
     {
         return m_fileDependencyList.getFileList();
+    }
+    slang::DependencyKind getFileDependencyKind(Index index) SLANG_OVERRIDE
+    {
+        return m_fileDependencyList.getFileDependencyKind(index);
     }
 
     /// Given a mangled name finds the exported NodeBase associated with this module.

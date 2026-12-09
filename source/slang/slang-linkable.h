@@ -67,15 +67,19 @@ public:
     /// Get the list of files that are depended on.
     List<SourceFile*> const& getFileList() { return m_fileList; }
 
-    /// Add a file to the list, if it is not already present
-    void addDependency(SourceFile* sourceFile);
+    /// Get the kind of the dependency at `index`, parallel to `getFileList()`.
+    slang::DependencyKind getFileDependencyKind(Index index) { return m_fileKinds[index]; }
 
-    /// Add all of the paths that `module` depends on to the list
-    void addDependency(Module* module);
+    /// Add a file to the list, if it is not already present
+    void addDependency(SourceFile* sourceFile, slang::DependencyKind kind);
+
+    /// Add all of the paths that `module` depends on to the list, each tagged with `kind`
+    void addDependency(Module* module, slang::DependencyKind kind);
 
     void clear()
     {
         m_fileList.clear();
+        m_fileKinds.clear();
         m_fileSet.clear();
     }
 
@@ -89,6 +93,7 @@ private:
     // a while and then deduplicating.
 
     List<SourceFile*> m_fileList;
+    List<slang::DependencyKind> m_fileKinds;
     HashSet<SourceFile*> m_fileSet;
 };
 
@@ -289,6 +294,9 @@ public:
     /// Get the full list of source files this component type depends on.
     ///
     virtual List<SourceFile*> const& getFileDependencies() = 0;
+
+    /// Get the kind of the file dependency at `index`, parallel to `getFileDependencies()`.
+    virtual slang::DependencyKind getFileDependencyKind(Index index) = 0;
 
     /// Callback for use with `enumerateIRModules`
     typedef void (*EnumerateIRModulesCallback)(IRModule* irModule, void* userData);

@@ -209,6 +209,23 @@ public:
             // files that the compiled result depended on.
             //
             encodeModuleDependencyPaths(module);
+
+            // The kind of each file dependency (own source, included file, imported module)
+            // is recorded in a chunk parallel to the dependency paths: one byte per entry,
+            // in the same order. The chunk is additive, so readers that predate
+            // dependency-kind tracking skip it.
+            //
+            auto fileDependencyCount = module->getFileDependencies().getCount();
+            if (fileDependencyCount != 0)
+            {
+                List<uint8_t> fileDependencyKinds;
+                for (Index i = 0; i < fileDependencyCount; ++i)
+                    fileDependencyKinds.add(uint8_t(module->getFileDependencyKind(i)));
+                _cursor.addDataChunk(
+                    PropertyKeys<Module>::FileDependencyKinds,
+                    fileDependencyKinds.getBuffer(),
+                    fileDependencyKinds.getCount());
+            }
         }
 
         // If there is IR available for this module, then we we encode it.
@@ -424,6 +441,17 @@ RIFF::ChunkList<StringChunk> ModuleChunk::getFileDependencies() const
     if (!found)
         return RIFF::ChunkList<StringChunk>();
     return found->getChildren().cast<StringChunk>();
+}
+
+void ModuleChunk::getFileDependencyKinds(List<slang::DependencyKind>& outKinds) const
+{
+    auto found = findDataChunk(PropertyKeys<Module>::FileDependencyKinds);
+    if (!found)
+        return;
+    auto payload = (uint8_t const*)found->getPayload();
+    auto payloadSize = found->getPayloadSize();
+    for (size_t i = 0; i < payloadSize; ++i)
+        outKinds.add((slang::DependencyKind)payload[i]);
 }
 
 ModuleChunk const* ModuleChunk::find(RIFF::ListChunk const* baseChunk)

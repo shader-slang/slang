@@ -82,9 +82,12 @@ CompositeComponentType::CompositeComponentType(
         {
             m_moduleDependencyList.addDependency(module);
         }
-        for (auto sourceFile : child->getFileDependencies())
+        auto childFileDependencies = child->getFileDependencies();
+        for (Index ff = 0; ff < childFileDependencies.getCount(); ++ff)
         {
-            m_fileDependencyList.addDependency(sourceFile);
+            m_fileDependencyList.addDependency(
+                childFileDependencies[ff],
+                child->getFileDependencyKind(ff));
         }
 
         auto childRequirementCount = child->getRequirementCount();
@@ -168,6 +171,11 @@ List<Module*> const& CompositeComponentType::getModuleDependencies()
 List<SourceFile*> const& CompositeComponentType::getFileDependencies()
 {
     return m_fileDependencyList.getFileList();
+}
+
+slang::DependencyKind CompositeComponentType::getFileDependencyKind(Index index)
+{
+    return m_fileDependencyList.getFileDependencyKind(index);
 }
 
 void CompositeComponentType::acceptVisitor(
@@ -431,6 +439,8 @@ SpecializedComponentType::SpecializedComponentType(
     //
     m_moduleDependencies = base->getModuleDependencies();
     m_fileDependencies = base->getFileDependencies();
+    for (Index ff = 0; ff < m_fileDependencies.getCount(); ++ff)
+        m_fileDependencyKinds.add(base->getFileDependencyKind(ff));
 
     Index baseRequirementCount = base->getRequirementCount();
     for (Index r = 0; r < baseRequirementCount; r++)
@@ -478,6 +488,7 @@ SpecializedComponentType::SpecializedComponentType(
                 continue;
             fileDependencySet.add(sourceFile);
             m_fileDependencies.add(sourceFile);
+            m_fileDependencyKinds.add(slang::DependencyKind::ImportedModule);
         }
 
         // Finalyl we also add the module for the specialization arguments
@@ -657,7 +668,7 @@ void TypeConformance::addDepedencyFromWitness(SubtypeWitness* witness)
     {
         auto declModule = getModule(declaredWitness->getDeclRef().getDecl());
         m_moduleDependencyList.addDependency(declModule);
-        m_fileDependencyList.addDependency(declModule);
+        m_fileDependencyList.addDependency(declModule, slang::DependencyKind::ImportedModule);
         if (m_requirementSet.add(declModule))
         {
             m_requirements.add(declModule);
@@ -696,6 +707,11 @@ List<Module*> const& TypeConformance::getModuleDependencies()
 List<SourceFile*> const& TypeConformance::getFileDependencies()
 {
     return m_fileDependencyList.getFileList();
+}
+
+slang::DependencyKind TypeConformance::getFileDependencyKind(Index index)
+{
+    return m_fileDependencyList.getFileDependencyKind(index);
 }
 
 Index TypeConformance::getRequirementCount()

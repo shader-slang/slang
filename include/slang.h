@@ -5850,6 +5850,28 @@ struct IComponentType2 : public ISlangUnknown
 };
     #define SLANG_UUID_IComponentType2 IComponentType2::getTypeGuid()
 
+/** The kind of a file dependency that a module has recorded.
+
+A module records every file it depends on, and `IModule::getDependencyFilePath` enumerates
+those files. `IModule::getDependencyKind` classifies each entry in that same list with one
+of these kinds.
+*/
+enum class DependencyKind : int32_t
+{
+    /// The kind was not recorded, for example because the module was loaded from a binary
+    /// format that predates dependency-kind tracking.
+    Unknown = 0,
+
+    /// A source file of the module itself.
+    OwnSource = 1,
+
+    /// A file pulled into the module by a `#include` or `__include` directive.
+    IncludedFile = 2,
+
+    /// A file folded in from a module that this module `import`s.
+    ImportedModule = 3,
+};
+
 /** A module is the granularity of shader code compilation and loading.
 
 In most cases a module corresponds to a single compile "translation unit."

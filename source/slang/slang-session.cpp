@@ -2354,7 +2354,7 @@ Linkage::IncludeResult Linkage::findAndIncludeFile(
         }
     }
 
-    module->addFileDependency(sourceFile);
+    module->addFileDependency(sourceFile, slang::DependencyKind::IncludedFile);
 
     // Create a transparent FileDecl to hold all children from the included file.
     auto fileDecl = module->getASTBuilder()->create<FileDecl>();
@@ -2617,8 +2617,15 @@ SlangResult Linkage::loadSerializedModuleContents(
     IncludeSystem includeSystem(&getSearchDirectories(), getFileSystemExt(), getSourceManager());
     String moduleSourcePath;
     auto dependencies = moduleChunk->getFileDependencies();
+    List<slang::DependencyKind> dependencyKinds;
+    moduleChunk->getFileDependencyKinds(dependencyKinds);
+    Index dependencyIndex = 0;
     for (auto dependency : dependencies)
     {
+        slang::DependencyKind dependencyKind = slang::DependencyKind::Unknown;
+        if (dependencyIndex < dependencyKinds.getCount())
+            dependencyKind = dependencyKinds[dependencyIndex];
+        dependencyIndex++;
         PathInfo pathInfo;
         if (auto sourceFile = loadSerializedModuleDependency(
                 includeSystem,
@@ -2629,7 +2636,7 @@ SlangResult Linkage::loadSerializedModuleContents(
         {
             if (dependency == dependencies.getFirst())
                 moduleSourcePath = getSerializedModuleSourcePath(includeSystem, pathInfo);
-            module->addFileDependency(sourceFile);
+            module->addFileDependency(sourceFile, dependencyKind);
         }
     }
     module->setPathInfo(moduleFilePathInfo);

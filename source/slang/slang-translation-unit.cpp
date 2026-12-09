@@ -240,7 +240,7 @@ void TranslationUnitRequest::_addSourceFile(SourceFile* sourceFile)
 {
     m_sourceFiles.add(sourceFile);
 
-    getModule()->addFileDependency(sourceFile);
+    getModule()->addFileDependency(sourceFile, slang::DependencyKind::OwnSource);
     getModule()->getIncludedSourceFileMap().add(sourceFile, nullptr);
 }
 

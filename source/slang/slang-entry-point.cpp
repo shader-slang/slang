@@ -163,4 +163,12 @@ List<SourceFile*> const& EntryPoint::getFileDependencies()
     return empty;
 }
 
+slang::DependencyKind EntryPoint::getFileDependencyKind(Index index)
+{
+    if (const auto module = getModule())
+        return module->getFileDependencyKind(index);
+
+    return slang::DependencyKind::Unknown;
+}
+
 } // namespace Slang
