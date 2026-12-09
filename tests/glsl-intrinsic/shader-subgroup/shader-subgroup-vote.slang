@@ -7,12 +7,10 @@
 // not testing cpp due to missing impl
 //DISABLE_TEST:SIMPLE_EX(filecheck=CHECK_CPP): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-vote.slang -stage compute -entry computeMain -target cpp -DTARGET_CPP
 
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=BUF):-vk -compute -entry computeMain -source-language glsl
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=BUF):-vk -compute -entry computeMain -source-language glsl -emit-spirv-directly
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=BUF):-wgpu -compute -entry computeMain -source-language glsl -xslang -DWGPU
+//TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-entry computeMain -source-language glsl
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl
 
 // Not testing because CI runners may not support Metal's intrinsics.
-//DISABLE_TEST(compute):COMPARE_COMPUTE(filecheck-buffer=BUF):-metal -compute -entry computeMain -source-language glsl -xslang -DMETAL
 
 #version 430
 
@@ -119,7 +117,7 @@ bool testAllEqual() {
 [[ForceInline]]
 void MyBarrier()
 {
-#if defined(WGPU)
+#if defined(TARGETS_WGPU)
     GroupMemoryBarrier();
 #else
     subgroupBarrier();
@@ -134,7 +132,7 @@ void computeMain()
     // one is true, rest false, positive
     outputBuffer.data[0] = 1;
 
-#if defined(WGPU)
+#if defined(TARGETS_WGPU)
     // There is no subgroup barrier for WGSL.
     // And workgroup barrier requries non uniform control flow.
     bool t1 = true;
@@ -177,7 +175,7 @@ void computeMain()
 
     outputBuffer.data[4] = 1;
     // All equal intrinsic is not supported on WGSL as of time of writing.
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(METAL)
     if (testAllEqual())
 #endif
     {

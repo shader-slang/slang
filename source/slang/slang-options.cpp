@@ -30,8 +30,8 @@
 #include "slang-profile.h"
 #include "slang-repro.h"
 #include "slang-rich-diagnostics.h"
-#include "slang-serialize-ir.h"
 #include "slang.h"
+#include "slang/serialization/slang-serialize-ir.h"
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -757,6 +757,8 @@ void initCommandOptions(CommandOptions& options)
          "`wgsl`, NVRTC for `cuda`, and the C++ compiler for `cpp`. "
          "The exit code is not 0 if the downstream tool is not available, cannot run, or reports "
          "an error, or if the target has no downstream tool. "
+         "NVRTC compiles only device code, so a `cuda` shader with host code, such as a "
+         "function with the `CudaHost` attribute, fails with this option. "
          "`-skip-spirv-validation` has priority over this option for SPIR-V targets."},
         {OptionKind::SourceEmbedStyle,
          "-source-embed-style",
@@ -2424,13 +2426,11 @@ void OptionsParser::_appendUsageTitle(StringBuilder& out)
 void OptionsParser::_appendExitCodes(StringBuilder& out)
 {
     out << "Exit codes:\n";
-    out << "  0   Success.\n";
-    out << "  1   The command line was invalid, or the tool failed to run.\n";
-    out << "  -1  The compilation failed because of errors in the input.\n";
-    out << "  -2  The compiler hit an unexpected failure: an internal compiler error, an\n";
-    out << "      assertion, an exception or an abort. This is a bug in the compiler.\n";
-    out << "Where the exit status has only 8 bits (for example on Linux and macOS), -1 is\n";
-    out << "reported as 255 and -2 as 254.\n";
+    out << "  0  Success.\n";
+    out << "  1  The command line was invalid, or the tool failed to run.\n";
+    out << "  2  The compilation failed because of errors in the input.\n";
+    out << "  3  The compiler hit an unexpected failure: an internal compiler error, an\n";
+    out << "     assertion, an exception or an abort. This is a bug in the compiler.\n";
 }
 
 void OptionsParser::_outputMinimalUsage()

@@ -5,10 +5,10 @@
 #include "core/slang-type-convert-util.h"
 #include "core/slang-type-text-util.h"
 #include "slang-compiler.h"
-#include "slang-emit-cuda.h"         // for `CUDAExtensionTracker`
-#include "slang-emit-metal.h"        // for `MetalExtensionTracker`
-#include "slang-extension-tracker.h" // for `ShaderExtensionTracker`
 #include "slang-rich-diagnostics.h"
+#include "slang/emission/slang-emit-cuda.h"         // for `CUDAExtensionTracker`
+#include "slang/emission/slang-emit-metal.h"        // for `MetalExtensionTracker`
+#include "slang/emission/slang-extension-tracker.h" // for `ShaderExtensionTracker`
 
 // TODO: The "artifact" system is a scourge.
 #include "compiler-core/slang-artifact-desc-util.h"
@@ -357,22 +357,20 @@ static bool _isCPUHostTarget(CodeGenTarget target)
     return desc.style == ArtifactStyle::Host;
 }
 
-SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& outArtifact)
+/// Finds the downstream compiler that compiles the source code of `sourceTarget` to the target
+/// format of this context, and loads it. With pass-through, the compiler is the one that the user
+/// chose, and `sourceTarget` is not used. The function reports an error and fails if there is no
+/// such compiler.
+SlangResult CodeGenContext::findDownstreamCompiler(
+    CodeGenTarget sourceTarget,
+    PassThroughMode& outCompilerType,
+    IDownstreamCompiler*& outCompiler)
 {
-    outArtifact.setNull();
-
     auto sink = getSink();
     auto session = getSession();
-
-    CodeGenTarget sourceTarget = CodeGenTarget::None;
-    SourceLanguage sourceLanguage = SourceLanguage::Unknown;
-
     auto target = getTargetFormat();
-    RefPtr<ExtensionTracker> extensionTracker = _newExtensionTracker(target);
+
     PassThroughMode compilerType;
-
-    SliceAllocator allocator;
-
     if (auto endToEndReq = isPassThroughEnabled())
     {
         compilerType = endToEndReq->m_passThrough;
@@ -380,9 +378,6 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
     else
     {
         // If we are not in pass through, lookup the default compiler for the emitted source type
-
-        // Get the default source codegen type for a given target
-        sourceTarget = _getDefaultSourceForTarget(target);
         compilerType = (PassThroughMode)session->getDownstreamCompilerForTransition(
             (SlangCompileTarget)sourceTarget,
             (SlangCompileTarget)target);
@@ -410,7 +405,158 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
         return SLANG_FAIL;
     }
 
-    Dictionary<String, String> preprocessorDefinitions;
+    outCompilerType = compilerType;
+    outCompiler = compiler;
+    return SLANG_OK;
+}
+
+/// Emits the entry points with the downstream compiler that matches the target format of this
+/// context. The source code for the compiler is the original source with pass-through, or the code
+/// that Slang emits for the default source target of the target format.
+SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& outArtifact)
+{
+    outArtifact.setNull();
+
+    auto target = getTargetFormat();
+    CodeGenTarget sourceTarget = _getDefaultSourceForTarget(target);
+
+    PassThroughMode compilerType = PassThroughMode::None;
+    IDownstreamCompiler* compiler = nullptr;
+    SLANG_RETURN_ON_FAIL(findDownstreamCompiler(sourceTarget, compilerType, compiler));
+
+    DownstreamCompileInput input;
+    input.extensionTracker = _newExtensionTracker(target);
+
+    /* This is more convoluted than the other scenarios, because when we invoke C/C++ compiler we
+    would ideally like to use the original file. We want to do this because we want includes
+    relative to the source file to work, and for that to work most easily we want to use the
+    original file, if there is one */
+    if (auto endToEndReq = isPassThroughEnabled())
+    {
+        // If we are pass through, we may need to set extension tracker state.
+        if (ShaderExtensionTracker* glslTracker =
+                as<ShaderExtensionTracker>(input.extensionTracker))
+        {
+            trackGLSLTargetCaps(glslTracker, getTargetCaps());
+        }
+
+        auto translationUnit =
+            getPassThroughTranslationUnit(endToEndReq, getSingleEntryPointIndex());
+
+        // We are just passing thru, so it's whatever it originally was
+        SourceLanguage sourceLanguage = translationUnit->sourceLanguage;
+
+        // TODO(JS): This seems like a bit of a hack
+        // That if a pass-through is being performed and the source language is Slang
+        // no downstream compiler knows how to deal with that, so probably means 'HLSL'
+        sourceLanguage =
+            (sourceLanguage == SourceLanguage::Slang) ? SourceLanguage::HLSL : sourceLanguage;
+        input.language = sourceLanguage;
+        sourceTarget = CodeGenTarget(TypeConvertUtil::getCompileTargetFromSourceLanguage(
+            (SlangSourceLanguage)sourceLanguage));
+
+        // If it's pass through we accumulate the preprocessor definitions.
+        for (const auto& define :
+             endToEndReq->getOptionSet().getArray(CompilerOptionName::MacroDefine))
+            input.preprocessorDefinitions.add(define.stringValue, define.stringValue2);
+        for (const auto& define : translationUnit->preprocessorDefinitions)
+            input.preprocessorDefinitions.add(define);
+
+        {
+            /* TODO(JS): Not totally clear what options should be set here. If we are using the pass
+            through - then using say the defines/includes all makes total sense. If we are
+            generating C++ code from slang, then should we really be using these values -> aren't
+            they what is being set for the *slang* source, not for the C++ generated code. That
+            being the case it implies that there needs to be a mechanism (if there isn't already) to
+            specify such information on a particular pass/pass through etc.
+
+            On invoking DXC for example include paths do not appear to be set at all (even with
+            pass-through).
+            */
+
+            auto linkage = getLinkage();
+
+            // Add all the search paths
+
+            const auto searchDirectories = linkage->getSearchDirectories();
+            const SearchDirectoryList* searchList = &searchDirectories;
+            while (searchList)
+            {
+                for (const auto& searchDirectory : searchList->searchDirectories)
+                {
+                    input.includePaths.add(searchDirectory.path);
+                }
+                searchList = searchList->parent;
+            }
+        }
+
+        // If emitted source is required, emit and set the path
+        if (_useEmittedSource(compiler, translationUnit))
+        {
+            CodeGenContext sourceCodeGenContext(this, sourceTarget, input.extensionTracker);
+
+            SLANG_RETURN_ON_FAIL(sourceCodeGenContext.emitEntryPointsSource(input.artifact));
+
+            // If it's not file based we can set an appropriate path name, and it doesn't matter if
+            // it doesn't exist on the file system. We set the name to the path as this will be used
+            // for downstream reporting.
+            auto sourcePath = calcSourcePathForEntryPoints();
+            input.artifact->setName(sourcePath.getBuffer());
+
+            sourceCodeGenContext.maybeDumpIntermediate(input.artifact);
+        }
+        else
+        {
+            // Special case if we have a single file, so that we pass the path, and the contents as
+            // is.
+            const auto& sourceArtifacts = translationUnit->getSourceArtifacts();
+            SLANG_ASSERT(sourceArtifacts.getCount() == 1);
+
+            input.artifact = sourceArtifacts[0];
+            SLANG_ASSERT(input.artifact);
+        }
+    }
+    else
+    {
+        CodeGenContext sourceCodeGenContext(this, sourceTarget, input.extensionTracker);
+
+        sourceCodeGenContext.removeAvailableInDownstreamIR = true;
+
+        SLANG_RETURN_ON_FAIL(sourceCodeGenContext.emitEntryPointsSource(input.artifact));
+        sourceCodeGenContext.maybeDumpIntermediate(input.artifact);
+
+        input.language = (SourceLanguage)TypeConvertUtil::getSourceLanguageFromTarget(
+            (SlangCompileTarget)sourceTarget);
+    }
+
+
+    return compileSourceWithDownstream(input, compilerType, compiler, outArtifact);
+}
+
+/// Compiles `input`, source code that is ready for a downstream compiler, to the target format of
+/// this context with `compiler`. The caller finds the compiler with `findDownstreamCompiler`.
+///
+/// The function does not emit source code. So a caller that has emitted the source already, for
+/// example to return it to the user, can validate it with the compiler that produces the binary
+/// target, and the IR passes do not run a second time.
+SlangResult CodeGenContext::compileSourceWithDownstream(
+    const DownstreamCompileInput& input,
+    PassThroughMode compilerType,
+    IDownstreamCompiler* compiler,
+    ComPtr<IArtifact>& outArtifact)
+{
+    outArtifact.setNull();
+
+    auto sink = getSink();
+
+    auto target = getTargetFormat();
+    ExtensionTracker* extensionTracker = input.extensionTracker;
+    const ComPtr<IArtifact>& sourceArtifact = input.artifact;
+    const SourceLanguage sourceLanguage = input.language;
+
+    SliceAllocator allocator;
+
+    Dictionary<String, String> preprocessorDefinitions = input.preprocessorDefinitions;
     List<String> includePaths;
 
     typedef DownstreamCompileOptions CompileOptions;
@@ -440,107 +586,8 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
         }
     }
 
-    ComPtr<IArtifact> sourceArtifact;
-
-    /* This is more convoluted than the other scenarios, because when we invoke C/C++ compiler we
-    would ideally like to use the original file. We want to do this because we want includes
-    relative to the source file to work, and for that to work most easily we want to use the
-    original file, if there is one */
-    if (auto endToEndReq = isPassThroughEnabled())
-    {
-        // If we are pass through, we may need to set extension tracker state.
-        if (ShaderExtensionTracker* glslTracker = as<ShaderExtensionTracker>(extensionTracker))
-        {
-            trackGLSLTargetCaps(glslTracker, getTargetCaps());
-        }
-
-        auto translationUnit =
-            getPassThroughTranslationUnit(endToEndReq, getSingleEntryPointIndex());
-
-        // We are just passing thru, so it's whatever it originally was
-        sourceLanguage = translationUnit->sourceLanguage;
-
-        // TODO(JS): This seems like a bit of a hack
-        // That if a pass-through is being performed and the source language is Slang
-        // no downstream compiler knows how to deal with that, so probably means 'HLSL'
-        sourceLanguage =
-            (sourceLanguage == SourceLanguage::Slang) ? SourceLanguage::HLSL : sourceLanguage;
-        sourceTarget = CodeGenTarget(TypeConvertUtil::getCompileTargetFromSourceLanguage(
-            (SlangSourceLanguage)sourceLanguage));
-
-        // If it's pass through we accumulate the preprocessor definitions.
-        for (const auto& define :
-             endToEndReq->getOptionSet().getArray(CompilerOptionName::MacroDefine))
-            preprocessorDefinitions.add(define.stringValue, define.stringValue2);
-        for (const auto& define : translationUnit->preprocessorDefinitions)
-            preprocessorDefinitions.add(define);
-
-        {
-            /* TODO(JS): Not totally clear what options should be set here. If we are using the pass
-            through - then using say the defines/includes all makes total sense. If we are
-            generating C++ code from slang, then should we really be using these values -> aren't
-            they what is being set for the *slang* source, not for the C++ generated code. That
-            being the case it implies that there needs to be a mechanism (if there isn't already) to
-            specify such information on a particular pass/pass through etc.
-
-            On invoking DXC for example include paths do not appear to be set at all (even with
-            pass-through).
-            */
-
-            auto linkage = getLinkage();
-
-            // Add all the search paths
-
-            const auto searchDirectories = linkage->getSearchDirectories();
-            const SearchDirectoryList* searchList = &searchDirectories;
-            while (searchList)
-            {
-                for (const auto& searchDirectory : searchList->searchDirectories)
-                {
-                    includePaths.add(searchDirectory.path);
-                }
-                searchList = searchList->parent;
-            }
-        }
-
-        // If emitted source is required, emit and set the path
-        if (_useEmittedSource(compiler, translationUnit))
-        {
-            CodeGenContext sourceCodeGenContext(this, sourceTarget, extensionTracker);
-
-            SLANG_RETURN_ON_FAIL(sourceCodeGenContext.emitEntryPointsSource(sourceArtifact));
-
-            // If it's not file based we can set an appropriate path name, and it doesn't matter if
-            // it doesn't exist on the file system. We set the name to the path as this will be used
-            // for downstream reporting.
-            auto sourcePath = calcSourcePathForEntryPoints();
-            sourceArtifact->setName(sourcePath.getBuffer());
-
-            sourceCodeGenContext.maybeDumpIntermediate(sourceArtifact);
-        }
-        else
-        {
-            // Special case if we have a single file, so that we pass the path, and the contents as
-            // is.
-            const auto& sourceArtifacts = translationUnit->getSourceArtifacts();
-            SLANG_ASSERT(sourceArtifacts.getCount() == 1);
-
-            sourceArtifact = sourceArtifacts[0];
-            SLANG_ASSERT(sourceArtifact);
-        }
-    }
-    else
-    {
-        CodeGenContext sourceCodeGenContext(this, sourceTarget, extensionTracker);
-
-        sourceCodeGenContext.removeAvailableInDownstreamIR = true;
-
-        SLANG_RETURN_ON_FAIL(sourceCodeGenContext.emitEntryPointsSource(sourceArtifact));
-        sourceCodeGenContext.maybeDumpIntermediate(sourceArtifact);
-
-        sourceLanguage = (SourceLanguage)TypeConvertUtil::getSourceLanguageFromTarget(
-            (SlangCompileTarget)sourceTarget);
-    }
+    // The search paths of the pass-through source follow the ones from the downstream arguments.
+    includePaths.addRange(input.includePaths.getBuffer(), input.includePaths.getCount());
 
     if (sourceArtifact)
     {
@@ -594,6 +641,10 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
             if (cudaTracker->isFp8Required())
             {
                 options.flags |= CompileOptions::Flag::EnableFloat8;
+            }
+            if (cudaTracker->isOptiXRequired())
+            {
+                options.flags |= CompileOptions::Flag::RequiresOptix;
             }
         }
         else if (ShaderExtensionTracker* glslTracker = as<ShaderExtensionTracker>(extensionTracker))
@@ -956,6 +1007,11 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
             }
         }
 
+        if (options.pipelineType == DownstreamCompileOptions::PipelineType::RayTracing)
+        {
+            options.flags |= DownstreamCompileOptions::Flag::RequiresOptix;
+        }
+
         // Add all the search paths (as calculated earlier - they will only be set if this is a pass
         // through else will be empty)
         options.includePaths = allocator.allocate(includePaths);
@@ -1208,15 +1264,20 @@ SlangResult CodeGenContext::_emitEntryPoints(ComPtr<IArtifact>& outArtifact)
     return SLANG_FAIL;
 }
 
-/// Compiles the source code that Slang emits for `sourceTarget` with the downstream compiler that
-/// matches the target, and discards the result.
+/// Compiles `emittedSource`, the source code that Slang emitted for `sourceTarget`, with the
+/// downstream compiler that matches the target, and discards the result.
 ///
 /// A test that checks only the emitted text cannot find code that the downstream compiler rejects.
 /// With `-validate-with-downstream-compiler`, the same compile that produces the binary target
 /// (for example `metal` to `metallib`) runs on the emitted source, and its errors make the compile
-/// fail. For a target that Slang does not pass to a downstream compiler, the function reports an
-/// error instead of skipping the validation silently.
-SlangResult CodeGenContext::validateEmittedSourceWithDownstream(CodeGenTarget sourceTarget)
+/// fail. The function compiles the source that the user gets and does not emit it again, so the
+/// IR passes do not report their diagnostics twice. `emittedSourceTracker` is the extension
+/// tracker that the emitter used for the source. For a target that Slang does not pass to a
+/// downstream compiler, the function reports an error instead of skipping the validation silently.
+SlangResult CodeGenContext::validateEmittedSourceWithDownstream(
+    CodeGenTarget sourceTarget,
+    IArtifact* emittedSource,
+    ExtensionTracker* emittedSourceTracker)
 {
     CodeGenTarget binaryTarget = CodeGenTarget::None;
     switch (sourceTarget)
@@ -1262,12 +1323,25 @@ SlangResult CodeGenContext::validateEmittedSourceWithDownstream(CodeGenTarget so
         return SLANG_FAIL;
     }
 
-    // We call `emitWithDownstreamForEntryPoints` directly instead of `_emitEntryPoints`, because
-    // the latter emits SPIR-V without a downstream compiler when the user chooses that.
+    // We call the downstream compiler directly instead of `_emitEntryPoints`, because the latter
+    // emits SPIR-V without a downstream compiler when the user chooses that.
     CodeGenContext validationContext(this, binaryTarget);
     validationContext.m_targetProfile = m_targetProfile;
+
+    PassThroughMode compilerType = PassThroughMode::None;
+    IDownstreamCompiler* compiler = nullptr;
+    SLANG_RETURN_ON_FAIL(
+        validationContext.findDownstreamCompiler(sourceTarget, compilerType, compiler));
+
+    DownstreamCompileInput input;
+    input.artifact = emittedSource;
+    input.language = (SourceLanguage)TypeConvertUtil::getSourceLanguageFromTarget(
+        (SlangCompileTarget)sourceTarget);
+    input.extensionTracker = emittedSourceTracker;
+
     ComPtr<IArtifact> binaryArtifact;
-    return validationContext.emitWithDownstreamForEntryPoints(binaryArtifact);
+    return validationContext
+        .compileSourceWithDownstream(input, compilerType, compiler, binaryArtifact);
 }
 
 // Helper class for recording compile time.
@@ -1361,7 +1435,8 @@ SlangResult CodeGenContext::emitEntryPoints(ComPtr<IArtifact>& outArtifact)
             subContext.maybeDumpIntermediate(sourceArtifact);
 
             if (shouldValidateWithDownstreamCompiler())
-                SLANG_RETURN_ON_FAIL(validateEmittedSourceWithDownstream(target));
+                SLANG_RETURN_ON_FAIL(
+                    validateEmittedSourceWithDownstream(target, sourceArtifact, extensionTracker));
 
             outArtifact = sourceArtifact;
             return SLANG_OK;

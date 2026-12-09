@@ -90,6 +90,12 @@ jobs:
 
           print-env-info
 
+      - name: Check supported APIs
+        uses: ./.github/actions/check-supported-apis
+        with:
+          os: linux
+          platform: x86_64
+
       - name: Run slang-rhi tests
         run: |
           ulimit -c unlimited

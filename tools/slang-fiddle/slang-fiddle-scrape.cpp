@@ -52,7 +52,7 @@ public:
 
     TokenWithTrivia const& peek() { return *_cursor; }
 
-    SourceLoc const& peekLoc() { return peek().getLoc(); }
+    SourceLoc peekLoc() { return peek().getLoc(); }
 
     TokenType peekType() { return peek().getType(); }
 
@@ -939,7 +939,7 @@ public:
                 // these lines, so we will read until the next end-of-line.
                 //
                 read();
-                while (!(peek().getToken().flags & TokenFlag::AtStartOfLine))
+                while (!(peek().getToken().getFlags() & TokenFlag::AtStartOfLine))
                 {
                     if (peekType() == TokenType::EndOfFile)
                         break;
@@ -1469,7 +1469,7 @@ List<TokenWithTrivia> collectTokensWithTrivia(TokenList const& lexemes)
         auto token = reader.advanceToken();
         currentTokenWithTriviaNode->token = token;
 
-        if (token.type == TokenType::EndOfFile)
+        if (token.getTypeTag() == TokenType::EndOfFile)
             return allTokensWithTrivia;
 
         while (isTrivia(reader.peekTokenType()))
@@ -1477,7 +1477,7 @@ List<TokenWithTrivia> collectTokensWithTrivia(TokenList const& lexemes)
             auto trivia = reader.advanceToken();
             currentTokenWithTriviaNode->trailingTrivia.add(trivia);
 
-            if (trivia.type == TokenType::NewLine)
+            if (trivia.getTypeTag() == TokenType::NewLine)
                 break;
         }
     }

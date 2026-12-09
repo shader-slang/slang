@@ -27,8 +27,7 @@ static SlangResult compileAndInterpret(
         }
     };
 
-    ComPtr<slang::IGlobalSession> globalSession;
-    SLANG_RETURN_ON_FAIL(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()));
+    slang::IGlobalSession* globalSession = sharedSession;
     slang::TargetDesc targetDesc = {};
     targetDesc.format = SLANG_HOST_VM;
     slang::SessionDesc sessionDesc = {};

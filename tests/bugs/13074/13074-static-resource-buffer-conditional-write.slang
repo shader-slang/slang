@@ -2,7 +2,7 @@
 // between two such buffers leaves that storage after specialization. Metal represents the same
 // buffer values as device pointers, so those locals remain legal there.
 
-//DIAGNOSTIC_TEST(dxc):SIMPLE(diag=DXIL): -O0 -target dxil -entry main -stage compute -validate-ir
+//DIAGNOSTIC_TEST:SIMPLE(diag=DXIL): -O0 -target dxil -entry main -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=METAL): -O0 -target metal -entry main -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=METAL): -O0 -minimum-slang-optimization -target metal -entry main -stage compute -validate-ir
 

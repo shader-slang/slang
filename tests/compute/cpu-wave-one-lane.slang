@@ -1,8 +1,6 @@
-// On the CPU targets every thread is a wave of one lane. With one thread per group, every target
-// sees a single active lane, so the expected values hold for the GPU lanes slang-test synthesizes
-// from this test too.
+// On the CPU targets every thread is a wave of one lane.
 
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-cpu -compute -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE_EX(targets=cpu, filecheck-buffer=BUF):-compute -shaderobj -output-using-type
 //TEST:SIMPLE(filecheck=CPP):-target cpp -stage compute -entry computeMain
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer

@@ -3,8 +3,8 @@
 
 #include "core/slang-dictionary.h"
 #include "core/slang-performance-profiler.h"
-#include "slang-ast-builder.h"
-#include "slang-capability-val.h"
+#include "slang/ast/slang-ast-builder.h"
+#include "slang/ast/slang-capability-val.h"
 
 #include <ranges>
 
@@ -978,12 +978,15 @@ CapabilitySet CapabilitySet::getStagesThisHasButOtherDoesNot(const CapabilitySet
     {
         if (auto otherTarget = other.m_targetSets.tryGetValue(i.first))
         {
-            auto& thisTarget = m_targetSets[i.first];
-            for (auto& stage : thisTarget.shaderStageSets)
+            for (auto& stage : i.second.shaderStageSets)
             {
                 if (otherTarget->shaderStageSets.containsKey(stage.first))
                     continue;
-                newSet.m_targetSets[i.first].shaderStageSets[stage.first] = stage.second;
+                // A target set records the target that is its key in `m_targetSets`, and
+                // `join` uses that member to find the matching target set of the other operand.
+                auto& newTargetSet = newSet.m_targetSets[i.first];
+                newTargetSet.target = i.first;
+                newTargetSet.shaderStageSets[stage.first] = stage.second;
             }
         }
     }

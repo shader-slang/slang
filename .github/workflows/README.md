@@ -131,6 +131,7 @@ is deleted right after — so check the workflow's own run list, not the PR.
 | `ci.yml`                          | yes    | yes         | Build + test umbrella; aggregates into one gate job.                                                  |
 | `check-formatting.yml`            | yes    | yes         | Checks formatting; comment `/format` to auto-fix.                                                     |
 | `check-python-core.yml`           | yes    | yes         | Compile-checks the repo's Python scripts.                                                             |
+| `check-generated-tests.yml`       | yes    | yes         | Verifies the tests in `tests/generated` match their generators in `extras/test-generators`.           |
 | `check-workflow-scripts.yml`      | yes    | yes         | Unit-tests the JavaScript the board-sync workflows embed.                                             |
 | `ci-slangpy-trigger-test.yml`     | yes    | yes         | Runs SlangPy's CI against this change.                                                                |
 | `check-actionlint.yml`            | yes    | no          | Lints the workflow YAML in this directory.                                                            |
@@ -320,16 +321,17 @@ instead.
 Shared step bundles in [`../actions/`](../actions/), used as
 `uses: ./.github/actions/<name>`. Not workflows; they cannot be triggered.
 
-| Action                | Purpose                                                    |
-| --------------------- | ---------------------------------------------------------- |
-| `common-setup`        | Setup shared by every build job.                           |
-| `common-test-setup`   | Setup shared by every test job.                            |
-| `setup-llvm-from-gcs` | Fetches prebuilt LLVM, building only on a cache miss.      |
-| `setup-sccache`       | Installs and configures sccache.                           |
-| `setup-vulkan-icd`    | Works around a driver-specific Vulkan ICD failure.         |
-| `format-setup`        | Installs the formatting tools.                             |
-| `check-disk-space`    | Fails a job early when free disk space is low.             |
-| `claude-code-runner`  | Auth, setup, and result handling for the Claude workflows. |
+| Action                 | Purpose                                                    |
+| ---------------------- | ---------------------------------------------------------- |
+| `common-setup`         | Setup shared by every build job.                           |
+| `common-test-setup`    | Setup shared by every test job.                            |
+| `check-supported-apis` | Fails a test job early when a backend or API is missing.   |
+| `setup-llvm-from-gcs`  | Fetches prebuilt LLVM, building only on a cache miss.      |
+| `setup-sccache`        | Installs and configures sccache.                           |
+| `setup-vulkan-icd`     | Works around a driver-specific Vulkan ICD failure.         |
+| `format-setup`         | Installs the formatting tools.                             |
+| `check-disk-space`     | Fails a job early when free disk space is low.             |
+| `claude-code-runner`   | Auth, setup, and result handling for the Claude workflows. |
 
 ## 9. Other files here
 

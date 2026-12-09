@@ -5,20 +5,20 @@
 #include "core/slang-blob.h"
 #include "core/slang-lz4-compression-system.h"
 #include "core/slang-shared-library.h"
-#include "slang-check-impl.h"
 #include "slang-compiler.h"
-#include "slang-lower-to-ir.h"
 #include "slang-mangle.h"
 #include "slang-markdown.h"
 #include "slang-options.h"
-#include "slang-parser.h"
-#include "slang-preprocessor.h"
 #include "slang-rich-diagnostics.h"
-#include "slang-serialize-ast.h"
-#include "slang-serialize-container.h"
-#include "slang-serialize-ir.h"
 #include "slang-standard-module-config.h"
 #include "slang-tag-version.h"
+#include "slang/lower-to-ir/slang-lower-to-ir.h"
+#include "slang/parser/slang-parser.h"
+#include "slang/preprocessor/slang-preprocessor.h"
+#include "slang/semantic-checking/slang-check-impl.h"
+#include "slang/serialization/slang-serialize-ast.h"
+#include "slang/serialization/slang-serialize-container.h"
+#include "slang/serialization/slang-serialize-ir.h"
 
 namespace Slang
 {
@@ -2144,15 +2144,42 @@ RefPtr<Module> Linkage::_findOrImportModuleWithoutPolicy(
     return nullptr;
 }
 
-SourceFile* Linkage::loadSourceFile(String pathFrom, String path)
+// encodeModuleDependencyPaths records each include relative to the primary source file. Once
+// that source is located, searching other directories could select a different file.
+static SourceFile* loadSerializedModuleDependency(
+    IncludeSystem& includeSystem,
+    const String& searchFrom,
+    const String& moduleSourcePath,
+    const String& dependencyPath,
+    PathInfo& pathInfo)
 {
-    IncludeSystem includeSystem(&getSearchDirectories(), getFileSystemExt(), getSourceManager());
-    ComPtr<slang::IBlob> blob;
-    PathInfo pathInfo;
-    SLANG_RETURN_NULL_ON_FAIL(includeSystem.findFile(path, pathFrom, pathInfo));
+    if (moduleSourcePath.getLength())
+    {
+        SLANG_RETURN_NULL_ON_FAIL(includeSystem.findFile(
+            SLANG_PATH_TYPE_FILE,
+            moduleSourcePath,
+            dependencyPath,
+            pathInfo));
+    }
+    else
+    {
+        SLANG_RETURN_NULL_ON_FAIL(includeSystem.findFile(dependencyPath, searchFrom, pathInfo));
+    }
+
+    ComPtr<ISlangBlob> blob;
     SourceFile* sourceFile = nullptr;
     SLANG_RETURN_NULL_ON_FAIL(includeSystem.loadFile(pathInfo, blob, sourceFile));
     return sourceFile;
+}
+
+// The writer computes relative paths from the canonical source directory on disk. A virtual
+// file system can use paths that have no corresponding host file.
+static String getSerializedModuleSourcePath(IncludeSystem& includeSystem, const PathInfo& pathInfo)
+{
+    String path = pathInfo.foundPath;
+    if (includeSystem.getFileSystem()->getOSPathKind() == OSPathKind::Direct)
+        Path::getCanonical(path, path);
+    return path;
 }
 
 // Check if a serialized module is up-to-date with current compiler options and source files.
@@ -2169,59 +2196,43 @@ bool Linkage::isBinaryModuleUpToDate(String fromPath, RIFF::ListChunk const* bas
     digestBuilder.append(version);
     m_optionSet.buildHash(digestBuilder);
 
-    // Find the canonical path of the directory containing the module source file.
-    String moduleSrcPath = "";
-
-    auto dependencyChunks = moduleChunk->getFileDependencies();
-    // The first dependency is the module's own source file. We still check it like the rest of
-    // the dependencies, but if that primary source is unavailable we accept the standalone
-    // precompiled module instead of treating it as stale. Missing later dependencies still
-    // indicate a stale source-backed module cache.
-    auto firstDependencyChunk = dependencyChunks.getFirst();
-    if (firstDependencyChunk)
+    IncludeSystem includeSystem(&getSearchDirectories(), getFileSystemExt(), getSourceManager());
+    String moduleSourcePath;
+    auto dependencies = moduleChunk->getFileDependencies();
+    for (auto dependency : dependencies)
     {
-        moduleSrcPath = firstDependencyChunk->getValue();
-
-        IncludeSystem includeSystem(
-            &getSearchDirectories(),
-            getFileSystemExt(),
-            getSourceManager());
-        PathInfo modulePathInfo;
-        if (SLANG_SUCCEEDED(includeSystem.findFile(moduleSrcPath, fromPath, modulePathInfo)))
+        String path = dependency->getValue();
+        PathInfo pathInfo;
+        auto sourceFile = loadSerializedModuleDependency(
+            includeSystem,
+            fromPath,
+            moduleSourcePath,
+            path,
+            pathInfo);
+        if (dependency == dependencies.getFirst())
         {
-            moduleSrcPath = modulePathInfo.foundPath;
-            Path::getCanonical(moduleSrcPath, moduleSrcPath);
-        }
-    }
-
-    Index dependencyIndex = 0;
-    for (auto dependencyChunk : dependencyChunks)
-    {
-        auto file = dependencyChunk->getValue();
-        auto sourceFile = loadSourceFile(fromPath, file);
-        if (!sourceFile)
-        {
-            // If we cannot find the source file from `fromPath`,
-            // try again from the module's source file path.
-            if (dependencyChunks.getFirst())
-                sourceFile = loadSourceFile(moduleSrcPath, file);
-        }
-        if (!sourceFile)
-        {
-            if (dependencyIndex == 0)
+            if (!sourceFile)
             {
-                // If the module's own source file is unavailable, we can't prove staleness, so
-                // fall back to accepting the standalone precompiled module. Missing later
-                // dependencies still indicate a stale source-backed module cache.
-                return true;
+                // Preserve the freshness check's retry relative to the primary source entry.
+                // For a bare filename this can find a source in the working directory.
+                String retryFrom = pathInfo.hasFoundPath()
+                                       ? getSerializedModuleSourcePath(includeSystem, pathInfo)
+                                       : path;
+                sourceFile = loadSerializedModuleDependency(
+                    includeSystem,
+                    retryFrom,
+                    moduleSourcePath,
+                    path,
+                    pathInfo);
             }
-            else
-            {
-                return false;
-            }
+            if (!sourceFile)
+                return true; // Standalone binaries can be shipped without their source.
+            moduleSourcePath = getSerializedModuleSourcePath(includeSystem, pathInfo);
         }
+        else if (!sourceFile)
+            return false;
+
         digestBuilder.append(sourceFile->getDigest());
-        dependencyIndex++;
     }
     return digestBuilder.finalize() == existingDigest;
 }
@@ -2602,38 +2613,22 @@ SlangResult Linkage::loadSerializedModuleContents(
     SLANG_RETURN_ON_FAIL(readSerializedModuleIR(irChunk, session, sourceLocReader, irModule));
     module->setIRModule(irModule);
 
-    // The handling of file dependencies is complicated, because of
-    // the way that the encoding logic tried to make all of the
-    // paths be relative to the primary source file for the module.
-    //
-    // We end up needing to undo some amount of that work here.
-    //
-
     module->clearFileDependency();
-    String moduleSourcePath = moduleFilePathInfo.foundPath;
-    bool isFirst = true;
-    for (auto depenencyFileChunk : moduleChunk->getFileDependencies())
+    IncludeSystem includeSystem(&getSearchDirectories(), getFileSystemExt(), getSourceManager());
+    String moduleSourcePath;
+    auto dependencies = moduleChunk->getFileDependencies();
+    for (auto dependency : dependencies)
     {
-        auto encodedDependencyFilePath = depenencyFileChunk->getValue();
-
-        auto sourceFile = loadSourceFile(moduleFilePathInfo.foundPath, encodedDependencyFilePath);
-        if (isFirst)
+        PathInfo pathInfo;
+        if (auto sourceFile = loadSerializedModuleDependency(
+                includeSystem,
+                moduleFilePathInfo.foundPath,
+                moduleSourcePath,
+                dependency->getValue(),
+                pathInfo))
         {
-            // The first file is the source for the main module file.
-            // We store the module path as the basis for finding the remaining
-            // dependent files.
-            if (sourceFile)
-                moduleSourcePath = sourceFile->getPathInfo().foundPath;
-            isFirst = false;
-        }
-        // If we cannot find the dependent file directly, try to find
-        // it relative to the module source path.
-        if (!sourceFile)
-        {
-            sourceFile = loadSourceFile(moduleSourcePath, encodedDependencyFilePath);
-        }
-        if (sourceFile)
-        {
+            if (dependency == dependencies.getFirst())
+                moduleSourcePath = getSerializedModuleSourcePath(includeSystem, pathInfo);
             module->addFileDependency(sourceFile);
         }
     }

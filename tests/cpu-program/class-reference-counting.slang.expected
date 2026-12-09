@@ -1,0 +1,88 @@
+result code = 0
+standard error = {
+}
+standard output = {
+count at the start of a new object: 1
+count after linking the object: 2
+type information pointer is null: 1
+owner: 2
+fields of new objects that are not zero: 0
+count with a COM reference: 2
+type information pointer is null: 1
+value through the COM reference: 5
+COM only reference: 7
+count with one COM interface: 2
+count with two COM interfaces: 3
+type information pointer is null: 1
+value through the first interface: 6
+value through the second interface: 42
+second COM interface only: 15
+query for IScale through ICounter: 1
+query for ICounter through IScale: 1
+same ISlangUnknown through both interfaces: 1
+count while a query result is held: 4
+count after the query result is released: 3
+struct copy: 14
+borrowed parameters: 3
+array: 140
+select: 1 2
+conditional assignment: 7 0
+long chain: 1
+swap in loop: 21 12
+borrowed field: 10
+variable assignment: 21
+held across call: 3561
+release at join: 7 0
+class in generic struct: 113
+out parameter
+  before the store: 1 live
+  after the store: 1 live
+  after the call: 1 live
+out parameter: 2
+inout parameter
+  before the store: 1 live
+  after the store: 1 live
+  after the call: 1 live
+  count after a call that only reads: 1
+inout parameter: 1111
+__ref parameter
+  before the store: 1 live
+  after the store: 1 live
+  after the call: 1 live
+__ref parameter: 4
+array arguments
+  after the out array: 2 live
+  after the inout array: 2 live
+out element
+  before the store: 2 live
+  after the store: 2 live
+inout element
+  before the store: 2 live
+  after the store: 2 live
+  after the element arguments: 2 live
+array arguments: 735
+inout struct field
+  before the store: 1 live
+  after the store: 1 live
+out struct field
+  before the store: 1 live
+  after the store: 1 live
+inout class field
+  before the store: 3 live
+  after the store: 3 live
+out class field
+  before the store: 3 live
+  after the store: 3 live
+  after the field arguments: 3 live
+field arguments: 98
+inout subscript
+  before the store: 2 live
+  after the store: 3 live
+  after the call: 2 live
+out property
+  before the store: 2 live
+  after the store: 3 live
+  after the call: 2 live
+write-back arguments: 3012
+live objects: 0
+}
