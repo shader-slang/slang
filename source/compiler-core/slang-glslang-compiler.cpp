@@ -162,8 +162,9 @@ SlangResult GlslangDownstreamCompiler::_invoke(glslang_CompileRequest_1_4& reque
         }
         return SLANG_FAIL;
     }
-    // Likewise, a library predating _1_4 always runs the exhaustive inliner, so fail rather than
-    // silently ignore `-spirv-inline`.
+    // Likewise, a library predating _1_4 always runs the exhaustive inliner at `-O1` and above, so
+    // fail rather than silently ignore `-spirv-inline`. `compile()` sends the default mode at
+    // `-O0`, where no inlining pass runs, so this never rejects an `-O0` compile.
     if (request.spirvInlineMode != 0 && !m_compile_1_4)
     {
         if (request.diagnosticFunc)
@@ -337,7 +338,12 @@ SlangResult GlslangDownstreamCompiler::compile(
 
     request.optimizationLevel = (unsigned)options.optimizationLevel;
     request.debugInfoType = (unsigned)options.debugInfoType;
-    request.spirvInlineMode = (unsigned)options.spirvInlineMode;
+    // `-spirv-inline` picks the inlining pass of the `-O1`..`-O3` presets. `-O0` runs no preset,
+    // so the mode has no effect there; send the default, which an older library also accepts.
+    request.spirvInlineMode =
+        options.optimizationLevel == DownstreamCompileOptions::OptimizationLevel::None
+            ? 0u
+            : (unsigned)options.spirvInlineMode;
 
     request.entryPointName = options.entryPointName.begin();
 

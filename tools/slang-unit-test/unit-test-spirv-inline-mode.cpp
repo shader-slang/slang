@@ -18,6 +18,8 @@ using namespace Slang;
 // - A library that predates `_1_4` can only run the exhaustive inliner. A compile that asks for
 //   another mode fails with a diagnostic instead of silently inlining everything, and a compile
 //   that keeps the default still works through `glslang_compile_1_3`.
+// - At `-O0` no inlining pass runs, so the mode has no effect: the optimizer receives the default,
+//   and an older library doesn't reject the compile.
 
 namespace
 {
@@ -165,9 +167,13 @@ struct CompileOutcome
     String diagnostics;
 };
 
-// Compile the shader to SPIR-V at `-O1` against the fake library. `inlineMode` < 0 leaves the
-// option unset.
-CompileOutcome compileToSpirv(bool hasCompile_1_4, int inlineMode)
+// Compile the shader to SPIR-V at `optimizationLevel` (`-O1` by default) against the fake library.
+// `inlineMode` < 0 leaves the option unset. At `-O0` the optimizer only runs for `-Xspirv-opt`
+// passes, so the compile also passes one.
+CompileOutcome compileToSpirv(
+    bool hasCompile_1_4,
+    int inlineMode,
+    SlangOptimizationLevel optimizationLevel = SLANG_OPTIMIZATION_LEVEL_DEFAULT)
 {
     gFakeOptimizerWasCalled = false;
     gFakeInlineMode = ~0u;
@@ -183,10 +189,17 @@ CompileOutcome compileToSpirv(bool hasCompile_1_4, int inlineMode)
     targetDesc.profile = globalSession->findProfile("spirv_1_5");
 
     List<slang::CompilerOptionEntry> options;
-    addIntOption(
-        options,
-        slang::CompilerOptionName::Optimization,
-        SLANG_OPTIMIZATION_LEVEL_DEFAULT);
+    addIntOption(options, slang::CompilerOptionName::Optimization, optimizationLevel);
+    if (optimizationLevel == SLANG_OPTIMIZATION_LEVEL_NONE)
+    {
+        // `-Xspirv-opt --eliminate-dead-code-aggressive`
+        slang::CompilerOptionEntry entry = {};
+        entry.name = slang::CompilerOptionName::DownstreamArgs;
+        entry.value.kind = slang::CompilerOptionValueKind::String;
+        entry.value.stringValue0 = "spirv-opt";
+        entry.value.stringValue1 = "--eliminate-dead-code-aggressive";
+        options.add(entry);
+    }
     // Keeps CI's `SLANG_RUN_SPIRV_VALIDATION=1` from asking the fake for a validator.
     addIntOption(options, slang::CompilerOptionName::SkipSPIRVValidation, 1);
     if (inlineMode >= 0)
@@ -280,4 +293,24 @@ SLANG_UNIT_TEST(spirvInlineModeDefaultWorksWithCompile_1_3, NoRenderApi)
     const CompileOutcome outcome = compileToSpirv(false, -1);
     SLANG_CHECK(SLANG_SUCCEEDED(outcome.result));
     SLANG_CHECK(gFakeOptimizerWasCalled);
+}
+
+// `-O0` runs no inlining pass, so a non-default mode has no effect there. It reaches the optimizer
+// as the default, and a library without `glslang_compile_1_4` still compiles.
+SLANG_UNIT_TEST(spirvInlineModeHasNoEffectAtO0, NoRenderApi)
+{
+    for (bool hasCompile_1_4 : {true, false})
+    {
+        const CompileOutcome outcome = compileToSpirv(
+            hasCompile_1_4,
+            int(slang::SPIRVInlineMode::None),
+            SLANG_OPTIMIZATION_LEVEL_NONE);
+        SLANG_CHECK(SLANG_SUCCEEDED(outcome.result));
+        SLANG_CHECK(gFakeOptimizerWasCalled);
+        SLANG_CHECK(!diagnosticsContain(outcome, "-spirv-inline requires a newer slang-glslang"));
+        if (hasCompile_1_4)
+        {
+            SLANG_CHECK(gFakeInlineMode == unsigned(slang::SPIRVInlineMode::Exhaustive));
+        }
+    }
 }
