@@ -3,11 +3,11 @@
 //TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute -validate-ir
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=RESULT): -cpu -compute -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=RESULT): -cuda -compute -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=RESULT): -llvm -compute -output-using-type
-//TEST(compute,vulkan):COMPARE_COMPUTE(filecheck-buffer=RESULT): -vk -compute -output-using-type
-//TEST(compute,metal):COMPARE_COMPUTE(filecheck-buffer=RESULT): -metal -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=RESULT): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=RESULT): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=RESULT): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=RESULT): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=RESULT): -compute -output-using-type
 
 // Resource-selection legalization must reconstruct unsized conversions around selected
 // buffers. Exercise both branches before and after conversion, and through resource-returning

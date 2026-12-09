@@ -4,11 +4,11 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=1
 
-//TEST(metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0
-//TEST(metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=1
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=1
 
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUFFER):-output-using-type -capability cuda_sm_8_0 -xslang -experimental-feature -xslang -DTEST_HALF=0
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUFFER):-output-using-type -capability cuda_sm_8_0 -xslang -experimental-feature -xslang -DTEST_HALF=1
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUFFER, cache-device=false):-output-using-type -capability cuda_sm_8_0 -xslang -experimental-feature -xslang -DTEST_HALF=0
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUFFER, cache-device=false):-output-using-type -capability cuda_sm_8_0 -xslang -experimental-feature -xslang -DTEST_HALF=1
 
 #pragma warning(disable: 41017)
 import slang.neural;
@@ -24,7 +24,11 @@ typealias DType = float;
 // TEST_INPUT: set portableWeightBuffer = ubuffer(stride=4, count=4096)
 uniform RWStructuredBuffer<DType>.Handle portableWeightBuffer;
 
-// TEST_INPUT: set inputBuffer = ubuffer(stride=4, count=4096)
+// inputBuffer must hold PhysicalCount elements of the largest case,
+// fillWeightMatrixTiled<64, 64, 64, 64>: 64 * 64 + 64 = 4160. With a count of 4096, the float
+// variant writes past the end of the buffer. On CUDA, the buffers of a test can share one memory
+// page, so that write can zero outputBuffer and make the test fail.
+// TEST_INPUT: set inputBuffer = ubuffer(stride=4, count=4160)
 uniform RWStructuredBuffer<DType>.Handle inputBuffer;
 
 // TEST_INPUT:ubuffer(stride=4, count=5):out, name=outputBuffer

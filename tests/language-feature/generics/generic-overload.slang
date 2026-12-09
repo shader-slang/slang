@@ -1,5 +1,5 @@
-//TEST(compute):SIMPLE(filecheck=CHECK_EXPLICIT,exit-code=2): -target spirv-asm -entry computeMain -stage compute -DEXPLICIT
-//TEST(compute):SIMPLE(filecheck=CHECK_OVERLOAD): -target spirv-asm -entry computeMain -stage compute -DOVERLOAD
+//TEST:SIMPLE(filecheck=CHECK_EXPLICIT,exit-code=2): -target spirv-asm -entry computeMain -stage compute -DEXPLICIT
+//TEST:SIMPLE(filecheck=CHECK_OVERLOAD): -target spirv-asm -entry computeMain -stage compute -DOVERLOAD
 
 enum CoopMatMatrixLayout
 {

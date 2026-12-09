@@ -3599,71 +3599,61 @@ private:
         auto begin() { return members.begin(); }
         auto end() { return members.end(); }
 
-        // Copies members of oldStruct to/from newFlatStruct. Assumes members of val1 maps to
-        // members in val2 using `MapStructToFlatStruct`
+        /// Return the field `key` of `base`: its address when `base` is a pointer to a struct, and
+        /// its value when `base` is a struct value. For example, the field `pos` of a `var` of
+        /// type `VertexOutput` is a `Ptr<float4>`, while `pos` of a loaded `VertexOutput` is a
+        /// `float4`.
+        static IRInst* _emitFieldAccess(IRBuilder& builder, IRInst* base, IRStructKey* key)
+        {
+            if (as<IRPtrTypeBase>(base->getDataType()))
+                return builder.emitFieldAddress(base, key);
+            return builder.emitFieldExtract(base, key);
+        }
+
+        /// Copy each leaf field of `structVal` to or from the flat-struct field it maps to in
+        /// `flatVal`, following the hierarchy in `node`. The destination, `structVal` for
+        /// `FlatStructIntoStruct` and `flatVal` for `StructIntoFlatStruct`, is a pointer; the
+        /// source may be a value or a pointer.
         template<int copyOptions>
         static void _emitCopy(
             IRBuilder& builder,
-            IRInst* val1,
-            IRStructType* type1,
-            IRInst* val2,
-            IRStructType* type2,
+            IRInst* structVal,
+            IRInst* flatVal,
             MapStructToFlatStruct& node)
         {
-            for (auto& field1Pair : node)
+            for (auto& fieldPair : node)
             {
-                auto& field1 = field1Pair.second;
+                auto& field = fieldPair.second;
+                auto structMember = _emitFieldAccess(builder, structVal, field.getKey());
 
-                // Get member of val1
-                IRInst* fieldAddr1 = nullptr;
-                if constexpr (copyOptions == (int)CopyOptions::FlatStructIntoStruct)
+                // A nested struct maps each of its own fields to a flat field.
+                if (as<IRStructType>(field.getFieldType()))
                 {
-                    fieldAddr1 = builder.emitFieldAddress(type1, val1, field1.getKey());
-                }
-                else
-                {
-                    if (as<IRPtrTypeBase>(val1))
-                        val1 = builder.emitLoad(val1);
-                    fieldAddr1 = builder.emitFieldExtract(type1, val1, field1.getKey());
-                }
-
-                // If val1 is a struct, recurse
-                if (auto fieldAsStruct1 = as<IRStructType>(field1.getFieldType()))
-                {
-                    _emitCopy<copyOptions>(
-                        builder,
-                        fieldAddr1,
-                        fieldAsStruct1,
-                        val2,
-                        type2,
-                        field1);
+                    _emitCopy<copyOptions>(builder, structMember, flatVal, field);
                     continue;
                 }
 
-                // Get member of val2 which maps to val1.member
-                auto field2 = field1.getMapping();
-                SLANG_ASSERT(field2);
-                IRInst* fieldAddr2 = nullptr;
-                if constexpr (copyOptions == (int)CopyOptions::FlatStructIntoStruct)
-                {
-                    if (as<IRPtrTypeBase>(val2))
-                        val2 = builder.emitLoad(val1);
-                    fieldAddr2 = builder.emitFieldExtract(type2, val2, field2->getKey());
-                }
-                else
-                {
-                    fieldAddr2 = builder.emitFieldAddress(type2, val2, field2->getKey());
-                }
+                auto flatField = field.getMapping();
+                SLANG_ASSERT(flatField);
+                auto flatMember = _emitFieldAccess(builder, flatVal, flatField->getKey());
 
-                // Copy val2/val1 member into val1/val2 member
-                if constexpr (copyOptions == (int)CopyOptions::FlatStructIntoStruct)
+                // The source is an address exactly when its base is a pointer, because
+                // `_emitFieldAccess` reads a field of a value base as a value. We therefore decide
+                // whether to load from the base rather than from the field type: a pointer-typed
+                // field read from a struct value is already the value to store.
+                IRInst* dst = structMember;
+                IRInst* src = flatMember;
+                IRInst* srcBase = flatVal;
+                if constexpr (copyOptions == (int)CopyOptions::StructIntoFlatStruct)
                 {
-                    builder.emitStore(fieldAddr1, fieldAddr2);
+                    dst = flatMember;
+                    src = structMember;
+                    srcBase = structVal;
                 }
-                else
-                {
-                    builder.emitStore(fieldAddr2, fieldAddr1);
-                }
+                SLANG_RELEASE_ASSERT(as<IRPtrTypeBase>(dst->getDataType()));
+                if (as<IRPtrTypeBase>(srcBase->getDataType()))
+                    src = builder.emitLoad(src);
+                builder.emitStore(dst, src);
             }
         }
 
@@ -3700,25 +3690,13 @@ private:
                 // CopyOptions::FlatStructIntoStruct copy a flattened-struct (mapped member) into a
                 // struct
                 SLANG_ASSERT(node == dstStructType);
-                _emitCopy<copyOptions>(
-                    builder,
-                    dstVal,
-                    dstStructType,
-                    srcVal,
-                    srcStructType,
-                    *this);
+                _emitCopy<copyOptions>(builder, dstVal, srcVal, *this);
             }
             else
             {
                 // CopyOptions::StructIntoFlatStruct copy a struct into a flattened-struct
                 SLANG_ASSERT(node == srcStructType);
-                _emitCopy<copyOptions>(
-                    builder,
-                    srcVal,
-                    srcStructType,
-                    dstVal,
-                    dstStructType,
-                    *this);
+                _emitCopy<copyOptions>(builder, srcVal, dstVal, *this);
             }
         }
     };

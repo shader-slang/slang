@@ -6,6 +6,7 @@
 // Include cpp files directly to access internal symbols not exported from slang DLL
 #include "core/slang-file-system.h"
 #include "core/slang-io.h"
+#include "core/slang-process.h"
 #include "slang-record-replay/proxy/proxy-base.h"
 #include "slang-record-replay/proxy/proxy-global-session.h"
 #include "slang-record-replay/replay-context.h"
@@ -34,6 +35,20 @@ public:
 // the test sees Mode::Idle regardless of how the previous test in this process
 // finished (including aborts or assertion paths that skipped the dtor).
 #define REPLAY_TEST ScopedReplayContext _scopedReplayContext;
+
+// Returns a replay base directory that only the calling test in the calling process uses,
+// for example ".slang-replays-test-LoadLatestReplay-1234". slang-test runs unit tests in
+// parallel test-server processes from the same working directory. If two processes share one
+// base directory, a test that looks for the newest folder (for example with loadLatestReplay())
+// can find a folder that another process created. Because the name has the process ID,
+// each process uses a directory of its own. Because the name has the test name, two tests
+// in one process do not share a directory.
+inline String getTestReplayDirectory(const char* testName)
+{
+    StringBuilder builder;
+    builder << ".slang-replays-test-" << testName << "-" << Process::getId();
+    return builder.produceString();
+}
 
 // =============================================================================
 // Helper: Round-trip test template

@@ -1419,7 +1419,8 @@ A capability describes an optional feature that a target may or may not support.
 * `hlsl` 
 * `glsl` 
 * `c` 
-* `cpp` 
+* `cpu_kernel_cpp` 
+* `cpu_host_cpp` 
 * `cuda` 
 * `metal` 
 * `spirv` 
@@ -1522,6 +1523,7 @@ A capability describes an optional feature that a target may or may not support.
 * `spvDescriptorHeapEXT` 
 * `spvShader64BitIndexingEXT` 
 * `ser_hlsl_native` 
+* `cpp` 
 * `metallib_latest` 
 * `dxil_lib` 
 * `any_target` 
