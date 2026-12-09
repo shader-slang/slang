@@ -25,6 +25,9 @@ StructuredBuffer<float> inputBuffer;
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;
 
+// Both calls name the explicitly specialized target `id<float>`. The outputs are the forward
+// primal and differential, then the backward primal and differential. The derivative of an
+// identity passes its seed through unchanged, so the outputs equal the four inputs.
 [numthreads(1, 1, 1)]
 void computeMain()
 {
