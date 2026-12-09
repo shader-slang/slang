@@ -9,14 +9,17 @@
 // pipeline creation in Safari even when no temporary is ever reassigned. Only true variables
 // (reassigned or loop-carried) may stay `var`.
 //
-// The emitter also keeps `var` for temporaries whose emission shape `let` forbids: the
-// no-initializer declarations of LoadFromUninitializedMemory/Poison/DefaultConstruct (pinned
-// by the WGSL-prefix check `var [[RET:_S[0-9]+]] : Vec_0;` at
-// tests/bugs/metal-return-value-lost.slang:80) and the declare-then-store-element-wise
-// SwizzleSet/UpdateElement temporaries (no ordinary WGSL-path source produces them; the
-// exclusion is defensive).
+// Two emission shapes cannot be a `let` and must stay `var`: the no-initializer declarations of
+// LoadFromUninitializedMemory/Poison/DefaultConstruct (pinned by the WGSL-prefix check
+// `var [[RET:_S[0-9]+]] : Vec_0;` at tests/bugs/metal-return-value-lost.slang:80) and the
+// declare-then-store-element-wise SwizzleSet/UpdateElement temporaries, which ordinary source
+// reaches through by-value parameter mutation (`a.xy = b`, `a[2] = v`) — pinned by `pick` and
+// `poke` below.
 
 RWStructuredBuffer<float4> data;
+
+float4 pick(float4 a, float2 b) { a.xy = b; return a; }
+uint4 poke(uint4 a, uint v) { a[2] = v; return a; }
 
 [numthreads(64, 1, 1)]
 void computeMain(uint3 id : SV_DispatchThreadID)
@@ -27,10 +30,20 @@ void computeMain(uint3 id : SV_DispatchThreadID)
         float4 t = acc * float(k + 1) + 0.5;
         acc = t * t + acc;
     }
-    data[id.x] = acc;
+    data[id.x] = pick(acc, float2(1.0, 2.0)) + float4(poke(uint4(0, 1, 2, 3), uint(id.x)));
 }
 
-// No function-local temporary may remain a `var`; guard every emission interval.
+// Mutating the by-value parameter makes the emitter copy it into a temporary and store into
+// that temporary after its declaration, so the temporary must stay `var`.
+// WGSL: fn pick_{{[0-9]+}}
+// WGSL: var [[SS:_S[0-9]+]] : vec4<f32> = a_{{[0-9]+}};
+// WGSL-NEXT: [[SS]].x =
+// WGSL: fn poke_{{[0-9]+}}
+// WGSL: var [[UE:_S[0-9]+]] : vec4<u32> = a_{{[0-9]+}};
+// WGSL-NEXT: [[UE]][i32(2)] =
+// WGSL: fn computeMain
+// No function-local temporary of `computeMain` may remain a `var`; guard every emission
+// interval.
 // WGSL-NOT: var _S{{[0-9]+}} :
 // WGSL-NOT: var t_{{[0-9]+}} :
 // The temporaries (`id.x`, the loop-body products) are assigned exactly once, so they are `let`.
