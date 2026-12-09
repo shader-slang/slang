@@ -1,10 +1,11 @@
 // Metal lowering of the wave intrinsics that MSL has no direct SIMD-group function for:
-// WavePrefixCountBits, WaveActiveAllEqual, WaveMatch, WaveMultiPrefixCountBits and the
-// WaveMultiPrefix arithmetic and bitwise scans.
+// WaveActiveAllEqual, WaveMatch, WaveMultiPrefixCountBits and the WaveMultiPrefix arithmetic and
+// bitwise scans. WavePrefixCountBits, which lowers to `simd_prefix_exclusive_sum`, is checked here
+// only for the absence of an HLSL call.
 //
-// - WavePrefixCountBits / WaveMultiPrefixCountBits count the bits of a `simd_ballot` below the
-//   thread's lane (and inside the mask). The ballot is masked to the SIMD-group width, because
-//   `simd_vote` leaves the bits above it undefined.
+// - WaveMultiPrefixCountBits counts the bits of a `simd_ballot` below the thread's lane and inside
+//   the mask. The ballot is masked to the SIMD-group width, because `simd_vote` leaves the bits
+//   above it undefined.
 // - WaveActiveAllEqual compares each value with `simd_broadcast_first`.
 // - WaveMatch and the scans read every lane with `simd_shuffle` in a loop bounded by the
 //   SIMD-group width.

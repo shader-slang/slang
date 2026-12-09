@@ -3045,6 +3045,18 @@ IRBorrowInParamType* IRBuilder::getBorrowInParamType(IRType* valueType, AddressS
         getDefaultBufferLayoutType());
 }
 
+IRByValueBorrowInParamType* IRBuilder::getByValueBorrowInParamType(
+    IRType* valueType,
+    AddressSpace addrSpace)
+{
+    return (IRByValueBorrowInParamType*)getPtrType(
+        kIROp_ByValueBorrowInParamType,
+        valueType,
+        AccessQualifier::Read,
+        addrSpace,
+        getDefaultBufferLayoutType());
+}
+
 
 IRGLSLOutputParameterGroupType* IRBuilder::getGLSLOutputParameterGroupType(IRType* elementType)
 {
@@ -3670,6 +3682,12 @@ IRInst* IRBuilder::emitDebugValue(IRInst* debugVar, IRInst* debugValue)
         args.getBuffer());
 }
 
+IRInst* IRBuilder::emitDebugDeclare(IRInst* debugVar, IRInst* address)
+{
+    IRInst* args[] = {debugVar, address};
+    return emitIntrinsicInst(getVoidType(), kIROp_DebugDeclare, 2, args);
+}
+
 IRInst* IRBuilder::emitDebugInlinedAt(
     IRInst* line,
     IRInst* col,
@@ -4239,6 +4257,7 @@ IRInst* IRBuilder::emitDefaultConstruct(IRType* type, bool fallback)
     case kIROp_RawPointerType:
     case kIROp_RefParamType:
     case kIROp_BorrowInParamType:
+    case kIROp_ByValueBorrowInParamType:
     case kIROp_ComPtrType:
     case kIROp_NativePtrType:
     case kIROp_NativeStringType:
@@ -4403,6 +4422,7 @@ static TypeCastStyle _getTypeStyleId(IRType* type)
     case kIROp_RawPointerType:
     case kIROp_RefParamType:
     case kIROp_BorrowInParamType:
+    case kIROp_ByValueBorrowInParamType:
         return TypeCastStyle::Ptr;
     case kIROp_EnumType:
         return TypeCastStyle::Enum;
@@ -5530,6 +5550,21 @@ IRInst* IRBuilder::emitAllocObj(IRType* type)
     return emitIntrinsicInst(type, kIROp_AllocObj, 0, nullptr);
 }
 
+IRInst* IRBuilder::emitRetain(IRInst* value)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_Retain, 1, &value);
+}
+
+IRInst* IRBuilder::emitRelease(IRInst* value)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_Release, 1, &value);
+}
+
+IRInst* IRBuilder::emitFreeObject(IRInst* value)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_FreeObject, 1, &value);
+}
+
 IRVar* IRBuilder::emitVar(IRType* type)
 {
     auto allocatedType = getPtrType(type);
@@ -5789,6 +5824,10 @@ IRInst* IRBuilder::emitFieldExtract(IRInst* base, IRInst* fieldKey)
 
 IRInst* IRBuilder::emitFieldExtract(IRType* type, IRInst* base, IRInst* field)
 {
+    // A field of a class is storage in a heap object, not part of the class-typed value, so it is
+    // read with a `load` from `emitFieldAddress` on the reference instead.
+    SLANG_ASSERT(!as<IRClassType>(base->getDataType()));
+
     auto inst = createInst<IRFieldExtract>(this, kIROp_FieldExtract, type, base, field);
 
     addInst(inst);
@@ -5833,9 +5872,15 @@ IRInst* IRBuilder::emitFieldAddress(IRInst* basePtr, IRInst* fieldKey)
     {
         valueType = ptrLikeType->getElementType();
     }
+    else if (auto classType = as<IRClassType>(basePtrType))
+    {
+        // A class-typed value refers to its object, so its fields are addressed through it.
+        valueType = classType;
+    }
+    // A struct and a class both hold their fields as `IRStructField` children, so we look up the
+    // field the same way for either.
+    SLANG_RELEASE_ASSERT(as<IRStructType>(valueType) || as<IRClassType>(valueType));
     IRType* resultType = nullptr;
-    auto structType = as<IRStructType>(valueType);
-    SLANG_RELEASE_ASSERT(structType);
     for (auto child : valueType->getChildren())
     {
         auto field = as<IRStructField>(child);
@@ -5856,6 +5901,14 @@ IRInst* IRBuilder::emitFieldAddress(IRInst* basePtr, IRInst* fieldKey)
 
 IRInst* IRBuilder::emitFieldAddress(IRType* type, IRInst* base, IRInst* field)
 {
+    // The address of a field is a pointer to the field. A caller that passes another type, such
+    // as the type of the enclosing struct, builds IR that later passes misread.
+    SLANG_RELEASE_ASSERT(as<IRPtrTypeBase>(type));
+
+    // The fields of a class are addressed through the class reference itself. A pointer to a
+    // variable that holds the reference only addresses the variable, not the object.
+    SLANG_ASSERT(!isPtrToClassType(base->getDataType()));
+
     // Propagate pointer address space if it is available on base.
     type = maybePropagateAddressSpace(this, base, type);
 

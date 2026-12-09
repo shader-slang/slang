@@ -4,8 +4,8 @@
 //TEST:COMPILE: tests/bugs/13306/data.hlsl -Gec -target cpp -entry main -validate-ir
 //TEST:COMPILE: tests/bugs/13306/data.hlsl -Gec -target hlsl -entry main -no-mangle -validate-ir
 //TEST:COMPILE: tests/bugs/13306/data.hlsl -Gec -target dxil -profile cs_6_0 -entry main -validate-ir
-//TEST:COMPILE: tests/bugs/13306/data.hlsl -Gec -no-codegen -o tests/bugs/13306/data.slang-module -verify-debug-serial-ir
-//TEST:COMPILE: tests/bugs/13306/data.slang-module -target dxil -profile cs_6_0 -entry main -validate-ir
+//TEST:COMPILE(id=compile): tests/bugs/13306/data.hlsl -Gec -no-codegen -o tests/bugs/13306/data.slang-module -verify-debug-serial-ir
+//TEST:COMPILE(wait=compile): tests/bugs/13306/data.slang-module -target dxil -profile cs_6_0 -entry main -validate-ir
 
 // We check reads along the path that does not call `replaceValues`, as well as writes to
 // private copies through assignment and `inout` arguments, including legacy `cbuffer` fields.

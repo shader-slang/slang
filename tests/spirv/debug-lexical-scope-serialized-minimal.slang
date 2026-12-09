@@ -1,7 +1,7 @@
-//TEST:COMPILE: tests/spirv/debug-lexical-scope-serialized-minimal.slang -g1 -o tests/spirv/debug-lexical-scope-serialized-minimal.slang-module
-//TEST:SIMPLE_EX(filecheck=FULL): tests/spirv/debug-lexical-scope-serialized-minimal.slang-module -entry main -stage compute -target spirv -g2 -O0 -validate-ir
-//TEST:SIMPLE_EX(filecheck=FULL): tests/spirv/debug-lexical-scope-serialized-minimal.slang-module -entry main -stage compute -target spirv -g3 -O0 -validate-ir
-//TEST:SIMPLE_EX(filecheck=MINIMAL): tests/spirv/debug-lexical-scope-serialized-minimal.slang-module -entry main -stage compute -target spirv -g1 -O0 -validate-ir
+//TEST:COMPILE(id=compile): tests/spirv/debug-lexical-scope-serialized-minimal.slang -g1 -o tests/spirv/debug-lexical-scope-serialized-minimal.slang-module
+//TEST:SIMPLE_EX(filecheck=FULL, wait=compile): tests/spirv/debug-lexical-scope-serialized-minimal.slang-module -entry main -stage compute -target spirv -g2 -O0 -validate-ir
+//TEST:SIMPLE_EX(filecheck=FULL, wait=compile): tests/spirv/debug-lexical-scope-serialized-minimal.slang-module -entry main -stage compute -target spirv -g3 -O0 -validate-ir
+//TEST:SIMPLE_EX(filecheck=MINIMAL, wait=compile): tests/spirv/debug-lexical-scope-serialized-minimal.slang-module -entry main -stage compute -target spirv -g1 -O0 -validate-ir
 
 // Compile the serialized module directly: a new source file compiled at -g2 would
 // supply a compilation unit and hide missing ownership in the -g1 module.

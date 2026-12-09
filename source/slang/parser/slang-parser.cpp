@@ -135,6 +135,7 @@ public:
     ModuleDecl* currentModule = nullptr;
 
     bool hasSeenCompletionToken = false;
+    bool shouldDeferLambdaBodies = false;
 
     TokenReader tokenReader;
     DiagnosticSink* sink;
@@ -249,7 +250,9 @@ public:
     Stmt* ParseStatement(
         Stmt* parentStmt = nullptr,
         AllowCaseDefaultStatements allowCaseDefault = AllowCaseDefaultStatements::Disallow);
-    /// Parse a control-flow body, including the implicit scope of an unbraced HLSL body.
+    /// Parse the body of a statement such as `if`, a loop, `defer`, or a `catch` handler.
+    /// An unbraced body is wrapped in a scoped `BlockStmt`, so it behaves as if it were
+    /// enclosed in braces.
     Stmt* parseControlFlowBody(Stmt* parentStmt = nullptr);
     Stmt* parseBlockStatement(
         AllowCaseDefaultStatements allowCaseDefault = AllowCaseDefaultStatements::Disallow);
@@ -265,6 +268,20 @@ public:
     ForStmt* ParseForStatement();
     WhileStmt* ParseWhileStatement();
     DoWhileStmt* ParseDoWhileStatement(Stmt* body);
+    /// Parse a condition clause.
+    ConditionClause* parseConditionClause();
+    /// Parse an expression condition, diagnosing a declaration identified by lookahead.
+    ExprConditionClause* parseExprConditionClause(bool startsWithDeclaration);
+    /// Parse a condition that declares a variable.
+    DeclConditionClause* parseDeclConditionClause();
+    /// Determine whether the condition begins with a variable declaration.
+    bool doesConditionStartWithDeclaration();
+    /// Create a parser for lookahead within the given token span.
+    Parser makeConditionLookaheadParser(TokenSpan const& tokens, DiagnosticSink* probeSink);
+    /// Enter the statement's condition scope when the dialect allows declarations there.
+    void maybePushConditionScope(ScopeStmt* stmt);
+    /// Leave the scope entered by `maybePushConditionScope`, if any.
+    void popConditionScope(ScopeStmt* stmt);
     CatchStmt* ParseDoCatchStatement(Stmt* body);
     Stmt* ParseDoStatement();
     BreakStmt* ParseBreakStatement();
@@ -321,6 +338,21 @@ public:
             lastErrorLoc = loc;
         }
     }
+};
+
+/// Set a parser's pending modifiers and restore the previous list when leaving the scope.
+struct ScopedPendingModifiers
+{
+    ScopedPendingModifiers(Parser* parser, Modifiers& modifiers)
+        : parser(parser), previousModifiers(parser->pendingModifiers)
+    {
+        parser->pendingModifiers = &modifiers;
+    }
+
+    ~ScopedPendingModifiers() { parser->pendingModifiers = previousModifiers; }
+
+    Parser* parser;
+    Modifiers* previousModifiers;
 };
 
 // Forward Declarations
@@ -428,7 +460,7 @@ static TokenType SkipToMatchingToken(TokenReader* reader, TokenType tokenType);
 // the common case, or a matched pair of tokens for `()`, `[]`, and `{}`
 static TokenType SkipBalancedToken(TokenReader* reader)
 {
-    TokenType tokenType = reader->advanceToken().type;
+    TokenType tokenType = reader->advanceToken().getTypeTag();
     switch (tokenType)
     {
     default:
@@ -485,7 +517,7 @@ static bool IsClosingToken(TokenType tokenType)
 Token Parser::ReadToken(const char* expected)
 {
     if (tokenReader.peekTokenType() == TokenType::Identifier &&
-        tokenReader.peekToken().getContent() == expected)
+        tokenReader.peekToken().getLogicalSpelling() == expected)
     {
         isRecovering = false;
         return tokenReader.advanceToken();
@@ -504,7 +536,7 @@ Token Parser::ReadToken(const char* expected)
             // The token we expected?
             // Then exit recovery mode and pretend like all is well.
             if (tokenReader.peekTokenType() == TokenType::Identifier &&
-                tokenReader.peekToken().getContent() == expected)
+                tokenReader.peekToken().getLogicalSpelling() == expected)
             {
                 isRecovering = false;
                 return tokenReader.advanceToken();
@@ -745,7 +777,8 @@ bool Parser::LookAheadToken(const char* string, int offset)
     for (int ii = 0; ii < offset; ++ii)
         r.advanceToken();
 
-    return r.peekTokenType() == TokenType::Identifier && r.peekToken().getContent() == string;
+    return r.peekTokenType() == TokenType::Identifier &&
+           r.peekToken().getLogicalSpelling() == string;
 }
 
 bool Parser::LookAheadToken(TokenType type, int offset)
@@ -765,7 +798,7 @@ bool Parser::LookAheadToken(TokenType type)
 bool Parser::LookAheadToken(const char* string)
 {
     const auto& token = tokenReader.peekToken();
-    return token.type == TokenType::Identifier && token.getContent() == string;
+    return token.getTypeTag() == TokenType::Identifier && token.getLogicalSpelling() == string;
 }
 
 // Consume a token and return true it if matches, otherwise false
@@ -1013,7 +1046,7 @@ static Token parseAttributeName(Parser* parser, Token& outOriginalLastToken)
     {
         scopedIdentifierBuilder.append('_');
     }
-    scopedIdentifierBuilder.append(firstIdentifier.getContent());
+    scopedIdentifierBuilder.append(firstIdentifier.getLogicalSpelling());
 
     while (parser->tokenReader.peekTokenType() == TokenType::Scope)
     {
@@ -1022,7 +1055,7 @@ static Token parseAttributeName(Parser* parser, Token& outOriginalLastToken)
 
         const Token nextIdentifier(parser->ReadToken(TokenType::Identifier));
         outOriginalLastToken = nextIdentifier;
-        scopedIdentifierBuilder.append(nextIdentifier.getContent());
+        scopedIdentifierBuilder.append(nextIdentifier.getLogicalSpelling());
     }
 
     // Make a 'token'
@@ -1035,7 +1068,7 @@ static Token parseAttributeName(Parser* parser, Token& outOriginalLastToken)
     auto namePool = parser->getNamePool();
 
     // Since it's an Identifier have to set the name.
-    token.setName(namePool->getName(token.getContent()));
+    token.setName(namePool->getName(token.getLogicalSpelling()));
 
     return token;
 }
@@ -1227,7 +1260,7 @@ bool tryParseUsingSyntaxDeclImpl(Parser* parser, SyntaxDecl* syntaxDecl, T** out
     {
         if (!syntax->loc.isValid())
         {
-            syntax->loc = keywordToken.loc;
+            syntax->loc = keywordToken.getLoc();
             if (genericDecl)
             {
                 genericDecl->nameAndLoc.loc = syntax->loc;
@@ -1308,7 +1341,7 @@ static Modifiers ParseModifiers(Parser* parser, LookupMask modifierLookupMask = 
                     parsedModifier->keywordName = nameToken.getName();
                     if (!parsedModifier->loc.isValid())
                     {
-                        parsedModifier->loc = nameToken.loc;
+                        parsedModifier->loc = nameToken.getLoc();
                     }
                     if (as<VisibilityModifier>(parsedModifier))
                     {
@@ -1322,7 +1355,7 @@ static Modifiers ParseModifiers(Parser* parser, LookupMask modifierLookupMask = 
                 {
                     parsedModifier = parser->astBuilder->create<NoDiffModifier>();
                     parsedModifier->keywordName = nameToken.getName();
-                    parsedModifier->loc = nameToken.loc;
+                    parsedModifier->loc = nameToken.getLoc();
                     AddModifier(&modifierLink, parsedModifier);
                     continue;
                 }
@@ -1332,7 +1365,7 @@ static Modifiers ParseModifiers(Parser* parser, LookupMask modifierLookupMask = 
                     {
                         parsedModifier = parser->astBuilder->create<HLSLNoInterpolationModifier>();
                         parsedModifier->keywordName = nameToken.getName();
-                        parsedModifier->loc = nameToken.loc;
+                        parsedModifier->loc = nameToken.getLoc();
                         AddModifier(&modifierLink, parsedModifier);
                         continue;
                     }
@@ -1359,7 +1392,7 @@ static Name* getName(Parser* parser, String const& text)
 
 static bool expect(Parser* parser, TokenType tokenType)
 {
-    return parser->ReadToken(tokenType).type == tokenType;
+    return parser->ReadToken(tokenType).getTypeTag() == tokenType;
 }
 
 static NameLoc expectIdentifier(Parser* parser)
@@ -1380,7 +1413,7 @@ static void parseFileReferenceDeclBase(Parser* parser, FileReferenceDeclBase* de
         auto nameString = getFileNameTokenValue(nameToken);
         auto moduleName = getName(parser, nameString);
 
-        decl->moduleNameAndLoc = NameLoc(moduleName, nameToken.loc);
+        decl->moduleNameAndLoc = NameLoc(moduleName, nameToken.getLoc());
     }
     else
     {
@@ -1394,7 +1427,7 @@ static void parseFileReferenceDeclBase(Parser* parser, FileReferenceDeclBase* de
             while (AdvanceIf(parser, TokenType::Dot))
             {
                 sb << "/";
-                sb << parser->ReadToken(TokenType::Identifier).getContent();
+                sb << parser->ReadToken(TokenType::Identifier).getLogicalSpelling();
             }
 
             moduleNameAndLoc.name = getName(parser, sb.produceString());
@@ -1463,8 +1496,8 @@ static NodeBase* parseModuleDeclarationDecl(Parser* parser, void* /*userData*/)
     if (parser->LookAheadToken(TokenType::Identifier))
     {
         auto nameToken = parser->ReadToken(TokenType::Identifier);
-        decl->nameAndLoc.name = parser->getNamePool()->getName(nameToken.getContent());
-        decl->nameAndLoc.loc = nameToken.loc;
+        decl->nameAndLoc.name = parser->getNamePool()->getName(nameToken.getLogicalSpelling());
+        decl->nameAndLoc.loc = nameToken.getLoc();
         if (moduleDecl)
             moduleDecl->nameAndLoc = decl->nameAndLoc;
     }
@@ -1472,7 +1505,7 @@ static NodeBase* parseModuleDeclarationDecl(Parser* parser, void* /*userData*/)
     {
         auto nameToken = parser->ReadToken(TokenType::StringLiteral);
         decl->nameAndLoc.name = parser->getNamePool()->getName(getFileNameTokenValue(nameToken));
-        decl->nameAndLoc.loc = nameToken.loc;
+        decl->nameAndLoc.loc = nameToken.getLoc();
         if (moduleDecl)
             moduleDecl->nameAndLoc = decl->nameAndLoc;
     }
@@ -1503,7 +1536,7 @@ static NameLoc ParseDeclName(Parser* parser, bool* outIsValidOperatorName = null
     {
         nameToken = parser->ReadToken();
         bool isValidOperator = true;
-        switch (nameToken.type)
+        switch (nameToken.getTypeTag())
         {
         case TokenType::OpAdd:
         case TokenType::OpSub:
@@ -1551,13 +1584,13 @@ static NameLoc ParseDeclName(Parser* parser, bool* outIsValidOperatorName = null
             if (AdvanceIf(parser, TokenType::Colon))
             {
                 // Concat : onto ?
-                nameToken.setContent(UnownedStringSlice::fromLiteral("?:"));
+                nameToken.setLogicalSpelling(UnownedStringSlice::fromLiteral("?:"));
                 break;
             }; // fall-thru
         default:
             parser->sink->diagnose(Diagnostics::InvalidOperator{
-                .op = nameToken.getContent(),
-                .location = nameToken.loc});
+                .op = nameToken.getLogicalSpelling(),
+                .location = nameToken.getLoc()});
             isValidOperator = false;
             break;
         }
@@ -1565,10 +1598,10 @@ static NameLoc ParseDeclName(Parser* parser, bool* outIsValidOperatorName = null
         if (outIsValidOperatorName)
             *outIsValidOperatorName = isValidOperator;
 
-        if (nameToken.type == TokenType::LParent)
-            return NameLoc(getName(parser, "()"), nameToken.loc);
+        if (nameToken.getTypeTag() == TokenType::LParent)
+            return NameLoc(getName(parser, "()"), nameToken.getLoc());
 
-        return NameLoc(getName(parser, nameToken.getContent()), nameToken.loc);
+        return NameLoc(getName(parser, nameToken.getLogicalSpelling()), nameToken.getLoc());
     }
     else
     {
@@ -1585,7 +1618,7 @@ static NameLoc ParseStaticMemberName(Parser* parser)
     if (parser->LookAheadToken("__subscript") && parser->LookAheadToken(TokenType::Scope, 1))
     {
         auto subscriptToken = parser->ReadToken("__subscript");
-        return NameLoc(getSubscriptOperatorName(parser->astBuilder), subscriptToken.loc);
+        return NameLoc(getSubscriptOperatorName(parser->astBuilder), subscriptToken.getLoc());
     }
     return expectIdentifier(parser);
 }
@@ -1889,7 +1922,7 @@ static Decl* parseOptGenericDecl(Parser* parser, const ParseFunc& parseInner)
 
 static bool _isCountOfKeyword(Token const& token)
 {
-    return token.type == TokenType::Identifier && token.getContent() == "countof";
+    return token.getTypeTag() == TokenType::Identifier && token.getLogicalSpelling() == "countof";
 }
 
 // Pack-count constraints use the built-in `countof(...)` form. A plain
@@ -1906,12 +1939,12 @@ static bool _isCountOfCallStart(TokenReader reader)
 
 static bool _isGenericWhereClauseBoundary(Token const& token)
 {
-    if (token.type == TokenType::EndOfFile || token.type == TokenType::LBrace ||
-        token.type == TokenType::Semicolon)
+    if (token.getTypeTag() == TokenType::EndOfFile || token.getTypeTag() == TokenType::LBrace ||
+        token.getTypeTag() == TokenType::Semicolon)
     {
         return true;
     }
-    return token.type == TokenType::Identifier && token.getContent() == "where";
+    return token.getTypeTag() == TokenType::Identifier && token.getLogicalSpelling() == "where";
 }
 
 static bool _isPackCountConstraintOperator(TokenType tokenType)
@@ -1937,7 +1970,7 @@ static bool _isPackCountConstraintOperator(TokenType tokenType)
 static CountOfExpr* _parsePackCountConstraintCountOfExpr(Parser* parser, Token const& countOfToken)
 {
     auto countOfExpr = parser->astBuilder->create<CountOfExpr>();
-    countOfExpr->loc = countOfToken.loc;
+    countOfExpr->loc = countOfToken.getLoc();
     countOfExpr->type = parser->astBuilder->getIntType();
     parser->ReadMatchingToken(TokenType::LParent);
     countOfExpr->value = parser->ParseExpression();
@@ -1951,7 +1984,7 @@ static CountOfExpr* _parsePackCountConstraintCountOfExpr(Parser* parser, Token c
 static Token _readPackCountConstraintOperator(Parser* parser)
 {
     auto opToken = parser->tokenReader.peekToken();
-    if (_isPackCountConstraintOperator(opToken.type))
+    if (_isPackCountConstraintOperator(opToken.getTypeTag()))
     {
         parser->ReadToken();
     }
@@ -1960,10 +1993,10 @@ static Token _readPackCountConstraintOperator(Parser* parser)
         opToken = parser->ReadToken(TokenType::OpEql);
     }
 
-    if (opToken.type != TokenType::OpEql)
+    if (opToken.getTypeTag() != TokenType::OpEql)
     {
         parser->sink->diagnose(
-            Diagnostics::VariadicPackCountConstraintRequiresEquality{.location = opToken.loc});
+            Diagnostics::VariadicPackCountConstraintRequiresEquality{.location = opToken.getLoc()});
     }
     return opToken;
 }
@@ -1981,7 +2014,7 @@ static bool _hasCountOfOnRightOfPackCountComparison(Parser* parser)
         if (_isGenericWhereClauseBoundary(token))
             return false;
 
-        if (_isPackCountConstraintOperator(token.type))
+        if (_isPackCountConstraintOperator(token.getTypeTag()))
         {
             reader.advanceToken();
             return _isCountOfCallStart(reader);
@@ -2025,8 +2058,8 @@ static void maybeParseGenericConstraints(Parser* parser, ContainerDecl* genericP
         if (AdvanceIf(parser, "nonempty", &nonEmptyToken))
         {
             auto constraint = parser->astBuilder->create<NonEmptyPackConstraintDecl>();
-            constraint->whereTokenLoc = whereToken.loc;
-            constraint->loc = nonEmptyToken.loc;
+            constraint->whereTokenLoc = whereToken.getLoc();
+            constraint->loc = nonEmptyToken.getLoc();
             parser->ReadMatchingToken(TokenType::LParent);
             constraint->packExpr = parser->ParseExpression();
             parser->ReadMatchingToken(TokenType::RParent);
@@ -2042,8 +2075,8 @@ static void maybeParseGenericConstraints(Parser* parser, ContainerDecl* genericP
         if (_isCountOfCallStart(parser->tokenReader) && AdvanceIf(parser, "countof", &countOfToken))
         {
             auto constraint = parser->astBuilder->create<GenericVariadicPackCountConstraintDecl>();
-            constraint->whereTokenLoc = whereToken.loc;
-            constraint->loc = countOfToken.loc;
+            constraint->whereTokenLoc = whereToken.getLoc();
+            constraint->loc = countOfToken.getLoc();
             auto leftCountOfExpr = _parsePackCountConstraintCountOfExpr(parser, countOfToken);
             constraint->packExpr = leftCountOfExpr->value;
             _readPackCountConstraintOperator(parser);
@@ -2060,13 +2093,13 @@ static void maybeParseGenericConstraints(Parser* parser, ContainerDecl* genericP
         {
             parser->ParseExpression(Precedence::BitShift);
             auto opToken = parser->tokenReader.peekToken();
-            if (_isPackCountConstraintOperator(opToken.type))
+            if (_isPackCountConstraintOperator(opToken.getTypeTag()))
                 parser->ReadToken();
             else
                 parser->ReadToken(TokenType::OpEql);
             countOfToken = parser->ReadToken("countof");
             parser->sink->diagnose(Diagnostics::VariadicPackCountConstraintRequiresCountofOnLeft{
-                .location = countOfToken.loc});
+                .location = countOfToken.getLoc()});
             _parsePackCountConstraintCountOfExpr(parser, countOfToken);
             _skipRestOfGenericWhereClause(parser);
             continue;
@@ -2076,15 +2109,15 @@ static void maybeParseGenericConstraints(Parser* parser, ContainerDecl* genericP
         if (AdvanceIf(parser, "__hasDiffTypeInfo", &hasDiffTypeInfoToken))
         {
             auto constraint = parser->astBuilder->create<HasDiffTypeInfoConstraintDecl>();
-            constraint->whereTokenLoc = whereToken.loc;
-            constraint->loc = hasDiffTypeInfoToken.loc;
+            constraint->whereTokenLoc = whereToken.getLoc();
+            constraint->loc = hasDiffTypeInfoToken.getLoc();
             parser->ReadMatchingToken(TokenType::LParent);
             constraint->type = parser->ParseTypeExp();
             parser->ReadMatchingToken(TokenType::RParent);
             if (optional)
             {
                 parser->sink->diagnose(Diagnostics::OptionalHasDiffTypeInfoConstraintIsInvalid{
-                    .location = hasDiffTypeInfoToken.loc});
+                    .location = hasDiffTypeInfoToken.getLoc()});
             }
             AddMember(genericParent, constraint);
             continue;
@@ -2097,8 +2130,8 @@ static void maybeParseGenericConstraints(Parser* parser, ContainerDecl* genericP
             for (;;)
             {
                 auto constraint = parser->astBuilder->create<GenericTypeConstraintDecl>();
-                constraint->whereTokenLoc = whereToken.loc;
-                constraint->loc = constraintToken.loc;
+                constraint->whereTokenLoc = whereToken.getLoc();
+                constraint->loc = constraintToken.getLoc();
                 constraint->sub = subType;
                 constraint->sup = parser->ParseTypeExp();
                 if (optional)
@@ -2115,9 +2148,9 @@ static void maybeParseGenericConstraints(Parser* parser, ContainerDecl* genericP
         else if (AdvanceIf(parser, TokenType::OpEql, &constraintToken))
         {
             auto constraint = parser->astBuilder->create<GenericTypeConstraintDecl>();
-            constraint->whereTokenLoc = whereToken.loc;
+            constraint->whereTokenLoc = whereToken.getLoc();
             constraint->isEqualityConstraint = true;
-            constraint->loc = constraintToken.loc;
+            constraint->loc = constraintToken.getLoc();
             constraint->sub = subType;
             constraint->sup = parser->ParseTypeExp();
             if (optional)
@@ -2129,7 +2162,7 @@ static void maybeParseGenericConstraints(Parser* parser, ContainerDecl* genericP
         else if (AdvanceIf(parser, TokenType::LParent))
         {
             auto constraint = parser->astBuilder->create<TypeCoercionConstraintDecl>();
-            constraint->whereTokenLoc = whereToken.loc;
+            constraint->whereTokenLoc = whereToken.getLoc();
             parser->FillPosition(constraint);
             constraint->toType = subType;
             constraint->fromType = parser->ParseTypeExp();
@@ -2311,7 +2344,7 @@ static Stmt* parseOptBody(Parser* parser)
         if (peekTokenType(parser) == TokenType::LBrace)
         {
             parser->sink->diagnose(
-                Diagnostics::UnexpectedBodyAfterSemicolon{.location = semiColonToken.loc});
+                Diagnostics::UnexpectedBodyAfterSemicolon{.location = semiColonToken.getLoc()});
 
             // Fall through to parse the block stmt.
         }
@@ -2337,15 +2370,15 @@ static Stmt* parseOptBody(Parser* parser)
     for (;;)
     {
         auto token = parser->ReadToken();
-        if (token.type == TokenType::EndOfFile)
+        if (token.getTypeTag() == TokenType::EndOfFile)
         {
             break;
         }
-        if (token.type == TokenType::LBrace)
+        if (token.getTypeTag() == TokenType::LBrace)
         {
             braceDepth++;
         }
-        else if (token.type == TokenType::RBrace)
+        else if (token.getTypeTag() == TokenType::RBrace)
         {
             braceDepth--;
         }
@@ -2356,8 +2389,8 @@ static Stmt* parseOptBody(Parser* parser)
         }
     }
     Token eofToken;
-    eofToken.type = TokenType::EndOfFile;
-    eofToken.loc = parser->tokenReader.peekLoc();
+    eofToken.setTypeTag(TokenType::EndOfFile);
+    eofToken.setLoc(parser->tokenReader.peekLoc());
     tokens.add(eofToken);
     return unparsedStmt;
 }
@@ -3025,7 +3058,7 @@ static Expr* parseGenericApp(Parser* parser, Expr* base)
     genericApp->loc = base->loc;
     genericApp->functionExpr = base;
     auto opLess = parser->ReadToken(TokenType::OpLess);
-    genericApp->argumentDelimeterLocs.add(opLess.loc);
+    genericApp->argumentDelimeterLocs.add(opLess.getLoc());
     parser->genericDepth++;
 
     for (;;)
@@ -3037,7 +3070,7 @@ static Expr* parseGenericApp(Parser* parser, Expr* base)
         if (parser->LookAheadToken(TokenType::Comma))
         {
             auto commaToken = parser->ReadToken(TokenType::Comma);
-            genericApp->argumentDelimeterLocs.add(commaToken.loc);
+            genericApp->argumentDelimeterLocs.add(commaToken.getLoc());
         }
         else
         {
@@ -3047,18 +3080,18 @@ static Expr* parseGenericApp(Parser* parser, Expr* base)
     genericApp->argumentDelimeterLocs.add(parser->tokenReader.peekLoc());
     parser->genericDepth--;
 
-    if (parser->tokenReader.peekToken().type == TokenType::OpRsh)
+    if (parser->tokenReader.peekToken().getTypeTag() == TokenType::OpRsh)
     {
-        parser->tokenReader.peekToken().type = TokenType::OpGreater;
-        parser->tokenReader.peekToken().loc.setRaw(
-            parser->tokenReader.peekToken().loc.getRaw() + 1);
+        parser->tokenReader.peekToken().setTypeTag(TokenType::OpGreater);
+        parser->tokenReader.peekToken().setLoc(
+            SourceLoc::fromRaw(parser->tokenReader.peekLoc().getRaw() + 1));
     }
     else if (parser->LookAheadToken(TokenType::OpGreater))
         parser->ReadToken(TokenType::OpGreater);
     else
         parser->sink->diagnose(Diagnostics::TokenTypeExpected{
             .tokenType = "'>'",
-            .location = parser->tokenReader.peekToken().loc});
+            .location = parser->tokenReader.peekToken().getLoc()});
     return genericApp;
 }
 
@@ -3091,7 +3124,11 @@ static Expr* tryParseGenericApp(Parser* parser, Expr* base)
         // If we have access to a semantic visitor, we can check the base
         // and see if it refers to a generic.
         auto checkedBase = parser->semanticsVisitor->CheckTerm(base);
-        if (auto declRefExpr = as<DeclRefExpr>(checkedBase))
+        // Calling a member on an interface value first opens the value into a temporary, so the
+        // checked base comes back wrapped in `LetExpr` nodes that bind those temporaries. We
+        // look through them to decide whether the member itself is generic.
+        Expr* checkedInner = SemanticsContext::ExprLocalScope::skipBindings(checkedBase);
+        if (auto declRefExpr = as<DeclRefExpr>(checkedInner))
         {
             if (declRefExpr->declRef.is<GenericDecl>())
             {
@@ -3114,7 +3151,7 @@ static Expr* tryParseGenericApp(Parser* parser, Expr* base)
                 baseKind = BaseGenericKind::NonGeneric;
             }
         }
-        else if (auto overloadedExpr = as<OverloadedExpr>(checkedBase))
+        else if (auto overloadedExpr = as<OverloadedExpr>(checkedInner))
         {
             baseKind = BaseGenericKind::NonGeneric;
             for (auto candidate : overloadedExpr->lookupResult2)
@@ -3138,12 +3175,11 @@ static Expr* tryParseGenericApp(Parser* parser, Expr* base)
             baseKind = BaseGenericKind::NonGeneric;
         }
 
-        // Checking a `MemberExpr` stores its dereferenced or opened base back into the node,
-        // so checking the unchecked node again can apply `->` to a non-pointer (`p->y` with
-        // `float2* p` would report that `vector<float,2>` cannot be dereferenced). We reuse the
-        // checked node once the kind is decided: `Generic` is only set for a `DeclRefExpr` or
-        // `OverloadedExpr`, which `AddGenericOverloadCandidates` accepts, while an `Unknown`
-        // node may be a `LetExpr` that it rejects, as in `h.o.get<4>()` with an interface `o`.
+        // Once the kind is decided, we reuse the checked expression instead of checking the base
+        // again. Checking a `MemberExpr` updates the node in place (its base is dereferenced or
+        // opened), so a second check could apply `->` to a non-pointer. The `LetExpr` bindings
+        // are kept as well: without them an opened base refers to a temporary that no longer
+        // aliases the original value, and writes through it are lost.
         if (as<MemberExpr>(base) && baseKind != BaseGenericKind::Unknown)
         {
             base = checkedBase;
@@ -3281,7 +3317,7 @@ static Expr* parsePostfixTypeSuffix(Parser* parser, Expr* inTypeExpr)
         else if (AdvanceIf(parser, TokenType::OpMul, &token))
         {
             PointerTypeExpr* ptrType = parser->astBuilder->create<PointerTypeExpr>();
-            ptrType->loc = token.loc;
+            ptrType->loc = token.getLoc();
             ptrType->base.exp = typeExpr;
             typeExpr = ptrType;
         }
@@ -3584,10 +3620,10 @@ static Expr* parseHLSLTraditionalIntegerTypeSpecifier(Parser* parser)
     SLANG_ASSERT(isHLSLTraditionalIntegerTypeSpecifierStart(parser));
 
     const Token signToken = parser->ReadToken(TokenType::Identifier);
-    const bool isUnsigned = signToken.getContent() == "unsigned";
+    const bool isUnsigned = signToken.getLogicalSpelling() == "unsigned";
 
     StringBuilder typeNameBuilder;
-    typeNameBuilder << signToken.getContent();
+    typeNameBuilder << signToken.getLogicalSpelling();
 
     bool hasUnsupportedTypeNameSuffix = false;
     if (AdvanceIf(parser, "int"))
@@ -3599,16 +3635,16 @@ static Expr* parseHLSLTraditionalIntegerTypeSpecifier(Parser* parser)
         parser->LookAheadToken("long"))
     {
         const Token widthToken = parser->ReadToken(TokenType::Identifier);
-        typeNameBuilder << " " << widthToken.getContent();
+        typeNameBuilder << " " << widthToken.getLogicalSpelling();
         hasUnsupportedTypeNameSuffix = true;
 
-        if (widthToken.getContent() == "long" && AdvanceIf(parser, "long"))
+        if (widthToken.getLogicalSpelling() == "long" && AdvanceIf(parser, "long"))
             typeNameBuilder << " long";
 
         // C and C++ also allow a trailing `int` in spellings such as `unsigned short int`.
         // Consume it as part of the unsupported spelling so it does not produce an unrelated
         // follow-on error.
-        if (widthToken.getContent() != "char" && AdvanceIf(parser, "int"))
+        if (widthToken.getLogicalSpelling() != "char" && AdvanceIf(parser, "int"))
             typeNameBuilder << " int";
     }
 
@@ -3618,21 +3654,21 @@ static Expr* parseHLSLTraditionalIntegerTypeSpecifier(Parser* parser)
     {
         parser->sink->diagnose(Diagnostics::UnsupportedTraditionalIntegerTypeNameInHlsl{
             .typeName = typeNameBuilder.produceString(),
-            .location = signToken.loc});
+            .location = signToken.getLoc()});
     }
     else if (!isUnsigned)
     {
-        parser->sink->diagnose(Diagnostics::SignedTypeNameInHlsl{.location = signToken.loc});
+        parser->sink->diagnose(Diagnostics::SignedTypeNameInHlsl{.location = signToken.getLoc()});
     }
     else
     {
         auto expr = parser->astBuilder->create<HLSLUnsignedTypeExpr>();
-        expr->loc = signToken.loc;
+        expr->loc = signToken.getLoc();
         return expr;
     }
 
     auto errorExpr = parser->astBuilder->create<IncompleteExpr>();
-    errorExpr->loc = signToken.loc;
+    errorExpr->loc = signToken.getLoc();
     return errorExpr;
 }
 
@@ -3733,7 +3769,7 @@ static TypeSpec _parseSimpleTypeSpec(Parser* parser)
             basicType->scope = parser->currentModule->ownedScope;
         else
             basicType->scope = parser->currentLookupScope;
-        basicType->loc = typeName.loc;
+        basicType->loc = typeName.getLoc();
         basicType->name = typeName.getNameOrNull();
 
         typeExpr = basicType;
@@ -3750,13 +3786,13 @@ static TypeSpec _parseSimpleTypeSpec(Parser* parser)
         case TokenType::Scope:
             {
                 auto opToken = parser->ReadToken(TokenType::Scope);
-                typeExpr = parseStaticMemberType(parser, typeExpr, opToken.loc);
+                typeExpr = parseStaticMemberType(parser, typeExpr, opToken.getLoc());
                 break;
             }
         case TokenType::Dot:
             {
                 auto opToken = parser->ReadToken(TokenType::Dot);
-                typeExpr = parseMemberType(parser, typeExpr, opToken.loc);
+                typeExpr = parseMemberType(parser, typeExpr, opToken.getLoc());
                 break;
             }
         default:
@@ -3903,8 +3939,8 @@ static DeclBase* ParseDeclaratorDecl(
     {
         if (typeSpec.decl)
         {
-            if (peekToken(parser).type == TokenType::EndOfFile ||
-                (peekToken(parser).flags & TokenFlag::AtStartOfLine))
+            if (peekToken(parser).getTypeTag() == TokenType::EndOfFile ||
+                (peekToken(parser).getFlags() & TokenFlag::AtStartOfLine))
             {
                 // The token after the `}` is at the start of its
                 // own line, which means it can't be on the same line.
@@ -4223,9 +4259,9 @@ static Modifiers _parseOptSemantics(Parser* parser)
             for (;;)
             {
                 auto token = parser->tokenReader.peekToken();
-                if (token.type == TokenType::EndOfFile)
+                if (token.getTypeTag() == TokenType::EndOfFile)
                     break;
-                else if (token.type == TokenType::OpGreater)
+                else if (token.getTypeTag() == TokenType::OpGreater)
                     break;
                 else
                     parser->tokenReader.advanceToken();
@@ -4318,7 +4354,7 @@ static Decl* ParseBufferBlockDecl(
 
     // The parameter group type need to have its name generated.
     bufferDataTypeDecl->nameAndLoc.name =
-        generateName(parser, "ParameterGroup_" + String(reflectionNameToken.getContent()));
+        generateName(parser, "ParameterGroup_" + String(reflectionNameToken.getLogicalSpelling()));
 
 
     // TODO(tfoley): We end up constructing unchecked syntax here that
@@ -4405,8 +4441,9 @@ static Decl* ParseBufferBlockDecl(
         }
         else
         {
-            bufferVarDecl->nameAndLoc.name =
-                generateName(parser, "parameterGroup_" + String(reflectionNameToken.getContent()));
+            bufferVarDecl->nameAndLoc.name = generateName(
+                parser,
+                "parameterGroup_" + String(reflectionNameToken.getLogicalSpelling()));
         }
 
         // We also need to make the declaration "transparent" so that their
@@ -4560,7 +4597,7 @@ static NodeBase* parseAssocType(Parser* parser, void*)
 
     auto nameToken = parser->ReadToken(TokenType::Identifier);
     assocTypeDecl->nameAndLoc = NameLoc(nameToken);
-    assocTypeDecl->loc = nameToken.loc;
+    assocTypeDecl->loc = nameToken.getLoc();
 
     // An associated type's constraints -- whether written as an inheritance
     // clause (`associatedtype A : IBar`) or a `where` clause
@@ -4617,7 +4654,7 @@ static NodeBase* parseInterfaceConstraintDecl(Parser* parser, void*)
     {
         constraintToken = parser->ReadToken(TokenType::Colon);
     }
-    constraint->loc = constraintToken.loc;
+    constraint->loc = constraintToken.getLoc();
     constraint->sup = parser->ParseTypeExp();
     parser->ReadToken(TokenType::Semicolon);
     return constraint;
@@ -4642,7 +4679,7 @@ static NodeBase* parseGlobalGenericTypeParamDecl(Parser* parser, void*)
     GlobalGenericParamDecl* genParamDecl = parser->astBuilder->create<GlobalGenericParamDecl>();
     auto nameToken = parser->ReadToken(TokenType::Identifier);
     genParamDecl->nameAndLoc = NameLoc(nameToken);
-    genParamDecl->loc = nameToken.loc;
+    genParamDecl->loc = nameToken.getLoc();
     parseOptionalGenericConstraints(parser, genParamDecl);
     parser->ReadToken(TokenType::Semicolon);
     return genParamDecl;
@@ -4654,7 +4691,7 @@ static NodeBase* parseGlobalGenericValueParamDecl(Parser* parser, void*)
         parser->astBuilder->create<GlobalGenericValueParamDecl>();
     auto nameToken = parser->ReadToken(TokenType::Identifier);
     genericParamDecl->nameAndLoc = NameLoc(nameToken);
-    genericParamDecl->loc = nameToken.loc;
+    genericParamDecl->loc = nameToken.getLoc();
 
     if (AdvanceIf(parser, TokenType::Colon))
     {
@@ -4868,17 +4905,17 @@ static NodeBase* parseIgnoredBlockDecl(Parser* parser, void*)
     for (;;)
     {
         auto token = parser->ReadToken();
-        if (token.type == TokenType::RBrace)
+        if (token.getTypeTag() == TokenType::RBrace)
         {
             remaingingBraceToClose--;
             if (remaingingBraceToClose == 0)
                 break;
         }
-        else if (token.type == TokenType::LBrace)
+        else if (token.getTypeTag() == TokenType::LBrace)
         {
             remaingingBraceToClose++;
         }
-        else if (token.type == TokenType::EndOfFile)
+        else if (token.getTypeTag() == TokenType::EndOfFile)
         {
             break;
         }
@@ -4917,12 +4954,12 @@ static NodeBase* parseRequireCapabilityDecl(Parser* parser, void*)
     while (parser->LookAheadToken(TokenType::Identifier))
     {
         auto capNameToken = parser->ReadToken(TokenType::Identifier);
-        CapabilityName capName = findCapabilityName(capNameToken.getContent());
+        CapabilityName capName = findCapabilityName(capNameToken.getLogicalSpelling());
         if (capName != CapabilityName::Invalid)
             capNames.add(capName);
         else
             parser->sink->diagnose(Diagnostics::UnknownCapability{
-                .capability = capNameToken.getContent(),
+                .capability = capNameToken.getLogicalSpelling(),
                 .location = capNameToken.getLoc()});
         if (AdvanceIf(parser, "+") || AdvanceIf(parser, ","))
             continue;
@@ -4983,7 +5020,7 @@ static AccessorDecl* parseAccessorDecl(Parser* parser)
     Modifiers modifiers = ParseModifiers(parser);
 
     AccessorDecl* decl = nullptr;
-    auto loc = peekToken(parser).loc;
+    auto loc = peekToken(parser).getLoc();
     auto name = peekToken(parser).getName();
     if (AdvanceIf(parser, "get"))
     {
@@ -5056,7 +5093,7 @@ static void parseStorageDeclBody(Parser* parser, ContainerDecl* decl)
             auto accessor = parseAccessorDecl(parser);
             AddMember(decl, accessor);
         }
-        decl->closingSourceLoc = closingToken.loc;
+        decl->closingSourceLoc = closingToken.getLoc();
     }
     else
     {
@@ -5194,7 +5231,7 @@ static Decl* parseSemanticAccessorDecl(Parser* parser)
     Modifiers modifiers = ParseModifiers(parser);
 
     Decl* decl = nullptr;
-    auto loc = peekToken(parser).loc;
+    auto loc = peekToken(parser).getLoc();
     auto name = peekToken(parser).getName();
 
     if (AdvanceIf(parser, "get"))
@@ -5240,12 +5277,12 @@ static void parseSemanticDeclBody(Parser* parser, SemanticDecl* decl)
             if (accessor)
                 AddMember(decl, accessor);
         }
-        decl->closingSourceLoc = closingToken.loc;
+        decl->closingSourceLoc = closingToken.getLoc();
     }
     else
     {
         parser->sink->diagnose(Diagnostics::UnexpectedToken{
-            .tokenType = TokenTypeToString(peekToken(parser).type),
+            .tokenType = TokenTypeToString(peekToken(parser).getTypeTag()),
             .location = parser->tokenReader.peekLoc()});
     }
 }
@@ -6213,14 +6250,7 @@ static DeclBase* ParseDeclWithModifiers(
 {
     DeclBase* decl = nullptr;
 
-    struct RestorePendingModifiersRAII
-    {
-        Modifiers* oldValue;
-        Parser* parser;
-        ~RestorePendingModifiersRAII() { parser->pendingModifiers = oldValue; }
-    };
-    RestorePendingModifiersRAII restorePendingModifiersRAII{parser->pendingModifiers, parser};
-    parser->pendingModifiers = &modifiers;
+    ScopedPendingModifiers modifierContext(parser, modifiers);
 
     auto loc = parser->tokenReader.peekLoc();
     switch (peekTokenType(parser))
@@ -6282,7 +6312,7 @@ static DeclBase* ParseDeclWithModifiers(
                     else
                     {
                         bool isGLSLBuiltinRedeclaration =
-                            parser->tokenReader.peekToken().getContent().startsWith("gl_");
+                            parser->tokenReader.peekToken().getLogicalSpelling().startsWith("gl_");
                         decl = ParseBufferBlockDecl(parser, "", nullptr);
                         if (isGLSLBuiltinRedeclaration)
                         {
@@ -6326,7 +6356,7 @@ static DeclBase* ParseDeclWithModifiers(
             if (!parser->isRecovering)
             {
                 parser->sink->diagnose(Diagnostics::UnexpectedToken{
-                    .tokenType = TokenTypeToString(parser->tokenReader.peekToken().type),
+                    .tokenType = TokenTypeToString(parser->tokenReader.peekToken().getTypeTag()),
                     .location = loc});
             }
             SkipBalancedToken(&parser->tokenReader);
@@ -6665,7 +6695,7 @@ static void parseDecls(Parser* parser, ContainerDecl* containerDecl, MatchedToke
                 tokenReader);
         }
     }
-    containerDecl->closingSourceLoc = closingBraceToken.loc;
+    containerDecl->closingSourceLoc = closingBraceToken.getLoc();
 }
 
 static void parseDeclBody(Parser* parser, ContainerDecl* parent)
@@ -6802,9 +6832,10 @@ Decl* Parser::ParseStruct(StructDecl* decl)
                 if (!LookAheadToken(TokenType::Semicolon))
                 {
                     this->diagnose(Diagnostics::UnexpectedTokenExpectedTokenType{
-                        .actualToken = TokenTypeToString(this->tokenReader.peekToken().type),
+                        .actualToken =
+                            TokenTypeToString(this->tokenReader.peekToken().getTypeTag()),
                         .expectedToken = "';'",
-                        .location = this->tokenReader.peekToken().loc});
+                        .location = this->tokenReader.peekToken().getLoc()});
                 }
                 return decl;
             }
@@ -6908,7 +6939,7 @@ static Decl* parseEnumDecl(Parser* parser)
         {
             // enum class cannot be anonymous
             parser->sink->diagnose(
-                Diagnostics::AnonymousScopedEnum{.classLocation = classToken.loc});
+                Diagnostics::AnonymousScopedEnum{.classLocation = classToken.getLoc()});
         }
     }
     else
@@ -6932,8 +6963,8 @@ static Decl* parseEnumDecl(Parser* parser)
             if (isEnumClass)
             {
                 auto enumClassModifier = parser->astBuilder->create<EnumClassModifier>();
-                enumClassModifier->loc = classToken.loc;
-                enumClassModifier->keywordName = getName(parser, classToken.getContent());
+                enumClassModifier->loc = classToken.getLoc();
+                enumClassModifier->keywordName = getName(parser, classToken.getLogicalSpelling());
                 addModifier(decl, enumClassModifier);
             }
 
@@ -6953,7 +6984,7 @@ static Decl* parseEnumDecl(Parser* parser)
                 parser->ReadToken(TokenType::Comma);
             }
             parser->PopScope();
-            decl->closingSourceLoc = closingToken.loc;
+            decl->closingSourceLoc = closingToken.getLoc();
             return decl;
         });
 }
@@ -7015,7 +7046,7 @@ static Stmt* parseTargetSwitchStmtImpl(Parser* parser, TargetSwitchStmt* stmt)
             {
                 auto token = parser->ReadToken();
                 parser->ReadToken(TokenType::Colon);
-                token.setContent(UnownedStringSlice(""));
+                token.setLogicalSpelling(UnownedStringSlice(""));
                 caseNames.add(token);
             }
             else
@@ -7024,7 +7055,7 @@ static Stmt* parseTargetSwitchStmtImpl(Parser* parser, TargetSwitchStmt* stmt)
         if (caseNames.getCount() == 0)
         {
             parser->sink->diagnose(Diagnostics::UnexpectedTokenExpectedTokenType{
-                .actualToken = TokenTypeToString(parser->tokenReader.peekToken().type),
+                .actualToken = TokenTypeToString(parser->tokenReader.peekToken().getTypeTag()),
                 .expectedToken = "'case' or 'default'",
                 .location = parser->tokenReader.peekLoc()});
             parser->isRecovering = true;
@@ -7064,16 +7095,16 @@ static Stmt* parseTargetSwitchStmtImpl(Parser* parser, TargetSwitchStmt* stmt)
             for (auto caseName : caseNames)
             {
                 TargetCaseStmt* targetCase = parser->astBuilder->create<TargetCaseStmt>();
-                auto cap = findCapabilityName(caseName.getContent());
-                if (caseName.getContent().getLength() && cap == CapabilityName::Invalid)
+                auto cap = findCapabilityName(caseName.getLogicalSpelling());
+                if (caseName.getLogicalSpelling().getLength() && cap == CapabilityName::Invalid)
                 {
                     parser->sink->diagnose(Diagnostics::UnknownTargetName{
-                        .name = caseName.getContent(),
-                        .location = caseName.loc});
+                        .name = caseName.getLogicalSpelling(),
+                        .location = caseName.getLoc()});
                 }
                 targetCase->capability = (int32_t)cap;
                 targetCase->capabilityToken = caseName;
-                targetCase->loc = caseName.loc;
+                targetCase->loc = caseName.getLoc();
                 targetCase->body = bodyStmt;
                 stmt->targetCases.add(targetCase);
             }
@@ -7251,12 +7282,13 @@ Stmt* parseCompileTimeForStmt(Parser* parser)
     if (parser->currentModule->languageVersion >= SLANG_LANGUAGE_VERSION_202C)
     {
         // $for has been removed in Slang 202c
-        parser->sink->diagnose(Diagnostics::CompileTimeForIsRemoved{.location = forTok.loc});
+        parser->sink->diagnose(Diagnostics::CompileTimeForIsRemoved{.location = forTok.getLoc()});
     }
     else if (parser->currentModule->languageVersion >= SLANG_LANGUAGE_VERSION_2025)
     {
         // we'll warn about the deprecation of $for in Slang 2025 and 2026
-        parser->sink->diagnose(Diagnostics::CompileTimeForIsDeprecated{.location = forTok.loc});
+        parser->sink->diagnose(
+            Diagnostics::CompileTimeForIsDeprecated{.location = forTok.getLoc()});
     }
 
     parser->ReadToken(TokenType::LParent);
@@ -7290,7 +7322,7 @@ Stmt* parseCompileTimeForStmt(Parser* parser)
     parser->pushScopeAndSetParent(scopeDecl);
     AddMember(parser->currentScope, varDecl);
 
-    stmt->body = parser->ParseStatement();
+    stmt->body = parser->parseControlFlowBody();
 
     parser->PopScope();
 
@@ -7522,7 +7554,7 @@ bool lookAheadTokenAfterModifiers(Parser* parser, const char* token)
     TokenReader tokenPreview = parser->tokenReader;
     for (;;)
     {
-        if (tokenPreview.peekToken().getContent() == token)
+        if (tokenPreview.peekToken().getLogicalSpelling() == token)
             return true;
         else if (auto syntaxDecl = tryLookUpSyntaxDecl(parser, tokenPreview.peekToken().getName()))
         {
@@ -7638,7 +7670,7 @@ Stmt* Parser::parseBlockStatement(AllowCaseDefaultStatements allowCaseDefault)
     PopScope();
 
     // Save the closing braces source loc
-    blockStatement->closingSourceLoc = closingBraceToken.loc;
+    blockStatement->closingSourceLoc = closingBraceToken.getLoc();
 
     if (!body)
     {
@@ -7719,6 +7751,10 @@ Stmt* Parser::parseIfLetStatement()
     ReadToken("if");
     ReadToken(TokenType::LParent);
 
+    auto condition = astBuilder->create<ExprConditionClause>();
+    FillPosition(condition);
+    ifStatement->condition = condition;
+
     // parse 'let var = X as Y'
     ReadToken("let");
     auto identifierToken = ReadToken(TokenType::Identifier);
@@ -7727,7 +7763,7 @@ Stmt* Parser::parseIfLetStatement()
 
     // insert 'let tempVarDecl = X as Y;'
     auto tempVarDecl = astBuilder->create<LetDecl>();
-    tempVarDecl->nameAndLoc = NameLoc(getName(this, "$OptVar"), identifierToken.loc);
+    tempVarDecl->nameAndLoc = NameLoc(getName(this, "$OptVar"), identifierToken.getLoc());
     tempVarDecl->initExpr = initExpr;
     tempVarDecl->checkState = DeclCheckState::ReadyForParserLookup;
     AddMember(currentScope->containerDecl, tempVarDecl);
@@ -7742,7 +7778,7 @@ Stmt* Parser::parseIfLetStatement()
     tempVarExpr->scope = currentScope;
     FillPosition(tempVarExpr);
     tempVarExpr->name = tempVarDecl->getName();
-    ifStatement->predicate = constructIfLetPredicate(this, tempVarExpr);
+    condition->expr = constructIfLetPredicate(this, tempVarExpr);
 
     ReadToken(TokenType::RParent);
 
@@ -7759,20 +7795,20 @@ Stmt* Parser::parseIfLetStatement()
     memberExpr->name = getName(this, "value");
 
     auto varDecl = astBuilder->create<LetDecl>();
-    varDecl->nameAndLoc = NameLoc(identifierToken.getName(), identifierToken.loc);
-    varDecl->loc = identifierToken.loc;
+    varDecl->nameAndLoc = NameLoc(identifierToken.getName(), identifierToken.getLoc());
+    varDecl->loc = identifierToken.getLoc();
     varDecl->initExpr = memberExpr;
     varDecl->checkState = DeclCheckState::ReadyForParserLookup;
     AddMember(positiveScopeDecl, varDecl);
 
     // Now parse the body with the variable in scope
-    ifStatement->positiveStatement = ParseStatement(ifStatement);
+    ifStatement->positiveStatement = parseControlFlowBody(ifStatement);
     PopScope();
 
     if (LookAheadToken("else"))
     {
         ReadToken("else");
-        ifStatement->negativeStatement = ParseStatement(ifStatement);
+        ifStatement->negativeStatement = parseControlFlowBody(ifStatement);
     }
 
     if (ifStatement->positiveStatement)
@@ -7782,7 +7818,7 @@ Stmt* Parser::parseIfLetStatement()
         varDeclrStatement->decl = varDecl;
 
         SeqStmt* scopedBody = astBuilder->create<SeqStmt>();
-        scopedBody->loc = identifierToken.loc;
+        scopedBody->loc = identifierToken.getLoc();
         scopedBody->stmts.add(varDeclrStatement);
         scopedBody->stmts.add(ifStatement->positiveStatement);
 
@@ -7791,7 +7827,7 @@ Stmt* Parser::parseIfLetStatement()
         // variables for the binding to this lexical scope instead of the
         // enclosing function/block.
         BlockStmt* positiveScopeStmt = astBuilder->create<BlockStmt>();
-        positiveScopeStmt->loc = identifierToken.loc;
+        positiveScopeStmt->loc = identifierToken.getLoc();
         positiveScopeStmt->scopeDecl = positiveScopeDecl;
         positiveScopeStmt->body = scopedBody;
         ifStatement->positiveStatement = positiveScopeStmt;
@@ -7805,16 +7841,24 @@ Stmt* Parser::parseIfLetStatement()
 
 Stmt* Parser::parseControlFlowBody(Stmt* parentStmt)
 {
-    if (getSourceLanguage() != SourceLanguage::HLSL)
-        return ParseStatement(parentStmt);
     if (LookAheadToken(TokenType::LBrace))
         return ParseStatement(parentStmt);
 
-    // Consider `for (int i = 0; i < 2; ++i) for (int i = 0; i < 3; ++i) {}`.
-    // HLSL places each initializer in the containing scope. The outer loop's body has an
-    // implicit scope even without braces, so the inner initializer must belong to that body,
-    // not the block containing the outer loop. We represent the body with an ordinary
-    // `BlockStmt` so checking and debug lowering use the same ownership as a braced body.
+    // An unbraced body has the same scope as the braced form of that body. Consider:
+    //
+    //     value = i;
+    //     if (c) int i = 1;
+    //     return i;
+    //
+    // Both references to `i` read the outer `i`, exactly as with `if (c) { int i = 1; }`,
+    // because the declaration belongs to the body's own scope rather than to the enclosing
+    // block. The same holds for HLSL `for` initializers, which HLSL places in the containing
+    // scope: in `for (int i = 0; i < 2; ++i) for (int i = 0; i < 3; ++i) {}`, the inner
+    // initializer belongs to the outer loop's body, not to the block containing the outer loop.
+    //
+    // We represent the body with an ordinary `BlockStmt`, so checking (which hides a local
+    // until its declaration), `defer` scoping, and debug lowering treat it exactly like a
+    // braced body.
     auto blockStmt = astBuilder->create<BlockStmt>();
     FillPosition(blockStmt);
     blockStmt->scopeDecl = astBuilder->create<ScopeDecl>();
@@ -7826,13 +7870,219 @@ Stmt* Parser::parseControlFlowBody(Stmt* parentStmt)
     return blockStmt;
 }
 
+ConditionClause* Parser::parseConditionClause()
+{
+    bool startsWithDeclaration = doesConditionStartWithDeclaration();
+    if (startsWithDeclaration && getSourceLanguage() == SourceLanguage::HLSL)
+        return parseDeclConditionClause();
+    return parseExprConditionClause(startsWithDeclaration);
+}
+
+ExprConditionClause* Parser::parseExprConditionClause(bool startsWithDeclaration)
+{
+    auto condition = astBuilder->create<ExprConditionClause>();
+    FillPosition(condition);
+    if (startsWithDeclaration)
+    {
+        // The enclosing statement still needs its closing parenthesis and body.
+        // We recover with an incomplete expression and skip the declaration as a unit.
+        sink->diagnose(
+            Diagnostics::VariableDeclarationNotAllowedAsCondition{.location = condition->loc});
+        isRecovering = true;
+        TryRecoverBefore(this, TokenType::RParent);
+        condition->expr = astBuilder->create<IncompleteExpr>();
+        condition->expr->loc = condition->loc;
+    }
+    else
+    {
+        condition->expr = ParseExpression();
+    }
+    return condition;
+}
+
+// Parse the type prefix shared by declaration conditions and their lookahead.
+static TypeSpec parseConditionTypeSpec(Parser* parser, Modifiers& modifiers)
+{
+    auto typeSpec = _parseTypeSpec(parser, modifiers);
+    if (!typeSpec.decl)
+        typeSpec.expr = parseBracketTypeSuffix(parser, typeSpec.expr);
+    return typeSpec;
+}
+
+DeclConditionClause* Parser::parseDeclConditionClause()
+{
+    auto condition = astBuilder->create<DeclConditionClause>();
+    FillPosition(condition);
+
+    // A declaration condition declares one variable. We parse its type and declarator as
+    // for a local declaration, including the distinction between type and declaration modifiers.
+    Modifiers modifiers;
+    ScopedPendingModifiers modifierContext(this, modifiers);
+    modifiers = ParseModifiers(this);
+    auto typeSpec = parseConditionTypeSpec(this, modifiers);
+    if (typeSpec.decl)
+    {
+        // A type definition introduces another declaration in addition to the variable.
+        StringBuilder declType;
+        printDiagnosticArg(declType, typeSpec.decl->astNodeType);
+        sink->diagnose(Diagnostics::DeclNotAllowed{
+            .declType = declType.produceString(),
+            .location = typeSpec.decl->loc});
+
+        // The rejected definition never enters the scope. We keep the variable's
+        // declarator for recovery and give it an incomplete type expression.
+        typeSpec.expr = astBuilder->create<IncompleteExpr>();
+        typeSpec.expr->loc = typeSpec.decl->loc;
+    }
+    auto initDeclarator = parseInitDeclarator(this, kDeclaratorParseOptions_None);
+    if (!initDeclarator.initializer)
+        ReadToken(TokenType::OpAssign);
+
+    if (LookAheadToken(TokenType::Comma))
+    {
+        // A comma may begin another declarator, which the condition grammar has no slot for.
+        // The statement parser still consumes the closing parenthesis after recovery.
+        Unexpected(this, TokenType::RParent);
+        TryRecoverBefore(this, TokenType::RParent);
+    }
+
+    // Completing the declaration makes the name available when the statement parser reads its
+    // body. The initializer was parsed before that name entered the scope.
+    DeclaratorInfo declaratorInfo;
+    declaratorInfo.typeSpec = typeSpec.expr;
+    UnwrapDeclarator(this, initDeclarator, &declaratorInfo);
+    auto containerDecl = currentScope->containerDecl;
+    auto decl = CreateVarDeclForContext(astBuilder, containerDecl);
+    CompleteVarDecl(this, decl, declaratorInfo);
+    CompleteDecl(this, decl, containerDecl, modifiers, nullptr);
+    condition->decl = decl;
+    return condition;
+}
+
+bool Parser::doesConditionStartWithDeclaration()
+{
+    // We first look for tokens that can separate a declaration from an expression.
+    switch (tokenReader.peekTokenType())
+    {
+    case TokenType::Identifier:
+    case TokenType::Scope:
+    case TokenType::LBracket:
+        break;
+    default:
+        return false;
+    }
+
+    // An initialized declarator needs an `=` outside any brackets or parentheses.
+    // Adjacent names also warrant a probe, so we can diagnose a missing initializer in
+    // `if (int count)`. The final parenthesis bounds both probes on malformed input.
+    bool hasDeclarationTokens = false;
+    TokenReader conditionEnd = tokenReader;
+    while (!IsClosingToken(conditionEnd.peekTokenType()))
+    {
+        if (conditionEnd.peekTokenType() == TokenType::OpAssign)
+            hasDeclarationTokens = true;
+        if (SkipBalancedToken(&conditionEnd) == TokenType::Identifier)
+        {
+            if (conditionEnd.peekTokenType() == TokenType::Identifier)
+                hasDeclarationTokens = true;
+        }
+    }
+    if (!hasDeclarationTokens || conditionEnd.peekTokenType() != TokenType::RParent)
+        return false;
+
+    TokenSpan tokens;
+    tokens.m_begin = tokenReader.m_cursor;
+    tokens.m_end = conditionEnd.m_cursor + 1;
+
+    // We try the type and declarator without parsing the initializer. If either
+    // prefix is missing, the real parser starts over with the expression grammar.
+    DiagnosticSink declSink(sink->getSourceManager(), nullptr);
+    auto declProbe = makeConditionLookaheadParser(tokens, &declSink);
+    Modifiers modifiers;
+    ScopedPendingModifiers declModifierContext(&declProbe, modifiers);
+    modifiers = ParseModifiers(&declProbe);
+    parseConditionTypeSpec(&declProbe, modifiers);
+    if (declSink.getErrorCount() != 0)
+        return false;
+
+    auto declarator = parseSemanticDeclarator(&declProbe, kDeclaratorParseOptions_None);
+    if (!declarator.declarator || declSink.getErrorCount() != 0)
+        return false;
+    auto afterDeclarator = declProbe.tokenReader.peekTokenType();
+    if (afterDeclarator != TokenType::OpAssign && afterDeclarator != TokenType::RParent)
+        return false;
+
+    // A declarator can overlap with expression syntax. In
+    // `if (getBuffer(i)[0] = 1, i > 0)`, for example, the apparent type is a
+    // function name and the apparent declarator looks like `(i)[0]`. We prefer a
+    // complete expression parse if it can serve as a predicate. A bare assignment
+    // fails that rule, but an assignment within a comma expression does not.
+    DiagnosticSink exprSink(sink->getSourceManager(), nullptr);
+    auto exprProbe = makeConditionLookaheadParser(tokens, &exprSink);
+    // `parseOptionalInheritanceClause` can run for inline types in expressions.
+    // The expression probe has no declaration modifiers to pass to it.
+    Modifiers emptyModifiers;
+    ScopedPendingModifiers exprModifierContext(&exprProbe, emptyModifiers);
+    auto expr = exprProbe.ParseExpression();
+    if (exprSink.getErrorCount() != 0)
+        return true;
+    if (!exprProbe.LookAheadToken(TokenType::RParent))
+        return true;
+    return as<AssignExpr>(expr) != nullptr;
+}
+
+Parser Parser::makeConditionLookaheadParser(TokenSpan const& tokens, DiagnosticSink* probeSink)
+{
+    // Parsing can introduce declarations or change the module's language version.
+    // The probe can look up names through the live lexical scope, but its declaration
+    // containers belong to a private module. It has no semantic visitor.
+    Parser probe(astBuilder, tokens, probeSink, outerScope, options);
+    probe.namePool = namePool;
+    probe.shouldDeferLambdaBodies = true;
+    probe.currentModule = astBuilder->create<ModuleDecl>();
+    if (currentModule)
+    {
+        probe.currentModule->languageVersion = currentModule->languageVersion;
+        probe.currentModule->ownedScope = currentModule->ownedScope;
+    }
+    else
+    {
+        probe.currentModule->ownedScope = outerScope;
+    }
+
+    auto scopeDecl = astBuilder->create<ScopeDecl>();
+    scopeDecl->parentDecl = probe.currentModule;
+    probe.PushScope(currentScope);
+    probe.PushScope(scopeDecl);
+    return probe;
+}
+
+void Parser::maybePushConditionScope(ScopeStmt* stmt)
+{
+    if (getSourceLanguage() == SourceLanguage::HLSL)
+    {
+        stmt->scopeDecl = astBuilder->create<ScopeDecl>();
+        pushScopeAndSetParent(stmt->scopeDecl);
+    }
+}
+
+void Parser::popConditionScope(ScopeStmt* stmt)
+{
+    if (stmt->scopeDecl)
+    {
+        SLANG_ASSERT(currentScope == stmt->scopeDecl->ownedScope);
+        PopScope();
+    }
+}
+
 IfStmt* Parser::parseIfStatement()
 {
     IfStmt* ifStatement = astBuilder->create<IfStmt>();
     FillPosition(ifStatement);
     ReadToken("if");
     ReadToken(TokenType::LParent);
-    ifStatement->predicate = ParseExpression();
+    maybePushConditionScope(ifStatement);
+    ifStatement->condition = parseConditionClause();
     ReadToken(TokenType::RParent);
     ifStatement->positiveStatement = parseControlFlowBody(ifStatement);
     if (LookAheadToken("else"))
@@ -7840,6 +8090,7 @@ IfStmt* Parser::parseIfStatement()
         ReadToken("else");
         ifStatement->negativeStatement = parseControlFlowBody(ifStatement);
     }
+    popConditionScope(ifStatement);
     ifStatement->afterLoc = tokenReader.peekLoc();
 
     return ifStatement;
@@ -7921,9 +8172,11 @@ WhileStmt* Parser::ParseWhileStatement()
     FillPosition(whileStatement);
     ReadToken("while");
     ReadToken(TokenType::LParent);
-    whileStatement->predicate = ParseExpression();
+    maybePushConditionScope(whileStatement);
+    whileStatement->condition = parseConditionClause();
     ReadToken(TokenType::RParent);
     whileStatement->statement = parseControlFlowBody();
+    popConditionScope(whileStatement);
     return whileStatement;
 }
 
@@ -7934,7 +8187,7 @@ DoWhileStmt* Parser::ParseDoWhileStatement(Stmt* body)
     doWhileStatement->statement = body;
     ReadToken("while");
     ReadToken(TokenType::LParent);
-    doWhileStatement->predicate = ParseExpression();
+    doWhileStatement->condition = parseExprConditionClause(doesConditionStartWithDeclaration());
     ReadToken(TokenType::RParent);
     ReadToken(TokenType::Semicolon);
     return doWhileStatement;
@@ -7962,7 +8215,7 @@ CatchStmt* Parser::ParseDoCatchStatement(Stmt* body)
         }
 
         catchStatement->tryBody = body;
-        catchStatement->handleBody = ParseStatement();
+        catchStatement->handleBody = parseControlFlowBody();
 
         PopScope();
 
@@ -8034,7 +8287,7 @@ DeferStmt* Parser::ParseDeferStatement()
     DeferStmt* deferStatement = astBuilder->create<DeferStmt>();
     FillPosition(deferStatement);
     ReadToken("defer");
-    deferStatement->statement = ParseStatement();
+    deferStatement->statement = parseControlFlowBody();
     return deferStatement;
 }
 
@@ -8071,16 +8324,17 @@ RequireCapabilityStmt* Parser::ParseRequireCapabilityStatement()
     while (true)
     {
         Token capToken = ReadToken(TokenType::Identifier);
-        if (capToken.type != TokenType::Identifier)
+        if (capToken.getTypeTag() != TokenType::Identifier)
             break;
 
-        UnownedStringSlice capNameStr = capToken.getContent();
+        UnownedStringSlice capNameStr = capToken.getLogicalSpelling();
         CapabilityName capName = findCapabilityName(capNameStr);
         if (capName != CapabilityName::Invalid)
             statement->requiredCaps.add(capToken);
         else
-            sink->diagnose(
-                Diagnostics::UnknownCapability{.capability = capNameStr, .location = capToken.loc});
+            sink->diagnose(Diagnostics::UnknownCapability{
+                .capability = capNameStr,
+                .location = capToken.getLoc()});
 
         if (!AdvanceIf(this, TokenType::Comma))
             break;
@@ -8151,7 +8405,7 @@ static Expr* _parseInfixTypeExprSuffix(Parser* parser, Expr* leftExpr, bool allo
         // to gobble up another type expression and form
         // a conjunction type expression.
 
-        auto loc = peekToken(parser).loc;
+        auto loc = peekToken(parser).getLoc();
         if (AdvanceIf(parser, TokenType::OpBitAnd))
         {
             auto rightExpr = _parsePostfixTypeExpr(parser, allowDecl);
@@ -8220,7 +8474,7 @@ Associativity GetAssociativityFromLevel(Precedence level)
 
 Precedence GetOpLevel(Parser* parser, const Token& token)
 {
-    switch (token.type)
+    switch (token.getTypeTag())
     {
     case TokenType::QuestionMark:
         return Precedence::TernaryConditional;
@@ -8276,7 +8530,7 @@ Precedence GetOpLevel(Parser* parser, const Token& token)
         return Precedence::Multiplicative;
     default:
         {
-            const auto content = token.getContent();
+            const auto content = token.getLogicalSpelling();
             if (content == "is" || content == "as")
             {
                 return Precedence::RelationalComparison;
@@ -8293,7 +8547,7 @@ static Expr* parseOperator(Parser* parser)
     {
     case TokenType::QuestionMark:
         opToken = parser->ReadToken();
-        opToken.setContent(UnownedStringSlice::fromLiteral("?:"));
+        opToken.setLogicalSpelling(UnownedStringSlice::fromLiteral("?:"));
         break;
 
     default:
@@ -8302,9 +8556,9 @@ static Expr* parseOperator(Parser* parser)
     }
 
     auto opExpr = parser->astBuilder->create<VarExpr>();
-    opExpr->name = getName(parser, opToken.getContent());
+    opExpr->name = getName(parser, opToken.getLogicalSpelling());
     opExpr->scope = parser->currentScope;
-    opExpr->loc = opToken.loc;
+    opExpr->loc = opToken.getLoc();
 
     return opExpr;
 }
@@ -8330,9 +8584,9 @@ static Expr* parseInfixExprWithPrecedence(Parser* parser, Expr* inExpr, Preceden
             break;
 
         // Special case the "is" and "as" operators.
-        if (opToken.type == TokenType::Identifier)
+        if (opToken.getTypeTag() == TokenType::Identifier)
         {
-            const auto content = opToken.getContent();
+            const auto content = opToken.getLogicalSpelling();
 
             if (content == "is")
             {
@@ -8340,7 +8594,7 @@ static Expr* parseInfixExprWithPrecedence(Parser* parser, Expr* inExpr, Preceden
                 isExpr->value = expr;
                 parser->ReadToken();
                 isExpr->typeExpr = parser->ParseTypeExp();
-                isExpr->loc = opToken.loc;
+                isExpr->loc = opToken.getLoc();
                 expr = isExpr;
                 continue;
             }
@@ -8350,7 +8604,7 @@ static Expr* parseInfixExprWithPrecedence(Parser* parser, Expr* inExpr, Preceden
                 asExpr->value = expr;
                 parser->ReadToken();
                 asExpr->typeExpr = parser->ParseType();
-                asExpr->loc = opToken.loc;
+                asExpr->loc = opToken.getLoc();
                 expr = asExpr;
                 continue;
             }
@@ -8360,7 +8614,7 @@ static Expr* parseInfixExprWithPrecedence(Parser* parser, Expr* inExpr, Preceden
 
         // Special case the `?:` operator since it is the
         // one non-binary case we need to deal with.
-        if (opToken.type == TokenType::QuestionMark)
+        if (opToken.getTypeTag() == TokenType::QuestionMark)
         {
             SelectExpr* select = parser->astBuilder->create<SelectExpr>();
             select->loc = op->loc;
@@ -8390,7 +8644,7 @@ static Expr* parseInfixExprWithPrecedence(Parser* parser, Expr* inExpr, Preceden
             right = parseInfixExprWithPrecedence(parser, right, nextOpPrec);
         }
 
-        if (opToken.type == TokenType::OpAssign)
+        if (opToken.getTypeTag() == TokenType::OpAssign)
         {
             AssignExpr* assignExpr = parser->astBuilder->create<AssignExpr>();
             assignExpr->loc = op->loc;
@@ -8702,10 +8956,10 @@ static IntegerLiteralValue _fixIntegerLiteral(
         {
             // Output a warning that number has been altered
             sink->diagnose(Diagnostics::IntegerLiteralTruncated{
-                .literal = String(token->getContent()),
+                .literal = String(token->getLogicalSpelling()),
                 .type = String(BaseTypeInfo::asText(baseType)),
                 .truncatedValue = String(truncatedValue),
-                .location = token->loc});
+                .location = token->getLoc()});
         }
 
         value = truncatedValue;
@@ -8842,8 +9096,8 @@ static bool _isCast(Parser* parser, Expr* expr)
                 // Rewind
                 parser->tokenReader.setCursor(cursor);
 
-                const bool isBinary = (nextToken.flags & TokenFlag::AfterWhitespace) ==
-                                      (opToken.flags & TokenFlag::AfterWhitespace);
+                const bool isBinary = (nextToken.getFlags() & TokenFlag::AfterWhitespace) ==
+                                      (opToken.getFlags() & TokenFlag::AfterWhitespace);
 
                 // If it's binary it's not a cast
                 return !isBinary;
@@ -8899,7 +9153,11 @@ static Expr* parseLambdaExpr(Parser* parser)
     parser->ReadToken(TokenType::DoubleRightArrow);
     if (parser->LookAheadToken(TokenType::LBrace))
     {
-        lambdaExpr->bodyStmt = parser->parseBlockStatement();
+        // The semantic checker visits the parsed body to infer the return type and
+        // discover captures. The condition probes inspect the syntax around the
+        // lambda and discard their ASTs, so they can skip over its statements.
+        lambdaExpr->bodyStmt =
+            parser->shouldDeferLambdaBodies ? parseOptBody(parser) : parser->parseBlockStatement();
     }
     else
     {
@@ -8927,17 +9185,50 @@ enum class IntegerLiteralUnsignedSuffix
 };
 
 // See docs/language-reference/expressions-literal.md for the rules.
+// Return the type of an integer literal, given its raw value, base,
+// suffixes, and the source language. For Slang-family sources the
+// suffixes and value determine the type through the ladder below; for
+// GLSL the bit-pattern rule takes precedence instead. The caller must
+// narrow the stored value into the returned type, which is load-bearing
+// when they differ (a GLSL sign-bit pattern typed `int`). Overflow
+// diagnoses through `sink`; `*outSignedMinimumIntException` is set only
+// by the Slang ladder, for the `-2147483648`-style idiom whose folded
+// value needs the unary-minus demotion in `parsePrefixExpr` — the GLSL
+// early return below bypasses that mechanism entirely.
 static BaseType _determineIntegerLiteralType(
     IntegerLiteralValue value,
     bool isDecimalBase,
     IntegerLiteralWidthSuffix widthSuffix,
     IntegerLiteralUnsignedSuffix unsignedSuffix,
+    SourceLanguage sourceLanguage,
     Token* token,
     DiagnosticSink* sink,
     bool* outSignedMinimumIntException)
 {
     const uint64_t rawValue = static_cast<uint64_t>(value);
     *outSignedMinimumIntException = false;
+
+    // GLSL 4.60 section 4.1.3: an unsuffixed literal that fits in 32
+    // bits is an `int` carrying the raw bit pattern, so a pattern with
+    // the sign bit set denotes a negative value (`0xf1bbcdcb` is
+    // -239350325), in every spelling — the condition below is
+    // base-independent, matching the vendored glslang reference
+    // compiler, which wraps both hex and decimal literals to `int`.
+    // Only a `u`/`U` suffix selects an unsigned literal, which the
+    // branch below returns for that case. GLSL defines no width
+    // suffixes, so a width-suffixed literal is a Slang extension that
+    // keeps the Slang ladder below. The same ladder also takes
+    // literals that do not fit in 32 bits: GLSL makes those a
+    // compile-time error, but we keep accepting them with the Slang
+    // type rather than rejecting code that used to compile.
+    // `parseIntegerLiteralExpr` narrows the stored value to the chosen
+    // type, which turns the bit pattern into that negative value.
+    if (sourceLanguage == SourceLanguage::GLSL && widthSuffix == IntegerLiteralWidthSuffix::None &&
+        (rawValue <= UINT32_MAX))
+    {
+        return (unsignedSuffix == IntegerLiteralUnsignedSuffix::None) ? BaseType::Int
+                                                                      : BaseType::UInt;
+    }
 
     if (isDecimalBase)
     {
@@ -8982,7 +9273,8 @@ static BaseType _determineIntegerLiteralType(
                 else if (rawValue >= (static_cast<uint64_t>(INT64_MAX) + 2U))
                 {
                     // This is always overflowing.
-                    sink->diagnose(Diagnostics::IntegerLiteralTooLarge{.location = token->loc});
+                    sink->diagnose(
+                        Diagnostics::IntegerLiteralTooLarge{.location = token->getLoc()});
                 }
             }
 
@@ -9004,7 +9296,8 @@ static BaseType _determineIntegerLiteralType(
                 else if (rawValue >= (static_cast<uint64_t>(INT64_MAX) + 2U))
                 {
                     // This is always overflowing.
-                    sink->diagnose(Diagnostics::IntegerLiteralTooLarge{.location = token->loc});
+                    sink->diagnose(
+                        Diagnostics::IntegerLiteralTooLarge{.location = token->getLoc()});
                 }
             }
 
@@ -9128,7 +9421,7 @@ static Expr* parseIntegerLiteralExpr(Parser* parser)
     {
         parser->sink->diagnose(Diagnostics::InvalidIntegerLiteralSuffix{
             .suffix = String(suffix),
-            .location = token.loc});
+            .location = token.getLoc()});
     }
 
     BaseType suffixBaseType;
@@ -9140,6 +9433,7 @@ static Expr* parseIntegerLiteralExpr(Parser* parser)
             isDecimalBase,
             widthSuffix,
             unsignedSuffix,
+            parser->getSourceLanguage(),
             &token,
             parser->sink,
             &signedMinimumIntException);
@@ -9149,7 +9443,19 @@ static Expr* parseIntegerLiteralExpr(Parser* parser)
         suffixBaseType = BaseType::UInt64;
     }
 
-    constExpr->value = value;
+    // The stored value must fit the chosen literal type. The GLSL branch in
+    // `_determineIntegerLiteralType` types some literals `int` whose raw
+    // bit pattern has the sign bit set, and this narrowing is what turns
+    // the pattern into the negative value. Every path of the Slang ladder
+    // returns a type at least as wide as the value (the signed-minimum
+    // exception paths return 64-bit types, and the `z` suffix returns
+    // pointer-sized types, eight bytes on supported hosts), so for Slang
+    // sources this call is a no-op. For GLSL it is load-bearing twice over:
+    // the signed-minimum exception can never be set for an unsuffixed
+    // 32-bit literal, so the `-2147483648` idiom reaches INT_MIN only
+    // through this narrowing, the unary-minus fold in `parsePrefixExpr`,
+    // and the fold-site narrowing there — removing either site breaks it.
+    constExpr->value = _fixIntegerLiteral(suffixBaseType, value, &token, parser->sink);
     constExpr->suffixType = suffixBaseType;
     constExpr->signedMinimumIntException = signedMinimumIntException;
 
@@ -9192,14 +9498,14 @@ static Expr* parseFloatingPointLiteralExpr(Parser* parser)
     case FloatingPointLiteralType::BadSignificand:
         parser->sink->diagnose(Diagnostics::InvalidFloatingPointLiteralNumber{
             .number = String(errorContent),
-            .location = token.loc});
+            .location = token.getLoc()});
         diagnosed = true;
         break;
 
     case FloatingPointLiteralType::BadSuffix:
         parser->sink->diagnose(Diagnostics::InvalidFloatingPointLiteralSuffix{
             .suffix = String(errorContent),
-            .location = token.loc});
+            .location = token.getLoc()});
         diagnosed = true;
         break;
 
@@ -9213,18 +9519,18 @@ static Expr* parseFloatingPointLiteralExpr(Parser* parser)
         if (std::isfinite(value))
         {
             parser->sink->diagnose(Diagnostics::FloatLiteralTooSmall{
-                .literal = String(token.getContent()),
+                .literal = String(token.getLogicalSpelling()),
                 .type = String(BaseTypeInfo::asText(suffixBaseType)),
                 .convertedValue = String(value),
-                .location = token.loc});
+                .location = token.getLoc()});
         }
         else
         {
             parser->sink->diagnose(Diagnostics::FloatLiteralUnrepresentable{
                 .type = String(BaseTypeInfo::asText(suffixBaseType)),
-                .literal = String(token.getContent()),
+                .literal = String(token.getLogicalSpelling()),
                 .convertedValue = String(value),
-                .location = token.loc});
+                .location = token.getLoc()});
         }
         diagnosed = true;
     }
@@ -9232,9 +9538,9 @@ static Expr* parseFloatingPointLiteralExpr(Parser* parser)
     if (precisionLost && !diagnosed)
     {
         parser->sink->diagnose(Diagnostics::FloatHexLiteralPrecisionLost{
-            .literal = String(token.getContent()),
+            .literal = String(token.getLogicalSpelling()),
             .truncatedValue = StringUtil::makeMinimalHexFloat(value),
-            .location = token.loc});
+            .location = token.getLoc()});
         diagnosed = true;
     }
 
@@ -9285,11 +9591,11 @@ static Expr* parseAtomicExpr(Parser* parser)
 
                 auto varExpr = parser->astBuilder->create<VarExpr>();
                 varExpr->scope = parser->currentScope;
-                varExpr->loc = typeToken.loc;
+                varExpr->loc = typeToken.getLoc();
                 varExpr->name = typeToken.getName();
 
                 TypeCastExpr* tcexpr = parser->astBuilder->create<ExplicitCastExpr>();
-                tcexpr->loc = openParen.loc;
+                tcexpr->loc = openParen.getLoc();
 
                 tcexpr->functionExpr = varExpr;
                 tcexpr->arguments.add(parsePrefixExpr(parser));
@@ -9311,14 +9617,14 @@ static Expr* parseAtomicExpr(Parser* parser)
                         // We support empty parentheses `()` as a valid expression to construct an
                         // empty tuple in Slang 2026.
                         base = parser->astBuilder->create<TupleExpr>();
-                        base->loc = openParen.loc;
+                        base->loc = openParen.getLoc();
                     }
                     else
                     {
                         // We don't support empty parentheses `()` as a valid expression prior to
                         // Slang 2026.
-                        parser->diagnose(
-                            Diagnostics::InvalidEmptyParenthesisExpr{.location = openParen.loc});
+                        parser->diagnose(Diagnostics::InvalidEmptyParenthesisExpr{
+                            .location = openParen.getLoc()});
                         base = parser->astBuilder->create<IncompleteExpr>();
                         base->type = parser->astBuilder->getErrorType();
                     }
@@ -9370,7 +9676,7 @@ static Expr* parseAtomicExpr(Parser* parser)
                     }
                     parser->ReadToken(TokenType::RParent);
                     TupleExpr* tupleExpr = parser->astBuilder->create<TupleExpr>();
-                    tupleExpr->loc = openParen.loc;
+                    tupleExpr->loc = openParen.getLoc();
                     tupleExpr->elements = _Move(elementExprs);
                     return tupleExpr;
                 }
@@ -9386,7 +9692,7 @@ static Expr* parseAtomicExpr(Parser* parser)
                     {
                         // Parse as a cast
                         TypeCastExpr* tcexpr = parser->astBuilder->create<ExplicitCastExpr>();
-                        tcexpr->loc = openParen.loc;
+                        tcexpr->loc = openParen.getLoc();
 
                         tcexpr->functionExpr = base;
                         tcexpr->arguments.add(parsePrefixExpr(parser));
@@ -9396,7 +9702,7 @@ static Expr* parseAtomicExpr(Parser* parser)
                     else
                     {
                         ParenExpr* parenExpr = parser->astBuilder->create<ParenExpr>();
-                        parenExpr->loc = openParen.loc;
+                        parenExpr->loc = openParen.getLoc();
                         parenExpr->base = base;
                         return parenExpr;
                     }
@@ -9506,7 +9812,7 @@ static Expr* parseAtomicExpr(Parser* parser)
             auto nameToken = peekToken(parser);
             auto nameAndLoc = NameLoc(nameToken);
             varExpr->name = nameAndLoc.name;
-            if (nameToken.type == TokenType::CompletionRequest)
+            if (nameToken.getTypeTag() == TokenType::CompletionRequest)
             {
                 parser->hasSeenCompletionToken = true;
             }
@@ -9536,7 +9842,7 @@ static Expr* parseAtomicExpr(Parser* parser)
             {
                 if (!parsedExpr->loc.isValid())
                 {
-                    parsedExpr->loc = nameToken.loc;
+                    parsedExpr->loc = nameToken.getLoc();
                 }
                 return parsedExpr;
             }
@@ -9590,7 +9896,7 @@ static Expr* parsePostfixExpr(Parser* parser)
                 indexExpr->baseExpression = expr;
                 parser->FillPosition(indexExpr);
                 auto lBracket = parser->ReadToken(TokenType::LBracket);
-                indexExpr->argumentDelimeterLocs.add(lBracket.loc);
+                indexExpr->argumentDelimeterLocs.add(lBracket.getLoc());
                 while (!parser->tokenReader.isAtEnd())
                 {
                     if (!parser->LookAheadToken(TokenType::RBracket))
@@ -9602,10 +9908,10 @@ static Expr* parsePostfixExpr(Parser* parser)
                     if (!parser->LookAheadToken(TokenType::Comma))
                         break;
                     auto comma = parser->ReadToken(TokenType::Comma);
-                    indexExpr->argumentDelimeterLocs.add(comma.loc);
+                    indexExpr->argumentDelimeterLocs.add(comma.getLoc());
                 }
                 auto rBracket = parser->ReadToken(TokenType::RBracket);
-                indexExpr->argumentDelimeterLocs.add(rBracket.loc);
+                indexExpr->argumentDelimeterLocs.add(rBracket.getLoc());
                 expr = indexExpr;
             }
             break;
@@ -9617,7 +9923,7 @@ static Expr* parsePostfixExpr(Parser* parser)
                 invokeExpr->functionExpr = expr;
                 parser->FillPosition(invokeExpr);
                 auto lParen = parser->ReadToken(TokenType::LParent);
-                invokeExpr->argumentDelimeterLocs.add(lParen.loc);
+                invokeExpr->argumentDelimeterLocs.add(lParen.getLoc());
                 while (!parser->tokenReader.isAtEnd())
                 {
                     if (!parser->LookAheadToken(TokenType::RParent))
@@ -9629,10 +9935,10 @@ static Expr* parsePostfixExpr(Parser* parser)
                     if (!parser->LookAheadToken(TokenType::Comma))
                         break;
                     auto comma = parser->ReadToken(TokenType::Comma);
-                    invokeExpr->argumentDelimeterLocs.add(comma.loc);
+                    invokeExpr->argumentDelimeterLocs.add(comma.getLoc());
                 }
                 auto rParen = parser->ReadToken(TokenType::RParent);
-                invokeExpr->argumentDelimeterLocs.add(rParen.loc);
+                invokeExpr->argumentDelimeterLocs.add(rParen.getLoc());
                 expr = invokeExpr;
             }
             break;
@@ -9868,7 +10174,7 @@ static std::optional<SPIRVAsmOperand> parseSPIRVAsmOperand(Parser* parser)
         const auto tok = parser->ReadToken();
         const auto v = getIntegerLiteralValue(tok, parser->sink);
         if (v < 0 || v > 0xffffffff)
-            parser->diagnose(Diagnostics::SpirvOperandRange{.location = tok.loc});
+            parser->diagnose(Diagnostics::SpirvOperandRange{.location = tok.getLoc()});
         return SPIRVAsmOperand{SPIRVAsmOperand::Literal, tok, nullptr, {}, SpvWord(v)};
     }
     // A literal string
@@ -9887,8 +10193,8 @@ static std::optional<SPIRVAsmOperand> parseSPIRVAsmOperand(Parser* parser)
             // registers must be `__`-prefixed to read as compiler-internal
             // (shader-slang/slang#12108). Integer ids (`%6`) carry no name.
             SLANG_ASSERT(
-                !parser->options.isCoreModule || idToken.type != TokenType::Identifier ||
-                idToken.getContent().startsWith("__"));
+                !parser->options.isCoreModule || idToken.getTypeTag() != TokenType::Identifier ||
+                idToken.getLogicalSpelling().startsWith("__"));
             return SPIRVAsmOperand{SPIRVAsmOperand::Id, idToken};
         }
     }
@@ -9958,7 +10264,7 @@ static std::optional<SPIRVAsmInst> parseSPIRVAsmInst(Parser* parser)
         ret.opcode = *resultOrOpcode;
     }
 
-    const auto& opcodeWord = spirvInfo->opcodes.lookup(ret.opcode.token.getContent());
+    const auto& opcodeWord = spirvInfo->opcodes.lookup(ret.opcode.token.getLogicalSpelling());
     const auto& opInfo = opcodeWord ? spirvInfo->opInfos.lookup(*opcodeWord) : std::nullopt;
     ret.opcode.knownValue = opcodeWord.value_or(SpvOpMax);
 
@@ -9967,8 +10273,8 @@ static std::optional<SPIRVAsmInst> parseSPIRVAsmInst(Parser* parser)
     if (!opInfo && resultOperand)
     {
         parser->diagnose(Diagnostics::UnrecognizedSpirvOpcode{
-            .opcode = ret.opcode.token.getContent(),
-            .location = resultOperand->token.loc});
+            .opcode = ret.opcode.token.getLogicalSpelling(),
+            .location = resultOperand->token.getLoc()});
         return std::nullopt;
     }
 
@@ -9977,8 +10283,8 @@ static std::optional<SPIRVAsmInst> parseSPIRVAsmInst(Parser* parser)
     if (resultOperand && opInfo && opInfo->resultIdIndex == -1)
     {
         parser->diagnose(Diagnostics::SpirvInstructionWithoutResultId{
-            .opcode = ret.opcode.token.getContent(),
-            .location = resultOperand->token.loc});
+            .opcode = ret.opcode.token.getLogicalSpelling(),
+            .location = resultOperand->token.getLoc()});
         return std::nullopt;
     }
 
@@ -9986,8 +10292,8 @@ static std::optional<SPIRVAsmInst> parseSPIRVAsmInst(Parser* parser)
     if (resultTypeOperand && opInfo && opInfo->resultTypeIndex == -1)
     {
         parser->diagnose(Diagnostics::SpirvInstructionWithoutResultTypeId{
-            .opcode = ret.opcode.token.getContent(),
-            .location = resultTypeOperand->token.loc});
+            .opcode = ret.opcode.token.getLogicalSpelling(),
+            .location = resultTypeOperand->token.getLoc()});
     }
 
     //
@@ -10023,12 +10329,13 @@ static std::optional<SPIRVAsmInst> parseSPIRVAsmInst(Parser* parser)
             // assignment in the form of %something = ....
             //
             auto token = parser->tokenReader.peekToken();
-            if (token.getContent().startsWith("Op") ||
-                token.type == TokenType::OpMod && (parser->LookAheadToken(TokenType::OpAssign, 2) ||
-                                                   parser->LookAheadToken(TokenType::Colon, 2)))
+            if (token.getLogicalSpelling().startsWith("Op") ||
+                token.getTypeTag() == TokenType::OpMod &&
+                    (parser->LookAheadToken(TokenType::OpAssign, 2) ||
+                     parser->LookAheadToken(TokenType::Colon, 2)))
             {
                 parser->diagnose(Diagnostics::SpirvInstructionWithTooManyOperands{
-                    .opcode = ret.opcode.token.getContent(),
+                    .opcode = ret.opcode.token.getLogicalSpelling(),
                     .maxOperands = opInfo->maxOperandCount,
                     .location = parser->tokenReader.peekLoc()});
             }
@@ -10054,17 +10361,17 @@ static std::optional<SPIRVAsmInst> parseSPIRVAsmInst(Parser* parser)
     if (ret.opcode.flavor == SPIRVAsmOperand::Flavor::NamedValue &&
         ret.opcode.knownValue == (SpvWord)SpvOpMax)
     {
-        if (ret.opcode.token.type == TokenType::IntegerLiteral)
+        if (ret.opcode.token.getTypeTag() == TokenType::IntegerLiteral)
         {
             Int intVal = -1;
-            StringUtil::parseInt(ret.opcode.token.getContent(), intVal);
+            StringUtil::parseInt(ret.opcode.token.getLogicalSpelling(), intVal);
             ret.opcode.knownValue = (SpvWord)intVal;
         }
         else
         {
             parser->diagnose(Diagnostics::UnrecognizedSpirvOpcode{
-                .opcode = ret.opcode.token.getContent(),
-                .location = ret.opcode.token.loc});
+                .opcode = ret.opcode.token.getLogicalSpelling(),
+                .location = ret.opcode.token.getLoc()});
             return std::nullopt;
         }
     }
@@ -10329,17 +10636,14 @@ static Expr* parsePrefixExpr(Parser* parser)
 
                     newLiteral->signedMinimumIntException = false;
 
-                    // Need to get the basic type, so we can fit to underlying type
-                    if (auto basicExprType = as<BasicExpressionType>(intLit->type.type))
-                    {
-                        value = _fixIntegerLiteral(
-                            basicExprType->getBaseType(),
-                            value,
-                            nullptr,
-                            nullptr);
-                    }
-
-                    newLiteral->value = value;
+                    // Fit the folded value to the literal's type. The parser
+                    // does not assign `type` to a literal, so the type
+                    // recorded in `IntegerLiteralExpr::suffixType` — chosen
+                    // from the suffix and value, and for GLSL from the
+                    // bit-pattern rule — is the only source of the type here.
+                    // For example, `~0xffffffffu` folds to 0 in `uint`.
+                    newLiteral->value =
+                        _fixIntegerLiteral(newLiteral->suffixType, value, nullptr, nullptr);
                 }
 
                 return newLiteral;
@@ -10526,24 +10830,24 @@ static IROp parseIROp(Parser* parser, Token& outToken)
     if (AdvanceIf(parser, TokenType::OpSub))
     {
         outToken = parser->ReadToken();
-        return IROp(-stringToInt(outToken.getContent()));
+        return IROp(-stringToInt(outToken.getLogicalSpelling()));
     }
     else if (parser->LookAheadToken(TokenType::IntegerLiteral))
     {
         outToken = parser->ReadToken();
-        return IROp(stringToInt(outToken.getContent()));
+        return IROp(stringToInt(outToken.getLogicalSpelling()));
     }
     else
     {
         outToken = parser->ReadToken(TokenType::Identifier);
         ;
-        auto op = findIROp(outToken.getContent());
+        auto op = findIROp(outToken.getLogicalSpelling());
 
         if (op == kIROp_Invalid)
         {
             parser->sink->diagnose(Diagnostics::Unimplemented{
                 .feature = "unknown intrinsic op",
-                .location = outToken.loc});
+                .location = outToken.getLoc()});
         }
         return op;
     }
@@ -10673,9 +10977,9 @@ static SlangResult parseSemanticVersion(
     outToken = parser->ReadToken();
     parser->ReadToken(TokenType::RParent);
 
-    UnownedStringSlice content = outToken.getContent();
+    UnownedStringSlice content = outToken.getLogicalSpelling();
     // We allow specified as major.minor or as a string (in quotes)
-    switch (outToken.type)
+    switch (outToken.getTypeTag())
     {
     case TokenType::FloatingPointLiteral:
         {
@@ -10708,7 +11012,7 @@ static NodeBase* parseSPIRVVersionModifier(Parser* parser, void* /*userData*/)
         modifier->version = version;
         return modifier;
     }
-    parser->sink->diagnose(Diagnostics::InvalidSpirvVersion{.location = token.loc});
+    parser->sink->diagnose(Diagnostics::InvalidSpirvVersion{.location = token.getLoc()});
     return nullptr;
 }
 
@@ -10722,7 +11026,7 @@ static NodeBase* parseCUDASMVersionModifier(Parser* parser, void* /*userData*/)
         modifier->version = version;
         return modifier;
     }
-    parser->sink->diagnose(Diagnostics::InvalidCudaSmVersion{.location = token.loc});
+    parser->sink->diagnose(Diagnostics::InvalidCudaSmVersion{.location = token.getLoc()});
     return nullptr;
 }
 
@@ -11009,7 +11313,7 @@ static NodeBase* parseBuiltinTypeModifier(Parser* parser, void* /*userData*/)
     BuiltinTypeModifier* modifier = parser->astBuilder->create<BuiltinTypeModifier>();
     parser->ReadToken(TokenType::LParent);
     modifier->tag =
-        BaseType(stringToInt(parser->ReadToken(TokenType::IntegerLiteral).getContent()));
+        BaseType(stringToInt(parser->ReadToken(TokenType::IntegerLiteral).getLogicalSpelling()));
     parser->ReadToken(TokenType::RParent);
 
     return modifier;
@@ -11020,7 +11324,7 @@ static NodeBase* parseBuiltinRequirementModifier(Parser* parser, void* /*userDat
     BuiltinRequirementModifier* modifier = parser->astBuilder->create<BuiltinRequirementModifier>();
     parser->ReadToken(TokenType::LParent);
     modifier->kind = BuiltinRequirementKind(
-        stringToInt(parser->ReadToken(TokenType::IntegerLiteral).getContent()));
+        stringToInt(parser->ReadToken(TokenType::IntegerLiteral).getLogicalSpelling()));
     parser->ReadToken(TokenType::RParent);
 
     return modifier;
@@ -11039,11 +11343,11 @@ static NodeBase* parseMagicTypeModifierImpl(
 {
     MagicTypeModifier* modifier = parser->astBuilder->create<MagicTypeModifier>();
     parser->ReadToken(TokenType::LParent);
-    modifier->magicName = parser->ReadToken(TokenType::Identifier).getContent();
+    modifier->magicName = parser->ReadToken(TokenType::Identifier).getLogicalSpelling();
     if (AdvanceIf(parser, TokenType::Comma))
     {
-        modifier->tag =
-            uint32_t(stringToInt(parser->ReadToken(TokenType::IntegerLiteral).getContent()));
+        modifier->tag = uint32_t(
+            stringToInt(parser->ReadToken(TokenType::IntegerLiteral).getLogicalSpelling()));
     }
 
     if (kind == MagicTypeModifierKind::Enum)
@@ -11080,8 +11384,8 @@ static NodeBase* parseIntrinsicTypeModifier(Parser* parser, void* /*userData*/)
     modifier->irOp = parseIROp(parser, modifier->opToken);
     while (AdvanceIf(parser, TokenType::Comma))
     {
-        auto operand =
-            uint32_t(stringToInt(parser->ReadToken(TokenType::IntegerLiteral).getContent()));
+        auto operand = uint32_t(
+            stringToInt(parser->ReadToken(TokenType::IntegerLiteral).getLogicalSpelling()));
         modifier->irOperands.add(operand);
     }
     parser->ReadToken(TokenType::RParent);
@@ -11106,12 +11410,12 @@ static NodeBase* parseImplicitConversionModifier(Parser* parser, void* /*userDat
         else
         {
             cost = ConversionCost(
-                stringToInt(parser->ReadToken(TokenType::IntegerLiteral).getContent()));
+                stringToInt(parser->ReadToken(TokenType::IntegerLiteral).getLogicalSpelling()));
         }
         if (AdvanceIf(parser, TokenType::Comma))
         {
             builtinKind = BuiltinConversionKind(
-                stringToInt(parser->ReadToken(TokenType::IntegerLiteral).getContent()));
+                stringToInt(parser->ReadToken(TokenType::IntegerLiteral).getLogicalSpelling()));
         }
         parser->ReadToken(TokenType::RParent);
     }

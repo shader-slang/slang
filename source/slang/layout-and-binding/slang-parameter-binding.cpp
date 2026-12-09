@@ -649,10 +649,10 @@ static LayoutSemanticInfo _extractLayoutSemanticInfo(
     }
 
     LayoutSemanticInfo info = extractHLSLLayoutSemanticInfo(
-        registerToken.getContent(),
-        registerToken.loc,
-        spaceToken->getContent(),
-        spaceToken->loc,
+        registerToken.getLogicalSpelling(),
+        registerToken.getLoc(),
+        spaceToken->getLogicalSpelling(),
+        spaceToken->getLoc(),
         getSink(context));
 
     return info;
@@ -1124,7 +1124,7 @@ static bool _maybeDiagnoseMissingVulkanLayoutModifier(
         UnownedStringSlice registerClassName;
         UnownedStringSlice registerIndexDigits;
         splitNameAndIndex(
-            registerModifier->registerName.getContent(),
+            registerModifier->registerName.getLogicalSpelling(),
             registerClassName,
             registerIndexDigits);
 
@@ -1959,7 +1959,7 @@ struct SimpleSemanticInfo
 
 SimpleSemanticInfo decomposeSimpleSemantic(HLSLSimpleSemantic* semantic)
 {
-    auto composedName = semantic->name.getContent();
+    auto composedName = semantic->name.getLogicalSpelling();
 
     // look for a trailing sequence of decimal digits
     // at the end of the composed name

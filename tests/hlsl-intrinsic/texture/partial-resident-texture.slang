@@ -1,5 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHK):-output-using-type -profile cs_6_7 -xslang -Wno-41024
-//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHK):-output-using-type -render-feature hardware-device -xslang -DVK -xslang -Wno-41024
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHK):-output-using-type -render-feature hardware-device -xslang -Wno-41024
 
 //TEST_INPUT: ubuffer(data=[2], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
@@ -64,7 +64,7 @@ uint getNotMapped()
 {
     // We want to return a status uint that causes `CheckAccessFullyMapped` to return false.
     // These are just educated guesses - actual implementation differ between platforms and drivers.
-#if defined(VK)
+#if defined(TARGETS_VK)
     return 0xFFFFFFFFU;
 #else
     return 0;
@@ -188,7 +188,7 @@ bool TEST_load<T>(
         && (status = getNotMapped(), all(TN(T(1)) == t2DMS.Load(iuv, sampleIndex, offset, status))) && CheckAccessFullyMapped(status)
         && (status = getNotMapped(), all(TN(T(1)) == t2D.Load(iuvs, offset, status))) && CheckAccessFullyMapped(status)
             // SPIRV does not support sparse buffer loads.
-#if !defined(VK)
+#if !defined(TARGETS_VK)
         && (status = getNotMapped(), 2 == outputBuffer.Load(0, status)) && CheckAccessFullyMapped(status)
         && (status = getNotMapped(), 1 == iBuf.Load(0, status)) && CheckAccessFullyMapped(status)
         && (status = getNotMapped(), all(int2(1) == iBuf.Load2(0, status))) && CheckAccessFullyMapped(status)

@@ -2,8 +2,8 @@
 // implementation live in a helper module; a second implementation
 // and the dispatch site are in this file.
 
-//TEST:COMPILE: tests/language-feature/dynamic-dispatch/dispatch-cross-module-helper.slang -o tests/language-feature/dynamic-dispatch/dispatch-cross-module-helper.slang-module
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPILE(id=compile): tests/language-feature/dynamic-dispatch/dispatch-cross-module-helper.slang -o tests/language-feature/dynamic-dispatch/dispatch-cross-module-helper.slang-module
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK, wait=compile):-output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4)
 RWStructuredBuffer<int> outputBuffer;

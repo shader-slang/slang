@@ -8180,22 +8180,22 @@ struct TriangleStream
 };
 
 #define VECTOR_MAP_UNARY(TYPE, COUNT, FUNC, VALUE) \
-    vector<TYPE,COUNT> result; [ForceUnroll(4)] for(int i = 0; i < COUNT; ++i) { result[i] = FUNC(VALUE[i]); } return result
+    do { vector<TYPE,COUNT> result; [ForceUnroll(4)] for(int i = 0; i < COUNT; ++i) { result[i] = FUNC(VALUE[i]); } return result; } while (false)
 
 #define MATRIX_MAP_UNARY(TYPE, ROWS, COLS, FUNC, VALUE) \
-    matrix<TYPE,ROWS,COLS> result; [ForceUnroll(4)] for(int i = 0; i < ROWS; ++i) { result[i] = FUNC(VALUE[i]); } return result
+    do { matrix<TYPE,ROWS,COLS> result; [ForceUnroll(4)] for(int i = 0; i < ROWS; ++i) { result[i] = FUNC(VALUE[i]); } return result; } while (false)
 
 #define VECTOR_MAP_BINARY(TYPE, COUNT, FUNC, LEFT, RIGHT) \
-    vector<TYPE,COUNT> result; [ForceUnroll(4)] for(int i = 0; i < COUNT; ++i) { result[i] = FUNC(LEFT[i], RIGHT[i]); } return result
+    do { vector<TYPE,COUNT> result; [ForceUnroll(4)] for(int i = 0; i < COUNT; ++i) { result[i] = FUNC(LEFT[i], RIGHT[i]); } return result; } while (false)
 
 #define MATRIX_MAP_BINARY(TYPE, ROWS, COLS, FUNC, LEFT, RIGHT) \
-    matrix<TYPE,ROWS,COLS> result; [ForceUnroll(4)] for(int i = 0; i < ROWS; ++i) { result[i] = FUNC(LEFT[i], RIGHT[i]); } return result
+    do { matrix<TYPE,ROWS,COLS> result; [ForceUnroll(4)] for(int i = 0; i < ROWS; ++i) { result[i] = FUNC(LEFT[i], RIGHT[i]); } return result; } while (false)
 
 #define VECTOR_MAP_TRINARY(TYPE, COUNT, FUNC, A, B, C) \
-    vector<TYPE,COUNT> result; [ForceUnroll(4)] for(int i = 0; i < COUNT; ++i) { result[i] = FUNC(A[i], B[i], C[i]); } return result
+    do { vector<TYPE,COUNT> result; [ForceUnroll(4)] for(int i = 0; i < COUNT; ++i) { result[i] = FUNC(A[i], B[i], C[i]); } return result; } while (false)
 
 #define MATRIX_MAP_TRINARY(TYPE, ROWS, COLS, FUNC, A, B, C) \
-    matrix<TYPE,ROWS,COLS> result; [ForceUnroll(4)] for(int i = 0; i < ROWS; ++i) { result[i] = FUNC(A[i], B[i], C[i]); } return result
+    do { matrix<TYPE,ROWS,COLS> result; [ForceUnroll(4)] for(int i = 0; i < ROWS; ++i) { result[i] = FUNC(A[i], B[i], C[i]); } return result; } while (false)
 
 //@public:
 
@@ -19996,6 +19996,7 @@ matrix<T, N, M> WaveShuffle(matrix<T, N, M> value, int lane)
     }
 }
 
+/// Returns the number of active lanes with a lower lane index whose `value` is true.
 /// @category wave
 __glsl_extension(GL_KHR_shader_subgroup_ballot)
 __spirv_version(1.3)
@@ -20007,9 +20008,7 @@ uint WavePrefixCountBits(bool value)
     case glsl:
         __intrinsic_asm "subgroupBallotExclusiveBitCount(subgroupBallot($0))";
     case hlsl: __intrinsic_asm "WavePrefixCountBits($0)";
-    case metal:
-        return __metalCountLanes(
-            __metalBallotInWidth(value) & __metalLanesBelow(WaveGetLaneIndex()));
+    case metal: __intrinsic_asm "simd_prefix_exclusive_sum((uint)($0))";
     case spirv:
         return spirv_asm
         {
@@ -26568,6 +26567,8 @@ struct HitObject
             {
                 OpExtension "SPV_NV_shader_invocation_reorder";
                 OpCapability ShaderInvocationReorderNV;
+                OpExtension "SPV_NV_ray_tracing_motion_blur";
+                OpCapability RayTracingMotionBlurNV;
                 result:$$float = OpHitObjectGetCurrentTimeNV &this
             };
         case spirv:
@@ -26575,6 +26576,8 @@ struct HitObject
             {
                 OpExtension "SPV_EXT_shader_invocation_reorder";
                 OpCapability ShaderInvocationReorderEXT;
+                OpExtension "SPV_NV_ray_tracing_motion_blur";
+                OpCapability RayTracingMotionBlurNV;
                 result:$$float = OpHitObjectGetCurrentTimeEXT &this
             };
         }
@@ -30568,7 +30571,7 @@ $}
 [require(hlsl)]
 void __requirePrelude_hlsl_cm_scale()
 {
-    __requirePrelude("#include \"dx/linalg.h\"");
+    __requirePrelude("#include <dx/linalg.h>");
     __requirePrelude(R"(
 template<
     dx::linalg::ComponentEnum CT,
@@ -30998,6 +31001,15 @@ struct CoopMat
         __target_switch
         {
         case hlsl:
+            // The length depends only on the matrix type, but DXC's `Matrix::Length()` takes a matrix
+            // object. DXC passes an uninitialized object to `dx.op.linAlgMatrixLength` as `undef`, and
+            // the DXIL validator rejects that. We fill the temporary first; the fill is one DXIL
+            // operation and does not read memory.
+            // TODO: Remove the fill when DXC accepts an uninitialized matrix here.
+            // https://github.com/microsoft/DirectXShaderCompiler/issues/9198
+            This tmp;
+            tmp.fill(T(0));
+            return tmp.getCount();
         case cuda:
             This tmp;
             return tmp.getCount();
@@ -35699,6 +35711,10 @@ $}
 ///    }
 /// }
 /// ```
+///
+/// When targeting HLSL with shader model 6.10, this lowers to the thread-scope
+/// `dx::linalg::Matrix::InterlockedAccumulate`, which uses its default alignment of 128 bytes, so
+/// the buffer base address plus `matrixOffset` is expected to be 128-byte aligned.
 [require(cooperative_vector)]
 [require(optix_coopvec)]
 void coopVecOuterProductAccumulate<T : __BuiltinArithmeticType, let M : int, let N : int>(
@@ -35801,6 +35817,9 @@ void coopVecOuterProductAccumulate<T : __BuiltinArithmeticType, let M : int, let
 /// for (int i = 0; i < N; i++)
 ///     atomicAdd(dest[i], v[i]);
 /// ```
+/// When targeting HLSL with shader model 6.10, this lowers to `dx::linalg::InterlockedAccumulate`
+/// with its default alignment of 64 bytes, so the buffer base address plus `offset` is expected to
+/// be 64-byte aligned.
 [ForceInline]
 [require(cooperative_vector)]
 [require(optix_coopvec)]

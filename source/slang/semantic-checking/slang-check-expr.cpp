@@ -58,6 +58,64 @@ void SemanticsContext::ExprLocalScope::addBinding(LetExpr* binding)
     }
 }
 
+/* static */ Expr* SemanticsContext::ExprLocalScope::skipBindings(Expr* expr)
+{
+    while (auto letExpr = as<LetExpr>(expr))
+        expr = letExpr->body;
+    return expr;
+}
+
+Expr* SemanticsContext::ExprLocalScope::hoistBindings(ASTBuilder* astBuilder, Expr* expr)
+{
+    while (auto letExpr = as<LetExpr>(expr))
+    {
+        auto binding = astBuilder->create<LetExpr>();
+        binding->decl = letExpr->decl;
+        binding->loc = letExpr->loc;
+        addBinding(binding);
+        expr = letExpr->body;
+    }
+    return expr;
+}
+
+/// Create a local temporary variable that is initialized with `expr`, and return it.
+///
+/// The temporary is declared in a `ScopeDecl`, so that it is a local variable wherever the
+/// expression appears.
+///
+VarDecl* SemanticsVisitor::createLocalTempVar(Expr* expr)
+{
+    // An expression in a statement already has a `ScopeDecl`: the scope of the enclosing
+    // block. An expression that is not part of a statement does not. Consider this example:
+    //
+    //     interface IFoo { int f(); }
+    //     IFoo makeFoo();
+    //     struct S { int x = makeFoo().f(); }
+    //
+    // Calling `f` opens the existential `makeFoo()`, which moves it into a temporary. The
+    // innermost container around the initial-value expression is the `struct` itself, and a
+    // variable declared there would be another field of `S`; likewise, one declared in a
+    // module would be a global shader parameter. We give such a temporary a `ScopeDecl` of
+    // its own instead. That scope has the container as its parent without being one of its
+    // members, like the scope of a block statement.
+    //
+    ContainerDecl* outerDecl = m_outerScope ? m_outerScope->containerDecl : nullptr;
+    ScopeDecl* scopeDecl = as<ScopeDecl>(outerDecl);
+    if (!scopeDecl)
+    {
+        scopeDecl = m_astBuilder->create<ScopeDecl>();
+        scopeDecl->parentDecl = outerDecl;
+    }
+
+    VarDecl* varDecl = m_astBuilder->create<VarDecl>();
+    scopeDecl->addMember(varDecl);
+    addModifier(varDecl, m_astBuilder->create<LocalTempVarModifier>());
+    varDecl->checkState = DeclCheckState::DefinitionChecked;
+    varDecl->nameAndLoc.loc = expr->loc;
+    varDecl->initExpr = expr;
+    varDecl->type.type = expr->type.type;
+    return varDecl;
+}
 
 /// Move `expr` into a temporary variable and execute `func` on that variable.
 ///
@@ -67,15 +125,7 @@ void SemanticsContext::ExprLocalScope::addBinding(LetExpr* binding)
 template<typename F>
 Expr* SemanticsVisitor::moveTemp(Expr* const& expr, F const& func)
 {
-    VarDecl* varDecl = m_astBuilder->create<VarDecl>();
-    varDecl->parentDecl = nullptr;
-    if (m_outerScope && m_outerScope->containerDecl)
-        m_outerScope->containerDecl->addMember(varDecl);
-    addModifier(varDecl, m_astBuilder->create<LocalTempVarModifier>());
-    varDecl->checkState = DeclCheckState::DefinitionChecked;
-    varDecl->nameAndLoc.loc = expr->loc;
-    varDecl->initExpr = expr;
-    varDecl->type.type = expr->type.type;
+    VarDecl* varDecl = createLocalTempVar(expr);
 
     auto varDeclRef = makeDeclRef(varDecl);
 
@@ -303,6 +353,24 @@ Scope* SemanticsVisitor::getScope(SyntaxNode* node)
         node = declBase->parentDecl;
     }
     return nullptr;
+}
+
+/// Return whether the values of `type` are unsigned integers: `type` is a builtin unsigned
+/// integer type, such as `uint` or `uint64_t`, or an enum type whose tag type is one. For
+/// example, the cases of `enum E : uint64_t` are unsigned, so a case value with bit 63 set is
+/// large rather than negative.
+static bool _isUnsignedIntegerType(ASTBuilder* astBuilder, Type* type)
+{
+    if (auto declRefType = as<DeclRefType>(type))
+    {
+        if (auto enumDeclRef = declRefType->getDeclRef().as<EnumDecl>())
+            type = getTagType(astBuilder, enumDeclRef);
+    }
+    auto basicType = as<BasicExpressionType>(type);
+    if (!basicType)
+        return false;
+    const BaseTypeInfo& info = BaseTypeInfo::getInfo(basicType->getBaseType());
+    return (info.flags & BaseTypeInfo::Flag::Integer) && !(info.flags & BaseTypeInfo::Flag::Signed);
 }
 
 static SourceLoc _getMemberOpLoc(Expr* expr)
@@ -601,9 +669,19 @@ DeclRefExpr* SemanticsVisitor::ConstructDeclRefExpr(
                 expr->type.isLeftValue && as<VarDeclBase>(declRef.getDecl());
 
             // The member's `QualType` supplies its own l-value status. An ordinary instance
-            // member additionally requires an l-value base. Buffer accesses and property
-            // accessors have the separate rules below when the base is not an l-value.
-            if (!baseExpr->type.isLeftValue)
+            // member additionally requires a base that provides writable storage: an l-value,
+            // or a class handle. Buffer accesses and property accessors have the separate rules
+            // below when the base provides no writable storage.
+            //
+            // A class handle names separate object storage, so it provides writable storage
+            // even when the handle itself is not an l-value. Consider
+            // `let box = new Box(); box.value = 1;`: the assignment changes the object without
+            // rebinding `box`. The same rule lets an ordinary class method assign to
+            // `this.value` while `this` itself stays immutable. The member's own qualifiers
+            // still apply, so immutable fields remain unwritable.
+            const bool doesBaseProvideWritableStorage =
+                baseExpr->type.isLeftValue || isClassHandleType(baseExpr->type.type);
+            if (!doesBaseProvideWritableStorage)
             {
                 // A GLSL buffer interface block provides mutable storage even though its
                 // parameter expression is not an l-value. The member is writable only when
@@ -1369,7 +1447,7 @@ bool SemanticsVisitor::isWitnessUncheckedOptional(SubtypeWitness* witness)
         if (!ifStmt)
             continue;
 
-        IsTypeExpr* isType = as<IsTypeExpr>(ifStmt->predicate);
+        IsTypeExpr* isType = as<IsTypeExpr>(getPredicateExpr(ifStmt->condition));
         if (!isType)
             continue;
         VarExpr* var = as<VarExpr>(isType->value);
@@ -2273,6 +2351,10 @@ Expr* SemanticsVisitor::CheckTerm(Expr* term)
     // If we have already checked the expr, don't check again.
     if (term->checked)
     {
+        // If it was checked in its own scope, we hoist its `LetExpr` bindings into the current
+        // scope, as if it had been checked here.
+        if (auto exprLocalScope = getExprLocalScope())
+            return exprLocalScope->hoistBindings(m_astBuilder, term);
         return term;
     }
 
@@ -2433,7 +2515,7 @@ Expr* SemanticsExprVisitor::visitIntegerLiteralExpr(IntegerLiteralExpr* expr)
     //
     if (!expr->type.type)
     {
-        expr->type = m_astBuilder->getBuiltinType(expr->suffixType);
+        expr->type = getIntegerLiteralType(expr);
 
         // Check if we have an overflow diagnostics pending
         if (expr->signedMinimumIntException &&
@@ -2464,6 +2546,27 @@ Expr* SemanticsExprVisitor::visitStringLiteralExpr(StringLiteralExpr* expr)
 IntVal* SemanticsVisitor::getIntVal(IntegerLiteralExpr* expr)
 {
     return m_astBuilder->getIntVal(expr->type.type, expr->value);
+}
+
+Type* SemanticsVisitor::getIntegerLiteralType(IntegerLiteralExpr* expr)
+{
+    return m_astBuilder->getBuiltinType(expr->suffixType);
+}
+
+IntVal* SemanticsVisitor::tryFoldUncheckedLiteralInitializer(Type* type, Expr* initExpr)
+{
+    while (auto parenExpr = as<ParenExpr>(initExpr))
+        initExpr = parenExpr->base;
+
+    IntVal* literalVal = nullptr;
+    if (auto intLitExpr = as<IntegerLiteralExpr>(initExpr))
+        literalVal = m_astBuilder->getIntVal(getIntegerLiteralType(intLitExpr), intLitExpr->value);
+    else if (auto boolLitExpr = as<BoolLiteralExpr>(initExpr))
+        literalVal = m_astBuilder->getIntVal(m_astBuilder->getBoolType(), boolLitExpr->value);
+    if (!literalVal)
+        return nullptr;
+
+    return as<IntVal>(TypeCastIntVal::tryFoldImpl(m_astBuilder, type, literalVal, nullptr));
 }
 
 IntVal* SemanticsVisitor::tryConstantFoldExpr(
@@ -2507,9 +2610,13 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
     if (argCount > kMaxArgs)
         return nullptr;
 
+    const BuiltinOperationKind opKind = getBuiltinOperationKindFromString(
+        getText(funcDeclRef.getName()).getUnownedSlice(),
+        argCount == 1 ? OperatorArity::Unary : OperatorArity::Binary);
+
     // Before checking the operation name, let's look at the arguments
+    List<IntVal*> newArgs;
     IntVal* argVals[kMaxArgs];
-    IntegerLiteralValue constArgVals[kMaxArgs];
     bool allConst = true;
     for (Index a = 0; a < argCount; ++a)
     {
@@ -2518,11 +2625,28 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
         if (!argVal)
             return nullptr;
 
+        if (auto constFirstArg = as<ConstantIntVal>(argVal); constFirstArg && a == 0)
+        {
+            const bool logicalOpsShortCircuit =
+                !getLinkage()->m_optionSet.getBoolOption(CompilerOptionName::DisableShortCircuit);
+            const Index resultArgIndex =
+                getShortCircuitResultArgIndex(opKind, constFirstArg, logicalOpsShortCircuit);
+            if (resultArgIndex == 0)
+                return m_astBuilder->getIntVal(
+                    invokeExpr.getExpr()->type.type,
+                    constFirstArg->getValue() != 0);
+            if (resultArgIndex > 0)
+                return tryFoldIntegerConstantExpression(
+                    getArg(invokeExpr, resultArgIndex),
+                    kind,
+                    circularityInfo);
+        }
+
         argVals[a] = argVal;
 
         if (auto constArgVal = as<ConstantIntVal>(argVal))
         {
-            constArgVals[a] = constArgVal->getValue();
+            newArgs.add(constArgVal);
         }
         else
         {
@@ -2590,9 +2714,6 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
             // re-evaluates once its operands become concrete. This is the same representation
             // the fast path's `BuiltinOperatorExpr` folds to, so there is exactly one `IntVal`
             // form per operator regardless of which path reached it.
-            auto opKind = getBuiltinOperationKindFromString(
-                getText(opName).getUnownedSlice(),
-                argCount == 1 ? OperatorArity::Unary : OperatorArity::Binary);
             if (opKind == BuiltinOperationKind::Unknown)
                 return nullptr;
             return m_astBuilder->getOrCreate<BuiltinOperationIntVal>(
@@ -2604,8 +2725,8 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
         return nullptr;
     }
 
-    // At this point, all the operands had simple integer values, so we are golden.
-    IntegerLiteralValue resultValue = 0;
+    // At this point, all the operands have simple integer values.
+
     // If this is an implicit cast, we can try to fold.
     if (implicitCast)
     {
@@ -2621,157 +2742,22 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
     }
     else
     {
-        auto opName = funcDeclRef.getName();
-
-        // handle unary and binary operators
-        if (opName == getName("-"))
-        {
-            if (argCount == 1)
-            {
-                resultValue = -constArgVals[0];
-            }
-            else if (argCount == 2)
-            {
-                resultValue = constArgVals[0] - constArgVals[1];
-            }
-        }
-        else if (opName == getName("+"))
-        {
-            if (argCount == 1)
-            {
-                resultValue = constArgVals[0];
-            }
-            else if (argCount == 2)
-            {
-                resultValue = static_cast<IntegerLiteralValue>(
-                    static_cast<uint64_t>(constArgVals[0]) +
-                    static_cast<uint64_t>(constArgVals[1]));
-            }
-        }
-        else if (opName == getName("!"))
-        {
-            resultValue = constArgVals[0] == 0;
-        }
-        else if (opName == getName("~"))
-        {
-            resultValue = ~constArgVals[0];
-        }
-        else if (opName == getName("&&"))
-        {
-            if (argCount != 2)
-                return nullptr;
-            resultValue = (constArgVals[0] != 0) && (constArgVals[1] != 0);
-        }
-        else if (opName == getName("||"))
-        {
-            if (argCount != 2)
-                return nullptr;
-            resultValue = (constArgVals[0] != 0) || (constArgVals[1] != 0);
-        }
-
-        // Unsigned/bitwise operators (bit pattern preserved, uint64_t cast is correct)
-#define CASE_UINT(OP)                                                                         \
-    else if (opName == getName(#OP)) do                                                       \
-    {                                                                                         \
-        if (argCount != 2)                                                                    \
-            return nullptr;                                                                   \
-        resultValue =                                                                         \
-            static_cast<uint64_t>(constArgVals[0]) OP static_cast<uint64_t>(constArgVals[1]); \
-    }                                                                                         \
-    while (0)
-
-        CASE_UINT(*);
-        CASE_UINT(&);
-        CASE_UINT(|);
-        CASE_UINT(^);
-        CASE_UINT(!=);
-        CASE_UINT(==);
-#undef CASE_UINT
-
-        // Signed comparison operators (uint64_t cast would break e.g. (-1 < 0))
-        else if (opName == getName(">="))
-        {
-            if (argCount != 2)
-                return nullptr;
-            resultValue = constArgVals[0] >= constArgVals[1];
-        }
-        else if (opName == getName("<="))
-        {
-            if (argCount != 2)
-                return nullptr;
-            resultValue = constArgVals[0] <= constArgVals[1];
-        }
-        else if (opName == getName("<"))
-        {
-            if (argCount != 2)
-                return nullptr;
-            resultValue = constArgVals[0] < constArgVals[1];
-        }
-        else if (opName == getName(">"))
-        {
-            if (argCount != 2)
-                return nullptr;
-            resultValue = constArgVals[0] > constArgVals[1];
-        }
-
-        // Shift operators: guard negative count (UB), use modulo for width
-        else if (opName == getName("<<"))
-        {
-            if (argCount != 2)
-                return nullptr;
-            if (constArgVals[1] < 0)
-                return nullptr;
-            const auto shiftCount =
-                static_cast<std::make_unsigned_t<IRIntegerValue>>(constArgVals[1]) %
-                std::numeric_limits<std::make_unsigned_t<IRIntegerValue>>::digits;
-            resultValue = static_cast<IntegerLiteralValue>(
-                static_cast<std::make_unsigned_t<IntegerLiteralValue>>(constArgVals[0])
-                << shiftCount);
-        }
-        else if (opName == getName(">>"))
-        {
-            if (argCount != 2)
-                return nullptr;
-            if (constArgVals[1] < 0)
-                return nullptr;
-            const auto shiftCount =
-                static_cast<std::make_unsigned_t<IRIntegerValue>>(constArgVals[1]) %
-                std::numeric_limits<std::make_unsigned_t<IRIntegerValue>>::digits;
-            resultValue = constArgVals[0] >> shiftCount;
-        }
-        // binary operators with chance of divide-by-zero
-        // TODO: issue a suitable error in that case
-#define CASE(OP)                                          \
-    else if (opName == getName(#OP)) do                   \
-    {                                                     \
-        if (argCount != 2)                                \
-            return nullptr;                               \
-        if (!constArgVals[1])                             \
-            return nullptr;                               \
-        resultValue = constArgVals[0] OP constArgVals[1]; \
-    }                                                     \
-    while (0)
-        CASE(/);
-        CASE(%);
-#undef CASE
-        else if (opName == getName("?:"))
-        {
-            if (argCount != 3)
-                return nullptr;
-            if (constArgVals[0] != 0)
-                resultValue = constArgVals[1];
-            else
-                resultValue = constArgVals[2];
-        }
-        // TODO(tfoley): more cases
-        else
-        {
+        if (opKind == BuiltinOperationKind::Unknown)
             return nullptr;
-        }
-    }
 
-    IntVal* result = m_astBuilder->getIntVal(invokeExpr.getExpr()->type.type, resultValue);
-    return result;
+        // special case for unary +, which returns identity
+        if (opKind == BuiltinOperationKind::Add && argCount == 1)
+            return argVals[0];
+
+        // delegate to builtin ops folder
+        return BuiltinOperationIntVal::tryFoldImpl(
+            m_astBuilder,
+            invokeExpr.getExpr()->type.type,
+            opKind,
+            newArgs,
+            getFoldDiagnosticSink(circularityInfo),
+            funcDeclRefExpr.getExpr()->loc);
+    }
 }
 
 bool SemanticsVisitor::_checkForCircularityInConstantFolding(
@@ -2803,7 +2789,8 @@ bool SemanticsVisitor::_checkForCircularityInConstantFolding(
 IntVal* SemanticsVisitor::tryConstantFoldDeclRef(
     DeclRef<VarDeclBase> const& declRef,
     ConstantFoldingKind kind,
-    ConstantFoldingCircularityInfo* circularityInfo)
+    ConstantFoldingCircularityInfo* circularityInfo,
+    bool isDeclarationCheck)
 {
     auto decl = declRef.getDecl();
 
@@ -2886,8 +2873,37 @@ IntVal* SemanticsVisitor::tryConstantFoldDeclRef(
         return nullptr;
 
     ensureDecl(declRef.getDecl(), DeclCheckState::DefinitionChecked);
+
+    // Checking the declaration folds its initializer and stores the result in `decl->val`. We
+    // reuse a stored concrete constant instead of folding the initializer again, because a
+    // `ConstantIntVal` does not depend on generic arguments, so it is the value of every
+    // reference to the declaration.
+    if (auto constantVal = as<ConstantIntVal>(decl->val))
+        return constantVal;
+
+    // A use of the declaration folds the same initializer that checking the declaration folded,
+    // unless the use supplies generic arguments or the type through which the member was looked
+    // up. Only in those cases can the use see operand values that the declaration check could
+    // not, so only then does it report fold diagnostics again.
+    //
+    // TODO: Every use with the same arguments reports the same failure again. For example, two
+    // uses of `Generic<0>.quotient` where `quotient = 10 / N` each report the division by zero
+    // at the initializer. Reporting each failure once requires recording the reported failures
+    // by operation site and concrete operands.
+    SubstitutionSet substitutions(declRef);
     ConstantFoldingCircularityInfo newCircularityInfo(declRef, circularityInfo);
+    newCircularityInfo.reportsFoldDiagnostics =
+        isDeclarationCheck || !isInitializerFoldedByDeclarationCheck(decl) ||
+        substitutions.findGenericAppDeclRef() || substitutions.findLookupDeclRef();
     return tryConstantFoldExpr(getInitExpr(m_astBuilder, declRef), kind, &newCircularityInfo);
+}
+
+DiagnosticSink* SemanticsVisitor::getFoldDiagnosticSink(
+    ConstantFoldingCircularityInfo* circularityInfo)
+{
+    if (circularityInfo && !circularityInfo->reportsFoldDiagnostics)
+        return nullptr;
+    return getSink();
 }
 
 IntVal* SemanticsVisitor::tryConstantFoldBuiltinOperatorExpr(
@@ -2919,7 +2935,7 @@ IntVal* SemanticsVisitor::tryConstantFoldBuiltinOperatorExpr(
             resultType,
             op,
             argVals,
-            getSink(),
+            getFoldDiagnosticSink(circularityInfo),
             e->loc)))
         return folded;
 
@@ -3282,11 +3298,14 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
         {
             if (auto floatLitExpr = typeCastOperand.as<FloatingPointLiteralExpr>())
             {
-                // When explicitly casting from float type to integer type, let's fold it as
-                // an integer value.
-                const IntegerLiteralValue value =
-                    IntegerLiteralValue(floatLitExpr.getExpr()->value);
-                val = m_astBuilder->getIntVal(substType, value);
+                // An explicit cast of a floating-point literal to an integer type folds to the
+                // integer value of the literal, truncated toward zero, when that value fits.
+                val = TypeCastIntVal::tryFoldFromFloat(
+                    m_astBuilder,
+                    substType,
+                    floatLitExpr.getExpr()->value,
+                    getFoldDiagnosticSink(circularityInfo),
+                    expr.getExpr()->loc);
             }
         }
 
@@ -3658,12 +3677,21 @@ Expr* SemanticsExprVisitor::visitIndexExpr(IndexExpr* subscriptExpr)
                 nullptr,
                 ConstantFoldingKind::SpecializationConstant);
 
-            // Validate that array size is non-negative.
+            // Validate that the array size is non-negative and fits in `int`, the type in which
+            // `ArrayExpressionType` stores it. The size keeps the type of its expression here,
+            // so an unsigned size such as `0xFFFFFFFFu` is too large rather than negative.
             if (auto constElementCount = as<ConstantIntVal>(elementCount))
             {
-                if (constElementCount->getValue() < 0)
+                const IntegerLiteralValue size = constElementCount->getValue();
+                if (size < 0 && !_isUnsignedIntegerType(m_astBuilder, constElementCount->getType()))
                 {
                     getSink()->diagnose(Diagnostics::InvalidArraySize{
+                        .location = subscriptExpr->indexExprs[0]->loc});
+                    return CreateErrorExpr(subscriptExpr);
+                }
+                if (uint64_t(size) > uint64_t(INT32_MAX))
+                {
+                    getSink()->diagnose(Diagnostics::ArraySizeTooLarge{
                         .location = subscriptExpr->indexExprs[0]->loc});
                     return CreateErrorExpr(subscriptExpr);
                 }
@@ -3795,6 +3823,21 @@ Expr* SemanticsExprVisitor::visitTupleExpr(TupleExpr* expr)
 
 void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
 {
+    // Consider `void use(MyClass c) { c = new MyClass(); }`. An input parameter of class type is
+    // an immutable reference to its object (see `getTypeForDeclRef`), so we explain why the
+    // parameter cannot be rebound.
+    if (auto varExpr = as<VarExpr>(expr))
+    {
+        if (!expr->type.isLeftValue && isClassHandleType(expr->type.type) &&
+            varExpr->declRef.is<ParamDecl>())
+        {
+            getSink()->diagnose(Diagnostics::ClassHandleIsNotAssignable{
+                .name = getText(varExpr->declRef.getName()),
+                .expr = expr});
+        }
+        return;
+    }
+
     // We will try to handle expressions of the form:
     //
     //      e ::= "this"
@@ -3802,6 +3845,13 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
     //          | e [ expr ]
     //
     // We will unwrap the `e.name` and `e[expr]` cases in a loop.
+    //
+    // A class member declared in source always receives `this` with the `In` mode, because
+    // receiver-mode specifiers such as `[mutating]` are rejected on class members, so suggesting
+    // `[mutating]` would be wrong for it. A member reached through a class handle is writable
+    // unless the member itself is immutable (see `ConstructDeclRefExpr`), so the receiver cannot
+    // be the reason such an assignment fails, and we stop as soon as the walk reaches a
+    // class-typed base.
     Expr* e = expr;
     for (;;)
     {
@@ -3821,13 +3871,23 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
         {
             return;
         }
+
+        if (isClassHandleType(e->type.type))
+            return;
     }
 
     // Check if we're trying to assign to a non-l-value (const variable, immutable member, etc.)
-    if (!expr->type.isLeftValue)
-    {
+    if (expr->type.isLeftValue)
+        return;
+
+    // Consider `class Counter { void reset() { this = new Counter(); } }`. The class receiver is
+    // passed by value, so the assignment could only rebind a local copy that the caller never
+    // observes; we explain that rather than suggesting `[mutating]`, which a class member
+    // cannot use.
+    if (as<ThisExpr>(expr) && isClassHandleType(expr->type.type))
+        getSink()->diagnose(Diagnostics::ClassHandleIsNotAssignable{.name = "this", .expr = expr});
+    else
         getSink()->diagnose(Diagnostics::AttemptingToAssignToConstVariable{.expr = expr});
-    }
 }
 
 Expr* SemanticsVisitor::checkAssignWithCheckedOperands(AssignExpr* expr)
@@ -4238,8 +4298,8 @@ static bool _exprsDefinitelyAlias(Expr* a, Expr* b)
 /// the call, rather than a copy of it.
 static bool _mayParamBeReferenceToArgumentStorage(ParamPassingMode mode)
 {
-    // An `in` parameter may become a borrow in `transformParamsToConstRef`, but that borrow is
-    // never a reference to argument storage the call can modify.
+    // An `in` parameter may become a borrow in `transformByValueParamsToBorrows`, but that borrow
+    // is never a reference to argument storage the call can modify.
     if (mode == ParamPassingMode::In)
         return false;
 
@@ -5234,6 +5294,16 @@ Type* SemanticsExprVisitor::getBuiltinArithmeticCommonType(Type* left, Type* rig
     return createVectorType(commonElementType, elementCount);
 }
 
+/// Return whether `expr` calls the `&&` or `||` operator.
+static bool isLogicOperator(InvokeExpr* expr)
+{
+    auto varExpr = as<VarExpr>(expr->functionExpr);
+    if (!varExpr)
+        return false;
+    auto name = getText(varExpr->name);
+    return name == "&&" || name == "||";
+}
+
 Expr* SemanticsExprVisitor::convertToLogicOperatorExpr(InvokeExpr* expr)
 {
     LogicOperatorShortCircuitExpr* newExpr = nullptr;
@@ -5247,7 +5317,7 @@ Expr* SemanticsExprVisitor::convertToLogicOperatorExpr(InvokeExpr* expr)
 
     if (auto varExpr = as<VarExpr>(expr->functionExpr))
     {
-        if ((getText(varExpr->name) == "&&") || (getText(varExpr->name) == "||"))
+        if (isLogicOperator(expr))
         {
             // We only use short-circuiting in scalar input, will fall back
             // to non-short-circuiting in vector input.
@@ -5314,10 +5384,18 @@ Expr* SemanticsExprVisitor::visitInvokeExpr(InvokeExpr* expr)
         OperandTryCoverageRAII operandTryCoverage(
             this,
             shouldDeferArgumentTryCoverage(expr) ? &pendingTryCoverage : nullptr);
-        // Next check the argument expressions
-        for (auto& arg : expr->arguments)
+        // Next check the argument expressions. The right operand of a short-circuiting `&&` or
+        // `||` and the arms of `?:` may be skipped at run time, so we check each of them in its
+        // own scope: their temporaries are then evaluated only when the operand is.
+        Index firstConditionalArg = expr->arguments.getCount();
+        if (as<SelectExpr>(expr) || (m_shouldShortCircuitLogicExpr && isLogicOperator(expr)))
+            firstConditionalArg = 1;
+        for (Index i = 0; i < expr->arguments.getCount(); i++)
         {
-            arg = CheckExpr(arg);
+            auto& arg = expr->arguments[i];
+            arg = i < firstConditionalArg
+                      ? CheckExpr(arg)
+                      : SemanticsVisitor(withExprLocalScope(nullptr)).CheckExpr(arg);
         }
     }
 
@@ -6149,6 +6227,18 @@ struct HigherOrderInvokeExprCheckingActions
         return declRef.as<CallableDecl>();
     }
 
+    // Returns whether a checked candidate binds a receiver-taking method to a value.
+    // For example, `fwd_diff(obj.eval<float>)` can contain several specialized member
+    // candidates. Each binds `obj`, while `Type.eval<float>` leaves the receiver unbound
+    // and a static method has no effective `this` parameter.
+    bool isInstanceBoundMethod(SemanticsVisitor* semantics, Expr* funcExpr)
+    {
+        auto innerExpr = getInnerMostExprFromHigherOrderExpr(funcExpr);
+        auto callableDeclRef = getBaseFunctionDeclRef(semantics, funcExpr);
+        return as<MemberExpr>(innerExpr) && callableDeclRef &&
+               semantics->findEffectiveThisParamInfo(callableDeclRef).has_value();
+    }
+
     /// Return whether `funcExpr`, the function that a `fwd_diff` or `bwd_diff` differentiates, has
     /// a reference parameter and a differentiability attribute. Such a function has already been
     /// rejected at its declaration, so the caller gives the expression an error type instead of
@@ -6324,7 +6414,13 @@ static Expr* _checkHigherOrderInvokeExpr(
 {
     // Check/Resolve inner function declaration.
     SemanticsVisitor subVisitor(semantics->getShared());
-    subVisitor = subVisitor.withSink(semantics->getSink()).allowStaticReferenceToNonStaticMember();
+    // An existential receiver is opened into the caller's expression-local scope. A nested
+    // derivative checks its own operand under the caller's rules.
+    subVisitor = subVisitor.withSink(semantics->getSink())
+                     .withExprLocalScope(semantics->getExprLocalScope());
+    if (!as<HigherOrderInvokeExpr>(expr->baseFunction) ||
+        semantics->getAllowStaticReferenceToNonStaticMember())
+        subVisitor = subVisitor.allowStaticReferenceToNonStaticMember();
     // expr->baseFunction = subVisitor.CheckExpr(expr->baseFunction);
     expr->baseFunction = subVisitor.dispatchExpr(expr->baseFunction, subVisitor);
     expr->baseFunction =
@@ -6335,45 +6431,77 @@ static Expr* _checkHigherOrderInvokeExpr(
 
     auto astBuilder = semantics->getASTBuilder();
 
-    // If base is overloaded expr, we want to return an overloaded expr as check result.
-    // This is done by pushing the `differentiate` operator to each item in the overloaded expr.
+    // Where a method is only named, as by a derivative attribute, its receiver is not used.
+    bool rejectInstanceBoundMethods = !semantics->getAllowStaticReferenceToNonStaticMember();
+    Expr* rejectedCandidate = nullptr;
+    OverloadedExpr2* result = nullptr;
+
+    // Push the higher-order operator into each checked candidate. Keep static overloads
+    // available even when other candidates bind a method to an instance.
     if (auto overloadedExpr = as<OverloadedExpr>(expr->baseFunction))
     {
-        OverloadedExpr2* result = astBuilder->create<OverloadedExpr2>();
+        result = astBuilder->create<OverloadedExpr2>();
         for (auto item : overloadedExpr->lookupResult2)
         {
-            auto lookupResultExpr = semantics->ConstructLookupResultExpr(
+            auto lookupResultExpr = subVisitor.ConstructLookupResultExpr(
                 item,
-                nullptr,
+                overloadedExpr->base,
                 overloadedExpr->name,
                 overloadedExpr->loc,
-                nullptr);
+                overloadedExpr->originalExpr);
+            if (rejectInstanceBoundMethods &&
+                actions->isInstanceBoundMethod(semantics, lookupResultExpr))
+            {
+                rejectedCandidate = lookupResultExpr;
+                continue;
+            }
             auto candidateExpr = actions->createHigherOrderInvokeExpr(semantics);
             actions->fillHigherOrderInvokeExpr(candidateExpr, semantics, lookupResultExpr);
             candidateExpr->loc = expr->loc;
             result->candidateExprs.add(candidateExpr);
         }
-        result->type.type = astBuilder->getOverloadedType();
-        result->loc = expr->loc;
-        return result;
     }
     else if (auto overloadedExpr2 = as<OverloadedExpr2>(expr->baseFunction))
     {
-        OverloadedExpr2* result = astBuilder->create<OverloadedExpr2>();
+        result = astBuilder->create<OverloadedExpr2>();
         for (auto item : overloadedExpr2->candidateExprs)
         {
+            if (rejectInstanceBoundMethods && actions->isInstanceBoundMethod(semantics, item))
+            {
+                rejectedCandidate = item;
+                continue;
+            }
             auto candidateExpr = actions->createHigherOrderInvokeExpr(semantics);
             actions->fillHigherOrderInvokeExpr(candidateExpr, semantics, item);
             candidateExpr->loc = expr->loc;
             result->candidateExprs.add(candidateExpr);
         }
-        result->type.type = astBuilder->getOverloadedType();
-        result->loc = expr->loc;
-        return result;
+    }
+    else
+    {
+        if (rejectInstanceBoundMethods &&
+            actions->isInstanceBoundMethod(semantics, expr->baseFunction))
+        {
+            rejectedCandidate = expr->baseFunction;
+        }
+        else
+        {
+            actions->fillHigherOrderInvokeExpr(expr, semantics, expr->baseFunction);
+            return expr;
+        }
     }
 
-    actions->fillHigherOrderInvokeExpr(expr, semantics, expr->baseFunction);
-    return expr;
+    if (rejectedCandidate && (!result || result->candidateExprs.getCount() == 0))
+    {
+        semantics->getSink()->diagnose(Diagnostics::NonStaticMemberFunctionNotAllowedAsDiffOperand{
+            .func = actions->getBaseFunctionDeclRef(semantics, rejectedCandidate).getDecl(),
+            .expr = rejectedCandidate});
+        return semantics->CreateErrorExpr(expr);
+    }
+
+    result->type.type = astBuilder->getOverloadedType();
+    result->loc = expr->loc;
+    return result;
 }
 
 Expr* SemanticsExprVisitor::visitForwardDifferentiateExpr(ForwardDifferentiateExpr* expr)
@@ -10136,9 +10264,8 @@ Expr* SemanticsVisitor::checkThisExprWithoutCapturing(ThisExpr* expr)
             if (thisParamInfo)
             {
                 expr->type.type = thisParamInfo->type;
-                expr->type.isLeftValue = isThisExprWritable(
-                    getDefaultDeclRef(funcDeclBase).as<CallableDecl>(),
-                    *thisParamInfo);
+                expr->type.isLeftValue =
+                    doesParamPassingModeIndicateWritableStorage(thisParamInfo->mode);
                 return expr;
             }
         }
@@ -10603,8 +10730,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
             // operands, so this is a definite error rather than a recovery guess.
             failed = true;
             getSink()->diagnose(Diagnostics::SpirvInstructionTakesNoOperands{
-                .opcode = inst.opcode.token.getContent(),
-                .location = inst.opcode.token.loc});
+                .opcode = inst.opcode.token.getLogicalSpelling(),
+                .location = inst.opcode.token.getLoc()});
             continue;
         }
         int resultIdIndex = -1;
@@ -10636,8 +10763,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
             {
                 failed = true;
                 getSink()->diagnose(Diagnostics::SpirvInstructionWithNotEnoughOperands{
-                    .opcode = inst.opcode.token.getContent(),
-                    .location = inst.opcode.token.loc});
+                    .opcode = inst.opcode.token.getLogicalSpelling(),
+                    .location = inst.opcode.token.getLoc()});
                 continue;
             }
             auto& resultIdOperand = inst.operands[resultIdIndex];
@@ -10646,8 +10773,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
             {
                 failed = true;
                 getSink()->diagnose(Diagnostics::SpirvIdRedefinition{
-                    .id = resultIdOperand.token.getContent(),
-                    .location = inst.opcode.token.loc});
+                    .id = resultIdOperand.token.getLogicalSpelling(),
+                    .location = inst.opcode.token.getLoc()});
                 continue;
             }
         }
@@ -10702,29 +10829,29 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
                     // does have forward references for decorations and such
                     if (!isLast)
                     {
-                        getSink()->diagnose(
-                            Diagnostics::MisplacedResultIdMarker{.location = operand.token.loc});
+                        getSink()->diagnose(Diagnostics::MisplacedResultIdMarker{
+                            .location = operand.token.getLoc()});
                         getSink()->diagnose(Diagnostics::ConsiderOpCopyObject{});
                     }
                 }
                 else if (operand.flavor == SPIRVAsmOperand::NamedValue)
                 {
                     // First try and look it up with the knowledge of this operand's type
-                    auto enumValue =
-                        spirvInfo->allEnums.lookup({baseOperandType, operand.token.getContent()});
+                    auto enumValue = spirvInfo->allEnums.lookup(
+                        {baseOperandType, operand.token.getLogicalSpelling()});
                     // Then fall back to with the type prefix
                     if (!enumValue)
-                        enumValue =
-                            spirvInfo->allEnumsWithTypePrefix.lookup(operand.token.getContent());
+                        enumValue = spirvInfo->allEnumsWithTypePrefix.lookup(
+                            operand.token.getLogicalSpelling());
                     // Then see if it's an opcode (for OpSpecialize)
                     if (!enumValue)
-                        enumValue = spirvInfo->opcodes.lookup(operand.token.getContent());
+                        enumValue = spirvInfo->opcodes.lookup(operand.token.getLogicalSpelling());
                     if (inst.opcode.knownValue == SpvOpExtInst)
                     {
                         if (!enumValue)
                         {
                             GLSLstd450 val;
-                            if (lookupGLSLstd450(operand.token.getContent(), val))
+                            if (lookupGLSLstd450(operand.token.getLogicalSpelling(), val))
                             {
                                 enumValue = (SpvWord)val;
                             }
@@ -10734,8 +10861,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
                     {
                         failed = true;
                         getSink()->diagnose(Diagnostics::SpirvUnableToResolveName{
-                            .name = operand.token.getContent(),
-                            .location = operand.token.loc});
+                            .name = operand.token.getLogicalSpelling(),
+                            .location = operand.token.getLoc()});
                         return;
                     }
 
@@ -10748,13 +10875,13 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
                     auto builtinVarKind =
                         spirvInfo->allEnums.lookup(SPIRVCoreGrammarInfo::QualifiedEnumName{
                             spirvInfo->operandKinds.lookup(UnownedStringSlice("BuiltIn")).value(),
-                            operand.token.getContent()});
+                            operand.token.getLogicalSpelling()});
                     if (!builtinVarKind)
                     {
                         failed = true;
                         getSink()->diagnose(Diagnostics::SpirvUnableToResolveName{
-                            .name = operand.token.getContent(),
-                            .location = operand.token.loc});
+                            .name = operand.token.getLogicalSpelling(),
+                            .location = operand.token.getLoc()});
                         return;
                     }
                     operand.knownValue = builtinVarKind.value();
@@ -10765,8 +10892,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
                     {
                         failed = true;
                         getSink()->diagnose(Diagnostics::SpirvUndefinedId{
-                            .id = operand.token.getContent(),
-                            .location = operand.token.loc});
+                            .id = operand.token.getLogicalSpelling(),
+                            .location = operand.token.getLoc()});
                         return;
                     }
                 }
@@ -10776,7 +10903,7 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
                 {
                     failed = true;
                     getSink()->diagnose(
-                        Diagnostics::SpirvNonConstantBitwiseOr{.location = operand.token.loc});
+                        Diagnostics::SpirvNonConstantBitwiseOr{.location = operand.token.getLoc()});
                 }
                 for (auto& o : operand.bitwiseOrWith)
                 {
@@ -10784,8 +10911,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
                         o.flavor != SPIRVAsmOperand::NamedValue)
                     {
                         failed = true;
-                        getSink()->diagnose(
-                            Diagnostics::SpirvNonConstantBitwiseOr{.location = operand.token.loc});
+                        getSink()->diagnose(Diagnostics::SpirvNonConstantBitwiseOr{
+                            .location = operand.token.getLoc()});
                     }
                     go(go, o);
                     operand.knownValue |= o.knownValue;
@@ -10799,8 +10926,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
             opcode == SpvOpTypePointer)
         {
             getSink()->diagnose(Diagnostics::SpirvLayoutSensitiveTypeInAsm{
-                .opcode = inst.opcode.token.getContent(),
-                .location = inst.opcode.token.loc});
+                .opcode = inst.opcode.token.getLogicalSpelling(),
+                .location = inst.opcode.token.getLoc()});
         }
     }
 

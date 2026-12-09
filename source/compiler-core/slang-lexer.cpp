@@ -35,7 +35,7 @@ const Token* TokenList::begin() const
 const Token* TokenList::end() const
 {
     SLANG_ASSERT(m_tokens.getCount());
-    SLANG_ASSERT(m_tokens[m_tokens.getCount() - 1].type == TokenType::EndOfFile);
+    SLANG_ASSERT(m_tokens[m_tokens.getCount() - 1].getTypeTag() == TokenType::EndOfFile);
     return &m_tokens[m_tokens.getCount() - 1];
 }
 
@@ -57,12 +57,12 @@ Token& TokenReader::peekToken()
 
 TokenType TokenReader::peekTokenType() const
 {
-    return m_nextToken.type;
+    return m_nextToken.getTypeTag();
 }
 
 SourceLoc TokenReader::peekLoc() const
 {
-    return m_nextToken.loc;
+    return m_nextToken.getLoc();
 }
 
 Token TokenReader::advanceToken()
@@ -93,7 +93,7 @@ void TokenReader::_updateLookaheadToken()
     // messages that include the token that is seen.
     //
     if (m_cursor == m_end)
-        m_nextToken.type = TokenType::EndOfFile;
+        m_nextToken.setTypeTag(TokenType::EndOfFile);
 }
 
 // Lexer
@@ -298,9 +298,6 @@ static int _peek(Lexer* lexer, int offset = 0)
         // Default case is to just hand along the byte we read as an ASCII code point.
     } while (offset--);
 
-    // If we encounter a \0, return kEOF.
-    // if (c == 0)
-    //    return kEOF;
     return c;
 }
 
@@ -385,9 +382,15 @@ static int _advance(Lexer* lexer)
             }
         }
 
-        // If we encounter a \0, return kEOF, and move stream cursor to the end.
-        if (c == 0 || isInvalidStream)
+        // An embedded NUL is returned as a regular code point so the rest of the file is
+        // still lexed; _lexTokenImpl diagnoses it as an illegal character. An invalid
+        // stream means the input ended in the middle of a multi-byte UTF-8 sequence, so
+        // the cursor is already at the end of input here.
+        if (isInvalidStream)
         {
+            // Fail loudly if a future change sets the flag with input remaining, rather
+            // than silently discarding it.
+            SLANG_ASSERT(lexer->m_cursor == lexer->m_end);
             lexer->m_cursor = lexer->m_end;
         }
 
@@ -795,7 +798,7 @@ IntegerLiteralValue getIntegerLiteralValue(
 {
     uint64_t value = 0;
 
-    const UnownedStringSlice content = token.getContent();
+    const UnownedStringSlice content = token.getLogicalSpelling();
 
     char const* cursor = content.begin();
     char const* end = content.end();
@@ -1141,7 +1144,7 @@ FloatingPointLiteralValue getFloatingPointLiteralValue(
     bool& outPrecisionLost,
     UnownedStringSlice& outErrorContent)
 {
-    const UnownedStringSlice content = token.getContent();
+    const UnownedStringSlice content = token.getLogicalSpelling();
     const char* cursor = content.begin();
     const char* end = content.end();
 
@@ -1661,7 +1664,7 @@ IntegerLiteralValue getCharLiteralValue(Token const& token, DiagnosticSink* sink
 {
     // See docs/language-reference/expressions-literal.md for the literal format.
 
-    UnownedStringSlice content = token.getContent();
+    UnownedStringSlice content = token.getLogicalSpelling();
 
     // sanity check
     if (content.getLength() < 3U)
@@ -1756,6 +1759,16 @@ static void _lexStringLiteralBody(Lexer* lexer, char quote)
             }
             return;
 
+        case 0:
+            // An embedded NUL cannot be part of a literal; diagnose it and keep
+            // scanning so the rest of the input is still lexed.
+            if (auto sink = lexer->getDiagnosticSink())
+            {
+                diagnose(sink, _getSourceLoc(lexer), LexerDiagnostics::illegalCharacterHex, "0");
+            }
+            _advance(lexer);
+            continue;
+
         case '\\':
             // We'll do only the bare minimum escape processing to detect
             // correctly the end of the literal. The escape diagnostics is done
@@ -1821,6 +1834,17 @@ static void _lexRawStringLiteralBody(Lexer* lexer)
                 diagnose(sink, _getSourceLoc(lexer), LexerDiagnostics::endOfFileInLiteral);
             }
             return;
+
+        case 0:
+            // An embedded NUL cannot be part of a literal; diagnose it and keep
+            // scanning so the rest of the input is still lexed.
+            if (auto sink = lexer->getDiagnosticSink())
+            {
+                diagnose(sink, _getSourceLoc(lexer), LexerDiagnostics::illegalCharacterHex, "0");
+            }
+            _advance(lexer);
+            continue;
+
         default:
             _advance(lexer);
             continue;
@@ -1830,7 +1854,7 @@ static void _lexRawStringLiteralBody(Lexer* lexer)
 
 UnownedStringSlice getRawStringLiteralTokenValue(Token const& token)
 {
-    auto content = token.getContent();
+    auto content = token.getLogicalSpelling();
     if (content.getLength() <= 5)
         return UnownedStringSlice();
     auto start = content.begin() + 2;
@@ -1847,12 +1871,14 @@ UnownedStringSlice getRawStringLiteralTokenValue(Token const& token)
 
 String getStringLiteralTokenValue(Token const& token, DiagnosticSink* sink)
 {
-    SLANG_ASSERT(token.type == TokenType::StringLiteral || token.type == TokenType::CharLiteral);
+    SLANG_ASSERT(
+        token.getTypeTag() == TokenType::StringLiteral ||
+        token.getTypeTag() == TokenType::CharLiteral);
 
-    if (token.getContent().startsWith("R"))
+    if (token.getLogicalSpelling().startsWith("R"))
         return getRawStringLiteralTokenValue(token);
 
-    const UnownedStringSlice content = token.getContent();
+    const UnownedStringSlice content = token.getLogicalSpelling();
 
     char const* cursor = content.begin();
     char const* end = content.end();
@@ -1950,7 +1976,7 @@ String getStringLiteralTokenValue(Token const& token, DiagnosticSink* sink)
 
 String getFileNameTokenValue(Token const& token)
 {
-    const UnownedStringSlice content = token.getContent();
+    const UnownedStringSlice content = token.getLogicalSpelling();
 
     // A file name usually doesn't process escape sequences
     // (this is import on Windows, where `\\` is a valid
@@ -2475,7 +2501,7 @@ Token Lexer::lexToken()
     for (;;)
     {
         Token token;
-        token.loc = _getSourceLoc(this);
+        token.setLoc(_getSourceLoc(this));
 
         char const* textBegin = m_cursor;
 
@@ -2525,8 +2551,8 @@ Token Lexer::lexToken()
             }
         }
 
-        token.type = tokenType;
-        token.flags = tokenFlags;
+        token.setTypeTag(tokenType);
+        token.setFlags(tokenFlags);
 
         char const* textEnd = m_cursor;
 
@@ -2571,11 +2597,11 @@ Token Lexer::lexToken()
                     }
                     *dst++ = c;
                 }
-                token.setContent(UnownedStringSlice(startDst, dst));
+                token.setLogicalSpelling(UnownedStringSlice(startDst, dst));
             }
             else
             {
-                token.setContent(UnownedStringSlice(textBegin, textEnd));
+                token.setLogicalSpelling(UnownedStringSlice(textBegin, textEnd));
             }
         }
 
@@ -2583,7 +2609,7 @@ Token Lexer::lexToken()
         {
             if (tokenType == TokenType::Identifier || tokenType == TokenType::CompletionRequest)
             {
-                token.setName(m_namePool->getName(token.getContent()));
+                token.setName(m_namePool->getName(token.getLogicalSpelling()));
             }
         }
 
@@ -2602,7 +2628,7 @@ TokenList Lexer::lexAllSemanticTokens()
         // significant, so we will skip over forms of whitespace
         // and comments.
         //
-        switch (token.type)
+        switch (token.getTypeTag())
         {
         default:
             break;
@@ -2615,18 +2641,18 @@ TokenList Lexer::lexAllSemanticTokens()
         }
 
         tokenList.add(token);
-        if (token.type == TokenType::EndOfFile)
+        if (token.getTypeTag() == TokenType::EndOfFile)
             return tokenList;
     }
 }
 
-TokenList Lexer::lexAllMarkupTokens()
+LexemeList Lexer::lexAllMarkupLexemes()
 {
-    TokenList tokenList;
+    LexemeList lexemes;
     for (;;)
     {
-        Token token = lexToken();
-        switch (token.type)
+        Lexeme lexeme = lexToken();
+        switch (lexeme.getTypeTag())
         {
         default:
             break;
@@ -2636,9 +2662,9 @@ TokenList Lexer::lexAllMarkupTokens()
             continue;
         }
 
-        tokenList.add(token);
-        if (token.type == TokenType::EndOfFile)
-            return tokenList;
+        lexemes.add(lexeme);
+        if (lexeme.getTypeTag() == TokenType::EndOfFile)
+            return lexemes;
     }
 }
 
@@ -2649,7 +2675,7 @@ TokenList Lexer::lexAllTokens()
     {
         Token token = lexToken();
         tokenList.add(token);
-        if (token.type == TokenType::EndOfFile)
+        if (token.getTypeTag() == TokenType::EndOfFile)
             return tokenList;
     }
 }
@@ -2674,19 +2700,21 @@ TokenList Lexer::lexAllTokens()
 
     Token tok = lexer.lexToken();
 
-    if (tok.type == TokenType::Invalid)
+    if (tok.getTypeTag() == TokenType::Invalid)
     {
         return UnownedStringSlice();
     }
 
-    const int offset = sourceView->getRange().getOffset(tok.loc);
+    const int offset = sourceView->getRange().getOffset(tok.getLoc());
 
     if (offset < 0 || offset >= in.getLength())
         return UnownedStringSlice();
-    if (Index(offset + tok.charsCount) > in.getLength())
+    if (Index(offset + tok.getLogicalSpellingLength()) > in.getLength())
         return UnownedStringSlice();
 
-    return UnownedStringSlice(in.begin() + offset, in.begin() + offset + tok.charsCount);
+    return UnownedStringSlice(
+        in.begin() + offset,
+        in.begin() + offset + tok.getLogicalSpellingLength());
 }
 
 SourceLoc Lexer::findNextLineEnd(SourceLoc from, UInt& lineCount) const
