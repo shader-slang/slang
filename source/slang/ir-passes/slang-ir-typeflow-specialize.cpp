@@ -602,8 +602,9 @@ bool isConcreteType(IRInst* inst)
     return true;
 }
 
-// Returns true if `type` stands for any one of a set of types, such as the type of `this` or an
-// associated type looked up from a witness table.
+// Returns true if `type` is a placeholder rather than a fixed type: an associated type looked up
+// from a witness table, the type of an opened existential, `This`, or a generic type parameter.
+// We also accept the forms into which an earlier type-flow run rewrites these placeholders.
 //
 static bool isTypeVariable(IRInst* type)
 {
