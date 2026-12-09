@@ -1459,6 +1459,8 @@ void CLikeSourceEmitter::emitSimpleValueImpl(IRInst* inst)
     }
 }
 
+bool _isFoldableValue(IRInst* val);
+
 // Return true when `inst` is a module-scope aggregate literal (`MakeArray`/`MakeStruct`/
 // `MakeArrayFromElement`) that is only ever used inside another such aggregate. Under that
 // condition the inst is only ever emitted inside an outer aggregate's brace initializer list — a
@@ -1468,6 +1470,12 @@ void CLikeSourceEmitter::emitSimpleValueImpl(IRInst* inst)
 // outer aggregate's initializer reference it by name, which is an illegal cross-declaration
 // reference in a static initializer on some targets (a dynamic `__device__` initializer NVRTC
 // rejects on CUDA, an inter-`var<private>` reference on WGSL).
+//
+// A constant aggregate in the initializer of a global variable is treated the same way.
+// Consider `static Optional<Inner> g = none;`, where `Inner` is a struct of two integers. The
+// initializer of `g` returns `makeStruct(makeStruct(0, 0), false)`, and `emitGlobalVar` emits a
+// constant initializer as one expression, so the inner `makeStruct` has no declaration that the
+// outer one could refer to by name. Folding it emits `g = { { 0, 0 }, false }`.
 static bool isInnerGlobalAggregate(IRInst* inst)
 {
     switch (inst->getOp())
@@ -1480,7 +1488,13 @@ static bool isInnerGlobalAggregate(IRInst* inst)
         return false;
     }
 
-    if (!inst->getParent() || inst->getParent()->getOp() != kIROp_ModuleInst)
+    auto parent = inst->getParent();
+    if (!parent)
+        return false;
+    bool isAtModuleScope = parent->getOp() == kIROp_ModuleInst;
+    bool isConstantInGlobalVarInitializer =
+        as<IRGlobalVar>(parent->getParent()) && _isFoldableValue(inst);
+    if (!isAtModuleScope && !isConstantInGlobalVarInitializer)
         return false;
 
     // A use-less module-scope aggregate has no constituent context to fold into, so keep it as a
