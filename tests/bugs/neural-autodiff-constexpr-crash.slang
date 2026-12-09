@@ -9,7 +9,10 @@
 // parent, null operands) still referenced by live IR, causing a segfault
 // in AutoDiffPass::processReferencedFunctions.
 //
-//TEST:SIMPLE(filecheck=CHECK): -target cuda -experimental-feature
+// TODO(#14972): Remove `no-downstream-validation` when #14972 is fixed.
+// NVRTC needs a long time to compile the CUDA code of this test, like the `-full` variant.
+//
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target cuda -experimental-feature
 
 // CHECK-DAG: __global__ void backward
 // CHECK-DAG: s_apply_run
