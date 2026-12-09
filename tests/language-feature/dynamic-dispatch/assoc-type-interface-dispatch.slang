@@ -1,6 +1,5 @@
-// Implementations bind an associated type to a type that holds an interface: the interface itself,
-// an array of interfaces, or a tuple that holds one. Values of that type cross dispatched calls,
-// and `runInLocalArray` also keeps them in a local array between the calls.
+// An associated type is bound to an interface, an array of interfaces, or a tuple that holds one.
+// Values of that type cross dispatched calls, directly and through a local array.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
@@ -115,8 +114,7 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     outputBuffer[2 * tid.x + 1] = runInLocalArray(foo, k);
 }
 
-// Thread k uses the k-th implementation, and `makeBar(k)` returns a `B` (1) for odd k and a `C` (2)
-// for even k, so every shape sees both conformances of `IBar`.
+// Thread k uses implementation k. `makeBar` returns a `B` (1) for odd k and a `C` (2) for even k.
 // CHECK: 7.0
 // CHECK-NEXT: 14.0
 // CHECK-NEXT: 1.0

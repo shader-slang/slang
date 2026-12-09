@@ -1,5 +1,5 @@
-// An associated type that holds an `Optional` of an interface has no payload type, so its values
-// cannot cross a dispatched call. The compiler reports error 41014 at the call.
+// A value of an associated type bound to `Optional<IFoo>` cannot cross a dispatched call, because
+// that type has no payload type. The compiler reports E41014 at the call.
 
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain

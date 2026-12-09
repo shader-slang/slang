@@ -1,8 +1,7 @@
-// Backward autodiff of a dispatched method that dispatches again on a second dyn interface. The
-// method's backward context crosses the outer dispatch as the `MinimalContext` associated type.
-// `Path` only ever holds a `Diffuse`, so its context must be widened to the payload type, and
-// `Glossy` checkpoints its `IBsdf` in an array. The test skips dx11 because fxc cannot unroll a
-// nested dispatch in a loop.
+// Backward autodiff through a dispatched method that dispatches again. The method's backward
+// context holds an `IBsdf` and crosses the outer dispatch as `T.MinimalContext`. `Path` only ever
+// stores a `Diffuse`, so its context is widened to all conformances of `IBsdf`; `Glossy` stores one
+// `IBsdf` per loop iteration. dx11 is skipped because fxc cannot unroll that loop.
 
 //TEST:COMPARE_COMPUTE(targets=all-dx11, filecheck-buffer=CHECK):-output-using-type
 
@@ -106,6 +105,7 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     outputBuffer[tid.x] = dp.d;
 }
 
-// At x = 1, `Path` with `Diffuse` 2x gives 2; `Glossy` with three `Plastic` 3x^2 gives 3 * 6x = 18.
+// d/dx at x = 1: `Path` with `Diffuse` (2x) gives 2; `Glossy` with three `Plastic` (3x^2) gives
+// 3 * 6 = 18.
 // CHECK: 2.0
 // CHECK-NEXT: 18.0

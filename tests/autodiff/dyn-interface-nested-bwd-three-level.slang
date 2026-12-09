@@ -1,5 +1,5 @@
-// Backward autodiff through dyn interface dispatches nested three levels deep, so the inner
-// contexts cross dispatches that an earlier type-flow run has already rewritten.
+// Backward autodiff through dispatches nested three levels deep. The inner contexts cross
+// dispatches that an earlier type-flow run has already rewritten.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
@@ -10,31 +10,61 @@ RWStructuredBuffer<uint> inputBuffer;
 RWStructuredBuffer<float> outputBuffer;
 
 [anyValueSize(16)]
-dyn interface IBsdf
+dyn interface ITex
+{
+    [Differentiable]
+    float lookup(float x);
+};
+
+struct TexA : ITex
+{
+    [Differentiable, NoDiffThis]
+    float lookup(float x) { return 2.0f * x; }
+};
+
+struct TexB : ITex
+{
+    [Differentiable, NoDiffThis]
+    float lookup(float x) { return x * x; }
+};
+
+ITex makeTex(uint id)
+{
+    if (inputBuffer[id] == 0)
+        return TexA();
+    return TexB();
+}
+
+[anyValueSize(16)]
+dyn interface IMat
 {
     [Differentiable]
     float eval(float x);
 };
 
-struct Diffuse : IBsdf
+struct Textured : IMat
 {
-    float k;
+    uint texId;
+
     [Differentiable, NoDiffThis]
-    float eval(float x) { return k * x; }
+    float eval(float x)
+    {
+        ITex t = no_diff makeTex(texId);
+        return t.lookup(x) * x;
+    }
 };
 
-struct Plastic : IBsdf
+struct Flat : IMat
 {
-    float k;
     [Differentiable, NoDiffThis]
-    float eval(float x) { return k * x * x; }
+    float eval(float x) { return x; }
 };
 
-IBsdf makeBsdf(uint id)
+IMat makeMat(uint id)
 {
-    if (inputBuffer[id] == 0)
-        return Diffuse(2.0f);
-    return Plastic(3.0f);
+    if (inputBuffer[id] > 1)
+        return Flat();
+    return Textured(id);
 }
 
 [anyValueSize(16)]
@@ -44,34 +74,10 @@ dyn interface IIntegrator
     float sample(float x);
 };
 
-[anyValueSize(16)]
-dyn interface ITex
-{
-    [Differentiable]
-    float lookup(float x);
-};
-struct TexA : ITex { [Differentiable, NoDiffThis] float lookup(float x) { return 2.0f * x; } };
-struct TexB : ITex { [Differentiable, NoDiffThis] float lookup(float x) { return x * x; } };
-ITex makeTex(uint id) { if (inputBuffer[id] == 0) return TexA(); return TexB(); }
-
-[anyValueSize(16)]
-dyn interface IMat
-{
-    [Differentiable]
-    float eval(float x);
-};
-struct Textured : IMat
-{
-    uint texId;
-    [Differentiable, NoDiffThis]
-    float eval(float x) { ITex t = no_diff makeTex(texId); return t.lookup(x) * x; }
-};
-struct Flat : IMat { [Differentiable, NoDiffThis] float eval(float x) { return x; } };
-IMat makeMat(uint id) { if (inputBuffer[id] > 1) return Flat(); return Textured(id); }
-
 struct Path : IIntegrator
 {
     uint matId;
+
     [Differentiable, NoDiffThis]
     float sample(float x)
     {
@@ -108,6 +114,6 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     outputBuffer[tid.x] = dp.d;
 }
 
-// At x = 1, `TexA` 2x * x gives 4x = 4, and `TexB` x^2 * x gives 3x^2 = 3.
+// d/dx at x = 1: `TexA` (2x * x) gives 4; `TexB` (x^2 * x) gives 3.
 // CHECK: 4.0
 // CHECK-NEXT: 3.0

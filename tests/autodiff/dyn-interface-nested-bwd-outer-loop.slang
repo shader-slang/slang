@@ -1,6 +1,6 @@
-// Backward autodiff through nested dyn interface dispatch with the outer dispatch in a loop. The
-// backward pass checkpoints values of type `T.MinimalContext`, whose witness-table entries are
-// still lazily translated placeholders at that point.
+// Backward autodiff through a nested dispatch that is called in a loop. The backward pass stores
+// one `T.MinimalContext` per iteration while the witness-table entries of that associated type are
+// still lazily translated placeholders.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
@@ -90,6 +90,7 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     outputBuffer[tid.x] = dp.d;
 }
 
-// At x = 1 over two iterations, `Diffuse` 2 * 2x gives 4, and `Plastic` 2 * 3x^2 gives 12x = 12.
+// d/dx at x = 1 over two iterations: `Diffuse` (2x) gives 2 * 2 = 4; `Plastic` (3x^2) gives
+// 2 * 6 = 12.
 // CHECK: 4.0
 // CHECK-NEXT: 12.0
