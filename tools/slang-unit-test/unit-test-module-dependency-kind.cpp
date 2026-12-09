@@ -90,7 +90,7 @@ SLANG_UNIT_TEST(moduleDependencyKind, NoRenderApi)
                              "public int mainValue() { return incValue() + otherValue(); }\n"
                              "[shader(\"compute\")]\n"
                              "[numthreads(1, 1, 1)]\n"
-                             "void computeMain() {}\n";
+                             "void computeMain<int N>() {}\n";
 
     ComPtr<ISlangMutableFileSystem> fs(new MemoryFileSystem());
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(saveSources(fs, mainSource)));
@@ -141,8 +141,12 @@ SLANG_UNIT_TEST(moduleDependencyKind, NoRenderApi)
         }
 
         ComPtr<slang::IComponentType> specialized;
-        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
-            module->specialize(nullptr, 0, specialized.writeRef(), diagnostics.writeRef())));
+        slang::SpecializationArg specializationArgs[] = {slang::SpecializationArg::fromExpr("4")};
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(entryPoint->specialize(
+            specializationArgs,
+            1,
+            specialized.writeRef(),
+            diagnostics.writeRef())));
         SLANG_CHECK(
             static_cast<ComponentType*>(specialized.get())->getFileDependencies().getCount() == 3);
         for (Index i = 0; i < 3; i++)
