@@ -13,6 +13,10 @@
 // the pass; the comment at the start of its body lists the steps and shows them on an example.
 // The sections of this file provide what those steps need:
 //
+// * "References without a value" gives every value whose references the IR leaves undefined,
+//   and every global variable of a reference-holding type that has no initializer, a value
+//   whose references are null, so that the steps only meet references that are safe to retain
+//   and to release.
 // * "Classification" decides whether a reference-holding value is borrowed or owned, and
 //   whether a use borrows the value or acquires it.
 // * "Liveness" finds where an owned value or a variable stops being used, on every path through
@@ -165,6 +169,151 @@ struct ExplicitOwnershipContext
         }
     }
 
+    // ## References without a value
+
+    /// Return a value of `type` in which every reference is null and every other part has its
+    /// default value.
+    ///
+    /// Consider `struct Holder { Node node; int count; }`, where `Node` is a class: the value
+    /// is `makeStruct(nullptr, 0)`. We write the null here instead of taking the value from
+    /// `IRBuilder::emitDefaultConstruct`, because a class has no default value: a class
+    /// reference always refers to an object, so for `Node` that function can only return a
+    /// `DefaultConstruct` instruction, which defines the reference no more than `Poison` does.
+    IRInst* emitValueWithNullReferences(IRBuilder& builder, IRType* type)
+    {
+        if (!containsReference(type))
+            return builder.emitDefaultConstruct(type);
+
+        auto valueType = unwrapAttributedType(type);
+        switch (valueType->getOp())
+        {
+        case kIROp_ClassType:
+            return builder.getNullPtrValue(type);
+        case kIROp_StructType:
+            {
+                List<IRInst*> fieldValues;
+                for (auto field : cast<IRStructType>(valueType)->getFields())
+                    fieldValues.add(emitValueWithNullReferences(builder, field->getFieldType()));
+                return builder.emitMakeStruct(type, fieldValues);
+            }
+        case kIROp_ArrayType:
+            {
+                auto arrayType = cast<IRArrayType>(valueType);
+                auto element = emitValueWithNullReferences(builder, arrayType->getElementType());
+                auto elementCount = getIntVal(arrayType->getElementCount());
+                List<IRInst*> elements;
+                for (IRIntegerValue i = 0; i < elementCount; i++)
+                    elements.add(element);
+                return builder.emitMakeArray(type, elements.getCount(), elements.getBuffer());
+            }
+        default:
+            SLANG_UNEXPECTED("explicit ownership: unhandled reference-holding type");
+        }
+    }
+
+    /// Return whether `value` holds references that the IR does not define: `value` is an
+    /// undefined value (`Poison` or `LoadFromUninitializedMemory`) or a `DefaultConstruct`, and
+    /// its type holds references.
+    bool holdsUndefinedReferences(IRInst* value)
+    {
+        if (!as<IRUndefined>(value) && value->getOp() != kIROp_DefaultConstruct)
+            return false;
+        return containsReference(value->getDataType());
+    }
+
+    /// Replace every value with undefined references that the body of `code` uses with a value
+    /// of the same type whose references are null.
+    ///
+    /// Consider a generic function in which a loop reads a variable before the first iteration
+    /// has assigned it:
+    ///
+    ///     int countEarlierValues<T>(T values[3])
+    ///     {
+    ///         T last;
+    ///         int sum = 0;
+    ///         for (int i = 0; i < 3; i++)
+    ///         {
+    ///             if (i > 0)
+    ///                 sum += countValue(last);
+    ///             last = values[i];
+    ///         }
+    ///         return sum;
+    ///     }
+    ///
+    /// A variable of a type parameter needs no initializer, so in the specialization for a
+    /// class `Node` the variable `last` is a `Node` without a value. SSA construction turns it
+    /// into a parameter of the loop header, and the branch that enters the loop passes
+    /// `LoadFromUninitializedMemory : Node` for it. The parameter owns what it receives, so the
+    /// loop releases it when it assigns the next value, and a release of arbitrary bits would
+    /// write through a stray pointer. An undefined reference may stand for any reference, so
+    /// we choose the one that is safe to release: the branch passes the null reference
+    /// instead, and the releases of the first iteration do nothing.
+    ///
+    /// A `DefaultConstruct` is handled the same way. Consider `Optional<Holder> result = none;`
+    /// with `struct Holder { Node node; int count; }`. `lowerOptionalType` turns the optional
+    /// into a struct of a `Holder` and a flag that says whether the `Holder` is a value, and
+    /// for `none` it fills the `Holder` in with `makeStruct(defaultConstruct : Node, 0)`.
+    /// Overwriting `result` releases that reference.
+    ///
+    /// We replace the operands that refer to such a value rather than the instruction that
+    /// defines it, because `Poison` is hoistable: one that sits at module scope is not part of
+    /// `code`, and each body that uses it needs a value of its own.
+    void replaceUndefinedReferences(IRGlobalValueWithCode* code)
+    {
+        IRBuilder builder(m_module);
+        List<IRInst*> replacedValues;
+        for (auto block : code->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                if (holdsUndefinedReferences(inst))
+                    replacedValues.add(inst);
+
+                for (UInt i = 0; i < inst->getOperandCount(); i++)
+                {
+                    auto use = inst->getOperands() + i;
+                    auto operand = use->get();
+                    if (!holdsUndefinedReferences(operand))
+                        continue;
+                    builder.setInsertBefore(inst);
+                    use->set(emitValueWithNullReferences(builder, operand->getDataType()));
+                }
+            }
+        }
+
+        // Every user of a value that a block of `code` defines is in `code`, so nothing refers
+        // to these instructions any more.
+        for (auto replacedValue : replacedValues)
+        {
+            SLANG_RELEASE_ASSERT(!replacedValue->hasUses());
+            replacedValue->removeAndDeallocate();
+        }
+    }
+
+    /// Give `globalVar`, which has no initializer, one that makes every reference in the
+    /// variable null, if the type of the variable holds references.
+    ///
+    /// Consider a generic function that declares `static T last;` and assigns `last = value;`.
+    /// A variable of a type parameter needs no initializer, so the specialization for a class
+    /// `Node` has a global variable of type `Node` without one. The store releases the value
+    /// it overwrites, and before the first assignment that value is whatever the variable
+    /// starts out with. The IR says nothing about the initial contents of a global variable
+    /// without an initializer, so we give the variable one, and the first store releases a
+    /// null.
+    void initializeGlobalVar(IRGlobalVar* globalVar)
+    {
+        SLANG_ASSERT(!globalVar->getFirstBlock());
+        auto valueType = globalVar->getDataType()->getValueType();
+        if (!containsReference(valueType))
+            return;
+
+        // The initializer of a global variable is a body that returns the initial value.
+        IRBuilder builder(m_module);
+        builder.setInsertInto(globalVar);
+        builder.emitBlock();
+        builder.emitReturn(emitValueWithNullReferences(builder, valueType));
+    }
+
     // ## Classification
 
     /// Classify an instruction that produces a reference-holding value. Every other producer is
@@ -180,7 +329,6 @@ struct ExplicitOwnershipContext
         case kIROp_MakeArray:
         case kIROp_MakeTuple:
         case kIROp_UpdateElement:
-        case kIROp_DefaultConstruct:
             return ProducerKind::Owned;
 
         case kIROp_Load:
@@ -586,6 +734,11 @@ struct ExplicitOwnershipContext
         m_borrowedProjections.clear();
         m_retainAfter.clear();
 
+        // The steps below retain and release the values they find, which is safe only for a
+        // value with defined references, so the undefined ones are replaced first. The values
+        // that replace them are classified and counted like any other value.
+        replaceUndefinedReferences(func);
+
         // Step 1: collect the variables and values that hold references, and classify the
         // values. Parameters of the entry block are borrowed from the caller, and other block
         // parameters are owned. A borrowed result is retained right after it, which makes it
@@ -629,12 +782,6 @@ struct ExplicitOwnershipContext
                     (block == entryBlock ? borrowedValues : ownedValues).add(inst);
                     continue;
                 }
-
-                // An undefined value of a reference-holding type is all-zero by convention (see
-                // the ownership rules in the header), so it holds no references: nothing retains or
-                // releases it, and whatever acquires it receives no reference.
-                if (as<IRUndefined>(inst))
-                    continue;
 
                 if (inst->getOp() == kIROp_UpdateElement)
                     elementUpdates.add(inst);
@@ -800,16 +947,16 @@ struct ExplicitOwnershipContext
 
         // A variable that may be read before its first store starts out holding no references,
         // so that a store can release the value it overwrites and the variable can release its
-        // contents when it dies. An undefined value of a reference-holding type is all-zero by
-        // convention, so storing one puts the variable into that state. The store sits right
-        // after the variable, which is where the variable starts to exist: a back end may
-        // declare a variable of a loop body once for the whole function, and the store still
-        // clears the variable in every iteration.
+        // contents when it dies. Storing a value whose references are null puts the variable
+        // into this state, and the variable acquires nothing that would have to be counted. The
+        // store sits right after the variable, which is where the variable starts to exist: a
+        // back end may declare a variable of a loop body once for the whole function, and the
+        // store still clears the variable in every iteration.
         for (auto variable : variablesWithoutInitializingStore)
         {
             builder.setInsertBefore(variable);
             auto noReferences =
-                builder.emitLoadFromUninitializedMemory(variable->getDataType()->getValueType());
+                emitValueWithNullReferences(builder, variable->getDataType()->getValueType());
             builder.setInsertAfter(variable);
             builder.emitStore(variable, noReferences);
         }
@@ -852,6 +999,7 @@ struct ExplicitOwnershipContext
     {
         bool hasClassType = false;
         List<IRFunc*> funcs;
+        List<IRGlobalVar*> globalVars;
         for (auto inst : m_module->getGlobalInsts())
         {
             if (as<IRClassType>(inst))
@@ -861,9 +1009,19 @@ struct ExplicitOwnershipContext
                 if (func->getFirstBlock())
                     funcs.add(func);
             }
+            else if (auto globalVar = as<IRGlobalVar>(inst))
+                globalVars.add(globalVar);
         }
         if (!hasClassType)
             return;
+
+        for (auto globalVar : globalVars)
+        {
+            if (globalVar->getFirstBlock())
+                replaceUndefinedReferences(globalVar);
+            else
+                initializeGlobalVar(globalVar);
+        }
 
         for (auto func : funcs)
             processFunction(func);
@@ -942,11 +1100,6 @@ bool holdsComReferences(IRType* type)
     return holdsReferenceOfKind(
         type,
         [](IRType* candidate) { return isComInterfaceType(candidate); });
-}
-
-bool isUndefinedValueWithArbitraryContents(IRInst* value)
-{
-    return as<IRUndefined>(value) && !holdsCountedReferences(value->getDataType());
 }
 
 void insertExplicitOwnership(IRModule* module)

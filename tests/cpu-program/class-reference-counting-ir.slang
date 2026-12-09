@@ -2,20 +2,21 @@
 //TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=IR_VARIABLE):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=IR_FIELD):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
+//TEST:SIMPLE(filecheck=IR_LOOP):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=EXPAND):-target host-cpp -stage compute -entry computeMain -dump-ir-after expandAggregateOps
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
 
 // Checks the shape of the reference counting that the compiler produces, namely where the
 // destroy function of a class comes from, which retains and releases the ownership pass and
-// the folding pass leave out, how the ones on aggregates are expanded, and that the generated
-// C++ gives an undefined reference the value null.
+// the folding pass leave out, how the ones on aggregates are expanded, and that a reference
+// without a defined value is an explicit null in the IR and in the generated C++.
 // `class-reference-counting.slang` checks that the counts balance when the code runs.
 //
 // A variable whose type holds a class reference needs an initializer, so the cases about a
 // variable without a value are generic functions: a variable of a type parameter needs none,
 // because the type argument may hold no reference. Where the specialization of a generic
 // function lands among the other functions of the dump is incidental, so each of those cases
-// is checked with a prefix of its own (`IR_VARIABLE`, `IR_FIELD`).
+// is checked with a prefix of its own (`IR_VARIABLE`, `IR_FIELD`, `IR_LOOP`).
 
 class Node
 {
@@ -131,11 +132,11 @@ void replaceValue<T>(inout T value, T replacement)
 // and nothing is loaded or released for that store.
 //
 // IR_VARIABLE-LABEL: nameHint("assignVariable")
-// IR_VARIABLE-NOT: LoadFromUninitializedMemory
 // IR_VARIABLE: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
+// IR_VARIABLE-NOT: <ptr>
 // IR_VARIABLE-NOT: load(
 // IR_VARIABLE-NOT: release(
-// IR_VARIABLE: store([[VARIABLE]],
+// IR_VARIABLE: store([[VARIABLE]], %first)
 // IR_VARIABLE-NEXT: call %replaceValue
 [noinline]
 T assignVariable<T>(T first, T second)
@@ -173,13 +174,13 @@ struct Carrier<T>
 }
 
 // A variable that is written field by field is read before any store to the whole variable.
-// It starts out with an undefined value, which holds no references by convention, so the store
-// to its field releases a null.
+// It starts out with the default value of its type, whose reference is null, so the store to
+// its field releases a null.
 //
 // IR_FIELD-LABEL: nameHint("assignField")
-// IR_FIELD: [[UNDEFINED:%[0-9a-zA-Z_]+]]{{.*}}: %Carrier{{.*}}= LoadFromUninitializedMemory
+// IR_FIELD: [[DEFAULT:%[0-9a-zA-Z_]+]]{{.*}}: %Carrier{{.*}}= makeStruct(<ptr>, 0 : Int)
 // IR_FIELD: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
-// IR_FIELD-NEXT: store([[VARIABLE]], [[UNDEFINED]])
+// IR_FIELD-NEXT: store([[VARIABLE]], [[DEFAULT]])
 // IR_FIELD: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: %Node{{.*}}= load(
 // IR_FIELD-NEXT: store(
 // IR_FIELD-NEXT: release([[OLD]])
@@ -290,6 +291,39 @@ int readAcrossComStore(Owner owner, inout IOwner slot, IOwner replacement)
     return node.value;
 }
 
+// A global variable without an initializer gets one in which every reference is null, so that
+// the first store to the variable releases a null. `rememberValue` has one such variable for
+// each type argument, and only the ones that hold a reference get an initializer.
+//
+// CPP-DAG: int32_t last_{{[0-9]+}};
+// CPP-DAG: Node_0* last_{{[0-9]+}} = nullptr;
+// CPP-DAG: _slang_Optional_Holder_0 last_{{[0-9]+}} = { { nullptr, int(0) }, false };
+[noinline]
+void rememberValue<T>(T value)
+{
+    static T last;
+    last = value;
+}
+
+// The payload of an empty `Optional<Holder>` is a `Holder` that nothing reads. The reference
+// in it has no value until the ownership pass makes it the null reference, both in a function
+// and in the initializer of a global variable.
+//
+// IR-LABEL: nameHint("findHolder")
+// IR-NOT: defaultConstruct
+// IR: makeStruct(<ptr>, 0 : Int)
+//
+// CPP-DAG: lastFound_{{[0-9]+}} = { { nullptr, int(0) }, false };
+static Optional<Holder> lastFound = none;
+
+[noinline]
+Optional<Holder> findHolder(bool found)
+{
+    if (found)
+        return makeHolder(16);
+    return none;
+}
+
 [noinline]
 int countValue<T>(T value)
 {
@@ -298,13 +332,16 @@ int countValue<T>(T value)
 
 // The loop reads `last` before the first iteration assigns it, which the compiler warns about,
 // so the block parameter that stands for `last` in the loop receives an undefined value on
-// entry. An undefined reference is null by convention, and the first iteration releases it when
-// it assigns the first value. The generated code therefore initializes the variable that
-// replaces the block parameter, instead of declaring it without a value.
+// entry. The ownership pass passes the null reference instead, which the first iteration can
+// release when it assigns the first value, so no undefined reference reaches the generated
+// code.
+//
+// IR_LOOP-LABEL: nameHint("countEarlierValues")
+// IR_LOOP-NOT: LoadFromUninitializedMemory
+// IR_LOOP: loop({{.*}}<ptr>,
 //
 // CPP: countEarlierValues_0(
-// CPP: Node_0* [[UNDEFINED:[a-zA-Z0-9_]+]] = {};
-// CPP: Node_0* [[LAST:[a-zA-Z0-9_]+]] = [[UNDEFINED]];
+// CPP: Node_0* [[LAST:[a-zA-Z0-9_]+]] = nullptr;
 // CPP: slang_releaseObject<{{.*}}>([[LAST]]);
 [noinline]
 int countEarlierValues<T>(T values[3])
@@ -330,8 +367,13 @@ void computeMain()
     IOwner slot = owner;
     IOwner replacement = new Owner(15);
     Node nodes[3] = { new Node(0), new Node(1), new Node(2) };
+    rememberValue(node);
+    rememberValue(1);
     outputBuffer[0] = borrowField() + assignVariable(new Node(2), new Node(3)).value +
                       readThroughVariable() + assignField(node, new Node(7)) + readHeldNode() +
                       readReplacedNode() + releaseAtJoin(true) +
-                      readAcrossComStore(owner, slot, replacement) + countEarlierValues(nodes);
+                      readAcrossComStore(owner, slot, replacement) +
+                      (findHolder(false).hasValue ? 1 : 0) + countEarlierValues(nodes);
+    rememberValue(findHolder(false));
+    lastFound = findHolder(true);
 }
