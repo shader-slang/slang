@@ -1,4 +1,7 @@
-//TEST:SIMPLE(filecheck=CHECK): -target cuda -experimental-feature
+// TODO(#14972): Remove `no-downstream-validation` when #14972 is fixed.
+// NVRTC needs about 2 minutes to compile the CUDA code of this test. This is close to the
+// slang-test timeout, so the test fails on slow runners.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target cuda -experimental-feature
 
 // Full regression test for https://github.com/shader-slang/slang/issues/10605
 
