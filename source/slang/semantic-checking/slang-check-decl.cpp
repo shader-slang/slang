@@ -1366,8 +1366,14 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
 
     void visitTargetSwitchStmt(TargetSwitchStmt* stmt)
     {
+        // Several cases can share a body, as with `case a: case b:` or a `case cpp:` that
+        // semantic checking expanded into one `case` per target, and we visit each body once.
+        HashSet<Stmt*> visitedBodies;
         for (auto targetCase : stmt->targetCases)
-            dispatchIfNotNull(targetCase);
+        {
+            if (visitedBodies.add(targetCase->body))
+                dispatchIfNotNull(targetCase);
+        }
     }
 
     void visitTargetCaseStmt(TargetCaseStmt* stmt) { dispatchIfNotNull(stmt->body); }
@@ -22912,7 +22918,8 @@ struct CapabilityDeclReferenceVisitor
         CapabilitySet set;
         auto targetCaseCount = stmt->targetCases.getCount();
         bool isStageSwitch = as<StageSwitchStmt>(stmt) != nullptr;
-        SourceLoc reportedCaseLoc;
+        HashSet<TargetCaseStmt*> reportedSourceCases;
+        Dictionary<Stmt*, CapabilitySet> capabilityUsageOfBodies;
 
         for (Index targetCaseIndex = 0; targetCaseIndex < targetCaseCount; targetCaseIndex++)
         {
@@ -22979,20 +22986,21 @@ struct CapabilityDeclReferenceVisitor
                     //
                     // `cpp` names the targets `cpu_kernel_cpp` and `cpu_host_cpp`, and semantic
                     // checking has expanded `case cpp:` into one `case` per target, each with
-                    // the token `cpp`. The requirement reaches `cpu_host_cpp`, so `case cpp:` is
-                    // valid, and we skip the `case` of `cpu_kernel_cpp`, which `f` can never
-                    // select. A `case` whose targets the requirement cannot reach at all is an
-                    // error, which we report once for the cases that were expanded from it.
-                    CapabilitySet namedCap{
-                        findCapabilityName(targetCase->capabilityToken.getContent())};
+                    // `expandedFrom` pointing at `case cpp:`. The requirement reaches
+                    // `cpu_host_cpp`, so `case cpp:` is valid, and we skip the `case` of
+                    // `cpu_kernel_cpp`, which `f` can never select. A `case` whose targets the
+                    // requirement cannot reach at all is an error, which we report once for the
+                    // cases that were expanded from it.
+                    auto sourceCase =
+                        targetCase->expandedFrom ? targetCase->expandedFrom : targetCase;
+                    CapabilitySet namedCap(CapabilityName(sourceCase->capability));
                     if (canRequirementReach(namedCap))
                     {
                         if (!canRequirementReach(targetCap))
                             continue;
                     }
-                    else if (targetCase->capabilityToken.loc != reportedCaseLoc)
+                    else if (reportedSourceCases.add(sourceCase))
                     {
-                        reportedCaseLoc = targetCase->capabilityToken.loc;
                         StringBuilder namedCapSb, reqCapSb;
                         printDiagnosticArg(namedCapSb, namedCap);
                         printDiagnosticArg(
@@ -23012,7 +23020,15 @@ struct CapabilityDeclReferenceVisitor
                 }
             }
             auto oldCap = targetCap;
-            auto bodyCap = getStatementCapabilityUsage(this, targetCase->body);
+            // The cases that semantic checking expanded from one `case` share its body, and so
+            // do the names of `case a: case b:`. We infer the capability usage of each body
+            // once, so that nested switches do not repeat the inference for every target.
+            CapabilitySet bodyCap;
+            if (!capabilityUsageOfBodies.tryGetValue(targetCase->body, bodyCap))
+            {
+                bodyCap = getStatementCapabilityUsage(this, targetCase->body);
+                capabilityUsageOfBodies.add(targetCase->body, bodyCap);
+            }
             targetCap.join(bodyCap);
             if (targetCap.isInvalid())
             {

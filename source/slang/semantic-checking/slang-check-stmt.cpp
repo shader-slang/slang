@@ -556,6 +556,7 @@ static void expandMultiTargetCases(ASTBuilder* astBuilder, TargetSwitchStmt* stm
             targetCase->capabilityToken = caseStmt->capabilityToken;
             targetCase->loc = caseStmt->loc;
             targetCase->body = caseStmt->body;
+            targetCase->expandedFrom = caseStmt;
             expandedCases.add(targetCase);
         }
     }
