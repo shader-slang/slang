@@ -37,6 +37,7 @@ const char* kInclude2Source = "implementing main;\n"
                               "public int inc2Value() { return 3; }\n";
 const char* kOtherSource = "#include \"inc.slang\"\n"
                            "public interface IVal { int get(); }\n"
+                           "public struct OtherVal {}\n"
                            "public int otherValue() { return 2; }\n";
 const char* kExtraSource = "public struct Extra {}\n";
 
@@ -112,6 +113,27 @@ void checkDependencyKinds(slang::IModule* module)
 }
 
 } // namespace
+
+// Locates the 'fdkn' chunk header in a serialized module blob: the FourCC followed by the
+// little-endian payload size (one kind byte per recorded dependency). This byte scan assumes
+// the 8-byte pattern never appears inside another chunk's payload and that the dependency
+// count fits in one byte — both hold for this fixture, and a violation aborts loudly below
+// rather than corrupting the test.
+static Index findFdknChunk(List<uint8_t>& bytes, SlangInt32 dependencyCount)
+{
+    char header[8] = {'f', 'd', 'k', 'n', char(dependencyCount), '\0', '\0', '\0'};
+    Index foundAt = -1;
+    for (Index i = 0; i + 8 <= bytes.getCount(); i++)
+    {
+        if (memcmp(bytes.getBuffer() + i, header, 8) == 0)
+        {
+            SLANG_CHECK_ABORT(foundAt == -1);
+            foundAt = i;
+        }
+    }
+    SLANG_CHECK_ABORT(foundAt != -1);
+    return foundAt;
+}
 
 SLANG_UNIT_TEST(moduleDependencyKind, NoRenderApi)
 {
@@ -196,6 +218,28 @@ SLANG_UNIT_TEST(moduleDependencyKind, NoRenderApi)
         SLANG_CHECK(
             specializedInternal->getFileDependencyKind(4) == slang::DependencyKind::ImportedModule);
 
+        // Specializing with a type from the already-imported `other` module overlaps the
+        // base's dependency list entirely: the dedup branch must skip the file and its kind
+        // together, leaving count and per-index kinds unchanged.
+        ComPtr<slang::IModule> otherModule(session->loadModule("other", diagnostics.writeRef()));
+        SLANG_CHECK_ABORT(otherModule != nullptr);
+        auto otherType =
+            otherModule->getLayout(0, diagnostics.writeRef())->findTypeByName("OtherVal");
+        SLANG_CHECK_ABORT(otherType != nullptr);
+        ComPtr<slang::IComponentType> overlapSpecialized;
+        slang::SpecializationArg overlapArgs[] = {slang::SpecializationArg::fromType(otherType)};
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(entryPoint->specialize(
+            overlapArgs,
+            SLANG_COUNT_OF(overlapArgs),
+            overlapSpecialized.writeRef(),
+            diagnostics.writeRef())));
+        auto overlapInternal = static_cast<ComponentType*>(overlapSpecialized.get());
+        SLANG_CHECK(overlapInternal->getFileDependencies().getCount() == 4);
+        for (Index i = 0; i < 4; i++)
+        {
+            SLANG_CHECK(overlapInternal->getFileDependencyKind(i) == module->getDependencyKind(i));
+        }
+
         // A type-conformance component tags the files of the module that declares the
         // conformance as ImportedModule.
         auto layout = module->getLayout(0, diagnostics.writeRef());
@@ -252,19 +296,7 @@ SLANG_UNIT_TEST(moduleDependencyKind, NoRenderApi)
         bytes.setCount(serialized->getBufferSize());
         memcpy(bytes.getBuffer(), serialized->getBufferPointer(), serialized->getBufferSize());
 
-        // The chunk header is the FourCC followed by the little-endian payload size (one byte
-        // per recorded dependency).
-        char header[8] = {'f', 'd', 'k', 'n', char(dependencyCount), '\0', '\0', '\0'};
-        Index foundAt = -1;
-        for (Index i = 0; i + 8 <= bytes.getCount(); i++)
-        {
-            if (memcmp(bytes.getBuffer() + i, header, 8) == 0)
-            {
-                SLANG_CHECK_ABORT(foundAt == -1);
-                foundAt = i;
-            }
-        }
-        SLANG_CHECK_ABORT(foundAt != -1);
+        Index foundAt = findFdknChunk(bytes, dependencyCount);
         bytes[foundAt] = 'x';
         bytes[foundAt + 1] = 'x';
 
@@ -285,5 +317,41 @@ SLANG_UNIT_TEST(moduleDependencyKind, NoRenderApi)
         {
             SLANG_CHECK(module->getDependencyKind(i) == slang::DependencyKind::Unknown);
         }
+    }
+
+    // A kind byte outside this build's enumeration — a binary written by a newer compiler, or
+    // a crafted one — must not leak out of the public API: the reader clamps it to Unknown
+    // while the other entries keep their recorded kinds.
+    {
+        List<uint8_t> bytes;
+        bytes.setCount(serialized->getBufferSize());
+        memcpy(bytes.getBuffer(), serialized->getBufferPointer(), serialized->getBufferSize());
+
+        Index foundAt = findFdknChunk(bytes, dependencyCount);
+        // Overwrite the first payload byte (the module's own source, recorded first).
+        bytes[foundAt + 8] = 0xFF;
+
+        ComPtr<ISlangMutableFileSystem> clampFs(new MemoryFileSystem());
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(saveSources(clampFs)));
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
+            clampFs->saveFile("main.slang-module", bytes.getBuffer(), bytes.getCount())));
+
+        ComPtr<slang::ISession> session;
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(createSession(globalSession, clampFs, session)));
+        ComPtr<slang::IBlob> diagnostics;
+        ComPtr<slang::IModule> module(session->loadModule("main", diagnostics.writeRef()));
+        SLANG_CHECK_ABORT(module != nullptr);
+        SLANG_CHECK_ABORT(UnownedStringSlice(module->getFilePath()).endsWith(".slang-module"));
+
+        SLANG_CHECK(module->getDependencyFileCount() == dependencyCount);
+        SLANG_CHECK(
+            module->getDependencyKind(findDependency(module, "main.slang")) ==
+            slang::DependencyKind::Unknown);
+        SLANG_CHECK(
+            module->getDependencyKind(findDependency(module, "inc.slang")) ==
+            slang::DependencyKind::IncludedFile);
+        SLANG_CHECK(
+            module->getDependencyKind(findDependency(module, "other.slang")) ==
+            slang::DependencyKind::ImportedModule);
     }
 }

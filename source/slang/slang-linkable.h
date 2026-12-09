@@ -98,7 +98,9 @@ private:
 
     List<SourceFile*> m_fileList;
     // Kind of each entry, index-aligned with m_fileList; addDependency and clear keep
-    // the two lists in lockstep.
+    // the two lists in lockstep. The lists are separate, rather than one list of
+    // (file, kind) entries, so that getFileList() keeps its List<SourceFile*> element
+    // type for existing consumers.
     List<slang::DependencyKind> m_fileKinds;
     HashSet<SourceFile*> m_fileSet;
 };

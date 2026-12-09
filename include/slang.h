@@ -5858,8 +5858,9 @@ of these kinds.
 */
 enum class DependencyKind : int32_t
 {
-    /// The kind was not recorded, for example because the module was loaded from a binary
-    /// format that predates dependency-kind tracking.
+    /// The kind was not recorded: the module was loaded from a binary that predates
+    /// dependency-kind tracking, the binary carried a kind byte outside this build's
+    /// enumeration (clamped on read), or the queried index was out of range.
     Unknown = 0,
 
     /// A source file of the module itself.
@@ -5871,9 +5872,10 @@ enum class DependencyKind : int32_t
     /// A file folded in from a module that this module `import`s, including files that were
     /// themselves `#include`d inside the imported module: the kind records this module's
     /// relationship to the file, not the file's own history. When a file is reachable by
-    /// several routes (for example, directly `#include`d by this module and also part of an
-    /// imported module), the first recorded kind wins; a module's own sources and direct
-    /// includes are recorded before imported modules' files.
+    /// several routes, the first recorded kind wins; recording happens in a fixed order —
+    /// the module's own sources, then its `#include` files during preprocessing, then
+    /// imported modules' files, then `__include` fragments during semantic checking — so a
+    /// file reachable via both an `import` and an `__include` classifies as `ImportedModule`.
     ImportedModule = 3,
 };
 
