@@ -251,8 +251,10 @@ SLANG_UNIT_TEST(replayContextMirrorFileCreation, NoRenderApi)
     REPLAY_TEST;
     SLANG_UNUSED(unitTestContext);
 
-    // Use a unique test directory
-    ctx().setReplayDirectory(".slang-replays-test");
+    // Use a replay directory that no other test or process uses
+    const String replayDirectory = getTestReplayDirectory("MirrorFileCreation");
+    Path::removeNonEmpty(replayDirectory);
+    ctx().setReplayDirectory(replayDirectory.getBuffer());
 
     // Enable recording - this should create the mirror file
     ctx().setMode(Mode::Record);
@@ -262,7 +264,7 @@ SLANG_UNIT_TEST(replayContextMirrorFileCreation, NoRenderApi)
     SLANG_CHECK(replayPath != nullptr);
 
     // The path should contain our test directory
-    SLANG_CHECK(strstr(replayPath, ".slang-replays-test") != nullptr);
+    SLANG_CHECK(strstr(replayPath, replayDirectory.getBuffer()) != nullptr);
 
     // Record some data
     int32_t value = 42;
@@ -276,6 +278,7 @@ SLANG_UNIT_TEST(replayContextMirrorFileCreation, NoRenderApi)
 
     // Restore default directory
     ctx().setReplayDirectory(".slang-replays");
+    Path::removeNonEmpty(replayDirectory);
 }
 
 SLANG_UNIT_TEST(replayContextLoadLatestReplay, NoRenderApi)
@@ -283,8 +286,10 @@ SLANG_UNIT_TEST(replayContextLoadLatestReplay, NoRenderApi)
     REPLAY_TEST;
     SLANG_UNUSED(unitTestContext);
 
-    // Use a unique test directory
-    ctx().setReplayDirectory(".slang-replays-test");
+    // Use a replay directory that no other test or process uses
+    const String replayDirectory = getTestReplayDirectory("LoadLatestReplay");
+    Path::removeNonEmpty(replayDirectory);
+    ctx().setReplayDirectory(replayDirectory.getBuffer());
 
     // Create a recording
     ctx().setMode(Mode::Record);
@@ -320,6 +325,7 @@ SLANG_UNIT_TEST(replayContextLoadLatestReplay, NoRenderApi)
     // Clean up - reset and restore default directory
     ctx().reset();
     ctx().setReplayDirectory(".slang-replays");
+    Path::removeNonEmpty(replayDirectory);
 }
 
 SLANG_UNIT_TEST(replayContextFindLatestFolder, NoRenderApi)
@@ -330,7 +336,9 @@ SLANG_UNIT_TEST(replayContextFindLatestFolder, NoRenderApi)
     // Test that the timestamp sorting works correctly
     // We'll create two recordings with a small delay between them
 
-    ctx().setReplayDirectory(".slang-replays-test");
+    const String replayDirectory = getTestReplayDirectory("FindLatestFolder");
+    Path::removeNonEmpty(replayDirectory);
+    ctx().setReplayDirectory(replayDirectory.getBuffer());
 
     // First recording
     ctx().setMode(Mode::Record);
@@ -353,7 +361,7 @@ SLANG_UNIT_TEST(replayContextFindLatestFolder, NoRenderApi)
     SLANG_CHECK(firstPath != secondPath);
 
     // Find latest should return the second one's folder name
-    String latest = ReplayContext::findLatestReplayFolder(".slang-replays-test");
+    String latest = ReplayContext::findLatestReplayFolder(replayDirectory.getBuffer());
     SLANG_CHECK(latest.getLength() > 0);
 
     // The full second path should end with the latest folder name
@@ -362,6 +370,7 @@ SLANG_UNIT_TEST(replayContextFindLatestFolder, NoRenderApi)
     // Clean up
     ctx().reset();
     ctx().setReplayDirectory(".slang-replays");
+    Path::removeNonEmpty(replayDirectory);
 }
 
 SLANG_UNIT_TEST(replayContextRejectsInvalidBlobHash, NoRenderApi)

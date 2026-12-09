@@ -1,6 +1,6 @@
-//TEST(compute,64-bit):COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -compute -output-using-type
-//TEST(compute,64-bit):COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK): -compute -output-using-type
-//TEST(compute,64-bit):COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK): -compute -output-using-type
 
 // This test exercises the CPU/CUDA/LLVM prelude ABI with buffers embedded as raw addresses.
 // Metal/WGSL use native resource bindings instead, covered by operations.slang.

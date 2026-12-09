@@ -707,7 +707,7 @@ return {
 	["Type.MetalParameterBlockLayout"] = 729,
 	["Type.CUDALayout"] = 730,
 	["Type.LLVMLayout"] = 731,
-  	["makeCombinedTextureSampler"] = 732,
+	["makeCombinedTextureSampler"] = 732,
 	["SPIRVResourceHeap"] = 733,
 	["SPIRVSamplerHeap"] = 734,
 	["SPIRVLoadDescriptorFromHeap"] = 735,
@@ -895,5 +895,11 @@ return {
 	["sizedBufferToUnsizedBuffer"] = 919,
 	["Type.PtrTypeBase.BorrowInParamBase.ByValueBorrowInParam"] = 920,
 	["DebugDeclare"] = 921,
-	["Decoration.removableIfUnused"] = 922
+	["Decoration.AlignmentDecoration"] = 922,
+	["retain"] = 923,
+	["release"] = 924,
+	["freeObject"] = 925,
+	["Decoration.ObjectDestroyFunctionDecoration"] = 926,
+	["Decoration.HoldsClassReference"] = 927,
+	["Decoration.removableIfUnused"] = 928
 }

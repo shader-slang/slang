@@ -27,18 +27,66 @@ struct TokenFlag
         AtStartOfLine = 1 << 0,
         AfterWhitespace = 1 << 1,
         ScrubbingNeeded = 1 << 2,
-        Name = 1 << 3, ///< Determines if 'name' is set or 'chars' in the charsNameUnion
+        Name = 1 << 3, ///< The token stores its spelling in an interned name.
     };
 };
 
 class Token
 {
 public:
-    TokenType type = TokenType::Unknown;
-    TokenFlags flags = 0;
+    TokenType getTypeTag() const { return m_type; }
+    TokenFlags getFlags() const { return m_flags; }
+    SourceLoc getLoc() const { return m_loc; }
 
-    SourceLoc loc;
-    uint32_t charsCount = 0; ///< Amount of characters. Is set if name or not.
+    void setTypeTag(TokenType type) { m_type = type; }
+    void setFlags(TokenFlags flags) { m_flags = flags; }
+    void setLoc(SourceLoc loc) { m_loc = loc; }
+
+    bool hasContent() const { return m_charsCount > 0; }
+    /// The length of the logical spelling in bytes.
+    Index getLogicalSpellingLength() const { return m_charsCount; }
+
+    /// The borrowed spelling with escaped newlines removed by the lexer.
+    UnownedStringSlice getLogicalSpelling() const;
+    void setLogicalSpelling(const UnownedStringSlice& content);
+
+    Name* getName() const;
+
+    Name* getNameOrNull() const;
+
+    SLANG_FORCE_INLINE void setName(Name* inName);
+
+    Token() { m_charsNameUnion.chars = nullptr; }
+
+    Token(
+        TokenType inType,
+        const UnownedStringSlice& inContent,
+        SourceLoc inLoc,
+        TokenFlags inFlags = 0)
+        : m_flags(inFlags)
+    {
+        SLANG_ASSERT((inFlags & TokenFlag::Name) == 0);
+        m_type = inType;
+        m_charsNameUnion.chars = inContent.begin();
+        m_charsCount = uint32_t(inContent.getLength());
+        m_loc = inLoc;
+    }
+    Token(TokenType inType, Name* name, SourceLoc inLoc, TokenFlags inFlags = 0)
+    {
+        SLANG_ASSERT(name);
+        m_type = inType;
+        m_flags = inFlags | TokenFlag::Name;
+        m_charsNameUnion.name = name;
+        m_charsCount = uint32_t(name->text.getLength());
+        m_loc = inLoc;
+    }
+
+private:
+    TokenType m_type = TokenType::Unknown;
+    TokenFlags m_flags = 0;
+
+    SourceLoc m_loc;
+    uint32_t m_charsCount = 0;
 
     union CharsNameUnion
     {
@@ -46,55 +94,17 @@ public:
         Name* name;
     };
 
-    CharsNameUnion charsNameUnion;
-
-    bool hasContent() const { return charsCount > 0; }
-    Index getContentLength() const { return charsCount; }
-
-    UnownedStringSlice getContent() const;
-    /// Set content
-    void setContent(const UnownedStringSlice& content);
-
-    Name* getName() const;
-
-    Name* getNameOrNull() const;
-
-    SourceLoc getLoc() const { return loc; }
-
-    /// Set the name
-    SLANG_FORCE_INLINE void setName(Name* inName);
-
-    Token() { charsNameUnion.chars = nullptr; }
-
-    Token(
-        TokenType inType,
-        const UnownedStringSlice& inContent,
-        SourceLoc inLoc,
-        TokenFlags inFlags = 0)
-        : flags(inFlags)
-    {
-        SLANG_ASSERT((inFlags & TokenFlag::Name) == 0);
-        type = inType;
-        charsNameUnion.chars = inContent.begin();
-        charsCount = uint32_t(inContent.getLength());
-        loc = inLoc;
-    }
-    Token(TokenType inType, Name* name, SourceLoc inLoc, TokenFlags inFlags = 0)
-    {
-        SLANG_ASSERT(name);
-        type = inType;
-        flags = inFlags | TokenFlag::Name;
-        charsNameUnion.name = name;
-        charsCount = uint32_t(name->text.getLength());
-        loc = inLoc;
-    }
+    CharsNameUnion m_charsNameUnion;
 };
 
+/// An atomic lexeme uses the same storage as a token until trivia is attached to tokens.
+using Lexeme = Token;
+
 // ---------------------------------------------------------------------------
-SLANG_FORCE_INLINE UnownedStringSlice Token::getContent() const
+SLANG_FORCE_INLINE UnownedStringSlice Token::getLogicalSpelling() const
 {
-    return (flags & TokenFlag::Name) ? charsNameUnion.name->text.getUnownedSlice()
-                                     : UnownedStringSlice(charsNameUnion.chars, charsCount);
+    return (m_flags & TokenFlag::Name) ? m_charsNameUnion.name->text.getUnownedSlice()
+                                       : UnownedStringSlice(m_charsNameUnion.chars, m_charsCount);
 }
 
 // ---------------------------------------------------------------------------
@@ -106,24 +116,24 @@ SLANG_FORCE_INLINE Name* Token::getName() const
 // ---------------------------------------------------------------------------
 SLANG_FORCE_INLINE Name* Token::getNameOrNull() const
 {
-    return (flags & TokenFlag::Name) ? charsNameUnion.name : nullptr;
+    return (m_flags & TokenFlag::Name) ? m_charsNameUnion.name : nullptr;
 }
 
 // ---------------------------------------------------------------------------
-SLANG_FORCE_INLINE void Token::setContent(const UnownedStringSlice& content)
+SLANG_FORCE_INLINE void Token::setLogicalSpelling(const UnownedStringSlice& content)
 {
-    flags &= ~TokenFlag::Name;
-    charsNameUnion.chars = content.begin();
-    charsCount = uint32_t(content.getLength());
+    m_flags &= ~TokenFlag::Name;
+    m_charsNameUnion.chars = content.begin();
+    m_charsCount = uint32_t(content.getLength());
 }
 
 // ---------------------------------------------------------------------------
 SLANG_FORCE_INLINE void Token::setName(Name* inName)
 {
     SLANG_ASSERT(inName);
-    flags |= TokenFlag::Name;
-    charsNameUnion.name = inName;
-    charsCount = uint32_t(inName->text.getLength());
+    m_flags |= TokenFlag::Name;
+    m_charsNameUnion.name = inName;
+    m_charsCount = uint32_t(inName->text.getLength());
 }
 
 

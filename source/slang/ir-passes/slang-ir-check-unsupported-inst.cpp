@@ -565,6 +565,29 @@ static void checkUnsupportedMetalInsts(IRModule* module, DiagnosticSink* sink)
     }
 }
 
+// The capability system rejects a class on an unsupported target in the front end (see
+// `getDeclaredCapabilitySet`), so this check is only a backstop: it reports the classes that
+// reach a back end that cannot represent them because the front-end check was turned off with
+// `-ignore-capabilities`, or let the use through. The capability check lets through a class that
+// a program reaches only through a struct field.
+void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
+{
+    if (doesTargetSupportClassInstances(target))
+        return;
+
+    for (auto globalInst : module->getGlobalInsts())
+    {
+        if (!as<IRClassType>(globalInst))
+            continue;
+        auto loc =
+            globalInst->sourceLoc.isValid() ? globalInst->sourceLoc : findFirstUseLoc(globalInst);
+        sink->diagnose(Diagnostics::ClassTypeNotSupportedOnTarget{
+            .type = globalInst,
+            .target = target->getTarget(),
+            .location = loc});
+    }
+}
+
 void checkUnsupportedInst(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
 {
     if (isMetalTarget(target))

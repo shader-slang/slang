@@ -3,7 +3,7 @@
 // generated entry-point local. A separate `__constref` use keeps that local addressable, so the late
 // target check must diagnose the storage instead of emitting invalid HLSL.
 
-//DIAGNOSTIC_TEST(dxc):SIMPLE(diag=CHECK): -O0 -target dxil -profile ps_6_0 -entry main -validate-ir
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -O0 -target dxil -profile ps_6_0 -entry main -validate-ir
 
 Texture2D<float4> textures[2];
 static Texture2D<float4> selectedTexture = textures[0];

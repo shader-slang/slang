@@ -549,7 +549,9 @@ void CLikeSourceEmitter::emitComWitnessTable(IRWitnessTable* witnessTable)
 
         auto resultType = func->getResultType();
 
-        auto name = getName(classType) + "::" + getName(req);
+        // The method is a member of the `ComInterfaces` member of the class; see
+        // `emitComInterfacesOfClass`.
+        auto name = getName(classType) + "::ComInterfaces::" + getName(req);
 
         emitFuncDecorations(func);
 
@@ -568,10 +570,10 @@ void CLikeSourceEmitter::emitComWitnessTable(IRWitnessTable* witnessTable)
         m_writer->emit("\n{\n");
         m_writer->indent();
 
-        // emit definition for `this` param.
+        // The `this` parameter of the Slang method is the object that the interfaces belong to.
         m_writer->emit("auto ");
         m_writer->emit(getName(func->getFirstParam()));
-        m_writer->emit(" = this;\n");
+        m_writer->emit(" = getObject();\n");
 
         // Need to emit the operations in the blocks of the function
         emitFunctionBody(func);
@@ -1457,6 +1459,8 @@ void CLikeSourceEmitter::emitSimpleValueImpl(IRInst* inst)
     }
 }
 
+bool _isFoldableValue(IRInst* val);
+
 // Return true when `inst` is a module-scope aggregate literal (`MakeArray`/`MakeStruct`/
 // `MakeArrayFromElement`) that is only ever used inside another such aggregate. Under that
 // condition the inst is only ever emitted inside an outer aggregate's brace initializer list — a
@@ -1466,6 +1470,12 @@ void CLikeSourceEmitter::emitSimpleValueImpl(IRInst* inst)
 // outer aggregate's initializer reference it by name, which is an illegal cross-declaration
 // reference in a static initializer on some targets (a dynamic `__device__` initializer NVRTC
 // rejects on CUDA, an inter-`var<private>` reference on WGSL).
+//
+// A constant aggregate in the initializer of a global variable is treated the same way.
+// Consider `static Optional<Inner> g = none;`, where `Inner` is a struct of two integers. The
+// initializer of `g` returns `makeStruct(makeStruct(0, 0), false)`, and `emitGlobalVar` emits a
+// constant initializer as one expression, so the inner `makeStruct` has no declaration that the
+// outer one could refer to by name. Folding it emits `g = { { 0, 0 }, false }`.
 static bool isInnerGlobalAggregate(IRInst* inst)
 {
     switch (inst->getOp())
@@ -1478,7 +1488,13 @@ static bool isInnerGlobalAggregate(IRInst* inst)
         return false;
     }
 
-    if (!inst->getParent() || inst->getParent()->getOp() != kIROp_ModuleInst)
+    auto parent = inst->getParent();
+    if (!parent)
+        return false;
+    bool isAtModuleScope = parent->getOp() == kIROp_ModuleInst;
+    bool isConstantInGlobalVarInitializer =
+        as<IRGlobalVar>(parent->getParent()) && _isFoldableValue(inst);
+    if (!isAtModuleScope && !isConstantInGlobalVarInitializer)
         return false;
 
     // A use-less module-scope aggregate has no constituent context to fold into, so keep it as a
@@ -4728,51 +4744,20 @@ void CLikeSourceEmitter::emitClass(IRClassType* classType)
             comWitnessTables.add(cast<IRWitnessTable>(decoration->getWitnessTable()));
         }
     }
-    m_writer->emit("class ");
+    // An instance of a class begins with the object header that the reference-count functions
+    // of the host C++ prelude operate on; see `SlangObjectHeader` in `slang-cpp-host-prelude.h`.
+    // We declare no constructor in the struct, because `slang_allocObject` relies on the
+    // zero-initialization that C++ performs for a class without one.
+    m_writer->emit("struct ");
 
     emitPostKeywordTypeAttributes(classType);
 
     m_writer->emit(getName(classType));
-    if (comWitnessTables.getCount() == 0)
-    {
-        m_writer->emit(" : public RefObject");
-    }
-    else
-    {
-        m_writer->emit(" : public ComObject");
-        for (auto wt : comWitnessTables)
-        {
-            m_writer->emit(", public ");
-            m_writer->emit(getName(wt->getConformanceType()));
-        }
-    }
-    m_writer->emit("\n{\n");
-    m_writer->emit("public:\n");
+    m_writer->emit(" : SlangObjectHeader\n{\n");
     m_writer->indent();
 
     if (comWitnessTables.getCount())
-    {
-        m_writer->emit("SLANG_COM_OBJECT_IUNKNOWN_ALL\n");
-        m_writer->emit("void* getInterface(const Guid & uuid)\n{\n");
-        m_writer->indent();
-        m_writer->emit("if (uuid == ISlangUnknown::getTypeGuid()) return "
-                       "static_cast<ISlangUnknown*>(this);\n");
-        for (auto wt : comWitnessTables)
-        {
-            auto interfaceName = getName(wt->getConformanceType());
-            m_writer->emit("if (uuid == ");
-            m_writer->emit(interfaceName);
-            m_writer->emit("::getTypeGuid())\n");
-            m_writer->indent();
-            m_writer->emit("return static_cast<");
-            m_writer->emit(interfaceName);
-            m_writer->emit("*>(this);\n");
-            m_writer->dedent();
-        }
-        m_writer->emit("return nullptr;\n");
-        m_writer->dedent();
-        m_writer->emit("}\n");
-    }
+        emitComInterfacesOfClass(classType, comWitnessTables);
 
     for (auto ff : classType->getFields())
     {
@@ -4792,7 +4777,62 @@ void CLikeSourceEmitter::emitClass(IRClassType* classType)
         m_writer->emit(";\n");
     }
 
-    // Emit COM method declarations.
+    m_writer->dedent();
+    m_writer->emit("};\n\n");
+}
+
+void CLikeSourceEmitter::emitComInterfacesOfClass(
+    IRClassType* classType,
+    List<IRWitnessTable*> const& comWitnessTables)
+{
+    // The interfaces live in a member that follows the object header, rather than in base
+    // classes of the class itself. A base class with virtual functions would put its virtual
+    // table pointer at the start of the object, where the reference count has to be.
+    m_writer->emit("struct ComInterfaces");
+    bool isFirstInterface = true;
+    for (auto wt : comWitnessTables)
+    {
+        m_writer->emit(isFirstInterface ? " : public " : ", public ");
+        m_writer->emit(getName(wt->getConformanceType()));
+        isFirstInterface = false;
+    }
+    m_writer->emit("\n{\n");
+    m_writer->indent();
+
+    auto destroyDecoration = classType->findDecoration<IRObjectDestroyFunctionDecoration>();
+    SLANG_RELEASE_ASSERT(destroyDecoration);
+    m_writer->emit("SLANG_OBJECT_COM_INTERFACES(");
+    m_writer->emit(getName(classType));
+    m_writer->emit(", ");
+    m_writer->emit(getName(destroyDecoration->getDestroyFunc()));
+    m_writer->emit(")\n");
+    m_writer->emit("void* getInterface(const Guid & uuid)\n{\n");
+    m_writer->indent();
+    // Every COM interface derives from `ISlangUnknown`, so a class with several interfaces has
+    // several `ISlangUnknown` bases. COM requires a query for `ISlangUnknown` to return the same
+    // pointer every time, and we return the base of the first interface.
+    SLANG_RELEASE_ASSERT(comWitnessTables.getCount() != 0);
+    m_writer->emit("if (uuid == ISlangUnknown::getTypeGuid()) return "
+                   "static_cast<ISlangUnknown*>(static_cast<");
+    m_writer->emit(getName(comWitnessTables[0]->getConformanceType()));
+    m_writer->emit("*>(this));\n");
+    for (auto wt : comWitnessTables)
+    {
+        auto interfaceName = getName(wt->getConformanceType());
+        m_writer->emit("if (uuid == ");
+        m_writer->emit(interfaceName);
+        m_writer->emit("::getTypeGuid())\n");
+        m_writer->indent();
+        m_writer->emit("return static_cast<");
+        m_writer->emit(interfaceName);
+        m_writer->emit("*>(this);\n");
+        m_writer->dedent();
+    }
+    m_writer->emit("return nullptr;\n");
+    m_writer->dedent();
+    m_writer->emit("}\n");
+
+    // The methods are defined after the class, by `emitComWitnessTable`.
     for (auto wt : comWitnessTables)
     {
         for (auto wtEntry : wt->getChildren())
@@ -4817,7 +4857,8 @@ void CLikeSourceEmitter::emitClass(IRClassType* classType)
     }
 
     m_writer->dedent();
-    m_writer->emit("};\n\n");
+    m_writer->emit("};\n");
+    m_writer->emit("ComInterfaces comInterfaces;\n");
 }
 
 void CLikeSourceEmitter::emitInterpolationModifiers(
@@ -5394,6 +5435,17 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
         break;
     }
 
+    if (auto destroyDecoration = as<IRObjectDestroyFunctionDecoration>(inst))
+    {
+        // Code that releases a reference to a class names the destroy function of the class, so
+        // we declare that function wherever the class is defined. The declaration takes a
+        // pointer to the class, which needs only a declaration of the class; the function is
+        // defined later, once the class it destroys is complete.
+        ensureInstOperand(ctx, inst->getParent(), EmitAction::ForwardDeclaration);
+        ensureInstOperand(ctx, destroyDecoration->getDestroyFunc(), EmitAction::ForwardDeclaration);
+        return;
+    }
+
     if (auto comWitnessDecoration = as<IRCOMWitnessDecoration>(inst))
     {
         // A COMWitnessDecoration marks the interface inheritance of a class.
@@ -5417,7 +5469,13 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
         // Similarly, a `call` instruction only needs the callee
         // to be forward-declared, etc.
 
-        ensureInstOperand(ctx, inst->getOperand(ii), requiredLevel);
+        // A field of class type holds a pointer, so its class only needs a forward
+        // declaration. This lets a class refer to itself, as in `class Node { Node next; }`.
+        auto operand = inst->getOperand(ii);
+        auto operandLevel = requiredLevel;
+        if (as<IRStructField>(inst) && as<IRClassType>(operand))
+            operandLevel = EmitAction::ForwardDeclaration;
+        ensureInstOperand(ctx, operand, operandLevel);
     }
 
     for (auto child : inst->getDecorationsAndChildren())
@@ -5630,6 +5688,7 @@ void CLikeSourceEmitter::emitForwardDeclaration(IRInst* inst)
         emitFuncDecl(cast<IRFunc>(inst));
         break;
     case kIROp_StructType:
+    case kIROp_ClassType:
         m_writer->emit("struct ");
         m_writer->emit(getName(inst));
         m_writer->emit(";\n");
