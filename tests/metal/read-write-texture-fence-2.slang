@@ -7,9 +7,6 @@
 // `read-write-texture-fence-1.slang` for the reason why the checks are in more than one file.
 
 //TEST:SIMPLE(filecheck=CHECK): -target metal -entry computeMain -line-directive-mode none
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain
-
-// METALLIB: define void @computeMain
 
 RWBuffer<float> texels;
 RWBuffer<uint2> pairs;

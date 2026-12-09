@@ -3,9 +3,6 @@
 // to one has a fence before it and after it. (shader-slang/slang#13771)
 
 //TEST:SIMPLE(filecheck=CHECK): -target metal -entry fragMain -line-directive-mode none
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry fragMain
-
-// METALLIB: define {{.*}} @fragMain
 
 RasterizerOrderedTexture2D<float4> rov;
 

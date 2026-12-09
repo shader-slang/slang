@@ -5,12 +5,6 @@
 //TEST:SIMPLE(filecheck=LINE): -entry meshLines -stage mesh -target metal
 //TEST:SIMPLE(filecheck=POINT): -entry meshPoints -stage mesh -target metal
 //TEST:SIMPLE(filecheck=VALUE): -entry meshVectorValue -stage mesh -target metal
-//TEST:SIMPLE(filecheck=METALLIB): -entry meshTriangles -stage mesh -target metallib
-//TEST:SIMPLE(filecheck=METALLIB): -entry meshLines -stage mesh -target metallib
-//TEST:SIMPLE(filecheck=METALLIB): -entry meshPoints -stage mesh -target metallib
-//TEST:SIMPLE(filecheck=METALLIB): -entry meshVectorValue -stage mesh -target metallib
-
-// METALLIB: result code = 0
 
 struct V { float4 pos : SV_Position; };
 

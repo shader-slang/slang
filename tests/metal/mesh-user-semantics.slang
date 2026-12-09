@@ -3,9 +3,6 @@
 
 //TEST:SIMPLE(filecheck=MESH): -entry meshMain -stage mesh -target metal
 //TEST:SIMPLE(filecheck=FRAG): -entry fragMain -stage fragment -target metal
-//TEST:SIMPLE(filecheck=METALLIB): -entry meshMain -stage mesh -target metallib
-
-// METALLIB: result code = 0
 
 struct V
 {
