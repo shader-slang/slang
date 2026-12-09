@@ -2,8 +2,8 @@
 //
 // The passes in this file enforce that storage holding a class reference is assigned before
 // anything can observe it: a constructor initializes every field that holds a class reference,
-// and a function assigns every `out` parameter and every local variable that holds one (see the
-// header for the language rule).
+// and a function assigns every `out` parameter and every local variable that holds one
+// (`checkClassReferenceInitialization` lists the rules).
 //
 // `checkClassReferenceInitialization` works on the IR right after lowering, where every local
 // variable is still a `var`. For each constructor, each marked `out` parameter and each marked
@@ -312,18 +312,19 @@ IRFilteredInstList<IRStructField> getFieldsOfAggregate(IRInst* aggregateType)
 
 // Return the struct type whose marked fields are the slots of storage of type `type` that
 // lowering marked with `mark`, or null if the storage is a single slot.
-//
-// The marks on the fields of a struct say which of them hold what `mark` says about the whole
-// storage, except in one case. Consider a field `Box<Counter> box;` of a class, with
-// `struct Box<T> { T item; }`: `box` certainly holds a class reference, but the mark on `item`
-// is the same for every `Box<T>` and only says that it may hold one. Storage that certainly
-// holds a class reference is split only into fields of which at least one certainly holds one;
-// otherwise it stays a single slot, which the function assigns as a whole.
 IRStructType* getStructToSplitIntoSlots(IRType* type, ClassReferenceMark mark)
 {
     auto structType = as<IRStructType>(getAggregateTypeOfFields(type));
     if (!structType)
         return nullptr;
+
+    // The marks on the fields of a struct say which of them hold what `mark` says about the
+    // whole storage, except in one case. Consider a field `Box<Counter> box;` of a class, with
+    // `struct Box<T> { T item; }`: `box` certainly holds a class reference, but the mark on
+    // `item` is the same for every `Box<T>` and only says that it may hold one. Storage that
+    // certainly holds a class reference is split only into fields of which at least one
+    // certainly holds one; otherwise it stays a single slot, which the function assigns as a
+    // whole.
     for (auto field : structType->getFields())
     {
         auto fieldMark = getClassReferenceMark(field->getKey());
@@ -333,12 +334,7 @@ IRStructType* getStructToSplitIntoSlots(IRType* type, ClassReferenceMark mark)
     return nullptr;
 }
 
-// Append to `slots` each marked field of `aggregateType`, below `prefix`. A field whose type is
-// a struct with marked fields of its own is split into those fields
-// (`getStructToSplitIntoSlots`), so that a constructor or function can assign them one at a
-// time; any other marked field, for example a class, an `Optional` or an array, is a single
-// slot. A field of a class type is a reference, so the fields of the object it refers to are
-// never part of the storage.
+// Append to `slots` each marked field of `aggregateType`, below `prefix`.
 void collectSlots(IRInst* aggregateType, FieldPath& prefix, List<Slot>& slots, UInt nestingDepth)
 {
     for (auto field : getFieldsOfAggregate(aggregateType))
@@ -347,6 +343,12 @@ void collectSlots(IRInst* aggregateType, FieldPath& prefix, List<Slot>& slots, U
         if (mark == ClassReferenceMark::None)
             continue;
         prefix.add(field->getKey());
+
+        // A field whose type is a struct with marked fields of its own is split into those
+        // fields, so that a constructor or function can assign them one at a time; any other
+        // marked field, for example a class, an `Optional` or an array, is a single slot. A
+        // field of a class type is a reference, so the fields of the object it refers to are
+        // never part of the storage.
         auto fieldStruct = getStructToSplitIntoSlots(field->getFieldType(), mark);
         if (fieldStruct && nestingDepth < kMaxSlotNestingDepth)
             collectSlots(fieldStruct, prefix, slots, nestingDepth + 1);
@@ -612,14 +614,17 @@ struct ClassReferenceInitializationChecker
     }
 
     // Emit a `DeferredClassReferenceCheck` for `violation` of the dependent slot `slot` in front
-    // of `inst`, the instruction that commits it. Specialization turns the type operand into the
-    // concrete type of the storage, from which `checkSpecializedClassReferenceInitialization`
-    // finds out whether the slot holds a class reference. The check is in the block of `inst`,
-    // so it goes away with `inst` if the type arguments make that block unreachable.
+    // of `inst`, the instruction that commits it.
     void deferViolation(IRInst* inst, Violation const& violation, Index slot)
     {
+        // The check is in the block of `inst`, so it goes away with `inst` if the type arguments
+        // make that block unreachable.
         IRBuilder builder(func);
         builder.setInsertBefore(inst);
+
+        // Specialization turns the type operand into the concrete type of the storage, from
+        // which `checkSpecializedClassReferenceInitialization` finds out whether the slot holds
+        // a class reference.
         List<IRInst*> operands;
         operands.add(storage.valueType);
         operands.add(builder.getIntValue(builder.getIntType(), IRIntegerValue(violation.kind)));
@@ -981,10 +986,8 @@ void checkFunc(IRFunc* func, DiagnosticSink* sink)
 }
 
 // The class references that a value of a specialized IR type holds, as `HeldClassReferenceKind`
-// describes them for AST types: a class is a required reference, an `Optional` of a type that
-// holds a reference holds an optional one, and an array, tuple or struct holds what its elements
-// or fields hold. The enumerators are ordered so that the larger of two kinds describes a value
-// that holds the references of both.
+// describes them for AST types. The enumerators are ordered so that the larger of two kinds
+// describes a value that holds the references of both.
 enum class HeldReferenceKind
 {
     None,
@@ -1096,25 +1099,27 @@ IRType* getTypeOfCheckedPart(IRDeferredClassReferenceCheck* check)
 }
 
 // Report each `DeferredClassReferenceCheck` in `code` whose part of the storage holds a class
-// reference now that its type is concrete, and remove the checks. Consider:
-//
-//     T choose<T : IValue>(T a)
-//     {
-//         if (a is Counter)
-//             return a;
-//         T value;
-//         return value;
-//     }
-//
-// `checkClassReferenceInitialization` emits the check in front of `return value;`. In
-// `choose<Counter>` the type test is true, so simplification removes the block of
-// `return value;` and the check with it, and nothing is reported. In `choose<Other>`, with
-// `Other` another class, the block stays and the check is reported.
+// reference now that its type is concrete, and remove the checks.
 void reportDeferredChecks(
     SpecializedTypeClassifier& classifier,
     IRGlobalValueWithCode* code,
     DiagnosticSink* sink)
 {
+    // A check that is still in `code` is in a block that the type arguments left reachable.
+    // Consider:
+    //
+    //     T choose<T : IValue>(T a)
+    //     {
+    //         if (a is Counter)
+    //             return a;
+    //         T value;
+    //         return value;
+    //     }
+    //
+    // `checkClassReferenceInitialization` emits the check in front of `return value;`. In
+    // `choose<Counter>` the type test is true, so simplification removes the block of
+    // `return value;` and the check with it, and nothing is reported. In `choose<Other>`, with
+    // `Other` another class, the block stays and the check is reported.
     List<IRDeferredClassReferenceCheck*> checks;
     for (auto block : code->getBlocks())
     {
@@ -1156,24 +1161,24 @@ void reportDeferredChecks(
 }
 
 // Report each value in `code` that holds a required class reference and is default-constructed.
-// Consider a generic function that is called as `makeDefault<Counter>()`:
-//
-//     T makeDefault<T>()
-//     {
-//         T result = {};
-//         return result;
-//     }
-//
-// `{}`, `__default<T>()` and an element that an initializer list omits all lower to a
-// `defaultConstruct`, which the specialization keeps with the type `Counter`. A class reference
-// has no default value, because only `new` creates the object it refers to, so no pass can
-// replace the instruction with a value. A type that holds only optional references has `none`
-// as its default value.
 void checkDefaultConstructedValues(
     SpecializedTypeClassifier& classifier,
     IRGlobalValueWithCode* code,
     DiagnosticSink* sink)
 {
+    // Consider a generic function that is called as `makeDefault<Counter>()`:
+    //
+    //     T makeDefault<T>()
+    //     {
+    //         T result = {};
+    //         return result;
+    //     }
+    //
+    // `{}`, `__default<T>()` and an element that an initializer list omits all lower to a
+    // `defaultConstruct`, which the specialization keeps with the type `Counter`. A class
+    // reference has no default value, because only `new` creates the object it refers to, so no
+    // pass can replace the instruction with a value. A type that holds only optional references
+    // has `none` as its default value.
     for (auto block : code->getBlocks())
     {
         for (auto inst : block->getChildren())
@@ -1194,6 +1199,29 @@ void checkDefaultConstructedValues(
 
 void checkClassReferenceInitialization(IRModule* module, DiagnosticSink* sink)
 {
+    // A required class reference always refers to an object and an optional one is `none` or
+    // refers to an object, while storage that was never assigned holds neither, so we require
+    // the following on every control-flow path:
+    //
+    // - A constructor initializes each field that holds a class reference before it returns.
+    //   Until that field is initialized, the constructor neither reads it nor uses the value
+    //   under construction in any other way, for example by passing `this` to a function.
+    // - A function assigns each `out` parameter that holds a class reference before it returns,
+    //   and does not read the parameter before assigning it.
+    // - A function assigns each local variable that holds a class reference before it reads the
+    //   variable.
+    //
+    // Storage of a struct type can be assigned one field at a time, so
+    // `s.counter = new Counter();` assigns an `out S s` whose only class reference is `counter`.
+    // An array is assigned as a whole: writing its elements one at a time does not count as
+    // initializing it (E41044).
+    //
+    // A field such as `Optional<Counter> spare;` passes without an explicit assignment, because
+    // the default constructor of `Optional` gives it an initializer that every constructor runs;
+    // `Optional<Counter> spares[2];` has no such initializer and needs one.
+    //
+    // Lowering marks the fields, parameters and variables that hold a class reference
+    // (`addClassReferenceMark`), because the AST type of the storage is needed to decide it.
     for (auto inst : module->getGlobalInsts())
     {
         if (auto func = as<IRFunc>(inst))
@@ -1211,6 +1239,33 @@ void checkClassReferenceInitialization(IRModule* module, DiagnosticSink* sink)
 
 void checkSpecializedClassReferenceInitialization(IRModule* module, DiagnosticSink* sink)
 {
+    // Consider:
+    //
+    //     T pick<T>(bool flag, T a)
+    //     {
+    //         T result;
+    //         if (flag)
+    //             result = a;
+    //         return result;
+    //     }
+    //     ...
+    //     Counter counter = pick<Counter>(false, other);
+    //
+    // Semantic checking requires an initializer for a variable whose type it can see holds a
+    // class reference, and `T` is not such a type, so `pick<Counter>(false, other)` would return
+    // a reference that was never assigned. Once the type arguments are known, we report two
+    // things:
+    //
+    // - Each violation that `checkClassReferenceInitialization` recorded for the generic, if
+    //   the storage it is about holds a class reference in this specialization and the
+    //   instruction that commits the violation is still reachable. `pick<Counter>` is reported
+    //   (E41046), and `pick<float>` is not.
+    // - Each use of a default-constructed value that holds a required class reference (E41045),
+    //   such as `T value = {};` with `T` a class, or an element that an initializer list omits.
+    //
+    // The `Optional` types of the module tell an optional reference from a required one. A type
+    // parameter that is bound only at run time, as in dynamic dispatch through an interface,
+    // stays unchecked.
     SpecializedTypeClassifier classifier;
     for (auto inst : module->getGlobalInsts())
     {

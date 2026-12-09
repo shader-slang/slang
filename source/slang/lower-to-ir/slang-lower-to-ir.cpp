@@ -3411,18 +3411,17 @@ void maybeSetRate(IRGenContext* context, IRInst* inst, Decl* decl)
 
 
 // Mark `storage`, the IR for a field, a parameter or a variable of AST type `type`, with what
-// the type says about class references, which `checkClassReferenceInitialization` goes by. We
-// record the fact during lowering because it takes the AST type to decide it: the IR type of a
-// `Box<Counter>` field is only a `specialize`. Storage that holds a class reference, optional or
-// required, is marked `HoldsClassReference`. Storage of a type such as `T` or `Box<T>`, which
-// holds one only for some type arguments, is marked `MayHoldClassReference`.
+// the type says about class references, which `checkClassReferenceInitialization` goes by.
 void addClassReferenceMark(IRGenContext* context, IRBuilder* builder, IRInst* storage, Type* type)
 {
+    // We record the fact during lowering because it takes the AST type to decide it: the IR type
+    // of a `Box<Counter>` field is only a `specialize`.
     switch (getHeldClassReferenceKind(context->astBuilder, type))
     {
     case HeldClassReferenceKind::None:
         break;
     case HeldClassReferenceKind::Dependent:
+        // A type such as `T` or `Box<T>` holds a class reference only for some type arguments.
         builder->addDecorationIfNotExist(storage, kIROp_MayHoldClassReferenceDecoration);
         break;
     case HeldClassReferenceKind::Optional:
