@@ -36,8 +36,8 @@ class DiagnosticSink;
 /// - `MayHoldClassReferenceDecoration` is for storage of a type that holds a class reference only
 ///   for some type arguments, such as `T item;` in a generic. Existing generic code leaves such
 ///   storage unassigned, which is harmless when `T` is `float`, so a violation in it is recorded
-///   on the function as a `DeferredClassReferenceCheckDecoration` and reported by
-///   `checkSpecializedClassReferenceInitialization`.
+///   as a `DeferredClassReferenceCheck` in front of the instruction that commits it and
+///   reported by `checkSpecializedClassReferenceInitialization`.
 ///
 /// `module` must be the IR right after lowering, before SSA construction turns local variables
 /// into values.
@@ -62,8 +62,9 @@ void checkClassReferenceInitialization(IRModule* module, DiagnosticSink* sink);
 /// reports two things:
 ///
 /// - Each violation that `checkClassReferenceInitialization` recorded for the generic, if the
-///   storage it is about holds a class reference in this specialization. `pick<Counter>` is
-///   reported (E41046), and `pick<float>` is not.
+///   storage it is about holds a class reference in this specialization and the instruction
+///   that commits the violation is still reachable. `pick<Counter>` is reported (E41046), and
+///   `pick<float>` is not.
 /// - Each use of a default-constructed value that holds a required class reference (E41045),
 ///   such as `T value = {};` with `T` a class, or an element that an initializer list omits. A
 ///   class reference has no default value, because only `new` creates the object it refers to.

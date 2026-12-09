@@ -684,6 +684,10 @@ void calcRequiredLoweringPassSet(
     case kIROp_LateRequireCapability:
         result.lateRequireCapability = true;
         break;
+    case kIROp_ClassType:
+    case kIROp_DeferredClassReferenceCheck:
+        result.classReferenceCheck = true;
+        break;
     case kIROp_MatrixType:
         // An `Unknown` layout needs the pass. So does `Unknown` passed as a generic argument,
         // which this scan cannot recognize, so a generic (non-literal) layout requests it too.
@@ -1722,10 +1726,15 @@ Result linkAndOptimizeIR(
     // A generic can hold a class reference in storage whose type is a type parameter, which the
     // checks at semantic checking and at lowering cannot decide. Every type is concrete now, and
     // `Optional<C>` is still distinct from `C`, which `lowerOptionalType` below makes the same
-    // type.
-    SLANG_PASS(checkSpecializedClassReferenceInitialization, sink);
-    if (sink->getErrorCount() != 0)
-        return SLANG_FAIL;
+    // type. The pass removes every `DeferredClassReferenceCheck` of the specialized code, and
+    // without a class type it has nothing else to look at. Only the front end produces either
+    // of the two, so the scan at the start of this function has seen them.
+    if (requiredLoweringPassSet.classReferenceCheck)
+    {
+        SLANG_PASS(checkSpecializedClassReferenceInitialization, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
 
     // Check for accessing .value on an Optional that is always none.
     // This must run after simplifyIR (which eliminates dead branches that

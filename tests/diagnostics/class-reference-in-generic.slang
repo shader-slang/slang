@@ -4,8 +4,9 @@
 // checking cannot require an initializer for `T value;`, because `T` may be `int`, so the rules
 // for class references are applied to each specialization
 // (`checkSpecializedClassReferenceInitialization`). Every generic here is used with the class
-// `Counter`, which is an error, and with the struct `Plain`, which is not;
-// `tests/cpu-program/class-reference-in-generic.slang` covers the accepted forms.
+// `Counter`, which is an error unless the comment on the generic says otherwise, and with the
+// struct `Plain`, which is not; `tests/cpu-program/class-reference-in-generic.slang` covers the
+// accepted forms.
 
 interface IValue
 {
@@ -15,6 +16,12 @@ interface IValue
 class Counter : IValue
 {
     int value = 3;
+    int get() { return value; }
+}
+
+class Other : IValue
+{
+    int value = 5;
     int get() { return value; }
 }
 
@@ -170,7 +177,24 @@ int unassignedAssociated<F : IFactory>()
 //CHECK:              ^ variable 'product' holds a class reference and is used before it is assigned
 }
 
-// A function that is inlined before it is specialized hands the check over to its caller.
+// A use that the type arguments make unreachable is not an error. In `guarded<Counter>` the
+// type test is true, so the function returns before it reads `fallback`; in `guarded<Other>` it
+// does not.
+T guarded<T : IValue>(T a)
+{
+    if (a is Counter)
+        return a;
+    T fallback;
+    return fallback;
+/*CHECK:
+    ^^^^^^ variable that holds a class reference is used before it is assigned
+    ^^^^^^ variable 'fallback' holds a class reference and is used before it is assigned
+*/
+}
+
+// The check is part of the body of the function, so a call that is inlined before
+// specialization brings it along. The inliner gives the instructions that it copies the
+// location of the call, which is where the error is then reported.
 [__unsafeForceInlineEarly]
 T inlinedEarly<T : IValue>(bool flag, T a)
 {
@@ -178,11 +202,14 @@ T inlinedEarly<T : IValue>(bool flag, T a)
     if (flag)
         result = a;
     return result;
-/*CHECK:
-    ^^^^^^ variable that holds a class reference is used before it is assigned
-    ^^^^^^ variable 'result' holds a class reference and is used before it is assigned
-*/
 }
+
+// The initializer of a global variable is code as well, and a call that is inlined into it
+// brings its check along.
+static Counter gSeed = new Counter();
+static Counter gUnassigned = inlinedEarly<Counter>(false, gSeed);
+//CHECK:                                          ^ variable that holds a class reference is used before it is assigned
+//CHECK:                                          ^ variable 'result' holds a class reference and is used before it is assigned
 
 // An array is assigned as a whole.
 T[2] byElement<T : IValue>(T a)
@@ -315,8 +342,17 @@ void computeMain()
 //CHECK:                       ^ see call to 'conditional'
     sum += conditional<Plain>(true, plain).get();
 
+    let other = new Other();
+    sum += guarded<Counter>(counter).get();
+    sum += guarded<Other>(other).get();
+//CHECK:                 ^ see call to 'guarded'
+    sum += guarded<Plain>(plain).get();
+
     sum += inlinedEarly<Counter>(true, counter).get();
+//CHECK:                        ^ variable that holds a class reference is used before it is assigned
+//CHECK:                        ^ variable 'result' holds a class reference and is used before it is assigned
     sum += inlinedEarly<Plain>(true, plain).get();
+    sum += gUnassigned.get();
 
     sum += earlierValues<Counter>(counter);
 //CHECK:                         ^ see call to 'earlierValues'

@@ -2547,24 +2547,6 @@ local insts = {
 				},
 			},
 			{
-				DeferredClassReferenceCheck = {
-					-- Records on a function that it uses a part of some storage before
-					-- assigning it, which is an error only in a specialization where that part
-					-- holds a class reference. `storageType` is the type of the value that the
-					-- storage holds, and the operands after `typeNameOperand` are the keys of
-					-- the fields that lead from such a value to the part. The other operands
-					-- say which diagnostic `checkSpecializedClassReferenceInitialization`
-					-- reports, at the location of the decoration.
-					struct_name = "DeferredClassReferenceCheckDecoration",
-					operands = {
-						{ "storageType", "IRType" },
-						{ "violationKindOperand", "IRIntLit" },
-						{ "nameOperand", "IRStringLit" },
-						{ "typeNameOperand", "IRStringLit" },
-					},
-				},
-			},
-			{
 				alwaysFold = {
 					-- A call to the decorated function should always be folded into its use site.
 					struct_name = "AlwaysFoldIntoUseSiteDecoration",
@@ -3616,6 +3598,25 @@ local insts = {
 		--
 		-- Parameters: IRCapabilitySet
 		operands = { { "capabilitySet", "IRCapabilitySet" } },
+	} },
+	{ DeferredClassReferenceCheck = {
+		-- Stands in front of an instruction that uses a part of some storage on a path that does
+		-- not assign it, which is an error only where that part holds a class reference.
+		-- `checkClassReferenceInitialization` emits it for storage whose type depends on a type
+		-- parameter, and `checkSpecializedClassReferenceInitialization` reports and removes it
+		-- after specialization. It is an instruction in the body, as `StaticAssert` is, so that
+		-- specialization and inlining clone it with the code it is about, and so that it goes
+		-- away with a block that specialization makes unreachable.
+		--
+		-- `storageType` is the type of the value that the storage holds, and the operands after
+		-- `typeNameOperand` are the keys of the fields that lead from such a value to the part.
+		-- The other operands say which diagnostic is reported, at the location of the instruction.
+		operands = {
+			{ "storageType", "IRType" },
+			{ "violationKindOperand", "IRIntLit" },
+			{ "nameOperand", "IRStringLit" },
+			{ "typeNameOperand", "IRStringLit" },
+		},
 	} },
 
 	-- Constexpr arithmetic ops. These are hoistable variants of the regular

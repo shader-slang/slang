@@ -902,5 +902,5 @@ return {
 	["Decoration.ObjectDestroyFunctionDecoration"] = 926,
 	["Decoration.HoldsClassReference"] = 927,
 	["Decoration.MayHoldClassReference"] = 928,
-	["Decoration.DeferredClassReferenceCheck"] = 929
+	["DeferredClassReferenceCheck"] = 929
 }

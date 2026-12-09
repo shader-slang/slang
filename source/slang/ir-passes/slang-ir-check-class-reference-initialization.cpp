@@ -19,9 +19,9 @@
 // What happens to such a use depends on how lowering marked the slot. A slot marked
 // `HoldsClassReference` holds a class reference whatever the type arguments are, and the use is
 // reported at once. A slot marked `MayHoldClassReference`, such as a field `T item;`, holds one
-// only for some type arguments, so the use is recorded on the function as a
-// `DeferredClassReferenceCheck`. `checkSpecializedClassReferenceInitialization` reports it for
-// each specialization of the function in which the slot does hold a class reference.
+// only for some type arguments, so we emit a `DeferredClassReferenceCheck` in front of the use.
+// `checkSpecializedClassReferenceInitialization` reports it for each specialization of the
+// function in which the slot does hold a class reference and the use is still reachable.
 //
 // We analyze the generic function before SSA construction, and not its specializations, because
 // the optimizations that run before specialization remove what the analysis looks for. Consider:
@@ -180,7 +180,7 @@ struct UseEffect
 struct Violation
 {
     // A `DeferredClassReferenceCheck` stores the kind as an integer, and a serialized module
-    // keeps that decoration, so a new kind goes after the existing ones.
+    // keeps that instruction, so a new kind goes after the existing ones.
     enum class Kind
     {
         ConstructorDoesNotInitializeField,
@@ -581,8 +581,8 @@ struct ClassReferenceInitializationChecker
         }
     }
 
-    // Report, or record for the specializations of the function, each slot that `effect` uses
-    // and that `assigned` does not contain.
+    // Report, or record for the specializations of the function, each slot that `inst` uses as
+    // `effect` describes and that `assigned` does not contain.
     void diagnoseUnassignedSlots(IRInst* inst, UseEffect const& effect, SlotSet const& assigned)
     {
         // Diagnostics name an `out` parameter or a variable as a whole, so one report covers
@@ -605,19 +605,21 @@ struct ClassReferenceInitializationChecker
                 continue;
             auto violation = makeViolation(inst, effect, slot);
             if (storage.slots[slot].isDependent)
-                deferViolation(violation, slot);
+                deferViolation(inst, violation, slot);
             else
                 reportViolation(sink, violation);
         }
     }
 
-    // Record `violation` of the dependent slot `slot` on the function. Specialization turns the
-    // type operand into the concrete type of the storage, from which
-    // `checkSpecializedClassReferenceInitialization` finds out whether the slot holds a class
-    // reference.
-    void deferViolation(Violation const& violation, Index slot)
+    // Emit a `DeferredClassReferenceCheck` for `violation` of the dependent slot `slot` in front
+    // of `inst`, the instruction that commits it. Specialization turns the type operand into the
+    // concrete type of the storage, from which `checkSpecializedClassReferenceInitialization`
+    // finds out whether the slot holds a class reference. The check is in the block of `inst`,
+    // so it goes away with `inst` if the type arguments make that block unreachable.
+    void deferViolation(IRInst* inst, Violation const& violation, Index slot)
     {
         IRBuilder builder(func);
+        builder.setInsertBefore(inst);
         List<IRInst*> operands;
         operands.add(storage.valueType);
         operands.add(builder.getIntValue(builder.getIntType(), IRIntegerValue(violation.kind)));
@@ -625,11 +627,11 @@ struct ClassReferenceInitializationChecker
         operands.add(builder.getStringValue(violation.typeName.getUnownedSlice()));
         for (auto key : storage.slots[slot].path)
             operands.add(key);
-        auto check = builder.addDecoration(
-            func,
-            kIROp_DeferredClassReferenceCheckDecoration,
-            operands.getBuffer(),
-            operands.getCount());
+        auto check = builder.emitIntrinsicInst(
+            builder.getVoidType(),
+            kIROp_DeferredClassReferenceCheck,
+            operands.getCount(),
+            operands.getBuffer());
         check->sourceLoc = violation.location;
     }
 
@@ -1069,7 +1071,7 @@ const UInt kFirstKeyOperandOfDeferredCheck = 4;
 
 // Return the type of the part of the storage that `check` is about, or null if the type of the
 // storage is not specialized far enough to have the fields on the path to that part.
-IRType* getTypeOfCheckedPart(IRDeferredClassReferenceCheckDecoration* check)
+IRType* getTypeOfCheckedPart(IRDeferredClassReferenceCheck* check)
 {
     IRType* type = check->getStorageType();
     for (UInt i = kFirstKeyOperandOfDeferredCheck; i < check->getOperandCount(); i++)
@@ -1093,26 +1095,41 @@ IRType* getTypeOfCheckedPart(IRDeferredClassReferenceCheckDecoration* check)
     return type;
 }
 
-// Report each violation that `checkClassReferenceInitialization` recorded on the generic that
-// `func` is a specialization of, if the part of the storage it is about holds a class reference
-// now that its type is concrete, and remove the records.
-void reportDeferredChecks(SpecializedTypeClassifier& classifier, IRFunc* func, DiagnosticSink* sink)
+// Report each `DeferredClassReferenceCheck` in `code` whose part of the storage holds a class
+// reference now that its type is concrete, and remove the checks. Consider:
+//
+//     T choose<T : IValue>(T a)
+//     {
+//         if (a is Counter)
+//             return a;
+//         T value;
+//         return value;
+//     }
+//
+// `checkClassReferenceInitialization` emits the check in front of `return value;`. In
+// `choose<Counter>` the type test is true, so simplification removes the block of
+// `return value;` and the check with it, and nothing is reported. In `choose<Other>`, with
+// `Other` another class, the block stays and the check is reported.
+void reportDeferredChecks(
+    SpecializedTypeClassifier& classifier,
+    IRGlobalValueWithCode* code,
+    DiagnosticSink* sink)
 {
-    List<IRDeferredClassReferenceCheckDecoration*> checks;
-    for (auto decoration : func->getDecorations())
+    List<IRDeferredClassReferenceCheck*> checks;
+    for (auto block : code->getBlocks())
     {
-        if (auto check = as<IRDeferredClassReferenceCheckDecoration>(decoration))
-            checks.add(check);
+        for (auto inst : block->getChildren())
+        {
+            if (auto check = as<IRDeferredClassReferenceCheck>(inst))
+                checks.add(check);
+        }
     }
 
-    // A use of an `out` parameter or a variable is recorded once for each unassigned part, and
-    // every one of those records leads to the same diagnostic. A new decoration goes in front of
-    // the existing ones, so we walk the records backwards to report them in the order in which
-    // they were found.
+    // A use of an `out` parameter or a variable has one check for each unassigned part, and
+    // every one of those checks leads to the same diagnostic.
     HashSet<String> reported;
-    for (Index i = checks.getCount() - 1; i >= 0; i--)
+    for (auto check : checks)
     {
-        auto check = checks[i];
         auto partType = getTypeOfCheckedPart(check);
         if (partType && classifier.getKind(partType) != HeldReferenceKind::None)
         {
@@ -1120,7 +1137,7 @@ void reportDeferredChecks(SpecializedTypeClassifier& classifier, IRFunc* func, D
             violation.kind = Violation::Kind(getIntVal(check->getViolationKindOperand()));
             violation.name = check->getNameOperand()->getStringSlice();
             violation.typeName = check->getTypeNameOperand()->getStringSlice();
-            violation.location = check->sourceLoc.isValid() ? check->sourceLoc : func->sourceLoc;
+            violation.location = check->sourceLoc.isValid() ? check->sourceLoc : code->sourceLoc;
 
             StringBuilder key;
             key << Int(violation.kind) << ":" << violation.location.getRaw() << ":"
@@ -1194,18 +1211,6 @@ void checkClassReferenceInitialization(IRModule* module, DiagnosticSink* sink)
 
 void checkSpecializedClassReferenceInitialization(IRModule* module, DiagnosticSink* sink)
 {
-    // Only a class type makes a value hold a class reference, so in a module without one no
-    // value is worth looking at.
-    bool hasClassType = false;
-    for (auto inst : module->getGlobalInsts())
-    {
-        if (as<IRClassType>(inst))
-        {
-            hasClassType = true;
-            break;
-        }
-    }
-
     SpecializedTypeClassifier classifier;
     for (auto inst : module->getGlobalInsts())
     {
@@ -1214,10 +1219,8 @@ void checkSpecializedClassReferenceInitialization(IRModule* module, DiagnosticSi
         auto code = as<IRGlobalValueWithCode>(inst);
         if (!code || as<IRGeneric>(code))
             continue;
-        if (auto func = as<IRFunc>(code))
-            reportDeferredChecks(classifier, func, sink);
-        if (hasClassType)
-            checkDefaultConstructedValues(classifier, code, sink);
+        reportDeferredChecks(classifier, code, sink);
+        checkDefaultConstructedValues(classifier, code, sink);
     }
 }
 
