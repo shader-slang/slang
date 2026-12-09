@@ -9,12 +9,15 @@
 // pipeline creation in Safari even when no temporary is ever reassigned. Only true variables
 // (reassigned or loop-carried) may stay `var`.
 //
-// Two emission shapes cannot be a `let` and must stay `var`: the no-initializer declarations of
-// LoadFromUninitializedMemory/Poison/DefaultConstruct (pinned by the WGSL-prefix check
-// `var [[RET:_S[0-9]+]] : Vec_0;` at tests/bugs/metal-return-value-lost.slang:80) and the
-// declare-then-store-element-wise SwizzleSet/UpdateElement temporaries, which ordinary source
-// reaches through by-value parameter mutation (`a.xy = b`, `a[2] = v`) — pinned by `pick` and
-// `poke` below.
+// Two emission shapes cannot be a `let` and must stay `var`: the declare-then-store-element-
+// wise SwizzleSet/UpdateElement temporaries, which ordinary source reaches through by-value
+// parameter mutation (`a.xy = b`, `a[2] = v`) — pinned by `pick` and `poke` below — and the
+// no-initializer declarations of LoadFromUninitializedMemory/Poison/DefaultConstruct. The
+// no-initializer trio is not known to be reachable from ordinary source on this path (a
+// conditionally-assigned local stays an IRVar; DefaultConstruct decomposes for ordinary types;
+// Poison is autodiff-only), so that exclusion is accepted unpinned: its correctness rests on
+// the audit of `_emitInstAsDefaultInitializedVar`'s call sites, the only emission path that
+// declares a function-local temporary with no initializer.
 
 RWStructuredBuffer<float4> data;
 
