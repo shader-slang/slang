@@ -14,7 +14,8 @@ namespace SlangITool
 
 /// Describes the RHI device that a native HGVM environment creates and the Slang session that
 /// compiles its downstream shaders. Environments created from equal options are interchangeable,
-/// so the test server reuses one environment for every test that asks for the same options.
+/// so the test server runs the tests that follow each other with equal options in one environment
+/// (see `TestServer::HGVMTestTool`).
 struct NativeHGVMDeviceOptions
 {
     Slang::RenderApiType api = Slang::RenderApiType::Unknown;

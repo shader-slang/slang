@@ -19,12 +19,6 @@ using namespace Slang::HGVM;
 namespace
 {
 
-struct EnvironmentEntry
-{
-    SlangITool::NativeHGVMDeviceOptions deviceOptions;
-    RefPtr<SlangITool::NativeHGVMEnvironment> environment;
-};
-
 class WriterOutputSink : public IHGVMOutputSink
 {
 public:
@@ -53,28 +47,30 @@ String getSourceDirectory(UnownedStringSlice fileName)
 struct HGVMTestTool::Impl : RefObject
 {
     RefPtr<SlangITool::HGBCCompiler> compiler;
-    List<EnvironmentEntry> environments;
 
+    /// The environment of the most recent test, and the options that it was created from. The
+    /// environment is null before the first test, after `releaseEnvironment`, and after a failure
+    /// to create an environment.
+    SlangITool::NativeHGVMDeviceOptions environmentOptions;
+    RefPtr<SlangITool::NativeHGVMEnvironment> environment;
+
+    /// Returns the environment for `deviceOptions`: the one that the tool keeps when it was
+    /// created from equal options, and a new one otherwise. The tool releases the environment of
+    /// the other options before it creates the new one, so the device of the earlier test is gone
+    /// before the next device exists.
     SlangResult getEnvironment(
         const SlangITool::NativeHGVMDeviceOptions& deviceOptions,
         RefPtr<SlangITool::NativeHGVMEnvironment>& outEnvironment,
         String& outError)
     {
-        for (const EnvironmentEntry& entry : environments)
+        if (!environment || !(environmentOptions == deviceOptions))
         {
-            if (entry.deviceOptions == deviceOptions)
-            {
-                outEnvironment = entry.environment;
-                return SLANG_OK;
-            }
+            environment = nullptr;
+            SLANG_RETURN_ON_FAIL(
+                SlangITool::NativeHGVMEnvironment::create(deviceOptions, environment, outError));
+            environmentOptions = deviceOptions;
         }
-
-        EnvironmentEntry entry;
-        entry.deviceOptions = deviceOptions;
-        SLANG_RETURN_ON_FAIL(
-            SlangITool::NativeHGVMEnvironment::create(deviceOptions, entry.environment, outError));
-        outEnvironment = entry.environment;
-        environments.add(std::move(entry));
+        outEnvironment = environment;
         return SLANG_OK;
     }
 };
@@ -85,6 +81,11 @@ HGVMTestTool::HGVMTestTool()
 }
 
 HGVMTestTool::~HGVMTestTool() = default;
+
+void HGVMTestTool::releaseEnvironment()
+{
+    m_impl->environment = nullptr;
+}
 
 SlangResult HGVMTestTool::execute(
     StdWriters* stdWriters,

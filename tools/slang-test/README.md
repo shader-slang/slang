@@ -144,6 +144,13 @@ the name `default`, HGVM creates the default device of the platform, which uses 
 Vulkan on Linux and Metal on macOS. A run with `-api cpu+llvm`, such as a CI job without a GPU,
 therefore runs only the HGVM tests that select `-api cpu`.
 
+A test server keeps the HGVM environment of an `INTERPRET(hgvm)` test, with its device, and runs
+the HGVM tests that follow with the same device options in it. The server holds one environment
+at most. It releases the environment before an HGVM test with other device options, before a
+unit test, and before a tool other than `slangc`, because each of them can create a device of
+its own. The driver has a small pool of resources that all the devices of the machine share, so
+a device that stays alive in each test server makes device creation fail in the other servers.
+
 `$dirname` expands to the test file's parent directory in test arguments and debugger
 `PREFIX-SEND` commands, so external suites can resolve imports independently of the working
 directory. Run an external suite with `-test-dir <suite>/tests -exclude unit-test
