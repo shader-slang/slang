@@ -132,6 +132,16 @@ class IntegerLiteralExpr : public LiteralExpr
     FIDDLE() bool signedMinimumIntException;
 };
 
+// An integer literal produced by folding a checked expression. Its numeric value is
+// sufficient for constant evaluation and lowering. The frontend also visits the checked
+// operand so references in the original expression still contribute their requirements.
+FIDDLE()
+class FoldedIntegerLiteralExpr : public IntegerLiteralExpr
+{
+    FIDDLE(...)
+    Expr* sourceOperand = nullptr;
+};
+
 FIDDLE()
 class FloatingPointLiteralExpr : public LiteralExpr
 {

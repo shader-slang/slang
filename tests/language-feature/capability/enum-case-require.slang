@@ -4,6 +4,8 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=HLSL_ONLY,non-exhaustive):-target spirv -entry hlslMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=SPIRV_ONLY,non-exhaustive):-target hlsl -entry spirvMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=INFERRED,non-exhaustive):-target spirv -entry inferredMain -stage compute
+//DIAGNOSTIC_TEST:SIMPLE(diag=GROUPED,non-exhaustive):-target spirv -entry groupedMain -stage compute
+//DIAGNOSTIC_TEST:SIMPLE(diag=IS_TYPE,non-exhaustive):-target spirv -entry isTypeMain -stage compute
 // non-exhaustive: capability errors also include declaration/use notes.
 
 enum Mode
@@ -30,6 +32,24 @@ int readDerived()
 }
 
 RWStructuredBuffer<int> outputBuffer;
+
+struct Box<let V : Mode> { int payload; }
+
+[numthreads(1, 1, 1)]
+void groupedMain()
+//GROUPED: entrypoint 'groupedMain' uses features that are not available
+{
+    Mode first = Mode(0), second = Mode.A;
+    outputBuffer[0] = int(first) + int(second);
+}
+
+[numthreads(1, 1, 1)]
+void isTypeMain()
+//IS_TYPE: entrypoint 'isTypeMain' uses features that are not available
+{
+    Box<Mode(0)> value = { 7 };
+    outputBuffer[0] = value is Box<Mode.A>;
+}
 
 // HLSL: RWStructuredBuffer
 [numthreads(1, 1, 1)]

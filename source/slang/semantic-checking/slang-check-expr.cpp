@@ -7459,16 +7459,9 @@ Expr* SemanticsExprVisitor::visitFloatBitCastExpr(FloatBitCastExpr* expr)
 
     expr->type = resultType;
 
-    // Try to constant fold - __floatAsInt must be evaluated at compile time
-    FloatingPointLiteralExpr* floatLitExpr = nullptr;
-
-    // Check if it's a direct floating-point literal
-    if (auto lit = as<FloatingPointLiteralExpr>(valueExpr))
-    {
-        floatLitExpr = lit;
-    }
-    // Check if it's a type cast like float(x), half(x), double(x)
-    else if (auto invokeExpr = as<InvokeExpr>(valueExpr))
+    // Fold a literal operand, including a literal converted to the floating-point type.
+    Expr* literal = valueExpr;
+    if (auto invokeExpr = as<InvokeExpr>(valueExpr))
     {
         // Only a conversion to the floating-point type can be folded from its argument.
         // Other one-argument calls, such as `asfloat(0x3F800000u)`, `bit_cast<float>(...)`
@@ -7482,47 +7475,17 @@ Expr* SemanticsExprVisitor::visitFloatBitCastExpr(FloatBitCastExpr* expr)
 
         if (isConversion && invokeExpr->arguments.getCount() == 1)
         {
-            auto argument = invokeExpr->arguments[0];
-            while (auto operand = getIdentityCastOperand(argument))
-                argument = operand;
-            floatLitExpr = as<FloatingPointLiteralExpr>(argument);
-            if (!floatLitExpr)
-            {
-                // Also check for integer literal being cast to float
-                if (auto intLitExpr = as<IntegerLiteralExpr>(argument))
-                {
-                    double floatVal = (double)intLitExpr->value;
-                    IntegerLiteralValue resultValue = 0;
-
-                    switch (floatBaseType)
-                    {
-                    case BaseType::Half:
-                        resultValue = (int16_t)FloatToHalf((float)floatVal);
-                        break;
-                    case BaseType::Float:
-                        resultValue = FloatAsInt((float)floatVal);
-                        break;
-                    case BaseType::Double:
-                        resultValue = DoubleAsInt64(floatVal);
-                        break;
-                    default:
-                        break;
-                    }
-
-                    // Create the folded integer literal expression
-                    auto foldedExpr = m_astBuilder->create<IntegerLiteralExpr>();
-                    foldedExpr->loc = expr->loc;
-                    foldedExpr->type = QualType(resultType);
-                    foldedExpr->value = resultValue;
-                    return foldedExpr;
-                }
-            }
+            literal = invokeExpr->arguments[0];
+            while (auto operand = getIdentityCastOperand(literal))
+                literal = operand;
         }
     }
 
-    if (floatLitExpr)
+    auto floatLiteral = as<FloatingPointLiteralExpr>(literal);
+    auto intLiteral = as<IntegerLiteralExpr>(literal);
+    if (floatLiteral || intLiteral)
     {
-        double floatVal = floatLitExpr->value;
+        double floatVal = floatLiteral ? floatLiteral->value : (double)intLiteral->value;
         IntegerLiteralValue resultValue = 0;
 
         switch (floatBaseType)
@@ -7541,10 +7504,11 @@ Expr* SemanticsExprVisitor::visitFloatBitCastExpr(FloatBitCastExpr* expr)
         }
 
         // Create the folded integer literal expression
-        auto foldedExpr = m_astBuilder->create<IntegerLiteralExpr>();
+        auto foldedExpr = m_astBuilder->create<FoldedIntegerLiteralExpr>();
         foldedExpr->loc = expr->loc;
         foldedExpr->type = QualType(resultType);
         foldedExpr->value = resultValue;
+        foldedExpr->sourceOperand = expr->value;
         return foldedExpr;
     }
 

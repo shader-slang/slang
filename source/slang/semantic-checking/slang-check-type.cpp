@@ -344,6 +344,7 @@ bool SemanticsVisitor::CoerceToProperTypeImpl(
         ensureDecl(genericDeclRef, DeclCheckState::CanSpecializeGeneric);
         List<Val*> args;
         List<Val*> witnessArgs;
+        List<Decl*> defaultedParams;
         for (Decl* member : genericDeclRef.getDecl()->getDirectMemberDecls())
         {
             if (auto typeParam = as<GenericTypeParamDecl>(member))
@@ -351,7 +352,10 @@ bool SemanticsVisitor::CoerceToProperTypeImpl(
                 if (auto defaultArg = typeParam->initType.type)
                 {
                     if (outProperType)
+                    {
                         args.add(defaultArg);
+                        defaultedParams.add(typeParam);
+                    }
                 }
                 else
                 {
@@ -396,6 +400,7 @@ bool SemanticsVisitor::CoerceToProperTypeImpl(
                         makeDeclRef(valParam),
                         nullptr);
                     args.add(ExtractGenericArgVal(valParam->initExpr, &newCircularityInfo));
+                    defaultedParams.add(valParam);
                 }
             }
         }
@@ -441,6 +446,18 @@ bool SemanticsVisitor::CoerceToProperTypeImpl(
         result = DeclRefType::create(
             getASTBuilder(),
             getASTBuilder()->getGenericAppDeclRef(genericDeclRef, args.getArrayView()));
+
+        // A bare type name selects the same defaults as an empty argument list.
+        // Keep their source requirements on this use after the defaults fold. Overload
+        // resolution also probes this conversion without a diagnostic sink; only the
+        // selected candidate should update the checked expression.
+        if (diagSink)
+        {
+            while (auto paren = as<ParenExpr>(expr))
+                expr = paren->base;
+            if (auto reference = as<DeclRefExpr>(expr))
+                reference->defaultedGenericParams = _Move(defaultedParams);
+        }
     }
 
     // default case: we expect this to already be a proper type

@@ -10,6 +10,7 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=GENERIC_DEFAULT,non-exhaustive):-target spirv -entry genericDefaultMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=FOLDED_DEFAULT,non-exhaustive):-target spirv -entry foldedDefaultMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=TYPE_DEFAULT,non-exhaustive):-target spirv -entry typeDefaultMain -stage compute
+//DIAGNOSTIC_TEST:SIMPLE(diag=BARE_TYPE_DEFAULT,non-exhaustive):-target spirv -entry bareTypeDefaultMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=NESTED_DEFAULT,non-exhaustive):-target spirv -entry nestedDefaultMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=EXPLICIT_GENERIC_DEFAULT,non-exhaustive):-target spirv -entry explicitGenericDefaultMain -stage compute
 // non-exhaustive: capability errors also include declaration/use notes.
@@ -52,6 +53,8 @@ void overridesMain()
     outputBuffer[3] = readTypeDefault<int>();
     outputBuffer[4] = useNestedDefault(0);
     outputBuffer[5] = useExplicitGenericDefault(0);
+    WithTypeDefault<Holder<0>> value = { 7 };
+    outputBuffer[6] = value.payload;
 }
 
 [numthreads(1, 1, 1)]
@@ -80,6 +83,14 @@ void typeDefaultMain()
 //TYPE_DEFAULT: entrypoint 'typeDefaultMain' uses features that are not available
 {
     outputBuffer[0] = readTypeDefault();
+}
+
+[numthreads(1, 1, 1)]
+void bareTypeDefaultMain()
+//BARE_TYPE_DEFAULT: entrypoint 'bareTypeDefaultMain' uses features that are not available
+{
+    WithTypeDefault value = { 7 };
+    outputBuffer[0] = value.payload;
 }
 
 [numthreads(1, 1, 1)]

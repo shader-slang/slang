@@ -24,6 +24,11 @@ public int readDefault<let V : Mode = Mode.A>() { return 7; }
 public int readFoldedDefault<let V : int = int(Mode.A) * 0>() { return V; }
 public int readTypeDefault<T = Holder<int(Mode.A) * 0>>() { return 7; }
 
+public struct WithTypeDefault<T = Holder<int(Mode.A) * 0>>
+{
+    public int payload;
+}
+
 // This generic default is selected before serialization, inside an ordinary default expression.
 public int useNestedDefault(int value = readFoldedDefault()) { return value; }
 

@@ -6,6 +6,7 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=GENERIC_DEFAULT,non-exhaustive):-target spirv -entry genericDefaultMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=TYPE_DEFAULT,non-exhaustive):-target spirv -entry typeDefaultMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=HOLDER_DEFAULT,non-exhaustive):-target spirv -entry holderDefaultMain -stage compute
+//DIAGNOSTIC_TEST:SIMPLE(diag=BARE_HOLDER_DEFAULT,non-exhaustive):-target spirv -entry bareHolderDefaultMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=PARTIAL_PARAMETER,non-exhaustive):-target spirv -entry partialParameterMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=PARTIAL_GENERIC,non-exhaustive):-target spirv -entry partialGenericMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=FOLDED_PARAMETER,non-exhaustive):-target spirv -entry foldedParameterMain -stage compute
@@ -114,6 +115,14 @@ void holderDefaultMain()
 //HOLDER_DEFAULT: entrypoint 'holderDefaultMain' uses features that are not available
 {
     Holder<> value = { 7 };
+    outputBuffer[0] = value.payload;
+}
+
+[numthreads(1, 1, 1)]
+void bareHolderDefaultMain()
+//BARE_HOLDER_DEFAULT: entrypoint 'bareHolderDefaultMain' uses features that are not available
+{
+    Holder value = { 7 };
     outputBuffer[0] = value.payload;
 }
 

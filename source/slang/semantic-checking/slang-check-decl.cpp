@@ -1132,6 +1132,16 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
         visitTypeExpressionSource(typeExp.exp);
     }
 
+    // Only call this for attributes that retain checked value arguments. Other
+    // attributes can store raw names (e.g., [require(hlsl)]) or a derivative
+    // function whose requirements apply only when the primal is differentiated.
+    void visitCheckedAttributeArguments(Attribute* attribute)
+    {
+        if (attribute)
+            for (auto arg : attribute->args)
+                dispatchIfNotNull(arg);
+    }
+
     // Type annotations and constructor callees can both lose aliases and source arguments
     // during resolution. Recover those references without changing semantic type traversal.
     void visitTypeExpressionSource(Expr* expr)
@@ -1181,6 +1191,11 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
 
     // Expr Visitor
     void visitExpr(Expr*) {}
+
+    void visitFoldedIntegerLiteralExpr(FoldedIntegerLiteralExpr* expr)
+    {
+        dispatchIfNotNull(expr->sourceOperand);
+    }
 
     void visitOpenRefExpr(OpenRefExpr* expr) { dispatchIfNotNull(expr->innerExpr); }
 
@@ -1394,6 +1409,7 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
     void visitIsTypeExpr(IsTypeExpr* expr)
     {
         dispatchIfNotNull(expr->value);
+        visitTypeExp(expr->typeExpr);
         dispatchIfNotNull(expr->witnessArg);
     }
     void visitMakeOptionalExpr(MakeOptionalExpr* expr)
@@ -1599,6 +1615,12 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
 
     // Decl visitor
     void visitDeclBase(DeclBase*) {}
+
+    void visitDeclGroup(DeclGroup* group)
+    {
+        for (auto decl : group->decls)
+            dispatchIfNotNull(decl);
+    }
 
     void visitContainerDecl(ContainerDecl* decl)
     {
@@ -23592,6 +23614,7 @@ void SemanticsDeclCapabilityVisitor::visitFunctionDeclBase(FunctionDeclBase* fun
         funcDecl->findModifier<RequireCapabilityAttribute>(),
         *this);
     visitor.sourceLocStack.add(funcDecl->loc);
+    visitor.visitCheckedAttributeArguments(funcDecl->findModifier<NumThreadsAttribute>());
     visitor.visitTypeExp(funcDecl->returnType);
     visitor.visitTypeExp(funcDecl->errorType);
     visitor.dispatchIfNotNull(funcDecl->body);
