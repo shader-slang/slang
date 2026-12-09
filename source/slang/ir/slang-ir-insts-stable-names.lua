@@ -900,5 +900,9 @@ return {
 	["release"] = 924,
 	["freeObject"] = 925,
 	["Decoration.ObjectDestroyFunctionDecoration"] = 926,
-	["Decoration.HoldsClassReference"] = 927
+	["Decoration.HoldsClassReference"] = 927,
+	["beginDeinit"] = 928,
+	["endDeinit"] = 929,
+	["keepAliveUntilHere"] = 930,
+	["Decoration.ObjectDeinitFunctionDecoration"] = 931
 }

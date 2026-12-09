@@ -24,6 +24,11 @@ struct ElementwiseOpPolicy
     /// `expandAggregateOps` emits nothing for an element that the instruction does not affect,
     /// such as the `int` field of a struct that is released.
     virtual bool doesOpAffectType(IROp op, IRType* type) const = 0;
+
+    /// Return whether the element-wise instruction `op` visits the elements of an aggregate from
+    /// the last to the first. `release` does, so that a value drops its references in the
+    /// reverse of the order in which its elements are declared.
+    virtual bool visitsElementsInReverse(IROp op) const = 0;
 };
 
 /// Replace every instruction in `module` that `policy` describes as element-wise, and whose

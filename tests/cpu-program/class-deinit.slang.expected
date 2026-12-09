@@ -1,0 +1,289 @@
+result code = 0
+standard error = {
+}
+standard output = {
+scope end
+  init 1
+  init 2
+  work
+  deinit 2
+  deinit 1
+defer
+  init 1
+  init 2
+  work
+  defer B
+  deinit 2
+  defer A
+  deinit 1
+return operand
+  init 1
+  deinit 1
+  deinitializers before the return: 0, after: 1
+returned variable
+  init 1
+  made 1
+  work
+  deinit 1
+assignment
+  init 1
+  before assignment
+  init 2
+  deinit 1
+  after assignment
+  deinit 2
+assignment from variable
+  init 1
+  init 2
+  before assignment
+  deinit 1
+  after assignment
+  after self assignment
+  deinit 2
+partial assignment
+  init 1
+  init 2
+  init 3
+  init 4
+  before assignment
+  init 5
+  deinit 2
+  init 6
+  deinit 3
+  after assignment
+  deinit 4
+  deinit 6
+  deinit 5
+  deinit 1
+optional
+  work
+  after none
+  init 1
+  work
+  deinit 1
+  after none
+assignment in branches
+  init 1
+  init 2
+  deinit 1
+  deinit 2
+  deinitializers before the read: 1
+  init 1
+  init 3
+  deinit 1
+  deinit 3
+  deinitializers before the read: 1
+copies
+  init 1
+  inner work
+  outer work
+  deinit 1
+nested scopes
+  init 1
+  init 2
+  inner work
+  deinit 2
+  outer work
+  init 10
+  deinit 10
+  init 11
+  iteration 1
+  deinit 11
+  init 12
+  iteration 2
+  deinit 12
+  after loop
+  deinit 1
+early return
+  init 1
+  init 2
+  init 3
+  deinit 3
+  deinit 2
+  deinit 1
+  init 1
+  init 2
+  not early
+  deinit 2
+  init 4
+  deinit 4
+  deinit 1
+for initializer
+  init 5
+  body 5
+  init 6
+  deinit 5
+  body 6
+  init 7
+  deinit 6
+  deinit 7
+  after loop
+if let
+  init 1
+  has 1
+  deinit 1
+  after if
+  none
+  after if
+while and switch
+  init 20
+  deinit 20
+  init 21
+  deinit 21
+  after while
+  init 30
+  case 0
+  deinit 30
+  after switch
+  init 20
+  deinit 20
+  init 21
+  deinit 21
+  after while
+  init 31
+  default
+  deinit 31
+  after switch
+inlined callee
+  init 40
+  callee work
+  deinit 40
+  caller work
+throw
+  init 1
+  init 2
+  not thrown
+  deinit 2
+  defer
+  deinit 1
+  init 1
+  init 2
+  deinit 2
+  defer
+  deinit 1
+  caught
+do catch
+  init 3
+  not thrown
+  deinit 3
+  after do
+  init 3
+  init 4
+  caught
+  deinit 4
+  deinit 3
+  after do
+temporaries
+  init 1
+  use 1
+  deinit 1
+  after call
+  init 2
+  made 2
+  deinit 2
+  after ignored result
+  init 3
+  made 3
+  deinit 3
+  after method call 3
+parameters
+  init 8
+  use 8
+  after borrow
+  init 9
+  deinit 8
+  after out 9
+  replacing 9
+  init 10
+  deinit 9
+  replaced
+  after inout 10
+  deinit 10
+other variables
+  init 51
+  init 52
+  init 50
+  deinit 50
+  deinitializers run by a call that assigns its parameter: 1
+  generic variable: area 9, deinitializers 1
+  interface variable: area 16, deinitializers 1
+  deinit 52
+  deinit 51
+fields
+  init 1
+  init 2
+  init 3
+  work
+  deinit owner of 1 2 3
+  deinit 3
+  deinit 2
+  deinit 1
+aggregate fields
+  init 1
+  init 2
+  init 3
+  init 4
+  init 5
+  init 6
+  init 7
+  init 8
+  work
+  deinit 8
+  deinit 7
+  deinit 6
+  deinit 5
+  deinit 4
+  deinit 3
+  deinit 2
+  deinit 1
+aggregate variables
+  init 1
+  init 2
+  init 3
+  init 4
+  init 5
+  init 6
+  init 7
+  work
+  deinit 7
+  deinit 6
+  deinit 5
+  deinit 4
+  deinit 3
+  deinit 2
+  deinit 1
+this in deinit
+  work
+  deinit tracked 21 42 21
+release in deinit
+  init 1
+  work
+  deinit parent of 1
+  init 101
+  deinit 1
+  deinit parent done
+  deinit 101
+chain
+  built
+  deinit link 0
+  deinit link 1
+  deinit link 2
+  deinitializers: 3
+  built
+  deinit link 0
+  deinit link 1
+  deinit link 2
+  deinitializers: 200000
+COM reference
+  value 7
+  deinit counter 7
+COM field
+  work
+  deinit counter 8
+live objects: 0
+cycle
+live objects: 2
+global
+  init 99
+live objects: 3
+}

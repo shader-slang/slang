@@ -562,6 +562,26 @@ FuncDecl* findClassDestroyFunc(ClassDecl* classDecl)
     return nullptr;
 }
 
+const UnownedStringSlice kDeinitFuncName = toSlice("$deinit");
+
+bool isDeinitFunc(Decl* decl)
+{
+    if (!as<FuncDecl>(decl))
+        return false;
+    auto name = decl->getName();
+    return name && name->text.getUnownedSlice() == kDeinitFuncName;
+}
+
+FuncDecl* findClassDeinitFunc(ClassDecl* classDecl)
+{
+    for (auto func : classDecl->getDirectMemberDeclsOfType<FuncDecl>())
+    {
+        if (isDeinitFunc(func))
+            return func;
+    }
+    return nullptr;
+}
+
 ThisTypeDecl* InterfaceDecl::getThisTypeDecl()
 {
     auto thisTypeDecl = findFirstDirectMemberDeclOfType<ThisTypeDecl>();

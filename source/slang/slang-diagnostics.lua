@@ -1164,6 +1164,13 @@ err(
     span { loc = "location", message = "unexpected function body after signature declaration, is this ';' a typo?" }
 )
 
+err(
+    "deinit-with-parameter-list",
+    20105,
+    "`__deinit` takes no parameter list",
+    span { loc = "location", message = "`__deinit` takes no parameters, because nothing calls it; write `__deinit { ... }`" }
+)
+
 warning(
     "keyword-used-as-name",
     20103,
@@ -1671,6 +1678,28 @@ err(
     30444,
     "a variable declaration is not allowed as a condition",
     span { loc = "location" }
+)
+
+err(
+    "deinit-outside-class",
+    30445,
+    "`__deinit` can only be declared in a class",
+    span { loc = "decl:Decl", message = "`__deinit` can only be declared in the body of a class" }
+)
+
+err(
+    "multiple-deinits",
+    30446,
+    "a class can declare only one `__deinit`",
+    span { loc = "decl:Decl", message = "this class already declares a `__deinit`" },
+    note { message = "the first `__deinit` is declared here", span { loc = "firstDecl:Decl" } }
+)
+
+err(
+    "static-deinit",
+    30447,
+    "`__deinit` cannot be `static`",
+    span { loc = "modifier:Modifier", message = "`__deinit` runs on the object that is being destroyed, so it cannot be `static`" }
 )
 
 err(

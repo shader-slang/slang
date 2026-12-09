@@ -15,10 +15,12 @@
 // * `retain(x)` adds one to the count of the object that `x` refers to. It never destroys an
 //   object, and it reads and writes no memory other than that count.
 // * `release(x)` subtracts one from the count. When the count reaches zero, it runs the destroy
-//   function of the object's class, which releases the references in the fields of the object
-//   and then frees it. A release can therefore lower the count of any object that is reachable
-//   from the released one, whatever its class, and destroy it. Every address into a destroyed
-//   object is invalid afterwards. A release does not change memory that is still reachable.
+//   function of the object's class, which runs the deinitializer of the class, if it declares
+//   one, releases the references in the fields of the object and then frees it. A release can
+//   therefore lower the count of any object that is reachable from the released one, whatever
+//   its class, and destroy it. Every address into a destroyed object is invalid afterwards. A
+//   release that runs no code of the program (see `canReleaseRunUserCode`) does not change
+//   memory that is still reachable; one that runs a deinitializer may do whatever a call does.
 // * `freeObject(x)` returns the storage of an object to the allocator. It appears only in a
 //   destroy function, after the fields of the object have been released, and every address into
 //   the object is invalid afterwards.
@@ -134,6 +136,10 @@
 // and later than before by instructions that do not depend on the release having run. The rule
 // does not apply to a block that a back edge enters, so a release never moves from the end of
 // one loop iteration into the next.
+//
+// An instruction without side effects can still read memory, as a `load` does, and a release
+// that runs a deinitializer can change what it reads. Such a release therefore moves only if
+// no instruction follows it in its block.
 //
 // The retain and release pairs of a block are folded before its trailing release can move, so
 // that the merge does not take a release away from the retain it cancels.
@@ -399,18 +405,28 @@ struct FoldRetainReleaseContext
 
     // ## Merging the releases on the edges into a join
 
-    /// Return the `release` that `block` runs last before it branches, or null if the block
-    /// runs another instruction with side effects after its last `release`, or has none.
+    /// Return the `release` that `block` runs last before it branches, if the release can move
+    /// to the end of the block. Return null if an instruction after the release depends on it,
+    /// or if the block has no release.
     static IRInst* findTrailingRelease(IRBlock* block)
     {
+        bool isFollowedByInst = false;
         for (auto inst = block->getTerminator()->getPrevInst(); inst; inst = inst->getPrevInst())
         {
             if (inst->getOp() == kIROp_Release)
+            {
+                // Consider `release(%guard)` followed by `%count = load(%liveGuardCount)`, where
+                // the deinitializer of the guard decrements that global variable. The `load` has
+                // no side effects, but it has to run after the deinitializer.
+                if (isFollowedByInst && canReleaseRunUserCode(inst->getOperand(0)->getDataType()))
+                    return nullptr;
                 return inst;
+            }
             if (isDebugInfoInst(inst))
                 continue;
             if (inst->mightHaveSideEffects())
                 return nullptr;
+            isFollowedByInst = true;
         }
         return nullptr;
     }

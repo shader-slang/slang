@@ -3429,6 +3429,53 @@ LoweredValInfo createVar(IRGenContext* context, IRType* type, Decl* decl = nullp
     return LoweredValInfo::ptr(irAlloc);
 }
 
+/// Return whether `decl` is a local variable that holds a class reference, which keeps the
+/// objects it refers to alive until it is assigned another value or goes out of scope.
+static bool isLocalVarHoldingClassReference(IRGenContext* context, VarDeclBase* decl)
+{
+    return isLocalVar(decl) && !isFunctionStaticVarDecl(decl) &&
+           getHeldClassReferenceKind(context->astBuilder, decl->getType()) !=
+               HeldClassReferenceKind::None;
+}
+
+/// Emit `keepAliveUntilHere` for `varVal`, the value of a local variable, at every exit of the
+/// scope that declares the variable.
+static void keepLocalVarAliveUntilScopeEnd(IRGenContext* context, LoweredValInfo varVal)
+{
+    // Consider:
+    //
+    //     {
+    //         let guard = new Guard();
+    //         work();
+    //     }
+    //
+    // Nothing uses `guard` after its initialization, but the variable holds its reference until
+    // the closing brace, so the deinitializer of the object runs after `work()`. Only lowering
+    // still knows where a scope ends, so we mark every exit of the scope with
+    // `keepAliveUntilHere`, and the ownership pass releases the object no earlier than that.
+    //
+    // The exits of a scope are where a `defer` statement runs its body, so we emit the marker as
+    // the body of a `defer`. `lowerDefer` copies the body in front of every branch and `return`
+    // that leaves the scope, behind the bodies that were registered later in the scope. The
+    // variables of a scope are therefore released in the reverse order of their declarations,
+    // interleaved with the `defer` statements of the scope.
+    SLANG_ASSERT(context->scopeEndBlock);
+    auto builder = context->irBuilder;
+    IRBlock* deferBlock = builder->createBlock();
+    IRBlock* mergeBlock = builder->createBlock();
+    builder->emitDefer(deferBlock, mergeBlock, context->scopeEndBlock);
+
+    builder->insertBlock(deferBlock);
+    builder->setInsertInto(deferBlock);
+    emitCurrentDebugScope(context);
+    builder->emitKeepAliveUntilHere(getSimpleVal(context, varVal));
+    builder->emitBranch(mergeBlock);
+
+    builder->insertBlock(mergeBlock);
+    builder->setInsertInto(mergeBlock);
+    emitCurrentDebugScope(context);
+}
+
 // When we try to turn a `LoweredValInfo` into an address of some temporary storage,
 // we can either do it "aggressively" or not (what we'll call the "default" behavior,
 // although it isn't strictly more common).
@@ -7264,6 +7311,16 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         UNREACHABLE_RETURN(LoweredValInfo());
     }
 
+    /// Return whether `expr` assigns a whole local variable that holds a class reference.
+    bool isAssignmentToLocalVarHoldingClassReference(AssignExpr* expr)
+    {
+        auto varExpr = as<VarExpr>(expr->left);
+        if (!varExpr)
+            return false;
+        auto varDecl = as<VarDecl>(varExpr->declRef.getDecl());
+        return varDecl && isLocalVarHoldingClassReference(context, varDecl);
+    }
+
     LoweredValInfo visitAssignExpr(AssignExpr* expr)
     {
         // Because our representation of lowered "values"
@@ -7273,6 +7330,20 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         // based on the resulting values.
         //
         auto leftVal = lowerLValueExpr(context, expr->left);
+        if (isAssignmentToLocalVarHoldingClassReference(expr))
+        {
+            // Consider `guard = new Guard(2);` where `guard` is a local variable. The variable
+            // holds its old object until the new one is stored, so the deinitializer of the old
+            // object runs after the constructor of the new one. A store to memory releases the
+            // value it overwrites, but SSA construction turns this variable into values, which
+            // the ownership pass releases after their last use. We therefore evaluate the right
+            // side first and then mark the old value as alive up to the store.
+            IRBuilderSourceLocRAII locRAII(getBuilder(), expr->loc);
+            auto rightVal = getSimpleVal(context, lowerRValueExpr(context, expr->right));
+            getBuilder()->emitKeepAliveUntilHere(getSimpleVal(context, leftVal));
+            assign(context, leftVal, LoweredValInfo::simple(rightVal));
+            return leftVal;
+        }
         assignExpr(context, leftVal, expr->right, expr->loc);
 
         // The result value of the assignment expression is
@@ -8081,6 +8152,11 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         auto builder = getBuilder();
         startBlockIfNeeded(stmt);
 
+        // A variable that the initializer clause declares is in scope for the whole statement
+        // and no longer, so the statement is a scope of its own: a variable that holds a class
+        // reference keeps its object until the loop is left, not until the enclosing block ends.
+        IRBlock* outerScopeEndBlock = pushScopeBlock(nullptr);
+
         // The initializer clause for the statement
         // can always safetly be emitted to the current block.
         if (auto initStmt = stmt->initialStatement)
@@ -8210,6 +8286,8 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
 
         // Finally we insert the label that a `break` will jump to
         insertBlock(breakLabel);
+
+        popScopeBlock(outerScopeEndBlock, false);
     }
 
     void visitWhileStmt(WhileStmt* stmt)
@@ -11937,6 +12015,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     }
                 }
 
+                if (isLocalVarHoldingClassReference(context, decl))
+                    keepLocalVarAliveUntilScopeEnd(context, initVal);
+
                 context->setGlobalValue(decl, initVal);
                 return initVal;
             }
@@ -11950,6 +12031,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         {
             assignExpr(context, varVal, initExpr, decl->loc);
         }
+
+        if (isLocalVarHoldingClassReference(context, decl))
+            keepLocalVarAliveUntilScopeEnd(context, varVal);
 
         context->setGlobalValue(decl, varVal);
 
@@ -12820,16 +12904,29 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // instance is dropped, so the class names that function. The function is a member
             // of the class (see `findClassDestroyFunc`), and a reference to a member of a class
             // nested in generics specializes the member to the parameters of those generics.
+            //
+            // `lowerMemberFunc` returns the IR function for a member function of the class, and
+            // emits what the reference to it needs in front of the class.
+            auto lowerMemberFunc = [&](FuncDecl* funcDecl)
+            {
+                auto declRef = createDefaultSpecializedDeclRef(subContext, nullptr, funcDecl)
+                                   .as<FunctionDeclBase>();
+                FuncDeclBaseTypeInfo info;
+                _lowerFuncDeclBaseTypeInfo(subContext, declRef, info);
+                subBuilder->setInsertBefore(irAggType);
+                return getSimpleVal(subContext, emitDeclRef(subContext, declRef, info.type));
+            };
             auto destroyDecl = findClassDestroyFunc(classDecl);
             SLANG_RELEASE_ASSERT(destroyDecl);
-            auto destroyDeclRef = createDefaultSpecializedDeclRef(subContext, nullptr, destroyDecl)
-                                      .as<FunctionDeclBase>();
-            FuncDeclBaseTypeInfo destroyInfo;
-            _lowerFuncDeclBaseTypeInfo(subContext, destroyDeclRef, destroyInfo);
-            subBuilder->setInsertBefore(irAggType);
-            auto destroyFunc =
-                getSimpleVal(subContext, emitDeclRef(subContext, destroyDeclRef, destroyInfo.type));
-            subBuilder->addObjectDestroyFunctionDecoration(irAggType, destroyFunc);
+            subBuilder->addObjectDestroyFunctionDecoration(irAggType, lowerMemberFunc(destroyDecl));
+
+            // A class that declares `__deinit` names that function as well. The ownership pass
+            // makes the destroy function call it, once it knows which fields the destroy
+            // function releases afterward.
+            if (auto deinitDecl = findClassDeinitFunc(classDecl))
+                subBuilder->addObjectDeinitFunctionDecoration(
+                    irAggType,
+                    lowerMemberFunc(deinitDecl));
         }
 
         return LoweredValInfo::simple(finalFinishedVal);

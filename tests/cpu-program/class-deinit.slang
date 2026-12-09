@@ -1,0 +1,826 @@
+//TEST:EXECUTABLE:
+
+// Checks when an object of a class that declares `__deinit` is destroyed, and what destroying
+// it does. `Guard` prints when it is created and when its deinitializer runs, and every case
+// prints what it does in between, so the expected output is the order of the events. `main`
+// prints the number of instances that are alive once the cases that release every object are
+// done, which must be zero.
+//
+// `class-deinit-escape.slang` checks the error for a deinitializer that stores `this`,
+// `class-deinit-import.slang` a class that another module defines, and `class-deinit-ir.slang`
+// the instructions that the compiler generates.
+
+int64_t liveObjectCount()
+{
+    __intrinsic_asm "slang_getLiveObjectCount()";
+}
+
+static int gDeinitCount = 0;
+
+class Guard
+{
+    int id;
+
+    __init(int i)
+    {
+        id = i;
+        printf("  init %d\n", id);
+    }
+
+    __deinit
+    {
+        gDeinitCount++;
+        printf("  deinit %d\n", id);
+    }
+
+    int getId()
+    {
+        return id;
+    }
+}
+
+// --- Local variables
+
+// The variables of a scope are released when the scope ends, the one declared last first.
+[noinline]
+void testScopeEnd()
+{
+    let a = new Guard(1);
+    let b = new Guard(2);
+    printf("  work\n");
+}
+
+// A variable is released where a `defer` statement after its declaration would run.
+[noinline]
+void testDefer()
+{
+    let a = new Guard(1);
+    defer { printf("  defer A\n"); }
+    let b = new Guard(2);
+    defer { printf("  defer B\n"); }
+    printf("  work\n");
+}
+
+// The operand of a `return` is evaluated before the variables are released.
+[noinline]
+int testReturnOperand()
+{
+    let a = new Guard(1);
+    return gDeinitCount;
+}
+
+// Returning a variable hands its reference to the caller, so the object is not destroyed.
+[noinline]
+Guard makeGuard(int id)
+{
+    let g = new Guard(id);
+    printf("  made %d\n", g.id);
+    return g;
+}
+
+[noinline]
+void testReturnedVariable()
+{
+    let g = makeGuard(1);
+    printf("  work\n");
+}
+
+// An assignment evaluates its right-hand side, stores the result, and then releases what the
+// variable held before.
+[noinline]
+void testAssignment()
+{
+    var g = new Guard(1);
+    printf("  before assignment\n");
+    g = new Guard(2);
+    printf("  after assignment\n");
+}
+
+// Assigning one variable to another releases only what the target held. Assigning a variable
+// to itself destroys nothing.
+[noinline]
+void testAssignmentFromVariable()
+{
+    var a = new Guard(1);
+    var b = new Guard(2);
+    printf("  before assignment\n");
+    a = b;
+    printf("  after assignment\n");
+    a = a;
+    printf("  after self assignment\n");
+}
+
+struct Pair
+{
+    Guard first;
+    Guard second;
+}
+
+// Assigning to a field or an element of a variable releases what that part held.
+[noinline]
+void testPartialAssignment()
+{
+    Pair pair = Pair(new Guard(1), new Guard(2));
+    Guard list[2] = { new Guard(3), new Guard(4) };
+    printf("  before assignment\n");
+    pair.second = new Guard(5);
+    list[0] = new Guard(6);
+    printf("  after assignment\n");
+}
+
+// An optional variable releases its object when it is assigned `none`, and holds nothing to
+// release when the scope ends.
+[noinline]
+void testOptional(bool some)
+{
+    Optional<Guard> g = none;
+    if (some)
+        g = new Guard(1);
+    printf("  work\n");
+    g = none;
+    printf("  after none\n");
+}
+
+// Each assignment in a branch releases the previous object before the code after it runs.
+[noinline]
+int testAssignmentInBranches(bool first)
+{
+    var g = new Guard(1);
+    int result = 0;
+    if (first)
+    {
+        g = new Guard(2);
+        result = gDeinitCount;
+    }
+    else
+    {
+        g = new Guard(3);
+        result = gDeinitCount;
+    }
+    return result;
+}
+
+// Two variables that refer to one object keep it alive until both are released.
+[noinline]
+void testCopies()
+{
+    let a = new Guard(1);
+    {
+        let b = a;
+        printf("  inner work\n");
+    }
+    printf("  outer work\n");
+}
+
+// --- Scopes
+
+// A block is a scope, and so is each iteration of a loop body, whether the iteration ends
+// normally, with `continue`, or with `break`.
+[noinline]
+void testNestedScopes(int count)
+{
+    let outer = new Guard(1);
+    {
+        let inner = new Guard(2);
+        printf("  inner work\n");
+    }
+    printf("  outer work\n");
+    for (int i = 0; i < count; i++)
+    {
+        let perIteration = new Guard(10 + i);
+        if (i == 0)
+            continue;
+        printf("  iteration %d\n", i);
+        if (i == 2)
+            break;
+    }
+    printf("  after loop\n");
+}
+
+// A `return` releases the variables of every scope it leaves, the innermost scope first.
+[noinline]
+int testEarlyReturn(bool early)
+{
+    let a = new Guard(1);
+    {
+        let b = new Guard(2);
+        if (early)
+        {
+            let c = new Guard(3);
+            return 1;
+        }
+        printf("  not early\n");
+    }
+    let d = new Guard(4);
+    return 2;
+}
+
+// A variable that a `for` statement declares lives until the loop is left.
+[noinline]
+void testForInitializer()
+{
+    for (Guard g = new Guard(5); g.id < 7; g = new Guard(g.id + 1))
+    {
+        printf("  body %d\n", g.id);
+    }
+    printf("  after loop\n");
+}
+
+[noinline]
+Optional<Guard> maybeGuard(int id)
+{
+    if (id > 0)
+        return new Guard(id);
+    return none;
+}
+
+// The object that `if (let ...)` tests is released when the `if` statement ends.
+[noinline]
+void testIfLet(int id)
+{
+    if (let g = maybeGuard(id))
+    {
+        printf("  has %d\n", g.id);
+    }
+    else
+    {
+        printf("  none\n");
+    }
+    printf("  after if\n");
+}
+
+[noinline]
+void testWhileAndSwitch(int which)
+{
+    int i = 0;
+    while (i < 2)
+    {
+        let g = new Guard(20 + i);
+        i++;
+    }
+    printf("  after while\n");
+    switch (which)
+    {
+    case 0:
+        {
+            let g = new Guard(30);
+            printf("  case 0\n");
+            break;
+        }
+    default:
+        {
+            let g = new Guard(31);
+            printf("  default\n");
+        }
+    }
+    printf("  after switch\n");
+}
+
+// The variables of a function that the compiler inlines are released where the function
+// would have returned.
+[ForceInline]
+void inlinedCallee()
+{
+    let g = new Guard(40);
+    printf("  callee work\n");
+}
+
+[noinline]
+void testInlinedCallee()
+{
+    inlinedCallee();
+    printf("  caller work\n");
+}
+
+// --- Errors
+
+enum GuardError
+{
+    Failed,
+}
+
+[noinline]
+void mayThrow(bool fail) throws GuardError
+{
+    if (fail)
+        throw GuardError.Failed;
+}
+
+// An error that leaves a function releases the variables on its way out.
+[noinline]
+void testThrow(bool fail) throws GuardError
+{
+    let a = new Guard(1);
+    defer { printf("  defer\n"); }
+    let b = new Guard(2);
+    try mayThrow(fail);
+    printf("  not thrown\n");
+}
+
+// A variable of a `do` body is released where a `defer` in that body would run: at the end
+// of the body, or after the handler when the handler runs.
+[noinline]
+void testDoCatch(bool fail)
+{
+    do
+    {
+        let inner = new Guard(3);
+        try mayThrow(fail);
+        printf("  not thrown\n");
+    }
+    catch (GuardError e)
+    {
+        let handler = new Guard(4);
+        printf("  caught\n");
+    }
+    printf("  after do\n");
+}
+
+// --- Temporaries and parameters
+
+[noinline]
+void useGuard(Guard g)
+{
+    printf("  use %d\n", g.id);
+}
+
+// A value that no variable holds is released once the expression that uses it is done with
+// it, before the next statement runs.
+[noinline]
+void testTemporaries()
+{
+    useGuard(new Guard(1));
+    printf("  after call\n");
+    makeGuard(2);
+    printf("  after ignored result\n");
+    int id = makeGuard(3).getId();
+    printf("  after method call %d\n", id);
+}
+
+[noinline]
+void replaceThroughOut(out Guard g)
+{
+    g = new Guard(9);
+}
+
+[noinline]
+void replaceThroughInout(inout Guard g)
+{
+    printf("  replacing %d\n", g.id);
+    g = new Guard(g.id + 1);
+    printf("  replaced\n");
+}
+
+// A function does not release its parameters: the caller keeps the argument. A store through
+// an `inout` or `out` parameter releases what the caller's variable held.
+[noinline]
+void testParameters()
+{
+    Guard g = new Guard(8);
+    useGuard(g);
+    printf("  after borrow\n");
+    replaceThroughOut(g);
+    printf("  after out %d\n", g.id);
+    replaceThroughInout(g);
+    printf("  after inout %d\n", g.id);
+}
+
+[noinline]
+void assignParameter(Pair pair)
+{
+    pair.first = new Guard(50);
+}
+
+interface IShape
+{
+    int area();
+}
+
+class Square : IShape
+{
+    int side;
+
+    __init(int s)
+    {
+        side = s;
+    }
+
+    int area()
+    {
+        return side * side;
+    }
+
+    __deinit
+    {
+        gDeinitCount++;
+    }
+}
+
+[noinline]
+int areaOf<T : IShape>(T shape)
+{
+    T copy = shape;
+    return copy.area();
+}
+
+[noinline]
+int areaThroughInterface()
+{
+    IShape shape = new Square(4);
+    return shape.area();
+}
+
+// What a function stores in a parameter that it received by value, and what a variable of a
+// generic or an interface type holds, is released after its last use and before the function
+// returns, so these cases count the deinitializers that ran once the call is over.
+[noinline]
+void testOtherVariables()
+{
+    Pair pair = Pair(new Guard(51), new Guard(52));
+    int before = gDeinitCount;
+    assignParameter(pair);
+    printf("  deinitializers run by a call that assigns its parameter: %d\n", gDeinitCount - before);
+
+    before = gDeinitCount;
+    int genericArea = areaOf(new Square(3));
+    printf("  generic variable: area %d, deinitializers %d\n", genericArea, gDeinitCount - before);
+
+    before = gDeinitCount;
+    int interfaceArea = areaThroughInterface();
+    printf("  interface variable: area %d, deinitializers %d\n", interfaceArea, gDeinitCount - before);
+}
+
+// --- Destroying an object
+
+// Destroying an object runs its deinitializer, which can still read every field, and then
+// releases the fields, the one declared last first.
+class Owner
+{
+    Guard first;
+    Guard second;
+    Guard third;
+
+    __init(int base)
+    {
+        first = new Guard(base + 1);
+        second = new Guard(base + 2);
+        third = new Guard(base + 3);
+    }
+
+    __deinit
+    {
+        printf("  deinit owner of %d %d %d\n", first.id, second.id, third.id);
+    }
+}
+
+[noinline]
+void testFields()
+{
+    let owner = new Owner(0);
+    printf("  work\n");
+}
+
+// The references in a struct, a tuple, an array or an optional are released from the last
+// element to the first, in a field as in a variable.
+class Aggregates
+{
+    Guard single;
+    Pair pair;
+    Guard list[2];
+    Tuple<Guard, int, Guard> tuple;
+    Optional<Guard> maybe;
+
+    __init()
+    {
+        single = new Guard(1);
+        pair = Pair(new Guard(2), new Guard(3));
+        list = { new Guard(4), new Guard(5) };
+        tuple = makeTuple(new Guard(6), 0, new Guard(7));
+        maybe = new Guard(8);
+    }
+}
+
+[noinline]
+void testAggregateFields()
+{
+    let aggregates = new Aggregates();
+    printf("  work\n");
+}
+
+[noinline]
+void testAggregateVariables()
+{
+    Pair pair = Pair(new Guard(1), new Guard(2));
+    Guard list[3] = { new Guard(3), new Guard(4), new Guard(5) };
+    let tuple = makeTuple(new Guard(6), 0, new Guard(7));
+    printf("  work\n");
+}
+
+class Tracked
+{
+    int value;
+
+    __init(int v)
+    {
+        value = v;
+    }
+
+    [noinline]
+    int twice()
+    {
+        return value * 2;
+    }
+
+    // The deinitializer may use `this` like any method does, and may even store it, as long
+    // as no reference to the object is left when it returns. The global variable holds one
+    // for the duration of the call, so the count of the object goes up and down again while
+    // the object is being destroyed, and the object is still destroyed once.
+    __deinit
+    {
+        gBeingDestroyed = this;
+        printf(
+            "  deinit tracked %d %d %d\n",
+            valueOfObjectBeingDestroyed(),
+            twice(),
+            readThroughCopy(this));
+        gBeingDestroyed = none;
+    }
+}
+
+static Optional<Tracked> gBeingDestroyed = none;
+
+[noinline]
+int valueOfObjectBeingDestroyed()
+{
+    if (let tracked = gBeingDestroyed)
+        return tracked.value;
+    return -1;
+}
+
+[noinline]
+int readThroughCopy(Tracked tracked)
+{
+    Tracked copy = tracked;
+    return copy.value;
+}
+
+[noinline]
+void testThisInDeinit()
+{
+    let tracked = new Tracked(21);
+    printf("  work\n");
+}
+
+// A deinitializer can release other objects, which are destroyed before it goes on.
+class Parent
+{
+    Guard child;
+
+    __init(int id)
+    {
+        child = new Guard(id);
+    }
+
+    __deinit
+    {
+        printf("  deinit parent of %d\n", child.id);
+        child = new Guard(child.id + 100);
+        printf("  deinit parent done\n");
+    }
+}
+
+[noinline]
+void testReleaseInDeinit()
+{
+    let parent = new Parent(1);
+    printf("  work\n");
+}
+
+class Link
+{
+    int id;
+    Optional<Link> next;
+
+    __init(int i)
+    {
+        id = i;
+        next = none;
+    }
+
+    __deinit
+    {
+        gDeinitCount++;
+        if (id < 3)
+            printf("  deinit link %d\n", id);
+    }
+}
+
+[noinline]
+Link makeChain(int length)
+{
+    Link head = new Link(length - 1);
+    for (int i = length - 2; i >= 0; i--)
+    {
+        Link link = new Link(i);
+        link.next = head;
+        head = link;
+    }
+    return head;
+}
+
+// An object is destroyed before the objects that only it refers to, and a chain of any length
+// is destroyed completely by the release of its head.
+[noinline]
+void testChain(int length)
+{
+    int before = gDeinitCount;
+    {
+        let head = makeChain(length);
+        printf("  built\n");
+    }
+    printf("  deinitializers: %d\n", gDeinitCount - before);
+}
+
+// --- COM references
+
+[COM("3E9B7C52-4A1D-4F6E-9B0A-7C2D5E8F1A34")]
+interface ICounter
+{
+    int getValue();
+}
+
+class Counter : ICounter
+{
+    int value;
+
+    __init(int v)
+    {
+        value = v;
+    }
+
+    int getValue()
+    {
+        return value;
+    }
+
+    __deinit
+    {
+        printf("  deinit counter %d\n", value);
+    }
+}
+
+[noinline]
+ICounter makeCounter(int value)
+{
+    return new Counter(value);
+}
+
+// The release of the last COM reference to an object destroys the object.
+[noinline]
+void testComReference()
+{
+    ICounter counter = makeCounter(7);
+    printf("  value %d\n", counter.getValue());
+}
+
+class CounterHolder
+{
+    ICounter counter;
+    int tag;
+
+    __init(int v)
+    {
+        counter = makeCounter(v);
+        tag = v;
+    }
+}
+
+// Destroying an object that holds a COM reference can run a deinitializer, so a variable that
+// refers to such an object keeps it until the scope ends.
+[noinline]
+void testComField()
+{
+    let holder = new CounterHolder(8);
+    printf("  work\n");
+}
+
+// --- Objects that are never destroyed
+
+class Ring
+{
+    Optional<Ring> other;
+
+    __init()
+    {
+        other = none;
+    }
+
+    __deinit
+    {
+        printf("  deinit ring\n");
+    }
+}
+
+// Two objects that refer to each other are never destroyed.
+[noinline]
+void testCycle()
+{
+    let a = new Ring();
+    let b = new Ring();
+    a.other = b;
+    b.other = a;
+}
+
+static Optional<Guard> gGuard = none;
+
+export __extern_cpp int main()
+{
+    printf("scope end\n");
+    testScopeEnd();
+    printf("defer\n");
+    testDefer();
+    printf("return operand\n");
+    int before = gDeinitCount;
+    int seen = testReturnOperand();
+    printf("  deinitializers before the return: %d, after: %d\n", seen - before, gDeinitCount - before);
+    printf("returned variable\n");
+    testReturnedVariable();
+    printf("assignment\n");
+    testAssignment();
+    printf("assignment from variable\n");
+    testAssignmentFromVariable();
+    printf("partial assignment\n");
+    testPartialAssignment();
+    printf("optional\n");
+    testOptional(false);
+    testOptional(true);
+    printf("assignment in branches\n");
+    before = gDeinitCount;
+    seen = testAssignmentInBranches(true);
+    printf("  deinitializers before the read: %d\n", seen - before);
+    before = gDeinitCount;
+    seen = testAssignmentInBranches(false);
+    printf("  deinitializers before the read: %d\n", seen - before);
+    printf("copies\n");
+    testCopies();
+    printf("nested scopes\n");
+    testNestedScopes(5);
+    printf("early return\n");
+    testEarlyReturn(true);
+    testEarlyReturn(false);
+    printf("for initializer\n");
+    testForInitializer();
+    printf("if let\n");
+    testIfLet(1);
+    testIfLet(0);
+    printf("while and switch\n");
+    testWhileAndSwitch(0);
+    testWhileAndSwitch(1);
+    printf("inlined callee\n");
+    testInlinedCallee();
+    printf("throw\n");
+    do
+    {
+        try testThrow(false);
+        try testThrow(true);
+    }
+    catch (GuardError e)
+    {
+        printf("  caught\n");
+    }
+    printf("do catch\n");
+    testDoCatch(false);
+    testDoCatch(true);
+    printf("temporaries\n");
+    testTemporaries();
+    printf("parameters\n");
+    testParameters();
+    printf("other variables\n");
+    testOtherVariables();
+    printf("fields\n");
+    testFields();
+    printf("aggregate fields\n");
+    testAggregateFields();
+    printf("aggregate variables\n");
+    testAggregateVariables();
+    printf("this in deinit\n");
+    testThisInDeinit();
+    printf("release in deinit\n");
+    testReleaseInDeinit();
+    printf("chain\n");
+    testChain(3);
+    testChain(200000);
+    printf("COM reference\n");
+    testComReference();
+    printf("COM field\n");
+    testComField();
+    printf("live objects: %d\n", int(liveObjectCount()));
+
+    printf("cycle\n");
+    testCycle();
+    printf("live objects: %d\n", int(liveObjectCount()));
+    printf("global\n");
+    gGuard = new Guard(99);
+    printf("live objects: %d\n", int(liveObjectCount()));
+    return 0;
+}

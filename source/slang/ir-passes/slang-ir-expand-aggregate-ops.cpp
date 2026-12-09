@@ -53,33 +53,49 @@ struct ExpandAggregateOpsContext
     /// A struct or a tuple is visited element by element, skipping the elements that `op` does
     /// not affect, so releasing a `Holder` releases its `node` field. An array is visited by a
     /// generated function with a loop, so an array of any length needs one call where it is
-    /// used. Every other value gets the instruction itself.
+    /// used. Every other value gets the instruction itself. The elements are visited in the
+    /// order that the policy gives for `op`.
     void emitElementwiseOp(IRBuilder& builder, IROp op, IRInst* value)
     {
         auto type = (IRType*)unwrapAttributedType(value->getDataType());
+        const bool reverse = m_policy.visitsElementsInReverse(op);
         switch (type->getOp())
         {
         case kIROp_StructType:
-            for (auto field : cast<IRStructType>(type)->getFields())
             {
-                auto fieldType = field->getFieldType();
-                if (!m_policy.doesOpAffectType(op, fieldType))
-                    continue;
-                emitElementwiseOp(
-                    builder,
-                    op,
-                    builder.emitFieldExtract(fieldType, value, field->getKey()));
+                List<IRStructField*> fields;
+                for (auto field : cast<IRStructType>(type)->getFields())
+                    fields.add(field);
+                if (reverse)
+                    fields.reverse();
+                for (auto field : fields)
+                {
+                    auto fieldType = field->getFieldType();
+                    if (!m_policy.doesOpAffectType(op, fieldType))
+                        continue;
+                    emitElementwiseOp(
+                        builder,
+                        op,
+                        builder.emitFieldExtract(fieldType, value, field->getKey()));
+                }
+                return;
             }
-            return;
         case kIROp_TupleType:
-            for (UInt i = 0; i < type->getOperandCount(); i++)
             {
-                auto elementType = (IRType*)type->getOperand(i);
-                if (!m_policy.doesOpAffectType(op, elementType))
-                    continue;
-                emitElementwiseOp(builder, op, builder.emitGetTupleElement(elementType, value, i));
+                const UInt elementCount = type->getOperandCount();
+                for (UInt i = 0; i < elementCount; i++)
+                {
+                    const UInt index = reverse ? elementCount - 1 - i : i;
+                    auto elementType = (IRType*)type->getOperand(index);
+                    if (!m_policy.doesOpAffectType(op, elementType))
+                        continue;
+                    emitElementwiseOp(
+                        builder,
+                        op,
+                        builder.emitGetTupleElement(elementType, value, index));
+                }
+                return;
             }
-            return;
         case kIROp_ArrayType:
             {
                 auto arrayType = cast<IRArrayType>(type);
@@ -143,12 +159,19 @@ struct ExpandAggregateOpsContext
             builder.getIntValue(intType, elementCount->getValue()));
         builder.emitIfElse(inRange, bodyBlock, exitBlock, exitBlock);
 
+        // The counter runs from zero up to the element count, and an instruction that visits
+        // the elements in reverse reaches the last element first.
         bodyBlock->insertAtEnd(func);
         builder.setInsertInto(bodyBlock);
-        emitElementwiseOp(
-            builder,
-            op,
-            builder.emitElementExtract(array, builder.emitLoad(counter)));
+        IRInst* elementIndex = builder.emitLoad(counter);
+        if (m_policy.visitsElementsInReverse(op))
+        {
+            elementIndex = builder.emitSub(
+                intType,
+                builder.getIntValue(intType, elementCount->getValue() - 1),
+                elementIndex);
+        }
+        emitElementwiseOp(builder, op, builder.emitElementExtract(array, elementIndex));
         builder.emitBranch(continueBlock);
 
         exitBlock->insertAtEnd(func);

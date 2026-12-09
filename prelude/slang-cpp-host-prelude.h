@@ -168,9 +168,10 @@ inline void slang_destroyObject(SlangObjectHeader* object, SlangDestroyObjectFun
     const int kMaxDestroyDepth = 64;
     if (depth >= kMaxDestroyDepth)
     {
-        // Nothing refers to a queued object any more, so nothing reads its header. We use the
-        // header as the list node: the count holds the link to the next queued object, and the
-        // type information pointer holds the destroy function to run on this one.
+        // Nothing refers to a queued object any more, and its destroy function has not started,
+        // so nothing reads its header. We use the header as the list node: the count holds the
+        // link to the next queued object, and the type information pointer holds the destroy
+        // function to run on this one.
         object->rc.store(int64_t(intptr_t(pending)), std::memory_order_relaxed);
         object->rtti = reinterpret_cast<void*>(destroy);
         pending = object;
@@ -193,6 +194,46 @@ inline void slang_destroyObject(SlangObjectHeader* object, SlangDestroyObjectFun
         }
     }
     depth--;
+}
+
+// Prepares `object`, whose last reference was released, for the `__deinit` of its class. The
+// destroy function of a class that declares `__deinit` calls this function, then the
+// deinitializer, then `slang_endDeinit`.
+inline void slang_beginDeinit(SlangObjectHeader* object)
+{
+    // The deinitializer is a method of the object, so its code may retain and release `this`,
+    // for example when it passes `this` to a function that keeps it in a local variable. The
+    // destroy function holds one reference while the deinitializer runs, so that such a
+    // release does not bring the count to zero and destroy the object a second time. We store
+    // the count rather than add to it because `slang_destroyObject` uses the count of a queued
+    // object as a link.
+    object->rc.store(1, std::memory_order_relaxed);
+}
+
+// Checks that the `__deinit` of `object` left no reference to the object behind, and ends the
+// program with an error if it did.
+inline void slang_endDeinit(SlangObjectHeader* object, const char* className)
+{
+    // A deinitializer that stored `this`, say in a global variable or in a field of another
+    // object, leaves a reference to an object that is about to be freed. The count tells:
+    // only the reference that `slang_beginDeinit` set up may be left. A thread that the
+    // deinitializer handed `this` to has to be done with it before the deinitializer returns,
+    // which is also what makes its updates of the count visible here.
+    if (object->rc.load(std::memory_order_relaxed) == 1)
+        return;
+
+    // The program cannot continue: the object must not be freed while something refers to it,
+    // and it cannot live on, because its deinitializer has already run. We end the process
+    // with `_Exit` rather than `abort` so that every platform reports the same exit code and
+    // none opens a dialog. `_Exit` does not write out buffered output, so we flush what the
+    // program has printed so far, and then the error.
+    fflush(nullptr);
+    fprintf(
+        stderr,
+        "error: `__deinit` of class `%s` stored a reference to `this`, which is being destroyed\n",
+        className);
+    fflush(stderr);
+    _Exit(1);
 }
 
 // Adds one reference to `object` and returns the new count. A null reference is ignored.

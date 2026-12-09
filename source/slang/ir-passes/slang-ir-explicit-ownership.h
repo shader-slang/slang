@@ -6,8 +6,9 @@
 // Before `insertExplicitOwnership` runs, a class-typed value is an ordinary value, and copying
 // or dropping it has no visible effect in the IR. Afterward, every reference that a value or a
 // memory location holds is counted by explicit `retain` and `release` instructions, and the
-// destroy function of each class (see `ObjectDestroyFunctionDecoration`) releases the fields of
-// an instance before it frees the instance with `freeObject`. The rules below apply to every
+// destroy function of each class (see `ObjectDestroyFunctionDecoration`) runs the deinitializer
+// of the class, if it declares one, and releases the fields of an instance before it frees the
+// instance with `freeObject`. The rules below apply to every
 // reference-holding type: a class reference, or an aggregate (struct, array, tuple) with a
 // reference-holding element.
 //
@@ -64,7 +65,24 @@
 //
 // A `retain` or `release` that the pass emits applies to a value of any reference-holding type,
 // and stands for every reference the value holds. `expandAggregateOps` replaces the ones on
-// aggregates with instructions on the references themselves.
+// aggregates with instructions on the references themselves. A `release` drops the references
+// of an aggregate from its last element to its first.
+//
+// ## Lifetimes of local variables
+//
+// A local variable that holds a class reference keeps the objects it refers to alive until it
+// is assigned another value or goes out of scope, and the variables of a scope are released in
+// the reverse order of their declarations. SSA construction turns most local variables into
+// values, which the pass would release after their last use, so lowering marks the value of
+// such a variable with `keepAliveUntilHere` at every exit of its scope and in front of every
+// assignment to it. The pass treats a marker as a use of its operand, and removes the markers
+// when it is done.
+//
+// A program can tell when an object is destroyed only if destroying it runs code of the
+// program: the deinitializer of its class, the destruction of another object whose class has
+// one, or the release of a COM reference in a field (see `canReleaseRunUserCode`). The pass
+// ignores a marker whose operand has no such type, so a value of any other type is still
+// released after its last use.
 //
 // A target runs the pass on SSA form, after every pass that creates or duplicates class values
 // and before `eliminatePhis`. Every later pass has to keep two properties of the result: a
@@ -98,6 +116,7 @@ struct CountedReferenceOpPolicy : ElementwiseOpPolicy
 {
     bool isElementwiseOp(IROp op) const override;
     bool doesOpAffectType(IROp op, IRType* type) const override;
+    bool visitsElementsInReverse(IROp op) const override;
 };
 
 /// Return whether a value of `type` holds at least one reference to a COM interface, either
@@ -107,6 +126,14 @@ struct CountedReferenceOpPolicy : ElementwiseOpPolicy
 /// in a `ComPtr`, which releases its reference when it is assigned another one, so overwriting a
 /// value of such a type can lower the count of an object without a `release` in the IR.
 bool holdsComReferences(IRType* type);
+
+/// Return whether releasing a value of `type` can run code of the program, which makes the
+/// point of the release observable.
+///
+/// A release runs such code when it destroys an object of a class that declares `__deinit`, or
+/// an object that holds, directly or through other objects, a reference to an object of such a
+/// class or a COM reference.
+bool canReleaseRunUserCode(IRType* type);
 
 /// Return whether `value` is an undefined value (`Poison` or `LoadFromUninitializedMemory`) whose
 /// contents nothing depends on, so that a pass may leave out a store of it.

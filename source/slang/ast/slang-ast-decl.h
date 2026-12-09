@@ -1271,6 +1271,17 @@ FuncDecl* findClassDestroyFunc(ClassDecl* classDecl);
 /// Return whether `decl` is the destroy function of a class; see `findClassDestroyFunc`.
 bool isClassDestroyFunc(Decl* decl);
 
+/// The name of the member function that the parser makes of a `__deinit` declaration. User code
+/// cannot spell the name, so nothing can call the function or refer to it.
+extern const UnownedStringSlice kDeinitFuncName;
+
+/// Return whether `decl` is a deinitializer: the function that the parser makes of a `__deinit`
+/// declaration.
+bool isDeinitFunc(Decl* decl);
+
+/// Return the deinitializer that the class `classDecl` declares, or null if it declares none.
+FuncDecl* findClassDeinitFunc(ClassDecl* classDecl);
+
 
 void addSiblingScopeForContainerDecl(ASTBuilder* builder, Scope* destScope, ContainerDecl* source);
 

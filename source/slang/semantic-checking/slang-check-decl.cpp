@@ -766,6 +766,7 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     void checkCallableErrorType(CallableDecl* decl);
     void maybeInferPrefixModifierForOperator(CallableDecl* decl);
     void maybeDiagnoseOperatorDeclaredAsMember(FuncDecl* decl);
+    void checkDeinitDecl(FuncDecl* deinitDecl);
     void checkPublicCallableOperandVisibility(CallableDecl* decl);
 
     void checkCallableConstraints(CallableDecl* decl);
@@ -15223,7 +15224,19 @@ Result SemanticsVisitor::checkFuncRedeclaration(FuncDecl* newDecl, FuncDecl* old
 
         if (hasConflict)
         {
-            getSink()->diagnose(diagnostic);
+            // A second deinitializer is a redefinition like any other. Its message does not
+            // print the name of the function, which is `$deinit` and not a name that a program
+            // can write.
+            if (isDeinitFunc(newDecl))
+            {
+                getSink()->diagnose(Diagnostics::MultipleDeinits{
+                    .decl = newDecl,
+                    .firstDecl = diagnostic.original});
+            }
+            else
+            {
+                getSink()->diagnose(diagnostic);
+            }
             return SLANG_FAIL;
         }
     }
@@ -17438,6 +17451,24 @@ void SemanticsDeclHeaderVisitor::visitFuncDecl(FuncDecl* funcDecl)
 
     checkCallableDeclCommon(funcDecl);
     maybeDiagnoseOperatorDeclaredAsMember(funcDecl);
+    if (isDeinitFunc(funcDecl))
+        checkDeinitDecl(funcDecl);
+}
+
+/// Report a `__deinit` declaration that cannot be the deinitializer of a class.
+void SemanticsDeclHeaderVisitor::checkDeinitDecl(FuncDecl* deinitDecl)
+{
+    // The deinitializer is the first step of destroying an object of a class, and only an
+    // object of a class is destroyed: a value of any other type is not reference counted. The
+    // step belongs to the declaration of the class, so an extension cannot add one.
+    if (!as<ClassDecl>(deinitDecl->parentDecl))
+    {
+        getSink()->diagnose(Diagnostics::DeinitOutsideClass{.decl = deinitDecl});
+        return;
+    }
+
+    if (auto staticModifier = deinitDecl->findModifier<HLSLStaticModifier>())
+        getSink()->diagnose(Diagnostics::StaticDeinit{.modifier = staticModifier});
 }
 
 IntegerLiteralValue SemanticsVisitor::GetMinBound(IntVal* val)

@@ -5013,6 +5013,48 @@ static NodeBase* parseConstructorDecl(Parser* parser, void* /*userData*/)
         });
 }
 
+/// Parse a deinitializer, `__deinit { ... }`, as a member function without parameters.
+static NodeBase* parseDeinitDecl(Parser* parser, void* /*userData*/)
+{
+    // We represent a deinitializer as an ordinary member function, so that checking, lowering
+    // and linking treat its body like the body of any other method. The function gets a name
+    // that user code cannot spell, so nothing can call it, and `isDeinitFunc` recognizes it by
+    // that name. We leave its source location invalid, so that the caller fills in the location
+    // of the `__deinit` keyword.
+    FuncDecl* decl = parser->astBuilder->create<FuncDecl>();
+    decl->nameAndLoc.name = getName(parser, kDeinitFuncName);
+
+    // A deinitializer has no parameter list, because nothing calls it. A programmer who knows
+    // `__init()` is likely to write `__deinit()`, so we report that form by name, and skip the
+    // parentheses so that the body is still checked.
+    if (peekTokenType(parser) == TokenType::LParent)
+    {
+        parser->sink->diagnose(
+            Diagnostics::DeinitWithParameterList{.location = peekToken(parser).getLoc()});
+        SkipBalancedToken(&parser->tokenReader);
+    }
+
+    parser->PushScope(decl);
+    if (peekTokenType(parser) == TokenType::LBrace)
+    {
+        decl->body = parseOptBody(parser);
+        if (auto blockStmt = as<BlockStmt>(decl->body))
+            decl->closingSourceLoc = blockStmt->closingSourceLoc;
+        else if (auto unparsedStmt = as<UnparsedStmt>(decl->body))
+        {
+            if (unparsedStmt->tokens.getCount())
+                decl->closingSourceLoc = unparsedStmt->tokens.getLast().getLoc();
+        }
+    }
+    else
+    {
+        // A deinitializer without a body would do nothing, so the body is required.
+        parser->ReadToken(TokenType::LBrace);
+    }
+    parser->PopScope();
+    return decl;
+}
+
 static AccessorDecl* parseAccessorDecl(Parser* parser)
 {
     Modifiers modifiers = ParseModifiers(parser);
@@ -7834,7 +7876,15 @@ Stmt* Parser::parseIfLetStatement()
     newBody->stmts.add(ifStatement);
     PopScope();
 
-    return newBody;
+    // The temporary that holds the tested value belongs to the scope of the whole statement,
+    // so the statement is a block that owns that scope. A value that the temporary keeps alive,
+    // such as a reference to an object, is then released when the `if` statement ends and not
+    // when the enclosing block does.
+    BlockStmt* scopeStmt = astBuilder->create<BlockStmt>();
+    scopeStmt->loc = ifStatement->loc;
+    scopeStmt->scopeDecl = scopeDecl;
+    scopeStmt->body = newBody;
+    return scopeStmt;
 }
 
 Stmt* Parser::parseControlFlowBody(Stmt* parentStmt)
@@ -11480,6 +11530,7 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     _makeParseDecl("extension", parseExtensionDecl),
     _makeParseDecl("__func_extension", parseFuncExtensionDecl),
     _makeParseDecl("__init", parseConstructorDecl),
+    _makeParseDecl("__deinit", parseDeinitDecl),
     _makeParseDecl("__subscript", parseSubscriptDecl),
     _makeParseDecl("property", parsePropertyDecl),
     _makeParseDecl("semantic", parseSemanticDecl),

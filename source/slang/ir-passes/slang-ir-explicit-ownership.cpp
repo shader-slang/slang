@@ -19,8 +19,10 @@
 //   the function.
 // * "Applying the plan" inserts the `retain` and `release` instructions.
 // * "Destroy functions" completes the function that the front end generates for each class,
-//   which is processed like any other function: the fields of an object are released before the
-//   object is freed.
+//   which is processed like any other function: the deinitializer of the class runs, and the
+//   fields of an object are released, before the object is freed.
+// * "Lifetimes of local variables" decides which of the `keepAliveUntilHere` markers that
+//   lowering emitted for local variables extend the lifetime of a value.
 //
 // The pass counts the references of a value as a whole. It emits one `retain` or `release` for
 // a value of any reference-holding type, such as a struct with a class-typed field, and
@@ -130,31 +132,64 @@ struct ExplicitOwnershipContext
 
     // ## Destroy functions
 
-    /// Emit, before `freeObject`, a release of every reference that the fields of the freed
-    /// object hold.
-    ///
-    /// The front end generates the destroy function of a class with a body that only frees the
-    /// object. Consider `class Node { int value; Node next; }`:
-    ///
-    ///     func Node.$destroy(%this : Node)
-    ///     {
-    ///         freeObject(%this)
-    ///         return
-    ///     }
-    ///
-    /// `freeObject` ends the lifetime of the fields of the object, as the last use of a variable
-    /// ends the lifetime of the variable, so the pass treats it the same way: the references
-    /// that `next` holds are released first. Releasing `next` may destroy the next node in turn;
-    /// each back end decides how deep such nested destruction may go before it defers objects to
-    /// a worklist.
-    void emitFieldReleasesBefore(IRInst* freeObject)
+    /// Emit, before `freeObject`, the steps that destroy the freed object: the call of the
+    /// deinitializer of its class, and a release of every reference that its fields hold.
+    void emitDestroyStepsBefore(IRInst* freeObject)
     {
+        // The front end generates the destroy function of a class with a body that only frees
+        // the object. Consider:
+        //
+        //     class Connection
+        //     {
+        //         Socket socket;
+        //         Buffer buffer;
+        //         __deinit { socket.close(); }
+        //     }
+        //
+        //     func Connection.$destroy(%this : Connection)
+        //     {
+        //         freeObject(%this)
+        //         return
+        //     }
+        //
+        // We complete the function to:
+        //
+        //         beginDeinit(%this)
+        //         call Connection.$deinit(%this)
+        //         endDeinit(%this)
+        //         release(load(get_field_addr(%this, buffer)))
+        //         release(load(get_field_addr(%this, socket)))
+        //         freeObject(%this)
+        //
+        // The deinitializer runs first, while every field still holds its value. `beginDeinit`
+        // and `endDeinit` enclose the call: the count of the object is zero when the destroy
+        // function starts, and the two instructions let the deinitializer retain and release
+        // `this`, and report a deinitializer that leaves a reference to `this` behind.
+        //
+        // `freeObject` ends the lifetime of the fields of the object, as the last use of a
+        // variable ends the lifetime of the variable, so the references that the fields hold
+        // are released before it. They are released in the reverse order of the field
+        // declarations, which is the order in which the variables of a scope are released.
+        // Releasing a field may destroy the object it refers to in turn; each back end decides
+        // how deep such nested destruction may go before it defers objects to a worklist.
         auto object = freeObject->getOperand(0);
         auto classType = cast<IRClassType>(unwrapAttributedType(object->getDataType()));
 
         IRBuilder builder(m_module);
         builder.setInsertBefore(freeObject);
+        if (auto deinitDecoration = classType->findDecoration<IRObjectDeinitFunctionDecoration>())
+        {
+            builder.emitBeginDeinit(object);
+            builder
+                .emitCallInst(builder.getVoidType(), deinitDecoration->getDeinitFunc(), 1, &object);
+            builder.emitEndDeinit(object);
+        }
+
+        List<IRStructField*> fields;
         for (auto field : classType->getFields())
+            fields.add(field);
+        fields.reverse();
+        for (auto field : fields)
         {
             auto fieldType = field->getFieldType();
             if (!containsReference(fieldType))
@@ -163,6 +198,67 @@ struct ExplicitOwnershipContext
             auto fieldAddress = builder.emitFieldAddress(object, field->getKey());
             builder.emitRelease(builder.emitLoad(fieldAddress));
         }
+    }
+
+    // ## Lifetimes of local variables
+
+    /// Return whether releasing a value of `type` can run code of the program. We cache the
+    /// answer of `canReleaseRunUserCode`, because the pass asks it for every marker.
+    bool isReleaseObservable(IRInst* type)
+    {
+        if (auto cached = m_isReleaseObservableCache.tryGetValue(type))
+            return *cached;
+        bool result = canReleaseRunUserCode((IRType*)type);
+        m_isReleaseObservableCache[type] = result;
+        return result;
+    }
+
+    /// Remove the `keepAliveUntilHere` markers of `func` that do not extend a lifetime, and
+    /// return the others, which the pass treats as uses of their operands.
+    List<IRInst*> collectObservedKeepAlives(IRFunc* func)
+    {
+        // Lowering marks where each local variable that holds a class reference goes out of
+        // scope or is assigned, without knowing what the release of its value does. Consider:
+        //
+        //     void run()
+        //     {
+        //         let guard = new Guard();    // `Guard` declares `__deinit`
+        //         let node = new Node(1);     // `Node` does not
+        //         work();
+        //     }
+        //
+        // Releasing `guard` runs a deinitializer, and the program can tell whether that
+        // happens before or after `work()`, so the marker for `guard` at the end of the
+        // function keeps the object alive until there. Releasing `node` only frees memory,
+        // which the program cannot observe, so we remove its marker and the node is released
+        // after its last use, as early as possible.
+        List<IRInst*> keepAlives;
+        for (auto block : func->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                if (inst->getOp() == kIROp_KeepAliveUntilHere)
+                    keepAlives.add(inst);
+            }
+        }
+
+        List<IRInst*> observedKeepAlives;
+        for (auto keepAlive : keepAlives)
+        {
+            auto value = keepAlive->getOperand(0);
+            if (isReleaseObservable(value->getDataType()))
+            {
+                observedKeepAlives.add(keepAlive);
+                continue;
+            }
+            keepAlive->removeAndDeallocate();
+
+            // The marker of a variable that stays in memory reads the variable. The `load` is
+            // a use of the variable like any other, so it goes away together with the marker.
+            if (as<IRLoad>(value) && !value->hasUses())
+                value->removeAndDeallocate();
+        }
+        return observedKeepAlives;
     }
 
     // ## Classification
@@ -546,7 +642,13 @@ struct ExplicitOwnershipContext
         //    inserted for one value cannot change where another one dies.
         // 4. It applies the plan, and then handles the memory locations: a variable that may be
         //    read before it is written starts out holding no references, a `store` releases the
-        //    value it overwrites, and a `freeObject` releases the fields of the object first.
+        //    value it overwrites, and a `freeObject` runs the deinitializer and releases the
+        //    fields of the object first.
+        //
+        // A `keepAliveUntilHere` marker that extends a lifetime is a use of its operand in steps
+        // 1 to 3, like a call that takes the operand as an argument, so the release that step 3
+        // plans for the value comes after the marker. The markers are removed once the plan is
+        // applied.
         //
         // The function then reads:
         //
@@ -585,6 +687,8 @@ struct ExplicitOwnershipContext
         IRBuilder builder(m_module);
         m_borrowedProjections.clear();
         m_retainAfter.clear();
+
+        auto observedKeepAlives = collectObservedKeepAlives(func);
 
         // Step 1: collect the variables and values that hold references, and classify the
         // values. Parameters of the entry block are borrowed from the caller, and other block
@@ -845,7 +949,12 @@ struct ExplicitOwnershipContext
         }
 
         for (auto freeObject : objectFrees)
-            emitFieldReleasesBefore(freeObject);
+            emitDestroyStepsBefore(freeObject);
+
+        // Every release is in place behind the marker that delayed it, so the markers have
+        // done their work.
+        for (auto keepAlive : observedKeepAlives)
+            keepAlive->removeAndDeallocate();
     }
 
     void processModule()
@@ -871,6 +980,7 @@ struct ExplicitOwnershipContext
 
     IRModule* m_module;
     Dictionary<IRInst*, bool> m_containsReferenceCache;
+    Dictionary<IRInst*, bool> m_isReleaseObservableCache;
 
     // The state below describes the function that `processFunction` is working on.
 
@@ -942,6 +1052,50 @@ bool holdsComReferences(IRType* type)
     return holdsReferenceOfKind(
         type,
         [](IRType* candidate) { return isComInterfaceType(candidate); });
+}
+
+/// Return whether releasing a value of `type` can run code of the program, given that the
+/// classes in `visitedClasses` are already being examined.
+static bool canReleaseRunUserCodeImpl(IRType* type, HashSet<IRClassType*>& visitedClasses)
+{
+    return holdsReferenceOfKind(
+        type,
+        [&](IRType* candidate)
+        {
+            auto classType = as<IRClassType>(candidate);
+            if (!classType)
+                return false;
+
+            // A class can refer to itself, as `class Node { Optional<Node> next; }` does. A class
+            // that we are already examining adds nothing: the answer for it is the answer for
+            // the classes and fields that are still to be visited.
+            if (!visitedClasses.add(classType))
+                return false;
+            if (classType->findDecoration<IRObjectDeinitFunctionDecoration>())
+                return true;
+            for (auto field : classType->getFields())
+            {
+                // Freeing an object releases the COM references in its fields, and the object
+                // behind a COM interface can run any code when its last reference is released.
+                auto fieldType = field->getFieldType();
+                if (holdsComReferences(fieldType) ||
+                    canReleaseRunUserCodeImpl(fieldType, visitedClasses))
+                    return true;
+            }
+            return false;
+        });
+}
+
+bool canReleaseRunUserCode(IRType* type)
+{
+    HashSet<IRClassType*> visitedClasses;
+    return canReleaseRunUserCodeImpl(type, visitedClasses);
+}
+
+bool CountedReferenceOpPolicy::visitsElementsInReverse(IROp op) const
+{
+    SLANG_RELEASE_ASSERT(isElementwiseOp(op));
+    return op == kIROp_Release;
 }
 
 bool isUndefinedValueWithArbitraryContents(IRInst* value)
