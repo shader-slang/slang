@@ -871,6 +871,31 @@ static bool isStaticConst(IRInst* inst)
     return false;
 }
 
+// Returns true when a function-local SSA temporary can be declared as a WGSL `let`. A `let`
+// names an immutable value: its declaration must have an initializer, and it cannot be stored
+// to afterwards. Two emission shapes violate those rules:
+//   - `LoadFromUninitializedMemory`, `Poison` and `DefaultConstruct` are emitted by
+//     `_emitInstAsDefaultInitializedVar` with no initializer (`var x : T;`).
+//   - `SwizzleSet` and `UpdateElement` are declared and then stored into element-wise
+//     (`tmp.xy = b;`, `tmp[k] = v;`).
+// Every other function-local temporary is emitted by `emitInstResultDecl` together with its
+// single initializer and is never assigned again, which is exactly the shape of a `let`
+// declaration.
+static bool canEmitAsLet(IRInst* inst)
+{
+    switch (inst->getOp())
+    {
+    case kIROp_LoadFromUninitializedMemory:
+    case kIROp_Poison:
+    case kIROp_DefaultConstruct:
+    case kIROp_SwizzleSet:
+    case kIROp_UpdateElement:
+        return false;
+    default:
+        return true;
+    }
+}
+
 void WGSLSourceEmitter::emitVarKeywordImpl(IRType* type, IRInst* varDecl)
 {
     switch (varDecl->getOp())
@@ -889,14 +914,40 @@ void WGSLSourceEmitter::emitVarKeywordImpl(IRType* type, IRInst* varDecl)
         }
         break;
     default:
-        // A module-scope value is a constant, so (as for HLSL's `static const`) it is emitted as
-        // a WGSL `const` whatever its type. A WGSL `const` array may be indexed by a run-time
-        // value, and a `const` is not a variable, so it does not count against the 8192-byte
-        // limit on private variables that some implementations (e.g. WebKit) enforce.
-        if (isStaticConst(varDecl))
-            m_writer->emit("const");
-        else
-            m_writer->emit("var");
+        {
+            const bool isFunctionScope = varDecl->getParent()->getOp() != kIROp_ModuleInst;
+
+            // A function-local temporary whose emission shape is incompatible with `let`
+            // (no initializer, or stored into after its declaration) stays a `var`.
+            if (isFunctionScope && !canEmitAsLet(varDecl))
+            {
+                m_writer->emit("var");
+                break;
+            }
+
+            // A module-scope value is a constant, so (as for HLSL's `static const`) it is
+            // emitted as a WGSL `const` whatever its type. A WGSL `const` array may be indexed
+            // by a run-time value, and a `const` is not a variable, so it does not count
+            // against the 8192-byte limit on private variables that some implementations
+            // (e.g. WebKit) enforce.
+            if (isStaticConst(varDecl))
+            {
+                m_writer->emit("const");
+                break;
+            }
+
+            // A function-local SSA temporary is emitted as a WGSL `let`, the immutable-value
+            // declaration that matches its single-assignment shape. A `let` is not a variable,
+            // so unlike a `var` it does not count against the 8192-byte limit on the combined
+            // byte-size of function-address-space variables in one function that some
+            // implementations (e.g. WebKit) enforce; without this, temporaries from inlined
+            // callees accumulate in the caller and moderately large kernels exceed the limit
+            // although none of their temporaries is ever reassigned.
+            if (isFunctionScope)
+                m_writer->emit("let");
+            else
+                m_writer->emit("var");
+        }
         break;
     }
 

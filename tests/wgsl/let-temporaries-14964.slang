@@ -26,8 +26,10 @@ void computeMain(uint3 id : SV_DispatchThreadID)
 // `acc` and the loop index `k` are reassigned, so they are true variables and stay `var`.
 // WGSL: var acc_{{[0-9]+}} : vec4<f32>
 // WGSL: var k_{{[0-9]+}} : i32
+// No function-local temporary may remain a `var`.
+// WGSL-NOT: var _S{{[0-9]+}} :
+// WGSL-NOT: var t_{{[0-9]+}} :
 // WGSL: let t_{{[0-9]+}} : vec4<f32> =
 // WGSL: let _S{{[0-9]+}} : vec4<f32> =
-// No function-local temporary may remain a `var`.
 // WGSL-NOT: var _S{{[0-9]+}} :
 // WGSL-NOT: var t_{{[0-9]+}} :
