@@ -1,7 +1,4 @@
 //TEST:COMPARE_COMPUTE(targets=vk+glsl+dx12+cuda, filecheck-buffer=CHECK):-output-using-type -profile cs_5_1 -use-dxbc -compute-dispatch 1,1,1
-// Keep the dispatch at one workgroup: AllMemoryBarrierWithGroupSync in
-// computeMain is workgroup-scoped, and the expected values at the bottom of
-// this file are derived from a single workgroup of 256 threads.
 
 //TEST_INPUT:ubuffer(data=[0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0], stride=4):out,name=endpointDifferentialBuffer
 RWStructuredBuffer<float> endpointDifferentialBuffer;
