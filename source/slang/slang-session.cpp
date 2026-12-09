@@ -2619,6 +2619,9 @@ SlangResult Linkage::loadSerializedModuleContents(
     auto dependencies = moduleChunk->getFileDependencies();
     List<slang::DependencyKind> dependencyKinds;
     moduleChunk->getFileDependencyKinds(dependencyKinds);
+    // The kinds chunk is parallel to the paths chunk: dependencyIndex tracks the position in
+    // the fdep entries (even ones that fail to load), and binaries written before
+    // dependency-kind tracking carry no kinds chunk and degrade every entry to Unknown.
     Index dependencyIndex = 0;
     for (auto dependency : dependencies)
     {

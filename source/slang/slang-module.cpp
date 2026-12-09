@@ -336,6 +336,10 @@ SLANG_NO_THROW char const* SLANG_MCALL Module::getDependencyFilePath(SlangInt32 
 
 SLANG_NO_THROW slang::DependencyKind SLANG_MCALL Module::getDependencyKind(SlangInt32 index)
 {
+    // This query crosses the public COM boundary, so an out-of-range client index
+    // reports Unknown instead of reading out of bounds.
+    if (index < 0 || index >= getDependencyFileCount())
+        return slang::DependencyKind::Unknown;
     return getFileDependencyKind(index);
 }
 

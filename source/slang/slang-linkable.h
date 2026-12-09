@@ -68,7 +68,11 @@ public:
     List<SourceFile*> const& getFileList() { return m_fileList; }
 
     /// Get the kind of the dependency at `index`, parallel to `getFileList()`.
-    slang::DependencyKind getFileDependencyKind(Index index) { return m_fileKinds[index]; }
+    slang::DependencyKind getFileDependencyKind(Index index)
+    {
+        SLANG_ASSERT(m_fileKinds.getCount() == m_fileList.getCount());
+        return m_fileKinds[index];
+    }
 
     /// Add a file to the list, if it is not already present
     void addDependency(SourceFile* sourceFile, slang::DependencyKind kind);
@@ -93,6 +97,8 @@ private:
     // a while and then deduplicating.
 
     List<SourceFile*> m_fileList;
+    // Kind of each entry, index-aligned with m_fileList; addDependency and clear keep
+    // the two lists in lockstep.
     List<slang::DependencyKind> m_fileKinds;
     HashSet<SourceFile*> m_fileSet;
 };

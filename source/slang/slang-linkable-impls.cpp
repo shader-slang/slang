@@ -82,7 +82,7 @@ CompositeComponentType::CompositeComponentType(
         {
             m_moduleDependencyList.addDependency(module);
         }
-        auto childFileDependencies = child->getFileDependencies();
+        const auto& childFileDependencies = child->getFileDependencies();
         for (Index ff = 0; ff < childFileDependencies.getCount(); ++ff)
         {
             m_fileDependencyList.addDependency(

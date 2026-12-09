@@ -451,7 +451,15 @@ void ModuleChunk::getFileDependencyKinds(List<slang::DependencyKind>& outKinds) 
     auto payload = (uint8_t const*)found->getPayload();
     auto payloadSize = found->getPayloadSize();
     for (size_t i = 0; i < payloadSize; ++i)
-        outKinds.add((slang::DependencyKind)payload[i]);
+    {
+        // A binary written by a newer compiler, or a crafted one, can carry kind bytes outside
+        // this build's enumeration; map those to Unknown so the public API only ever returns
+        // the documented kinds.
+        uint8_t kind = payload[i];
+        if (kind > uint8_t(slang::DependencyKind::ImportedModule))
+            kind = 0;
+        outKinds.add((slang::DependencyKind)kind);
+    }
 }
 
 ModuleChunk const* ModuleChunk::find(RIFF::ListChunk const* baseChunk)

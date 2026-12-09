@@ -5868,7 +5868,10 @@ enum class DependencyKind : int32_t
     /// A file pulled into the module by a `#include` or `__include` directive.
     IncludedFile = 2,
 
-    /// A file folded in from a module that this module `import`s.
+    /// A file folded in from a module that this module `import`s. All of the imported
+    /// module's files classify as `ImportedModule`, including files that were themselves
+    /// `#include`d inside the imported module: the kind records this module's direct
+    /// relationship to the file, not the file's own history.
     ImportedModule = 3,
 };
 
@@ -5945,7 +5948,8 @@ struct IModule : public IComponentType
     disassemble(slang::IBlob** outDisassembledBlob) = 0;
 
     /// Get the kind of a file this module depends on.
-    /// `index` addresses the same dependency list as `getDependencyFilePath`.
+    /// `index` addresses the same dependency list as `getDependencyFilePath`;
+    /// an out-of-range index returns `DependencyKind::Unknown`.
     virtual SLANG_NO_THROW DependencyKind SLANG_MCALL getDependencyKind(SlangInt32 index) = 0;
 };
 

@@ -90,9 +90,9 @@ public:
 
     RIFF::ChunkList<StringChunk> getFileDependencies() const;
 
-    /// Read the dependency kinds recorded parallel to `getFileDependencies()` into `outKinds`.
-    /// Modules serialized before dependency-kind tracking have no such chunk, in which case
-    /// `outKinds` is left empty.
+    /// Append the dependency kinds recorded parallel to `getFileDependencies()` to `outKinds`.
+    /// Modules serialized before dependency-kind tracking have no such chunk and contribute
+    /// nothing, so a fresh list stays empty.
     void getFileDependencyKinds(List<slang::DependencyKind>& outKinds) const;
 };
 
