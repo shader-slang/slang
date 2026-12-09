@@ -945,8 +945,16 @@ HashCode64 CapabilityTargetSet::getHashCode() const
     HashCode64 targetHash = ::Slang::getHashCode(static_cast<uint64_t>(target));
     // The key and the "target" member of the target sets are always the same,
     // so we can just hash the values
+#if !defined(__cpp_lib_ranges)
+    std::vector<CapabilityStageSet> stageSets;
+    stageSets.reserve(shaderStageSets.getCount());
+    for (const auto& pair : shaderStageSets)
+        stageSets.push_back(pair.second);
+    HashCode64 stageSetsHash = symmetricHash(stageSets.begin(), stageSets.end());
+#else
     auto stageSetsView = shaderStageSets | std::views::values;
     HashCode64 stageSetsHash = symmetricHash(stageSetsView.begin(), stageSetsView.end());
+#endif
     return combineHash(targetHash, stageSetsHash);
 }
 
@@ -954,8 +962,16 @@ HashCode64 CapabilitySet::getHashCode() const
 {
     // The key and the "target" member of the target sets are always the same,
     // so we can just hash the values
+#if !defined(__cpp_lib_ranges)
+    std::vector<CapabilityTargetSet> targetSets;
+    targetSets.reserve(m_targetSets.getCount());
+    for (const auto& pair : m_targetSets)
+        targetSets.push_back(pair.second);
+    return symmetricHash(targetSets.begin(), targetSets.end());
+#else
     auto targetSetsView = m_targetSets | std::views::values;
     return symmetricHash(targetSetsView.begin(), targetSetsView.end());
+#endif
 }
 
 CapabilitySet CapabilitySet::getTargetsThisHasButOtherDoesNot(const CapabilitySet& other)
