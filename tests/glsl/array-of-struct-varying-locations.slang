@@ -11,12 +11,13 @@
 // This covers vertex outputs (struct return, `out` parameter, geometry
 // stream `Append`), a fragment input with a runtime index, geometry inputs
 // with the per-vertex dimension kept arrayed (struct-wrapped and bare, at
-// vertex counts equal to and different from the user array length), a hull
-// control-point output (flat and nested), a bare hull patch input, a domain
-// patch-constant struct, an `inout` entry, nested arrays, a single-field
-// struct, an all-system-value array (no Locations to disambiguate), an
-// arrayed system value inside an element (clip distance stays one shared
-// builtin), and an unwritten mesh output of array-typedef element type.
+// vertex counts equal to and different from the user array length), hull
+// control-point outputs (flat and nested), bare hull patch inputs (flat and
+// nested), a domain patch-constant struct, an `inout` entry, nested arrays,
+// a single-field struct, an all-system-value array (no Locations to
+// disambiguate), an arrayed system value inside an element (clip distance
+// stays one shared builtin), and mesh outputs of array-typedef element type
+// (declared-unwritten and constant-indexed writes).
 
 struct Nested
 {
@@ -572,7 +573,7 @@ VSOutS vsSingle()
 
 // A mesh output whose element type is directly an array of aggregates:
 // declaring it without writing any element must compile (the per-element
-// legalization loop is not applicable to unrolled arrays). The unused
+// legalization loop is not applicable to element-array tuples). The unused
 // leaves are dead-code eliminated, so this pins the surviving entry point.
 //TEST:SIMPLE(filecheck=MESH_SPIRV): -target spirv-asm -entry meshBare -stage mesh
 [outputtopology("triangle")]
@@ -584,6 +585,85 @@ void meshBare(out OutputVertices<NestedArr, 3> verts, out OutputIndices<uint3, 1
 
 //MESH_SPIRV: OpEntryPoint MeshEXT %meshBare "main"
 //MESH_SPIRV: OpExecutionMode %meshBare OutputVertices 3
+
+// Constant-indexed writes into a mesh output of array-typedef element type
+// reach the unrolled leaves through the vertex index. (Runtime-indexed
+// writes into such an output fail loudly with E99997 for now — a write
+// across separately-declared leaf globals needs a per-index select chain,
+// which is follow-up work on the mesh path.)
+//TEST:SIMPLE(filecheck=MESHWRITE_SPIRV): -target spirv-asm -entry meshConstWrite -stage mesh
+[outputtopology("triangle")]
+[numthreads(3, 1, 1)]
+void meshConstWrite(uint tig : SV_GroupIndex, out OutputVertices<NestedArr, 3> verts, out OutputIndices<uint3, 1> tris)
+{
+    SetMeshOutputCounts(3, 1);
+    if (tig < 3)
+    {
+        verts[tig][0].a = 1.0f;
+        verts[tig][1].b = 2.0f;
+    }
+    if (tig < 1)
+        tris[tig] = uint3(0, 1, 2);
+}
+
+//MESHWRITE_SPIRV-DAG: OpDecorate %verts_0_a Location 0
+//MESHWRITE_SPIRV-DAG: OpDecorate %verts_1_b Location 3
+//MESHWRITE_SPIRV-DAG: %verts_0_a = OpVariable %_ptr_Output__arr_float_uint_3 Output
+//MESHWRITE_SPIRV-DAG: %verts_1_b = OpVariable %_ptr_Output__arr_float_uint_3 Output
+//MESHWRITE_SPIRV: OpAccessChain %_ptr_Output_float %verts_0_a %{{.*}}
+//MESHWRITE_SPIRV: OpAccessChain %_ptr_Output_float %verts_1_b %{{.*}}
+
+// A bare per-vertex input whose vertex count equals the user array length:
+// the declared type Nested[2][2] is the same hash-consed IRType* as the
+// tuple's user-outer type, so only the explicit enclosing-dimension state —
+// never a type comparison — can route the two indices correctly.
+//TEST:SIMPLE(filecheck=GSBARE2_GLSL): -target glsl -entry gsBare2 -stage geometry
+[maxvertexcount(2)]
+void gsBare2(line NestedArr input[2], uint vid : SV_PrimitiveID, inout TriangleStream<float4> stream)
+{
+    uint i = vid & 1;
+    uint j = 1 - i;
+    float r = input[i][j].a + input[0][1].b;
+    for (int v = 0; v < 2; ++v)
+    {
+        stream.Append(float4(r + float(v), 0.0, 0.0, 1.0));
+        stream.Append(float4(r, 0.0, 0.0, 1.0));
+        stream.Append(float4(0.0, r, 0.0, 1.0));
+    }
+    stream.RestartStrip();
+}
+
+//GSBARE2_GLSL: in float  input_0_a_0[2];
+//GSBARE2_GLSL: Nested_0(input_0_a_0[i_0], input_0_b_0[i_0])
+//GSBARE2_GLSL: Nested_0(input_1_a_0[i_0], input_1_b_0[i_0])
+//GSBARE2_GLSL: _S3[1U - i_0].a_0
+//GSBARE2_GLSL: input_1_b_0[0]
+
+// A bare patch input of a nested array typedef: the whole-patch
+// materialization must use the recorded patch size — not the inner user
+// count — when assembling the vertex-major local.
+//TEST:SIMPLE(filecheck=HSBARE2_SPIRV): -target spirv-asm -entry hsNestedPatch -stage hull
+typedef Nested NN[2][4];
+
+[domain("tri")]
+[partitioning("fractional_odd")]
+[outputtopology("triangle_cw")]
+[outputcontrolpoints(3)]
+[patchconstantfunc("patchConst")]
+HSOut3 hsNestedPatch(InputPatch<NN, 3> patch, uint id : SV_OutputControlPointID)
+{
+    HSOut3 o;
+    uint i = id % 3;
+    o.pos = float4(patch[i][1][2].a + patch[0][0][3].b, 0.0, 0.0, 1.0);
+    return o;
+}
+
+//HSBARE2_SPIRV-DAG: OpDecorate %patch_0_0_a Location 0
+//HSBARE2_SPIRV-DAG: OpDecorate %patch_1_3_b Location 15
+// The materialized local is vertex-major: [patch size 3][outer 2][inner 4].
+//HSBARE2_SPIRV: OpVariable %_ptr_Function__arr__arr__arr_Nested_int_4_int_2_int_3 Function
+// The vertex index addresses the outer dimension.
+//HSBARE2_SPIRV: OpAccessChain %_ptr_Function__arr__arr_Nested_int_4_int_2 %{{.*}} %i
 
 // An aggregate whose fields are all system-value consumes no varying
 // Locations; its array keeps a single arrayed variable (zero-Location
