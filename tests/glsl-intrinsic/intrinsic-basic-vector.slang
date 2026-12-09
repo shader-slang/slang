@@ -4,7 +4,7 @@
 //TEST:SIMPLE_EX(filecheck=CHECK_HLSL): -lang glsl tests/glsl-intrinsic/intrinsic-basic-vector.slang -stage compute -entry computeMain -target hlsl
 
 //TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-entry computeMain -source-language glsl -output-using-type
-//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=BUF):-entry computeMain -source-language glsl -output-using-type -Xslang -DTARGET_LLVM
+//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=BUF):-entry computeMain -source-language glsl -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 1 -1], stride=4):name=inputBuffer
 buffer MyBlockName1

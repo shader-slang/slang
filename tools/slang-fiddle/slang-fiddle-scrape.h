@@ -28,7 +28,7 @@ public:
 class TokenWithTriviaNode : public RefObject
 {
 public:
-    TokenType getType() const { return token.type; }
+    TokenType getType() const { return token.getTypeTag(); }
 
     List<Token> leadingTrivia;
     Token token;
@@ -46,7 +46,7 @@ public:
     {
     }
 
-    SourceLoc const& getLoc() const { return node->token.loc; }
+    SourceLoc getLoc() const { return node->token.getLoc(); }
 
     Token const& getToken() const { return node->token; }
 
@@ -54,12 +54,12 @@ public:
 
     UnownedStringSlice getContent() const
     {
-        return node ? node->token.getContent() : UnownedStringSlice();
+        return node ? node->token.getLogicalSpelling() : UnownedStringSlice();
     }
 
     Count getSkipCount() const { return node ? node->skipCount : 0; }
 
-    void setType(TokenType type) const { node->token.type = type; }
+    void setType(TokenType type) const { node->token.setTypeTag(type); }
 
     List<Token> const& getLeadingTrivia() const { return node->leadingTrivia; }
     List<Token> const& getTrailingTrivia() const { return node->trailingTrivia; }

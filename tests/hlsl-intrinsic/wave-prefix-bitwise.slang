@@ -1,4 +1,3 @@
-//TEST_CATEGORY(wave, compute)
 // Test WavePrefixBitAnd, WavePrefixBitOr, WavePrefixBitXor - exclusive prefix bitwise operations
 // These are equivalent to GLSL subgroupExclusiveAnd/Or/Xor
 //

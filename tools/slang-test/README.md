@@ -13,7 +13,7 @@ If no test prefix is specified, all tests will be run. Test prefixes can be used
 Example:
 
 ```bash
-slang-test -bindir path/to/bin -category full tests/compute/array-param
+slang-test -bindir path/to/bin tests/compute/array-param
 ```
 
 ## Command Line Options
@@ -26,23 +26,6 @@ slang-test -bindir path/to/bin -category full tests/compute/array-param
 - `-v`: Enable verbose output
 - `-verbose-paths`: Use verbose paths in output
 - `-hide-ignored`: Hide results from ignored tests
-
-### Test Selection and Categories
-
-- `-category <name>`: Only run tests in specified category
-- `-exclude <name>`: Exclude tests in specified category
-
-Available test categories:
-
-- `full`: All tests
-- `quick`: Quick tests
-- `smoke`: Basic smoke tests
-- `render`: Rendering-related tests
-- `compute`: Compute shader tests
-- `vulkan`: Vulkan-specific tests
-- `compatibility-issue`: Tests for compatibility issues
-
-A test may be in one or more categories. The categories are specified on top of a test, for example: //TEST(smoke,compute):COMPARE_COMPUTE:
 
 ### API Control Options
 
@@ -73,10 +56,27 @@ Available APIs:
 
 ### Test Execution Options
 
-- `-server-count <n>`: Set number of test servers (default: 1)
+- `-server-count <n>`: Set number of test servers. The default is the number of logical CPU cores,
+  at most 32 (virtual machines can report more cores than they can use). The default is 4 when
+  the core count is unknown. A count of 1 runs the tests in-process, without a test server.
 - `-use-shared-library`: Run tests in-process using shared library
 - `-use-test-server`: Run tests using test server
 - `-use-fully-isolated-test-server`: Run each test in isolated server
+- `-cache-rhi-device [true|false]`: Reuse the GPU device between tests (default: true)
+- `-shuffle-tests`: Shuffle the order of the test files. `-shuffle-seed <seed>` sets the seed.
+- `-explicit-test-order`: Run the tests in the order of the test prefixes on the command line, and
+  in alphabetical order for the tests of one prefix. It cannot be used with `-shuffle-tests`.
+- `-order-by-device [true|false]`: Run the tests that need a GPU device in the order of
+  their device (default: true). slang-test first runs all other tests. Then the test servers
+  take the GPU tests from one list that is sorted by API. All servers work on the same device
+  at the same time, so each server creates a device once, and does not switch between devices.
+  When the key changes, a test server releases the devices that it created for the earlier keys.
+  With `-shuffle-tests` or `-explicit-test-order`, the tests of one device follow the shuffled
+  or explicit order of the files.
+
+To see how well the device cache works, set the environment variable
+`SLANG_TEST_DEVICE_CACHE_STATS`. Each test server then prints the number of cache hits, misses
+and evictions, and the peak number of devices, when it exits.
 
 ### Output Options
 
@@ -204,20 +204,20 @@ A line that has both `targets=` and an argument that chooses the target is an er
 
 The value of `targets=` is a list of names, separated by plus signs (`+`). These names are valid:
 
-| Name         | Arguments of `render-test`   | Predefined macro   |
-| ------------ | ---------------------------- | ------------------ |
-| `vk`         | `-vk -emit-spirv-directly`   | `SLANG_TEST_VK`    |
-| `glsl`       | `-vk -emit-spirv-via-glsl`   | `SLANG_TEST_GLSL`  |
-| `dx11`       | `-dx11`                      | `SLANG_TEST_DX11`  |
-| `dx12`       | `-dx12`                      | `SLANG_TEST_DX12`  |
-| `metal`      | `-metal`                     | `SLANG_TEST_METAL` |
-| `cuda`       | `-cuda`                      | `SLANG_TEST_CUDA`  |
-| `cpu`        | `-cpu`                       | `SLANG_TEST_CPU`   |
-| `wgpu`       | `-wgpu`                      | `SLANG_TEST_WGPU`  |
-| `llvm`       | `-llvm`                      | `SLANG_TEST_LLVM`  |
-| `all`        | every target in this table   |                    |
-| `all-<name>` | every target except `<name>` |                    |
-| `none`       | no target                    |                    |
+| Name         | Arguments of `render-test`   | Predefined macro |
+| ------------ | ---------------------------- | ---------------- |
+| `vk`         | `-vk -emit-spirv-directly`   | `TARGETS_VK`     |
+| `glsl`       | `-vk -emit-spirv-via-glsl`   | `TARGETS_GLSL`   |
+| `dx11`       | `-dx11`                      | `TARGETS_DX11`   |
+| `dx12`       | `-dx12`                      | `TARGETS_DX12`   |
+| `metal`      | `-metal`                     | `TARGETS_METAL`  |
+| `cuda`       | `-cuda`                      | `TARGETS_CUDA`   |
+| `cpu`        | `-cpu`                       | `TARGETS_CPU`    |
+| `wgpu`       | `-wgpu`                      | `TARGETS_WGPU`   |
+| `llvm`       | `-llvm`                      | `TARGETS_LLVM`   |
+| `all`        | every target in this table   |                  |
+| `all-<name>` | every target except `<name>` |                  |
+| `none`       | no target                    |                  |
 
 Use `all-<name>` for a test that cannot run on a target. For example, `targets=all-vk-cuda` runs on every target except `vk` and `cuda`, and `targets=vk+metal+cpu` runs on these three targets only.
 
@@ -234,12 +234,37 @@ Follow these rules:
 - An unknown name is an error. `slang-test` does not skip it.
 - Other test commands, such as `SIMPLE`, do not support `targets=`. `slang-test` reports an error for them.
 
-#### Predefined macros
+#### The option `cache-device=false`
 
-`slang-test` passes one macro definition to the Slang compiler for each test, as `-Xslang -DSLANG_TEST_<TARGET>`. The last column of the table above lists the macro of each target. `<TARGET>` is the name of the target in capital letters. A test defines the macro of its own target and no other macro. A shader uses the macro to pick the code for one target:
+By default, a test-server keeps the GPU device of a test and gives it to the next tests (see `-cache-rhi-device`). Some tests make a device hold much memory until the device is destroyed. For example, `tests/bugs/stk-chk.slang` puts large arrays on the stack of each thread, and the Vulkan driver then holds about 4 GB of memory for that device. Add `cache-device=false` to such a line. The test then gets its own device, and the device is destroyed when the test ends:
 
 ```
-#if defined(SLANG_TEST_METAL)
+//TEST:COMPARE_COMPUTE(targets=all-dx11-metal, cache-device=false):-g0
+```
+
+The only value of the option is `false`. Another value is an error.
+
+#### The options `id=` and `wait=`
+
+`slang-test` runs the tests of one file in parallel, on different threads. A test can need a file that an earlier test of the same file writes. For example, one line compiles a module, and the next line links it. Give the first line an `id=` and add `wait=` with that id to the line that needs the file. The second test then starts after the first test finishes:
+
+```
+//TEST:COMPILE(id=compile): tests/serialization/serialized-module.slang -o tests/serialization/serialized-module.slang-module
+//TEST:COMPARE_COMPUTE(targets=all, wait=compile):-xslang -r -xslang tests/serialization/serialized-module.slang-module
+```
+
+- An id belongs to one file, and two files can use the same id. Two lines of one file can have the same id. A test that waits for the id starts after all of them.
+- A line with `targets=` makes one test for each target. A test that waits for an id starts after all the tests that have the id.
+- Use `+` between the names to wait for more than one id, for example `wait=compile1+compile2`.
+- `slang-test` runs the tests that have an id before the other tests, so the line with `wait=` can be anywhere in the file. A line cannot have both `id=` and `wait=`, and the line with the id must not need a device that runs later. `slang-test` reports an error for these mistakes and for a name that no line has. A wrong name does not make the run hang.
+- A line that does not run, for example because of `-api` or `DISABLE_TEST`, does not stop the lines that wait for it.
+
+#### Predefined macros
+
+`slang-test` passes one macro definition to the Slang compiler for each test, as `-Xslang -DTARGETS_<TARGET>`. The last column of the table above lists the macro of each target. `<TARGET>` is the name of the target in capital letters. A test defines the macro of its own target and no other macro. A shader uses the macro to pick the code for one target:
+
+```
+#if defined(TARGETS_METAL)
 // Code for the Metal test only.
 #endif
 ```
@@ -312,6 +337,19 @@ warning: Metal compiler not found; -validate-with-downstream-compiler is removed
 
 Only `SIMPLE` tests do this. A test of another type that passes the option to `slangc` gets the error from `slangc` when the tool is not available. Use the option only in tests that must produce valid output. A test that expects a failed compile does not use the option; it uses `exit-code=N` instead.
 
+`slang-test` adds `-validate-with-downstream-compiler` to some `SIMPLE` tests for you. It does this for a `SIMPLE` test that has all of these properties:
+
+1. The test uses a `filecheck=` or `diag=` option, and its expected exit code is 0, either by default or with `exit-code=0`.
+2. The target of the test is in the list of the targets that get the option by default. At this time, the list has only `cuda`. We add the other targets one at a time, because many tests emit code that the downstream compiler rejects.
+3. The test does not have the option `no-downstream-validation`.
+
+A test that emits code that the downstream compiler rejects on purpose, or that has a known problem with the emitted code, sets `no-downstream-validation`. Fix the emitted code when you can, and then remove the option from the test. A comment line above the test explains the reason, but it moves the line numbers of the file, so do not add one to a test that depends on them:
+
+```
+// The emitted code does not compile with NVRTC yet (issue #NNNN).
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target cuda -entry computeMain -stage compute
+```
+
 ## Language server tests
 
 A `LANG_SERVER` test opens the test file in `slangd` and runs the `//` directives in the file from top to bottom. Every `LANG_SERVER` test shares one `slangd` process. `initialize` replaces the workspace, but formatting, inlay-hint, commit-character and trace options carry over, so a test that changes one of them sets it back to its default before it ends.
@@ -356,7 +394,7 @@ Render-test-backed tests, such as `COMPARE_COMPUTE_EX`, must forward the
 optimization option to slangc:
 
 ```text
-//TEST(compute):COMPARE_COMPUTE_EX:-vk -compute -shaderobj -Xslang -O3
+//TEST:COMPARE_COMPUTE_EX:-vk -compute -shaderobj -Xslang -O3
 ```
 
 Besides `-Xslang <option>`, the forwarding forms `-compile-arg <option>`,

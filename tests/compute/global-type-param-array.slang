@@ -1,4 +1,4 @@
-//DISABLED_TEST(compute):COMPARE_COMPUTE:
+//DISABLED_TEST:COMPARE_COMPUTE:
 
 //TEST_INPUT: cbuffer(data=[1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0], stride=4):name impl
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
@@ -19,6 +19,6 @@ void computeMain<
 	uint3 dispatchThreadID : SV_DispatchThreadID)
 {
 	uint tid = dispatchThreadID.x;
-	float outVal = doCompute<TImpl>(impl); 
+	float outVal = doCompute<TImpl>(impl);
 	outputBuffer[tid] = outVal;
 }

@@ -95,9 +95,20 @@ def glsl : target + textualTarget;
 /// [Target]
 def c : target + textualTarget;
 
-/// Represents the C++ programming language code generation target.
+/// Represents C++ code generation for a shader kernel, such as a program compiled with
+/// `-target cpp` or `-target shader-sharedlib`.
 /// [Target]
-def cpp : target + textualTarget;
+def cpu_kernel_cpp : target + textualTarget;
+
+/// Represents C++ code generation for host code, such as a program compiled with
+/// `-target host-cpp`, `-target exe` or `-target sharedlib`.
+/// [Target]
+def cpu_host_cpp : target + textualTarget;
+
+/// Represents both C++ code generation targets: the C++ of a shader kernel and host C++.
+/// A `case cpp:` arm of a `__target_switch` applies to both targets.
+/// [Compound]
+alias cpp = cpu_kernel_cpp | cpu_host_cpp;
 
 /// Represents the CUDA code generation target.
 /// [Target]

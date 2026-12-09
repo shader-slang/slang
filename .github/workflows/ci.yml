@@ -555,7 +555,6 @@ jobs:
     uses: ./.github/workflows/ci-slang-test-container.yml
     with:
       config: debug
-      server-count: 8
 
   test-linux-debug-gcc-x86_64-rhi:
     needs: [filter, build-linux-debug-gcc-x86_64]
@@ -570,7 +569,6 @@ jobs:
     uses: ./.github/workflows/ci-slang-test-container.yml
     with:
       config: release
-      server-count: 8
 
   test-linux-release-gcc-x86_64-rhi:
     needs: [filter, build-linux-release-gcc-x86_64]
@@ -590,7 +588,6 @@ jobs:
       config: release
       runs-on: '["Linux", "self-hosted", "SM80Plus"]'
       gpu-tier: sm80plus
-      server-count: 8
 
   # Linux x86_64 debug SM80+ capability tests. The T4 jobs skip
   # tests/cooperative-matrix/ and tests/neural/, so without this job no debug
@@ -605,7 +602,6 @@ jobs:
       config: debug
       runs-on: '["Linux", "self-hosted", "SM80Plus"]'
       gpu-tier: sm80plus
-      server-count: 8
 
   # Linux x86_64 debug CPU-only tests (GitHub-hosted; no GPU).
   # Same as the release CPU job below, but with a debug build, so that
@@ -621,7 +617,6 @@ jobs:
       config: debug
       runs-on: '["ubuntu-24.04"]'
       gpu-tier: nogpu
-      server-count: 4
 
   # Linux x86_64 CPU-only tests (GitHub-hosted; no GPU).
   # Runs the test suite filtered to CPU and LLVM backends via
@@ -640,7 +635,6 @@ jobs:
       runs-on: '["ubuntu-24.04"]'
       gpu-tier: nogpu
       slang-user-skills: true
-      server-count: 4
 
   # macOS tests
   test-macos-debug-clang-aarch64:
@@ -653,7 +647,6 @@ jobs:
       platform: aarch64
       config: debug
       runs-on: '["macos-latest"]'
-      server-count: 3
       gpu-tier: metal
 
   test-macos-debug-clang-aarch64-rhi:
@@ -677,7 +670,6 @@ jobs:
       platform: aarch64
       config: release
       runs-on: '["macos-latest"]'
-      server-count: 3
       gpu-tier: metal
 
   test-macos-release-clang-aarch64-rhi:
@@ -979,6 +971,11 @@ jobs:
   # Actions marks the dependent jobs "skipped" (not "failed"). Once the
   # filter says CI should run, requiring every needed job to succeed
   # ensures skipped jobs cannot hide a failed dependency (see #11553).
+  # The SM80 jobs (test-linux-{debug,release}-gcc-x86_64-sm80) are not in this
+  # list on purpose. The SM80Plus runners are often not available for hours (see
+  # issue 14252), and a required job that waits for a runner removes the pull
+  # request from the merge queue. The SM80 jobs still run and report their own
+  # result, but they do not block a merge.
   check-ci:
     needs:
       [
@@ -1007,12 +1004,10 @@ jobs:
         test-linux-debug-gcc-aarch64-cpu,
         test-linux-debug-gcc-x86_64-cpu,
         test-linux-debug-gcc-x86_64-rhi,
-        test-linux-debug-gcc-x86_64-sm80,
         test-linux-debug-gcc-x86_64-t4,
         test-linux-release-gcc-aarch64-cpu,
         test-linux-release-gcc-x86_64-cpu,
         test-linux-release-gcc-x86_64-rhi,
-        test-linux-release-gcc-x86_64-sm80,
         test-linux-release-gcc-x86_64-t4,
         test-macos-debug-clang-aarch64,
         test-macos-debug-clang-aarch64-rhi,

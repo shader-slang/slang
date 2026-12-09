@@ -1,4 +1,4 @@
-//TEST(compute):COMPARE_RENDER_COMPUTE(targets=all-cuda-llvm): -shaderobj -xslang -Wno-30525
+//TEST:COMPARE_RENDER_COMPUTE(targets=all-cuda-llvm): -shaderobj -xslang -Wno-30525
 // Not supported in LLVM: textures are not currently available
 
 //TEST_INPUT: Texture2D(size=4, content = one):name t

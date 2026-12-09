@@ -1,8 +1,7 @@
-//TEST_CATEGORY(wave, compute)
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature subgroup-partitioned-ext
 //TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=CHECK):
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-profile sm_6_5
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-xslang -DCUDA
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):
 
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-xslang -DUSE_GLSL_SYNTAX -render-feature subgroup-partitioned-ext
 
@@ -83,7 +82,7 @@ bool testSumProduct(uint4 mask)
         & testVSumProduct<uint8_t, 4>(mask)
 #endif
 
-#if !defined(CUDA)
+#if !defined(TARGETS_CUDA)
         & test1SumProduct<int16_t>(mask)
         & testVSumProduct<int16_t, 2>(mask)
         & testVSumProduct<int16_t, 3>(mask)

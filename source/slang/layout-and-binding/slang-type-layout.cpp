@@ -2993,6 +2993,7 @@ LayoutRulesFamilyImpl* getDefaultLayoutRulesFamilyForTarget(TargetRequest* targe
     case CodeGenTarget::ShaderSharedLibrary:
     case CodeGenTarget::CPPSource:
     case CodeGenTarget::CPPHeader:
+    case CodeGenTarget::HostCPPSource:
     case CodeGenTarget::CSource:
     case CodeGenTarget::HostVM:
     case CodeGenTarget::HostObjectCode:
