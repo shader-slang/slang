@@ -1696,13 +1696,12 @@ Result linkAndOptimizeIR(
     SLANG_PASS(eliminateDeadCode, deadCodeEliminationOptions);
 
     // Only host C++ code can create and use class instances. Every class requires the capability
-    // `cpu_host_cpp`, so capability checking has already rejected an entry point of a shader
-    // target that refers to a class. Capability checking can be turned off, accepts the class on
-    // a target that has the base capability `cpp`, and does not see a class that code reaches
-    // only through the type of a struct field. The classes that remain at this point are the
-    // ones that the generated code uses, so on every target but host C++ such a class is an
-    // error. A class that nothing uses is gone, together with its destroy function, so no later
-    // pass of those targets sees a `freeObject`.
+    // `cpu_host_cpp`, so capability checking has already rejected an entry point of any other
+    // target that refers to a class. Capability checking can be turned off, and it does not see
+    // a class that code reaches only through the type of a struct field. The classes that remain
+    // at this point are the ones that the generated code uses, so on every target but host C++
+    // such a class is an error. A class that nothing uses is gone, together with its destroy
+    // function, so no later pass of those targets sees a `freeObject`.
     SLANG_PASS(checkUnsupportedClassTypes, targetRequest, sink);
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
