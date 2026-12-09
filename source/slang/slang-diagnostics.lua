@@ -1703,6 +1703,13 @@ err(
 )
 
 err(
+    "deinit-with-visibility",
+    30448,
+    "`__deinit` cannot have a visibility modifier",
+    span { loc = "modifier:Modifier", message = "no code can refer to `__deinit`, so a visibility modifier has nothing to restrict" }
+)
+
+err(
     "expected-a-type",
     30060,
     "expected a type",

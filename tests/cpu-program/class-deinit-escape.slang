@@ -2,15 +2,33 @@
 
 // Checks the error for a deinitializer that leaves a reference to `this` behind. The object
 // is about to be freed, so the reference would dangle; the program ends with an error instead,
-// after the output that it has produced so far.
+// after the output that it has produced so far. Destroying the object stops there: its fields
+// are not released, and no code of the program runs any more.
 
-class Registered
+class Resource
 {
     int id;
 
     __init(int i)
     {
         id = i;
+    }
+
+    __deinit
+    {
+        printf("not reached: the fields of the object are not released\n");
+    }
+}
+
+class Registered
+{
+    int id;
+    Resource resource;
+
+    __init(int i)
+    {
+        id = i;
+        resource = new Resource(i);
     }
 
     __deinit

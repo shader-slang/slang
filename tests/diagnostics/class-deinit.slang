@@ -2,8 +2,8 @@
 
 // A deinitializer is the first step of destroying an object of a class. Nothing calls it but
 // the destruction of the object, so only a class declares one, a class declares one at most,
-// it is not `static`, and a program cannot name it. Its body is the body of a function that
-// returns nothing and throws no error.
+// it is not `static`, it has no visibility, and a program cannot name it. Its body is the body
+// of a function that returns nothing and throws no error.
 // `tests/diagnostics/class-deinit-syntax.slang` covers the forms that the parser rejects.
 
 class Guard
@@ -49,6 +49,33 @@ class StaticDeinitializer
 /*CHECK:
     ^^^^^^ E30447
     ^^^^^^ `__deinit` runs on the object that is being destroyed, so it cannot be `static`
+*/
+    {
+    }
+}
+
+// No code can refer to a deinitializer, so it has no visibility to declare.
+public class PublicDeinitializer
+{
+    int id;
+
+    public __deinit
+/*CHECK:
+    ^^^^^^ E30448
+    ^^^^^^ no code can refer to `__deinit`, so a visibility modifier has nothing to restrict
+*/
+    {
+    }
+}
+
+class PrivateDeinitializer
+{
+    int id;
+
+    private __deinit
+/*CHECK:
+    ^^^^^^^ E30448
+    ^^^^^^^ no code can refer to `__deinit`, so a visibility modifier has nothing to restrict
 */
     {
     }

@@ -17469,6 +17469,12 @@ void SemanticsDeclHeaderVisitor::checkDeinitDecl(FuncDecl* deinitDecl)
 
     if (auto staticModifier = deinitDecl->findModifier<HLSLStaticModifier>())
         getSink()->diagnose(Diagnostics::StaticDeinit{.modifier = staticModifier});
+
+    // A visibility modifier restricts which code may refer to a declaration, and no code can
+    // refer to a deinitializer. We reject the modifier rather than ignore it, so that
+    // `private __deinit` does not read as a limit on which code may destroy an object.
+    if (auto visibilityModifier = deinitDecl->findModifier<VisibilityModifier>())
+        getSink()->diagnose(Diagnostics::DeinitWithVisibility{.modifier = visibilityModifier});
 }
 
 IntegerLiteralValue SemanticsVisitor::GetMinBound(IntVal* val)
