@@ -6,9 +6,8 @@
 // Before `insertExplicitOwnership` runs, a class-typed value is an ordinary value, and copying
 // or dropping it has no visible effect in the IR. Afterward, every reference that a value or a
 // memory location holds is counted by explicit `retain` and `release` instructions, and the
-// destroy function of each class (see `ObjectDestroyFunctionDecoration`) runs the deinitializer
-// of the class, if it declares one, and releases the fields of an instance before it frees the
-// instance with `freeObject`. The rules below apply to every
+// destroy function of each class (see `ObjectDestroyFunctionDecoration`) releases the fields of
+// an instance before it frees the instance with `freeObject`. The rules below apply to every
 // reference-holding type: a class reference, or an aggregate (struct, array, tuple) with a
 // reference-holding element.
 //

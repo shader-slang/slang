@@ -1263,7 +1263,8 @@ extern const UnownedStringSlice kClassDestroyFuncName;
 /// added it yet.
 ///
 /// Consider `class Node { int value; Node next; }`. Semantic checking adds a member
-/// `void $destroy()` with an empty body to `Node`, and lowering makes that body free the object.
+/// `void $destroy()` with an empty body to `Node`, and lowering makes that body run the
+/// deinitializer of the class, if it declares one, and free the object.
 /// The function is an ordinary member, so it gets its linkage name, its generic parameters, and
 /// its import into another module the way every member function does.
 FuncDecl* findClassDestroyFunc(ClassDecl* classDecl);

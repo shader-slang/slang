@@ -903,6 +903,5 @@ return {
 	["Decoration.HoldsClassReference"] = 927,
 	["beginDeinit"] = 928,
 	["endDeinit"] = 929,
-	["keepAliveUntilHere"] = 930,
-	["Decoration.ObjectDeinitFunctionDecoration"] = 931
+	["keepAliveUntilHere"] = 930
 }

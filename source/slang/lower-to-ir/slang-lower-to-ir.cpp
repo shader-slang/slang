@@ -12904,29 +12904,16 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // instance is dropped, so the class names that function. The function is a member
             // of the class (see `findClassDestroyFunc`), and a reference to a member of a class
             // nested in generics specializes the member to the parameters of those generics.
-            //
-            // `lowerMemberFunc` returns the IR function for a member function of the class, and
-            // emits what the reference to it needs in front of the class.
-            auto lowerMemberFunc = [&](FuncDecl* funcDecl)
-            {
-                auto declRef = createDefaultSpecializedDeclRef(subContext, nullptr, funcDecl)
-                                   .as<FunctionDeclBase>();
-                FuncDeclBaseTypeInfo info;
-                _lowerFuncDeclBaseTypeInfo(subContext, declRef, info);
-                subBuilder->setInsertBefore(irAggType);
-                return getSimpleVal(subContext, emitDeclRef(subContext, declRef, info.type));
-            };
             auto destroyDecl = findClassDestroyFunc(classDecl);
             SLANG_RELEASE_ASSERT(destroyDecl);
-            subBuilder->addObjectDestroyFunctionDecoration(irAggType, lowerMemberFunc(destroyDecl));
-
-            // A class that declares `__deinit` names that function as well. The ownership pass
-            // makes the destroy function call it, once it knows which fields the destroy
-            // function releases afterward.
-            if (auto deinitDecl = findClassDeinitFunc(classDecl))
-                subBuilder->addObjectDeinitFunctionDecoration(
-                    irAggType,
-                    lowerMemberFunc(deinitDecl));
+            auto destroyDeclRef = createDefaultSpecializedDeclRef(subContext, nullptr, destroyDecl)
+                                      .as<FunctionDeclBase>();
+            FuncDeclBaseTypeInfo destroyInfo;
+            _lowerFuncDeclBaseTypeInfo(subContext, destroyDeclRef, destroyInfo);
+            subBuilder->setInsertBefore(irAggType);
+            auto destroyFunc =
+                getSimpleVal(subContext, emitDeclRef(subContext, destroyDeclRef, destroyInfo.type));
+            subBuilder->addObjectDestroyFunctionDecoration(irAggType, destroyFunc);
         }
 
         return LoweredValInfo::simple(finalFinishedVal);
@@ -14054,6 +14041,61 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         return true;
     }
 
+    /// Emit the work of `destroyDecl`, the destroy function of a class: it runs the
+    /// deinitializer of the class, if the class declares one, and frees the object.
+    void emitClassDestroyFuncBody(IRGenContext* subContext, FuncDecl* destroyDecl)
+    {
+        // Consider:
+        //
+        //     class Connection
+        //     {
+        //         Socket socket;
+        //         __deinit { socket.close(); }
+        //     }
+        //
+        // The destroy function of the class runs when the last reference to an object is
+        // released, and we emit it as:
+        //
+        //     beginDeinit(%this)
+        //     call Connection.$deinit(%this)
+        //     endDeinit(%this)
+        //     freeObject(%this)
+        //
+        // The deinitializer runs first. The count of the object is zero at that point, and
+        // `beginDeinit` and `endDeinit` let the deinitializer retain and release `this`, and
+        // report a deinitializer that leaves a reference to `this` behind. A class without
+        // `__deinit` gets only the `freeObject`.
+        //
+        // `insertExplicitOwnership` later inserts the releases of the object's fields in front
+        // of the `freeObject`, once the class is specialized and the fields that hold
+        // references are known.
+        SLANG_RELEASE_ASSERT(destroyDecl);
+        auto classDecl = as<ClassDecl>(destroyDecl->parentDecl);
+        SLANG_RELEASE_ASSERT(classDecl);
+
+        auto builder = subContext->irBuilder;
+        auto object = getSimpleVal(subContext, subContext->thisVal);
+        if (auto deinitDecl = findClassDeinitFunc(classDecl))
+        {
+            auto deinitDeclRef = createDefaultSpecializedDeclRef(subContext, nullptr, deinitDecl)
+                                     .as<FunctionDeclBase>();
+            FuncDeclBaseTypeInfo deinitInfo;
+            _lowerFuncDeclBaseTypeInfo(subContext, deinitDeclRef, deinitInfo);
+
+            builder->emitBeginDeinit(object);
+            emitCallToDeclRef(
+                subContext,
+                builder->getVoidType(),
+                deinitDeclRef,
+                deinitInfo.type,
+                1,
+                &object,
+                TryClauseEnvironment());
+            builder->emitEndDeinit(object);
+        }
+        builder->emitFreeObject(object);
+    }
+
     LoweredValInfo lowerFuncDeclInContext(
         IRGenContext* subContext,
         IRBuilder* subBuilder,
@@ -14589,15 +14631,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             lowerStmt(subContext, decl->body);
 
             // The destroy function of a class has an empty body in the AST, because its work
-            // has no source form (see `findClassDestroyFunc`). The function frees the object as
-            // its last step, and `insertExplicitOwnership` inserts the releases of the object's
-            // fields in front of the `freeObject`, once the class is specialized and the fields
-            // that hold references are known.
+            // has no source form (see `findClassDestroyFunc`), so we emit that work here.
             if (isClassDestroyFunc(decl))
-            {
-                subContext->irBuilder->emitFreeObject(
-                    getSimpleVal(subContext, subContext->thisVal));
-            }
+                emitClassDestroyFuncBody(subContext, as<FuncDecl>(decl));
 
             // We need to carefully add a terminator instruction to the end
             // of the body, in case the user didn't do so.

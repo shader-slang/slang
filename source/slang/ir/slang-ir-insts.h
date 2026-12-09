@@ -5252,11 +5252,6 @@ $(type_info.return_type) $(type_info.method_name)(
         addDecoration(classType, kIROp_ObjectDestroyFunctionDecoration, &destroyFunc, 1);
     }
 
-    void addObjectDeinitFunctionDecoration(IRInst* classType, IRInst* deinitFunc)
-    {
-        addDecoration(classType, kIROp_ObjectDeinitFunctionDecoration, &deinitFunc, 1);
-    }
-
     void addCOMWitnessDecoration(IRInst* value, IRInst* witnessTable)
     {
         addDecoration(value, kIROp_COMWitnessDecoration, &witnessTable, 1);

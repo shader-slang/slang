@@ -19,8 +19,8 @@
 //   the function.
 // * "Applying the plan" inserts the `retain` and `release` instructions.
 // * "Destroy functions" completes the function that the front end generates for each class,
-//   which is processed like any other function: the deinitializer of the class runs, and the
-//   fields of an object are released, before the object is freed.
+//   which is processed like any other function: the fields of an object are released before the
+//   object is freed.
 // * "Lifetimes of local variables" decides which of the `keepAliveUntilHere` markers that
 //   lowering emitted for local variables extend the lifetime of a value.
 //
@@ -132,12 +132,13 @@ struct ExplicitOwnershipContext
 
     // ## Destroy functions
 
-    /// Emit, before `freeObject`, the steps that destroy the freed object: the call of the
-    /// deinitializer of its class, and a release of every reference that its fields hold.
-    void emitDestroyStepsBefore(IRInst* freeObject)
+    /// Emit, before `freeObject`, a release of every reference that the fields of the freed
+    /// object hold.
+    void emitFieldReleasesBefore(IRInst* freeObject)
     {
-        // The front end generates the destroy function of a class with a body that only frees
-        // the object. Consider:
+        // The front end generates the destroy function of a class without the releases of the
+        // fields, because only the specialized class tells which fields hold references.
+        // Consider:
         //
         //     class Connection
         //     {
@@ -148,42 +149,32 @@ struct ExplicitOwnershipContext
         //
         //     func Connection.$destroy(%this : Connection)
         //     {
+        //         beginDeinit(%this)
+        //         call Connection.$deinit(%this)
+        //         endDeinit(%this)
         //         freeObject(%this)
         //         return
         //     }
         //
-        // We complete the function to:
+        // `freeObject` ends the lifetime of the fields of the object, as the last use of a
+        // variable ends the lifetime of the variable, so we release the references that the
+        // fields hold in front of it:
         //
-        //         beginDeinit(%this)
-        //         call Connection.$deinit(%this)
         //         endDeinit(%this)
         //         release(load(get_field_addr(%this, buffer)))
         //         release(load(get_field_addr(%this, socket)))
         //         freeObject(%this)
         //
-        // The deinitializer runs first, while every field still holds its value. `beginDeinit`
-        // and `endDeinit` enclose the call: the count of the object is zero when the destroy
-        // function starts, and the two instructions let the deinitializer retain and release
-        // `this`, and report a deinitializer that leaves a reference to `this` behind.
-        //
-        // `freeObject` ends the lifetime of the fields of the object, as the last use of a
-        // variable ends the lifetime of the variable, so the references that the fields hold
-        // are released before it. They are released in the reverse order of the field
-        // declarations, which is the order in which the variables of a scope are released.
-        // Releasing a field may destroy the object it refers to in turn; each back end decides
-        // how deep such nested destruction may go before it defers objects to a worklist.
+        // The deinitializer has run by then, so it still finds a value in every field. The
+        // fields are released in the reverse order of their declarations, which is the order
+        // in which the variables of a scope are released. Releasing a field may destroy the
+        // object it refers to in turn; each back end decides how deep such nested destruction
+        // may go before it defers objects to a worklist.
         auto object = freeObject->getOperand(0);
         auto classType = cast<IRClassType>(unwrapAttributedType(object->getDataType()));
 
         IRBuilder builder(m_module);
         builder.setInsertBefore(freeObject);
-        if (auto deinitDecoration = classType->findDecoration<IRObjectDeinitFunctionDecoration>())
-        {
-            builder.emitBeginDeinit(object);
-            builder
-                .emitCallInst(builder.getVoidType(), deinitDecoration->getDeinitFunc(), 1, &object);
-            builder.emitEndDeinit(object);
-        }
 
         List<IRStructField*> fields;
         for (auto field : classType->getFields())
@@ -642,8 +633,7 @@ struct ExplicitOwnershipContext
         //    inserted for one value cannot change where another one dies.
         // 4. It applies the plan, and then handles the memory locations: a variable that may be
         //    read before it is written starts out holding no references, a `store` releases the
-        //    value it overwrites, and a `freeObject` runs the deinitializer and releases the
-        //    fields of the object first.
+        //    value it overwrites, and a `freeObject` releases the fields of the object first.
         //
         // A `keepAliveUntilHere` marker that extends a lifetime is a use of its operand in steps
         // 1 to 3, like a call that takes the operand as an argument, so the release that step 3
@@ -949,7 +939,7 @@ struct ExplicitOwnershipContext
         }
 
         for (auto freeObject : objectFrees)
-            emitDestroyStepsBefore(freeObject);
+            emitFieldReleasesBefore(freeObject);
 
         // Every release is in place behind the marker that delayed it, so the markers have
         // done their work.
@@ -1054,6 +1044,27 @@ bool holdsComReferences(IRType* type)
         [](IRType* candidate) { return isComInterfaceType(candidate); });
 }
 
+/// Return whether destroying an object of `classType` runs a deinitializer.
+static bool runsDeinitializer(IRClassType* classType)
+{
+    // The destroy function of a class is the one place that says what destroying an object of
+    // the class does. The front end emits it with a `beginDeinit` in front of the call of the
+    // deinitializer when the class declares `__deinit`, and without one otherwise.
+    auto destroyDecoration = classType->findDecoration<IRObjectDestroyFunctionDecoration>();
+    SLANG_RELEASE_ASSERT(destroyDecoration);
+    auto destroyFunc = as<IRFunc>(destroyDecoration->getDestroyFunc());
+    SLANG_RELEASE_ASSERT(destroyFunc);
+    for (auto block : destroyFunc->getBlocks())
+    {
+        for (auto inst : block->getChildren())
+        {
+            if (inst->getOp() == kIROp_BeginDeinit)
+                return true;
+        }
+    }
+    return false;
+}
+
 /// Return whether releasing a value of `type` can run code of the program, given that the
 /// classes in `visitedClasses` are already being examined.
 static bool canReleaseRunUserCodeImpl(IRType* type, HashSet<IRClassType*>& visitedClasses)
@@ -1071,7 +1082,7 @@ static bool canReleaseRunUserCodeImpl(IRType* type, HashSet<IRClassType*>& visit
             // the classes and fields that are still to be visited.
             if (!visitedClasses.add(classType))
                 return false;
-            if (classType->findDecoration<IRObjectDeinitFunctionDecoration>())
+            if (runsDeinitializer(classType))
                 return true;
             for (auto field : classType->getFields())
             {

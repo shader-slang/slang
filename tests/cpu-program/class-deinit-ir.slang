@@ -3,9 +3,9 @@
 //TEST:SIMPLE(filecheck=EXPAND):-target host-cpp -stage compute -entry computeMain -dump-ir-after expandAggregateOps
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
 
-// Checks the instructions that the compiler produces for a class with a deinitializer: how
-// the class names its deinitializer, what its destroy function does, where a local variable
-// is released, and how the release of an aggregate is expanded.
+// Checks the instructions that the compiler produces for a class with a deinitializer: what
+// its destroy function does, where a local variable is released, and how the release of an
+// aggregate is expanded.
 // `class-deinit.slang` checks the order of the events when the code runs.
 
 class Guard
@@ -23,20 +23,20 @@ class Guard
     }
 }
 
-// The deinitializer is a member function of the class, and a decoration of the class names
-// it. Lowering leaves the destroy function as it is for every class: it only frees the object.
+// The deinitializer is a member function of the class. Lowering makes the destroy function of
+// the class set the object up for its deinitializer, call the deinitializer, and check that no
+// reference to the object is left, before it frees the object.
 //
-// LOWER: [ObjectDeinitFunctionDecoration(%[[DEINIT:[0-9a-zA-Z_]+]])]
-// LOWER: class %Guard
-// LOWER: nameHint("Guard.$destroy")
-// LOWER: freeObject(
-// LOWER-NEXT: return_val(
 // LOWER: [nameHint("Guard.$deinit")]
-// LOWER-NEXT: func %[[DEINIT]]{{.*}}: Func(Void, %Guard)
+// LOWER-NEXT: func %[[DEINIT:[0-9a-zA-Z_]+]]{{.*}}: Func(Void, %Guard)
+// LOWER: nameHint("Guard.$destroy")
+// LOWER: beginDeinit(%[[THIS:[0-9a-zA-Z_]+]])
+// LOWER-NEXT: call %[[DEINIT]](%[[THIS]])
+// LOWER-NEXT: endDeinit(%[[THIS]])
+// LOWER-NEXT: freeObject(%[[THIS]])
 
-// The ownership pass completes the destroy function. It sets the object up for its
-// deinitializer, calls the deinitializer, and checks that no reference to the object is left,
-// before it frees the object.
+// The ownership pass adds nothing to this destroy function, because no field of a `Guard`
+// holds a reference.
 //
 // IR: nameHint("Guard.$destroy")
 // IR: beginDeinit(%[[THIS:[0-9a-zA-Z_]+]])
@@ -88,11 +88,11 @@ class Plain
     }
 }
 
-// A class without a deinitializer has no such decoration, and its destroy function has no
-// such steps.
+// The destroy function of a class without a deinitializer only frees the object.
 //
-// LOWER-NOT: ObjectDeinitFunctionDecoration
-// LOWER: class %Plain
+// LOWER: nameHint("Plain.$destroy")
+// LOWER-NOT: beginDeinit
+// LOWER: freeObject(
 //
 // IR: nameHint("Plain.$destroy")
 // IR-NOT: beginDeinit

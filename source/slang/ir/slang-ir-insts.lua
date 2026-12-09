@@ -1122,11 +1122,11 @@ local insts = {
 	{ release = { operands = { { "value" } } } },
 	-- `freeObject(value)` returns the storage of an object whose last reference was released to
 	-- the allocator. It appears only in the destroy function that the front end generates for a
-	-- class. The ownership pass inserts the rest of the destroy function in front of it: the call
-	-- of the deinitializer, if the class declares one, and the releases of the object's fields.
+	-- class. The ownership pass inserts the releases of the object's fields in front of it.
 	{ freeObject = { operands = { { "value" } } } },
 	-- `beginDeinit(object)` and `endDeinit(object)` enclose the call of the deinitializer in the
-	-- destroy function of a class that declares `__deinit`. The destroy function runs when the
+	-- destroy function that the front end generates for a class that declares `__deinit`; the
+	-- destroy function of any other class has neither. The destroy function runs when the
 	-- count of `object` has dropped to zero. `beginDeinit` sets the count to one, so that the
 	-- deinitializer can retain and release `this` without destroying the object a second time.
 	-- `endDeinit` checks that the count is one again. Any other count means that the deinitializer
@@ -2801,15 +2801,6 @@ local insts = {
 					-- used after dead-code elimination is an error, so no pass of such a target sees
 					-- the function.
 					operands = { { "destroyFunc" } },
-				},
-			},
-			{
-				ObjectDeinitFunctionDecoration = {
-					-- Names the deinitializer of the decorated class: the member function that holds the
-					-- body of the `__deinit` declaration of the class. A class without `__deinit` has no
-					-- such decoration. The ownership pass makes the destroy function of the class call
-					-- the deinitializer before it releases the fields of the object.
-					operands = { { "deinitFunc" } },
 				},
 			},
 			{

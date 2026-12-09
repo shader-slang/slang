@@ -5446,14 +5446,6 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
         return;
     }
 
-    if (auto deinitDecoration = as<IRObjectDeinitFunctionDecoration>(inst); deinitDecoration)
-    {
-        // The definition of a class does not depend on its deinitializer, which reads the fields
-        // of the class and can only be defined after it. The destroy function calls the
-        // deinitializer, and that call puts the deinitializer in front of the destroy function.
-        return;
-    }
-
     if (auto comWitnessDecoration = as<IRCOMWitnessDecoration>(inst))
     {
         // A COMWitnessDecoration marks the interface inheritance of a class.
