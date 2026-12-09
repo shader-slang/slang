@@ -59,8 +59,10 @@ void ModuleDependencyList::_addDependency(Module* module)
 
 void FileDependencyList::addDependency(SourceFile* sourceFile, slang::DependencyKind kind)
 {
-    // A file reachable by two routes (e.g. a module's own source that another route later
-    // folds in) keeps the first recorded kind.
+    // A file reachable by two routes keeps the first recorded kind. The recording order is
+    // fixed — a module's own sources at translation-unit creation, its direct includes during
+    // preprocessing, then imported modules' files during semantic checking of `import` — so
+    // the first recording is the most direct relationship.
     if (m_fileSet.contains(sourceFile))
         return;
 

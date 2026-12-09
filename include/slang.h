@@ -5868,10 +5868,12 @@ enum class DependencyKind : int32_t
     /// A file pulled into the module by a `#include` or `__include` directive.
     IncludedFile = 2,
 
-    /// A file folded in from a module that this module `import`s. All of the imported
-    /// module's files classify as `ImportedModule`, including files that were themselves
-    /// `#include`d inside the imported module: the kind records this module's direct
-    /// relationship to the file, not the file's own history.
+    /// A file folded in from a module that this module `import`s, including files that were
+    /// themselves `#include`d inside the imported module: the kind records this module's
+    /// relationship to the file, not the file's own history. When a file is reachable by
+    /// several routes (for example, directly `#include`d by this module and also part of an
+    /// imported module), the first recorded kind wins; a module's own sources and direct
+    /// includes are recorded before imported modules' files.
     ImportedModule = 3,
 };
 

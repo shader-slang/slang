@@ -471,7 +471,8 @@ public:
         RECORD_CALL();
         RECORD_INPUT(index);
         auto result = m_module->getDependencyKind(index);
-        // Recorded as its integer value; the record/replay stream supports primitive types.
+        // Recorded as its integer value via RECORD_INFO, matching the getDependencyFileCount
+        // precedent: the record/replay stream has no overload for slang::DependencyKind.
         int32_t recordedResult = static_cast<int32_t>(result);
         RECORD_INFO(recordedResult);
         return result;

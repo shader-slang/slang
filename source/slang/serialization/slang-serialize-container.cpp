@@ -457,7 +457,7 @@ void ModuleChunk::getFileDependencyKinds(List<slang::DependencyKind>& outKinds) 
         // the documented kinds.
         uint8_t kind = payload[i];
         if (kind > uint8_t(slang::DependencyKind::ImportedModule))
-            kind = 0;
+            kind = uint8_t(slang::DependencyKind::Unknown);
         outKinds.add((slang::DependencyKind)kind);
     }
 }

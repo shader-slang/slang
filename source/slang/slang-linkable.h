@@ -302,6 +302,8 @@ public:
     virtual List<SourceFile*> const& getFileDependencies() = 0;
 
     /// Get the kind of the file dependency at `index`, parallel to `getFileDependencies()`.
+    /// `index` must be in range; callers that cannot guarantee that should use the public
+    /// `IModule::getDependencyKind`, which returns `Unknown` for out-of-range indices.
     virtual slang::DependencyKind getFileDependencyKind(Index index) = 0;
 
     /// Callback for use with `enumerateIRModules`

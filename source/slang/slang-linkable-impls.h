@@ -159,6 +159,7 @@ public:
     List<SourceFile*> const& getFileDependencies() SLANG_OVERRIDE { return m_fileDependencies; }
     slang::DependencyKind getFileDependencyKind(Index index) SLANG_OVERRIDE
     {
+        SLANG_ASSERT(m_fileDependencyKinds.getCount() == m_fileDependencies.getCount());
         return m_fileDependencyKinds[index];
     }
 
@@ -192,6 +193,8 @@ private:
 
     List<Module*> m_moduleDependencies;
     List<SourceFile*> m_fileDependencies;
+    // Kind of each entry, index-aligned with m_fileDependencies; the constructor appends to
+    // the two lists in lockstep.
     List<slang::DependencyKind> m_fileDependencyKinds;
     List<RefPtr<ComponentType>> m_requirements;
 };
