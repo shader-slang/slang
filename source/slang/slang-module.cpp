@@ -334,6 +334,11 @@ SLANG_NO_THROW char const* SLANG_MCALL Module::getDependencyFilePath(SlangInt32 
                : nullptr;
 }
 
+SLANG_NO_THROW slang::DependencyKind SLANG_MCALL Module::getDependencyKind(SlangInt32 index)
+{
+    return getFileDependencyKind(index);
+}
+
 void Module::_discoverEntryPoints(DiagnosticSink* sink, const List<RefPtr<TargetRequest>>& targets)
 {
     if (m_entryPoints.getCount() > 0)

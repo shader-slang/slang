@@ -1868,6 +1868,11 @@ struct IModuleProbe : IModule
         lastSlot = 29;
         return SLANG_OK;
     }
+    SLANG_NO_THROW slang::DependencyKind SLANG_MCALL getDependencyKind(SlangInt32) SLANG_OVERRIDE
+    {
+        lastSlot = 30;
+        return slang::DependencyKind::Unknown;
+    }
 };
 
 SLANG_UNIT_TEST(vtableIModule, NoRenderApi)
@@ -1887,6 +1892,8 @@ SLANG_UNIT_TEST(vtableIModule, NoRenderApi)
     SLANG_CHECK(p.lastSlot == 24); // getUniqueIdentity
     callSlot(&p, 29);
     SLANG_CHECK(p.lastSlot == 29); // disassemble
+    callSlot(&p, 30);
+    SLANG_CHECK(p.lastSlot == 30); // getDependencyKind
 }
 
 // ---------------------------------------------------------------------------

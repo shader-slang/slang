@@ -280,6 +280,10 @@ public:
     /// Get the path to a file this module depends on.
     virtual SLANG_NO_THROW char const* SLANG_MCALL getDependencyFilePath(SlangInt32 index) override;
 
+    /// Get the kind of a file this module depends on.
+    virtual SLANG_NO_THROW slang::DependencyKind SLANG_MCALL
+    getDependencyKind(SlangInt32 index) override;
+
 
     // IModulePrecompileService_Experimental
     /// Precompile TU to target language

@@ -5943,6 +5943,10 @@ struct IModule : public IComponentType
      */
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
     disassemble(slang::IBlob** outDisassembledBlob) = 0;
+
+    /// Get the kind of a file this module depends on.
+    /// `index` addresses the same dependency list as `getDependencyFilePath`.
+    virtual SLANG_NO_THROW DependencyKind SLANG_MCALL getDependencyKind(SlangInt32 index) = 0;
 };
 
     #define SLANG_UUID_IModule IModule::getTypeGuid()
