@@ -263,6 +263,11 @@ float renderSample(inout PRNG prng)
 // complete sync over every contribution to the atomic totals, so the
 // read-back observes deterministic sums within a single target.
 //
+// 256 is the maximum workgroup size this kernel supports: larger blocks
+// exceed CUDA's per-block register budget for the reverse-mode autodiff
+// kernel and abort with CUDA_ERROR_LAUNCH_OUT_OF_RESOURCES (measured at
+// 512 and 1024 threads).
+//
 [numthreads(256, 1, 1)]
 void computeMain(uint3 threadIdx : SV_DispatchThreadID,)
 {
