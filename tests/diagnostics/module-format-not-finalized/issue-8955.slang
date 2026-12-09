@@ -1,6 +1,6 @@
-//TEST:SIMPLE(filecheck=PRODUCE): -o tests/bugs/issue-8955.slang-module
+//TEST:SIMPLE(filecheck=PRODUCE, id=compile): -o tests/bugs/issue-8955.slang-module
 //PRODUCE: note[E00088]
-//TEST:SIMPLE(filecheck=CHK): -target spirv-asm tests/bugs/issue-8955.slang-module
+//TEST:SIMPLE(filecheck=CHK, wait=compile): -target spirv-asm tests/bugs/issue-8955.slang-module
 
 // Test for issue #8955: Using link-time struct as vertex input crashes if compiled from serialized module
 // This test verifies that default export types (export struct X = Y) properly preserve their aliasedType

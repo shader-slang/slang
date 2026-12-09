@@ -2795,6 +2795,19 @@ struct IRDebugValue : IRInst
     IRInst* getValue() { return getOperand(1); }
 };
 
+/// Declares that the source variable described by a `DebugVar` lives at an address for the rest
+/// of its scope, so a debugger reads its current value from that storage. For example, the
+/// debug variable of `inout float x` is declared at the parameter's address. Unlike a
+/// `DebugValue`, which records a value at one point, a declaration stays valid across later
+/// writes to the storage.
+FIDDLE()
+struct IRDebugDeclare : IRInst
+{
+    FIDDLE(leafInst())
+    IRInst* getDebugVar() { return getOperand(0); }
+    IRInst* getAddress() { return getOperand(1); }
+};
+
 FIDDLE()
 struct IRDebugInlinedAt : IRInst
 {
@@ -3340,7 +3353,10 @@ public:
 
     IRInst* getBoolValue(bool value);
     IRInst* getIntValue(IRIntegerValue value);
+
+    // Note: Truncates the input to fit into type
     IRInst* getIntValue(IRType* type, IRIntegerValue value);
+
     IRInst* getFloatValue(IRType* type, IRFloatingPointValue value);
     IRStringLit* getStringValue(const UnownedStringSlice& slice);
     IRBlobLit* getBlobValue(ISlangBlob* blob);
@@ -3531,6 +3547,9 @@ $(type_info.return_type) $(type_info.method_name)(
         AccessQualifier accessQualifier,
         AddressSpace addrSpace);
     IRBorrowInParamType* getBorrowInParamType(IRType* valueType, AddressSpace addrSpace);
+    IRByValueBorrowInParamType* getByValueBorrowInParamType(
+        IRType* valueType,
+        AddressSpace addrSpace);
     IRPtrType* getPtrType(
         IROp op,
         IRType* valueType,
@@ -3702,6 +3721,12 @@ $(type_info.return_type) $(type_info.method_name)(
         IRInst* scope,
         IRInst* argIndex = nullptr);
     IRInst* emitDebugValue(IRInst* debugVar, IRInst* debugValue);
+
+    /// Emits a `DebugDeclare`, which states that the source variable described by `debugVar`
+    /// lives at `address` for the rest of its scope. `debugVar` is the variable's `DebugVar`,
+    /// and `address` is a pointer to storage of the variable's type. `IRDebugDeclare` explains
+    /// how a declaration differs from a `DebugValue`.
+    IRInst* emitDebugDeclare(IRInst* debugVar, IRInst* address);
     // Emit coverage marker ops. The coverage instrumentation IR pass
     // later rewrites each occurrence into an atomic add on a synthesized
     // counter buffer and records the marker-specific source-entry
@@ -4186,6 +4211,19 @@ $(type_info.return_type) $(type_info.method_name)(
     IRParam* emitParamAtHead(IRType* type);
 
     IRInst* emitAllocObj(IRType* type);
+
+    /// Emit `retain(value)`, which adds one reference to every object that `value` refers to.
+    /// `value` is a class reference or an aggregate that holds class references.
+    IRInst* emitRetain(IRInst* value);
+
+    /// Emit `release(value)`, which drops one reference to every object that `value` refers to,
+    /// and destroys each object whose last reference that was. `value` is a class reference or
+    /// an aggregate that holds class references.
+    IRInst* emitRelease(IRInst* value);
+
+    /// Emit `freeObject(value)`, which returns the storage of an object whose last reference was
+    /// released to the allocator.
+    IRInst* emitFreeObject(IRInst* value);
 
     IRVar* emitVar(IRType* type);
     IRVar* emitVar(IRType* type, AddressSpace addressSpace);
@@ -4913,6 +4951,11 @@ $(type_info.return_type) $(type_info.method_name)(
         addDecoration(value, kIROp_ForceUnrollDecoration, getIntValue(getIntType(), iters));
     }
 
+    void addAlignmentDecoration(IRInst* value, IntegerLiteralValue alignment)
+    {
+        addDecoration(value, kIROp_AlignmentDecoration, getIntValue(getIntType(), alignment));
+    }
+
     IRSemanticDecoration* addSemanticDecoration(
         IRInst* value,
         UnownedStringSlice const& text,
@@ -5190,6 +5233,11 @@ $(type_info.return_type) $(type_info.method_name)(
     {
         IRInst* args[] = {primalType, primalInst, witnessTable};
         addDecoration(value, kIROp_DifferentialInstDecoration, args, 3);
+    }
+
+    void addObjectDestroyFunctionDecoration(IRInst* classType, IRInst* destroyFunc)
+    {
+        addDecoration(classType, kIROp_ObjectDestroyFunctionDecoration, &destroyFunc, 1);
     }
 
     void addCOMWitnessDecoration(IRInst* value, IRInst* witnessTable)

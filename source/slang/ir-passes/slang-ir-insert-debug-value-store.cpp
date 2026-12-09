@@ -158,6 +158,11 @@ void DebugValueStoreContext::insertDebugValueStore(IRFunc* func)
             isRefParam = true;
             paramType = ptrType->getValueType();
         }
+        else if (auto refType = as<IRRefParamType>(param->getDataType()))
+        {
+            isRefParam = true;
+            paramType = refType->getValueType();
+        }
         if (!isDebuggableType(paramType))
             continue;
         auto debugVar = builder.emitDebugVar(
@@ -168,6 +173,15 @@ void DebugValueStoreContext::insertDebugValueStore(IRFunc* func)
             debugFunc,
             builder.getIntValue(builder.getUIntType(), paramIndex));
         copyNameHintAndDebugDecorations(debugVar, param);
+
+        // A reference parameter's variable lives in the storage that the parameter refers to, so
+        // we declare that location; a debugger that reads the storage then sees every write to it,
+        // including writes through other references. We still record the values written through
+        // the parameter below, because they describe the variable wherever the location does not
+        // survive: a backend may be unable to refer to the address, and once a call is inlined,
+        // SSA promotion can remove the caller's storage along with the declaration.
+        if (isRefParam)
+            builder.emitDebugDeclare(debugVar, param);
 
         mapVarToDebugVar[param] = debugVar;
 
@@ -182,7 +196,8 @@ void DebugValueStoreContext::insertDebugValueStore(IRFunc* func)
             }
         }
 
-        // Store the initial value of the parameter into the debug var.
+        // Store the initial value of the parameter into the debug var. An `out` parameter has no
+        // initial value, because the storage it refers to is uninitialized on entry.
         IRInst* paramVal = nullptr;
         if (!isRefParam)
         {
@@ -190,7 +205,8 @@ void DebugValueStoreContext::insertDebugValueStore(IRFunc* func)
         }
         else if (
             as<IRBorrowInOutParamType>(param->getDataType()) ||
-            as<IRBorrowInParamType>(param->getDataType()))
+            as<IRBorrowInParamType>(param->getDataType()) ||
+            as<IRRefParamType>(param->getDataType()))
         {
             paramVal = builder.emitLoad(param);
         }
@@ -309,4 +325,93 @@ void insertDebugValueStore(DebugValueStoreContext& context, IRModule* module)
         }
     }
 }
+
+/// Removes every `DebugValue` that records a value of the debug variable at `debugVarAddr`, which
+/// is a `DebugVar` or an access chain into one, together with the access chains that only those
+/// `DebugValue`s used.
+static void removeDebugValuesOfDebugVar(IRInst* debugVarAddr)
+{
+    List<IRInst*> users;
+    for (auto use = debugVarAddr->firstUse; use; use = use->nextUse)
+        users.add(use->getUser());
+    for (auto user : users)
+    {
+        if (auto debugValue = as<IRDebugValue>(user))
+        {
+            if (debugValue->getDebugVar() == debugVarAddr)
+                debugValue->removeAndDeallocate();
+        }
+        else if (
+            (as<IRFieldAddress>(user) || as<IRGetElementPtr>(user)) &&
+            user->getOperand(0) == debugVarAddr)
+        {
+            removeDebugValuesOfDebugVar(user);
+            if (!user->hasUses())
+                user->removeAndDeallocate();
+        }
+    }
+}
+
+/// Chooses, for each debug variable that has a `DebugDeclare`, between the two descriptions that
+/// insertDebugValueStore gives a reference parameter: the declaration of the storage that the
+/// variable lives in, and the `DebugValue`s that record what is written through the parameter.
+/// Both exist in the IR because the declared address does not always survive to emission: SSA
+/// promotion removes the caller's storage of an inlined parameter, and a backend may be unable to
+/// name an address such as a dynamically indexed buffer element.
+///
+/// We choose for the variable as a whole. If `isDeclarationExpressible` accepts every declaration
+/// of the variable, we keep the declarations and remove all of its `DebugValue`s. If it rejects
+/// any one of them, we remove all of the declarations and keep the `DebugValue`s.
+///
+/// We prefer the declarations because a debugger that reads the declared storage sees every write
+/// to it, including a write through another reference, whereas a `DebugValue` is a snapshot of one
+/// write through this parameter. The values are redundant once the declarations describe the
+/// variable, and removing them lets dead-code elimination remove the loads that only they used.
+void resolveDebugDeclares(
+    IRModule* module,
+    const Func<bool, IRDebugDeclare*>& isDeclarationExpressible)
+{
+    List<IRDebugVar*> debugVars;
+    for (auto globalInst : module->getGlobalInsts())
+    {
+        auto code = as<IRGlobalValueWithCode>(globalInst);
+        if (!code)
+            continue;
+        for (auto block : code->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                if (auto debugVar = as<IRDebugVar>(inst))
+                    debugVars.add(debugVar);
+            }
+        }
+    }
+
+    for (auto debugVar : debugVars)
+    {
+        List<IRDebugDeclare*> declares;
+        bool expressible = true;
+        for (auto use = debugVar->firstUse; use; use = use->nextUse)
+        {
+            auto debugDeclare = as<IRDebugDeclare>(use->getUser());
+            if (!debugDeclare)
+                continue;
+            SLANG_RELEASE_ASSERT(debugDeclare->getDebugVar() == debugVar);
+            declares.add(debugDeclare);
+            expressible = expressible && isDeclarationExpressible(debugDeclare);
+        }
+        if (declares.getCount() == 0)
+            continue;
+        if (expressible)
+        {
+            removeDebugValuesOfDebugVar(debugVar);
+        }
+        else
+        {
+            for (auto debugDeclare : declares)
+                debugDeclare->removeAndDeallocate();
+        }
+    }
+}
+
 } // namespace Slang

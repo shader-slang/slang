@@ -1,4 +1,4 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj -Xslang -dump-ir
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj -Xslang -dump-ir
 
 /* Doesn't work correctly failing in emit with a 'generic' instruction that is not expected. */
 
@@ -13,7 +13,7 @@ static int getValue<let N: int>()
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
 
 	outputBuffer[index] = getValue<10>();

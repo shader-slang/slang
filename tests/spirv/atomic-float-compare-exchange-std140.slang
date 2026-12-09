@@ -4,7 +4,7 @@
 // a structured buffer as std430 whatever its data layout is.)
 
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-slang -compute -vk -shaderobj -output-using-type -emit-spirv-directly
+//TEST:COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUF):-compute -shaderobj -output-using-type
 
 //TEST_INPUT:ubuffer(data=[1.0 0.0 0.0 0.0 2.0 0.0 0.0 0.0], stride=16):name=values
 RWStructuredBuffer<Atomic<float>, Std140DataLayout> values;

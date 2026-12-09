@@ -9,6 +9,7 @@
 #include "slang-ir-float-non-uniform-resource-index.h"
 #include "slang-ir-glsl-legalize.h"
 #include "slang-ir-inline.h"
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-legalize-composite-select.h"
 #include "slang-ir-legalize-global-values.h"
 #include "slang-ir-legalize-mesh-outputs.h"
@@ -124,15 +125,41 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
 
     LoweredStructuredBufferTypeInfo lowerStructuredBufferType(IRHLSLStructuredBufferTypeBase* inst)
     {
+        IRBuilder builder(m_sharedContext->m_irModule);
+        builder.setInsertBefore(inst);
+
+        // A sized buffer and its unsized view have the same SPIR-V block representation.
+        // For example, converting StructuredBuffer<float> to __UnsizedStructuredBuffer<float>
+        // leaves the storage pointer unchanged. Share the physical block type so that conversion
+        // can be removed after type lowering, while keeping the logical IR types distinct.
+        auto representationOp = inst->getOp();
+        switch (representationOp)
+        {
+        case kIROp_HLSLUnsizedStructuredBufferType:
+            representationOp = kIROp_HLSLStructuredBufferType;
+            break;
+        case kIROp_HLSLUnsizedRWStructuredBufferType:
+            representationOp = kIROp_HLSLRWStructuredBufferType;
+            break;
+        default:
+            break;
+        }
+        IRType* representationType = inst;
+        if (representationOp != inst->getOp())
+        {
+            ShortList<IRInst*> operands;
+            for (UInt i = 0; i < inst->getOperandCount(); i++)
+                operands.add(inst->getOperand(i));
+            representationType = builder.getType(
+                representationOp,
+                (UInt)operands.getCount(),
+                operands.getArrayView().getBuffer());
+        }
         LoweredStructuredBufferTypeInfo result;
-        if (m_loweredStructuredBufferTypes.tryGetValue(inst, result))
+        if (m_loweredStructuredBufferTypes.tryGetValue(representationType, result))
             return result;
 
         auto layoutRules = getTypeLayoutRuleForBuffer(m_sharedContext->m_targetProgram, inst);
-
-        IRBuilder builder(m_sharedContext->m_irModule);
-
-        builder.setInsertBefore(inst);
         auto elementType = inst->getElementType();
         IRSizeAndAlignment elementSize;
         getSizeAndAlignment(
@@ -156,6 +183,7 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         switch (inst->getOp())
         {
         case kIROp_HLSLRWStructuredBufferType:
+        case kIROp_HLSLUnsizedRWStructuredBufferType:
             nameSb << "RWStructuredBuffer";
             break;
         case kIROp_HLSLAppendStructuredBufferType:
@@ -180,7 +208,7 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         result.structType = structType;
         result.arrayKey = arrayKey;
         result.runtimeArrayType = arrayType;
-        m_loweredStructuredBufferTypes[inst] = result;
+        m_loweredStructuredBufferTypes[representationType] = result;
         return result;
     }
 
@@ -606,7 +634,8 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
                 auto memoryFlags = MemoryQualifierSetModifier::Flags::kNone;
 
                 // structured buffers in GLSL should be annotated as ReadOnly
-                if (as<IRHLSLStructuredBufferType>(structuredBufferType))
+                if (as<IRHLSLStructuredBufferType>(structuredBufferType) ||
+                    as<IRHLSLUnsizedStructuredBufferType>(structuredBufferType))
                 {
                     access = AccessQualifier::Immutable;
                     memoryFlags = MemoryQualifierSetModifier::Flags::kReadOnly;
@@ -1002,6 +1031,39 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         return;
     }
 
+    /// Return true if `rootAddr`, the root of an access chain, is known to point into
+    /// StorageBuffer or Workgroup memory, the two storage classes for which the
+    /// VariablePointers capabilities lift the memory-object restriction on `OpFunctionCall`
+    /// pointer operands.
+    ///
+    /// Address-space specialization runs after `processCall`, so most pointers do not carry a
+    /// concrete address space yet. A root qualifies only if it is a structured-buffer element
+    /// pointer, has the `groupshared` rate (a call may be processed before
+    /// `processGlobalVar` gives the variable its GroupShared pointer type), or already has an
+    /// explicit StorageBuffer or GroupShared address space. Every other root, including a local
+    /// variable or a parameter whose address space is still generic, is treated as Function
+    /// memory.
+    static bool isVariablePointerStorageAddress(IRInst* rootAddr)
+    {
+        if (!rootAddr)
+            return false;
+        if (rootAddr->getOp() == kIROp_RWStructuredBufferGetElementPtr)
+            return true;
+        if (as<IRGroupSharedRate>(rootAddr->getRate()))
+            return true;
+        auto ptrType = as<IRPtrTypeBase>(rootAddr->getDataType());
+        if (!ptrType || !ptrType->hasAddressSpace())
+            return false;
+        switch (ptrType->getAddressSpace())
+        {
+        case AddressSpace::StorageBuffer:
+        case AddressSpace::GroupShared:
+            return true;
+        default:
+            return false;
+        }
+    }
+
     void processCall(IRCall* inst)
     {
         auto funcValue = inst->getOperand(0);
@@ -1119,8 +1181,11 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
                 }
             }
 
-            // If the user is requesting variable pointers, we don't need to do any transform.
-            if (m_sharedContext->m_needVariablePointer)
+            // Variable pointers lift the memory-object restriction only for StorageBuffer and
+            // Workgroup pointers, so a module that enables them still needs a temp var for any
+            // other argument, such as the address of a field of a local struct or of a `this`
+            // parameter.
+            if (m_sharedContext->m_needVariablePointer && isVariablePointerStorageAddress(root))
             {
                 newArgs.add(arg);
                 continue;
@@ -2361,6 +2426,7 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
     }
 
     List<IRInst*> m_instsToRemove;
+    OrderedHashSet<IRInst*> m_sizedBufferToUnsizedBufferInsts;
     void processWorkList()
     {
         while (workList.getCount() != 0)
@@ -2391,6 +2457,9 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
                 break;
             case kIROp_Call:
                 processCall(as<IRCall>(inst));
+                break;
+            case kIROp_SizedBufferToUnsizedBuffer:
+                m_sizedBufferToUnsizedBufferInsts.add(inst);
                 break;
             case kIROp_GetElement:
                 processGetElement(as<IRGetElement>(inst));
@@ -2950,7 +3019,7 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
                 auto lowered = lowerStructuredBufferType(structuredBufferType);
 
                 AccessQualifier accessQualifier = AccessQualifier::ReadWrite;
-                if (as<IRHLSLStructuredBufferType>(t))
+                if (as<IRHLSLStructuredBufferType>(t) || as<IRHLSLUnsizedStructuredBufferType>(t))
                     accessQualifier = AccessQualifier::Immutable;
 
                 t->replaceUsesWith(builder.getPtrType(
@@ -2980,6 +3049,20 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
             IRBuilder builder(t);
             builder.setInsertBefore(t);
             t->replaceUsesWith(lowered);
+        }
+
+        // Type lowering has now given each view the same physical pointer type as its source.
+        // Remove the conversion only at this boundary, after logical type specialization.
+        for (auto inst : m_sizedBufferToUnsizedBufferInsts)
+        {
+            // Legalization can delete a recorded conversion, e.g. after an abort.
+            if (!inst->parent)
+                continue;
+
+            auto buffer = inst->getOperand(0);
+            SLANG_RELEASE_ASSERT(inst->getDataType() == buffer->getDataType());
+            inst->replaceUsesWith(buffer);
+            inst->removeAndDeallocate();
         }
 
         // If older than spirv 1.4, we need more legalization steps due to lack of opcodes.
@@ -3401,6 +3484,24 @@ static void widenNarrowAccessChainIndices(IRModule* module, TargetRequest* targe
     }
 }
 
+/// Returns true if SPIR-V can express `debugDeclare` as an OpDebugDeclare, whose variable operand
+/// must be an OpVariable or an OpFunctionParameter that holds the whole debug variable. An
+/// OpDebugDeclare cannot name a part of that storage: its Indexes operand selects a part of the
+/// debug variable, not a part of the storage. Consider `bump(s.b)` with
+/// `void bump(inout float4 q)` inlined: the declaration of `q` names the `b` field of `s`, so it
+/// is not expressible, and neither is one that names a storage-buffer element.
+static bool isDebugDeclareExpressibleInSPIRV(IRDebugDeclare* debugDeclare)
+{
+    auto address = debugDeclare->getAddress();
+    if (auto param = as<IRParam>(address))
+    {
+        auto func = getParentFunc(debugDeclare);
+        return func && param->getParent() == func->getFirstBlock() &&
+               as<IRPtrTypeBase>(param->getDataType());
+    }
+    return as<IRVar>(address) != nullptr;
+}
+
 /// Return true if `globalParam` was legalized into a `PushConstant` variable, which is how the
 /// SPIR-V emitter decides its storage class.
 static bool isPushConstantGlobalForSPIRV(IRInst* globalParam)
@@ -3430,6 +3531,11 @@ void legalizeIRForSPIRV(
     // after it in the same block. This only applies when targeting SPIRV < 1.6
     // without the SPV_EXT_demote_to_helper_invocation extension.
     removeUnreachableCodeAfterDiscardForOpKill(context, module);
+
+    // The emitter translates each remaining `DebugDeclare` into an OpDebugDeclare and gives a
+    // declared variable no backing variable. No later step removes a local variable or a
+    // parameter, so a declaration that is expressible here is expressible at emission.
+    resolveDebugDeclares(module, isDebugDeclareExpressibleInSPIRV);
 
     // Run DCE to clean up any values that became unused after removing unreachable code
     eliminateDeadCode(module);

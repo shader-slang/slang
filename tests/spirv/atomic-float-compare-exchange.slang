@@ -4,9 +4,9 @@
 
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-slang -compute -vk -shaderobj -output-using-type
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-slang -compute -vk -shaderobj -output-using-type -emit-spirv-via-glsl
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-slang -compute -cuda -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUF):-compute -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE_EX(targets=glsl, filecheck-buffer=BUF):-compute -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE_EX(targets=cuda, filecheck-buffer=BUF):-compute -shaderobj -output-using-type
 
 struct Item
 {

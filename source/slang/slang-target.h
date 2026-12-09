@@ -95,6 +95,16 @@ bool isCPUTarget(CodeGenTarget codeGenTarget);
 
 // Are we generating code for a CPU target, using LLVM
 bool isCPUTargetViaLLVM(TargetRequest* targetReq);
+
+/// Return whether code generated for `targetReq` can create and use instances of a class.
+///
+/// A class instance is a reference-counted heap object. Generated code allocates it, counts its
+/// references and frees it through the object header and the functions of the host C++ prelude
+/// (`slang-cpp-host-prelude.h`), so only the targets that emit C++ with that prelude support
+/// class instances. They are the targets that have the capability `cpu_host_cpp`, which every
+/// class requires.
+bool doesTargetSupportClassInstances(TargetRequest* targetReq);
+
 bool isCUDATarget(CodeGenTarget target);
 
 // Are we generating code for a CPU target

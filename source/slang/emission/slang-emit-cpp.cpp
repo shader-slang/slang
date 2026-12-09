@@ -212,6 +212,14 @@ static UnownedStringSlice _getResourceTypePrefix(IROp op)
         return UnownedStringSlice::fromLiteral("RWByteAddressBuffer");
     case kIROp_HLSLByteAddressBufferType:
         return UnownedStringSlice::fromLiteral("ByteAddressBuffer");
+    case kIROp_HLSLUnsizedStructuredBufferType:
+        return UnownedStringSlice::fromLiteral("UnsizedStructuredBuffer");
+    case kIROp_HLSLUnsizedRWStructuredBufferType:
+        return UnownedStringSlice::fromLiteral("UnsizedRWStructuredBuffer");
+    case kIROp_HLSLUnsizedByteAddressBufferType:
+        return UnownedStringSlice::fromLiteral("UnsizedByteAddressBuffer");
+    case kIROp_HLSLUnsizedRWByteAddressBufferType:
+        return UnownedStringSlice::fromLiteral("UnsizedRWByteAddressBuffer");
     case kIROp_SamplerStateType:
         return UnownedStringSlice::fromLiteral("SamplerState");
     case kIROp_SamplerComparisonStateType:
@@ -321,6 +329,8 @@ SlangResult CPPSourceEmitter::calcTypeName(IRType* type, CodeGenTarget target, S
             out << "*";
             return SLANG_OK;
         }
+    case kIROp_ByValueBorrowInParamType:
+        return calcTypeName(static_cast<IRPtrTypeBase*>(type)->getValueType(), target, out);
     case kIROp_RTTIType:
         {
             out << "TypeInfo";
@@ -353,9 +363,9 @@ SlangResult CPPSourceEmitter::calcTypeName(IRType* type, CodeGenTarget target, S
         }
     case kIROp_ClassType:
         {
-            out << "RefPtr<";
+            // Class references are raw pointers whose reference counting is explicit in the IR.
             out << getName(type);
-            out << ">";
+            out << "*";
             return SLANG_OK;
         }
     case kIROp_TargetTupleType:
@@ -491,6 +501,7 @@ void CPPSourceEmitter::useType(IRType* type)
         }
     case kIROp_RefParamType:
     case kIROp_BorrowInParamType:
+    case kIROp_ByValueBorrowInParamType:
         {
             type = static_cast<IRPtrTypeBase*>(type)->getValueType();
             break;
@@ -977,6 +988,20 @@ bool isPublicOrExportedFunc(IRFunc* func)
     return false;
 }
 
+void CPPSourceEmitter::emitFunctionPreambleImpl(IRInst* inst)
+{
+    // A function that this module defines and that is not public or exported is `static`, to
+    // prevent linking clashes. Its forward declaration and its definition both get the specifier
+    // from here, so the two agree on the linkage of the function. A function without a body,
+    // such as an `__extern_cpp` function, is defined outside the module and keeps external
+    // linkage: its declaration is `SLANG_PRELUDE_EXPORT`, and C++ rejects a declaration that is
+    // both `static` and `extern "C"`.
+    if (auto func = as<IRFunc>(inst); func && isDefinition(func) && !isPublicOrExportedFunc(func))
+    {
+        m_writer->emit("static ");
+    }
+}
+
 void CPPSourceEmitter::emitSimpleFuncImpl(IRFunc* func)
 {
     // Emit function decorations
@@ -986,14 +1011,8 @@ void CPPSourceEmitter::emitSimpleFuncImpl(IRFunc* func)
 
     auto name = getName(func);
 
-    // Deal with decorations that need
-    // to be emitted as attributes
+    emitFunctionPreambleImpl(func);
 
-    // If `func` is not public or exported, emit `static` to prevent linking clash.
-    if (!isPublicOrExportedFunc(func))
-    {
-        m_writer->emit("static ");
-    }
     // We start by emitting the result type and function name.
     //
     if (IREntryPointDecoration* const entryPointDecor =
@@ -1179,6 +1198,9 @@ void CPPSourceEmitter::_emitType(IRType* type, DeclaratorInfo* declarator)
             PtrDeclaratorInfo refDeclarator(declarator);
             _emitType(ptrType->getValueType(), &refDeclarator);
         }
+        break;
+    case kIROp_ByValueBorrowInParamType:
+        _emitType(cast<IRPtrTypeBase>(type)->getValueType(), declarator);
         break;
     case kIROp_ArrayType:
         {
@@ -1432,6 +1454,53 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
 {
     switch (inst->getOp())
     {
+    case kIROp_Retain:
+    case kIROp_FreeObject:
+        {
+            // The prelude implements the reference-count operations that
+            // `insertExplicitOwnership` inserted for class instances.
+            m_writer->emit(
+                inst->getOp() == kIROp_Retain ? "slang_retainObject(" : "slang_freeObject(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(")");
+            return true;
+        }
+    case kIROp_Release:
+        {
+            // A class has no subclasses, so the class of the released reference is the class of
+            // the object, and its destroy function is the one to run when the last reference
+            // is dropped.
+            auto classType =
+                cast<IRClassType>(unwrapAttributedType(inst->getOperand(0)->getDataType()));
+            auto destroyDecoration = classType->findDecoration<IRObjectDestroyFunctionDecoration>();
+            SLANG_RELEASE_ASSERT(destroyDecoration);
+            m_writer->emit("slang_releaseObject<");
+            m_writer->emit(getName(classType));
+            m_writer->emit(", &");
+            m_writer->emit(getName(destroyDecoration->getDestroyFunc()));
+            m_writer->emit(">(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(")");
+            return true;
+        }
+    case kIROp_AllocObj:
+        {
+            m_writer->emit("slang_allocObject<");
+            m_writer->emit(getName(inst->getDataType()));
+            m_writer->emit(">()");
+            return true;
+        }
+    case kIROp_SizedBufferToUnsizedBuffer:
+        {
+            // Both forms are prelude aggregates. The unsized value retains only
+            // the data field, whose physical element type was legalized together
+            // with the sized source before emission.
+            emitType(inst->getDataType());
+            m_writer->emit("{(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(").data}");
+            return true;
+        }
     default:
         {
             return false;
@@ -1874,20 +1943,24 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
             m_writer->emit("ComPtr<");
             m_writer->emit(getName(rsType->getOperand(0)));
             m_writer->emit(">(");
+            // The COM interfaces of an object are a member inside it, so a COM reference to the
+            // object points at that member rather than at the object header.
+            SLANG_RELEASE_ASSERT(as<IRClassType>(inst->getOperand(0)->getDataType()));
             m_writer->emit("static_cast<");
             m_writer->emit(getName(rsType->getOperand(0)));
-            m_writer->emit("*>(");
-            auto prec = getInfo(EmitOp::Postfix);
-            emitOperand(inst->getOperand(0), leftSide(getInfo(EmitOp::General), prec));
-            m_writer->emit(".get()");
-            m_writer->emit("))");
+            m_writer->emit("*>(slang_getComInterfaces(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(")))");
             return true;
         }
     case kIROp_GetValueFromBoundInterface:
         {
-            m_writer->emit("static_cast<");
+            // A COM reference points at the COM interfaces inside an object, and the prelude
+            // steps back from there to the object header.
+            SLANG_RELEASE_ASSERT(as<IRClassType>(inst->getDataType()));
+            m_writer->emit("slang_getObjectOfComInterface<");
             m_writer->emit(getName(inst->getFullType()));
-            m_writer->emit("*>(");
+            m_writer->emit(">(");
             auto prec = getInfo(EmitOp::Postfix);
             emitOperand(inst->getOperand(0), leftSide(getInfo(EmitOp::General), prec));
             m_writer->emit(".get()");
@@ -2097,6 +2170,14 @@ void CPPSourceEmitter::emitOperandImpl(IRInst* inst, EmitOpInfo const& outerPrec
     if (shouldFoldInstIntoUseSites(inst))
     {
         emitInstExpr(inst, outerPrec);
+        return;
+    }
+
+    // A by-value borrow is declared as the value `p`, so, as for a local `Var`, the pointer it
+    // stands for in the IR is `&p`.
+    if (inst->getOp() == kIROp_Param && as<IRByValueBorrowInParamType>(inst->getDataType()))
+    {
+        emitVarExpr(inst, outerPrec);
         return;
     }
 
@@ -2336,6 +2417,7 @@ void CPPSourceEmitter::_emitForwardDeclarations(const List<EmitAction>& actions)
                 {
                 case kIROp_Func:
                 case kIROp_StructType:
+                case kIROp_ClassType:
                 case kIROp_InterfaceType:
                     emitForwardDeclaration(action.inst);
                     break;
@@ -2359,6 +2441,51 @@ void CPPSourceEmitter::_emitForwardDeclarations(const List<EmitAction>& actions)
     }
 }
 
+void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerCallees(
+    const List<EmitAction>& actions)
+{
+    // `emitModuleImpl` emits every global variable before every function definition, so a
+    // function that the initializer of a global variable calls is declared up front. Consider
+    // `static S g = makeS(4);`: the initializer of `g` calls `makeS`, whose definition follows
+    // the definition of `g`.
+    HashSet<IRInst*> declaredFuncs;
+    for (auto action : actions)
+    {
+        if (action.level == EmitAction::Level::ForwardDeclaration &&
+            action.inst->getOp() == kIROp_Func)
+            declaredFuncs.add(action.inst);
+    }
+
+    for (auto action : actions)
+    {
+        auto globalVar = as<IRGlobalVar>(action.inst);
+        if (!globalVar || action.level != EmitAction::Level::Definition)
+            continue;
+        for (auto block : globalVar->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                auto call = as<IRCall>(inst);
+                if (!call)
+                    continue;
+                auto callee = as<IRFunc>(call->getCallee());
+                if (!callee || isTargetIntrinsic(callee) || !declaredFuncs.add(callee))
+                    continue;
+
+                // `emitFunctionPreambleImpl` gives the declaration the storage class of the
+                // definition, because C++ rejects a function that is first declared with
+                // external linkage and then defined `static`.
+                const bool isExternC = shouldWrapInExternCBlock(callee);
+                if (isExternC)
+                    m_writer->emit("extern \"C\" {\n");
+                emitForwardDeclaration(callee);
+                if (isExternC)
+                    m_writer->emit("}\n");
+            }
+        }
+    }
+}
+
 void CPPSourceEmitter::emitModuleImpl(IRModule* module, DiagnosticSink* sink)
 {
     SLANG_UNUSED(sink);
@@ -2367,6 +2494,7 @@ void CPPSourceEmitter::emitModuleImpl(IRModule* module, DiagnosticSink* sink)
     computeEmitActions(module, actions);
 
     _emitForwardDeclarations(actions);
+    _emitForwardDeclarationsOfGlobalVarInitializerCallees(actions);
 
     {
         // Output all the thread locals

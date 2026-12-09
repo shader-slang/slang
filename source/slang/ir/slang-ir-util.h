@@ -286,6 +286,10 @@ bool hasGenericAssemblyImplementation(IRFunc* func);
 // True if type is a resource backing memory
 bool isResourceType(IRType* type);
 
+/// Returns whether the buffer type omits length metadata on pointer-based targets.
+/// Native resource targets erase this distinction during unsized-buffer lowering.
+bool isUnsizedBufferType(IRType* type);
+
 /// Return whether `type` is itself a texture or storage image, a sampler, a combined
 /// texture-sampler, a subpass input (including a GLSL input attachment), or an acceleration
 /// structure. Unlike a buffer, which a target can represent as a pointer to memory, a value of one
@@ -308,6 +312,10 @@ bool isOpaqueType(IRType* type, IRType** outLeafOpaqueHandleType);
 /// Native pointers and parameter-group types remain leaves. Specialization can determine an
 /// `IRArrayType` element count; an `IRUnsizedArrayType` has no count.
 bool isUnsizedType(IRType* type);
+
+/// Returns the trailing `TupleNameType` operand that names `tupleType`, or null if the tuple is
+/// unnamed. The sentinel is not an element, so tuple lowering gives it no field.
+IRTupleNameType* findTupleNameSentinel(IRInst* tupleType);
 
 // True if `type` (after unwrapping attributed types) is a texture or a sampler-state-family type,
 // i.e. one the `spvBindlessTextureNV` descriptor-handle-to-resource conversion can produce. This is
@@ -539,6 +547,16 @@ bool isPtrLikeOrHandleType(IRInst* type);
 bool canInstHaveSideEffectAtAddress(
     IRGlobalValueWithCode* func,
     IRInst* inst,
+    IRInst* addr,
+    Dictionary<IRInst*, bool>* calleeSideEffectCache = nullptr);
+
+// Returns true if `call` may read or write the memory at `addr`. Unlike
+// `canInstHaveSideEffectAtAddress`, which answers whether the call may change that memory, this
+// also accounts for a callee that only reads it, which matters when deciding whether a store
+// before the call is dead.
+bool canCallAccessAddress(
+    IRGlobalValueWithCode* func,
+    IRCall* call,
     IRInst* addr,
     Dictionary<IRInst*, bool>* calleeSideEffectCache = nullptr);
 

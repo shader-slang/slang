@@ -26,6 +26,28 @@ public:
     // Get a native function type of `func`.
     IRFuncType* getNativeFuncType(IRBuilder& builder, IRFuncType* declaredFuncType);
 
+    /// Returns whether every parameter and the result of `func` can cross a native `[DllImport]`
+    /// or `[DllExport]` boundary, and diagnoses each one that cannot. The function only validates;
+    /// it generates no marshalling code.
+    ///
+    /// Only types without managed elements have a lifetime that native code can honor, so a
+    /// signature may use plain-old-data types (scalars, vectors, matrices, `NativeString`, raw
+    /// pointers to such types, `NativeRef<I>` for a `[COM]` interface `I`, and structs and
+    /// fixed-size arrays of them) and `[COM]` interfaces, whose ownership follows
+    /// `AddRef`/`Release`. A `String` is additionally accepted as a by-value input parameter,
+    /// because the call only borrows its bytes (an import passes `const char*`) or copies them (an
+    /// export builds a new `String`). Any other `String`, and any class, resource, ordinary
+    /// interface, or aggregate containing one, is rejected.
+    bool isFunctionSignatureValidForNativeCall(IRFunc* func);
+
+    /// Returns whether `implFunc`, which implements a `[COM]` interface method, can be called
+    /// from native code through the interface, and diagnoses each parameter or result that cannot
+    /// cross that boundary. The rules are those of `isFunctionSignatureValidForNativeCall`,
+    /// because native code calling the method faces the same ownership questions as one calling
+    /// a `[DllExport]` function. The receiver, which `implFunc` takes as its first parameter, is
+    /// not checked, because native code passes it as the interface pointer.
+    bool isComMethodSignatureValidForNativeCall(IRFunc* implFunc);
+
     // Insert a call at builder's current position into a native func with original arguments.
     // `originalArgs` will be marshalled to native args before the actual call.
     // returns the managed result value of the call.
@@ -66,5 +88,10 @@ public:
         IRType* expectedManagedType);
 
     IRFunc* generateDLLExportWrapperFunc(IRBuilder& builder, IRFunc* originalFunc);
+
+private:
+    /// Returns whether the parameters of `func` from `firstCheckedParamIndex` on, and its result,
+    /// can cross a native boundary, and diagnoses each one that cannot.
+    bool areParamsAndResultValidForNativeCall(IRFunc* func, UInt firstCheckedParamIndex);
 };
 } // namespace Slang

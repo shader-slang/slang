@@ -1138,7 +1138,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         case kIROp_FloatType:
             {
                 if (auto fval = as<IRFloatLit>(inst))
-                    return SpvLiteralBits::from32(FloatAsInt((float)fval->getValue()));
+                    return SpvLiteralBits::from32(DoubleToFloatBits(fval->getValue()));
                 break;
             }
         case kIROp_FloatE4M3Type:
@@ -1248,10 +1248,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                 emitOpConstant(inst, type, SpvLiteralBits::from64(uint64_t(DoubleAsInt64(val))));
             break;
         case kIROp_FloatType:
-            result = emitOpConstant(
-                inst,
-                type,
-                SpvLiteralBits::from32(uint32_t(FloatAsInt(float(val)))));
+            result = emitOpConstant(inst, type, SpvLiteralBits::from32(DoubleToFloatBits(val)));
             break;
         case kIROp_HalfType:
             result = emitOpConstant(
@@ -1666,6 +1663,8 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         case AddressSpace::Global:
         case AddressSpace::MetalObjectData:
         case AddressSpace::SpecializationConstant:
+        // `transformByValueParamsToBorrows` produces `LaunchParameter` only for the CUDA family.
+        case AddressSpace::LaunchParameter:
             // msvc is limiting us from putting the UNEXPECTED macro here, so
             // just fall out
             ;
@@ -4782,8 +4781,45 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         }
     }
 
+    /// Returns true if `debugVar` has a `DebugDeclare`, which names the storage the variable lives
+    /// in, such as the storage that an `inout` parameter refers to.
+    static bool hasDebugDeclare(IRDebugVar* debugVar)
+    {
+        for (auto use = debugVar->firstUse; use; use = use->nextUse)
+        {
+            if (as<IRDebugDeclare>(use->getUser()))
+                return true;
+        }
+        return false;
+    }
+
+    /// Emits `debugDeclare` as an OpDebugDeclare of the variable or parameter that is its address.
+    /// SPIR-V legalization keeps only declarations of that shape
+    /// (`isDebugDeclareExpressibleInSPIRV`). We emit no Indexes, because they would select a part
+    /// of the debug variable, and the declared storage holds all of it.
+    SpvInst* emitDebugDeclare(SpvInstParent* parent, IRDebugDeclare* debugDeclare)
+    {
+        auto spvDebugLocalVar = m_mapIRInstToSpvDebugInst.getValue(debugDeclare->getDebugVar());
+        auto address = debugDeclare->getAddress();
+        SLANG_RELEASE_ASSERT(as<IRVar>(address) || as<IRParam>(address));
+        return emitOpDebugDeclare(
+            parent,
+            nullptr,
+            m_voidType,
+            getNonSemanticDebugInfoExtInst(),
+            spvDebugLocalVar,
+            address,
+            getDwarfExpr(),
+            List<SpvInst*>());
+    }
+
     SpvInst* emitDebugVarBackingLocalVarDeclaration(SpvInstParent* parent, IRDebugVar* debugVar)
     {
+        // A variable declared at existing storage needs no backing variable, because its
+        // OpDebugDeclare names that storage directly.
+        if (hasDebugDeclare(debugVar))
+            return nullptr;
+
         IRBuilder builder(debugVar);
         builder.setInsertBefore(debugVar);
         auto varType = tryGetPointedToType(&builder, debugVar->getDataType());
@@ -4945,6 +4981,11 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         case kIROp_DebugValue:
             if (shouldEmitExtendedDebugInfo)
                 *emittedSpvInst = emitDebugValue(parent, as<IRDebugValue>(inst));
+            return true;
+
+        case kIROp_DebugDeclare:
+            if (shouldEmitExtendedDebugInfo)
+                *emittedSpvInst = emitDebugDeclare(parent, as<IRDebugDeclare>(inst));
             return true;
 
         case kIROp_DebugFunction:
@@ -5162,16 +5203,6 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         case kIROp_SPIRVLoadDescriptorFromHeap:
             {
                 auto loadDesc = as<IRSPIRVLoadDescriptorFromHeap>(inst);
-                if (unwrapAttributedType(inst->getDataType())->getOp() ==
-                    kIROp_RaytracingAccelerationStructureType)
-                {
-                    result = emitAccelerationStructureFromDescriptorHeap(
-                        parent,
-                        inst,
-                        loadDesc->getHeap(),
-                        loadDesc->getIndex());
-                    break;
-                }
                 result =
                     emitDescriptorHeapLoad(parent, inst, loadDesc->getHeap(), loadDesc->getIndex());
                 break;
@@ -5886,6 +5917,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         case kIROp_DebugLine:
         case kIROp_DebugVar:
         case kIROp_DebugValue:
+        case kIROp_DebugDeclare:
         case kIROp_DebugFunction:
         case kIROp_DebugLexicalBlock:
         case kIROp_DebugInlinedAt:
@@ -7648,14 +7680,10 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
     // A zero stride emits an `ArrayStrideIdEXT`: in unified mode
     // (`-spirv-unified-descriptor-heap-stride`) every resource heap array shares the single fixed
     // stride from `getUnifiedResourceHeapStride`; otherwise the stride is this element type's own
-    // `OpConstantSizeOfEXT`. Acceleration-structure heap entries instead pass the explicit `uint64`
+    // `OpConstantSizeOfEXT`. Acceleration-structure heap entries instead pass the explicit
     // stride computed by `getAccelerationStructureDescriptorHeapStride`.
     SpvInst* getDescriptorRuntimeArrayType(SpvInst* descriptorElementType, int arrayStride)
     {
-        SLANG_RELEASE_ASSERT(
-            descriptorElementType->opcode != SpvOpTypeAccelerationStructureKHR &&
-            "acceleration structure descriptor heaps must use uint64 elements");
-
         DescriptorRuntimeArrayKey key;
         key.descriptorElementType = descriptorElementType;
         key.arrayStride = arrayStride;
@@ -7750,7 +7778,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
     {
         SpvInst* descriptorElementType = nullptr;
         bool isBufferResource = false;
-        switch (valueType->getOp())
+        switch (unwrapAttributedType(valueType)->getOp())
         {
         case kIROp_TextureType:
         case kIROp_SamplerStateType:
@@ -7760,15 +7788,15 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             break;
         case kIROp_RaytracingAccelerationStructureType:
             {
+                // An acceleration structure heap entry is a descriptor of type
+                // `OpTypeAccelerationStructureKHR`, so it is loaded directly from the heap;
+                // `SPV_EXT_descriptor_heap` does not allow reading the heap as plain `uint64`
+                // data. The heap holds 8-byte device addresses, so the array uses the explicit
+                // stride from `getAccelerationStructureDescriptorHeapStride`.
                 if (outIsBufferResource)
                     *outIsBufferResource = false;
 
-                IRBuilder builder(m_irModule);
-                builder.setInsertInto(m_irModule->getModuleInst());
-
-                // Acceleration structure heap entries are 64-bit device addresses that are
-                // converted to acceleration structure handles after loading.
-                descriptorElementType = ensureInst(builder.getUInt64Type());
+                descriptorElementType = ensureInst(unwrapAttributedType(valueType));
                 auto arrayStride = getAccelerationStructureDescriptorHeapStride();
                 return getDescriptorRuntimeArrayType(descriptorElementType, arrayStride);
             }
@@ -7784,38 +7812,6 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
 
         auto arrayStride = getDescriptorHeapArrayStride(descriptorElementType);
         return getDescriptorRuntimeArrayType(descriptorElementType, arrayStride);
-    }
-
-    SpvInst* emitAccelerationStructureFromDescriptorHeap(
-        SpvInstParent* parent,
-        IRInst* inst,
-        IRInst* heap,
-        IRInst* index)
-    {
-        requireSPIRVAnyCapability({SpvCapabilityRayTracingKHR, SpvCapabilityRayQueryKHR});
-        ensureAnyExtensionDeclaration(
-            {UnownedStringSlice("SPV_KHR_ray_tracing"), UnownedStringSlice("SPV_KHR_ray_query")});
-
-        IRBuilder builder(m_irModule);
-        builder.setInsertInto(m_irModule->getModuleInst());
-        auto addressType = builder.getUInt64Type();
-        auto valuePtr = emitInst(
-            parent,
-            nullptr,
-            SpvOpUntypedAccessChainKHR,
-            ensureUntypedPointerType(SpvStorageClassUniformConstant),
-            kResultID,
-            getDescriptorHeapBaseType(as<IRType>(unwrapAttributedType(inst->getDataType()))),
-            heap,
-            index);
-        auto address = emitOpLoad(parent, nullptr, addressType, valuePtr);
-        return emitInst(
-            parent,
-            inst,
-            SpvOpConvertUToAccelerationStructureKHR,
-            inst->getDataType(),
-            kResultID,
-            address);
     }
 
     SpvInst* emitDescriptorHeapLoad(
