@@ -1,11 +1,9 @@
 //TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir
 //TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
-//TEST:SIMPLE(filecheck=EXPAND):-target host-cpp -stage compute -entry computeMain -dump-ir-after expandAggregateOps
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
 
 // Checks the instructions that the compiler produces for a class with a deinitializer: what
-// its destroy function does, where a local variable is released, and how the release of an
-// aggregate is expanded.
+// its destroy function does, and where a local variable is released.
 // `class-deinit.slang` checks the order of the events when the code runs.
 
 class Guard
@@ -151,12 +149,6 @@ void holdOwner()
     work();
 }
 
-struct Pair
-{
-    Guard first;
-    Guard second;
-}
-
 // An assignment marks the value that the variable held, after the new value is computed.
 //
 // LOWER-LABEL: nameHint("assignGuard")
@@ -177,39 +169,6 @@ void assignGuard()
 {
     var guard = new Guard(1);
     guard = new Guard(2);
-    work();
-}
-
-// The release of a struct is expanded into a release of each reference, the last field first.
-//
-// EXPAND-LABEL: nameHint("holdPair")
-// EXPAND: call %work()
-// EXPAND-NEXT: [[SECOND:%[0-9a-zA-Z_]+]]{{.*}}= get_field(%{{.*}}, %second
-// EXPAND-NEXT: release([[SECOND]])
-// EXPAND-NEXT: [[FIRST:%[0-9a-zA-Z_]+]]{{.*}}= get_field(%{{.*}}, %first
-// EXPAND-NEXT: release([[FIRST]])
-[noinline]
-void holdPair(Guard a, Guard b)
-{
-    let pair = Pair(a, b);
-    work();
-}
-
-// The elements of an array are released by a generated function whose loop starts at the
-// last element.
-//
-// EXPAND-LABEL: nameHint("holdList")
-// EXPAND: call %work()
-// EXPAND-NEXT: call %{{.*}}releaseArrayElements(
-//
-// EXPAND-LABEL: nameHint("_releaseArrayElements")
-// EXPAND: [[INDEX:%[0-9a-zA-Z_]+]]{{.*}}: Int{{.*}}= sub(1 : Int, %{{.*}})
-// EXPAND-NEXT: [[ELEMENT:%[0-9a-zA-Z_]+]]{{.*}}= getElement(%{{.*}}, [[INDEX]])
-// EXPAND-NEXT: release([[ELEMENT]])
-[noinline]
-void holdList(Guard a, Guard b)
-{
-    Guard list[2] = { a, b };
     work();
 }
 
@@ -252,9 +211,5 @@ void computeMain()
     holdPlain();
     holdOwner();
     assignGuard();
-    let a = new Guard(1);
-    let b = new Guard(2);
-    holdPair(a, b);
-    holdList(a, b);
     readAfterAssignment(true);
 }

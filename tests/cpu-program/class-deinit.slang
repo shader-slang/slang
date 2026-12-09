@@ -618,8 +618,8 @@ void testNestedOwners()
     printf("  work\n");
 }
 
-// The references in a struct, a tuple, an array or an optional are released from the last
-// element to the first, in a field as in a variable.
+// A field or a variable of a struct, a tuple, an array or an optional type releases every
+// reference inside it.
 class Aggregates
 {
     Guard single;

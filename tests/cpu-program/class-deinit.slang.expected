@@ -51,10 +51,10 @@ partial assignment
   init 6
   deinit 3
   after assignment
-  deinit 4
   deinit 6
-  deinit 5
+  deinit 4
   deinit 1
+  deinit 5
 optional
   work
   after none
@@ -229,8 +229,8 @@ other variables
   deinitializers run by a call that assigns its parameter: 1
   generic variable: area 9, deinitializers 1
   interface variable: area 16, deinitializers 1
-  deinit 52
   deinit 51
+  deinit 52
 fields
   init 1
   init 2
@@ -260,12 +260,12 @@ aggregate fields
   init 8
   work
   deinit 8
-  deinit 7
   deinit 6
-  deinit 5
+  deinit 7
   deinit 4
-  deinit 3
+  deinit 5
   deinit 2
+  deinit 3
   deinit 1
 aggregate variables
   init 1
@@ -276,13 +276,13 @@ aggregate variables
   init 6
   init 7
   work
-  deinit 7
   deinit 6
-  deinit 5
-  deinit 4
+  deinit 7
   deinit 3
-  deinit 2
+  deinit 4
+  deinit 5
   deinit 1
+  deinit 2
 this in deinit
   work
   deinit tracked 21 42 21

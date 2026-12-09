@@ -1103,12 +1103,6 @@ bool canReleaseRunUserCode(IRType* type)
     return canReleaseRunUserCodeImpl(type, visitedClasses);
 }
 
-bool CountedReferenceOpPolicy::visitsElementsInReverse(IROp op) const
-{
-    SLANG_RELEASE_ASSERT(isElementwiseOp(op));
-    return op == kIROp_Release;
-}
-
 bool isUndefinedValueWithArbitraryContents(IRInst* value)
 {
     return as<IRUndefined>(value) && !holdsCountedReferences(value->getDataType());

@@ -115,7 +115,6 @@ struct CountedReferenceOpPolicy : ElementwiseOpPolicy
 {
     bool isElementwiseOp(IROp op) const override;
     bool doesOpAffectType(IROp op, IRType* type) const override;
-    bool visitsElementsInReverse(IROp op) const override;
 };
 
 /// Return whether a value of `type` holds at least one reference to a COM interface, either
