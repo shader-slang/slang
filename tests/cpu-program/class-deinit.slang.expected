@@ -189,6 +189,11 @@ temporaries
   use 1
   deinit 1
   after call
+  init 5
+  made 5
+  use 5
+  deinit 5
+  after call with the result of a call
   init 2
   made 2
   deinit 2
@@ -221,18 +226,65 @@ arguments
   deinit 1
   after call
   deinit 2
-other variables
+assigned parameters
   init 51
   init 52
-  init 50
-  deinit 50
-  deinitializers run by a call that assigns its parameter: 1
-  generic variable: area 9
-  generic variable: deinitializers by the end of its scope: 1
-  interface variable: area 16
-  interface variable: deinitializers by the end of its scope: 1
+  init 60
+  init 61
+  init 62
+  init 63
+  end of body
+  deinit 60
+  deinit 62
+  deinit 63
+  deinit 61
+  after call
+  init 64
+  deinit 64
+  returned 64
+  init 64
+  init 65
+  deinit 65
+  deinit 64
+  returned 129
+  init 66
+  deinit 66
+  caught
   deinit 51
   deinit 52
+generic variables
+  area 1
+  deinit square 1
+  after assignment
+  end of body
+  deinit square 2
+  deinit square 3
+  deinit square 4
+  deinit square 9
+  after call
+  init 70
+  init 71
+  end of body
+  deinit 70
+  after replace 71
+  lock
+  critical section
+  unlock
+  after locked
+  critical section
+  after unlocked
+  deinit 71
+interface variables
+  area 25
+  deinit square 5
+  after assignment
+  end of scope
+  deinit square 6
+  deinit square 7
+call through an interface
+  made a shape
+  deinit square 8
+  area 64
 fields
   init 1
   init 2

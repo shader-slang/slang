@@ -108,6 +108,33 @@ struct UserList
     }
 };
 
+/// Remove `keepAlive`, a `keepAliveUntilHere` marker, together with the `load` that reads a
+/// variable only for the marker.
+void removeKeepAliveMarker(IRInst* keepAlive)
+{
+    auto value = keepAlive->getOperand(0);
+    keepAlive->removeAndDeallocate();
+
+    // The marker of a variable that stays in memory reads the variable. The `load` is a use of
+    // the variable like any other, so it goes away together with the marker.
+    if (as<IRLoad>(value) && !value->hasUses())
+        value->removeAndDeallocate();
+}
+
+/// Remove the `keepAliveUntilHere` markers among the descendants of `parent`.
+void removeKeepAliveMarkersIn(IRInst* parent)
+{
+    IRInst* next = nullptr;
+    for (auto child = parent->getFirstChild(); child; child = next)
+    {
+        next = child->getNextInst();
+        if (child->getOp() == kIROp_KeepAliveUntilHere)
+            removeKeepAliveMarker(child);
+        else
+            removeKeepAliveMarkersIn(child);
+    }
+}
+
 struct ExplicitOwnershipContext
 {
     explicit ExplicitOwnershipContext(IRModule* module)
@@ -242,12 +269,7 @@ struct ExplicitOwnershipContext
                 observedKeepAlives.add(keepAlive);
                 continue;
             }
-            keepAlive->removeAndDeallocate();
-
-            // The marker of a variable that stays in memory reads the variable. The `load` is
-            // a use of the variable like any other, so it goes away together with the marker.
-            if (as<IRLoad>(value) && !value->hasUses())
-                value->removeAndDeallocate();
+            removeKeepAliveMarker(keepAlive);
         }
         return observedKeepAlives;
     }
@@ -1106,6 +1128,21 @@ bool canReleaseRunUserCode(IRType* type)
 bool isUndefinedValueWithArbitraryContents(IRInst* value)
 {
     return as<IRUndefined>(value) && !holdsCountedReferences(value->getDataType());
+}
+
+void removeKeepAliveMarkers(IRModule* module)
+{
+    removeKeepAliveMarkersIn(module->getModuleInst());
+}
+
+void removeUnobservedKeepAliveMarkers(IRModule* module)
+{
+    ExplicitOwnershipContext context(module);
+    for (auto inst : module->getGlobalInsts())
+    {
+        if (auto func = as<IRFunc>(inst))
+            context.collectObservedKeepAlives(func);
+    }
 }
 
 void insertExplicitOwnership(IRModule* module)

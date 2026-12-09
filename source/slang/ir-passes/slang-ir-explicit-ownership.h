@@ -74,8 +74,9 @@
 // the reverse order of their declarations. SSA construction turns most local variables into
 // values, which the pass would release after their last use, so lowering marks the value of
 // such a variable with `keepAliveUntilHere` at every exit of its scope and in front of every
-// assignment to it. The pass treats a marker as a use of its operand, and removes the markers
-// when it is done.
+// assignment to it. Lowering also marks a variable whose type is a generic parameter or an
+// interface, because such a variable can hold a class reference once the code is specialized.
+// The pass treats a marker as a use of its operand, and removes the markers when it is done.
 //
 // A program can tell when an object is destroyed only if destroying it runs code of the
 // program: the deinitializer of its class, the destruction of another object whose class has
@@ -101,6 +102,17 @@ struct IRType;
 
 /// Add explicit `retain` and `release` instructions for every counted reference in `module`.
 void insertExplicitOwnership(IRModule* module);
+
+/// Remove every `keepAliveUntilHere` marker from `module`. A target that cannot represent class
+/// instances has no reference whose release a marker could delay, so it removes the markers
+/// right after linking instead of running `insertExplicitOwnership`.
+void removeKeepAliveMarkers(IRModule* module);
+
+/// Remove the `keepAliveUntilHere` markers of `module` that `insertExplicitOwnership` ignores:
+/// the ones whose value has a type for which `canReleaseRunUserCode` is false. A target runs
+/// this as soon as `Optional`, interface and tuple values are lowered to structs, so that the
+/// type legalization passes see no marker on a value they take apart.
+void removeUnobservedKeepAliveMarkers(IRModule* module);
 
 /// Return whether a value of `type` holds at least one counted reference, either because it is
 /// a reference to a class instance or because it is an aggregate with a reference-holding

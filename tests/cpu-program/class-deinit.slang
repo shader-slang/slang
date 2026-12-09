@@ -412,11 +412,14 @@ void useGuard(Guard g)
 
 // A value that no variable holds is released once the expression that uses it is done with
 // it: before the next statement runs, and before the body of an `if` whose condition used it.
+// A temporary that is an argument stays alive for the whole call.
 [noinline]
 void testTemporaries()
 {
     useGuard(new Guard(1));
     printf("  after call\n");
+    useGuard(makeGuard(5));
+    printf("  after call with the result of a call\n");
     makeGuard(2);
     printf("  after ignored result\n");
     int id = makeGuard(3).getId();
@@ -480,11 +483,55 @@ void testArguments()
     printf("  after call\n");
 }
 
+// A parameter that a function receives by value is a local variable of the function, declared
+// before the variables of the body. What the function stores in it is released when the
+// function returns: after the variables of the body, and the last parameter first.
 [noinline]
-void assignParameter(Pair pair)
+void assignParameters(Pair first, Pair second)
 {
-    pair.first = new Guard(50);
+    let local = new Guard(60);
+    first.first = new Guard(61);
+    second = Pair(new Guard(62), new Guard(63));
+    printf("  end of body\n");
 }
+
+[noinline]
+int assignParameterAndReturn(Pair pair, bool early)
+{
+    pair.first = new Guard(64);
+    if (early)
+        return pair.first.id;
+    let local = new Guard(65);
+    return pair.first.id + local.id;
+}
+
+[noinline]
+void assignParameterAndThrow(Pair pair) throws GuardError
+{
+    pair.second = new Guard(66);
+    try mayThrow(true);
+    printf("  not thrown\n");
+}
+
+[noinline]
+void testAssignedParameters()
+{
+    Pair pair = Pair(new Guard(51), new Guard(52));
+    assignParameters(pair, pair);
+    printf("  after call\n");
+    printf("  returned %d\n", assignParameterAndReturn(pair, true));
+    printf("  returned %d\n", assignParameterAndReturn(pair, false));
+    do
+    {
+        try assignParameterAndThrow(pair);
+    }
+    catch (GuardError e)
+    {
+        printf("  caught\n");
+    }
+}
+
+// --- Variables of generic and interface types
 
 interface IShape
 {
@@ -507,7 +554,7 @@ class Square : IShape
 
     __deinit
     {
-        gDeinitCount++;
+        printf("  deinit square %d\n", side);
     }
 }
 
@@ -527,50 +574,123 @@ struct SquareFactory : IShapeFactory
     }
 }
 
-// Returns the number of deinitializers that ran by the end of the scope of `shape`, whose type
-// depends on a generic parameter.
+// A variable or a by-value parameter whose type depends on a generic parameter is released like
+// any other: at the end of its scope, and when it is assigned.
 [noinline]
-int countDeinitsInGenericScope<F : IShapeFactory>(F factory)
+void useAssociatedType<F : IShapeFactory>(F factory, F.Shape shape)
 {
-    int before = gDeinitCount;
-    {
-        F.Shape shape = factory.make(3);
-        printf("  generic variable: area %d\n", shape.area());
-    }
-    return gDeinitCount - before;
+    F.Shape first = factory.make(1);
+    let second = factory.make(2);
+    printf("  area %d\n", first.area());
+    first = factory.make(3);
+    printf("  after assignment\n");
+    shape = factory.make(4);
+    printf("  end of body\n");
 }
 
-// Returns the number of deinitializers that ran by the end of the scope of `shape`, whose type
-// is an interface.
+// `old` is not used after its declaration, and still holds the object that `slot` referred to
+// until the function returns.
 [noinline]
-int countDeinitsInInterfaceScope()
+void replace<T>(inout T slot, T replacement)
 {
-    int before = gDeinitCount;
-    {
-        IShape shape = new Square(4);
-        printf("  interface variable: area %d\n", shape.area());
-    }
-    return gDeinitCount - before;
+    T old = slot;
+    slot = replacement;
+    printf("  end of body\n");
 }
 
-// A variable whose type is an interface or depends on a generic parameter, and what a function
-// stores in a parameter that it received by value, is released at some point after its last use
-// and no later than the end of its scope, so these cases count the deinitializers that ran by
-// then. The scope of a parameter is the body of its function.
-[noinline]
-void testOtherVariables()
+interface ILockable
 {
-    Pair pair = Pair(new Guard(51), new Guard(52));
-    int before = gDeinitCount;
-    assignParameter(pair);
-    printf("  deinitializers run by a call that assigns its parameter: %d\n", gDeinitCount - before);
+    associatedtype Lock;
+    Lock lock();
+}
 
+class MutexLock
+{
+    __init()
+    {
+        printf("  lock\n");
+    }
+
+    __deinit
+    {
+        printf("  unlock\n");
+    }
+}
+
+struct Mutex : ILockable
+{
+    typealias Lock = MutexLock;
+
+    MutexLock lock()
+    {
+        return new MutexLock();
+    }
+}
+
+struct NoLock
+{
+}
+
+struct Unlocked : ILockable
+{
+    typealias Lock = NoLock;
+
+    NoLock lock()
+    {
+        return NoLock();
+    }
+}
+
+// A guard whose type the function does not know keeps the lock until the end of the scope, even
+// though nothing uses the guard. The same function works for a lock type that holds no
+// reference.
+[noinline]
+void runLocked<M : ILockable>(M mutex, M other)
+{
+    let guard = mutex.lock();
+    mutex = other;
+    printf("  critical section\n");
+}
+
+[noinline]
+void testGenericVariables()
+{
     SquareFactory factory;
-    int genericDeinits = countDeinitsInGenericScope(factory);
-    printf("  generic variable: deinitializers by the end of its scope: %d\n", genericDeinits);
+    useAssociatedType(factory, factory.make(9));
+    printf("  after call\n");
 
-    int interfaceDeinits = countDeinitsInInterfaceScope();
-    printf("  interface variable: deinitializers by the end of its scope: %d\n", interfaceDeinits);
+    var g = new Guard(70);
+    replace(g, new Guard(71));
+    printf("  after replace %d\n", g.id);
+
+    Mutex mutex;
+    runLocked(mutex, mutex);
+    printf("  after locked\n");
+    Unlocked unlocked;
+    runLocked(unlocked, unlocked);
+    printf("  after unlocked\n");
+}
+
+// A variable of an interface type is released like any other.
+[noinline]
+void testInterfaceVariables()
+{
+    IShape first = new Square(5);
+    IShape second = new Square(6);
+    printf("  area %d\n", first.area());
+    first = new Square(7);
+    printf("  after assignment\n");
+    printf("  end of scope\n");
+}
+
+// The result of a call through an interface, whose type is an associated type of the type that
+// the interface value holds, is released at the end of its scope.
+[noinline]
+int areaOfMadeShape(IShapeFactory factory)
+{
+    let shape = factory.make(8);
+    printf("  made a shape\n");
+    return shape.area();
 }
 
 // --- Destroying an object
@@ -965,8 +1085,14 @@ export __extern_cpp int main()
     testParameters();
     printf("arguments\n");
     testArguments();
-    printf("other variables\n");
-    testOtherVariables();
+    printf("assigned parameters\n");
+    testAssignedParameters();
+    printf("generic variables\n");
+    testGenericVariables();
+    printf("interface variables\n");
+    testInterfaceVariables();
+    printf("call through an interface\n");
+    printf("  area %d\n", areaOfMadeShape(SquareFactory()));
     printf("fields\n");
     testFields();
     printf("nested owners\n");

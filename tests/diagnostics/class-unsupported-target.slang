@@ -8,7 +8,6 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry computeMain -ignore-capabilities
 //DIAGNOSTIC_TEST:SIMPLE(diag=CODEGEN):-target cpp -stage compute -entry computeMain -ignore-capabilities
 //DIAGNOSTIC_TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry readHolderMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry unusedHolderMain
 
 // An instance of a class lives on a heap and is reference counted, which only host C++ code
 // can represent, so every class requires the capability `cpu_host_cpp`. A shader target
@@ -73,14 +72,4 @@ static Optional<Holder> gHolder;
 void readHolderMain()
 {
     outputBuffer[0] = gHolder.hasValue ? readCount(gHolder.value) : 3;
-}
-
-// A local variable keeps the references that it holds until its scope ends, whether or not
-// the code reads the variable, so an entry point that only declares such a variable uses the
-// class as well.
-[numthreads(1, 1, 1)]
-void unusedHolderMain()
-{
-    Optional<Holder> holder = none;
-    outputBuffer[0] = 1;
 }

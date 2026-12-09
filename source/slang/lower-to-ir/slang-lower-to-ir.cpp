@@ -540,6 +540,9 @@ struct SharedIRGenContext
     // prelink into the current module after lowering.
     List<IRInst*> externalSymbolsToPrelink;
 
+    // The local variables that hold by-value parameters whose type can hold a class reference.
+    List<IRVar*> paramVarsThatCanHoldClassReference;
+
     void setGlobalValue(Decl* decl, LoweredValInfo value)
     {
         globalEnv.mapDeclToValue[decl] = value;
@@ -3429,13 +3432,94 @@ LoweredValInfo createVar(IRGenContext* context, IRType* type, Decl* decl = nullp
     return LoweredValInfo::ptr(irAlloc);
 }
 
-/// Return whether `decl` is a local variable that holds a class reference, which keeps the
-/// objects it refers to alive until it is assigned another value or goes out of scope.
-static bool isLocalVarHoldingClassReference(IRGenContext* context, VarDeclBase* decl)
+/// Return whether a value of `type` can hold a class reference once concrete types have taken
+/// the place of the generic parameters and interfaces that `type` mentions. The types in
+/// `visitedTypes` are already being examined.
+static bool canTypeHoldClassReferenceImpl(
+    ASTBuilder* astBuilder,
+    Type* type,
+    HashSet<Type*>& visitedTypes,
+    UInt nestingDepth)
 {
+    // We answer "no" only for a type whose values we know in full: an `enum`, and an `Optional`,
+    // array, tuple or struct whose members all answer "no". A builtin type such as `int`,
+    // `float3` or `Texture2D` is a struct without fields. Every other type is a class, or stands
+    // for a type that only specialization determines, such as `T`, `T.Element`, `IShape` or
+    // `This`, and a class can take its place.
+    type = unwrapModifiedType(type);
+
+    // A type that we met before adds nothing: had one of its members been able to hold a
+    // reference, the walk would have ended there. Substitution can create a distinct type at
+    // every level, as in `struct Box<T> { Box<Box<T>> next; }`, so we also stop at the nesting
+    // limit, which ordinary type validation diagnoses at the use of such a type.
+    if (!type || !visitedTypes.add(type) || nestingDepth >= kMaxTypeNestingDepth)
+        return false;
+
+    auto canMemberHold = [&](Type* memberType) {
+        return canTypeHoldClassReferenceImpl(
+            astBuilder,
+            memberType,
+            visitedTypes,
+            nestingDepth + 1);
+    };
+
+    if (auto optionalType = as<OptionalType>(type))
+        return canMemberHold(optionalType->getValueType());
+    if (auto arrayType = as<ArrayExpressionType>(type))
+        return canMemberHold(arrayType->getElementType());
+    if (auto tupleType = as<TupleType>(type))
+    {
+        // The members of `Tuple<each T>` are known only after specialization.
+        if (!as<ConcreteTypePack>(tupleType->getTypePack()))
+            return true;
+        for (Index i = 0; i < tupleType->getMemberCount(); i++)
+        {
+            if (canMemberHold(tupleType->getMember(i)))
+                return true;
+        }
+        return false;
+    }
+    if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
+    {
+        if (auto baseStructType = findBaseStructType(astBuilder, structDeclRef))
+        {
+            if (canMemberHold(baseStructType))
+                return true;
+        }
+        for (auto fieldDeclRef : getFields(astBuilder, structDeclRef, MemberFilterStyle::Instance))
+        {
+            if (canMemberHold(getType(astBuilder, fieldDeclRef)))
+                return true;
+        }
+        return false;
+    }
+    return !isDeclRefTypeOf<EnumDecl>(type);
+}
+
+/// Return whether a value of `type` can hold a class reference once concrete types have taken
+/// the place of the generic parameters and interfaces that `type` mentions.
+static bool canTypeHoldClassReference(ASTBuilder* astBuilder, Type* type)
+{
+    HashSet<Type*> visitedTypes;
+    return canTypeHoldClassReferenceImpl(astBuilder, type, visitedTypes, 0);
+}
+
+/// Return whether `decl` is a local variable that can hold a class reference, which keeps the
+/// objects it refers to alive until it is assigned another value or goes out of scope.
+static bool canLocalVarHoldClassReference(IRGenContext* context, VarDeclBase* decl)
+{
+    // Consider `F.Shape shape = factory.make(3);` in a function that is generic in `F`. Whether
+    // `shape` holds a class reference is known only when the function is specialized, and the
+    // scope of `shape` is known only here, so we treat `shape` like a variable of a class type.
+    // Once the code is specialized, `removeUnobservedKeepAliveMarkers` removes the markers of a
+    // variable that turns out to hold no reference.
+    //
+    // A variable that the checker introduces for a temporary, such as the one that holds `obj`
+    // while `obj.calc()` opens an existential, is not a variable of the program: its value is
+    // released like any other temporary.
     return isLocalVar(decl) && !isFunctionStaticVarDecl(decl) &&
-           getHeldClassReferenceKind(context->astBuilder, decl->getType()) !=
-               HeldClassReferenceKind::None;
+           !decl->hasModifier<LocalTempVarModifier>() &&
+           canTypeHoldClassReference(context->astBuilder, decl->getType());
 }
 
 /// Emit `keepAliveUntilHere` for `varVal`, the value of a local variable, at every exit of the
@@ -7311,14 +7395,23 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         UNREACHABLE_RETURN(LoweredValInfo());
     }
 
-    /// Return whether `expr` assigns a whole local variable that holds a class reference.
-    bool isAssignmentToLocalVarHoldingClassReference(AssignExpr* expr)
+    /// Return whether `expr`, whose left side lowers to `leftVal`, assigns a whole local
+    /// variable or by-value parameter that can hold a class reference.
+    bool isAssignmentToLocalVarThatCanHoldClassReference(AssignExpr* expr, LoweredValInfo leftVal)
     {
         auto varExpr = as<VarExpr>(expr->left);
         if (!varExpr)
             return false;
-        auto varDecl = as<VarDecl>(varExpr->declRef.getDecl());
-        return varDecl && isLocalVarHoldingClassReference(context, varDecl);
+        auto decl = varExpr->declRef.getDecl();
+        if (auto varDecl = as<VarDecl>(decl))
+            return canLocalVarHoldClassReference(context, varDecl);
+
+        // A function can assign a parameter that it received by value, which then names the
+        // local variable that lowering created for it.
+        auto paramDecl = as<ParamDecl>(decl);
+        return paramDecl && leftVal.flavor == LoweredValInfo::Flavor::Ptr &&
+               leftVal.val->findDecoration<IRInParamProxyVarDecoration>() &&
+               canTypeHoldClassReference(context->astBuilder, paramDecl->getType());
     }
 
     LoweredValInfo visitAssignExpr(AssignExpr* expr)
@@ -7330,7 +7423,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         // based on the resulting values.
         //
         auto leftVal = lowerLValueExpr(context, expr->left);
-        if (isAssignmentToLocalVarHoldingClassReference(expr))
+        if (isAssignmentToLocalVarThatCanHoldClassReference(expr, leftVal))
         {
             // Consider `guard = new Guard(2);` where `guard` is a local variable. The variable
             // holds its old object until the new one is stored, so the deinitializer of the old
@@ -12015,7 +12108,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     }
                 }
 
-                if (isLocalVarHoldingClassReference(context, decl))
+                if (canLocalVarHoldClassReference(context, decl))
                     keepLocalVarAliveUntilScopeEnd(context, initVal);
 
                 context->setGlobalValue(decl, initVal);
@@ -12032,7 +12125,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             assignExpr(context, varVal, initExpr, decl->loc);
         }
 
-        if (isLocalVarHoldingClassReference(context, decl))
+        if (canLocalVarHoldClassReference(context, decl))
             keepLocalVarAliveUntilScopeEnd(context, varVal);
 
         context->setGlobalValue(decl, varVal);
@@ -14398,6 +14491,13 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                                 irLocal,
                                 kIROp_InParamProxyVarDecoration,
                                 irParam);
+
+                            // The function can store a class reference into the variable,
+                            // which then holds it until the function returns; see
+                            // `keepAssignedParamVarsAliveUntilReturn`.
+                            if (paramInfo.decl &&
+                                canTypeHoldClassReference(context->astBuilder, paramInfo.type))
+                                context->shared->paramVarsThatCanHoldClassReference.add(irLocal);
                         }
                     }
                     break;
@@ -15699,6 +15799,64 @@ static void ensureAllDeclsRec(IRGenContext* context, Decl* decl)
     }
 }
 
+/// Return whether a function stores into `paramVar`, the local variable that holds one of its
+/// by-value parameters, after the store that initializes the variable with the parameter.
+static bool isParamVarAssigned(IRVar* paramVar)
+{
+    auto proxyDecoration = paramVar->findDecoration<IRInParamProxyVarDecoration>();
+    SLANG_ASSERT(proxyDecoration);
+    auto param = proxyDecoration->getOperand(0);
+    for (auto use = paramVar->firstUse; use; use = use->nextUse)
+    {
+        // Every use but a `load` can write the variable: a `store`, the address of a field or
+        // an element, or an argument for an `inout` parameter.
+        auto user = use->getUser();
+        if (as<IRLoad>(user))
+            continue;
+        auto store = as<IRStore>(user);
+        if (store && store->getVal() == param)
+            continue;
+        return true;
+    }
+    return false;
+}
+
+/// Emit `keepAliveUntilHere` in front of every `return` of a function for each of `paramVars`
+/// that the function assigns: the local variables that hold by-value parameters.
+static void keepAssignedParamVarsAliveUntilReturn(IRModule* module, const List<IRVar*>& paramVars)
+{
+    // Consider:
+    //
+    //     void adopt(Pair pair)
+    //     {
+    //         pair.first = new Guard();
+    //         work();
+    //     }
+    //
+    // A parameter is in scope until the function returns, so `pair` holds the guard that the
+    // function stores into it until then. A function that only reads a parameter needs no
+    // marker: the caller keeps the argument alive for the whole call.
+    //
+    // The variables of a scope are released in the reverse order of their declarations, so the
+    // marker of the last parameter of a function comes first.
+    IRBuilder builder(module);
+    for (Index i = paramVars.getCount() - 1; i >= 0; i--)
+    {
+        auto paramVar = paramVars[i];
+        if (!isParamVarAssigned(paramVar))
+            continue;
+        auto func = getParentFunc(paramVar);
+        for (auto block : func->getBlocks())
+        {
+            auto returnInst = as<IRReturn>(block->getTerminator());
+            if (!returnInst)
+                continue;
+            builder.setInsertBefore(returnInst);
+            builder.emitKeepAliveUntilHere(builder.emitLoad(paramVar));
+        }
+    }
+}
+
 RefPtr<IRModule> generateIRForTranslationUnit(
     ASTBuilder* astBuilder,
     TranslationUnitRequest* translationUnit)
@@ -15870,6 +16028,12 @@ RefPtr<IRModule> generateIRForTranslationUnit(
 
     // Lower `defer` so that later passes need not be aware of it.
     lowerDefer(module, compileRequest->getSink());
+
+    // The deferred code of every scope is now in front of the returns that leave it, so the
+    // markers of the parameters, whose scope is the whole function, go behind that code.
+    keepAssignedParamVarsAliveUntilReturn(
+        module,
+        context->shared->paramVarsThatCanHoldClassReference);
 
     // Synthesize some code we want to make sure is inlined and simplified
     synthesizeBitFieldAccessors(module);

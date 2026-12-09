@@ -1,6 +1,8 @@
 //TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir
 //TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=REF):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservedKeepAliveMarkers
+//TEST:SIMPLE(filecheck=VALUE):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservedKeepAliveMarkers
 
 // Checks the instructions that the compiler produces for a class with a deinitializer: what
 // its destroy function does, and where a local variable is released.
@@ -203,6 +205,64 @@ int readAfterAssignment(bool first)
     return result;
 }
 
+interface IMaker
+{
+    associatedtype Product;
+    Product make();
+}
+
+struct GuardMaker : IMaker
+{
+    int id;
+
+    typealias Product = Guard;
+
+    Guard make()
+    {
+        return new Guard(id);
+    }
+}
+
+struct IntMaker : IMaker
+{
+    int value;
+
+    typealias Product = int;
+
+    int make()
+    {
+        return value;
+    }
+}
+
+// The type of `product` depends on the generic parameter, so lowering cannot tell whether the
+// variable holds a class reference, and marks it as well.
+//
+// LOWER-LABEL: nameHint("holdProduct")
+// LOWER: [[PRODUCT:%[0-9a-zA-Z_]+]]{{.*}}= call
+// LOWER-NEXT: call %work()
+// LOWER-NEXT: keepAliveUntilHere([[PRODUCT]])
+//
+// Once the function is specialized, the marker stays where the product is a `Guard`, and is
+// removed where the product is an `int`. The two specializations have separate checks because
+// their order in the module is arbitrary.
+//
+// REF: func %{{.*}}: Func(Void, %GuardMaker)
+// REF: [[PRODUCT:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// REF-NEXT: call %work()
+// REF-NEXT: keepAliveUntilHere([[PRODUCT]])
+//
+// VALUE: func %{{.*}}: Func(Void, %IntMaker)
+// VALUE: {{.*}}: Int{{.*}}= call
+// VALUE-NEXT: call %work()
+// VALUE-NEXT: return_val
+[noinline]
+void holdProduct<M : IMaker>(M maker)
+{
+    let product = maker.make();
+    work();
+}
+
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain()
@@ -212,4 +272,11 @@ void computeMain()
     holdOwner();
     assignGuard();
     readAfterAssignment(true);
+
+    GuardMaker guardMaker;
+    guardMaker.id = 4;
+    holdProduct(guardMaker);
+    IntMaker intMaker;
+    intMaker.value = 5;
+    holdProduct(intMaker);
 }

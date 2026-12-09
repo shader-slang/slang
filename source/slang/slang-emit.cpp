@@ -1165,6 +1165,14 @@ Result linkAndOptimizeIR(
 
     validateIRModuleIfEnabled(codeGenContext, irModule);
 
+    // Lowering marks where each local variable that can hold a class reference goes out of
+    // scope, for the ownership pass below. Whether a variable of a generic or an interface type
+    // holds one is known only after specialization, so shader code has such markers too. A
+    // target that cannot represent class instances has no reference to release, so we remove
+    // its markers here, before any other pass sees them.
+    if (!doesTargetSupportClassInstances(targetRequest))
+        SLANG_PASS(removeKeepAliveMarkers);
+
     // Scan the IR module and determine which lowering/legalization passes are needed.
     RequiredLoweringPassSet& requiredLoweringPassSet = codeGenContext->getRequiredLoweringPassSet();
     requiredLoweringPassSet = {};
@@ -1914,6 +1922,14 @@ Result linkAndOptimizeIR(
     SLANG_PASS(lowerTuples, sink);
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
+
+    // Lowering marks every local variable that can hold a class reference after specialization.
+    // Most of those variables turn out to hold a value whose release the program cannot observe,
+    // such as an `int` or an empty struct. Every type that can hold a reference is a struct, an
+    // array or a class by now, so we can tell which markers the ownership pass needs, and we
+    // remove the others before type legalization takes their values apart.
+    if (doesTargetSupportClassInstances(targetRequest))
+        SLANG_PASS(removeUnobservedKeepAliveMarkers);
 
     // Expand captured parameters for CUDA (including PTX and OptiX) and Metal after tuple
     // lowering, before aggregate parameters are converted to references. Keep the other target
