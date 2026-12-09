@@ -16,6 +16,12 @@ int fragmentOnly()
     return 2;
 }
 
+[require(compute)]
+int computeOnly()
+{
+    return 3;
+}
+
 // `case hlsl:` follows `default` and calls a function that requires GLSL.
 int defaultBeforeCase()
 /*CHECK:
@@ -72,6 +78,26 @@ int defaultBeforeStageCase()
         ^^^^^^ conflicting capability requirement
         ^^^^^^ statement requires capability '{fragment +
 */
+    }
+}
+
+// `default` stands for every stage except the compute stage that the `case` after it names, so
+// a body of `default` that requires the compute stage conflicts with it.
+int defaultRequiresStageOfLaterCase()
+/*CHECK:
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ see definition of 'defaultRequiresStageOfLaterCase'
+*/
+{
+    __stage_switch
+    {
+    default:
+        return computeOnly();
+/*CHECK:
+        ^^^^^^ conflicting capability requirement
+        ^^^^^^ statement requires capability '{compute +
+*/
+    case compute:
+        return 0;
     }
 }
 
