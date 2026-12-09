@@ -553,9 +553,7 @@ void emitVal(ManglingContext* context, Val* val)
 // constraints whose witnesses would depend on the same generic's own clauses, so
 // the constraint graph reachable from a checked generic is shallow; the added
 // emission cost is linear in the generic's own constraint count.
-void emitCanonicalGenericConstraints(
-    ManglingContext* context,
-    DeclRef<GenericDecl> genericDeclRef)
+void emitCanonicalGenericConstraints(ManglingContext* context, DeclRef<GenericDecl> genericDeclRef)
 {
     auto canonicalizedConstraints =
         getCanonicalGenericConstraints2(context->astBuilder, genericDeclRef);
