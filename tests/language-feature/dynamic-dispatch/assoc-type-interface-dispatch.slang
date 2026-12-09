@@ -1,5 +1,6 @@
 // An associated type is bound to an interface, an array of interfaces, or a tuple that holds one.
-// Values of that type cross dispatched calls, directly and through a local array.
+// Values of that type cross dispatched calls as results and as `in` and `inout` arguments, and
+// `runInLocalArray` keeps them in a local array between the calls.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
@@ -32,10 +33,18 @@ IBar makeBar(int k)
     return C();
 }
 
+IBar flipBar(IBar bar)
+{
+    if (bar.value() == 1.0f)
+        return C();
+    return B(1.0f);
+}
+
 interface IFoo
 {
     associatedtype Data;
     Data make(int k);
+    void flip(inout Data d);
     float use(Data d);
 }
 
@@ -43,6 +52,7 @@ struct Plain : IFoo
 {
     typealias Data = float;
     float make(int k) { return 7.0f; }
+    void flip(inout float d) { d = -d; }
     float use(float d) { return d; }
 }
 
@@ -50,6 +60,7 @@ struct WithInterface : IFoo
 {
     typealias Data = IBar;
     IBar make(int k) { return makeBar(k); }
+    void flip(inout IBar d) { d = flipBar(d); }
     float use(IBar d) { return d.value(); }
 }
 
@@ -61,6 +72,7 @@ struct WithArray : IFoo
         IBar r[2] = { makeBar(k), makeBar(k + 1) };
         return r;
     }
+    void flip(inout IBar d[2]) { d[0] = flipBar(d[0]); }
     float use(IBar d[2]) { return d[0].value() + d[1].value(); }
 }
 
@@ -74,6 +86,7 @@ struct WithTuple : IFoo
         t._1 = 0.5f;
         return t;
     }
+    void flip(inout Tuple<IBar, float> d) { d._0 = flipBar(d._0); }
     float use(Tuple<IBar, float> d) { return d._0.value() + d._1; }
 }
 
@@ -90,7 +103,8 @@ IFoo makeFoo(int k)
 
 float run<T : IFoo>(T foo, int k)
 {
-    let d = foo.make(k);
+    var d = foo.make(k);
+    foo.flip(d);
     return foo.use(d);
 }
 
@@ -114,12 +128,13 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     outputBuffer[2 * tid.x + 1] = runInLocalArray(foo, k);
 }
 
-// Thread k uses implementation k. `makeBar` returns a `B` (1) for odd k and a `C` (2) for even k.
-// CHECK: 7.0
+// Thread k uses implementation k. `makeBar` returns a `B` (1) for odd k and a `C` (2) for even k,
+// and `flipBar` swaps the two.
+// CHECK: -7.0
 // CHECK-NEXT: 14.0
-// CHECK-NEXT: 1.0
+// CHECK-NEXT: 2.0
 // CHECK-NEXT: 3.0
-// CHECK-NEXT: 3.0
+// CHECK-NEXT: 2.0
 // CHECK-NEXT: 6.0
-// CHECK-NEXT: 1.5
+// CHECK-NEXT: 2.5
 // CHECK-NEXT: 4.0

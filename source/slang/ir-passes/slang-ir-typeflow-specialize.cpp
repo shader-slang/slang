@@ -604,15 +604,12 @@ bool isConcreteType(IRInst* inst)
 
 // Returns true if `type` is a placeholder rather than a fixed type: an associated type looked up
 // from a witness table, the type of an opened existential, `This`, or a generic type parameter.
-// We also accept the forms into which an earlier type-flow run rewrites these placeholders.
 //
 static bool isTypeVariable(IRInst* type)
 {
     type = unwrapAttributedType(type);
     if (!type)
         return false;
-    if (as<IRUntaggedUnionType>(type))
-        return true;
     if (isConcreteType(type))
         return false;
 
@@ -1098,21 +1095,11 @@ struct TypeFlowSpecializationContext
     //
     IRUntaggedUnionType* makeUntaggedUnionType(IRTypeSet* typeSet, SourceLoc loc = SourceLoc())
     {
-        IRBuilder builder(module);
-        return builder.getUntaggedUnionType(makePayloadTypeSet(typeSet, loc));
-    }
-
-    // Returns `typeSet` with each type replaced by its payload type.
-    IRTypeSet* makePayloadTypeSet(IRTypeSet* typeSet, SourceLoc loc)
-    {
-        if (auto cached = payloadTypeSetCache.tryGetValue(typeSet))
-            return *cached;
-
-        auto result = mapTypesInSet(
+        auto payloadTypeSet = mapTypesInSet(
             typeSet,
             [&](IRInst* type) -> IRInst* { return getPayloadTypeOrSelf(type, loc); });
-        payloadTypeSetCache[typeSet] = result;
-        return result;
+        IRBuilder builder(module);
+        return builder.getUntaggedUnionType(payloadTypeSet);
     }
 
     // Returns `typeSet` with each lazily translated type, such as a backward context, translated.
@@ -1257,7 +1244,7 @@ struct TypeFlowSpecializationContext
         return (IRType*)type;
     }
 
-    // Report error 41014 for `type`, which has no payload type, at most once per type.
+    // Reports error 41014 for `type`, which has no payload type, at most once per type.
     void diagnoseUnsupportedPayloadType(IRInst* type, SourceLoc loc)
     {
         if (diagnosedUnsupportedPayloadTypes.add(type))
@@ -8758,10 +8745,6 @@ struct TypeFlowSpecializationContext
 
     // Non-concrete types that `getPayloadType` already diagnosed as having no payload type.
     HashSet<IRInst*> diagnosedUnsupportedPayloadTypes;
-
-    // Memoizes `makePayloadTypeSet`. Type sets are hash-consed, so the key identifies the set, as
-    // in `taggedUnionTypeCache`.
-    Dictionary<IRTypeSet*, IRTypeSet*> payloadTypeSetCache;
 
     // Emit error 33180 for an invalid existential specialization, deduplicating by `dedupKey`.
     // Returns true if the diagnostic was emitted (first time for this key).
