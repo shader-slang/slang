@@ -198,10 +198,28 @@ struct Violation
     // The field, parameter, array or variable that the diagnostic names.
     String name;
 
-    // The constructed type, which only `SynthesizedConstructorDoesNotInitializeField` names.
-    String typeName;
-
     SourceLoc location;
+
+    // Return whether the diagnostic names the constructed type in addition to the field.
+    bool namesConstructedType() const
+    {
+        return kind == Kind::SynthesizedConstructorDoesNotInitializeField;
+    }
+
+    String const& getConstructedTypeName() const
+    {
+        SLANG_RELEASE_ASSERT(namesConstructedType());
+        return m_constructedTypeName;
+    }
+
+    void setConstructedTypeName(String const& typeName)
+    {
+        SLANG_RELEASE_ASSERT(namesConstructedType());
+        m_constructedTypeName = typeName;
+    }
+
+private:
+    String m_constructedTypeName;
 };
 
 void reportViolation(DiagnosticSink* sink, Violation const& violation)
@@ -217,7 +235,7 @@ void reportViolation(DiagnosticSink* sink, Violation const& violation)
     case Violation::Kind::SynthesizedConstructorDoesNotInitializeField:
         sink->diagnose(Diagnostics::SynthesizedConstructorDoesNotInitializeClassReferenceField{
             .fieldName = violation.name,
-            .typeName = violation.typeName,
+            .typeName = violation.getConstructedTypeName(),
             .location = violation.location,
         });
         break;
@@ -629,7 +647,15 @@ struct ClassReferenceInitializationChecker
         operands.add(storage.valueType);
         operands.add(builder.getIntValue(builder.getIntType(), IRIntegerValue(violation.kind)));
         operands.add(builder.getStringValue(violation.name.getUnownedSlice()));
-        operands.add(builder.getStringValue(violation.typeName.getUnownedSlice()));
+
+
+        // The operand for the name of the constructed type is empty for a violation whose
+        // diagnostic does not name it.
+        String constructedTypeName;
+        if (violation.namesConstructedType())
+            constructedTypeName = violation.getConstructedTypeName();
+        operands.add(builder.getStringValue(constructedTypeName.getUnownedSlice()));
+
         for (auto key : storage.slots[slot].path)
             operands.add(key);
         auto check = builder.emitIntrinsicInst(
@@ -720,7 +746,7 @@ struct ClassReferenceInitializationChecker
             {
                 // A synthesized constructor has no source of its own, so we point at the field.
                 violation.kind = Violation::Kind::SynthesizedConstructorDoesNotInitializeField;
-                violation.typeName = getTypeName(constructedType);
+                violation.setConstructedTypeName(getTypeName(constructedType));
                 SourceLoc loc = slotPath.getCount() ? slotPath[0]->sourceLoc : SourceLoc();
                 if (!loc.isValid())
                     loc = constructedType->sourceLoc;
@@ -1141,7 +1167,10 @@ void reportDeferredChecks(
             Violation violation;
             violation.kind = Violation::Kind(getIntVal(check->getViolationKindOperand()));
             violation.name = check->getNameOperand()->getStringSlice();
-            violation.typeName = check->getTypeNameOperand()->getStringSlice();
+            if (violation.namesConstructedType())
+            {
+                violation.setConstructedTypeName(check->getTypeNameOperand()->getStringSlice());
+            }
             violation.location = check->sourceLoc.isValid() ? check->sourceLoc : code->sourceLoc;
 
             StringBuilder key;
