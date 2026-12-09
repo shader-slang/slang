@@ -1,4 +1,4 @@
-//TEST(compute):COMPARE_COMPUTE(targets=all-cuda-cpu-llvm):-shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all-cuda-cpu-llvm):-shaderobj -output-using-type
 
 //TEST_INPUT: set g_texture = Texture2D(size=8, content = one)
 //TEST_INPUT: set g_sampler = Sampler

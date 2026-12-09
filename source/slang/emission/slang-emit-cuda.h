@@ -17,12 +17,14 @@ public:
     void requireBaseType(BaseType baseType) { m_baseTypeFlags |= _getFlag(baseType); }
     void requireBfloat16() { m_requireBF16 = true; }
     void requireFp8() { m_requireFp8 = true; }
+    void requireOptiX() { m_requireOptix = true; }
     bool isBaseTypeRequired(BaseType baseType)
     {
         return (m_baseTypeFlags & _getFlag(baseType)) != 0;
     }
     bool isFp8Required() { return m_requireFp8; }
     bool isBfloat16Required() { return m_requireBF16; }
+    bool isOptiXRequired() { return m_requireOptix; }
     void requireBaseTypes(BaseTypeFlags flags) { m_baseTypeFlags |= flags; }
 
     /// Ensure that the generated code is compiled for at least CUDA SM `version`
@@ -38,6 +40,7 @@ protected:
     static BaseTypeFlags _getFlag(BaseType baseType) { return BaseTypeFlags(1) << int(baseType); }
     bool m_requireBF16 = false;
     bool m_requireFp8 = false;
+    bool m_requireOptix = false;
     BaseTypeFlags m_baseTypeFlags = 0;
 };
 
@@ -86,6 +89,7 @@ protected:
     virtual void emitEntryPointAttributesImpl(
         IRFunc* irFunc,
         IREntryPointDecoration* entryPointDecor) SLANG_OVERRIDE;
+    virtual void emitPostKeywordTypeAttributesImpl(IRInst* inst) SLANG_OVERRIDE;
 
     virtual void emitRateQualifiersAndAddressSpaceImpl(IRRate* rate, AddressSpace addressSpace)
         SLANG_OVERRIDE;

@@ -1,4 +1,3 @@
-//TEST_CATEGORY(wave, compute)
 
 //TEST:COMPARE_COMPUTE(targets=dx12):-profile sm_6_5
 //TEST:COMPARE_COMPUTE(targets=vk):-render-feature subgroup-partitioned-ext

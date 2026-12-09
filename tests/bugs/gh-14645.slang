@@ -8,7 +8,7 @@
 // the second texture must leave its texel unchanged, and a runtime index that selects the
 // padding lane past a `float3` element type must leave that texel unchanged too.
 
-//TEST(compute, vulkan):COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUF):-compute -shaderobj
+//TEST:COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUF):-compute -shaderobj
 
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -entry computeMain -stage compute
