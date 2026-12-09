@@ -1,6 +1,4 @@
-// TODO(triage): The test uses `-stage compute` for an entry point that returns `float4 : SV_Target`, and
-// the Metal compiler rejects it ("invalid return type 'computeOutput_0' for kernel function").
-// TEST:SIMPLE(filecheck=METAL,no-downstream-validation): -stage compute -entry computeMain -target metal
+// TEST:SIMPLE(filecheck=METAL): -stage compute -entry computeMain -target metal
 // TEST:REFLECTION(filecheck=REFLECT): -stage compute -entry computeMain  -target metal
 
 // ------------------------
@@ -45,7 +43,13 @@ Sampler2D explicitBindingSampler : register(t4): register(s3);
 // REFLECT-NOT:}
 // REFLECT: {"kind": "samplerState", "index": 3}
 
-float4 computeMain() : SV_Target
+// ------------------------
+// The compute shader writes the result to a texture, because it cannot return a value
+// and the compiler would remove the samples otherwise.
+RWTexture2D<float4> outputTexture;
+
+[numthreads(1, 1, 1)]
+void computeMain()
 {
-    return sampler.Sample(float2(0, 0)) + explicitBindingSampler.Sample(float2(0, 0)) + followingTexture.Sample(followingSamplerState, float2(0,0));
+    outputTexture[uint2(0, 0)] = sampler.Sample(float2(0, 0)) + explicitBindingSampler.Sample(float2(0, 0)) + followingTexture.Sample(followingSamplerState, float2(0, 0));
 }
