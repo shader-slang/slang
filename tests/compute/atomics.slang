@@ -1,6 +1,6 @@
 // atomics.slang
 
-//TEST(compute):COMPARE_COMPUTE(targets=all-cpu-wgpu-llvm):-shaderobj
+//TEST:COMPARE_COMPUTE(targets=all-cpu-wgpu-llvm):-shaderobj
 //TEST:COMPARE_COMPUTE(targets=metal):
 // Not supported in WGSL: Use of traditional atomics intrinsics (InterlockedXXX functions)
 // Not supported in LLVM: atomics are not currently available

@@ -1,6 +1,6 @@
 
 // On Vulkan, we can only test float type for now because atomicAdd is not supported for half on our CI machine.
-//TEST(metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-output-using-type -xslang -experimental-feature -xslang -DUNIT_TEST -xslang -DTEST_HALF=0
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-output-using-type -xslang -experimental-feature -xslang -DUNIT_TEST -xslang -DTEST_HALF=0
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type -xslang -DTEST_HALF=0
 
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUFFER):-output-using-type -xslang -experimental-feature -xslang -DUNIT_TEST -xslang -DTEST_HALF=0

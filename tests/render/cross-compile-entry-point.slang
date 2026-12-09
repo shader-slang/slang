@@ -1,4 +1,4 @@
-//TEST(render):COMPARE_HLSL_CROSS_COMPILE_RENDER:
+//TEST:COMPARE_HLSL_CROSS_COMPILE_RENDER:
 
 
 // This is a test to ensure that we can cross-compile a complete entry point.
@@ -62,7 +62,7 @@ VertexStageOutput vertexMain(VertexStageInput input)
 	output.sv_position = mul(modelViewProjection, float4(position, 1.0));
 
 	return output;
-	
+
 }
 
 // Fragment Shader

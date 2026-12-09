@@ -1960,6 +1960,13 @@ public:
     /// Is `item` usable as a static member?
     bool isUsableAsStaticMember(LookupResultItem const& item);
 
+    /// Create a local temporary variable that is initialized with `expr`, and return it.
+    ///
+    /// The variable is not bound to an expression yet: the caller adds a `LetExpr` for it to the
+    /// expression-local scope.
+    ///
+    VarDecl* createLocalTempVar(Expr* expr);
+
     /// Move `expr` into a temporary variable and execute `func` on that variable.
     ///
     /// Returns an expression that wraps both the creation and initialization of
@@ -4424,9 +4431,9 @@ public:
         Expr** outExpr);
 
     Expr* _createCtorInvokeExpr(Type* toType, const SourceLoc& loc, const List<Expr*>& coercedArgs);
-    bool _hasExplicitConstructor(StructDecl* structDecl, bool checkBaseType);
+    bool _hasExplicitConstructor(AggTypeDecl* aggTypeDecl, bool checkBaseType);
     ConstructorDecl* _getSynthesizedConstructor(
-        StructDecl* structDecl,
+        AggTypeDecl* aggTypeDecl,
         ConstructorDecl::ConstructorFlavor flavor);
     bool isCStyleType(Type* type, HashSet<Type*>& isVisit);
 
@@ -4806,6 +4813,10 @@ struct SemanticsDeclVisitorBase : public SemanticsVisitor
     void checkModule(ModuleDecl* programNode);
 
     ConstructorDecl* createCtor(AggTypeDecl* decl, DeclVisibility ctorVisibility);
+
+    /// Add the destroy function of the class `decl` to its members, and return it; see
+    /// `findClassDestroyFunc`.
+    FuncDecl* createClassDestroyFunc(ClassDecl* decl);
 };
 
 bool isUnsizedArrayType(Type* type);

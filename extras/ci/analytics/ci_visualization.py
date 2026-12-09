@@ -740,6 +740,10 @@ def generate_index(data, output_dir):
         count = len(data["jobs_by_month"][month])
         months_html += f'<li><a href="month_{month}.html">{month}</a> ({count} jobs)</li>\n'
 
+    test_coverage_link = ""
+    if os.path.isfile(os.path.join(output_dir, "slang-tests-ci", "index.html")):
+        test_coverage_link = '  <li><a href="slang-tests-ci/">slang-test CI coverage</a></li>'
+
     body = f"""
 <h1>Slang CI Analytics</h1>
 <p style="color:#6c757d">Last updated: {data['generated_at']}. CI workflow only. Excludes skipped jobs. Data range: {dates[0] if dates else 'N/A'} to {dates[-1] if dates else 'N/A'}.</p>
@@ -754,6 +758,7 @@ def generate_index(data, output_dir):
 <h2>Pages</h2>
 <ul>
   <li><a href="statistics.html">Statistics &amp; Trends</a></li>
+{test_coverage_link}
 </ul>
 
 <h2>Monthly Timelines</h2>

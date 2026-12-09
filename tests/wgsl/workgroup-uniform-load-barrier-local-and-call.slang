@@ -12,8 +12,8 @@
 //TEST:SIMPLE(filecheck=TINT): -target wgsl-spirv-asm -stage compute -entry computeMain -O0
 //TEST:SIMPLE(filecheck=PLAIN): -target wgsl -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=PLAIN): -target wgsl -stage compute -entry computeMain -O0
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-wgpu -compute -shaderobj -output-using-type
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE_EX(targets=wgpu, filecheck-buffer=BUF):-compute -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUF):-compute -shaderobj -output-using-type
 
 // TINT: OpControlBarrier
 

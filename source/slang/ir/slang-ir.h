@@ -2267,11 +2267,13 @@ public:
     //
     // Adding or removing AST classes changes the sequential `ASTNodeType` values. We raise the
     // minimum supported version when those values change so older modules are rejected before
-    // their node IDs can be decoded as different AST classes.
-    // Version 46 appends `IRWorkgroupUniformLoad`. Its stable opcode is appended, so the reader
-    // can continue to load version-45 modules.
-    const static UInt k_minSupportedModuleVersion = 45;
-    const static UInt k_maxSupportedModuleVersion = 46;
+    // their node IDs can be decoded as different AST classes. We also raise it when the compiler
+    // starts to rely on content that every module of the new version has and older modules
+    // lack, such as the destroy function that semantic checking adds to each class.
+    // Version 48 appends `IRWorkgroupUniformLoad`. Its stable opcode is appended, so the reader
+    // can continue to load version-47 modules.
+    const static UInt k_minSupportedModuleVersion = 46;
+    const static UInt k_maxSupportedModuleVersion = 48;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

@@ -1,4 +1,4 @@
-//TEST(compute):COMPARE_COMPUTE(targets=cpu+vk,filecheck-buffer=CHECK):-output-using-type -g0
+//TEST:COMPARE_COMPUTE(targets=cpu+vk,filecheck-buffer=CHECK):-output-using-type -g0
 //TEST:SIMPLE(filecheck=FOLD):-target spirv-asm -entry computeMain -stage compute
 
 // IR SCCP folds integer and bool comparisons in the type of their operands. For each integer type
