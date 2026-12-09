@@ -11,9 +11,10 @@
 //
 // The emitter also keeps `var` for temporaries whose emission shape `let` forbids: the
 // no-initializer declarations of LoadFromUninitializedMemory/Poison/DefaultConstruct (pinned
-// by tests/bugs/metal-return-value-lost.slang's `var _S1 : Vec_0;` check) and the
-// declare-then-store-element-wise SwizzleSet/UpdateElement temporaries (no ordinary WGSL-path
-// source produces them; the exclusion is defensive).
+// by the WGSL-prefix check `var [[RET:_S[0-9]+]] : Vec_0;` at
+// tests/bugs/metal-return-value-lost.slang:80) and the declare-then-store-element-wise
+// SwizzleSet/UpdateElement temporaries (no ordinary WGSL-path source produces them; the
+// exclusion is defensive).
 
 RWStructuredBuffer<float4> data;
 
