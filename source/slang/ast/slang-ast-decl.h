@@ -304,6 +304,15 @@ class ContainerDecl : public Decl
         Index index,
         VarDecl* backingVarDecl);
 
+    /// Insert the constraints split off `original` (`T : A & B` -> `T : A`, `T : B`) right
+    /// after it. Appending is not enough: constraints are lowered in member order, and a later
+    /// `U : IFoo<T>` needs the witnesses of all of them. The parser cannot do the split, since
+    /// the conjunction may be hidden behind a typealias.
+    ///
+    void _insertFlattenedConstraintDeclsAfter(
+        GenericTypeConstraintDecl* original,
+        List<GenericTypeConstraintDecl*> const& splitConstraints);
+
     // TODO: The following should be a private member, but currently
     // we have auto-generated code for things like dumping and serialization
     // that expect to have access to it.
@@ -1244,6 +1253,23 @@ InterfaceDecl* findParentInterfaceDecl(Decl* decl);
 bool isGenericConstraintParameterDecl(Decl* decl);
 
 bool isLocalVar(const Decl* decl);
+
+/// The name of the member function that semantic checking adds to every class to destroy an
+/// instance once its last reference is released. User code cannot spell the name, so it never
+/// collides with a declared member.
+extern const UnownedStringSlice kClassDestroyFuncName;
+
+/// Return the destroy function of the class `classDecl`, or null if semantic checking has not
+/// added it yet.
+///
+/// Consider `class Node { int value; Node next; }`. Semantic checking adds a member
+/// `void $destroy()` with an empty body to `Node`, and lowering makes that body free the object.
+/// The function is an ordinary member, so it gets its linkage name, its generic parameters, and
+/// its import into another module the way every member function does.
+FuncDecl* findClassDestroyFunc(ClassDecl* classDecl);
+
+/// Return whether `decl` is the destroy function of a class; see `findClassDestroyFunc`.
+bool isClassDestroyFunc(Decl* decl);
 
 
 void addSiblingScopeForContainerDecl(ASTBuilder* builder, Scope* destScope, ContainerDecl* source);

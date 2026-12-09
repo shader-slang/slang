@@ -236,18 +236,24 @@ IRInst* upcastSet(IRBuilder* builder, IRInst* arg, IRType* destInfo)
 
         if (argTupleType != destTupleType)
         {
-            UInt argElementCount = argTupleType->getOperandCount();
+            // The name sentinel of a named tuple is not an element, so it gets a poison operand, as
+            // in `convertStructToNamedTuple`.
+            //
+            auto nameSentinel = findTupleNameSentinel(argTupleType);
+            SLANG_RELEASE_ASSERT(nameSentinel == findTupleNameSentinel(destTupleType));
+            UInt argElementCount = argTupleType->getOperandCount() - (nameSentinel ? 1 : 0);
 
             List<IRInst*> upcastedElements;
-            upcastedElements.setCount((Index)argElementCount);
+            upcastedElements.reserve((Index)argTupleType->getOperandCount());
             for (UInt i = 0; i < argElementCount; i++)
             {
                 auto argElementType = (IRType*)argTupleType->getOperand(i);
                 auto destElementType = (IRType*)destTupleType->getOperand(i);
                 auto argElement = builder->emitGetTupleElement(argElementType, arg, i);
-                auto upcastedElement = upcastSet(builder, argElement, destElementType);
-                upcastedElements[(Index)i] = upcastedElement;
+                upcastedElements.add(upcastSet(builder, argElement, destElementType));
             }
+            if (nameSentinel)
+                upcastedElements.add(builder->getPoison(nameSentinel));
 
             return builder->emitMakeTuple(destTupleType, upcastedElements);
         }

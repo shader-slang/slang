@@ -251,9 +251,8 @@ For a quick reference, follow the instructions below.
    ```
 3. Run `slang-test` with multiple threads. This may take 10 minutes or less depending on the performance of your computer.
    ```
-   C:\git\slang> build\Release\bin\slang-test.exe -use-test-server -server-count 8
+   C:\git\slang> build\Release\bin\slang-test.exe -use-test-server
    ```
-   > Note: If you increase `-server-count` to more than 16, you may find some of the tests randomly fail. This is a known issue on the graphics driver side.
 4. Check whether the tests finished as expected.
 
 #### Linux
@@ -265,7 +264,7 @@ For a quick reference, follow the instructions below.
    ```
 2. Run `slang-test` with multiple threads. This may take 10 minutes or less depending on the performance of your computer.
    ```
-   $ ./build/Release/bin/slang-test -use-test-server -server-count 8
+   $ ./build/Release/bin/slang-test -use-test-server
    ```
 3. Check whether the tests finished as expected.
 

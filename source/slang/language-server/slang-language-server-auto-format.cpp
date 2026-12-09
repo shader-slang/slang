@@ -84,10 +84,10 @@ List<TextRange> extractFormattingExclusionRanges(UnownedStringSlice text)
     for (;;)
     {
         auto headerToken = lexer.lexToken();
-        if (headerToken.type == TokenType::EndOfFile)
+        if (headerToken.getTypeTag() == TokenType::EndOfFile)
             break;
-        if (headerToken.type != TokenType::Identifier ||
-            headerToken.getContent() != toSlice("spirv_asm"))
+        if (headerToken.getTypeTag() != TokenType::Identifier ||
+            headerToken.getLogicalSpelling() != toSlice("spirv_asm"))
         {
             continue;
         }
@@ -99,9 +99,9 @@ List<TextRange> extractFormattingExclusionRanges(UnownedStringSlice text)
         for (;;)
         {
             auto token = lexer.lexToken();
-            if (token.type == TokenType::EndOfFile)
+            if (token.getTypeTag() == TokenType::EndOfFile)
                 break;
-            switch (token.type)
+            switch (token.getTypeTag())
             {
             case TokenType::RBrace:
                 braceCounter--;
@@ -130,7 +130,7 @@ List<TextRange> extractFormattingExclusionRanges(UnownedStringSlice text)
             }
         }
     breakLabel:;
-        if (endToken.type == TokenType::RBrace)
+        if (endToken.getTypeTag() == TokenType::RBrace)
         {
             TextRange range;
             range.offsetStart = startToken.getLoc().getRaw();

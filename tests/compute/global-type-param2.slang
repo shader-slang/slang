@@ -1,4 +1,4 @@
-//DISABLED_TEST(smoke,compute):COMPARE_COMPUTE:
+//DISABLED_TEST:COMPARE_COMPUTE:
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 //TEST_INPUT: cbuffer(data=[0.5 0 0 0], stride=4):name existingBuffer
@@ -11,7 +11,7 @@
 //TEST_INPUT: type Impl
 
 
-/* Testing this scenario: 
+/* Testing this scenario:
 The ProgramLayout before specializeIRForEntryPoint() has no global cbuffer
 allocated because the program before specialization does not define any
 global uniform variables.

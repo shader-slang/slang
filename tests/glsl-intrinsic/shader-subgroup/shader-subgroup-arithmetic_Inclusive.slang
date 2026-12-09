@@ -8,19 +8,17 @@
 // not testing cpp due to missing impl
 //DISABLE_TEST:SIMPLE_EX(filecheck=CHECK_CPP): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-arithmetic_Inclusive.slang -stage compute -entry computeMain -target cpp -DTARGET_CPP
 
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=BUF):-vk -compute -entry computeMain -source-language glsl
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=BUF):-vk -compute -entry computeMain -source-language glsl -emit-spirv-directly
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=BUF):-wgpu -compute -entry computeMain -source-language glsl -xslang -DWGPU
+//TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-entry computeMain -source-language glsl
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl
 
 // Not testing because CI runners may not support Metal's intrinsics.
-//DISABLE_TEST(compute):COMPARE_COMPUTE(filecheck-buffer=BUF):-metal -compute -entry computeMain -source-language glsl -xslang -DMETAL
 
 #version 430
 
-#if 1                        \
-    && !defined(TARGET_HLSL) \
-    && !defined(TARGET_CUDA) \
-    && !defined(WGPU)        \
+#if 1                         \
+    && !defined(TARGET_HLSL)  \
+    && !defined(TARGET_CUDA)  \
+    && !defined(TARGETS_WGPU) \
     && !defined(METAL)
 // hlsl does not treat boolean types with subgroup.* as a logical operator
 // cuda, wgsl, and metal is missing an implementation
@@ -108,7 +106,7 @@ bool test1Arithmetic() {
         & subgroupInclusiveMul(T(1)) == T(1)
 
         // WGSL and Metal does not support inclusive min/max
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(METAL)
         & subgroupInclusiveMin(T(1)) == T(1)
         & subgroupInclusiveMax(T(1)) == T(1)
 #endif
@@ -123,7 +121,7 @@ bool testVArithmetic() {
         // & subgroupInclusiveMul(gvec(T(1))) == gvec(T(1))
 
         // WGSL and Metal does not support inclusive min/max
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(METAL)
         & subgroupInclusiveMin(gvec(T(1))) == gvec(T(1))
         & subgroupInclusiveMax(gvec(T(1))) == gvec(T(1))
 #endif
@@ -150,7 +148,7 @@ bool testArithmetic() {
         // & testVArithmetic<uint, 4>()
 
         // Disabled on WGPU and Metal as these built-in types are not supported as of time of writing.
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(METAL)
         & test1Arithmetic<double>() // WARNING: intel GPU's lack FP64 support
         & testVArithmetic<double, 2>()
         & testVArithmetic<double, 3>()
@@ -174,7 +172,7 @@ bool testArithmetic() {
 #endif
 
         // Disabled on WGPU as these built-in types are not supported as of time of writing.
-#if !defined (WGPU)
+#if !defined (TARGETS_WGPU)
         & test1Arithmetic<uint16_t>()
         & testVArithmetic<uint16_t, 2>()
         & testVArithmetic<uint16_t, 3>()
@@ -193,7 +191,7 @@ void computeMain()
 
     bool res0 = true
     // WGSL and Metal does not support bitwise inclusive intrinsics.
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(METAL)
             & testLogical()
 #endif
             ;
