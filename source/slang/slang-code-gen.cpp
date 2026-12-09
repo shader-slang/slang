@@ -595,6 +595,10 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
             {
                 options.flags |= CompileOptions::Flag::EnableFloat8;
             }
+            if (cudaTracker->isOptiXRequired())
+            {
+                options.flags |= CompileOptions::Flag::RequiresOptix;
+            }
         }
         else if (ShaderExtensionTracker* glslTracker = as<ShaderExtensionTracker>(extensionTracker))
         {
@@ -956,10 +960,7 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
             }
         }
 
-        // The generated code needs the OptiX headers for ray-tracing stages, and for compute
-        // code that uses OptiX cooperative vectors (`optix_coopvec` capability).
-        if (options.pipelineType == DownstreamCompileOptions::PipelineType::RayTracing ||
-            getTargetCaps().implies(CapabilityAtom::optix_coopvec))
+        if (options.pipelineType == DownstreamCompileOptions::PipelineType::RayTracing)
         {
             options.flags |= DownstreamCompileOptions::Flag::RequiresOptix;
         }

@@ -347,14 +347,14 @@ struct CapabilityDefParser
         nextToken = m_tokenReader.advanceToken();
         if constexpr (ContainsOption<advanceOptions, AdvanceOptions::SkipComments>())
         {
-            while (nextToken.type == TokenType::BlockComment ||
-                   nextToken.type == TokenType::LineComment)
+            while (nextToken.getTypeTag() == TokenType::BlockComment ||
+                   nextToken.getTypeTag() == TokenType::LineComment)
                 nextToken = m_tokenReader.advanceToken();
         }
-        if (nextToken.type != type)
+        if (nextToken.getTypeTag() != type)
         {
             m_sink->diagnose(
-                nextToken.loc,
+                nextToken.getLoc(),
                 Diagnostics::unexpectedTokenExpectedTokenType,
                 nextToken,
                 type);
@@ -378,13 +378,13 @@ struct CapabilityDefParser
             SLANG_RETURN_ON_FAIL(
                 readToken<AdvanceOptions::SkipComments>(TokenType::Identifier, nameToken));
             CapabilityDef* def = nullptr;
-            if (m_mapNameToCapability.tryGetValue(nameToken.getContent(), def))
+            if (m_mapNameToCapability.tryGetValue(nameToken.getLogicalSpelling(), def))
             {
                 expr.atoms.add(def);
             }
             else
             {
-                m_sink->diagnose(nameToken.loc, Diagnostics::undefinedIdentifier, nameToken);
+                m_sink->diagnose(nameToken.getLoc(), Diagnostics::undefinedIdentifier, nameToken);
                 return SLANG_FAIL;
             }
             if (!(advanceIf<AdvanceOptions::SkipComments>(TokenType::OpAdd)))
@@ -452,7 +452,7 @@ struct CapabilityDefParser
 
     SlangResult parseDefs()
     {
-        auto tokens = m_lexer->lexAllMarkupTokens();
+        auto tokens = m_lexer->lexAllMarkupLexemes();
         m_tokenReader = TokenReader(tokens);
         AutoDocInfo successiveComments = AutoDocInfo();
         HumaneSourceLoc successiveCommentLine = {};
@@ -469,28 +469,28 @@ struct CapabilityDefParser
             RefPtr<CapabilityDef> def = new CapabilityDef();
             def->sharedContext = &m_sharedContext;
             def->flavor = CapabilityFlavor::Normal;
-            if (nextToken.getContent() == "alias")
+            if (nextToken.getLogicalSpelling() == "alias")
             {
                 def->flavor = CapabilityFlavor::Alias;
             }
-            else if (nextToken.getContent() == "abstract")
+            else if (nextToken.getLogicalSpelling() == "abstract")
             {
                 def->flavor = CapabilityFlavor::Abstract;
             }
-            else if (nextToken.getContent() == "def")
+            else if (nextToken.getLogicalSpelling() == "def")
             {
                 def->flavor = CapabilityFlavor::Normal;
             }
-            else if (nextToken.type == TokenType::BlockComment)
+            else if (nextToken.getTypeTag() == TokenType::BlockComment)
             {
                 // Do not auto-document
                 continue;
             }
-            else if (nextToken.type == TokenType::LineComment)
+            else if (nextToken.getTypeTag() == TokenType::LineComment)
             {
                 // Auto-document if the preceeding token to an identifier is '///'
                 // complete rules described in `source\slang\slang-capabilities.capdef`
-                auto commentContent = nextToken.getContent();
+                auto commentContent = nextToken.getLogicalSpelling();
 
                 // remove "//"
                 commentContent = commentContent.subString(2, commentContent.getLength() - 2);
@@ -532,20 +532,20 @@ struct CapabilityDefParser
                 }
                 continue;
             }
-            else if (nextToken.type == TokenType::EndOfFile)
+            else if (nextToken.getTypeTag() == TokenType::EndOfFile)
             {
                 break;
             }
             else
             {
-                m_sink->diagnose(nextToken.loc, Diagnostics::unexpectedToken, nextToken);
+                m_sink->diagnose(nextToken.getLoc(), Diagnostics::unexpectedToken, nextToken);
                 return SLANG_FAIL;
             }
 
             Token nameToken;
             SLANG_RETURN_ON_FAIL(
                 readToken<AdvanceOptions::SkipComments>(TokenType::Identifier, nameToken));
-            def->name = nameToken.getContent();
+            def->name = nameToken.getLogicalSpelling();
 
             if (def->flavor == CapabilityFlavor::Normal)
             {
@@ -559,11 +559,14 @@ struct CapabilityDefParser
                     SLANG_RETURN_ON_FAIL(readToken<AdvanceOptions::SkipComments>(
                         TokenType::IntegerLiteral,
                         rankToken));
-                    def->rank = stringToInt(rankToken.getContent());
+                    def->rank = stringToInt(rankToken.getLogicalSpelling());
                 }
                 def->docComment = successiveComments;
                 if (def->docComment.comment.getLength() == 0 && !isInternalDef(def))
-                    m_sink->diagnose(nextToken.loc, Diagnostics::requiresDocComment, def->name);
+                    m_sink->diagnose(
+                        nextToken.getLoc(),
+                        Diagnostics::requiresDocComment,
+                        def->name);
             }
             else if (def->flavor == CapabilityFlavor::Alias)
             {
@@ -571,7 +574,10 @@ struct CapabilityDefParser
                 SLANG_RETURN_ON_FAIL(parseExpr(def->expr));
                 def->docComment = successiveComments;
                 if (def->docComment.comment.getLength() == 0 && !isInternalDef(def))
-                    m_sink->diagnose(nextToken.loc, Diagnostics::requiresDocComment, def->name);
+                    m_sink->diagnose(
+                        nextToken.getLoc(),
+                        Diagnostics::requiresDocComment,
+                        def->name);
             }
             else if (def->flavor == CapabilityFlavor::Abstract)
             {
@@ -584,7 +590,7 @@ struct CapabilityDefParser
             m_defs.add(def);
             if (!m_mapNameToCapability.addIfNotExists(def->name, m_defs.getLast()))
             {
-                m_sink->diagnose(nextToken.loc, Diagnostics::redefinition, def->name);
+                m_sink->diagnose(nextToken.getLoc(), Diagnostics::redefinition, def->name);
                 return SLANG_FAIL;
             }
 
@@ -594,7 +600,7 @@ struct CapabilityDefParser
             else if (!m_sharedContext.ptrOfStage && def->name.equals("stage"))
                 m_sharedContext.ptrOfStage = m_defs.getLast();
 
-            def->sourceLoc = nameToken.loc;
+            def->sourceLoc = nameToken.getLoc();
         }
         validateInternalAtomExternalAtomPair();
         if (m_sink->getErrorCount())
