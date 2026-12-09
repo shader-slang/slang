@@ -16,11 +16,11 @@
 //   - The no-initializer declarations of LoadFromUninitializedMemory/Poison/DefaultConstruct,
 //     which `_emitInstAsDefaultInitializedVar` emits as `var x : T;` with no initializer. An
 //     unconditional read of an uninitialized local produces LoadFromUninitializedMemory —
-//     pinned by the `var x_… : vec4<f32>;` check below. DefaultConstruct (the raw op is a
-//     struct-construction fallback) and Poison (its producers are type placeholders,
-//     dead/error-path replacements, or exotic-type legalization) have no known live
-//     function-local producer from ordinary source on this path, so those two arms are
-//     accepted unpinned, resting on the call-site audit.
+//     pinned by the `var x_… : vec4<f32>;` check below. DefaultConstruct (the raw op survives
+//     only for types with no decomposable default, or an explicit emitDefaultConstructRaw) and
+//     Poison (its producers are type placeholders, dead/error-path replacements, or exotic-type
+//     legalization) have no known live function-local producer from ordinary source on this
+//     path, so those two arms are accepted unpinned, resting on the call-site audit.
 
 RWStructuredBuffer<float4> data;
 
