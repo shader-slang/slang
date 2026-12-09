@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target cuda -capability optix_coopvec
+//TEST:SIMPLE(filecheck=CHECK): -target cuda -capability optix_coopvec
 
 //TEST:SIMPLE(filecheck=CHECK-PTX): -target ptx -capability optix_coopvec
 

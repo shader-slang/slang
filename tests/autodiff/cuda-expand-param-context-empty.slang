@@ -1,3 +1,5 @@
+// `no-downstream-validation`: the test declares `readGlobalValue` and `accumulateGlobalGradient`
+// with `__target_intrinsic(cuda)`, but the CUDA code does not define them, so NVRTC rejects it.
 //TEST:SIMPLE(filecheck=CUDA,no-downstream-validation): -target cuda -line-directive-mode none -validate-ir
 
 // A custom derivative with no primal parameters has an empty captured-parameter

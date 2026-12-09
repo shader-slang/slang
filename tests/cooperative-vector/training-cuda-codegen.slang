@@ -1,6 +1,4 @@
-// TODO(#14557): Remove `no-downstream-validation` when #14557 is fixed.
-// NVRTC enables OptiX only for ray-tracing stages, so for this compute shader `OptixCoopVec` is undefined.
-//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target cuda -capability optix_coopvec -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK): -target cuda -capability optix_coopvec -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=PTX): -target ptx -capability optix_coopvec -entry computeMain -stage compute
 // PTX output requires NVRTC to find the OptiX headers for a compute stage (issue #14557).
 // PTX: .entry computeMain
