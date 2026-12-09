@@ -58,7 +58,7 @@ return {
 	["Type.Kind.Generic"] = 56,
 	["Type.PtrTypeBase.Ptr"] = 57,
 	["Type.PtrTypeBase.RefParam"] = 58,
-	["Type.PtrTypeBase.BorrowInParam"] = 59,
+	["Type.PtrTypeBase.BorrowInParamBase.BorrowInParam"] = 59,
 	["Type.PtrTypeBase.PseudoPtr"] = 60,
 	["Type.PtrTypeBase.OutParamTypeBase.OutParam"] = 61,
 	["Type.PtrTypeBase.OutParamTypeBase.BorrowInOutParam"] = 62,
@@ -707,7 +707,7 @@ return {
 	["Type.MetalParameterBlockLayout"] = 729,
 	["Type.CUDALayout"] = 730,
 	["Type.LLVMLayout"] = 731,
-  	["makeCombinedTextureSampler"] = 732,
+	["makeCombinedTextureSampler"] = 732,
 	["SPIRVResourceHeap"] = 733,
 	["SPIRVSamplerHeap"] = 734,
 	["SPIRVLoadDescriptorFromHeap"] = 735,
@@ -892,5 +892,13 @@ return {
 	["Type.UntypedBufferResourceType.ByteAddressBufferTypeBase.UnsizedRWByteAddressBuffer"] = 916,
 	["Type.BuiltinGenericType.HLSLStructuredBufferTypeBase.UnsizedStructuredBuffer"] = 917,
 	["Type.BuiltinGenericType.HLSLStructuredBufferTypeBase.UnsizedRWStructuredBuffer"] = 918,
-	["sizedBufferToUnsizedBuffer"] = 919
+	["sizedBufferToUnsizedBuffer"] = 919,
+	["Type.PtrTypeBase.BorrowInParamBase.ByValueBorrowInParam"] = 920,
+	["DebugDeclare"] = 921,
+	["Decoration.AlignmentDecoration"] = 922,
+	["retain"] = 923,
+	["release"] = 924,
+	["freeObject"] = 925,
+	["Decoration.ObjectDestroyFunctionDecoration"] = 926,
+	["Decoration.HoldsClassReference"] = 927
 }

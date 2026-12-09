@@ -1,6 +1,6 @@
 //TEST_CATEGORY(wave, compute)
-//TEST:COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-wgpu -compute -shaderobj -output-using-type
-//TEST:COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-vk -compute -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE_EX(targets=wgpu, filecheck-buffer=CHECK):-compute -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=CHECK):-compute -shaderobj -output-using-type
 
 // WaveActiveAllEqual on bool and bool vectors. WGSL's subgroupBroadcastFirst takes no bool, so
 // the WGSL lowering compares the values as 0/1.

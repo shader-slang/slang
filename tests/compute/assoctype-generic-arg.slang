@@ -1,5 +1,5 @@
-//DISABLED_TEST(compute):COMPARE_COMPUTE:-cpu -shaderobj
-//DISABLED_TEST(compute):COMPARE_COMPUTE: -shaderobj
+//DISABLED_TEST:COMPARE_COMPUTE:-cpu -shaderobj
+//DISABLED_TEST:COMPARE_COMPUTE: -shaderobj
 
 //TEST_INPUT:type AssocImpl
 

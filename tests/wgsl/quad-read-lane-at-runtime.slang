@@ -1,4 +1,4 @@
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-wgpu -compute -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE_EX(targets=wgpu, filecheck-buffer=CHECK):-compute -shaderobj -output-using-type
 
 // Runs the WGSL lowering of QuadReadLaneAt, which broadcasts from all four quad lanes and then
 // selects one (WGSL's quadBroadcast needs a const-expression lane). WGPU only: a lane that differs

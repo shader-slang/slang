@@ -10,8 +10,8 @@
 // Pinned with a `.expected` comparison rather than diagnostic annotations: those are matched by
 // column against a source line, which a diagnostic with no position cannot satisfy.
 
-//TEST:COMPILE: tests/diagnostics/func-type-unsupported-imported-module-lib.slang -o tests/diagnostics/func-type-unsupported-imported-module-lib.slang-module
-//TEST:SIMPLE: -r tests/diagnostics/func-type-unsupported-imported-module-lib.slang-module -target cpp -entry computeMain -stage compute
+//TEST:COMPILE(id=compile): tests/diagnostics/func-type-unsupported-imported-module-lib.slang -o tests/diagnostics/func-type-unsupported-imported-module-lib.slang-module
+//TEST:SIMPLE(wait=compile): -r tests/diagnostics/func-type-unsupported-imported-module-lib.slang-module -target cpp -entry computeMain -stage compute
 
 import "func-type-unsupported-imported-module-lib";
 

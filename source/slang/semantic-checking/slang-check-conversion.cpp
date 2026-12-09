@@ -343,15 +343,18 @@ BuiltinConversionKind SemanticsVisitor::getImplicitConversionBuiltinKind(Decl* d
     return kBuiltinConversion_Unknown;
 }
 
+/// Return whether `type` is a sequence of elements that an initializer list initializes one by
+/// one: an array, a vector, a matrix or a cooperative vector.
+static bool isElementSequenceForInitializerLists(Type* type)
+{
+    type = unwrapModifiedType(type);
+    return as<CoopVectorExpressionType>(type) || as<ArrayExpressionType>(type) ||
+           as<VectorExpressionType>(type) || as<MatrixExpressionType>(type);
+}
+
 bool SemanticsVisitor::isEffectivelyScalarForInitializerLists(Type* type)
 {
-    if (as<CoopVectorExpressionType>(type))
-        return false;
-    if (as<ArrayExpressionType>(type))
-        return false;
-    if (as<VectorExpressionType>(type))
-        return false;
-    if (as<MatrixExpressionType>(type))
+    if (isElementSequenceForInitializerLists(type))
         return false;
 
     if (as<BasicExpressionType>(type))
@@ -401,11 +404,17 @@ bool SemanticsVisitor::shouldUseInitializerDirectly(Type* toType, Expr* fromExpr
     if (isEffectivelyScalarForInitializerLists(toType))
         return true;
 
-    // If the type we are initializing isn't effectively scalar,
-    // but the initialization expression *is*, then it doesn't
-    // seem like direct initialization is intended.
+    // A scalar initializer for an array, vector or matrix is one of its elements and
+    // never the whole value, although a scalar alone converts to a vector or matrix:
+    // `float2 v[2] = {1, 2, 3, 4}` supplies four components, not four vectors.
     //
-    if (isEffectivelyScalarForInitializerLists(fromExpr->type))
+    // Any other aggregate has no such rule, because a scalar may convert to the whole
+    // value, as `1` does in `Optional<int> a[2] = {none, 1}`. The conversion check
+    // below decides that case: a scalar that converts implicitly initializes the
+    // aggregate, and any other scalar initializes its first member.
+    //
+    if (isEffectivelyScalarForInitializerLists(fromExpr->type) &&
+        isElementSequenceForInitializerLists(toType))
         return false;
 
     // Once the above cases are handled, the main thing
@@ -534,10 +543,10 @@ DeclRef<StructDecl> findBaseStructDeclRef(
 }
 
 ConstructorDecl* SemanticsVisitor::_getSynthesizedConstructor(
-    StructDecl* structDecl,
+    AggTypeDecl* aggTypeDecl,
     ConstructorDecl::ConstructorFlavor flavor)
 {
-    for (auto ctor : structDecl->getMembersOfType<ConstructorDecl>())
+    for (auto ctor : aggTypeDecl->getMembersOfType<ConstructorDecl>())
     {
         if (ctor->containsFlavor(flavor))
             return ctor;
@@ -565,6 +574,11 @@ bool SemanticsVisitor::isCStyleType(Type* type, HashSet<Type*>& isVisit)
         as<BasicExpressionType>(type) || isDeclRefTypeOf<EnumDecl>(type).getDecl() ||
         as<PtrType>(type))
         return cacheResult(true);
+
+    // A class type is a reference to an object that only a constructor called by `new` creates,
+    // so there is no class value to build from an initializer list or to default-initialize.
+    if (isDeclRefTypeOf<ClassDecl>(type))
+        return cacheResult(false);
 
     // Slang 2026 language fix: an interface type is not C-style.
     if (isSlang2026OrLater(this))
@@ -952,8 +966,21 @@ bool SemanticsVisitor::createInvokeExprForSynthesizedCtor(
 
             return true;
         }
+        // The constructor call was checked against a temporary sink so that a C-style type can
+        // fall back to the legacy initializer-list logic in `_coerceInitializerList`. For any
+        // other type the errors are final when we build the result expression: we report them
+        // and return `true`, so that the legacy logic does not check the same initializer list
+        // again, as `createInvokeExprForExplicitCtor` does. Consider `S s = { impl, {1, 2, 3} };`
+        // for `struct S { IHelper h; int2 v; }`: the constructor call reports "too many
+        // initializers" for `{1, 2, 3}`, and the legacy logic would report it a second time. A
+        // `canCoerce` probe passes `outExpr == nullptr`; it reports nothing and still lets the
+        // legacy logic decide whether the coercion is viable.
         else if (!isCStyle)
         {
+            if (!outExpr)
+                return false;
+            *outExpr = CreateErrorExpr(ctorInvokeExpr);
+
             Slang::ComPtr<ISlangBlob> blob;
             tempSink.getBlobIfNeeded(blob.writeRef());
             getSink()->diagnoseRaw(
@@ -986,7 +1013,7 @@ bool SemanticsVisitor::createInvokeExprForSynthesizedCtor(
                 }
             }
 
-            return false;
+            return true;
         }
     }
     return false;
@@ -1006,6 +1033,10 @@ bool SemanticsVisitor::_readAggregateValueFromInitializerList(
     // In the case where we need to build a result expression,
     // we will collect the new arguments here
     List<Expr*> coercedArgs;
+
+    // Whether the result default-initializes an interface value in a module where that is
+    // deprecated; see `InitializerListExpr::isDeprecatedInterfaceDefault`.
+    bool isDeprecatedInterfaceDefault = false;
 
     if (isEffectivelyScalarForInitializerLists(toType))
     {
@@ -1035,6 +1066,23 @@ bool SemanticsVisitor::_readAggregateValueFromInitializerList(
             // as an `InitializerListExpr` with zero arguments,
             // and then have the IR generation logic deal with
             // synthesizing default values.
+            //
+            // An interface value has no meaningful default, because there is
+            // no concrete type to dispatch to. Slang 2026 rejects it here, at
+            // the list the module wrote, whether or not anything constructs the
+            // value. Earlier language versions only deprecate it, and there the
+            // empty list may also be one that `constructDefaultConstructorForType`
+            // synthesizes as a default argument, which matters only if a call
+            // omits that argument; we record the case on the list and leave the
+            // warning to IR generation, which materializes each use.
+            if (outToExpr && isDeclRefTypeOf<InterfaceDecl>(toType))
+            {
+                if (isSlang2026OrLater(this))
+                    getSink()->diagnose(Diagnostics::InterfaceDefaultInitializerError{
+                        .expr = fromInitializerListExpr});
+                else
+                    isDeprecatedInterfaceDefault = true;
+            }
         }
     }
     else if (auto toVecType = as<VectorExpressionType>(toType))
@@ -1390,6 +1438,7 @@ bool SemanticsVisitor::_readAggregateValueFromInitializerList(
         toInitializerListExpr->loc = fromInitializerListExpr->loc;
         toInitializerListExpr->type = QualType(toType);
         toInitializerListExpr->args = coercedArgs;
+        toInitializerListExpr->isDeprecatedInterfaceDefault = isDeprecatedInterfaceDefault;
 
         // Wrap initalizer list args if we're creating a non-differentiable struct within a
         // differentiable function.
@@ -1439,6 +1488,17 @@ bool SemanticsVisitor::_coerceInitializerList(
         !canCoerce(toType, fromInitializerListExpr->type, nullptr))
         return _failedCoercion(toType, outToExpr, fromInitializerListExpr, getSink());
 
+    // A class object comes into existence only through `new`, which calls a constructor that
+    // allocates it. Consider `Counter c = {};`: building the value from the list would produce a
+    // handle that refers to no object, so we reject the list, as we reject `Counter()`.
+    if (isDeclRefTypeOf<ClassDecl>(toType))
+    {
+        if (outToExpr)
+            getSink()->diagnose(
+                Diagnostics::ClassCanOnlyBeInitializedWithNew{.expr = fromInitializerListExpr});
+        return false;
+    }
+
     // Try to invoke the user-defined constructor if it exists. This call will
     // report error diagnostics if the used-defined constructor exists but does not
     // match the initialize list.
@@ -1460,11 +1520,14 @@ bool SemanticsVisitor::_coerceInitializerList(
         return true;
     }
 
-    // We will fall back to the legacy logic of initialize list.
+    // We will fall back to the legacy logic of initialize list. A `canCoerce` probe passes
+    // `outToExpr == nullptr`, so we pass no output either, which keeps the probe from building
+    // expressions or reporting the diagnostics that `_readAggregateValueFromInitializerList`
+    // guards on its output.
     Expr* outInitListExpr = nullptr;
     if (!_readAggregateValueFromInitializerList(
             toType,
-            &outInitListExpr,
+            outToExpr ? &outInitListExpr : nullptr,
             fromInitializerListExpr,
             argIndex))
         return false;
