@@ -2,7 +2,7 @@
 // entry point parameters.
 
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -entry computeMain -target cuda
-// TODO(triage): Remove `no-downstream-validation` when the Metal output compiles. The Metal compiler
+// TODO(#14959): Remove `no-downstream-validation` when the Metal output compiles. The Metal compiler
 // rejects the kernel, because the parameter `test4` with `packoffset` goes into a `[[stage_in]]`
 // struct: "invalid type 'computeInput_0' of input declaration with attribute 'stage_in'".
 //TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation): -entry computeMain -target metal

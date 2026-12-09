@@ -1,7 +1,7 @@
 //TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute
-// TODO(triage): Remove `no-downstream-validation` when the Metal output compiles. The Metal compiler rejects
+// TODO(#13753): Remove `no-downstream-validation` when the Metal output compiles. The Metal compiler rejects
 // the casts between a `DescriptorHandle` and `ulong`: "cannot convert 'const texture2d<float, access::sample>'
-// to 'ulong'". #10477 is a similar problem for a buffer handle, and it is closed.
+// to 'ulong'". #13695 tracks the `as_type` casts in the same output.
 //TEST:SIMPLE(filecheck=MTL,no-downstream-validation): -target metal -entry computeMain -profile cs_6_6
 //TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -profile cs_6_6
 //TEST:SIMPLE(filecheck=DXIL): -target dxil -entry computeMain -profile cs_6_6
