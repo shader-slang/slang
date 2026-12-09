@@ -43,9 +43,6 @@ Sampler2D explicitBindingSampler : register(t4): register(s3);
 // REFLECT-NOT:}
 // REFLECT: {"kind": "samplerState", "index": 3}
 
-// ------------------------
-// The compute shader writes the result to a texture, because it cannot return a value
-// and the compiler would remove the samples otherwise.
 RWTexture2D<float4> outputTexture;
 
 [numthreads(1, 1, 1)]
