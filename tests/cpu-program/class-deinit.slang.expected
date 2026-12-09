@@ -227,8 +227,10 @@ other variables
   init 50
   deinit 50
   deinitializers run by a call that assigns its parameter: 1
-  generic variable: area 9, deinitializers 1
-  interface variable: area 16, deinitializers 1
+  generic variable: area 9
+  generic variable: deinitializers by the end of its scope: 1
+  interface variable: area 16
+  interface variable: deinitializers by the end of its scope: 1
   deinit 51
   deinit 52
 fields

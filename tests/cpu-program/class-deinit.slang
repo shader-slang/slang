@@ -511,23 +511,52 @@ class Square : IShape
     }
 }
 
-[noinline]
-int areaOf<T : IShape>(T shape)
+interface IShapeFactory
 {
-    T copy = shape;
-    return copy.area();
+    associatedtype Shape : IShape;
+    Shape make(int side);
 }
 
-[noinline]
-int areaThroughInterface()
+struct SquareFactory : IShapeFactory
 {
-    IShape shape = new Square(4);
-    return shape.area();
+    typealias Shape = Square;
+
+    Square make(int side)
+    {
+        return new Square(side);
+    }
 }
 
-// What a function stores in a parameter that it received by value, and what a variable of a
-// generic or an interface type holds, is released after its last use and before the function
-// returns, so these cases count the deinitializers that ran once the call is over.
+// Returns the number of deinitializers that ran by the end of the scope of `shape`, whose type
+// depends on a generic parameter.
+[noinline]
+int countDeinitsInGenericScope<F : IShapeFactory>(F factory)
+{
+    int before = gDeinitCount;
+    {
+        F.Shape shape = factory.make(3);
+        printf("  generic variable: area %d\n", shape.area());
+    }
+    return gDeinitCount - before;
+}
+
+// Returns the number of deinitializers that ran by the end of the scope of `shape`, whose type
+// is an interface.
+[noinline]
+int countDeinitsInInterfaceScope()
+{
+    int before = gDeinitCount;
+    {
+        IShape shape = new Square(4);
+        printf("  interface variable: area %d\n", shape.area());
+    }
+    return gDeinitCount - before;
+}
+
+// A variable whose type is an interface or depends on a generic parameter, and what a function
+// stores in a parameter that it received by value, is released at some point after its last use
+// and no later than the end of its scope, so these cases count the deinitializers that ran by
+// then. The scope of a parameter is the body of its function.
 [noinline]
 void testOtherVariables()
 {
@@ -536,13 +565,12 @@ void testOtherVariables()
     assignParameter(pair);
     printf("  deinitializers run by a call that assigns its parameter: %d\n", gDeinitCount - before);
 
-    before = gDeinitCount;
-    int genericArea = areaOf(new Square(3));
-    printf("  generic variable: area %d, deinitializers %d\n", genericArea, gDeinitCount - before);
+    SquareFactory factory;
+    int genericDeinits = countDeinitsInGenericScope(factory);
+    printf("  generic variable: deinitializers by the end of its scope: %d\n", genericDeinits);
 
-    before = gDeinitCount;
-    int interfaceArea = areaThroughInterface();
-    printf("  interface variable: area %d, deinitializers %d\n", interfaceArea, gDeinitCount - before);
+    int interfaceDeinits = countDeinitsInInterfaceScope();
+    printf("  interface variable: deinitializers by the end of its scope: %d\n", interfaceDeinits);
 }
 
 // --- Destroying an object
