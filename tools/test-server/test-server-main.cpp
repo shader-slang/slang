@@ -194,6 +194,18 @@ protected:
     SlangResult _executeUnitTest(const JSONRPCCall& call);
     SlangResult _executeTool(const JSONRPCCall& root);
 
+    /// Releases the HGVM environment that `m_hgvmTestTool` keeps between HGVM tests, and with it
+    /// the RHI device of that environment.
+    ///
+    /// The server runs HGVM programs, the tools and the unit tests in one process, and each of
+    /// them creates its own devices. The driver has a small pool of resources that all the
+    /// devices of the machine share (see DeviceCache in render-test), so the server calls this
+    /// before a request that can create devices of its own. Consider a run of slang-test with
+    /// eight servers: the HGVM tests run before the tests that slang-test orders by device, and
+    /// without the release each server would still hold the device of its last HGVM test while
+    /// render-test creates the device of each group.
+    void _releaseHGVMEnvironment();
+
     bool m_quit = false;
 
     ComPtr<slang::IGlobalSession> m_session; /// The slang session. Is created on demand
@@ -515,12 +527,21 @@ static Index _findTestIndex(IUnitTestModule* testModule, const String& name)
     return -1;
 }
 
+void TestServer::_releaseHGVMEnvironment()
+{
+    if (m_hgvmTestTool)
+        m_hgvmTestTool->releaseEnvironment();
+}
+
 SlangResult TestServer::_executeUnitTest(const JSONRPCCall& call)
 {
     auto id = m_connection->getPersistentValue(call.id);
 
     TestServerProtocol::ExecuteUnitTestArgs args;
     SLANG_RETURN_ON_FAIL(m_connection->toNativeArgsOrSendError(call.params, &args, call.id));
+
+    // A unit test can create RHI devices of its own.
+    _releaseHGVMEnvironment();
 
     auto sink = m_connection->getSink();
 
@@ -611,6 +632,12 @@ SlangResult TestServer::_executeTool(const JSONRPCCall& call)
         func = getToolFunction(args.toolName, sink);
         if (!func)
             return m_connection->sendError(JSONRPC::ErrorCode::InvalidParams, id);
+
+        // slangc compiles and creates no RHI device, so the HGVM environment stays for the HGVM
+        // tests that follow. Every other tool comes from a shared library and can create devices
+        // of its own, as render-test does.
+        if (args.toolName != "slangc")
+            _releaseHGVMEnvironment();
     }
 
     // Assume we will used the shared session
