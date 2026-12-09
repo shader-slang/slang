@@ -23278,22 +23278,21 @@ struct CapabilityDeclReferenceVisitor
 private:
     /// Return the cases of `stmt` in the order in which we infer their capabilities: the cases
     /// that name a capability, in source order, followed by `default`.
-    ///
-    /// A `default` case stands for the targets (or the stages, in a `__stage_switch`) that the
-    /// other cases leave over, so we can only compute its capabilities after theirs. Consider
-    /// this example:
-    ///
-    ///     __target_switch
-    ///     {
-    ///     default:   return 0;
-    ///     case hlsl: return 1;
-    ///     }
-    ///
-    /// We visit `case hlsl:` first and `default` second, which then stands for every target
-    /// except HLSL. We order a copy of the list and leave the cases of `stmt` as the source
-    /// places them, because no other consumer depends on where `default` is.
     static List<TargetCaseStmt*> getTargetCasesWithDefaultLast(TargetSwitchStmt* stmt)
     {
+        // A `default` case stands for the targets (or the stages, in a `__stage_switch`) that
+        // the other cases leave over, so we can only compute its capabilities after theirs.
+        // Consider this example:
+        //
+        //     __target_switch
+        //     {
+        //     default:   return 0;
+        //     case hlsl: return 1;
+        //     }
+        //
+        // We visit `case hlsl:` first and `default` second, which then stands for every target
+        // except HLSL. We order a copy of the list and leave the cases of `stmt` as the source
+        // places them, because no other consumer depends on where `default` is.
         List<TargetCaseStmt*> cases;
         List<TargetCaseStmt*> defaultCases;
         for (auto targetCase : stmt->targetCases)
