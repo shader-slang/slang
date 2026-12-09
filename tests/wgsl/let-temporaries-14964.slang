@@ -9,16 +9,18 @@
 // pipeline creation in Safari even when no temporary is ever reassigned. Only true variables
 // (reassigned or loop-carried) may stay `var`.
 //
-// Two emission shapes cannot be a `let` and must stay `var`: the declare-then-store-element-
-// wise SwizzleSet/UpdateElement temporaries, which ordinary source reaches through by-value
-// parameter mutation (`a.xy = b`, `a[2] = v`) — pinned by `pick` and `poke` below — and the
-// no-initializer declarations of LoadFromUninitializedMemory/Poison/DefaultConstruct. The
-// no-initializer trio is not known to be reachable from ordinary source on this path (a
-// conditionally-assigned local stays an IRVar; DefaultConstruct decomposes to constants for
-// scalar/vector/matrix/array types; function-local data-typed Poison is produced only by
-// autodiff passes), so that exclusion is accepted unpinned: its correctness rests on
-// the audit of `_emitInstAsDefaultInitializedVar`'s call sites, the only emission path that
-// declares a function-local temporary with no initializer.
+// Two emission shapes cannot be a `let` and must stay `var`:
+//   - Declare-then-store-element-wise SwizzleSet/UpdateElement temporaries, which ordinary
+//     source reaches through by-value parameter mutation (`a.xy = b`, `a[2] = v`) — pinned by
+//     `pick` and `poke` below.
+//   - The no-initializer declarations of LoadFromUninitializedMemory/Poison/DefaultConstruct,
+//     which `_emitInstAsDefaultInitializedVar` emits as `var x : T;` with no initializer. An
+//     unconditional read of an uninitialized local produces LoadFromUninitializedMemory —
+//     pinned by the `var x_… : vec4<f32>;` check below. DefaultConstruct (the raw op is a
+//     struct-construction fallback) and Poison (its producers are type placeholders,
+//     dead/error-path replacements, or exotic-type legalization) have no known live
+//     function-local producer from ordinary source on this path, so those two arms are
+//     accepted unpinned, resting on the call-site audit.
 
 RWStructuredBuffer<float4> data;
 
@@ -35,6 +37,8 @@ void computeMain(uint3 id : SV_DispatchThreadID)
         acc = t * t + acc;
     }
     data[id.x] = pick(acc, float2(1.0, 2.0)) + float4(poke(uint4(0, 1, 2, 3), uint(id.x)));
+    float4 x;
+    data[id.x + 2] = x;
 }
 
 // Mutating the by-value parameter makes the emitter copy it into a temporary and store into
@@ -63,6 +67,10 @@ void computeMain(uint3 id : SV_DispatchThreadID)
 // WGSL: let _S{{[0-9]+}} : vec4<f32> =
 // WGSL-NOT: var _S{{[0-9]+}} :
 // WGSL-NOT: var t_{{[0-9]+}} :
+// An unconditional read of an uninitialized local produces LoadFromUninitializedMemory, which
+// is declared with no initializer — it must stay `var` (a `let` without an initializer is
+// invalid WGSL).
+// WGSL: var x_{{[0-9]+}} : vec4<f32>;
 
 // The same module must survive Tint's validator via wgsl-spirv-asm.
 // SPV: OpEntryPoint
