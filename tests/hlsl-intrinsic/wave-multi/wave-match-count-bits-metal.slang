@@ -1,5 +1,4 @@
-//TEST_CATEGORY(wave, compute)
-//TEST:COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-metal -compute -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE_EX(targets=metal, filecheck-buffer=CHECK):-compute -shaderobj -output-using-type
 
 // Runs the Metal emulation of WaveMatch, WaveMultiPrefixCountBits and the bool and matrix
 // WaveActiveAllEqual on 8 threads, and checks each result in the shader. Each thread writes 1023
