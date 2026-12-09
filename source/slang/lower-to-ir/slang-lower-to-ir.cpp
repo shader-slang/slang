@@ -5001,25 +5001,6 @@ struct ExprLoweringContext
         LoweredValInfo destination,
         const TryClauseEnvironment& tryEnv)
     {
-        if (auto operand = getIdentityCastOperand(expr))
-        {
-            // A checked identity cast preserves the operand's destination and value category.
-            // Normal dispatch also preserves conditional and short-circuit evaluation. An active
-            // `try` instead belongs to the underlying call validated by `visitTryExpr`.
-            if (tryEnv.clauseType != TryClauseType::None)
-            {
-                auto invokeOperand = as<InvokeExpr>(operand);
-                SLANG_RELEASE_ASSERT(invokeOperand);
-                return visitInvokeExprImpl(invokeOperand, destination, tryEnv);
-            }
-            if (destination.flavor != LoweredValInfo::Flavor::None)
-            {
-                lowerRValueExprWithDestination(context, destination, operand);
-                return LoweredValInfo();
-            }
-            return lowerSubExpr(operand);
-        }
-
         // Guard recursive invoke lowering so an infinitely nesting type that keeps
         // synthesizing constructor calls diagnoses cleanly instead of overflowing
         // the native stack while lowering the ctor call tree.
@@ -5628,9 +5609,12 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             args.getArrayView().getBuffer()));
     }
 
-    LoweredValInfo visitFloatBitCastExpr(FloatBitCastExpr* expr)
+    LoweredValInfo visitFloatBitCastExpr(FloatBitCastExpr* /*expr*/)
     {
-        return visitIntegerLiteralExpr(expr->foldedValue);
+        // __floatAsInt should always be constant-folded during semantic checking.
+        // If we reach here, something went wrong.
+        SLANG_UNEXPECTED("__floatAsInt should be constant-folded during type checking");
+        UNREACHABLE_RETURN(LoweredValInfo());
     }
 
     LoweredValInfo visitOverloadedExpr(OverloadedExpr* /*expr*/)
@@ -13775,7 +13759,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 builder->getFloatValue(builder->getFloatType(), floatLitExpr->value));
         }
 
-        auto intLitExpr = getIntegerLiteral(expr);
+        auto intLitExpr = as<IntegerLiteralExpr>(expr);
         SLANG_ASSERT(intLitExpr);
         return as<IRFloatLit>(builder->getFloatValue(
             builder->getFloatType(),
@@ -13786,7 +13770,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
     {
         SLANG_ASSERT(attrib->args.getCount() > index);
         Expr* expr = attrib->args[index];
-        auto intLitExpr = getIntegerLiteral(expr);
+        auto intLitExpr = as<IntegerLiteralExpr>(expr);
         SLANG_ASSERT(intLitExpr);
         return as<IRIntLit>(builder->getIntValue(builder->getIntType(), intLitExpr->value));
     }

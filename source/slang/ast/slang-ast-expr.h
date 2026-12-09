@@ -643,19 +643,7 @@ class FloatBitCastExpr : public Expr
     FIDDLE(...)
     /// The floating-point expression being bit-cast
     FIDDLE() Expr* value = nullptr;
-    /// Computed during checking. Keep the operand for source-level declaration analysis.
-    FIDDLE() IntegerLiteralExpr* foldedValue = nullptr;
 };
-
-/// Returns the integer literal supplied by the expression, including a checked __floatAsInt.
-inline IntegerLiteralExpr* getIntegerLiteral(Expr* expr)
-{
-    if (auto literal = as<IntegerLiteralExpr>(expr))
-        return literal;
-    if (auto bitCast = as<FloatBitCastExpr>(expr))
-        return bitCast->foldedValue;
-    return nullptr;
-}
 
 FIDDLE()
 class AddressOfExpr : public Expr

@@ -3624,47 +3624,6 @@ bool SemanticsVisitor::findBinaryOperatorForCompoundAssignment(
     return true;
 }
 
-/// Retains the checked source target when an explicit conversion replaces its invocation.
-///
-/// Consider `Holder<Mode.A>(value)`, where `value` has type `Holder<Mode(0)>` and `Mode.A` is zero.
-/// Coercion correctly returns `value` because the types are equal, but the explicit reference to
-/// `Mode.A` still belongs to the checked source. A type-valued explicit cast retains that reference
-/// alongside the already-converted operand without changing its type or value category.
-static Expr* retainExplicitCastSource(
-    ASTBuilder* astBuilder,
-    InvokeExpr* sourceExpr,
-    Expr* typeExpr,
-    Expr* checkedExpr)
-{
-    // A newly selected constructor already has a checked invocation on which to retain the
-    // source target. An invocation returned unchanged by an identity coercion belongs to the
-    // operand, so its original callee must remain intact.
-    if (auto invokeExpr = as<InvokeExpr>(checkedExpr);
-        invokeExpr &&
-        !(sourceExpr->arguments.getCount() == 1 && checkedExpr == sourceExpr->arguments[0]))
-    {
-        invokeExpr->originalFunctionExpr = typeExpr;
-        invokeExpr->argumentDelimeterLocs = sourceExpr->argumentDelimeterLocs;
-        invokeExpr->loc = sourceExpr->loc;
-        return invokeExpr;
-    }
-
-    if (as<ErrorType>(checkedExpr->type))
-        return checkedExpr;
-
-    // The converted expression owns the result type. Coercion can intentionally keep a
-    // different operand type, as it does when converting a string literal to NativeString.
-    SLANG_RELEASE_ASSERT(as<TypeType>(typeExpr->type) && checkedExpr->type);
-    auto castExpr = astBuilder->create<ExplicitCastExpr>();
-    castExpr->loc = sourceExpr->loc;
-    castExpr->argumentDelimeterLocs = sourceExpr->argumentDelimeterLocs;
-    castExpr->functionExpr = typeExpr;
-    castExpr->arguments.add(checkedExpr);
-    castExpr->type = checkedExpr->type;
-    castExpr->checked = true;
-    return castExpr;
-}
-
 Expr* SemanticsVisitor::ResolveInvoke(InvokeExpr* expr)
 {
     OverloadResolveContext context;
@@ -3759,7 +3718,17 @@ Expr* SemanticsVisitor::ResolveInvoke(InvokeExpr* expr)
                                             &conversionCost,
                                             nullptr);
                 if (coerceResult)
-                    return retainExplicitCastSource(m_astBuilder, expr, funcExpr, resultExpr);
+                {
+                    // An identity coercion returns its operand, which keeps its own callee.
+                    if (auto invokeExpr = as<InvokeExpr>(resultExpr);
+                        invokeExpr && resultExpr != expr->arguments[0])
+                    {
+                        invokeExpr->originalFunctionExpr = funcExpr;
+                        invokeExpr->argumentDelimeterLocs = expr->argumentDelimeterLocs;
+                        invokeExpr->loc = expr->loc;
+                    }
+                    return resultExpr;
+                }
                 typeOverloadChecked = true;
             }
         }
@@ -4180,7 +4149,7 @@ Expr* SemanticsVisitor::ResolveInvoke(InvokeExpr* expr)
                 }
                 return CreateErrorExpr(typeExpr);
             }
-            return retainExplicitCastSource(m_astBuilder, expr, typeExpr, outExpr);
+            return outExpr;
         }
     }
 

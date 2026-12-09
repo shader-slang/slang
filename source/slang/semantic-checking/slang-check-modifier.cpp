@@ -254,7 +254,7 @@ bool SemanticsVisitor::hasFloatArgs(Attribute* attr, int numArgs)
     }
     for (int i = 0; i < numArgs; ++i)
     {
-        if (!as<FloatingPointLiteralExpr>(attr->args[i]) && !getIntegerLiteral(attr->args[i]))
+        if (!as<FloatingPointLiteralExpr>(attr->args[i]) && !as<IntegerLiteralExpr>(attr->args[i]))
         {
             return false;
         }
@@ -270,7 +270,7 @@ bool SemanticsVisitor::hasIntArgs(Attribute* attr, int numArgs)
     }
     for (int i = 0; i < numArgs; ++i)
     {
-        if (!getIntegerLiteral(attr->args[i]))
+        if (!as<IntegerLiteralExpr>(attr->args[i]))
         {
             return false;
         }
@@ -880,7 +880,7 @@ Modifier* SemanticsVisitor::validateAttribute(
                 .provided = (int64_t)argsCount,
                 .attr = attr});
         }
-        else if (!getIntegerLiteral(opAttr->args[0]))
+        else if (!as<IntegerLiteralExpr>(opAttr->args[0]))
         {
             sink->diagnose(Diagnostics::AttributeExpectedIntArg{
                 .attrName = attr->keywordName,

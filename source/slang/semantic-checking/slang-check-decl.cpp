@@ -1123,9 +1123,7 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
     // Keep ordinary type requirements on the existing semantic type traversal. The checked
     // expression supplements it with references that canonicalization erased. For example,
     // `Box<int(Mode.hlslMode) * 0>` has canonical type Box<0>, but its source argument
-    // still references Mode.hlslMode. The supplementary walk visits arguments and aliases,
-    // without also visiting a generic type's selected inner declaration: that would broaden
-    // the existing type requirement checks.
+    // still references Mode.hlslMode. Visit the written generic arguments for those references.
     void visitTypeExp(TypeExp const& typeExp)
     {
         dispatchIfNotNull(typeExp.type);
@@ -1142,8 +1140,7 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
                 dispatchIfNotNull(arg);
     }
 
-    // Type annotations and constructor callees can both lose aliases and source arguments
-    // during resolution. Recover those references without changing semantic type traversal.
+    // Type annotations and constructor callees can both lose value arguments during folding.
     void visitTypeExpressionSource(Expr* expr)
     {
         auto oldVisitingTypeSource = visitingTypeSource;
@@ -1191,8 +1188,6 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
 
     // Expr Visitor
     void visitExpr(Expr*) {}
-
-    void visitFloatBitCastExpr(FloatBitCastExpr* expr) { dispatchIfNotNull(expr->value); }
 
     void visitOpenRefExpr(OpenRefExpr* expr) { dispatchIfNotNull(expr->innerExpr); }
 
@@ -1294,16 +1289,7 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
             dispatchIfNotNull(arg);
     }
 
-    void visitTypeCastExpr(TypeCastExpr* expr)
-    {
-        if (auto operand = getIdentityCastOperand(expr))
-        {
-            visitTypeExpressionSource(expr->functionExpr);
-            dispatchIfNotNull(operand);
-        }
-        else
-            visitInvokeExpr(expr);
-    }
+    void visitTypeCastExpr(TypeCastExpr* expr) { visitInvokeExpr(expr); }
 
     void visitBuiltinCastExpr(BuiltinCastExpr* expr)
     {
@@ -1333,6 +1319,8 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
 
     void visitDeclRefExpr(DeclRefExpr* expr)
     {
+        if (visitingTypeSource && expr->declRef.is<TypeDefDecl>())
+            return;
         visitGenericArgumentExpressions(expr);
         // The solver records default selection before folding erases case references.
         // Only the selected reference carries this list, so unused overloads and
@@ -1340,16 +1328,7 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
         for (auto param : expr->defaultedGenericParams)
             static_cast<VisitorType*>(this)->visitDefaultArgument(param);
         if (visitingTypeSource && as<TypeType>(expr->type))
-        {
-            // Canonicalization also erases aliases. Their own requirements belong to
-            // references to the alias, even when its underlying type is unrestricted.
-            if (expr->declRef.is<TypeDefDecl>())
-            {
-                dispatchIfNotNull(expr->declRef.declRefBase);
-                processDeclModifiers(expr->declRef.getDecl(), expr->loc);
-            }
             return;
-        }
         dispatchIfNotNull(expr->type.type);
         dispatchIfNotNull(expr->declRef.declRefBase);
 
@@ -3978,8 +3957,6 @@ static bool _initExprIsRuntimeValue(ASTBuilder* astBuilder, Expr* expr)
         return false;
     if (as<ErrorType>(expr->type.type))
         return false;
-    if (auto operand = getIdentityCastOperand(expr))
-        return _initExprIsRuntimeValue(astBuilder, operand);
     HashSet<Type*> activeTypes;
     if (_isResourceHandleOnlyType(astBuilder, expr->type.type, activeTypes))
     {
@@ -23385,15 +23362,6 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
     CapabilityAtom stageToJoin = CapabilityAtom::Invalid;
     for (Decl* parent = decl; parent; parent = getParentDecl(parent))
     {
-        // A lexical statement scope does not give its declarations the enclosing function's
-        // contract. Consider a function requiring spvShaderClockKHR with `typealias X = int`:
-        // returning X(1) in its `case spirv` arm does not require a clock operation. Giving X
-        // that ambient requirement could make this arm incompatible with another arm that
-        // requires an unrelated SPIR-V feature. Aggregate members still inherit their
-        // aggregate's requirements before this boundary.
-        if (as<ScopeDecl>(parent))
-            break;
-
         CapabilitySet localDeclaredCaps;
         bool shouldBreak = false;
         if (!as<AggTypeDeclBase>(parent) || !parent->inferredCapabilityRequirements ||
@@ -23461,8 +23429,8 @@ void SemanticsDeclCapabilityVisitor::visitEnumCaseDecl(EnumCaseDecl* decl)
 void SemanticsDeclCapabilityVisitor::visitTypeDefDecl(TypeDefDecl* decl)
 {
     // `typealias Selected = Box<int(Mode.hlslMode) * 0>` references Mode.hlslMode
-    // even though the alias resolves to Box<0>. Infer from the checked source expression;
-    // callers then inherit these requirements by referencing the alias declaration.
+    // even though the alias resolves to Box<0>. Check the alias declaration's own contract
+    // against the requirements in its definition.
     auto capabilities = getDeclaredCapabilitySet(decl);
     CapabilityDeclReferenceVisitor visitor(
         [this,

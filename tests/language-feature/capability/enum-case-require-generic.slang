@@ -2,7 +2,6 @@
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry overloadMain -stage compute -emit-spirv-directly
 //DIAGNOSTIC_TEST:SIMPLE(diag=NAMED,non-exhaustive):-target spirv -entry namedMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=CANCELLED,non-exhaustive):-target spirv -entry cancelledMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=ALIAS,non-exhaustive):-target spirv -entry aliasMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=SIZE,non-exhaustive):-target spirv -entry sizeMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=MEMBER,non-exhaustive):-target spirv -entry memberMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=PARTIAL,non-exhaustive):-target spirv -entry partialMain -stage compute
@@ -12,7 +11,6 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=GLOBAL,non-exhaustive):-target spirv -entry globalMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=GENERIC_MEMBER,non-exhaustive):-target spirv -entry genericMemberMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=PARENT_MEMBER,non-exhaustive):-target spirv -entry parentMemberMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=FORWARD_ALIAS,non-exhaustive):-target spirv -entry forwardAliasMain -stage compute
 // non-exhaustive: capability errors also include declaration/use notes.
 
 enum Mode
@@ -49,21 +47,6 @@ Holder<Mode.A> makeHolder() { return { 7 }; }
 // The reference contributes a requirement even though the stored constant is zero.
 static const int hlslConstant = int(Mode.A) * 0;
 
-struct IntegerHolder<let V : int>
-{
-    int payload;
-}
-
-// The alias infers its requirement before folding discards the reference to A.
-typealias HlslAlias = IntegerHolder<int(Mode.A) * 0>;
-
-int readForwardAlias()
-{
-    // The alias is declared later; its source reference to A must be checked before use.
-    Selected<1> value = { 7 };
-    return value.payload;
-}
-
 [require(hlsl)]
 int selectValue<T>(T value) { return 0; }
 int selectValue(int value) { return value; }
@@ -82,13 +65,6 @@ void cancelledMain()
 //CANCELLED: entrypoint 'cancelledMain' uses features that are not available
 {
     outputBuffer[0] = readInt<int(Mode.A) * 0>();
-}
-
-[numthreads(1, 1, 1)]
-void aliasMain()
-//ALIAS: entrypoint 'aliasMain' uses features that are not available
-{
-    outputBuffer[0] = readInt<sizeof(HlslAlias)>();
 }
 
 [numthreads(1, 1, 1)]
@@ -154,30 +130,21 @@ void parentMemberMain()
     outputBuffer[0] = Holder<Mode.A>.readGeneric<int>();
 }
 
-[numthreads(1, 1, 1)]
-void forwardAliasMain()
-//FORWARD_ALIAS: entrypoint 'forwardAliasMain' uses features that are not available
-{
-    outputBuffer[0] = readForwardAlias();
-}
-
 // HLSL: void hlslMain
 [numthreads(1, 1, 1)]
 void hlslMain()
 {
     outputBuffer[0] = readValue<Mode.A>();
     outputBuffer[1] = readInt<int(Mode.A) * 0>();
-    outputBuffer[2] = readInt<sizeof(HlslAlias)>();
-    outputBuffer[3] = readInt<sizeof(Holder<Mode.A>)>();
-    outputBuffer[4] = Holder<Mode.A>.read();
-    outputBuffer[5] = readPartial<Mode.A>(0);
-    outputBuffer[6] = readOverloaded<Mode.A>(1);
-    outputBuffer[7] = readHolder({ 7 });
-    outputBuffer[8] = makeHolder().payload;
-    outputBuffer[9] = hlslConstant;
-    outputBuffer[10] = Container.read<Mode.A>();
-    outputBuffer[11] = Holder<Mode.A>.readGeneric<int>();
-    outputBuffer[12] = readForwardAlias();
+    outputBuffer[2] = readInt<sizeof(Holder<Mode.A>)>();
+    outputBuffer[3] = Holder<Mode.A>.read();
+    outputBuffer[4] = readPartial<Mode.A>(0);
+    outputBuffer[5] = readOverloaded<Mode.A>(1);
+    outputBuffer[6] = readHolder({ 7 });
+    outputBuffer[7] = makeHolder().payload;
+    outputBuffer[8] = hlslConstant;
+    outputBuffer[9] = Container.read<Mode.A>();
+    outputBuffer[10] = Holder<Mode.A>.readGeneric<int>();
 }
 
 // SPIRV: OpEntryPoint GLCompute
@@ -190,6 +157,3 @@ void overloadMain()
     // Retain the source generic argument without visiting the unselected float overload.
     outputBuffer[2] = readOverloaded<Mode.B>(1);
 }
-
-// The generic parameter can disappear from the numeric value without removing A's requirement.
-typealias Selected<let N : int> = IntegerHolder<int(Mode.A) * N * 0>;

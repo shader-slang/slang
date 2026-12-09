@@ -2902,18 +2902,13 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
     ConstantFoldingCircularityInfo* circularityInfo)
 {
 
-    // Parentheses and checked identity casts preserve source syntax without changing the value.
-    for (;;)
+    // Unwrap any "identity" expressions
+    while (auto parenExpr = expr.as<ParenExpr>())
     {
-        if (auto parenExpr = expr.as<ParenExpr>())
-            expr = getBaseExpr(parenExpr);
-        else if (auto operand = getIdentityCastOperand(expr.getExpr()))
-            expr = substituteExpr(expr.getSubsts(), operand);
-        else
-            break;
+        expr = getBaseExpr(parenExpr);
     }
 
-    if (auto intLitExpr = getIntegerLiteral(expr.getExpr()))
+    if (auto intLitExpr = expr.as<IntegerLiteralExpr>())
     {
         return getIntVal(intLitExpr);
     }
@@ -3228,8 +3223,6 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
 
     if (typeCastOperand)
     {
-        while (auto operand = getIdentityCastOperand(typeCastOperand.getExpr()))
-            typeCastOperand = substituteExpr(typeCastOperand.getSubsts(), operand);
         auto substType = getType(m_astBuilder, expr);
         if (!substType)
             return nullptr;
@@ -3278,6 +3271,8 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
     {
         return tryFoldIndexExpr(indexExpr.getExpr(), kind, circularityInfo);
     }
+    // Note: FloatBitCastExpr (__floatAsInt) is folded directly in visitFloatBitCastExpr
+    // and replaced with an IntegerLiteralExpr, so we don't need to handle it here.
     return nullptr;
 }
 
@@ -3939,8 +3934,6 @@ static bool _canLValueCoerce(Type* a, Type* b)
 
 void SemanticsVisitor::compareMemoryQualifierOfParamToArgument(ParamDecl* paramIn, Expr* argIn)
 {
-    while (auto operand = getIdentityCastOperand(argIn))
-        argIn = operand;
     auto arg = as<VarExpr>(argIn);
     if (!paramIn || !arg)
         return;
@@ -4195,8 +4188,8 @@ static bool _exprsDefinitelyAlias(Expr* a, Expr* b)
             return false;
         // Only compare constant integer indices; dynamic indices are
         // conservatively treated as non-aliasing (may be different).
-        auto aLit = getIntegerLiteral(aIndex->indexExprs[0]);
-        auto bLit = getIntegerLiteral(bIndex->indexExprs[0]);
+        auto aLit = as<IntegerLiteralExpr>(aIndex->indexExprs[0]);
+        auto bLit = as<IntegerLiteralExpr>(bIndex->indexExprs[0]);
         if (!aLit || !bLit || aLit->value != bLit->value)
             return false;
         return _exprsDefinitelyAlias(aIndex->baseExpression, bIndex->baseExpression);
@@ -4334,9 +4327,6 @@ void SemanticsVisitor::settlePendingTryCoverage(
     Expr* checkedExpr,
     List<InvokeExpr*> const& pendingCalls)
 {
-    while (auto operand = getIdentityCastOperand(checkedExpr))
-        checkedExpr = operand;
-
     // A call that the conversion resolved to takes the conversion's place, as `f()` does in
     // `int(f())`, so the same `try` covers it. A call nested deeper, as in `int(f().x)`, is not
     // covered.
@@ -4360,10 +4350,10 @@ Expr* SemanticsVisitor::CheckInvokeExprWithCheckedOperands(InvokeExpr* expr)
         // if this is still an invoke expression, test arguments passed to inout/out parameter
         // are LValues.
         //
-        // An identity cast retains an already-checked operand, so its `out` parameters do not
-        // need to be checked again. Some conversions still return that operand directly.
-        if (getIdentityCastOperand(invoke))
-            return rs;
+        // A special case that allows us to skip this validation is when `expr` is an identical type
+        // cast, e.g. `(T)(funcThatReturnsT())`. In this case `ResolveInvoke(expr)` will simply
+        // return the argument expr `funcThatReturnsT()`. And we can skip rerunning any `out` param
+        // validation logic on the inner expr.
         if (expr->arguments.getCount() == 1 && invoke == expr->arguments[0])
             return rs;
 
@@ -7416,8 +7406,6 @@ Expr* SemanticsExprVisitor::visitFloatBitCastExpr(FloatBitCastExpr* expr)
     // Visit the value expression
     auto valueExpr = dispatch(expr->value);
     expr->value = valueExpr;
-    while (auto operand = getIdentityCastOperand(valueExpr))
-        valueExpr = operand;
 
     // Determine the floating-point type from the expression
     auto valueType = valueExpr->type.type;
@@ -7457,9 +7445,16 @@ Expr* SemanticsExprVisitor::visitFloatBitCastExpr(FloatBitCastExpr* expr)
 
     expr->type = resultType;
 
-    // Fold a literal operand, including a literal converted to the floating-point type.
-    Expr* literal = valueExpr;
-    if (auto invokeExpr = as<InvokeExpr>(valueExpr))
+    // Try to constant fold - __floatAsInt must be evaluated at compile time
+    FloatingPointLiteralExpr* floatLitExpr = nullptr;
+
+    // Check if it's a direct floating-point literal
+    if (auto lit = as<FloatingPointLiteralExpr>(valueExpr))
+    {
+        floatLitExpr = lit;
+    }
+    // Check if it's a type cast like float(x), half(x), double(x)
+    else if (auto invokeExpr = as<InvokeExpr>(valueExpr))
     {
         // Only a conversion to the floating-point type can be folded from its argument.
         // Other one-argument calls, such as `asfloat(0x3F800000u)`, `bit_cast<float>(...)`
@@ -7473,17 +7468,44 @@ Expr* SemanticsExprVisitor::visitFloatBitCastExpr(FloatBitCastExpr* expr)
 
         if (isConversion && invokeExpr->arguments.getCount() == 1)
         {
-            literal = invokeExpr->arguments[0];
-            while (auto operand = getIdentityCastOperand(literal))
-                literal = operand;
+            floatLitExpr = as<FloatingPointLiteralExpr>(invokeExpr->arguments[0]);
+            if (!floatLitExpr)
+            {
+                // Also check for integer literal being cast to float
+                if (auto intLitExpr = as<IntegerLiteralExpr>(invokeExpr->arguments[0]))
+                {
+                    double floatVal = (double)intLitExpr->value;
+                    IntegerLiteralValue resultValue = 0;
+
+                    switch (floatBaseType)
+                    {
+                    case BaseType::Half:
+                        resultValue = (int16_t)FloatToHalf((float)floatVal);
+                        break;
+                    case BaseType::Float:
+                        resultValue = FloatAsInt((float)floatVal);
+                        break;
+                    case BaseType::Double:
+                        resultValue = DoubleAsInt64(floatVal);
+                        break;
+                    default:
+                        break;
+                    }
+
+                    // Create the folded integer literal expression
+                    auto foldedExpr = m_astBuilder->create<IntegerLiteralExpr>();
+                    foldedExpr->loc = expr->loc;
+                    foldedExpr->type = QualType(resultType);
+                    foldedExpr->value = resultValue;
+                    return foldedExpr;
+                }
+            }
         }
     }
 
-    auto floatLiteral = as<FloatingPointLiteralExpr>(literal);
-    auto intLiteral = getIntegerLiteral(literal);
-    if (floatLiteral || intLiteral)
+    if (floatLitExpr)
     {
-        double floatVal = floatLiteral ? floatLiteral->value : (double)intLiteral->value;
+        double floatVal = floatLitExpr->value;
         IntegerLiteralValue resultValue = 0;
 
         switch (floatBaseType)
@@ -7501,11 +7523,12 @@ Expr* SemanticsExprVisitor::visitFloatBitCastExpr(FloatBitCastExpr* expr)
             break;
         }
 
-        expr->foldedValue = m_astBuilder->create<IntegerLiteralExpr>();
-        expr->foldedValue->loc = expr->loc;
-        expr->foldedValue->type = expr->type;
-        expr->foldedValue->value = resultValue;
-        return expr;
+        // Create the folded integer literal expression
+        auto foldedExpr = m_astBuilder->create<IntegerLiteralExpr>();
+        foldedExpr->loc = expr->loc;
+        foldedExpr->type = QualType(resultType);
+        foldedExpr->value = resultValue;
+        return foldedExpr;
     }
 
     // Could not constant fold - emit error
@@ -7523,8 +7546,6 @@ static PtrType* getValidTypeForAddressOf(
     Expr* baseExpr,
     Type* targetType)
 {
-    while (auto operand = getIdentityCastOperand(baseExpr))
-        baseExpr = operand;
 
     // If our base is a variable like expression, we should check if this expr is a
     // block of memory we allow getting the address of.
@@ -7774,8 +7795,6 @@ static Expr* getSubExpressionDeterminingAddressSpace(Expr* expr)
     {
         if (auto parenExpr = as<ParenExpr>(expr))
             expr = parenExpr->base;
-        else if (auto operand = getIdentityCastOperand(expr))
-            expr = operand;
         else if (auto indexExpr = as<IndexExpr>(expr))
             expr = indexExpr->baseExpression;
         else if (auto swizzleExpr = as<SwizzleExpr>(expr))
@@ -8224,7 +8243,7 @@ Expr* SemanticsExprVisitor::visitTypeCastExpr(TypeCastExpr* expr)
             if (expr->arguments.getCount() == 1)
             {
                 auto arg = expr->arguments[0];
-                if (auto intLitArg = getIntegerLiteral(arg))
+                if (auto intLitArg = as<IntegerLiteralExpr>(arg))
                 {
                     if (getIntegerLiteralValue(intLitArg->token, getSink()) == 0)
                     {
@@ -8286,18 +8305,11 @@ Expr* SemanticsExprVisitor::visitTypeCastExpr(TypeCastExpr* expr)
                                 Diagnostics::DeprecatedStructCastFromZero{.expr = expr});
 
                         settlePendingTryCoverage(nullptr, pendingTryCoverage);
-                        auto checkedValue = coerce(
+                        return coerce(
                             CoercionSite::General,
                             typeExp.type,
                             checkedInitListExpr,
                             getSink());
-                        if (IsErrorExpr(checkedValue))
-                            return checkedValue;
-                        expr->arguments.clear();
-                        expr->arguments.add(checkedValue);
-                        expr->type = checkedValue->type;
-                        expr->checked = true;
-                        return expr;
                     }
                 }
             }
@@ -8342,10 +8354,7 @@ Expr* SemanticsExprVisitor::visitTryExpr(TryExpr* expr)
         return expr;
 
     auto parentFunc = this->m_parentFunc;
-    auto checkedBase = expr->base;
-    while (auto operand = getIdentityCastOperand(checkedBase))
-        checkedBase = operand;
-    auto base = as<InvokeExpr>(checkedBase);
+    auto base = as<InvokeExpr>(expr->base);
     if (!base)
     {
         getSink()->diagnose(Diagnostics::TryClauseMustApplyToInvokeExpr{.expr = expr});

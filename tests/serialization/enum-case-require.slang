@@ -1,13 +1,9 @@
 //TEST:COMPILE: tests/serialization/enum-case-require-module.slang -module-name enum_case_require_cached -o tests/serialization/enum_case_require_cached.slang-module
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry namedMain -stage compute
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry aliasMain -stage compute
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry defaultsMain -stage compute
-//TEST:SIMPLE(filecheck=BITS):-target hlsl -entry bitCastDefaultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=BIT_CAST_DEFAULT,non-exhaustive):-target spirv -entry bitCastDefaultMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry castMain -stage compute -emit-spirv-directly -warnings-as-errors all
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry overridesMain -stage compute -emit-spirv-directly -warnings-as-errors all
 //DIAGNOSTIC_TEST:SIMPLE(diag=NAMED,non-exhaustive):-target spirv -entry namedMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=ALIAS,non-exhaustive):-target spirv -entry aliasMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=PARAMETER_DEFAULT,non-exhaustive):-target spirv -entry parameterDefaultMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=GENERIC_DEFAULT,non-exhaustive):-target spirv -entry genericDefaultMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=FOLDED_DEFAULT,non-exhaustive):-target spirv -entry foldedDefaultMain -stage compute
@@ -28,14 +24,6 @@ void namedMain()
 //NAMED: entrypoint 'namedMain' uses features that are not available
 {
     outputBuffer[0] = readValue<Mode.A>();
-}
-
-[numthreads(1, 1, 1)]
-void aliasMain()
-//ALIAS: entrypoint 'aliasMain' uses features that are not available
-{
-    HlslAlias value = { 7 };
-    outputBuffer[0] = value.payload;
 }
 
 // SPIRV: OpEntryPoint GLCompute
@@ -118,12 +106,4 @@ void defaultsMain()
     outputBuffer[3] = readTypeDefault();
     outputBuffer[4] = useNestedDefault();
     outputBuffer[5] = useExplicitGenericDefault();
-}
-
-// BITS: 1065353216
-[numthreads(1, 1, 1)]
-void bitCastDefaultMain()
-//BIT_CAST_DEFAULT: entrypoint 'bitCastDefaultMain' uses features that are not available
-{
-    outputBuffer[0] = useBitCastDefault();
 }
