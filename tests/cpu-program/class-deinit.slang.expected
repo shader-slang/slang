@@ -59,9 +59,11 @@ optional
   work
   after none
   init 1
+  init 2
   work
   deinit 1
   after none
+  deinit 2
 assignment in branches
   init 1
   init 2
@@ -78,6 +80,15 @@ copies
   inner work
   outer work
   deinit 1
+stored value
+  deinit watcher 1, global 2, field 0
+  after global assignment
+  deinit watcher 2, global 0, field 0
+  after global none
+  deinit watcher 3, global 0, field 4
+  after field assignment
+  deinit watcher 4, global 0, field 0
+  after field none
 nested scopes
   init 1
   init 2
@@ -186,6 +197,10 @@ temporaries
   made 3
   deinit 3
   after method call 3
+  init 4
+  made 4
+  deinit 4
+  in body
 parameters
   init 8
   use 8
@@ -199,6 +214,13 @@ parameters
   replaced
   after inout 10
   deinit 10
+arguments
+  init 1
+  init 2
+  still 1
+  deinit 1
+  after call
+  deinit 2
 other variables
   init 51
   init 52
@@ -218,6 +240,15 @@ fields
   deinit 3
   deinit 2
   deinit 1
+nested owners
+  init 10
+  init 20
+  work
+  deinit tree
+  deinit branch 2
+  deinit 20
+  deinit branch 1
+  deinit 10
 aggregate fields
   init 1
   init 2

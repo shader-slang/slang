@@ -128,16 +128,20 @@ void testPartialAssignment()
     printf("  after assignment\n");
 }
 
-// An optional variable releases its object when it is assigned `none`, and holds nothing to
-// release when the scope ends.
+// An optional variable releases its object when it is assigned `none`, or else when the scope
+// ends. An optional variable that is `none` holds nothing to release.
 [noinline]
 void testOptional(bool some)
 {
-    Optional<Guard> g = none;
+    Optional<Guard> cleared = none;
+    Optional<Guard> kept = none;
     if (some)
-        g = new Guard(1);
+    {
+        cleared = new Guard(1);
+        kept = new Guard(2);
+    }
     printf("  work\n");
-    g = none;
+    cleared = none;
     printf("  after none\n");
 }
 
@@ -170,6 +174,68 @@ void testCopies()
         printf("  inner work\n");
     }
     printf("  outer work\n");
+}
+
+// --- Global variables and fields
+
+class Slot
+{
+    Optional<Watcher> watcher;
+
+    __init()
+    {
+        watcher = none;
+    }
+}
+
+static Optional<Watcher> gWatcher = none;
+static Optional<Slot> gSlot = none;
+
+// The deinitializer of a `Watcher` prints what `gWatcher` and the field of `gSlot` hold while
+// it runs.
+class Watcher
+{
+    int id;
+
+    __init(int i)
+    {
+        id = i;
+    }
+
+    __deinit
+    {
+        int globalId = 0;
+        if (let watcher = gWatcher)
+            globalId = watcher.id;
+        int fieldId = 0;
+        if (let slot = gSlot)
+        {
+            if (let watcher = slot.watcher)
+                fieldId = watcher.id;
+        }
+        printf("  deinit watcher %d, global %d, field %d\n", id, globalId, fieldId);
+    }
+}
+
+// An assignment to a global variable or to a field stores the new value before it releases
+// the old one, so the deinitializer of the old object finds the new value there.
+[noinline]
+void testStoredValue()
+{
+    gWatcher = new Watcher(1);
+    gWatcher = new Watcher(2);
+    printf("  after global assignment\n");
+    gWatcher = none;
+    printf("  after global none\n");
+
+    let slot = new Slot();
+    gSlot = slot;
+    slot.watcher = new Watcher(3);
+    slot.watcher = new Watcher(4);
+    printf("  after field assignment\n");
+    slot.watcher = none;
+    printf("  after field none\n");
+    gSlot = none;
 }
 
 // --- Scopes
@@ -345,7 +411,7 @@ void useGuard(Guard g)
 }
 
 // A value that no variable holds is released once the expression that uses it is done with
-// it, before the next statement runs.
+// it: before the next statement runs, and before the body of an `if` whose condition used it.
 [noinline]
 void testTemporaries()
 {
@@ -355,6 +421,8 @@ void testTemporaries()
     printf("  after ignored result\n");
     int id = makeGuard(3).getId();
     printf("  after method call %d\n", id);
+    if (makeGuard(4).getId() > 0)
+        printf("  in body\n");
 }
 
 [noinline]
@@ -383,6 +451,33 @@ void testParameters()
     printf("  after out %d\n", g.id);
     replaceThroughInout(g);
     printf("  after inout %d\n", g.id);
+}
+
+class Box
+{
+    Guard guard;
+
+    __init(int id)
+    {
+        guard = new Guard(id);
+    }
+}
+
+[noinline]
+void replaceGuardOfBox(Box box, Guard g)
+{
+    box.guard = new Guard(g.id + 1);
+    printf("  still %d\n", g.id);
+}
+
+// An argument stays alive for the whole call, even when the call overwrites the field that
+// the argument was read from.
+[noinline]
+void testArguments()
+{
+    let box = new Box(1);
+    replaceGuardOfBox(box, box.guard);
+    printf("  after call\n");
 }
 
 [noinline]
@@ -477,6 +572,49 @@ class Owner
 void testFields()
 {
     let owner = new Owner(0);
+    printf("  work\n");
+}
+
+class Branch
+{
+    int id;
+    Guard leaf;
+
+    __init(int i)
+    {
+        id = i;
+        leaf = new Guard(i * 10);
+    }
+
+    __deinit
+    {
+        printf("  deinit branch %d\n", id);
+    }
+}
+
+class Tree
+{
+    Branch left;
+    Branch right;
+
+    __init()
+    {
+        left = new Branch(1);
+        right = new Branch(2);
+    }
+
+    __deinit
+    {
+        printf("  deinit tree\n");
+    }
+}
+
+// The release of a field destroys the object that the field held, and everything that this
+// object held in turn, before the next field is released.
+[noinline]
+void testNestedOwners()
+{
+    let tree = new Tree();
     printf("  work\n");
 }
 
@@ -763,6 +901,8 @@ export __extern_cpp int main()
     printf("  deinitializers before the read: %d\n", seen - before);
     printf("copies\n");
     testCopies();
+    printf("stored value\n");
+    testStoredValue();
     printf("nested scopes\n");
     testNestedScopes(5);
     printf("early return\n");
@@ -795,10 +935,14 @@ export __extern_cpp int main()
     testTemporaries();
     printf("parameters\n");
     testParameters();
+    printf("arguments\n");
+    testArguments();
     printf("other variables\n");
     testOtherVariables();
     printf("fields\n");
     testFields();
+    printf("nested owners\n");
+    testNestedOwners();
     printf("aggregate fields\n");
     testAggregateFields();
     printf("aggregate variables\n");
