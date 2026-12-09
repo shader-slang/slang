@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE:-cpu -output-using-type -xslang -experimental-feature
+//TEST:COMPARE_COMPUTE(targets=all):-output-using-type -xslang -experimental-feature
 
 // Inferred targets also work with IDifferentiable alone and a vector specialization.
 // Leave id without [Differentiable] so the caller must use the registered extensions.

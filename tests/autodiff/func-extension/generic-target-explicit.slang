@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE:-cpu -output-using-type -xslang -experimental-feature
+//TEST:COMPARE_COMPUTE(targets=all):-output-using-type -xslang -experimental-feature
 
 // The primal does not establish differentiability. Explicitly specializing the target lets
 // the extension supply its stronger constraints without inferring T from DifferentialPair<T>.

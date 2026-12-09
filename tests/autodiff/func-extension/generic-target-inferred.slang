@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE:-cpu -output-using-type -xslang -experimental-feature
+//TEST:COMPARE_COMPUTE(targets=all):-output-using-type -xslang -experimental-feature
 
 // Differentiability on the primal allows target inference to match DifferentialPair<T>.
 // The separate IComparable constraint must also survive specialization of the target.
