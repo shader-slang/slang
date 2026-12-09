@@ -60,13 +60,16 @@ void computeMain()
     outputBuffer[0] = counter.value;
 }
 
+// A variable of type `Holder` needs an initializer, which would have to refer to `Counter`.
+// An optional `Holder` starts out as `none` instead, and a static global keeps the compiler
+// from folding the read of it away.
+static Optional<Holder> gHolder;
+
 // Capability checking follows the declarations that code refers to. This entry point refers
 // to `Holder`, and to neither `Counter` nor the field of that type, so it passes capability
 // checking and code generation reports the class.
 [numthreads(1, 1, 1)]
 void readHolderMain()
 {
-    Holder holder;
-    holder.count = 3;
-    outputBuffer[0] = readCount(holder);
+    outputBuffer[0] = gHolder.hasValue ? readCount(gHolder.value) : 3;
 }

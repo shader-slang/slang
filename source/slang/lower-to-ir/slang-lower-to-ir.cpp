@@ -10,6 +10,7 @@
 #include "slang/ast/slang-visitor.h"
 #include "slang/ir-passes/slang-ir-autodiff.h"
 #include "slang/ir-passes/slang-ir-bit-field-accessors.h"
+#include "slang/ir-passes/slang-ir-check-class-reference-initialization.h"
 #include "slang/ir-passes/slang-ir-check-differentiability.h"
 #include "slang/ir-passes/slang-ir-check-recursion.h"
 #include "slang/ir-passes/slang-ir-check-specialize-generic-with-existential.h"
@@ -12736,6 +12737,13 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                         (IRStructKey*)getSimpleVal(context, ensureDecl(context, inheritanceDecl));
                     auto irSuperType = lowerType(subContext, superType.type);
                     subBuilder->createStructField(irAggType, superKey, irSuperType);
+
+                    // The member for the base type holds the class references of the base, which
+                    // constructors must initialize like those of any other field.
+                    if (getHeldClassReferenceKind(context->astBuilder, superType.type) !=
+                            HeldClassReferenceKind::None &&
+                        !superKey->findDecoration<IRHoldsClassReferenceDecoration>())
+                        subBuilder->addDecoration(superKey, kIROp_HoldsClassReferenceDecoration);
                 }
             }
         }
@@ -12765,6 +12773,15 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // Then, the parent `struct` instruction itself will have
             // a "field" instruction.
             subBuilder->createStructField(irAggType, fieldKey, fieldType);
+
+            // A field that holds a class reference, optional or required, must be initialized by
+            // every constructor, which `checkClassReferenceInitialization` verifies on the lowered
+            // constructors. We record the fact on the key here, where the AST type of the field
+            // is still at hand; for a field of type `Box<Counter>`, the IR type is only a
+            // `specialize`.
+            if (getHeldClassReferenceKind(context->astBuilder, fieldDecl->getType()) !=
+                HeldClassReferenceKind::None)
+                subBuilder->addDecoration(fieldKey, kIROp_HoldsClassReferenceDecoration);
 
             for (auto mod : fieldDecl->modifiers)
             {
@@ -14141,6 +14158,19 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     subBuilder->addHighLevelDeclDecoration(irParam, paramDecl);
                     irParam->sourceLoc = paramDecl->loc;
                 }
+
+                // An `out` parameter that holds a class reference, optional or required, must be
+                // assigned before the function returns, which `checkClassReferenceInitialization`
+                // verifies. The same holds for the return destination through which the
+                // constructor of a non-copyable type returns the value it constructs; the check
+                // treats that parameter as the value under construction.
+                const bool isCheckedOutParam =
+                    paramInfo.decl || (paramInfo.isReturnDestination && as<ConstructorDecl>(decl));
+                if (isCheckedOutParam &&
+                    paramInfo.actualParamPassingModeToUse == ParamPassingMode::Out &&
+                    getHeldClassReferenceKind(context->astBuilder, paramInfo.type) !=
+                        HeldClassReferenceKind::None)
+                    subBuilder->addDecoration(irParam, kIROp_HoldsClassReferenceDecoration);
 
                 // We will also add a name hint to the parameter. This will
                 // often be computed from the AST-level declaration (for an IR
@@ -15726,6 +15756,13 @@ RefPtr<IRModule> generateIRForTranslationUnit(
         insertDebugValueStore(context->shared->debugValueContext, module);
     }
 
+
+    // A class reference is never null. That is a rule of the language rather than a lint, so we
+    // check that constructors and `out` parameters assign class references even when
+    // non-essential validation is disabled. The check reads the storage of a struct constructor
+    // as lowering emits it, a `var` with stores to its fields, so it runs before SSA construction
+    // promotes that `var` to values.
+    checkClassReferenceInitialization(module, compileRequest->getSink());
 
     // Next, attempt to promote local variables to SSA
     // temporaries and do basic simplifications.

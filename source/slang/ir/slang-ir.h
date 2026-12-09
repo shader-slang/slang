@@ -2271,7 +2271,7 @@ public:
     // starts to rely on content that every module of the new version has and older modules
     // lack, such as the destroy function that semantic checking adds to each class.
     const static UInt k_minSupportedModuleVersion = 46;
-    const static UInt k_maxSupportedModuleVersion = 46;
+    const static UInt k_maxSupportedModuleVersion = 47;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

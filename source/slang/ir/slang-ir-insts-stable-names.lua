@@ -899,5 +899,6 @@ return {
 	["retain"] = 923,
 	["release"] = 924,
 	["freeObject"] = 925,
-	["Decoration.ObjectDestroyFunctionDecoration"] = 926
+	["Decoration.ObjectDestroyFunctionDecoration"] = 926,
+	["Decoration.HoldsClassReference"] = 927
 }
