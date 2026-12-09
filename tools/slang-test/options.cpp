@@ -57,7 +57,7 @@ static bool _isSubCommand(const char* arg)
         "                                 Default: verbose when -v used, info otherwise\n"
         "  -hide-ignored                  Hide results from ignored tests\n"
         "  -compile-test [true|false]     Run the tests that use no render API (default: true)\n"
-        "  -downstream-validation [true|false]\n"
+        "  -validate-with-downstream-compiler [true|false]\n"
         "                                 Add -validate-with-downstream-compiler to the SIMPLE\n"
         "                                 tests of the targets that validate by default\n"
         "                                 (default: true)\n"
@@ -687,7 +687,7 @@ static bool _parseBoolOperand(const char* value)
 
             optionsOut->compileTest = _parseBoolOperand(*argCursor++);
         }
-        else if (strcmp(arg, "-downstream-validation") == 0)
+        else if (strcmp(arg, "-validate-with-downstream-compiler") == 0)
         {
             if (argCursor == argEnd)
             {

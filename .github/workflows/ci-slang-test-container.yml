@@ -181,9 +181,9 @@ jobs:
           # jobs only. The code that Slang emits does not depend on the build
           # configuration, and the debug jobs are slower.
           if [[ "${{ inputs.config }}" == "release" ]]; then
-            slang_test_args+=("-downstream-validation" "true")
+            slang_test_args+=("-validate-with-downstream-compiler" "true")
           else
-            slang_test_args+=("-downstream-validation" "false")
+            slang_test_args+=("-validate-with-downstream-compiler" "false")
           fi
 
           # Skip most neural tests in debug builds to reduce CI time. This

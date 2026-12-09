@@ -3832,8 +3832,8 @@ static bool _isDownstreamValidationDefaultTarget(SlangCompileTarget target)
 /// The test must expect the exit code 0, either by default or with `exit-code=0`: a test that
 /// expects a failed compilation does not emit code to validate. The option is not added if the
 /// test has it already, if the test opts out with `no-downstream-validation`, or if `slang-test`
-/// has no downstream tool for the target. The command-line option `-downstream-validation false`
-/// turns the option off for all tests.
+/// has no downstream tool for the target. The `slang-test` option
+/// `-validate-with-downstream-compiler false` turns the option off for all tests.
 static bool _shouldAddDownstreamValidationOption(
     TestContext* context,
     const TestInput& input,
