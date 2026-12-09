@@ -23123,12 +23123,11 @@ struct CapabilityDeclReferenceVisitor
     void visitTargetSwitchStmt(TargetSwitchStmt* stmt)
     {
         CapabilitySet set;
-        auto targetCaseCount = stmt->targetCases.getCount();
         bool isStageSwitch = as<StageSwitchStmt>(stmt) != nullptr;
         HashSet<TargetCaseStmt*> reportedSourceCases;
         Dictionary<Stmt*, CapabilitySet> capabilityUsageOfBodies;
 
-        for (Index targetCaseIndex = 0; targetCaseIndex < targetCaseCount; targetCaseIndex++)
+        for (auto targetCase : getTargetCasesWithDefaultLast(stmt))
         {
             // The logic here is to collect a list of `case` statment capabilities
             // so that down-the-line we can specialize according to the compile-capabilities.
@@ -23149,16 +23148,8 @@ struct CapabilityDeclReferenceVisitor
             // the other `case` statments did not specify which is legal for the current calling
             // function (based on the parent function `require` decl).
             CapabilitySet targetCap;
-            auto targetCase = stmt->targetCases[targetCaseIndex];
             if (CapabilityName(targetCase->capability) == CapabilityName::Invalid)
             {
-                // swap the `default` case to the end so that we process it last
-                if (targetCaseCount - 1 != targetCaseIndex)
-                {
-                    for (Index i = targetCaseIndex; i < targetCaseCount - 1; i++)
-                        std::swap(stmt->targetCases[i], stmt->targetCases[i + 1]);
-                    continue;
-                }
                 if (as<StageSwitchStmt>(stmt))
                 {
                     if (!maybeRequireCapability || !maybeRequireCapability->capabilitySet)
@@ -23285,6 +23276,36 @@ struct CapabilityDeclReferenceVisitor
     }
 
 private:
+    /// Return the cases of `stmt` in the order in which we infer their capabilities: the cases
+    /// that name a capability, in source order, followed by `default`.
+    static List<TargetCaseStmt*> getTargetCasesWithDefaultLast(TargetSwitchStmt* stmt)
+    {
+        // A `default` case stands for the targets (or the stages, in a `__stage_switch`) that
+        // the other cases leave over, so we can only compute its capabilities after theirs.
+        // Consider this example:
+        //
+        //     __target_switch
+        //     {
+        //     default:   return 0;
+        //     case hlsl: return 1;
+        //     }
+        //
+        // We visit `case hlsl:` first and `default` second, which then stands for every target
+        // except HLSL. We order a copy of the list and leave the cases of `stmt` as the source
+        // places them, because no other consumer depends on where `default` is.
+        List<TargetCaseStmt*> cases;
+        List<TargetCaseStmt*> defaultCases;
+        for (auto targetCase : stmt->targetCases)
+        {
+            if (CapabilityName(targetCase->capability) == CapabilityName::Invalid)
+                defaultCases.add(targetCase);
+            else
+                cases.add(targetCase);
+        }
+        cases.addRange(defaultCases);
+        return cases;
+    }
+
     /// Return whether the `[require(...)]` of the function that we visit allows code that needs
     /// `caps`, which is the case when the two have a target and a stage in common.
     bool canRequirementReach(const CapabilitySet& caps)
