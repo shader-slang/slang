@@ -14,8 +14,9 @@
 // parameter mutation (`a.xy = b`, `a[2] = v`) — pinned by `pick` and `poke` below — and the
 // no-initializer declarations of LoadFromUninitializedMemory/Poison/DefaultConstruct. The
 // no-initializer trio is not known to be reachable from ordinary source on this path (a
-// conditionally-assigned local stays an IRVar; DefaultConstruct decomposes for ordinary types;
-// Poison is autodiff-only), so that exclusion is accepted unpinned: its correctness rests on
+// conditionally-assigned local stays an IRVar; DefaultConstruct decomposes to constants for
+// scalar/vector/matrix/array types; function-local data-typed Poison is produced only by
+// autodiff passes), so that exclusion is accepted unpinned: its correctness rests on
 // the audit of `_emitInstAsDefaultInitializedVar`'s call sites, the only emission path that
 // declares a function-local temporary with no initializer.
 
