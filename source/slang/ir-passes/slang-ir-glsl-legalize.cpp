@@ -3510,8 +3510,6 @@ ScalarizedVal getPtrToVal(IRBuilder* builder, ScalarizedVal val)
             // then we simply want to walk through the elements and
             // get a pointer to each, to re-assemble a new tuple.
             //
-            // The tuple's `type` and `isElementArray` describe the value
-            // the tuple represents, which taking the address of each leaf
             // The tuple's representation metadata — `type`,
             // `isElementArray`, `enclosingDimPending` and
             // `enclosingDimCount` — describes the value the tuple
