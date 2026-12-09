@@ -3,6 +3,7 @@
 //TEST:SIMPLE(filecheck=IR_VARIABLE):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=IR_FIELD):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=IR_LOOP):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
+//TEST:SIMPLE(filecheck=IR_ARRAY):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=EXPAND):-target host-cpp -stage compute -entry computeMain -dump-ir-after expandAggregateOps
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
 
@@ -16,7 +17,7 @@
 // variable without a value are generic functions: a variable of a type parameter needs none,
 // because the type argument may hold no reference. Where the specialization of a generic
 // function lands among the other functions of the dump is incidental, so each of those cases
-// is checked with a prefix of its own (`IR_VARIABLE`, `IR_FIELD`, `IR_LOOP`).
+// is checked with a prefix of its own (`IR_VARIABLE`, `IR_FIELD`, `IR_LOOP`, `IR_ARRAY`).
 
 class Node
 {
@@ -194,6 +195,42 @@ int assignField<T>(T item, T replacement)
     return carrier.count;
 }
 
+// A struct with an array that is too long for its default value to list every element. Like
+// `Carrier`, it holds class references only for some type arguments.
+struct Table<T>
+{
+    T slots[40];
+    int count;
+}
+
+// The null references of a long array come from a generated function, whose loop stores a null
+// into each element, so the variable gets them with one call instead of a `makeArray` that
+// lists forty nulls.
+//
+// IR_ARRAY-LABEL: nameHint("assignSlot")
+// IR_ARRAY: [[SLOTS:%[0-9a-zA-Z_]+]]{{.*}}: Array(%Node, 40 : Int){{.*}}= call %{{.*}}defaultConstructArray
+// IR_ARRAY-NEXT: [[DEFAULT:%[0-9a-zA-Z_]+]]{{.*}}: %Table{{.*}}= makeStruct([[SLOTS]], 0 : Int)
+// IR_ARRAY: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
+// IR_ARRAY-NEXT: store([[VARIABLE]], [[DEFAULT]])
+//
+// IR_ARRAY-LABEL: nameHint("_defaultConstructArray")
+// IR_ARRAY: [[ARRAY:%[0-9a-zA-Z_]+]]{{.*}}: Ptr(Array(%Node, 40 : Int)){{.*}}= var
+// IR_ARRAY-NEXT: loop(
+// IR_ARRAY: cmpLT({{.*}}, 40 : Int)
+// IR_ARRAY: [[SLOT:%[0-9a-zA-Z_]+]]{{.*}}= getElementPtr([[ARRAY]],
+// IR_ARRAY-NEXT: store([[SLOT]], <ptr>)
+// IR_ARRAY: [[RESULT:%[0-9a-zA-Z_]+]]{{.*}}= load([[ARRAY]])
+// IR_ARRAY-NEXT: return_val([[RESULT]])
+[noinline]
+int assignSlot<T>(T front, T back)
+{
+    Table<T> table;
+    table.slots[0] = front;
+    table.slots[39] = back;
+    table.count = 2;
+    return table.count;
+}
+
 // The variable `holder` holds the node while `bumpNode` runs, and `bumpNode` cannot reach the
 // variable, so the node needs no retain and release around the call.
 //
@@ -324,6 +361,26 @@ Optional<Holder> findHolder(bool found)
     return none;
 }
 
+// A struct with more references than the default value of an array ever lists.
+struct Archive
+{
+    Node entries[5000];
+}
+
+// `lowerOptionalType` gives up on the payload of an empty `Optional<Archive>` and leaves the
+// whole array to one `DefaultConstruct`. The ownership pass gives every element a value: it
+// replaces the instruction with a call to a function that stores a null into each element.
+//
+// IR-LABEL: nameHint("findArchive")
+// IR-NOT: defaultConstruct
+// IR: [[ENTRIES:%[0-9a-zA-Z_]+]]{{.*}}: Array(%Node, 5000 : Int){{.*}}= call %{{.*}}defaultConstructArray
+// IR-NEXT: makeStruct([[ENTRIES]])
+[noinline]
+Optional<Archive> findArchive()
+{
+    return none;
+}
+
 [noinline]
 int countValue<T>(T value)
 {
@@ -370,10 +427,11 @@ void computeMain()
     rememberValue(node);
     rememberValue(1);
     outputBuffer[0] = borrowField() + assignVariable(new Node(2), new Node(3)).value +
-                      readThroughVariable() + assignField(node, new Node(7)) + readHeldNode() +
-                      readReplacedNode() + releaseAtJoin(true) +
-                      readAcrossComStore(owner, slot, replacement) +
-                      (findHolder(false).hasValue ? 1 : 0) + countEarlierValues(nodes);
+                      readThroughVariable() + assignField(node, new Node(7)) +
+                      assignSlot(node, new Node(8)) + readHeldNode() + readReplacedNode() +
+                      releaseAtJoin(true) + readAcrossComStore(owner, slot, replacement) +
+                      (findHolder(false).hasValue ? 1 : 0) +
+                      (findArchive().hasValue ? 1 : 0) + countEarlierValues(nodes);
     rememberValue(findHolder(false));
     lastFound = findHolder(true);
 }

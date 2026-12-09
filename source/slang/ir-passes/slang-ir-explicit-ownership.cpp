@@ -13,10 +13,8 @@
 // the pass; the comment at the start of its body lists the steps and shows them on an example.
 // The sections of this file provide what those steps need:
 //
-// * "References without a value" gives every value whose references the IR leaves undefined,
-//   and every global variable of a reference-holding type that has no initializer, a value
-//   whose references are null, so that the steps only meet references that are safe to retain
-//   and to release.
+// * "References without a value" makes every reference that the IR leaves undefined the null
+//   reference, so that the steps only meet references that are safe to retain and to release.
 // * "Classification" decides whether a reference-holding value is borrowed or owned, and
 //   whether a use borrows the value or acquires it.
 // * "Liveness" finds where an owned value or a variable stops being used, on every path through
@@ -52,8 +50,7 @@ enum class OperandOwnership
     /// The instruction reads the value and does not keep it, as a call argument does.
     Borrow,
     /// The instruction keeps the references the value holds, as a store, a return, a branch
-    /// argument, or an aggregate constructor does, so it needs a reference of its own to each
-    /// object: either the value's own reference, at the value's last use, or one retained for it.
+    /// argument, or an aggregate constructor does, so it needs a reference of its own.
     Acquire,
 };
 
@@ -64,18 +61,12 @@ enum class ProducerKind
     /// The result holds references of its own, such as the result of `allocObj` or of a call.
     Owned,
     /// The result reads references that something else holds and has no ownership of its own,
-    /// such as a `load` from memory or a `get_field` of an aggregate. The pass retains such a
-    /// result right after it is produced when it needs a reference of its own, which makes it an
-    /// owned value: a `load` always, because a later store to the same memory could release the
-    /// object, and a part of an SSA aggregate only if some use acquires it; see
-    /// `isBorrowedProjection`.
+    /// such as a `load` from memory or a `get_field` of an aggregate.
     Borrowed,
 };
 
-/// One position where a tracked value or variable stops being used on some path.
-///
-/// Consider `x` defined before `ifElse(c, %t, %f, %m)` and used only in `%t`: `x` dies after its
-/// last use in `%t`, and along the edge to `%f`, where nothing uses it.
+/// One position where a tracked value or variable stops being used on some path; see
+/// `computeDeathPoints`.
 struct DeathPoint
 {
     /// The value dies after this instruction, which is its last user in that block, or the value
@@ -110,6 +101,23 @@ struct UserList
     }
 };
 
+/// Makes the null reference the value that `IRBuilder::emitDefaultConstruct` gives a class
+/// reference, so that every reference in a value it builds is null.
+struct NullReferencePolicy : DefaultConstructLeafPolicy
+{
+    IRInst* emitLeafValue(IRBuilder& builder, IRType* type) const override
+    {
+        if (unwrapAttributedType(type)->getOp() == kIROp_ClassType)
+            return builder.getNullPtrValue(type);
+
+        // The builder also asks about every other type it has no default value for, such as
+        // an array without a known element count. It would leave a reference in a value of
+        // such a type undefined, so none of them may hold one.
+        SLANG_RELEASE_ASSERT(!holdsCountedReferences(type));
+        return nullptr;
+    }
+};
+
 struct ExplicitOwnershipContext
 {
     explicit ExplicitOwnershipContext(IRModule* module)
@@ -136,23 +144,22 @@ struct ExplicitOwnershipContext
 
     /// Emit, before `freeObject`, a release of every reference that the fields of the freed
     /// object hold.
-    ///
-    /// The front end generates the destroy function of a class with a body that only frees the
-    /// object. Consider `class Node { int value; Node next; }`:
-    ///
-    ///     func Node.$destroy(%this : Node)
-    ///     {
-    ///         freeObject(%this)
-    ///         return
-    ///     }
-    ///
-    /// `freeObject` ends the lifetime of the fields of the object, as the last use of a variable
-    /// ends the lifetime of the variable, so the pass treats it the same way: the references
-    /// that `next` holds are released first. Releasing `next` may destroy the next node in turn;
-    /// each back end decides how deep such nested destruction may go before it defers objects to
-    /// a worklist.
     void emitFieldReleasesBefore(IRInst* freeObject)
     {
+        // The front end generates the destroy function of a class with a body that only frees
+        // the object. Consider `class Node { int value; Node next; }`:
+        //
+        //     func Node.$destroy(%this : Node)
+        //     {
+        //         freeObject(%this)
+        //         return
+        //     }
+        //
+        // `freeObject` ends the lifetime of the fields of the object, as the last use of a
+        // variable ends the lifetime of the variable, so we release the references that `next`
+        // holds first. Releasing `next` may destroy the next node in turn; each back end
+        // decides how deep such nested destruction may go before it defers objects to a
+        // worklist.
         auto object = freeObject->getOperand(0);
         auto classType = cast<IRClassType>(unwrapAttributedType(object->getDataType()));
 
@@ -171,49 +178,8 @@ struct ExplicitOwnershipContext
 
     // ## References without a value
 
-    /// Return a value of `type` in which every reference is null and every other part has its
-    /// default value.
-    ///
-    /// Consider `struct Holder { Node node; int count; }`, where `Node` is a class: the value
-    /// is `makeStruct(nullptr, 0)`. We write the null here instead of taking the value from
-    /// `IRBuilder::emitDefaultConstruct`, because a class has no default value: a class
-    /// reference always refers to an object, so for `Node` that function can only return a
-    /// `DefaultConstruct` instruction, which defines the reference no more than `Poison` does.
-    IRInst* emitValueWithNullReferences(IRBuilder& builder, IRType* type)
-    {
-        if (!containsReference(type))
-            return builder.emitDefaultConstruct(type);
-
-        auto valueType = unwrapAttributedType(type);
-        switch (valueType->getOp())
-        {
-        case kIROp_ClassType:
-            return builder.getNullPtrValue(type);
-        case kIROp_StructType:
-            {
-                List<IRInst*> fieldValues;
-                for (auto field : cast<IRStructType>(valueType)->getFields())
-                    fieldValues.add(emitValueWithNullReferences(builder, field->getFieldType()));
-                return builder.emitMakeStruct(type, fieldValues);
-            }
-        case kIROp_ArrayType:
-            {
-                auto arrayType = cast<IRArrayType>(valueType);
-                auto element = emitValueWithNullReferences(builder, arrayType->getElementType());
-                auto elementCount = getIntVal(arrayType->getElementCount());
-                List<IRInst*> elements;
-                for (IRIntegerValue i = 0; i < elementCount; i++)
-                    elements.add(element);
-                return builder.emitMakeArray(type, elements.getCount(), elements.getBuffer());
-            }
-        default:
-            SLANG_UNEXPECTED("explicit ownership: unhandled reference-holding type");
-        }
-    }
-
-    /// Return whether `value` holds references that the IR does not define: `value` is an
-    /// undefined value (`Poison` or `LoadFromUninitializedMemory`) or a `DefaultConstruct`, and
-    /// its type holds references.
+    /// Return whether `value` holds references that the IR does not define: it is an undefined
+    /// value or a `DefaultConstruct`, and its type holds references.
     bool holdsUndefinedReferences(IRInst* value)
     {
         if (!as<IRUndefined>(value) && value->getOp() != kIROp_DefaultConstruct)
@@ -221,45 +187,34 @@ struct ExplicitOwnershipContext
         return containsReference(value->getDataType());
     }
 
-    /// Replace every value with undefined references that the body of `code` uses with a value
-    /// of the same type whose references are null.
-    ///
-    /// Consider a generic function in which a loop reads a variable before the first iteration
-    /// has assigned it:
-    ///
-    ///     int countEarlierValues<T>(T values[3])
-    ///     {
-    ///         T last;
-    ///         int sum = 0;
-    ///         for (int i = 0; i < 3; i++)
-    ///         {
-    ///             if (i > 0)
-    ///                 sum += countValue(last);
-    ///             last = values[i];
-    ///         }
-    ///         return sum;
-    ///     }
-    ///
-    /// A variable of a type parameter needs no initializer, so in the specialization for a
-    /// class `Node` the variable `last` is a `Node` without a value. SSA construction turns it
-    /// into a parameter of the loop header, and the branch that enters the loop passes
-    /// `LoadFromUninitializedMemory : Node` for it. The parameter owns what it receives, so the
-    /// loop releases it when it assigns the next value, and a release of arbitrary bits would
-    /// write through a stray pointer. An undefined reference may stand for any reference, so
-    /// we choose the one that is safe to release: the branch passes the null reference
-    /// instead, and the releases of the first iteration do nothing.
-    ///
-    /// A `DefaultConstruct` is handled the same way. Consider `Optional<Holder> result = none;`
-    /// with `struct Holder { Node node; int count; }`. `lowerOptionalType` turns the optional
-    /// into a struct of a `Holder` and a flag that says whether the `Holder` is a value, and
-    /// for `none` it fills the `Holder` in with `makeStruct(defaultConstruct : Node, 0)`.
-    /// Overwriting `result` releases that reference.
-    ///
-    /// We replace the operands that refer to such a value rather than the instruction that
-    /// defines it, because `Poison` is hoistable: one that sits at module scope is not part of
-    /// `code`, and each body that uses it needs a value of its own.
+    /// Replace every value with undefined references that `code` uses with a value of the same
+    /// type whose references are null.
     void replaceUndefinedReferences(IRGlobalValueWithCode* code)
     {
+        // An undefined reference may stand for any reference, so we choose the one that is
+        // safe to release. Consider a generic function in which a loop reads a variable before
+        // the first iteration has assigned it:
+        //
+        //     T last;
+        //     for (int i = 0; i < 3; i++)
+        //     {
+        //         if (i > 0)
+        //             sum += countValue(last);
+        //         last = values[i];
+        //     }
+        //
+        // A variable of a type parameter needs no initializer, so in the specialization for a
+        // class `Node` the variable `last` is a `Node` without a value. SSA construction turns
+        // it into a parameter of the loop header, and the branch that enters the loop passes
+        // `LoadFromUninitializedMemory : Node` for it. The parameter owns what it receives, so
+        // the loop releases it when it assigns the next value. We pass the null reference
+        // instead, and that release does nothing.
+        //
+        // A `DefaultConstruct` of a reference-holding type is in the same position, because a
+        // class has no default value. Consider `Optional<Holder> result = none;` with
+        // `struct Holder { Node node; int count; }`. `lowerOptionalType` fills in the unused
+        // `Holder` of `none` with `makeStruct(defaultConstruct : Node, 0)`, and overwriting
+        // `result` releases that reference.
         IRBuilder builder(m_module);
         List<IRInst*> replacedValues;
         for (auto block : code->getBlocks())
@@ -269,6 +224,9 @@ struct ExplicitOwnershipContext
                 if (holdsUndefinedReferences(inst))
                     replacedValues.add(inst);
 
+                // We replace the operands that refer to such a value rather than the
+                // instruction that defines it, because `Poison` is hoistable: one at module
+                // scope is not part of `code`, and each body that uses it needs its own value.
                 for (UInt i = 0; i < inst->getOperandCount(); i++)
                 {
                     auto use = inst->getOperands() + i;
@@ -276,7 +234,10 @@ struct ExplicitOwnershipContext
                     if (!holdsUndefinedReferences(operand))
                         continue;
                     builder.setInsertBefore(inst);
-                    use->set(emitValueWithNullReferences(builder, operand->getDataType()));
+                    use->set(builder.emitDefaultConstruct(
+                        operand->getDataType(),
+                        true,
+                        &m_nullReferencePolicy));
                 }
             }
         }
@@ -291,15 +252,7 @@ struct ExplicitOwnershipContext
     }
 
     /// Give `globalVar`, which has no initializer, one that makes every reference in the
-    /// variable null, if the type of the variable holds references.
-    ///
-    /// Consider a generic function that declares `static T last;` and assigns `last = value;`.
-    /// A variable of a type parameter needs no initializer, so the specialization for a class
-    /// `Node` has a global variable of type `Node` without one. The store releases the value
-    /// it overwrites, and before the first assignment that value is whatever the variable
-    /// starts out with. The IR says nothing about the initial contents of a global variable
-    /// without an initializer, so we give the variable one, and the first store releases a
-    /// null.
+    /// variable null.
     void initializeGlobalVar(IRGlobalVar* globalVar)
     {
         SLANG_ASSERT(!globalVar->getFirstBlock());
@@ -307,11 +260,16 @@ struct ExplicitOwnershipContext
         if (!containsReference(valueType))
             return;
 
-        // The initializer of a global variable is a body that returns the initial value.
+        // Consider a generic function that declares `static T last;` and assigns
+        // `last = value;`. A variable of a type parameter needs no initializer, so the
+        // specialization for a class `Node` has a global variable of type `Node` without one.
+        // The store releases the value it overwrites, and the IR says nothing about the
+        // contents of a global variable without an initializer, so we add one: a body that
+        // returns the initial value.
         IRBuilder builder(m_module);
         builder.setInsertInto(globalVar);
         builder.emitBlock();
-        builder.emitReturn(emitValueWithNullReferences(builder, valueType));
+        builder.emitReturn(builder.emitDefaultConstruct(valueType, true, &m_nullReferencePolicy));
     }
 
     // ## Classification
@@ -350,15 +308,14 @@ struct ExplicitOwnershipContext
 
     /// Return whether `inst` reads a part of an SSA aggregate, and every use of the result only
     /// borrows it.
-    ///
-    /// Consider `%node = get_field(%holder, node)` followed by `call sumChain(%node)`. An SSA
-    /// aggregate cannot change, so `%node` is valid for as long as `%holder` holds its
-    /// references. The pass does not retain such a projection. It counts the users of `%node`
-    /// as users of `%holder` instead (see `collectUsers`), which keeps `%holder` alive until
-    /// the call returns. A projection that some use acquires, such as one that is stored or
-    /// returned, needs a reference of its own and is retained like a `load`.
     static bool isBorrowedProjection(IRInst* inst)
     {
+        // Consider `%node = get_field(%holder, node)` followed by `call sumChain(%node)`. An
+        // SSA aggregate cannot change, so `%node` is valid for as long as `%holder` holds its
+        // references. We do not retain such a projection, and count the users of `%node` as
+        // users of `%holder` instead (see `collectUsers`), which keeps `%holder` alive until
+        // the call returns. A projection that some use acquires, such as one that is stored or
+        // returned, needs a reference of its own and is retained like a `load`.
         switch (inst->getOp())
         {
         case kIROp_FieldExtract:
@@ -435,21 +392,20 @@ struct ExplicitOwnershipContext
     }
 
     /// Compute where `value`, defined in `defBlock` and used by `users`, stops being used.
-    ///
-    /// We find the blocks where the value is live on entry by walking backward from its uses,
-    /// and look only at those blocks and `defBlock`, so the cost depends on how far the value
-    /// reaches rather than on the size of the function. A block whose successors all lack the
-    /// value is where the value dies, after its last use; a block with some live and some dead
-    /// successors passes the value only along the live edges, so it dies along each of the
-    /// others.
     void computeDeathPoints(
         IRInst* value,
         IRBlock* defBlock,
         List<IRInst*> const& users,
         List<DeathPoint>& outDeathPoints)
     {
-        // The blocks other than `defBlock` where the value is live on entry, in the order we
-        // find them, which keeps the inserted code deterministic.
+        // Consider `%x` defined before `ifElse(%c, %t, %f, %m)` and used only in `%t`: `%x`
+        // dies after its last use in `%t`, and along the edge to `%f`, where nothing uses it.
+        //
+        // We find the blocks where the value is live on entry by walking backward from its
+        // uses, and look only at those blocks and `defBlock`, so the cost depends on how far
+        // the value reaches rather than on the size of the function. `liveBlocks` holds the
+        // blocks other than `defBlock`, in the order we find them, which keeps the inserted
+        // code deterministic.
         List<IRBlock*> liveBlocks;
         HashSet<IRBlock*> liveIn;
         Dictionary<IRBlock*, IRInst*> lastUserInBlock;
@@ -477,6 +433,9 @@ struct ExplicitOwnershipContext
             }
         }
 
+        // A block whose successors all lack the value is where the value dies, after its last
+        // use. A block with some live and some dead successors passes the value only along the
+        // live edges, so the value dies along each of the others.
         auto addDeathPointsInBlock = [&](IRBlock* block)
         {
             bool hasLiveSuccessor = false;
@@ -531,15 +490,14 @@ struct ExplicitOwnershipContext
     Index getInstOrder(IRInst* inst) { return m_instOrder.getValue(inst); }
 
     /// Return the store that gives `variable` its first value, if nothing can access the
-    /// variable before that store.
-    ///
-    /// Consider `Node node = makeChain(3);`, which lowers to `%node = var` followed by
-    /// `store(%node, %chain)`. The store is the first user of `%node` in the block that declares
-    /// it, so nothing reads the variable before the store runs. Such a variable needs no initial
-    /// value, and its first store overwrites nothing that would have to be released. `users`
-    /// are the users of `variable`.
+    /// variable before that store. `users` are the users of `variable`.
     IRStore* findInitializingStore(IRVar* variable, List<IRInst*> const& users)
     {
+        // Consider `Node node = makeChain(3);`, which lowers to `%node = var` followed by
+        // `store(%node, %chain)`. The store is the first user of `%node` in the block that
+        // declares it, so nothing reads the variable before the store runs. Such a variable
+        // needs no initial value, and its first store overwrites nothing that would have to be
+        // released.
         IRInst* firstUser = nullptr;
         for (auto user : users)
         {
@@ -582,12 +540,11 @@ struct ExplicitOwnershipContext
 
     /// Position `builder` after `inst` and after the retain the pass inserted right after it,
     /// if there is one.
-    ///
-    /// Consider `%next = get_field(%cur, next)` as the last use of `%cur`. The pass retains
-    /// `%next` right after the `get_field`, and `%cur` must stay alive until that retain has run:
-    /// releasing `%cur` first could destroy the node and the object `%next` refers to.
     void setInsertAfterRetainOf(IRBuilder& builder, IRInst* inst)
     {
+        // Consider `%next = get_field(%cur, next)` as the last use of `%cur`. The pass retains
+        // `%next` right after the `get_field`, and `%cur` must stay alive until that retain has
+        // run: releasing `%cur` first could destroy the node and the object `%next` refers to.
         if (auto retain = m_retainAfter.tryGetValue(inst))
             inst = *retain;
         setInsertAfterOrdinaryInst(&builder, inst);
@@ -609,15 +566,12 @@ struct ExplicitOwnershipContext
     }
 
     /// Return a builder positioned for code that runs only along the edge `edgeUse` represents.
-    ///
-    /// If the successor has no other incoming edge, the code goes at its start. Otherwise we
-    /// insert a block along the edge, so the code does not run on the other paths into the
-    /// successor.
     IRBuilder getBuilderForEdge(IRUse* edgeUse)
     {
         auto successor = cast<IRBlock>(edgeUse->get());
         IRBuilder builder(m_module);
 
+        // If the successor has no other incoming edge, the code goes at its start.
         Index predecessorEdgeCount = 0;
         for (auto pred : successor->getPredecessors())
         {
@@ -630,8 +584,9 @@ struct ExplicitOwnershipContext
             return builder;
         }
 
-        // The edge leads to the inserted block afterwards, and that block holds only the branch
-        // to the successor.
+        // Otherwise we insert a block along the edge, so that the code does not run on the other
+        // paths into the successor. The edge leads to the inserted block afterwards, and that
+        // block holds only the branch to the successor.
         IRBuilder::insertBlockAlongEdge(m_module, IREdge(edgeUse));
         auto edgeBlock = cast<IRBlock>(edgeUse->get());
         builder.setInsertBefore(edgeBlock->getTerminator());
@@ -955,8 +910,10 @@ struct ExplicitOwnershipContext
         for (auto variable : variablesWithoutInitializingStore)
         {
             builder.setInsertBefore(variable);
-            auto noReferences =
-                emitValueWithNullReferences(builder, variable->getDataType()->getValueType());
+            auto noReferences = builder.emitDefaultConstruct(
+                variable->getDataType()->getValueType(),
+                true,
+                &m_nullReferencePolicy);
             builder.setInsertAfter(variable);
             builder.emitStore(variable, noReferences);
         }
@@ -997,6 +954,10 @@ struct ExplicitOwnershipContext
 
     void processModule()
     {
+        // We collect the functions and global variables before changing anything, because the
+        // pass adds functions to the module as it works: `IRBuilder::emitDefaultConstruct`
+        // builds a long array in a function of its own. Such a function stores only null
+        // references, so it needs no counting and is not processed.
         bool hasClassType = false;
         List<IRFunc*> funcs;
         List<IRGlobalVar*> globalVars;
@@ -1029,6 +990,7 @@ struct ExplicitOwnershipContext
 
     IRModule* m_module;
     Dictionary<IRInst*, bool> m_containsReferenceCache;
+    NullReferencePolicy m_nullReferencePolicy;
 
     // The state below describes the function that `processFunction` is working on.
 
