@@ -24,7 +24,7 @@ static Flag<true> afterInnerGeneric = Flag<(Number<2>.value > 1)>();
 // Inside the parentheses, `>>` shifts. After `)`, `>>` closes two generic applications.
 static Type<Number<2>> nested = Type<Number<(8 >> 2)>>();
 
-// The constant condition lets us use a lambda in the argument without evaluating it.
+// The conditional folds to `true` after parsing the lambda's parameter initializer and body.
 static Flag<true> lambda = Flag<true ? true : (bool enabled = 2 > 1) =>
 {
     return enabled && 2 > 1;

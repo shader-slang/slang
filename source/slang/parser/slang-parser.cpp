@@ -147,9 +147,9 @@ public:
     // outside an initializer. Declarations in nested containers are excluded.
     ContainerDecl* hlslForLoopInitializerContainer = nullptr;
 
-    // Parsing a generic parameter or argument list increases this depth.
-    // `ScopedGenericDepthReset` starts a fresh count inside paired delimiters.
-    // A positive depth tells `GetOpLevel` to stop infix parsing at `>`, `>=`, and `>>`.
+    // `GetOpLevel` returns `Invalid` for `>`, `>=`, and `>>` while the depth is positive.
+    // The parser increments the depth while reading a generic parameter or argument list.
+    // `ScopedGenericDepthReset` starts a fresh count inside `()`, `[]`, or `{}`.
     int genericDepth = 0;
 
     // Is the parser in a "recovering" state?
@@ -359,12 +359,13 @@ struct ScopedPendingModifiers
     Modifiers* previousModifiers;
 };
 
-/// A guard that saves and resets `genericDepth` for the contents of a paired delimiter.
+/// A guard that saves and resets `genericDepth` while parsing inside `()`, `[]`, or `{}`.
 ///
 /// In `F<values[a > b]>`, `]` must end the subscript before a `>` can close `F`'s argument list.
-/// With `genericDepth` reset, `GetOpLevel` gives the first `>` its comparison precedence.
-/// Generic lists opened inside the delimiter build up their own depth. The guard's scope ends
-/// after reading the closing delimiter, so the parser resumes at the saved depth.
+/// The guard resets `genericDepth` to zero so `GetOpLevel` gives the first `>` comparison
+/// precedence. If the subscript contains a generic application, `parseGenericApp` increments
+/// the fresh depth for that argument list. The guard restores the saved depth on scope exit, so
+/// infix parsing stops at the outer `>` after the subscript.
 class ScopedGenericDepthReset
 {
 public:
@@ -3297,7 +3298,7 @@ static Expr* parseStaticMemberType(Parser* parser, Expr* base, SourceLoc opLoc)
     return memberExpr;
 }
 
-// Parse optional `[]` braces after a type expression, that indicate an array type
+// Parse array type suffixes of the form `[]` or `[elementCount]`.
 static Expr* parseBracketTypeSuffix(Parser* parser, Expr* inTypeExpr)
 {
     auto typeExpr = inTypeExpr;
@@ -3324,7 +3325,7 @@ static Expr* parseBracketTypeSuffix(Parser* parser, Expr* inTypeExpr)
     return typeExpr;
 }
 
-// Parse option `[]` or `*` braces after a type expression, that indicate an array or pointer type
+// Parse array and pointer suffixes on a type expression.
 static Expr* parsePostfixTypeSuffix(Parser* parser, Expr* inTypeExpr)
 {
     auto typeExpr = inTypeExpr;
@@ -8543,8 +8544,11 @@ Precedence GetOpLevel(Parser* parser, const Token& token)
         return Precedence::EqualityComparison;
     case TokenType::OpGreater:
     case TokenType::OpGeq:
-        // At the level of the angle brackets, `>` can close the list. The grammar also excludes
-        // `>=` as an operator at that level.
+        // When `genericDepth` is zero, `>` and `>=` have `RelationalComparison` precedence.
+        // In `F<1>`, `>` closes a generic argument list. It can also close a generic parameter
+        // list after a default expression. At positive depth, we return `Invalid` for both
+        // tokens so the infix parser stops with the token unread. `parseGenericApp` and
+        // `ParseGenericDeclImpl` consume `>` as the closer and diagnose an expected `>` at `>=`.
         if (parser->genericDepth > 0)
             return Precedence::Invalid;
         ; // fall-thru
@@ -8552,7 +8556,10 @@ Precedence GetOpLevel(Parser* parser, const Token& token)
     case TokenType::OpLess:
         return Precedence::RelationalComparison;
     case TokenType::OpRsh:
-        // The parser can split `>>` into two closing brackets for nested generic applications.
+        // When `genericDepth` is zero, `>>` has `BitShift` precedence. In `Outer<Inner<2>>`,
+        // `parseGenericApp` uses the first `>` to close `Inner<2>` and leaves the second `>`
+        // for the outer application. At positive depth, we return `Invalid` so the infix
+        // parser stops with the token unread.
         if (parser->genericDepth > 0)
             return Precedence::Invalid;
         ; // fall-thru
@@ -9180,27 +9187,45 @@ static bool tryParseExpression(
     return false;
 }
 
+/// Parse a lambda's parameter clause from `(` through `)`.
+///
+/// Creates and enters the parameter scope of `lambdaExpr`, then adds each declaration to it.
+/// The scope stays active while `parseLambdaExpr` parses the body so the parameters are visible.
+/// `parseLambdaExpr` pops that scope after parsing the body.
+static void parseLambdaExprParamsClause(Parser* parser, LambdaExpr* lambdaExpr)
+{
+    parser->ReadToken(TokenType::LParent);
+
+    // A parameter initializer can contain a comparison, as in `(bool b = x > y) => b`.
+    // Because `)` closes the parameter clause, we reset `genericDepth` while parsing it.
+    // The guard restores the enclosing depth before the caller parses the lambda body.
+    ScopedGenericDepthReset genericDepthScope(parser);
+
+    lambdaExpr->paramScopeDecl = parser->astBuilder->create<ScopeDecl>();
+    parser->pushScopeAndSetParent(lambdaExpr->paramScopeDecl);
+
+    // Checking for `)` before each parameter lets the clause end even if it is empty or has a
+    // trailing comma.
+    while (!AdvanceIfMatch(parser, MatchedTokenType::Parentheses))
+    {
+        AddMember(lambdaExpr->paramScopeDecl, parser->ParseParameter());
+        if (AdvanceIf(parser, TokenType::RParent))
+            break;
+        parser->ReadToken(TokenType::Comma);
+    }
+}
+
+/// Parse a lambda expression with its parameters in scope throughout the body.
 static Expr* parseLambdaExpr(Parser* parser)
 {
     auto lambdaExpr = parser->astBuilder->create<LambdaExpr>();
-    // `)` bounds the parameter list and any expressions in its parameter declarations.
-    {
-        parser->ReadToken(TokenType::LParent);
-        ScopedGenericDepthReset genericDepthScope(parser);
-        lambdaExpr->paramScopeDecl = parser->astBuilder->create<ScopeDecl>();
-        parser->pushScopeAndSetParent(lambdaExpr->paramScopeDecl);
-        while (!AdvanceIfMatch(parser, MatchedTokenType::Parentheses))
-        {
-            AddMember(lambdaExpr->paramScopeDecl, parser->ParseParameter());
-            if (AdvanceIf(parser, TokenType::RParent))
-                break;
-            parser->ReadToken(TokenType::Comma);
-        }
-    }
+    parseLambdaExprParamsClause(parser, lambdaExpr);
     parser->FillPosition(lambdaExpr);
     parser->ReadToken(TokenType::DoubleRightArrow);
     if (parser->LookAheadToken(TokenType::LBrace))
     {
+        // We reset the depth while parsing a braced body because a generic application
+        // containing the lambda can close only after `}`.
         ScopedGenericDepthReset genericDepthScope(parser);
         // The semantic checker visits the parsed body to infer the return type and
         // discover captures. The condition probes inspect the syntax around the
@@ -9608,14 +9633,11 @@ static Expr* parseAtomicExpr(Parser* parser)
         parser->diagnose(Diagnostics::SyntaxError{.location = parser->tokenReader.peekLoc()});
         return parser->astBuilder->create<IncompleteExpr>();
 
-    // Either:
-    // - parenthesized expression `(exp)`
-    // - cast `(type) exp`
-    // - lambda expressions (paramList)=>x
-    //
-    // Proper disambiguation requires mixing up parsing
-    // and semantic checking (which we should do eventually)
-    // but for now we will follow some heuristics.
+    // A leading `(` can start a grouped expression, a tuple, a lambda, or a cast.
+    // We recognize a lambda by `=>` after the parameter clause and a simple cast by a known
+    // type name alone in the parentheses. For the remaining forms, we parse the contents.
+    // We check for an empty tuple or comma-separated elements while parsing those contents.
+    // For a single item, we distinguish a cast from a grouped expression after reading `)`.
     case TokenType::LParent:
         {
             // Disambiguate between a lambda expression and other cases.
@@ -9629,8 +9651,7 @@ static Expr* parseAtomicExpr(Parser* parser)
 
             Token openParen = parser->ReadToken(TokenType::LParent);
 
-            // Only handles cases of `(type)`, where type is a single identifier,
-            // and at this point the type is known
+            // A single known type name in `()` identifies a cast.
             if (peekTypeName(parser) && parser->LookAheadToken(TokenType::RParent, 1))
             {
                 // Get the identifier for the type
@@ -9652,6 +9673,9 @@ static Expr* parseAtomicExpr(Parser* parser)
                 return tcexpr;
             }
 
+            // In `F<(a > b)>`, the parentheses must close before `>` can end the generic
+            // argument list. We reset `genericDepth` for the block that parses the contents of
+            // `()`, so `GetOpLevel` gives the first `>` comparison precedence.
             Expr* base = nullptr;
             {
                 ScopedGenericDepthReset genericDepthScope(parser);
@@ -9698,8 +9722,10 @@ static Expr* parseAtomicExpr(Parser* parser)
                             return true;
                         return false;
                     };
-                    // We try an expression that ends at `)` or a tuple separator, then fall
-                    // back to type syntax such as the `row_major float2x2` in a cast.
+                    // A cast type such as `Scope::Type` can also parse as an expression.
+                    // We accept the expression probe if it reaches `)` or a tuple separator
+                    // without errors. Otherwise, the probe rewinds so we can parse a type,
+                    // as in `(row_major float2x2) value`.
                     if (!tryParseExpression(parser, base, exprLevel, isValidFollowToken))
                     {
                         base = parser->ParseType();
@@ -9731,7 +9757,9 @@ static Expr* parseAtomicExpr(Parser* parser)
                 parser->ReadToken(TokenType::RParent);
             }
 
-            // A cast operand follows `)`, so we parse it at the restored depth.
+            // `_isCast` uses the parsed contents and the token after `)` to recognize a cast.
+            // The cast operand begins outside the parentheses. The guard has restored the
+            // generic depth of the enclosing expression before we parse the operand.
             if (_isCast(parser, base))
             {
                 TypeCastExpr* tcexpr = parser->astBuilder->create<ExplicitCastExpr>();
