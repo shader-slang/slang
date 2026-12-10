@@ -60,7 +60,7 @@ tests/pipeline/rasterization/mesh/task-groupshared.slang.1 (vk)
 tests/pipeline/rasterization/mesh/task-simple.slang.1 (vk)
 
 # Vulkan / SPIR-V failures: pointer arguments under SPIR-V variable pointers (fixed on master
-# by #14904, which reaches h-slang with the next master merge) and SPIR-V validation errors. (16 tests)
+# by #14904, which reaches h-slang with the next master merge) and SPIR-V validation errors. (15 tests)
 tests/compute/hgvm/checkpoint-report.slang (vk)
 tests/compute/hgvm/checkpoint-report.slang.1 (vk)
 tests/hlsl-intrinsic/matrix-cast-to-vector.slang (vk)
@@ -70,7 +70,6 @@ tests/spirv/debug-scope-restore-serialized.slang.1
 tests/spirv/debug-structured-buffer-member-name.slang
 tests/spirv/debug-var-void-argument.slang
 tests/spirv/descriptor-heap-rw-struct-buffer-load.slang
-tests/spirv/void-pointer-element-address.slang
 tests/standard-library/compute/grid-waves.slang (vk)
 tests/standard-library/tensor/affine-fit.slang (vk)
 tests/standard-library/tensor/differentiable-tensor-captures.slang (vk)
