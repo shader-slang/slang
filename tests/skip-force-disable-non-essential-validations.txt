@@ -1,9 +1,151 @@
-# Skip list for the nightly compiler-options workflow, run with the option -disable-non-essential-validations.
+# Skip list for the nightly Slang options workflow, run with the option -disable-non-essential-validations.
 # (.github/workflows/nightly-slang-options.yml)
 #
-# slang-test reads this file with -skip-list. Each line is a path prefix: tests that start
-# with it are skipped. Everything after '#' is a comment. Give each entry a comment that
-# states the reason, for example a test that expects the behavior of one specific option:
+# slang-test reads this file with -skip-list. Each entry is a path prefix, the name of a
+# subtest, or the name of a test with its API, such as `tests/a.slang.1` or
+# `tests/a.slang (cpu)`. Everything after '#' is a comment.
 #
-#   # This test checks the debug information that -g2 makes. It fails with -g0.
-#   tests/path/to/test.slang
+# Each group below starts with the reason that the tests of the group fail with -disable-non-essential-validations.
+
+# tests/autodiff/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
+tests/autodiff/no-diff-carry-fixed-point-positive.slang
+tests/autodiff/no-diff-carry-positive.slang
+tests/autodiff/no-diff-carry-readnone-derivative-fwd.slang
+tests/autodiff/no-diff-carry-readnone-derivative.slang
+tests/autodiff/no-diff-carry-readnone-only-positive.slang
+tests/autodiff/recursive-backward-diff.slang
+tests/autodiff/warn-on-shared-memory-access.slang
+tests/autodiff/warn-on-shared-memory-access.slang.1
+
+# tests/bugs/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
+tests/bugs/11316-type-param-method-dispatch.slang
+tests/bugs/11316-type-param-method-dispatch.slang.1
+tests/bugs/11316-type-param-method-dispatch.slang.2
+tests/bugs/cyclic-type-2.slang
+tests/bugs/cyclic-type.slang
+tests/bugs/gh-3834.slang
+tests/bugs/gh-3834.slang.1
+tests/bugs/gh-4868.slang
+tests/bugs/sample-grad-clamp-lod.slang
+
+# tests/bugs/13074/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
+tests/bugs/13074/13074-static-resource-constref-out-same-argument.slang
+tests/bugs/13074/13074-static-resource-loop-initialization.slang
+tests/bugs/13074/13074-static-resource-out-param-read-before-write.slang
+tests/bugs/13074/13074-static-resource-uninitialized-conditional-helper.slang
+tests/bugs/13074/13074-static-resource-uninitialized-explicit-inout-rewritten-call.slang
+tests/bugs/13074/13074-static-resource-uninitialized-inout-read.slang
+tests/bugs/13074/13074-static-resource-uninitialized-read-only-helper.slang
+tests/bugs/13074/13074-static-resource-uninitialized-read.slang
+tests/bugs/13074/13074-static-resource-uninitialized.slang
+
+# tests/compute/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
+tests/compute/byte-address-buffer-contract-11590.slang
+
+# tests/diagnostics/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
+tests/diagnostics/array-out-of-bounds-2.slang
+tests/diagnostics/array-out-of-bounds.slang
+tests/diagnostics/autodiff-data-flow-2.slang
+tests/diagnostics/autodiff-data-flow-3.slang
+tests/diagnostics/autodiff-data-flow-4.slang
+tests/diagnostics/autodiff-data-flow.slang
+tests/diagnostics/autodiff-generic-where-clause-negative.slang
+tests/diagnostics/autodiff-loop-predicate-wrong-var.slang
+tests/diagnostics/autodiff-loop-side-effect-wrong-var.slang
+tests/diagnostics/conjunction-equality-witness.slang
+tests/diagnostics/const-to-nodiff-function-diagnostic-improvement.slang
+tests/diagnostics/const-to-nodiff-function-diagnostic-improvement1.slang
+tests/diagnostics/constexpr-diagnostic-location.slang
+tests/diagnostics/constexpr-error.slang
+tests/diagnostics/constexpr-param.slang
+tests/diagnostics/empty-synthesized-dadd-dzero.slang
+tests/diagnostics/generic-constraint-equality-right-hand-side.slang
+tests/diagnostics/generic-constraint-forward-reference.slang
+tests/diagnostics/generic-constraint-left-hand-side.slang
+tests/diagnostics/generic-function-default-param-errors.slang
+tests/diagnostics/get-string-hash-non-literal.slang
+tests/diagnostics/invalid-constraint.slang
+tests/diagnostics/mesh-shader-output-read-2.slang
+tests/diagnostics/mesh-shader-output-read.slang
+tests/diagnostics/missing-return-is-error-in-slang-202c.slang
+tests/diagnostics/missing-return-is-error-in-slang-202c.slang.1
+tests/diagnostics/missing-return-is-error-in-slang-202c.slang.2
+tests/diagnostics/missing-return-is-error-in-slang-202c.slang.3
+tests/diagnostics/missing-return-target.slang
+tests/diagnostics/missing-return-target.slang.1
+tests/diagnostics/missing-return-target.slang.2
+tests/diagnostics/missing-return-target.slang.3
+tests/diagnostics/missing-return-target.slang.4
+tests/diagnostics/missing-return-target.slang.5
+tests/diagnostics/missing-return-target.slang.6
+tests/diagnostics/missing-return-target.slang.7
+tests/diagnostics/missing-return.slang
+tests/diagnostics/nested-constant-buffer-in-parameter-block.slang
+tests/diagnostics/optional-value-on-none.slang
+tests/diagnostics/optional-value-on-none.slang.1
+tests/diagnostics/optional-value-on-none.slang.2
+tests/diagnostics/optional-value-on-none.slang.5
+tests/diagnostics/optional-value-on-none.slang.6
+tests/diagnostics/out-arg-matrix-swizzle-lvalue.slang
+tests/diagnostics/recursion.slang
+tests/diagnostics/recursive-type.slang
+tests/diagnostics/undefined-opaque-handle-in-array.slang
+tests/diagnostics/uninitialized-direct-copy.slang
+tests/diagnostics/uninitialized-fields.slang
+tests/diagnostics/uninitialized-global-export-only-warns.slang
+tests/diagnostics/uninitialized-globals.slang
+tests/diagnostics/uninitialized-local-variables.slang
+tests/diagnostics/uninitialized-loop-carried.slang
+tests/diagnostics/uninitialized-must-init.slang
+tests/diagnostics/uninitialized-out-parameters.slang
+tests/diagnostics/uninitialized-resource-type.slang.1
+tests/diagnostics/uninitialized-use-functions.slang
+tests/diagnostics/uninitialized-variable-name-in-error-message.slang
+tests/diagnostics/warning-operator-shift-overflow.slang
+
+# tests/hlsl-intrinsic/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
+tests/hlsl-intrinsic/texture-lod-shadow.slang
+
+# tests/initializer-list/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
+tests/initializer-list/struct-visibility-diagnostic-2.slang
+tests/initializer-list/unintialize-warning.slang
+
+# tests/language-feature/capability/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
+tests/language-feature/capability/capability3.slang.1
+tests/language-feature/capability/capabilitySimplification1.slang.1
+tests/language-feature/capability/var-capability-wgsl.slang.1
+tests/language-feature/capability/var-implicit-capability-wgsl.slang.1
+
+# tests/language-feature/dynamic-dispatch/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
+tests/language-feature/dynamic-dispatch/diagnose-generic-func-with-interface.slang
+tests/language-feature/dynamic-dispatch/diagnose-generic-func-with-interface.slang.1
+tests/language-feature/dynamic-dispatch/diagnose-generic-func-with-interface.slang.2
+tests/language-feature/dynamic-dispatch/diagnose-generic-func-with-interface.slang.3
+tests/language-feature/dynamic-dispatch/diagnose-generic-struct-with-interface.slang
+tests/language-feature/dynamic-dispatch/diagnose-generic-struct-with-interface.slang.1
+tests/language-feature/dynamic-dispatch/diagnose-generic-struct-with-interface.slang.2
+tests/language-feature/dynamic-dispatch/diagnose-generic-struct-with-interface.slang.3
+tests/language-feature/dynamic-dispatch/diagnose-specialize-generic-with-assoc-type.slang
+tests/language-feature/dynamic-dispatch/interface-extension-diagnose.slang
+tests/language-feature/dynamic-dispatch/interface-extension-diagnose.slang.1
+tests/language-feature/dynamic-dispatch/interface-extension-diagnose.slang.2
+
+# tests/language-feature/extensions/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
+tests/language-feature/extensions/extension-with-where-clause-1.slang
+
+# tests/language-feature/generics/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
+tests/language-feature/generics/generic-value-param-hint.slang
+tests/language-feature/generics/pack-branch-forwarded-pack-cyclic-type.slang
+tests/language-feature/generics/specialize-with-existential-2.slang
+tests/language-feature/generics/type-equality-ancestor-ordering.slang
+tests/language-feature/generics/type-equality-cononical.slang
+tests/language-feature/generics/variadic-pack-query-nonempty-constraint.slang
+
+# tests/spirv/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
+tests/spirv/resource-selection-uninitialized-param.slang.1
+tests/spirv/resource-selection-uninitialized-param.slang.3
+tests/spirv/resource-selection-uninitialized-param.slang.4
+
+# tests/workgraphs/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
+tests/workgraphs/diag-barrier-flags-invalid.slang.3
+tests/workgraphs/diag-barrier-flags-invalid.slang.6

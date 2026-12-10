@@ -17,6 +17,16 @@ on:
         required: false
         type: string
         default: t4
+      slang-test-args:
+        required: false
+        type: string
+        default: ""
+        description: "Extra slang-test options, separated by spaces (for example '-g3'). The nightly Slang options workflow uses them to run the tests with one more compiler option."
+      skip-list:
+        required: false
+        type: string
+        default: ""
+        description: "Path of an extra skip list for slang-test (for example 'tests/skip-force-g3.txt'). It lists the tests that expect the behavior of one specific option."
 
 jobs:
   # Run GPU tests in container with Vulkan and CUDA support.
@@ -122,6 +132,9 @@ jobs:
       # into the container image so the post-test step can extract backtraces.
 
       - name: Test Slang
+        env:
+          EXTRA_SLANG_TEST_ARGS: ${{ inputs.slang-test-args }}
+          EXTRA_SKIP_LIST: ${{ inputs.skip-list }}
         run: |
           # ulimit is per-step in GitHub Actions, so each step that runs a
           # binary we want cores from must raise it locally.
@@ -192,6 +205,15 @@ jobs:
           # skip-list-debug.txt keeps enabled.
           if [[ "${{ inputs.config }}" == "debug" ]]; then
             slang_test_args+=("-skip-list" "tests/skip-list-debug.txt")
+          fi
+
+          # The caller can add slang-test options and one more skip list.
+          if [[ -n "$EXTRA_SLANG_TEST_ARGS" ]]; then
+            read -r -a extra_args <<<"$EXTRA_SLANG_TEST_ARGS"
+            slang_test_args+=("${extra_args[@]}")
+          fi
+          if [[ -n "$EXTRA_SKIP_LIST" ]]; then
+            slang_test_args+=("-skip-list" "$EXTRA_SKIP_LIST")
           fi
 
           # Print the fully-resolved command so the CI log shows exactly which

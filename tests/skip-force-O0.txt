@@ -7,3 +7,5 @@
 #
 #   # This test checks the debug information that -g2 makes. It fails with -g0.
 #   tests/path/to/test.slang
+#
+# -O0 is the default optimization level of slang-test, so no test needs an entry here.

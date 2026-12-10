@@ -1,9 +1,16 @@
-# Skip list for the nightly compiler-options workflow, run with the option -g0.
+# Skip list for the nightly Slang options workflow, run with the option -g0.
 # (.github/workflows/nightly-slang-options.yml)
 #
-# slang-test reads this file with -skip-list. Each line is a path prefix: tests that start
-# with it are skipped. Everything after '#' is a comment. Give each entry a comment that
-# states the reason, for example a test that expects the behavior of one specific option:
+# slang-test reads this file with -skip-list. Each entry is a path prefix, the name of a
+# subtest, or the name of a test with its API, such as `tests/a.slang.1` or
+# `tests/a.slang (cpu)`. Everything after '#' is a comment.
 #
-#   # This test checks the debug information that -g2 makes. It fails with -g0.
-#   tests/path/to/test.slang
+# Each group below starts with the reason that the tests of the group fail with -g0.
+
+# tests/llvm/: The test checks the debug information that its own options ask for, or the command line that the compiler records in the output. The option -g0 removes the debug information or changes the command line.
+tests/llvm/debug-declare-reference-parameter.slang
+tests/llvm/debug-info-synthesized-init.slang
+tests/llvm/debug-lexical-scope.slang
+
+# tests/spirv/: The test checks the debug information that its own options ask for, or the command line that the compiler records in the output. The option -g0 removes the debug information or changes the command line.
+tests/spirv/cmd-arg-debug-info.slang.1
