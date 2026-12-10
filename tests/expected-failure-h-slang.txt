@@ -78,11 +78,6 @@ tests/standard-library/tensor/tensor-ops.slang (vk)
 tests/standard-library/tensor/tensor-raygen-ad.slang (vk)
 tests/standard-library/tensor/tensor.slang (vk)
 
-# HGVM issues that the debug layers expose: an uninitialized HGVM render target on D3D12, and
-# a depth-stencil clear that the WebGPU backend of slang-rhi does not implement. (2 tests)
-gfx-unit-test-tool/hgvmEventsD3D12.internal
-tests/standard-library/runtime/raster/primitive-stream-portable.slang.2 (wgpu)
-
 # Other h-slang divergences: LLVM-unsupported types, WGSL atomics, Metal and SPIR-V
 # debug-info FileCheck mismatches, buffer-store-defer, host/device shift results on CUDA and
 # other compile-test differences. (16 tests)
