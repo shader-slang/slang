@@ -564,12 +564,15 @@ SLANG_UNIT_TEST(functionReflectionSpecializeGroupSharedAndOutParams, NoRenderApi
     SLANG_CHECK(getTypeFullName(specWriteBack->getReturnType()) == "float");
 }
 
-// Verify specialization with interface type metadata from both a name and a field. We check
-// inference of the type inside the interface value and explicit specialization with `IFoo`.
+// Verify that specialization succeeds with interface type metadata from both a name and a field.
+// We test both calls that infer `T` and calls that specify `IFoo` explicitly.
 SLANG_UNIT_TEST(functionReflectionSpecializeGroupSharedWithInterfaceArguments, NoRenderApi)
 {
     const char* source = R"(
+        // Overload resolution opens arguments of type `IFoo` before inferring `T`.
         interface IFoo { int get(); }
+
+        // We reflect `Holder.value` to obtain the interface type through a field lookup.
         struct Holder { IFoo value; }
 
         public int readShared<T : IFoo>(int value, groupshared T x) { return value; }

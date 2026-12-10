@@ -2,8 +2,10 @@
 // variable, a component of one, or a `groupshared` parameter forwarded on. A private local, a copy,
 // or an rvalue cannot be aliased as thread-group-shared memory, so it is rejected
 // (shader-slang/slang#10641; aligns with HLSL proposal 0043, `groupshared` Arguments).
+// We annotate both the `E30711` error and its argument span so any unexpected diagnostic fails
+// the test, including a diagnostic on a valid call.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 static const uint N = 8;
 groupshared uint sharedData[N];
@@ -31,7 +33,10 @@ void takesGroupSharedVector(const groupshared float2 v)
 {
 }
 
+// The `IFoo` arguments exercise existential opening in overload resolution.
 interface IFoo { int get(); }
+
+// `Foo` provides a concrete value to store in the private `IFoo` variable.
 struct Foo : IFoo { int get() { return 0; } }
 groupshared IFoo sharedBox;
 
@@ -72,19 +77,23 @@ void computeMain(uint3 tid : SV_GroupThreadID)
     uint localData[N];
     takesGroupShared(tid.x, localData);
 //CHECK:                    ^^^^^^^^^ error E30711
+//CHECK:                    ^^^^^^^^^ E30711
 
     // A field of private storage is not thread-group-shared memory either.
     Holder localHolder;
     takesGroupSharedScalar(localHolder.v);
 //CHECK:                               ^ error E30711
+//CHECK:                               ^ E30711
 
     // A multi-element swizzle may be non-contiguous, so it has no address of its own and the caller
     // has to materialize a private temporary for it -- which is not group-shared storage, even
     // though the vector it reads from is.
     takesGroupSharedVector(sharedVec.xy);
 //CHECK:                             ^^ error E30711
+//CHECK:                             ^^ E30711
     takesGroupSharedVector(sharedMat._m00_m11);
 //CHECK:                             ^^^^^^^^ error E30711
+//CHECK:                             ^^^^^^^^ E30711
 
     // Overload resolution opens the interface arguments. The explicit `IFoo` parameter type
     // requires the original arguments. The storage check accepts `sharedBox` and rejects
@@ -94,6 +103,8 @@ void computeMain(uint3 tid : SV_GroupThreadID)
     IFoo privateBox = Foo();
     takesGroupSharedInterface<IFoo>(privateBox);
 //CHECK:                            ^^^^^^^^^^ error E30711
+//CHECK:                            ^^^^^^^^^^ E30711
     takesGroupSharedConstInterface<IFoo>(privateBox);
 //CHECK:                                 ^^^^^^^^^^ error E30711
+//CHECK:                                 ^^^^^^^^^^ E30711
 }
