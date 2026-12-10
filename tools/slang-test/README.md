@@ -342,7 +342,7 @@ Only `SIMPLE` tests do this. A test of another type that passes the option to `s
 `slang-test` adds `-validate-with-downstream-compiler` to some `SIMPLE` tests for you. It does this for a `SIMPLE` test that has all of these properties:
 
 1. The test uses a `filecheck=` or `diag=` option, and its expected exit code is 0, either by default or with `exit-code=0`.
-2. The target of the test is in the list of the targets that get the option by default. At this time, the list has only `cuda`. We add the other targets one at a time, because many tests emit code that the downstream compiler rejects.
+2. The target of the test is in the list of the targets that get the option by default. At this time, the list has `cuda` and `metal`. We add the other targets one at a time, because many tests emit code that the downstream compiler rejects.
 3. The test does not have the option `no-downstream-validation`.
 
 A test that emits code that the downstream compiler rejects on purpose, or that has a known problem with the emitted code, sets `no-downstream-validation`. Fix the emitted code when you can, and then remove the option from the test. A comment line above the test explains the reason, but it moves the line numbers of the file, so do not add one to a test that depends on them:

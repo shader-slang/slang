@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT: ubuffer(data=[2.0], stride=4):out,name outputBuffer
@@ -24,7 +23,6 @@ void func(float v)
 // METAL: {{\[\[}}kernel{{\]\]}} void computeMain
 // METAL: threadgroup array<int, int(16)> myArr{{.*}};
 // METAL: (&kernelContext{{.*}})->myArr{{.*}} = &myArr{{.*}};
-// METALLIB: define void @computeMain
 
 [numthreads(1,1,1)]
 void computeMain(uint3 tid: SV_DispatchThreadID)
