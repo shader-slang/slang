@@ -1,7 +1,7 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -g2 -emit-spirv-directly -O0
 
-//TEST:COMPILE: tests/spirv/debug-info-artificial-generics.slang -g2 -o tests/spirv/debug-info-artificial-generics.slang-module
-//TEST:SIMPLE_EX(filecheck=CHECK): tests/spirv/debug-info-artificial-generics.slang-module -entry main -stage compute -target spirv-asm -g2 -O0 -validate-ir
+//TEST:COMPILE(id=compile): tests/spirv/debug-info-artificial-generics.slang -g2 -o tests/spirv/debug-info-artificial-generics.slang-module
+//TEST:SIMPLE_EX(filecheck=CHECK, wait=compile): tests/spirv/debug-info-artificial-generics.slang-module -entry main -stage compute -target spirv-asm -g2 -O0 -validate-ir
 
 // Check that specialization and module serialization preserve both constructors' artificial
 // decorations, which become FlagArtificial in SPIR-V.

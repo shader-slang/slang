@@ -15,7 +15,7 @@
 // `-warnings-as-errors 41024`; the annotation asserts the reported severity
 // word at that column is `error` rather than `warning`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -warnings-as-errors 41024
+//TEST:SIMPLE(diag=CHECK): -warnings-as-errors 41024
 int main()
 {
     int x = (1, 2);

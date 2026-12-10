@@ -16,7 +16,7 @@
 // error renders `__hasDiffTypeInfo(T)` proves the spelling parsed into
 // a dedicated constraint decl rather than being dropped.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct Plain
 {

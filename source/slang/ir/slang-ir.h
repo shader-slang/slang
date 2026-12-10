@@ -2265,12 +2265,16 @@ public:
     // Adding an IR instruction requires a new writer version. Earlier modules can remain
     // supported when their AST and IR representations are compatible with the reader.
     //
-    // Module files encode AST node types and token kinds as numeric tags. Adding or
-    // rearranging declarations in either hierarchy can change those values. When a tag
-    // changes, we raise the minimum supported version so an older module cannot be
-    // decoded as if it had used the new tags.
-    const static UInt k_minSupportedModuleVersion = 46;
-    const static UInt k_maxSupportedModuleVersion = 46;
+    // Adding or removing AST classes changes the sequential `ASTNodeType` values. We raise the
+    // minimum supported version when those values change so older modules are rejected before
+    // their node IDs can be decoded as different AST classes. We also raise it when the compiler
+    // starts to rely on content that every module of the new version has and older modules
+    // lack, such as the destroy function that semantic checking adds to each class.
+    //
+    // Serialized AST tokens also use numeric tags. The pooled lexeme hierarchy changes token
+    // tags, so older token records cannot be read using the current assignments.
+    const static UInt k_minSupportedModuleVersion = 49;
+    const static UInt k_maxSupportedModuleVersion = 49;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

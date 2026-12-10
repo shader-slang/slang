@@ -1095,7 +1095,35 @@ local insts = {
 			operands = { { "param", "IRGlobalGenericParam" }, { "val", "IRInst" } },
 		},
 	},
+	-- `allocObj` allocates an instance of the class that is its type and returns a reference to
+	-- it. The new object has a reference count of one, which the result owns, and all of its
+	-- fields are zero, so every reference in it is null. A back end has to allocate the object in
+	-- that state, because the ownership pass does not initialize the fields: the first store to a
+	-- field releases the null it overwrites, and the destroy function of the class releases a
+	-- field that was never assigned.
 	{ allocObj = {} },
+	-- Explicit reference counting of class instances. The ownership pass
+	-- (slang-ir-explicit-ownership.cpp) inserts these instructions, so every back end executes the
+	-- same reference-count operations instead of deriving its own.
+	--
+	-- The operand of `retain` and `release` is a class reference, or an aggregate (a struct, an
+	-- array or a tuple) that holds class references, in which case the instruction applies to
+	-- every reference in the aggregate. `expandAggregateOps` rewrites the aggregate form into
+	-- instructions on single references, so a back end implements only that form. A null
+	-- reference is ignored. Every reference in the operand has a defined value: the ownership
+	-- pass replaces each undefined value (`Poison` or `LoadFromUninitializedMemory`) and each
+	-- `DefaultConstruct` of such a type with a value whose references are null.
+	--
+	-- `retain(value)` adds one reference to each object that `value` refers to.
+	{ retain = { operands = { { "value" } } } },
+	-- `release(value)` drops one reference to each object that `value` refers to. When that was
+	-- the last reference to an object, it runs the destroy function that
+	-- `ObjectDestroyFunctionDecoration` names on the object's class.
+	{ release = { operands = { { "value" } } } },
+	-- `freeObject(value)` returns the storage of an object whose last reference was released to
+	-- the allocator. It appears only in the destroy function that the front end generates for a
+	-- class. The ownership pass inserts the releases of the object's fields in front of it.
+	{ freeObject = { operands = { { "value" } } } },
 	{ globalValueRef = { operands = { { "value" } } } },
 	{ makeUInt64 = { operands = { { "low" }, { "high" } } } },
 	{ makeVector = {} },
@@ -2498,6 +2526,16 @@ local insts = {
 				},
 			},
 			{
+				HoldsClassReference = {
+					-- Marks a struct field key, or an `out` parameter, whose type holds a class
+					-- reference, optional or required (`getHeldClassReferenceKind`).
+					-- Uninitialized storage is neither `none` nor a reference to an object, so
+					-- `checkClassReferenceInitialization` requires every constructor to
+					-- initialize such a field and every function to assign such a parameter.
+					struct_name = "HoldsClassReferenceDecoration",
+				},
+			},
+			{
 				alwaysFold = {
 					-- A call to the decorated function should always be folded into its use site.
 					struct_name = "AlwaysFoldIntoUseSiteDecoration",
@@ -2735,6 +2773,18 @@ local insts = {
 				},
 			},
 			{
+				ObjectDestroyFunctionDecoration = {
+					-- Names the function that releases the fields of an instance of the decorated class
+					-- and frees its storage. `release` calls it when an object's last reference is
+					-- dropped. The function is a member that semantic checking adds to the class, so a
+					-- module that imports the class links to the function of the module that defines
+					-- it. On a target that cannot represent class instances, a class that is still
+					-- used after dead-code elimination is an error, so no pass of such a target sees
+					-- the function.
+					operands = { { "destroyFunc" } },
+				},
+			},
+			{
 				COMWitnessDecoration = {
 					-- Marks a class type as a COM interface implementation, which enables
 					-- the witness table to be easily picked up by emit.
@@ -2816,6 +2866,17 @@ local insts = {
 			},
 			{
 				DisallowSpecializationWithExistentialsDecoration = { },
+			},
+			{
+				ConstantFoldFailureDiagnosed = {
+					-- Marks that the constant fold failure of this IR instruction
+					-- has been diagnosed. This avoids diagnosing the same issue by
+					-- successive SCCP passes.
+					--
+					-- For example,
+					-- 'div(-9223372036854775808 : Int64, -1 : Int64)' has a target-defined
+					-- result and cannot be constant-folded by target-independent passes.
+				},
 			},
 		},
 	},
@@ -3572,6 +3633,15 @@ local insts = {
 	{ constexprCastIntToEnum = { operands = { { "value" } }, hoistable = true } },
 	{ constexprCastEnumToInt = { operands = { { "value" } }, hoistable = true } },
 	{ constexprEnumCast = { operands = { { "value" } }, hoistable = true } },
+	-- Constexpr ops whose operands are constants but whose result is target-defined, for example
+	-- `INT_MIN / -1` or a shift by at least the operand width. These ops replace the
+	-- corresponding constexpr ops above when constant folding has failed and reported it, so that
+	-- they are not folded or reported again. A failed fold is not a compile-time constant, so
+	-- these ops never reach code emission: `checkUnsupportedInst` reports them.
+	{ constexprShlTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
+	{ constexprShrTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
+	{ constexprDivTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
+	{ constexprIRemTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
 	-- Work-graph Barrier flag intrinsics: convert a compile-time BarrierMemoryTypeFlags/BarrierSemanticFlags
 	-- integer value to the corresponding target named-constant expression (e.g. "(UAV_MEMORY)").
 	{ getEnumBarrierMemoryTypeFlags = { operands = { { "flags" } }, hoistable = true } },

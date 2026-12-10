@@ -1,7 +1,7 @@
 // bwd_diff is no longer further differentiable: differentiating `df` (which calls
 // `__bwd_diff(outerF)`) must be diagnosed rather than crash, even when the inner function uses a
 // `do`/`while` loop. See https://github.com/shader-slang/slang/issues/10745.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain
 
 RWStructuredBuffer<float> outputBuffer;
 

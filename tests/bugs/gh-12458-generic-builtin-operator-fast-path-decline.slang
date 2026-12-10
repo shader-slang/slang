@@ -29,7 +29,7 @@
 // own guard isn't reachable until #13061 is fixed: today, every attempt compiles clean (masking
 // the guard) or crashes (which isn't a diagnostic to assert on). Add the test once #13061 lands.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK, non-exhaustive):
+//TEST:SIMPLE(diag=CHECK, non-exhaustive):
 
 T declineUnconstrainedT<T>(T a, T b) { return a + b; }
 //CHECK: no overload for '+' applicable to arguments of type (T, T)

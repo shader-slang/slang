@@ -1554,6 +1554,13 @@ standalone_note(
     span { loc = "expr:Expr" }
 )
 
+standalone_note(
+    "class-handle-is-not-assignable",
+    30046,
+    "'~name' is an immutable reference to a class object and cannot be reassigned; the object's fields can be assigned instead",
+    span { loc = "expr:Expr" }
+)
+
 warning(
     "potentially-aliased-out-parameter",
     30051,
@@ -1713,6 +1720,20 @@ err(
     30066,
     "class can only be initialized by `new`",
     span { loc = "expr:Expr", message = "a class can only be initialized by a `new` clause" }
+)
+
+err(
+    "optional-class-reference-variable-requires-initializer",
+    30044,
+    "a variable that holds an optional class reference must be initialized",
+    span { loc = "decl:Decl", message = "variable '~decl' of type '~type:Type' holds an optional class reference, which is neither 'none' nor a reference to an object until it is initialized; add an initializer" }
+)
+
+err(
+    "class-reference-variable-requires-initializer",
+    30045,
+    "a variable that holds a class reference must be initialized",
+    span { loc = "decl:Decl", message = "variable '~decl' of type '~type:Type' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent" }
 )
 
 err(
@@ -5610,6 +5631,55 @@ warning(
 )
 
 err(
+    "constructor-does-not-initialize-class-reference-field",
+    41038,
+    "constructor returns without initializing a field that holds a class reference",
+    span { loc = "location", message = "constructor returns without initializing field '~fieldName', which holds a class reference" }
+)
+
+err(
+    "synthesized-constructor-does-not-initialize-class-reference-field",
+    41039,
+    "field that holds a class reference has no initializer",
+    span { loc = "location", message = "field '~fieldName' holds a class reference, but it has no initializer and the synthesized constructor of '~typeName' does not assign it" }
+)
+
+err(
+    "class-reference-field-used-before-initialization",
+    41040,
+    "field that holds a class reference is used before it is initialized",
+    span { loc = "location", message = "field '~fieldName' holds a class reference and is used before the constructor initializes it" }
+)
+
+err(
+    "constructed-value-used-before-class-reference-field-initialization",
+    41041,
+    "value under construction is used before a field that holds a class reference is initialized",
+    span { loc = "location", message = "'this' is used before the constructor initializes field '~fieldName', which holds a class reference" }
+)
+
+err(
+    "out-parameter-holding-class-reference-not-assigned",
+    41042,
+    "out parameter that holds a class reference is not assigned",
+    span { loc = "location", message = "returning without assigning out parameter '~paramName', which holds a class reference" }
+)
+
+err(
+    "out-parameter-holding-class-reference-used-before-assignment",
+    41043,
+    "out parameter that holds a class reference is used before it is assigned",
+    span { loc = "location", message = "out parameter '~paramName' holds a class reference and is used before it is assigned" }
+)
+
+err(
+    "array-holding-class-reference-initialized-by-element",
+    41044,
+    "an array that holds a class reference must be initialized as a whole",
+    span { loc = "location", message = "'~name' is an array that holds a class reference; assign the whole array, for example from an initializer list, instead of its elements" }
+)
+
+err(
     "cannot-default-initialize-resource",
     41032,
     "cannot default-initialize resource type",
@@ -5696,7 +5766,14 @@ warning(
     "operator-shift-left-overflow",
     41030,
     "left shift overflow",
-    span { loc = "location", message = "left shift amount exceeds the number of bits and the result will be always zero, (`~lhsType:IRInst' << `~shiftAmount:Int`)." }
+    span { loc = "location", message = "left shift amount is out of bounds and the result is target-defined (`~lhsType:IRInst` << `~shiftAmount`)." }
+)
+
+warning(
+    "operator-shift-right-overflow",
+    41045,
+    "right shift overflow",
+    span { loc = "location", message = "right shift amount is out of bounds and the result is target-defined (`~lhsType:IRInst` >> `~shiftAmount`)." }
 )
 
 err(
@@ -6202,6 +6279,13 @@ err(
 )
 
 err(
+    "class-type-not-supported-on-target",
+    55219,
+    "'class' is not supported on this target",
+    span { loc = "location", message = "class '~type:IRInst' is used by code generated for target '~target:CodeGenTarget', which cannot represent class instances; they are supported only when generating host C++ code (for example an executable or a host shared library)" }
+)
+
+err(
     "multisampled-texture-not-supported-on-target",
     55215,
     "multisampled texture is not supported on this target",
@@ -6563,6 +6647,13 @@ warning(
     span { loc = "location", message = "the entry point runs with ~targetWaveSize:int-lane waves, so code that assumes ~waveSize:int lanes per wave computes wrong results" }
 )
 
+err(
+    "target-defined-value-not-supported-on-target",
+    56116,
+    "target-defined value is not supported on this target",
+    span { loc = "location", message = "the value of expression ~arg0Val ~op ~arg1Val is target-defined, and target '~target:CodeGenTarget' rejects it." }
+)
+
 -- SPIRV (57001-57007)
 
 warning(
@@ -6822,6 +6913,13 @@ standalone_note(
     "see-definition-of",
     -1,
     "see definition of '~decl:Decl'",
+    span { loc = "decl:Decl" }
+)
+
+standalone_note(
+    "class-requires-host-cpp",
+    -1,
+    "'~decl:Decl' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host C++ target (cpu_host_cpp), not on GPU targets",
     span { loc = "decl:Decl" }
 )
 

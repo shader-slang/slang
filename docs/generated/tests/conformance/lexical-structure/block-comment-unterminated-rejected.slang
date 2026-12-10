@@ -18,7 +18,7 @@
 // bundle README as a doc-vs-compiler mismatch worth tightening
 // in either direction.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

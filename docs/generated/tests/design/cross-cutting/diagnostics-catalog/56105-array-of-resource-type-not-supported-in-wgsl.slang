@@ -14,7 +14,7 @@
 // WGSL does not support arrays of resource (buffer) types as a
 // single global. The emit pass rejects the declaration.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -entry main -stage compute
 
 StructuredBuffer<int> buffers[4];
 RWStructuredBuffer<int> out_;

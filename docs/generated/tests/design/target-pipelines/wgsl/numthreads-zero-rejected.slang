@@ -14,7 +14,7 @@
 // of the offending token is 2 ('[' is column 1), so we use the
 // block-comment CHECK form to attach annotations to that column.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -entry main -stage compute
 
 RWStructuredBuffer<uint> outBuf;
 

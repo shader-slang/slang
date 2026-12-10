@@ -12,7 +12,7 @@
 // Pin `user-defined-error` (15900) to its rendered code. The
 // directive's payload is interpolated via `~message`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 #error "custom preprocessor error"
 /*CHECK:
  ^^^^^ E15900

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute -experimental-feature
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute -experimental-feature
 
 // The same rule as for `extension` applies to `__func_extension`: its generic
 // parameters are inferred from the target function expression, so a default

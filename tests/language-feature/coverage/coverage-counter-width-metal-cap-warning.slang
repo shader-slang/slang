@@ -5,7 +5,7 @@
 // user passed no width flag) stays silent; the emitted-MSL shape for
 // both cases is pinned in `coverage-counter-width-metal-cap.slang`.
 
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK):-target metal -stage compute -entry computeMain -trace-coverage -trace-coverage-counter-width 64
+//TEST:SIMPLE(filecheck=CHECK):-target metal -stage compute -entry computeMain -trace-coverage -trace-coverage-counter-width 64
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0], stride=4)
 RWStructuredBuffer<uint> outputBuffer;

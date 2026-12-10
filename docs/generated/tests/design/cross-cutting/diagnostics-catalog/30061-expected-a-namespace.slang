@@ -13,7 +13,7 @@
 
 // `using` directive applied to a non-namespace name triggers the diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S {}
 

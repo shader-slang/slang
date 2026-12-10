@@ -5,7 +5,7 @@
 // (which flows through `MemberExpr`), so a regression in the `paramIndex`
 // accounting or the member-lookup path would be caught.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Test {}
 

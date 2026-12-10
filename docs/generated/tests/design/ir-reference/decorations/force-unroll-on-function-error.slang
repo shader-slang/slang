@@ -15,7 +15,7 @@
 // the code CHECK pins E31002, so both the position and the identity of the
 // diagnostic are asserted.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage compute -entry main
 uniform RWStructuredBuffer<int> buf;
 
 [ForceUnroll]

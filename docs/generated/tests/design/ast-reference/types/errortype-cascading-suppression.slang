@@ -15,7 +15,7 @@
 // single undefined-identifier diagnostic; any cascading mismatch on the
 // following lines would leave unmatched diagnostics.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

@@ -1,5 +1,5 @@
 // variadic-macro.slang
-//DIAGNOSTIC_TEST:SIMPLE:-E
+//TEST:SIMPLE:-E
 
 // First we text a variadic macro with the default variadic
 // parameter name (`__VA_ARGS__`) and other non-variadic parameter.

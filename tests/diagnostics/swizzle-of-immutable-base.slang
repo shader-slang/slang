@@ -2,7 +2,7 @@
 // already followed this rule; matrix and tuple swizzles of an immutable value used to be accepted
 // as assignment targets and as `out`/`inout` arguments.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 
 float matrixLet()
 {

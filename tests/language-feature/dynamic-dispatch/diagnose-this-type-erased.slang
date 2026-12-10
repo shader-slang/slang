@@ -9,7 +9,7 @@
 // A dedicated diagnostic should replace this with a clearer message
 // explaining that the `This` type is not resolvable after type erasure.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry computeMain
 
 interface ISelfOp
 {

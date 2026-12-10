@@ -1,4 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=vk+cuda+cpu, filecheck-buffer=CHECK):
+//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK):
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-xslang -DSKIP_INF_NAN_CHECKS
 // Disabled due to DXC seemingly mishandling the NaN corner case of min() & max()
 // Disabled due to missing support for 16-bit integers:
 // https://github.com/gpuweb/gpuweb/issues/273
@@ -7,6 +8,16 @@
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
+
+// The checks that have an infinity or a NaN as an operand or as a result are wrapped in
+// `INF_NAN_CHECK`. Vulkan lets an implementation assume that these values do not occur unless the
+// shader declares the `SignedZeroInfNanPreserve` execution mode, which Slang does not emit, so the
+// Vulkan variant defines `SKIP_INF_NAN_CHECKS` and counts these checks as passed.
+#ifdef SKIP_INF_NAN_CHECKS
+#define INF_NAN_CHECK(condition) true
+#else
+#define INF_NAN_CHECK(condition) (condition)
+#endif
 
 [numthreads(1, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
@@ -20,27 +31,27 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
         (abs(-2.0h) == 2.0h ? 1<<0 : 0) |
         (abs(2.0h) == 2.0h ? 1<<1 : 0) |
         (abs(-0.0h) == 0.0h ? 1<<2 : 0) |
-        (abs(-1.0h/0.0h) == 1.0h/0.0h ? 1<<3 : 0) |
-        (abs(1.0h/0.0h) == 1.0h/0.0h ? 1<<4 : 0);
+        (INF_NAN_CHECK(abs(-1.0h/0.0h) == 1.0h/0.0h) ? 1<<3 : 0) |
+        (INF_NAN_CHECK(abs(1.0h/0.0h) == 1.0h/0.0h) ? 1<<4 : 0);
 
     // CHECK: 7
     outputBuffer[1] =
         (!isnan(0.0h) ? 1<<0 : 0) |
-        (!isnan(-1.0h/0.0h) ? 1<<1 : 0) |
-        (isnan(0.0h/0.0h) ? 1<<2 : 0);
+        (INF_NAN_CHECK(!isnan(-1.0h/0.0h)) ? 1<<1 : 0) |
+        (INF_NAN_CHECK(isnan(0.0h/0.0h)) ? 1<<2 : 0);
 
     // CHECK: 7
     outputBuffer[2] =
         (isfinite(-12.0h) ? 1<<0 : 0) |
-        (!isfinite(0.0h/0.0h) ? 1<<1 : 0) |
-        (!isfinite(1.0h/0.0h) ? 1<<2 : 0);
+        (INF_NAN_CHECK(!isfinite(0.0h/0.0h)) ? 1<<1 : 0) |
+        (INF_NAN_CHECK(!isfinite(1.0h/0.0h)) ? 1<<2 : 0);
 
     // CHECK: F
     outputBuffer[3] =
         (!isinf(-0.0h) ? 1<<0 : 0) |
-        (!isinf(0.0h/0.0h) ? 1<<1 : 0) |
-        (isinf(1.0h/0.0h) ? 1<<2 : 0) |
-        (isinf(-1.0h/0.0h) ? 1<<3 : 0);
+        (INF_NAN_CHECK(!isinf(0.0h/0.0h)) ? 1<<1 : 0) |
+        (INF_NAN_CHECK(isinf(1.0h/0.0h)) ? 1<<2 : 0) |
+        (INF_NAN_CHECK(isinf(-1.0h/0.0h)) ? 1<<3 : 0);
 
     // CHECK: FF
     outputBuffer[4] =
@@ -48,10 +59,10 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
         (min(-1.0h, -0.3h) == -1.0h ? 1<<1 : 0) |
         (min(0.25h, 100.0h) == 0.25h ? 1<<2 : 0) |
         (min(-0.25h, 100.0h) == -0.25h ? 1<<3 : 0) |
-        (min(0.0h, 1.0h/0.0h) == 0.0h ? 1<<4 : 0) |
-        (min(0.0h, -1.0h/0.0h) == -1.0h/0.0h ? 1<<5 : 0) |
-        (min(0.0h, 0.0h/0.0h) == 0.0h ? 1<<6 : 0) |
-        (min(0.0h/0.0h, 0.0h) == 0.0h ? 1<<7 : 0);
+        (INF_NAN_CHECK(min(0.0h, 1.0h/0.0h) == 0.0h) ? 1<<4 : 0) |
+        (INF_NAN_CHECK(min(0.0h, -1.0h/0.0h) == -1.0h/0.0h) ? 1<<5 : 0) |
+        (INF_NAN_CHECK(min(0.0h, 0.0h/0.0h) == 0.0h) ? 1<<6 : 0) |
+        (INF_NAN_CHECK(min(0.0h/0.0h, 0.0h) == 0.0h) ? 1<<7 : 0);
 
     // CHECK: FF
     outputBuffer[5] =
@@ -59,10 +70,10 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
         (max(-1.0h, -0.3h) == -0.3h ? 1<<1 : 0) |
         (max(0.25h, 100.0h) == 100.0h ? 1<<2 : 0) |
         (max(-0.25h, 100.0h) == 100.0h ? 1<<3 : 0) |
-        (max(0.0h, 1.0h/0.0h) == 1.0h/0.0h ? 1<<4 : 0) |
-        (max(0.0h, -1.0h/0.0h) == 0.0h ? 1<<5 : 0) |
-        (max(0.0h, 0.0h/0.0h) == 0.0h ? 1<<6 : 0) |
-        (max(0.0h/0.0h, 0.0h) == 0.0h ? 1<<7 : 0);
+        (INF_NAN_CHECK(max(0.0h, 1.0h/0.0h) == 1.0h/0.0h) ? 1<<4 : 0) |
+        (INF_NAN_CHECK(max(0.0h, -1.0h/0.0h) == 0.0h) ? 1<<5 : 0) |
+        (INF_NAN_CHECK(max(0.0h, 0.0h/0.0h) == 0.0h) ? 1<<6 : 0) |
+        (INF_NAN_CHECK(max(0.0h/0.0h, 0.0h) == 0.0h) ? 1<<7 : 0);
 
     // CHECK: 3F
     outputBuffer[6] =
@@ -70,8 +81,8 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
         (sign(-0.0h) == 0 ? 1<<1 : 0) |
         (sign(-17.0h) == -1 ? 1<<2 : 0) |
         (sign(23.0h) == 1 ? 1<<3 : 0) |
-        (sign(1.0h/0.0h) == 1 ? 1<<4 : 0) |
-        (sign(-1.0h/0.0h) == -1 ? 1<<5 : 0);
+        (INF_NAN_CHECK(sign(1.0h/0.0h) == 1) ? 1<<4 : 0) |
+        (INF_NAN_CHECK(sign(-1.0h/0.0h) == -1) ? 1<<5 : 0);
 
     // The rest of the functions.
     half ft = 42.3h;

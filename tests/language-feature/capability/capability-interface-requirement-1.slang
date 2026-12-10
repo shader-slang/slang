@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
 
 // Test for requirment/implementation conformance given mismatch
 

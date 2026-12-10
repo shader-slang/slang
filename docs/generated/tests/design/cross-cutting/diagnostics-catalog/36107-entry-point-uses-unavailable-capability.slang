@@ -15,7 +15,7 @@
 // the WGSL compute capability set, so the capability check rejects the entry
 // point before emit and the CHECK pins that error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -entry main -stage compute
 [numthreads(1,1,1)]
 void main() { printf("x"); }
 

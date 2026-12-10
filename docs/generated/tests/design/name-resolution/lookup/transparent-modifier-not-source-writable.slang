@@ -17,7 +17,7 @@
 // at the trailing identifier, pinning both the unexpected-token report
 // and the follow-on empty-declaration report.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Inner { int v; }
 

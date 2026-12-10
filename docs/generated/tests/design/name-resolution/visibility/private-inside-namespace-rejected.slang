@@ -15,7 +15,7 @@
 // The CHECK pins E30603 with the message that names membership in a *type*
 // as the requirement.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 namespace Grouped
 {

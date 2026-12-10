@@ -21,7 +21,7 @@
 // more names `endInvocationInterlock`, none of which this file can
 // annotate.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage compute -entry main
 
 RWStructuredBuffer<float> outBuf;
 

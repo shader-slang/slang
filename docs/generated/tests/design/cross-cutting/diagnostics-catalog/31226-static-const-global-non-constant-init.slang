@@ -14,7 +14,7 @@
 // Initializing a static const global from a non-const global value
 // triggers E31226.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 static float f = 1.0f;
 static const int g = int(f * 25);

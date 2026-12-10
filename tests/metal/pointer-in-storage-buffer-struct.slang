@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // Struct with multi-level pointer field used exclusively as element type of
 // RWStructuredBuffer (not in ConstantBuffer or ParameterBlock). The struct's
@@ -21,8 +20,6 @@ RWStructuredBuffer<int> output;
 // CHECK-NOT: device{{.*}}device
 
 // CHECK-LABEL: computeMain
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

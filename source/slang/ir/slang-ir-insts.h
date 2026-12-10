@@ -3210,6 +3210,15 @@ struct IR$(inst.struct_name) : IR$(inst.parent_struct)
 #endif // FIDDLE END
 
 struct IRBuilderSourceLocRAII;
+struct IRBuilder;
+
+/// Gives `IRBuilder::emitDefaultConstruct` the value of a leaf type that has no default value,
+/// such as a class reference.
+struct DefaultConstructLeafPolicy
+{
+    /// Return the value to use for `type`, or null if the policy has no value for it either.
+    virtual IRInst* emitLeafValue(IRBuilder& builder, IRType* type) const = 0;
+};
 
 struct IRBuilder
 {
@@ -3915,7 +3924,11 @@ $(type_info.return_type) $(type_info.method_name)(
     /// Emits appropriate inst for constructing a default value of `type`.
     /// If `fallback` is true, will emit `DefaultConstruct` inst on unknown types.
     /// Otherwise, returns nullptr if we can't materialize the inst.
-    IRInst* emitDefaultConstruct(IRType* type, bool fallback = true);
+    /// A caller that needs a value for every leaf of `type` passes a `leafPolicy`.
+    IRInst* emitDefaultConstruct(
+        IRType* type,
+        bool fallback = true,
+        const DefaultConstructLeafPolicy* leafPolicy = nullptr);
 
     /// Emits a raw `DefaultConstruct` opcode without attempting to fold/materialize
     /// the inst.
@@ -4211,6 +4224,19 @@ $(type_info.return_type) $(type_info.method_name)(
     IRParam* emitParamAtHead(IRType* type);
 
     IRInst* emitAllocObj(IRType* type);
+
+    /// Emit `retain(value)`, which adds one reference to every object that `value` refers to.
+    /// `value` is a class reference or an aggregate that holds class references.
+    IRInst* emitRetain(IRInst* value);
+
+    /// Emit `release(value)`, which drops one reference to every object that `value` refers to,
+    /// and destroys each object whose last reference that was. `value` is a class reference or
+    /// an aggregate that holds class references.
+    IRInst* emitRelease(IRInst* value);
+
+    /// Emit `freeObject(value)`, which returns the storage of an object whose last reference was
+    /// released to the allocator.
+    IRInst* emitFreeObject(IRInst* value);
 
     IRVar* emitVar(IRType* type);
     IRVar* emitVar(IRType* type, AddressSpace addressSpace);
@@ -5220,6 +5246,11 @@ $(type_info.return_type) $(type_info.method_name)(
     {
         IRInst* args[] = {primalType, primalInst, witnessTable};
         addDecoration(value, kIROp_DifferentialInstDecoration, args, 3);
+    }
+
+    void addObjectDestroyFunctionDecoration(IRInst* classType, IRInst* destroyFunc)
+    {
+        addDecoration(classType, kIROp_ObjectDestroyFunctionDecoration, &destroyFunc, 1);
     }
 
     void addCOMWitnessDecoration(IRInst* value, IRInst* witnessTable)

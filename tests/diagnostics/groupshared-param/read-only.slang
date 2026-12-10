@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cuda -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target cuda -entry main -stage compute
 
 // A `const groupshared` parameter is a read-only reference, so its callee cannot write through it
 // (shader-slang/slang#10641). It can be passed on to another `const groupshared` parameter, which

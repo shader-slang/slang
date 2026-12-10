@@ -14,7 +14,7 @@
 // solver's constraint for it stays unsatisfied; the stored parameter decl is
 // what lets the message name `T`. CHECK pins E30439 and the declaration note.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void f<T>(int a)
 {

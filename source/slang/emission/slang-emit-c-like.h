@@ -472,6 +472,25 @@ public:
     void emitStructDeclarationsBlock(IRStructType* structType, bool allowOffsetLayout);
     void emitClass(IRClassType* structType);
 
+    /// Emit the `ComInterfaces` member of `classType`, which implements the COM interfaces that
+    /// `comWitnessTables` say the class conforms to.
+    ///
+    /// Consider `class MyClass : IFoo { int value; }` where `IFoo` is a COM interface. The class
+    /// is emitted as:
+    ///
+    ///     struct MyClass : SlangObjectHeader
+    ///     {
+    ///         struct ComInterfaces : public IFoo { ... };
+    ///         ComInterfaces comInterfaces;
+    ///         int value;
+    ///     };
+    ///
+    /// A reference to the object points at its header, and a COM reference to it points at
+    /// `comInterfaces`, which begins with the virtual table pointer that COM requires.
+    void emitComInterfacesOfClass(
+        IRClassType* classType,
+        List<IRWitnessTable*> const& comWitnessTables);
+
     void emitStructDeclarationSeparator() { emitStructDeclarationSeparatorImpl(); }
     virtual void emitStructDeclarationSeparatorImpl();
 
@@ -849,6 +868,10 @@ protected:
     // duplicates
     HashSet<String> m_reportedDiagnosticKeys;
 };
+
+/// Return whether the declaration and definition of `func` are wrapped in `extern "C" { ... }`,
+/// which is the case when it has an `ExternCDecoration`.
+bool shouldWrapInExternCBlock(IRFunc* func);
 
 } // namespace Slang
 #endif

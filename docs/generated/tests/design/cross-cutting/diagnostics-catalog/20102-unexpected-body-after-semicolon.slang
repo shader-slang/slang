@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E20102.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void foo(); { }
 void main() {}
 

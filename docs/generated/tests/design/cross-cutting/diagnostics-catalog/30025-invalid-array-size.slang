@@ -14,7 +14,7 @@
 // An array's element count must be non-negative. A literal `-1` extent is
 // folded at check time and rejected, which the CHECK pins by code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { int a[-1]; }
 
 //CHECK: E30025

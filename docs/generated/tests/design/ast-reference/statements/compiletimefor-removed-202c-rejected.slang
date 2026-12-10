@@ -12,7 +12,7 @@
 // Verifies the `$for` removal error: under `-std 202c` the same loop is
 // rejected with E30526.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute -std 202c
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute -std 202c
 
 RWStructuredBuffer<int> outputBuffer;
 

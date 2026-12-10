@@ -17,7 +17,7 @@
 // companion note on the first declaration is annotated in place to keep the
 // exhaustive diagnostic check satisfied.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int getValue(int x);
 /*CHECK:

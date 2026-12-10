@@ -669,9 +669,19 @@ DeclRefExpr* SemanticsVisitor::ConstructDeclRefExpr(
                 expr->type.isLeftValue && as<VarDeclBase>(declRef.getDecl());
 
             // The member's `QualType` supplies its own l-value status. An ordinary instance
-            // member additionally requires an l-value base. Buffer accesses and property
-            // accessors have the separate rules below when the base is not an l-value.
-            if (!baseExpr->type.isLeftValue)
+            // member additionally requires a base that provides writable storage: an l-value,
+            // or a class handle. Buffer accesses and property accessors have the separate rules
+            // below when the base provides no writable storage.
+            //
+            // A class handle names separate object storage, so it provides writable storage
+            // even when the handle itself is not an l-value. Consider
+            // `let box = new Box(); box.value = 1;`: the assignment changes the object without
+            // rebinding `box`. The same rule lets an ordinary class method assign to
+            // `this.value` while `this` itself stays immutable. The member's own qualifiers
+            // still apply, so immutable fields remain unwritable.
+            const bool doesBaseProvideWritableStorage =
+                baseExpr->type.isLeftValue || isClassHandleType(baseExpr->type.type);
+            if (!doesBaseProvideWritableStorage)
             {
                 // A GLSL buffer interface block provides mutable storage even though its
                 // parameter expression is not an l-value. The member is writable only when
@@ -2559,6 +2569,20 @@ IntVal* SemanticsVisitor::tryFoldUncheckedLiteralInitializer(Type* type, Expr* i
     return as<IntVal>(TypeCastIntVal::tryFoldImpl(m_astBuilder, type, literalVal, nullptr));
 }
 
+/// Return the flag that records whether a constant fold failure of `expr` has been reported.
+/// Without generic substitutions, folding `expr` again gives the same result, so we use the flag
+/// stored on `expr`, which also tells lowering that the failure has been reported. Under generic
+/// substitutions, the same expression can fold to different values, such as `1 << N` for `S<40>`
+/// and for `S<50>`, so we return `localFlag`. Each value is then reported, and the flag on `expr`
+/// does not stop IR SCCP from reporting the value of another specialization.
+static bool* getFoldFailureDiagnosedFlag(
+    ExprWithArgsBase* expr,
+    SubstitutionSet substs,
+    bool& localFlag)
+{
+    return substs ? &localFlag : &expr->foldFailureDiagnosed;
+}
+
 IntVal* SemanticsVisitor::tryConstantFoldExpr(
     SubstExpr<InvokeExpr> invokeExpr,
     ConstantFoldingKind kind,
@@ -2740,12 +2764,17 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
             return argVals[0];
 
         // delegate to builtin ops folder
+        bool localFoldFailureDiagnosed{};
         return BuiltinOperationIntVal::tryFoldImpl(
             m_astBuilder,
             invokeExpr.getExpr()->type.type,
             opKind,
             newArgs,
             getFoldDiagnosticSink(circularityInfo),
+            getFoldFailureDiagnosedFlag(
+                invokeExpr.getExpr(),
+                invokeExpr.getSubsts(),
+                localFoldFailureDiagnosed),
             funcDeclRefExpr.getExpr()->loc);
     }
 }
@@ -2920,12 +2949,14 @@ IntVal* SemanticsVisitor::tryConstantFoldBuiltinOperatorExpr(
     // If all operands are concrete, fold to a constant directly. Pass the operator expression's
     // location so a divide-by-zero diagnostic points at the offending operator (`1 / 0`) rather
     // than being location-less.
+    bool localFoldFailureDiagnosed{};
     if (auto folded = as<IntVal>(BuiltinOperationIntVal::tryFoldImpl(
             m_astBuilder,
             resultType,
             op,
             argVals,
             getFoldDiagnosticSink(circularityInfo),
+            getFoldFailureDiagnosedFlag(e, expr.getSubsts(), localFoldFailureDiagnosed),
             e->loc)))
         return folded;
 
@@ -3813,6 +3844,21 @@ Expr* SemanticsExprVisitor::visitTupleExpr(TupleExpr* expr)
 
 void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
 {
+    // Consider `void use(MyClass c) { c = new MyClass(); }`. An input parameter of class type is
+    // an immutable reference to its object (see `getTypeForDeclRef`), so we explain why the
+    // parameter cannot be rebound.
+    if (auto varExpr = as<VarExpr>(expr))
+    {
+        if (!expr->type.isLeftValue && isClassHandleType(expr->type.type) &&
+            varExpr->declRef.is<ParamDecl>())
+        {
+            getSink()->diagnose(Diagnostics::ClassHandleIsNotAssignable{
+                .name = getText(varExpr->declRef.getName()),
+                .expr = expr});
+        }
+        return;
+    }
+
     // We will try to handle expressions of the form:
     //
     //      e ::= "this"
@@ -3820,6 +3866,13 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
     //          | e [ expr ]
     //
     // We will unwrap the `e.name` and `e[expr]` cases in a loop.
+    //
+    // A class member declared in source always receives `this` with the `In` mode, because
+    // receiver-mode specifiers such as `[mutating]` are rejected on class members, so suggesting
+    // `[mutating]` would be wrong for it. A member reached through a class handle is writable
+    // unless the member itself is immutable (see `ConstructDeclRefExpr`), so the receiver cannot
+    // be the reason such an assignment fails, and we stop as soon as the walk reaches a
+    // class-typed base.
     Expr* e = expr;
     for (;;)
     {
@@ -3839,13 +3892,23 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
         {
             return;
         }
+
+        if (isClassHandleType(e->type.type))
+            return;
     }
 
     // Check if we're trying to assign to a non-l-value (const variable, immutable member, etc.)
-    if (!expr->type.isLeftValue)
-    {
+    if (expr->type.isLeftValue)
+        return;
+
+    // Consider `class Counter { void reset() { this = new Counter(); } }`. The class receiver is
+    // passed by value, so the assignment could only rebind a local copy that the caller never
+    // observes; we explain that rather than suggesting `[mutating]`, which a class member
+    // cannot use.
+    if (as<ThisExpr>(expr) && isClassHandleType(expr->type.type))
+        getSink()->diagnose(Diagnostics::ClassHandleIsNotAssignable{.name = "this", .expr = expr});
+    else
         getSink()->diagnose(Diagnostics::AttemptingToAssignToConstVariable{.expr = expr});
-    }
 }
 
 Expr* SemanticsVisitor::checkAssignWithCheckedOperands(AssignExpr* expr)
@@ -10222,9 +10285,8 @@ Expr* SemanticsVisitor::checkThisExprWithoutCapturing(ThisExpr* expr)
             if (thisParamInfo)
             {
                 expr->type.type = thisParamInfo->type;
-                expr->type.isLeftValue = isThisExprWritable(
-                    getDefaultDeclRef(funcDeclBase).as<CallableDecl>(),
-                    *thisParamInfo);
+                expr->type.isLeftValue =
+                    doesParamPassingModeIndicateWritableStorage(thisParamInfo->mode);
                 return expr;
             }
         }

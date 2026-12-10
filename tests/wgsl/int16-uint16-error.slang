@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target wgsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target wgsl -stage compute -entry computeMain
 
 // Test that int16_t and uint16_t types emit diagnostics only once per type to prevent duplicates
 

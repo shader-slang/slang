@@ -1,4 +1,4 @@
-//TEST_DISABLED:SIMPLE:-dump-ir -profile cs_5_0 -entry main
+//DISABLE_TEST:SIMPLE:-dump-ir -profile cs_5_0 -entry main
 
 // Note: disabling this test for now because
 // the actual IR that gets dumped is not very

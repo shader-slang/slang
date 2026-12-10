@@ -14,7 +14,7 @@
 // not in the current AccessorName production), and the parser must
 // emit its unexpected-token diagnostic E20003 on it.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S
 {
