@@ -22,6 +22,14 @@ struct DebugValueStoreContext
 };
 void insertDebugValueStore(DebugValueStoreContext& context, IRModule* module);
 
+/// Renumbers the parameter debug variables of `func` after a pass changed its parameter list;
+/// `newArgIndices[i]` is the new position of old parameter `i`, or -1 if it is no longer one.
+void remapDebugVarArgIndices(IRFunc* func, ArrayView<Index> newArgIndices);
+
+/// Renumbers the parameter debug variables of `func`; old parameter `i` stays an argument only if
+/// `oldParamReplacements[i]`, the value that now stands for it, is still a parameter of `func`.
+void remapDebugVarArgIndices(IRFunc* func, ArrayView<IRInst*> oldParamReplacements);
+
 /// Keeps, for each debug variable that has a `DebugDeclare`, either its declarations, when
 /// `isDeclarationExpressible` accepts all of them, or its `DebugValue`s. The comment on the
 /// definition explains why both descriptions exist and why the declarations are preferred.

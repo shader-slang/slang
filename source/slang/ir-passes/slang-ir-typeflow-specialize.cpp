@@ -1,6 +1,7 @@
 #include "slang-ir-typeflow-specialize.h"
 
 #include "slang-ir-any-value-marshalling.h"
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-inst-pass-base.h"
 #include "slang-ir-lower-dynamic-dispatch-insts.h"
 #include "slang-ir-specialize.h"
@@ -4434,6 +4435,12 @@ struct TypeFlowSpecializationContext
         if (params.getCount() == 0)
             return false;
 
+        // An expanded pack parameter is removed in favor of one parameter per element, so its
+        // variable is no longer an argument, while the other parameters keep their identity.
+        List<IRInst*> originalParams;
+        for (auto param : func->getParams())
+            originalParams.add(param);
+
         IRBuilder builder(func);
         for (auto param : params)
         {
@@ -4456,6 +4463,7 @@ struct TypeFlowSpecializationContext
         }
 
         fixUpFuncType(func);
+        remapDebugVarArgIndices(func, originalParams.getArrayView());
         return true;
     }
 

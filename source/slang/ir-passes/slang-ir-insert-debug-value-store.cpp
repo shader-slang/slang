@@ -142,9 +142,13 @@ void DebugValueStoreContext::insertDebugValueStore(IRFunc* func)
     {
         params.add(param);
     }
-    Index paramIndex = 0;
+    // The argument index of a parameter's debug variable is the parameter's position in the
+    // function's IR signature, counting the parameters that get no debug variable. A pass that
+    // changes the parameter list renumbers the variables with `remapDebugVarArgIndices`.
+    Index paramIndex = -1;
     for (auto param : params)
     {
+        paramIndex++;
         builder.setInsertBefore(firstBlock->getFirstOrdinaryInst());
         auto paramType = param->getDataType();
         bool isRefParam = false;
@@ -215,7 +219,6 @@ void DebugValueStoreContext::insertDebugValueStore(IRFunc* func)
         {
             builder.emitDebugValue(debugVar, paramVal);
         }
-        paramIndex++;
     }
 
     for (auto block : func->getBlocks())
@@ -324,6 +327,68 @@ void insertDebugValueStore(DebugValueStoreContext& context, IRModule* module)
             context.insertDebugValueStore(func);
         }
     }
+}
+
+void remapDebugVarArgIndices(IRFunc* func, ArrayView<Index> newArgIndices)
+{
+    // An inlined callee's parameter variables also carry argument indices, but those refer to the
+    // callee's parameter list, so we renumber only the variables scoped to `func` itself.
+    auto debugFuncDecoration = func->findDecoration<IRDebugFuncDecoration>();
+    if (!debugFuncDecoration)
+        return;
+    auto debugFunc = debugFuncDecoration->getDebugFunc();
+
+    List<IRDebugVar*> paramDebugVars;
+    for (auto block : func->getBlocks())
+    {
+        for (auto inst : block->getChildren())
+        {
+            auto debugVar = as<IRDebugVar>(inst);
+            if (debugVar && debugVar->getScope() == debugFunc && debugVar->getArgIndex())
+                paramDebugVars.add(debugVar);
+        }
+    }
+
+    IRBuilder builder(func);
+    for (auto debugVar : paramDebugVars)
+    {
+        auto oldIndex = Index(cast<IRIntLit>(debugVar->getArgIndex())->getValue());
+        SLANG_RELEASE_ASSERT(oldIndex >= 0 && oldIndex < newArgIndices.getCount());
+        auto newIndex = newArgIndices[oldIndex];
+        builder.setInsertBefore(debugVar);
+        if (newIndex >= 0)
+        {
+            if (newIndex != oldIndex)
+                debugVar->setArgIndex(builder.getIntValue(builder.getUIntType(), newIndex));
+            continue;
+        }
+
+        // The parameter no longer exists, but the value that replaced it, such as the global
+        // resource that specialization substitutes for a resource parameter, still describes the
+        // source variable, so the variable lives on as a local one.
+        IRInst* operands[] =
+            {debugVar->getSource(), debugVar->getLine(), debugVar->getCol(), debugVar->getScope()};
+        auto localVar = builder.emitIntrinsicInst(
+            debugVar->getFullType(),
+            kIROp_DebugVar,
+            SLANG_COUNT_OF(operands),
+            operands);
+        localVar->sourceLoc = debugVar->sourceLoc;
+        debugVar->transferDecorationsTo(localVar);
+        debugVar->replaceUsesWith(localVar);
+        debugVar->removeAndDeallocate();
+    }
+}
+
+void remapDebugVarArgIndices(IRFunc* func, ArrayView<IRInst*> oldParamReplacements)
+{
+    List<IRInst*> params;
+    for (auto param : func->getParams())
+        params.add(param);
+    List<Index> newArgIndices;
+    for (auto replacement : oldParamReplacements)
+        newArgIndices.add(replacement ? params.indexOf(replacement) : -1);
+    remapDebugVarArgIndices(func, newArgIndices.getArrayView());
 }
 
 /// Removes every `DebugValue` that records a value of the debug variable at `debugVarAddr`, which

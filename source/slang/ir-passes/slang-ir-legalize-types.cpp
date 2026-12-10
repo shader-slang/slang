@@ -2592,11 +2592,26 @@ struct LegalFuncBuilder
         // Each parameter of the original function will translate into
         // zero or more parameters in the legalized function signature.
         //
+        // We record where each original parameter starts in the new list, so that parameter
+        // debug variables keep naming the same parameters.
+        //
         UInt oldParamCount = oldFuncType->getParamCount();
+        List<Index> newArgIndices;
+        bool argIndicesChanged = false;
         for (UInt pp = 0; pp < oldParamCount; ++pp)
         {
             auto legalParamType = legalizeType(m_context, oldFuncType->getParamType(pp));
+            Index firstNewParamIndex = m_paramTypes.getCount();
             _addParam(legalParamType);
+            Index newIndex =
+                m_paramTypes.getCount() == firstNewParamIndex ? -1 : firstNewParamIndex;
+            argIndicesChanged = argIndicesChanged || newIndex != Index(pp);
+            newArgIndices.add(newIndex);
+        }
+        if (argIndicesChanged)
+        {
+            m_context->debugVarArgIndexRemaps.add(
+                KeyValuePair<IRFunc*, List<Index>>(oldFunc, newArgIndices));
         }
 
         // We will record how many parameters resulted from
@@ -4098,6 +4113,10 @@ static void legalizeTypes(IRTypeLegalizationContext* context)
     pass.context = context;
 
     pass.processModule(context->module);
+
+    for (auto& remap : context->debugVarArgIndexRemaps)
+        remapDebugVarArgIndices(remap.key, remap.value.getArrayView());
+    context->debugVarArgIndexRemaps.clear();
 }
 
 // We use the same basic type legalization machinery for both simplifying

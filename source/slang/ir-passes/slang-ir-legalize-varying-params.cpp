@@ -2,6 +2,7 @@
 #include "slang-ir-legalize-varying-params.h"
 
 #include "slang-ir-inline.h"
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-lower-out-parameters.h"
 #include "slang-ir-lower-tuple-types.h"
 #include "slang/ir/slang-ir-clone.h"
@@ -445,6 +446,9 @@ protected:
         //
         IRParam* firstOriginalParam = m_firstBlock ? m_firstBlock->getFirstParam() : nullptr;
         IRParam* lastOriginalParam = m_firstBlock ? m_firstBlock->getLastParam() : nullptr;
+        List<IRInst*> originalParams;
+        for (auto param : entryPointFunc->getParams())
+            originalParams.add(param);
 
         // We allow the subtype to perform whatever setup or code generation
         // it wants to on a per-entry-point basis. In some cases this might
@@ -538,6 +542,10 @@ protected:
         // Allow subtype to perform any cleanup or finalization
         // after all parameters have been processed.
         endEntryPointImpl();
+
+        // The legalized parameters replace the original ones, so the debug variables of the
+        // original parameters are no longer arguments.
+        remapDebugVarArgIndices(entryPointFunc, originalParams.getArrayView());
     }
 
     virtual void beginEntryPointImpl() {}
@@ -4313,6 +4321,10 @@ private:
 
     void legalizeEntryPoint(EntryPointInfo entryPoint)
     {
+        List<IRInst*> originalParams;
+        for (auto param : entryPoint.entryPointFunc->getParams())
+            originalParams.add(param);
+
         // If the entrypoint is receiving varying inputs as a pointer, turn it into a value.
         depointerizeInputParams(entryPoint.entryPointFunc);
 
@@ -4340,6 +4352,10 @@ private:
         default:
             break;
         }
+
+        // The parameters that legalization replaced, such as the inputs packed into a stage-in
+        // struct, are no longer arguments, so their debug variables become local ones.
+        remapDebugVarArgIndices(entryPoint.entryPointFunc, originalParams.getArrayView());
     }
 };
 
