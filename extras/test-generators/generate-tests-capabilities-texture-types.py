@@ -202,13 +202,13 @@ def getMetalTests():
         "TextureCube<float4>"      : TestInfo("1.0", 3),
         "TextureCubeArray<float4>" : TestInfo("1.0", 4),
 
-        "DepthTexture1D"           : TestInfo(None,  41).bug(8721),
-        "DepthTexture1DArray"      : TestInfo(None,  42).bug(8721),
+        "DepthTexture1D"           : TestInfo(None,  41),
+        "DepthTexture1DArray"      : TestInfo(None,  42),
         "DepthTexture2D"           : TestInfo("1.0", 42),
         "DepthTexture2DArray"      : TestInfo("1.0", 43),
         "DepthTexture2DMS"         : TestInfo("1.0", 15).disableComputeTest(14974),
         "DepthTexture2DMSArray"    : TestInfo("2.0", 16).disableComputeTest(14974),
-        "DepthTexture3D"           : TestInfo(None,  43).bug(8721),
+        "DepthTexture3D"           : TestInfo(None,  43),
         "DepthTextureCube"         : TestInfo("1.0", 43),
         "DepthTextureCubeArray"    : TestInfo("1.0", 44),
 
