@@ -2759,9 +2759,16 @@ void SemanticsDeclHeaderVisitor::deriveVarTypeFromInitExpr(VarDeclBase* varDecl)
     if (parentFunc != m_parentFunc)
         contextToUse = contextToUse.withParentFunc(parentFunc);
 
-    SemanticsVisitor subVisitor(contextToUse);
+    // The inferred type can refer to a temporary of the initial value. In
+    // `let x = makeFoo().get()`, where `makeFoo` returns an interface whose `get` returns a
+    // `Ref<Product>`, the type of `x` is the `Product` of the temporary that holds `makeFoo()`.
+    // We open the reference inside the scope of the initial value, so the bindings of its
+    // temporaries stay the outermost expressions and lowering finds them before the type.
+    ExprLocalScope initExprScope;
+    SemanticsVisitor subVisitor(contextToUse.withExprLocalScope(&initExprScope));
     initExpr = subVisitor.CheckExpr(initExpr);
     initExpr = maybeOpenRef(initExpr);
+    initExpr = initExprScope.wrapWithBindings(initExpr);
 
     // TODO: We might need some additional steps here to ensure
     // that the type of the expression is one we are okay with

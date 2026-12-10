@@ -21,7 +21,11 @@ interface IMaker
     associatedtype Product : IHandle;
     Product make(int id);
     Optional<Product> find(int id);
+    Ref<Product> shared();
 }
+
+// The file that `FileMaker.shared` refers to.
+static File gSharedFile;
 
 struct FileMaker : IMaker
 {
@@ -40,9 +44,11 @@ struct FileMaker : IMaker
             return none;
         return make(id);
     }
+
+    Ref<File> shared() { return gSharedFile; }
 }
 
-//TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0], stride=4)
+//TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4)
 RWStructuredBuffer<int> outputBuffer;
 
 // The first element of the buffer counts the calls of `getMaker`.
@@ -67,7 +73,7 @@ int getIdOf<T : IHandle>(T handle)
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    // BUF: 8
+    // BUF: 9
 
     // BUF-NEXT: 11
     let a = getMaker().make(1);
@@ -95,4 +101,10 @@ void computeMain()
     // BUF-NEXT: 87
     let g = getMaker().make(getMaker().make(1).getId() + 6);
     record(6, g.getId());
+
+    // The member returns a reference, which the initial value of the variable opens.
+    // BUF-NEXT: 98
+    gSharedFile.id = 8;
+    let h = getMaker().shared();
+    record(7, h.getId());
 }
