@@ -3,6 +3,27 @@
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 
+// This file turns the `generateArray` and `mapArray` instructions into loops.
+//
+// Each instruction stands for "call this function once per element and collect the results in
+// an array". The instructions exist so that the code that builds an array never holds one that
+// is only partly initialized, and so that the passes before this one, derivative generation in
+// particular, see the operation as a whole. We replace an instruction with:
+//
+// * a variable for the result array,
+// * a loop over the element indices, whose body calls the element function and stores its
+//   result into the variable, and
+// * a load of the variable, which takes the place of the instruction.
+//
+// `lowerToLoop` does that for one instruction and splits the instruction's block to make room
+// for the loop. Because of the split, `lowerGenerateAndMapArrayUnder` collects the
+// instructions under a function or module before it rewrites any of them.
+//
+// The pass runs at two stages. The dynamic-dispatch specialization follows `call`
+// instructions, so it runs the pass on each function it analyzes. The back end then runs the
+// pass on the whole module, after the derivative functions are generated, for the functions
+// that specialization did not reach.
+
 namespace Slang
 {
 namespace

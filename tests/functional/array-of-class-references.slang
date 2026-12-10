@@ -12,6 +12,7 @@ int64_t liveObjectCount()
     __intrinsic_asm "slang_getLiveObjectCount()";
 }
 
+// A reference-counted object that holds one integer.
 class Counter
 {
     int value;
@@ -22,6 +23,7 @@ class Counter
     }
 }
 
+// Returns the sum of the integers that `counters` hold.
 int sum<let N : int>(Array<Counter, N> counters)
 {
     int result = 0;

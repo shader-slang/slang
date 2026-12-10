@@ -35,6 +35,8 @@ float sumWithMappedByFunction(float x)
     return 3 * x + squares[0] + squares[1] + squares[2] + squares[3];
 }
 
+// Computes the same value as `sumWithMappedByFunction`, with the squares coming from a lambda,
+// so again only `3 * x` is differentiated.
 [Differentiable]
 float sumWithMappedByLambda(float x)
 {
@@ -51,6 +53,8 @@ float sumWithGenerated(float x)
     return x + generated[0] + generated[1] + generated[2] + generated[3];
 }
 
+// Writes three values for each function above, in order: its value, its forward derivative,
+// and its reverse derivative.
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain()

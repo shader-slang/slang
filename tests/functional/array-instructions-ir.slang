@@ -21,6 +21,7 @@ int twice(int value)
     return value * 2;
 }
 
+// Returns the sum of `2 * (base + i)` for `i` from 0 to 3, which is `8 * base + 12`.
 int sumFrom(int base)
 {
     let generated = Array<int, 4>.generate((int index) => base + index);

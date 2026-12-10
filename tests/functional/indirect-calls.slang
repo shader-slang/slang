@@ -22,16 +22,20 @@ import slang.functional;
 
 RWStructuredBuffer<int> outputBuffer;
 
+// A function object that adds one to its argument.
 struct AddOne : IFunc<int, int>
 {
     int operator()(int value) { return value + 1; }
 }
 
+// A function object that doubles its argument.
 struct Twice : IFunc<int, int>
 {
     int operator()(int value) { return value * 2; }
 }
 
+// Returns `AddOne` for selector 0 and `Twice` otherwise, as a value whose type is known only at
+// run time.
 IFunc<int, int> pick(int selector)
 {
     if (selector == 0)
@@ -39,23 +43,27 @@ IFunc<int, int> pick(int selector)
     return Twice();
 }
 
+// Returns the sum of `function(values[i])` over the four values.
 int sumOfMapped<F : IFunc<int, int>>(F function, int values[4])
 {
     let mapped = values.map(function);
     return mapped[0] + mapped[1] + mapped[2] + mapped[3];
 }
 
+// Returns the sum of `function(i)` for `i` from 0 to 3.
 int sumOfGenerated<F : IFunc<int, int>>(F function)
 {
     let generated = Array<int, 4>.generate(function);
     return generated[0] + generated[1] + generated[2] + generated[3];
 }
 
+// Returns `row` with one added to each element.
 Array<int, 2> incrementRow(Array<int, 2> row)
 {
     return row.map((int value) => value + 1);
 }
 
+// Returns the sum of `base + i` for `i` from 0 to 3.
 int sumFrom(int base)
 {
     let generated = Array<int, 4>.generate((int index) => base + index);
