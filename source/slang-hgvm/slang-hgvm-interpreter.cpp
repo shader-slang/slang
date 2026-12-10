@@ -6218,9 +6218,13 @@ DESTINATION_TYPE fragmentMain(
         if (!destinationView)
             fail("HGVM RHI failed to create a texture blit destination view");
 
+        // The blit overwrites every destination texel, but the destination may never have been
+        // initialized: D3D12 requires a render target in a non-zeroed heap to be cleared before
+        // its first draw, and RHI does not express DontCare as a discard. A load-op clear
+        // initializes the attachment on every backend at no extra pass.
         rhi::RenderPassColorAttachment attachment = {};
         attachment.view = destinationView;
-        attachment.loadOp = rhi::LoadOp::DontCare;
+        attachment.loadOp = rhi::LoadOp::Clear;
         attachment.storeOp = rhi::StoreOp::Store;
         rhi::RenderPassDesc passDesc = {};
         passDesc.colorAttachments = &attachment;
