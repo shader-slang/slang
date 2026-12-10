@@ -1,8 +1,8 @@
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry hlslMain -stage compute
-//TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry spirvMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry useCaseA -stage compute
+//DIAGNOSTIC_TEST:SIMPLE(diag=SPIRV_REJECTS_CASE_A,non-exhaustive):-target spirv -entry useCaseA -stage compute
+//TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry useCaseBAndSameValueAsA -stage compute -emit-spirv-directly
+//DIAGNOSTIC_TEST:SIMPLE(diag=HLSL_REJECTS_CASE_B,non-exhaustive):-target hlsl -entry useCaseBAndSameValueAsA -stage compute
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry inferredMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=HLSL_ONLY,non-exhaustive):-target spirv -entry hlslMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=SPIRV_ONLY,non-exhaustive):-target hlsl -entry spirvMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=INFERRED,non-exhaustive):-target spirv -entry inferredMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=GROUPED,non-exhaustive):-target spirv -entry groupedMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=IS_TYPE,non-exhaustive):-target spirv -entry isTypeMain -stage compute
@@ -55,8 +55,8 @@ void isTypeMain()
 
 // HLSL: RWStructuredBuffer
 [numthreads(1, 1, 1)]
-void hlslMain()
-//HLSL_ONLY: entrypoint 'hlslMain' uses features that are not available
+void useCaseA()
+//SPIRV_REJECTS_CASE_A: entrypoint 'useCaseA' uses features that are not available
 {
     outputBuffer[0] = consume(Mode.A);
     // Mode.A requires HLSL, so this entry point compiles for HLSL and fails for SPIR-V.
@@ -66,8 +66,8 @@ void hlslMain()
 
 // SPIRV: OpEntryPoint GLCompute
 [numthreads(1, 1, 1)]
-void spirvMain()
-//SPIRV_ONLY: entrypoint 'spirvMain' uses features that are not available
+void useCaseBAndSameValueAsA()
+//HLSL_REJECTS_CASE_B: entrypoint 'useCaseBAndSameValueAsA' uses features that are not available
 {
     outputBuffer[0] = consume(Mode.B);
     outputBuffer[1] = consume(Mode.sameValueAsA);
