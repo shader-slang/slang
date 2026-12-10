@@ -747,7 +747,8 @@ void initCommandOptions(CommandOptions& options)
         {OptionKind::SkipSPIRVValidation,
          "-skip-spirv-validation",
          nullptr,
-         "Skips spirv validation."},
+         "Skips spirv validation. (Will be deprecated; in favor of "
+         "-validate-with-downstream-compiler)"},
         {OptionKind::ValidateWithDownstreamCompiler,
          "-validate-with-downstream-compiler",
          nullptr,

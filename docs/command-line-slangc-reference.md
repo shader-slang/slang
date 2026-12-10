@@ -399,7 +399,7 @@ Reports information about dynamic dispatch sites for interface calls.
 
 <a id="skip-spirv-validation"></a>
 ### -skip-spirv-validation
-Skips spirv validation. 
+Skips spirv validation. (Will be deprecated; in favor of [-validate-with-downstream-compiler](#validate-with-downstream-compiler)) 
 
 
 <a id="validate-with-downstream-compiler"></a>
