@@ -15,7 +15,7 @@
 // of these into two tokens would either fail to parse or assign a boolean, so
 // the single expected buffer value pins all six spellings at once.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0], stride=4)
 RWStructuredBuffer<int> outputBuffer;
 

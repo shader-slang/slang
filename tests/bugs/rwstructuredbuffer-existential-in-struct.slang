@@ -1,4 +1,4 @@
-//DISABLE_TEST:COMPARE_COMPUTE:-dx11 -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE(targets=dx11): -shaderobj
 // TODO: disable this test to get new gfx checked in, need to re-enable
 // after shader-object binding model is fixed.
 

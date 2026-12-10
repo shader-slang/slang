@@ -35,7 +35,7 @@ whose members must behave differently: `[ForceInline]` against `[noinline]`,
 `[ForwardDifferentiable]`, and the permitted/rejected halves of `[NoDiscard]`,
 `const`, `inout` and `[mutating]`. Observation style follows the claim:
 `INTERPRET` for direction / mutability / visibility / enum-value semantics
-that produce a runtime value, `COMPARE_COMPUTE -cpu` for the three claims the
+that produce a runtime value, `COMPARE_COMPUTE` with `targets=cpu` for the three claims the
 interpreter cannot host (function-`static` storage, bitfield widths,
 reverse-mode autodiff), `SIMPLE -target ...` on the target where the
 modifier's spelling actually lives for emission claims, and `DIAGNOSTIC_TEST`

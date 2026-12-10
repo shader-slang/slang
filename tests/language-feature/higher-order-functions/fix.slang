@@ -1,4 +1,4 @@
-//DISABLE_TEST:COMPARE_COMPUTE_EX():-vk -compute -shaderobj -output-using-type
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=vk): -compute -shaderobj -output-using-type
 //DISABLE_TEST:COMPARE_COMPUTE_EX():-slang -compute -shaderobj -output-using-type
 // Disabled due to https://github.com/shader-slang/slang/issues/2198
 

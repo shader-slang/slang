@@ -17,7 +17,7 @@
 // rewritten operator is exercised through IR lowering. CPU compute is
 // used because the interpreter has no matrix precedent in the suite.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[1 2 3 4], stride=4):name=inBuf
 RWStructuredBuffer<int> inBuf;

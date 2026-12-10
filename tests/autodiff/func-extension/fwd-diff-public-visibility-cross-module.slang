@@ -1,4 +1,4 @@
-//DISABLE_TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type -xslang -experimental-feature
+//DISABLE_TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type -xslang -experimental-feature
 
 // TODO: re-enable when func-extension visibility is implemented separately.
 

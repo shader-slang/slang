@@ -25,7 +25,7 @@ threads, the coverage strategy is **emission-first**: SPIRV and HLSL emission te
 atomic ops (`OpAtomicStore`, `OpAtomicLoad`, `OpAtomicIAdd`, etc.) with their memory-semantics
 operands, and barrier ops (`OpMemoryBarrier`, `OpControlBarrier`) with their scope and semantics
 operands. Two GPU-value claims (atomic total order, release-acquire cross-thread) are authored
-as `-dx12` `COMPARE_COMPUTE` tests for CI, marked `ignored` locally.
+as `targets=dx12` `COMPARE_COMPUTE` tests for CI, marked `ignored` locally.
 
 ## Claims
 

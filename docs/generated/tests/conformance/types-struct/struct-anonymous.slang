@@ -13,7 +13,7 @@
 // are accessible via dot notation. Buffer output confirms both values; emission tests confirm
 // the anonymous struct is emitted with a generated name on all text-emit backends.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute

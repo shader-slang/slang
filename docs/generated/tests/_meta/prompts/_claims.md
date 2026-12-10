@@ -73,7 +73,7 @@ invent claims):
 - **Meaningful back-ends.** Classify the claim as target-independent or
   target-dependent, then cover accordingly:
   - _target-independent_ (value/semantics resolved before codegen):
-    `INTERPRET` (slangi) and/or `COMPARE_COMPUTE -cpu` — one or two
+    `INTERPRET` (slangi) and/or `COMPARE_COMPUTE` with `targets=cpu` — one or two
     directives, no per-target fan-out.
   - _target-dependent_ (emitted code / legalization / capability): a
     `SIMPLE -target <T>` emission directive for **every feasible
@@ -199,7 +199,7 @@ For any claim that the doc says is observable in emitted text on a
 particular target, the bundle gets **two** test files:
 
 - a **functional** test — `//TEST:INTERPRET(filecheck=CHECK):` or
-  `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu` — that observes
+  `//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):` — that observes
   the runtime value or behaviour via `printf` / output buffer.
 - an **emission** test — `//TEST:SIMPLE(filecheck=CHECK):-target hlsl`
   (and / or `-target spirv-asm` / `-target glsl` / `-target cuda`) —
@@ -255,7 +255,7 @@ Use the established patterns (full detail in [`_common.md`](_common.md)):
   expression (`int probe(int) { return 1; } int probe(uint) { return 2; }`).
 - **`//TEST:INTERPRET(filecheck=CHECK):`** for value-correctness
   observations through `slangi` + `printf`.
-- **`//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu`** for
+- **`//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):`** for
   dispatch-shape behaviour (thread IDs, group IDs, atomics, groupshared,
   wave ops) where INTERPRET cannot model the execution model.
 - **`//TEST:SIMPLE(filecheck=CHECK):-target <backend>`** for

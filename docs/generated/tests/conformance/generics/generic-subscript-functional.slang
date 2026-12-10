@@ -16,7 +16,7 @@
 // stored value (99.0) is retrieved, proving both accessors specialized for the
 // integer index types.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 struct TestStruct
 {

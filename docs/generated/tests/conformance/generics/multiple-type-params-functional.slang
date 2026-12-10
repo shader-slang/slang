@@ -15,7 +15,7 @@
 // `a.toInt()` using only T's IInteger requirement. CHECK asserts 13, proving
 // each parameter bound from its own argument with the correct constraint.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 int firstAsInt<T : IInteger, U : IFloat>(T a, U b)
 {

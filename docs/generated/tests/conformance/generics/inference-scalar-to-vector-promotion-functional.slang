@@ -17,7 +17,7 @@
 // possible if T resolved to float2 and the scalar was promoted rather than the
 // call being rejected.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 T second<T>(T a, T b)
 {

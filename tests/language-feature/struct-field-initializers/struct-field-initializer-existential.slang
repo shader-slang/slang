@@ -3,7 +3,7 @@
 // so the layout of the `struct` and the parameters of its synthesized constructor are those of
 // the declared fields.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=BUF):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF): -output-using-type
 //TEST:SIMPLE(filecheck=HLSL): -target hlsl -stage compute -entry computeMain
 
 interface IFoo

@@ -14,7 +14,7 @@
 // folder cannot pre-compute the add, and the runtime sum is written to
 // an output buffer. CHECK asserts the wrapped value 0.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[4294967295], stride=4):name=inBuf
 RWStructuredBuffer<uint> inBuf;

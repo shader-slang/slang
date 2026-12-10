@@ -1,10 +1,9 @@
 //DISABLE_TEST:SIMPLE(filecheck=CHECK): -target glsl -stage compute -entry computeMain
 // CHECK-COUNT-6: {{.* }}= 0U;
 
-//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -entry computeMain
-//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -entry computeMain -emit-spirv-directly
-//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-cpu -compute -entry computeMain
-//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-dx12 -compute -entry computeMain -profile sm_6_2 -xslang -DDX12
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUF): -compute -entry computeMain
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=cpu, filecheck-buffer=BUF): -compute -entry computeMain
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=dx12, filecheck-buffer=BUF): -compute -entry computeMain -profile sm_6_2 -xslang -DDX12
 
 import glsl;
 

@@ -2,7 +2,7 @@
 // interface-typed value. The temporary is local to the default-value expression, which is
 // evaluated at each call site that omits the argument.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=BUF):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF): -output-using-type
 
 interface IFoo
 {

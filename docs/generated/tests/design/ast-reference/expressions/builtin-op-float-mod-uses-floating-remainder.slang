@@ -15,7 +15,7 @@
 // generic parameter; CPU results 1.5 / 3.5 / -1.5 show a floating remainder,
 // and the SPIR-V emit shows OpFRem (an integer remainder would be OpSRem).
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute

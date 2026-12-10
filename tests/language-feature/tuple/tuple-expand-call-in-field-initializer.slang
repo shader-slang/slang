@@ -2,7 +2,7 @@
 // the call is the initial value of a field, the temporary is local to the initializer
 // expression: it is not another field of the `struct`.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=BUF):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF): -output-using-type
 //TEST:SIMPLE(filecheck=HLSL): -target hlsl -stage compute -entry computeMain
 
 #lang 2026

@@ -5,7 +5,7 @@
 // (assert failure: witnessTableVal).
 // BUG: https://github.com/shader-slang/slang/issues/10775
 
-//DISABLE_TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -shaderobj -output-using-type
+//DISABLE_TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -shaderobj -output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4)
 RWStructuredBuffer<float> outputBuffer;

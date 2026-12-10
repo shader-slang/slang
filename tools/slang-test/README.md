@@ -186,7 +186,7 @@ Use `COMPARE_COMPUTE_EX` only for a test that must choose its own mode, for exam
 
 #### Old format: a render API argument
 
-A line of these commands should not choose its target with an argument. The arguments that choose a target are a render API (`-vk`, `-cpu`), a language that implies one (`-wgsl`), and the path of the compiler to the code of the target (`-emit-spirv-directly`, `-emit-spirv-via-glsl`, `-emit-cpu-via-cpp`, `-emit-cpu-via-llvm`). A line like this has the old format. `slang-test` runs it as one test on that target, and prints a warning. The text of the warning names the option to use, for example `targets=glsl` for `-emit-spirv-via-glsl`. For example, the line below gets a warning that asks for `targets=vk`:
+A line of these commands should not choose its target with an argument. The arguments that choose a target are a render API (`-vk`, `-cpu`), a language that implies one (`-wgsl`), and the path of the compiler to the code of the target (`-emit-spirv-directly`, `-emit-spirv-via-glsl`, `-emit-cpu-via-cpp`, `-emit-cpu-via-llvm`). A line like this has the old format. It is an error: the test fails, and the message names the option to use, for example `targets=glsl` for `-emit-spirv-via-glsl`. A language argument maps to no single target, so for `-wgsl` the message names the placeholder `targets=<name>`; pick the actual name from the table of targets in the next section. The error fails the whole file: `slang-test` reports the line and runs none of the file's tests, so one bad line cannot quietly narrow the file to fewer targets. For example, the line below fails with a message that asks for `targets=vk`:
 
 ```
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -vk -output-using-type
@@ -198,7 +198,7 @@ Write the line like this:
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK): -output-using-type
 ```
 
-A line that has both `targets=` and an argument that chooses the target is an error, because the two choose the target twice. A line that `DISABLE_TEST` disables does not run, so it gets no warning.
+A line that has both `targets=` and an argument that chooses the target is an error, because the two choose the target twice; it is an error even when `DISABLE_TEST` disables the line. A line that `DISABLE_TEST` disables does not run, so an old-format argument alone on it is no error.
 
 #### The option `targets=`
 
@@ -394,7 +394,7 @@ Render-test-backed tests, such as `COMPARE_COMPUTE_EX`, must forward the
 optimization option to slangc:
 
 ```text
-//TEST:COMPARE_COMPUTE_EX:-vk -compute -shaderobj -Xslang -O3
+//TEST:COMPARE_COMPUTE_EX(targets=vk): -compute -shaderobj -Xslang -O3
 ```
 
 Besides `-Xslang <option>`, the forwarding forms `-compile-arg <option>`,

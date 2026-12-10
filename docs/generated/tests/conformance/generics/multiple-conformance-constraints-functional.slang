@@ -16,7 +16,7 @@
 // implementing both is passed in; CHECK asserts 34 (a() = 3 in the tens place,
 // b() = 4 in the ones place), proving both requirements dispatched.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 interface IA
 {

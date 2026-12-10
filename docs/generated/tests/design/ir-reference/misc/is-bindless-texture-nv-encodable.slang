@@ -13,7 +13,7 @@
 // compile-time boolean once `T` is concrete, true for texture and sampler types
 // and false for plain numeric types.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[9 9 9 9 9], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;

@@ -13,17 +13,17 @@
 // we can't really re-enable these tests because they'd fail on way
 // too many GPUs and driver versions.
 
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-cpu -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=cpu): -compute -shaderobj
 //DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -dx12 -profile cs_6_0 -xslang -DHACK -shaderobj
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-vk -compute -xslang -DHACK -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=dx12): -slang -compute -profile cs_6_0 -xslang -DHACK -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=vk): -compute -xslang -DHACK -shaderobj
 
 // Note: this test is currently disabled on the CUDA
 // target because we do not synthesize the active
 // mask value we want/expect to see.
 //
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-cuda -compute -capability cuda_sm_7_0
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-llvm -compute
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=cuda): -compute -capability cuda_sm_7_0
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=llvm): -compute
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name buffer
 RWStructuredBuffer<int> buffer;

@@ -1,7 +1,7 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib
 //TEST:COMPARE_COMPUTE(targets=metal+cuda+cpu+llvm):-output-using-type
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-vk -compute -output-using-type
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=vk): -compute -output-using-type
 
 // VK test disabled due to unhandled global inst
 // TODO: github issue #8480

@@ -29,7 +29,7 @@ kind in the doc's `## Nodes` table, plus boundary probes on the axes the doc
 names (integer and float literal edges, index 0 / N-1, single- and
 repeated-component swizzles, zero- and many-argument calls) and one negative
 test per natural rejection family. Value claims run on `INTERPRET` or
-`COMPARE_COMPUTE -cpu`; the one genuinely target-divergent expression kind —
+`COMPARE_COMPUTE` with `targets=cpu`; the one genuinely target-divergent expression kind —
 vector swizzle — plus the tuple, `new`, and matrix-swizzle forms fan out
 across every feasible text-emit target. Nodes the doc marks as synthesized,
 parser-internal, or without a construction site are recorded under

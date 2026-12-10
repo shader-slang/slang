@@ -15,7 +15,7 @@
 // constructor with T inferred as int; CHECK asserts val == 468, proving the
 // generic constructor's body ran and used the IInteger constraint.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 struct TestStruct
 {

@@ -14,7 +14,7 @@
 // 99, proving the expand/each construct produces exactly one call for a
 // one-element pack.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 void sumHelper(inout int acc, int term)
 {

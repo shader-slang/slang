@@ -14,7 +14,7 @@
 // CHECK scans the HLSL output for `Doubler_process` and `callProcess`, proving
 // the concrete method name — not a virtual dispatch table — is emitted.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CPUCHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CPUCHECK): -output-using-type
 //TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=EMITGLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=EMITSPV):-target spirv-asm -entry computeMain -stage compute

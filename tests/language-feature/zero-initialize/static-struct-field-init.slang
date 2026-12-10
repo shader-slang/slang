@@ -1,7 +1,7 @@
 //DISABLE_TEST:SIMPLE(filecheck=CHECK): -target glsl -stage compute -entry computeMain -zero-initialize
 // CHECK: {{.* }}= 0U;
 
-//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -entry computeMain -xslang -zero-initialize
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUF): -compute -entry computeMain -xslang -zero-initialize
 
 import glsl;
 

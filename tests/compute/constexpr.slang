@@ -4,7 +4,7 @@
 //TEST:COMPARE_COMPUTE_EX(targets=metal):-gcompute
 //TEST:COMPARE_COMPUTE_EX(targets=wgpu):-gcompute
 // Not supported in LLVM: textures are not currently available
-//DISABLE_TEST:COMPARE_COMPUTE:-llvm -gcompute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE(targets=llvm): -gcompute -shaderobj
 
 //TEST_INPUT: Texture2D(size=4, content = one):name tex
 //TEST_INPUT: Sampler:name samp

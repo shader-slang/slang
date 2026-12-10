@@ -15,7 +15,7 @@
 // consequence a user sees is that no type test survives: the emitted HLSL stores
 // the struct field straight into the buffer, and the SPIR-V has no OpSelect or
 // branch between the add and the store.
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CPU):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CPU): -output-using-type
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry computeMain -stage compute
 

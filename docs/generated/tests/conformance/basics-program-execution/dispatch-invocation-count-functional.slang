@@ -14,7 +14,7 @@
 // Each thread writes tid.x to its output slot; CHECK-buffer asserts values 0–3 appear,
 // confirming total invocation count and unique ID assignment.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 RWStructuredBuffer<uint> outputBuffer;

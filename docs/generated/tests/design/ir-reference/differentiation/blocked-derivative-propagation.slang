@@ -18,7 +18,7 @@
 // pair struct but no `detach` spelling at all, since the marker is removed once
 // the autodiff passes finish.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=BUF):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF): -output-using-type
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry computeMain -stage compute

@@ -30,7 +30,7 @@ structs, and classify the actual result. Two vehicles are used:
   fields, the reverse propagation function `s_bwdProp_<f>`, and the callable
   context struct `s_bwdCallableCtx_<f>`. FileCheck is absent locally so these
   report `ignored` on verify; CI validates them.
-- **Runtime value** (`//TEST:COMPARE_COMPUTE -cpu`): pins the derivative the CPU
+- **Runtime value** (`//TEST:COMPARE_COMPUTE` with `targets=cpu`): pins the derivative the CPU
   runtime computes. This validates locally. Because the autodiff result is hard
   to confirm against an independent oracle (only the compiler's own output is
   available here), every value test carries
@@ -65,7 +65,7 @@ locally-validating vehicle.
 | `Diagnostics::InternalCompilerError` sites in slang-ir-autodiff-fwd.cpp (arithmetic transcription, call transcription)            | Defensive internal-error paths guarding inst shapes the transcriber should never receive after type-check; reaching them would itself be a compiler bug, so a finding (not a test) is the correct artefact.                                                                                                                      |
 | `Diagnostics::Unimplemented` literal/inst fall-through in fwd transcription                                                       | Reachable only with IR opcodes the front-end does not emit inside a differentiable function body at this commit; would require a future/unsupported construct to trigger.                                                                                                                                                        |
 | `EncounteredNonDifferentiableFunctionDuringHigherOrderDiff` and `CannotMixDifferentiableValueAndPtrOutputs`                       | Reachable diagnostics, but they belong to a check/legalization-adjacent surface already exercised by the dedicated `tests/autodiff/` suite (e.g. higher-order-diff and ptr-output negatives); deferred to keep this bundle on the structural transcription/transpose/hoist hint area rather than re-covering existing negatives. |
-| Reverse-mode value coverage via `slangi`/INTERPRET                                                                                | Blocked by a VM abort on every `__bwd_diff` call (filed finding `slangi-bwd-diff-working-set-oob`); `-cpu` COMPARE_COMPUTE is used instead.                                                                                                                                                                                      |
+| Reverse-mode value coverage via `slangi`/INTERPRET                                                                                | Blocked by a VM abort on every `__bwd_diff` call (filed finding `slangi-bwd-diff-working-set-oob`); `COMPARE_COMPUTE` with `targets=cpu` is used instead.                                                                                                                                                                                      |
 
 ## Doc gaps observed
 

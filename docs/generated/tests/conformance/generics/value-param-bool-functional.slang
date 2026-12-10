@@ -15,7 +15,7 @@
 // then 200, proving a bool value parameter is accepted and specialized to each
 // literal.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 int sel<let flag : bool>()
 {

@@ -30,7 +30,7 @@ inheritance, and modifier checking.
    - "X is rejected with diagnostic D" — write a diagnostic test
      (`//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`).
    - "X means semantically Y" — write a CPU compute test
-     (`//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type`)
+     (`//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type`)
      or an interpreter test (`//TEST:INTERPRET(filecheck=CHECK):`)
      that observes Y.
    - "X produces IR I" — write an IR-dump test

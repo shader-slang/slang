@@ -20,7 +20,7 @@
 // asserts 43, the thrown 42 plus one, proving the handler read the
 // caught value rather than falling through to the untouched initial 0.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 int mayThrow(int x) throws int
 {

@@ -15,7 +15,7 @@
 // CHECK asserts the payload value is 42 — observable only if the memory ordering
 // guarantee propagated thread A's write to thread B. GPU-only; CI nightly validates.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-dx12 -output-using-type
+//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK): -output-using-type
 
 RWStructuredBuffer<uint> payload;
 RWStructuredBuffer<Atomic<uint>> flag;

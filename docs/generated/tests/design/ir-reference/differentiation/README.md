@@ -39,7 +39,7 @@ outside that form. Claims about what does _not_ reach generated code —
 the doc's "No opcode in this family produces target code",
 `processPairTypes`, and `removeDetachInsts` — fan out one emission
 directive per text-emit target (`hlsl`, `glsl`, `spirv-asm`, `metal`,
-`wgsl`, `cuda`, `cpp`) paired with a `COMPARE_COMPUTE -cpu` run on the
+`wgsl`, `cuda`, `cpp`) paired with a `COMPARE_COMPUTE` run with `targets=cpu` on the
 values themselves. Claims about the _generated names_ the reverse- and
 forward-mode passes build (`s_bwdProp_`, `s_bwdCallableCtx_`, `s_fwd_`)
 are emission-only and fan out the same way, since the name exists only

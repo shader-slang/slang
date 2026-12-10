@@ -19,7 +19,7 @@
 // (dx = 2), which only exist if the synthesized derivative was attached and
 // callable.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 struct S : IDifferentiable
 {

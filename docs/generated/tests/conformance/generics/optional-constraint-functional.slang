@@ -15,7 +15,7 @@
 // asserts 3 for the int call and 0 for the float call, proving the optional
 // constraint drove specialization-time branch selection.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 func addTwoIfInts<T>(T a, T b) -> T
     where T : IArithmetic

@@ -3,8 +3,8 @@
 // For the new auto-diff system, we don't support dynamic dispatch via generics. Use existentials instead.
 
 //DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj -output-using-type
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-cuda -compute -shaderobj -output-using-type
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-vk -compute -shaderobj -output-using-type
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=cuda): -compute -shaderobj -output-using-type
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=vk): -compute -shaderobj -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;

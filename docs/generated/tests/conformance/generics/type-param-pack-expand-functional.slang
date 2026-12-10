@@ -15,7 +15,7 @@
 // CHECK asserts the accumulated sum 1..7 == 28, proving the expand/each
 // construct generated a call for every pack member.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 void sumHelper(inout int acc, int term)
 {

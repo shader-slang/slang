@@ -15,7 +15,7 @@
 // the value would be less; 64 proves all 64 operations were serialized.
 // GPU-only; CI nightly validates.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-dx12 -output-using-type
+//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK): -output-using-type
 
 RWStructuredBuffer<uint> outputBuffer;
 

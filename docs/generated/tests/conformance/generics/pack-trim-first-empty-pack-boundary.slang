@@ -15,7 +15,7 @@
 // expansion produces no calls at all. The accumulator is pre-seeded with 7;
 // CHECK asserts 7, proving the query neither errored nor produced elements.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 void addHelper(inout int acc, int v)
 {

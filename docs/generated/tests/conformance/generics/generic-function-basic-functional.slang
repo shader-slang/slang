@@ -14,7 +14,7 @@
 // type. The kernel stores the returned value; CHECK asserts 42 round-trips,
 // which is only possible if inference bound T=int and specialized the call.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 T identity<T>(T x)
 {

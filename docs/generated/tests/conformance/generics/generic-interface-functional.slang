@@ -15,7 +15,7 @@
 // interface. CHECK asserts the stored value (7) is returned, proving the
 // generic interface parameter threaded through conformance and dispatch.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 interface IBox<T>
 {

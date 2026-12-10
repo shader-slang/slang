@@ -4,7 +4,7 @@
 // evaluates the deserialized initializer.
 
 //TEST:COMPILE(id=compile): tests/language-feature/struct-field-initializers/struct-field-initializer-existential-module.slang -o tests/language-feature/struct-field-initializers/struct-field-initializer-existential-module.slang-module
-//TEST:COMPARE_COMPUTE(filecheck-buffer=BUF, wait=compile):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF, wait=compile): -output-using-type
 
 import "struct-field-initializer-existential-module";
 

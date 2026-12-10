@@ -1,12 +1,12 @@
 // TODO(JS): Disabled because fails on windows CI.
 // Probably because on CI it is using std output to detect errors/warnings, not looking at the return code.
 
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-cpu -compute
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=cpu): -compute
 //DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -dx12
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-vk -compute
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-cuda -compute
-//DISABLE_TEST:COMPARE_COMPUTE_EX:-llvm -compute
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=dx12): -slang -compute
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=vk): -compute
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=cuda): -compute
+//DISABLE_TEST:COMPARE_COMPUTE_EX(targets=llvm): -compute
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<float> outputBuffer;

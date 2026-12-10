@@ -101,7 +101,7 @@ docs/generated/tests/design/syntax-reference/grammar/expr-new-class-instance.sla
 # Pending: docs/generated/tests/_meta/findings/switch-case-decl-used-in-later-case-invalid-cpp-emit.yaml
 # A local declared under one `switch` case label and used under another is
 # accepted silently by the frontend, but the C++ emitted with debug info
-# (`-g2`, which the `-cpu` COMPARE_COMPUTE path uses) references an
+# (`-g2`, which the `targets=cpu` COMPARE_COMPUTE path uses) references an
 # undeclared `shared_0`, so clang rejects the generated file. (Will become
 # a tracking issue after human triage.) The LLVM CPU backend reports the same
 # shape of failure: _meta/findings/llvm-cpu-switch-case-decl-undeclared-local.yaml

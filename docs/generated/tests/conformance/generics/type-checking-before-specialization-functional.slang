@@ -15,7 +15,7 @@
 // int and float both reuse that checked body; CHECK asserts 36 and 2.25,
 // proving the single pre-specialization check served both concrete types.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 T sq<T : IArithmetic>(T a)
 {

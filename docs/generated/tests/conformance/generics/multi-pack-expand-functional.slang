@@ -15,7 +15,7 @@
 // r)` pairwise over two length-3 packs. CHECK asserts 4*2 + 5*1 + 6*0 == 13,
 // proving the two packs advanced together element by element.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 void dotHelper(float a, float b, inout float ret)
 {

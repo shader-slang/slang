@@ -31,7 +31,7 @@ negative cases use `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` with caret columns
 copied from the runner's "Suggested annotations". Visibility is resolved at
 semantic check before any target lowering, so there is no per-backend
 emission fan-out — the one exception is the auto-diff synthesis claim, which
-needs a runtime observation and therefore uses `COMPARE_COMPUTE -cpu`.
+needs a runtime observation and therefore uses `COMPARE_COMPUTE` with `targets=cpu`.
 
 Two axes new to this revision of the doc get dedicated version-paired tests:
 the **Slang 2026 aggregate-inheritance rule** (an unmodified member of an

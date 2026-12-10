@@ -15,7 +15,7 @@
 // performOp(adder, 234, 456); CHECK asserts 234+456+bias(5)=695, proving the
 // interface-typed parameter dispatched to Adder's operator().
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 
 func performOp<T>(IFunc<T, T, T> binaryOp, T a, T b) -> T
 {
