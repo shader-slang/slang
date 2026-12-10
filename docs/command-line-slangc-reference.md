@@ -399,12 +399,12 @@ Reports information about dynamic dispatch sites for interface calls.
 
 <a id="skip-spirv-validation"></a>
 ### -skip-spirv-validation
-Skips spirv validation. (Will be deprecated; in favor of [-validate-with-downstream-compiler](#validate-with-downstream-compiler)) 
+Skips spirv validation. (Will be deprecated; in favor of [-validate-with-downstream-compiler](#validate-with-downstream-compiler)) It cannot be combined with `-validate-with-downstream-compiler`; `slangc` reports an error for that pair. 
 
 
 <a id="validate-with-downstream-compiler"></a>
 ### -validate-with-downstream-compiler
-After emitting code, compile or validate it with the downstream compiler that matches the target: the SPIR-V validator for `spirv`, the Metal compiler for `metal`, DXC for `hlsl` with shader model 6.0 or higher and FXC below that, glslang for `glsl`, Tint for `wgsl`, NVRTC for `cuda`, and the C++ compiler for `cpp`. The exit code is not 0 if the downstream tool is not available, cannot run, or reports an error, or if the target has no downstream tool. NVRTC compiles only device code, so a `cuda` shader with host code, such as a function with the `CudaHost` attribute, fails with this option. It cannot be combined with `-skip-spirv-validation`; `slangc` reports an error for that pair. 
+After emitting code, compile or validate it with the downstream compiler that matches the target: the SPIR-V validator for `spirv`, the Metal compiler for `metal`, DXC for `hlsl` with shader model 6.0 or higher and FXC below that, glslang for `glsl`, Tint for `wgsl`, NVRTC for `cuda`, and the C++ compiler for `cpp`. The exit code is not 0 if the downstream tool is not available, cannot run, or reports an error, or if the target has no downstream tool. NVRTC compiles only device code, so a `cuda` shader with host code, such as a function with the `CudaHost` attribute, fails with this option. 
 
 
 <a id="source-embed-style-1"></a>

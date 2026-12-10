@@ -748,7 +748,9 @@ void initCommandOptions(CommandOptions& options)
          "-skip-spirv-validation",
          nullptr,
          "Skips spirv validation. (Will be deprecated; in favor of "
-         "-validate-with-downstream-compiler)"},
+         "-validate-with-downstream-compiler) "
+         "It cannot be combined with `-validate-with-downstream-compiler`; `slangc` reports an "
+         "error for that pair."},
         {OptionKind::ValidateWithDownstreamCompiler,
          "-validate-with-downstream-compiler",
          nullptr,
@@ -759,9 +761,7 @@ void initCommandOptions(CommandOptions& options)
          "The exit code is not 0 if the downstream tool is not available, cannot run, or reports "
          "an error, or if the target has no downstream tool. "
          "NVRTC compiles only device code, so a `cuda` shader with host code, such as a "
-         "function with the `CudaHost` attribute, fails with this option. "
-         "It cannot be combined with `-skip-spirv-validation`; `slangc` reports an error for that "
-         "pair."},
+         "function with the `CudaHost` attribute, fails with this option."},
         {OptionKind::SourceEmbedStyle,
          "-source-embed-style",
          "-source-embed-style <source-embed-style>",
