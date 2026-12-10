@@ -3429,6 +3429,41 @@ LoweredValInfo createVar(IRGenContext* context, IRType* type, Decl* decl = nullp
     return LoweredValInfo::ptr(irAlloc);
 }
 
+/// Evaluate the initial value of the temporary that `letExpr` declares, and bind the temporary
+/// to that value for the code that is lowered next.
+static void bindTemporary(IRGenContext* context, LetExpr* letExpr)
+{
+    // Note: The semantics here are annoyingly subtle.
+    //
+    // If `letExpr->decl->initExpr` is an l-value, then we will set things up
+    // so that `letExpr->decl` is bound as an *alias* for that l-value.
+    //
+    // Otherwise, `letExpr->decl` will simply be bound to the r-value.
+    //
+    // The first case is necessary to make `maybeMoveTemp` operations that
+    // produce l-value results work correctly, but seems slippery.
+    //
+    // TODO: We should probably have two AST node types to cover the two
+    // different use cases of `LetExpr`: the definitely-immutable case that
+    // actually behaves like a `let`, and this other mutable-alias case that
+    // feels kind of messy and gross.
+
+    auto initVal = lowerLValueExpr(context, letExpr->decl->initExpr);
+    context->setGlobalValue(letExpr->decl, initVal);
+}
+
+/// Bind the temporaries that the checker has declared around `expr`, and return the expression
+/// inside their `LetExpr`s.
+static Expr* bindEnclosingTemporaries(IRGenContext* context, Expr* expr)
+{
+    while (auto letExpr = as<LetExpr>(expr))
+    {
+        bindTemporary(context, letExpr);
+        expr = letExpr->body;
+    }
+    return expr;
+}
+
 // When we try to turn a `LoweredValInfo` into an address of some temporary storage,
 // we can either do it "aggressively" or not (what we'll call the "default" behavior,
 // although it isn't strictly more common).
@@ -7283,25 +7318,8 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
 
     LoweredValInfo visitLetExpr(LetExpr* expr)
     {
-        // Note: The semantics here are annoyingly subtle.
-        //
-        // If `expr->decl->initExpr` is an l-value, then we will set things up
-        // so that `expr->decl` is bound as an *alias* for that l-value.
-        //
-        // Otherwise, `expr->decl` will simply be bound to the r-value.
-        //
-        // The first case is necessary to make `maybeMoveTemp` operations that
-        // produce l-value results work correctly, but seems slippery.
-        //
-        // TODO: We should probably have two AST node types to cover the two
-        // different use cases of `LetExpr`: the definitely-immutable case that
-        // actually behaves like a `let`, and this other mutable-alias case that
-        // feels kind of messy and gross.
-
-        auto initVal = lowerLValueExpr(context, expr->decl->initExpr);
-        context->setGlobalValue(expr->decl, initVal);
-        auto bodyVal = lowerSubExpr(expr->body);
-        return bodyVal;
+        bindTemporary(context, expr);
+        return lowerSubExpr(expr->body);
     }
 
     LoweredValInfo visitExtractExistentialValueExpr(ExtractExistentialValueExpr* expr)
@@ -11892,6 +11910,16 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             return lowerMemberVarDecl(decl);
         }
 
+        // Consider `let product = getMaker().make(1);`, where `getMaker()` returns a value of
+        // an interface type and `make` returns an associated type. The checker moves the
+        // result of `getMaker()` into a temporary, which a `LetExpr` around the initial-value
+        // expression declares, and the type of `product` is the associated type of the
+        // concrete type inside that temporary. The type therefore refers to the temporary, so
+        // we bind the temporaries of the initial value before we lower the type.
+        Expr* initExpr = decl->initExpr;
+        if (initExpr)
+            initExpr = bindEnclosingTemporaries(context, initExpr);
+
         // A user-defined variable declaration will usually turn into
         // an `alloca` operation for the variable's storage,
         // plus some code to initialize it and then store to the variable.
@@ -11903,7 +11931,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         //
         if (as<LetDecl>(decl))
         {
-            if (auto initExpr = decl->initExpr)
+            if (initExpr)
             {
                 auto initVal = lowerRValueExpr(context, initExpr);
                 initVal = LoweredValInfo::simple(getSimpleVal(context, initVal));
@@ -11946,7 +11974,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         LoweredValInfo varVal = createVar(context, varType, decl);
         maybeAddDebugLocationDecoration(context, varVal.val);
 
-        if (auto initExpr = decl->initExpr)
+        if (initExpr)
         {
             assignExpr(context, varVal, initExpr, decl->loc);
         }
@@ -15017,17 +15045,13 @@ LoweredValInfo ensureDecl(IRGenContext* context, Decl* decl)
     subContext.irBuilder = &subIRBuilder;
     subContext.env = &subEnv;
 
-    if (as<VarDecl>(decl) && decl->findModifier<LocalTempVarModifier>())
-    {
-        // Local temporaries are lowered in their enclosing function's scope.
-        subIRBuilder.setInsertLoc(context->irBuilder->getInsertLoc());
-    }
-    else
-    {
-        subIRBuilder.setInsertInto(subIRBuilder.getModule());
-        // A module declaration is independent of the function that first references it.
-        subContext.clearEnclosingFunctionContext();
-    }
+    // A temporary of an expression is bound where its `LetExpr` is lowered, which is before
+    // the code that refers to it, so it is never lowered on demand.
+    SLANG_RELEASE_ASSERT(!decl->hasModifier<LocalTempVarModifier>());
+
+    subIRBuilder.setInsertInto(subIRBuilder.getModule());
+    // A module declaration is independent of the function that first references it.
+    subContext.clearEnclosingFunctionContext();
 
     auto result = lowerDecl(&subContext, decl);
 
