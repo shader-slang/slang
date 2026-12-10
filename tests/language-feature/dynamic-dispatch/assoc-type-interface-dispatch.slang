@@ -1,6 +1,8 @@
 // An associated type is bound to an interface, an array of interfaces, or a tuple that holds one.
 // Values of that type cross dispatched calls as results and as `in` and `inout` arguments, and
-// `runInLocalArray` keeps them in a local array between the calls.
+// `runInLocalArray` keeps them in a local array between the calls. `runNested` reaches
+// `runInLocalArray` through one more generic call, so type-flow analyzes it in a later round,
+// after an earlier round has given the implementations their payload types.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
@@ -119,13 +121,18 @@ float runInLocalArray<T : IFoo>(T foo, int k)
     return sum;
 }
 
+float runNested<T : IFoo>(T foo, int k)
+{
+    return runInLocalArray(foo, k);
+}
+
 [shader("compute"), numthreads(4, 1, 1)]
 void computeMain(uint3 tid: SV_DispatchThreadID)
 {
     int k = inputBuffer[tid.x];
     IFoo foo = makeFoo(k);
     outputBuffer[2 * tid.x] = run(foo, k);
-    outputBuffer[2 * tid.x + 1] = runInLocalArray(foo, k);
+    outputBuffer[2 * tid.x + 1] = runNested(foo, k);
 }
 
 // Thread k uses implementation k. `makeBar` returns a `B` (1) for odd k and a `C` (2) for even k,

@@ -1,6 +1,8 @@
 // Backward autodiff through a nested dispatch that is called in a loop. The backward pass stores
 // one `T.MinimalContext` per iteration while the witness-table entries of that associated type are
-// still lazily translated placeholders.
+// still lazily translated placeholders. For the generic `TaggedPath`, whose `Tg` comes from an
+// `ITag` value, that entry is a `specialize` of a generic type rather than a placeholder, and
+// type-flow resolves it as well.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
@@ -59,6 +61,38 @@ struct Path : IIntegrator
     }
 };
 
+interface ITag
+{
+    float scale();
+};
+
+struct TagA : ITag
+{
+    float scale() { return 1.0f; }
+};
+
+ITag makeTag(uint id)
+{
+    return TagA();
+}
+
+struct TaggedPath<Tg : ITag> : IIntegrator
+{
+    uint bsdfId;
+
+    [Differentiable, NoDiffThis]
+    float sample(float x)
+    {
+        IBsdf bsdf = no_diff makeBsdf(bsdfId);
+        return bsdf.eval(x);
+    }
+};
+
+IIntegrator makeTaggedPath<Tg : ITag>(Tg tag, uint id)
+{
+    return TaggedPath<Tg>(id);
+}
+
 struct Constant : IIntegrator
 {
     [Differentiable, NoDiffThis]
@@ -69,7 +103,10 @@ IIntegrator makeIntegrator(uint id)
 {
     if (inputBuffer[id] > 1)
         return Constant();
-    return Path(id);
+    if (id == 0)
+        return Path(id);
+    ITag tag = makeTag(id);
+    return makeTaggedPath(tag, id);
 }
 
 [Differentiable]
@@ -90,7 +127,7 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     outputBuffer[tid.x] = dp.d;
 }
 
-// d/dx at x = 1 over two iterations: `Diffuse` (2x) gives 2 * 2 = 4; `Plastic` (3x^2) gives
-// 2 * 6 = 12.
+// Thread 0 uses `Path` with `Diffuse`, thread 1 `TaggedPath` with `Plastic`. d/dx at x = 1 over two
+// iterations: `Diffuse` (2x) gives 2 * 2 = 4; `Plastic` (3x^2) gives 2 * 6 = 12.
 // CHECK: 4.0
 // CHECK-NEXT: 12.0

@@ -639,9 +639,11 @@ static bool isTypeVariable(IRInst* type)
 // An earlier `specializeDynamicInsts` run writes lowered infos back onto the insts it specializes,
 // so a later run can find info where it expects an IR type: as an inst's data type, as a callee's
 // declared result type, or nested inside a structural type. `isConcreteType` is true for these
-// kinds, which are global insts that cannot be refined further. We reuse such info as is, and never
-// wrap it in an `UntaggedUnionType`, because info is not a payload type. Treating it instead as an
-// upper bound for further refinement would be a broader change to the lattice.
+// kinds, which are global insts that cannot be refined further. We reuse such info as is, and do
+// not wrap it in an `UntaggedUnionType`, except at a payload position (see `isPayloadPosition`):
+// there the info that a callee declares is its payload type, so the caller sees the untagged union
+// of it, as for any concrete payload type. Treating such info instead as an upper bound for further
+// refinement would be a broader change to the lattice.
 //
 // The test is by exact opcode, so an `IRAttributedType` around one of these kinds is not
 // recognized. `ElementOfSetType` is info as well, although `getLoweredType` writes a `SetTagType`
@@ -682,9 +684,11 @@ IRInst* makeInfoForConcreteType(IRModule* module, IRInst* type, IRInst* paramTyp
     // Consider a function `IFoo make()` that an earlier `specializeDynamicInsts` run specialized,
     // so its declared result type is now the `TaggedUnionType` describing the returned value. A
     // call reached only in a later run takes its info from that declared type. The info already
-    // describes the value, whatever position it flows into, so `paramType` has nothing left to
-    // decompose. Wrapping it would describe a payload whose type is an existential, an
-    // `UntaggedUnionType` operand info that the `ExtractExistential*` analyzers reject.
+    // describes the value, so `paramType` has nothing left to decompose. Wrapping it would describe
+    // a payload whose type is an existential, an `UntaggedUnionType` operand info that the
+    // `ExtractExistential*` analyzers reject. Payload positions are the exception: there the caller
+    // sees an untagged union of the declared type, which `getReturnInfoForCaller` and
+    // `getParamInfos` build by mapping the payload positions of the info that we return here.
     //
     if (isRefinedInfoType(type))
         return type;
@@ -5310,24 +5314,17 @@ struct TypeFlowSpecializationContext
             auto maskType = funcTypeUnionMask->getParamType(index);
             auto paramType = param->getDataType();
 
-            // A concrete parameter without recorded info gets info derived from its type. For any
-            // other parameter, null info means that its info is not ready yet.
+            // We derive the info and then map its payload positions, as `getReturnInfoForCaller`
+            // does for the result. Null info means that the info is not ready yet.
             IRInst* paramInfo = tryGetInfo(context, param);
-            if (isConcreteType(paramType))
-            {
-                if (!paramInfo)
-                    paramInfo = makeInfoForConcreteType(module, paramType, maskType);
-            }
-            else
-            {
-                paramInfo = mapPayloadPositionsOfParam(
-                    maskType,
-                    paramType,
-                    paramInfo,
-                    PayloadView::Caller,
-                    param->sourceLoc);
-            }
-            paramInfos.add(paramInfo);
+            if (!paramInfo && isConcreteType(paramType))
+                paramInfo = makeInfoForConcreteType(module, paramType, maskType);
+            paramInfos.add(mapPayloadPositionsOfParam(
+                maskType,
+                paramType,
+                paramInfo,
+                PayloadView::Caller,
+                param->sourceLoc));
 
             index++;
         }
@@ -5476,19 +5473,21 @@ struct TypeFlowSpecializationContext
         return funcReturnInfo[context];
     }
 
-    // Returns the info of a call to `context` as a caller with result type `maskType` sees it. If
-    // the callee's declared result type is concrete, we use its recorded return info when it has
-    // one and otherwise derive the info from that type. For any other result type, we map the
-    // payload positions of the recorded info to what the caller sees.
+    // Returns the info of a call to `context` as a caller with result type `maskType` sees it: the
+    // recorded return info, or for a concrete declared result type without one the info derived
+    // from that type, with each payload position mapped to what the caller sees.
+    //
+    // We map payload positions even for a concrete declared type, because a callee that an earlier
+    // type-flow run specialized declares its payload type, such as a `TaggedUnionType`, which
+    // counts as concrete. `makeInfoForConcreteType` returns that type unwrapped, and the mapping
+    // gives the caller the untagged union of it.
     //
     IRInst* getReturnInfoForCaller(IRInst* context, IRType* maskType, SourceLoc loc)
     {
         auto declaredResultType = getDeclaredFuncType(context)->getResultType();
         IRInst* returnInfo = getFuncReturnInfo(context);
-        if (isConcreteType(declaredResultType))
-            return returnInfo ? returnInfo
-                              : makeInfoForConcreteType(module, declaredResultType, maskType);
-
+        if (!returnInfo && isConcreteType(declaredResultType))
+            returnInfo = makeInfoForConcreteType(module, declaredResultType, maskType);
         return mapPayloadPositions(
             maskType,
             declaredResultType,
