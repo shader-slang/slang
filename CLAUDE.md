@@ -142,14 +142,14 @@ Design:
   you move or rewrite meets the current standards. Do what a reviewer asked and what your reply
   promised. Keep a behavior change only if you can name the test that fails without it.
 
-Before you finish a compiler change, list each new helper, fallback and special case in the diff.
-For each one, name the input shape, the function that produces it, and the test that fails without
-it. Code that repairs a shape after the fact usually means that the producer is wrong: a custom
-equivalence check over `DeclRef`, `Val`, `Type` or witness values; syntax rebuilt from checked
-semantic values; a helper that redoes substitution, lookup, generic solving or lowering for one
-case; a walk over operands, substitutions or IR users to recover context; a consumer
-that patches the output of an earlier phase; a special case for one subclass, magic name, argument
-index or entry order.
+**Repair check.** Before you finish a compiler change, list each new helper, fallback and special
+case in the diff. For each one, name the input shape, the function that produces it, and the test
+that fails without it. Code that repairs a shape after the fact usually means that the producer is
+wrong: a custom equivalence check over `DeclRef`, `Val`, `Type` or witness values; syntax rebuilt
+from checked semantic values; a helper that redoes substitution, lookup, generic solving or lowering
+for one case; a walk over operands, substitutions or IR users to recover context; a consumer that
+patches the output of an earlier phase; a special case for one subclass, magic name, argument index
+or entry order.
 
 Fix the producer so that `substitute`, `resolve` and the canonical builders make the values
 identical. When practical, remove the change and run the smallest failing test to find the real
@@ -180,9 +180,10 @@ Comments and text:
 - **Every statement is precise and true.** Do not justify a behavior with "as in C++" or "as DXC
   does". Only an actor can act: write "the compiler rejects", not "the language rejects". Do not put
   an untested claim in a reply.
-- **A diagnostic says what is wrong.** It names the construct that caused the problem. It can
-  suggest a fix, but it does not give commands, rationale, references to other languages, or flags
-  and file extensions that did not cause the problem. A new restriction on code that compiled before
+- **A diagnostic says what is wrong.** Its message names the construct that caused the problem. A
+  note can show related code or why the check failed, and a help line can suggest a fix. No part
+  gives commands, design rationale, references to other languages, or flags and file extensions
+  that are not part of the problem or its fix. A new restriction on code that compiled before
   starts as a warning. The parser diagnoses only syntax.
 
 Review comments and PR text are descriptive too. The command form is only for procedures, such as
@@ -210,12 +211,12 @@ build steps.
       or whether its producer should have been fixed, so a reviewer can confirm the layer.
 
    Write for a reviewer who learns the scenario for the first time. Start with "Consider this
-   example:" and the full relevant input, not only a type or function name: the user code for a
-   compiler change, the affected text or command for a documentation or tooling change. For a
-   compiler change, then explain in prose, step by step, what the compiler builds, how it flows
-   through named functions or IR instructions, and why the fix keeps the invariant. Do not use terse
-   labels such as "AST trace". This worked-example style is for PR descriptions only; source
-   comments follow the comment rules above.
+   example:" and the full relevant input, not only a type or function name: the user code, command
+   or other input that triggers a compiler change, or the affected text or command for a
+   documentation or tooling change. For a compiler change, then explain in prose, step by step, what
+   the compiler builds, how it flows through named functions or IR instructions, and why the fix
+   keeps the invariant. Do not use terse labels such as "AST trace". This worked-example style is
+   for PR descriptions only; source comments follow the comment rules above.
 
    Keep a scratch log while you work: the problem and an example, blockers, how one fix exposes the
    next, the fix for each issue and why it is principled, and the alternatives you rejected.
