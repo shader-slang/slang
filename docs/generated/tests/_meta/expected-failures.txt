@@ -134,13 +134,6 @@ docs/generated/tests/design/target-pipelines/metal/append-buffer-params-carry-bu
 docs/generated/tests/design/ast-reference/declarations/refaccessor-property.slang.1
 docs/generated/tests/design/ast-reference/declarations/refaccessor-property.slang.2
 
-# Pending: docs/generated/tests/_meta/findings/torch-ordinary-entry-param-sigsegv.yaml
-# `-target torch` on an ordinary compute entry point that has a parameter
-# (e.g. `uint3 tid : SV_DispatchThreadID`) and no Torch attribute dies with
-# SIGSEGV (exit 139) instead of emitting an empty pybind module. The same
-# entry point without a parameter compiles. Remove once the crash is fixed.
-docs/generated/tests/design/pipeline/overview/torch-ordinary-entry-with-param-has-nothing-to-bind.slang
-
 # https://github.com/shader-slang/slang/issues/14259 — the HLSL emitter writes a
 # nonzero `int` constant as `NL` rather than `int(N)` and the `int` minimum as
 # `(-2147483647L - 1L)`. These bundles check the old HLSL spellings and need
