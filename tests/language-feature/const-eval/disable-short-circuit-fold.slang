@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-disable-short-circuit
+//TEST:SIMPLE(diag=CHECK):-disable-short-circuit
 
 // With `-disable-short-circuit`, `&&` and `||` evaluate both operands, so a constant first
 // operand does not make the expression constant when the other operand is not constant. A `?:`

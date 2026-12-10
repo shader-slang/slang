@@ -1,7 +1,7 @@
 // A primary content directive retains its source location. If a later semantic `__include`
 // selects another language, E00121 must diagnose the included directive and point back here.
 
-// DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+// TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // CHECK: source-language-directive-in-include-after-primary-directive-helper.slang:1:2
 // CHECK: 1 | #version 450

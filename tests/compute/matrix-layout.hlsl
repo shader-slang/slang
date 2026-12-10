@@ -15,7 +15,7 @@
 // supporting lowering of such matrix before we
 // can run this test.
 //
-//NO_TEST:COMPARE_COMPUTE_EX:-vk -compute -xslang -matrix-layout-row-major
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-vk -compute -xslang -matrix-layout-row-major
 
 struct S
 {

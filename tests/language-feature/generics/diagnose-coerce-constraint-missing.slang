@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // A type coercion constraint `where ToType(FromType)` requires that
 // FromType is convertible to ToType. When no conversion exists at all,

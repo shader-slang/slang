@@ -17,7 +17,7 @@
 // call. CHECK matches the code and the distinguishing head of the message,
 // leaving the enumerated stage list unmatched since it is incidental here.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl
+//TEST:SIMPLE(diag=CHECK):-target hlsl
 
 [require(hlsl)]
 void onlyHlsl()

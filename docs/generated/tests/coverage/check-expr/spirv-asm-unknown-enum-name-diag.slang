@@ -15,7 +15,7 @@
 // checking fails with E29107. The test feeds a name that exists in none of
 // those tables and pins that end-of-ladder diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry test -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry test -stage compute
 
 [numthreads(1, 1, 1)]
 void test()

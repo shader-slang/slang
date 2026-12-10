@@ -803,7 +803,6 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     void visitSetterDecl(SetterDecl* decl);
 
     void cloneModifiers(Decl* dest, Decl* src);
-    void setFuncTypeIntoRequirementDecl(CallableDecl* decl, FuncType* funcType);
 };
 
 struct SemanticsDeclRedeclarationVisitor : public SemanticsDeclVisitorBase,
@@ -8016,43 +8015,6 @@ void SemanticsVisitor::addModifiersToSynthesizedDecl(
         auto thisVisibility = getDeclVisibility(context->parentDecl);
         auto visibility = Math::Min(thisVisibility, requirementVisibility);
         addVisibilityModifier(synthesized, visibility);
-    }
-}
-
-/// Add the modifiers that spell `mode` to `paramDecl`. A parameter built from a
-/// function type has only its effective mode, and several spellings can produce the
-/// same mode (for example, `__ref_readonly` and its legacy alias `const __ref`), so
-/// we spell each mode one canonical way.
-static void addModifiersForParamPassingMode(
-    ASTBuilder* astBuilder,
-    ParamDecl* paramDecl,
-    ParamPassingMode mode)
-{
-    switch (mode)
-    {
-    case ParamPassingMode::In:
-        break;
-    case ParamPassingMode::Out:
-        addModifier(paramDecl, astBuilder->create<OutModifier>());
-        break;
-    case ParamPassingMode::BorrowInOut:
-        addModifier(paramDecl, astBuilder->create<InOutModifier>());
-        break;
-    case ParamPassingMode::BorrowIn:
-        addModifier(paramDecl, astBuilder->create<BorrowModifier>());
-        break;
-    case ParamPassingMode::RefReadWrite:
-        addModifier(paramDecl, astBuilder->create<RefModifier>());
-        break;
-    case ParamPassingMode::RefReadOnly:
-        addModifier(paramDecl, astBuilder->create<RefReadOnlyModifier>());
-        break;
-    case ParamPassingMode::RefWriteOnly:
-        addModifier(paramDecl, astBuilder->create<RefWriteOnlyModifier>());
-        break;
-    default:
-        SLANG_UNEXPECTED("unhandled parameter-passing mode");
-        break;
     }
 }
 
@@ -16138,26 +16100,6 @@ void SemanticsDeclHeaderVisitor::cloneModifiers(Decl* dest, Decl* src)
 {
     dest->modifiers = src->modifiers;
 }
-void SemanticsDeclHeaderVisitor::setFuncTypeIntoRequirementDecl(
-    CallableDecl* decl,
-    FuncType* funcType)
-{
-    if (!funcType)
-        return;
-    decl->returnType.type = funcType->getResultType();
-    decl->errorType.type = funcType->getErrorType();
-    for (Index i = 0; i < funcType->getParamCount(); i++)
-    {
-        auto paramInfo = funcType->getParamInfo(i);
-        auto paramType = paramInfo.type;
-        auto paramDir = paramInfo.mode;
-
-        auto param = m_astBuilder->create<ParamDecl>();
-        param->type.type = paramType;
-        addModifiersForParamPassingMode(m_astBuilder, param, paramDir);
-        decl->addMember(param);
-    }
-}
 
 DeclaredSubtypeWitness* SemanticsVisitor::getThisTypeWitness(
     ASTBuilder* astBuilder,
@@ -18124,6 +18066,12 @@ void SemanticsDeclBasesVisitor::visitFuncExtensionDecl(FuncExtensionDecl* decl)
     // Then resolve the invoke with the checked diff expr and fake args.
     auto invokeExpr = subVisitor.constructUncheckedInvokeExpr(checkedDiffExpr, fakeArgs);
     auto resolved = subVisitor.ResolveInvoke(invokeExpr);
+
+    // ResolveInvoke can preserve the original call while marking its type as an error.
+    // Its base function may still name an unspecialized generic, so it cannot be used to
+    // synthesize an extension or the derivative interface's type-info witness.
+    if (subVisitor.IsErrorExpr(resolved))
+        return;
 
     // Extract the resolved base function from the higher-order expression.
     DeclRefExpr* baseFuncDeclRefExpr = nullptr;
@@ -23141,12 +23089,11 @@ struct CapabilityDeclReferenceVisitor
     void visitTargetSwitchStmt(TargetSwitchStmt* stmt)
     {
         CapabilitySet set;
-        auto targetCaseCount = stmt->targetCases.getCount();
         bool isStageSwitch = as<StageSwitchStmt>(stmt) != nullptr;
         HashSet<TargetCaseStmt*> reportedSourceCases;
         Dictionary<Stmt*, CapabilitySet> capabilityUsageOfBodies;
 
-        for (Index targetCaseIndex = 0; targetCaseIndex < targetCaseCount; targetCaseIndex++)
+        for (auto targetCase : getTargetCasesWithDefaultLast(stmt))
         {
             // The logic here is to collect a list of `case` statment capabilities
             // so that down-the-line we can specialize according to the compile-capabilities.
@@ -23167,16 +23114,8 @@ struct CapabilityDeclReferenceVisitor
             // the other `case` statments did not specify which is legal for the current calling
             // function (based on the parent function `require` decl).
             CapabilitySet targetCap;
-            auto targetCase = stmt->targetCases[targetCaseIndex];
             if (CapabilityName(targetCase->capability) == CapabilityName::Invalid)
             {
-                // swap the `default` case to the end so that we process it last
-                if (targetCaseCount - 1 != targetCaseIndex)
-                {
-                    for (Index i = targetCaseIndex; i < targetCaseCount - 1; i++)
-                        std::swap(stmt->targetCases[i], stmt->targetCases[i + 1]);
-                    continue;
-                }
                 if (as<StageSwitchStmt>(stmt))
                 {
                     if (!maybeRequireCapability || !maybeRequireCapability->capabilitySet)
@@ -23303,6 +23242,36 @@ struct CapabilityDeclReferenceVisitor
     }
 
 private:
+    /// Return the cases of `stmt` in the order in which we infer their capabilities: the cases
+    /// that name a capability, in source order, followed by `default`.
+    static List<TargetCaseStmt*> getTargetCasesWithDefaultLast(TargetSwitchStmt* stmt)
+    {
+        // A `default` case stands for the targets (or the stages, in a `__stage_switch`) that
+        // the other cases leave over, so we can only compute its capabilities after theirs.
+        // Consider this example:
+        //
+        //     __target_switch
+        //     {
+        //     default:   return 0;
+        //     case hlsl: return 1;
+        //     }
+        //
+        // We visit `case hlsl:` first and `default` second, which then stands for every target
+        // except HLSL. We order a copy of the list and leave the cases of `stmt` as the source
+        // places them, because no other consumer depends on where `default` is.
+        List<TargetCaseStmt*> cases;
+        List<TargetCaseStmt*> defaultCases;
+        for (auto targetCase : stmt->targetCases)
+        {
+            if (CapabilityName(targetCase->capability) == CapabilityName::Invalid)
+                defaultCases.add(targetCase);
+            else
+                cases.add(targetCase);
+        }
+        cases.addRange(defaultCases);
+        return cases;
+    }
+
     /// Return whether the `[require(...)]` of the function that we visit allows code that needs
     /// `caps`, which is the case when the two have a target and a stage in common.
     bool canRequirementReach(const CapabilitySet& caps)

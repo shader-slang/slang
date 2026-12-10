@@ -208,8 +208,10 @@ ReplayContext::ReplayContext()
     , m_mode(Mode::Idle)
     , m_ttyLogging(isRecordLogRequested())
 {
-    // Don't call setMode() here - CharEncoding may not be initialized yet.
-    // The deferred setup will happen on first use via ensureInitialized().
+    // The singleton is created during static initialization, by the handler registration in
+    // replay-handlers.cpp, so the mode stays idle here. `ensureInitialized()` starts the
+    // recording on first use, which keeps the file I/O of `setMode(Record)` out of static
+    // initialization.
 }
 
 ReplayContext::ReplayContext(const void* data, size_t size)
@@ -250,8 +252,8 @@ ReplayContext::~ReplayContext()
 
 void ReplayContext::ensureInitialized()
 {
-    // Deferred out of the constructor because CharEncoding (used by the file I/O
-    // that setMode(Record) triggers) may not be initialized at static-init time.
+    // Deferred out of the constructor because the constructor of the singleton runs
+    // during static initialization and setMode(Record) does file I/O.
     // call_once so the resolution is thread-safe on the mutex-free idle fast path.
     std::call_once(
         m_initFlag,

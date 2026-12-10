@@ -22,7 +22,9 @@ import slang.neural;
 #endif
 
 static const int IN_DIM = TCNN_MLP_IN_DIM;
-static const int HIDDEN_DIM = 128;
+// 64 seems to be reasonable max value for the hidden layer; if we go 128 or
+// above, slang-test will timeout.
+static const int HIDDEN_DIM = 64;
 static const int OUT_DIM = 3;
 static const int SubgroupSize = 32;
 static const int WARPS_PER_BLOCK = WT_WAVE_WARPS;

@@ -13,7 +13,7 @@
 // declared to return `int`, so a valueless `return` cannot satisfy it; CHECK
 // pins E30006 on the return statement.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int f()
 {

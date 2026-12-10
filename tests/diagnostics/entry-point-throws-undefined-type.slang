@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
 //
 // Companion to entry-point-cannot-throw.slang (issue #12330).
 //

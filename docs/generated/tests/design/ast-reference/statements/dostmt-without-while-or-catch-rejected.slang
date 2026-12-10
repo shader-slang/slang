@@ -14,7 +14,7 @@
 // the E20004 diagnostic, whose message names the two tokens that would
 // have completed the statement.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute
 
 RWStructuredBuffer<int> outputBuffer;
 

@@ -16,7 +16,7 @@
 // `__hasDiffTypeInfo` token rather than on `optional`, which is where the
 // parser reports the clash.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int probe<T>(T x) where optional __hasDiffTypeInfo(T) { return 1; }
 //CHECK:                         ^^^^^^^^^^^^^^^^^ error E30315

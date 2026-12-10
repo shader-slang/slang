@@ -6,7 +6,7 @@
 // remainder. This pins the interaction between dedup, the cap, and the
 // `remainingCount` accounting.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct Test {}
 struct Other {}

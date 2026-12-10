@@ -1,6 +1,6 @@
 // Test that differentiating a generic function without IDifferentiable constraint produces an error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 float genericFunc<T>(T val, float x)
 {

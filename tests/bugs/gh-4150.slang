@@ -1,6 +1,6 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK1,non-exhaustive):-target spirv -DERROR1
+//TEST:SIMPLE(diag=CHECK1,non-exhaustive):-target spirv -DERROR1
 // Using non-exhaustive due to unrelated link-time constant array warning
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK2,non-exhaustive):-target spirv -DERROR2
+//TEST:SIMPLE(diag=CHECK2,non-exhaustive):-target spirv -DERROR2
 // Using non-exhaustive due to unrelated link-time constant array warning
 extern static const int constValue = 1;
 

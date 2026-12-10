@@ -1955,7 +1955,10 @@ Result linkAndOptimizeIR(
         // as the later target pipelines do.
         SLANG_PASS(cleanUpVoidType);
         SLANG_PASS(simplifyIR, targetProgram, defaultIRSimplificationOptions, sink);
-        return SLANG_OK;
+        // The bytecode cannot represent a constant expression that can never be evaluated, such
+        // as an array size of `1 << 32`, so we report it as the other targets do below.
+        SLANG_PASS(checkUnevaluableConstExprInsts, sink);
+        return sink->getErrorCount() == 0 ? SLANG_OK : SLANG_FAIL;
     }
 
     // After dynamic dispatch logic is resolved into ordinary function calls,
@@ -2029,6 +2032,19 @@ Result linkAndOptimizeIR(
     }
 
     validateIRModuleIfEnabled(codeGenContext, irModule);
+
+    // After specialization, inlining and simplification, an integer operation that SCCP left
+    // unfolded because of a target-defined result reaches code generation. We check those
+    // operations here, before target legalization, because WGSL legalization wraps a constant shift
+    // count in a cast.
+    SLANG_PASS(checkTargetDefinedConstantIntOps, targetRequest, sink);
+
+    // A constant expression with a target-defined value, such as an array size of `1 << 32` from a
+    // generic type argument, can never be evaluated. Later passes, such as the buffer element type
+    // lowering, need the values of such expressions, so we stop here when one is reported.
+    SLANG_PASS(checkUnevaluableConstExprInsts, sink);
+    if (sink->getErrorCount() != 0)
+        return SLANG_FAIL;
 
     if ((target == CodeGenTarget::HLSL || isD3DTarget(targetRequest)) &&
         requiredLoweringPassSet.barrierFlagValidation)

@@ -10,9 +10,9 @@
 // derivative's requirement and compiles for any target (#11859).
 
 // #8144: differentiating on a target lacking the capability still fails.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -entry computeMainDiffBwd -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECKFWD,non-exhaustive): -target hlsl -entry computeMainDiffFwd -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECKGEN,non-exhaustive): -target hlsl -entry computeMainDiffGen -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -entry computeMainDiffBwd -stage compute
+//TEST:SIMPLE(diag=CHECKFWD,non-exhaustive): -target hlsl -entry computeMainDiffFwd -stage compute
+//TEST:SIMPLE(diag=CHECKGEN,non-exhaustive): -target hlsl -entry computeMainDiffGen -stage compute
 // #11859: plain (non-differentiated) primal calls compile for hlsl (no E36107).
 //TEST:SIMPLE(filecheck=CHECKPLAIN): -target hlsl -entry computeMainPlain -stage compute
 // Positive counter-test: differentiating on a target that DOES provide `spirv`

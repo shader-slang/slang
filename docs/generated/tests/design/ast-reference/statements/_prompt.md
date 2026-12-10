@@ -230,7 +230,7 @@ backend). So:
 - `//TEST:INTERPRET(filecheck=CHECK):` — **primary** directive. Use
   `printf` to observe the branch taken, the iteration count, the
   defer-ordering, or the value returned.
-- `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` — for negative claims:
+- `//TEST:SIMPLE(diag=CHECK):` — for negative claims:
   `discard` outside fragment, `break` outside loop, missing return,
   `throw` without `throws`.
 - `//TEST:SIMPLE(filecheck=CHECK):-target <X>` — use **only** when

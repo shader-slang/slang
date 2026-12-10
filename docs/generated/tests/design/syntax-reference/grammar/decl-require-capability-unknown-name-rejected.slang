@@ -15,7 +15,7 @@
 // exactly the identifier, so the test also pins that the diagnostic
 // blames the capability name rather than the whole declaration.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 __require_capability not_a_capability_atom;
 //CHECK:             ^^^^^^^^^^^^^^^^^^^^^ unknown capability

@@ -1289,7 +1289,7 @@ void checkSpecializedClassReferenceInitialization(IRModule* module, DiagnosticSi
     //   the storage it is about holds a class reference in this specialization and the
     //   instruction that commits the violation is still reachable. `pick<Counter>` is reported
     //   (E41046), and `pick<float>` is not.
-    // - Each use of a default-constructed value that holds a required class reference (E41045),
+    // - Each use of a default-constructed value that holds a required class reference (E41047),
     //   such as `T value = {};` with `T` a class, or an element that an initializer list omits.
     //
     // The `Optional` types of the module tell an optional reference from a required one. A type

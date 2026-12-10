@@ -16,7 +16,7 @@
 // a value is expected makes every `operator+` candidate fail on argument 0, and
 // the CHECK pins that per-candidate note's code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 struct S { int a; }
 void main() { int y = S + 1; }
 

@@ -901,6 +901,11 @@ return {
 	["freeObject"] = 925,
 	["Decoration.ObjectDestroyFunctionDecoration"] = 926,
 	["Decoration.HoldsClassReference"] = 927,
-	["Decoration.MayHoldClassReference"] = 928,
-	["DeferredClassReferenceCheck"] = 929
+	["Decoration.ConstantFoldFailureDiagnosed"] = 928,
+	["constexprShlTargetDefined"] = 929,
+	["constexprShrTargetDefined"] = 930,
+	["constexprDivTargetDefined"] = 931,
+	["constexprIRemTargetDefined"] = 932,
+	["Decoration.MayHoldClassReference"] = 933,
+	["DeferredClassReferenceCheck"] = 934
 }

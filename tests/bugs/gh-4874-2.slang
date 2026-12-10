@@ -5,7 +5,7 @@
 // Structs also remain unsupported because the replacement pass does not split an aggregate or
 // coordinate separate replacements for its fields.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 RWStructuredBuffer<uint> outputBuffer;
 
 RWStructuredBuffer<uint> inputBuffer;

@@ -16,7 +16,7 @@
 // interface declared just above it. The compiler's near-spelling suggestion
 // (`this`) is annotated on the same span.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 interface IThing
 {

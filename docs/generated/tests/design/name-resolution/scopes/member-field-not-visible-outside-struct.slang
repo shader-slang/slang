@@ -13,7 +13,7 @@
 // file scope. A free function attempting to use `field` unqualified
 // reports undefined-identifier.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S {
     int field;

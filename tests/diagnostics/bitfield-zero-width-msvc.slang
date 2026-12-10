@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-bitfield-packing-rules msvc -no-codegen
+//TEST:SIMPLE(diag=CHECK):-bitfield-packing-rules msvc -no-codegen
 
 struct S
 {

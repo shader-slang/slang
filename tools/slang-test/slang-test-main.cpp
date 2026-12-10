@@ -34,6 +34,7 @@
 #include "slangc-tool.h"
 #include "slangi-tool.h"
 #include "test-context.h"
+#include "test-keyword-util.h"
 #include "test-output-path-util.h"
 #include "test-reporter.h"
 #include "test-target-util.h"
@@ -69,16 +70,12 @@ using namespace Slang;
 // Constants for slang-test specific options
 static const char* kPreserveEmbeddedSourceOption = "-preserve-embedded-source";
 static const char* kValidateWithDownstreamCompilerOption = "-validate-with-downstream-compiler";
+/// The test option that keeps `runSimpleTest` from adding the option above to a test by default.
+static const char* kNoDownstreamValidationTestOption = "no-downstream-validation";
 
 // Options for a particular test
 struct TestOptions
 {
-    enum Type
-    {
-        Normal,     ///< A regular test
-        Diagnostic, ///< Diagnostic tests will always run (as form of failure is being tested)
-    };
-
     // Small helper to help consistently interrogating for filecheck usage
     bool getFileCheckPrefix(String& prefix) const
     {
@@ -131,8 +128,6 @@ struct TestOptions
         }
         return ids;
     }
-
-    Type type = Type::Normal;
 
     String command;
     List<String> args;
@@ -786,6 +781,29 @@ static SlangResult _addTestLine(
     return SLANG_OK;
 }
 
+// Reports a gather-phase message on the reporter, or to stderr when no reporter exists (a
+// gather pass without a context). The two sinks disagree about who owns the line ending: the
+// stderr form appends it, while the reporter path relies on the reporter adding it for
+// error messages. Stating each message once keeps the gather paths of `_gatherTestsForFile`
+// short.
+static void _reportGatherMessage(
+    TestReporter* testReporter,
+    TestMessageType type,
+    const char* format,
+    ...)
+{
+    va_list args;
+    va_start(args, format);
+    StringBuilder builder;
+    StringUtil::append(format, args, builder);
+    va_end(args);
+
+    if (testReporter)
+        testReporter->message(type, builder.produceString());
+    else
+        fprintf(stderr, "%s\n", builder.getBuffer());
+}
+
 // Try to read command-line options from the test file itself
 static SlangResult _gatherTestsForFile(
     String filePath,
@@ -807,22 +825,12 @@ static SlangResult _gatherTestsForFile(
     {
         if (retryCount)
         {
-            if (testReporter)
-            {
-                testReporter->messageFormat(
-                    TestMessageType::Info,
-                    "Retrying to read test file '%s' (attempt %d)",
-                    filePath.getBuffer(),
-                    retryCount + 1);
-            }
-            else
-            {
-                fprintf(
-                    stderr,
-                    "Retrying to read test file '%s' (attempt %d)\n",
-                    filePath.getBuffer(),
-                    retryCount + 1);
-            }
+            _reportGatherMessage(
+                testReporter,
+                TestMessageType::Info,
+                "Retrying to read test file '%s' (attempt %d)",
+                filePath.getBuffer(),
+                retryCount + 1);
             std::this_thread::sleep_for(std::chrono::milliseconds(retryCount * 100));
         }
         readResult = Slang::File::readAllText(filePath, fileContents);
@@ -830,28 +838,19 @@ static SlangResult _gatherTestsForFile(
     if (SLANG_FAILED(readResult))
     {
         // Log file reading failure with details (thread-safe)
-        if (testReporter)
-        {
-            testReporter->messageFormat(
-                TestMessageType::RunError,
-                "Failed to read test file '%s' (error: 0x%08X)",
-                filePath.getBuffer(),
-                (unsigned int)readResult);
-        }
-        else
-        {
-            // Fallback to stderr if no context available
-            fprintf(
-                stderr,
-                "Failed to read test file '%s' (error: 0x%08X)\n",
-                filePath.getBuffer(),
-                (unsigned int)readResult);
-        }
+        _reportGatherMessage(
+            testReporter,
+            TestMessageType::RunError,
+            "Failed to read test file '%s' (error: 0x%08X)",
+            filePath.getBuffer(),
+            (unsigned int)readResult);
         return readResult;
     }
 
     // Walk through the lines of the file, looking for test commands
     char const* cursor = fileContents.begin();
+
+    bool warnedDeprecatedDiagnosticTest = false;
 
     while (*cursor)
     {
@@ -892,37 +891,56 @@ static SlangResult _gatherTestsForFile(
 
         const UnownedStringSlice disablePrefix = UnownedStringSlice::fromLiteral("DISABLE_");
 
+        // The keyword as the file spells it, for error messages; `command` below loses the
+        // DISABLE_ prefix to the strip.
+        const UnownedStringSlice originalCommand = command;
+
         TestDetails testDetails;
+
+        // Whether the line carried the DISABLE_ prefix, so an error about the line can name
+        // the keyword that preserves its state.
+        bool hadDisablePrefix = false;
 
         {
             if (command.startsWith(disablePrefix))
             {
                 testDetails.options.isEnabled = false;
                 command = command.tail(disablePrefix.getLength());
+                hadDisablePrefix = true;
             }
         }
 
-        if (command == "TEST")
+        // TestKeywordUtil::classify owns which tokens count as test keywords, and its unit tests
+        // pin the outcomes.
+        const auto decision = TestKeywordUtil::classify(command);
+
+        if (decision == TestKeywordUtil::Decision::RunDeprecatedDiagnosticTest &&
+            !warnedDeprecatedDiagnosticTest)
+        {
+            // The line still runs as a TEST. One warning per file is enough to find the lines.
+            warnedDeprecatedDiagnosticTest = true;
+            fprintf(
+                stderr,
+                "warning: the DIAGNOSTIC_TEST keyword is deprecated, and slang-test handles it as "
+                "TEST for now. Use %s in file '%s': the diag= option does the diagnostic work. "
+                "A later change makes this an error: "
+                "https://github.com/shader-slang/slang/issues/14970\n",
+                TestKeywordUtil::getDiagnosticTestReplacement(hadDisablePrefix),
+                filePath.getBuffer());
+        }
+
+        if (decision == TestKeywordUtil::Decision::RunTest ||
+            decision == TestKeywordUtil::Decision::RunDeprecatedDiagnosticTest)
         {
             SlangResult testRes = _gatherTestOptions(&cursor, testDetails.options);
             if (SLANG_FAILED(testRes))
             {
-                if (context && context->getTestReporter())
-                {
-                    context->getTestReporter()->messageFormat(
-                        TestMessageType::RunError,
-                        "Failed to parse TEST directive in file '%s' (error: 0x%08X)",
-                        filePath.getBuffer(),
-                        (unsigned int)testRes);
-                }
-                else
-                {
-                    fprintf(
-                        stderr,
-                        "Failed to parse TEST directive in file '%s' (error: 0x%08X)\n",
-                        filePath.getBuffer(),
-                        (unsigned int)testRes);
-                }
+                _reportGatherMessage(
+                    testReporter,
+                    TestMessageType::RunError,
+                    "Failed to parse TEST directive in file '%s' (error: 0x%08X)",
+                    filePath.getBuffer(),
+                    (unsigned int)testRes);
                 return testRes;
             }
             applyMacroSubstitution(filePath, testDetails);
@@ -937,42 +955,29 @@ static SlangResult _gatherTestsForFile(
 
             SLANG_RETURN_ON_FAIL(_addTestLine(filePath, testDetails, outTestList, context));
         }
-        else if (command == "DIAGNOSTIC_TEST")
-        {
-            SlangResult diagRes = _gatherTestOptions(&cursor, testDetails.options);
-            if (SLANG_FAILED(diagRes))
-            {
-                if (context && context->getTestReporter())
-                {
-                    context->getTestReporter()->messageFormat(
-                        TestMessageType::RunError,
-                        "Failed to parse DIAGNOSTIC_TEST directive in file '%s' (error: 0x%08X)",
-                        filePath.getBuffer(),
-                        (unsigned int)diagRes);
-                }
-                else
-                {
-                    fprintf(
-                        stderr,
-                        "Failed to parse DIAGNOSTIC_TEST directive in file '%s' (error: 0x%08X)\n",
-                        filePath.getBuffer(),
-                        (unsigned int)diagRes);
-                }
-                return diagRes;
-            }
-            applyMacroSubstitution(filePath, testDetails);
-
-            SLANG_RETURN_ON_FAIL(
-                _normalizeTestOutputPaths(filePath, testDetails.options.args, context));
-
-            // Mark that it is a diagnostic test
-            testDetails.options.type = TestOptions::Type::Diagnostic;
-            SLANG_RETURN_ON_FAIL(_addTestLine(filePath, testDetails, outTestList, context));
-        }
         else
         {
-            // Hmm we don't know what kind of test this actually is.
-            // Assume that's ok and this *isn't* a test and ignore.
+            // An unrecognized directive that is shaped like a test keyword is likely a misspelled
+            // or stale one, for example `//DISABLED_TEST:`. Silently skipping such a line drops
+            // its tests from the run without a trace, so we fail the file instead. Directives of
+            // another shape, for example `//CHECK:` annotations and `//TEST_INPUT:` inputs, are
+            // not test keywords and stay silently ignored.
+            if (decision == TestKeywordUtil::Decision::FailUnrecognized)
+            {
+                // The message spells the keyword as the file does, before the DISABLE_ strip, so
+                // the reader can find the line it names.
+                _reportGatherMessage(
+                    testReporter,
+                    TestMessageType::RunError,
+                    "Unrecognized test keyword '%.*s' in file '%s'. "
+                    "The test keywords are TEST, DISABLE_TEST and TEST_IGNORE_FILE. "
+                    "A line with an unknown keyword is not a test, so its tests would not run.",
+                    (int)originalCommand.getLength(),
+                    originalCommand.begin(),
+                    filePath.getBuffer());
+                return SLANG_FAIL;
+            }
+            // The line is data (classified Ignore), not a test; skip it.
             skipToEndOfLine(&cursor);
         }
     }
@@ -2729,49 +2734,6 @@ static SlangResult _executeBinary(const UnownedStringSlice& hexDump, ExecuteResu
     return _executeBinaryFile(UnownedStringSlice(fileName), outExeRes);
 }
 
-static bool _areDiagnosticsEqual(const UnownedStringSlice& a, const UnownedStringSlice& b)
-{
-    ParseDiagnosticUtil::OutputInfo outA, outB;
-
-    // If we can't parse, we can't match, so fail.
-    if (SLANG_FAILED(ParseDiagnosticUtil::parseOutputInfo(a, outA)) ||
-        SLANG_FAILED(ParseDiagnosticUtil::parseOutputInfo(b, outB)))
-    {
-        fprintf(stderr, "Error: Unable to parse diagnostics for diagnostic test\n");
-        return false;
-    }
-
-    // The result codes must match, and std out
-    if (outA.resultCode != outB.resultCode ||
-        !StringUtil::areLinesEqual(outA.stdOut.getUnownedSlice(), outB.stdOut.getUnownedSlice()))
-    {
-        return false;
-    }
-
-    // Parse the compiler diagnostics and make sure they are the same.
-    // Ignores line number differences
-    return ParseDiagnosticUtil::areEqual(
-        outA.stdError.getUnownedSlice(),
-        outB.stdError.getUnownedSlice(),
-        ParseDiagnosticUtil::EqualityFlag::IgnoreLineNos);
-}
-
-static bool _areResultsEqual(TestOptions::Type type, const String& a, const String& b)
-{
-    switch (type)
-    {
-    case TestOptions::Type::Diagnostic:
-        return _areDiagnosticsEqual(a.getUnownedSlice(), b.getUnownedSlice());
-    case TestOptions::Type::Normal:
-        return a == b;
-    default:
-        {
-            SLANG_ASSERT(!"Unknown test type");
-            return false;
-        }
-    }
-}
-
 static String _calcModulePath(const TestInput& input)
 {
     // Make the module name the same as the source file
@@ -2826,7 +2788,7 @@ TestResult runDocTest(TestContext* context, TestInput& input)
     TestResult result = TestResult::Pass;
 
     // Otherwise we compare to the expected output
-    if (!_areResultsEqual(input.testOptions->type, expectedOutput, actualOutput))
+    if (expectedOutput != actualOutput)
     {
         context->getTestReporter()->dumpOutputDifference(expectedOutput, actualOutput);
         result = TestResult::Fail;
@@ -3681,7 +3643,7 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
     }
     else
     {
-        if (!_areResultsEqual(input.testOptions->type, expectedOutput, actualOutput))
+        if (expectedOutput != actualOutput)
         {
             if (expectedOutput.startsWith("CONTAINS"))
             {
@@ -3718,6 +3680,54 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
     return result;
 }
 
+/// Returns true if the exit code of the tool under test is checked for the test, which is the case
+/// for a FileCheck test and for a diagnostic test (`diag=`). See `_checkExpectedExitCode`.
+static bool _hasExitCodeCheck(const TestInput& input)
+{
+    String prefix;
+    return input.testOptions->getDiagTestPrefix(prefix) ||
+           input.testOptions->getFileCheckPrefix(prefix);
+}
+
+/// Gets the exit code that a FileCheck test or a diagnostic test expects: the value of `exit-code`,
+/// or the default. The default is 0 (success) for a FileCheck test and 2 (a failed compilation)
+/// for a diagnostic test, because a diagnostic test usually checks an error.
+///
+/// Returns false and sets `outError` if the value of `exit-code` is not valid.
+static bool _getExpectedExitCode(const TestInput& input, int& outExpectedExitCode, String& outError)
+{
+    String diagPrefix;
+    outExpectedExitCode = input.testOptions->getDiagTestPrefix(diagPrefix)
+                              ? int(ToolReturnCode::CompilationFailed)
+                              : int(ToolReturnCode::Success);
+
+    String exitCodeOption;
+    if (!input.testOptions->commandOptions.tryGetValue("exit-code", exitCodeOption))
+        return true;
+
+    Int parsedExitCode = 0;
+    if (SLANG_FAILED(StringUtil::parseInt(exitCodeOption.getUnownedSlice(), parsedExitCode)))
+    {
+        outError = "the value of `exit-code` must be 0, 1 or 2";
+        return false;
+    }
+    if (parsedExitCode == int(ToolReturnCode::InternalCompilerError))
+    {
+        outError = "`exit-code=3` is not allowed, because 3 reports an internal compiler error. "
+                   "A test must never expect an internal compiler error. Fix the compiler bug "
+                   "instead";
+        return false;
+    }
+    if (parsedExitCode < int(ToolReturnCode::Success) ||
+        parsedExitCode > int(ToolReturnCode::CompilationFailed))
+    {
+        outError = "the value of `exit-code` must be 0, 1 or 2";
+        return false;
+    }
+    outExpectedExitCode = int(parsedExitCode);
+    return true;
+}
+
 /// Checks the exit code of the tool under test for a FileCheck test or a diagnostic test.
 ///
 /// A FileCheck test or a diagnostic test only looks at the text of the output, so it does not
@@ -3742,45 +3752,17 @@ static bool _checkExpectedExitCode(
 {
     outMismatch = false;
 
-    String diagPrefix;
-    String fileCheckPrefix;
-    const bool isDiagTest = input.testOptions->getDiagTestPrefix(diagPrefix);
-    if (!isDiagTest && !input.testOptions->getFileCheckPrefix(fileCheckPrefix))
+    if (!_hasExitCodeCheck(input))
         return true;
 
     auto reporter = context->getTestReporter();
 
-    int expectedExitCode =
-        isDiagTest ? int(ToolReturnCode::CompilationFailed) : int(ToolReturnCode::Success);
-    String exitCodeOption;
-    if (input.testOptions->commandOptions.tryGetValue("exit-code", exitCodeOption))
+    int expectedExitCode = 0;
+    String error;
+    if (!_getExpectedExitCode(input, expectedExitCode, error))
     {
-        Int parsedExitCode = 0;
-        if (SLANG_FAILED(StringUtil::parseInt(exitCodeOption.getUnownedSlice(), parsedExitCode)))
-        {
-            reporter->message(
-                TestMessageType::TestFailure,
-                "the value of `exit-code` must be 0, 1 or 2");
-            return false;
-        }
-        if (parsedExitCode == int(ToolReturnCode::InternalCompilerError))
-        {
-            reporter->message(
-                TestMessageType::TestFailure,
-                "`exit-code=3` is not allowed, because 3 reports an internal compiler error. "
-                "A test must never expect an internal compiler error. Fix the compiler bug "
-                "instead");
-            return false;
-        }
-        if (parsedExitCode < int(ToolReturnCode::Success) ||
-            parsedExitCode > int(ToolReturnCode::CompilationFailed))
-        {
-            reporter->message(
-                TestMessageType::TestFailure,
-                "the value of `exit-code` must be 0, 1 or 2");
-            return false;
-        }
-        expectedExitCode = int(parsedExitCode);
+        reporter->message(TestMessageType::TestFailure, error.getBuffer());
+        return false;
     }
 
     if (resultCode != expectedExitCode)
@@ -3792,6 +3774,49 @@ static bool _checkExpectedExitCode(
         outMismatch = true;
     }
     return true;
+}
+
+/// Returns true if `runSimpleTest` adds `-validate-with-downstream-compiler` to the `SIMPLE` tests
+/// with this target, unless the test has the option `no-downstream-validation`.
+///
+/// A target is added to this list when the `SIMPLE` tests of the target pass with the option, so
+/// that the downstream compiler checks all the code that the tests emit. We add the targets one at
+/// a time, because many tests emit code that the downstream compiler rejects.
+static bool _isDownstreamValidationDefaultTarget(SlangCompileTarget target)
+{
+    return target == SLANG_CUDA_SOURCE || target == SLANG_METAL;
+}
+
+/// Returns true if `runSimpleTest` adds `-validate-with-downstream-compiler` to the test.
+///
+/// The test must expect the exit code 0, either by default or with `exit-code=0`: a test that
+/// expects a failed compilation does not emit code to validate. The option is not added if the
+/// test has it already, if the test opts out with `no-downstream-validation`, or if `slang-test`
+/// has no downstream tool for the target. The `slang-test` option
+/// `-validate-with-downstream-compiler false` turns the option off for all tests.
+static bool _shouldAddDownstreamValidationOption(
+    TestContext* context,
+    const TestInput& input,
+    SlangCompileTarget target)
+{
+    if (!context->options.downstreamValidation)
+        return false;
+    if (input.testOptions->command != "SIMPLE" || !_isDownstreamValidationDefaultTarget(target))
+        return false;
+    if (input.testOptions->commandOptions.containsKey(kNoDownstreamValidationTestOption))
+        return false;
+    if (input.testOptions->args.indexOf(kValidateWithDownstreamCompilerOption) != Index(-1))
+        return false;
+
+    const PassThroughFlags validationFlags =
+        _getValidationPassThroughFlags(input.testOptions->args);
+    if ((validationFlags & context->availableBackendFlags) == 0)
+        return false;
+
+    int expectedExitCode = 0;
+    String error;
+    return _hasExitCodeCheck(input) && _getExpectedExitCode(input, expectedExitCode, error) &&
+           expectedExitCode == 0;
 }
 
 TestResult runSimpleTest(TestContext* context, TestInput& input)
@@ -3825,6 +3850,9 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
     const bool removeValidationOption =
         (validationFlags & context->availableBackendFlags) == 0 && validationFlags != 0;
 
+    // See what kind of target it is
+    const SlangCompileTarget target = _findTargetInArgs(input.testOptions->args);
+
     for (auto arg : input.testOptions->args)
     {
         // Filter out slang-test specific options that shouldn't be passed to slangc
@@ -3834,6 +3862,8 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
             continue;
         cmdLine.addArg(arg);
     }
+    if (_shouldAddDownstreamValidationOption(context, input, target))
+        cmdLine.addArg(kValidateWithDownstreamCompilerOption);
 
     // If we can't set up for simple compilation, it's because some external resource isn't
     // available such as NVAPI headers. In that case we just ignore the test.
@@ -3851,9 +3881,6 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
     {
         return TestResult::Pass;
     }
-
-    // See what kind of target it is
-    const SlangCompileTarget target = _findTargetInArgs(input.testOptions->args);
 
     // If it's executable we run it and use it's output
     if (target == SLANG_HOST_EXECUTABLE)
@@ -3882,7 +3909,7 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
         actualOutput,
         exitCodeMismatch,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
-        [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
+        [](auto e, auto a) { return e == a; });
 }
 
 TestResult runSimpleLineTest(TestContext* context, TestInput& input)
@@ -4001,7 +4028,7 @@ TestResult runInterpreterTest(TestContext* context, TestInput& input)
         actualOutput,
         exitCodeMismatch,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
-        [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
+        [](auto e, auto a) { return e == a; });
 }
 
 TestResult runDispatcherTest(TestContext* context, TestInput& input)
@@ -4036,7 +4063,7 @@ TestResult runDispatcherTest(TestContext* context, TestInput& input)
         actualOutput,
         false,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
-        [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
+        [](auto e, auto a) { return e == a; });
 }
 
 TestResult runCompile(TestContext* context, TestInput& input)
@@ -6464,27 +6491,6 @@ TestResult runTest(
     String const& testName,
     TestOptions const& testOptions)
 {
-    // A diagnostic test needs the same backends as a test of the same command line. Consider this
-    // example:
-    //
-    //     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target dxil -profile ps_6_0 -entry main
-    //
-    // slangc looks for dxc before it emits code for `-target dxil`, so the test cannot see the
-    // diagnostic on a machine without dxc. We read the requirements from the arguments, as the
-    // `SIMPLE` runner does, and return without a run, because a diagnostic test has nothing else
-    // to report while we collect requirements.
-    if (context->isCollectingRequirements() && testOptions.type == TestOptions::Diagnostic)
-    {
-        CommandLine cmdLine;
-        for (const auto& arg : testOptions.args)
-            cmdLine.addArg(arg);
-        const SlangResult res =
-            _extractSlangCTestRequirements(cmdLine, context->getTestRequirements());
-        SLANG_ASSERT(SLANG_SUCCEEDED(res));
-        SLANG_UNUSED(res);
-        return TestResult::Pass;
-    }
-
     auto testInfo = _findTestCommandInfoByCommand(testOptions.command.getUnownedSlice());
 
     if (testInfo)
@@ -6902,7 +6908,7 @@ static bool _readsExpectedFile(const TestOptions& options)
 // `_validateOutput` runs only the `diag=` check for such a line, so the `CHECK` lines of
 // `filecheck=` are never run. Consider a preprocessor test:
 //
-//     //DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,diag=diag):-E
+//     //TEST:SIMPLE(filecheck=CHECK,diag=diag):-E
 //
 // The `diag=` check looks only at the diagnostics in the standard error. The text that `-E` writes
 // to the standard output is never checked, and a wrong `CHECK` line stays unnoticed. We report the
@@ -6920,7 +6926,7 @@ static bool _hasBothFileCheckAndDiag(const TestOptions& options)
 // Consider a file with two test lines:
 //
 //     //TEST:SIMPLE(filecheck=CHECK): -target spirv
-//     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//     //TEST:SIMPLE(diag=CHECK): -target hlsl
 //
 // Output of line 1 is checked with the annotations, and `foo.slang.1.expected` is never read. The
 // file is dead, and it can show an old output format that misleads people.

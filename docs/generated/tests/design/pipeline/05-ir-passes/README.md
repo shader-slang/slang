@@ -38,7 +38,7 @@ Three modes of observation are used:
 - **Multi-target `SIMPLE` emit**, one `//TEST:SIMPLE(filecheck=<NAME>)` per
   text-emit target the pass is observable on, with a per-target CHECK
   prefix. This carries the bulk of the legalization / lowering coverage.
-- **`DIAGNOSTIC_TEST` / diagnostic-pinning `SIMPLE`** for the validation
+- **`TEST` / diagnostic-pinning `SIMPLE`** for the validation
   passes whose surface is a diagnostic: check-recursion, missing-return,
   check-optional-none-usage, operator-shift-overflow,
   check-differentiability, mesh-output reads, and the late

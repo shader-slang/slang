@@ -3,11 +3,11 @@
 // multiple rule predicates through the recursive paths so a bug that affects
 // one predicate shape but not another is caught.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIFFSTRUCT,non-exhaustive):-target spirv -entry structParam -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=ATOMICSTRUCT,non-exhaustive):-target spirv -entry atomicStructParam -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=GENERIC,non-exhaustive):-target spirv -entry genericStructParam -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIFFARRAY,non-exhaustive):-target spirv -entry arrayParam -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=MATARRAY,non-exhaustive):-target spirv -entry matrixArrayParam -stage vertex
+//TEST:SIMPLE(diag=DIFFSTRUCT,non-exhaustive):-target spirv -entry structParam -stage vertex
+//TEST:SIMPLE(diag=ATOMICSTRUCT,non-exhaustive):-target spirv -entry atomicStructParam -stage vertex
+//TEST:SIMPLE(diag=GENERIC,non-exhaustive):-target spirv -entry genericStructParam -stage vertex
+//TEST:SIMPLE(diag=DIFFARRAY,non-exhaustive):-target spirv -entry arrayParam -stage vertex
+//TEST:SIMPLE(diag=MATARRAY,non-exhaustive):-target spirv -entry matrixArrayParam -stage vertex
 
 // --- Struct field recursion: DifferentialPair ---
 struct BadFields

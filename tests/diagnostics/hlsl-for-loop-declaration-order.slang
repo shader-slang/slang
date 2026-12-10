@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE_EX(diag=CHECK):-lang hlsl tests/diagnostics/hlsl-for-loop-declaration-order.slang
+//TEST:SIMPLE_EX(diag=CHECK):-lang hlsl tests/diagnostics/hlsl-for-loop-declaration-order.slang
 
 // Only a new loop initializer may redeclare an existing variable in the same HLSL scope.
 // Ordinary duplicate declarations remain errors, and loop variables are hidden until declared.

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target host-cpp -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK):-target host-cpp -stage compute -entry computeMain
 
 // https://github.com/shader-slang/slang/issues/12485
 

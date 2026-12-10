@@ -1,7 +1,7 @@
 //TEST:SIMPLE: -experimental-feature -target metal -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=METAL): -experimental-feature -target metal -whole-program
+//TEST:SIMPLE(diag=METAL): -experimental-feature -target metal -whole-program
 //TEST:SIMPLE(filecheck=HLSL): -experimental-feature -target hlsl -whole-program
-//DIAGNOSTIC_TEST:SIMPLE(diag=CUDA): -experimental-feature -target cuda -whole-program -DTEST_CUDA_PENDING_INPUTS=1
+//TEST:SIMPLE(diag=CUDA): -experimental-feature -target cuda -whole-program -DTEST_CUDA_PENDING_INPUTS=1
 
 import slang.raytracing.portable;
 

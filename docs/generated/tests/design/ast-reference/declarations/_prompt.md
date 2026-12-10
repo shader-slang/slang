@@ -227,7 +227,7 @@ enough to verify them.
   a value the compiler computed (a struct field read, a method call
   result, an interface-dispatched return value, an enum-case branch
   selection).
-- `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` — use for the documented
+- `//TEST:SIMPLE(diag=CHECK):` — use for the documented
   "this misuse is rejected" claims (let immutability, interface
   conformance missing a required member, generic constraint not
   satisfied, undeclared name).

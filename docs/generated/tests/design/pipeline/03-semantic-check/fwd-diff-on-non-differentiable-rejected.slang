@@ -14,7 +14,7 @@
 // the interface, so `fwd_diff` is simply not a member of the function. CHECK
 // pins E30027 naming `fwd_diff` and the callee.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl
 
 float plain(float x)
 {

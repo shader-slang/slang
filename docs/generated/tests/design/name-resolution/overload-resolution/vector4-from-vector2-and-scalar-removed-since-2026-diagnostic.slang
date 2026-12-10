@@ -14,7 +14,7 @@
 // the declaration's RemovedSince version; CHECK pins the removed-declaration
 // error in place of the warning the default version reports.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-std 2026
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-std 2026
 
 float4 makeFour(float2 f2, float f)
 {

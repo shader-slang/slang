@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Test that system value semantic validation works for struct fields.
 // SV_ semantics inside structs should be validated for correct stage and direction.

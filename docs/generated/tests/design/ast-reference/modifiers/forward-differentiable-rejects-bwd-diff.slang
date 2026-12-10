@@ -14,7 +14,7 @@
 // `bwd_diff` must fail. CHECK pins the member-not-found error code raised for
 // the unavailable `bwd_diff` on that function.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry computeMain -stage compute
 
 RWStructuredBuffer<float> outBuf;
 

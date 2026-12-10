@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target host-cpp -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target host-cpp -stage compute -entry computeMain
 
 // A generic holds a class reference wherever one of its type arguments is a class. Semantic
 // checking cannot require an initializer for `T value;`, because `T` may be `int`, so the rules

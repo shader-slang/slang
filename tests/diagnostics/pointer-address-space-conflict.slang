@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry computeMain -stage compute -emit-spirv-directly
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry computeMain -stage compute -emit-spirv-directly -O0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry computeMain -stage compute -emit-spirv-directly
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry computeMain -stage compute -emit-spirv-directly -O0
 
 // A single pointer local cannot hold values from two different concrete address spaces. Here a
 // descriptor-backed StorageBuffer element pointer (&buf[0]) and a physical Device pointer built

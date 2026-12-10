@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // An unsatisfied variadic pack-count constraint (`where countof(T) == 2`) must
 // be diagnosed. Supplying one pack element for a constraint that requires two

@@ -2,7 +2,7 @@
 // `BorrowIn` passing mode. A method declared with one spelling satisfies a requirement declared
 // with the other, and a mismatch against an `inout` requirement names the mode `borrow`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 
 interface IBorrow
 {

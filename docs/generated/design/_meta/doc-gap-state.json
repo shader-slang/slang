@@ -2260,10 +2260,10 @@
       "decided_at": "2026-08-12T06:39:03+00:00",
       "decided_by_model": "claude-opus-5[1m]",
       "kind": "missing-example",
-      "rationale": "`docs/diagnostics.md` lines 105-165 own the `DIAGNOSTIC_TEST` directive and annotation grammar; the parser is `tools/slang-test/diagnostic-annotation-util.cpp`, outside this page's `watched_paths`. Step 8 already routes the reader there via `CLAUDE.md`.",
+      "rationale": "`docs/diagnostics.md` lines 105-165 own the `TEST` directive and annotation grammar; the parser is `tools/slang-test/diagnostic-annotation-util.cpp`, outside this page's `watched_paths`. Step 8 already routes the reader there via `CLAUDE.md`.",
       "report_path": "docs/generated/design/_meta/gap-intake/cross-cutting/diagnostics.md.gap-intake.md",
       "status": "rejected-out-of-scope",
-      "summary": "Step 8 tells the contributor to add a `DIAGNOSTIC_TEST` regression test but shows no annotation. The runner only recognises an annotation line whose trimmed ...",
+      "summary": "Step 8 tells the contributor to add a `TEST` regression test but shows no annotation. The runner only recognises an annotation line whose trimmed ...",
       "target_doc": "docs/generated/design/cross-cutting/diagnostics.md"
     },
     "78ba541779f9": {

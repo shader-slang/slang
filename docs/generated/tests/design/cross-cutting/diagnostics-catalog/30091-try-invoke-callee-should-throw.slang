@@ -13,7 +13,7 @@
 
 // Wrapping a non-throwing call in `try` triggers the diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int safe() { return 0; }
 

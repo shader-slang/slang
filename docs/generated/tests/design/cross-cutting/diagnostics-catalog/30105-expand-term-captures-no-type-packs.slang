@@ -15,7 +15,7 @@
 // pack. A term that captures none has nothing to expand over, which the CHECK
 // pins by code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { int x = expand 1; }
 
 //CHECK: E30105

@@ -1,4 +1,4 @@
-//TEST_DISABLED:EVAL:
+//DISABLE_TEST:EVAL:
 
 // Note: This test has been disabled as part of introducing
 // the IR-level type system, because it changes the overall

@@ -50,7 +50,7 @@ the bundle mirrors that structure:
 
 Every claim the doc makes that is observable in `slangc -target cuda`
 text is verified by a `//TEST:SIMPLE(filecheck=CHECK):-target cuda`
-emission test; "is rejected" claims use `//DIAGNOSTIC_TEST`. This is a
+emission test; "is rejected" claims use `//TEST`. This is a
 per-target bundle, so there is no cross-target fan-out: a claim about
 what the _CUDA_ pipeline emits is only observable on the CUDA target
 family, and the peer targets have their own bundles under
