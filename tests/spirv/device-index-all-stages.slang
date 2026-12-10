@@ -1,11 +1,11 @@
-//TEST:SIMPLE(filecheck=VERT): -target spirv -entry vertMain -stage vertex -skip-spirv-validation
-//TEST:SIMPLE(filecheck=FRAG): -target spirv -entry fragMain -stage fragment -skip-spirv-validation
-//TEST:SIMPLE(filecheck=GEOM): -target spirv -entry geomMain -stage geometry -skip-spirv-validation
-//TEST:SIMPLE(filecheck=HULL): -target spirv -entry hullMain -stage hull -skip-spirv-validation
-//TEST:SIMPLE(filecheck=DOMAIN): -target spirv -entry domainMain -stage domain -skip-spirv-validation
-//TEST:SIMPLE(filecheck=COMP): -target spirv -entry compMain -stage compute -skip-spirv-validation
-//TEST:SIMPLE(filecheck=MESH): -target spirv -emit-spirv-directly -skip-spirv-validation -entry meshMain
-//TEST:SIMPLE(filecheck=AMPL): -target spirv -emit-spirv-directly -skip-spirv-validation -entry ampMain
+//TEST:SIMPLE(filecheck=VERT): -target spirv -entry vertMain -stage vertex
+//TEST:SIMPLE(filecheck=FRAG): -target spirv -entry fragMain -stage fragment
+//TEST:SIMPLE(filecheck=GEOM): -target spirv -entry geomMain -stage geometry
+//TEST:SIMPLE(filecheck=HULL): -target spirv -entry hullMain -stage hull
+//TEST:SIMPLE(filecheck=DOMAIN): -target spirv -entry domainMain -stage domain
+//TEST:SIMPLE(filecheck=COMP): -target spirv -entry compMain -stage compute
+//TEST:SIMPLE(filecheck=MESH): -target spirv -emit-spirv-directly -entry meshMain
+//TEST:SIMPLE(filecheck=AMPL): -target spirv -emit-spirv-directly -entry ampMain
 
 // Test that SV_DeviceIndex is valid as input in all shader stages (per SPIR-V spec).
 

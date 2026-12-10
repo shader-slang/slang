@@ -19,7 +19,7 @@
 // to the validator gap fixed here. Once #11130 lands, the format becomes R32ui
 // and validation can be enabled; the opcodes checked below are format-agnostic.
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry fragmentMain -stage fragment -emit-spirv-directly -profile spirv_1_6 -capability spvDescriptorHeapEXT -skip-spirv-validation
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target spirv-asm -entry fragmentMain -stage fragment -emit-spirv-directly -profile spirv_1_6 -capability spvDescriptorHeapEXT -skip-spirv-validation
 
 [shader("fragment")]
 void fragmentMain(float4 position : SV_Position, DescriptorHandle<RWTexture2D<uint> > tex)
