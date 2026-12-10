@@ -2270,9 +2270,11 @@ struct LLVMEmitter
                 // the IR and an alloca in LLVM. The builder call below would record any other
                 // address, such as a pointer parameter, as a value of the variable and not as
                 // its storage. For such an address we emit nothing, and the variable's
-                // `DebugValue`s describe it instead.
+                // `DebugValue`s describe it instead. The same holds for a declaration of one
+                // element of a parameter pack's variable, because the builder cannot name a
+                // part of a variable.
                 auto address = debugDeclare->getAddress();
-                if (!as<IRVar>(address))
+                if (!as<IRVar>(address) || !as<IRDebugVar>(debugDeclare->getDebugVar()))
                     return nullptr;
 
                 // The `DebugVar` is an operand of the declaration, so it dominates the
