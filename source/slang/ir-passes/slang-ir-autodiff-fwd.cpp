@@ -2186,6 +2186,12 @@ struct ForwardDiffTranslationContext
         IRInst* primalResult =
             builder->emitMakeExistential(primalType, primalBase, primalWitnessTable);
 
+        // The differentiability of an existential follows its interface, not the wrapped value.
+        // For `IParams p = params;` where `DiffParams : IDifferentiable, IParams` but `IParams`
+        // does not inherit `IDifferentiable`, `p` is a non-differentiable view of `params`.
+        if (!diffTypeContext.isDifferentiableValueType(primalType))
+            return InstPair(primalResult, nullptr);
+
         if (auto diffWrappedType = diffTypeContext.tryGetDifferentiableValueType(primalWrappedType))
         {
             if (!diffBase)
