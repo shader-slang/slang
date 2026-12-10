@@ -2595,6 +2595,56 @@ M.opcodes = {
             }),
         }
     ),
+    -- And and Or are the logical operations: a lane is true when it is nonzero, and each result
+    -- lane is one or zero in the operand type. BitAnd and BitOr combine the bits of integers.
+    opcode(
+        "And",
+        0xdb,
+        "FUNC",
+        {
+            inline_asm = true,
+            operands = operands({
+                type_id("type"),
+                result_id("result"),
+                type_id("operandType"),
+                ref_id("left"),
+                ref_id("right"),
+            }),
+        }
+    ),
+    opcode(
+        "Or",
+        0xdc,
+        "FUNC",
+        {
+            inline_asm = true,
+            operands = operands({
+                type_id("type"),
+                result_id("result"),
+                type_id("operandType"),
+                ref_id("left"),
+                ref_id("right"),
+            }),
+        }
+    ),
+    -- Select copies ifTrue or ifFalse into the result. A bool condition chooses the whole value,
+    -- and a bool vector or matrix condition chooses each lane of a result with the same shape.
+    opcode(
+        "Select",
+        0xdd,
+        "FUNC",
+        {
+            inline_asm = true,
+            operands = operands({
+                type_id("type"),
+                result_id("result"),
+                type_id("conditionType"),
+                ref_id("condition"),
+                ref_id("ifTrue"),
+                ref_id("ifFalse"),
+            }),
+        }
+    ),
 }
 
 local operand_kinds = {

@@ -19,7 +19,7 @@ import slang.compute.buffer_utils;
 import slang.runtime;
 
 static const uint kInputCount = 20;
-static const uint kCaseCount = 32;
+static const uint kCaseCount = 44;
 static const uint kNoMismatch = 0xffffffffu;
 
 static const uint kInputs[kInputCount] = {
@@ -66,6 +66,11 @@ ResultKind getResultKind(uint caseIndex)
     case 20:
     case 29:
     case 30:
+    case 34:
+    case 35:
+    case 37:
+    case 40:
+    case 43:
         return ResultKind.ExactFloat;
     case 21:
     case 22:
@@ -74,6 +79,11 @@ ResultKind getResultKind(uint caseIndex)
     case 25:
     case 26:
     case 27:
+    case 32:
+    case 33:
+    case 36:
+    case 38:
+    case 42:
         return ResultKind.ApproximateFloat;
     default:
         return ResultKind.Integer;
@@ -154,8 +164,51 @@ uint evaluate(uint caseIndex, uint a, uint b)
         return asuint(float3(uint3(a, b, 1u)).y);
     case 30:
         return asuint(abs(float2(fa, fb))).y;
-    default:
+    case 31:
         return asuint(int2(float2(fa, fb))).y;
+    case 32:
+        return asuint(atan(fa));
+    case 33:
+        // The arc cosine is defined on [-1, 1] only.
+        return asuint(acos(clamp(fa, -1.0, 1.0)));
+    case 34:
+        // Host code rounds a halfway value such as 2.5 or -1.5 to its even neighbor, as D3D12
+        // and Vulkan do.
+        return asuint(round(fa));
+    case 35:
+        return asuint(trunc(fa));
+    case 36:
+        // GPU `fmod` loses accuracy as the quotient grows, so the dividend stays small.
+        return asuint(fmod(clamp(fa, -8.0, 8.0), fb < 0.0 ? -1.5 : 1.5));
+    case 37:
+        // Backends disagree with each other about `step` of a NaN.
+        return (isnan(fa) || isnan(fb)) ? 0u : asuint(step(fa, fb));
+    case 38:
+        return asuint(smoothstep(-2.0, 3.0, clamp(fa, -8.0, 8.0)));
+    case 39:
+        return countbits(a) | (countbits(ib) << 8);
+    case 40:
+        // The condition compares integers: GPU compilers turn `select(x < y, x, y)` on floats
+        // into `min`, which returns the other operand for a NaN where the comparison picks `y`.
+        return asuint(select(bool2(a > b, ia < ib), float2(fa, fb), float2(fb, fa))).y;
+    case 41:
+        {
+            bool2 p = bool2(a > b, ia < ib);
+            bool2 q = bool2((a & 1u) != 0u, (b & 2u) != 0u);
+            bool2 r = (p && q) || !(p || q);
+            uint2 chosen = select(r, uint2(a, b), uint2(b, a));
+            return chosen.x ^ (chosen.y << 1) ^ (r.x ? 1u : 0u);
+        }
+    case 42:
+        {
+            // The inputs stay finite: the NVIDIA Vulkan driver reorders the sum of products, so
+            // `0 * inf + inf * 2` is infinity there and NaN in host code and on D3D12.
+            float x = clamp(fa, -8.0, 8.0);
+            float y = clamp(fb, -8.0, 8.0);
+            return asuint(mul(float2x2(x, y, 1.0, -1.0), float2(y, 2.0)).x);
+        }
+    default:
+        return asuint(transpose(float2x2(fa, fb, 1.0, 2.0))[1][0]);
     }
 }
 

@@ -264,6 +264,15 @@ public:
         uint32_t elementByteSize,
         uint32_t elementCount);
 
+    /// Emits one complete Select record from resolved operands.
+    Address emitSelect(
+        Address resultAddress,
+        Address conditionAddress,
+        Address trueAddress,
+        Address falseAddress,
+        uint32_t partByteSize,
+        uint32_t partCount);
+
     /// Emits one complete RuntimeArrayGetCount record from resolved operands.
     Address emitRuntimeArrayGetCount(
         Address resultAddress,

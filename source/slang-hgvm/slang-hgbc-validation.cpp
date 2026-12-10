@@ -2326,7 +2326,8 @@ private:
     // Consider `%sum : %uint = OpAdd %uint %left %right`: operand two identifies the operation
     // type just as it does for comparisons, while operand zero remains the generic result type.
     // `OpFDiv`, `OpPow`, and `OpAtan2` require a floating type, while `OpIDiv`, `OpIRem`, the
-    // shifts, and the bitwise operations require an integer type.
+    // shifts, and the bitwise operations require an integer type. `OpAnd` and `OpOr` are the
+    // logical operations and require a Boolean or integer type.
     bool validateArithmetic(const Record& record)
     {
         HGBCId resultTypeId = record.operands[0];
@@ -2338,6 +2339,7 @@ private:
             return fail(record, "operand type is not a scalar, vector, or matrix");
         bool isInteger = isIntegerScalarType(operandType.scalarTypeId);
         bool isFloat = isFloatScalarType(operandType.scalarTypeId);
+        bool isBool = isBoolScalarType(operandType.scalarTypeId);
         bool supportsType = false;
         switch (record.opcode)
         {
@@ -2361,6 +2363,10 @@ private:
         case HGBCOpcode::Pow:
         case HGBCOpcode::Atan2:
             supportsType = isFloat;
+            break;
+        case HGBCOpcode::And:
+        case HGBCOpcode::Or:
+            supportsType = isBool || isInteger;
             break;
         default:
             SLANG_UNREACHABLE("non-arithmetic opcode reached arithmetic validation");
@@ -2439,6 +2445,41 @@ private:
         }
         if (!isValueCompatible(operandTypeId, record.operands[3]))
             return fail(record, "value does not match the declared operand type");
+        return true;
+    }
+
+    /// Validates a choice between two values of the result type.
+    ///
+    /// Consider `select(a < b, a, b)` on `float3` values: the condition is a `bool3` with one
+    /// lane for each result lane. In `select(flag, a, b)` the single `bool` chooses the whole
+    /// value, so the result may be any value type, such as a struct.
+    bool validateSelect(const Record& record)
+    {
+        HGBCId typeId = record.operands[0];
+        HGBCId conditionTypeId = record.operands[2];
+        NumericType conditionType;
+        if (!tryGetNumericType(conditionTypeId, conditionType) ||
+            !isBoolScalarType(conditionType.scalarTypeId))
+        {
+            return fail(record, "condition must have bool lanes");
+        }
+        if (conditionType.kind != NumericType::Kind::Scalar)
+        {
+            NumericType type;
+            if (!tryGetNumericType(typeId, type) || !haveSameNumericShape(type, conditionType))
+                return fail(record, "condition must be a bool or have the shape of the result");
+        }
+        else if (getAddressValueTypeId(typeId))
+        {
+            return fail(record, "result must be a value rather than an address");
+        }
+        if (!isValueCompatible(conditionTypeId, record.operands[3]))
+            return fail(record, "condition does not match its declared type");
+        if (!isValueCompatible(typeId, record.operands[4]) ||
+            !isValueCompatible(typeId, record.operands[5]))
+        {
+            return fail(record, "values do not match the result type");
+        }
         return true;
     }
 
@@ -2890,6 +2931,8 @@ private:
         case HGBCOpcode::FDiv:
         case HGBCOpcode::Pow:
         case HGBCOpcode::Atan2:
+        case HGBCOpcode::And:
+        case HGBCOpcode::Or:
             return validateArithmetic(record);
         case HGBCOpcode::Neg:
         case HGBCOpcode::Abs:
@@ -2909,6 +2952,8 @@ private:
             return validateUnary(record);
         case HGBCOpcode::Any:
             return validateAny(record);
+        case HGBCOpcode::Select:
+            return validateSelect(record);
         case HGBCOpcode::ScalarTypeCast:
             return validateScalarTypeCast(record);
         case HGBCOpcode::BitCast:

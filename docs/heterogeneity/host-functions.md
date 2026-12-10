@@ -102,6 +102,11 @@ sides gives the same answer:
 - A float-to-integer conversion truncates toward zero, saturates to the destination range, and
   converts NaN to zero: `int(3e9)` is `2147483647` and `uint(-1.5)` is `0`.
 - `asuint`, `asint`, and `asfloat` keep every bit, and `abs(-0.0)` is `+0.0`.
+- `round` sends a halfway value to its even neighbor: `round(2.5)` is `2.0` and `round(3.5)` is
+  `4.0`.
+- `fmod(x, y)` is `x - y * trunc(x / y)`, so the result has the sign of `x`.
+- `select`, and `?:`, `&&`, and `||` on vectors, evaluate every operand and choose lane by lane.
+  A chosen value is copied unchanged, including a NaN payload and the sign of a zero.
 
 GPU backends add a few differences of their own:
 
@@ -116,3 +121,8 @@ GPU backends add a few differences of their own:
   out-of-range value stays finite on the GPU while host code rounds it to infinity.
 - **Approximate math.** Device `rsqrt`, `rcp`, `normalize`, and similar functions may differ from
   host code by a few units in the last place.
+- **`select` on a comparison.** When `a` or `b` is NaN, the result of `select(a < b, a, b)` is
+  implementation-dependent on GPUs: a compiler may treat it as `min(a, b)` and return the operand
+  that is not NaN. Host code always returns `b`.
+- **Non-finite products.** The NVIDIA Vulkan driver can return infinity for a matrix product
+  whose terms include `0 * inf`, where host code and D3D12 return NaN.

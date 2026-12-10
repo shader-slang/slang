@@ -8511,6 +8511,7 @@ vector<T, N> fabs(vector<T, N> x)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T acos(T x)
 {
     __target_switch
@@ -8525,12 +8526,18 @@ T acos(T x)
     };
     case wgsl: __intrinsic_asm "acos";
     case llvm: __intrinsic_asm "%result = call $T0 @llvm.acos($0)";
+    case hgbc:
+        // HGBC has no arc-cosine instruction. The arc cosine of `x` is the angle of the point
+        // (x, sqrt(1 - x * x)), and (1 - x) * (1 + x) keeps that square root accurate when `x`
+        // is close to 1 or -1. Outside [-1, 1] the square root, and so the result, is NaN.
+        return atan2(sqrt((T(1) - x) * (T(1) + x)), x);
     }
 }
 
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, N> acos(vector<T, N> x)
 {
     __target_switch
@@ -8543,6 +8550,8 @@ vector<T, N> acos(vector<T, N> x)
     };
     case wgsl: __intrinsic_asm "acos";
     case llvm: __intrinsic_asm "%result = call $T0 @llvm.acos($0)";
+    case hgbc:
+        return atan2(sqrt((T(1) - x) * (T(1) + x)), x);
     default:
         VECTOR_MAP_UNARY(T, N, acos, x);
     }
@@ -8551,6 +8560,7 @@ vector<T, N> acos(vector<T, N> x)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T, N, M> acos(matrix<T, N, M> x)
 {
     __target_switch
@@ -9762,6 +9772,7 @@ matrix<float16_t,R,C> asfloat16<let R : int, let C : int>(matrix<int16_t,R,C> va
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T atan(T x)
 {
     __target_switch
@@ -9776,12 +9787,17 @@ T atan(T x)
     };
     case wgsl: __intrinsic_asm "atan";
     case llvm: __intrinsic_asm "%result = call $T0 @llvm.atan($0)";
+    case hgbc:
+        // HGBC has no arc-tangent instruction for one argument. The arc tangent of `x` is the
+        // angle of the point (1, x), which `atan2` returns.
+        return atan2(x, T(1));
     }
 }
 
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, N> atan(vector<T, N> x)
 {
     __target_switch
@@ -9794,6 +9810,8 @@ vector<T, N> atan(vector<T, N> x)
     };
     case wgsl: __intrinsic_asm "atan";
     case llvm: __intrinsic_asm "%result = call $T0 @llvm.atan($0)";
+    case hgbc:
+        return atan2(x, vector<T, N>(T(1)));
     default:
         VECTOR_MAP_UNARY(T, N, atan, x);
     }
@@ -9802,6 +9820,7 @@ vector<T, N> atan(vector<T, N> x)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T, N, M> atan(matrix<T, N, M> x)
 {
     __target_switch
@@ -10454,6 +10473,7 @@ internal uint __emulatedCountbits64(uint64_t value)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, shader5_sm_5_0)]
+[require(hgbc)]
 __generic<T : __BuiltinIntegerType>
 uint countbits(T value)
 {
@@ -10522,6 +10542,15 @@ uint countbits(T value)
             __intrinsic_asm "%c = call $T0 @llvm.ctpop($0)\n%result = trunc $T0 %c to $TR";
         else
             __intrinsic_asm "%c = call $T0 @llvm.ctpop($0)\n%result = zext $T0 %c to $TR";
+    case hgbc:
+        // HGBC has no population-count instruction, and its integers are 32 bits wide. We add
+        // neighboring bits into 2-bit sums, those into 4-bit and then 8-bit sums, and finally
+        // add the four bytes with one multiplication, whose top byte is the count.
+        uint bits = __intCast<uint>(value);
+        bits = bits - ((bits >> 1) & 0x55555555u);
+        bits = (bits & 0x33333333u) + ((bits >> 2) & 0x33333333u);
+        bits = (bits + (bits >> 4)) & 0x0f0f0f0fu;
+        return (bits * 0x01010101u) >> 24;
     }
 }
 
@@ -10529,6 +10558,7 @@ __generic<T : __BuiltinIntegerType, let N : int>
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, shader5_sm_5_0)]
+[require(hgbc)]
 vector<uint, N> countbits(vector<T, N> value)
 {
     // Emulate 8-bit support
@@ -10583,6 +10613,8 @@ vector<uint, N> countbits(vector<T, N> value)
             __intrinsic_asm "%c = call $T0 @llvm.ctpop($0)\n%result = trunc $T0 %c to $TR";
         else
             __intrinsic_asm "%c = call $T0 @llvm.ctpop($0)\n%result = zext $T0 %c to $TR";
+    case hgbc:
+        VECTOR_MAP_UNARY(uint, N, countbits, value);
     default:
         VECTOR_MAP_UNARY(uint, N, countbits, value);
     }
@@ -12451,6 +12483,7 @@ __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T fmod(T x, T y)
 {
     // In HLSL, `fmod` returns a remainder.
@@ -12517,6 +12550,10 @@ T fmod(T x, T y)
         __intrinsic_asm "(($0) % ($1))";
     case llvm:
         __intrinsic_asm "%result = frem $0, $_1";
+    case hgbc:
+        // HGBC has no floating-point remainder instruction, so the remainder is computed as
+        // GPU drivers compute it. Like theirs, the result is NaN when `y` is zero or infinite.
+        return x - y * trunc(x / y);
     }
 }
 
@@ -12524,6 +12561,7 @@ __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, N> fmod(vector<T, N> x, vector<T, N> y)
 {
     __target_switch
@@ -12544,6 +12582,7 @@ __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T, N, M> fmod(matrix<T, N, M> x, matrix<T, N, M> y)
 {
     __target_switch
@@ -15190,6 +15229,7 @@ __generic<T : __BuiltinArithmeticType>
 __intrinsic_op($(kIROp_Mul))
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 T mul(T x, T y);
 
 // scalar-vector and vector-scalar
@@ -15197,12 +15237,14 @@ __generic<T : __BuiltinArithmeticType, let N : int>
 __intrinsic_op($(kIROp_Mul))
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, N> mul(vector<T, N> x, T y);
 
 __generic<T : __BuiltinArithmeticType, let N : int>
 __intrinsic_op($(kIROp_Mul))
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, N> mul(T x, vector<T, N> y);
 
 // scalar-matrix and matrix-scalar
@@ -15210,12 +15252,14 @@ __generic<T : __BuiltinArithmeticType, let N : int, let M :int>
 __intrinsic_op($(kIROp_Mul))
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T, N, M> mul(matrix<T, N, M> x, T y);
 
 __generic<T : __BuiltinArithmeticType, let N : int, let M :int>
 __intrinsic_op($(kIROp_Mul))
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T, N, M> mul(T x, matrix<T, N, M> y);
 
 // vector-vector (dot product)
@@ -15223,6 +15267,7 @@ matrix<T, N, M> mul(T x, matrix<T, N, M> y);
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T mul(vector<T, N> x, vector<T, N> y)
 {
     __target_switch
@@ -15238,6 +15283,7 @@ T mul(vector<T, N> x, vector<T, N> y)
 __generic<T : __BuiltinIntegerType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T mul(vector<T, N> x, vector<T, N> y)
 {
     __target_switch
@@ -15252,6 +15298,7 @@ T mul(vector<T, N> x, vector<T, N> y)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, M> mul(vector<T, N> left, matrix<T, N, M> right)
 {
     __target_switch
@@ -15280,6 +15327,7 @@ vector<T, M> mul(vector<T, N> left, matrix<T, N, M> right)
 __generic<T : __BuiltinIntegerType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, M> mul(vector<T, N> left, matrix<T, N, M> right)
 {
     __target_switch
@@ -15333,6 +15381,7 @@ vector<T, M> mul(vector<T, N> left, matrix<T, N, M> right)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> mul(matrix<T,N,M> left, vector<T,M> right)
 {
     __target_switch
@@ -15361,6 +15410,7 @@ vector<T,N> mul(matrix<T,N,M> left, vector<T,M> right)
 __generic<T : __BuiltinIntegerType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> mul(matrix<T,N,M> left, vector<T,M> right)
 {
     __target_switch
@@ -15414,6 +15464,7 @@ vector<T,N> mul(matrix<T,N,M> left, vector<T,M> right)
 __generic<T : __BuiltinFloatingPointType, let R : int, let N : int, let C : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T,R,C> mul(matrix<T,R,N> left, matrix<T,N,C> right)
 {
     __target_switch
@@ -15443,6 +15494,7 @@ matrix<T,R,C> mul(matrix<T,R,N> left, matrix<T,N,C> right)
 __generic<T : __BuiltinIntegerType, let R : int, let N : int, let C : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T,R,C> mul(matrix<T,R,N> left, matrix<T,N,C> right)
 {
     __target_switch
@@ -16232,6 +16284,7 @@ vector<T,N> rint(vector<T,N> x)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T round(T x)
 {
     __target_switch
@@ -16246,12 +16299,28 @@ T round(T x)
     };
     case wgsl: __intrinsic_asm "round";
     case llvm: __intrinsic_asm "%result = call $T0 @llvm.round($0)";
+    case hgbc:
+        // HGBC has no rounding instruction. A halfway value goes to its even neighbor, as D3D12
+        // and Vulkan drivers round it, so that host code and device code agree: 0.5 and 2.5
+        // round to 0 and 2, while 1.5 and 3.5 round to 2 and 4. We round the magnitude and
+        // restore the sign, so that -0.3 rounds to -0; a zero or a NaN is returned unchanged.
+        T rounded = floor(abs(x));
+        T fraction = abs(x) - rounded;
+        bool isOdd = rounded - T(2) * floor(rounded * T(0.5f)) != T(0);
+        if (fraction > T(0.5f) || (fraction == T(0.5f) && isOdd))
+            rounded = rounded + T(1);
+        if (x < T(0))
+            return -rounded;
+        if (x > T(0))
+            return rounded;
+        return x;
     }
 }
 
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, N> round(vector<T, N> x)
 {
     __target_switch
@@ -16271,6 +16340,7 @@ vector<T, N> round(vector<T, N> x)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T,N,M> round(matrix<T,N,M> x)
 {
     __target_switch
@@ -16778,6 +16848,7 @@ vector<T,N> sinpi(vector<T,N> x)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T smoothstep(T min, T max, T x)
 {
     __target_switch
@@ -16798,6 +16869,7 @@ T smoothstep(T min, T max, T x)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, N> smoothstep(vector<T, N> min, vector<T, N> max, vector<T, N> x)
 {
     __target_switch
@@ -16817,6 +16889,7 @@ vector<T, N> smoothstep(vector<T, N> min, vector<T, N> max, vector<T, N> x)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T, N, M> smoothstep(matrix<T, N, M> min, matrix<T, N, M> max, matrix<T, N, M> x)
 {
     __target_switch
@@ -16901,6 +16974,7 @@ matrix<T, N, M> sqrt(matrix<T, N, M> x)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T step(T y, T x)
 {
     __target_switch
@@ -16920,6 +16994,7 @@ T step(T y, T x)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> step(vector<T,N> y, vector<T,N> x)
 {
     __target_switch
@@ -16939,6 +17014,7 @@ vector<T,N> step(vector<T,N> y, vector<T,N> x)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T, N, M> step(matrix<T, N, M> y, matrix<T, N, M> x)
 {
     __target_switch
@@ -17110,6 +17186,7 @@ vector<T,N> tanpi(vector<T,N> x)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 [PreferRecompute]
 matrix<T, M, N> transpose(matrix<T, N, M> x)
 {
@@ -17133,6 +17210,7 @@ matrix<T, M, N> transpose(matrix<T, N, M> x)
 __generic<T : __BuiltinIntegerType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 [PreferRecompute]
 matrix<T, M, N> transpose(matrix<T, N, M> x)
 {
@@ -17151,6 +17229,7 @@ matrix<T, M, N> transpose(matrix<T, N, M> x)
 __generic<T : __BuiltinLogicalType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 [PreferRecompute]
 [OverloadRank(-1)]
 matrix<T, M, N> transpose(matrix<T, N, M> x)
@@ -17176,6 +17255,7 @@ matrix<T, M, N> transpose(matrix<T, N, M> x)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T trunc(T x)
 {
     __target_switch
@@ -17190,12 +17270,17 @@ T trunc(T x)
     };
     case wgsl: __intrinsic_asm "trunc";
     case llvm: __intrinsic_asm "%result = call $T0 @llvm.trunc($0)";
+    case hgbc:
+        // HGBC has no truncation instruction. Rounding toward zero is `ceil` for a negative
+        // value and `floor` for any other; a NaN takes the `floor` branch and stays NaN.
+        return x < T(0) ? ceil(x) : floor(x);
     }
 }
 
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, N> trunc(vector<T, N> x)
 {
     __target_switch
@@ -17216,6 +17301,7 @@ vector<T, N> trunc(vector<T, N> x)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T, N, M> trunc(matrix<T, N, M> x)
 {
     __target_switch

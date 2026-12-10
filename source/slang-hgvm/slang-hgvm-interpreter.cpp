@@ -3128,6 +3128,8 @@ private:
         case HGBCOpcode::Min:
         case HGBCOpcode::Max:
         case HGBCOpcode::Atan2:
+        case HGBCOpcode::And:
+        case HGBCOpcode::Or:
         case HGBCOpcode::Eql:
         case HGBCOpcode::Neq:
         case HGBCOpcode::Less:
@@ -3150,6 +3152,7 @@ private:
         case HGBCOpcode::Log:
         case HGBCOpcode::Log2:
         case HGBCOpcode::Any:
+        case HGBCOpcode::Select:
         case HGBCOpcode::ScalarTypeCast:
         case HGBCOpcode::BitCast:
         case HGBCOpcode::Param:
@@ -3625,6 +3628,36 @@ private:
             numericLayout.scalarType,
             numericLayout.laneCount,
             getValue(record.operands[3]).address);
+    }
+
+    /// Emits a choice between two values with direct addresses and a precomputed part size.
+    ///
+    /// Consider `%r : float3 = OpSelect bool3 %condition %a %b`: the staged record has three
+    /// four-byte parts, one for each condition lane. With a `bool` condition it has one part that
+    /// spans the whole result, so the same record chooses between two structs. The result takes
+    /// ownership of the managed handles it copies, as any other whole-value copy does.
+    void stageSelect(const HGBC::Record& record)
+    {
+        const TypeLayout& resultLayout = getTypeLayout(record.operands[0]);
+        const NumericLayout& conditionLayout = getNumericLayout(record.operands[2]);
+        uint32_t partByteSize = resultLayout.byteSize;
+        if (conditionLayout.laneCount != 1)
+        {
+            const NumericLayout& numericLayout = getNumericLayout(record.operands[0]);
+            SLANG_ASSERT(numericLayout.laneCount == conditionLayout.laneCount);
+            partByteSize = numericLayout.laneByteStride;
+        }
+
+        Address resultAddress = getValue(HGBC::getResultId(record)).address;
+        stageReleaseValue(resultAddress, resultLayout);
+        m_builder->emitSelect(
+            resultAddress,
+            getValue(record.operands[3]).address,
+            getValue(record.operands[4]).address,
+            getValue(record.operands[5]).address,
+            partByteSize,
+            conditionLayout.laneCount);
+        stageRetainValue(resultAddress, resultLayout);
     }
 
     /// Replaces one cast's type and value IDs with compact codes and direct addresses.
@@ -4976,6 +5009,8 @@ private:
                 case HGBCOpcode::Atan2:
                 case HGBCOpcode::Min:
                 case HGBCOpcode::Max:
+                case HGBCOpcode::And:
+                case HGBCOpcode::Or:
                 case HGBCOpcode::Eql:
                 case HGBCOpcode::Neq:
                 case HGBCOpcode::Less:
@@ -5003,6 +5038,9 @@ private:
                     break;
                 case HGBCOpcode::Any:
                     stageAny(record);
+                    break;
+                case HGBCOpcode::Select:
+                    stageSelect(record);
                     break;
                 case HGBCOpcode::ScalarTypeCast:
                 case HGBCOpcode::BitCast:
@@ -8640,6 +8678,33 @@ struct InterpreterState
         advance(header);
     }
 
+    /// Executes `OpSelect` as one copy per part, each from the value its condition byte picks.
+    ///
+    /// Consider `select(bool3(true, false, true), a, b)`: the result is `(a.x, b.y, a.z)`. Both
+    /// values were evaluated before this record, so unlike the scalar `?:` nothing is skipped,
+    /// and each part is copied as bytes, which keeps a NaN payload and the sign of a zero.
+    void executeSelect(const StagedRecord::Header& header)
+    {
+        SLANG_ASSERT(
+            header.recordWordCount == StagedRecord::getRecordWordCount<StagedRecord::Select>());
+        StagedRecord::Select record = readRecord<StagedRecord::Select>(programCounter);
+        uint32_t byteSize = record.partCount * record.partByteSize;
+        AddressRef<const uint8_t> condition =
+            resolveAddress<const uint8_t>(record.conditionAddress, record.partCount);
+        AddressRef<const uint8_t> ifTrue =
+            resolveAddress<const uint8_t>(record.trueAddress, byteSize);
+        AddressRef<const uint8_t> ifFalse =
+            resolveAddress<const uint8_t>(record.falseAddress, byteSize);
+        AddressRef<uint8_t> result = resolveAddress<uint8_t>(record.header.resultAddress, byteSize);
+        for (uint32_t partIndex = 0; partIndex < record.partCount; ++partIndex)
+        {
+            uint32_t byteOffset = partIndex * record.partByteSize;
+            const uint8_t* source = condition.get()[partIndex] ? ifTrue.get() : ifFalse.get();
+            std::memcpy(result.get() + byteOffset, source + byteOffset, record.partByteSize);
+        }
+        advance(header);
+    }
+
     /// Executes aggregate construction using its trailing precomputed member-copy entries.
     ///
     /// Consider both `{ true, 1.0f }` and an array containing those structs: frame creation has
@@ -10084,6 +10149,22 @@ struct InterpreterState
                 return;
             }
             SLANG_UNREACHABLE("validated OpBitXor has a non-integer staged type");
+        case HGBCOpcode::And:
+            // A Boolean lane is one byte, so the same test serves `bool3` and `int3` operands:
+            // a lane is true when it is nonzero, and the result lane is one or zero.
+            if constexpr (std::is_integral_v<T>)
+            {
+                executeBinaryLanes<T>(record, [](T left, T right) { return T(left && right); });
+                return;
+            }
+            SLANG_UNREACHABLE("validated OpAnd has a floating staged type");
+        case HGBCOpcode::Or:
+            if constexpr (std::is_integral_v<T>)
+            {
+                executeBinaryLanes<T>(record, [](T left, T right) { return T(left || right); });
+                return;
+            }
+            SLANG_UNREACHABLE("validated OpOr has a floating staged type");
         case HGBCOpcode::FDiv:
             if constexpr (kIsInterpreterFloatingPoint<T>)
             {
@@ -11725,6 +11806,8 @@ struct InterpreterState
                 case HGBCOpcode::Min:
                 case HGBCOpcode::Max:
                 case HGBCOpcode::Atan2:
+                case HGBCOpcode::And:
+                case HGBCOpcode::Or:
                     executeArithmetic(header);
                     break;
                 case HGBCOpcode::Eql:
@@ -11754,6 +11837,9 @@ struct InterpreterState
                     break;
                 case HGBCOpcode::Any:
                     executeAny(header);
+                    break;
+                case HGBCOpcode::Select:
+                    executeSelect(header);
                     break;
                 case HGBCOpcode::ScalarTypeCast:
                     executeScalarTypeCast(header);
