@@ -227,8 +227,7 @@ jobs:
           export COVERAGE_LCOV_FILE="$PWD/coverage.lcov"
           export COVERAGE_JSON_FILE="$PWD/coverage.json"
 
-          # Set SPIRV validation environment variables (same as regular CI)
-          export SLANG_RUN_SPIRV_VALIDATION=1
+          # Set SPIRV environment variables (same as regular CI)
           export SLANG_USE_SPV_SOURCE_LANGUAGE_UNKNOWN=1
 
           # Build slang-test arguments (same as regular CI)
@@ -313,8 +312,7 @@ jobs:
           # the expected layout.
           COVERAGE_LCOV_FILE: "coverage.lcov"
           COVERAGE_HTML_DIR: "coverage-html"
-          # Match regular CI's SPIRV validation settings.
-          SLANG_RUN_SPIRV_VALIDATION: "1"
+          # Match regular CI's SPIRV settings.
           SLANG_USE_SPV_SOURCE_LANGUAGE_UNKNOWN: "1"
           CONFIG: "RelWithDebInfo"
           # Ninja preset writes to build\; override the script's default

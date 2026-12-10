@@ -1,5 +1,5 @@
 // Test that a mesh shader generates PerPrimitiveNV decoration for OutputPrimitives
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage mesh -emit-spirv-directly -skip-spirv-validation
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage mesh -emit-spirv-directly
 
 // CHECK: OpDecorate %gl_PrimitiveID BuiltIn PrimitiveId
 // CHECK: OpDecorate %gl_PrimitiveID PerPrimitive{{NV|EXT}}
