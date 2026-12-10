@@ -238,7 +238,7 @@ static void cloneAnnotations(IRSpecContextBase* context, IRInst* clonedInst, IRI
     // distinguish kinds — otherwise the new annotations are silently dropped
     // from every non-differentiating program.
     static_assert(
-        int(AnnotationKind::CountOf) == 17,
+        int(AnnotationKind::CountOf) == 18,
         "AnnotationKind changed: revisit cloneAnnotations' wholesale-skip gate");
     if (context->getShared()->canPruneAutodiffLinkArtifacts())
         return;

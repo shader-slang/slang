@@ -248,10 +248,14 @@ enum class AnnotationKind
     // Optional evidence must be selected before deriving a pair type or looking up members.
     OptionalDifferentiableWitness = 16,
 
+    // Present, alongside BackwardDerivativeApply, when the apply hook is a user-written
+    // `__apply` function extension rather than one derived from the primal function.
+    UserBackwardDerivativeApply = 17,
+
     // Sentinel — keep last. `cloneAnnotations` in slang-ir-link.cpp
     // static_asserts against this value so that adding a kind forces a visit
     // to the pruning gate (see the note above this enum).
-    CountOf = 17,
+    CountOf = 18,
 };
 
 

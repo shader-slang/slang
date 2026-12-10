@@ -1249,7 +1249,8 @@ struct ForwardDiffTranslationContext
 
     bool checkIsPtrPairMethod(IRFuncType* funcType, SourceLoc diagnosticLoc)
     {
-        // Determine if a call without backward hooks should use "pointer pair method" mode.
+        // Determine if a call without a user-written __apply hook should use "pointer pair
+        // method" mode.
         // If any output (out/inout/ref parameter, or return value) is a differentiable pointer type
         // (conforms to IDifferentiablePtrType), we should not mark the call as mixed-differential
         // so that the transposition logic won't try to reverse it (doesn't make sense for
@@ -1402,13 +1403,18 @@ struct ForwardDiffTranslationContext
         SLANG_ASSERT(diffCalleeType);
         SLANG_RELEASE_ASSERT(diffCalleeType->getParamCount() == origCall->getArgCount());
 
-        // Calls with backward hooks must remain mixed so unzipping can replace the forward
-        // call with apply/remat/propagate, even for pointer-valued results. Consider a
+        // Calls with a user-written __apply hook must remain mixed so unzipping can replace the
+        // forward call with apply/remat/propagate, even for pointer-valued results. Consider a
         // Buffer.twice() operation with fwd_diff and __apply extensions: its returned gradient
         // buffer receives adjoints before the saved context propagates them to the input.
         // Treating that call as entirely primal would discard the context's backward work.
+        // Every differentiable function also has a compiler-derived apply association, which
+        // adds no backward work for a pointer result, so that one keeps pointer-pair mode.
+        auto userBackwardApply = this->diffTypeContext.tryGetAssociationOfKind(
+            primalCallee,
+            AnnotationKind::UserBackwardDerivativeApply);
         auto isPointerPairMethod =
-            !backwardApply && checkIsPtrPairMethod(calleeType, origCall->sourceLoc);
+            !userBackwardApply && checkIsPtrPairMethod(calleeType, origCall->sourceLoc);
 
         auto placeholderCallee = builder->getPoison(builder->getTypeKind());
         auto placeholderCall = builder->emitCallInst(nullptr, placeholderCallee, 0, nullptr);
