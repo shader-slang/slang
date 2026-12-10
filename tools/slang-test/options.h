@@ -121,6 +121,13 @@ struct Options
     // optimization level. It can be set from "-O0" through "-O3" and defaults to "-O0".
     Slang::String defaultOptimizationLevel = "-O0";
 
+    // The extra slangc options that slang-test adds to the command line of every test that
+    // invokes slangc, directly or through render-test. They come from `-g0` to `-g3`,
+    // `-obfuscate`, `-minimum-slang-optimization` and `-disable-non-essential-validations`. A
+    // nightly job uses them to run the whole suite with one more compiler option. The options
+    // come before the options of the test, so an option that the test sets itself has priority.
+    Slang::List<Slang::String> extraSlangArgs;
+
     bool emitSPIRVDirectly = true;
 
     // Whether to enable RHI device caching in render-test (default: true in slang-test)
