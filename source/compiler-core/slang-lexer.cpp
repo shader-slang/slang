@@ -77,6 +77,10 @@ TokenReader::TokenReader(Token const* begin, Token const* end, const EndOfFileTo
     {
         SLANG_RELEASE_ASSERT(endToken && rangeEnd);
         SLANG_ASSERT(rangeEnd.getPool() == endToken.getPool());
+        SLANG_ASSERT(rangeEnd.getPhysicalSpellingLength() == 0);
+        SLANG_ASSERT(rangeEnd.getLogicalSpellingLength() == 0);
+        SLANG_ASSERT(rangeEnd.getLeadingTrivia().getCount() == 0);
+        SLANG_ASSERT(rangeEnd.getTrailingTrivia().getCount() == 0);
         m_endOfFile = rangeEnd;
         m_endOfFile.m_loc = endToken.getLoc();
         m_endOfFile.m_flags = endToken.getFlags();
