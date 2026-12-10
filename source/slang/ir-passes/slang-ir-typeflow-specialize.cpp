@@ -3,7 +3,6 @@
 #include "slang-ir-any-value-marshalling.h"
 #include "slang-ir-inst-pass-base.h"
 #include "slang-ir-lower-dynamic-dispatch-insts.h"
-#include "slang-ir-lower-generate-and-map-array.h"
 #include "slang-ir-specialize.h"
 #include "slang-ir-translate.h"
 #include "slang-ir-typeflow-set.h"
@@ -1754,51 +1753,6 @@ struct TypeFlowSpecializationContext
                     discoverContext(func, workQueue);
 
         drainWorkQueue(workQueue);
-
-        // Phase 2: Functions called by `generateArray` and `mapArray`.
-        //
-        // Lowering an instruction can make its element function reachable, and that function
-        // can hold further instructions, so we repeat until propagation meets no more of them.
-        //
-        while (lowerPendingGenerateAndMapArray(workQueue))
-            drainWorkQueue(workQueue);
-    }
-
-    // Turn the `generateArray` and `mapArray` instructions that propagation has met into loops,
-    // enqueue their functions for propagation again, and return whether any function changed.
-    //
-    // Propagation follows `call` instructions, and the lowering phase passes tag arguments only
-    // to the callee of a `call`. A `generateArray` or `mapArray` calls its element function
-    // without a `call`, so we replace it with its loop, which makes the same calls through an
-    // ordinary `call`.
-    //
-    // We replace an instruction only after propagation has run out of work. Propagation is also
-    // what requests the derivative of each function it reaches, and a derivative is generated
-    // from these instructions rather than from their loops.
-    //
-    bool lowerPendingGenerateAndMapArray(WorkQueue<WorkItem>& workQueue)
-    {
-        HashSet<IRFunc*> loweredFuncs;
-        for (auto func : this->funcsWithGenerateOrMapArray)
-        {
-            if (lowerGenerateAndMapArray(func))
-                loweredFuncs.add(func);
-        }
-        this->funcsWithGenerateOrMapArray.clear();
-        if (loweredFuncs.getCount() == 0)
-            return false;
-
-        // Several contexts can share one function definition, so we enqueue a lowered function
-        // under every context that uses it.
-        for (auto context : this->availableContexts)
-        {
-            auto func = getFuncDefinitionForContext(context);
-            if (!loweredFuncs.contains(func))
-                continue;
-            for (auto block : func->getBlocks())
-                workQueue.enqueue(WorkItem(context, block));
-        }
-        return true;
     }
 
     void drainWorkQueue(WorkQueue<WorkItem>& workQueue)
@@ -1905,13 +1859,6 @@ struct TypeFlowSpecializationContext
         case kIROp_BitCast:
             diagnoseUnsupportedBitCast(inst);
             return;
-        case kIROp_GenerateArray:
-        case kIROp_MapArray:
-            // `lowerPendingGenerateAndMapArray` replaces the instruction with a loop once
-            // propagation runs out of other work.
-            if (auto func = getFuncDefinitionForContext(context))
-                this->funcsWithGenerateOrMapArray.add(func);
-            break;
         case kIROp_Load:
         case kIROp_RWStructuredBufferLoad:
         case kIROp_StructuredBufferLoad:
@@ -8543,11 +8490,6 @@ struct TypeFlowSpecializationContext
     // re-processing the same definition.
     //
     HashSet<IRFunc*> uniqueDefs;
-
-    // Function definitions in which propagation has met a `generateArray` or `mapArray` that
-    // `lowerPendingGenerateAndMapArray` has yet to replace with a loop.
-    //
-    HashSet<IRFunc*> funcsWithGenerateOrMapArray;
 
     SpecializationContext* specContext;
 };

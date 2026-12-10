@@ -906,6 +906,7 @@ return {
 	["constexprShrTargetDefined"] = 930,
 	["constexprDivTargetDefined"] = 931,
 	["constexprIRemTargetDefined"] = 932,
-	["generateArray"] = 933,
-	["mapArray"] = 934
+	["generateComposite"] = 933,
+	["mapComposite"] = 934,
+	["Decoration.loopIndependentIterations"] = 935
 }

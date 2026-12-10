@@ -97,7 +97,7 @@
 #include "slang/ir-passes/slang-ir-lower-dynamic-dispatch-insts.h"
 #include "slang/ir-passes/slang-ir-lower-dynamic-resource-heap.h"
 #include "slang/ir-passes/slang-ir-lower-enum-type.h"
-#include "slang/ir-passes/slang-ir-lower-generate-and-map-array.h"
+#include "slang/ir-passes/slang-ir-lower-generate-and-map-composite.h"
 #include "slang/ir-passes/slang-ir-lower-glsl-ssbo-types.h"
 #include "slang/ir-passes/slang-ir-lower-l-value-cast.h"
 #include "slang/ir-passes/slang-ir-lower-matrix-swizzle-store.h"
@@ -681,9 +681,9 @@ void calcRequiredLoweringPassSet(
     case kIROp_SumMatrixElements:
         result.sumVectorMatrix = true;
         break;
-    case kIROp_GenerateArray:
-    case kIROp_MapArray:
-        result.generateOrMapArray = true;
+    case kIROp_GenerateComposite:
+    case kIROp_MapComposite:
+        result.generateOrMapComposite = true;
         break;
     case kIROp_LateRequireCapability:
         result.lateRequireCapability = true;
@@ -1567,6 +1567,17 @@ Result linkAndOptimizeIR(
     if (requiredLoweringPassSet.lValueCast)
         SLANG_PASS(lowerLValueCast, targetProgram);
 
+    // `generateComposite` and `mapComposite` call a function once per element. We turn them into
+    // loops here, before specialization, so that specialization, dynamic dispatch and
+    // differentiation see only a loop of ordinary calls.
+    //
+    // #11917: Gated on `generateOrMapComposite` to skip this whole-module walk when the module
+    // has none of these instructions. They are produced only by the front end, from the
+    // intrinsics of the `slang.functional` module, so any instance is present before the
+    // `calcRequiredLoweringPassSet` scan that governs this call site.
+    if (requiredLoweringPassSet.generateOrMapComposite)
+        SLANG_PASS(lowerGenerateAndMapComposite);
+
     // Fill in the default matrix layout where the source left it unspecified. Must run before
     // specialization, so `row_major float4x4` and `float4x4` match as one type, and before
     // `lowerEnumType`, which erases the `MatrixLayoutMode` type this pass looks for.
@@ -1693,19 +1704,6 @@ Result linkAndOptimizeIR(
     }
     if (requiredLoweringPassSet.matrixSwizzleStore)
         SLANG_PASS(lowerMatrixSwizzleStores);
-
-    // `generateArray` and `mapArray` call a function once per array element. Specialization has
-    // already turned the ones in the functions it analyzed for dynamic dispatch into loops. We
-    // turn the rest into loops here, after the derivative functions are generated, so that
-    // every later pass sees only ordinary calls.
-    //
-    // #11917: Gated on `generateOrMapArray` to skip this whole-module walk when the module has
-    // none of these instructions. They are produced only by the front end, from the intrinsics
-    // of the `slang.functional` module, so any instance is present before the
-    // `calcRequiredLoweringPassSet` scan that governs this call site.
-    if (requiredLoweringPassSet.generateOrMapArray)
-        SLANG_PASS(lowerGenerateAndMapArray);
-
     SLANG_PASS(eliminateDeadCode, deadCodeEliminationOptions);
 
     // Only host C++ code can create and use class instances. Every class requires the capability

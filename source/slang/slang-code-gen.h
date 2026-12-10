@@ -93,7 +93,7 @@ struct RequiredLoweringPassSet
     bool sumVectorMatrix;
     bool lateRequireCapability;
     bool unresolvedMatrixLayout;
-    bool generateOrMapArray;
+    bool generateOrMapComposite;
 };
 
 /// A context for code generation in the compiler back-end

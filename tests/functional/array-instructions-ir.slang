@@ -1,45 +1,59 @@
-// Verify that `generate` and `map` on arrays produce their result with a single `generateArray`
-// or `mapArray` instruction, and that no such instruction is left once the pass that turns them
-// into loops has run. `sumFrom` is only ever passed as a value, so no pass reaches its
-// instructions before that one.
+// Verify the IR that `generate` and `map` on arrays go through:
+//
+// * each one produces its result with a single `generateComposite` or `mapComposite`
+//   instruction;
+// * the pass that runs before specialization turns every such instruction into a loop that is
+//   marked `[loopIndependentIterations]`; and
+// * the mark is still on the loop once the array operation has been specialized, inlined into
+//   `computeMain` and simplified, in the IR that reaches the target emitter.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry computeMain -stage compute -experimental-feature -dump-ir-before specializeModule -dump-ir-after lowerGenerateAndMapArray
+//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry computeMain -stage compute -experimental-feature -dump-ir-before lowerGenerateAndMapComposite -dump-ir-after lowerGenerateAndMapComposite
+//TEST:SIMPLE(filecheck=LOOP):-target hlsl -entry computeMain -stage compute -experimental-feature -dump-ir-after lowerGenerateAndMapComposite
+//TEST:SIMPLE(filecheck=EMIT):-target hlsl -entry computeMain -stage compute -experimental-feature -dump-ir-after checkUnsupportedInst
 
-// CHECK: ### BEFORE specializeModule:
-// CHECK-DAG: = generateArray(
-// CHECK-DAG: = mapArray(
-// CHECK: ### AFTER lowerGenerateAndMapArray:
-// CHECK-NOT: = generateArray(
-// CHECK-NOT: = mapArray(
+// CHECK: ### BEFORE lowerGenerateAndMapComposite:
+// CHECK-DAG: = generateComposite(
+// CHECK-DAG: = mapComposite(
+// CHECK: ### AFTER lowerGenerateAndMapComposite:
+// CHECK-NOT: = generateComposite(
+// CHECK-NOT: = mapComposite(
+
+// LOOP: ### AFTER lowerGenerateAndMapComposite:
+// LOOP: [loopIndependentIterations]
+// LOOP-NEXT: loop(
+// LOOP: [loopIndependentIterations]
+// LOOP-NEXT: loop(
+// LOOP: [loopIndependentIterations]
+// LOOP-NEXT: loop(
+
+// EMIT: ### AFTER checkUnsupportedInst:
+// EMIT: func %computeMain{{[[:space:]]*}}: Func(Void)
+// EMIT: [loopIndependentIterations]
+// EMIT-NEXT: loop(
+// EMIT: [loopIndependentIterations]
+// EMIT-NEXT: loop(
+// EMIT: [loopIndependentIterations]
+// EMIT-NEXT: loop(
 
 import slang.functional;
 
 RWStructuredBuffer<int> outputBuffer;
 
+// Returns `2 * value`.
 int twice(int value)
 {
     return value * 2;
 }
 
-// Returns the sum of `2 * (base + i)` for `i` from 0 to 3, which is `8 * base + 12`.
-int sumFrom(int base)
-{
-    let generated = Array<int, 4>.generate((int index) => base + index);
-    let mapped = generated.map(twice);
-    return mapped[0] + mapped[1] + mapped[2] + mapped[3];
-}
-
-int applyTwice(functype(int) -> int function, int value)
-{
-    return function(function(value));
-}
-
+// Writes `4 * base + 6`: element 3 of the array whose element `i` is `2 * (2 * base + i)`,
+// which is built with one `generate` and two `map` calls.
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain()
 {
     int base = outputBuffer[0];
     let generated = Array<int, 4>.generate((int index) => base + index);
-    let mapped = generated.map((int value) => value + base);
-    outputBuffer[0] = mapped[3] + applyTwice(sumFrom, base);
+    let mappedByLambda = generated.map((int value) => value + base);
+    let mappedByFunction = mappedByLambda.map(twice);
+    outputBuffer[0] = mappedByFunction[3];
 }

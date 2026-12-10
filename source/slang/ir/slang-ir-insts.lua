@@ -1141,15 +1141,18 @@ local insts = {
 	},
 	{ makeArray = {} },
 	{ makeArrayFromElement = { operands = { { "element" } } } },
-	-- `generateArray(elementFunc[, funcThis])` produces the array whose element at index `i` is
-	-- `elementFunc(funcThis, i)`, or `elementFunc(i)` when there is no `funcThis`. The calls are
-	-- made in index order. `lowerGenerateAndMapArray` turns the instruction into a loop.
-	{ generateArray = { min_operands = 1 } },
-	-- `mapArray(array, elementFunc[, funcThis])` produces the array whose element at index `i`
-	-- is `elementFunc(funcThis, array[i])`, or `elementFunc(array[i])` when there is no
-	-- `funcThis`. The calls are made in index order, and the result has as many elements as
-	-- `array`. `lowerGenerateAndMapArray` turns the instruction into a loop.
-	{ mapArray = { min_operands = 2 } },
+	-- `generateComposite(elementFunc[, funcThis])` produces the composite value whose element at
+	-- index `i` is `elementFunc(funcThis, i)`, or `elementFunc(i)` when there is no `funcThis`.
+	-- The calls are made in index order. The result is an array for now; vectors and matrices
+	-- still build their result with a loop in the `slang.functional` module.
+	-- `lowerGenerateAndMapComposite` turns the instruction into a loop before specialization.
+	{ generateComposite = { min_operands = 1 } },
+	-- `mapComposite(composite, elementFunc[, funcThis])` produces the composite value whose
+	-- element at index `i` is `elementFunc(funcThis, composite[i])`, or `elementFunc(composite[i])`
+	-- when there is no `funcThis`. The calls are made in index order, and the result has as many
+	-- elements as `composite`. Both are arrays for now, as for `generateComposite`.
+	-- `lowerGenerateAndMapComposite` turns the instruction into a loop before specialization.
+	{ mapComposite = { min_operands = 2 } },
 	{ makeCoopVector = {} },
 	{ makeCoopVectorFromValuePack = { operands = { { "valuePack" } } } },
 	{ makeCoopMatrixFromScalar = {} },
@@ -1888,6 +1891,11 @@ local insts = {
 			},
 			{ loopControl = { struct_name = "LoopControlDecoration", operands = { { "modeOperand", "IRConstant" } } } },
 			{ loopMaxIters = { struct_name = "LoopMaxItersDecoration", min_operands = 1 } },
+			-- A `loopIndependentIterations` decoration on a `loop` states that no iteration uses a value
+			-- that another iteration computes: the loop carries only its induction variable from one
+			-- iteration to the next, and each iteration stores only to memory that no other iteration
+			-- accesses. A function that the loop body calls can still have side effects of its own.
+			{ loopIndependentIterations = { struct_name = "LoopIndependentIterationsDecoration" } },
 			{
 				loopExitPrimalValue = {
 					struct_name = "LoopExitPrimalValueDecoration",

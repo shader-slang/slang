@@ -2450,10 +2450,10 @@ struct IRCoopMatMapElementIFunc : IRInst
     void setIFuncCall(IRFunc* func) { setOperand(1, func); }
 };
 
-/// Produces the array whose element at index `i` is the result of calling a function with `i`.
-/// The function object that the call is made on is an optional last operand.
+/// Produces the composite value whose element at index `i` is the result of calling a function
+/// with `i`. The function object that the call is made on is an optional last operand.
 FIDDLE()
-struct IRGenerateArray : IRInst
+struct IRGenerateComposite : IRInst
 {
     FIDDLE(leafInst())
     IRInst* getElementFunc() { return getOperand(0); }
@@ -2462,14 +2462,14 @@ struct IRGenerateArray : IRInst
     bool hasFuncThis() { return getOperandCount() > 1; }
 };
 
-/// Produces the array whose element at index `i` is the result of calling a function with
-/// element `i` of another array. The function object that the call is made on is an optional
-/// last operand.
+/// Produces the composite value whose element at index `i` is the result of calling a function
+/// with element `i` of another composite value. The function object that the call is made on is
+/// an optional last operand.
 FIDDLE()
-struct IRMapArray : IRInst
+struct IRMapComposite : IRInst
 {
     FIDDLE(leafInst())
-    IRInst* getArray() { return getOperand(0); }
+    IRInst* getComposite() { return getOperand(0); }
     IRInst* getElementFunc() { return getOperand(1); }
     IRInst* getFuncThis() { return getOperand(2); }
 

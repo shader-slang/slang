@@ -65,16 +65,16 @@ public extension<T, let N : int> Array<T, N>
     // Each instruction calls `call` once per element, in index order. `call` takes `function`
     // as its first argument when there is one.
 
-    __intrinsic_op(mapArray)
+    __intrinsic_op(mapComposite)
     internal static Array<U, N> __mapWithFunctor<U, TFunc>(
         This source,
         functype(TFunc, T) -> U call,
         TFunc function);
 
-    __intrinsic_op(mapArray)
+    __intrinsic_op(mapComposite)
     internal static Array<U, N> __mapWithFunction<U>(This source, functype(T) -> U call);
 
-    __intrinsic_op(generateArray)
+    __intrinsic_op(generateComposite)
     internal static This __generate<TFunc>(functype(TFunc, int) -> T call, TFunc function);
 }
 
