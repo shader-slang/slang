@@ -38,6 +38,9 @@ Type* unwrapModifiedType(Type* type);
 /// struct with an element or instance field that holds one. Consider `class Counter`:
 ///
 /// - `int` and `int[2]` hold no class reference.
+/// - `T`, `T.Element`, `IShape` and `This` stand for a type that only specialization determines,
+///   and a class can take its place. Such a type, and an aggregate such as `Optional<T>` or
+///   `T[2]`, holds no class reference that is known here, but can hold one after specialization.
 /// - `Optional<Counter>` and `Optional<Counter>[2]` hold only optional references. `none` is a
 ///   value of an optional reference, so such a type has a default value.
 /// - `Counter`, `Counter[2]` and `struct Holder { Counter counter; }` hold a required reference:
@@ -55,13 +58,36 @@ Type* unwrapModifiedType(Type* type);
 enum class HeldClassReferenceKind
 {
     None,
+    PossibleAfterSpecialization,
     Optional,
     Required,
 };
 
+/// Return whether a value of a type of `kind` is known to hold a class reference, optional or
+/// required, without regard to what specialization puts in the place of a generic parameter.
+inline bool isKnownToHoldClassReference(HeldClassReferenceKind kind)
+{
+    return kind >= HeldClassReferenceKind::Optional;
+}
+
+/// Remembers the kinds that `getHeldClassReferenceKind` has computed, for a caller that asks
+/// about the same types many times.
+struct HeldClassReferenceKindCache
+{
+    // The kind of a type depends on the fields of the structs that the type is made of, so a
+    // cache is valid only when those declarations are checked. Lowering keeps a cache, because
+    // it runs on a checked module. Semantic checking keeps none, because it can ask about a
+    // struct while a field of the struct is still without its type.
+    Dictionary<Type*, HeldClassReferenceKind> kinds;
+};
+
 /// Return the kind of class reference that a value of `type` holds, which is `Required` if the
-/// value holds both optional and required references.
-HeldClassReferenceKind getHeldClassReferenceKind(ASTBuilder* astBuilder, Type* type);
+/// value holds both optional and required references. The answer is looked up in `cache`, and
+/// recorded there, if the caller passes one.
+HeldClassReferenceKind getHeldClassReferenceKind(
+    ASTBuilder* astBuilder,
+    Type* type,
+    HeldClassReferenceKindCache* cache = nullptr);
 
 OrderedDictionary<GenericTypeParamDeclBase*, List<Type*>> getCanonicalGenericConstraints(
     ASTBuilder* builder,

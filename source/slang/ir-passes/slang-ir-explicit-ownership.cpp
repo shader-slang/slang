@@ -135,26 +135,11 @@ void removeKeepAliveMarkersIn(IRInst* parent)
     }
 }
 
-struct ExplicitOwnershipContext
+struct ExplicitOwnershipPass
 {
-    explicit ExplicitOwnershipContext(IRModule* module)
-        : m_module(module)
+    ExplicitOwnershipPass(IRModule* module, ExplicitOwnershipContext& context)
+        : m_module(module), m_context(context)
     {
-    }
-
-    // ## Reference-holding types
-
-    /// Return whether a value of `type` holds at least one counted reference. We cache the
-    /// answer of `holdsCountedReferences`, because the pass asks it for every instruction.
-    bool containsReference(IRInst* type)
-    {
-        if (!type)
-            return false;
-        if (auto cached = m_containsReferenceCache.tryGetValue(type))
-            return *cached;
-        bool result = holdsCountedReferences((IRType*)type);
-        m_containsReferenceCache[type] = result;
-        return result;
     }
 
     // ## Destroy functions
@@ -188,29 +173,24 @@ struct ExplicitOwnershipContext
         // fields hold in front of it:
         //
         //         endDeinit(%this)
-        //         release(load(get_field_addr(%this, buffer)))
         //         release(load(get_field_addr(%this, socket)))
+        //         release(load(get_field_addr(%this, buffer)))
         //         freeObject(%this)
         //
         // The deinitializer has run by then, so it still finds a value in every field. The
-        // fields are released in the reverse order of their declarations, which is the order
-        // in which the variables of a scope are released. Releasing a field may destroy the
-        // object it refers to in turn; each back end decides how deep such nested destruction
-        // may go before it defers objects to a worklist.
+        // fields are released in the order of their declarations. Releasing a field may
+        // destroy the object it refers to in turn; each back end decides how deep such nested
+        // destruction may go before it defers objects to a worklist.
         auto object = freeObject->getOperand(0);
         auto classType = cast<IRClassType>(unwrapAttributedType(object->getDataType()));
 
         IRBuilder builder(m_module);
         builder.setInsertBefore(freeObject);
 
-        List<IRStructField*> fields;
         for (auto field : classType->getFields())
-            fields.add(field);
-        fields.reverse();
-        for (auto field : fields)
         {
             auto fieldType = field->getFieldType();
-            if (!containsReference(fieldType))
+            if (!holdsCountedReferences(m_context, fieldType))
                 continue;
             // The fields of an object are addressed through the reference to it.
             auto fieldAddress = builder.emitFieldAddress(object, field->getKey());
@@ -219,17 +199,6 @@ struct ExplicitOwnershipContext
     }
 
     // ## Lifetimes of local variables
-
-    /// Return whether releasing a value of `type` can run code of the program. We cache the
-    /// answer of `canReleaseRunUserCode`, because the pass asks it for every marker.
-    bool isReleaseObservable(IRInst* type)
-    {
-        if (auto cached = m_isReleaseObservableCache.tryGetValue(type))
-            return *cached;
-        bool result = canReleaseRunUserCode((IRType*)type);
-        m_isReleaseObservableCache[type] = result;
-        return result;
-    }
 
     /// Remove the `keepAliveUntilHere` markers of `func` that do not extend a lifetime, and
     /// return the others, which the pass treats as uses of their operands.
@@ -264,7 +233,7 @@ struct ExplicitOwnershipContext
         for (auto keepAlive : keepAlives)
         {
             auto value = keepAlive->getOperand(0);
-            if (isReleaseObservable(value->getDataType()))
+            if (canReleaseRunUserCode(m_context, value->getDataType()))
             {
                 observedKeepAlives.add(keepAlive);
                 continue;
@@ -723,7 +692,7 @@ struct ExplicitOwnershipContext
             {
                 if (auto store = as<IRStore>(inst))
                 {
-                    if (containsReference(store->getVal()->getDataType()))
+                    if (holdsCountedReferences(m_context, store->getVal()->getDataType()))
                         stores.add(store);
                     continue;
                 }
@@ -734,11 +703,11 @@ struct ExplicitOwnershipContext
                 }
                 if (auto variable = as<IRVar>(inst))
                 {
-                    if (containsReference(variable->getDataType()->getValueType()))
+                    if (holdsCountedReferences(m_context, variable->getDataType()->getValueType()))
                         variables.add(variable);
                     continue;
                 }
-                if (!containsReference(inst->getDataType()))
+                if (!holdsCountedReferences(m_context, inst->getDataType()))
                     continue;
                 if (as<IRParam>(inst))
                 {
@@ -951,7 +920,7 @@ struct ExplicitOwnershipContext
         {
             auto update = cast<IRUpdateElement>(inst);
             auto replacedType = update->getElementValue()->getDataType();
-            if (!containsReference(replacedType))
+            if (!holdsCountedReferences(m_context, replacedType))
                 continue;
             builder.setInsertBefore(update);
             auto accessChain = update->getAccessChain();
@@ -991,8 +960,8 @@ struct ExplicitOwnershipContext
     }
 
     IRModule* m_module;
-    Dictionary<IRInst*, bool> m_containsReferenceCache;
-    Dictionary<IRInst*, bool> m_isReleaseObservableCache;
+    // What the pass has found out about types; see `ExplicitOwnershipContext`.
+    ExplicitOwnershipContext& m_context;
 
     // The state below describes the function that `processFunction` is working on.
 
@@ -1004,48 +973,69 @@ struct ExplicitOwnershipContext
     Dictionary<IRInst*, Index> m_instOrder;
 };
 
-/// Return whether `type` is a reference type according to `isReference`, or an aggregate with an
-/// element of such a type. The aggregates are the ones whose values hold their elements inline:
-/// structs, arrays and tuples.
-template<typename IsReference>
-bool holdsReferenceOfKind(IRType* type, const IsReference& isReference)
+/// Return whether `type` satisfies `matches`, or is an aggregate with an element of a type that
+/// does. The aggregates are the ones whose values hold their elements inline: structs, arrays
+/// and tuples.
+template<typename TypePredicate>
+bool holdsValueOfMatchingType(IRType* type, const TypePredicate& matches)
 {
     if (!type)
         return false;
-    if (isReference(type))
+    if (matches(type))
         return true;
     switch (type->getOp())
     {
     case kIROp_StructType:
         for (auto field : cast<IRStructType>(type)->getFields())
         {
-            if (holdsReferenceOfKind(field->getFieldType(), isReference))
+            if (holdsValueOfMatchingType(field->getFieldType(), matches))
                 return true;
         }
         return false;
     case kIROp_ArrayType:
-        return holdsReferenceOfKind(cast<IRArrayType>(type)->getElementType(), isReference);
+        return holdsValueOfMatchingType(cast<IRArrayType>(type)->getElementType(), matches);
     case kIROp_TupleType:
         for (UInt i = 0; i < type->getOperandCount(); i++)
         {
-            if (holdsReferenceOfKind((IRType*)type->getOperand(i), isReference))
+            if (holdsValueOfMatchingType((IRType*)type->getOperand(i), matches))
                 return true;
         }
         return false;
     case kIROp_AttributedType:
-        return holdsReferenceOfKind(cast<IRAttributedType>(type)->getBaseType(), isReference);
+        return holdsValueOfMatchingType(cast<IRAttributedType>(type)->getBaseType(), matches);
     default:
         return false;
     }
 }
 
+/// Return the answer that `cache` records for `type`, or the result of `computeAnswer`, which
+/// is then recorded.
+template<typename ComputeAnswer>
+bool getOrComputeAnswer(
+    Dictionary<IRType*, bool>& cache,
+    IRType* type,
+    const ComputeAnswer& computeAnswer)
+{
+    if (auto cachedAnswer = cache.tryGetValue(type))
+        return *cachedAnswer;
+    bool answer = computeAnswer();
+    cache[type] = answer;
+    return answer;
+}
+
 } // namespace
 
-bool holdsCountedReferences(IRType* type)
+bool holdsCountedReferences(ExplicitOwnershipContext& context, IRType* type)
 {
-    return holdsReferenceOfKind(
+    return getOrComputeAnswer(
+        context.holdsCountedReferencesCache,
         type,
-        [](IRType* candidate) { return candidate->getOp() == kIROp_ClassType; });
+        [&]()
+        {
+            return holdsValueOfMatchingType(
+                type,
+                [](IRType* candidate) { return candidate->getOp() == kIROp_ClassType; });
+        });
 }
 
 bool CountedReferenceOpPolicy::isElementwiseOp(IROp op) const
@@ -1056,18 +1046,25 @@ bool CountedReferenceOpPolicy::isElementwiseOp(IROp op) const
 bool CountedReferenceOpPolicy::doesOpAffectType(IROp op, IRType* type) const
 {
     SLANG_RELEASE_ASSERT(isElementwiseOp(op));
-    return holdsCountedReferences(type);
+    return holdsCountedReferences(m_context, type);
 }
 
-bool holdsComReferences(IRType* type)
+bool holdsComReferences(ExplicitOwnershipContext& context, IRType* type)
 {
-    return holdsReferenceOfKind(
+    return getOrComputeAnswer(
+        context.holdsComReferencesCache,
         type,
-        [](IRType* candidate) { return isComInterfaceType(candidate); });
+        [&]()
+        {
+            return holdsValueOfMatchingType(
+                type,
+                [](IRType* candidate) { return isComInterfaceType(candidate); });
+        });
 }
 
-/// Return whether destroying an object of `classType` runs a deinitializer.
-static bool runsDeinitializer(IRClassType* classType)
+/// Return whether the class `classType` has a deinitializer, which destroying an object of the
+/// class runs.
+static bool hasDeinitializer(IRClassType* classType)
 {
     // The destroy function of a class is the one place that says what destroying an object of
     // the class does. The front end emits it with a `beginDeinit` in front of the call of the
@@ -1087,11 +1084,14 @@ static bool runsDeinitializer(IRClassType* classType)
     return false;
 }
 
-/// Return whether releasing a value of `type` can run code of the program, given that the
-/// classes in `visitedClasses` are already being examined.
-static bool canReleaseRunUserCodeImpl(IRType* type, HashSet<IRClassType*>& visitedClasses)
+/// Return whether releasing a value of `type` may run a deinitializer, or release a COM
+/// reference, given that the classes in `visitedClasses` are already being examined.
+static bool mayRunDeinitializerOnRelease(
+    ExplicitOwnershipContext& context,
+    IRType* type,
+    HashSet<IRClassType*>& visitedClasses)
 {
-    return holdsReferenceOfKind(
+    return holdsValueOfMatchingType(
         type,
         [&](IRType* candidate)
         {
@@ -1104,30 +1104,42 @@ static bool canReleaseRunUserCodeImpl(IRType* type, HashSet<IRClassType*>& visit
             // the classes and fields that are still to be visited.
             if (!visitedClasses.add(classType))
                 return false;
-            if (runsDeinitializer(classType))
+            if (hasDeinitializer(classType))
                 return true;
             for (auto field : classType->getFields())
             {
                 // Freeing an object releases the COM references in its fields, and the object
                 // behind a COM interface can run any code when its last reference is released.
                 auto fieldType = field->getFieldType();
-                if (holdsComReferences(fieldType) ||
-                    canReleaseRunUserCodeImpl(fieldType, visitedClasses))
+                if (holdsComReferences(context, fieldType) ||
+                    mayRunDeinitializerOnRelease(context, fieldType, visitedClasses))
                     return true;
             }
             return false;
         });
 }
 
-bool canReleaseRunUserCode(IRType* type)
+bool canReleaseRunUserCode(ExplicitOwnershipContext& context, IRType* type)
 {
-    HashSet<IRClassType*> visitedClasses;
-    return canReleaseRunUserCodeImpl(type, visitedClasses);
+    return getOrComputeAnswer(
+        context.canReleaseRunUserCodeCache,
+        type,
+        [&]()
+        {
+            HashSet<IRClassType*> visitedClasses;
+            return mayRunDeinitializerOnRelease(context, type, visitedClasses);
+        });
 }
 
 bool isUndefinedValueWithArbitraryContents(IRInst* value)
 {
-    return as<IRUndefined>(value) && !holdsCountedReferences(value->getDataType());
+    if (!as<IRUndefined>(value))
+        return false;
+
+    // The passes that ask about an undefined value do so for few instructions, and they run
+    // while the types of the module still change, so they share no context.
+    ExplicitOwnershipContext context;
+    return !holdsCountedReferences(context, value->getDataType());
 }
 
 void removeKeepAliveMarkers(IRModule* module)
@@ -1137,18 +1149,21 @@ void removeKeepAliveMarkers(IRModule* module)
 
 void removeUnobservedKeepAliveMarkers(IRModule* module)
 {
-    ExplicitOwnershipContext context(module);
+    // Type legalization changes the types of the module between this pass and
+    // `insertExplicitOwnership`, so the two do not share a context.
+    ExplicitOwnershipContext context;
+    ExplicitOwnershipPass pass(module, context);
     for (auto inst : module->getGlobalInsts())
     {
         if (auto func = as<IRFunc>(inst))
-            context.collectObservedKeepAlives(func);
+            pass.collectObservedKeepAlives(func);
     }
 }
 
-void insertExplicitOwnership(IRModule* module)
+void insertExplicitOwnership(IRModule* module, ExplicitOwnershipContext& context)
 {
-    ExplicitOwnershipContext context(module);
-    context.processModule();
+    ExplicitOwnershipPass pass(module, context);
+    pass.processModule();
 }
 
 } // namespace Slang

@@ -165,7 +165,7 @@ inline void slang_destroyObject(SlangObjectHeader* object, SlangDestroyObjectFun
     // once its own object is destroyed.
     static thread_local int depth = 0;
     static thread_local SlangObjectHeader* pending = nullptr;
-    const int kMaxDestroyDepth = 64;
+    const int kMaxDestroyDepth = 32;
     if (depth >= kMaxDestroyDepth)
     {
         // Nothing refers to a queued object any more, and its destroy function has not started,

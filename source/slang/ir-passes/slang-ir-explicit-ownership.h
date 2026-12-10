@@ -64,8 +64,7 @@
 //
 // A `retain` or `release` that the pass emits applies to a value of any reference-holding type,
 // and stands for every reference the value holds. `expandAggregateOps` replaces the ones on
-// aggregates with instructions on the references themselves. A `release` drops the references
-// of an aggregate from its last element to its first.
+// aggregates with instructions on the references themselves, in the order of the elements.
 //
 // ## Lifetimes of local variables
 //
@@ -92,6 +91,7 @@
 
 #pragma once
 
+#include "core/slang-basic.h"
 #include "slang-ir-expand-aggregate-ops.h"
 
 namespace Slang
@@ -100,8 +100,28 @@ struct IRInst;
 struct IRModule;
 struct IRType;
 
+/// Remembers the answers of `holdsCountedReferences`, `holdsComReferences` and
+/// `canReleaseRunUserCode`, which the passes that work with counted references ask about the
+/// same types for every instruction.
+struct ExplicitOwnershipContext
+{
+    // An answer depends on the fields of the structs and classes that a type is made of, and on
+    // whether the destroy function of a class runs a deinitializer. A context is therefore
+    // valid for as long as no pass changes or removes those: `insertExplicitOwnership`,
+    // `foldRetainRelease` and `expandAggregateOps` do neither, so a target runs them with one
+    // context.
+    //
+    // Each dictionary maps a type to the answer of the function it is named after. A function
+    // records only the answer for the type it was asked about, not the answers for the types it
+    // visits on the way: the walk of `canReleaseRunUserCode` answers "no" for a class that it
+    // is already examining, which is not the answer for that class on its own.
+    Dictionary<IRType*, bool> holdsCountedReferencesCache;
+    Dictionary<IRType*, bool> holdsComReferencesCache;
+    Dictionary<IRType*, bool> canReleaseRunUserCodeCache;
+};
+
 /// Add explicit `retain` and `release` instructions for every counted reference in `module`.
-void insertExplicitOwnership(IRModule* module);
+void insertExplicitOwnership(IRModule* module, ExplicitOwnershipContext& context);
 
 /// Remove every `keepAliveUntilHere` marker from `module`. A target that cannot represent class
 /// instances has no reference whose release a marker could delay, so it removes the markers
@@ -118,15 +138,23 @@ void removeUnobservedKeepAliveMarkers(IRModule* module);
 /// a reference to a class instance or because it is an aggregate with a reference-holding
 /// element. For example, `struct Holder { Node node; int count; }` holds one reference, and
 /// `Node[4]` holds four.
-bool holdsCountedReferences(IRType* type);
+bool holdsCountedReferences(ExplicitOwnershipContext& context, IRType* type);
 
 /// Describes `retain` and `release` to `expandAggregateOps`: both apply to every counted
 /// reference that their operand holds, so each affects exactly the types for which
 /// `holdsCountedReferences` is true.
 struct CountedReferenceOpPolicy : ElementwiseOpPolicy
 {
+    explicit CountedReferenceOpPolicy(ExplicitOwnershipContext& context)
+        : m_context(context)
+    {
+    }
+
     bool isElementwiseOp(IROp op) const override;
     bool doesOpAffectType(IROp op, IRType* type) const override;
+
+private:
+    ExplicitOwnershipContext& m_context;
 };
 
 /// Return whether a value of `type` holds at least one reference to a COM interface, either
@@ -135,7 +163,7 @@ struct CountedReferenceOpPolicy : ElementwiseOpPolicy
 /// `insertExplicitOwnership` does not count COM references. The C++ back end holds each of them
 /// in a `ComPtr`, which releases its reference when it is assigned another one, so overwriting a
 /// value of such a type can lower the count of an object without a `release` in the IR.
-bool holdsComReferences(IRType* type);
+bool holdsComReferences(ExplicitOwnershipContext& context, IRType* type);
 
 /// Return whether releasing a value of `type` can run code of the program, which makes the
 /// point of the release observable.
@@ -143,7 +171,7 @@ bool holdsComReferences(IRType* type);
 /// A release runs such code when it destroys an object of a class that declares `__deinit`, or
 /// an object that holds, directly or through other objects, a reference to an object of such a
 /// class or a COM reference.
-bool canReleaseRunUserCode(IRType* type);
+bool canReleaseRunUserCode(ExplicitOwnershipContext& context, IRType* type);
 
 /// Return whether `value` is an undefined value (`Poison` or `LoadFromUninitializedMemory`) whose
 /// contents nothing depends on, so that a pass may leave out a store of it.

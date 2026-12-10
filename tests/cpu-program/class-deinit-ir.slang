@@ -126,14 +126,14 @@ class Owner
     }
 }
 
-// The destroy function releases the fields from the last to the first.
+// The destroy function releases the fields in the order of their declarations.
 //
 // IR: nameHint("Owner.$destroy")
-// IR: get_field_addr(%{{.*}}, %second)
+// IR: get_field_addr(%{{.*}}, %first)
 // IR: release(
 // IR: get_field_addr(%{{.*}}, %plain)
 // IR: release(
-// IR: get_field_addr(%{{.*}}, %first)
+// IR: get_field_addr(%{{.*}}, %second)
 // IR: release(
 // IR-NEXT: freeObject(
 

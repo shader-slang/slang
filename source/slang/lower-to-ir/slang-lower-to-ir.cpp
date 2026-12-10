@@ -543,6 +543,10 @@ struct SharedIRGenContext
     // The local variables that hold by-value parameters whose type can hold a class reference.
     List<IRVar*> paramVarsThatCanHoldClassReference;
 
+    // The kinds of class reference that the types of this module hold; lowering asks for the
+    // kind of the type of every local variable, assignment and parameter.
+    HeldClassReferenceKindCache heldClassReferenceKindCache;
+
     void setGlobalValue(Decl* decl, LoweredValInfo value)
     {
         globalEnv.mapDeclToValue[decl] = value;
@@ -3432,76 +3436,21 @@ LoweredValInfo createVar(IRGenContext* context, IRType* type, Decl* decl = nullp
     return LoweredValInfo::ptr(irAlloc);
 }
 
-/// Return whether a value of `type` can hold a class reference once concrete types have taken
-/// the place of the generic parameters and interfaces that `type` mentions. The types in
-/// `visitedTypes` are already being examined.
-static bool canTypeHoldClassReferenceImpl(
-    ASTBuilder* astBuilder,
-    Type* type,
-    HashSet<Type*>& visitedTypes,
-    UInt nestingDepth)
+/// Return the kind of class reference that a value of `type` holds; see
+/// `HeldClassReferenceKind`.
+static HeldClassReferenceKind getHeldClassReferenceKind(IRGenContext* context, Type* type)
 {
-    // We answer "no" only for a type whose values we know in full: an `enum`, and an `Optional`,
-    // array, tuple or struct whose members all answer "no". A builtin type such as `int`,
-    // `float3` or `Texture2D` is a struct without fields. Every other type is a class, or stands
-    // for a type that only specialization determines, such as `T`, `T.Element`, `IShape` or
-    // `This`, and a class can take its place.
-    type = unwrapModifiedType(type);
-
-    // A type that we met before adds nothing: had one of its members been able to hold a
-    // reference, the walk would have ended there. Substitution can create a distinct type at
-    // every level, as in `struct Box<T> { Box<Box<T>> next; }`, so we also stop at the nesting
-    // limit, which ordinary type validation diagnoses at the use of such a type.
-    if (!type || !visitedTypes.add(type) || nestingDepth >= kMaxTypeNestingDepth)
-        return false;
-
-    auto canMemberHold = [&](Type* memberType) {
-        return canTypeHoldClassReferenceImpl(
-            astBuilder,
-            memberType,
-            visitedTypes,
-            nestingDepth + 1);
-    };
-
-    if (auto optionalType = as<OptionalType>(type))
-        return canMemberHold(optionalType->getValueType());
-    if (auto arrayType = as<ArrayExpressionType>(type))
-        return canMemberHold(arrayType->getElementType());
-    if (auto tupleType = as<TupleType>(type))
-    {
-        // The members of `Tuple<each T>` are known only after specialization.
-        if (!as<ConcreteTypePack>(tupleType->getTypePack()))
-            return true;
-        for (Index i = 0; i < tupleType->getMemberCount(); i++)
-        {
-            if (canMemberHold(tupleType->getMember(i)))
-                return true;
-        }
-        return false;
-    }
-    if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
-    {
-        if (auto baseStructType = findBaseStructType(astBuilder, structDeclRef))
-        {
-            if (canMemberHold(baseStructType))
-                return true;
-        }
-        for (auto fieldDeclRef : getFields(astBuilder, structDeclRef, MemberFilterStyle::Instance))
-        {
-            if (canMemberHold(getType(astBuilder, fieldDeclRef)))
-                return true;
-        }
-        return false;
-    }
-    return !isDeclRefTypeOf<EnumDecl>(type);
+    return getHeldClassReferenceKind(
+        context->astBuilder,
+        type,
+        &context->shared->heldClassReferenceKindCache);
 }
 
-/// Return whether a value of `type` can hold a class reference once concrete types have taken
-/// the place of the generic parameters and interfaces that `type` mentions.
-static bool canTypeHoldClassReference(ASTBuilder* astBuilder, Type* type)
+/// Return whether a value of `type` holds a class reference, or can hold one once concrete
+/// types have taken the place of the generic parameters and interfaces that `type` mentions.
+static bool canTypeHoldClassReference(IRGenContext* context, Type* type)
 {
-    HashSet<Type*> visitedTypes;
-    return canTypeHoldClassReferenceImpl(astBuilder, type, visitedTypes, 0);
+    return getHeldClassReferenceKind(context, type) != HeldClassReferenceKind::None;
 }
 
 /// Return whether `decl` is a local variable that can hold a class reference, which keeps the
@@ -3519,7 +3468,7 @@ static bool canLocalVarHoldClassReference(IRGenContext* context, VarDeclBase* de
     // released like any other temporary.
     return isLocalVar(decl) && !isFunctionStaticVarDecl(decl) &&
            !decl->hasModifier<LocalTempVarModifier>() &&
-           canTypeHoldClassReference(context->astBuilder, decl->getType());
+           canTypeHoldClassReference(context, decl->getType());
 }
 
 /// Emit `keepAliveUntilHere` for `varVal`, the value of a local variable, at every exit of the
@@ -7411,7 +7360,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         auto paramDecl = as<ParamDecl>(decl);
         return paramDecl && leftVal.flavor == LoweredValInfo::Flavor::Ptr &&
                leftVal.val->findDecoration<IRInParamProxyVarDecoration>() &&
-               canTypeHoldClassReference(context->astBuilder, paramDecl->getType());
+               canTypeHoldClassReference(context, paramDecl->getType());
     }
 
     LoweredValInfo visitAssignExpr(AssignExpr* expr)
@@ -12917,8 +12866,8 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
                     // The member for the base type holds the class references of the base, which
                     // constructors must initialize like those of any other field.
-                    if (getHeldClassReferenceKind(context->astBuilder, superType.type) !=
-                            HeldClassReferenceKind::None &&
+                    if (isKnownToHoldClassReference(
+                            getHeldClassReferenceKind(context, superType.type)) &&
                         !superKey->findDecoration<IRHoldsClassReferenceDecoration>())
                         subBuilder->addDecoration(superKey, kIROp_HoldsClassReferenceDecoration);
                 }
@@ -12956,8 +12905,8 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // constructors. We record the fact on the key here, where the AST type of the field
             // is still at hand; for a field of type `Box<Counter>`, the IR type is only a
             // `specialize`.
-            if (getHeldClassReferenceKind(context->astBuilder, fieldDecl->getType()) !=
-                HeldClassReferenceKind::None)
+            if (isKnownToHoldClassReference(
+                    getHeldClassReferenceKind(context, fieldDecl->getType())))
                 subBuilder->addDecoration(fieldKey, kIROp_HoldsClassReferenceDecoration);
 
             for (auto mod : fieldDecl->modifiers)
@@ -14168,7 +14117,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
         auto builder = subContext->irBuilder;
         auto object = getSimpleVal(subContext, subContext->thisVal);
-        if (auto deinitDecl = findClassDeinitFunc(classDecl))
+        if (auto deinitDecl = classDecl->findFirstDirectMemberDeclOfType<DeinitDecl>())
         {
             auto deinitDeclRef = createDefaultSpecializedDeclRef(subContext, nullptr, deinitDecl)
                                      .as<FunctionDeclBase>();
@@ -14400,8 +14349,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     paramInfo.decl || (paramInfo.isReturnDestination && as<ConstructorDecl>(decl));
                 if (isCheckedOutParam &&
                     paramInfo.actualParamPassingModeToUse == ParamPassingMode::Out &&
-                    getHeldClassReferenceKind(context->astBuilder, paramInfo.type) !=
-                        HeldClassReferenceKind::None)
+                    isKnownToHoldClassReference(getHeldClassReferenceKind(context, paramInfo.type)))
                     subBuilder->addDecoration(irParam, kIROp_HoldsClassReferenceDecoration);
 
                 // We will also add a name hint to the parameter. This will
@@ -14496,7 +14444,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                             // which then holds it until the function returns; see
                             // `keepAssignedParamVarsAliveUntilReturn`.
                             if (paramInfo.decl &&
-                                canTypeHoldClassReference(context->astBuilder, paramInfo.type))
+                                canTypeHoldClassReference(context, paramInfo.type))
                                 context->shared->paramVarsThatCanHoldClassReference.add(irLocal);
                         }
                     }

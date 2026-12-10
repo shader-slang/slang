@@ -291,18 +291,18 @@ fields
   init 3
   work
   deinit owner of 1 2 3
-  deinit 3
-  deinit 2
   deinit 1
+  deinit 2
+  deinit 3
 nested owners
   init 10
   init 20
   work
   deinit tree
-  deinit branch 2
-  deinit 20
   deinit branch 1
   deinit 10
+  deinit branch 2
+  deinit 20
 aggregate fields
   init 1
   init 2
@@ -313,14 +313,14 @@ aggregate fields
   init 7
   init 8
   work
-  deinit 8
-  deinit 6
-  deinit 7
-  deinit 4
-  deinit 5
+  deinit 1
   deinit 2
   deinit 3
-  deinit 1
+  deinit 4
+  deinit 5
+  deinit 6
+  deinit 7
+  deinit 8
 aggregate variables
   init 1
   init 2

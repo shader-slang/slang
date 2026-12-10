@@ -5018,13 +5018,13 @@ static NodeBase* parseConstructorDecl(Parser* parser, void* /*userData*/)
 /// Parse a deinitializer, `__deinit { ... }`, as a member function without parameters.
 static NodeBase* parseDeinitDecl(Parser* parser, void* /*userData*/)
 {
-    // We represent a deinitializer as an ordinary member function, so that checking, lowering
-    // and linking treat its body like the body of any other method. The function gets a name
-    // that user code cannot spell, so nothing can call it, and `isDeinitFunc` recognizes it by
-    // that name. We leave its source location invalid, so that the caller fills in the location
-    // of the `__deinit` keyword.
-    FuncDecl* decl = parser->astBuilder->create<FuncDecl>();
-    decl->nameAndLoc.name = getName(parser, kDeinitFuncName);
+    // A `DeinitDecl` is a `FuncDecl`, so that checking, lowering and linking treat its body
+    // like the body of any other method. The function gets a name that user code cannot spell,
+    // so nothing can call it; the name lets the redeclaration check find a second deinitializer
+    // of the same class and gives the function its linkage name. We leave its source location
+    // invalid, so that the caller fills in the location of the `__deinit` keyword.
+    DeinitDecl* decl = parser->astBuilder->create<DeinitDecl>();
+    decl->nameAndLoc.name = getName(parser, "$deinit");
 
     // A deinitializer has no parameter list, because nothing calls it. A programmer who knows
     // `__init()` is likely to write `__deinit()`, so we report that form by name, and skip the
@@ -5670,11 +5670,15 @@ static ParamDecl* parseAttributeParamDecl(Parser* parser)
 // exact `ASTNodeType` checks instead of ranges that account for subclasses.
 // For example, both nodes in HLSL `class Outer { class Inner { int x; }; };`
 // must be checked as structs. The AST nodes themselves keep their actual types.
+// We report a `DeinitDecl` as `FuncDecl` for the same reason: `__deinit { ... }` may appear
+// where a member function may, and its body may declare what the body of a function may.
 // TODO (#13499): Declaration nesting validity belongs in semantic checking, not the parser.
 static ASTNodeType getDeclTypeForNestingValidity(ASTNodeType declType)
 {
     if (SyntaxClass<NodeBase>(declType).isSubClassOf<StructDecl>())
         return ASTNodeType::StructDecl;
+    if (SyntaxClass<NodeBase>(declType).isSubClassOf<FuncDecl>())
+        return ASTNodeType::FuncDecl;
     return declType;
 }
 

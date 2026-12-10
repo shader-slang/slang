@@ -696,7 +696,7 @@ int areaOfMadeShape(IShapeFactory factory)
 // --- Destroying an object
 
 // Destroying an object runs its deinitializer, which can still read every field, and then
-// releases the fields, the one declared last first.
+// releases the fields in the order of their declarations.
 class Owner
 {
     Guard first;

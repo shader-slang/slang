@@ -174,3 +174,20 @@ class DeinitializerWithResult
 */
     }
 }
+
+// The body of a deinitializer may declare what the body of a function may, so it cannot
+// declare a function.
+class DeinitializerWithNestedFunction
+{
+    int id;
+
+    __deinit
+    {
+        void helper() {}
+/*CHECK:
+             ^^^^^^ E30102
+             ^^^^^^ function is not allowed here.
+*/
+        id = 0;
+    }
+}

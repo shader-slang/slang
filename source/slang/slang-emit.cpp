@@ -2893,9 +2893,12 @@ Result linkAndOptimizeIR(
     // instruction per reference, which is the form the emitter implements.
     if (doesTargetSupportClassInstances(targetRequest))
     {
-        SLANG_PASS(insertExplicitOwnership);
-        SLANG_PASS(foldRetainRelease);
-        SLANG_PASS(expandAggregateOps, CountedReferenceOpPolicy());
+        // The three passes ask the same questions about the same types, and none of them
+        // changes a type, so they share what they find out.
+        ExplicitOwnershipContext ownershipContext;
+        SLANG_PASS(insertExplicitOwnership, ownershipContext);
+        SLANG_PASS(foldRetainRelease, ownershipContext);
+        SLANG_PASS(expandAggregateOps, CountedReferenceOpPolicy(ownershipContext));
         validateIRModuleIfEnabled(codeGenContext, irModule);
     }
 
