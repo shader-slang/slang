@@ -6,6 +6,8 @@
 // a raw token with its leading and trailing trivia. Each occurrence carries its
 // own location and whitespace flags. `TokenPool` owns the shared records for
 // spellings and trivia, so the pool must outlive the occurrences that use them.
+// The generated wrappers give those occurrences a more specific kind.
+// For example, `RawIdentifier` is a lexeme and `IdentifierToken` can carry trivia.
 
 #include "core/slang-array-view.h"
 #include "core/slang-basic.h"
@@ -111,8 +113,9 @@ struct Lexeme
 
     /// Returns the location and the extent of the physical spelling in bytes.
     ///
-    /// The end is one byte past the spelling. For a synthesized lexeme, this extent is
-    /// based on the supplied spelling. An occurrence without a location has an invalid range.
+    /// The end is one byte past the spelling. A synthesized lexeme uses the supplied spelling.
+    /// A token loaded from a module uses its stored logical spelling for both forms.
+    /// An occurrence without a location has an invalid range.
     SourceRange getSpellingRange() const
     {
         return m_loc.isValid() ? SourceRange(m_loc, m_loc + getPhysicalSpellingLength())
@@ -344,8 +347,9 @@ public:
 
     /// Interns a token with trivia in the supplied order.
     ///
-    /// The raw lexeme and all trivia objects must belong to this pool. Trivia
-    /// must describe the bytes immediately before or after the raw lexeme.
+    /// Requires a nonempty raw lexeme and trivia objects from this pool. The leading and
+    /// trailing trivia describe the bytes immediately before and after the raw lexeme.
+    /// The caller can reuse the arrays after the call.
     Token createToken(
         RawToken raw,
         ConstArrayView<const LexemeObj*> leading = {},
@@ -353,7 +357,7 @@ public:
 
     /// Creates a token without trivia, using `spelling` for both spellings.
     ///
-    /// Requires a raw token kind.
+    /// Requires a raw token kind. The supplied bytes define the spelling at `loc`.
     Token createToken(
         TokenType kind,
         UnownedStringSlice spelling,
@@ -370,8 +374,8 @@ public:
 
     /// Returns the unconsumed second `>` from a `>>` token in this pool.
     ///
-    /// Requires logical spelling `>>` with the second `>` at the last byte
-    /// of the physical spelling.
+    /// Requires logical spelling `>>` and a physical spelling of at least two bytes
+    /// ending at the second `>`.
     ///
     /// In `Box<Box<int>>`, the first `>` closes the inner argument list. Its leading trivia
     /// belongs to the consumed text. The returned token starts at the second `>` in the

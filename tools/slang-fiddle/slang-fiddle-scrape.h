@@ -23,8 +23,7 @@ class Node : public Val
 public:
 };
 
-// Grouping Tokens and Trivia
-
+/// A token and its balanced-delimiter skip count, shared by copies of a parser cursor.
 class TokenWithTriviaNode : public RefObject
 {
 public:
@@ -34,6 +33,7 @@ public:
     Count skipCount = 0;
 };
 
+/// Refers to the token at one position in Fiddle's token stream.
 struct TokenWithTrivia
 {
 public:
@@ -57,7 +57,9 @@ public:
 
     Count getSkipCount() const { return node ? node->skipCount : 0; }
 
-    /// Consumes the first `>` of a `>>`, leaving the second as lookahead.
+    /// Consumes the first `>` of a `>>` without moving the cursor.
+    ///
+    /// All cursors referring to the same node see the second `>` in its place.
     void consumeFirstGreater() const
     {
         SLANG_RELEASE_ASSERT(getType() == TokenType::OpRsh);
