@@ -206,6 +206,184 @@ temporaries
   made 4
   deinit 4
   in body
+temporaries until the end of the full expression
+  init 1
+  made 1
+  use id 1
+  deinit 1
+  after field of a temporary
+  init 2
+  made 2
+  init 3
+  made 3
+  use id 5
+  deinit 3
+  deinit 2
+  after two temporaries
+  init 4
+  init 5
+  use id 9
+  deinit 5
+  deinit 4
+  after property and subscript
+  init 6
+  made 6
+  in callee
+  use id 6
+  deinit 6
+  after default argument
+temporaries of initializers and assignments
+  init 1
+  made 1
+  init 2
+  made 2
+  deinit 1
+  declared 2
+  init 3
+  made 3
+  init 4
+  made 4
+  deinit 3
+  declared 4
+  init 5
+  made 5
+  init 6
+  made 6
+  deinit 4
+  deinit 5
+  assigned 6
+  init 7
+  made 7
+  use id 7
+  deinit 7
+  static 7
+  deinit 6
+  deinit 2
+temporaries of return and throw
+  init 1
+  init 2
+  made 2
+  use id 2
+  deinit 2
+  deferred
+  deinit 1
+  returned 2
+  init 3
+  init 4
+  made 4
+  error for 4
+  deinit 4
+  deinit 3
+  caught
+temporaries of conditions
+  init 1
+  made 1
+  use id 1
+  deinit 1
+  if body
+  init 10
+  made 10
+  use id 10
+  deinit 10
+  while body
+  init 11
+  made 11
+  use id 11
+  deinit 11
+  do body
+  init 20
+  made 20
+  use id 20
+  deinit 20
+  init 30
+  made 30
+  use id 30
+  deinit 30
+  for body
+  init 1
+  made 1
+  use id 1
+  deinit 1
+  init 31
+  made 31
+  use id 31
+  deinit 31
+  init 40
+  made 40
+  use id 40
+  deinit 40
+  case
+temporaries of conditional operands
+  init 1
+  made 1
+  use id 1
+  deinit 1
+  after ?:
+  init 2
+  made 2
+  use id 2
+  use id 3
+  deinit 2
+  in body
+  after &&
+  in body
+  after ||
+  init 5
+  made 5
+  use id 5
+  deinit 5
+  after nested ?:
+  init 7
+  use id 1
+  deinit 7
+  after optional
+  use id 0
+  after ?:
+  after &&
+  init 4
+  made 4
+  use id 4
+  deinit 4
+  in body
+  after ||
+  init 6
+  made 6
+  use id 6
+  use id 6
+  deinit 6
+  after nested ?:
+  use id 0
+  after optional
+  init 9
+  init 1
+  made 1
+  use id 1
+  deinit 1
+  after ?:
+  init 2
+  made 2
+  picked 2
+  use id 9
+  after ?:
+  picked 9
+  deinit 2
+  deinit 9
+temporaries and errors
+  init 1
+  made 1
+  use id 3
+  deinit 1
+  no error
+  init 1
+  made 1
+  deinit 1
+  caught
+temporaries in generic code
+  use id 4
+  use id 9
+  deinit square 3
+  deinit square 2
+  area 13
 parameters
   init 8
   use 8

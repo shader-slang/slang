@@ -1136,13 +1136,15 @@ local insts = {
 	{ endDeinit = { operands = { { "object" } } } },
 	-- `keepAliveUntilHere(value)` marks the earliest point at which the references that `value`
 	-- holds may be released. Lowering emits it where a local variable that can hold a class
-	-- reference goes out of scope or is assigned, because scopes are no longer known when the
-	-- ownership pass decides where each value is released. A variable whose type is a generic
-	-- parameter or an interface can hold one after specialization, so `value` need not hold a
-	-- reference. The instruction changes no count and generates no code: the ownership pass
-	-- treats it as a use of `value` and then removes it. A target that cannot represent class
-	-- instances removes the instruction right after linking (`removeKeepAliveMarkers`), so no
-	-- back end sees it.
+	-- reference goes out of scope or is assigned, and where the full expression that created a
+	-- temporary ends, because scopes and full expressions are no longer known when the
+	-- ownership pass decides where each value is released. `value` may have any type. A value
+	-- whose type is a generic parameter or an interface can hold a reference after
+	-- specialization, so `value` need not hold one, and a marker on an `Optional` that is
+	-- `none` has no effect. The instruction changes no count and generates no code: the
+	-- ownership pass treats it as a use of `value` and then removes it. A target that cannot
+	-- represent class instances removes the instruction right after linking
+	-- (`removeKeepAliveMarkers`), so no back end sees it.
 	{ keepAliveUntilHere = { operands = { { "value" } } } },
 	{ globalValueRef = { operands = { { "value" } } } },
 	{ makeUInt64 = { operands = { { "low" }, { "high" } } } },

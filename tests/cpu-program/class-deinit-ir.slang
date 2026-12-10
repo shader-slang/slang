@@ -263,6 +263,114 @@ void holdProduct<M : IMaker>(M maker)
     work();
 }
 
+[noinline]
+Guard makeGuard()
+{
+    return new Guard(6);
+}
+
+[noinline]
+void useId(int id)
+{
+    printf("id %d\n", id);
+}
+
+// The result of a call that no variable holds is a temporary. Lowering marks it where the full
+// expression ends, here behind the call of `useId`, although the read of `id` is its last use.
+//
+// LOWER-LABEL: nameHint("useTemporary")
+// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// LOWER: call %useId(
+// LOWER-NEXT: keepAliveUntilHere([[TEMP]])
+//
+// IR-LABEL: nameHint("useTemporary")
+// IR: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// IR: call %useId(
+// IR-NEXT: release([[TEMP]])
+[noinline]
+void useTemporary()
+{
+    useId(makeGuard().id);
+}
+
+// A temporary of an operand that only one path evaluates reaches the end of the full
+// expression as an `Optional` that is `none` on the other path.
+//
+// LOWER-LABEL: nameHint("useConditionalTemporary")
+// LOWER: [[NONE:%[0-9a-zA-Z_]+]]{{.*}}: Optional(%Guard){{.*}}= makeOptionalNone
+// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// LOWER: [[SOME:%[0-9a-zA-Z_]+]]{{.*}}: Optional(%Guard){{.*}}= makeOptionalValue([[TEMP]])
+// LOWER: unconditionalBranch({{.*}}, [[SOME]])
+// LOWER: unconditionalBranch({{.*}}, [[NONE]])
+// LOWER: param [[SLOT:%[0-9a-zA-Z_]+]]{{.*}}: Optional(%Guard)
+// LOWER: call %useId(
+// LOWER-NEXT: keepAliveUntilHere([[SLOT]])
+[noinline]
+void useConditionalTemporary(bool flag)
+{
+    useId(flag ? makeGuard().id : 0);
+}
+
+// The value of `?:` takes over the result of the call, and the caller takes over the value of
+// `?:`, so no temporary is left to mark.
+//
+// LOWER-LABEL: nameHint("pickGuard")
+// LOWER-NOT: Optional
+// LOWER-NOT: keepAliveUntilHere
+// LOWER: return_val
+[noinline]
+Guard pickGuard(bool flag, Guard other)
+{
+    return flag ? makeGuard() : other;
+}
+
+struct GuardList
+{
+    __subscript(int index) -> Guard
+    {
+        get { return new Guard(index); }
+    }
+}
+
+// A subscript is a call expression that lowers to a call of its getter. The result is one
+// temporary, with one marker.
+//
+// LOWER-LABEL: nameHint("useElement")
+// LOWER: [[ELEMENT:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// LOWER: call %useId(
+// LOWER-NEXT: keepAliveUntilHere([[ELEMENT]])
+// LOWER-NEXT: return_val
+[noinline]
+void useElement(GuardList list)
+{
+    useId(list[2].id);
+}
+
+[noinline]
+T identity<T>(T value)
+{
+    return value;
+}
+
+void consume<each T>(expand each T values)
+{
+}
+
+// The pattern of `expand` is evaluated inside the instruction, once for each element of the
+// pack, so the marker of a temporary of the pattern is inside it as well. The element takes
+// over the result of the outer call.
+//
+// LOWER-LABEL: nameHint("forwardEach")
+// LOWER: [[INNER:%[0-9a-zA-Z_]+]]{{.*}}= call
+// LOWER: [[ELEMENT:%[0-9a-zA-Z_]+]]{{.*}}= call
+// LOWER-NEXT: keepAliveUntilHere([[INNER]])
+// LOWER-NEXT: yield([[ELEMENT]])
+[noinline]
+void forwardEach<each T>(expand each T values)
+{
+    consume(expand identity(identity(each values)));
+}
+
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain()
@@ -279,4 +387,11 @@ void computeMain()
     IntMaker intMaker;
     intMaker.value = 5;
     holdProduct(intMaker);
+
+    useTemporary();
+    useConditionalTemporary(true);
+    let picked = pickGuard(false, makeGuard());
+    GuardList list;
+    useElement(list);
+    forwardEach(1, 2.0f);
 }

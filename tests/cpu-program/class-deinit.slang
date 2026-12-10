@@ -410,9 +410,10 @@ void useGuard(Guard g)
     printf("  use %d\n", g.id);
 }
 
-// A value that no variable holds is released once the expression that uses it is done with
-// it: before the next statement runs, and before the body of an `if` whose condition used it.
-// A temporary that is an argument stays alive for the whole call.
+// A value that no variable holds is a temporary. It is released when the full expression that
+// created it has been evaluated: before the next statement runs, and before the body of an
+// `if` whose condition created it. A temporary that is an argument stays alive for the whole
+// call.
 [noinline]
 void testTemporaries()
 {
@@ -426,6 +427,189 @@ void testTemporaries()
     printf("  after method call %d\n", id);
     if (makeGuard(4).getId() > 0)
         printf("  in body\n");
+}
+
+[noinline]
+int useId(int id)
+{
+    printf("  use id %d\n", id);
+    return id;
+}
+
+// Every read of `fresh` and every subscript creates an object.
+struct GuardSource
+{
+    int first;
+
+    property Guard fresh
+    {
+        get { return new Guard(first); }
+    }
+
+    __subscript(int offset) -> Guard
+    {
+        get { return new Guard(first + offset); }
+    }
+}
+
+[noinline]
+int idOrDefault(int id = makeGuard(6).id)
+{
+    printf("  in callee\n");
+    return id;
+}
+
+// A temporary stays alive until the end of the full expression, also when its last use comes
+// earlier: `useId` runs after the id has been read from the object, and before the object is
+// destroyed. The temporaries of a full expression are released in the reverse order of their
+// creation. The value that a getter returns and the value of a default argument are
+// temporaries like the result of any other call.
+[noinline]
+void testTemporariesUntilEndOfFullExpression()
+{
+    useId(makeGuard(1).id);
+    printf("  after field of a temporary\n");
+    useId(makeGuard(2).getId() + makeGuard(3).getId());
+    printf("  after two temporaries\n");
+    let source = GuardSource(4);
+    useId(source.fresh.id + source[1].id);
+    printf("  after property and subscript\n");
+    useId(idOrDefault());
+    printf("  after default argument\n");
+}
+
+// The initial value of a variable and an assignment are full expressions. The variable takes
+// over the value that it is given, which is therefore no temporary. An assignment releases the
+// old value of the variable before the temporaries of the statement are released.
+[noinline]
+void testTemporariesOfInitializersAndAssignments()
+{
+    let first = makeGuard(makeGuard(1).id + 1);
+    printf("  declared %d\n", first.id);
+    var second = makeGuard(makeGuard(3).id + 1);
+    printf("  declared %d\n", second.id);
+    second = makeGuard(makeGuard(5).id + 1);
+    printf("  assigned %d\n", second.id);
+    static int id = useId(makeGuard(7).id);
+    printf("  static %d\n", id);
+}
+
+// The temporaries of the operand of `return` are released once the value to return has been
+// computed, which is before the `defer` statements run and the variables are released.
+[noinline]
+int testTemporaryOfReturnOperand()
+{
+    let local = new Guard(1);
+    defer { printf("  deferred\n"); }
+    return useId(makeGuard(2).id);
+}
+
+[noinline]
+GuardError errorFor(int id)
+{
+    printf("  error for %d\n", id);
+    return GuardError.Failed;
+}
+
+// The same holds for the operand of `throw`.
+[noinline]
+void testTemporaryOfThrowOperand() throws GuardError
+{
+    let local = new Guard(3);
+    throw errorFor(makeGuard(4).id);
+}
+
+// The condition of `if`, `while`, `do`, `for` and `switch`, and the step of a `for`, are full
+// expressions: their temporaries are released before the body or the next iteration runs.
+[noinline]
+void testTemporariesOfConditions()
+{
+    if (useId(makeGuard(1).id) > 0)
+        printf("  if body\n");
+    int count = 0;
+    while (useId(makeGuard(10 + count).id) < 11)
+    {
+        printf("  while body\n");
+        count++;
+    }
+    do
+    {
+        printf("  do body\n");
+    } while (useId(makeGuard(20).id) < 0);
+    for (int i = 0; useId(makeGuard(30 + i).id) < 31; i += useId(makeGuard(1).id))
+        printf("  for body\n");
+    switch (useId(makeGuard(40).id))
+    {
+    case 40:
+        printf("  case\n");
+        break;
+    default:
+        break;
+    }
+}
+
+// An operand of `?:`, `&&` or `||` that is not evaluated creates no temporary. One that is
+// evaluated creates temporaries that stay alive until the end of the full expression, like
+// those of any other operand, whether the type of the temporary is a class or an `Optional`.
+[noinline]
+void testTemporariesOfConditionalOperands(bool flag)
+{
+    useId(flag ? makeGuard(1).id : 0);
+    printf("  after ?:\n");
+    if (flag && useId(makeGuard(2).id) > 0 && useId(3) > 0)
+        printf("  in body\n");
+    printf("  after &&\n");
+    if (flag || useId(makeGuard(4).id) > 0)
+        printf("  in body\n");
+    printf("  after ||\n");
+    useId(flag ? (flag ? makeGuard(5).id : 0) : useId(makeGuard(6).id));
+    printf("  after nested ?:\n");
+    useId(flag ? (maybeGuard(7).hasValue ? 1 : 0) : 0);
+    printf("  after optional\n");
+}
+
+// The value of `?:` is a temporary when the value of an operand is one. It is released at the
+// end of the full expression, unless the caller or a variable takes it over.
+[noinline]
+Guard pickGuard(bool flag, Guard other)
+{
+    useId((flag ? makeGuard(1) : other).id);
+    printf("  after ?:\n");
+    return flag ? makeGuard(2) : other;
+}
+
+[noinline]
+void testValueOfConditionalOperands()
+{
+    let other = new Guard(9);
+    let made = pickGuard(true, other);
+    printf("  picked %d\n", made.id);
+    let same = pickGuard(false, other);
+    printf("  picked %d\n", same.id);
+}
+
+[noinline]
+int idOrThrow(int id, bool fail) throws GuardError
+{
+    if (fail)
+        throw GuardError.Failed;
+    return id;
+}
+
+// When a call throws, the temporaries that the full expression has created so far are
+// released on the way out.
+[noinline]
+void testTemporariesAndErrors(bool fail) throws GuardError
+{
+    useId(makeGuard(1).id + try idOrThrow(2, fail));
+    printf("  no error\n");
+}
+
+// The rules are the same in generic code, where the type of a temporary is an associated type.
+[noinline]
+int areaOfTemporaries<F : IShapeFactory>(F factory, bool flag)
+{
+    return useId(factory.make(2).area()) + useId(flag ? factory.make(3).area() : 0);
 }
 
 [noinline]
@@ -1081,6 +1265,38 @@ export __extern_cpp int main()
     testDoCatch(true);
     printf("temporaries\n");
     testTemporaries();
+    printf("temporaries until the end of the full expression\n");
+    testTemporariesUntilEndOfFullExpression();
+    printf("temporaries of initializers and assignments\n");
+    testTemporariesOfInitializersAndAssignments();
+    printf("temporaries of return and throw\n");
+    printf("  returned %d\n", testTemporaryOfReturnOperand());
+    do
+    {
+        try testTemporaryOfThrowOperand();
+    }
+    catch (GuardError e)
+    {
+        printf("  caught\n");
+    }
+    printf("temporaries of conditions\n");
+    testTemporariesOfConditions();
+    printf("temporaries of conditional operands\n");
+    testTemporariesOfConditionalOperands(true);
+    testTemporariesOfConditionalOperands(false);
+    testValueOfConditionalOperands();
+    printf("temporaries and errors\n");
+    do
+    {
+        try testTemporariesAndErrors(false);
+        try testTemporariesAndErrors(true);
+    }
+    catch (GuardError e)
+    {
+        printf("  caught\n");
+    }
+    printf("temporaries in generic code\n");
+    printf("  area %d\n", areaOfTemporaries(SquareFactory(), true));
     printf("parameters\n");
     testParameters();
     printf("arguments\n");

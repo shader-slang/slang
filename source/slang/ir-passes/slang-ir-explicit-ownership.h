@@ -78,6 +78,16 @@
 // interface, because such a variable can hold a class reference once the code is specialized.
 // The pass treats a marker as a use of its operand, and removes the markers when it is done.
 //
+// ## Lifetimes of temporaries
+//
+// The result of a call that no variable takes over is a temporary, which stays alive until the
+// full expression that contains the call has been evaluated: in `useHandle(makeFile().handle)`
+// the file is closed after `useHandle` has returned. Lowering marks every such result with
+// `keepAliveUntilHere` at the end of its full expression, the result of the last call first.
+// The result of a call in an operand that is evaluated only on some paths, such as the second
+// operand of `?:`, reaches its marker in a value of type `Optional<T>` that is `none` on the
+// other paths. Releasing a `none` releases nothing, so the pass needs no special case for it.
+//
 // A program can tell when an object is destroyed only if destroying it runs code of the
 // program: the deinitializer of its class, the destruction of another object whose class has
 // one, or the release of a COM reference in a field (see `canReleaseRunUserCode`). The pass
