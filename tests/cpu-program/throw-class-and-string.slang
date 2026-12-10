@@ -2,9 +2,9 @@
 
 // The result of a function that `throws` holds either the value or the error. A class reference,
 // a COM reference and a `String` cannot be packed into the bytes of an `AnyValue`, so a result
-// with such a value or error has a field of each type. Each case creates class instances on both
-// paths, and `main` prints the number of instances that are still alive at the end, which must
-// be zero.
+// with such a value or error has a field of each type. Most cases create class instances, on
+// the path that returns and on the path that throws, and `main` prints the number of instances
+// that are still alive at the end, which must be zero.
 
 int64_t liveObjectCount()
 {

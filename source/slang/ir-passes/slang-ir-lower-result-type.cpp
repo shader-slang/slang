@@ -25,6 +25,11 @@ struct ResultTypeLoweringContext
     {
     }
 
+    /// The struct that a `Result<T, E>` is lowered to. Besides the tag, the struct has one of
+    /// two layouts. When both types are plain data, the value and the error share
+    /// `anyValueField`, and there is no `valueField` or `errorField`. Otherwise there is no
+    /// `anyValueField`; the struct has an `errorField`, and a `valueField` unless the value
+    /// type is `void`.
     struct LoweredResultTypeInfo : public RefObject
     {
         IRType* resultType = nullptr;
@@ -33,10 +38,6 @@ struct ResultTypeLoweringContext
         IRType* valueType = nullptr;
         IRType* errorType = nullptr;
         IRStructField* tagField = nullptr;
-
-        // The value and the error share one `AnyValue` when both types can be packed into
-        // one. Otherwise the struct has a field of each type; `valueField` is absent when the
-        // value type is `void`.
         IRType* anyValueType = nullptr;
         IRStructField* anyValueField = nullptr;
         IRStructField* valueField = nullptr;
@@ -91,8 +92,9 @@ struct ResultTypeLoweringContext
         auto errorSize = getAnyValueSize(errorType, targetProgram->getTargetReq());
 
         // An `AnyValue` holds plain bytes. A type with a negative size has no layout as bytes,
-        // as a class reference or a `String`, and a COM reference is counted by the `ComPtr`
-        // that holds it, so a result with such a value or error has a field of each type.
+        // as a class reference, or a `String` on a target that emits C++, and a COM reference
+        // is counted by the `ComPtr` that holds it, so a result with such a value or error has
+        // a field of each type.
         bool isPlainData = valueSize >= 0 && errorSize >= 0 && !holdsComReferences(valueType) &&
                            !holdsComReferences(errorType);
         if (isPlainData)
