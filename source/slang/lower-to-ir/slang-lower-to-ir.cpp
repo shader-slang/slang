@@ -995,7 +995,8 @@ LoweredValInfo emitCallToDeclRef(
     IRType* funcType,
     UInt argCount,
     IRInst* const* args,
-    const TryClauseEnvironment& tryEnv)
+    const TryClauseEnvironment& tryEnv,
+    bool foldFailureDiagnosed = false)
 {
     SLANG_ASSERT(funcType);
 
@@ -1014,11 +1015,14 @@ LoweredValInfo emitCallToDeclRef(
             return LoweredValInfo::simple(args[0]);
         }
         auto intrinsicOp = IROp(getIntrinsicOp(funcDecl, intrinsicOpModifier));
+        IRInst* inst{};
         switch (intrinsicOp)
         {
         case kIROp_GetOffsetPtr:
             SLANG_ASSERT(argCount == 2);
-            return LoweredValInfo::simple(builder->emitGetOffsetPtr(args[0], args[1]));
+            inst = builder->emitGetOffsetPtr(args[0], args[1]);
+            break;
+
         case kIROp_CastToVoid:
             // A `(void)expr` cast (the builtin `__init(T)` on `void`) has no data
             // content: it evaluates `expr` for its side effects and yields `void`.
@@ -1027,11 +1031,18 @@ LoweredValInfo emitCallToDeclRef(
             // than a `kIROp_CastToVoid` instruction, which no backend can emit and
             // which would only duplicate the one canonical spelling of a void value.
             SLANG_RELEASE_ASSERT(argCount == 1);
-            return LoweredValInfo::simple(builder->getVoidValue());
+            inst = builder->getVoidValue();
+            break;
+
         default:
-            return LoweredValInfo::simple(
-                builder->emitIntrinsicInst(type, intrinsicOp, argCount, args));
+            inst = builder->emitIntrinsicInst(type, intrinsicOp, argCount, args);
+            break;
         }
+
+        if (foldFailureDiagnosed)
+            builder->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
+
+        return LoweredValInfo::simple(inst);
     }
 
     // Fallback case is to emit an actual call.
@@ -1047,7 +1058,8 @@ LoweredValInfo emitCallToDeclRef(
     DeclRef<Decl> funcDeclRef,
     IRType* funcType,
     List<IRInst*> const& args,
-    const TryClauseEnvironment& tryEnv)
+    const TryClauseEnvironment& tryEnv,
+    bool foldFailureDiagnosed = false)
 {
     return emitCallToDeclRef(
         context,
@@ -1056,7 +1068,8 @@ LoweredValInfo emitCallToDeclRef(
         funcType,
         args.getCount(),
         args.getBuffer(),
-        tryEnv);
+        tryEnv,
+        foldFailureDiagnosed);
 }
 
 /// Emit a call to the given `accessorDeclRef`.
@@ -1952,6 +1965,25 @@ static IRInst* ensureAbstractThisWitnessVisibleFromCurrentScope(
     Type* thisType);
 bool isAbstractWitnessTable(IRInst* inst);
 
+/// Return the target-defined constexpr op for `op`. Only shifts, division and remainder can have
+/// a target-defined result; see `BuiltinOperationIntVal::hasTargetDefinedValue`.
+static IROp getTargetDefinedConstexprOp(BuiltinOperationKind op)
+{
+    switch (op)
+    {
+    case BuiltinOperationKind::Lsh:
+        return kIROp_ConstexprShlTargetDefined;
+    case BuiltinOperationKind::Rsh:
+        return kIROp_ConstexprShrTargetDefined;
+    case BuiltinOperationKind::Div:
+        return kIROp_ConstexprDivTargetDefined;
+    case BuiltinOperationKind::Mod:
+        return kIROp_ConstexprIRemTargetDefined;
+    default:
+        SLANG_UNEXPECTED("operation cannot have a target-defined result");
+    }
+}
+
 struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, LoweredValInfo>
 {
     IRGenContext* context;
@@ -1986,6 +2018,22 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
         auto builder = getBuilder();
         auto resType =
             maybeAddRateType(builder, specConstRateType, lowerType(context, val->getType()));
+
+        // An operation whose arguments are constants but whose result is target-defined cannot be
+        // folded. We emit it as a target-defined constexpr op, which IR SCCP neither folds nor
+        // reports. For example, `int a[1 << 40]` lowers its size to
+        // `constexprShlTargetDefined(1, 40)`. The front end reported the failed fold if it folded
+        // the operation with a diagnostic sink. Generic arguments substituted by the front end, as
+        // in `ShiftedArray<1, 32>`, are folded without a sink, so that value is not reported.
+        if (val->hasTargetDefinedValue())
+        {
+            return LoweredValInfo::simple(builder->emitIntrinsicInst(
+                resType,
+                getTargetDefinedConstexprOp(val->getOp()),
+                args.getCount(),
+                args.getBuffer()));
+        }
+
         // Emit the corresponding hoistable constexpr IR op, keyed on the operator enum.
         switch (val->getOp())
         {
@@ -5012,8 +5060,12 @@ struct ExprLoweringContext
             SLANG_UNEXPECTED("BuiltinOperatorExpr with non-fast-path operation kind");
             break;
         }
-        return LoweredValInfo::simple(
-            getBuilder()->emitIntrinsicInst(irType, op, (UInt)argCount, args));
+
+        IRInst* inst = getBuilder()->emitIntrinsicInst(irType, op, (UInt)argCount, args);
+        if (expr->foldFailureDiagnosed)
+            getBuilder()->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
+
+        return LoweredValInfo::simple(inst);
     }
 
     LoweredValInfo visitInvokeExprImpl(
@@ -5255,8 +5307,14 @@ struct ExprLoweringContext
                 type = context->irBuilder->getVoidType();
             }
 
-            auto callResult =
-                emitCallToDeclRef(context, type, funcDeclRef, funcTypeInfo.type, irArgs, tryEnv);
+            auto callResult = emitCallToDeclRef(
+                context,
+                type,
+                funcDeclRef,
+                funcTypeInfo.type,
+                irArgs,
+                tryEnv,
+                expr->foldFailureDiagnosed);
             applyOutArgumentFixups(context, argFixups);
 
             if (funcTypeInfo.returnViaLastRefParam)
@@ -11519,8 +11577,6 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             outerGeneric = emitOuterGenerics(subContext, decl, decl);
         }
 
-        auto initExpr = decl->initExpr;
-
         // We want to be able to support cases where a global constant is defined in
         // another module and we should not bind to its value at (front-end) compile
         // time. We handle this by adding a level of indirection where a global constant
@@ -11539,7 +11595,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         // to the module we are lowering.
 
         IRInst* irConstant = nullptr;
-        if (!initExpr)
+        if (auto initExpr = decl->initExpr; !initExpr)
         {
             // If we don't know the value we want to use, then we just create
             // a global constant IR node with the right type.
@@ -11549,6 +11605,19 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         }
         else
         {
+            LoweredValInfo loweredInitVal{};
+
+            // If the front-end has already completely folded the init
+            // expression, we'll use it. While avoiding redundant compile-time
+            // evaluation, it also avoids redundant warning diagnostics from
+            // expressions such as "true ? 1 : 1 << -1" where the front-end has
+            // already determined that "1 << -1" does not need to be
+            // evaluated. Otherwise, we'll lower the init expression.
+            if (auto astVal = as<ConstantIntVal>(decl->val))
+                loweredInitVal = lowerVal(subContext, astVal);
+            else
+                loweredInitVal = lowerRValueExpr(subContext, initExpr);
+
             // We lower the value expression directly, which yields a
             // global instruction to represent the value. There is
             // no guarantee that this instruction is unique (e.g.,
@@ -11556,7 +11625,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // with the value `5`, then we might have only a single
             // instruction to represent `5`.
             //
-            auto irInitVal = getSimpleVal(subContext, lowerRValueExpr(subContext, initExpr));
+            auto irInitVal = getSimpleVal(subContext, loweredInitVal);
 
             // We construct a distinct IR instruction to represent the
             // constant itself, with the value as an operand.
@@ -15756,7 +15825,6 @@ RefPtr<IRModule> generateIRForTranslationUnit(
         insertDebugValueStore(context->shared->debugValueContext, module);
     }
 
-
     // A class reference is never null. That is a rule of the language rather than a lint, so we
     // check that constructors and `out` parameters assign class references even when
     // non-essential validation is disabled. The check reads the storage of a struct constructor
@@ -15764,8 +15832,9 @@ RefPtr<IRModule> generateIRForTranslationUnit(
     // promotes that `var` to values.
     checkClassReferenceInitialization(module, compileRequest->getSink());
 
-    // Next, attempt to promote local variables to SSA
-    // temporaries and do basic simplifications.
+    // Next, attempt to promote local variables to SSA temporaries and do basic
+    // simplifications. Diagnose folding that failed due to target-defined
+    // behavior. (E.g., oversized shifts, INT_MIN / -1)
     //
     constructSSA(module);
     applySparseConditionalConstantPropagation(module, nullptr, compileRequest->getSink());
