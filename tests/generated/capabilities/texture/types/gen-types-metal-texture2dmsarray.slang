@@ -10,8 +10,8 @@
 // - Target version for negative test:     None
 //
 
-// Test disabled, see https://github.com/shader-slang/slang/issues/8457
-//DISABLE_TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target metal -profile metallib_2_3
+// Compute test disabled, see https://github.com/shader-slang/slang/issues/14974
+//TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target metal -profile metallib_2_3
 //DISABLE_TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=POSITIVE_RESULT):
 //DISABLE_TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target None
 
@@ -31,7 +31,7 @@ void fragMain()
 //NEGATIVE: error
 
     int ret = 0;
-    ret = int((texHandle.Load(int4(0, 0, 0, 0))).x);
+    ret = int((texHandle.Load(int3(0, 0, 0), 0)).x);
     outputBuffer[0] = 0x12345 + ret;
 }
 
@@ -39,7 +39,7 @@ void fragMain()
 void computeMain()
 {
     int ret = 0;
-    ret = int((texHandle.Load(int4(0, 0, 0, 0))).x);
+    ret = int((texHandle.Load(int3(0, 0, 0), 0)).x);
     outputBuffer[0] = 0x12345 + ret;
 }
 // POSITIVE_RESULT: 12346
