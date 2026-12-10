@@ -8479,6 +8479,7 @@ __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T fabs(T x)
 {
     __target_switch
@@ -8493,6 +8494,7 @@ __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, N> fabs(vector<T, N> x)
 {
     __target_switch
@@ -8740,6 +8742,7 @@ bool all(vector<T,N> x)
 __generic<T : __BuiltinType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm)]
+[require(hgbc)]
 bool all(matrix<T,N,M> x)
 {
     __target_switch
@@ -10083,11 +10086,14 @@ vector<T,N> __real_cast(vector<U,N> val);
 __generic<T : __BuiltinFloatingPointType, let N: int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm)]
+[require(hgbc)]
 vector<T,N> copysign(vector<T,N> x, vector<T,N> y)
 {
     __target_switch
     {
     case metal: __intrinsic_asm "copysign";
+    case hgbc:
+        VECTOR_MAP_BINARY(T, N, copysign, x, y);
     default:
     {
         // sign of -0.0 needs to be respected.
@@ -10109,11 +10115,18 @@ vector<T,N> copysign(vector<T,N> x, vector<T,N> y)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm)]
+[require(hgbc)]
 T copysign(T x, T y)
 {
     __target_switch
     {
     case metal: __intrinsic_asm "copysign";
+    case hgbc:
+        // Host code has no 16-bit or 64-bit integers to hold the bits of a `half` or a `double`,
+        // so the sign of `y` is read from its conversion to `float`, which keeps the sign of
+        // every value, including zeros and NaNs.
+        let magnitude = abs(x);
+        return (bit_cast<uint>(__realCast<float>(y)) >> 31) != 0u ? -magnitude : magnitude;
     default:
         return copysign(vector<T,1>(x), vector<T,1>(y))[0];
     }
@@ -10373,6 +10386,7 @@ matrix<T, N, M> cos(matrix<T, N, M> x)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T cosh(T x)
 {
     __target_switch
@@ -10387,12 +10401,17 @@ T cosh(T x)
     };
     case wgsl: __intrinsic_asm "cosh";
     case llvm: __intrinsic_asm "%result = call $T0 @llvm.cosh($0)";
+    case hgbc:
+        // HGBC has no hyperbolic instructions, so the hyperbolic cosine is computed from its
+        // definition as the mean of exp(x) and exp(-x).
+        return (exp(x) + exp(-x)) * T(0.5);
     }
 }
 
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> cosh(vector<T,N> x)
 {
     __target_switch
@@ -10404,6 +10423,8 @@ vector<T,N> cosh(vector<T,N> x)
         OpExtInst $$vector<T,N> result glsl450 Cosh $x
     };
     case wgsl: __intrinsic_asm "cosh";
+    case hgbc:
+        return (exp(x) + exp(-x)) * T(0.5);
     default:
         VECTOR_MAP_UNARY(T,N, cosh, x);
     }
@@ -10412,6 +10433,7 @@ vector<T,N> cosh(vector<T,N> x)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T, N, M> cosh(matrix<T, N, M> x)
 {
     __target_switch
@@ -10430,6 +10452,7 @@ matrix<T, N, M> cosh(matrix<T, N, M> x)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T cospi(T x)
 {
     __target_switch
@@ -10443,6 +10466,7 @@ T cospi(T x)
 __generic<T : __BuiltinFloatingPointType, let N: int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> cospi(vector<T,N> x)
 {
     __target_switch
@@ -10674,6 +10698,7 @@ vector<T, 3> cross(vector<T, 3> left, vector<T, 3> right)
 // Convert encoded color
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 int4 D3DCOLORtoUBYTE4(float4 color)
 {
     __target_switch
@@ -10881,6 +10906,7 @@ $}
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm)]
+[require(hgbc)]
 T degrees(T x)
 {
     __target_switch
@@ -10899,6 +10925,7 @@ T degrees(T x)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm)]
+[require(hgbc)]
 vector<T, N> degrees(vector<T, N> x)
 {
     __target_switch
@@ -10917,6 +10944,7 @@ vector<T, N> degrees(vector<T, N> x)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm)]
+[require(hgbc)]
 matrix<T, N, M> degrees(matrix<T, N, M> x)
 {
     __target_switch
@@ -10935,6 +10963,7 @@ __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [PreferCheckpoint]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm)]
+[require(hgbc)]
 T determinant(matrix<T,N,N> m)
 {
     __target_switch
@@ -10987,6 +11016,7 @@ T determinant(matrix<T,N,N> m)
 __generic<T : __BuiltinIntegerType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm)]
+[require(hgbc)]
 T determinant(matrix<T,N,N> m)
 {
     __target_switch
@@ -11120,6 +11150,7 @@ T distance(T x, T y)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 T fdim(T x, T y)
 {
     __target_switch
@@ -11133,6 +11164,7 @@ T fdim(T x, T y)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> fdim(vector<T,N> x, vector<T,N> y)
 {
     __target_switch
@@ -11838,6 +11870,7 @@ matrix<T,N,M> exp2(matrix<T,N,M> x)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T exp10(T x)
 {
     __target_switch
@@ -11852,6 +11885,7 @@ T exp10(T x)
 __generic<T : __BuiltinFloatingPointType, let N: int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> exp10(vector<T,N> x)
 {
     __target_switch
@@ -11866,6 +11900,7 @@ vector<T,N> exp10(vector<T,N> x)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T,N,M> exp10(matrix<T,N,M> x)
 {
     __target_switch
@@ -12082,6 +12117,7 @@ vector<float16_t, N> f32tof16_(vector<float, N> value)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> faceforward(vector<T,N> n, vector<T,N> i, vector<T,N> ng)
 {
     __target_switch
@@ -12159,6 +12195,7 @@ internal T __wgsl_firstTrailingBit<T>(T value)
 /// @category bitops Bit operation functions
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, shader5_sm_5_0)]
+[require(hgbc)]
 uint firstbithigh<T : __BuiltinIntegerType>(T value)
 {
     __target_switch
@@ -12231,11 +12268,27 @@ uint firstbithigh<T : __BuiltinIntegerType>(T value)
                 return uint(-1);
             return sizeof(T)*8u - 1u - __intCast<uint>(__llvm_ctlz(value));
         }
+    case hgbc:
+        // HGBC has no bit-scan instruction, and its integers are 32 bits wide. A negative value
+        // is searched for its highest zero bit, which is the highest set bit of its complement.
+        // We copy the highest set bit into every lower position, so the number of set bits is
+        // one more than the index of that bit. When no bit is set the count is zero, and zero
+        // minus one is the all-ones result that reports no bit.
+        uint bits = __intCast<uint>(value);
+        if (__isSignedInt<T>() && value < T(0))
+            bits = ~bits;
+        bits |= bits >> 1;
+        bits |= bits >> 2;
+        bits |= bits >> 4;
+        bits |= bits >> 8;
+        bits |= bits >> 16;
+        return countbits(bits) - 1u;
     }
 }
 
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, shader5_sm_5_0)]
+[require(hgbc)]
 vector<uint, N> firstbithigh<T : __BuiltinIntegerType, let N : int>(vector<T, N> value)
 {
     __target_switch
@@ -12270,6 +12323,7 @@ vector<uint, N> firstbithigh<T : __BuiltinIntegerType, let N : int>(vector<T, N>
 /// @category bitops
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, shader5_sm_5_0)]
+[require(hgbc)]
 uint firstbitlow<T : __BuiltinIntegerType>(T value)
 {
     __target_switch
@@ -12315,11 +12369,18 @@ uint firstbitlow<T : __BuiltinIntegerType>(T value)
         }
     case wgsl: return __intCast<uint>(__wgsl_firstTrailingBit(value));
     case llvm: return value == T(0) ? uint(-1) : __intCast<uint>(__llvm_cttz(value));
+    case hgbc:
+        // HGBC has no bit-scan instruction, and its integers are 32 bits wide.
+        // `~bits & (bits - 1)` keeps exactly the zero bits below the lowest set bit, so counting
+        // its set bits gives the index of that bit.
+        uint bits = __intCast<uint>(value);
+        return bits == 0u ? ~0u : countbits(~bits & (bits - 1u));
     }
 }
 
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, shader5_sm_5_0)]
+[require(hgbc)]
 vector<uint,N> firstbitlow<T : __BuiltinIntegerType, let N : int>(vector<T,N> value)
 {
     __target_switch
@@ -12658,6 +12719,7 @@ __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T fract(T x)
 {
     return frac(x);
@@ -12667,6 +12729,7 @@ __generic<T : __BuiltinFloatingPointType, let N:int>
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, N> fract(vector<T, N> x)
 {
     return frac(x);
@@ -13598,6 +13661,7 @@ matrix<bool, N, M> isnan(matrix<T, N, M> x)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T ldexp(T x, T exp)
 {
     __target_switch
@@ -13613,6 +13677,7 @@ T ldexp(T x, T exp)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, N> ldexp(vector<T, N> x, vector<T, N> exp)
 {
     __target_switch
@@ -13628,6 +13693,7 @@ vector<T, N> ldexp(vector<T, N> x, vector<T, N> exp)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T, N, M> ldexp(matrix<T, N, M> x, matrix<T, N, M> exp)
 {
     __target_switch
@@ -13641,6 +13707,7 @@ matrix<T, N, M> ldexp(matrix<T, N, M> x, matrix<T, N, M> exp)
 __generic<T : __BuiltinFloatingPointType, E : __BuiltinIntegerType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T ldexp(T x, E exp)
 {
     __target_switch
@@ -13661,6 +13728,7 @@ T ldexp(T x, E exp)
 __generic<T : __BuiltinFloatingPointType, E : __BuiltinIntegerType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, N> ldexp(vector<T, N> x, vector<E, N> exp)
 {
     __target_switch
@@ -13874,6 +13942,7 @@ matrix<T, N, M> log(matrix<T, N, M> x)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T log10(T x)
 {
     __target_switch
@@ -13893,12 +13962,17 @@ T log10(T x)
         };
     }
     case llvm: __intrinsic_asm "%result = call $T0 @llvm.log10($0)";
+    case hgbc:
+        // HGBC has no base-10 logarithm instruction, so the natural logarithm is scaled by
+        // 1 / ln(10), as it is for GLSL, SPIR-V and WGSL.
+        return log(x) * T(0.43429448190325182765112891891661);
     }
 }
 
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> log10(vector<T,N> x)
 {
     __target_switch
@@ -13916,6 +13990,8 @@ vector<T,N> log10(vector<T,N> x)
         };
     }
     case llvm: __intrinsic_asm "%result = call $T0 @llvm.log10($0)";
+    case hgbc:
+        return log(x) * T(0.43429448190325182765112891891661);
     default:
         VECTOR_MAP_UNARY(T, N, log10, x);
     }
@@ -13924,6 +14000,7 @@ vector<T,N> log10(vector<T,N> x)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T,N,M> log10(matrix<T,N,M> x)
 {
     __target_switch
@@ -14067,6 +14144,7 @@ matrix<T, N, M> mad(matrix<T, N, M> mvalue, matrix<T, N, M> avalue, matrix<T, N,
 __generic<T : __BuiltinIntegerType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_spirv_llvm, shader5_sm_5_0)]
+[require(hgbc)]
 T mad(T mvalue, T avalue, T bvalue)
 {
     __target_switch
@@ -14080,6 +14158,7 @@ T mad(T mvalue, T avalue, T bvalue)
 __generic<T : __BuiltinIntegerType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_spirv_llvm, shader5_sm_5_0)]
+[require(hgbc)]
 vector<T, N> mad(vector<T, N> mvalue, vector<T, N> avalue, vector<T, N> bvalue)
 {
     __target_switch
@@ -14093,6 +14172,7 @@ vector<T, N> mad(vector<T, N> mvalue, vector<T, N> avalue, vector<T, N> bvalue)
 __generic<T : __BuiltinIntegerType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_spirv_llvm, shader5_sm_5_0)]
+[require(hgbc)]
 matrix<T, N, M> mad(matrix<T, N, M> mvalue, matrix<T, N, M> avalue, matrix<T, N, M> bvalue)
 {
     __target_switch
@@ -14439,6 +14519,7 @@ matrix<T, N, M, L> max(matrix<T, N, M, L> x, matrix<T, N, M, L> y)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 T max3(T x, T y, T z)
 {
     __target_switch
@@ -14452,6 +14533,7 @@ T max3(T x, T y, T z)
 __generic<T : __BuiltinFloatingPointType, let N: int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> max3(vector<T,N> x, vector<T,N> y, vector<T,N> z)
 {
     __target_switch
@@ -14474,6 +14556,7 @@ vector<T,N> max3(vector<T,N> x, vector<T,N> y, vector<T,N> z)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 T fmax(T x, T y)
 {
     __target_switch
@@ -14487,6 +14570,7 @@ T fmax(T x, T y)
 __generic<T : __BuiltinFloatingPointType, let N: int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> fmax(vector<T,N> x, vector<T,N> y)
 {
     __target_switch
@@ -14507,6 +14591,7 @@ vector<T,N> fmax(vector<T,N> x, vector<T,N> y)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 T fmax3(T x, T y, T z)
 {
     __target_switch
@@ -14522,6 +14607,7 @@ T fmax3(T x, T y, T z)
 __generic<T : __BuiltinFloatingPointType, let N: int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> fmax3(vector<T,N> x, vector<T,N> y, vector<T,N> z)
 {
     __target_switch
@@ -14852,6 +14938,7 @@ T min(T x, T y)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 T min3(T x, T y, T z)
 {
     __target_switch
@@ -14866,6 +14953,7 @@ T min3(T x, T y, T z)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> min3(vector<T,N> x, vector<T,N> y, vector<T,N> z)
 {
     __target_switch
@@ -14888,6 +14976,7 @@ vector<T,N> min3(vector<T,N> x, vector<T,N> y, vector<T,N> z)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 T fmin(T x, T y)
 {
     __target_switch
@@ -14901,6 +14990,7 @@ T fmin(T x, T y)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> fmin(vector<T,N> x, vector<T,N> y)
 {
     __target_switch
@@ -14921,6 +15011,7 @@ vector<T,N> fmin(vector<T,N> x, vector<T,N> y)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 T fmin3(T x, T y, T z)
 {
     __target_switch
@@ -14936,6 +15027,7 @@ T fmin3(T x, T y, T z)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> fmin3(vector<T,N> x, vector<T,N> y, vector<T,N> z)
 {
     __target_switch
@@ -14956,6 +15048,7 @@ vector<T,N> fmin3(vector<T,N> x, vector<T,N> y, vector<T,N> z)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 T median3(T x, T y, T z)
 {
     __target_switch
@@ -14985,6 +15078,7 @@ T median3(T x, T y, T z)
 __generic<T : __BuiltinFloatingPointType, let N: int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> median3(vector<T,N> x, vector<T,N> y, vector<T,N> z)
 {
     __target_switch
@@ -15012,6 +15106,7 @@ vector<T,N> median3(vector<T,N> x, vector<T,N> y, vector<T,N> z)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 T fmedian3(T x, T y, T z)
 {
     __target_switch
@@ -15027,6 +15122,7 @@ T fmedian3(T x, T y, T z)
 __generic<T : __BuiltinFloatingPointType, let N: int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> fmedian3(vector<T,N> x, vector<T,N> y, vector<T,N> z)
 {
     __target_switch
@@ -15552,6 +15648,7 @@ matrix<T,R,C> mul(matrix<T,R,N> left, matrix<T,N,C> right)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, shader5_sm_4_0)]
+[require(hgbc)]
 T nextafter(T x, T y)
 {
     __target_switch
@@ -15597,6 +15694,7 @@ T nextafter(T x, T y)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, shader5_sm_4_0)]
+[require(hgbc)]
 vector<T,N> nextafter(vector<T,N> x, vector<T,N> y)
 {
     __target_switch
@@ -15966,6 +16064,7 @@ void ProcessTriTessFactorsMin(
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T radians(T x)
 {
     __target_switch
@@ -15984,6 +16083,7 @@ T radians(T x)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T, N> radians(vector<T, N> x)
 {
     __target_switch
@@ -16002,6 +16102,7 @@ vector<T, N> radians(vector<T, N> x)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T, N, M> radians(matrix<T, N, M> x)
 {
     __target_switch
@@ -16072,6 +16173,7 @@ matrix<T, N, M> rcp(matrix<T, N, M> x)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T reflect(T i, T n)
 {
     __target_switch
@@ -16091,6 +16193,7 @@ T reflect(T i, T n)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> reflect(vector<T,N> i, vector<T,N> n)
 {
     __target_switch
@@ -16115,6 +16218,7 @@ vector<T,N> reflect(vector<T,N> i, vector<T,N> n)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> refract(vector<T,N> i, vector<T,N> n, T eta)
 {
     __target_switch
@@ -16137,6 +16241,7 @@ vector<T,N> refract(vector<T,N> i, vector<T,N> n, T eta)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T refract(T i, T n, T eta)
 {
     __target_switch
@@ -16163,6 +16268,7 @@ T refract(T i, T n, T eta)
 /// @category bitops
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, shader5_sm_5_0)]
+[require(hgbc)]
 T reversebits<T : __BuiltinIntegerType>(T value)
 {
     __target_switch
@@ -16198,11 +16304,22 @@ T reversebits<T : __BuiltinIntegerType>(T value)
         }
     case wgsl: __intrinsic_asm "reverseBits";
     case llvm: __intrinsic_asm "%result = call $TR @llvm.bitreverse($0)";
+    case hgbc:
+        // HGBC has no bit-reversal instruction, and its integers are 32 bits wide. We swap
+        // neighboring bits, then neighboring pairs of bits, nibbles and bytes, and finally the
+        // two 16-bit halves.
+        uint bits = __intCast<uint>(value);
+        bits = ((bits >> 1) & 0x55555555u) | ((bits & 0x55555555u) << 1);
+        bits = ((bits >> 2) & 0x33333333u) | ((bits & 0x33333333u) << 2);
+        bits = ((bits >> 4) & 0x0f0f0f0fu) | ((bits & 0x0f0f0f0fu) << 4);
+        bits = ((bits >> 8) & 0x00ff00ffu) | ((bits & 0x00ff00ffu) << 8);
+        return __intCast<T>((bits >> 16) | (bits << 16));
     }
 }
 
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, shader5_sm_5_0)]
+[require(hgbc)]
 vector<T, N> reversebits<T : __BuiltinIntegerType, let N : int>(vector<T, N> value)
 {
     __target_switch
@@ -16230,6 +16347,7 @@ __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 T rint(T x)
 {
     __target_switch
@@ -16262,6 +16380,7 @@ __generic<T : __BuiltinFloatingPointType, let N:int>
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> rint(vector<T,N> x)
 {
     __target_switch
@@ -16455,6 +16574,7 @@ vector<T,N> saturate(vector<T,N> x)
 __generic<T : __BuiltinFloatingPointType, let N : int, let M : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 matrix<T,N,M> saturate(matrix<T,N,M> x)
 {
     __target_switch
@@ -16687,6 +16807,7 @@ __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 void sincos(T x, out T s, out T c)
 {
     __target_switch
@@ -16714,6 +16835,7 @@ __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 void sincos(vector<T,N> x, out vector<T,N> s, out vector<T,N> c)
 {
     __target_switch
@@ -16740,6 +16862,7 @@ __generic<T : __BuiltinFloatingPointType, let N : int, let M : int, let L1 : Mat
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 void sincos(matrix<T,N,M> x, out matrix<T,N,M,L1> s, out matrix<T,N,M,L2> c)
 {
     __target_switch
@@ -16815,6 +16938,7 @@ matrix<T, N, M> sinh(matrix<T, N, M> x)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T sinpi(T x)
 {
     __target_switch
@@ -16828,6 +16952,7 @@ T sinpi(T x)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> sinpi(vector<T,N> x)
 {
     __target_switch
@@ -17155,6 +17280,7 @@ matrix<T,N,M> tanh(matrix<T,N,M> x)
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 T tanpi(T x)
 {
     __target_switch
@@ -17168,6 +17294,7 @@ T tanpi(T x)
 __generic<T : __BuiltinFloatingPointType, let N : int>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
+[require(hgbc)]
 vector<T,N> tanpi(vector<T,N> x)
 {
     __target_switch
@@ -22910,6 +23037,7 @@ uint64_t GetTransformListHandle(uint index)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_6_4)]
+[require(hgbc)]
 uint dot4add_u8packed(uint x, uint y, uint acc)
 {
     __target_switch
@@ -22938,6 +23066,7 @@ uint dot4add_u8packed(uint x, uint y, uint acc)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_6_4)]
+[require(hgbc)]
 int dot4add_i8packed(uint x, uint y, int acc)
 {
     __target_switch
@@ -22967,6 +23096,7 @@ int dot4add_i8packed(uint x, uint y, int acc)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_6_4)]
+[require(hgbc)]
 float dot2add(half2 x, half2 y, float acc)
 {
     __target_switch
@@ -37067,6 +37197,7 @@ uint __packInt2x16(int32_t2 unpackedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 uint32_t4 unpackUint4x8ToUint32(uint packedValue)
 {
     __target_switch
@@ -37120,6 +37251,7 @@ uint16_t4 unpackUint4x8ToUint16(uint packedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 int32_t4 unpackInt4x8ToInt32(uint packedValue)
 {
     __target_switch
@@ -37132,6 +37264,10 @@ int32_t4 unpackInt4x8ToInt32(uint packedValue)
             %__s8Vec = OpBitcast $$vector<int8_t, 4> $packedValue;
             result:$$vector<int32_t, 4> = OpSConvert %__s8Vec
         };
+    case hgbc:
+        // Host code has no 8-bit integers to sign-extend from, so each byte is moved to the top
+        // of a 32-bit integer and shifted back down with its sign.
+        return (int4(int(packedValue)) << int4(24, 16, 8, 0)) >> 24;
     default:
         return int32_t4
         (
@@ -37173,6 +37309,7 @@ int16_t4 unpackInt4x8ToInt16(uint packedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 uint packUint4x8(uint32_t4 unpackedValue)
 {
     __target_switch
@@ -37204,6 +37341,7 @@ uint packUint4x8(uint16_t4 unpackedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 uint packInt4x8(int32_t4 unpackedValue)
 {
     __target_switch
@@ -37233,6 +37371,7 @@ uint packInt4x8(int16_t4 unpackedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 uint packUint4x8Clamp(int32_t4 unpackedValue)
 {
     __target_switch
@@ -37265,6 +37404,7 @@ uint packUint4x8Clamp(int16_t4 unpackedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 uint packInt4x8Clamp(int32_t4 unpackedValue)
 {
     __target_switch
@@ -37301,6 +37441,7 @@ uint packInt4x8Clamp(int16_t4 unpackedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 float4 unpackUnorm4x8ToFloat(uint packedValue)
 {
     __target_switch
@@ -37325,6 +37466,7 @@ float4 unpackUnorm4x8ToFloat(uint packedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 half4 unpackUnorm4x8ToHalf(uint packedValue)
 {
     __target_switch
@@ -37341,6 +37483,7 @@ half4 unpackUnorm4x8ToHalf(uint packedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 float4 unpackSnorm4x8ToFloat(uint packedValue)
 {
     __target_switch
@@ -37365,6 +37508,7 @@ float4 unpackSnorm4x8ToFloat(uint packedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 half4 unpackSnorm4x8ToHalf(uint packedValue)
 {
     __target_switch
@@ -37381,6 +37525,7 @@ half4 unpackSnorm4x8ToHalf(uint packedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 float2 unpackUnorm2x16ToFloat(uint packedValue)
 {
     __target_switch
@@ -37405,6 +37550,7 @@ float2 unpackUnorm2x16ToFloat(uint packedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 half2 unpackUnorm2x16ToHalf(uint packedValue)
 {
     __target_switch
@@ -37421,6 +37567,7 @@ half2 unpackUnorm2x16ToHalf(uint packedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 float2 unpackSnorm2x16ToFloat(uint packedValue)
 {
     __target_switch
@@ -37445,6 +37592,7 @@ float2 unpackSnorm2x16ToFloat(uint packedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 half2 unpackSnorm2x16ToHalf(uint packedValue)
 {
     __target_switch
@@ -37495,6 +37643,7 @@ half2 unpackHalf2x16ToHalf(uint packedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 uint packUnorm4x8(float4 unpackedValue)
 {
     __target_switch
@@ -37516,6 +37665,7 @@ uint packUnorm4x8(float4 unpackedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 uint packUnorm4x8(half4 unpackedValue)
 {
     __target_switch
@@ -37532,6 +37682,7 @@ uint packUnorm4x8(half4 unpackedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 uint packSnorm4x8(float4 unpackedValue)
 {
     __target_switch
@@ -37553,6 +37704,7 @@ uint packSnorm4x8(float4 unpackedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 uint packSnorm4x8(half4 unpackedValue)
 {
     __target_switch
@@ -37569,6 +37721,7 @@ uint packSnorm4x8(half4 unpackedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 uint packUnorm2x16(float2 unpackedValue)
 {
     __target_switch
@@ -37590,6 +37743,7 @@ uint packUnorm2x16(float2 unpackedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 uint packUnorm2x16(half2 unpackedValue)
 {
     __target_switch
@@ -37606,6 +37760,7 @@ uint packUnorm2x16(half2 unpackedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 uint packSnorm2x16(float2 unpackedValue)
 {
     __target_switch
@@ -37627,6 +37782,7 @@ uint packSnorm2x16(float2 unpackedValue)
 [__readNone]
 [ForceInline]
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, pack_vector)]
+[require(hgbc)]
 uint packSnorm2x16(half2 unpackedValue)
 {
     __target_switch
