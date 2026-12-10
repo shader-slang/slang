@@ -118,16 +118,24 @@ representation that is robust by construction, even when that means a larger rew
   specialization, lowering or the AST/IR representation. Handle the whole class of inputs and their
   siblings, not only the case that failed. The front end decides semantic validity, target support
   and layout. An IR pass diagnoses only a target limit that appears after lowering, such as a
-  resource local that a lowering pass creates, and emitters only print the IR.
+  resource local that a lowering pass creates, and emitters only print the IR. Of the correct
+  designs, choose the simplest.
 - **Assert what cannot happen.** If the design says a shape cannot occur, assert it: `SLANG_ASSERT`
   where the shape is built, `SLANG_RELEASE_ASSERT` for out-of-contract input to a helper. Do not
   return a default or write a branch for it. A guard that correct input never reaches is dead code.
-  A shape that a user can write gets a diagnostic.
+  A shape that a user can write gets a diagnostic. Code that runs only after a reported error keeps
+  a quiet guard, because an assert there turns the reported error into a crash.
+- **Weigh each addition by its real risk and cost.** Do not add a guard, test hardening or comment
+  for a failure that an earlier diagnostic, the test harness or CI already catches. Code on a hot
+  path, such as name lookup, does no work that only rare cases need. Verify an automated reviewer's
+  claim before you act on it, and stop when its suggestions do not converge.
 - **Write each piece of logic once.** Repeated logic moves into one documented routine. Before you
   write a helper, look for one in `slang-ast-type.h`, `slang-ir-util.h` and the other `*-util.h`
   headers. A new kind of construct gets the same infrastructure as its peers. A routine has one
   purpose: a parameter that the routine tests to choose its path means two routines. Map or
   classify a thing in one place, and delete the code that a change makes unreachable.
+  New code follows the conventions of the code around it. A fact is documented once, in its home,
+  and other text links to it. A generated file changes only through its generator.
 - **Put meaning in types.** Distinct cases are distinct types, enums or optionals, not flags,
   sentinel values or names. IR facts are attributes or decorations, not extra positional operands.
   A value has one representation: two spellings that mean the same thing are built the same way,
@@ -181,22 +189,53 @@ Comments and text:
   tense, with "we" or a named thing as the subject ("We split X into Y because Z"), not a bare
   "This". It finishes the thought. If one line needs several paragraphs of justification, change
   the code instead: extract a named helper, assert the invariant, or simplify the condition.
+  It does not repeat what the code, an assert or a name says, or describe code that lives elsewhere.
 - **Every statement is precise and true.** Do not justify a behavior with "as in C++" or "as DXC
   does". Only an actor can act: write "the compiler rejects", not "the language rejects". Do not put
-  an untested claim in a reply.
+  an untested claim in a reply or a document: cite compiler output, a CI log or the normative
+  specification. User-facing prose is plain: short sentences, each term defined before use.
 - **A diagnostic says what is wrong.** Its message names the construct that caused the problem. A
   note can show related code or why the check failed, and a help line can suggest a fix. No part
   gives commands, design rationale, references to other languages, or flags and file extensions
-  that are not part of the problem or its fix. A new restriction on code that compiled before
-  starts as a warning. The parser diagnoses only syntax.
+  that are not part of the problem or its fix. It states the current status, such as "(allowed for
+  compatibility)", not the history. Each conflicting part gets its own span, and a diagnostic about
+  where a construct appears does not hide the errors inside it. A new restriction on code that
+  compiled before starts as a warning. The parser diagnoses only syntax.
 
 Review comments and PR text are descriptive too. The command form is only for procedures, such as
 build steps.
 
+Language changes:
+
+- **Follow the language evolution process.** The spec's
+  `specification/introduction-language-evolution.md` says which changes need a proposal, and such a
+  change waits until its proposal is approved. A change that rejects code that compiled before, or
+  changes what it means, takes effect only from an unreleased language version. Under released
+  versions the compiler keeps the old behavior and warns, and
+  `docs/user-guide/11-language-version.md` lists the change. The reference text is settled first,
+  in a linked spec PR, and the code and tests implement it.
+- **Design for the long term.** A feature exposes only what its targets can implement, shows a
+  hidden runtime cost in its spelling, and can grow into the general mechanism without a breaking
+  change. A declaration requires exactly the capability atoms it uses. New syntax accepts only the
+  forms it lists: loosening a rule later is compatible, tightening it is not. Code with a sensible
+  meaning gets support, not a new diagnostic.
+- **Each concept has one definition.** Every construct and API uses it, and paired constructs behave
+  alike. The compiler does not fold, and tests do not pin, a result that a target may define
+  differently, such as an oversized shift. No result depends on the host toolchain, C library or
+  locale. A command-line option only fills a default that the source leaves open.
+- **Tests pin the semantics.** A test checks the observable result at the layer that implements it,
+  not only that the code compiles. It compares equivalent spellings value by value and covers each
+  variant, such as each language version. A check that a downstream compiler or driver makes
+  unreliable is removed with a comment that says why, not weakened.
+- **The reference describes the language as it is.** A page true to the current compiler lands now
+  and is refined later. It covers every accepted construct, shows a deprecated form only in a remark
+  that names its replacement, and states no accidental behavior as a rule. It is target-independent
+  and states a few orthogonal rules, with examples in their own section.
+
 ### PR Workflow
 
 1. **Format your code**: Run `./extras/formatting.sh` before committing
-2. **Label your PR**: Use "pr: non-breaking" (default) or "pr: breaking change" (for ABI/language breaking changes)
+2. **Label your PR**: Use "pr: non-breaking" (default) or "pr: breaking change" when existing code can stop compiling or change what it does (see `CONTRIBUTING.md`); the PR description names each silent change of behavior
 3. **Include tests**: Add regression tests as `.slang` files under `tests/`
 4. **Write the PR description in this required five-part format:**
 
