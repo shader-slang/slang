@@ -84,9 +84,9 @@
 // full expression that contains the call has been evaluated: in `useHandle(makeFile().handle)`
 // the file is closed after `useHandle` has returned. Lowering marks every such result with
 // `keepAliveUntilHere` at the end of its full expression, the result of the last call first.
-// The result of a call in an operand that is evaluated only on some paths, such as the second
-// operand of `?:`, reaches its marker in a value of type `Optional<T>` that is `none` on the
-// other paths. Releasing a `none` releases nothing, so the pass needs no special case for it.
+// The result of a call in an operand that is evaluated conditionally, such as the second
+// operand of `?:`, or in the pattern of an `expand`, is marked where that operand or that
+// element of the pattern has been evaluated.
 //
 // A program can tell when an object is destroyed only if destroying it runs code of the
 // program: the deinitializer of its class, the destruction of another object whose class has

@@ -293,29 +293,33 @@ void useTemporary()
     useId(makeGuard().id);
 }
 
-// A temporary of an operand that only one path evaluates reaches the end of the full
-// expression as an `Optional` that is `none` on the other path.
+// A temporary of an operand that is evaluated conditionally is marked where the operand ends,
+// in the block of the operand, which is in front of the call of `useId`.
 //
 // LOWER-LABEL: nameHint("useConditionalTemporary")
-// LOWER: [[NONE:%[0-9a-zA-Z_]+]]{{.*}}: Optional(%Guard){{.*}}= makeOptionalNone
 // LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
-// LOWER: [[SOME:%[0-9a-zA-Z_]+]]{{.*}}: Optional(%Guard){{.*}}= makeOptionalValue([[TEMP]])
-// LOWER: unconditionalBranch({{.*}}, [[SOME]])
-// LOWER: unconditionalBranch({{.*}}, [[NONE]])
-// LOWER: param [[SLOT:%[0-9a-zA-Z_]+]]{{.*}}: Optional(%Guard)
+// LOWER: keepAliveUntilHere([[TEMP]])
+// LOWER-NEXT: unconditionalBranch(
 // LOWER: call %useId(
-// LOWER-NEXT: keepAliveUntilHere([[SLOT]])
+// LOWER-NOT: keepAliveUntilHere
+// LOWER: return_val
 [noinline]
 void useConditionalTemporary(bool flag)
 {
     useId(flag ? makeGuard().id : 0);
 }
 
+static bool gEnabled = true;
+
+// Lowering tracks temporaries inside the full expressions of a function. The initializer of a
+// global variable is none of them, so the operand of `&&` gets no marker here, which no pass
+// would remove before the code is generated.
+static bool gHasGuard = gEnabled && makeGuard().id == 6;
+
 // The value of `?:` takes over the result of the call, and the caller takes over the value of
 // `?:`, so no temporary is left to mark.
 //
 // LOWER-LABEL: nameHint("pickGuard")
-// LOWER-NOT: Optional
 // LOWER-NOT: keepAliveUntilHere
 // LOWER: return_val
 [noinline]
@@ -356,9 +360,9 @@ void consume<each T>(expand each T values)
 {
 }
 
-// The pattern of `expand` is evaluated inside the instruction, once for each element of the
-// pack, so the marker of a temporary of the pattern is inside it as well. The element takes
-// over the result of the outer call.
+// The pattern of `expand` is evaluated once for each element of the pack, and a temporary of
+// the pattern is marked where its element has been computed. The element takes over the result
+// of the outer call.
 //
 // LOWER-LABEL: nameHint("forwardEach")
 // LOWER: [[INNER:%[0-9a-zA-Z_]+]]{{.*}}= call
@@ -394,4 +398,6 @@ void computeMain()
     GuardList list;
     useElement(list);
     forwardEach(1, 2.0f);
+    if (gHasGuard)
+        useId(0);
 }

@@ -3567,8 +3567,8 @@ static void keepLocalVarAliveUntilScopeEnd(IRGenContext* context, LoweredValInfo
     emitCurrentDebugScope(context);
 }
 
-/// The temporaries that a full expression, or one conditionally evaluated operand of it, has
-/// created. Ending the scope marks them as alive up to that point.
+/// The temporaries that a full expression, or a part of one, has created. Ending the scope
+/// marks them as alive up to that point.
 struct TemporaryScope
 {
     // Consider `useHandle(makeFile().handle);`. No variable holds the object that `makeFile()`
@@ -3579,19 +3579,24 @@ struct TemporaryScope
     // result, and the end of the scope emits `keepAliveUntilHere` for the results, the last one
     // first. The ownership pass releases a value no earlier than its marker.
 
-    /// Start the scope of a full expression.
-    explicit TemporaryScope(IRGenContext* context)
+    enum class Extent
+    {
+        FullExpr,
+
+        /// A part of a full expression that is not evaluated exactly once: an operand that is
+        /// evaluated conditionally, or the pattern of an `expand`.
+        Part,
+    };
+
+    explicit TemporaryScope(IRGenContext* context, Extent extent = Extent::FullExpr)
         : m_context(context), m_outer(context->temporaryScope)
     {
-        context->temporaryScope = this;
-    }
-
-    /// Start the scope of an operand that is evaluated only on one side of `branch`.
-    TemporaryScope(IRGenContext* context, IRInst* branch)
-        : m_context(context), m_outer(context->temporaryScope), m_branch(branch)
-    {
-        // An operand has temporaries to keep only inside a full expression.
-        if (m_outer)
+        // Consider `useHandle(flag ? makeFile().handle : 0);`. The code that follows the `?:`
+        // cannot refer to the result of `makeFile()`, which exists on one path only, so the
+        // language releases the temporaries of such a part when the part has been evaluated.
+        // The part gets a scope of its own for that. Outside a full expression no temporary
+        // is tracked, and the scope of a part stays inactive.
+        if (extent == Extent::FullExpr || m_outer)
             context->temporaryScope = this;
     }
 
@@ -3624,67 +3629,15 @@ struct TemporaryScope
             return;
         m_context->temporaryScope = m_outer;
 
-        auto builder = m_context->irBuilder;
-        if (!m_branch)
-        {
-            for (Index i = m_temporaries.getCount() - 1; i >= 0; i--)
-                builder->emitKeepAliveUntilHere(getValue(m_temporaries[i]));
-            return;
-        }
-
-        // Consider `useHandle(flag ? makeFile().handle : 0);`. The object exists only when
-        // `flag` is true, and it has to stay alive until `useHandle` has returned, which is
-        // past the block where the two paths join. We give the object a slot that every path
-        // can refer to: a variable of type `Optional<File>` that is declared and set to `none`
-        // in front of the branch, and that receives the object at the end of the operand. The
-        // slot is a temporary of the enclosing scope, and marking a `none` as alive has no
-        // effect, so the object is released at the end of the full expression exactly when the
-        // operand was evaluated.
-        IRBuilder slotBuilder(*builder);
-        slotBuilder.setInsertBefore(m_branch);
         for (Index i = m_temporaries.getCount() - 1; i >= 0; i--)
-        {
-            // A type that is computed inside the operand, such as the type that a call through
-            // an interface-typed value returns, cannot be named in front of the branch. The
-            // slot of such a value could not be declared, so the value is released here.
-            auto temporary = m_temporaries[i];
-            if (!as<IRVar>(temporary) && getParentFunc(temporary->getDataType()))
-            {
-                builder->emitKeepAliveUntilHere(temporary);
-                m_temporaries.removeAt(i);
-            }
-        }
-        for (auto temporary : m_temporaries)
-        {
-            auto value = getValue(temporary);
-            auto type = value->getDataType();
-            auto slotType = as<IROptionalType>(type) ? type : builder->getOptionalType(type);
-            auto slot = slotBuilder.emitVar(slotType);
-            slotBuilder.emitStore(slot, slotBuilder.emitMakeOptionalNone(slotType));
-            builder->emitStore(
-                slot,
-                slotType == type ? value : builder->emitMakeOptionalValue(slotType, value));
-            m_outer->m_temporaries.add(slot);
-        }
+            m_context->irBuilder->emitKeepAliveUntilHere(m_temporaries[i]);
     }
 
 private:
-    /// Return the value of `temporary`, which is the result of a call or the slot of one.
-    IRInst* getValue(IRInst* temporary)
-    {
-        if (auto slot = as<IRVar>(temporary))
-            return m_context->irBuilder->emitLoad(slot);
-        return temporary;
-    }
-
     IRGenContext* m_context;
     TemporaryScope* m_outer;
 
-    /// The branch that decides whether the operand is evaluated, or null for a full expression.
-    IRInst* m_branch = nullptr;
-
-    /// The results of calls, and the slots of the temporaries of conditionally evaluated
-    /// operands, in the order of their creation.
+    /// The results of calls, in the order of their creation.
     List<IRInst*> m_temporaries;
 };
 
@@ -6400,10 +6353,9 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         context->expandIndex = eachIndex;
         SLANG_DEFER(context->expandIndex = oldExpandIndex);
         {
-            // The pattern is evaluated once for each element of the pack, inside the `expand`
-            // instruction, where the code after it cannot refer to a value. A temporary of the
-            // pattern is therefore released when its element has been computed.
-            TemporaryScope patternScope(context);
+            // The pattern is evaluated once for each element of the pack, so a temporary of
+            // the pattern is released when its element has been computed.
+            TemporaryScope patternScope(context, TemporaryScope::Extent::Part);
             auto element = getSimpleVal(context, lowerSubExpr(expr->baseExpr));
             patternScope.handOver(element);
             patternScope.end();
@@ -6872,7 +6824,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         IRBlock* trueBlock;
         IRBlock* falseBlock;
         IRBlock* afterBlock;
-        auto ifElse = builder->emitIfElseWithBlocks(hasValue, trueBlock, falseBlock, afterBlock);
+        builder->emitIfElseWithBlocks(hasValue, trueBlock, falseBlock, afterBlock);
 
         // True branch: extract inner value, coerce to U, wrap in Optional<U>.
         builder->setInsertInto(trueBlock);
@@ -6883,7 +6835,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             // Bind the synthetic innerVarDecl so the inner coercion expression resolves it.
             context->setValue(expr->innerVarDecl, LoweredValInfo::simple(extractedInner));
 
-            auto coercedInnerIR = lowerConditionalOperand(expr->innerCoercedExpr, ifElse);
+            auto coercedInnerIR = lowerConditionalOperand(expr->innerCoercedExpr);
 
             auto someVal = builder->emitMakeOptionalValue(toOptType, coercedInnerIR);
             builder->emitStore(var, someVal);
@@ -6905,17 +6857,15 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         return LoweredValInfo::simple(result);
     }
 
-    /// Evaluate `expr`, an operand that is evaluated only on one side of `branch`, and return
-    /// its value. Sets `*ioIsTemporary` if the value is a temporary that the value of the
-    /// enclosing expression takes over.
-    IRInst* lowerConditionalOperand(Expr* expr, IRInst* branch, bool* ioIsTemporary = nullptr)
+    /// Evaluate `expr`, an operand that is evaluated conditionally, and return its value. Sets
+    /// `*ioIsTemporary` if the value is a temporary that the enclosing expression takes over.
+    IRInst* lowerConditionalOperand(Expr* expr, bool* ioIsTemporary = nullptr)
     {
-        // Consider `return flag ? makeA() : a;`. The value of the `?:` is the object that
-        // `makeA()` returns on one path and the one that `a` holds on the other. A caller that
-        // passes `ioIsTemporary` makes the value of its expression the temporary instead of
-        // the call result, so that the object needs no slot when the value is handed on, as it
-        // is here. Without `ioIsTemporary` the call result stays a temporary of the operand.
-        TemporaryScope operandScope(context, branch);
+        // Consider `useId((flag ? makeGuard() : guard).id);`. The temporaries of the operand
+        // `makeGuard()` are released when the operand has been evaluated, but its value is the
+        // value of the `?:` and is needed after that. A caller that passes `ioIsTemporary`
+        // takes the value over and makes the value of its own expression the temporary.
+        TemporaryScope operandScope(context, TemporaryScope::Extent::Part);
         auto value = getSimpleVal(context, lowerRValueExpr(context, expr));
         if (ioIsTemporary && operandScope.handOver(value))
             *ioIsTemporary = true;
@@ -6964,7 +6914,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         auto afterBlock = builder->createBlock();
         auto irCond = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[0]));
         uint32_t coverageBranchSiteID = allocateExprBranchCoverageSiteID();
-        auto ifElse = builder->emitIfElse(irCond, thenBlock, elseBlock, afterBlock);
+        builder->emitIfElse(irCond, thenBlock, elseBlock, afterBlock);
         bool isResultTemporary = false;
         builder->insertBlock(thenBlock);
         builder->setInsertInto(thenBlock);
@@ -6975,7 +6925,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             coverageBranchSiteID,
             1,
             slang::CoverageBranchArmKind::TrueArm);
-        auto trueVal = lowerConditionalOperand(expr->arguments[1], ifElse, &isResultTemporary);
+        auto trueVal = lowerConditionalOperand(expr->arguments[1], &isResultTemporary);
         builder->emitBranch(afterBlock, 1, &trueVal);
         builder->insertBlock(elseBlock);
         builder->setInsertInto(elseBlock);
@@ -6986,7 +6936,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             coverageBranchSiteID,
             2,
             slang::CoverageBranchArmKind::FalseArm);
-        auto falseVal = lowerConditionalOperand(expr->arguments[2], ifElse, &isResultTemporary);
+        auto falseVal = lowerConditionalOperand(expr->arguments[2], &isResultTemporary);
         builder->emitBranch(afterBlock, 1, &falseVal);
         builder->insertBlock(afterBlock);
         builder->setInsertInto(afterBlock);
@@ -7010,7 +6960,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         maybeEmitDebugLine(context, nullptr, nullptr, irCond->sourceLoc, true);
 
         // ifElse(<first param>, %true-block, %false-block, %after-block)
-        auto ifElse = builder->emitIfElse(irCond, thenBlock, elseBlock, afterBlock);
+        builder->emitIfElse(irCond, thenBlock, elseBlock, afterBlock);
 
         // Under branch coverage, the true/false markers record the value of the first operand,
         // which is the decision the operator makes: for `&&` the true arm evaluates the second
@@ -7029,7 +6979,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             1,
             slang::CoverageBranchArmKind::TrueArm);
         auto trueVal = expr->flavor == LogicOperatorShortCircuitExpr::Flavor::And
-                           ? lowerConditionalOperand(expr->arguments[1], ifElse)
+                           ? lowerConditionalOperand(expr->arguments[1])
                            : LoweredValInfo::simple(context->irBuilder->getBoolValue(true)).val;
 
         builder->emitBranch(afterBlock, 1, &trueVal);
@@ -7048,7 +6998,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             slang::CoverageBranchArmKind::FalseArm);
         auto falseVal = expr->flavor == LogicOperatorShortCircuitExpr::Flavor::And
                             ? LoweredValInfo::simple(context->irBuilder->getBoolValue(false)).val
-                            : lowerConditionalOperand(expr->arguments[1], ifElse);
+                            : lowerConditionalOperand(expr->arguments[1]);
 
         builder->emitBranch(afterBlock, 1, &falseVal);
 

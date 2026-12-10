@@ -548,9 +548,10 @@ void testTemporariesOfConditions()
     }
 }
 
-// An operand of `?:`, `&&` or `||` that is not evaluated creates no temporary. One that is
-// evaluated creates temporaries that stay alive until the end of the full expression, like
-// those of any other operand, whether the type of the temporary is a class or an `Optional`.
+// An operand of `?:`, `&&` or `||` that is not evaluated creates no temporary. The temporaries
+// of one that is evaluated are released when that operand has been evaluated, which is before
+// the rest of the full expression runs, whether the type of the temporary is a class or an
+// `Optional`.
 [noinline]
 void testTemporariesOfConditionalOperands(bool flag)
 {
@@ -568,8 +569,9 @@ void testTemporariesOfConditionalOperands(bool flag)
     printf("  after optional\n");
 }
 
-// The value of `?:` is a temporary when the value of an operand is one. It is released at the
-// end of the full expression, unless the caller or a variable takes it over.
+// The value of an operand of `?:` is not released with the temporaries of the operand: it is
+// the value of the `?:`, which is a temporary when the value of an operand is one. It is
+// released at the end of the full expression, unless the caller or a variable takes it over.
 [noinline]
 Guard pickGuard(bool flag, Guard other)
 {

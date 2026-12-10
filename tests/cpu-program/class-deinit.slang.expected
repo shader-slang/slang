@@ -316,26 +316,26 @@ temporaries of conditions
 temporaries of conditional operands
   init 1
   made 1
-  use id 1
   deinit 1
+  use id 1
   after ?:
   init 2
   made 2
   use id 2
-  use id 3
   deinit 2
+  use id 3
   in body
   after &&
   in body
   after ||
   init 5
   made 5
-  use id 5
   deinit 5
+  use id 5
   after nested ?:
   init 7
-  use id 1
   deinit 7
+  use id 1
   after optional
   use id 0
   after ?:
@@ -349,8 +349,8 @@ temporaries of conditional operands
   init 6
   made 6
   use id 6
-  use id 6
   deinit 6
+  use id 6
   after nested ?:
   use id 0
   after optional
@@ -380,8 +380,8 @@ temporaries and errors
   caught
 temporaries in generic code
   use id 4
-  use id 9
   deinit square 3
+  use id 9
   deinit square 2
   area 13
 parameters
