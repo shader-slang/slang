@@ -9,7 +9,7 @@
 // We could get around this by doing what we do for GLSL, i.e. use a temporary
 // variable to pass as the out parameter, and then copy that into the array
 // after the function call.
-//TEST_DISABLED:CROSS_COMPILE:-target dxil-assembly  -entry main -stage mesh -profile sm_6_6
+//DISABLE_TEST:CROSS_COMPILE:-target dxil-assembly  -entry main -stage mesh -profile sm_6_6
 
 // SPIRV: OpEntryPoint MeshEXT %main
 // HLSL-NOT: void everything_0(out vertices

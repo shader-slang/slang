@@ -6,7 +6,7 @@
 // reproducer — and `C` uses an explicit `private` modifier, so both
 // visibility-resolution paths are covered.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 import "private-init-cross-module-helper";
 

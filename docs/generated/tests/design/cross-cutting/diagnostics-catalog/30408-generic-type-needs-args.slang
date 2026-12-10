@@ -15,7 +15,7 @@
 // bare `S` where a type is expected fires the needs-arguments error, which the
 // CHECK pins.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 struct S<T> { T v; }
 void main() { S s; }
 

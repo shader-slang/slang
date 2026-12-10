@@ -12,7 +12,7 @@
 // second diagnostic. Because this test runs in exhaustive mode, a second unannotated diagnostic here
 // would fail it.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -capability spvBindlessTextureNV+spvDescriptorHeapEXT -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target spirv -capability spvBindlessTextureNV+spvDescriptorHeapEXT -stage compute -entry computeMain
 
 [[vk::binding(0)]] RWStructuredBuffer<float> outputBuffer;
 

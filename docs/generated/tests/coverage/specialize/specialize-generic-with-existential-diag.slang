@@ -16,7 +16,7 @@
 // CannotSpecializeGenericWithExistential (E33180) and poisons the inst.
 // Here `gen<IFoo>(f)` passes the interface `IFoo` itself as the type argument.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target cuda -entry computeMain -stage compute
 
 interface IFoo { int get(); }
 struct A : IFoo { int get() { return 1; } }

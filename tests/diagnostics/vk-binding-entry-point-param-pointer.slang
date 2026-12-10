@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0): -target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,exit-code=0): -target spirv -entry main -stage compute
 
 // Regression test for https://github.com/shader-slang/slang/issues/11857.
 //

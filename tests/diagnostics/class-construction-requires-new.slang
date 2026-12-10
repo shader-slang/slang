@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -no-codegen
+//TEST:SIMPLE(diag=CHECK): -no-codegen
 
 // A class object is created only by `new`, which calls a constructor that allocates the object,
 // and a class reference is never null. An initializer list, a constructor call without `new`,

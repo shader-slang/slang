@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // An explicit cast of a floating-point literal to an integer type is not folded when the value,
 // truncated toward zero, does not fit in the destination type. C, C++ and SPIR-V leave such a

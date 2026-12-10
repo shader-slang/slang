@@ -2,7 +2,7 @@
 // legalization. The pass must diagnose the use instead of changing a function signature whose
 // eventual call sites do not exist yet.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target glsl -entry main -stage fragment
+//TEST:SIMPLE(diag=CHECK): -target glsl -entry main -stage fragment
 
 Texture2D<float4> inputTexture;
 static Texture2D<float4> cachedTexture = inputTexture;

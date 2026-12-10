@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute -experimental-feature
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute -experimental-feature
 
 // A module that declares `__func_extension` derivatives for functions with reference parameters
 // is rejected in the same way when another module imports it as when it is compiled on its own,

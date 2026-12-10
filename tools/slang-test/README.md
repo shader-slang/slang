@@ -115,6 +115,8 @@ Tests are identified by a special comment at the start of the test file: `//TEST
 
 To ignore a test, use `//DISABLE_TEST` instead of `//TEST`.
 
+`slang-test` recognizes `TEST`, `DISABLE_TEST` and `TEST_IGNORE_FILE` as the keywords of a directive line. A line whose keyword is shaped like one of them (it ends with `_TEST` or starts with `TEST_`), but is none of them or the exempted `TEST_INPUT`, fails the whole file with an error instead of being silently skipped — a typo like `//DISABLED_TEST:` used to drop its tests from the run without a trace. `TEST_INPUT` lines are recognized but exempt from the rule: they are render-test input data, silently ignored — though a typo of one (for example `//TEST_INPUTT:`) keeps the shape and fails the file, exactly like any other misspelling. Other comment directives, for example `//CHECK:` annotations, are data and stay silently ignored. The old `DIAGNOSTIC_TEST` keyword is deprecated: a `//DIAGNOSTIC_TEST:` line still runs as `TEST` during a grace period, and `slang-test` prints a warning that names the replacement, `TEST` (or `DISABLE_TEST` for a disabled line) — the `diag=` option does the diagnostic work. A later change makes the keyword an error (https://github.com/shader-slang/slang/issues/14970).
+
 Available test types:
 
 - `SIMPLE`: Runs the slangc compiler with specified options after the command
@@ -304,10 +306,10 @@ A test with an expected failure should also have a `CHECK` line for the diagnost
 The exception is a test with the `diag=PREFIX` option (see [diagnostics](../../docs/diagnostics.md)): its expected exit code is `2` by default, because a diagnostic test usually checks an error. A diagnostic test that has only warnings must say `exit-code=0`:
 
 ```
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv
+//TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv
 ```
 
-A test line cannot have both `diag=PREFIX` and `filecheck=PREFIX`. `slang-test` reports an error and the test fails, because only the `diag=` check runs and the `CHECK` lines of `filecheck=` are never run. The `diag=` check looks at the diagnostics in the standard error, and the `filecheck=` check looks at the whole output. A test that needs both checks uses one test line for each of them. For example, a `-E` test uses `DIAGNOSTIC_TEST:SIMPLE(diag=diag):-E` for the diagnostics and `TEST:SIMPLE(filecheck=CHECK):-E` for the preprocessed text in the standard output.
+A test line cannot have both `diag=PREFIX` and `filecheck=PREFIX`. `slang-test` reports an error and the test fails, because only the `diag=` check runs and the `CHECK` lines of `filecheck=` are never run. The `diag=` check looks at the diagnostics in the standard error, and the `filecheck=` check looks at the whole output. A test that needs both checks uses one test line for each of them. For example, a `-E` test uses `TEST:SIMPLE(diag=diag):-E` for the diagnostics and `TEST:SIMPLE(filecheck=CHECK):-E` for the preprocessed text in the standard output.
 
 ### Validating emitted code with the downstream compiler
 

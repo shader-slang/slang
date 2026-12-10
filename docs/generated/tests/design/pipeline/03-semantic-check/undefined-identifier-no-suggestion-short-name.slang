@@ -16,7 +16,7 @@
 // exhaustive mode turns "nothing else was reported" — in particular no
 // suggestion note — into part of the assertion.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

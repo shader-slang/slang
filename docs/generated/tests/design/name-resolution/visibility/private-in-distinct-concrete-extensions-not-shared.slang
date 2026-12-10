@@ -16,7 +16,7 @@
 // identifier rather than 30600; the annotation pins that to the call site and
 // E30015 keeps the test from passing on an unrelated error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct G<T> {}
 

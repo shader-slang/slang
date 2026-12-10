@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -entry main -stage compute
 // Using non-exhaustive because there are multiple cascading errors
 
 extern static const int size = 1;

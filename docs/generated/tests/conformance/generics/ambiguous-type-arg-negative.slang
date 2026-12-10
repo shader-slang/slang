@@ -17,7 +17,7 @@
 // conflicting-requirements detail (non-exhaustive skips the trailing
 // "see declaration" note).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 interface IBase
 {

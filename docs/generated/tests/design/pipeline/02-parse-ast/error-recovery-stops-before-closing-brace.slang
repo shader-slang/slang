@@ -17,7 +17,7 @@
 // error, which is a checking-stage diagnostic — it can only appear if the
 // best-effort AST built after the syntax error was still handed to the checker.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void bad()
 {

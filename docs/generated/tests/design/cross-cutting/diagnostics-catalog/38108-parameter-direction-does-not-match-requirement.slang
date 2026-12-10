@@ -14,7 +14,7 @@
 // An implementer's parameter direction differs from the
 // interface requirement.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IFoo
 {

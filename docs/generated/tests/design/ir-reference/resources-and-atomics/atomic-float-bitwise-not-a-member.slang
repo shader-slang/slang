@@ -18,7 +18,7 @@
 // argument-conversion failure, which would instead report a mismatched
 // type on the `1.0` argument.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
 
 RWStructuredBuffer<Atomic<float>> abuf;
 uniform RWStructuredBuffer<float> rwbuf;

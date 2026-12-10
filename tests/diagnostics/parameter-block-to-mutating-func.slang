@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 struct Data {
     StructuredBuffer<float> input[2];
     RWStructuredBuffer<float> output;

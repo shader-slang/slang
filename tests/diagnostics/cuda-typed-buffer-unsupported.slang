@@ -2,7 +2,7 @@
 // (E36107), not compile to an empty kernel. `RWStructuredBuffer` remains
 // supported, so its use here must not be what triggers the diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cuda -entry computeMain -stage compute
 
 Buffer<float4> inBuf;
 RWStructuredBuffer<float4> outBuf;

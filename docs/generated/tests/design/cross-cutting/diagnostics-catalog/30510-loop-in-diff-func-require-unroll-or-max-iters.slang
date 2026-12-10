@@ -11,7 +11,7 @@
 //META: catalog_name=loop-in-diff-func-require-unroll-or-max-iters
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [Differentiable]
 float f(float x) {

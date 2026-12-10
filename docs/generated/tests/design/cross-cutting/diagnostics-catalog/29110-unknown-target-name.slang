@@ -14,7 +14,7 @@
 // `__target_switch` case labels name compilation targets. A label that matches
 // no known target is rejected, and the CHECK pins the unknown-target-name code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
 void main() { __target_switch { case bogus_target_name: break; } }
 
 //CHECK: E29110

@@ -14,7 +14,7 @@
 // container, so the second must be reported as conflicting; CHECK pins E30200
 // on the second name and the companion note that names the first.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct Dup { int a; }
 

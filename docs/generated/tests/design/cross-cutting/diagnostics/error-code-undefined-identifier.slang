@@ -14,7 +14,7 @@
 // the undefined-identifier diagnostic to E30015 by FileChecking that code
 // on the caret line.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 void main()
 {
     int a = b;

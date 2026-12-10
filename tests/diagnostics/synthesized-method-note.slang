@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK, non-exhaustive):
+//TEST:SIMPLE(diag=CHECK, non-exhaustive):
 
 // Test that errors from synthesized methods are followed by a general note
 // naming the method being synthesized.

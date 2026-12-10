@@ -14,7 +14,7 @@
 // CHECK pins E30831 plus the accompanying unstable-inheritance warning the
 // same clause triggers.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct Derived : int
 {

@@ -2,7 +2,7 @@
 // Assigning a ConstantBuffer<float4x4> to a float4 goes through the same
 // ParameterGroupType implicit-dereference coercion, and its E30019 must be LOCATED.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHK):-target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHK):-target hlsl -stage compute -entry computeMain
 
 //TEST_INPUT:cbuffer(data=[1.0 0.0 0.0 0.0  0.0 1.0 0.0 0.0  0.0 0.0 1.0 0.0 10.0 20.0 30.0 1.0]):name matrixBuffer
 ConstantBuffer<float4x4> matrixBuffer;

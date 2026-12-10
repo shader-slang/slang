@@ -15,7 +15,7 @@
 // attribute itself is diagnosed at its declaration. The CHECK pins that code,
 // distinguishing it from the discarded-result error at the call site.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 [NoDiscard] void f() {}
 void main() { f(); }
 

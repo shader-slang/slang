@@ -14,7 +14,7 @@
 // sibling is spliced and the E30061 expected-a-namespace diagnostic must
 // fire at the argument.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int notANamespace = 3;
 
