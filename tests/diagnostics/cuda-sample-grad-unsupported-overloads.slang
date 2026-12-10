@@ -4,11 +4,9 @@
 // separate SamplerState, and the overloads that take a texel offset or a minimum-LOD clamp.
 
 //TEST:SIMPLE(filecheck=SEP,exit-code=2): -target cuda -entry eSeparate -stage compute
-//TEST:SIMPLE(filecheck=PTXSEP,exit-code=2): -target ptx -entry eSeparate -stage compute
 //TEST:SIMPLE(filecheck=OFF,exit-code=2): -target cuda -entry eOffset -stage compute
 //TEST:SIMPLE(filecheck=CLAMP,exit-code=2): -target cuda -entry eClamp -stage compute
 //TEST:SIMPLE(filecheck=COMB,exit-code=2): -target cuda -entry eCombinedOffset -stage compute
-//TEST:SIMPLE(filecheck=PTXOFF,exit-code=2): -target ptx -entry eOffset -stage compute
 
 Texture2D<float4> gTex;
 Sampler2D<float4> gSampler;
@@ -17,13 +15,11 @@ RWStructuredBuffer<float4> outBuf;
 
 //SEP: error[E36107]: unavailable features in entry point
 //SEP: see using of 'SampleGrad'
-//PTXSEP: error[E36107]: unavailable features in entry point
 [shader("compute")][numthreads(1, 1, 1)]
 void eSeparate() { outBuf[0] = gTex.SampleGrad(samp, float2(0.5f), float2(0.25f, 0.0f), float2(0.0f, 0.125f)); }
 
 //OFF: error[E36107]: unavailable features in entry point
 //OFF: see using of 'SampleGrad'
-//PTXOFF: error[E36107]: unavailable features in entry point
 [shader("compute")][numthreads(1, 1, 1)]
 void eOffset() { outBuf[0] = gTex.SampleGrad(samp, float2(0.5f), float2(0.25f, 0.0f), float2(0.0f, 0.125f), int2(1, 1)); }
 

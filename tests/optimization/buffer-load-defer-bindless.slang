@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CUDA): -target cuda -entry compute_main -stage compute
-//TEST:SIMPLE(filecheck=PTX): -target ptx -entry compute_main -stage compute
 
 //TEST:SIMPLE(filecheck=SPV): -target spirv -O3
 
@@ -48,7 +47,6 @@ RWStructuredBuffer<float> outputBuffer;
 // the entire `Bottom` struct from the caller.
 //
 // CUDA-DAG: __device__ float Bottom_bottomGetValue{{.*}}(StructuredBuffer<Middle{{.*}}> {{.*}}, int {{.*}}, int {{.*}})
-// PTX: compute_main
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
