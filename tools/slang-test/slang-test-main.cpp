@@ -3784,7 +3784,15 @@ static bool _checkExpectedExitCode(
 /// a time, because many tests emit code that the downstream compiler rejects.
 static bool _isDownstreamValidationDefaultTarget(SlangCompileTarget target)
 {
-    return target == SLANG_CUDA_SOURCE || target == SLANG_METAL;
+    switch (target)
+    {
+    case SLANG_SPIRV:
+    case SLANG_SPIRV_ASM:
+    case SLANG_CUDA_SOURCE:
+    case SLANG_METAL:
+        return true;
+    }
+    return false;
 }
 
 /// Returns true if `runSimpleTest` adds `-validate-with-downstream-compiler` to the test.
