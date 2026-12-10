@@ -1110,9 +1110,9 @@ local insts = {
 	-- array or a tuple) that holds class references, in which case the instruction applies to
 	-- every reference in the aggregate. `expandAggregateOps` rewrites the aggregate form into
 	-- instructions on single references, so a back end implements only that form. A null
-	-- reference is ignored. An undefined value of such a type (`Poison` or
-	-- `LoadFromUninitializedMemory`) is the all-zero value by convention, so every reference in
-	-- it is null.
+	-- reference is ignored. Every reference in the operand has a defined value: the ownership
+	-- pass replaces each undefined value (`Poison` or `LoadFromUninitializedMemory`) and each
+	-- `DefaultConstruct` of such a type with a value whose references are null.
 	--
 	-- `retain(value)` adds one reference to each object that `value` refers to.
 	{ retain = { operands = { { "value" } } } },
