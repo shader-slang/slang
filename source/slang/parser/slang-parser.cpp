@@ -6878,12 +6878,13 @@ Decl* Parser::ParseGLSLInterfaceBlock()
 
 static EnumCaseDecl* parseEnumCaseDecl(Parser* parser)
 {
-    // Enum cases support capability requirements such as [require(hlsl)].
-    auto modifiers = ParseModifiers(parser);
     EnumCaseDecl* decl = parser->astBuilder->create<EnumCaseDecl>();
-    parser->FillPosition(decl);
-    _addModifiers(decl, modifiers);
+    // Parse bracket attributes here so modifier spellings such as unorm can name a case.
+    Modifier** modifierLink = &decl->modifiers.first;
+    while (peekTokenType(parser) == TokenType::LBracket)
+        ParseSquareBracketAttributes(parser, &modifierLink);
 
+    parser->FillPosition(decl);
     decl->nameAndLoc = expectIdentifier(parser);
 
     if (AdvanceIf(parser, TokenType::OpAssign))
