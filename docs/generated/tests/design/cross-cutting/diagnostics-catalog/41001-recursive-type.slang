@@ -14,7 +14,7 @@
 // A struct that contains itself as a field has an infinite size,
 // which the type-cycle detector rejects.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 struct Bad { Bad next; };
 

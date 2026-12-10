@@ -7,7 +7,7 @@
 // `NativeString` (which lowers to `const char*`) remains the supported way to
 // work with strings on these targets.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target cpp -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target cpp -entry computeMain -stage compute
 
 RWStructuredBuffer<int64_t> output;
 

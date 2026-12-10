@@ -18,7 +18,7 @@ lowering surfaces in the emitted text.
 
 The bundle is **multi-backend-heavy**: most testable claims are about
 cross-target behaviour. The default is one `//TEST:SIMPLE` directive
-per feasible text-emit target, plus `//DIAGNOSTIC_TEST` directives for
+per feasible text-emit target, plus `//TEST` directives for
 the "feature X is rejected on target Y" claims.
 
 ## The translation rule: claims to observations
@@ -130,7 +130,7 @@ the "feature X is rejected on target Y" claims.
 3. Mix:
    - **multi-target SIMPLE** tests (a feature accepted on multiple
      targets emits target-shaped text on each);
-   - **`DIAGNOSTIC_TEST`** tests (a target / stage / capability
+   - **`TEST`** tests (a target / stage / capability
      mismatch is rejected with the documented diagnostic);
    - **`INTERPRET`** tests sparingly — most target claims are by
      definition target-specific, so `slangi` is rarely the right
@@ -189,7 +189,7 @@ Most claims are multi-target. The default for a positive emit test:
 For a negative (capability / profile mismatch) test:
 
 ```
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -profile sm_5_0 -entry main -stage compute -restrictive-capability-check
+//TEST:SIMPLE(diag=CHECK):-target hlsl -profile sm_5_0 -entry main -stage compute -restrictive-capability-check
 ```
 
 Avoid GPU-only directives. Reserve `INTERPRET` for the rare claim
@@ -229,7 +229,7 @@ These add to the universal lessons in `_common.md`. Apply them ALL:
   "restrictive mode rejects" claim should pass the flag.
 - **The diagnostic for a target/stage capability mismatch attaches
   to the entry-point function signature**, not the offending
-  statement inside. The `DIAGNOSTIC_TEST` runner's "Suggested
+  statement inside. The `TEST` runner's "Suggested
   annotations" output is the source of truth for column positions.
 - **Source-language claim mapping**: `-target hlsl` always emits
   HLSL text regardless of input source language. The `SourceLanguage`
@@ -248,10 +248,10 @@ These add to the universal lessons in `_common.md`. Apply them ALL:
 - [ ] CHECK patterns avoid raw `[[...]]` (FileCheck variable
       syntax) and use wildcards (`{{[0-9]+}}`, `{{.*}}`) for
       mangled identifiers.
-- [ ] At least one test exercises a `DIAGNOSTIC_TEST` for a
+- [ ] At least one test exercises a `TEST` for a
       capability / profile / stage mismatch.
 - [ ] No test depends on a GPU. Only SIMPLE text-emit,
-      DIAGNOSTIC_TEST, and (rarely) INTERPRET are used.
+      TEST, and (rarely) INTERPRET are used.
 - [ ] No test was written by inspecting an uncovered source line.
       If you find yourself thinking "this would cover the branch
       at `slang-capability.cpp:NNNN`", stop and re-read the doc.

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv -entry computeMain -stage compute
 
 // IR SCCP reports a target-defined result (E30005) only for an operation whose operands it has
 // proven to be constants. Until the propagation converges, the lattice value of a loop-carried

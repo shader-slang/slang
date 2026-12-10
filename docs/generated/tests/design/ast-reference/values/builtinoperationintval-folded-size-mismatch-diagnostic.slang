@@ -14,7 +14,7 @@
 // mismatch diagnostic names 'int[4]', and the pinned E30019 confirms
 // the checker rejected the cross-size initialization.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Half<let N : int>
 {

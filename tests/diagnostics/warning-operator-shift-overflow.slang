@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv -entry computeMain -stage compute
 
 // A shift whose count is a constant that is negative or at least the width of the shifted type has
 // a target-defined value. When the shifted value is not a constant, the shift is diagnosed by

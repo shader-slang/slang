@@ -16,7 +16,7 @@
 // parent rejection on each of them, which only fires if the 2026 rule was
 // skipped.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2025
+//TEST:SIMPLE(diag=CHECK):-std 2025
 
 public module aggregateMemberModuleDefault2025;
 

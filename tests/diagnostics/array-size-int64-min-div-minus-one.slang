@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
 
 // Signed 64-bit `INT64_MIN / -1` and `INT64_MIN % -1` overflow, and a host division instruction
 // such as x86-64 `idiv` traps on them. The compiler must not perform that division while

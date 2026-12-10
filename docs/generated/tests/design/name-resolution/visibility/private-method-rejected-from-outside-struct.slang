@@ -13,7 +13,7 @@
 // `TryCheckOverloadCandidateVisibility` during overload resolution.
 // A free function attempting the call gets `not accessible`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S
 {

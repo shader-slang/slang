@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target cpp -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target cpp -entry main -stage compute -validate-ir
 
 Texture2D<float4> inputTexture;
 RWStructuredBuffer<float4> output;

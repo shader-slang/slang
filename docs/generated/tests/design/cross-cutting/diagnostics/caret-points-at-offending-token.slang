@@ -14,7 +14,7 @@
 // there, and the runner compares annotated column against reported column, so
 // any drift in the decoded column fails the test.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 void main()
 {
     int a = b;

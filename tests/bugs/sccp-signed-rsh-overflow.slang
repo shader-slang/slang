@@ -1,5 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=all-wgpu, filecheck-buffer=CHECK):-output-using-type
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG,exit-code=0): -target hlsl
+//TEST:SIMPLE(diag=DIAG,exit-code=0): -target hlsl
 
 // Test SCCP constant folding of signed right shift when shift count >= bit width.
 // Negative or oversized shift triggers a warning about target-defined value.

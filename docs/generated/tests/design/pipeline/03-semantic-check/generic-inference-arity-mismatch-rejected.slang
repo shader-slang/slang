@@ -14,7 +14,7 @@
 // and formatted only once this candidate is selected. CHECK pins E30438 and
 // the companion "see declaration" note.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct Pack<each T>
 {

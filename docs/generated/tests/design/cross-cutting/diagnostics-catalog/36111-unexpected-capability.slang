@@ -16,7 +16,7 @@
 // set leaves the requirement resolving to a disallowed capability, and the CHECK
 // pins that error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main -profile sm_6_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main -profile sm_6_0
 [require(hlsl, glsl)]
 interface IFoo
 {

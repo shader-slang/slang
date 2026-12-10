@@ -17,7 +17,7 @@
 // error in the file so the decode-time report is not suppressed by
 // scan-time errors.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

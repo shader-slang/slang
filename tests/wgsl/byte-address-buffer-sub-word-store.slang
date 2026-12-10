@@ -3,7 +3,7 @@
 // Such stores are reported at the store, instead of failing later without a location (or
 // with an internal error for 8-bit integers).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target wgsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK):-target wgsl -stage compute -entry computeMain
 
 struct S
 {

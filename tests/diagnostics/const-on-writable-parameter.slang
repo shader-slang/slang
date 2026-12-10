@@ -1,7 +1,7 @@
 // `const` on an `out` or `inout` parameter contradicts its passing mode, so it is an error even
 // though DXC accepts it. `const` on an `in` parameter, and `const __ref`, are not diagnosed.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 void constOut(const out int x);
 //diag:       ^^^^^ 'const' conflicts with parameter passing mode 'out'

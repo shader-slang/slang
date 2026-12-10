@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
 
 // A `static const` in a generic type is folded once for each specialization that uses it. Here
 // `1 << N` has a target-defined value for every `N` below, so each specialization must report its

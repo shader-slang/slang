@@ -16,7 +16,7 @@
 // The carets sit on the function signature rather than the missing return
 // statement, because that is where the reachability check reports.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute
 
 uniform int n;
 uniform RWStructuredBuffer<int> buf;

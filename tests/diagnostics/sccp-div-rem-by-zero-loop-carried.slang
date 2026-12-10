@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
 
 // IR SCCP reports a division or remainder by zero (E30002) only when it has proven the divisor to
 // be the constant 0. Until the propagation converges, the lattice value of a loop-carried

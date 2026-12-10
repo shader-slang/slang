@@ -1,9 +1,9 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute -minimum-slang-optimization -Wno-41016
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute -minimum-slang-optimization -Wno-41016
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute -minimum-slang-optimization -Wno-41016
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute -minimum-slang-optimization -Wno-41016
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute -minimum-slang-optimization -Wno-41016
+//TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute -minimum-slang-optimization -Wno-41016
 
 // A shift whose count is negative or at least the width of the shifted type has a target-defined
 // value, so neither the front end nor IR SCCP folds it. When such a shift is part of an array size,

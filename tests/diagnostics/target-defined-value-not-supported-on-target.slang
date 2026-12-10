@@ -1,9 +1,9 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=WGSL):-target wgsl -entry computeMain -stage compute -Wno-30005
-//DIAGNOSTIC_TEST:SIMPLE(diag=HLSL):-target hlsl -entry computeMain -stage compute -Wno-30005
-//DIAGNOSTIC_TEST:SIMPLE(diag=HLSL):-target dxil -entry computeMain -stage compute -profile sm_6_0 -Wno-30005
-//DIAGNOSTIC_TEST:SIMPLE(diag=NONE,exit-code=0):-target spirv -entry computeMain -stage compute -Wno-30005
-//DIAGNOSTIC_TEST:SIMPLE(diag=NONE,exit-code=0):-target metal -entry computeMain -stage compute -Wno-30005
-//DIAGNOSTIC_TEST:SIMPLE(diag=NONE,exit-code=0):-target cpp -entry computeMain -stage compute -Wno-30005
+//TEST:SIMPLE(diag=WGSL):-target wgsl -entry computeMain -stage compute -Wno-30005
+//TEST:SIMPLE(diag=HLSL):-target hlsl -entry computeMain -stage compute -Wno-30005
+//TEST:SIMPLE(diag=HLSL):-target dxil -entry computeMain -stage compute -profile sm_6_0 -Wno-30005
+//TEST:SIMPLE(diag=NONE,exit-code=0):-target spirv -entry computeMain -stage compute -Wno-30005
+//TEST:SIMPLE(diag=NONE,exit-code=0):-target metal -entry computeMain -stage compute -Wno-30005
+//TEST:SIMPLE(diag=NONE,exit-code=0):-target cpp -entry computeMain -stage compute -Wno-30005
 
 // Signed `MIN / -1`, signed `MIN % -1`, and shifts whose count is negative or at least the width
 // of the shifted type have a target-defined value, so SCCP leaves them unfolded with a warning

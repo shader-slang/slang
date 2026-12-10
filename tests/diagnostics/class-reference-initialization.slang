@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -no-codegen
+//TEST:SIMPLE(diag=CHECK): -no-codegen
 
 // A class reference is never null, so every constructor initializes each field that holds a class
 // reference on every path, and does not read that field or use `this` before then. An `out`

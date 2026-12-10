@@ -11,7 +11,7 @@
 //META: catalog_name=extern-and-export-var-decl-must-be-const
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 static extern int x = 5;
 [shader("compute")][numthreads(1,1,1)]

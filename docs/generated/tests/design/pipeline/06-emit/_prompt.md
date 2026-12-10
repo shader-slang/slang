@@ -274,7 +274,7 @@ These are in addition to the universal lessons in `_common.md`.
       variable syntax) and use FileCheck wildcards
       (`{{[0-9]+}}`, `{{.*}}`) for mangled identifiers.
 - [ ] No test depends on a GPU. SIMPLE text-emit is the only
-      directive used in this bundle. (DIAGNOSTIC_TEST has no role
+      directive used in this bundle. (TEST has no role
       here — emit-stage diagnostics belong in
       `cross-cutting/diagnostics`.)
 - [ ] No test was written by inspecting an uncovered source line. If

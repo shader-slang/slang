@@ -13,7 +13,7 @@
 // returning a temporary, which is not an l-value. The diagnostic
 // should still be the canonical l-value error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int foo() { return 1; }
 

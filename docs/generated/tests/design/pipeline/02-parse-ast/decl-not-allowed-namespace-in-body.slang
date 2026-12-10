@@ -17,7 +17,7 @@
 // report either" part of the assertion — which is what shows this is the
 // statement filter talking rather than a syntax error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int main()
 {

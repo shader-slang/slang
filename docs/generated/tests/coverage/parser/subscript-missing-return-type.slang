@@ -15,7 +15,7 @@
 // accessor block) drives the missing-return-type branch. CHECK pins E30901
 // and the observed message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 struct S { __subscript(int i) { get { return 0; } } }
 //CHECK:              ^ __subscript declaration must have a return type specified after '->'

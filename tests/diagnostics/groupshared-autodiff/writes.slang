@@ -8,7 +8,7 @@
 // it is reported whatever the callee, with a note at what makes the call write it. A write in a non-differentiable helper's own body is not
 // reported, even when the helper is `[ForceInline]` and so becomes part of the differentiated body.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute -experimental-feature
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute -experimental-feature
 
 RWStructuredBuffer<float> outputBuffer;
 

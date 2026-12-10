@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Differentiating a method bound to an instance, as `fwd_diff(obj.method)`, is
 // rejected: a [Differentiable] function that takes the instance and calls the

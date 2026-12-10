@@ -15,7 +15,7 @@
 // top-level failure, both E40011 candidate notes, and both E40018 notes that
 // name argument 0 and the expected type for each candidate.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct A
 {

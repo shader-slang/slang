@@ -14,7 +14,7 @@
 // `break` needs an enclosing loop or `switch` to exit. At function-body scope
 // there is none, and the CHECK pins the break-outside-loop error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { break; }
 
 //CHECK: E30003

@@ -13,7 +13,7 @@
 // `1 + 2` is a temporary, not an l-value; assignment to it must be
 // diagnosed.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

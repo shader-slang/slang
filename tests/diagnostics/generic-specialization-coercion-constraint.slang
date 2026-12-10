@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // A type-coercion constraint (`where int(T)`, i.e. `T` must convert to `int`)
 // that fails while the generic argument is being *inferred* from the call (as

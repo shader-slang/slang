@@ -14,7 +14,7 @@
 // `new` is reserved for reference-typed `class` declarations. Applying it to a
 // value-typed `struct` is rejected, and the CHECK pins that error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 struct S { int a; }
 void main() { S s = new S(); }
 

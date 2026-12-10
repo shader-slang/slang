@@ -7,7 +7,7 @@
 // `(0)` placeholder fallback branch. Each must produce `E55204` rather than
 // being emitted verbatim.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target metal -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target metal -entry computeMain -stage compute
 
 RWStructuredBuffer<float> outBuf;
 

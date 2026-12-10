@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute
 
 // Check that a never-written texture stored in an array beside a defined texture is reported as
 // E56003, since SPIR-V for Vulkan has no `OpUndef` of an image (VUID-StandaloneSpirv-OpUndef-12464)

@@ -13,7 +13,7 @@
 
 // `is` on two unrelated concrete types never succeeds.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct A {}
 struct B {}

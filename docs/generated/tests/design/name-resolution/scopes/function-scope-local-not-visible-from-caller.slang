@@ -12,7 +12,7 @@
 // CallableDecl/FuncDecl is listed as scope-bearing. A name introduced
 // in helper's body must not be reachable from main's body.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void helper()
 {

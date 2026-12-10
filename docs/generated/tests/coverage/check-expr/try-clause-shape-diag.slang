@@ -16,7 +16,7 @@
 // `try`. Together they pin which of the three distinct diagnostics belongs to
 // which mistake, since all three are easy to confuse from the source text alone.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
 
 enum MyError : int { Failed }
 

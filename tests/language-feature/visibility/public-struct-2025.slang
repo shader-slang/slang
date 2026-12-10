@@ -1,6 +1,6 @@
 // Regression guard: in a Slang 2025 module the public-by-default rule is gated off, so an
 // unmodified member of a `public` struct stays internal and is not visible across modules.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #language slang 2025 // pin the consumer module version explicitly.
 

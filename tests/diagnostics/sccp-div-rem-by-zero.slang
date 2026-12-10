@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
 
 // Division and remainder by zero are undefined, so IR SCCP reports error E30002 and does not fold
 // them. The test covers both operators on each integer type and on `bool`, whose operands are

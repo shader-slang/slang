@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // Test for error 31151 (cannot resolve generic argument for derivative).
 // A generic derivative whose generic parameter cannot be deduced from the original.

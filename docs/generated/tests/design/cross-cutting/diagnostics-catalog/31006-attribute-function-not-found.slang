@@ -11,7 +11,7 @@
 //META: catalog_name=attribute-function-not-found
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [domain("tri")]
 [outputcontrolpoints(3)]

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2):
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):
 
 // Regression test for shader-slang/slang#14612. A module imported through a path with `..`
 // segments used to be recorded and reported under the unsimplified spelling, because

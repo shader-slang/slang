@@ -1,6 +1,6 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2018
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2026
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 202c
+//TEST:SIMPLE(diag=CHECK):-std 2018
+//TEST:SIMPLE(diag=CHECK):-std 2026
+//TEST:SIMPLE(diag=CHECK):-std 202c
 
 // In every language version, a conflict that earlier compiler releases accepted is a warning,
 // and a conflict that they reported stays an error (shader-slang/slang#13876).
