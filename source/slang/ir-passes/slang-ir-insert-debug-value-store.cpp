@@ -355,28 +355,21 @@ void remapDebugVarArgIndices(IRFunc* func, ArrayView<Index> newArgIndices)
         auto oldIndex = Index(cast<IRIntLit>(debugVar->getArgIndex())->getValue());
         SLANG_RELEASE_ASSERT(oldIndex >= 0 && oldIndex < newArgIndices.getCount());
         auto newIndex = newArgIndices[oldIndex];
-        builder.setInsertBefore(debugVar);
         if (newIndex >= 0)
         {
             if (newIndex != oldIndex)
+            {
+                builder.setInsertBefore(debugVar);
                 debugVar->setArgIndex(builder.getIntValue(builder.getUIntType(), newIndex));
+            }
             continue;
         }
 
         // The parameter no longer exists, but the value that replaced it, such as the global
         // resource that specialization substitutes for a resource parameter, still describes the
-        // source variable, so the variable lives on as a local one.
-        IRInst* operands[] =
-            {debugVar->getSource(), debugVar->getLine(), debugVar->getCol(), debugVar->getScope()};
-        auto localVar = builder.emitIntrinsicInst(
-            debugVar->getFullType(),
-            kIROp_DebugVar,
-            SLANG_COUNT_OF(operands),
-            operands);
-        localVar->sourceLoc = debugVar->sourceLoc;
-        debugVar->transferDecorationsTo(localVar);
-        debugVar->replaceUsesWith(localVar);
-        debugVar->removeAndDeallocate();
+        // source variable, so the variable lives on as a local one: we drop its argument index in
+        // place, which keeps its identity for the passes that map or clone debug variables.
+        debugVar->removeOperand(4);
     }
 }
 
