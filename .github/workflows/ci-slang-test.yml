@@ -33,6 +33,11 @@ on:
         type: string
         default: ""
         description: "GPU tier of the runner: 't4', 'sm80plus', 'metal' (macOS), or 'nogpu' (no GPU). Empty runs all tests. It chooses the tests that the job runs."
+      extra-expected-failure-list:
+        required: false
+        type: string
+        default: ""
+        description: "Optional path of one more expected-failure list that slang-test reads in addition to the lists this workflow selects (e.g. a branch-specific list)"
 
 jobs:
   test-slang:
@@ -210,6 +215,11 @@ jobs:
           # Add known failures on Linux regardless GPU presence
           if [[ "${{ inputs.os }}" == "linux" ]]; then
             slang_test_args+=("-expected-failure-list" "tests/expected-failure-linux.txt")
+          fi
+
+          # Add the caller's own failure list, such as a branch-specific one
+          if [[ -n "${{ inputs.extra-expected-failure-list }}" ]]; then
+            slang_test_args+=("-expected-failure-list" "${{ inputs.extra-expected-failure-list }}")
           fi
 
           # Skip most neural tests in debug builds to reduce CI time
