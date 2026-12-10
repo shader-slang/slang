@@ -63,8 +63,9 @@ inline bool isSlangTestDebugLevelArg(const UnownedStringSlice& arg)
 
 /// Adds the extra slangc options of the suite to the front of a command line.
 ///
-/// The options go to the front, in the given order, for the reason that `addDefaultSlangOptimization`
-/// gives. A later option of the test, such as its own `-g2`, still has priority over them.
+/// The options go to the front, in the given order, for the reason that
+/// `addDefaultSlangOptimization` gives. A later option of the test, such as its own `-g2`, still
+/// has priority over them.
 inline void addExtraSlangArgs(CommandLine& ioCmdLine, const List<String>& extraArgs)
 {
     for (Index i = 0; i < extraArgs.getCount(); ++i)
