@@ -2720,6 +2720,14 @@ struct ForwardDiffTranslationContext
                     lookupDiffInst(matSwizzleStore->getDest(), nullptr) == nullptr);
                 return translateNonDiffInst(builder, matSwizzleStore);
             }
+            // `generateArray` and `mapArray` come from `Array.generate` and `Array.map` in the
+            // `slang.functional` module. Those functions are not differentiable, so a
+            // differentiable function calls them with `no_diff` and the array they return has no
+            // derivative. We therefore keep the instruction as a primal computation.
+        case kIROp_GenerateArray:
+        case kIROp_MapArray:
+            return translateNonDiffInst(builder, origInst);
+
             // Known non-differentiable insts. (The atomic operations are too; they are matched by
             // their base class after this switch.)
         case kIROp_Not:

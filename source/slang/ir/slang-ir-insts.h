@@ -2450,6 +2450,32 @@ struct IRCoopMatMapElementIFunc : IRInst
     void setIFuncCall(IRFunc* func) { setOperand(1, func); }
 };
 
+/// Produces the array whose element at index `i` is the result of calling a function with `i`.
+/// The function object that the call is made on is an optional last operand.
+FIDDLE()
+struct IRGenerateArray : IRInst
+{
+    FIDDLE(leafInst())
+    IRInst* getElementFunc() { return getOperand(0); }
+    IRInst* getFuncThis() { return getOperand(1); }
+
+    bool hasFuncThis() { return getOperandCount() > 1; }
+};
+
+/// Produces the array whose element at index `i` is the result of calling a function with
+/// element `i` of another array. The function object that the call is made on is an optional
+/// last operand.
+FIDDLE()
+struct IRMapArray : IRInst
+{
+    FIDDLE(leafInst())
+    IRInst* getArray() { return getOperand(0); }
+    IRInst* getElementFunc() { return getOperand(1); }
+    IRInst* getFuncThis() { return getOperand(2); }
+
+    bool hasFuncThis() { return getOperandCount() > 2; }
+};
+
 // An Instruction that creates a differential pair value from a
 // primal and differential.
 

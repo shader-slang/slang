@@ -584,6 +584,11 @@ IRInst* emitLoopBlocks(
     IRBlock*& loopBodyBlock,
     IRBlock*& loopBreakBlock);
 
+// Split the block that holds `insertLoc` at that location, and return the new block that holds
+// the instructions from `insertLoc` on. The original block is left without a terminator, so
+// that the caller can emit the control flow that leads to the new block.
+IRBlock* splitBlockAt(IRInsertLoc insertLoc);
+
 void sortBlocksInFunc(IRGlobalValueWithCode* func);
 
 // Remove all linkage decorations from func.

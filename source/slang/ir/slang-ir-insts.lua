@@ -1141,6 +1141,15 @@ local insts = {
 	},
 	{ makeArray = {} },
 	{ makeArrayFromElement = { operands = { { "element" } } } },
+	-- `generateArray(elementFunc[, funcThis])` produces the array whose element at index `i` is
+	-- `elementFunc(funcThis, i)`, or `elementFunc(i)` when there is no `funcThis`. The calls are
+	-- made in index order. `lowerGenerateAndMapArray` turns the instruction into a loop.
+	{ generateArray = { min_operands = 1 } },
+	-- `mapArray(array, elementFunc[, funcThis])` produces the array whose element at index `i`
+	-- is `elementFunc(funcThis, array[i])`, or `elementFunc(array[i])` when there is no
+	-- `funcThis`. The calls are made in index order, and the result has as many elements as
+	-- `array`. `lowerGenerateAndMapArray` turns the instruction into a loop.
+	{ mapArray = { min_operands = 2 } },
 	{ makeCoopVector = {} },
 	{ makeCoopVectorFromValuePack = { operands = { { "valuePack" } } } },
 	{ makeCoopMatrixFromScalar = {} },

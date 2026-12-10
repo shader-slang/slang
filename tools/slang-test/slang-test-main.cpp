@@ -2874,6 +2874,10 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
     args.add("-I./include");
     args.add("-Xgenericcpp");
     args.add("-I./external/unordered_dense/include");
+    // The arguments on the test line are further compiler options, such as
+    // `-experimental-feature`.
+    for (auto arg : input.testOptions->args)
+        args.add(arg);
     for (auto arg : args)
     {
         // If unescaping is needed, do it

@@ -97,6 +97,7 @@
 #include "slang/ir-passes/slang-ir-lower-dynamic-dispatch-insts.h"
 #include "slang/ir-passes/slang-ir-lower-dynamic-resource-heap.h"
 #include "slang/ir-passes/slang-ir-lower-enum-type.h"
+#include "slang/ir-passes/slang-ir-lower-generate-and-map-array.h"
 #include "slang/ir-passes/slang-ir-lower-glsl-ssbo-types.h"
 #include "slang/ir-passes/slang-ir-lower-l-value-cast.h"
 #include "slang/ir-passes/slang-ir-lower-matrix-swizzle-store.h"
@@ -679,6 +680,10 @@ void calcRequiredLoweringPassSet(
     case kIROp_SumVectorElements:
     case kIROp_SumMatrixElements:
         result.sumVectorMatrix = true;
+        break;
+    case kIROp_GenerateArray:
+    case kIROp_MapArray:
+        result.generateOrMapArray = true;
         break;
     case kIROp_LateRequireCapability:
         result.lateRequireCapability = true;
@@ -1688,6 +1693,19 @@ Result linkAndOptimizeIR(
     }
     if (requiredLoweringPassSet.matrixSwizzleStore)
         SLANG_PASS(lowerMatrixSwizzleStores);
+
+    // `generateArray` and `mapArray` call a function once per array element. Specialization has
+    // already turned the ones in the functions it analyzed for dynamic dispatch into loops. We
+    // turn the rest into loops here, after the derivative functions are generated, so that
+    // every later pass sees only ordinary calls.
+    //
+    // #11917: Gated on `generateOrMapArray` to skip this whole-module walk when the module has
+    // none of these instructions. They are produced only by the front end, from the intrinsics
+    // of the `slang.functional` module, so any instance is present before the
+    // `calcRequiredLoweringPassSet` scan that governs this call site.
+    if (requiredLoweringPassSet.generateOrMapArray)
+        SLANG_PASS(lowerGenerateAndMapArray);
+
     SLANG_PASS(eliminateDeadCode, deadCodeEliminationOptions);
 
     // Only host C++ code can create and use class instances. Every class requires the capability

@@ -1,0 +1,12 @@
+result code = 0
+standard error = {
+}
+standard output = {
+generated: 406
+initialized: 6
+mapped by lambda: 812
+mapped by function: 4006
+mapped to values: 100 101 102 103
+generic: 24
+live objects: 0
+}
