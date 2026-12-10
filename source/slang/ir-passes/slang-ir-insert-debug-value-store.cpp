@@ -369,7 +369,7 @@ void remapDebugVarArgIndices(IRFunc* func, ArrayView<Index> newArgIndices)
         // resource that specialization substitutes for a resource parameter, still describes the
         // source variable, so the variable lives on as a local one: we drop its argument index in
         // place, which keeps its identity for the passes that map or clone debug variables.
-        debugVar->removeOperand(4);
+        debugVar->clearArgIndexOperand();
     }
 }
 

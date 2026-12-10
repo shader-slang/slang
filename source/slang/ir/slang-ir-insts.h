@@ -2777,13 +2777,25 @@ struct IRDebugVar : IRInst
     IRInst* getLine() { return getOperand(1); }
     IRInst* getCol() { return getOperand(2); }
     IRInst* getScope() { return getOperand(3); }
-    IRInst* getArgIndex() { return getOperandCount() > 4 ? getOperand(4) : nullptr; }
+
+    // The argument index is an optional trailing operand that only a parameter's variable has.
+    static constexpr UInt kArgIndexOperand = 4;
+
+    bool hasArgIndex() { return getOperandCount() > kArgIndexOperand; }
+    IRInst* getArgIndex() { return hasArgIndex() ? getOperand(kArgIndexOperand) : nullptr; }
 
     // Update an existing optional argument index; this does not append one to a local variable.
     void setArgIndex(IRInst* argIndex)
     {
-        if (getOperandCount() > 4)
-            setOperand(4, argIndex);
+        if (hasArgIndex())
+            setOperand(kArgIndexOperand, argIndex);
+    }
+
+    // Remove the argument index, which turns a parameter's variable into a local variable.
+    void clearArgIndexOperand()
+    {
+        SLANG_RELEASE_ASSERT(getOperandCount() == kArgIndexOperand + 1);
+        removeOperand(kArgIndexOperand);
     }
 };
 
