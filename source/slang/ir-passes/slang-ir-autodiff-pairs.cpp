@@ -507,6 +507,11 @@ struct DiffPairLoweringPass : InstPassBase
     {
         if (auto pairLoad = as<IRLoad>(base))
         {
+            // The field load takes the place of the original load, so it must read memory at
+            // the original load's position. Reverse-mode code reads a gradient accumulator and
+            // then resets it, as in `v = load(acc); store(acc, 0); use(GetPrimal(v))`; a field
+            // load emitted at the access would observe the reset.
+            builder->setInsertBefore(pairLoad);
             auto fieldAddress =
                 emitPairFieldAccess(builder, loweredPairType, pairLoad->getPtr(), field);
             SLANG_RELEASE_ASSERT(asRelevantPtrType(fieldAddress->getDataType()));
