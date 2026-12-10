@@ -110,14 +110,15 @@ For variables that are set but never read outside an `if` (e.g., a plain local v
 These rules apply to every change, by people and agents, and reviewers check them. The C++ subset,
 file layout and naming conventions are in `docs/design/coding-conventions.md`.
 
-Design:
+Design follows the principled path, not the minimal-edit-distance path: the goal is a correct
+representation that is robust by construction, even when that means a larger rework.
 
-- **Fix the cause where it starts.** When a later phase meets a wrong shape, fix the phase that
-  made it. Choose the correct design over the smallest diff, even when the rework is larger. Handle
-  the whole class of inputs and their siblings, not only the case that failed. The front end
-  decides semantic validity, target support and layout. An IR pass diagnoses only a target limit
-  that appears after lowering, such as a resource local that a lowering pass creates, and emitters
-  only print the IR.
+- **Fix the cause where it starts.** When a later phase meets a wrong shape, fix the phase that made
+  it. A bug that shows up in emit usually starts upstream, in an IR pass, legalization,
+  specialization, lowering or the AST/IR representation. Handle the whole class of inputs and their
+  siblings, not only the case that failed. The front end decides semantic validity, target support
+  and layout. An IR pass diagnoses only a target limit that appears after lowering, such as a
+  resource local that a lowering pass creates, and emitters only print the IR.
 - **Assert what cannot happen.** If the design says a shape cannot occur, assert it: `SLANG_ASSERT`
   where the shape is built, `SLANG_RELEASE_ASSERT` for out-of-contract input to a helper. Do not
   return a default or write a branch for it. A guard that correct input never reaches is dead code.
@@ -138,23 +139,26 @@ Design:
   condition. Write the common case as the straight path. Each early-out asserts its precondition or
   has a comment that says when the case occurs and why the handling is correct.
 - **Change only what was asked.** One PR solves one problem: a fix, a new restriction and an
-  extension go in separate PRs, and a breaking change waits for a maintainer decision. Code that
-  you move or rewrite meets the current standards. Do what a reviewer asked and what your reply
-  promised. Keep a behavior change only if you can name the test that fails without it.
+  extension go in separate PRs, and a breaking change waits for a maintainer decision. Code that you
+  move or rewrite meets the current standards. Do what a reviewer asked and what your reply
+  promised. Keep a behavior change only if you can name the test that fails without it. Before you
+  keep a change, ask whether the problem says that the representation is wrong.
 
-**Repair check.** Before you finish a compiler change, list each new helper, fallback and special
-case in the diff. For each one, name the input shape, the function that produces it, and the test
-that fails without it. Code that repairs a shape after the fact usually means that the producer is
-wrong: a custom equivalence check over `DeclRef`, `Val`, `Type` or witness values; syntax rebuilt
-from checked semantic values; a helper that redoes substitution, lookup, generic solving or lowering
-for one case; a walk over operands, substitutions or IR users to recover context; a consumer that
+**Unprincipled-fix check.** A fix is unprincipled when it repairs a shape after the fact instead of
+fixing the producer. Before you finish a compiler change, list each new helper, fallback and special
+case in the diff, and the existing mechanism it overlaps with. For each one, name the input shape,
+the function that produces it, and the test that fails without it. Each of these patterns is
+unprincipled until you show that the shape is valid input and that this layer owns the logic: a
+custom equivalence check over `DeclRef`, `Val`, `Type` or witness values; syntax rebuilt from
+checked semantic values; a helper that redoes substitution, lookup, generic solving or lowering for
+one case; a walk over operands, substitutions or IR users to recover context; a consumer that
 patches the output of an earlier phase; a special case for one subclass, magic name, argument index
 or entry order.
 
 Fix the producer so that `substitute`, `resolve` and the canonical builders make the values
 identical. When practical, remove the change and run the smallest failing test to find the real
 break. Passing tests alone do not justify the change. If it stays, the Process report says why the
-shape is valid and why this layer owns it.
+shape is valid and why this layer owns it, with a code trace from producer to consumer.
 
 Comments and text:
 

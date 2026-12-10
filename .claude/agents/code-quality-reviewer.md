@@ -30,11 +30,12 @@ Use Grep to search for the same pattern when a change is made at multiple locati
 - A null check added to one `as<T>()` call but not to parallel calls nearby
 - A new target backend added to some dispatch tables but missed in others
 
-**Code craft:**
-Apply the Code craft rules in `CLAUDE.md`, including its Repair check for code that repairs a
-shape that an earlier phase should have built correctly. Name the input shape, its producer, and
-the test that proves this layer owns the logic. Flag every guard, default value or early-out for a
-shape the design says cannot occur, and ask for an assert instead.
+**Code craft and unprincipled fixes:**
+Apply the Code craft rules in `CLAUDE.md`. Flag every pattern that its Unprincipled-fix check lists,
+unless the PR shows that the shape is valid input and that this layer owns the logic. For each
+finding, name the input shape, its producer, the consumer, the semantic source of truth it should
+reuse, and the test that proves this layer owns the logic. Flag every guard, default value or
+early-out for a shape the design says cannot occur, and ask for an assert instead.
 
 **Semantic checker (`slang-check-*.cpp`):**
 
