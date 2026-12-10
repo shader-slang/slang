@@ -309,13 +309,6 @@ void useConditionalTemporary(bool flag)
     useId(flag ? makeGuard().id : 0);
 }
 
-static bool gEnabled = true;
-
-// Lowering tracks temporaries inside the full expressions of a function. The initializer of a
-// global variable is none of them, so the operand of `&&` gets no marker here, which no pass
-// would remove before the code is generated.
-static bool gHasGuard = gEnabled && makeGuard().id == 6;
-
 // The value of `?:` takes over the result of the call, and the caller takes over the value of
 // `?:`, so no temporary is left to mark.
 //
@@ -374,6 +367,23 @@ void forwardEach<each T>(expand each T values)
 {
     consume(expand identity(identity(each values)));
 }
+
+static bool gEnabled = true;
+
+// The initial value of a global variable is a full expression as well. The ownership pass
+// handles the initializer like the body of a function that returns the initial value, so the
+// temporary of the operand of `&&` is released where the operand has been evaluated.
+//
+// LOWER-LABEL: nameHint("gHasGuard")
+// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// LOWER: keepAliveUntilHere([[TEMP]])
+// LOWER-NEXT: unconditionalBranch(
+//
+// IR-LABEL: nameHint("gHasGuard")
+// IR: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// IR: release([[TEMP]])
+// IR-NEXT: unconditionalBranch(
+static bool gHasGuard = gEnabled && makeGuard().id == 6;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

@@ -9,8 +9,9 @@
 // and owned memory locations) are documented at the top of the header.
 //
 // The pass handles one function at a time and never needs information from another function,
-// because the conventions fix what each side of a call does. `processFunction` is the body of
-// the pass; the comment at the start of its body lists the steps and shows them on an example.
+// because the conventions fix what each side of a call does. The initializer of a global variable
+// is handled like a function that returns the initial value. `processCode` is the body of the
+// pass; the comment at the start of its body lists the steps and shows them on an example.
 // The sections of this file provide what those steps need:
 //
 // * "Classification" decides whether a reference-holding value is borrowed or owned, and
@@ -231,9 +232,9 @@ struct ExplicitOwnershipContext
         return result;
     }
 
-    /// Remove the `keepAliveUntilHere` markers of `func` that do not extend a lifetime, and
+    /// Remove the `keepAliveUntilHere` markers of `code` that do not extend a lifetime, and
     /// return the others, which the pass treats as uses of their operands.
-    List<IRInst*> collectObservedKeepAlives(IRFunc* func)
+    List<IRInst*> collectObservedKeepAlives(IRGlobalValueWithCode* code)
     {
         // Lowering marks where each local variable that holds a class reference goes out of
         // scope or is assigned, without knowing what the release of its value does. Consider:
@@ -251,7 +252,7 @@ struct ExplicitOwnershipContext
         // which the program cannot observe, so we remove its marker and the node is released
         // after its last use, as early as possible.
         List<IRInst*> keepAlives;
-        for (auto block : func->getBlocks())
+        for (auto block : code->getBlocks())
         {
             for (auto inst : block->getChildren())
             {
@@ -476,13 +477,13 @@ struct ExplicitOwnershipContext
             addDeathPointsInBlock(block);
     }
 
-    /// Record the position of every instruction of `func`, so that `getInstOrder` can tell which
+    /// Record the position of every instruction of `code`, so that `getInstOrder` can tell which
     /// of two instructions of one block comes first.
-    void numberInsts(IRFunc* func)
+    void numberInsts(IRGlobalValueWithCode* code)
     {
         m_instOrder.clear();
         Index order = 0;
-        for (auto block : func->getBlocks())
+        for (auto block : code->getBlocks())
         {
             for (auto inst : block->getChildren())
                 m_instOrder[inst] = order++;
@@ -599,10 +600,14 @@ struct ExplicitOwnershipContext
         return builder;
     }
 
-    /// Make the counting of the references in `func` explicit, so that on every path each owned
+    /// Make the counting of the references in `code` explicit, so that on every path each owned
     /// reference is either released or acquired by a use, exactly once.
-    void processFunction(IRFunc* func)
+    void processCode(IRGlobalValueWithCode* code)
     {
+        // `code` is a function or the initializer of a global variable. An initializer is the
+        // body of a function without parameters whose `return` gives the variable its initial
+        // value, so the variable acquires the reference as the caller of a function does.
+        //
         // Each value and each variable of a reference-holding type either owns the references it
         // holds or borrows them from something that outlives it, following the rules in the
         // header.
@@ -700,7 +705,7 @@ struct ExplicitOwnershipContext
         m_borrowedProjections.clear();
         m_retainAfter.clear();
 
-        auto observedKeepAlives = collectObservedKeepAlives(func);
+        auto observedKeepAlives = collectObservedKeepAlives(code);
 
         // Step 1: collect the variables and values that hold references, and classify the
         // values. Parameters of the entry block are borrowed from the caller, and other block
@@ -712,8 +717,8 @@ struct ExplicitOwnershipContext
         List<IRInst*> stores;
         List<IRInst*> elementUpdates;
         List<IRInst*> objectFrees;
-        auto entryBlock = func->getFirstBlock();
-        for (auto block : func->getBlocks())
+        auto entryBlock = code->getFirstBlock();
+        for (auto block : code->getBlocks())
         {
             List<IRInst*> insts;
             for (auto inst : block->getChildren())
@@ -781,7 +786,7 @@ struct ExplicitOwnershipContext
         // of each value is computed on the original CFG and values dying along the same edge
         // share a block. Nothing is inserted while we plan, so the positions recorded here stay
         // valid.
-        numberInsts(func);
+        numberInsts(code);
 
         struct PlannedRelease
         {
@@ -972,29 +977,30 @@ struct ExplicitOwnershipContext
     void processModule()
     {
         bool hasClassType = false;
-        List<IRFunc*> funcs;
+        List<IRGlobalValueWithCode*> codes;
         for (auto inst : m_module->getGlobalInsts())
         {
             if (as<IRClassType>(inst))
                 hasClassType = true;
-            else if (auto func = as<IRFunc>(inst))
+            else if (as<IRFunc>(inst) || as<IRGlobalVar>(inst))
             {
-                if (func->getFirstBlock())
-                    funcs.add(func);
+                auto code = cast<IRGlobalValueWithCode>(inst);
+                if (code->getFirstBlock())
+                    codes.add(code);
             }
         }
         if (!hasClassType)
             return;
 
-        for (auto func : funcs)
-            processFunction(func);
+        for (auto code : codes)
+            processCode(code);
     }
 
     IRModule* m_module;
     Dictionary<IRInst*, bool> m_containsReferenceCache;
     Dictionary<IRInst*, bool> m_isReleaseObservableCache;
 
-    // The state below describes the function that `processFunction` is working on.
+    // The state below describes the function that `processCode` is working on.
 
     // The projections that are not retained, because every use borrows them.
     HashSet<IRInst*> m_borrowedProjections;

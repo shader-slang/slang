@@ -1203,6 +1203,28 @@ void testCycle()
     b.other = a;
 }
 
+// --- Global variables
+
+// The initial value of a global variable is a full expression, so the temporaries of an
+// initializer are released when the value has been computed. The initializers run before
+// `main`, so what they print comes first in the output.
+static int gIdOfTemporary = makeGuard(70).getId();
+static bool gConditionalOperand = gIdOfTemporary == 70 && makeGuard(71).getId() == 71;
+
+// A global variable takes over the result of the call that initializes it, and one that is
+// initialized from another variable holds a reference of its own.
+static Optional<Guard> gFirst = makeGuard(72);
+static Optional<Guard> gSecond = gFirst;
+
+void testGlobalVariables()
+{
+    printf("  id of the temporary: %d\n", gIdOfTemporary);
+    printf("  conditional operand: %d\n", int(gConditionalOperand));
+    gFirst = none;
+    printf("  the second variable keeps the object alive\n");
+    gSecond = none;
+}
+
 static Optional<Guard> gGuard = none;
 
 export __extern_cpp int main()
@@ -1330,6 +1352,8 @@ export __extern_cpp int main()
     testComReference();
     printf("COM field\n");
     testComField();
+    printf("global variables\n");
+    testGlobalVariables();
     printf("live objects: %d\n", int(liveObjectCount()));
 
     printf("cycle\n");

@@ -3578,26 +3578,17 @@ struct TemporaryScope
     // full expression therefore opens a scope, each call that is lowered meanwhile adds its
     // result, and the end of the scope emits `keepAliveUntilHere` for the results, the last one
     // first. The ownership pass releases a value no earlier than its marker.
+    //
+    // A part of a full expression that is not evaluated exactly once has a scope of its own: an
+    // operand that is evaluated conditionally, or the pattern of an `expand`. Consider
+    // `useHandle(flag ? makeFile().handle : 0);`. The code that follows the `?:` cannot refer to
+    // the result of `makeFile()`, which exists on one path only, so the language releases the
+    // temporaries of such a part when the part has been evaluated.
 
-    enum class Extent
-    {
-        FullExpr,
-
-        /// A part of a full expression that is not evaluated exactly once: an operand that is
-        /// evaluated conditionally, or the pattern of an `expand`.
-        Part,
-    };
-
-    explicit TemporaryScope(IRGenContext* context, Extent extent = Extent::FullExpr)
+    explicit TemporaryScope(IRGenContext* context)
         : m_context(context), m_outer(context->temporaryScope)
     {
-        // Consider `useHandle(flag ? makeFile().handle : 0);`. The code that follows the `?:`
-        // cannot refer to the result of `makeFile()`, which exists on one path only, so the
-        // language releases the temporaries of such a part when the part has been evaluated.
-        // The part gets a scope of its own for that. Outside a full expression no temporary
-        // is tracked, and the scope of a part stays inactive.
-        if (extent == Extent::FullExpr || m_outer)
-            context->temporaryScope = this;
+        context->temporaryScope = this;
     }
 
     ~TemporaryScope() { end(); }
@@ -6355,7 +6346,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         {
             // The pattern is evaluated once for each element of the pack, so a temporary of
             // the pattern is released when its element has been computed.
-            TemporaryScope patternScope(context, TemporaryScope::Extent::Part);
+            TemporaryScope patternScope(context);
             auto element = getSimpleVal(context, lowerSubExpr(expr->baseExpr));
             patternScope.handOver(element);
             patternScope.end();
@@ -6865,7 +6856,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         // `makeGuard()` are released when the operand has been evaluated, but its value is the
         // value of the `?:` and is needed after that. A caller that passes `ioIsTemporary`
         // takes the value over and makes the value of its own expression the temporary.
-        TemporaryScope operandScope(context, TemporaryScope::Extent::Part);
+        TemporaryScope operandScope(context);
         auto value = getSimpleVal(context, lowerRValueExpr(context, expr));
         if (ioIsTemporary && operandScope.handOver(value))
             *ioIsTemporary = true;
@@ -12014,8 +12005,14 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // value. Target initialization passes or emission later store that value in the global.
             beginGlobalVarInitializer(subBuilder, irGlobal);
 
-            LoweredValInfo initVal = lowerLValueExpr(subContext, initExpr);
-            subContext->irBuilder->emitReturn(getSimpleVal(subContext, initVal));
+            // The initial value is a full expression, so its temporaries are released before
+            // the initializer returns.
+            IRInst* initVal = nullptr;
+            {
+                TemporaryScope temporaryScope(subContext);
+                initVal = getSimpleVal(subContext, lowerLValueExpr(subContext, initExpr));
+            }
+            subContext->irBuilder->emitReturn(initVal);
         }
 
         // We finish any enclosing generics so each specialization refers to its own storage.

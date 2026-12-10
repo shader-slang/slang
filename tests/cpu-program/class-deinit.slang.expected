@@ -2,6 +2,14 @@ result code = 0
 standard error = {
 }
 standard output = {
+  init 70
+  made 70
+  deinit 70
+  init 71
+  made 71
+  deinit 71
+  init 72
+  made 72
 scope end
   init 1
   init 2
@@ -543,6 +551,11 @@ COM reference
 COM field
   work
   deinit counter 8
+global variables
+  id of the temporary: 70
+  conditional operand: 1
+  the second variable keeps the object alive
+  deinit 72
 live objects: 0
 cycle
 live objects: 2
