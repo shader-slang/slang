@@ -3,7 +3,7 @@
 // A test that precompiles a slang-module using GLSL functions.
 
 //TEST:COMPILE: tests/library/precompiled-glsl.slang -target spirv -stage fragment -entry main
-//TEST:COMPILE: tests/library/precompiled-glsl.slang -target spirv -stage fragment -entry main -embed-downstream-ir -skip-spirv-validation
+//TEST:COMPILE(no-downstream-validation): tests/library/precompiled-glsl.slang -target spirv -stage fragment -entry main -embed-downstream-ir
 
 #version 310 es
 precision highp float;
