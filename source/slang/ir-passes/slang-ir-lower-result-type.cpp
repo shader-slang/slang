@@ -3,6 +3,7 @@
 #include "slang-ir-lower-result-type.h"
 
 #include "slang-ir-any-value-marshalling.h"
+#include "slang-ir-explicit-ownership.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir.h"
 #include "slang/slang-target-program.h"
@@ -31,9 +32,15 @@ struct ResultTypeLoweringContext
         IRType* tagType = nullptr;
         IRType* valueType = nullptr;
         IRType* errorType = nullptr;
-        IRType* anyValueType = nullptr;
         IRStructField* tagField = nullptr;
+
+        // The value and the error share one `AnyValue` when both types can be packed into
+        // one. Otherwise the struct has a field of each type; `valueField` is absent when the
+        // value type is `void`.
+        IRType* anyValueType = nullptr;
         IRStructField* anyValueField = nullptr;
+        IRStructField* valueField = nullptr;
+        IRStructField* errorField = nullptr;
     };
     Dictionary<IRInst*, RefPtr<LoweredResultTypeInfo>> mapLoweredTypeToResultTypeInfo;
     Dictionary<IRInst*, RefPtr<LoweredResultTypeInfo>> loweredResultTypes;
@@ -71,27 +78,44 @@ struct ResultTypeLoweringContext
         builder->addNameHintDecoration(tagKey, UnownedStringSlice("tag"));
         info->tagField = builder->createStructField(structType, tagKey, info->tagType);
 
-        SlangInt anyValueSize = 0;
+        SlangInt valueSize = 0;
         auto valueType = resultType->getValueType();
         if (valueType->getOp() != kIROp_VoidType)
         {
-            anyValueSize = getAnyValueSize(valueType, targetProgram->getTargetReq());
+            valueSize = getAnyValueSize(valueType, targetProgram->getTargetReq());
             info->valueType = valueType;
         }
 
         auto errorType = resultType->getErrorType();
         info->errorType = errorType;
+        auto errorSize = getAnyValueSize(errorType, targetProgram->getTargetReq());
 
-        auto errSize = getAnyValueSize(errorType, targetProgram->getTargetReq());
-        if (errSize > anyValueSize)
-            anyValueSize = errSize;
-
-        info->anyValueType =
-            builder->getAnyValueType(builder->getIntValue(builder->getUIntType(), anyValueSize));
-        auto anyValueKey = builder->createStructKey();
-        builder->addNameHintDecoration(anyValueKey, UnownedStringSlice("anyValue"));
-        info->anyValueField =
-            builder->createStructField(structType, anyValueKey, info->anyValueType);
+        // An `AnyValue` holds plain bytes. A type with a negative size has no layout as bytes,
+        // as a class reference or a `String`, and a COM reference is counted by the `ComPtr`
+        // that holds it, so a result with such a value or error has a field of each type.
+        bool isPlainData = valueSize >= 0 && errorSize >= 0 && !holdsComReferences(valueType) &&
+                           !holdsComReferences(errorType);
+        if (isPlainData)
+        {
+            info->anyValueType = builder->getAnyValueType(
+                builder->getIntValue(builder->getUIntType(), Math::Max(valueSize, errorSize)));
+            auto anyValueKey = builder->createStructKey();
+            builder->addNameHintDecoration(anyValueKey, UnownedStringSlice("anyValue"));
+            info->anyValueField =
+                builder->createStructField(structType, anyValueKey, info->anyValueType);
+        }
+        else
+        {
+            if (info->valueType)
+            {
+                auto valueKey = builder->createStructKey();
+                builder->addNameHintDecoration(valueKey, UnownedStringSlice("value"));
+                info->valueField = builder->createStructField(structType, valueKey, valueType);
+            }
+            auto errorKey = builder->createStructKey();
+            builder->addNameHintDecoration(errorKey, UnownedStringSlice("error"));
+            info->errorField = builder->createStructField(structType, errorKey, errorType);
+        }
 
         mapLoweredTypeToResultTypeInfo[info->loweredType] = info;
         loweredResultTypes[type] = info;
@@ -123,10 +147,19 @@ struct ResultTypeLoweringContext
 
         List<IRInst*> operands;
         operands.add(builder->getBoolValue(false));
-        auto packInst = builder->emitPackAnyValue(
-            info->anyValueType,
-            info->valueType ? inst->getOperand(0) : builder->emitDefaultConstruct(info->errorType));
-        operands.add(packInst);
+        if (info->anyValueField)
+        {
+            operands.add(builder->emitPackAnyValue(
+                info->anyValueType,
+                info->valueType ? inst->getOperand(0)
+                                : builder->emitDefaultConstruct(info->errorType)));
+        }
+        else
+        {
+            if (info->valueField)
+                operands.add(inst->getOperand(0));
+            operands.add(builder->emitDefaultConstruct(info->errorType));
+        }
 
         auto makeStruct = builder->emitMakeStruct(info->loweredType, operands);
         inst->replaceUsesWith(makeStruct);
@@ -141,11 +174,18 @@ struct ResultTypeLoweringContext
 
         auto info = getLoweredResultType(builder, inst->getDataType());
 
-        auto packInst = builder->emitPackAnyValue(info->anyValueType, inst->getErrorValue());
-
         List<IRInst*> operands;
         operands.add(builder->getBoolValue(true));
-        operands.add(packInst);
+        if (info->anyValueField)
+        {
+            operands.add(builder->emitPackAnyValue(info->anyValueType, inst->getErrorValue()));
+        }
+        else
+        {
+            if (info->valueField)
+                operands.add(builder->emitDefaultConstruct(info->valueType));
+            operands.add(inst->getErrorValue());
+        }
 
         auto makeStruct = builder->emitMakeStruct(info->loweredType, operands);
         inst->replaceUsesWith(makeStruct);
@@ -156,6 +196,14 @@ struct ResultTypeLoweringContext
     {
         auto loweredResultTypeInfo = getLoweredResultType(builder, resultInst->getDataType());
         SLANG_ASSERT(loweredResultTypeInfo);
+        if (auto errorField = loweredResultTypeInfo->errorField)
+        {
+            return builder->emitFieldExtract(
+                loweredResultTypeInfo->errorType,
+                resultInst,
+                errorField->getKey());
+        }
+
         // A void success type has no value to store, but its result still contains the tag
         // and packed error. For example, catching `void fail() throws uint` must retrieve
         // the uint from that storage, not substitute the entire result struct for it.
@@ -189,12 +237,23 @@ struct ResultTypeLoweringContext
         SLANG_ASSERT(loweredResultTypeInfo);
         SLANG_ASSERT(loweredResultTypeInfo->valueType);
 
-        auto getElement = builder->emitFieldExtract(
-            loweredResultTypeInfo->anyValueType,
-            base,
-            loweredResultTypeInfo->anyValueField->getKey());
-        auto unpackInst = builder->emitUnpackAnyValue(loweredResultTypeInfo->valueType, getElement);
-        inst->replaceUsesWith(unpackInst);
+        IRInst* value = nullptr;
+        if (auto valueField = loweredResultTypeInfo->valueField)
+        {
+            value = builder->emitFieldExtract(
+                loweredResultTypeInfo->valueType,
+                base,
+                valueField->getKey());
+        }
+        else
+        {
+            auto anyValue = builder->emitFieldExtract(
+                loweredResultTypeInfo->anyValueType,
+                base,
+                loweredResultTypeInfo->anyValueField->getKey());
+            value = builder->emitUnpackAnyValue(loweredResultTypeInfo->valueType, anyValue);
+        }
+        inst->replaceUsesWith(value);
         inst->removeAndDeallocate();
     }
 
