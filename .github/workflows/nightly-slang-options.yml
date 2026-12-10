@@ -166,8 +166,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test-container.yml
@@ -203,8 +203,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test-container.yml
@@ -240,8 +240,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test-container.yml
@@ -279,8 +279,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test-container.yml
@@ -318,8 +318,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test.yml
@@ -360,8 +360,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test.yml
@@ -402,8 +402,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test.yml
@@ -444,8 +444,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test.yml
@@ -486,8 +486,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test.yml
@@ -528,8 +528,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test.yml
@@ -570,8 +570,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test.yml
@@ -612,8 +612,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test.yml
@@ -654,8 +654,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test.yml
@@ -696,8 +696,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test.yml
@@ -738,8 +738,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test.yml
@@ -780,8 +780,8 @@ jobs:
             skip-list: tests/skip-force-O2.txt
           - option: -O3
             skip-list: tests/skip-force-O3.txt
-          # The option -obfuscate is off until its skip list is smaller. About 1800 tests
-          # fail with it, because they check names. See tests/skip-force-obfuscate.txt.
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
           # - option: -obfuscate
           #   skip-list: tests/skip-force-obfuscate.txt
     uses: ./.github/workflows/ci-slang-test.yml
