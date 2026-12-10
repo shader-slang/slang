@@ -137,11 +137,7 @@ void DebugValueStoreContext::insertDebugValueStore(IRFunc* func)
     auto funcDebugDecor = func->findDecoration<IRDebugFuncDecoration>();
     SLANG_RELEASE_ASSERT(funcDebugDecor && "function has DebugLocation but no DebugFunc");
     auto debugFunc = funcDebugDecor->getDebugFunc();
-    List<IRInst*> params;
-    for (auto param : firstBlock->getParams())
-    {
-        params.add(param);
-    }
+    auto params = collectParams(firstBlock);
     // The argument index of a parameter's debug variable is the parameter's position in the
     // function's IR signature, counting the parameters that get no debug variable. A pass that
     // changes the parameter list renumbers the variables with `remapDebugVarArgIndices`.
@@ -373,15 +369,23 @@ void remapDebugVarArgIndices(IRFunc* func, ArrayView<Index> newArgIndices)
     }
 }
 
+void remapDebugVarArgIndices(IRFunc* func, ArrayView<IRParam*> originalParams)
+{
+    auto params = collectParams(func);
+    List<Index> newArgIndices;
+    for (auto param : originalParams)
+        newArgIndices.add(params.indexOf(param));
+    remapDebugVarArgIndices(func, newArgIndices.getArrayView());
+}
+
 void remapDebugVarArgIndices(IRFunc* func, ArrayView<IRInst*> oldParamReplacements)
 {
-    List<IRInst*> params;
-    for (auto param : func->getParams())
-        params.add(param);
-    List<Index> newArgIndices;
+    // A replacement that is not a parameter, such as the global resource that specialization
+    // substitutes for a resource parameter, becomes null and so ends its argument index.
+    List<IRParam*> replacementParams;
     for (auto replacement : oldParamReplacements)
-        newArgIndices.add(replacement ? params.indexOf(replacement) : -1);
-    remapDebugVarArgIndices(func, newArgIndices.getArrayView());
+        replacementParams.add(as<IRParam>(replacement));
+    remapDebugVarArgIndices(func, replacementParams.getArrayView());
 }
 
 /// Removes every `DebugValue` that records a value of the debug variable at `debugVarAddr`, which

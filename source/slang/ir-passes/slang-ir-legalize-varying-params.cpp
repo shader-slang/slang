@@ -446,9 +446,7 @@ protected:
         //
         IRParam* firstOriginalParam = m_firstBlock ? m_firstBlock->getFirstParam() : nullptr;
         IRParam* lastOriginalParam = m_firstBlock ? m_firstBlock->getLastParam() : nullptr;
-        List<IRInst*> originalParams;
-        for (auto param : entryPointFunc->getParams())
-            originalParams.add(param);
+        auto originalParams = collectParams(entryPointFunc);
 
         // We allow the subtype to perform whatever setup or code generation
         // it wants to on a per-entry-point basis. In some cases this might
@@ -4321,9 +4319,7 @@ private:
 
     void legalizeEntryPoint(EntryPointInfo entryPoint)
     {
-        List<IRInst*> originalParams;
-        for (auto param : entryPoint.entryPointFunc->getParams())
-            originalParams.add(param);
+        auto originalParams = collectParams(entryPoint.entryPointFunc);
 
         // If the entrypoint is receiving varying inputs as a pointer, turn it into a value.
         depointerizeInputParams(entryPoint.entryPointFunc);

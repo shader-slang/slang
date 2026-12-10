@@ -26,6 +26,11 @@ void insertDebugValueStore(DebugValueStoreContext& context, IRModule* module);
 /// `newArgIndices[i]` is the new position of old parameter `i`, or -1 if it is no longer one.
 void remapDebugVarArgIndices(IRFunc* func, ArrayView<Index> newArgIndices);
 
+/// Renumbers the parameter debug variables of `func` after a pass changed its parameter list;
+/// `originalParams` is the list before the pass, and a parameter no longer in `func` loses its
+/// argument index.
+void remapDebugVarArgIndices(IRFunc* func, ArrayView<IRParam*> originalParams);
+
 /// Renumbers the parameter debug variables of `func`; old parameter `i` stays an argument only if
 /// `oldParamReplacements[i]`, the value that now stands for it, is still a parameter of `func`.
 void remapDebugVarArgIndices(IRFunc* func, ArrayView<IRInst*> oldParamReplacements);

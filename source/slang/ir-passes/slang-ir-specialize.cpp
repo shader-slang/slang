@@ -3621,9 +3621,7 @@ struct SpecializationContext
 
         // An expanded pack parameter is removed in favor of one parameter per element, so its
         // variable is no longer an argument, while the other parameters keep their identity.
-        List<IRInst*> originalParams;
-        for (auto param : func->getParams())
-            originalParams.add(param);
+        auto originalParams = collectParams(func);
 
         IRBuilder builder(func);
         for (auto param : params)

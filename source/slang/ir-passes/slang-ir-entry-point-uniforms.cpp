@@ -282,9 +282,7 @@ struct CollectEntryPointUniformParams : PerEntryPointPass
         // need to iterate the parameter list carefully to deal with
         // us modifying it along the way.
         //
-        List<IRInst*> originalParams;
-        for (auto param : entryPointFunc->getParams())
-            originalParams.add(param);
+        auto originalParams = collectParams(entryPointFunc);
 
         IRParam* nextParam = nullptr;
         UInt paramCounter = 0;
@@ -625,9 +623,7 @@ struct MoveEntryPointUniformParametersToGlobalScope : PerEntryPointPass
         // need to iterate the parameter list carefully to deal with
         // us modifying it along the way.
         //
-        List<IRInst*> originalParams;
-        for (auto param : entryPointFunc->getParams())
-            originalParams.add(param);
+        auto originalParams = collectParams(entryPointFunc);
 
         IRParam* nextParam = nullptr;
         for (IRParam* param = entryPointFunc->getFirstParam(); param; param = nextParam)

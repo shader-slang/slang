@@ -706,6 +706,14 @@ IRType* replaceVectorElementType(IRType* originalVectorType, IRType* t);
 
 IRParam* getParamAt(IRBlock* block, UIndex ii);
 
+/// Returns the parameters of `block` in order, as a list that stays valid while a pass adds,
+/// removes or reorders the block's parameters.
+List<IRParam*> collectParams(IRBlock* block);
+
+/// Returns the parameters of `func` in order, as a list that stays valid while a pass adds,
+/// removes or reorders the function's parameters.
+List<IRParam*> collectParams(IRGlobalValueWithParams* func);
+
 /// Selects the compute derivative grouping, honoring explicit entry-point attributes.
 /// Without an attribute, selects linear only for a literal numthreads Y extent of 1.
 /// Specialization constants and all other cases, including missing thread counts, select quad.

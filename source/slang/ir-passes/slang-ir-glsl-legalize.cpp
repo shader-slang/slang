@@ -5038,9 +5038,7 @@ void legalizeEntryPointForGLSL(
 
     // The parameters of the entry point become global inputs and outputs below, so none of
     // their debug variables remains an argument.
-    List<IRInst*> originalParams;
-    for (auto param : func->getParams())
-        originalParams.add(param);
+    auto originalParams = collectParams(func);
 
     // Special handling for ray tracing shaders
     switch (stage)
