@@ -15,7 +15,7 @@
 // parser reports the unexpected token against the token type it wanted next,
 // and the CHECK pins that code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { } }
 
 //CHECK: E20001

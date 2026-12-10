@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl
 
 // RWTexture2D with half4 element type should emit a semantic-level error when
 // targeting WGSL, since WGSL only supports f32/i32/u32 element types for textures.

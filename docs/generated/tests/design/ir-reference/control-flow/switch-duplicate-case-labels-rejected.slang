@@ -14,7 +14,7 @@
 // list would otherwise have to host a duplicate, so the malformed
 // surface form is rejected before lowering.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage compute
 
 uniform int sel;
 uniform RWStructuredBuffer<int> buf;

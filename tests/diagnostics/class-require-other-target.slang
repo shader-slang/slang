@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=HOST):-target host-cpp -stage compute -entry useCounter
-//DIAGNOSTIC_TEST:SIMPLE(diag=HLSL):-target hlsl -stage compute -entry useCounter
+//TEST:SIMPLE(diag=HOST):-target host-cpp -stage compute -entry useCounter
+//TEST:SIMPLE(diag=HLSL):-target hlsl -stage compute -entry useCounter
 //TEST:SIMPLE(filecheck=NARROWED):-target host-cpp -stage compute -entry useEitherTarget
 
 // Every class requires host C++, and the `[require]` attributes of a class narrow that

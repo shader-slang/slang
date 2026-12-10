@@ -330,10 +330,10 @@ slang-test must run from repository root
 
 **Diagnostic Tests** (see `docs/diagnostics.md` for full details):
 
-Use `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` as the test directive to verify that the compiler emits expected diagnostics. Annotations in comments match against compiler output by message text, severity, or error code. Carets align to columns on the preceding source line:
+Use `//TEST:SIMPLE(diag=CHECK):` as the test directive to verify that the compiler emits expected diagnostics. Annotations in comments match against compiler output by message text, severity, or error code. Carets align to columns on the preceding source line:
 
 ```slang
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 int foo = undefined;
 //CHECK: E01234
 //CHECK:  ^^^^^^^^^ error

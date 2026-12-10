@@ -1,9 +1,6 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
 
 // METAL: discard_fragment();
-
-// METALLIB: define {{.*}} @main_fragment1
 
 struct VOut
 {

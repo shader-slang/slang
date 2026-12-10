@@ -20,6 +20,38 @@ void checkUnsupportedInst(IRModule* module, TargetRequest* target, DiagnosticSin
 /// including HLSL source output, are not checked by this operation.
 void checkUnsupportedResourceLocals(IRModule* module, TargetRequest* target, DiagnosticSink* sink);
 
+/// Diagnose integer divisions, remainders and shifts that have constant operands and a
+/// target-defined result, such as `INT_MIN / -1` or `1 << 32`, on targets that reject them: WGSL
+/// rejects all of them, and D3D rejects the divisions and remainders. SCCP leaves such an operation
+/// unfolded with a warning, and other targets compute a target-defined value for it.
+///
+/// `linkAndOptimizeIR` runs the check after specialization, inlining and simplification, and before
+/// target legalization, because WGSL legalization wraps a constant shift count in a cast. The check
+/// runs in every optimization mode, because the downstream compiler rejects the operation either
+/// way.
+///
+/// The check concerns run-time operations that a target rejects. `checkUnevaluableConstExprInsts`
+/// concerns target-defined values where the language requires a compile-time constant, on every
+/// target.
+void checkTargetDefinedConstantIntOps(
+    IRModule* module,
+    TargetRequest* target,
+    DiagnosticSink* sink);
+
+/// Diagnose each `constexpr*TargetDefined` instruction as an expression that is not a compile-time
+/// constant (E40012). Such an instruction represents a constant expression, such as the array size
+/// in `int data[N << S]` with `N = 1` and `S = 32`, whose value is target-defined and can never be
+/// evaluated.
+///
+/// `linkAndOptimizeIR` runs the check after SCCP and before passes that need the value, such as
+/// the buffer element type lowering, which reads array sizes. The check runs in every optimization
+/// mode, because those passes run in every mode. `checkUnsupportedInst` reports the other
+/// unevaluated constant expressions later.
+///
+/// The check concerns compile-time constants on every target. `checkTargetDefinedConstantIntOps`
+/// concerns run-time operations with a target-defined result, which only some targets reject.
+void checkUnevaluableConstExprInsts(IRModule* module, DiagnosticSink* sink);
+
 /// Diagnose every class in `module` if `target` cannot represent class instances; see
 /// `doesTargetSupportClassInstances`.
 ///

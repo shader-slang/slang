@@ -14,7 +14,7 @@
 // be 1 rather than 0. CHECK pins the primary error and the note that names the
 // index and both types.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct Custom { int v; }
 

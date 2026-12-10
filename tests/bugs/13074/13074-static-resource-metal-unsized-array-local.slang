@@ -4,7 +4,7 @@
 // distinguishes that invalid case from the fixed-size local array in `gh-518.slang`, which Metal
 // supports.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -O0 -target metal -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK): -O0 -target metal -entry main -stage compute -validate-ir
 
 uniform Texture2D<float4> textures[];
 RWStructuredBuffer<float4> output;

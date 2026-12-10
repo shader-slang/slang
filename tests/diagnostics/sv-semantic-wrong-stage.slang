@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Test that SV_Depth is only valid in fragment shaders.
 // Using it in a vertex shader should produce an error.

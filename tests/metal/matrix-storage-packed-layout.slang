@@ -1,7 +1,6 @@
 //TEST:SIMPLE(filecheck=PACKED): -target metal -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=PACKED): -target metal -stage compute -entry computeMain -force-glsl-scalar-layout
 //TEST:SIMPLE(filecheck=ROWMAJOR): -target metal -stage compute -entry computeMain -matrix-layout-row-major
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // Matrices in Metal device buffers are stored as arrays of packed vectors
 // (`packed_float3`) so the storage matches natural layout. The first two
@@ -67,4 +66,3 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 // The metallib target compiles the generated MSL with the Metal toolchain;
 // the pattern below matches only if that compilation succeeded (malformed MSL
 // produces no metallib text).
-// METALLIB: define void @computeMain

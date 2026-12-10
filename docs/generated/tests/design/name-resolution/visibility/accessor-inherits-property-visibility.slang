@@ -13,7 +13,7 @@
 // `AccessorDecl`. A `private __subscript` therefore makes the get
 // accessor private, and `s[0]` from a free function is rejected.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S
 {

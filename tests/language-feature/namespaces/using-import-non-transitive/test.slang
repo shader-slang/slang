@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 // non-exhaustive: assert only the primary diagnostic.
 //
 // shader-slang/slang#11443: `import` is not transitive for another module's

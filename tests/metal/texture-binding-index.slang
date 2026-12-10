@@ -43,7 +43,10 @@ Sampler2D explicitBindingSampler : register(t4): register(s3);
 // REFLECT-NOT:}
 // REFLECT: {"kind": "samplerState", "index": 3}
 
-float4 computeMain() : SV_Target
+RWTexture2D<float4> outputTexture;
+
+[numthreads(1, 1, 1)]
+void computeMain()
 {
-    return sampler.Sample(float2(0, 0)) + explicitBindingSampler.Sample(float2(0, 0)) + followingTexture.Sample(followingSamplerState, float2(0,0));
+    outputTexture[uint2(0, 0)] = sampler.Sample(float2(0, 0)) + explicitBindingSampler.Sample(float2(0, 0)) + followingTexture.Sample(followingSamplerState, float2(0, 0));
 }

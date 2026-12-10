@@ -901,7 +901,12 @@ return {
 	["freeObject"] = 925,
 	["Decoration.ObjectDestroyFunctionDecoration"] = 926,
 	["Decoration.HoldsClassReference"] = 927,
-	["beginDeinit"] = 928,
-	["endDeinit"] = 929,
-	["keepAliveUntilHere"] = 930
+	["Decoration.ConstantFoldFailureDiagnosed"] = 928,
+	["constexprShlTargetDefined"] = 929,
+	["constexprShrTargetDefined"] = 930,
+	["constexprDivTargetDefined"] = 931,
+	["constexprIRemTargetDefined"] = 932,
+	["beginDeinit"] = 933,
+	["endDeinit"] = 934,
+	["keepAliveUntilHere"] = 935
 }

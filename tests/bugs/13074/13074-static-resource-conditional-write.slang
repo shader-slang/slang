@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=D3D): -O0 -target dxil -profile ps_6_0 -entry main -validate-ir
+//TEST:SIMPLE(diag=D3D): -O0 -target dxil -profile ps_6_0 -entry main -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV): -O0 -target spirv-asm -entry main -stage fragment -validate-ir
 
 //D3D: target cannot represent an opaque value in mutable local storage

@@ -5,7 +5,9 @@
 // An unsized texture array is not a valid Metal kernel argument yet, so there is no metallib
 // directive (see uniform-unsized-resource-array-unbound.slang).
 
-//TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain -line-directive-mode none
+// TODO(#11970): Remove `no-downstream-validation` when #11970 is fixed.
+// An unsized texture array is emitted as a flexible array member, and Metal rejects it.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target metal -stage compute -entry computeMain -line-directive-mode none
 
 RWTexture2D<float4> colors[];
 RWTexture2D<uint> counters[];

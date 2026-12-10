@@ -16,7 +16,7 @@
 // reference parameter could fail SPIR-V validation or report an internal compiler error, because
 // the backward context held the reference.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute -experimental-feature
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute -experimental-feature
 
 static const uint N = 8;
 groupshared float sharedFloats[N];

@@ -16,7 +16,7 @@
 // provided count, which distinguishes it from E30439 (a parameter that could
 // not be *inferred*, where an argument list was not written out at all).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 struct Pair<T, U>
 {

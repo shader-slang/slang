@@ -15,7 +15,7 @@
 // bare base type, which is why the alias is still usable below without any
 // follow-on error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
 
 typedef const int ConstInt;
 //CHECK:^^^^^ E20018

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag,non-exhaustive):-stage compute -entry computeMain -target spirv
+//TEST:SIMPLE(diag=diag,non-exhaustive):-stage compute -entry computeMain -target spirv
 
 // Tests for invalid/valid use of `__getAddress`
 

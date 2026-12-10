@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE_EX(diag=CHECK): -lang glsl tests/diagnostics/cpp-style-trailing-this-const-glsl.slang -no-codegen
+//TEST:SIMPLE_EX(diag=CHECK): -lang glsl tests/diagnostics/cpp-style-trailing-this-const-glsl.slang -no-codegen
 
 // GLSL diagnoses trailing `const` independently of the diagnostic that rejects a receiver-mode
 // spelling on a free function.

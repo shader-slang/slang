@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E15002.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 #if 1
 #else
 #elif 0

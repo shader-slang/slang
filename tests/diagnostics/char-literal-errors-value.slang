@@ -8,7 +8,7 @@
 //
 // See docs/language-reference/expressions-literal.md for the literal format.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

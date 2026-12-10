@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -no-codegen
+//TEST:SIMPLE(diag=CHECK): -no-codegen
 
 // A deinitializer is written `__deinit { ... }`. It takes no arguments, because nothing calls
 // it, so it has no parameter list, and it has a body.

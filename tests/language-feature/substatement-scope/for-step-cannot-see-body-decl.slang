@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // The step expression of a `for` loop is in the loop's scope, while an unbraced
 // loop body is a nested scope of its own, as if it were enclosed in braces. A

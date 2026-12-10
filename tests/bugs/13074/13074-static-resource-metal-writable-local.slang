@@ -3,7 +3,7 @@
 // representation for the remaining texture storage, so Slang must diagnose the program instead of
 // emitting invalid MSL.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -O0 -target metal -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK): -O0 -target metal -entry main -stage compute -validate-ir
 
 RWTexture2D<float4> textureA;
 RWTexture2D<float4> textureB;

@@ -19,7 +19,7 @@
 // resolved to, so it shows the checker was consulted and its answer is what
 // selected the reading.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int f(int x) { return x; }
 struct Ty { int q; }

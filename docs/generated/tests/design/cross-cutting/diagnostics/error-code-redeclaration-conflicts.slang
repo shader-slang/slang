@@ -14,7 +14,7 @@
 // names the offending identifier and the chain has a "see previous
 // declaration" companion note.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 int x;
 /*CHECK:
     ^ see previous declaration of 'x'

@@ -14,7 +14,7 @@
 // rejected; the CHECK pins the E20001 diagnostic reported on that
 // statement.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute
 
 RWStructuredBuffer<int> outputBuffer;
 

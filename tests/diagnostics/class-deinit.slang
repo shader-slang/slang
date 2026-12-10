@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -no-codegen
+//TEST:SIMPLE(diag=CHECK): -no-codegen
 
 // A deinitializer is the first step of destroying an object of a class. Nothing calls it but
 // the destruction of the object, so only a class declares one, a class declares one at most,

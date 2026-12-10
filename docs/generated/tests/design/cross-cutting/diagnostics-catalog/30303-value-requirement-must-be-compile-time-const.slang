@@ -13,7 +13,7 @@
 
 // An interface value requirement without `static const` is invalid.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IHasCount
 {

@@ -1,6 +1,4 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
-
 
 // METAL:     struct [[pixelOutput:pixelOutput_[0-9]+]]
 // METAL-NEXT:{
@@ -38,9 +36,6 @@
 
 // METAL: {{\[\[}}vertex{{\]\]}} [[vertexOutput]] main_vertex(vertexInput{{.*}}{{\[\[}}stage_in{{\]\]}}, uint vid{{.*}}{{\[\[}}vertex_id{{\]\]}}, uint instanceID{{.*}} {{\[\[}}instance_id{{\]\]}}, uint base_instance{{.*}} {{\[\[}}base_instance{{\]\]}})
 
-// METALLIB: define {{.*}} @main_vertex
-// METALLIB: define {{.*}} @main_fragment
-// METALLIB: define {{.*}} @main_fragment1
 
 struct VIn
 {

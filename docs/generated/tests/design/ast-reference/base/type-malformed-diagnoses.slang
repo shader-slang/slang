@@ -14,7 +14,7 @@
 // be built for the parameter and the declaration is rejected. CHECK
 // pins E30015 with the caret under the type spelling itself.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void f(NotARealTypeName x) {}
 /*CHECK:

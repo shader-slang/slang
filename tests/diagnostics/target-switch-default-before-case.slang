@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
 
 // The `default` case of a `__target_switch` or a `__stage_switch` stands for the targets or
 // stages that the other cases leave over, so capability inference visits it after them. A `case`

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-profile cs_5_0
+//TEST:SIMPLE(diag=CHECK):-profile cs_5_0
 
 // Missing opening `{` sends parser into infinite loop
 

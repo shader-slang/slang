@@ -1,6 +1,6 @@
 // generic-uint-value-param.slang
 
-//DIAGNOSTIC_TEST:SIMPLE:
+//TEST:SIMPLE:
 
 // Regression test to confirm that type checker
 // doesn't report warnings for these constant coercions.

@@ -16,7 +16,7 @@
 // the validation ran on the CUDA path rather than deferring the error to
 // nvrtc.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cuda -entry computeMain -stage compute
 
 RWStructuredBuffer<int> outBuf;
 static const int arr[4] = { 1, 2, 3, 4 };

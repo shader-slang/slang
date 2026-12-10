@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):-stage compute -entry computeMain -target spirv
+//TEST:SIMPLE(diag=diag):-stage compute -entry computeMain -target spirv
 
 // Tests that __getAddress diagnoses function-local addresses on GPU targets.
 

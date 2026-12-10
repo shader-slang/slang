@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target glsl -profile ps_4_0 -entry main -fvk-t-shift 0 all -no-codegen
+//TEST:SIMPLE(diag=CHECK):-target glsl -profile ps_4_0 -entry main -fvk-t-shift 0 all -no-codegen
 
 // Regression test: `UsedRanges::findRangeContaining(UInt)` used to return the
 // slot number instead of the index of the matching range, so the Vulkan

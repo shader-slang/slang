@@ -13,7 +13,7 @@
 
 // Using `is` with an interface type as the right-hand side is invalid.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IA {}
 interface IB {}

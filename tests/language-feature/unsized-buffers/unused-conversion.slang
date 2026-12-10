@@ -3,7 +3,6 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -entry computeMain -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=CHECK): -target wgsl -entry computeMain -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute -validate-ir
 
 StructuredBuffer<uint> values;
 RWStructuredBuffer<uint> writableValues;
@@ -28,4 +27,3 @@ void computeMain()
 // CHECK-NOT: writableBytes
 // CHECK: }
 // SPIRV: OpEntryPoint GLCompute
-// METALLIB: define void @computeMain

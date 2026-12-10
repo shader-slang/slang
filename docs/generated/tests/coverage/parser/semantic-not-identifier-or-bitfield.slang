@@ -20,7 +20,7 @@
 // close enough to the bit-field form to get past the earlier look-aheads'
 // intent, but not an integer literal.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage vertex
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage vertex
 
 struct VOut
 {
