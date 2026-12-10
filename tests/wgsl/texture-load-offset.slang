@@ -6,9 +6,7 @@
 // The lowering is straight-line code: no loop anywhere in the module.
 //TEST:SIMPLE(filecheck=NOLOOP): -stage compute -entry computeMain -target wgsl
 // Metal's read() takes no offset either, so it gets the same coordinate arithmetic.
-// TODO(#8457): Remove `no-downstream-validation` when #8457 is fixed.
-// `Texture2DMS.Load` emits `read` with an `int2` coordinate, and Metal requires `uint2`.
-//TEST:SIMPLE(filecheck=METAL,no-downstream-validation): -stage compute -entry computeMain -target metal
+//TEST:SIMPLE(filecheck=METAL): -stage compute -entry computeMain -target metal
 
 RWStructuredBuffer<float4> outputBuffer;
 Texture1D<float4> t1D;

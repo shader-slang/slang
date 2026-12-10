@@ -1,8 +1,6 @@
 //TEST:SIMPLE(filecheck=HLSL): -target hlsl -stage vertex
 //TEST:SIMPLE(filecheck=GLSL): -target glsl -stage vertex
-// TODO(#8457): Remove `no-downstream-validation` when #8457 is fixed.
-// `Texture2DMS<int>.Load` emits `read` with an `int2` coordinate, and Metal requires `uint2`.
-//TEST:SIMPLE(filecheck=METAL,no-downstream-validation): -target metal -stage vertex
+//TEST:SIMPLE(filecheck=METAL): -target metal -stage vertex
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -stage vertex
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -stage vertex
 
