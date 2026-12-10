@@ -7803,6 +7803,8 @@ Stmt* Parser::parseIfLetStatement()
 
     // Now parse the body with the variable in scope
     ifStatement->positiveStatement = parseControlFlowBody(ifStatement);
+    // The scope of the binding ends where the body does, which is at the next token.
+    SourceLoc positiveScopeEndLoc = tokenReader.peekLoc();
     PopScope();
 
     if (LookAheadToken("else"))
@@ -7828,6 +7830,9 @@ Stmt* Parser::parseIfLetStatement()
         // enclosing function/block.
         BlockStmt* positiveScopeStmt = astBuilder->create<BlockStmt>();
         positiveScopeStmt->loc = identifierToken.getLoc();
+        // The language server searches a block only when the cursor is between its two
+        // locations, so the block needs a closing location to make the body reachable.
+        positiveScopeStmt->closingSourceLoc = positiveScopeEndLoc;
         positiveScopeStmt->scopeDecl = positiveScopeDecl;
         positiveScopeStmt->body = scopedBody;
         ifStatement->positiveStatement = positiveScopeStmt;
