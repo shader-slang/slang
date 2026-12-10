@@ -40,6 +40,7 @@ void groupedMain()
 //GROUPED: entrypoint 'groupedMain' uses features that are not available
 {
     Mode first = Mode(0), second = Mode.A;
+    // Mode(0) is portable. The second initializer uses the HLSL-only Mode.A, so SPIR-V fails.
     outputBuffer[0] = int(first) + int(second);
 }
 
@@ -49,6 +50,7 @@ void isTypeMain()
 {
     Box<Mode(0)> value = { 7 };
     outputBuffer[0] = value is Box<Mode.A>;
+    // Mode.A in the tested type requires HLSL, so SPIR-V compilation fails.
 }
 
 // HLSL: RWStructuredBuffer
@@ -57,8 +59,9 @@ void hlslMain()
 //HLSL_ONLY: entrypoint 'hlslMain' uses features that are not available
 {
     outputBuffer[0] = consume(Mode.A);
-    // Computing B's numeric value does not reference B.
+    // Mode.A requires HLSL, so this entry point compiles for HLSL and fails for SPIR-V.
     outputBuffer[1] = consume(Mode(int(Mode.A) + 1));
+    // A is 0, so this constructs Mode(1). Matching B's tag adds no SPIR-V requirement.
 }
 
 // SPIRV: OpEntryPoint GLCompute
@@ -68,7 +71,9 @@ void spirvMain()
 {
     outputBuffer[0] = consume(Mode.B);
     outputBuffer[1] = consume(Mode.sameValueAsA);
+    // Both named cases require SPIR-V, so this entry point compiles for SPIR-V and fails for HLSL.
     outputBuffer[2] = consume(Mode.portable);
+    // The implicit tag on portable introduces no dependency on the HLSL-only derived case.
 }
 
 [numthreads(1, 1, 1)]
@@ -76,4 +81,6 @@ void inferredMain()
 //INFERRED: entrypoint 'inferredMain' uses features that are not available
 {
     outputBuffer[0] = readDerived();
+    // Mode.derived names A in its initializer. Its HLSL requirement reaches this entry point
+    // through readDerived(), so the HLSL run succeeds and the SPIR-V run fails.
 }
