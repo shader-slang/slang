@@ -9,10 +9,7 @@
 // parent, null operands) still referenced by live IR, causing a segfault
 // in AutoDiffPass::processReferencedFunctions.
 //
-// TODO(#14972): Remove `no-downstream-validation` when #14972 is fixed.
-// NVRTC needs a long time to compile the CUDA code of this test, like the `-full` variant.
-//
-//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target cuda -experimental-feature
+//TEST:SIMPLE(filecheck=CHECK): -target cuda -experimental-feature
 
 // CHECK-DAG: __global__ void backward
 // CHECK-DAG: s_apply_run
@@ -29,12 +26,12 @@ typealias ShMemSizeLayer = SharedMemorySize<
     SubgroupSize,
     WARPS,
     2,
-    128,
-    128,
-    128,
+    64,
+    64,
+    64,
     3>;
 typealias InVec = WaveTangledVector<half, ShMemSizeLayer, 2, SubgroupSize, WARPS>;
-typealias HidVec = WaveTangledVector<half, ShMemSizeLayer, 128, SubgroupSize, WARPS>;
+typealias HidVec = WaveTangledVector<half, ShMemSizeLayer, 64, SubgroupSize, WARPS>;
 typealias OutVec = WaveTangledVector<half, ShMemSizeLayer, 3, SubgroupSize, WARPS>;
 typealias L1 = FFLayer<half, InVec, HidVec, LinearLayout, LeakyReLU<half>, true>;
 typealias L2 = FFLayer<half, HidVec, OutVec, LinearLayout, Sigmoid<half>, true>;

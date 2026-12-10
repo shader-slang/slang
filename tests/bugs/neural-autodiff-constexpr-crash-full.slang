@@ -1,7 +1,4 @@
-// TODO(#14972): Remove `no-downstream-validation` when #14972 is fixed.
-// NVRTC needs about 2 minutes to compile the CUDA code of this test. This is close to the
-// slang-test timeout, so the test fails on slow runners.
-//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target cuda -experimental-feature
+//TEST:SIMPLE(filecheck=CHECK): -target cuda -experimental-feature
 
 // Full regression test for https://github.com/shader-slang/slang/issues/10605
 
@@ -25,7 +22,7 @@ import slang.neural;
 #endif
 
 static const int IN_DIM = TCNN_MLP_IN_DIM;
-static const int HIDDEN_DIM = 128;
+static const int HIDDEN_DIM = 64;
 static const int OUT_DIM = 3;
 static const int SubgroupSize = 32;
 static const int WARPS_PER_BLOCK = WT_WAVE_WARPS;
