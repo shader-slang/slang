@@ -1,0 +1,361 @@
+// slang-ir-fold-fieldwise-initialization.cpp
+//
+// A struct variable may be declared first and then assigned one field at a time:
+//
+//     struct Pair { Counter first; Counter second; }
+//
+//     Pair pair;
+//     pair.first = a;
+//     pair.second = b;
+//     use(pair);
+//
+// Lowering emits a `var` followed by one store through a `get_field_addr` for each assignment:
+//
+//     %pair = var : Ptr<Pair>
+//     %firstAddr = get_field_addr(%pair, first)
+//     store(%firstAddr, %a)
+//     %secondAddr = get_field_addr(%pair, second)
+//     store(%secondAddr, %b)
+//
+// SSA construction promotes a variable only when every store writes the whole variable, so
+// `%pair` stays in memory. When `Counter` is a class, that costs more than the memory:
+// `insertExplicitOwnership` cannot tell that the stores are the first ones, so it starts the
+// variable out with null references and makes each store load and release the reference that it
+// overwrites.
+//
+// Once the stores have assigned every field, the variable holds the same value as after one
+// store of a `makeStruct`, which is what this pass turns them into:
+//
+//     %pair = var : Ptr<Pair>
+//     %value = makeStruct(%a, %b) : Pair
+//     store(%pair, %value)
+//
+// The variable is then initialized by a single store, and SSA construction can promote it.
+//
+// We fold only variables whose type holds a counted reference, which exist only in host code,
+// so the code that the other targets generate for a struct stays the way it is written.
+
+#include "slang-ir-fold-fieldwise-initialization.h"
+
+#include "slang-ir-explicit-ownership.h"
+#include "slang/ir/slang-ir-insts.h"
+#include "slang/ir/slang-ir.h"
+
+namespace Slang
+{
+namespace
+{
+// What a run of stores has assigned to a struct variable, or to one of its nested fields.
+struct AssignedPart
+{
+    // The value that a store assigned to the part as a whole, or null.
+    IRInst* value = nullptr;
+
+    // For a part of a struct type that the run assigns one field at a time, what it has assigned
+    // to each field, in the order of the fields; empty otherwise.
+    List<AssignedPart> fields;
+
+    bool isUnassigned() const { return !value && fields.getCount() == 0; }
+
+    // Return whether the run has assigned the whole part.
+    bool isComplete() const
+    {
+        if (value)
+            return true;
+        if (fields.getCount() == 0)
+            return false;
+        for (auto const& field : fields)
+        {
+            if (!field.isComplete())
+                return false;
+        }
+        return true;
+    }
+};
+
+// Return whether `use`, an argument of `call`, is passed to a parameter that refers to the
+// argument only for the duration of the call.
+bool isBorrowedByCall(IRCall* call, IRUse* use)
+{
+    auto funcType = as<IRFuncType>(call->getCallee()->getDataType());
+    auto operandIndex = UInt(use - call->getOperands());
+    if (!funcType || operandIndex < 1 || operandIndex - 1 >= funcType->getParamCount())
+        return false;
+    auto paramType = funcType->getParamType(operandIndex - 1);
+    return as<IROutParamTypeBase>(paramType) || as<IRBorrowInParamType>(paramType);
+}
+
+// Folds the stores to the fields of one struct variable.
+struct FieldwiseInitializationFolder
+{
+    IRVar* var;
+    IRStructType* structType;
+
+    // `var` and every `get_field_addr` that is based on it or on another one of these, which are
+    // the addresses of the parts that a run assigns.
+    HashSet<IRInst*> fieldAddresses;
+
+    // The instructions that read or write the variable, through `var` or through an address
+    // derived from it, grouped by the block they are in.
+    Dictionary<IRBlock*, HashSet<IRInst*>> accessesInBlock;
+    List<IRBlock*> blocksWithAccesses;
+
+    // The stores of the run that we are following, and what they have assigned so far.
+    List<IRStore*> run;
+    AssignedPart assigned;
+
+    // Collect the instructions that access the variable through `address`, which is `var` or
+    // the address of a part of it. Return false if a use hands the address to code that we do
+    // not follow, which could then access the variable anywhere.
+    bool collectAccesses(IRInst* address)
+    {
+        for (auto use = address->firstUse; use; use = use->nextUse)
+        {
+            auto user = use->getUser();
+            switch (user->getOp())
+            {
+            case kIROp_FieldAddress:
+            case kIROp_GetElementPtr:
+                // Computing the address of a part accesses nothing, but what uses that address
+                // does, wherever the address itself is computed. Consider:
+                //
+                //     int* count = &table.counts[0];
+                //     table.counts = { 1, 2 };
+                //     int seen = *count;
+                //     table.slot = c;
+                //
+                // The load through `count` reads the variable between the two stores.
+                if (use != user->getOperands())
+                    return false;
+                if (user->getOp() == kIROp_FieldAddress && fieldAddresses.contains(address))
+                    fieldAddresses.add(user);
+                if (!collectAccesses(user))
+                    return false;
+                continue;
+
+            case kIROp_DebugDeclare:
+                // A debug declaration says where the variable lives and accesses nothing.
+                continue;
+
+            case kIROp_Load:
+                break;
+
+            case kIROp_Store:
+                // A store of the address itself, as opposed to a store through it, lets
+                // whatever loads that pointer reach the variable.
+                if (use != cast<IRStore>(user)->getPtrUse())
+                    return false;
+                break;
+
+            case kIROp_Call:
+                if (!isBorrowedByCall(cast<IRCall>(user), use))
+                    return false;
+                break;
+
+            default:
+                return false;
+            }
+
+            auto block = as<IRBlock>(user->getParent());
+            if (!block)
+                return false;
+            if (!accessesInBlock.containsKey(block))
+                blocksWithAccesses.add(block);
+            accessesInBlock[block].add(user);
+        }
+        return true;
+    }
+
+    // If `store` writes to a field of the variable and the run has not assigned any part of
+    // that field yet, record the assignment and return true.
+    bool tryAddToRun(IRStore* store)
+    {
+        // A store through any other address, such as that of an array element, writes only a
+        // part of a field.
+        if (!fieldAddresses.contains(store->getPtr()))
+            return false;
+
+        // The keys of the `get_field_addr` chain lead from the field back to the variable.
+        List<IRStructKey*> reversedPath;
+        for (IRInst* address = store->getPtr(); address != var;)
+        {
+            auto fieldAddress = cast<IRFieldAddress>(address);
+            auto key = as<IRStructKey>(fieldAddress->getField());
+            if (!key)
+                return false;
+            reversedPath.add(key);
+            address = fieldAddress->getBase();
+        }
+        if (reversedPath.getCount() == 0)
+            return false;
+
+        AssignedPart* part = &assigned;
+        IRType* partType = structType;
+        for (Index i = reversedPath.getCount() - 1; i >= 0; i--)
+        {
+            // A store to a field of a part that already has a value would change that value,
+            // which a single `makeStruct` cannot express.
+            auto partStructType = as<IRStructType>(partType);
+            if (!partStructType || part->value)
+                return false;
+
+            Index fieldIndex = 0;
+            IRStructField* matchingField = nullptr;
+            for (auto field : partStructType->getFields())
+            {
+                if (field->getKey() == reversedPath[i])
+                {
+                    matchingField = field;
+                    break;
+                }
+                fieldIndex++;
+            }
+            if (!matchingField)
+                return false;
+
+            if (part->fields.getCount() == 0)
+            {
+                Index fieldCount = 0;
+                for (auto field : partStructType->getFields())
+                {
+                    SLANG_UNUSED(field);
+                    fieldCount++;
+                }
+                part->fields.setCount(fieldCount);
+            }
+            part = &part->fields[fieldIndex];
+            partType = matchingField->getFieldType();
+        }
+        if (!part->isUnassigned())
+            return false;
+        part->value = store->getVal();
+        run.add(store);
+        return true;
+    }
+
+    // Return the value of type `type` that the run has assigned to `part`.
+    IRInst* emitAssignedValue(IRBuilder& builder, AssignedPart const& part, IRType* type)
+    {
+        if (part.value)
+            return part.value;
+        List<IRInst*> fieldValues;
+        Index fieldIndex = 0;
+        for (auto field : cast<IRStructType>(type)->getFields())
+        {
+            fieldValues.add(
+                emitAssignedValue(builder, part.fields[fieldIndex], field->getFieldType()));
+            fieldIndex++;
+        }
+        return builder.emitMakeStruct(type, fieldValues);
+    }
+
+    // Replace the stores of the run, which have assigned every field, with one store of the
+    // whole value at the place of the last of them.
+    void foldRun()
+    {
+        auto lastStore = run.getLast();
+        IRBuilder builder(var);
+        builder.setInsertBefore(lastStore);
+        IRBuilderSourceLocRAII sourceLocScope(&builder, lastStore->sourceLoc);
+        builder.emitStore(var, emitAssignedValue(builder, assigned, structType));
+
+        for (auto store : run)
+        {
+            auto address = store->getPtr();
+            store->removeAndDeallocate();
+            // A `get_field_addr` whose only use was the store is removed along with it.
+            while (address != var && !address->hasUses())
+            {
+                auto base = cast<IRFieldAddress>(address)->getBase();
+                address->removeAndDeallocate();
+                address = base;
+            }
+        }
+    }
+
+    void resetRun()
+    {
+        run.clear();
+        assigned = AssignedPart();
+    }
+
+    void processBlock(IRBlock* block)
+    {
+        // The stores of a run are in one block, and nothing else accesses the variable between
+        // the first and the last of them: `collectAccesses` has found every instruction that
+        // can. The fields therefore hold the same values at the last store whether each store
+        // writes its field on its own or the last one writes them all, however control reaches
+        // the block and whatever the rest of the function does with the variable.
+        auto const& accesses = accessesInBlock[block];
+        resetRun();
+        for (IRInst* inst = block->getFirstInst(); inst;)
+        {
+            // Folding removes the stores of the run, of which `inst` is the last.
+            auto next = inst->getNextInst();
+            if (accesses.contains(inst))
+            {
+                auto store = as<IRStore>(inst);
+                if (!store || !tryAddToRun(store))
+                {
+                    // Any other access ends the run: a read observes the fields one at a time,
+                    // and a second store to a field starts a new run of its own.
+                    resetRun();
+                    if (store)
+                        tryAddToRun(store);
+                }
+                if (assigned.isComplete())
+                {
+                    foldRun();
+                    resetRun();
+                }
+            }
+            inst = next;
+        }
+    }
+
+    void process()
+    {
+        fieldAddresses.add(var);
+        if (!collectAccesses(var))
+            return;
+        for (auto block : blocksWithAccesses)
+            processBlock(block);
+    }
+};
+
+void foldFieldwiseInitializationInFunc(IRFunc* func)
+{
+    List<IRVar*> vars;
+    for (auto block : func->getBlocks())
+    {
+        for (auto inst : block->getChildren())
+        {
+            auto var = as<IRVar>(inst);
+            if (!var)
+                continue;
+            auto structType = as<IRStructType>(var->getDataType()->getValueType());
+            if (structType && holdsCountedReferences(structType))
+                vars.add(var);
+        }
+    }
+
+    for (auto var : vars)
+    {
+        FieldwiseInitializationFolder folder;
+        folder.var = var;
+        folder.structType = cast<IRStructType>(var->getDataType()->getValueType());
+        folder.process();
+    }
+}
+} // namespace
+
+void foldFieldwiseInitialization(IRModule* module)
+{
+    for (auto inst : module->getGlobalInsts())
+    {
+        if (auto func = as<IRFunc>(inst))
+            foldFieldwiseInitializationInFunc(func);
+    }
+}
+
+} // namespace Slang

@@ -49,13 +49,13 @@ Type* unwrapModifiedType(Type* type);
 ///   by an explicit constructor, such as a default constructor of `Holder` that assigns
 ///   `counter`.
 ///
-/// Storage of a type that holds an optional or a required reference is never left
-/// uninitialized, because uninitialized storage is neither `none` nor a reference to an object:
-/// `Counter counters[2];` and `Optional<Counter> counters[2];` both need an initializer. Storage
-/// of a dependent type may stay uninitialized where it is declared, as `T result;` does in
-/// existing generic code; `checkClassReferenceInitialization` records where a function reads
-/// such storage before assigning it, and the error is reported for each specialization in which
-/// the storage holds a class reference.
+/// Storage of a type that holds an optional or a required reference is never read while it is
+/// uninitialized, because uninitialized storage is neither `none` nor a reference to an object.
+/// A global or a `static` variable of such a type needs an initializer. A local variable may be
+/// declared without one, as in `Counter counter;` or `T result;`:
+/// `checkClassReferenceInitialization` reports where a function reads the variable before
+/// assigning it, and for storage of a dependent type it records the read, which is then
+/// reported for each specialization in which the storage holds a class reference.
 ///
 /// The enumerators are ordered so that the larger of two kinds describes a value that holds the
 /// references of both.
@@ -71,6 +71,11 @@ enum class HeldClassReferenceKind
 /// among the parts of the value: `Required` if the value holds both optional and required
 /// references, and `Optional` for `Tuple<T, Optional<Counter>>`.
 HeldClassReferenceKind getHeldClassReferenceKind(ASTBuilder* astBuilder, Type* type);
+
+/// Return the declaration of `type` if a value of the type is made of the fields of a struct,
+/// and a null reference otherwise. The core module declares `Optional`, arrays and tuples as
+/// structs too, but a value of one of them holds what its type arguments say, not fields.
+DeclRef<StructDecl> getStructDeclOfFieldwiseType(Type* type);
 
 OrderedDictionary<GenericTypeParamDeclBase*, List<Type*>> getCanonicalGenericConstraints(
     ASTBuilder* builder,

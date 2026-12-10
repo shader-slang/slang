@@ -1,0 +1,27 @@
+result code = 0
+standard error = {
+}
+standard output = {
+declare then assign: 1
+every path: 1 2
+in loop: 9
+by field: 5
+returned: 1 2 5
+by field on every path: 12 21
+generic struct: 2
+nested struct: 6
+whole field of struct: 7
+optional field: 3 1
+out parameter: 10
+generic struct through out parameter: 2
+whole array: 5
+reassigned: 4
+constructor: 2 3
+assigned twice in a row: 22
+field after whole: 12
+by field in loop: 14
+by field then inout: 24
+read between fields: 4
+read through pointer between fields: 22
+live objects: 0
+}

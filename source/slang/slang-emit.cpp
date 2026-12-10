@@ -64,6 +64,7 @@
 #include "slang/ir-passes/slang-ir-explicit-ownership.h"
 #include "slang/ir-passes/slang-ir-fix-entrypoint-callsite.h"
 #include "slang/ir-passes/slang-ir-float-non-uniform-resource-index.h"
+#include "slang/ir-passes/slang-ir-fold-fieldwise-initialization.h"
 #include "slang/ir-passes/slang-ir-fold-retain-release.h"
 #include "slang/ir-passes/slang-ir-fuse-satcoop.h"
 #include "slang/ir-passes/slang-ir-glsl-legalize.h"
@@ -1744,6 +1745,15 @@ Result linkAndOptimizeIR(
 
     if (requiredLoweringPassSet.optionalType)
         SLANG_PASS(lowerOptionalType, sink);
+
+    // A struct variable that holds a class reference may be assigned one field at a time, which
+    // leaves it in memory, where `insertExplicitOwnership` has to give it null references first
+    // and release them at each store. Once every field is assigned, the stores amount to one
+    // store of a `makeStruct`, which the simplifications below promote to a value. The struct
+    // types list their fields now that `Optional` is lowered, and without a class type no
+    // variable holds a class reference.
+    if (requiredLoweringPassSet.classReferenceCheck)
+        SLANG_PASS(foldFieldwiseInitialization);
 
     // Lower `Result<T,E>` types into ordinary struct types. This must happen
     // after specialization, since otherwise incompatible copies of the lowered

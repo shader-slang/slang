@@ -2527,22 +2527,28 @@ local insts = {
 			},
 			{
 				HoldsClassReference = {
-					-- Marks a struct field key, or an `out` parameter, whose type holds a class
-					-- reference, optional or required (`getHeldClassReferenceKind`).
-					-- Uninitialized storage is neither `none` nor a reference to an object, so
+					-- Marks a part of a struct field, of an `out` parameter, or of a local
+					-- variable without an initializer, that holds a class reference, optional
+					-- or required (`getHeldClassReferenceKind`). The operands are the keys of
+					-- the fields that lead from the storage to the part, and there are none
+					-- when the part is the whole storage: a variable `Pair<Counter> pair;` has
+					-- one mark for `first` and one for `second`. Uninitialized storage is
+					-- neither `none` nor a reference to an object, so
 					-- `checkClassReferenceInitialization` requires every constructor to
-					-- initialize such a field and every function to assign such a parameter.
+					-- initialize such a part of a field, and every function to assign such a
+					-- part of a parameter or a variable before it reads it.
 					struct_name = "HoldsClassReferenceDecoration",
 				},
 			},
 			{
 				MayHoldClassReference = {
-					-- Marks a struct field key, an `out` parameter, or a local variable without
-					-- an initializer, whose type holds a class reference only for some type
-					-- arguments (`HeldClassReferenceKind::Dependent`), such as `T` or `Box<T>`.
-					-- `checkClassReferenceInitialization` tracks such storage like storage
-					-- marked `HoldsClassReference`, but records a use before assignment as a
-					-- `DeferredClassReferenceCheck` instead of reporting it.
+					-- Marks a part of a struct field, of an `out` parameter, or of a local
+					-- variable without an initializer, whose type holds a class reference only
+					-- for some type arguments (`HeldClassReferenceKind::Dependent`), such as
+					-- `T` or `Optional<T>`. The operands name the part as they do for
+					-- `HoldsClassReference`. `checkClassReferenceInitialization` tracks such a
+					-- part like one marked `HoldsClassReference`, but records a use before
+					-- assignment as a `DeferredClassReferenceCheck` instead of reporting it.
 					struct_name = "MayHoldClassReferenceDecoration",
 				},
 			},

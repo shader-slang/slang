@@ -503,6 +503,11 @@ struct ExplicitOwnershipContext
         {
             if (user->getParent() != variable->getParent())
                 continue;
+
+            // Computing the address of a part of the variable accesses nothing; the
+            // instructions that use that address are among `users` themselves.
+            if (isAddressProjection(user))
+                continue;
             if (!firstUser || getInstOrder(user) < getInstOrder(firstUser))
                 firstUser = user;
         }
