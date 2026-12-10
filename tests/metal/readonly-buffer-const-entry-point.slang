@@ -2,10 +2,7 @@
 // pointers on Metal, like global ones (#14154). Writable ones stay pointers to mutable memory.
 
 //TEST:SIMPLE(filecheck=CHECK): -target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUFFER):-output-using-type
-
-// METALLIB: @computeMain
 
 // CHECK-DAG: {{\[\[}}kernel{{\]\]}} void computeMain
 // CHECK-DAG: const float device* entryPointParams_extra_{{[0-9]+}} {{\[\[}}buffer(

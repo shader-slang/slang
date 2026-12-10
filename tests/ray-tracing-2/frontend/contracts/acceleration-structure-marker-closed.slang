@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -experimental-feature -target hlsl -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -experimental-feature -target metal -no-codegen
+//TEST:SIMPLE(diag=CHECK): -experimental-feature -target hlsl -no-codegen
+//TEST:SIMPLE(diag=CHECK): -experimental-feature -target metal -no-codegen
 
 import slang.raytracing.portable;
 

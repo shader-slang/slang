@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
 
 // A `const(...)` operand with more values than the fixed value-array capacity
 // (`kMaxASMConstantValues` == 4) must be reported as snippet-parsing-failed (E29000). The value

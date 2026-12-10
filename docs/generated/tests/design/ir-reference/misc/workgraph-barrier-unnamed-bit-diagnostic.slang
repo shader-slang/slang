@@ -16,7 +16,7 @@
 // requires the message to enumerate the four bits that do have names, which is
 // what shows the mapping was consulted rather than the value simply printed.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
 import experimental.workgraph;
 
 [shader("node")]

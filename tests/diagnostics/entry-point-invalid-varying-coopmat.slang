@@ -1,7 +1,7 @@
 // Test that CoopMat is rejected as an entry-point varying parameter on
 // interface-block stages (issue #9449).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage vertex
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage vertex
 
 import linalg;
 

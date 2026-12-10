@@ -14,7 +14,7 @@
 // A scoped enum's members are reached through its name, so an anonymous scoped
 // enum would be unusable. The CHECK pins the anonymous-scoped-enum error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 enum class { A, B };
 [numthreads(1,1,1)]
 void main() { }

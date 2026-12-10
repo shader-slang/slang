@@ -1,6 +1,6 @@
 // interface-requirement-not-satisfied.slang
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHK):
+//TEST:SIMPLE(diag=CHK):
 
 interface IFoo
 {

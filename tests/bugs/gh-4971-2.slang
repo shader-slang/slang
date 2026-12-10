@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 struct Test {
     RWStructuredBuffer<int> val;

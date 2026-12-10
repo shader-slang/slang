@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):
+//TEST:SIMPLE(diag=CHECK,exit-code=0):
 
 // Front-end constant folding of the integer arithmetic operators `+ - * / %`, unary `-`
 // and unary `+` on int8_t, uint8_t, int64_t and uint64_t operands.

@@ -13,7 +13,7 @@
 
 // `__constref` on a differentiable parameter triggers E38034.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [Differentiable]
 float f(__constref float3 v)

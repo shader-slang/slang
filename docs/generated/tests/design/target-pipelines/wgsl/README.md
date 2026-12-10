@@ -34,7 +34,7 @@ documented shape, plus boundary probes along the axes the doc's own claims
 imply (integer and float literal edges, `@workgroup_size` extremes,
 `@binding` / `@group` extremes, array and matrix shapes, byte-address
 offsets, atomic element types, nesting depth). Negative cases use
-`//DIAGNOSTIC_TEST` and pin the `E####` code. The bundle stays compute-only
+`//TEST` and pin the `E####` code. The bundle stays compute-only
 because the generation runner has no GPU, no Tint and no Dawn; the single
 `-target wgsl-spirv-asm` test is gated with `requires-tool=tint` and runs
 only in CI.

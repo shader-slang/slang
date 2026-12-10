@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag): -target spirv
+//TEST:SIMPLE(diag=diag): -target spirv
 
 Buffer b0;
 /*diag:

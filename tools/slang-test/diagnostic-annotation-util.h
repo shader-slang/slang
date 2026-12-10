@@ -11,7 +11,7 @@
 // -----------
 //
 // 1. Enable diagnostic annotations in your test:
-//    //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//    //TEST:SIMPLE(diag=CHECK):
 //
 // 2. Add annotations to indicate expected diagnostics:
 //    void test() {
@@ -112,7 +112,7 @@
 // If the compiler produces diagnostics that aren't annotated, the test fails.
 //
 // Example (fails in exhaustive mode):
-//     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//     //TEST:SIMPLE(diag=CHECK):
 //     void test() {
 //         if (1);
 //     //CHECK:  ^ empty statement
@@ -120,7 +120,7 @@
 //     }
 //
 // Use non-exhaustive mode to only check that annotations match:
-//     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//     //TEST:SIMPLE(diag=CHECK,non-exhaustive):
 //     void test() {
 //         if (1);
 //     //CHECK:  ^ empty statement
@@ -208,6 +208,15 @@ namespace Slang
 /// See the extensive documentation above for usage details.
 struct DiagnosticAnnotationUtil
 {
+    /// The leading and trailing text around the annotation prefix of the directive line the
+    /// failure output suggests the author copy when they choose non-exhaustive checking over
+    /// annotating every diagnostic: `kSuggestedDiagTestDirective + "CHECK" +
+    /// kSuggestedNonExhaustiveDirectiveSuffix` is the complete line. `TEST` is the test keyword
+    /// and `diag=` the option that runs the annotation check. A unit test pins the composed
+    /// line so the suggestion keeps naming a working non-exhaustive directive.
+    static constexpr char kSuggestedDiagTestDirective[] = "  //TEST:SIMPLE(diag=";
+    static constexpr char kSuggestedNonExhaustiveDirectiveSuffix[] = ",non-exhaustive):";
+
     /// Check diagnostic annotations in source file against machine-readable diagnostic output
     ///
     /// @param sourceText The source file contents containing annotations

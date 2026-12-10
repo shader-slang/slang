@@ -30,7 +30,7 @@ Coverage strategy: one row per documented claim, with positive claims observed
 through `//TEST:INTERPRET(filecheck=CHECK):` (an integer tag echoed by `printf`
 names the overload that fired, or an overload probe reveals the type an
 expression was given) and failure-mode claims pinned with
-`//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`. The conversion-cost table is treated as
+`//TEST:SIMPLE(diag=CHECK):`. The conversion-cost table is treated as
 an enumeration to expand rather than prose to summarize: each row that a pair of
 user-written overloads can rank against a neighbouring row gets its own test,
 and the rows that no user source can reach are classified in
@@ -438,5 +438,5 @@ consequence of C128.
 output rather than a target, this bundle has 90 tests for 163 enumerated
 claims. The overflow is the conversion-cost table: `_claims.md` §2 requires one
 test per row of an enumeration the doc spells out, and the table has 40 rows.
-Twenty-nine of the 90 tests are `DIAGNOSTIC_TEST` (32 percent), above the
+Twenty-nine of the 90 tests are `TEST` (32 percent), above the
 prompt's 30 percent floor.

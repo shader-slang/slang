@@ -14,7 +14,7 @@
 // the caret span covers the `break` statement where it was written
 // rather than the enclosing function. CHECK pins E30003 and the span.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

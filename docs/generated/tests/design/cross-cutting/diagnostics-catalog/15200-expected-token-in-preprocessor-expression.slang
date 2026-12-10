@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E15200.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 #if (1+
 #endif
 void main() {}

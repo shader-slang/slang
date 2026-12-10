@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // A generic parameter that does not appear in the primal signature cannot be inferred from a
 // derivative with `[ForwardDerivativeOf]`. The checker must stop after diagnosing that failure

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -experimental-feature
+//TEST:SIMPLE(diag=CHECK): -experimental-feature
 
 // Failed target inference must not synthesize a derivative interface conformance.
 T id<T : IComparable>(T x)

@@ -2,7 +2,7 @@
 
 // Test that out-of-bounds array access with constant indices generates an error
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
 
 RWStructuredBuffer<int> outputBuffer;
 

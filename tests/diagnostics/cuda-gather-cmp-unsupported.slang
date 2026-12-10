@@ -1,14 +1,14 @@
 // tex2Dgather takes no compare value and a SamplerComparisonState is a no-op placeholder on CUDA,
 // so GatherCmp* is a capability error (E36107) there, as SampleCmp* is (#14073).
 
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=SEP,exit-code=2): -target cuda -entry eSeparate -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=RED,exit-code=2): -target cuda -entry eSeparateRed -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=GREEN,exit-code=2): -target cuda -entry eSeparateGreen -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=BLUE,exit-code=2): -target cuda -entry eSeparateBlue -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=ALPHA,exit-code=2): -target cuda -entry eSeparateAlpha -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=OFF,exit-code=2): -target cuda -entry eSeparateOffset -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=COMB,exit-code=2): -target cuda -entry eCombined -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=COMBOFF,exit-code=2): -target cuda -entry eCombinedOffset -stage compute
+//TEST:SIMPLE(filecheck=SEP,exit-code=2): -target cuda -entry eSeparate -stage compute
+//TEST:SIMPLE(filecheck=RED,exit-code=2): -target cuda -entry eSeparateRed -stage compute
+//TEST:SIMPLE(filecheck=GREEN,exit-code=2): -target cuda -entry eSeparateGreen -stage compute
+//TEST:SIMPLE(filecheck=BLUE,exit-code=2): -target cuda -entry eSeparateBlue -stage compute
+//TEST:SIMPLE(filecheck=ALPHA,exit-code=2): -target cuda -entry eSeparateAlpha -stage compute
+//TEST:SIMPLE(filecheck=OFF,exit-code=2): -target cuda -entry eSeparateOffset -stage compute
+//TEST:SIMPLE(filecheck=COMB,exit-code=2): -target cuda -entry eCombined -stage compute
+//TEST:SIMPLE(filecheck=COMBOFF,exit-code=2): -target cuda -entry eCombinedOffset -stage compute
 
 Texture2D<float> dtex;
 SamplerComparisonState csamp;

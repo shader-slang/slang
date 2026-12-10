@@ -1,11 +1,11 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2026
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2026 -target cpp -stage compute -entry main
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2026 -target cuda -stage compute -entry main
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2026 -target glsl -stage compute -entry main
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2026 -target hlsl -stage compute -entry main
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2026 -target wgsl -stage compute -entry main
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2026 -target spirv-asm -stage compute -entry main
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2026 -target metal -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK): -std 2026
+//TEST:SIMPLE(diag=CHECK): -std 2026 -target cpp -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK): -std 2026 -target cuda -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK): -std 2026 -target glsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK): -std 2026 -target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK): -std 2026 -target wgsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK): -std 2026 -target spirv-asm -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK): -std 2026 -target metal -stage compute -entry main
 
 // This test verifies the [RemovedSince] logic and that, when in
 // effect, it overrides [deprecated].

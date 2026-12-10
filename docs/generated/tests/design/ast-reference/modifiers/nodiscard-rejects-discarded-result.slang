@@ -13,7 +13,7 @@
 // result must not be thrown away, so a call used as a bare expression statement
 // is an error. CHECK pins the discarded-result error code on that statement.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 [NoDiscard]
 int triple(int x)

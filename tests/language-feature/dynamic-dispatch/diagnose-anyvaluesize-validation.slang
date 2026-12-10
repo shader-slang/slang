@@ -3,7 +3,7 @@
 // first value that triggers the diagnostic.
 
 // Test 1: [anyValueSize(32768)] — first value over the limit — should fail.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_FAIL): -target spirv -DTEST_OVER_LIMIT
+//TEST:SIMPLE(diag=CHECK_FAIL): -target spirv -DTEST_OVER_LIMIT
 
 // Test 2: [anyValueSize(32767)] — exactly at the limit — should compile.
 //TEST:SIMPLE(filecheck=CHECK_PASS): -target spirv -DTEST_AT_LIMIT -stage compute -entry computeMain

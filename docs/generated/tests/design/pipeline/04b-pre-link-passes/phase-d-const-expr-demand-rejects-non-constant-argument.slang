@@ -16,7 +16,7 @@
 // is passed to a parameter declared `constexpr`. The caret pins the error to
 // the argument and the annotated text names the parameter position.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
 
 uniform int dyn;
 uniform RWStructuredBuffer<int> buf;

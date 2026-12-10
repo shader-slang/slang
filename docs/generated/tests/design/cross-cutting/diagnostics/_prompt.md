@@ -40,7 +40,7 @@ diagnostic system behaves are observable through `slang-test`.
    - **source-location claims** — the diagnostic's caret aligns with
      the source column of the offending token. Verify with caret-style
      `//CHECK:` annotations that pin the carets to specific columns
-     (this is what `DIAGNOSTIC_TEST` natively checks).
+     (this is what `TEST` natively checks).
    - **note claims** — a diagnostic with a `note` (e.g.
      `function-redefinition` carries a "see previous definition" note)
      renders the note as a `Severity::Note` companion. Verify with a
@@ -101,13 +101,13 @@ not claim.
 Diagnostics are pre-codegen and target-independent for almost every
 claim in this bundle. Pick one directive per file:
 
-- `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` — for "this code triggers
+- `//TEST:SIMPLE(diag=CHECK):` — for "this code triggers
   this diagnostic" claims. CHECK annotations match by message text,
   by severity word, or by error code (`E#####`). Caret position is
   enforced when the caret is included on the CHECK line.
 - `//TEST:SIMPLE(filecheck=CHECK):-target hlsl` (or any text target)
   — only when you need `CHECK-NOT:` to assert that a warning was
-  suppressed. The `DIAGNOSTIC_TEST` runner is exhaustive by default
+  suppressed. The `TEST` runner is exhaustive by default
   (every emitted diagnostic must be matched); a no-diagnostic test
   is cleaner expressed with a regular `//TEST:SIMPLE` directive
   and a `CHECK-NOT` over the absence of the code.
@@ -143,16 +143,16 @@ Do not use any GPU-only directive.
 
 These apply here too:
 
-- `DIAGNOSTIC_TEST` matches caret columns precisely; use real
+- `TEST` matches caret columns precisely; use real
   alignment, not approximate. The runner prints "Suggested
   annotations you can copy" on mismatch — that is the source of
   truth for column numbers.
 - The default mode is **exhaustive**: every emitted diagnostic must
   be matched. If you want to assert only a specific diagnostic and
   ignore cascading errors, use the `non-exhaustive` option:
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):`. Prefer
+  `//TEST:SIMPLE(diag=CHECK,non-exhaustive):`. Prefer
   exhaustive when feasible — it catches drift in the diagnostic set
   for the same input.
 - `slangi` is not the right runner for diagnostic tests — it suppresses
-  some of the rich formatting that `DIAGNOSTIC_TEST` matches against.
-  Use `DIAGNOSTIC_TEST` directly.
+  some of the rich formatting that `TEST` matches against.
+  Use `TEST` directly.

@@ -18,7 +18,7 @@
 // diagnostic. Checking then continues into the ordinary higher-order-invoke
 // path, which is why the surrounding call still resolves.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target torch
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target torch
 
 [CudaKernel]
 void myKernel(TensorView<float> a) { }

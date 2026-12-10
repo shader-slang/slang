@@ -34,6 +34,7 @@ variable assignment: 21
 held across call: 3561
 release at join: 7 0
 class in generic struct: 113
+long array in generic struct: 411
 out parameter
   before the store: 1 live
   after the store: 1 live

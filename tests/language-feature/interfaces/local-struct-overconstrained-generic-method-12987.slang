@@ -6,7 +6,7 @@
 // single-constraint requirement, and the signatures mismatch (E38105). Regression test for
 // shader-slang/slang#12987.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage compute -entry computeMain
 
 interface IA {}
 interface IB {}

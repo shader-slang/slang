@@ -14,7 +14,7 @@
 // interface or generic. Placing one in a struct body is diagnosed as
 // a misplaced declaration; CHECK pins the code E30102.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 interface IFoo
 {

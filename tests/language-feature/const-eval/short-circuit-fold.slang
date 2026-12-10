@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):
+//TEST:SIMPLE(diag=CHECK,exit-code=0):
 
 // Front-end constant folding of `?:`, `&&` and `||` whose first operand is a constant. The
 // operand that the first operand selects gives the result, and the other operands are not

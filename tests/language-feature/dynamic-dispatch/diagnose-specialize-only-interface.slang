@@ -3,7 +3,7 @@
 // dynamic dispatch code (witness table switch), it must reject the program with
 // error 52008 rather than silently producing dynamic dispatch for such interfaces.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -gnone
+//TEST:SIMPLE(diag=CHECK): -target spirv -gnone
 
 #lang slang 2025
 

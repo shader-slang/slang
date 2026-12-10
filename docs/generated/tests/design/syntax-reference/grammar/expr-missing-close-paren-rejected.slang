@@ -12,7 +12,7 @@
 // Verifies that `( Expr )` requires the closing paren. Omitting it
 // causes a parse-stage diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

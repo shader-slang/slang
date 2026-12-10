@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // tools/compile-perf's `diagnostics` workload (lib/workloads.py) pins this
 // exact narrowing-assignment shape as its only source of diagnostic

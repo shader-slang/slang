@@ -15,7 +15,7 @@
 // pinning too — the arm prefers `context.layoutDeclForDiagnostics`, and with
 // none set it falls back to `classDeclRef.getLoc()`, which is why the caret
 // lands on `C` in the class declaration and not on `cb`.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 class C { float x; }
 /*CHECK:
