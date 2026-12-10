@@ -1,7 +1,8 @@
 // Verify that `generate`, `map`, and the generating initializer build arrays whose elements are
 // class references. An array of class references has no default value, so each operation must
-// produce the whole array at once. `main` also prints the number of class instances that are
-// still alive at the end, which must be zero.
+// produce the whole array at once. An array of at most 8 elements is built with one statement
+// per element and a larger one with a loop, so the test builds arrays of both kinds. `main` also
+// prints the number of class instances that are still alive at the end, which must be zero.
 
 //TEST:EXECUTABLE:-experimental-feature
 
@@ -55,12 +56,18 @@ int run()
     let mappedByLambda = generated.map((Counter counter) => new Counter(counter.value * 2));
     let mappedByFunction = initialized.map(addThousand);
     let values = generated.map((Counter counter) => counter.value);
+    let generatedInLoop = Array<Counter, 12>.generate((int index) => new Counter(base + index));
+    Array<Counter, 12> initializedInLoop = Array<Counter, 12>((int index) => new Counter(index));
+    let mappedInLoop = generatedInLoop.map(addThousand);
 
     printf("generated: %d\n", sum(generated));
     printf("initialized: %d\n", sum(initialized));
     printf("mapped by lambda: %d\n", sum(mappedByLambda));
     printf("mapped by function: %d\n", sum(mappedByFunction));
     printf("mapped to values: %d %d %d %d\n", values[0], values[1], values[2], values[3]);
+    printf("generated in a loop: %d\n", sum(generatedInLoop));
+    printf("initialized in a loop: %d\n", sum(initializedInLoop));
+    printf("mapped in a loop: %d\n", sum(mappedInLoop));
     printf(
         "generic: %d\n",
         sumOfGenerated<Counter>(

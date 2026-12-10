@@ -110,6 +110,77 @@ static void _normalizeForceUnrollBudgets(IRModule* module, const List<IRLoop*>& 
     }
 }
 
+// A loop with independent iterations is unrolled when it runs at most this many iterations.
+static constexpr IRIntegerValue kMaxIndependentIterationsToUnroll = 8;
+
+// Returns the number of iterations of a loop of the form `for (i = 0; i < count; i++)` whose
+// `count` is a constant, and -1 for any other loop.
+static IRIntegerValue _tryGetConstantTripCount(IRLoop* loop)
+{
+    // The loop header receives the index as its only parameter, starting at zero, and leaves the
+    // loop when `index < count` is false.
+    auto header = loop->getTargetBlock();
+    auto index = header->getFirstParam();
+    if (!index || index->getNextParam() || loop->getArgCount() != 1)
+        return -1;
+    auto firstIndex = as<IRIntLit>(loop->getArg(0));
+    if (!firstIndex || firstIndex->getValue() != 0)
+        return -1;
+    auto exitTest = as<IRConditionalBranch>(header->getTerminator());
+    if (!exitTest || exitTest->getFalseBlock() != loop->getBreakBlock())
+        return -1;
+    auto condition = exitTest->getCondition();
+    if (condition->getOp() != kIROp_Less || condition->getOperand(0) != index)
+        return -1;
+    auto count = as<IRIntLit>(condition->getOperand(1));
+    if (!count || count->getValue() < 0)
+        return -1;
+
+    // Every branch back to the header passes `index + 1`.
+    for (auto use = header->firstUse; use; use = use->nextUse)
+    {
+        auto user = use->getUser();
+        if (user == loop)
+            continue;
+        auto backEdge = as<IRUnconditionalBranch>(user);
+        if (!backEdge || backEdge->getArgCount() != 1)
+            return -1;
+        auto nextIndex = backEdge->getArg(0);
+        if (nextIndex->getOp() != kIROp_Add || nextIndex->getOperand(0) != index)
+            return -1;
+        auto step = as<IRIntLit>(nextIndex->getOperand(1));
+        if (!step || step->getValue() != 1)
+            return -1;
+    }
+    return count->getValue();
+}
+
+// Give a `[ForceUnroll]` decoration to each loop of `func` that has independent iterations and
+// runs a small constant number of them, so that the rest of the pass unrolls it.
+static void _markSmallIndependentLoopsForUnroll(IRModule* module, IRGlobalValueWithCode* func)
+{
+    // Consider `Array<int, 4>.generate(f)`. The loop that builds the result is marked
+    // `loopIndependentIterations`, and once `Array<T, N>.generate` has been specialized its exit
+    // test is `index < 4`. We unroll it into four calls of `f`, each followed by a store into its
+    // element of the result, because straight-line code for so few elements is smaller and
+    // faster than the loop. A loop that runs more iterations, or a number of iterations that is
+    // not known here, stays a loop. A loop that runs no iteration is left to constant
+    // propagation, which removes it.
+    IRBuilder builder(module);
+    for (auto block : func->getBlocks())
+    {
+        auto loop = as<IRLoop>(block->getTerminator());
+        if (!loop || !loop->findDecoration<IRLoopIndependentIterationsDecoration>() ||
+            loop->findDecoration<IRForceUnrollDecoration>())
+            continue;
+
+        auto tripCount = _tryGetConstantTripCount(loop);
+        if (tripCount < 1 || tripCount > kMaxIndependentIterationsToUnroll)
+            continue;
+        builder.addLoopForceUnrollDecoration(loop, tripCount);
+    }
+}
+
 static void _foldAndSimplifyLoopIteration(
     TargetProgram* targetProgram,
     IRBuilder& builder,
@@ -788,6 +859,10 @@ bool unrollLoopsInFunc(
     DiagnosticSink* sink,
     bool* outChanged)
 {
+    // A small loop with independent iterations is unrolled as well; from here on it is a
+    // `[ForceUnroll]` loop.
+    _markSmallIndependentLoopsForUnroll(module, func);
+
     // Nothing to do if this function has no `[ForceUnroll]` loops. Unrolling only ever clones
     // existing `[ForceUnroll]` loops (it never introduces the first one), so both passes are
     // no-ops here. Returning early also avoids running `sortBlocksInFunc` on a function we did not

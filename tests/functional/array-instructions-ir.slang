@@ -3,9 +3,11 @@
 // * each one produces its result with a single `generateComposite` or `mapComposite`
 //   instruction;
 // * the pass that runs before specialization turns every such instruction into a loop that is
-//   marked `[loopIndependentIterations]`; and
-// * the mark is still on the loop once the array operation has been specialized, inlined into
-//   `computeMain` and simplified, in the IR that reaches the target emitter.
+//   marked `[loopIndependentIterations]`;
+// * for an array of more than 8 elements, the mark is still on the loop once the array operation
+//   has been specialized, inlined into `computeMain` and simplified, in the IR that reaches the
+//   target emitter; and
+// * for an array of at most 8 elements, the loop is unrolled into one call per element.
 
 //TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry computeMain -stage compute -experimental-feature -dump-ir-before lowerGenerateAndMapComposite -dump-ir-after lowerGenerateAndMapComposite
 //TEST:SIMPLE(filecheck=LOOP):-target hlsl -entry computeMain -stage compute -experimental-feature -dump-ir-after lowerGenerateAndMapComposite
@@ -34,6 +36,9 @@
 // EMIT-NEXT: loop(
 // EMIT: [loopIndependentIterations]
 // EMIT-NEXT: loop(
+// EMIT-NOT: [loopIndependentIterations]
+// EMIT-COUNT-8: call %thrice(
+// EMIT-NOT: call %thrice(
 
 import slang.functional;
 
@@ -45,15 +50,27 @@ int twice(int value)
     return value * 2;
 }
 
-// Writes `4 * base + 6`: element 3 of the array whose element `i` is `2 * (2 * base + i)`,
-// which is built with one `generate` and two `map` calls.
+// Returns `3 * value`.
+int thrice(int value)
+{
+    return value * 3;
+}
+
+// Writes `4 * base + 3 * (base - 7) + 16`. The first term is element 8 of a 9-element array
+// whose element `i` is `2 * (2 * base + i)`, which is built with one `generate` and two `map`
+// calls that stay loops. The second term is element 7 of an 8-element array whose element `i`
+// is `3 * (base - i)`, which is built with one `generate` and one `map` call that are unrolled.
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain()
 {
     int base = outputBuffer[0];
-    let generated = Array<int, 4>.generate((int index) => base + index);
+    let generated = Array<int, 9>.generate((int index) => base + index);
     let mappedByLambda = generated.map((int value) => value + base);
     let mappedByFunction = mappedByLambda.map(twice);
-    outputBuffer[0] = mappedByFunction[3];
+
+    let smallGenerated = Array<int, 8>.generate((int index) => base - index);
+    let smallMapped = smallGenerated.map(thrice);
+
+    outputBuffer[0] = mappedByFunction[8] + smallMapped[7];
 }

@@ -1,7 +1,9 @@
 // Verify `map` and `generate` when the calls involved are indirect: the function object is
 // chosen at run time, so that every call the array operation makes is dynamically dispatched;
 // one array operation runs inside the function of another; and the function that uses an array
-// operation is itself passed as a value.
+// operation is itself passed as a value. An array of at most 8 elements is built with one
+// statement per element and a larger one with a loop, so the dynamically dispatched calls are
+// made from both kinds of code.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -Xslang -experimental-feature
 
@@ -15,8 +17,10 @@
 // CHECK-NEXT: 21
 // CHECK-NEXT: 45
 // CHECK-NEXT: 46
+// CHECK-NEXT: 65
+// CHECK-NEXT: 180
 
-//TEST_INPUT:ubuffer(data=[0 1 1 0 0 0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 1 1 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 
 import slang.functional;
 
@@ -55,6 +59,18 @@ int sumOfGenerated<F : IFunc<int, int>>(F function)
 {
     let generated = Array<int, 4>.generate(function);
     return generated[0] + generated[1] + generated[2] + generated[3];
+}
+
+// Returns the sum of `function(function(i))` for `i` from 0 to 9. The arrays have more than 8
+// elements, so each one is built with a loop.
+int sumOfMappedInLoop<F : IFunc<int, int>>(F function)
+{
+    let generated = Array<int, 10>.generate(function);
+    let mapped = generated.map(function);
+    int sum = 0;
+    for (int i = 0; i < 10; ++i)
+        sum += mapped[i];
+    return sum;
 }
 
 // Returns `row` with one added to each element.
@@ -99,4 +115,7 @@ void computeMain()
     outputBuffer[7] = nestedMapped[1][0] + nestedMapped[1][1] + nestedMapped[2][1];
 
     outputBuffer[8] = applyTwice(sumFrom, firstBase);
+
+    outputBuffer[9] = sumOfMappedInLoop(pick(firstSelector));
+    outputBuffer[10] = sumOfMappedInLoop(pick(secondSelector));
 }

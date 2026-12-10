@@ -1895,6 +1895,8 @@ local insts = {
 			-- that another iteration computes: the loop carries only its induction variable from one
 			-- iteration to the next, and each iteration stores only to memory that no other iteration
 			-- accesses. A function that the loop body calls can still have side effects of its own.
+			-- The loop unrolling pass unrolls such a loop when it runs a constant number of at most 8
+			-- iterations.
 			{ loopIndependentIterations = { struct_name = "LoopIndependentIterationsDecoration" } },
 			{
 				loopExitPrimalValue = {

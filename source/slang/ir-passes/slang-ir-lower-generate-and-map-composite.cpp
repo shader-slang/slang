@@ -19,7 +19,8 @@
 // the generic functions of the `slang.functional` module. Specialization, dynamic dispatch and
 // differentiation then work on a loop of ordinary calls. The loop carries a
 // `loopIndependentIterations` decoration, so that a later pass can tell that no iteration
-// depends on another.
+// depends on another. Once specialization has made the element count a constant, the loop
+// unrolling pass unrolls the loop of an array of at most 8 elements.
 
 namespace Slang
 {

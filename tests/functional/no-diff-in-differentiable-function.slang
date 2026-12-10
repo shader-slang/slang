@@ -1,6 +1,8 @@
 // Verify that a differentiable function can call `map` and `generate` under `no_diff`. The
 // array operations are not differentiable functions, so the arrays they produce contribute the
-// value of the function and nothing to its derivative.
+// value of the function and nothing to its derivative. An array of at most 8 elements is built
+// with one statement per element and a larger one with a loop, so the test differentiates
+// functions that contain both kinds of code.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -Xslang -experimental-feature
 
@@ -14,8 +16,11 @@
 // CHECK-NEXT: 12.0
 // CHECK-NEXT: 1.0
 // CHECK-NEXT: 1.0
+// CHECK-NEXT: 287.0
+// CHECK-NEXT: 1.0
+// CHECK-NEXT: 1.0
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 
 import slang.functional;
 
@@ -53,6 +58,19 @@ float sumWithGenerated(float x)
     return x + generated[0] + generated[1] + generated[2] + generated[3];
 }
 
+// Computes `x` plus the squares of 0 to 9, which add up to 285. The arrays have more than 8
+// elements, so each one is built with a loop.
+[Differentiable]
+float sumWithMappedInLoop(float x)
+{
+    let generated = no_diff Array<float, 10>.generate((int index) => float(index));
+    let squares = no_diff generated.map(square);
+    float sum = x;
+    for (int i = 0; i < 10; ++i)
+        sum += squares[i];
+    return sum;
+}
+
 // Writes three values for each function above, in order: its value, its forward derivative,
 // and its reverse derivative.
 [shader("compute")]
@@ -79,4 +97,11 @@ void computeMain()
     var generatedPair = diffPair(0.0f);
     bwd_diff(sumWithGenerated)(generatedPair, 1.0f);
     outputBuffer[8] = generatedPair.d;
+
+    let inLoop = fwd_diff(sumWithMappedInLoop)(diffPair(2.0f, 1.0f));
+    outputBuffer[9] = inLoop.p;
+    outputBuffer[10] = inLoop.d;
+    var inLoopPair = diffPair(2.0f);
+    bwd_diff(sumWithMappedInLoop)(inLoopPair, 1.0f);
+    outputBuffer[11] = inLoopPair.d;
 }

@@ -7,6 +7,9 @@ initialized: 6
 mapped by lambda: 812
 mapped by function: 4006
 mapped to values: 100 101 102 103
+generated in a loop: 1266
+initialized in a loop: 66
+mapped in a loop: 13266
 generic: 24
 live objects: 0
 }
