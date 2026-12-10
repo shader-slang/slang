@@ -24,7 +24,7 @@
 //TEST:SIMPLE(filecheck=FLOATC): -target cuda -entry eFloatCombined -stage compute
 
 // A generic float SampleLevel wrapper must compile with no diagnostic at all
-// (an exhaustive TEST with no annotations passes iff zero diagnostics
+// (an exhaustive `diag` test with no annotations passes iff zero diagnostics
 // are emitted), proving the guard does not fire for a symbolic T. A separate
 // code-generation check confirms the concrete float specialization still emits.
 //TEST:SIMPLE(diag=GEN,exit-code=0): -target cuda -entry eGenericFloat -stage compute

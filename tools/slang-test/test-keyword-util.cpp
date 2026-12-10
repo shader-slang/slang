@@ -6,9 +6,7 @@ namespace Slang
 
 /* static */ TestKeywordUtil::Decision TestKeywordUtil::classify(const UnownedStringSlice& command)
 {
-    // The one keyword that gathers a test. The caller handles it before it needs the
-    // classifier, but the classifier owns the full keyword set, so a future caller gets the
-    // same answer.
+    // The one keyword that gathers a test without a warning.
     if (command == "TEST")
         return Decision::RunTest;
 
@@ -23,15 +21,16 @@ namespace Slang
     if (!command.endsWith(testSuffix) && !command.startsWith(testPrefix))
         return Decision::Ignore;
 
-    // The removed keyword. `diag=` does all the diagnostic work it ever did, so a stale
-    // line gets an error that names the one replacement.
+    // The deprecated keyword. `diag=` does all the diagnostic work the keyword ever did, so a
+    // line that still uses it runs as a TEST. We warn instead of failing during a grace
+    // period, because open pull requests may still add lines with this keyword.
     if (command == "DIAGNOSTIC_TEST")
-        return Decision::FailRemovedDiagnosticTest;
+        return Decision::RunDeprecatedDiagnosticTest;
 
     return Decision::FailUnrecognized;
 }
 
-/* static */ const char* TestKeywordUtil::getRemovedDiagnosticTestReplacement(bool wasDisabled)
+/* static */ const char* TestKeywordUtil::getDiagnosticTestReplacement(bool wasDisabled)
 {
     return wasDisabled ? "DISABLE_TEST" : "TEST";
 }

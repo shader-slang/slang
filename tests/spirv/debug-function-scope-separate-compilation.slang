@@ -6,8 +6,8 @@
 // -r and checks that the separately-compiled function's DebugFunction is scoped to the *module's*
 // own DebugCompilationUnit — not the consumer entry point's — proving the operand round-trips.
 
-//TEST:COMPILE: tests/spirv/debug-function-scope-separate-compilation-module.slang -g2 -o tests/spirv/debug-function-scope-separate-compilation-module.slang-module
-//TEST:SIMPLE(filecheck=CHECK): -r tests/spirv/debug-function-scope-separate-compilation-module.slang-module -target spirv-asm -entry main -stage fragment -g2 -emit-spirv-directly
+//TEST:COMPILE(id=compile): tests/spirv/debug-function-scope-separate-compilation-module.slang -g2 -o tests/spirv/debug-function-scope-separate-compilation-module.slang-module
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/spirv/debug-function-scope-separate-compilation-module.slang-module -target spirv-asm -entry main -stage fragment -g2 -emit-spirv-directly
 
 import "debug-function-scope-separate-compilation-module";
 

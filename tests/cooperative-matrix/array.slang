@@ -1,8 +1,8 @@
 //TEST:COMPARE_COMPUTE(targets=vk+cuda, filecheck-buffer=CHECK):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk+cuda, filecheck-buffer=CHECK_BAB):-Xslang -DBAB
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHECK):-output-using-type -Xslang -DMETAL
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHECK):-output-using-type
 
-//DISABLE_TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_10 -entry computeMain -Xdxc -Ibuild/dxc/include -DBAB
+//TEST:SIMPLE(filecheck=DXIL):-target dxil -profile cs_6_10 -entry computeMain -Xdxc -Ibuild/dxc/include -DBAB
 //DXIL: result code = 0
 
 // CHECK: 1.000000
@@ -38,7 +38,7 @@ RWStructuredBuffer<float> outputBuffer;
 
 using namespace linalg;
 
-#ifdef METAL
+#ifdef TARGETS_METAL
 typealias CoopMatType = CoopMat<float, MemoryScope.Subgroup, 8, 8, CoopMatMatrixUse::MatrixAccumulator>;
 #else
 typealias CoopMatType = CoopMat<float, MemoryScope.Subgroup, 16, 16, CoopMatMatrixUse::MatrixAccumulator>;
@@ -47,7 +47,7 @@ typealias CoopMatType = CoopMat<float, MemoryScope.Subgroup, 16, 16, CoopMatMatr
 [numthreads(32, 1, 1)]
 void computeMain()
 {
-#ifdef METAL
+#ifdef TARGETS_METAL
     let stride = 8;
 #else
     let stride = 16;

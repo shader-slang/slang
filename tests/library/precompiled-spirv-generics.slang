@@ -6,8 +6,8 @@
 // The test passes if there is no errror thrown.
 // TODO: Check if final linkage used only the precompiled spirv.
 
-//TEST:COMPILE: tests/library/export-library-generics.slang -o tests/library/export-library-generics.slang-module -target spirv -embed-downstream-ir -profile lib_6_6 -incomplete-library
-//TEST:COMPILE: tests/library/precompiled-spirv-generics.slang -target spirv -stage anyhit -entry anyhit -skip-spirv-validation -o tests/library/linked.spirv
+//TEST:COMPILE(id=compile): tests/library/export-library-generics.slang -o tests/library/export-library-generics.slang-module -target spirv -embed-downstream-ir -profile lib_6_6 -incomplete-library
+//TEST:COMPILE(wait=compile): tests/library/precompiled-spirv-generics.slang -target spirv -stage anyhit -entry anyhit -skip-spirv-validation -o tests/library/linked.spirv
 
 import "export-library-generics";
 

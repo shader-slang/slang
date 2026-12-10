@@ -1,8 +1,8 @@
 //TEST:SIMPLE(filecheck=IR): -no-codegen -dump-ir -g0
 //TEST:SIMPLE(filecheck=IR): -no-codegen -dump-ir -g1
 //TEST:SIMPLE(filecheck=IR): -no-codegen -dump-ir -g2
-//TEST:COMPILE: tests/ir/artificial-constructor.slang -g0 -o tests/ir/artificial-constructor.slang-module
-//TEST:SIMPLE_EX(filecheck=IR): tests/ir/artificial-constructor.slang-module -entry main -stage compute -target spirv-asm -g0 -O0 -dump-ir -validate-ir
+//TEST:COMPILE(id=compile): tests/ir/artificial-constructor.slang -g0 -o tests/ir/artificial-constructor.slang-module
+//TEST:SIMPLE_EX(filecheck=IR, wait=compile): tests/ir/artificial-constructor.slang-module -entry main -stage compute -target spirv-asm -g0 -O0 -dump-ir -validate-ir
 
 // Check that generated constructors carry an artificial decoration on their IR function at
 // every debug level and that module serialization preserves it without debug records.

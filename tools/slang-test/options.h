@@ -59,6 +59,12 @@ struct Options
     // tests that GPU tests need still run (see TestContext::canRunTestWithRenderApiFlags).
     bool compileTest = true;
 
+    // When true, `slang-test` adds `-validate-with-downstream-compiler` to the SIMPLE tests of the
+    // targets that have this validation by default (see _isDownstreamValidationDefaultTarget in
+    // slang-test-main.cpp). When false, it adds nothing. A test that has the option in its own
+    // arguments still validates.
+    bool downstreamValidation = true;
+
     // Use verbose paths
     bool verbosePaths = false;
 

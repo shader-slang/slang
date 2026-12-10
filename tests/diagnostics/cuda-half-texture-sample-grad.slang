@@ -16,7 +16,7 @@
 //TEST:SIMPLE(filecheck=FLOAT2DA): -target cuda -entry eFloat4_2DArr -stage compute
 
 // A generic float SampleGrad wrapper must compile with no diagnostic at all (an
-// exhaustive TEST with no annotations passes iff zero diagnostics are
+// exhaustive `diag` test with no annotations passes iff zero diagnostics are
 // emitted), so the guard does not fire for a symbolic T.
 //TEST:SIMPLE(diag=GEN,exit-code=0): -target cuda -entry eGenericFloat -stage compute
 //TEST:SIMPLE(filecheck=GENERIC): -target cuda -entry eGenericFloat -stage compute

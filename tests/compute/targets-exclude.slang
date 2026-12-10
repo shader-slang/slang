@@ -6,7 +6,7 @@ RWStructuredBuffer<int> outputBuffer;
 // Returns 1 for a test of a target that `targets=all-vk-cuda` removes. No such test must run.
 int isExcludedTarget()
 {
-#if defined(SLANG_TEST_VK) || defined(SLANG_TEST_CUDA)
+#if defined(TARGETS_VK) || defined(TARGETS_CUDA)
     return 1;
 #else
     return 0;

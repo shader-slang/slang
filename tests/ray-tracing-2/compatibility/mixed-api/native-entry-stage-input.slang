@@ -1,8 +1,8 @@
 //TEST:SIMPLE(diag=CHECK): -experimental-feature -entry nativeClosestHit -stage closesthit -no-codegen
 //TEST:SIMPLE(diag=CHECK): -experimental-feature -no-codegen
 //TEST:SIMPLE(diag=CHECK): -experimental-feature -entry nativeClosestHit -stage closesthit -no-codegen -DUNANNOTATED
-//TEST:COMPILE: tests/ray-tracing-2/compatibility/mixed-api/native-entry-stage-input.slang -experimental-feature -DUNANNOTATED -o tests/ray-tracing-2/compatibility/mixed-api/native-entry-stage-input-cache.slang-module
-//TEST:SIMPLE_EX(diag=SERIALIZED): -experimental-feature tests/ray-tracing-2/compatibility/mixed-api/native-entry-stage-input-cache.slang-module -entry nativeClosestHit -stage closesthit -no-codegen
+//TEST:COMPILE(id=compile): tests/ray-tracing-2/compatibility/mixed-api/native-entry-stage-input.slang -experimental-feature -DUNANNOTATED -o tests/ray-tracing-2/compatibility/mixed-api/native-entry-stage-input-cache.slang-module
+//TEST:SIMPLE_EX(diag=SERIALIZED, wait=compile): -experimental-feature tests/ray-tracing-2/compatibility/mixed-api/native-entry-stage-input-cache.slang-module -entry nativeClosestHit -stage closesthit -no-codegen
 
 import slang.raytracing.portable;
 

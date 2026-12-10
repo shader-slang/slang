@@ -6,7 +6,7 @@
 // `cpp` capability, previously compiled silently for the `spirv` target. It now
 // reports E36107 just as the non-generic spelling `Foo` always did.
 //
-// Each entry point uses its own diag tag because a `TEST` invocation
+// Each entry point uses its own diag tag because a `diag=` test invocation
 // must match every annotation for its tag, and only the compiled entry point's
 // diagnostics fire. All error invocations are non-exhaustive because the entry
 // point also emits "see using/definition of '<entry>'" notes we don't pin.

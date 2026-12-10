@@ -11,7 +11,7 @@
 // The check below matches two diagnostics: the getStringHash rejection this test is about (E99999 --
 // the emitter cannot report the checker's E41023 because the checker is skipped here), and the
 // incidental E40100, which host-callable emits because it renames the `main` entry point. The
-// exhaustive TEST form requires both to be annotated.
+// exhaustive `diag=` test form requires both to be annotated.
 
 RWStructuredBuffer<uint> outputBuffer;
 uniform int sel;

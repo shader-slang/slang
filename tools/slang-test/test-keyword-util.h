@@ -14,7 +14,7 @@ namespace Slang
 // The decision `_gatherTestsForFile` makes for a directive line's command token.
 //
 // Every recognized keyword except `TEST` itself carries the test-keyword shape (it ends with
-// `_TEST` or starts with `TEST_`): DISABLE_TEST, TEST_INPUT, TEST_IGNORE_FILE, the removed
+// `_TEST` or starts with `TEST_`): DISABLE_TEST, TEST_INPUT, TEST_IGNORE_FILE, the deprecated
 // DIAGNOSTIC_TEST, and the historical misspellings the corpus carried before they were
 // cleaned up (TEST_DISABLED, DISABLED_TEST, IGNORE_TEST, NO_TEST, TEST_TEST). `TEST` is
 // matched exactly, because it has no distinguishing shape — a shape-losing typo of it stays
@@ -27,18 +27,19 @@ struct TestKeywordUtil
     {
         Ignore,  ///< Not a test keyword: `//CHECK:` and friends stay silently ignored.
         RunTest, ///< The TEST keyword: the caller gathers the line as a test.
-        FailRemovedDiagnosticTest, ///< The removed DIAGNOSTIC_TEST keyword: fail the file with
-                                   ///< an error that names the replacement.
+        RunDeprecatedDiagnosticTest, ///< The deprecated DIAGNOSTIC_TEST keyword: the caller
+                                     ///< gathers the line as a test, like TEST, and warns that
+                                     ///< the keyword is going away.
         FailUnrecognized, ///< A test-shaped keyword the harness does not know: fail the file.
     };
 
     /// Classifies `command`, a command token with the `DISABLE_` prefix already stripped.
     static Decision classify(const UnownedStringSlice& command);
 
-    /// Returns the keyword that replaces a stale DIAGNOSTIC_TEST line: TEST for a line that
-    /// runs, DISABLE_TEST for a line whose `DISABLE_` prefix was stripped, so that fixing the
-    /// line as the error suggests preserves its disabled state.
-    static const char* getRemovedDiagnosticTestReplacement(bool wasDisabled);
+    /// Returns the keyword that replaces a DIAGNOSTIC_TEST line: TEST for a line that runs,
+    /// DISABLE_TEST for a line whose `DISABLE_` prefix was stripped, so that fixing the line as
+    /// the warning suggests preserves its disabled state.
+    static const char* getDiagnosticTestReplacement(bool wasDisabled);
 };
 
 } // namespace Slang

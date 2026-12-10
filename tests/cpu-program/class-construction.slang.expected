@@ -1,0 +1,15 @@
+result code = 0
+standard error = {
+}
+standard output = {
+synthesized default constructor: 5 2
+separate object: 3
+explicit constructor: 7 35
+fields: 10 3
+optional field: 5 0
+default-constructed struct: 3
+out parameter: 9
+optional references: 0 1 0
+generic constructor: 3 5 8
+optional out parameter: 1 0
+}

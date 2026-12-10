@@ -42,8 +42,8 @@ SLANG_UNIT_TEST(slangTestKeywordClassification, NoRenderApi)
     checkDecision("TESTD", Decision::Ignore);
     checkDecision("dTEST", Decision::Ignore);
 
-    // The removed keyword fails the file with the error that names the replacement.
-    checkDecision("DIAGNOSTIC_TEST", Decision::FailRemovedDiagnosticTest);
+    // The deprecated keyword still runs as a test, with a warning that names the replacement.
+    checkDecision("DIAGNOSTIC_TEST", Decision::RunDeprecatedDiagnosticTest);
 
     // Everything else shaped like a test keyword fails the file: stale spellings the corpus
     // once carried, and any future typo that keeps the shape.
@@ -57,15 +57,13 @@ SLANG_UNIT_TEST(slangTestKeywordClassification, NoRenderApi)
     checkDecision("TEST_FOO", Decision::FailUnrecognized);
 }
 
-SLANG_UNIT_TEST(slangTestKeywordRemovedDiagnosticTestReplacement, NoRenderApi)
+SLANG_UNIT_TEST(slangTestKeywordDiagnosticTestReplacement, NoRenderApi)
 {
     // The replacement preserves the line's state: "Use TEST" alone would re-enable a disabled
     // line, which is not what the author of a DISABLE_DIAGNOSTIC_TEST line meant.
+    SLANG_CHECK(UnownedStringSlice(TestKeywordUtil::getDiagnosticTestReplacement(false)) == "TEST");
     SLANG_CHECK(
-        UnownedStringSlice(TestKeywordUtil::getRemovedDiagnosticTestReplacement(false)) == "TEST");
-    SLANG_CHECK(
-        UnownedStringSlice(TestKeywordUtil::getRemovedDiagnosticTestReplacement(true)) ==
-        "DISABLE_TEST");
+        UnownedStringSlice(TestKeywordUtil::getDiagnosticTestReplacement(true)) == "DISABLE_TEST");
 }
 
 SLANG_UNIT_TEST(slangTestKeywordDiagSuggestionNamesTheTestKeyword, NoRenderApi)
@@ -88,8 +86,8 @@ SLANG_UNIT_TEST(slangTestKeywordDiagSuggestionNamesTheTestKeyword, NoRenderApi)
 // output and exit code. A wiring regression in `_gatherTestsForFile` (the strip order, a
 // fail-the-file return, the replacement flag) passes every classification unit test while
 // silently reintroducing the behavior this change exists to prevent: test files dropped from
-// runs without a trace. The directory holds one fixture whose only directive must fail the
-// gather, so the child's output and exit code pin the wiring end to end.
+// runs without a trace. The directory holds one fixture with one directive, so the child's
+// output and exit code pin the wiring end to end.
 //
 // The flags keep the child cheap and non-recursive: `-test-dir` selects the fixture directory
 // (positional prefixes are root-stripped, so an absolute fixture path would never match the
@@ -118,13 +116,16 @@ static SlangResult _runSlangTestOnDir(
     return result.resultCode == 0 ? SLANG_OK : SLANG_FAIL;
 }
 
-// Runs the child over one fixture and checks that the gather fails it with `expected` in the
-// output. The temp directory is removed whether the case passes or fails.
-static void _checkGatherError(
+// Runs the child over one fixture and checks that `expected` appears in the output. When
+// `expectFailure` is true, the gather must also fail the child; when it is false, the exit
+// code is not checked, because the fixture may run as a test. The temp directory is removed
+// whether the case passes or fails.
+static void _checkGatherOutput(
     UnitTestContext* context,
     const char* name,
     const char* directive,
-    const char* expected)
+    const char* expected,
+    bool expectFailure)
 {
     String base;
     if (SLANG_FAILED(
@@ -155,7 +156,7 @@ static void _checkGatherError(
     const SlangResult runRes = _runSlangTestOnDir(context, dir, output);
     Path::removeNonEmpty(dir);
     getTestReporter()->addResultWithLocation(
-        SLANG_FAILED(runRes) &&
+        (SLANG_FAILED(runRes) || !expectFailure) &&
             output.getUnownedSlice().indexOf(UnownedStringSlice(expected)) != Index(-1),
         name,
         __FILE__,
@@ -164,32 +165,38 @@ static void _checkGatherError(
 
 SLANG_UNIT_TEST(slangTestKeywordGatherWiring, NoRenderApi)
 {
-    // A stale enabled line is told the one fix that makes it a test again.
-    _checkGatherError(
+    // An enabled DIAGNOSTIC_TEST line is warned about with the one fix that makes it a TEST.
+    // The gather does not fail the file, so the line still runs during the grace period.
+    _checkGatherOutput(
         unitTestContext,
-        "stale DIAGNOSTIC_TEST fails the file and says Use TEST",
+        "DIAGNOSTIC_TEST warns and says Use TEST",
         "//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):",
-        "The DIAGNOSTIC_TEST keyword is removed. Use TEST in file");
+        "the DIAGNOSTIC_TEST keyword is deprecated, and slang-test handles it as TEST for now. "
+        "Use TEST in file",
+        false);
 
-    // A stale disabled line is told the replacement that preserves its state: the strip of the
+    // A disabled line is told the replacement that preserves its state: the strip of the
     // DISABLE_ prefix reaches the replacement decision through the same wiring.
-    _checkGatherError(
+    _checkGatherOutput(
         unitTestContext,
-        "stale DISABLE_DIAGNOSTIC_TEST fails the file and says Use DISABLE_TEST",
+        "DISABLE_DIAGNOSTIC_TEST warns and says Use DISABLE_TEST",
         "//DISABLE_DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):",
-        "Use DISABLE_TEST");
+        "Use DISABLE_TEST",
+        false);
 
     // An unrecognized test-shaped keyword fails the file.
-    _checkGatherError(
+    _checkGatherOutput(
         unitTestContext,
         "BOGUS_TEST fails the file with the unrecognized-keyword error",
         "//BOGUS_TEST:SIMPLE:",
-        "Unrecognized test keyword 'BOGUS_TEST'");
+        "Unrecognized test keyword 'BOGUS_TEST'",
+        true);
 
     // The message quotes the keyword as the file spells it, before the DISABLE_ strip.
-    _checkGatherError(
+    _checkGatherOutput(
         unitTestContext,
         "DISABLE_BOGUS_TEST fails the file quoting the pre-strip spelling",
         "//DISABLE_BOGUS_TEST:SIMPLE:",
-        "Unrecognized test keyword 'DISABLE_BOGUS_TEST'");
+        "Unrecognized test keyword 'DISABLE_BOGUS_TEST'",
+        true);
 }
