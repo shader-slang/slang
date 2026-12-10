@@ -216,8 +216,8 @@ def getMetalTests():
         "RWTexture1DArray<float4>"   : TestInfo("1.0", 12),
         "RWTexture2D<float4>"        : TestInfo("1.0", 12),
         "RWTexture2DArray<float4>"   : TestInfo("1.0", 13),
-        "RWTexture2DMS<float4>"      : TestInfo(None,  15).bug(8721),
-        "RWTexture2DMSArray<float4>" : TestInfo(None,  16).bug(8721),
+        "RWTexture2DMS<float4>"      : TestInfo(None,  15),
+        "RWTexture2DMSArray<float4>" : TestInfo(None,  16),
         "RWTexture3D<float4>"        : TestInfo("1.0", 13),
 
         "WTexture1D<float4>"        : TestInfo("1.0", 21),
