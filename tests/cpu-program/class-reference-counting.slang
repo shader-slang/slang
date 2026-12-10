@@ -541,6 +541,40 @@ int testClassInGenericStruct()
     return cell.payload.value * 10 + plain.payload;
 }
 
+// A struct with an array that is too long for its default value to list every element, so the
+// compiler fills the array with a loop. It holds class references only for some type
+// arguments, so a variable of this type needs no initializer.
+struct Table<T>
+{
+    T slots[40];
+    int count;
+}
+
+// Every slot of `table` starts out as a null reference. The stores to the first and the last
+// slot release what they overwrite, and the table releases all forty slots when it dies.
+[noinline]
+int fillTable<T>(T first, T last)
+{
+    Table<T> table;
+    table.slots[0] = first;
+    table.slots[39] = last;
+    table.slots[0] = last;
+    table.count = 2;
+    return table.count;
+}
+
+// The table is gone when `fillTable` returns, so each node is back to the one reference that
+// its variable holds.
+[noinline]
+int testLongArrayInGenericStruct()
+{
+    Node first = new Node(1);
+    Node last = new Node(2);
+    int count = fillTable(first, last) + fillTable(3, 4);
+    return count * 100 + int(referenceCountAtObjectStart(first)) * 10 +
+           int(referenceCountAtObjectStart(last));
+}
+
 // The parameter tests below print the number of objects that are alive, counted from the start
 // of the test, inside the callee before and after it stores to its parameter, and in the caller
 // after the call. An `out`, `inout` or `__ref` parameter refers to the caller's memory, which
@@ -714,6 +748,7 @@ export __extern_cpp int main()
     printf("held across call: %d\n", testHeldAcrossCall());
     printf("release at join: %d %d\n", testReleaseAtJoin(true), testReleaseAtJoin(false));
     printf("class in generic struct: %d\n", testClassInGenericStruct());
+    printf("long array in generic struct: %d\n", testLongArrayInGenericStruct());
     printf("out parameter: %d\n", testOutParameter());
     printf("inout parameter: %d\n", testInoutParameter());
     printf("__ref parameter: %d\n", testReferenceParameter());
