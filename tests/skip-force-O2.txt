@@ -1,0 +1,9 @@
+# Skip list for the nightly compiler-options workflow, run with the option -O2.
+# (.github/workflows/nightly-slang-options.yml)
+#
+# slang-test reads this file with -skip-list. Each line is a path prefix: tests that start
+# with it are skipped. Everything after '#' is a comment. Give each entry a comment that
+# states the reason, for example a test that expects the behavior of one specific option:
+#
+#   # This test checks the debug information that -g2 makes. It fails with -g0.
+#   tests/path/to/test.slang

@@ -75,6 +75,15 @@ static bool _isSubCommand(const char* arg)
         "                                 (default: core count, from 1 to 32; 4 if unknown)\n"
         "  -OX                            Set the default slangc optimization level for tests,\n"
         "                                 where X is between 0 and 3\n"
+        "  -gX                            Add the slangc debug level -gX to the tests, where X\n"
+        "                                 is between 0 and 3. A test that sets its own debug\n"
+        "                                 level keeps it\n"
+        "  -obfuscate                     Add the slangc option -obfuscate to the tests\n"
+        "  -minimum-slang-optimization    Add the slangc option -minimum-slang-optimization to\n"
+        "                                 the tests\n"
+        "  -disable-non-essential-validations\n"
+        "                                 Add the slangc option -disable-non-essential-validations\n"
+        "                                 to the tests\n"
         "  -show-adapter-info             Show detailed adapter information\n"
         "  -generate-hlsl-baselines       Generate HLSL test baselines\n"
         "  -skip-reference-image-generation Skip generating reference images for render tests\n"
@@ -417,6 +426,24 @@ static bool _parseBoolOperand(const char* value)
         else if (SlangTest::isSlangTestOptimizationArg(UnownedStringSlice(arg)))
         {
             optionsOut->defaultOptimizationLevel = arg;
+        }
+        else if (SlangTest::isSlangTestDebugLevelArg(UnownedStringSlice(arg)))
+        {
+            // Only one debug level is active. A later `-gX` replaces an earlier one.
+            for (Index i = optionsOut->extraSlangArgs.getCount() - 1; i >= 0; --i)
+            {
+                if (SlangTest::isSlangTestDebugLevelArg(
+                        optionsOut->extraSlangArgs[i].getUnownedSlice()))
+                    optionsOut->extraSlangArgs.removeAt(i);
+            }
+            optionsOut->extraSlangArgs.add(arg);
+        }
+        else if (
+            strcmp(arg, "-obfuscate") == 0 || strcmp(arg, "-minimum-slang-optimization") == 0 ||
+            strcmp(arg, "-disable-non-essential-validations") == 0)
+        {
+            if (!optionsOut->extraSlangArgs.contains(String(arg)))
+                optionsOut->extraSlangArgs.add(arg);
         }
         else if (strcmp(arg, "-appveyor") == 0)
         {

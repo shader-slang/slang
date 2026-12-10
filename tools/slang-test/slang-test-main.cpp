@@ -2760,7 +2760,10 @@ TestResult runDocTest(TestContext* context, TestInput& input)
     }
 
     _initSlangCompiler(context, cmdLine);
-    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addDefaultSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -2888,7 +2891,10 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
             cmdLine.addArg(arg);
         }
     }
-    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addDefaultSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
     ExecuteResult exeRes;
 
     // TODO(Yong) HACK:
@@ -3872,7 +3878,10 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
         return TestResult::Ignored;
     }
     // Keep compiler-based tests on the default optimization level unless a test opts out.
-    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addDefaultSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -3927,7 +3936,10 @@ TestResult runSimpleLineTest(TestContext* context, TestInput& input)
     {
         cmdLine.addArg(arg);
     }
-    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addDefaultSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4090,7 +4102,10 @@ TestResult runCompile(TestContext* context, TestInput& input)
             cmdLine.addArg(arg);
         }
     }
-    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addDefaultSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4132,6 +4147,7 @@ TestResult runCompileTarget(TestContext* context, TestInput& input)
     SlangTest::addDefaultRenderTestSlangOptimization(
         cmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraRenderTestSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4207,7 +4223,10 @@ TestResult runReflectionTest(TestContext* context, TestInput& input)
     {
         cmdLine.addArg(arg);
     }
-    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addDefaultSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4307,7 +4326,10 @@ static TestResult runCPPCompilerCompile(TestContext* context, TestInput& input)
     {
         cmdLine.addArg(arg);
     }
-    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addDefaultSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4670,6 +4692,7 @@ static TestResult generateExpectedOutput(
     SlangTest::addDefaultSlangOptimization(
         expectedCmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(expectedCmdLine, context->options.extraSlangArgs);
 
     ExecuteResult expectedExeRes;
     TEST_RETURN_ON_DONE(
@@ -4719,6 +4742,7 @@ TestResult generateActualOutput(
     SlangTest::addDefaultSlangOptimization(
         actualCmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(actualCmdLine, context->options.extraSlangArgs);
 
     ExecuteResult actualExeRes;
     TEST_RETURN_ON_DONE(
@@ -4836,7 +4860,10 @@ TestResult generateHLSLBaseline(
     cmdLine.addArg(targetFormat);
     cmdLine.addArg("-pass-through");
     cmdLine.addArg(passThroughName);
-    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addDefaultSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4896,7 +4923,10 @@ static TestResult _runHLSLComparisonTest(
 
     cmdLine.addArg("-target");
     cmdLine.addArg(targetFormat);
-    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addDefaultSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4984,7 +5014,10 @@ TestResult doGLSLComparisonTestRun(
     {
         cmdLine.addArg(arg);
     }
-    SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addDefaultSlangOptimization(
+        cmdLine,
+        context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -5141,6 +5174,7 @@ TestResult runPerformanceProfile(TestContext* context, TestInput& input)
     SlangTest::addDefaultRenderTestSlangOptimization(
         cmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraRenderTestSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -5322,6 +5356,7 @@ TestResult runComputeComparisonImpl(
     SlangTest::addDefaultRenderTestSlangOptimization(
         cmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraRenderTestSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     if (context->isExecuting())
     {
@@ -5445,6 +5480,7 @@ TestResult doRenderComparisonTestRun(
     SlangTest::addDefaultRenderTestSlangOptimization(
         cmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraRenderTestSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -6377,6 +6413,7 @@ TestResult runSpvdbDebuggerTest(TestContext* context, TestInput& input)
         SlangTest::addDefaultSlangOptimization(
             slangcCmdLine,
             context->options.defaultOptimizationLevel);
+        SlangTest::addExtraSlangArgs(slangcCmdLine, context->options.extraSlangArgs);
 
         ExecuteResult slangcRes;
         TEST_RETURN_ON_DONE(
