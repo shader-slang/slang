@@ -1569,7 +1569,9 @@ Result linkAndOptimizeIR(
 
     // `generateComposite` and `mapComposite` call a function once per element. We turn them into
     // loops here, before specialization, so that specialization, dynamic dispatch and
-    // differentiation see only a loop of ordinary calls.
+    // differentiation see only a loop of ordinary calls. The front end has already checked that
+    // each module initializes its class references, so that check sees the instructions and
+    // never the loops, which assign an array one element at a time.
     //
     // #11917: Gated on `generateOrMapComposite` to skip this whole-module walk when the module
     // has none of these instructions. They are produced only by the front end, from the

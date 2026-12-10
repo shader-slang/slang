@@ -164,8 +164,8 @@ static void _markSmallIndependentLoopsForUnroll(IRModule* module, IRGlobalValueW
     // test is `index < 4`. We unroll it into four calls of `f`, each followed by a store into its
     // element of the result, because straight-line code for so few elements is smaller and
     // faster than the loop. A loop that runs more iterations, or a number of iterations that is
-    // not known here, stays a loop. A loop that runs no iteration is left to constant
-    // propagation, which removes it.
+    // not known here, stays a loop. A loop that runs no iteration needs no unrolling: constant
+    // propagation folds its exit test, which leaves a loop without a body.
     IRBuilder builder(module);
     for (auto block : func->getBlocks())
     {

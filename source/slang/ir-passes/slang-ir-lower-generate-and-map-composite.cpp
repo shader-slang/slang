@@ -15,8 +15,10 @@
 //   result into the variable, and
 // * a load of the variable, which takes the place of the instruction.
 //
-// The pass runs once, before specialization, so the instructions it rewrites are the ones in
-// the generic functions of the `slang.functional` module. Specialization, dynamic dispatch and
+// The pass runs once, in the back end. The front end has checked each module by then, so the
+// check never sees the result variable of the loop, which is assigned one element at a time.
+// The pass runs before specialization, so the instructions it rewrites are the ones in the
+// generic functions of the `slang.functional` module, and specialization, dynamic dispatch and
 // differentiation then work on a loop of ordinary calls. The loop carries a
 // `loopIndependentIterations` decoration, so that a later pass can tell that no iteration
 // depends on another. Once specialization has made the element count a constant, the loop
