@@ -132,7 +132,7 @@ void removeKeepAliveMarkers(IRModule* module);
 /// the ones whose value has a type for which `canReleaseRunUserCode` is false. A target runs
 /// this as soon as `Optional`, interface and tuple values are lowered to structs, so that the
 /// type legalization passes see no marker on a value they take apart.
-void removeUnobservedKeepAliveMarkers(IRModule* module);
+void removeUnobservableKeepAliveMarkers(IRModule* module);
 
 /// Return whether a value of `type` holds at least one counted reference, either because it is
 /// a reference to a class instance or because it is an aggregate with a reference-holding

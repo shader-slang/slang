@@ -121,6 +121,21 @@ void removeKeepAliveMarker(IRInst* keepAlive)
         value->removeAndDeallocate();
 }
 
+/// Return the `keepAliveUntilHere` markers of `func`.
+List<IRInst*> collectKeepAliveMarkers(IRFunc* func)
+{
+    List<IRInst*> keepAlives;
+    for (auto block : func->getBlocks())
+    {
+        for (auto inst : block->getChildren())
+        {
+            if (inst->getOp() == kIROp_KeepAliveUntilHere)
+                keepAlives.add(inst);
+        }
+    }
+    return keepAlives;
+}
+
 /// Remove the `keepAliveUntilHere` markers among the descendants of `parent`.
 void removeKeepAliveMarkersIn(IRInst* parent)
 {
@@ -200,9 +215,9 @@ struct ExplicitOwnershipPass
 
     // ## Lifetimes of local variables
 
-    /// Remove the `keepAliveUntilHere` markers of `func` that do not extend a lifetime, and
-    /// return the others, which the pass treats as uses of their operands.
-    List<IRInst*> collectObservedKeepAlives(IRFunc* func)
+    /// Remove the `keepAliveUntilHere` markers of `func` whose effect the program cannot observe:
+    /// the ones that delay a release that runs no code of the program.
+    void removeUnobservableKeepAliveMarkers(IRFunc* func)
     {
         // Lowering marks where each local variable that holds a class reference goes out of
         // scope or is assigned, without knowing what the release of its value does. Consider:
@@ -219,28 +234,12 @@ struct ExplicitOwnershipPass
         // function keeps the object alive until there. Releasing `node` only frees memory,
         // which the program cannot observe, so we remove its marker and the node is released
         // after its last use, as early as possible.
-        List<IRInst*> keepAlives;
-        for (auto block : func->getBlocks())
-        {
-            for (auto inst : block->getChildren())
-            {
-                if (inst->getOp() == kIROp_KeepAliveUntilHere)
-                    keepAlives.add(inst);
-            }
-        }
-
-        List<IRInst*> observedKeepAlives;
-        for (auto keepAlive : keepAlives)
+        for (auto keepAlive : collectKeepAliveMarkers(func))
         {
             auto value = keepAlive->getOperand(0);
-            if (canReleaseRunUserCode(m_context, value->getDataType()))
-            {
-                observedKeepAlives.add(keepAlive);
-                continue;
-            }
-            removeKeepAliveMarker(keepAlive);
+            if (!canReleaseRunUserCode(m_context, value->getDataType()))
+                removeKeepAliveMarker(keepAlive);
         }
-        return observedKeepAlives;
     }
 
     // ## Classification
@@ -669,7 +668,10 @@ struct ExplicitOwnershipPass
         m_borrowedProjections.clear();
         m_retainAfter.clear();
 
-        auto observedKeepAlives = collectObservedKeepAlives(func);
+        // A marker that remains delays a release that the program can observe. It is an
+        // instruction that uses its operand, so the steps below release the operand behind it.
+        removeUnobservableKeepAliveMarkers(func);
+        auto keepAlives = collectKeepAliveMarkers(func);
 
         // Step 1: collect the variables and values that hold references, and classify the
         // values. Parameters of the entry block are borrowed from the caller, and other block
@@ -934,7 +936,7 @@ struct ExplicitOwnershipPass
 
         // Every release is in place behind the marker that delayed it, so the markers have
         // done their work.
-        for (auto keepAlive : observedKeepAlives)
+        for (auto keepAlive : keepAlives)
             keepAlive->removeAndDeallocate();
     }
 
@@ -973,41 +975,6 @@ struct ExplicitOwnershipPass
     Dictionary<IRInst*, Index> m_instOrder;
 };
 
-/// Return whether `type` satisfies `matches`, or is an aggregate with an element of a type that
-/// does. The aggregates are the ones whose values hold their elements inline: structs, arrays
-/// and tuples.
-template<typename TypePredicate>
-bool holdsValueOfMatchingType(IRType* type, const TypePredicate& matches)
-{
-    if (!type)
-        return false;
-    if (matches(type))
-        return true;
-    switch (type->getOp())
-    {
-    case kIROp_StructType:
-        for (auto field : cast<IRStructType>(type)->getFields())
-        {
-            if (holdsValueOfMatchingType(field->getFieldType(), matches))
-                return true;
-        }
-        return false;
-    case kIROp_ArrayType:
-        return holdsValueOfMatchingType(cast<IRArrayType>(type)->getElementType(), matches);
-    case kIROp_TupleType:
-        for (UInt i = 0; i < type->getOperandCount(); i++)
-        {
-            if (holdsValueOfMatchingType((IRType*)type->getOperand(i), matches))
-                return true;
-        }
-        return false;
-    case kIROp_AttributedType:
-        return holdsValueOfMatchingType(cast<IRAttributedType>(type)->getBaseType(), matches);
-    default:
-        return false;
-    }
-}
-
 /// Return the answer that `cache` records for `type`, or the result of `computeAnswer`, which
 /// is then recorded.
 template<typename ComputeAnswer>
@@ -1032,7 +999,7 @@ bool holdsCountedReferences(ExplicitOwnershipContext& context, IRType* type)
         type,
         [&]()
         {
-            return holdsValueOfMatchingType(
+            return doesTypeOrAnyNestedComponentSatisfyPredicate(
                 type,
                 [](IRType* candidate) { return candidate->getOp() == kIROp_ClassType; });
         });
@@ -1056,7 +1023,7 @@ bool holdsComReferences(ExplicitOwnershipContext& context, IRType* type)
         type,
         [&]()
         {
-            return holdsValueOfMatchingType(
+            return doesTypeOrAnyNestedComponentSatisfyPredicate(
                 type,
                 [](IRType* candidate) { return isComInterfaceType(candidate); });
         });
@@ -1091,7 +1058,7 @@ static bool mayRunDeinitializerOnRelease(
     IRType* type,
     HashSet<IRClassType*>& visitedClasses)
 {
-    return holdsValueOfMatchingType(
+    return doesTypeOrAnyNestedComponentSatisfyPredicate(
         type,
         [&](IRType* candidate)
         {
@@ -1147,7 +1114,7 @@ void removeKeepAliveMarkers(IRModule* module)
     removeKeepAliveMarkersIn(module->getModuleInst());
 }
 
-void removeUnobservedKeepAliveMarkers(IRModule* module)
+void removeUnobservableKeepAliveMarkers(IRModule* module)
 {
     // Type legalization changes the types of the module between this pass and
     // `insertExplicitOwnership`, so the two do not share a context.
@@ -1156,7 +1123,7 @@ void removeUnobservedKeepAliveMarkers(IRModule* module)
     for (auto inst : module->getGlobalInsts())
     {
         if (auto func = as<IRFunc>(inst))
-            pass.collectObservedKeepAlives(func);
+            pass.removeUnobservableKeepAliveMarkers(func);
     }
 }
 

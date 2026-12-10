@@ -1,8 +1,8 @@
 //TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir
 //TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=REF):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservedKeepAliveMarkers
-//TEST:SIMPLE(filecheck=VALUE):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservedKeepAliveMarkers
+//TEST:SIMPLE(filecheck=REF):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservableKeepAliveMarkers
+//TEST:SIMPLE(filecheck=VALUE):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservableKeepAliveMarkers
 
 // Checks the instructions that the compiler produces for a class with a deinitializer: what
 // its destroy function does, and where a local variable is released.

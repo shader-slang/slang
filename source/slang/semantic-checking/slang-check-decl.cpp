@@ -5779,6 +5779,12 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
         // The types above and `enum` types are the ones whose values we know in full. Every
         // other type stands for a type that only specialization determines, such as `T`,
         // `T.Element`, `IShape` or `This`, and a class can take its place.
+        //
+        // A COM interface type such as `IUnknown` is classified here as well. Its value is
+        // always a reference, but not one that the compiler counts as it counts a class
+        // reference: the C++ back end holds it in a `ComPtr`. So the type is not known to hold
+        // a class reference, and like any other interface type, its value can refer to an
+        // object of a class that implements the interface.
         kind = HeldClassReferenceKind::PossibleAfterSpecialization;
     }
     knownKinds[type] = kind;

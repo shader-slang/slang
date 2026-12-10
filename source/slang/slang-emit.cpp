@@ -1929,7 +1929,7 @@ Result linkAndOptimizeIR(
     // array or a class by now, so we can tell which markers the ownership pass needs, and we
     // remove the others before type legalization takes their values apart.
     if (doesTargetSupportClassInstances(targetRequest))
-        SLANG_PASS(removeUnobservedKeepAliveMarkers);
+        SLANG_PASS(removeUnobservableKeepAliveMarkers);
 
     // Expand captured parameters for CUDA (including PTX and OptiX) and Metal after tuple
     // lowering, before aggregate parameters are converted to references. Keep the other target

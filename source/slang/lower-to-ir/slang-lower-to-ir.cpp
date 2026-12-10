@@ -3460,7 +3460,7 @@ static bool canLocalVarHoldClassReference(IRGenContext* context, VarDeclBase* de
     // Consider `F.Shape shape = factory.make(3);` in a function that is generic in `F`. Whether
     // `shape` holds a class reference is known only when the function is specialized, and the
     // scope of `shape` is known only here, so we treat `shape` like a variable of a class type.
-    // Once the code is specialized, `removeUnobservedKeepAliveMarkers` removes the markers of a
+    // Once the code is specialized, `removeUnobservableKeepAliveMarkers` removes the markers of a
     // variable that turns out to hold no reference.
     //
     // A variable that the checker introduces for a temporary, such as the one that holds `obj`
