@@ -2868,6 +2868,13 @@ Result linkAndOptimizeIR(
     // The earlier void cleanup has already run, so remove these new placeholders before emit.
     SLANG_PASS(cleanUpVoidType);
 
+    // WGSL only accepts a barrier whose control flow it can prove uniform, and a groupshared read
+    // that decides whether a barrier runs (for example, a loop bound) has to be a
+    // `workgroupUniformLoad` for that. This runs after the last CFG simplification, while the IR
+    // is still in SSA form, so the pass can follow values through phis.
+    if (isWGPUTarget(targetRequest))
+        SLANG_PASS(insertWorkgroupUniformLoadsForWGSL, codeGenContext->getTargetCaps());
+
     // The ownership pass releases each reference after the last use it sees, so it runs after
     // the last pass that creates or duplicates class values. It runs before `eliminatePhis`, so
     // that the block parameter acquires the reference of its branch argument: the store and the
