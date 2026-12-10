@@ -106,11 +106,44 @@ SLANG_UNIT_TEST(sourceFileDecodedEndGuardPreservesZeroBytes, NoRenderApi)
     const auto& decoded = file->getContent();
     SLANG_CHECK_ABORT(decoded == UnownedStringSlice(input + 3, input + sizeof(input) - 1));
 
-    // Verify the blob advertises its terminator before reading it.
+    // Verify the blob advertises its guard byte before reading it.
     ComPtr<ICastable> castable;
     const auto result =
         file->getContentBlob()->queryInterface(SLANG_IID_PPV_ARGS(castable.writeRef()));
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(result));
-    SLANG_CHECK_ABORT(castable->castAs(SlangTerminatedChars::getTypeGuid()) == decoded.begin());
+    SLANG_CHECK_ABORT(castable->castAs(BlobBytesWithEndGuard::getTypeGuid()) == decoded.begin());
     SLANG_CHECK(*decoded.end() == '\0');
+}
+
+/// A caller-supplied blob that exposes a C string at the start of its contents.
+class BlobWithLeadingCString : public UnownedRawBlob
+{
+public:
+    BlobWithLeadingCString(const char* bytes, size_t size)
+        : UnownedRawBlob(bytes, size)
+    {
+    }
+
+    SLANG_NO_THROW void* SLANG_MCALL castAs(const SlangUUID& guid) SLANG_OVERRIDE
+    {
+        if (guid == SlangTerminatedChars::getTypeGuid())
+            return const_cast<void*>(getBufferPointer());
+        return UnownedRawBlob::castAs(guid);
+    }
+};
+
+SLANG_UNIT_TEST(sourceFileCopiesBlobWithoutExactEndGuard, NoRenderApi)
+{
+    SourceManager sourceManager;
+    sourceManager.initialize(nullptr, nullptr);
+
+    // The NUL terminates the C string, while the blob also counts four following bytes.
+    const char input[] = "int a;\0tail!";
+    const size_t inputSize = sizeof(input) - 2;
+    ComPtr<ISlangBlob> blob(new BlobWithLeadingCString(input, inputSize));
+    auto* file = sourceManager.createSourceFileWithBlob(PathInfo::makeUnknown(), blob);
+    const auto& contents = file->getContent();
+    SLANG_CHECK_ABORT(contents == UnownedStringSlice(input, inputSize));
+    SLANG_CHECK_ABORT(file->getContentBlob() != blob.get());
+    SLANG_CHECK(*contents.end() == '\0');
 }

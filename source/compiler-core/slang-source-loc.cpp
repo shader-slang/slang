@@ -650,21 +650,12 @@ ComPtr<ISlangBlob> SourceFile::decodeContentBlob(ISlangBlob* rawBlob)
 
 static bool _hasSourceEndGuard(ISlangBlob* blob)
 {
-    const auto* bytes = static_cast<const char*>(blob->getBufferPointer());
-    if (!bytes)
-        return false;
-
-    // A caller's blob may include its terminator in the reported size. We
-    // keep that byte in the input and obtain a separate guard in that case.
-    const auto size = blob->getBufferSize();
-    if (size && bytes[size - 1] == 0)
-        return false;
-
     ComPtr<ICastable> castable;
     if (SLANG_FAILED(blob->queryInterface(SLANG_IID_PPV_ARGS(castable.writeRef()))))
         return false;
 
-    return castable->castAs(SlangTerminatedChars::getTypeGuid()) == bytes;
+    const auto* guardedBytes = castable->castAs(BlobBytesWithEndGuard::getTypeGuid());
+    return guardedBytes && guardedBytes == blob->getBufferPointer();
 }
 
 void SourceFile::setContents(ISlangBlob* blob)
