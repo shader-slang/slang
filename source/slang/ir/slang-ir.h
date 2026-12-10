@@ -2270,8 +2270,9 @@ public:
     // their node IDs can be decoded as different AST classes. We also raise it when the compiler
     // starts to rely on content that every module of the new version has and older modules
     // lack, such as the destroy function that semantic checking adds to each class.
-    const static UInt k_minSupportedModuleVersion = 46;
-    const static UInt k_maxSupportedModuleVersion = 47;
+    // Version 48 adds the `RemovableIfUnused` attribute and decoration.
+    const static UInt k_minSupportedModuleVersion = 48;
+    const static UInt k_maxSupportedModuleVersion = 48;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

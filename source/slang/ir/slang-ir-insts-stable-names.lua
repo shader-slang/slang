@@ -900,5 +900,6 @@ return {
 	["release"] = 924,
 	["freeObject"] = 925,
 	["Decoration.ObjectDestroyFunctionDecoration"] = 926,
-	["Decoration.HoldsClassReference"] = 927
+	["Decoration.HoldsClassReference"] = 927,
+	["Decoration.removableIfUnused"] = 928
 }
