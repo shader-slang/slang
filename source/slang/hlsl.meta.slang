@@ -14842,17 +14842,27 @@ uint4 msad4(uint reference, uint2 source, uint4 accum)
     {
     case hlsl: __intrinsic_asm "msad4";
     default:
-        int4 bytesRef = (reference >> uint4(24, 16, 8, 0)) & 0xFF;
-        int4 bytesX   = (source.x  >> uint4(24, 16, 8, 0)) & 0xFF;
-        int4 bytesY   = (source.y  >> uint4(24, 16, 8, 0)) & 0xFF;
+        // The eight source bytes are `source.x` followed by `source.y`, least significant byte
+        // first. Lane `k` of the result compares the four bytes of `reference` with source bytes
+        // `k` to `k + 3`, and lane `k` of `windows` packs those four source bytes.
+        uint4 windows = uint4(
+            source.x,
+            (source.x >> 8) | (source.y << 24),
+            (source.x >> 16) | (source.y << 16),
+            (source.x >> 24) | (source.y << 8));
 
-        uint4 mask = select(bytesRef == 0, 0, 0xFFFFFFFFu);
-
+        // Each iteration adds, to all four lanes, the difference that belongs to one reference
+        // byte. HLSL leaves the difference of a zero reference byte out of every sum.
         uint4 result = accum;
-        result += mask.x & abs(bytesRef - int4(bytesX.x,           bytesY.y, bytesY.z, bytesY.w));
-        result += mask.y & abs(bytesRef - int4(bytesX.x, bytesX.y,           bytesY.z, bytesY.w));
-        result += mask.z & abs(bytesRef - int4(bytesX.x, bytesX.y, bytesX.z,           bytesY.w));
-        result += mask.w & abs(bytesRef - int4(bytesX.x, bytesX.y, bytesX.z, bytesX.w));
+        for (uint shift = 0; shift < 32; shift += 8)
+        {
+            int referenceByte = int((reference >> shift) & 0xFF);
+            if (referenceByte != 0)
+            {
+                int4 sourceBytes = int4((windows >> shift) & 0xFF);
+                result += uint4(abs(sourceBytes - referenceByte));
+            }
+        }
         return result;
     }
 }
