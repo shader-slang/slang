@@ -31,6 +31,18 @@ void takesGroupSharedVector(const groupshared float2 v)
 {
 }
 
+interface IFoo { int get(); }
+struct Foo : IFoo { int get() { return 0; } }
+groupshared IFoo sharedBox;
+
+void takesGroupSharedInterface<T : IFoo>(groupshared T v)
+{
+}
+
+void takesGroupSharedConstInterface<T : IFoo>(const groupshared T v)
+{
+}
+
 // Forwarding a `groupshared` parameter into another `groupshared` parameter is valid; the argument
 // still names group-shared storage.
 void forwards(uint tid, groupshared uint s[N])
@@ -73,4 +85,15 @@ void computeMain(uint3 tid : SV_GroupThreadID)
 //CHECK:                             ^^ error E30711
     takesGroupSharedVector(sharedMat._m00_m11);
 //CHECK:                             ^^^^^^^^ error E30711
+
+    // Overload resolution opens the interface arguments. The explicit `IFoo` parameter type
+    // requires the original arguments. The storage check accepts `sharedBox` and rejects
+    // `privateBox`.
+    takesGroupSharedInterface<IFoo>(sharedBox);
+    takesGroupSharedConstInterface<IFoo>(sharedBox);
+    IFoo privateBox = Foo();
+    takesGroupSharedInterface<IFoo>(privateBox);
+//CHECK:                            ^^^^^^^^^^ error E30711
+    takesGroupSharedConstInterface<IFoo>(privateBox);
+//CHECK:                                 ^^^^^^^^^^ error E30711
 }

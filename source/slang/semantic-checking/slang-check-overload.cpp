@@ -807,6 +807,23 @@ static QualType getParamQualType(Type* paramType)
     return QualType(unwrapModifiedType(valueType), isLVal);
 }
 
+// Return whether an opened reflection argument can be used for its matched parameter.
+// For `read<T : IFoo>(groupshared T x)`, inference can bind `T` to the
+// `ExtractExistentialType` that `openExistential` creates for the `IFoo` argument. Reflection
+// supplies only type metadata, so final coercion can use the opened argument for that parameter.
+static bool canUseOpenedGroupSharedReflectionArgument(
+    ParamDecl* param,
+    Type* paramType,
+    ExtractExistentialValueExpr* openedArg)
+{
+    if (!param->hasModifier<HLSLGroupSharedModifier>())
+        return false;
+
+    // An explicit specialization such as `read<IFoo>` still expects the original interface
+    // value. We use the opened argument only when its type is the matched parameter type.
+    return paramType->equals(openedArg->type.type);
+}
+
 bool SemanticsVisitor::TryCheckOverloadCandidateTypes(
     OverloadResolveContext& context,
     OverloadCandidate& candidate)
@@ -920,6 +937,18 @@ bool SemanticsVisitor::TryCheckOverloadCandidateTypes(
         }
         else
         {
+            // We know which parameter consumes this argument, including when an earlier
+            // parameter consumed several arguments as a pack.
+            if (context.openedReflectionArgs.getCount() != 0)
+            {
+                if (auto openedArg = context.openedReflectionArgs[argIndex - 1])
+                {
+                    auto param = paramDecls[paramIndex].getDecl();
+                    if (canUseOpenedGroupSharedReflectionArgument(param, paramType.type, openedArg))
+                        arg = {openedArg, openedArg->type.type};
+                }
+            }
+
             Expr* coercedExpr = coerce(CoercionSite::Argument, paramType, arg.argExpr, getSink());
 
             // Check if concrete-to-interface coercion caused loss of l-valueness.
@@ -3973,8 +4002,9 @@ Expr* SemanticsVisitor::ResolveInvoke(InvokeExpr* expr)
         // applicable in the end.
         // We will report errors for this one candidate, then, to give
         // the user the most help we can.
-        // Now that we have resolved the overload candidate, we need to undo an
-        // `openExistential` operation that was applied to `out` arguments.
+        //
+        // After selecting the overload we normally undo existential opening for arguments
+        // passed by reference. The callee needs access to the original storage location.
         //
         auto funcType = context.bestCandidate->funcType;
         ShortList<ParamPassingMode> paramDirections;
@@ -3993,6 +4023,7 @@ Expr* SemanticsVisitor::ResolveInvoke(InvokeExpr* expr)
                 paramDirections.add(getParamPassingMode(paramDeclRef.getDecl()));
             }
         }
+        List<ExtractExistentialValueExpr*> openedReflectionArgs;
         for (Index i = 0; i < expr->arguments.getCount(); i++)
         {
             auto& arg = expr->arguments[i];
@@ -4011,9 +4042,27 @@ Expr* SemanticsVisitor::ResolveInvoke(InvokeExpr* expr)
                     continue;
                 }
             }
-            if (auto extractExistentialExpr = as<ExtractExistentialValueExpr>(arg))
-                arg = extractExistentialExpr->originalExpr;
+            auto openedArg = as<ExtractExistentialValueExpr>(arg);
+            if (!openedArg)
+                continue;
+
+            // Save the opened form of a reflection placeholder for final coercion, which
+            // matches the argument to a parameter declaration before deciding which type to use.
+            if (context.bestCandidate->flavor == OverloadCandidate::Flavor::Func &&
+                isSpecializeWithArgTypesPlaceholder(openedArg))
+            {
+                if (openedReflectionArgs.getCount() == 0)
+                {
+                    openedReflectionArgs = List<ExtractExistentialValueExpr*>::makeRepeated(
+                        nullptr,
+                        expr->arguments.getCount());
+                }
+                openedReflectionArgs[i] = openedArg;
+            }
+
+            arg = openedArg->originalExpr;
         }
+        context.openedReflectionArgs = openedReflectionArgs.getArrayView();
         // A single candidate that does not fit the arguments reports its own errors: for
         // `S3 *= float` the closest candidate is the builtin `vector<float,1> *= float`, and the
         // error is a type mismatch. Probe the binary operator before completing the candidate
