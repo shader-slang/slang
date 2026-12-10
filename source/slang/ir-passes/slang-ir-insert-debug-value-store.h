@@ -10,6 +10,7 @@ struct IRModule;
 struct IRType;
 struct IRFunc;
 struct IRInst;
+struct IRParam;
 struct IRDebugDeclare;
 
 struct DebugValueStoreContext
