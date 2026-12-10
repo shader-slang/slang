@@ -98,6 +98,7 @@
 #include "slang/ir-passes/slang-ir-lower-dynamic-resource-heap.h"
 #include "slang/ir-passes/slang-ir-lower-enum-type.h"
 #include "slang/ir-passes/slang-ir-lower-glsl-ssbo-types.h"
+#include "slang/ir-passes/slang-ir-lower-hgbc-buffer-element-access.h"
 #include "slang/ir-passes/slang-ir-lower-l-value-cast.h"
 #include "slang/ir-passes/slang-ir-lower-matrix-swizzle-store.h"
 #include "slang/ir-passes/slang-ir-lower-optional-type.h"
@@ -1622,6 +1623,11 @@ Result linkAndOptimizeIR(
 
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
+
+    // Host code reaches a structured-buffer element through the same element address as device
+    // code, but a device buffer has no host address, so HGBC transfers each access instead.
+    if (target == CodeGenTarget::HGBC)
+        SLANG_PASS(lowerHGBCBufferElementAccess);
 
     // The linker can resolve an external type to a definition containing resources or an unsized
     // array. We need to validate mutable storage after those fields become available.

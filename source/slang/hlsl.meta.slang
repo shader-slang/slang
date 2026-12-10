@@ -6649,34 +6649,6 @@ __intrinsic_op($(kIROp_RWStructuredBufferGetElementPtr))
 [require(spirv, structuredbuffer)]
 LayoutPtr<T, L> __getStructuredBufferElementPtr<T, L:IBufferDataLayout>(RWStructuredBuffer<T, L> buffer, uint element);
 
-// Selecting the ref accessor here keeps device reads and writes on their original path, without
-// recursively calling the value getter or setter or taking a user-visible device pointer.
-[__unsafeForceInlineEarly]
-void __storeBufferElement<T>(__ref T destination, T value)
-{
-    destination = value;
-}
-
-[__unsafeForceInlineEarly]
-void __storeStructuredBufferElement<T, L:IBufferDataLayout, TIndex:__BuiltinIntegerType>(
-    RWStructuredBuffer<T, L> buffer, TIndex index, T value)
-{
-    __storeBufferElement(buffer[index], value);
-}
-
-[__unsafeForceInlineEarly]
-T __loadBufferElement<T>(__ref T source)
-{
-    return source;
-}
-
-[__unsafeForceInlineEarly]
-T __loadStructuredBufferElement<T, L:IBufferDataLayout, TIndex:__BuiltinIntegerType>(
-    RWStructuredBuffer<T, L> buffer, TIndex index)
-{
-    return __loadBufferElement(buffer[index]);
-}
-
 __intrinsic_op($(kIROp_ByteAddressBufferLoad))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer)]
 T __byteAddressBufferLoad<T>(__UnsizedByteAddressBuffer buffer, uint offset, constexpr uint alignment);
@@ -8124,35 +8096,6 @@ $}
     __generic<TIndex : __BuiltinIntegerType>
     __subscript(TIndex index) -> T
     {
-${ if (item.op == kIROp_HLSLRWStructuredBufferType) { $}
-        // Host indexing transfers one value; device indexing retains native buffer operations.
-        [__unsafeForceInlineEarly]
-        get
-        {
-            __target_switch
-            {
-            case hgbc: return readBack(this, __intCast<uint>(index));
-            default: return __loadStructuredBufferElement(this, index);
-            }
-        }
-
-        [__unsafeForceInlineEarly]
-        [nonmutating]
-        set
-        {
-            __target_switch
-            {
-            case hgbc:
-                let temporary = RuntimeArray<T>::alloc(1);
-                temporary[0] = newValue;
-                copy(this, __intCast<uint>(index), temporary, 0, 1);
-                break;
-            default:
-                __storeStructuredBufferElement(this, index, newValue);
-                break;
-            }
-        }
-${ } $}
         // If a 'Buffer[index]' is referred to by a '__ref', call 'kIROp_RWStructuredBufferGetElementPtr(index)'.
         //
         // This allows call's to stay aware that the input is from a 'Buffer'.
