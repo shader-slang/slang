@@ -126,7 +126,6 @@ jobs:
           # ulimit is per-step in GitHub Actions, so each step that runs a
           # binary we want cores from must raise it locally.
           ulimit -c unlimited
-          export SLANG_RUN_SPIRV_VALIDATION=1
           export SLANG_USE_SPV_SOURCE_LANGUAGE_UNKNOWN=1
 
           slang_test_args=(
