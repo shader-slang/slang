@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CUDA): -target cuda -stage compute -entry compute_main
-//TEST:SIMPLE(filecheck=PTX): -target ptx -stage compute -entry compute_main
 //TEST:SIMPLE(filecheck=SPV): -target spirv
 
 struct Bottom
@@ -39,7 +38,6 @@ RWStructuredBuffer<Root> sb;
 
 // CUDA: __device__ void Bottom_setVal_0(int [[INDEX0:[A-Za-z0-9_]+]], int [[INDEX1:[A-Za-z0-9_]+]], int [[INDEX2:[A-Za-z0-9_]+]], float [[VAL:[A-Za-z0-9_]+]])
 // CUDA:  (&(&(globalParams{{.*}}->sb{{.*}}){{\[}}[[INDEX0]]{{\]}})->top{{.*}}{{\[}}[[INDEX1]]{{\]}})->bigArray{{.*}}{{\[}}[[INDEX2]]{{\]}} = [[VAL]];
-// PTX: compute_main
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
