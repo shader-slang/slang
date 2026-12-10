@@ -1644,8 +1644,6 @@ struct SemanticsDeclCapabilityVisitor : public SemanticsDeclVisitorBase,
 
     CapabilitySet getDeclaredCapabilitySet(Decl* decl);
 
-    // Validate an explicit public contract against inferred dependencies. Declarations
-    // without an explicit contract keep their inferred requirements.
     void checkDeclaredCapabilityRequirements(Decl* decl);
 
     void visitDecl(Decl*) {}
@@ -23507,6 +23505,12 @@ void SemanticsDeclCapabilityVisitor::visitExtensionDecl(ExtensionDecl* extension
         extensionDecl->loc);
 }
 
+// Compare the requirements inferred from decl's references with the capability contract
+// declared on decl or its parents. For example, if a public [require(sm_6_0)] function
+// calls a function requiring sm_6_6, diagnose the missing requirement on the caller.
+//
+// With no declared contract, keep the inferred requirements. A public declaration exposes
+// its declared contract after validation. Internal declarations combine both sets.
 void SemanticsDeclCapabilityVisitor::checkDeclaredCapabilityRequirements(Decl* decl)
 {
     auto declaredCaps = getDeclaredCapabilitySet(decl);
@@ -23519,10 +23523,7 @@ void SemanticsDeclCapabilityVisitor::checkDeclaredCapabilityRequirements(Decl* d
     addModifier(decl, declaredCapModifier);
     if (getDeclVisibility(decl) == DeclVisibility::Public)
     {
-        // A public declaration must cover every referenced declaration's requirements.
-        // For example, a [require(sm_6_0)] alias cannot reference a case requiring sm_6_6.
-        // As for functions, the implementation can support additional targets or stages
-        // beyond those exposed by the public contract.
+        // The implementation can support additional targets or stages beyond the public contract.
         CapabilityAtomSet failedAvailableCapabilityConjunction;
         CheckCapabilityRequirementResult checkCapabilityResult;
         CapabilitySet::checkCapabilityRequirement(
@@ -23540,8 +23541,6 @@ void SemanticsDeclCapabilityVisitor::checkDeclaredCapabilityRequirements(Decl* d
     }
     else
     {
-        // Preserve the existing internal-declaration policy: join declared and inferred
-        // requirements rather than checking a public API contract.
         decl->inferredCapabilityRequirements = CapabilitySet{decl->inferredCapabilityRequirements}
                                                    .join(declaredCaps)
                                                    .freeze(getASTBuilder());
