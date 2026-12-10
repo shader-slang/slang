@@ -7406,7 +7406,11 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     /// variable or by-value parameter that can hold a class reference.
     bool isAssignmentToLocalVarThatCanHoldClassReference(AssignExpr* expr, LoweredValInfo leftVal)
     {
-        auto varExpr = as<VarExpr>(expr->left);
+        // `(guard) = value` assigns the same variable as `guard = value`.
+        Expr* left = expr->left;
+        while (auto parenExpr = as<ParenExpr>(left))
+            left = parenExpr->base;
+        auto varExpr = as<VarExpr>(left);
         if (!varExpr)
             return false;
         auto decl = varExpr->declRef.getDecl();

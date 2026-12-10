@@ -15023,6 +15023,17 @@ Result SemanticsVisitor::checkFuncRedeclaration(FuncDecl* newDecl, FuncDecl* old
     //   one can have a body (in which case the other is a forward declaration),
     //   or else we have a redefinition error.
 
+    // A class has one deinitializer. The rules below let two functions of the same name
+    // coexist when their modifiers or targets differ, and none of those differences gives a
+    // second `__deinit` a meaning, so two deinitializers conflict before the rules apply. The
+    // message does not print the name of the function, which is `$deinit` and not a name that
+    // a program can write.
+    if (as<DeinitDecl>(newDecl) && as<DeinitDecl>(oldDecl))
+    {
+        getSink()->diagnose(Diagnostics::MultipleDeinits{.decl = newDecl, .firstDecl = oldDecl});
+        return SLANG_FAIL;
+    }
+
     auto newGenericDecl = as<GenericDecl>(newDecl->parentDecl);
     auto oldGenericDecl = as<GenericDecl>(oldDecl->parentDecl);
 
@@ -15221,19 +15232,7 @@ Result SemanticsVisitor::checkFuncRedeclaration(FuncDecl* newDecl, FuncDecl* old
 
         if (hasConflict)
         {
-            // A second deinitializer is a redefinition like any other. Its message does not
-            // print the name of the function, which is `$deinit` and not a name that a program
-            // can write.
-            if (as<DeinitDecl>(newDecl))
-            {
-                getSink()->diagnose(Diagnostics::MultipleDeinits{
-                    .decl = newDecl,
-                    .firstDecl = diagnostic.original});
-            }
-            else
-            {
-                getSink()->diagnose(diagnostic);
-            }
+            getSink()->diagnose(diagnostic);
             return SLANG_FAIL;
         }
     }

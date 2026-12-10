@@ -41,6 +41,28 @@ class TwoDeinitializers
     }
 }
 
+// A modifier that lets two functions of the same name coexist does not make room for a
+// second deinitializer.
+class TwoDeinitializersWithModifier
+{
+    int id;
+
+    __prefix __deinit
+/*CHECK:
+             ^^^^^^^^ the first `__deinit` is declared here
+*/
+    {
+    }
+
+    __deinit
+/*CHECK:
+    ^^^^^^^^ E30446
+    ^^^^^^^^ this class already declares a `__deinit`
+*/
+    {
+    }
+}
+
 class StaticDeinitializer
 {
     int id;

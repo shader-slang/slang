@@ -39,7 +39,7 @@ class Guard
     }
 }
 
-// --- Local variables
+// ## Local variables
 
 // The variables of a scope are released when the scope ends, the one declared last first.
 [noinline]
@@ -86,7 +86,7 @@ void testReturnedVariable()
 }
 
 // An assignment evaluates its right-hand side, stores the result, and then releases what the
-// variable held before.
+// variable held before, also when the variable is written in parentheses.
 [noinline]
 void testAssignment()
 {
@@ -94,6 +94,8 @@ void testAssignment()
     printf("  before assignment\n");
     g = new Guard(2);
     printf("  after assignment\n");
+    (g) = new Guard(3);
+    printf("  after parenthesized assignment\n");
 }
 
 // Assigning one variable to another releases only what the target held. Assigning a variable
@@ -176,7 +178,7 @@ void testCopies()
     printf("  outer work\n");
 }
 
-// --- Global variables and fields
+// ## Global variables and fields
 
 class Slot
 {
@@ -238,7 +240,7 @@ void testStoredValue()
     gSlot = none;
 }
 
-// --- Scopes
+// ## Scopes
 
 // A block is a scope, and so is each iteration of a loop body, whether the iteration ends
 // normally, with `continue`, or with `break`.
@@ -358,7 +360,7 @@ void testInlinedCallee()
     printf("  caller work\n");
 }
 
-// --- Errors
+// ## Errors
 
 enum GuardError
 {
@@ -402,7 +404,7 @@ void testDoCatch(bool fail)
     printf("  after do\n");
 }
 
-// --- Temporaries and parameters
+// ## Temporaries and parameters
 
 [noinline]
 void useGuard(Guard g)
@@ -531,7 +533,7 @@ void testAssignedParameters()
     }
 }
 
-// --- Variables of generic and interface types
+// ## Variables of generic and interface types
 
 interface IShape
 {
@@ -693,7 +695,7 @@ int areaOfMadeShape(IShapeFactory factory)
     return shape.area();
 }
 
-// --- Destroying an object
+// ## Destroying an object
 
 // Destroying an object runs its deinitializer, which can still read every field, and then
 // releases the fields in the order of their declarations.
@@ -758,7 +760,8 @@ class Tree
 }
 
 // The release of a field destroys the object that the field held, and everything that this
-// object held in turn, before the next field is released.
+// object held in turn, before the next field is released. That order holds for owners that
+// are nested as shallowly as these; `testChain` covers the nesting that the runtime bounds.
 [noinline]
 void testNestedOwners()
 {
@@ -857,7 +860,8 @@ void testThisInDeinit()
     printf("  work\n");
 }
 
-// A deinitializer can release other objects, which are destroyed before it goes on.
+// A deinitializer can release other objects. At a nesting as shallow as this one, they are
+// destroyed before the deinitializer goes on.
 class Parent
 {
     Guard child;
@@ -893,11 +897,25 @@ class Link
         next = none;
     }
 
+    // The deinitializer hands `this` to an object that it releases again. Deep inside a long
+    // chain the host runtime puts off the destruction of that object, and catches up on it
+    // before it checks that the deinitializer left no reference to the link behind.
     __deinit
     {
         gDeinitCount++;
-        if (id < 3)
+        let visitor = new LinkVisitor(this);
+        if (visitor.visited.id < 3)
             printf("  deinit link %d\n", id);
+    }
+}
+
+class LinkVisitor
+{
+    Link visited;
+
+    __init(Link link)
+    {
+        visited = link;
     }
 }
 
@@ -927,7 +945,7 @@ void testChain(int length)
     printf("  deinitializers: %d\n", gDeinitCount - before);
 }
 
-// --- COM references
+// ## COM references
 
 [COM("3E9B7C52-4A1D-4F6E-9B0A-7C2D5E8F1A34")]
 interface ICounter
@@ -990,7 +1008,7 @@ void testComField()
     printf("  work\n");
 }
 
-// --- Objects that are never destroyed
+// ## Objects that are never destroyed
 
 class Ring
 {

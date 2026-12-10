@@ -31,7 +31,10 @@ assignment
   init 2
   deinit 1
   after assignment
+  init 3
   deinit 2
+  after parenthesized assignment
+  deinit 3
 assignment from variable
   init 1
   init 2

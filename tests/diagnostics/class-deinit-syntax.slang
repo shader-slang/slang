@@ -10,7 +10,7 @@ class WithParameterList
     __deinit()
 /*CHECK:
             ^ E20105
-            ^ `__deinit` takes no parameters, because nothing calls it; write `__deinit { ... }`
+            ^ `__deinit` takes no parameters, because a program cannot call it; write `__deinit { ... }`
 */
     {
     }

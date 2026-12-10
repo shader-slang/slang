@@ -413,6 +413,19 @@ static ModuleWideOperandUseClassification classifyModuleWideCallArgumentUse(
     return ModuleWideOperandUseClassification::Read;
 }
 
+/// Return whether `inst` is a `load` whose only users are `keepAliveUntilHere` markers.
+static bool isLoadForKeepAliveMarker(IRInst* inst)
+{
+    if (!as<IRLoad>(inst) || !inst->hasUses())
+        return false;
+    for (auto use = inst->firstUse; use; use = use->nextUse)
+    {
+        if (use->getUser()->getOp() != kIROp_KeepAliveUntilHere)
+            return false;
+    }
+    return true;
+}
+
 /// Classify the instruction that owns `use` for the module-wide uninitialized-value heuristic.
 ///
 /// We retain the exact operand use because one instruction can use the same value in roles with
@@ -429,6 +442,14 @@ static ModuleWideOperandUseClassification classifyModuleWideOperandUse(IRUse* us
 
     // Debug records describe the program without reading or writing its runtime values.
     if (isDebugInfoInst(user))
+        return ModuleWideOperandUseClassification::Ignored;
+
+    // A `keepAliveUntilHere` marker says where the lifetime of a local variable ends, and is
+    // not an operation of the program. Lowering names the value of the variable with a `load`,
+    // which SSA construction replaces with the value when it can, so neither the marker nor a
+    // `load` that only markers use reads the variable: `T items[2];` in a generic function
+    // reads nothing when its scope ends.
+    if (user->getOp() == kIROp_KeepAliveUntilHere || isLoadForKeepAliveMarker(user))
         return ModuleWideOperandUseClassification::Ignored;
 
     // `getAliasableInstructions` follows each alias-producing instruction to its eventual users.

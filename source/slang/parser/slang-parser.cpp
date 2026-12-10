@@ -5020,15 +5020,16 @@ static NodeBase* parseDeinitDecl(Parser* parser, void* /*userData*/)
 {
     // A `DeinitDecl` is a `FuncDecl`, so that checking, lowering and linking treat its body
     // like the body of any other method. The function gets a name that user code cannot spell,
-    // so nothing can call it; the name lets the redeclaration check find a second deinitializer
-    // of the same class and gives the function its linkage name. We leave its source location
-    // invalid, so that the caller fills in the location of the `__deinit` keyword.
+    // so a program cannot call it; the name lets the redeclaration check find a second
+    // deinitializer of the same class and gives the function its linkage name. We leave its
+    // source location invalid, so that the caller fills in the location of the `__deinit`
+    // keyword.
     DeinitDecl* decl = parser->astBuilder->create<DeinitDecl>();
     decl->nameAndLoc.name = getName(parser, "$deinit");
 
-    // A deinitializer has no parameter list, because nothing calls it. A programmer who knows
-    // `__init()` is likely to write `__deinit()`, so we report that form by name, and skip the
-    // parentheses so that the body is still checked.
+    // A deinitializer has no parameter list, because a program cannot call it. A programmer
+    // who knows `__init()` is likely to write `__deinit()`, so we report that form by name, and
+    // skip the parentheses so that the body is still checked.
     if (peekTokenType(parser) == TokenType::LParent)
     {
         parser->sink->diagnose(
@@ -7888,6 +7889,8 @@ Stmt* Parser::parseIfLetStatement()
     // when the enclosing block does.
     BlockStmt* scopeStmt = astBuilder->create<BlockStmt>();
     scopeStmt->loc = ifStatement->loc;
+    // The next token bounds the statement for language-server AST searches.
+    scopeStmt->closingSourceLoc = tokenReader.peekLoc();
     scopeStmt->scopeDecl = scopeDecl;
     scopeStmt->body = newBody;
     return scopeStmt;

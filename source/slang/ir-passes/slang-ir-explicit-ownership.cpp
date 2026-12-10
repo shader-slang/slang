@@ -170,6 +170,9 @@ void removeKeepAliveMarkersIn(IRInst* parent)
     }
 }
 
+/// Implements `insertExplicitOwnership`: plans and inserts the `retain` and `release`
+/// instructions of one function at a time. The answers about types live in the shared
+/// `ExplicitOwnershipContext`, and the remaining state describes the function in progress.
 struct ExplicitOwnershipPass
 {
     ExplicitOwnershipPass(IRModule* module, ExplicitOwnershipContext& context)
