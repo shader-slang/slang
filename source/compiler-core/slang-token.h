@@ -2,6 +2,11 @@
 #ifndef SLANG_TOKEN_H_INCLUDED
 #define SLANG_TOKEN_H_INCLUDED
 
+// A `Lexeme` records one occurrence of a raw token or trivia. A `Token` groups
+// a raw token with its leading and trailing trivia. Each occurrence carries its
+// own location and whitespace flags. `TokenPool` owns the shared records for
+// spellings and trivia, so the pool must outlive the occurrences that use them.
+
 #include "core/slang-array-view.h"
 #include "core/slang-basic.h"
 #include "slang-lexeme-defs.h"
@@ -364,6 +369,9 @@ public:
     EndOfFileToken createEndOfFile(SourceLoc loc = {}, TokenFlags flags = 0);
 
     /// Returns the unconsumed second `>` from a `>>` token in this pool.
+    ///
+    /// Requires logical spelling `>>` with the second `>` at the last byte
+    /// of the physical spelling.
     ///
     /// In `Box<Box<int>>`, the first `>` closes the inner argument list. Its leading trivia
     /// belongs to the consumed text. The returned token starts at the second `>` in the

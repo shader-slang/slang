@@ -1,6 +1,10 @@
 #ifndef SLANG_LEXER_H
 #define SLANG_LEXER_H
 
+// `Lexer` scans source text into lexemes or groups them into tokens with trivia.
+// `TokenReader` provides lookahead over tokens that have already been collected.
+// It can report EOF at the end of a subrange, such as one macro argument.
+
 #include "core/slang-basic.h"
 #include "slang-diagnostic-sink.h"
 
@@ -229,6 +233,11 @@ private:
     Lexeme _readLexeme(LexemeReadMode mode);
     Token _readToken(bool shouldReturnNewlines);
     Token _makeDirectiveEnd(NewLineTrivia newline);
+
+    /// Removes escaped newlines from `physical`.
+    ///
+    /// The result borrows lexer storage and expires at the next call to
+    /// `_getLogicalSpelling` or `initialize`.
     UnownedStringSlice _getLogicalSpelling(UnownedStringSlice physical);
 
     TokenPool* m_tokenPool = nullptr;

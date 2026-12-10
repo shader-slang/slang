@@ -14,7 +14,7 @@ struct TokenPool::Impl
     /// Identifies a lexeme by kind, physical and logical spellings, and nullable name pointer.
     ///
     /// Lookup keys can borrow spelling bytes. The pool keeps the bytes alive for stored keys.
-    /// A key uses one slice for both spellings when they match so hashing reads the bytes once.
+    /// Equal spellings must use the same slice to give equal keys the same hash.
     struct LexemeKey
     {
         LexemeTypeTag kind;

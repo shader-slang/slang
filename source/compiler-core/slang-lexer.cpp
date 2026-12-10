@@ -198,24 +198,19 @@ static String _inputToByteSeq(const char* b, const char* e)
     return byteSeqBuilder.toString();
 }
 
-// When the cursor is already at the first byte of an end-of-line sequence,
-// consume one or two bytes that compose the sequence.
-//
-// Basically, a newline is one of:
-//
-//  "\n"
-//  "\r"
-//  "\r\n"
-//  "\n\r"
-//
-// We always look for the longest match possible.
-//
+// Slang treats CRLF and LFCR as single newlines. With a known CR or LF as
+// the first byte, the XOR tests whether the next byte is the other one.
+static bool _formsNewlinePair(int first, int next)
+{
+    SLANG_ASSERT(first == '\n' || first == '\r');
+    return (first ^ next) == ('\n' ^ '\r');
+}
+
+// The caller has already consumed the first byte of the newline.
 static void _handleNewLineInner(Lexer* lexer, int c)
 {
-    SLANG_ASSERT(c == '\n' || c == '\r');
-
     int d = _peekRaw(lexer);
-    if ((c ^ d) == ('\n' ^ '\r'))
+    if (_formsNewlinePair(c, d))
     {
         _advanceRaw(lexer);
     }
@@ -250,7 +245,7 @@ static int _peek(Lexer* lexer, int offset = 0)
                 {
                     // The newline was escaped, so return the code point after *that*
                     int e = lexer->m_cursor[pos++];
-                    if ((d ^ e) == ('\r' ^ '\n'))
+                    if (_formsNewlinePair(d, e))
                         c = lexer->m_cursor[pos++];
                     else
                         c = e;
@@ -2000,7 +1995,7 @@ static const char* _getLineSpliceEnd(const char* cursor, const char* end)
         return cursor;
 
     cursor += 2;
-    if (cursor != end && (newline ^ *cursor) == ('\r' ^ '\n'))
+    if (cursor != end && _formsNewlinePair(newline, *cursor))
         ++cursor;
     return cursor;
 }
@@ -2585,8 +2580,8 @@ Lexeme Lexer::_readLexeme(LexemeReadMode mode)
 
 UnownedStringSlice Lexer::_getLogicalSpelling(UnownedStringSlice physical)
 {
-    // We reserve as many bytes as the input uses. Removing line splices can
-    // only shorten the spelling and the pool copies the result before the next read.
+    // Removing line splices can only shorten the spelling, so the input length
+    // bounds the storage needed for the result.
     m_logicalSpellingScratch.setCount(physical.getLength());
     char* begin = m_logicalSpellingScratch.getBuffer();
     char* output = begin;
@@ -2753,7 +2748,7 @@ SourceLoc Lexer::findNextLineEnd(SourceLoc from, UInt& lineCount) const
             if (c == '\n' || c == '\r')
             {
                 const char next = ((it + 1) == m_end) ? char(kEOF) : *(it + 1);
-                if ((next ^ c) == ('\n' ^ '\r'))
+                if (_formsNewlinePair(c, next))
                 {
                     ++it;
                 }
