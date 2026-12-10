@@ -4431,9 +4431,9 @@ public:
         Expr** outExpr);
 
     Expr* _createCtorInvokeExpr(Type* toType, const SourceLoc& loc, const List<Expr*>& coercedArgs);
-    bool _hasExplicitConstructor(StructDecl* structDecl, bool checkBaseType);
+    bool _hasExplicitConstructor(AggTypeDecl* aggTypeDecl, bool checkBaseType);
     ConstructorDecl* _getSynthesizedConstructor(
-        StructDecl* structDecl,
+        AggTypeDecl* aggTypeDecl,
         ConstructorDecl::ConstructorFlavor flavor);
     bool isCStyleType(Type* type, HashSet<Type*>& isVisit);
 
@@ -4813,6 +4813,10 @@ struct SemanticsDeclVisitorBase : public SemanticsVisitor
     void checkModule(ModuleDecl* programNode);
 
     ConstructorDecl* createCtor(AggTypeDecl* decl, DeclVisibility ctorVisibility);
+
+    /// Add the destroy function of the class `decl` to its members, and return it; see
+    /// `findClassDestroyFunc`.
+    FuncDecl* createClassDestroyFunc(ClassDecl* decl);
 };
 
 bool isUnsizedArrayType(Type* type);

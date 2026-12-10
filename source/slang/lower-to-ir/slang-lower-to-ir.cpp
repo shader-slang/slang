@@ -10,6 +10,7 @@
 #include "slang/ast/slang-visitor.h"
 #include "slang/ir-passes/slang-ir-autodiff.h"
 #include "slang/ir-passes/slang-ir-bit-field-accessors.h"
+#include "slang/ir-passes/slang-ir-check-class-reference-initialization.h"
 #include "slang/ir-passes/slang-ir-check-differentiability.h"
 #include "slang/ir-passes/slang-ir-check-recursion.h"
 #include "slang/ir-passes/slang-ir-check-specialize-generic-with-existential.h"
@@ -3351,7 +3352,7 @@ void addVarDecorations(IRGenContext* context, IRInst* inst, Decl* decl)
         }
         else if (auto hlslSemantic = as<HLSLSimpleSemantic>(mod))
         {
-            builder->addSemanticDecoration(inst, hlslSemantic->name.getContent());
+            builder->addSemanticDecoration(inst, hlslSemantic->name.getLogicalSpelling());
         }
         else if (as<DynamicUniformModifier>(mod))
         {
@@ -5738,14 +5739,14 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             {
             case SPIRVAsmOperand::Literal:
                 {
-                    if (operand.token.type == TokenType::IntegerLiteral)
+                    if (operand.token.getTypeTag() == TokenType::IntegerLiteral)
                     {
                         // TODO: we should sign-extend these where appropriate,
                         // difficult because it requires information on usage...
                         return builder->emitSPIRVAsmOperandLiteral(
                             builder->getIntValue(builder->getUIntType(), operand.knownValue));
                     }
-                    else if (operand.token.type == TokenType::StringLiteral)
+                    else if (operand.token.getTypeTag() == TokenType::StringLiteral)
                     {
                         const auto v =
                             getStringLiteralTokenValue(operand.token, context->getSink());
@@ -5756,7 +5757,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
                 }
             case SPIRVAsmOperand::Id:
                 {
-                    const auto id = operand.token.getContent();
+                    const auto id = operand.token.getLogicalSpelling();
                     return builder->emitSPIRVAsmOperandId(builder->getStringValue(id));
                 }
             case SPIRVAsmOperand::ResultMarker:
@@ -6233,10 +6234,14 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     // bounds once specialization resolves the real fields (shader-slang/slang#12708).
     // `SynthesizedStructDecl` is excluded for the same reason: it lowers to an autodiff-context
     // type, not `VarDecl` fields.
+    //
+    // An `__intrinsic_type` declaration such as `Optional<T>` owns no fields either, although the
+    // core module declares it as a `struct`: `visitDeclRefType` lowers it to an IR type with an
+    // opcode of its own (`IROptionalType`), and an IRMakeStruct of that type is not a value of it.
     static bool isConcreteFieldOwningAggregate(DeclRef<AggTypeDecl> aggTypeDeclRef)
     {
         auto decl = aggTypeDeclRef.getDecl();
-        if (!decl->hasBody || decl->aliasedType)
+        if (!decl->hasBody || decl->aliasedType || decl->findModifier<IntrinsicTypeModifier>())
             return false;
         return aggTypeDeclRef.as<StructDecl>() || aggTypeDeclRef.as<ClassDecl>() ||
                aggTypeDeclRef.as<GLSLInterfaceBlockDecl>();
@@ -9400,7 +9405,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         List<CapabilityName> capNames;
         for (const Token& t : stmt->requiredCaps)
         {
-            CapabilityName capName = findCapabilityName(t.getContent());
+            CapabilityName capName = findCapabilityName(t.getLogicalSpelling());
 
             // Note: capability names have already been validated, so we'll
             // just do a quick assert here
@@ -12801,6 +12806,13 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                         (IRStructKey*)getSimpleVal(context, ensureDecl(context, inheritanceDecl));
                     auto irSuperType = lowerType(subContext, superType.type);
                     subBuilder->createStructField(irAggType, superKey, irSuperType);
+
+                    // The member for the base type holds the class references of the base, which
+                    // constructors must initialize like those of any other field.
+                    if (getHeldClassReferenceKind(context->astBuilder, superType.type) !=
+                            HeldClassReferenceKind::None &&
+                        !superKey->findDecoration<IRHoldsClassReferenceDecoration>())
+                        subBuilder->addDecoration(superKey, kIROp_HoldsClassReferenceDecoration);
                 }
             }
         }
@@ -12830,6 +12842,15 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // Then, the parent `struct` instruction itself will have
             // a "field" instruction.
             subBuilder->createStructField(irAggType, fieldKey, fieldType);
+
+            // A field that holds a class reference, optional or required, must be initialized by
+            // every constructor, which `checkClassReferenceInitialization` verifies on the lowered
+            // constructors. We record the fact on the key here, where the AST type of the field
+            // is still at hand; for a field of type `Box<Counter>`, the IR type is only a
+            // `specialize`.
+            if (getHeldClassReferenceKind(context->astBuilder, fieldDecl->getType()) !=
+                HeldClassReferenceKind::None)
+                subBuilder->addDecoration(fieldKey, kIROp_HoldsClassReferenceDecoration);
 
             for (auto mod : fieldDecl->modifiers)
             {
@@ -12862,6 +12883,24 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
         addTargetRequirementDecorations(irAggType, decl);
 
+        if (auto classDecl = as<ClassDecl>(decl))
+        {
+            // `release` runs the destroy function of the class when the last reference to an
+            // instance is dropped, so the class names that function. The function is a member
+            // of the class (see `findClassDestroyFunc`), and a reference to a member of a class
+            // nested in generics specializes the member to the parameters of those generics.
+            auto destroyDecl = findClassDestroyFunc(classDecl);
+            SLANG_RELEASE_ASSERT(destroyDecl);
+            auto destroyDeclRef = createDefaultSpecializedDeclRef(subContext, nullptr, destroyDecl)
+                                      .as<FunctionDeclBase>();
+            FuncDeclBaseTypeInfo destroyInfo;
+            _lowerFuncDeclBaseTypeInfo(subContext, destroyDeclRef, destroyInfo);
+            subBuilder->setInsertBefore(irAggType);
+            auto destroyFunc =
+                getSimpleVal(subContext, emitDeclRef(subContext, destroyDeclRef, destroyInfo.type));
+            subBuilder->addObjectDestroyFunctionDecoration(irAggType, destroyFunc);
+        }
+
         return LoweredValInfo::simple(finalFinishedVal);
     }
 
@@ -12871,9 +12910,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         int registerOffset =
             stringToInt(semantic->registerName.getName()->text.getUnownedSlice().tail(1));
         int componentOffset = 0;
-        if (semantic->componentMask.getContentLength() != 0)
+        if (semantic->componentMask.getLogicalSpellingLength() != 0)
         {
-            switch (semantic->componentMask.getContent()[0])
+            switch (semantic->componentMask.getLogicalSpelling()[0])
             {
             case 'x':
                 componentOffset = 0;
@@ -12903,7 +12942,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         List<IRInst*> operands;
         for (auto stageNameToken : semantic->stageNameTokens)
         {
-            IRInst* stageName = builder->getStringValue(stageNameToken.getContent());
+            IRInst* stageName = builder->getStringValue(stageNameToken.getLogicalSpelling());
             operands.add(stageName);
         }
 
@@ -13567,7 +13606,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // a specialized definition of the particular function for the given
             // target, and we need to reflect that at the IR level.
 
-            auto targetName = targetMod->targetToken.getContent();
+            auto targetName = targetMod->targetToken.getLogicalSpelling();
             auto targetCap = findCapabilityName(targetName);
 
             getBuilder()->addTargetDecoration(inst, CapabilitySet(targetCap));
@@ -13587,9 +13626,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             {
                 definition = targetMod->definitionString;
             }
-            else if (targetMod->definitionIdent.type == TokenType::Identifier)
+            else if (targetMod->definitionIdent.getTypeTag() == TokenType::Identifier)
             {
-                definition = targetMod->definitionIdent.getContent();
+                definition = targetMod->definitionIdent.getLogicalSpelling();
             }
             else
             {
@@ -13606,9 +13645,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
             UnownedStringSlice targetName;
             auto& targetToken = targetMod->targetToken;
-            if (targetToken.type != TokenType::Unknown)
+            if (targetToken.getTypeTag() != TokenType::Unknown)
             {
-                targetName = targetToken.getContent();
+                targetName = targetToken.getLogicalSpelling();
             }
 
             CapabilitySet targetCaps;
@@ -13631,7 +13670,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 if (s && s->flavor == LoweredValInfo::Flavor::Simple)
                 {
                     scrutinee = s->val;
-                    predicate = targetMod->predicateToken.getContent();
+                    predicate = targetMod->predicateToken.getLogicalSpelling();
                 }
             }
 
@@ -13668,7 +13707,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         {
             getBuilder()->addRequireGLSLExtensionDecoration(
                 inst,
-                extensionMod->extensionNameToken.getContent());
+                extensionMod->extensionNameToken.getLogicalSpelling());
         }
         for (auto versionMod : decl->getModifiersOfType<RequiredGLSLVersionModifier>())
         {
@@ -13684,7 +13723,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         {
             getBuilder()->addRequireWGSLExtensionDecoration(
                 inst,
-                extensionMod->extensionNameToken.getContent());
+                extensionMod->extensionNameToken.getLogicalSpelling());
         }
         for (auto versionMod : decl->getModifiersOfType<RequiredCUDASMVersionModifier>())
         {
@@ -13757,7 +13796,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 // If we find a catch-all case (marked as either *no* target
                 // token or an empty target name), then we should bail out.
                 //
-                if (targetMod->targetToken.type == TokenType::Unknown)
+                if (targetMod->targetToken.getTypeTag() == TokenType::Unknown)
                     return;
                 else if (!targetMod->targetToken.hasContent())
                     return;
@@ -14189,6 +14228,19 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     irParam->sourceLoc = paramDecl->loc;
                 }
 
+                // An `out` parameter that holds a class reference, optional or required, must be
+                // assigned before the function returns, which `checkClassReferenceInitialization`
+                // verifies. The same holds for the return destination through which the
+                // constructor of a non-copyable type returns the value it constructs; the check
+                // treats that parameter as the value under construction.
+                const bool isCheckedOutParam =
+                    paramInfo.decl || (paramInfo.isReturnDestination && as<ConstructorDecl>(decl));
+                if (isCheckedOutParam &&
+                    paramInfo.actualParamPassingModeToUse == ParamPassingMode::Out &&
+                    getHeldClassReferenceKind(context->astBuilder, paramInfo.type) !=
+                        HeldClassReferenceKind::None)
+                    subBuilder->addDecoration(irParam, kIROp_HoldsClassReferenceDecoration);
+
                 // We will also add a name hint to the parameter. This will
                 // often be computed from the AST-level declaration (for an IR
                 // parameter corresponding to an AST-level parameter), but
@@ -14508,6 +14560,17 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
             lowerStmt(subContext, decl->body);
 
+            // The destroy function of a class has an empty body in the AST, because its work
+            // has no source form (see `findClassDestroyFunc`). The function frees the object as
+            // its last step, and `insertExplicitOwnership` inserts the releases of the object's
+            // fields in front of the `freeObject`, once the class is specialized and the fields
+            // that hold references are known.
+            if (isClassDestroyFunc(decl))
+            {
+                subContext->irBuilder->emitFreeObject(
+                    getSimpleVal(subContext, subContext->thisVal));
+            }
+
             // We need to carefully add a terminator instruction to the end
             // of the body, in case the user didn't do so.
             //
@@ -14826,7 +14889,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             else if (auto extensionMod = as<RequiredGLSLExtensionModifier>(modifier))
                 getBuilder()->addRequireGLSLExtensionDecoration(
                     irFunc,
-                    extensionMod->extensionNameToken.getContent());
+                    extensionMod->extensionNameToken.getLogicalSpelling());
             else if (auto versionMod = as<RequiredGLSLVersionModifier>(modifier))
                 getBuilder()->addRequireGLSLVersionDecoration(
                     irFunc,
@@ -14836,7 +14899,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             else if (auto wgslExtensionMod = as<RequiredWGSLExtensionModifier>(modifier))
                 getBuilder()->addRequireWGSLExtensionDecoration(
                     irFunc,
-                    wgslExtensionMod->extensionNameToken.getContent());
+                    wgslExtensionMod->extensionNameToken.getLogicalSpelling());
             else if (auto cudasmVersion = as<RequiredCUDASMVersionModifier>(modifier))
                 getBuilder()->addRequireCUDASMVersionDecoration(irFunc, cudasmVersion->version);
             else if (as<NonDynamicUniformAttribute>(modifier))
@@ -15761,6 +15824,13 @@ RefPtr<IRModule> generateIRForTranslationUnit(
     {
         insertDebugValueStore(context->shared->debugValueContext, module);
     }
+
+    // A class reference is never null. That is a rule of the language rather than a lint, so we
+    // check that constructors and `out` parameters assign class references even when
+    // non-essential validation is disabled. The check reads the storage of a struct constructor
+    // as lowering emits it, a `var` with stores to its fields, so it runs before SSA construction
+    // promotes that `var` to values.
+    checkClassReferenceInitialization(module, compileRequest->getSink());
 
     // Next, attempt to promote local variables to SSA temporaries and do basic
     // simplifications. Diagnose folding that failed due to target-defined

@@ -7,7 +7,7 @@
 //
 // Whether an operation may run with a target-defined value at run time depends on every value
 // that its operands can take, which constant propagation does not track. A diagnostic for that
-// would need a range analysis; the shift-overflow warnings (E41030, E41038) for `x << C` and
+// would need a range analysis; the shift-overflow warnings (E41030, E41045) for `x << C` and
 // `x >> C` are of that kind. The functions below show why the guesses are not a substitute: a
 // report based on them would depend on the order in which SCCP visits the edges.
 //

@@ -83,6 +83,16 @@ void computeOneLayer<TargetEnum Target, ExecutionMode Mode, T, U, Arr:IRWArray<u
     const int bytesForOuterProductStore = !isTraining ? 0 :
         nTileCols * coopMatShape * coopMatShape * sizeof(DType);
 
+    // Term 3b: BytesForOuterProduct — every lane stages its dOut vector and its input vector for
+    // the outer product of the linear layout, and the MatC store reuses the input-vector region.
+    const int halfsPerUint4 = sizeof(uint4) / sizeof(half);
+    const int outerProductStageA =
+        subgroupCount * SubgroupSize * (nTileRows * coopMatShape / halfsPerUint4) * sizeof(uint4);
+    const int outerProductStageB =
+        subgroupCount * SubgroupSize * (nTileCols * coopMatShape / halfsPerUint4) * sizeof(uint4);
+    const int bytesForOuterProduct = !isTraining ? 0 :
+        outerProductStageA + max(outerProductStageB, bytesForOuterProductStore);
+
     // Term 4: BytesForSumReduceRows — bias reduce
     const int heightInVecB = coopMatShape / (sizeof(uint4) / sizeof(half));
     const int tileStrideVec = coopMatShape / (sizeof(uint4) / sizeof(DType));
@@ -91,7 +101,7 @@ void computeOneLayer<TargetEnum Target, ExecutionMode Mode, T, U, Arr:IRWArray<u
         (subgroupCount * SubgroupSize * heightInVecB + subgroupCount * tileStrideVec * coopMatShape) * sizeof(uint4)
         + ((subgroupCount * mPadded * sizeof(DType) + sizeof(uint4) - 1) / sizeof(uint4)) * sizeof(uint4);
 
-    result[index++] = max(max(max(bytesForMMA, bytesForOuterProductStore), bytesForCrossWarpReduction), bytesForSumReduceRows);
+    result[index++] = max(max(max(bytesForMMA, bytesForOuterProduct), bytesForCrossWarpReduction), bytesForSumReduceRows);
 }
 
 

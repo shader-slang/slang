@@ -56,11 +56,14 @@
 #include "slang/ir-passes/slang-ir-entry-point-decorations.h"
 #include "slang/ir-passes/slang-ir-entry-point-raw-ptr-params.h"
 #include "slang/ir-passes/slang-ir-entry-point-uniforms.h"
+#include "slang/ir-passes/slang-ir-expand-aggregate-ops.h"
 #include "slang/ir-passes/slang-ir-expand-autodiff-parameter-contexts.h"
 #include "slang/ir-passes/slang-ir-explicit-global-context.h"
 #include "slang/ir-passes/slang-ir-explicit-global-init.h"
+#include "slang/ir-passes/slang-ir-explicit-ownership.h"
 #include "slang/ir-passes/slang-ir-fix-entrypoint-callsite.h"
 #include "slang/ir-passes/slang-ir-float-non-uniform-resource-index.h"
+#include "slang/ir-passes/slang-ir-fold-retain-release.h"
 #include "slang/ir-passes/slang-ir-fuse-satcoop.h"
 #include "slang/ir-passes/slang-ir-glsl-legalize.h"
 #include "slang/ir-passes/slang-ir-glsl-liveness.h"
@@ -1687,6 +1690,17 @@ Result linkAndOptimizeIR(
         SLANG_PASS(lowerMatrixSwizzleStores);
     SLANG_PASS(eliminateDeadCode, deadCodeEliminationOptions);
 
+    // Only host C++ code can create and use class instances. Every class requires the capability
+    // `cpu_host_cpp`, so capability checking has already rejected an entry point of any other
+    // target that refers to a class. Capability checking can be turned off, and it does not see
+    // a class that code reaches only through the type of a struct field. The classes that remain
+    // at this point are the ones that the generated code uses, so on every target but host C++
+    // such a class is an error. A class that nothing uses is gone, together with its destroy
+    // function, so no later pass of those targets sees a `freeObject`.
+    SLANG_PASS(checkUnsupportedClassTypes, targetRequest, sink);
+    if (sink->getErrorCount() != 0)
+        return SLANG_FAIL;
+
     SLANG_PASS(finalizeSpecialization);
 
     // Lower DiffTypeInfo instructions to MakeTuple.
@@ -2869,6 +2883,21 @@ Result linkAndOptimizeIR(
     // Legalization keeps a void placeholder for `differential` to preserve field positions.
     // The earlier void cleanup has already run, so remove these new placeholders before emit.
     SLANG_PASS(cleanUpVoidType);
+
+    // The ownership pass releases each reference after the last use it sees, so it runs after
+    // the last pass that creates or duplicates class values. It runs before `eliminatePhis`, so
+    // that the block parameter acquires the reference of its branch argument: the store and the
+    // load that `eliminatePhis` makes of them move that reference without counting it.
+    // `foldRetainRelease` then removes the retains and releases that are redundant, and
+    // `expandAggregateOps` turns the remaining ones that apply to an aggregate into one
+    // instruction per reference, which is the form the emitter implements.
+    if (doesTargetSupportClassInstances(targetRequest))
+    {
+        SLANG_PASS(insertExplicitOwnership);
+        SLANG_PASS(foldRetainRelease);
+        SLANG_PASS(expandAggregateOps, CountedReferenceOpPolicy());
+        validateIRModuleIfEnabled(codeGenContext, irModule);
+    }
 
     // Most targets need block parameters lowered to explicit temporary variables before emission.
     // Direct SPIR-V retains scalar and composite parameters so their incoming values remain

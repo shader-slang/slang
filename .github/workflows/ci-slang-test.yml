@@ -65,7 +65,7 @@ jobs:
           git reset --hard HEAD
 
       - name: Checkout OptiX headers
-        if: inputs.gpu-tier == 't4' || inputs.gpu-tier == 'sm80plus'
+        if: inputs.gpu-tier == 't4' || inputs.gpu-tier == 'sm80plus' || inputs.gpu-tier == 'nogpu'
         run: |
           git submodule sync -- external/optix-dev
           git submodule update --init --depth=1 external/optix-dev
@@ -88,6 +88,16 @@ jobs:
           platform: ${{ inputs.platform }}
           config: ${{ inputs.config }}
           artifact-suffix: ${{ inputs.artifact-suffix }}
+
+      # A job without a GPU runs on a GitHub-hosted runner, which has no CUDA
+      # toolkit. slang-test needs NVRTC there to validate the CUDA code that the
+      # tests emit. NVIDIA publishes no NVRTC for Windows on ARM64.
+      - name: Install NVRTC
+        if: inputs.gpu-tier == 'nogpu' && !(inputs.os == 'windows' && inputs.platform == 'aarch64')
+        uses: ./.github/actions/install-nvrtc
+        with:
+          os: ${{ inputs.os }}
+          platform: ${{ inputs.platform }}
 
       - name: Check supported APIs
         uses: ./.github/actions/check-supported-apis
@@ -210,6 +220,15 @@ jobs:
           # Add known failures on Linux regardless GPU presence
           if [[ "${{ inputs.os }}" == "linux" ]]; then
             slang_test_args+=("-expected-failure-list" "tests/expected-failure-linux.txt")
+          fi
+
+          # The downstream compilers validate the emitted code in the release
+          # jobs only. The code that Slang emits does not depend on the build
+          # configuration, and the debug jobs are slower.
+          if [[ "${{ inputs.config }}" == "release" ]]; then
+            slang_test_args+=("-validate-with-downstream-compiler" "true")
+          else
+            slang_test_args+=("-validate-with-downstream-compiler" "false")
           fi
 
           # Skip most neural tests in debug builds to reduce CI time

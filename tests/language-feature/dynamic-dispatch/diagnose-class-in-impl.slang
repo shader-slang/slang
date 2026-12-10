@@ -2,9 +2,12 @@
 // A class instance field cannot be packed into the fixed-size AnyValue
 // byte buffer used for dynamic dispatch because the reference would
 // become invalid after AnyValue round-tripping.
+//
+// The test compiles for host C++, because only host C++ targets support class instances. Every
+// other target reports the class itself before dynamic dispatch is lowered; see
+// `tests/diagnostics/class-unsupported-target.slang`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target host-cpp -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
 
 class MyClass
 {

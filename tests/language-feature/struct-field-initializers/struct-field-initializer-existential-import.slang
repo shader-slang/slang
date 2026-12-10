@@ -3,8 +3,8 @@
 // survives serialization: the `struct` comes from a precompiled module, and constructing it here
 // evaluates the deserialized initializer.
 
-//TEST:COMPILE: tests/language-feature/struct-field-initializers/struct-field-initializer-existential-module.slang -o tests/language-feature/struct-field-initializers/struct-field-initializer-existential-module.slang-module
-//TEST:COMPARE_COMPUTE(filecheck-buffer=BUF):-cpu -output-using-type
+//TEST:COMPILE(id=compile): tests/language-feature/struct-field-initializers/struct-field-initializer-existential-module.slang -o tests/language-feature/struct-field-initializers/struct-field-initializer-existential-module.slang-module
+//TEST:COMPARE_COMPUTE(filecheck-buffer=BUF, wait=compile):-cpu -output-using-type
 
 import "struct-field-initializer-existential-module";
 

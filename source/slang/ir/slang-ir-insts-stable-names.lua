@@ -896,9 +896,14 @@ return {
 	["Type.PtrTypeBase.BorrowInParamBase.ByValueBorrowInParam"] = 920,
 	["DebugDeclare"] = 921,
 	["Decoration.AlignmentDecoration"] = 922,
-	["Decoration.ConstantFoldFailureDiagnosed"] = 923,
-	["constexprShlTargetDefined"] = 924,
-	["constexprShrTargetDefined"] = 925,
-	["constexprDivTargetDefined"] = 926,
-	["constexprIRemTargetDefined"] = 927
+	["retain"] = 923,
+	["release"] = 924,
+	["freeObject"] = 925,
+	["Decoration.ObjectDestroyFunctionDecoration"] = 926,
+	["Decoration.HoldsClassReference"] = 927,
+	["Decoration.ConstantFoldFailureDiagnosed"] = 928,
+	["constexprShlTargetDefined"] = 929,
+	["constexprShrTargetDefined"] = 930,
+	["constexprDivTargetDefined"] = 931,
+	["constexprIRemTargetDefined"] = 932
 }

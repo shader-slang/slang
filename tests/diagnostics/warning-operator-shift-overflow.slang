@@ -2,7 +2,7 @@
 
 // A shift whose count is a constant that is negative or at least the width of the shifted type has
 // a target-defined value. When the shifted value is not a constant, the shift is diagnosed by
-// `checkForOperatorShiftOverflow` with E41030 for `<<` and E41038 for `>>`. The count is printed in
+// `checkForOperatorShiftOverflow` with E41030 for `<<` and E41045 for `>>`. The count is printed in
 // its own type, so an unsigned count with the top bit set is printed as a large positive value.
 // Shifts with a count in range do not warn, and the diagnostic test checks every diagnostic, so
 // any extra warning fails it.
