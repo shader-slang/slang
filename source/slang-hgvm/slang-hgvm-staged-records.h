@@ -445,6 +445,21 @@ struct ElementExtract
     uint32_t elementCount = 0;
 };
 
+/// Copies each part of the result from one of two values, as one Boolean byte per part says.
+///
+/// Consider `select(a < b, a, b)` on `float3` values: the record has three parts of four bytes,
+/// and each condition byte picks the source of one lane. For `select(flag, a, b)` the record has
+/// one part that spans the whole value, so `flag` picks between two values of any type.
+struct Select
+{
+    Header header;
+    Address conditionAddress;
+    Address trueAddress;
+    Address falseAddress;
+    uint32_t partByteSize = 0;
+    uint32_t partCount = 1;
+};
+
 /// Begins one variable-size aggregate-construction record.
 ///
 /// Consider both `Pair { x, y }` and `Array<uint, 2>(x, y)`: this prefix is followed by two

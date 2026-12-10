@@ -1079,6 +1079,23 @@ struct HGBCBuilder
         emitInst(HGBCOpcode::Not, operands, SLANG_COUNT_OF(operands));
     }
 
+    /// Emits a choice between two values of the result type.
+    ///
+    /// Consider `select(flags, a, b)` with a `bool3` condition: the record names the condition
+    /// type before the condition, which tells a reader whether one `bool` chooses the whole
+    /// value or every lane has a condition of its own.
+    void emitSelect(
+        HGBCId typeId,
+        HGBCId resultId,
+        HGBCId conditionTypeId,
+        HGBCId conditionId,
+        HGBCId trueId,
+        HGBCId falseId)
+    {
+        uint32_t operands[] = {typeId, resultId, conditionTypeId, conditionId, trueId, falseId};
+        emitInst(HGBCOpcode::Select, operands, SLANG_COUNT_OF(operands));
+    }
+
     void emitMakeVector(HGBCId typeId, HGBCId resultId, const List<HGBCId>& elementIds)
     {
         List<uint32_t> operands;
@@ -3856,6 +3873,96 @@ struct HGBCEmitter
                 return SLANG_OK;
             }
 
+        case kIROp_And:
+        case kIROp_Or:
+            {
+                if (inst->getOperandCount() != 2)
+                    return fail(inst, "malformed logical instructions");
+
+                // `&&` and `||` on vectors and matrices evaluate both operands and combine them
+                // lane by lane. The core module defines them for every logical type, so
+                // `int3Value && int3Value` arrives here with `int3` operands and an `int3`
+                // result. `OpAnd` and `OpOr` take that operand type as it is.
+                auto resultType = inst->getDataType();
+                IRType* scalarType = tryGetNumericScalarType(resultType);
+                if (!scalarType ||
+                    (scalarType->getOp() != kIROp_BoolType &&
+                     scalarType->getOp() != kIROp_IntType && scalarType->getOp() != kIROp_UIntType))
+                {
+                    return fail(inst, "logical operations on values that are not bool or integer");
+                }
+                for (UInt operandIndex = 0; operandIndex < inst->getOperandCount(); ++operandIndex)
+                {
+                    if (inst->getOperand(operandIndex)->getDataType() != resultType)
+                    {
+                        return fail(
+                            inst,
+                            "logical operations with operand types that differ from the result "
+                            "type");
+                    }
+                }
+
+                HGBCId typeId = 0;
+                SLANG_RETURN_ON_FAIL(lowerType(resultType, typeId));
+
+                HGBCId leftId = 0;
+                SLANG_RETURN_ON_FAIL(emitInstResultId(inst->getOperand(0), leftId));
+
+                HGBCId rightId = 0;
+                SLANG_RETURN_ON_FAIL(emitInstResultId(inst->getOperand(1), rightId));
+
+                outValueId = builder.allocId();
+                HGBCOpcode opcode = inst->getOp() == kIROp_And ? HGBCOpcode::And : HGBCOpcode::Or;
+                builder.emitTypedBinaryOp(opcode, typeId, outValueId, typeId, leftId, rightId);
+                registerValueId(inst, outValueId);
+                return SLANG_OK;
+            }
+
+        case kIROp_Select:
+            {
+                if (inst->getOperandCount() != 3)
+                    return fail(inst, "malformed select instructions");
+
+                // `select` and the vector form of `?:` evaluate both values before choosing, so
+                // one record with the three operands represents them. The scalar form of `?:`
+                // is control flow and never reaches here.
+                auto resultType = inst->getDataType();
+                auto conditionType = inst->getOperand(0)->getDataType();
+                IRType* conditionScalarType = tryGetNumericScalarType(conditionType);
+                if (!conditionScalarType || conditionScalarType->getOp() != kIROp_BoolType)
+                    return fail(inst, "select with a condition that is not bool");
+                for (UInt operandIndex = 1; operandIndex < inst->getOperandCount(); ++operandIndex)
+                {
+                    if (inst->getOperand(operandIndex)->getDataType() != resultType)
+                    {
+                        return fail(
+                            inst,
+                            "select with value types that differ from the result type");
+                    }
+                }
+
+                HGBCId typeId = 0;
+                SLANG_RETURN_ON_FAIL(lowerType(resultType, typeId));
+
+                HGBCId conditionTypeId = 0;
+                SLANG_RETURN_ON_FAIL(lowerType(conditionType, conditionTypeId));
+
+                HGBCId conditionId = 0;
+                SLANG_RETURN_ON_FAIL(emitInstResultId(inst->getOperand(0), conditionId));
+
+                HGBCId trueId = 0;
+                SLANG_RETURN_ON_FAIL(emitInstResultId(inst->getOperand(1), trueId));
+
+                HGBCId falseId = 0;
+                SLANG_RETURN_ON_FAIL(emitInstResultId(inst->getOperand(2), falseId));
+
+                outValueId = builder.allocId();
+                builder
+                    .emitSelect(typeId, outValueId, conditionTypeId, conditionId, trueId, falseId);
+                registerValueId(inst, outValueId);
+                return SLANG_OK;
+            }
+
         case kIROp_Not:
             {
                 if (inst->getOperandCount() != 1)
@@ -4513,6 +4620,9 @@ struct HGBCEmitter
         case kIROp_Greater:
         case kIROp_Leq:
         case kIROp_Geq:
+        case kIROp_And:
+        case kIROp_Or:
+        case kIROp_Select:
         case kIROp_Not:
         case kIROp_MakeVector:
         case kIROp_MakeVectorFromScalar:

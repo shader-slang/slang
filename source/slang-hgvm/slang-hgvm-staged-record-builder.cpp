@@ -580,6 +580,28 @@ Address StagedRecordBuilder::emitElementExtract(
     return emitRecord(record);
 }
 
+Address StagedRecordBuilder::emitSelect(
+    Address resultAddress,
+    Address conditionAddress,
+    Address trueAddress,
+    Address falseAddress,
+    uint32_t partByteSize,
+    uint32_t partCount)
+{
+    StagedRecord::Select record;
+    record.header = makeHeader(
+        uint32_t(HGBCOpcode::Select),
+        3,
+        StagedRecord::getByteSize<StagedRecord::Select>());
+    record.header.resultAddress = resultAddress;
+    record.conditionAddress = conditionAddress;
+    record.trueAddress = trueAddress;
+    record.falseAddress = falseAddress;
+    record.partByteSize = partByteSize;
+    record.partCount = partCount;
+    return emitRecord(record);
+}
+
 Address StagedRecordBuilder::emitRuntimeArrayGetCount(
     Address resultAddress,
     Address arrayAddress,

@@ -102,6 +102,23 @@ sides gives the same answer:
 - A float-to-integer conversion truncates toward zero, saturates to the destination range, and
   converts NaN to zero: `int(3e9)` is `2147483647` and `uint(-1.5)` is `0`.
 - `asuint`, `asint`, and `asfloat` keep every bit, and `abs(-0.0)` is `+0.0`.
+- `round` sends a halfway value to its even neighbor: `round(2.5)` is `2.0` and `round(3.5)` is
+  `4.0`.
+- `rint` rounds the same way as `round`.
+- `fmod(x, y)` is `x - y * trunc(x / y)`, so the result has the sign of `x`.
+- `min`, `max`, `fmin`, `fmax`, and their three-operand forms such as `min3` and `median3` skip
+  a NaN operand and return the other one.
+- `copysign(x, y)` takes the sign bit of `y`, so a negative zero and a negative NaN both make the
+  result negative.
+- `firstbithigh` and `firstbitlow` return `0xffffffff` when there is no bit to report.
+  `firstbithigh` of a negative value reports its highest zero bit.
+- `select`, and `?:`, `&&`, and `||` on vectors, evaluate every operand and choose lane by lane.
+  A chosen value is copied unchanged, including a NaN payload and the sign of a zero.
+
+Host code has no 8-bit, 16-bit, or 64-bit integers, so a library function that needs one is
+rejected when it is compiled for the host. For example, `nextafter` accepts `float` operands
+only, and `packUnorm4x8` works where the overloads of `packUint4x8` that take 16-bit integers do
+not.
 
 GPU backends add a few differences of their own:
 
@@ -116,3 +133,14 @@ GPU backends add a few differences of their own:
   out-of-range value stays finite on the GPU while host code rounds it to infinity.
 - **Approximate math.** Device `rsqrt`, `rcp`, `normalize`, and similar functions may differ from
   host code by a few units in the last place.
+- **`select` on a comparison.** When `a` or `b` is NaN, the result of `select(a < b, a, b)` is
+  implementation-dependent on GPUs: a compiler may treat it as `min(a, b)` and return the operand
+  that is not NaN. Host code always returns `b`.
+- **Non-finite products.** The NVIDIA Vulkan driver can return infinity for a matrix product
+  whose terms include `0 * inf`, where host code and D3D12 return NaN.
+- **Packing a NaN.** SPIR-V leaves `packSnorm4x8` and `packSnorm2x16` of a NaN undefined. The
+  NVIDIA Vulkan driver packs the largest positive value, where host code and D3D12 pack the
+  largest negative value.
+- **`D3DCOLORtoUBYTE4` outside [0, 1].** HLSL scales by 255.001953, and host code and the other
+  backends scale by 255.001999, so the results agree for colors and can differ in the low bits
+  for much larger values.
