@@ -22,10 +22,8 @@ import slang.neural;
 #endif
 
 static const int IN_DIM = TCNN_MLP_IN_DIM;
-// Keep the hidden width small: NVRTC compiles this test's emitted CUDA in
-// seconds at width 64 but needs minutes at width 128 (the unrolled backward
-// pass copies whole vectors per element), approaching the slang-test RPC
-// timeout. The crash this test guards against reproduces at any width.
+// 64 seems to be reasonable max value for the hidden layer; if we go 128 or
+// above, slang-test will timeout.
 static const int HIDDEN_DIM = 64;
 static const int OUT_DIM = 3;
 static const int SubgroupSize = 32;

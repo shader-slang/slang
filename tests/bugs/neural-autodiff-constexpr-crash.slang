@@ -19,10 +19,8 @@ import slang.neural;
 static const int SubgroupSize = 32;
 static const int WARPS = 4;
 
-// Keep the hidden width small: NVRTC compiles this test's emitted CUDA in
-// seconds at width 64 but needs minutes at width 128, approaching the
-// slang-test RPC timeout. The crash this test guards against reproduces at
-// any width.
+// 64 seems to be reasonable max value for the hidden layer; if we go 128 or
+// above, slang-test will timeout.
 typealias ShMemSizeLayer = SharedMemorySize<
     half,
     TargetEnum.CUDA,
