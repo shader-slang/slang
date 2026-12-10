@@ -37,12 +37,17 @@
 // * A memory location of a reference-holding type always holds owned references or null. A
 //   store releases the value it overwrites, a variable releases its contents when its address
 //   is no longer used, and the fields of an object are released when the object is freed.
-// * An undefined value (`Poison` or `LoadFromUninitializedMemory`) of a reference-holding type
-//   is all-zero, so it holds no references and is safe to retain and to release. A variable
-//   that may be read before its first store is set to such a value where it is declared. A
-//   back end emits an undefined value of such a type as zero, and a later pass keeps a store
-//   of one; see `isUndefinedValueWithArbitraryContents`.
-// * A new object has all-zero fields, so its fields hold no references either. The pass stores
+// * A variable starts out holding null references, which the pass makes explicit. It stores a
+//   value in which every reference is null into a local variable that may be read before its
+//   first store, and it makes such a value the initializer of a global variable that has none.
+// * No reference is left without a defined value after the pass, because a `release` of
+//   arbitrary bits would write through a stray pointer. A reference has no defined value in an
+//   undefined value (`Poison` or `LoadFromUninitializedMemory`), and none in a
+//   `DefaultConstruct` either, because a class has no default value. The pass replaces each
+//   such value of a reference-holding type, in a function and in the initializer of a global
+//   variable, with a value whose references are null. A back end can therefore treat every
+//   undefined value that it meets as having arbitrary contents.
+// * A new object has all-zero fields, so its fields hold no references. The pass stores
 //   nothing into the fields of the result of `allocObj`: allocating the object with a count of
 //   one and with zeroed fields is the contract of that instruction, which every back end that
 //   supports classes implements.
@@ -67,10 +72,11 @@
 // aggregates with instructions on the references themselves.
 //
 // A target runs the pass on SSA form, after every pass that creates or duplicates class values
-// and before `eliminatePhis`. Every later pass has to keep two properties of the result: a
-// reference-holding value is not used after the `release` that ends its lifetime, and a copy of
-// a reference-holding value that is not counted replaces the original instead of adding to it,
-// as the store and load that `eliminatePhis` makes of a branch argument do.
+// and before `eliminatePhis`. Every later pass has to keep three properties of the result: a
+// reference-holding value is not used after the `release` that ends its lifetime, a copy of a
+// reference-holding value that is not counted replaces the original instead of adding to it, as
+// the store and load that `eliminatePhis` makes of a branch argument do, and no reference
+// without a defined value is introduced.
 
 #pragma once
 
@@ -107,22 +113,5 @@ struct CountedReferenceOpPolicy : ElementwiseOpPolicy
 /// in a `ComPtr`, which releases its reference when it is assigned another one, so overwriting a
 /// value of such a type can lower the count of an object without a `release` in the IR.
 bool holdsComReferences(IRType* type);
-
-/// Return whether `value` is an undefined value (`Poison` or `LoadFromUninitializedMemory`) whose
-/// contents nothing depends on, so that a pass may leave out a store of it.
-///
-/// An undefined value of a type that holds counted references is not such a value: it is
-/// all-zero by convention, and the releases that `insertExplicitOwnership` inserts depend on
-/// that. Consider:
-///
-///     Node last;
-///     for (int i = 0; i < count; i++)
-///         last = makeChain(i);
-///
-/// The block parameter that stands for `last` in the loop receives an undefined value on entry,
-/// and the loop releases the parameter when it assigns the next chain. The release is safe only
-/// if the variable that `eliminatePhis` makes of the parameter really is null on entry, so the
-/// store of the undefined value into that variable must stay.
-bool isUndefinedValueWithArbitraryContents(IRInst* value);
 
 } // namespace Slang
