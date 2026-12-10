@@ -107,8 +107,9 @@ class TestInfo:
         self.disableNegativeTestForIssue = None
         self.requiredExtension = None
 
-    # Add an extension to the profile of the positive test. Use it when the type
-    # needs a GLSL extension that no GLSL version includes.
+    # Add an extension to the profile of the positive and negative tests. Use it
+    # when the type needs a GLSL extension that no GLSL version includes. The
+    # negative test has the extension too, so only the GLSL version can make it fail.
     def requireExtension(self, extension):
         self.requiredExtension = extension
         return self
@@ -287,7 +288,7 @@ def getGlslTests(nameSuffix, simpleTarget, computeTestTarget):
         "DepthTexture2DMSArray"    : TestInfo("150", 16).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
         "DepthTexture3D"           : TestInfo(None,  43),
         "DepthTextureCube"         : TestInfo("130", 43).requireExtension("GL_EXT_texture_shadow_lod"),
-        "DepthTextureCubeArray"    : TestInfo("400", 44).bug(8802),
+        "DepthTextureCubeArray"    : TestInfo("400", 44).requireExtension("GL_EXT_texture_shadow_lod").disableNegativeTest(8912),
 
         "RWTexture1D<float4>"        : TestInfo("420", 11).disableNegativeTest(8908),
         "RWTexture1DArray<float4>"   : TestInfo("420", 12).disableNegativeTest(8908),
@@ -421,6 +422,8 @@ def generateSingleTest(filepath, backend, testType, testInfo):
 
     if negativeTestTarget is not None:
         negativeSimpleTestTarget = negativeTestTarget[1]
+        if testInfo.requiredExtension is not None:
+            negativeSimpleTestTarget += f"+{testInfo.requiredExtension}"
     else:
         disableNegativeSimpleTestPrefix = "DISABLE_"
 
