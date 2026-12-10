@@ -33,7 +33,8 @@ Use Grep to search for the same pattern when a change is made at multiple locati
 **Code craft:**
 Apply the Code craft rules in `CLAUDE.md`, including its check for code that repairs a
 shape that an earlier phase should have built correctly. Name the input shape, its producer, and
-the test that proves this layer owns the logic.
+the test that proves this layer owns the logic. Flag every guard, default value or early-out for a
+shape the design says cannot occur, and ask for an assert instead.
 
 **Semantic checker (`slang-check-*.cpp`):**
 
