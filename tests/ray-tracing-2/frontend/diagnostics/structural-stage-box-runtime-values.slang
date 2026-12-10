@@ -1,7 +1,7 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std legacy -experimental-feature -ignore-capabilities -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2025 -experimental-feature -ignore-capabilities -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2026 -experimental-feature -ignore-capabilities -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 202c -experimental-feature -ignore-capabilities -no-codegen
+//TEST:SIMPLE(diag=CHECK): -std legacy -experimental-feature -ignore-capabilities -no-codegen
+//TEST:SIMPLE(diag=CHECK): -std 2025 -experimental-feature -ignore-capabilities -no-codegen
+//TEST:SIMPLE(diag=CHECK): -std 2026 -experimental-feature -ignore-capabilities -no-codegen
+//TEST:SIMPLE(diag=CHECK): -std 202c -experimental-feature -ignore-capabilities -no-codegen
 
 import slang.raytracing.portable;
 

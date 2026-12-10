@@ -76,6 +76,12 @@ Box castTwiceDereferencedPointer(Value** value)
     return (dyn IValue)**value;
 }
 
+// The inner parentheses group the type without changing which stars dereference the value.
+Box castTwiceDereferencedPointerWithNestedGrouping(Value** value)
+{
+    return ((dyn IValue))**value;
+}
+
 Box castThreeTimesDereferencedPointer(Value*** value)
 {
     return (dyn IValue)***value;

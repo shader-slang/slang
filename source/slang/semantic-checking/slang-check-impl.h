@@ -1600,13 +1600,14 @@ public:
         /// `body`, with the same result type and source location.
         Expr* complete(Expr* body);
 
-        /// Return the expression inside the bindings that wrap `expr`, an expression checked in
-        /// its own scope, or `expr` itself if it has none.
+        /// Return the body inside all leading `LetExpr`s, or `expr` if it has no such wrappers.
         static Expr* skipBindings(Expr* expr);
 
-        /// Hoist the bindings that wrap `expr`, an expression checked in its own scope, into this
-        /// scope and return the expression inside them. The bindings are copied rather than moved,
-        /// because a checked expression can be shared.
+        /// Append the bindings that wrap a checked expression and return its inner body.
+        ///
+        /// Requires an unfinished destination scope and completed wrappers on `expr`.
+        /// Copies the wrappers in order while sharing the declarations referenced by the body.
+        /// Fresh wrappers allow the original expression to be reused.
         Expr* hoistBindings(ASTBuilder* astBuilder, Expr* expr);
 
     private:
@@ -1909,7 +1910,7 @@ public:
     /// Is `item` usable as a static member?
     bool isUsableAsStaticMember(LookupResultItem const& item);
 
-    /// Declare a fresh temporary in a local scope and give it the initial value `expr`.
+    /// Declare a fresh temporary in a local scope with `expr` as its initializer.
     ///
     /// Requires a checked expression and an unattached, uninitialized declaration.
     /// The caller supplies the `LetExpr` that binds the temporary during evaluation.
@@ -1918,16 +1919,16 @@ public:
     /// Create a temporary binding for a checked expression using a fresh variable declaration.
     ///
     /// Requires `decl` to be unattached and uninitialized. Declares it in a local scope.
-    /// The caller supplies the binding's body and result type, usually through
+    /// The caller supplies the binding's body, qualified type, and source location, usually through
     /// `ExprLocalScope::complete`.
     LetExpr* createTemporaryBinding(Expr* valueExpr, VarDecl* decl);
 
-    /// Move `expr` into a temporary binding and execute `func` on its declaration reference.
+    /// Bind `expr` to a temporary and return the expression built by `func`.
     ///
-    /// Requires an expression-local scope. The binding is added to that scope, and the returned
-    /// expression is the callback's result.
-    /// `ExprLocalScope::complete` encloses the callback's result in the recorded binding.
-    ///
+    /// Requires an expression-local scope. During semantic checking, `func` receives a
+    /// reference to the temporary declaration. At evaluation, the binding aliases an l-value
+    /// operand's storage location or holds an r-value operand's value.
+    /// `ExprLocalScope::complete` wraps the enclosing checked expression in the binding.
     template<typename F>
     Expr* moveTemp(Expr* const& expr, F const& func);
 

@@ -1,7 +1,7 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std legacy -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2025 -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2026 -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 202c -no-codegen
+//TEST:SIMPLE(diag=CHECK): -std legacy -no-codegen
+//TEST:SIMPLE(diag=CHECK): -std 2025 -no-codegen
+//TEST:SIMPLE(diag=CHECK): -std 2026 -no-codegen
+//TEST:SIMPLE(diag=CHECK): -std 202c -no-codegen
 
 // Box formation is supported outside differentiation. Registration in a differentiable
 // function must diagnose the unsupported pointer-box case without aborting compilation.

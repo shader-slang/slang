@@ -136,7 +136,7 @@ public:
 
     /// Return the root for `::` lookup in a source module or a standalone term.
     ///
-    /// Returns the caller's program-wide lookup scope for standalone reflection terms.
+    /// Returns `outerScope` when the caller parses a term without a module.
     Scope* getGlobalScope() const { return currentModule ? currentModule->ownedScope : outerScope; }
 
     int anonymousCounter = 0;
@@ -3803,7 +3803,7 @@ static TypeSpec _parseSimpleTypeSpec(Parser* parser)
         // `typealias T = (IFoo & IBar);` must group the conjunction rather than parse a cast.
         auto openParen = parser->ReadToken(TokenType::LParent);
         auto parenExpr = parser->astBuilder->create<ParenExpr>();
-        parenExpr->loc = openParen.loc;
+        parenExpr->loc = openParen.getLoc();
         parenExpr->base = parser->ParseType();
         parser->ReadToken(TokenType::RParent);
         typeExpr = parenExpr;
@@ -9237,12 +9237,17 @@ static bool _isCast(Parser* parser, Expr* expr)
     case TokenType::OpMul:
     case TokenType::OpBitAnd:
         {
-            // A `dyn` type expression cannot be a value operand of these binary operators.
-            // A star can instead extend the grouped type, as in `Holder<(dyn IFoo)*>`; we leave
-            // those suffixes for `parsePostfixExpr`. A following operand, as in `(dyn IFoo)*value`,
-            // still makes this a cast of a dereferenced value.
-            if (as<ExistentialBoxTypeExpr>(expr))
+            // Additional parentheses leave a `dyn` type expression ineligible as a binary
+            // operand. We look through them only for the `dyn` case so casts such as
+            // `((dyn IFoo))**value` follow the same rule as `(dyn IFoo)**value`.
+            Expr* groupedType = expr;
+            while (auto parenExpr = as<ParenExpr>(groupedType))
+                groupedType = parenExpr->base;
+            if (as<ExistentialBoxTypeExpr>(groupedType))
             {
+                // A star before a delimiter extends the type, as in `Holder<(dyn IFoo)*>`.
+                // We leave those suffixes for `parsePostfixExpr`. When the stars precede an
+                // operand, they dereference it before the cast.
                 if (tokenType == TokenType::OpMul)
                 {
                     if (isPointerTypeSuffixAfterParentheses(parser))

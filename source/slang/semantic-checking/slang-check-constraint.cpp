@@ -3925,7 +3925,7 @@ bool SemanticsVisitor::TryUnifyTypesByStructuralMatch(
     QualType fst,
     QualType snd)
 {
-    // We infer the generic arguments of a boxed interface from the payload's conformance.
+    // We match a box by its interface when inferring generic arguments inside that interface.
     // Consider this example:
     //
     //     interface IValue<T> {}
@@ -3933,8 +3933,10 @@ bool SemanticsVisitor::TryUnifyTypesByStructuralMatch(
     //     void use<T>(dyn IValue<T> value) {}
     //     void test() { use(FloatValue()); }
     //
-    // We infer `T = float` by comparing `IValue<T>` with `FloatValue`'s `IValue<float>`
-    // base. After substitution, `_coerce` checks the conformance and constructs a box.
+    // We infer `T = float` from the declared conformance when the argument is a `FloatValue`,
+    // or from the enclosed interface when the argument is already a `dyn IValue<float>`.
+    // This step gathers constraints in either operand order. After substitution, `_coerce`
+    // checks whether it can pack the value or convert the existing box.
     auto fstBoxType = as<ExistentialBoxType>(fst);
     auto sndBoxType = as<ExistentialBoxType>(snd);
     if (fstBoxType || sndBoxType)

@@ -4721,8 +4721,9 @@ SLANG_API SlangReflectionFunction* spReflectionFunction_specializeWithArgTypes(
         auto resultFunc =
             linkage->specializeWithArgTypes(funcExpr, argTypeList, &sink).as<FunctionDeclBase>();
 
+        // Call checking can return a declaration while recovering from an invalid argument.
         if (sink.getErrorCount() != 0)
-            return nullptr; // Failed coercion.
+            return nullptr;
 
         return convert(resultFunc);
     }

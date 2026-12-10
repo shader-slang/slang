@@ -1,7 +1,7 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -emit-spirv-directly -entry main -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2025 -target spirv -emit-spirv-directly -entry main -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 2026 -target spirv -emit-spirv-directly -entry main -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -std 202c -target spirv -emit-spirv-directly -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -emit-spirv-directly -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK): -std 2025 -target spirv -emit-spirv-directly -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK): -std 2026 -target spirv -emit-spirv-directly -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK): -std 202c -target spirv -emit-spirv-directly -entry main -stage compute
 //TEST:SIMPLE(filecheck=SPIRV): -std 202c -DALLOW_NON_UNIFORM -target spirv -emit-spirv-directly -entry main -stage compute
 
 interface IBase {}

@@ -80,6 +80,7 @@ Slang language version 202c brings these changes on top of Slang 2026:
 
 - Existential box types must be written explicitly with `dyn`, as in `dyn IFoo`.
   The interface name `IFoo` denotes the contract and is valid in aliases, constraints, and conformance declarations.
+  Using it where a value type is required, as in `var value : IFoo;`, is an error.
   In legacy Slang, Slang 2025, and Slang 2026, the compiler implicitly forms a box when an interface name appears where a value type is required.
   See [Using Interfaces for Dynamic Dispatch](06-interfaces-generics.md#using-interfaces-for-dynamic-dispatch).
 

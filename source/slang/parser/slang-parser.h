@@ -19,9 +19,9 @@ void parseSourceFile(
 
 /// Parse an unchecked standalone expression in `outerScope`.
 ///
-/// `outerScope` is the lookup root for ordinary and explicitly global (`::`) references; no
-/// containing module is required. The caller supplies the effective source language and language
-/// version after preprocessing. Parsing diagnostics go to `sink`.
+/// `outerScope` is the lookup root for unqualified and explicitly global (`::`) references.
+/// The parser interprets the supplied tokens using `sourceLanguage` and `languageVersion`.
+/// Parsing diagnostics go to `sink`.
 Expr* parseTermFromSourceFile(
     ASTBuilder* astBuilder,
     TokenSpan const& tokens,

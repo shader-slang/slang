@@ -153,7 +153,7 @@ SLANG_UNIT_TEST(findTypeByNameExtensionTypeAlias, NoRenderApi)
 
 // Reflection preserves box identity through full names and container elements, while interface
 // names remain declaration metadata. Callers supply proper value types for payload specialization.
-SLANG_UNIT_TEST(existentialBoxReflectionIdentityAndSpecialization)
+SLANG_UNIT_TEST(existentialBoxReflectionIdentityAndSpecialization, NoRenderApi)
 {
     const char* source = R"(
         public interface IFoo {}
@@ -662,7 +662,7 @@ static void checkExistentialArgumentInference(
 
 // Interface declaration queries agree for raw and boxed types without erasing box identity.
 // Nested `Optional` types additionally distinguish semantic types from physical layout types.
-SLANG_UNIT_TEST(existentialBoxReflectionMetadataAndNestedLayout)
+SLANG_UNIT_TEST(existentialBoxReflectionMetadataAndNestedLayout, NoRenderApi)
 {
     for (auto version : kExistentialReflectionVersions)
     {
@@ -826,7 +826,7 @@ SLANG_UNIT_TEST(existentialBoxReflectionMetadataAndNestedLayout)
 
 // Through 2026, the compiler converts interface metadata to box types at these API boundaries.
 // In 202c, callers must supply explicit `dyn` types where a box is expected.
-SLANG_UNIT_TEST(existentialBoxReflectionProperTypeConsumers)
+SLANG_UNIT_TEST(existentialBoxReflectionProperTypeConsumers, NoRenderApi)
 {
     for (auto version : kExistentialReflectionVersions)
     {
@@ -945,7 +945,7 @@ SLANG_UNIT_TEST(existentialBoxReflectionProperTypeConsumers)
 }
 
 // Both public type-specialization APIs convert the base before finding its concrete payload slot.
-SLANG_UNIT_TEST(existentialBoxReflectionBaseSpecialization)
+SLANG_UNIT_TEST(existentialBoxReflectionBaseSpecialization, NoRenderApi)
 {
     for (auto version : kExistentialReflectionVersions)
     {
@@ -1005,7 +1005,7 @@ SLANG_UNIT_TEST(existentialBoxReflectionBaseSpecialization)
 
 // For conformance creation, the caller supplies an implementation type and a target identifying
 // the interface.
-SLANG_UNIT_TEST(existentialBoxReflectionConformanceComponents)
+SLANG_UNIT_TEST(existentialBoxReflectionConformanceComponents, NoRenderApi)
 {
     for (auto version : kExistentialReflectionVersions)
     {

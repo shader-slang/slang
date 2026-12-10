@@ -763,9 +763,9 @@ DeclRef<Decl> Linkage::specializeWithArgTypes(
             return DeclRef<Decl>();
 
         // A reflected `IFoo` must become `dyn IFoo` before it can describe a value.
-        // The normal call checker then opens that box for inference, just as it would
-        // for an argument written in Slang. Only the placeholder's checked type is used; no runtime
-        // value is supplied.
+        // The normal call checker opens that box for inference, as it would for an argument
+        // written in Slang. The placeholder supplies a type and l-value category for overload
+        // resolution. The caller supplied no expression naming a storage location.
         auto argExpr = getCurrentASTBuilder()->create<VarExpr>();
         argExpr->type = argType;
         argExpr->type.isLeftValue = true;

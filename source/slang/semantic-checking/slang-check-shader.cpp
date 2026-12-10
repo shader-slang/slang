@@ -9,8 +9,8 @@
 
 #include "core/slang-char-util.h"
 #include "core/slang-type-text-util.h"
-#include "slang-ast-synthesis.h"
 #include "slang-lookup.h"
+#include "slang/ast/slang-ast-synthesis.h"
 #include "slang/layout-and-binding/slang-parameter-binding.h"
 #include "slang/slang-profile.h"
 #include "slang/slang-rich-diagnostics.h"
@@ -779,9 +779,6 @@ static bool _collectExistentialSpecializationParamsRec(
         }
     }
 
-    // TODO: We eventually need to handle cases like constant
-    // buffers and parameter blocks that may have existential
-    // element types.
     return true;
 }
 

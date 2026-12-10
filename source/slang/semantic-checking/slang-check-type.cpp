@@ -1,6 +1,6 @@
 // slang-check-type.cpp
-#include "slang-ast-print.h"
 #include "slang-check-impl.h"
+#include "slang/ast/slang-ast-print.h"
 #include "slang/slang-rich-diagnostics.h"
 
 // This file implements semantic checking logic related to types

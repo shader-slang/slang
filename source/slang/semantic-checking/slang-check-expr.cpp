@@ -85,24 +85,23 @@ void SemanticsVisitor::initializeLocalTempVar(VarDecl* decl, Expr* expr)
     SLANG_RELEASE_ASSERT(!decl->parentDecl);
     SLANG_RELEASE_ASSERT(!decl->initExpr);
 
-    // An expression in a statement already has a `ScopeDecl`: the scope of the enclosing
-    // block. An expression that is not part of a statement does not. Consider this example:
+    // We give the temporary a `ScopeDecl` parent. Consider this example:
     //
     //     interface IFoo { int f(); }
     //     dyn IFoo makeFoo();
     //     struct S { int x = makeFoo().f(); }
     //
-    // Calling `f` opens the existential `makeFoo()`, which moves it into a temporary. The
-    // innermost container around the initial-value expression is the `struct` itself, and a
-    // variable declared there would be another field of `S`; likewise, one declared in a
-    // module would be a global shader parameter. We give such a temporary a `ScopeDecl` of
-    // its own instead. That scope has the container as its parent without being one of its
-    // members, like the scope of a block statement.
-    //
+    // To call `f`, semantic checking binds the box returned by `makeFoo()` to a temporary
+    // and opens it. The innermost container for the initializer is `S`, where a directly
+    // declared variable would be another field. A temporary declared directly in a module
+    // would similarly appear as a global shader parameter.
     ContainerDecl* outerDecl = m_outerScope ? m_outerScope->containerDecl : nullptr;
     ScopeDecl* scopeDecl = as<ScopeDecl>(outerDecl);
     if (!scopeDecl)
     {
+        // We link the new scope to the surrounding container so a parent lookup still finds
+        // the enclosing function or module. We leave the scope out of the container's members
+        // so field layout and shader parameter collection never see the temporary there.
         scopeDecl = m_astBuilder->create<ScopeDecl>();
         scopeDecl->parentDecl = outerDecl;
     }
@@ -123,8 +122,8 @@ Expr* SemanticsContext::ExprLocalScope::complete(Expr* body)
 
     SLANG_RELEASE_ASSERT(m_innerMostBinding);
     SLANG_RELEASE_ASSERT(!m_innerMostBinding->body);
-    // The bindings become the checked result expression. We copy `body`'s type and source
-    // location so diagnostics still identify the expression being wrapped.
+    // A `LetExpr` evaluates its initializer and then forwards the body's result. Each wrapper
+    // uses the final body's type, value category, and source location.
     for (auto binding = m_outerMostBinding;;)
     {
         binding->type = body->type;
@@ -233,13 +232,8 @@ Expr* SemanticsVisitor::maybeMoveTemp(Expr* const& expr, F const& func)
 
 Expr* SemanticsVisitor::openExistential(Expr* expr, DeclRef<InterfaceDecl> interfaceDeclRef)
 {
-    // If `expr` refers to an immutable binding,
-    // then we can use it directly. If it refers
-    // to an arbitrary expression or a mutable
-    // binding, we will move its value into an
-    // immutable temporary so that we can use
-    // it directly.
-    //
+    // The hidden payload type depends on the box it came from. We use the original variable
+    // when `maybeMoveTemp` can reuse it. Otherwise, a temporary names the box for this opening.
     return maybeMoveTemp(
         expr,
         [&](DeclRef<VarDeclBase> varDeclRef)
@@ -260,25 +254,9 @@ Expr* SemanticsVisitor::openExistential(Expr* expr, DeclRef<InterfaceDecl> inter
             openedValue->type = QualType(openedType);
             openedValue->originalExpr = expr;
             openedValue->checked = true;
-            // The result of opening an existential is an l-value
-            // if the original existential is an l-value.
-            //
-            if (expr->type.isLeftValue)
-            {
-                // Marking the opened value as an l-value is the easy part.
-                //
-                openedValue->type.isLeftValue = true;
-
-                // The more challenging bit is that in this case the `maybeMoveTemp()`
-                // operation will have copied the original existential value into
-                // a temporary.
-                //
-                // If this expression is used in an l-value context, then we need
-                // to be able to generate code to "write back" the modified value
-                // (which will be of `openedType`) to the original location named
-                // by `expr` (an existential for `interfaceDeclRef`).
-                //
-            }
+            // An opened l-value can update the box through its original storage location.
+            // Lowering reads the box for extraction and retains the storage location for writeback.
+            openedValue->type.isLeftValue = expr->type.isLeftValue;
 
             return openedValue;
         });

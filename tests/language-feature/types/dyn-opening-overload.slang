@@ -42,5 +42,7 @@ void main(uint3 threadId : SV_DispatchThreadID)
 // Call checking opens `value` before overload resolution. The constrained generic overload
 // accepts the hidden payload type directly. The `dyn IFoo` overload would repack that
 // payload into a box, so its conversion cost is higher and the generic overload wins.
-// CHECK: return int(1);
-// CHECK-NOT: return int(2);
+// CHECK: int [[SELECT:select_[0-9]+]](
+// CHECK: return 1L;
+// CHECK-NOT: return 2L;
+// CHECK: outputBuffer_{{[0-9]+}}[{{.*}}] = [[SELECT]](

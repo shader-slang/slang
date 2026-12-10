@@ -1,7 +1,7 @@
-//TEST:SIMPLE(filecheck=CHECK,exit-code=-1): -std legacy -no-codegen
-//TEST:SIMPLE(filecheck=CHECK,exit-code=-1): -std 2025 -no-codegen
-//TEST:SIMPLE(filecheck=CHECK,exit-code=-1): -std 2026 -no-codegen
-//TEST:SIMPLE(filecheck=CHECK,exit-code=-1): -std 202c -no-codegen
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -std legacy -no-codegen
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -std 2025 -no-codegen
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -std 2026 -no-codegen
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -std 202c -no-codegen
 
 // These diagnostics record a current parser implementation detail, not a language guarantee about
 // declaration order. Initializers and parameter defaults are parsed before later declarations are

@@ -11,7 +11,7 @@ RWStructuredBuffer<uint> inputBuffer;
 RWStructuredBuffer<float> outputBuffer;
 
 [anyValueSize(16)]
-dyn interface ICounter
+interface ICounter
 {
     [mutating]
     float next();
