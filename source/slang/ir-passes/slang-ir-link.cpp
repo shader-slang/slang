@@ -1135,6 +1135,24 @@ static void maybeCopyLayoutInformationToParameters(IRFunc* func, IRBuilder* buil
     }
 }
 
+/// Return the name under which `targetEntryPoint` is exported: its name override, if it has one,
+/// or else the name of its function.
+static UnownedStringSlice getEntryPointExportName(const TargetEntryPoint& targetEntryPoint)
+{
+    auto nameOverride = targetEntryPoint.layout->nameOverride.getUnownedSlice();
+    if (nameOverride.getLength())
+        return nameOverride;
+    return getUnownedStringSliceText(targetEntryPoint.entryPoint->getName());
+}
+
+/// Return whether `func`, already linked for an earlier entry-point occurrence, is exported under
+/// `name`, in which case another occurrence with that name denotes the same entry point.
+static bool isEntryPointExportedAs(IRFunc* func, UnownedStringSlice name)
+{
+    auto entryPointDecor = func->findDecoration<IREntryPointDecoration>();
+    return entryPointDecor && entryPointDecor->getName()->getStringSlice() == name;
+}
+
 IRFunc* specializeIRForEntryPoint(
     IRSpecContext* context,
     const TargetEntryPoint& targetEntryPoint,
@@ -1255,10 +1273,15 @@ IRFunc* specializeIRForEntryPoint(
     }
 
     // Linking resolves ordinary references by function identity. A second export of that
-    // same function still needs its own name and parameter layout. Clone the linked body,
-    // retaining its resolved dependencies, before installing the occurrence's layout.
+    // same function under another name, as `renameEntryPoint` creates, needs a function of its own
+    // for its name and parameter layout: we clone the linked body, retaining its resolved
+    // dependencies, before installing the occurrence's layout. A second occurrence under the same
+    // name is the same entry point, as when a program loads it from both source and its serialized
+    // module, so it shares the function.
     if (previousEntryPoints.contains(clonedFunc))
     {
+        if (isEntryPointExportedAs(clonedFunc, getEntryPointExportName(targetEntryPoint)))
+            return clonedFunc;
         IRCloneEnv env;
         clonedFunc = cast<IRFunc>(cloneInst(&env, context->builder, clonedFunc));
         if (auto linkage = clonedFunc->findDecoration<IRLinkageDecoration>())
@@ -2466,13 +2489,15 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
     }
     for (auto entryPointIndex : entryPointIndices)
     {
-        // An entry point that cannot be specialized has been reported and is left out.
+        // An entry point that cannot be specialized has been reported and is left out. Identical
+        // occurrences share one function, which the list holds once.
         if (auto irEntryPoint = specializeIRForEntryPoint(
                 context,
                 targetProgram->getEntryPoint(entryPointIndex),
                 irEntryPoints))
         {
-            irEntryPoints.add(irEntryPoint);
+            if (!irEntryPoints.contains(irEntryPoint))
+                irEntryPoints.add(irEntryPoint);
         }
     }
 

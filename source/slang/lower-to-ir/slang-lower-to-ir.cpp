@@ -17579,6 +17579,24 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
         builder->addKeepAliveDecoration(targetEntryPoint.irLayout);
     }
 
+    // A deserialized entry point has no AST layout to lower. When the program also contains the
+    // same function from source, as when `main.slang` is compiled with `-r main.slang-module`,
+    // both occurrences denote one entry point, so the deserialized occurrence shares its layout.
+    for (auto& targetEntryPoint : programLayout->entryPoints)
+    {
+        if (targetEntryPoint.irLayout || targetEntryPoint.layout->entryPoint)
+            continue;
+        for (auto& sourceEntryPoint : programLayout->entryPoints)
+        {
+            if (sourceEntryPoint.irLayout &&
+                sourceEntryPoint.mangledName == targetEntryPoint.mangledName)
+            {
+                targetEntryPoint.irLayout = sourceEntryPoint.irLayout;
+                break;
+            }
+        }
+    }
+
     // Lets strip and run DCE here
     if (linkage->m_optionSet.shouldObfuscateCode())
     {
