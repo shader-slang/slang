@@ -211,7 +211,7 @@ EndOfFileToken TokenPool::createEndOfFile(SourceLoc loc, TokenFlags flags)
 
 Token TokenPool::createEndOfFileAt(Token boundary)
 {
-    SLANG_ASSERT(boundary.getPool() == this);
+    SLANG_RELEASE_ASSERT(boundary.getPool() == this);
     if (boundary.is<EndOfFileToken>())
         return boundary;
 

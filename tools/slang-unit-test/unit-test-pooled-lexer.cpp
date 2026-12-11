@@ -31,7 +31,6 @@ SLANG_UNIT_TEST(lexerKeepsBothSpellingsOfMacroTerminator, NoRenderApi)
     SLANG_CHECK(eof.getSpellingRange().begin == loc);
     SLANG_CHECK(eof.getSpellingRange().end == loc + physical.getLength());
     SLANG_CHECK(eof.getFlags() == flags);
-    SLANG_CHECK(pool.createEndOfFileAt(eof).getObject() == eof.getObject());
 }
 
 SLANG_UNIT_TEST(lexerPooledValues, NoRenderApi)
@@ -88,6 +87,10 @@ SLANG_UNIT_TEST(lexerPooledValues, NoRenderApi)
             append(trivia);
     }
     SLANG_CHECK(reconstructedTokens.getUnownedSlice() == input);
+
+    const auto& eof = tokens.m_tokens.getLast();
+    SLANG_CHECK(eof.getLeadingTrivia().getCount() > 0);
+    SLANG_CHECK(pool.createEndOfFileAt(eof).getObject() == eof.getObject());
 
     TokenReader reader(tokens);
     SLANG_CHECK(!reader.advanceIf<CommaToken>());
