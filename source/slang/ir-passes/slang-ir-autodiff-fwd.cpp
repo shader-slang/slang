@@ -1247,17 +1247,14 @@ struct ForwardDiffTranslationContext
         }
     }
 
-    bool checkIsPtrPairMethod(IRFuncType* funcType, SourceLoc diagnosticLoc)
+    // Return true if a call to `primalCallee` should use "pointer pair method" mode, in which
+    // the call stays entirely primal and is never transposed.
+    bool checkIsPtrPairMethod(IRInst* primalCallee, IRFuncType* funcType, SourceLoc diagnosticLoc)
     {
-        // Determine if a call without backward hooks should use "pointer pair method" mode.
-        // If any output (out/inout/ref parameter, or return value) is a differentiable pointer type
-        // (conforms to IDifferentiablePtrType), we should not mark the call as mixed-differential
-        // so that the transposition logic won't try to reverse it (doesn't make sense for
-        // differential pointers).
-        //
-        // If we detect a differentiable pointer output but there are also any differentiable
-        // value types (either inputs or outputs, i.e. conforming to IDifferentiable), we
-        // emit a diagnostic since we cannot transpose such mixed functions.
+        // An output (out/inout/ref parameter, or return value) of a differentiable pointer type
+        // (conforming to IDifferentiablePtrType) carries its gradient in the storage it points
+        // to, so transposing the call that produces it does nothing for that output. Pointer-pair
+        // mode applies when the call's backward pass has no other work either.
         //
         bool hasDiffPtrOutput = false;
         bool hasDiffValueType = false;
@@ -1295,9 +1292,34 @@ struct ForwardDiffTranslationContext
                 hasDiffValueType = true;
         }
 
-        // If there are pointer differentiable outputs AND any differentiable value types
-        // (inputs or outputs), emit a diagnostic.
-        if (hasDiffPtrOutput && hasDiffValueType)
+        if (!hasDiffPtrOutput)
+            return false;
+
+        // A backward-differentiable callee stays mixed whenever its backward pass does work, so
+        // unzipping replaces the call with apply/propagate. Consider these functions:
+        //
+        //     [Differentiable] Tensor<float3, 2> scaledSingleton(float3 value);
+        //     [Differentiable] DiffPtr getOffset(DiffPtr p, int offset);
+        //
+        // The derived backward of `scaledSingleton` reads the adjoints accumulated in the
+        // returned tensor's gradient storage into the gradient of `value`, so the call stays
+        // mixed. `getOffset` has no differentiable value to propagate into, so it uses
+        // pointer-pair mode. A user-written __apply hook (such as Buffer.twice() with fwd_diff
+        // and __apply extensions) has its own backward work on the saved context, even for a
+        // pointer-only signature, so such a call stays mixed as well.
+        //
+        if (diffTypeContext.tryGetAssociationOfKind(
+                primalCallee,
+                AnnotationKind::BackwardDerivativeApply))
+        {
+            return !hasDiffValueType && !diffTypeContext.tryGetAssociationOfKind(
+                                            primalCallee,
+                                            AnnotationKind::UserBackwardDerivativeApply);
+        }
+
+        // A forward-only callee is never transposed, so its backward pass cannot propagate
+        // into the differentiable values that sit beside the pointer outputs.
+        if (hasDiffValueType)
         {
             getSink()->diagnose(
                 Diagnostics::CannotMixDifferentiableValueAndPtrOutputs{.location = diagnosticLoc});
@@ -1306,8 +1328,7 @@ struct ForwardDiffTranslationContext
             // can still generate code (it just won't be correct). The diagnostic
             // will still disallow any final code from being generated.
         }
-
-        return hasDiffPtrOutput;
+        return true;
     }
 
     // Differentiating a call instruction here is primarily about generating
@@ -1402,13 +1423,8 @@ struct ForwardDiffTranslationContext
         SLANG_ASSERT(diffCalleeType);
         SLANG_RELEASE_ASSERT(diffCalleeType->getParamCount() == origCall->getArgCount());
 
-        // Calls with backward hooks must remain mixed so unzipping can replace the forward
-        // call with apply/remat/propagate, even for pointer-valued results. Consider a
-        // Buffer.twice() operation with fwd_diff and __apply extensions: its returned gradient
-        // buffer receives adjoints before the saved context propagates them to the input.
-        // Treating that call as entirely primal would discard the context's backward work.
         auto isPointerPairMethod =
-            !backwardApply && checkIsPtrPairMethod(calleeType, origCall->sourceLoc);
+            checkIsPtrPairMethod(primalCallee, calleeType, origCall->sourceLoc);
 
         auto placeholderCallee = builder->getPoison(builder->getTypeKind());
         auto placeholderCall = builder->emitCallInst(nullptr, placeholderCallee, 0, nullptr);
@@ -2179,6 +2195,12 @@ struct ForwardDiffTranslationContext
 
         IRInst* primalResult =
             builder->emitMakeExistential(primalType, primalBase, primalWitnessTable);
+
+        // The differentiability of an existential follows its interface, not the wrapped value.
+        // For `IParams p = params;` where `DiffParams : IDifferentiable, IParams` but `IParams`
+        // does not inherit `IDifferentiable`, `p` is a non-differentiable view of `params`.
+        if (!diffTypeContext.isDifferentiableValueType(primalType))
+            return InstPair(primalResult, nullptr);
 
         if (auto diffWrappedType = diffTypeContext.tryGetDifferentiableValueType(primalWrappedType))
         {

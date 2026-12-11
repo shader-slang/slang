@@ -10,10 +10,11 @@
 // must therefore match exactly. Float-valued results may differ in two documented ways: any NaN
 // matches any NaN, because GPUs do not preserve NaN payloads through arithmetic, and subnormal
 // inputs or results may be flushed to zero, as D3D12 and most Vulkan drivers do. Approximate math
-// such as `rsqrt` may additionally differ by a few units in the last place.
+// such as `rsqrt` may additionally differ by a few units in the last place. A shift by an amount
+// of 32 or more is undefined behavior, so the shift cases are compared only for amounts below 32.
 //
 // The CUDA variant is a known failure listed in tests/expected-failure-h-slang.txt: Slang's CUDA
-// output does not mask shift amounts, so cases 0, 1, 2, and 28 differ for amounts of 32 or more.
+// output rounds a halfway value such as 2.5 away from zero, so cases 34 and 65 differ.
 
 import slang.compute.buffer_utils;
 import slang.runtime;
@@ -402,10 +403,29 @@ bool isZeroOrSubnormal(uint bits)
     return (bits & 0x7fffffffu) < 0x00800000u;
 }
 
+/// Reports whether a case shifts a 32-bit value by 32 or more, which is undefined behavior.
+/// Host code and each GPU backend may give such a shift any result.
+bool isUndefinedShift(uint caseIndex, uint a, uint b)
+{
+    switch (caseIndex)
+    {
+    case 0:
+    case 1:
+    case 2:
+        // A negative `int` amount in case 0 is also undefined; as a `uint` it is 32 or more.
+        return b >= 32u;
+    case 28:
+        // The compared component, `.y`, shifts `b` by `a`.
+        return a >= 32u;
+    default:
+        return false;
+    }
+}
+
 /// Compares a host result with a device result for one case.
 bool resultsAgree(uint caseIndex, uint a, uint b, uint host, uint device)
 {
-    if (host == device)
+    if (host == device || isUndefinedShift(caseIndex, a, b))
         return true;
     ResultKind kind = getResultKind(caseIndex);
     if (kind == ResultKind.Integer)

@@ -6,13 +6,115 @@
 
 namespace Slang
 {
+/// Returns the type of the value that a parameter of type `paramType` passes, and sets
+/// `outIsReference` when the parameter refers to that value's storage (`out`, `inout`, `borrow`
+/// or `__ref`).
+static IRType* getParameterValueType(IRType* paramType, bool& outIsReference)
+{
+    outIsReference = true;
+    if (auto outType = as<IROutParamTypeBase>(paramType))
+        return outType->getValueType();
+    if (auto borrowType = as<IRBorrowInParamType>(paramType))
+        return borrowType->getValueType();
+    if (auto refType = as<IRRefParamType>(paramType))
+        return refType->getValueType();
+    outIsReference = false;
+    return paramType;
+}
+
+/// Returns whether the storage that a reference parameter of type `paramType` refers to holds
+/// a value on entry, which is the case for every reference convention except `out`.
+static bool hasValueOnEntry(IRType* paramType)
+{
+    return !as<IROutParamType>(paramType);
+}
+
+namespace
+{
+/// How the debug information describes a source variable of a given type.
+enum class DebugDescription
+{
+    /// Debug values record copies of the variable's values.
+    Value,
+    /// The type has storage but no copyable value, so only a declaration of the storage describes
+    /// the variable, and we synthesize no load to record its value.
+    StorageOnly,
+    /// No debug variable describes the variable.
+    None,
+};
+
+/// Classifies types by how the debug information can describe variables of them.
+///
+/// A mesh output such as `OutputVertices<V, 3>` is a write-only stage interface that GLSL
+/// legalization replaces by per-element outputs, so it is neither a value nor ordinary storage.
+/// A descriptor handle has a target-defined encoding that some backends, such as LLVM, materialize
+/// only where the program itself reads it, so a copy kept alive for the debugger can be
+/// unrepresentable. An atomic or a type marked non-copyable has storage but no value that a load
+/// can copy; for example, WGSL cannot construct a struct that contains an `atomic<u32>`.
+struct DebugDescriptionClassifier
+{
+    Dictionary<IRInst*, DebugDescription> m_descriptions;
+
+    static DebugDescription combine(DebugDescription a, DebugDescription b)
+    {
+        return a > b ? a : b;
+    }
+
+    DebugDescription classify(IRType* type)
+    {
+        if (!type)
+            return DebugDescription::Value;
+        if (auto known = m_descriptions.tryGetValue(type))
+            return *known;
+        // A recursive reference to a type that is being classified adds nothing new.
+        m_descriptions[type] = DebugDescription::Value;
+        auto description = classifyUncached(type);
+        m_descriptions[type] = description;
+        return description;
+    }
+
+    DebugDescription classifyUncached(IRType* type)
+    {
+        if (as<IRMeshOutputType>(type) || as<IRDescriptorHandleType>(type))
+            return DebugDescription::None;
+        if (as<IRAtomicType>(type))
+            return DebugDescription::StorageOnly;
+        if (auto attributedType = as<IRAttributedType>(type))
+            return classify(attributedType->getBaseType());
+        if (auto arrayType = as<IRArrayTypeBase>(type))
+            return classify(arrayType->getElementType());
+        if (as<IRTupleType>(type) || as<IRTypePack>(type))
+        {
+            auto description = DebugDescription::Value;
+            for (UInt i = 0; i < type->getOperandCount(); ++i)
+                description = combine(description, classify((IRType*)type->getOperand(i)));
+            return description;
+        }
+
+        // A specialized generic struct is classified by the field types of its generic body, in
+        // which a field such as `Atomic<T>` already has its final kind.
+        auto structType = as<IRStructType>(getResolvedInstForDecorations(type));
+        if (!structType)
+            return DebugDescription::Value;
+        auto description = structType->findDecoration<IRNonCopyableTypeDecoration>()
+                               ? DebugDescription::StorageOnly
+                               : DebugDescription::Value;
+        for (auto field : structType->getFields())
+            description = combine(description, classify(field->getFieldType()));
+        return description;
+    }
+};
+} // namespace
+
 void expandDebugValuePackBindings(IRInst* packValue, ArrayView<IRInst*> elements)
 {
-    // Consider `out expand each T values` specialized with T = (uint, float).
-    // Parameter expansion produces two reference parameters. Bind those references to the
-    // source pack's element fragments directly, so debug metadata does not require a runtime
-    // aggregate containing OutParam values. The fragment types retain each scalar parameter's
-    // reference convention, just like an ordinary scalar reference parameter's debug binding.
+    // Consider `__ref expand each T values` specialized with T = (uint, float). Parameter
+    // expansion produces one reference parameter per element, and each element's fragment of
+    // the variable is described like a scalar reference parameter (see insertDebugValueStore):
+    // the fragment is declared at the storage that its parameter refers to, and, when that
+    // storage holds a value on entry, the value is recorded as well. The variable describes
+    // values, so its type becomes the pack of the elements' value types, `(uint, float)`.
+    // A by-value element binds its parameter's value directly.
     List<IRDebugValue*> bindings;
     for (auto use = packValue->firstUse; use; use = use->nextUse)
         if (auto binding = as<IRDebugValue>(use->getUser()))
@@ -20,18 +122,45 @@ void expandDebugValuePackBindings(IRInst* packValue, ArrayView<IRInst*> elements
                 bindings.add(binding);
 
     IRBuilder builder(packValue);
+    DebugDescriptionClassifier classifier;
     for (auto binding : bindings)
     {
+        auto debugVar = as<IRDebugVar>(binding->getDebugVar());
+        SLANG_RELEASE_ASSERT(debugVar && "a pack parameter binds its whole debug variable");
+
+        List<IRType*> valueTypes;
+        for (auto element : elements)
+        {
+            bool isReference = false;
+            valueTypes.add(getParameterValueType(element->getFullType(), isReference));
+        }
+        builder.setInsertBefore(debugVar);
+        debugVar->setFullType(
+            builder.getPtrType(builder.getTypePack(valueTypes.getCount(), valueTypes.getBuffer())));
+
         builder.setInsertBefore(binding);
         for (Index i = 0; i < elements.getCount(); ++i)
         {
             auto element = elements[i];
+            auto elementType = element->getFullType();
+            bool isReference = false;
+            auto valueType = getParameterValueType(elementType, isReference);
             auto fragment = builder.emitElementAddress(
-                builder.getPtrType(element->getFullType()),
-                binding->getDebugVar(),
+                builder.getPtrType(valueType),
+                debugVar,
                 builder.getIntValue(builder.getIntType(), i));
-            auto update = builder.emitDebugValue(fragment, element);
-            copyNameHintAndDebugDecorations(update, binding);
+            if (!isReference)
+            {
+                copyNameHintAndDebugDecorations(builder.emitDebugValue(fragment, element), binding);
+                continue;
+            }
+            copyNameHintAndDebugDecorations(builder.emitDebugDeclare(fragment, element), binding);
+            if (hasValueOnEntry(elementType) &&
+                classifier.classify(valueType) == DebugDescription::Value)
+            {
+                auto update = builder.emitDebugValue(fragment, builder.emitLoad(element));
+                copyNameHintAndDebugDecorations(update, binding);
+            }
         }
         binding->removeAndDeallocate();
     }
@@ -55,9 +184,9 @@ static void emitDebugValueUpdate(
 }
 
 /// Records source variables before SSA promotion erases their storage and assignments.
-/// All declared types participate; specialization and target lowering preserve their
-/// representation.
-static void insertDebugValueStore(IRFunc* func)
+/// Every type that `DebugDescriptionClassifier` admits participates; specialization and target
+/// lowering preserve their representation.
+static void insertDebugValueStore(DebugDescriptionClassifier& classifier, IRFunc* func)
 {
     IRBuilder builder(func);
     Dictionary<IRInst*, IRInst*> mapVarToDebugVar;
@@ -75,27 +204,19 @@ static void insertDebugValueStore(IRFunc* func)
     {
         params.add(param);
     }
-    Index paramIndex = 0;
+    // The argument index of a parameter's debug variable is the parameter's position in the
+    // function's IR signature. A pass that removes or splits parameters remaps it with
+    // `remapDebugVarArgIndices`.
+    Index paramIndex = -1;
     for (auto param : params)
     {
+        paramIndex++;
         builder.setInsertBefore(firstBlock->getFirstOrdinaryInst());
-        auto paramType = param->getDataType();
         bool isRefParam = false;
-        if (auto outType = as<IROutParamTypeBase>(paramType))
-        {
-            isRefParam = true;
-            paramType = outType->getValueType();
-        }
-        else if (auto ptrType = as<IRBorrowInParamType>(param->getDataType()))
-        {
-            isRefParam = true;
-            paramType = ptrType->getValueType();
-        }
-        else if (auto refType = as<IRRefParamType>(param->getDataType()))
-        {
-            isRefParam = true;
-            paramType = refType->getValueType();
-        }
+        auto paramType = getParameterValueType(param->getDataType(), isRefParam);
+        auto description = classifier.classify(paramType);
+        if (description == DebugDescription::None)
+            continue;
         auto debugVar = builder.emitDebugVar(
             paramType,
             funcDebugLoc->getSource(),
@@ -128,16 +249,14 @@ static void insertDebugValueStore(IRFunc* func)
         }
 
         // Store the initial value of the parameter into the debug var. An `out` parameter has no
-        // initial value, because the storage it refers to is uninitialized on entry.
+        // initial value, because the storage it refers to is uninitialized on entry, and a
+        // reference to a type without a copyable value is described by its declaration alone.
         IRInst* paramVal = nullptr;
         if (!isRefParam)
         {
             paramVal = param;
         }
-        else if (
-            as<IRBorrowInOutParamType>(param->getDataType()) ||
-            as<IRBorrowInParamType>(param->getDataType()) ||
-            as<IRRefParamType>(param->getDataType()))
+        else if (hasValueOnEntry(param->getDataType()) && description == DebugDescription::Value)
         {
             paramVal = builder.emitLoad(param);
         }
@@ -146,7 +265,6 @@ static void insertDebugValueStore(IRFunc* func)
         {
             builder.emitDebugValue(debugVar, paramVal);
         }
-        paramIndex++;
     }
 
     for (auto block : func->getBlocks())
@@ -160,6 +278,8 @@ static void insertDebugValueStore(IRFunc* func)
                 if (auto debugLoc = varInst->findDecoration<IRDebugLocationDecoration>())
                 {
                     auto varType = tryGetPointedToType(&builder, varInst->getDataType());
+                    if (classifier.classify(varType) == DebugDescription::None)
+                        continue;
                     builder.setInsertBefore(varInst);
                     auto debugVar = builder.emitDebugVar(
                         varType,
@@ -221,7 +341,9 @@ static void insertDebugValueStore(IRFunc* func)
                 for (UInt i = 0; i < callInst->getArgCount(); i++)
                 {
                     auto arg = callInst->getArg(i);
-                    if (!as<IRPtrTypeBase>(arg->getDataType()))
+                    auto argPtrType = as<IRPtrTypeBase>(arg->getDataType());
+                    if (!argPtrType ||
+                        classifier.classify(argPtrType->getValueType()) != DebugDescription::Value)
                         continue;
                     List<IRInst*> accessChain;
                     List<IRInst*> accessTypes;
@@ -241,18 +363,52 @@ static void insertDebugValueStore(IRFunc* func)
 
 void insertDebugValueStore(IRModule* module)
 {
+    DebugDescriptionClassifier classifier;
     for (auto globalInst : module->getGlobalInsts())
     {
         if (auto genericInst = as<IRGeneric>(globalInst))
         {
             if (auto func = as<IRFunc>(findGenericReturnVal(genericInst)))
             {
-                insertDebugValueStore(func);
+                insertDebugValueStore(classifier, func);
             }
         }
         else if (auto func = as<IRFunc>(globalInst))
         {
-            insertDebugValueStore(func);
+            insertDebugValueStore(classifier, func);
+        }
+    }
+}
+
+void remapDebugVarArgIndices(IRFunc* func, ArrayView<Index> newArgIndices)
+{
+    // An inlined callee's parameter variables also carry argument indices, but they refer to
+    // the callee's parameter list, so only variables scoped to `func` itself are remapped.
+    auto debugFuncDecoration = func->findDecoration<IRDebugFuncDecoration>();
+    if (!debugFuncDecoration)
+        return;
+    auto debugFunc = debugFuncDecoration->getDebugFunc();
+    IRBuilder builder(func);
+    for (auto block : func->getBlocks())
+    {
+        for (auto inst : block->getChildren())
+        {
+            auto debugVar = as<IRDebugVar>(inst);
+            if (!debugVar || debugVar->getScope() != debugFunc)
+                continue;
+            auto argIndex = as<IRIntLit>(debugVar->getArgIndex());
+            if (!argIndex)
+                continue;
+            // Entry-point legalization replaces an entry point's parameters by global inputs and
+            // keeps the indices of their variables, which then lie past the parameter list.
+            auto oldIndex = Index(argIndex->getValue());
+            if (oldIndex < 0 || oldIndex >= newArgIndices.getCount())
+                continue;
+            auto newIndex = newArgIndices[oldIndex];
+            if (newIndex < 0 || newIndex == oldIndex)
+                continue;
+            builder.setInsertBefore(debugVar);
+            debugVar->setArgIndex(builder.getIntValue(builder.getUIntType(), newIndex));
         }
     }
 }
@@ -279,6 +435,27 @@ static void removeDebugValuesOfDebugVar(IRInst* debugVarAddr)
             removeDebugValuesOfDebugVar(user);
             if (!user->hasUses())
                 user->removeAndDeallocate();
+        }
+    }
+}
+
+/// Collects the `DebugDeclare`s of the debug variable at `debugVarAddr`, which is a `DebugVar` or
+/// an access chain into one, and of every fragment below it.
+static void collectDebugDeclaresOfDebugVar(IRInst* debugVarAddr, List<IRDebugDeclare*>& declares)
+{
+    for (auto use = debugVarAddr->firstUse; use; use = use->nextUse)
+    {
+        auto user = use->getUser();
+        if (auto debugDeclare = as<IRDebugDeclare>(user))
+        {
+            if (debugDeclare->getDebugVar() == debugVarAddr)
+                declares.add(debugDeclare);
+        }
+        else if (
+            (as<IRFieldAddress>(user) || as<IRGetElementPtr>(user)) &&
+            user->getOperand(0) == debugVarAddr)
+        {
+            collectDebugDeclaresOfDebugVar(user, declares);
         }
     }
 }
@@ -321,21 +498,18 @@ void resolveDebugDeclares(
     for (auto debugVar : debugVars)
     {
         List<IRDebugDeclare*> declares;
-        bool expressible = true;
-        for (auto use = debugVar->firstUse; use; use = use->nextUse)
-        {
-            auto debugDeclare = as<IRDebugDeclare>(use->getUser());
-            if (!debugDeclare)
-                continue;
-            SLANG_RELEASE_ASSERT(debugDeclare->getDebugVar() == debugVar);
-            declares.add(debugDeclare);
-            expressible = expressible && isDeclarationExpressible(debugDeclare);
-        }
+        collectDebugDeclaresOfDebugVar(debugVar, declares);
         if (declares.getCount() == 0)
             continue;
+        bool expressible = true;
+        for (auto debugDeclare : declares)
+            expressible = expressible && isDeclarationExpressible(debugDeclare);
         if (expressible)
         {
-            removeDebugValuesOfDebugVar(debugVar);
+            // A declaration describes the part of the variable that it names, so only the values
+            // recorded for that part become redundant.
+            for (auto debugDeclare : declares)
+                removeDebugValuesOfDebugVar(debugDeclare->getDebugVar());
         }
         else
         {

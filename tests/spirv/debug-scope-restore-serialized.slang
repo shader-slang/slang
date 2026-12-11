@@ -21,6 +21,9 @@ void main(uint3 tid : SV_DispatchThreadID)
 // CHECK-DAG: %[[MAIN:[0-9]+]] = OpExtInst %void %{{[0-9]+}} DebugFunction %[[MAINNAME]]
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[OUTER]] %[[SITE:[0-9]+]]{{$}}
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[OUTER]] %[[SITE]]{{$}}
+// After the inlined call, the caller's scope is restored together with the call's line, so the
+// value of `result` is recorded in `main`'s scope.
 // CHECK: OpExtInst %void %{{[0-9]+}} DebugScope %[[MAIN]]{{$}}
+// CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugLine
 // CHECK-NEXT: OpExtInst %void %{{[0-9]+}} DebugValue %result
 // CHECK-NOT: OpExtInst %void %{{[0-9]+}} DebugNoScope

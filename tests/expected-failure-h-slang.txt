@@ -12,37 +12,8 @@
 # environment variables (SLANG_RUN_SPIRV_VALIDATION=1, SLANG_USE_SPV_SOURCE_LANGUAGE_UNKNOWN=1,
 # SLANG_DISABLE_AVX512=1). Tests that also fail on master in the same environment are not listed.
 
-# Autodiff results differ from master on every backend, and diff-ptr-type-custom hits an
-# assertion in slang-ir-autodiff-fwd.cpp (zeroMethod). (27 tests)
-tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang (cpu)
-tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang (cuda)
-tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang (dx11)
-tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang (dx12)
-tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang (llvm)
-tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang (vk)
-tests/autodiff/associatedtype-nondiff-interface-view-bwd.slang (wgpu)
-tests/autodiff/bwd-fwd-out-inout-pair.slang (cpu)
-tests/autodiff/bwd-fwd-out-inout-pair.slang (cuda)
-tests/autodiff/bwd-fwd-out-inout-pair.slang (dx11)
-tests/autodiff/bwd-fwd-out-inout-pair.slang (dx12)
-tests/autodiff/bwd-fwd-out-inout-pair.slang (glsl)
-tests/autodiff/bwd-fwd-out-inout-pair.slang (llvm)
-tests/autodiff/bwd-fwd-out-inout-pair.slang (vk)
-tests/autodiff/bwd-fwd-out-inout-pair.slang (wgpu)
-tests/autodiff/bwd-fwd-out-projection.slang.1 (cpu)
-tests/autodiff/bwd-fwd-out-projection.slang.1 (cuda)
-tests/autodiff/bwd-fwd-out-projection.slang.1 (dx11)
-tests/autodiff/bwd-fwd-out-projection.slang.1 (dx12)
-tests/autodiff/bwd-fwd-out-projection.slang.1 (glsl)
-tests/autodiff/bwd-fwd-out-projection.slang.1 (llvm)
-tests/autodiff/bwd-fwd-out-projection.slang.1 (vk)
-tests/autodiff/bwd-fwd-out-projection.slang.1 (wgpu)
-tests/autodiff/diff-ptr-type-custom.slang (cpu)
-tests/autodiff/diff-ptr-type-custom.slang (cuda)
-tests/autodiff/diff-ptr-type-custom.slang (glsl)
-tests/autodiff/diff-ptr-type-custom.slang (vk)
-
-# Cooperative vectors: "Unhandled exception" on CPU and CUDA, SPIR-V validation errors through GLSL. (39 tests)
+# Cooperative vectors: the compiler crashes in maybeSpecializeFoldableInst on every target (fixed
+# on master separately, reaches h-slang with the next master merge). (39 tests)
 tests/autodiff/coopvec-exp10.slang (cpu)
 tests/autodiff/coopvec-exp10.slang (cuda)
 tests/autodiff/coopvec-exp10.slang.1 (vk)
@@ -83,24 +54,10 @@ tests/numerics/differentiable-cooperative-vector-runtime.slang (cuda)
 tests/numerics/differentiable-cooperative-vector-runtime.slang (glsl)
 tests/numerics/differentiable-cooperative-vector-runtime.slang (vk)
 
-# Mesh shaders: "unhandled case for use of mesh output parameter". (4 tests)
-tests/pipeline/rasterization/mesh/dead-loop.slang.1 (vk)
-tests/pipeline/rasterization/mesh/simple.slang (vk)
-tests/pipeline/rasterization/mesh/task-groupshared.slang.1 (vk)
-tests/pipeline/rasterization/mesh/task-simple.slang.1 (vk)
-
-# Vulkan / SPIR-V failures: pointer arguments under SPIR-V variable pointers (fixed on master
-# by #14904, which reaches h-slang with the next master merge) and SPIR-V validation errors. (16 tests)
+# HGVM tests on Vulkan: pointer arguments under SPIR-V variable pointers fail SPIR-V
+# validation. Fixed on master by #14904, which reaches h-slang with the next master merge. (8 tests)
 tests/compute/hgvm/checkpoint-report.slang (vk)
 tests/compute/hgvm/checkpoint-report.slang.1 (vk)
-tests/hlsl-intrinsic/matrix-cast-to-vector.slang (vk)
-tests/hlsl-intrinsic/matrix-cast-to-vector.slang.1 (vk)
-tests/language-feature/generics/variadic-output-arguments.slang.1 (vk)
-tests/spirv/debug-scope-restore-serialized.slang.1
-tests/spirv/debug-structured-buffer-member-name.slang
-tests/spirv/debug-var-void-argument.slang
-tests/spirv/descriptor-heap-rw-struct-buffer-load.slang
-tests/spirv/void-pointer-element-address.slang
 tests/standard-library/compute/grid-waves.slang (vk)
 tests/standard-library/tensor/affine-fit.slang (vk)
 tests/standard-library/tensor/differentiable-tensor-captures.slang (vk)
@@ -108,27 +65,8 @@ tests/standard-library/tensor/tensor-ops.slang (vk)
 tests/standard-library/tensor/tensor-raygen-ad.slang (vk)
 tests/standard-library/tensor/tensor.slang (vk)
 
-# HGVM issues that the debug layers expose: an uninitialized HGVM render target on D3D12, and
-# a depth-stencil clear that the WebGPU backend of slang-rhi does not implement. (2 tests)
-gfx-unit-test-tool/hgvmEventsD3D12.internal
-tests/standard-library/runtime/raster/primitive-stream-portable.slang.2 (wgpu)
-
-# Other h-slang divergences: LLVM-unsupported types, WGSL atomics, Metal and SPIR-V
-# debug-info FileCheck mismatches, buffer-store-defer, host/device shift results on CUDA and
-# other compile-test differences. (16 tests)
-tests/bugs/gh-6657-bindless-uniform.slang.3 (llvm)
-tests/bugs/link-time-constant-array-size-main.slang.2
-tests/bugs/parameter-block-resource-type.slang
+# Other: abort-unsupported-arg-shapes crashes in maybeSpecializeFoldableInst (fixed on master
+# separately, reaches h-slang with the next master merge), and CUDA rounds halfway values of
+# round/rint away from zero where the host rounds to even. (2 tests)
 tests/diagnostics/abort-unsupported-arg-shapes.slang
-tests/diagnostics/module-format-not-finalized/issue-8955.slang.1
-tests/hlsl-intrinsic/matrix-cast-to-vector.slang (dx12)
-tests/hlsl-intrinsic/matrix-cast-to-vector.slang.1 (dx12)
-tests/hlsl-intrinsic/matrix-cast-to-vector.slang.2 (llvm)
-tests/language-feature/atomic-load-property.slang (wgpu)
-tests/language-feature/generics/variadic-output-arguments.slang.2
-tests/metal/multi-entry-point-params.slang
-tests/numerics/codegen.slang.6
-tests/numerics/codegen.slang.7
-tests/optimization/buffer-store-defer.slang
-tests/optimization/buffer-store-defer.slang.2
 tests/standard-library/hgbc/host-device-math-consistency.slang.1 (cuda)

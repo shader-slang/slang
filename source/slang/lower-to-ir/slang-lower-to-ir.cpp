@@ -10395,22 +10395,20 @@ static HumaneSourceLoc _getDebugHumaneLoc(
     return humaneLoc;
 }
 
-// Returns whether a constructor result can be built with a zero-operand MakeStruct.
-// Use the checked source type: a closure inside `apply<T>` lowers to an IRSpecialize,
-// and its IRStructType may also still be having its fields populated during lowering.
-static bool isFieldlessStructType(ASTBuilder* astBuilder, Type* type)
+// Returns whether `type` is the struct synthesized for a lambda that captures nothing, such as
+// `(int x) => x`. We read the checked declaration because the IR type may be a specialization.
+static bool isCaptureFreeLambdaType(ASTBuilder* astBuilder, Type* type)
 {
     auto declRefType = as<DeclRefType>(type);
     if (!declRefType)
         return false;
-    auto structDeclRef = declRefType->getDeclRef().as<StructDecl>();
-    if (!structDeclRef)
+    auto lambdaDeclRef = declRefType->getDeclRef().as<LambdaDecl>();
+    if (!lambdaDeclRef)
         return false;
-    auto decl = structDeclRef.getDecl();
-    if (decl->aliasedType || decl->hasModifier<IntrinsicTypeModifier>() ||
-        decl->hasModifier<BuiltinTypeModifier>() || findBaseStructType(astBuilder, structDeclRef))
-        return false;
-    return getMembersOfType<VarDecl>(astBuilder, structDeclRef, MemberFilterStyle::Instance)
+    // A lambda inside `apply<T>` lowers to an IRSpecialize, and its IRStructType may still be
+    // acquiring its fields while we lower its constructor, so the captures come from the
+    // lambda declaration.
+    return getMembersOfType<VarDecl>(astBuilder, lambdaDeclRef, MemberFilterStyle::Instance)
         .isEmpty();
 }
 
@@ -15295,7 +15293,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                         auto allocatedObj = subContext->irBuilder->emitAllocObj(irResultType);
                         subContext->irBuilder->emitStore(thisVar, allocatedObj);
                     }
-                    else if (isFieldlessStructType(
+                    else if (isCaptureFreeLambdaType(
                                  subContext->astBuilder,
                                  constructorDecl->returnType.type))
                     {
@@ -17579,6 +17577,24 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
         // its operands alive through obfuscation DCE, even though no function refers to it yet.
         // Linking will attach this occurrence's layout to its own exported function.
         builder->addKeepAliveDecoration(targetEntryPoint.irLayout);
+    }
+
+    // A deserialized entry point has no AST layout to lower. When the program also contains the
+    // same function from source, as when `main.slang` is compiled with `-r main.slang-module`,
+    // both occurrences denote one entry point, so the deserialized occurrence shares its layout.
+    for (auto& targetEntryPoint : programLayout->entryPoints)
+    {
+        if (targetEntryPoint.irLayout || targetEntryPoint.layout->entryPoint)
+            continue;
+        for (auto& sourceEntryPoint : programLayout->entryPoints)
+        {
+            if (sourceEntryPoint.irLayout &&
+                sourceEntryPoint.mangledName == targetEntryPoint.mangledName)
+            {
+                targetEntryPoint.irLayout = sourceEntryPoint.irLayout;
+                break;
+            }
+        }
     }
 
     // Lets strip and run DCE here

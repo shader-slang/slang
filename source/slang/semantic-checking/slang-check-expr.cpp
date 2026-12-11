@@ -3561,6 +3561,16 @@ Expr* SemanticsVisitor::CheckSimpleSubscriptExpr(IndexExpr* subscriptExpr, Type*
     return subscriptExpr;
 }
 
+/// Return true if `applyBwd`, a function's `apply_bwd` member, copies a user-written `__apply`
+/// function extension instead of being derived from the primal function or a legacy `bwd_diff`.
+static bool isUserProvidedBackwardApply(Val* applyBwd)
+{
+    // `_funcExtensionApply` synthesizes `apply_bwd = FunctionCopy(userApplyFunc)`; every other
+    // producer of `apply_bwd` names a derivation such as `BackwardDifferentiatePrimal`.
+    auto synthesized = as<SynthesizedFuncDecl>(as<DeclRefBase>(applyBwd)->getDecl());
+    return synthesized && synthesized->irOp == kIROp_FunctionCopy;
+}
+
 void registerAssociatedMethods(SemanticsVisitor* context, DeclRef<Decl> declRef)
 {
     // A subscript or property denotes storage, while its accessors are the functions that are
@@ -3628,13 +3638,19 @@ void registerAssociatedMethods(SemanticsVisitor* context, DeclRef<Decl> declRef)
                 AnnotationKind::FwdDiffBackwardDerivativeWitnessTable);
         }
 
-        if (maybeRegisterVal(
+        if (auto applyBwdVal = maybeRegisterVal(
                 context,
                 funcAsType,
                 declRef.declRefBase,
                 context->getName("apply_bwd"),
                 AnnotationKind::BackwardDerivativeApply))
         {
+            if (isUserProvidedBackwardApply(applyBwdVal))
+                context->getParentDifferentiableAttribute()->addAssocVal(
+                    declRef.declRefBase,
+                    (SlangInt)AnnotationKind::UserBackwardDerivativeApply,
+                    applyBwdVal);
+
             auto bwdCallableType = as<DeclRefBase>(maybeRegisterVal(
                 context,
                 funcAsType,

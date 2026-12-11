@@ -1,6 +1,9 @@
 // TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
 // TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -output-using-type
-// TEST:SIMPLE:-target dxil -entry computeMain -stage compute -g3 -O0
+// TEST:SIMPLE(filecheck=DXIL):-target dxil-assembly -entry computeMain -stage compute -g3 -O0
+
+// With full debug information, DXC accepts the HLSL that describes the pack parameters' variables.
+// DXIL: define void @computeMain()
 
 void writePack<each T>(Tuple<expand each T> source, out expand each T values)
 {

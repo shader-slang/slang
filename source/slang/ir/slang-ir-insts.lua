@@ -3252,7 +3252,8 @@ local insts = {
 			min_operands = 2,
 		},
 	},
-	-- Declares that a debug variable lives at an address; operands are the debug variable and the address.
+	-- Declares that a debug variable lives at an address; operands are the debug variable, or an access chain
+	-- into it that names a fragment, and the address.
 	{
 		DebugDeclare = {
 			min_operands = 2,

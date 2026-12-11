@@ -3465,9 +3465,12 @@ static void widenNarrowAccessChainIndices(IRModule* module, TargetRequest* targe
 /// OpDebugDeclare cannot name a part of that storage: its Indexes operand selects a part of the
 /// debug variable, not a part of the storage. Consider `bump(s.b)` with
 /// `void bump(inout float4 q)` inlined: the declaration of `q` names the `b` field of `s`, so it
-/// is not expressible, and neither is one that names a storage-buffer element.
+/// is not expressible, and neither is one that names a storage-buffer element. We emit no Indexes,
+/// so a declaration of one element of a parameter pack's variable is not expressible either.
 static bool isDebugDeclareExpressibleInSPIRV(IRDebugDeclare* debugDeclare)
 {
+    if (!as<IRDebugVar>(debugDeclare->getDebugVar()))
+        return false;
     auto address = debugDeclare->getAddress();
     if (auto param = as<IRParam>(address))
     {

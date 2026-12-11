@@ -2288,6 +2288,10 @@ struct DiffTransposePass
             }
         };
 
+        // The forward pass gives an existential a differential only when its interface is
+        // differentiable, so its gradient is at least a zero of `IDifferentiable`.
+        SLANG_RELEASE_ASSERT(revValue);
+
         auto diffType = fwdInst->getOperand(0)->getDataType();
         if (isExistentialType(diffType))
         {

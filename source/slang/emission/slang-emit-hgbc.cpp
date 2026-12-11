@@ -1525,13 +1525,15 @@ struct HGBCEmitter
         return nullptr;
     }
 
-    /// Returns the declaration of `debugVariable`, or null if the variable is described by values.
-    /// resolveDebugDeclares has removed the values of a declared variable before emission.
-    static IRDebugDeclare* findDebugDeclare(IRDebugVar* debugVariable)
+    /// Returns the declaration of the debug variable or variable fragment at `debugVarAddr`, or
+    /// null if it is described by values. resolveDebugDeclares has removed the values of a declared
+    /// variable before emission.
+    static IRDebugDeclare* findDebugDeclare(IRInst* debugVarAddr)
     {
-        for (auto use = debugVariable->firstUse; use; use = use->nextUse)
+        for (auto use = debugVarAddr->firstUse; use; use = use->nextUse)
         {
-            if (auto debugDeclare = as<IRDebugDeclare>(use->getUser()))
+            auto debugDeclare = as<IRDebugDeclare>(use->getUser());
+            if (debugDeclare && debugDeclare->getDebugVar() == debugVarAddr)
                 return debugDeclare;
         }
         return nullptr;
@@ -1553,17 +1555,56 @@ struct HGBCEmitter
         return addressType;
     }
 
+    /// Returns the type that describes `debugVariable` in HGBC: its value type, in which each part
+    /// that a `DebugDeclare` binds to storage is a reference (see `getDeclaredReferenceType`).
+    static IRType* getDebugVariableType(IRBuilder& irBuilder, IRDebugVar* debugVariable)
+    {
+        if (auto debugDeclare = findDebugDeclare(debugVariable))
+            return getDeclaredReferenceType(irBuilder, debugDeclare);
+
+        auto valueType = tryGetPointedToType(&irBuilder, debugVariable->getDataType());
+
+        // insertDebugValueStore declares the elements of a parameter pack one by one, so the
+        // fields of a tuple variable such as `values` in
+        // `void update<each T>(__ref expand each T values)` can be declared individually. Those
+        // fields become references, and the other fields keep their value types.
+        Dictionary<IRStructKey*, IRType*> declaredFieldTypes;
+        for (auto use = debugVariable->firstUse; use; use = use->nextUse)
+        {
+            auto fieldAddress = as<IRFieldAddress>(use->getUser());
+            if (!fieldAddress || fieldAddress->getBase() != debugVariable)
+                continue;
+            if (auto debugDeclare = findDebugDeclare(fieldAddress))
+            {
+                declaredFieldTypes[cast<IRStructKey>(fieldAddress->getField())] =
+                    getDeclaredReferenceType(irBuilder, debugDeclare);
+            }
+        }
+        if (declaredFieldTypes.getCount() == 0)
+            return valueType;
+
+        auto valueStructType = as<IRStructType>(valueType);
+        SLANG_RELEASE_ASSERT(valueStructType);
+        irBuilder.setInsertBefore(getParentFunc(debugVariable));
+        auto structType = irBuilder.createStructType();
+        if (auto nameHint = valueStructType->findDecoration<IRNameHintDecoration>())
+            irBuilder.addNameHintDecoration(structType, nameHint->getNameOperand());
+        for (auto field : valueStructType->getFields())
+        {
+            IRType* fieldType = field->getFieldType();
+            declaredFieldTypes.tryGetValue(field->getKey(), fieldType);
+            irBuilder.createStructField(structType, field->getKey(), fieldType);
+        }
+        return structType;
+    }
+
     SlangResult emitDebugVariable(IRDebugVar* debugVariable)
     {
         if (!debugVariable->getSource() || !debugVariable->getScope())
             return SLANG_OK;
 
         IRBuilder irBuilder(debugVariable);
-        IRType* variableType = nullptr;
-        if (auto debugDeclare = findDebugDeclare(debugVariable))
-            variableType = getDeclaredReferenceType(irBuilder, debugDeclare);
-        else
-            variableType = tryGetPointedToType(&irBuilder, debugVariable->getDataType());
+        IRType* variableType = getDebugVariableType(irBuilder, debugVariable);
         if (!variableType)
             return SLANG_OK;
 
@@ -1679,16 +1720,31 @@ struct HGBCEmitter
         return SLANG_OK;
     }
 
-    /// Emits `debugDeclare` as the binding of its variable's reference (see
-    /// `getDeclaredReferenceType`) to the declared address.
+    /// Emits `debugDeclare` as the binding of its variable's reference, or of the reference field
+    /// that it declares (see `getDebugVariableType`), to the declared address.
     SlangResult emitDebugDeclare(IRDebugDeclare* debugDeclare)
     {
-        HGBCId variableId = getDebugVariableId(debugDeclare->getDebugVar());
+        List<IRInst*> accessChain;
+        IRInst* rootVariable = getRootAddr(debugDeclare->getDebugVar(), accessChain);
+        HGBCId variableId = getDebugVariableId(rootVariable);
         if (!variableId)
             return SLANG_OK;
+
+        List<uint32_t> path;
+        if (accessChain.getCount() != 0)
+        {
+            SLANG_RELEASE_ASSERT(accessChain.getCount() == 1);
+            IRBuilder irBuilder(debugDeclare);
+            HGBCId referenceTypeId = 0;
+            SLANG_RETURN_ON_FAIL(
+                lowerType(getDeclaredReferenceType(irBuilder, debugDeclare), referenceTypeId));
+            path.add(referenceTypeId);
+            path.add(getFieldNameId(cast<IRStructKey>(accessChain[0])));
+        }
+
         HGBCId addressId = 0;
         tryGetDebugValueId(debugDeclare->getAddress(), addressId);
-        builder.emitDebugValue(variableId, addressId, List<uint32_t>());
+        builder.emitDebugValue(variableId, addressId, path);
         return SLANG_OK;
     }
 

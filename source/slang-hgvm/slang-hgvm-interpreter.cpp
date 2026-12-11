@@ -6218,9 +6218,13 @@ DESTINATION_TYPE fragmentMain(
         if (!destinationView)
             fail("HGVM RHI failed to create a texture blit destination view");
 
+        // The blit overwrites every destination texel, but the destination may never have been
+        // initialized: D3D12 requires a render target in a non-zeroed heap to be cleared before
+        // its first draw, and RHI does not express DontCare as a discard. A load-op clear
+        // initializes the attachment on every backend at no extra pass.
         rhi::RenderPassColorAttachment attachment = {};
         attachment.view = destinationView;
-        attachment.loadOp = rhi::LoadOp::DontCare;
+        attachment.loadOp = rhi::LoadOp::Clear;
         attachment.storeOp = rhi::StoreOp::Store;
         rhi::RenderPassDesc passDesc = {};
         passDesc.colorAttachments = &attachment;
@@ -6288,6 +6292,48 @@ DESTINATION_TYPE fragmentMain(
         finishDeviceOperation();
     }
 
+    /// Clears depth and stencil aspects of `range` with one load-op-clear render pass per
+    /// subresource. Every backend implements attachment clears, while the encoder-level
+    /// depth/stencil clear is unavailable on WebGPU.
+    void clearDepthStencilWithRenderPasses(
+        Texture2DObject* texture,
+        const rhi::SubresourceRange& range,
+        bool clearDepth,
+        float depth,
+        bool clearStencil,
+        uint8_t stencil)
+    {
+        rhi::ICommandEncoder* commandEncoder = getPendingCommandEncoder();
+        for (uint32_t layer = range.layer; layer < range.layer + range.layerCount; ++layer)
+        {
+            for (uint32_t mip = range.mip; mip < range.mip + range.mipCount; ++mip)
+            {
+                rhi::TextureViewDesc viewDesc = {};
+                viewDesc.subresourceRange = {layer, 1, mip, 1};
+                ComPtr<rhi::ITextureView> view =
+                    device->createTextureView(texture->resource, viewDesc);
+                if (!view)
+                    fail("HGVM RHI failed to create a depth/stencil clear view");
+
+                rhi::RenderPassDepthStencilAttachment attachment = {};
+                attachment.view = view;
+                attachment.depthLoadOp = clearDepth ? rhi::LoadOp::Clear : rhi::LoadOp::Load;
+                attachment.depthStoreOp = rhi::StoreOp::Store;
+                attachment.depthClearValue = depth;
+                attachment.stencilLoadOp = clearStencil ? rhi::LoadOp::Clear : rhi::LoadOp::Load;
+                attachment.stencilStoreOp = rhi::StoreOp::Store;
+                attachment.stencilClearValue = stencil;
+                rhi::RenderPassDesc passDesc = {};
+                passDesc.depthStencilAttachment = &attachment;
+                rhi::IRenderPassEncoder* pass = commandEncoder->beginRenderPass(passDesc);
+                if (!pass)
+                    fail("HGVM RHI failed to begin a depth/stencil clear pass");
+                pass->end();
+                pendingBatch.holds.textureViews.add(view);
+            }
+        }
+    }
+
     /// Clears selected whole subresources in command order, independently of draw state.
     /// Counts use the RHI all-remaining sentinel. Validate before subtracting or asking RHI to
     /// normalize the range, so invalid input is rejected rather than silently clamped.
@@ -6323,8 +6369,8 @@ DESTINATION_TYPE fragmentMain(
                 fail("HGVM depth clear value must be finite and in [0, 1]");
             if (clearStencil && value.depthStencil.stencil > 255)
                 fail("HGVM stencil clear value must be in [0, 255]");
-            getPendingCommandEncoder()->clearTextureDepthStencil(
-                texture->resource,
+            clearDepthStencilWithRenderPasses(
+                texture,
                 range,
                 clearDepth,
                 value.depthStencil.depth,

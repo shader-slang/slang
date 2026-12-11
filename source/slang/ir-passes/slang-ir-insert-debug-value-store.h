@@ -8,10 +8,16 @@ namespace Slang
 {
 struct IRModule;
 struct IRInst;
+struct IRFunc;
 struct IRDebugDeclare;
 
-/// Emits declarations and value bindings for source variables of every type in the module.
+/// Emits declarations and value bindings for the source variables in the module whose types the
+/// debug information can describe.
 void insertDebugValueStore(IRModule* module);
+
+/// Renumbers the parameter debug variables of `func` after a pass changed its parameter list;
+/// `newArgIndices[i]` is the new index of old parameter `i`, or -1 when it was removed.
+void remapDebugVarArgIndices(IRFunc* func, ArrayView<Index> newArgIndices);
 
 /// Splits a pack's debug binding into existing element fragments when its parameters expand.
 void expandDebugValuePackBindings(IRInst* packValue, ArrayView<IRInst*> elements);
