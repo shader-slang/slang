@@ -223,7 +223,8 @@ class Node
     }
 }
 
-// The second assignment to `first` starts a new run, which covers every field.
+// The second assignment to `first` overwrites the first one, which ends the initialization, so
+// these assignments stay separate stores.
 int assignedTwiceInARow(Counter a, Counter b)
 {
     Pair pair;

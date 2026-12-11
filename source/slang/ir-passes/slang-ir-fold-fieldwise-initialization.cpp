@@ -339,6 +339,9 @@ struct FieldwiseInitializationFolder
     }
 };
 
+// Fold the field-wise initialization of every variable of `func` whose type is a struct that
+// holds a counted reference; only for those does the ownership pass add work to separate stores.
+// A variable whose first accesses do not assign every field is left as it is.
 void foldFieldwiseInitializationInFunc(IRFunc* func, ExplicitOwnershipContext& ownershipContext)
 {
     List<IRVar*> vars;
