@@ -1962,6 +1962,36 @@ IRInst* emitLoopBlocks(
     return loopParam;
 }
 
+IRBlock* splitBlockAt(IRInsertLoc insertLoc)
+{
+    IRBuilder builder(insertLoc.getInst());
+    builder.setInsertBefore(insertLoc.getInst());
+    if (insertLoc.getMode() == IRInsertLoc::Mode::Before)
+    {
+        auto newBlock = builder.emitBlock();
+        for (auto inst = insertLoc.getInst(); inst;)
+        {
+            auto nextInst = inst->getNextInst();
+            inst->insertAtEnd(newBlock);
+            inst = nextInst;
+        }
+        return newBlock;
+    }
+    if (insertLoc.getMode() == IRInsertLoc::Mode::AtEnd)
+    {
+        // Nothing to split, just return a new block.
+        return builder.emitBlock();
+    }
+    else if (insertLoc.getMode() == IRInsertLoc::Mode::AtStart)
+    {
+        return insertLoc.getBlock();
+    }
+    else
+    {
+        SLANG_UNIMPLEMENTED_X("splitBlockAt: unsupported insert loc mode");
+    }
+}
+
 void sortBlocksInFunc(IRGlobalValueWithCode* func)
 {
     auto order = getReverseMirroredPostorder(func);
@@ -2860,6 +2890,22 @@ IRParam* getParamAt(IRBlock* block, UIndex ii)
     SLANG_UNEXPECTED("ii >= paramCount");
 }
 
+List<IRParam*> collectParams(IRBlock* block)
+{
+    List<IRParam*> params;
+    for (auto param : block->getParams())
+        params.add(param);
+    return params;
+}
+
+List<IRParam*> collectParams(IRGlobalValueWithParams* func)
+{
+    List<IRParam*> params;
+    for (auto param : func->getParams())
+        params.add(param);
+    return params;
+}
+
 UnownedStringSlice getBasicTypeNameHint(IRType* basicType)
 {
     switch (basicType->getOp())
@@ -3718,6 +3764,18 @@ bool isArtificialInst(IRInst* inst)
         return false;
 
     return inst->findDecoration<IRArtificialDecoration>() != nullptr;
+}
+
+bool isLoadForKeepAliveMarker(IRInst* inst)
+{
+    if (!as<IRLoad>(inst) || !inst->hasUses())
+        return false;
+    for (auto use = inst->firstUse; use; use = use->nextUse)
+    {
+        if (use->getUser()->getOp() != kIROp_KeepAliveUntilHere)
+            return false;
+    }
+    return true;
 }
 
 bool isDebugInfoInst(IRInst* inst)

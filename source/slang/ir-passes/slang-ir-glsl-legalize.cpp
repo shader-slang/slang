@@ -1,6 +1,7 @@
 // slang-ir-glsl-legalize.cpp
 #include "slang-ir-glsl-legalize.h"
 
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-inst-pass-base.h"
 #include "slang-ir-single-return.h"
 #include "slang-ir-specialize-function-call.h"
@@ -5035,6 +5036,10 @@ void legalizeEntryPointForGLSL(
         invokePatchConstantFuncInHullShader(&context, codeGenContext, scalarizedGlobalOutput);
     }
 
+    // The parameters of the entry point become global inputs and outputs below, so none of
+    // their debug variables remains an argument.
+    auto originalParams = collectParams(func);
+
     // Special handling for ray tracing shaders
     switch (stage)
     {
@@ -5100,6 +5105,7 @@ void legalizeEntryPointForGLSL(
             pp->removeAndDeallocate();
             pp = next;
         }
+        remapDebugVarArgIndices(func, originalParams.getArrayView());
     }
 
     // Finally, we need to patch up the type of the entry point,

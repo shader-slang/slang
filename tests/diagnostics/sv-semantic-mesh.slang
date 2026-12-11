@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK): -target spirv -skip-spirv-validation
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Test system value semantic validation for mesh shaders.
 // Mesh shaders have specific allowed inputs and outputs.

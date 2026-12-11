@@ -593,6 +593,13 @@ struct IRTypeLegalizationContext
     // when legalization has done
     OrderedHashSet<IRInst*> replacedInstructions;
 
+    // New argument indices of the parameter debug variables of each function whose parameter
+    // list legalization changed, indexed by the old index (see `remapDebugVarArgIndices`). We
+    // apply them after legalization, because the pass schedules an instruction only once all of
+    // its operands are processed, so a new index operand created during the pass would keep its
+    // debug variable from being legalized.
+    Dictionary<IRFunc*, List<Index>> debugVarArgIndexRemaps;
+
     Dictionary<IRType*, LegalType> mapTypeToLegalType;
 
     /// Map a function to information about how it was legalized.

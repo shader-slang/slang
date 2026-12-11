@@ -23,6 +23,8 @@
 // * "Destroy functions" completes the function that the front end generates for each class,
 //   which is processed like any other function: the fields of an object are released before the
 //   object is freed.
+// * "Lifetimes of local variables" decides which of the `keepAliveUntilHere` markers that
+//   lowering emitted for local variables extend the lifetime of a value.
 //
 // The pass counts the references of a value as a whole. It emits one `retain` or `release` for
 // a value of any reference-holding type, such as a struct with a class-typed field, and
@@ -105,6 +107,11 @@ struct UserList
 /// reference, so that every reference in a value it builds is null.
 struct NullReferencePolicy : DefaultConstructLeafPolicy
 {
+    explicit NullReferencePolicy(ExplicitOwnershipContext& context)
+        : m_context(context)
+    {
+    }
+
     IRInst* emitLeafValue(IRBuilder& builder, IRType* type) const override
     {
         if (unwrapAttributedType(type)->getOp() == kIROp_ClassType)
@@ -113,31 +120,64 @@ struct NullReferencePolicy : DefaultConstructLeafPolicy
         // The builder also asks about every other type it has no default value for, such as
         // an array without a known element count. It would leave a reference in a value of
         // such a type undefined, so none of them may hold one.
-        SLANG_RELEASE_ASSERT(!holdsCountedReferences(type));
+        SLANG_RELEASE_ASSERT(!holdsCountedReferences(m_context, type));
         return nullptr;
     }
+
+    // What the pass has found out about types; see `ExplicitOwnershipContext`.
+    ExplicitOwnershipContext& m_context;
 };
 
-struct ExplicitOwnershipContext
+/// Remove `keepAlive`, a `keepAliveUntilHere` marker, together with the `load` that reads a
+/// variable only for the marker.
+void removeKeepAliveMarker(IRInst* keepAlive)
 {
-    explicit ExplicitOwnershipContext(IRModule* module)
-        : m_module(module)
+    auto value = keepAlive->getOperand(0);
+    keepAlive->removeAndDeallocate();
+
+    // The marker of a variable that stays in memory reads the variable. The `load` is a use of
+    // the variable like any other, so it goes away together with the marker.
+    if (as<IRLoad>(value) && !value->hasUses())
+        value->removeAndDeallocate();
+}
+
+/// Return the `keepAliveUntilHere` markers of `func`.
+List<IRInst*> collectKeepAliveMarkers(IRFunc* func)
+{
+    List<IRInst*> keepAlives;
+    for (auto block : func->getBlocks())
     {
+        for (auto inst : block->getChildren())
+        {
+            if (inst->getOp() == kIROp_KeepAliveUntilHere)
+                keepAlives.add(inst);
+        }
     }
+    return keepAlives;
+}
 
-    // ## Reference-holding types
-
-    /// Return whether a value of `type` holds at least one counted reference. We cache the
-    /// answer of `holdsCountedReferences`, because the pass asks it for every instruction.
-    bool containsReference(IRInst* type)
+/// Remove the `keepAliveUntilHere` markers among the descendants of `parent`.
+void removeKeepAliveMarkersIn(IRInst* parent)
+{
+    IRInst* next = nullptr;
+    for (auto child = parent->getFirstChild(); child; child = next)
     {
-        if (!type)
-            return false;
-        if (auto cached = m_containsReferenceCache.tryGetValue(type))
-            return *cached;
-        bool result = holdsCountedReferences((IRType*)type);
-        m_containsReferenceCache[type] = result;
-        return result;
+        next = child->getNextInst();
+        if (child->getOp() == kIROp_KeepAliveUntilHere)
+            removeKeepAliveMarker(child);
+        else
+            removeKeepAliveMarkersIn(child);
+    }
+}
+
+/// Implements `insertExplicitOwnership`: plans and inserts the `retain` and `release`
+/// instructions of one function at a time. The answers about types live in the shared
+/// `ExplicitOwnershipContext`, and the remaining state describes the function in progress.
+struct ExplicitOwnershipPass
+{
+    ExplicitOwnershipPass(IRModule* module, ExplicitOwnershipContext& context)
+        : m_module(module), m_context(context), m_nullReferencePolicy(context)
+    {
     }
 
     // ## Destroy functions
@@ -146,33 +186,82 @@ struct ExplicitOwnershipContext
     /// object hold.
     void emitFieldReleasesBefore(IRInst* freeObject)
     {
-        // The front end generates the destroy function of a class with a body that only frees
-        // the object. Consider `class Node { int value; Node next; }`:
+        // The front end generates the destroy function of a class without the releases of the
+        // fields, because only the specialized class tells which fields hold references.
+        // Consider:
         //
-        //     func Node.$destroy(%this : Node)
+        //     class Connection
         //     {
+        //         Socket socket;
+        //         Buffer buffer;
+        //         __deinit { socket.close(); }
+        //     }
+        //
+        //     func Connection.$destroy(%this : Connection)
+        //     {
+        //         beginDeinit(%this)
+        //         call Connection.$deinit(%this)
+        //         endDeinit(%this)
         //         freeObject(%this)
         //         return
         //     }
         //
         // `freeObject` ends the lifetime of the fields of the object, as the last use of a
-        // variable ends the lifetime of the variable, so we release the references that `next`
-        // holds first. Releasing `next` may destroy the next node in turn; each back end
-        // decides how deep such nested destruction may go before it defers objects to a
-        // worklist.
+        // variable ends the lifetime of the variable, so we release the references that the
+        // fields hold in front of it:
+        //
+        //         endDeinit(%this)
+        //         release(load(get_field_addr(%this, socket)))
+        //         release(load(get_field_addr(%this, buffer)))
+        //         freeObject(%this)
+        //
+        // The deinitializer has run by then, so it still finds a value in every field. The
+        // fields are released in the order of their declarations. Releasing a field may
+        // destroy the object it refers to in turn; each back end decides how deep such nested
+        // destruction may go before it defers objects to a worklist.
         auto object = freeObject->getOperand(0);
         auto classType = cast<IRClassType>(unwrapAttributedType(object->getDataType()));
 
         IRBuilder builder(m_module);
         builder.setInsertBefore(freeObject);
+
         for (auto field : classType->getFields())
         {
             auto fieldType = field->getFieldType();
-            if (!containsReference(fieldType))
+            if (!holdsCountedReferences(m_context, fieldType))
                 continue;
             // The fields of an object are addressed through the reference to it.
             auto fieldAddress = builder.emitFieldAddress(object, field->getKey());
             builder.emitRelease(builder.emitLoad(fieldAddress));
+        }
+    }
+
+    // ## Lifetimes of local variables
+
+    /// Remove the `keepAliveUntilHere` markers of `func` whose effect the program cannot observe:
+    /// the ones that delay a release that runs no code of the program.
+    void removeUnobservableKeepAliveMarkers(IRFunc* func)
+    {
+        // Lowering marks where each local variable that holds a class reference goes out of
+        // scope or is assigned, without knowing what the release of its value does. Consider:
+        //
+        //     void run()
+        //     {
+        //         let guard = new Guard();    // `Guard` declares `__deinit`
+        //         let node = new Node(1);     // `Node` does not
+        //         work();
+        //     }
+        //
+        // Releasing `guard` runs a deinitializer, and the program can tell whether that
+        // happens before or after `work()`, so the marker for `guard` at the end of the
+        // function keeps the object alive until there. Releasing `node` only frees memory,
+        // which the program cannot observe, so we remove its marker and the node is released
+        // after its last use, as early as possible.
+        for (auto keepAlive : collectKeepAliveMarkers(func))
+        {
+            auto value = keepAlive->getOperand(0);
+            if (!canReleaseRunUserCode(m_context, value->getDataType()))
+                removeKeepAliveMarker(keepAlive);
         }
     }
 
@@ -184,7 +273,7 @@ struct ExplicitOwnershipContext
     {
         if (!as<IRUndefined>(value) && value->getOp() != kIROp_DefaultConstruct)
             return false;
-        return containsReference(value->getDataType());
+        return holdsCountedReferences(m_context, value->getDataType());
     }
 
     /// Replace every value with undefined references that `code` uses with a value of the same
@@ -257,7 +346,7 @@ struct ExplicitOwnershipContext
     {
         SLANG_ASSERT(!globalVar->getFirstBlock());
         auto valueType = globalVar->getDataType()->getValueType();
-        if (!containsReference(valueType))
+        if (!holdsCountedReferences(m_context, valueType))
             return;
 
         // Consider a generic function that declares `static T last;` and assigns
@@ -651,6 +740,11 @@ struct ExplicitOwnershipContext
         //    read before it is written starts out holding no references, a `store` releases the
         //    value it overwrites, and a `freeObject` releases the fields of the object first.
         //
+        // A `keepAliveUntilHere` marker that extends a lifetime is a use of its operand in steps
+        // 1 to 3, like a call that takes the operand as an argument, so the release that step 3
+        // plans for the value comes after the marker. The markers are removed once the plan is
+        // applied.
+        //
         // The function then reads:
         //
         //     block %entry:
@@ -689,6 +783,11 @@ struct ExplicitOwnershipContext
         m_borrowedProjections.clear();
         m_retainAfter.clear();
 
+        // A marker that remains delays a release that the program can observe. It is an
+        // instruction that uses its operand, so the steps below release the operand behind it.
+        removeUnobservableKeepAliveMarkers(func);
+        auto keepAlives = collectKeepAliveMarkers(func);
+
         // The steps below retain and release the values they find, which is safe only for a
         // value with defined references, so the undefined ones are replaced first. The values
         // that replace them are classified and counted like any other value.
@@ -715,7 +814,7 @@ struct ExplicitOwnershipContext
             {
                 if (auto store = as<IRStore>(inst))
                 {
-                    if (containsReference(store->getVal()->getDataType()))
+                    if (holdsCountedReferences(m_context, store->getVal()->getDataType()))
                         stores.add(store);
                     continue;
                 }
@@ -726,11 +825,11 @@ struct ExplicitOwnershipContext
                 }
                 if (auto variable = as<IRVar>(inst))
                 {
-                    if (containsReference(variable->getDataType()->getValueType()))
+                    if (holdsCountedReferences(m_context, variable->getDataType()->getValueType()))
                         variables.add(variable);
                     continue;
                 }
-                if (!containsReference(inst->getDataType()))
+                if (!holdsCountedReferences(m_context, inst->getDataType()))
                     continue;
                 if (as<IRParam>(inst))
                 {
@@ -939,7 +1038,7 @@ struct ExplicitOwnershipContext
         {
             auto update = cast<IRUpdateElement>(inst);
             auto replacedType = update->getElementValue()->getDataType();
-            if (!containsReference(replacedType))
+            if (!holdsCountedReferences(m_context, replacedType))
                 continue;
             builder.setInsertBefore(update);
             auto accessChain = update->getAccessChain();
@@ -950,6 +1049,11 @@ struct ExplicitOwnershipContext
 
         for (auto freeObject : objectFrees)
             emitFieldReleasesBefore(freeObject);
+
+        // Every release is in place behind the marker that delayed it, so the markers have
+        // done their work.
+        for (auto keepAlive : keepAlives)
+            keepAlive->removeAndDeallocate();
     }
 
     void processModule()
@@ -989,7 +1093,8 @@ struct ExplicitOwnershipContext
     }
 
     IRModule* m_module;
-    Dictionary<IRInst*, bool> m_containsReferenceCache;
+    // What the pass has found out about types; see `ExplicitOwnershipContext`.
+    ExplicitOwnershipContext& m_context;
     NullReferencePolicy m_nullReferencePolicy;
 
     // The state below describes the function that `processFunction` is working on.
@@ -1002,48 +1107,34 @@ struct ExplicitOwnershipContext
     Dictionary<IRInst*, Index> m_instOrder;
 };
 
-/// Return whether `type` is a reference type according to `isReference`, or an aggregate with an
-/// element of such a type. The aggregates are the ones whose values hold their elements inline:
-/// structs, arrays and tuples.
-template<typename IsReference>
-bool holdsReferenceOfKind(IRType* type, const IsReference& isReference)
+/// Return the answer that `cache` records for `type`, or the result of `computeAnswer`, which
+/// is then recorded.
+template<typename ComputeAnswer>
+bool getOrComputeAnswer(
+    Dictionary<IRType*, bool>& cache,
+    IRType* type,
+    const ComputeAnswer& computeAnswer)
 {
-    if (!type)
-        return false;
-    if (isReference(type))
-        return true;
-    switch (type->getOp())
-    {
-    case kIROp_StructType:
-        for (auto field : cast<IRStructType>(type)->getFields())
-        {
-            if (holdsReferenceOfKind(field->getFieldType(), isReference))
-                return true;
-        }
-        return false;
-    case kIROp_ArrayType:
-        return holdsReferenceOfKind(cast<IRArrayType>(type)->getElementType(), isReference);
-    case kIROp_TupleType:
-        for (UInt i = 0; i < type->getOperandCount(); i++)
-        {
-            if (holdsReferenceOfKind((IRType*)type->getOperand(i), isReference))
-                return true;
-        }
-        return false;
-    case kIROp_AttributedType:
-        return holdsReferenceOfKind(cast<IRAttributedType>(type)->getBaseType(), isReference);
-    default:
-        return false;
-    }
+    if (auto cachedAnswer = cache.tryGetValue(type))
+        return *cachedAnswer;
+    bool answer = computeAnswer();
+    cache[type] = answer;
+    return answer;
 }
 
 } // namespace
 
-bool holdsCountedReferences(IRType* type)
+bool holdsCountedReferences(ExplicitOwnershipContext& context, IRType* type)
 {
-    return holdsReferenceOfKind(
+    return getOrComputeAnswer(
+        context.holdsCountedReferencesCache,
         type,
-        [](IRType* candidate) { return candidate->getOp() == kIROp_ClassType; });
+        [&]()
+        {
+            return doesTypeOrAnyNestedComponentSatisfyPredicate(
+                type,
+                [](IRType* candidate) { return candidate->getOp() == kIROp_ClassType; });
+        });
 }
 
 bool CountedReferenceOpPolicy::isElementwiseOp(IROp op) const
@@ -1054,20 +1145,113 @@ bool CountedReferenceOpPolicy::isElementwiseOp(IROp op) const
 bool CountedReferenceOpPolicy::doesOpAffectType(IROp op, IRType* type) const
 {
     SLANG_RELEASE_ASSERT(isElementwiseOp(op));
-    return holdsCountedReferences(type);
+    return holdsCountedReferences(m_context, type);
 }
 
-bool holdsComReferences(IRType* type)
+bool holdsComReferences(ExplicitOwnershipContext& context, IRType* type)
 {
-    return holdsReferenceOfKind(
+    return getOrComputeAnswer(
+        context.holdsComReferencesCache,
         type,
-        [](IRType* candidate) { return isComInterfaceType(candidate); });
+        [&]()
+        {
+            return doesTypeOrAnyNestedComponentSatisfyPredicate(
+                type,
+                [](IRType* candidate) { return isComInterfaceType(candidate); });
+        });
 }
 
-void insertExplicitOwnership(IRModule* module)
+/// Return whether the class `classType` has a deinitializer, which destroying an object of the
+/// class runs.
+static bool hasDeinitializer(IRClassType* classType)
 {
-    ExplicitOwnershipContext context(module);
-    context.processModule();
+    // The destroy function of a class is the one place that says what destroying an object of
+    // the class does. The front end emits it with a `beginDeinit` in front of the call of the
+    // deinitializer when the class declares `__deinit`, and without one otherwise.
+    auto destroyDecoration = classType->findDecoration<IRObjectDestroyFunctionDecoration>();
+    SLANG_RELEASE_ASSERT(destroyDecoration);
+    auto destroyFunc = as<IRFunc>(destroyDecoration->getDestroyFunc());
+    SLANG_RELEASE_ASSERT(destroyFunc);
+    for (auto block : destroyFunc->getBlocks())
+    {
+        for (auto inst : block->getChildren())
+        {
+            if (inst->getOp() == kIROp_BeginDeinit)
+                return true;
+        }
+    }
+    return false;
+}
+
+/// Return whether releasing a value of `type` may run a deinitializer, or release a COM
+/// reference, given that the classes in `visitedClasses` are already being examined.
+static bool mayRunDeinitializerOnRelease(
+    ExplicitOwnershipContext& context,
+    IRType* type,
+    HashSet<IRClassType*>& visitedClasses)
+{
+    return doesTypeOrAnyNestedComponentSatisfyPredicate(
+        type,
+        [&](IRType* candidate)
+        {
+            auto classType = as<IRClassType>(candidate);
+            if (!classType)
+                return false;
+
+            // A class can refer to itself, as `class Node { Optional<Node> next; }` does. A class
+            // that we are already examining adds nothing: the answer for it is the answer for
+            // the classes and fields that are still to be visited.
+            if (!visitedClasses.add(classType))
+                return false;
+            if (hasDeinitializer(classType))
+                return true;
+            for (auto field : classType->getFields())
+            {
+                // Freeing an object releases the COM references in its fields, and the object
+                // behind a COM interface can run any code when its last reference is released.
+                auto fieldType = field->getFieldType();
+                if (holdsComReferences(context, fieldType) ||
+                    mayRunDeinitializerOnRelease(context, fieldType, visitedClasses))
+                    return true;
+            }
+            return false;
+        });
+}
+
+bool canReleaseRunUserCode(ExplicitOwnershipContext& context, IRType* type)
+{
+    return getOrComputeAnswer(
+        context.canReleaseRunUserCodeCache,
+        type,
+        [&]()
+        {
+            HashSet<IRClassType*> visitedClasses;
+            return mayRunDeinitializerOnRelease(context, type, visitedClasses);
+        });
+}
+
+void removeKeepAliveMarkers(IRModule* module)
+{
+    removeKeepAliveMarkersIn(module->getModuleInst());
+}
+
+void removeUnobservableKeepAliveMarkers(IRModule* module)
+{
+    // Type legalization changes the types of the module between this pass and
+    // `insertExplicitOwnership`, so the two do not share a context.
+    ExplicitOwnershipContext context;
+    ExplicitOwnershipPass pass(module, context);
+    for (auto inst : module->getGlobalInsts())
+    {
+        if (auto func = as<IRFunc>(inst))
+            pass.removeUnobservableKeepAliveMarkers(func);
+    }
+}
+
+void insertExplicitOwnership(IRModule* module, ExplicitOwnershipContext& context)
+{
+    ExplicitOwnershipPass pass(module, context);
+    pass.processModule();
 }
 
 } // namespace Slang

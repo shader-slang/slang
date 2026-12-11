@@ -139,7 +139,7 @@ against the targets each test declares. CI nightly runs this; locally
 it is optional but recommended via `regenerate.py verify <bundle>`.
 
 ```bash
-./build/Release/bin/slang-test -use-test-server -server-count 4 -test-dir docs/generated/tests
+./build/Release/bin/slang-test -use-test-server -test-dir docs/generated/tests
 ```
 
 Backends the runner doesn't have (GPU runtimes, `dxc.exe`, Apple

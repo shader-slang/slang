@@ -1415,6 +1415,22 @@ void __wgsl_check_sample_texture()
         "WGSL can only sample (Sample, SampleLevel, SampleGrad, SampleBias) a float texture: use Load to read an integer texture");
 }
 
+// GLSL 4.00 includes GL_ARB_texture_cube_map_array. Earlier GLSL versions need the extension
+// for samplerCubeArray and samplerCubeArrayShadow. The GLSL path of each texture method calls
+// this function. After specialization, only a cube array texture keeps the requirement, so
+// only that texture requires the extension.
+__glsl_extension(GL_ARB_texture_cube_map_array)
+[require(glsl, texture_sm_4_1)]
+void __glsl_requireCubeMapArray<Shape: __ITextureShape, let isArray:int>()
+{
+    __target_switch
+    {
+    case glsl:
+        if (Shape.flavor == $(SLANG_TEXTURE_CUBE) && isArray == 1)
+            __requireCapability(GL_ARB_texture_cube_map_array);
+    }
+}
+
 //@public:
 
 __generic<T:ITexelElement, Shape: __ITextureShape, let isArray:int, let isMS:int, let sampleCount:int, let isShadow:int, let format:int>
@@ -1451,6 +1467,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         case metal:
             return __getTexture().CalculateLevelOfDetail(__getSampler(), location);
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "textureQueryLod($0, $1).x";
         case spirv:
             return (spirv_asm [__assumeValidResourceOperands]
@@ -1477,6 +1494,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         case metal:
             return __getTexture().CalculateLevelOfDetailUnclamped(__getSampler(), location);
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "textureQueryLod($0, $1).y";
         case spirv:
             return (spirv_asm [__assumeValidResourceOperands]
@@ -1538,6 +1556,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
             case metal:
                 return __getTexture().Sample(__getSampler(), location);
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctexture($0, $1)$z";
             case cuda:
                 if (isArray != 0)
@@ -1729,6 +1748,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
             case metal:
                 return __getTexture().SampleBias(__getSampler(), location, bias);
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctexture($0, $1, $2)$z";
             case spirv:
                 return spirv_asm [__assumeValidResourceOperands]
@@ -1809,6 +1829,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             if (Shape.dimensions == 1 && isArray == 0)
             {
                 return __glsl_texture_1d_shadow(this, __makeVector(__makeVector(location, 0.0), compareValue));
@@ -1853,6 +1874,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         case wgsl:
             return __getTexture().SampleCmpLevelZero(__getComparisonSampler(), location, compareValue);
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             if (!__targetHasImplicitDerivatives())
             {
                 if (Shape.dimensions == 1 && isArray == 0)
@@ -2002,6 +2024,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             // Note: the baseline requirement texture_sm_4_1 corresponds to GLSL 1.50, which covers the following variants:
             // - float textureLod(sampler1DShadow sampler, vec3 P, float lod)
             // - float textureLod(sampler1DArrayShadow sampler, vec3 P, float lod)
@@ -2228,6 +2251,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             // GLSL's texture(sampler, P, bias) is core (GLSL 1.50) for sampler1DShadow,
             // sampler1DArrayShadow, sampler2DShadow and samplerCubeShadow; GL_EXT_texture_shadow_lod
             // only adds the sampler2DArrayShadow and samplerCubeArrayShadow bias variants. Route
@@ -2358,6 +2382,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
             case metal:
                 return __getTexture().SampleGrad(__getSampler(), location, gradX, gradY);
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctextureGrad($0, $1, $2, $3)$z";
             case cuda:
                 // The 'tex*Grad<T>' CUDA runtime built-ins have no half or 3-component texel
@@ -2552,6 +2577,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
             case metal:
                 return __getTexture().SampleLevel(__getSampler(), location, level);
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctextureLod($0, $1, $2)$z";
             case cuda:
                 // The 'tex*Lod<T>' CUDA runtime built-ins below are specialized only
@@ -2725,6 +2751,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             if (!__targetHasImplicitDerivatives())
                 __intrinsic_asm "$ctexture($0, $1)$z";
             break;
@@ -2809,6 +2836,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,access,isShadow,0,format>
         case metal:
             __intrinsic_asm ".calculate_clamped_lod";
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "textureQueryLod($p, $2).x";
         case spirv:
             let sampledImage = __makeCombinedTextureSampler(this, s);
@@ -2833,6 +2861,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,access,isShadow,0,format>
         case metal:
             __intrinsic_asm ".calculate_unclamped_lod";
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "textureQueryLod($p, $2).y";
         case spirv:
             let sampledImage = __makeCombinedTextureSampler(this, s);
@@ -2857,6 +2886,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,access,isShadow,0,format>
         case metal:
             __intrinsic_asm ".calculate_clamped_lod";
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "textureQueryLod($p, $2).x";
         case spirv:
             let sampledImage = __makeCombinedTextureSampler(this, s);
@@ -2881,6 +2911,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,access,isShadow,0,format>
         case metal:
             __intrinsic_asm ".calculate_unclamped_lod";
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "textureQueryLod($p, $2).y";
         case spirv:
             let sampledImage = __makeCombinedTextureSampler(this, s);
@@ -3038,6 +3069,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
                 // TODO: This needs to be handled by the capability system
                 __intrinsic_asm "<invalid intrinsic>";
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctexture($p, $2)$z";
             case cuda:
                 if (isArray != 0)
@@ -3330,6 +3362,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
                 // TODO: This needs to be handled by the capability system
                 __intrinsic_asm "<invalid intrinsic>";
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctexture($p, $2, $3)$z";
             case spirv:
                 let sampledImage = __makeCombinedTextureSampler(this, s);
@@ -3463,6 +3496,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             if (Shape.dimensions == 1 && isArray == 0)
             {
                 return __glsl_texture_1d_shadow(this, s, __makeVector(__makeVector(location, 0.0), compareValue));
@@ -3680,6 +3714,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             // Note: the baseline requirement texture_sm_4_1 corresponds to GLSL 1.50, which covers the following variants:
             // - float textureLod(sampler1DShadow sampler, vec3 P, float lod)
             // - float textureLod(sampler1DArrayShadow sampler, vec3 P, float lod)
@@ -3912,6 +3947,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             // Same core-vs-extension split as the combined-sampler SampleCmpBias: texture(P, bias)
             // is core for 1D/1DArray/2D/Cube shadow samplers; GL_EXT_texture_shadow_lod adds only
             // the 2DArray and CubeArray variants. sampler1DShadow's coordinate is padded to vec3.
@@ -4064,6 +4100,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
                 // TODO: This needs to be handled by the capability system
                 __intrinsic_asm "<invalid intrinsic>";
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "$ctextureGrad($p, $2, $3, $4)$z";
             case spirv:
                 let sampledImage = __makeCombinedTextureSampler(this, s);
@@ -4280,6 +4317,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
                 // TODO: This needs to be handled by the capability system
                 __intrinsic_asm "<invalid intrinsic>";
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctextureLod($p, $2, $3)$z";
             case cuda:
                 // The 'tex*Lod<T>' CUDA runtime built-ins below are specialized only
@@ -4544,6 +4582,7 @@ vector<T.Element,4> __texture_gather(
     __target_switch
     {
     case glsl:
+        __glsl_requireCubeMapArray<Shape, isArray>();
         __intrinsic_asm "textureGather($p, $2, $3)";
     case metal:
         if (isArray == 1)
@@ -4619,6 +4658,7 @@ vector<T.Element,4> __texture_gather(
     __target_switch
     {
     case glsl:
+        __glsl_requireCubeMapArray<Shape, isArray>();
         __intrinsic_asm "textureGather($0, $1, $2)";
     case spirv:
         return spirv_asm [__assumeValidResourceOperands] {
@@ -4789,6 +4829,7 @@ vector<T.Element,4> __texture_gatherCmp(
     __target_switch
     {
     case glsl:
+        __glsl_requireCubeMapArray<Shape, isArray>();
         __intrinsic_asm "textureGather($p, $2, $3)";
     case metal:
         if (isArray == 1)
@@ -4844,6 +4885,7 @@ vector<T.Element,4> __texture_gatherCmp(
     __target_switch
     {
     case glsl:
+        __glsl_requireCubeMapArray<Shape, isArray>();
         __intrinsic_asm "textureGather($0, $1, $2)";
     case spirv:
         return spirv_asm [__assumeValidResourceOperands] {
@@ -6086,9 +6128,11 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
 
     //@public:
 
+    // Metal has no read-write multisample texture: `texture2d_ms` accepts only `access::read`.
+    // The target list omits `metal` so that using these types on Metal is a capability error.
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1_compute_fragment)]
+    [require(cpp_glsl_hlsl_spirv_wgsl, texture_sm_4_1_compute_fragment)]
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex)
     {
         __target_switch
@@ -6096,34 +6140,6 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
             case cpp:
             case hlsl:
                 __intrinsic_asm ".Load";
-            case metal:
-                switch (Shape.flavor)
-                {
-                case $(SLANG_TEXTURE_2D):
-                    if (isShadow == 1)
-                    {
-                        if (isArray == 1)
-                            // The document seems to have a typo. `lod` must mean `sample`.
-                            // Tv read(uint2 coord, uint array, uint lod = 0) const
-                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), uint(($1).z), $2)$z";
-                        else
-                            // T read(uint2 coord, uint sample) const
-                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), $2)$z";
-                    }
-                    else
-                    {
-                        if (isArray == 1)
-                            // The document seems to have a typo. `lod` must mean `sample`.
-                            // Tv read(uint2 coord, uint array, uint lod = 0) const
-                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), uint(($1).z), $2)$z";
-                        else
-                            // Tv read(uint2 coord, uint sample) const
-                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), $2)$z";
-                    }
-                    break;
-                }
-                // TODO: This needs to be handled by the capability system
-                __intrinsic_asm "<Not supported>";
             case glsl:
                 __intrinsic_asm "$(glslIntrinsicMS)";
             case spirv:
@@ -14842,17 +14858,29 @@ uint4 msad4(uint reference, uint2 source, uint4 accum)
     {
     case hlsl: __intrinsic_asm "msad4";
     default:
-        int4 bytesRef = (reference >> uint4(24, 16, 8, 0)) & 0xFF;
-        int4 bytesX   = (source.x  >> uint4(24, 16, 8, 0)) & 0xFF;
-        int4 bytesY   = (source.y  >> uint4(24, 16, 8, 0)) & 0xFF;
+        // The eight source bytes are `source.x` followed by `source.y`, least significant byte
+        // first. Lane `k` of the result compares the four bytes of `reference` with source bytes
+        // `k` to `k + 3`, and lane `k` of `windows` packs those four source bytes.
+        uint4 windows = uint4(
+            source.x,
+            (source.x >> 8) | (source.y << 24),
+            (source.x >> 16) | (source.y << 16),
+            (source.x >> 24) | (source.y << 8));
 
-        uint4 mask = select(bytesRef == 0, 0, 0xFFFFFFFFu);
+        // Element `i` of `referenceBytes` is byte `i` of `reference`. HLSL leaves the difference
+        // of a zero reference byte out of every sum, so element `i` of `masks` has all bits set
+        // only when that byte is not zero.
+        int4 referenceBytes =
+            int4(uint4(reference, reference >> 8, reference >> 16, reference >> 24) & 0xFF);
+        uint4 masks = select(referenceBytes != 0, uint4(0xFFFFFFFFu), uint4(0));
 
+        // Each statement adds, to all four lanes, the difference that belongs to one reference
+        // byte: byte `i` of every window against reference byte `i`.
         uint4 result = accum;
-        result += mask.x & abs(bytesRef - int4(bytesX.x,           bytesY.y, bytesY.z, bytesY.w));
-        result += mask.y & abs(bytesRef - int4(bytesX.x, bytesX.y,           bytesY.z, bytesY.w));
-        result += mask.z & abs(bytesRef - int4(bytesX.x, bytesX.y, bytesX.z,           bytesY.w));
-        result += mask.w & abs(bytesRef - int4(bytesX.x, bytesX.y, bytesX.z, bytesX.w));
+        result += masks.x & uint4(abs(int4(windows & 0xFF) - referenceBytes.x));
+        result += masks.y & uint4(abs(int4((windows >> 8) & 0xFF) - referenceBytes.y));
+        result += masks.z & uint4(abs(int4((windows >> 16) & 0xFF) - referenceBytes.z));
+        result += masks.w & uint4(abs(int4(windows >> 24) - referenceBytes.w));
         return result;
     }
 }

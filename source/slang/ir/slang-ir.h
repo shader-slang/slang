@@ -2269,12 +2269,13 @@ public:
     // minimum supported version when those values change so older modules are rejected before
     // their node IDs can be decoded as different AST classes. We also raise it when the compiler
     // starts to rely on content that every module of the new version has and older modules
-    // lack, such as the destroy function that semantic checking adds to each class.
+    // lack, such as the destroy function that semantic checking adds to each class, or the
+    // `DeferredClassReferenceCheck` that a generic carries for the code that specializes it.
     //
-    // Serialized AST tokens also use numeric tags. The pooled lexeme hierarchy changes token
-    // tags, so older token records cannot be read using the current assignments.
-    const static UInt k_minSupportedModuleVersion = 49;
-    const static UInt k_maxSupportedModuleVersion = 49;
+    // Serialized AST tokens also use numeric tags. Changing those assignments requires raising
+    // the minimum version so older tags cannot be decoded as different token kinds.
+    const static UInt k_minSupportedModuleVersion = 52;
+    const static UInt k_maxSupportedModuleVersion = 52;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

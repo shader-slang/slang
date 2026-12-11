@@ -394,6 +394,12 @@ err(
 )
 
 err(
+    "conflicting-validation-options",
+    136,
+    "'-validate-with-downstream-compiler' cannot be combined with '-skip-spirv-validation', because the first option asks for validation and the second option skips it"
+)
+
+err(
     "unknown-source-language",
     19,
     "unknown source language '~language'",
@@ -1164,6 +1170,13 @@ err(
     span { loc = "location", message = "unexpected function body after signature declaration, is this ';' a typo?" }
 )
 
+err(
+    "deinit-with-parameter-list",
+    20105,
+    "`__deinit` takes no parameter list",
+    span { loc = "location", message = "`__deinit` takes no parameters, because a program cannot call it; write `__deinit { ... }`" }
+)
+
 warning(
     "keyword-used-as-name",
     20103,
@@ -1671,6 +1684,35 @@ err(
     30444,
     "a variable declaration is not allowed as a condition",
     span { loc = "location" }
+)
+
+err(
+    "deinit-outside-class",
+    30445,
+    "`__deinit` can only be declared in a class",
+    span { loc = "decl:Decl", message = "`__deinit` can only be declared in the body of a class" }
+)
+
+err(
+    "multiple-deinits",
+    30446,
+    "a class can declare only one `__deinit`",
+    span { loc = "decl:Decl", message = "this class already declares a `__deinit`" },
+    note { message = "the first `__deinit` is declared here", span { loc = "firstDecl:Decl" } }
+)
+
+err(
+    "static-deinit",
+    30447,
+    "`__deinit` cannot be `static`",
+    span { loc = "modifier:Modifier", message = "`__deinit` runs on the object that is being destroyed, so it cannot be `static`" }
+)
+
+err(
+    "deinit-with-visibility",
+    30448,
+    "`__deinit` cannot have a visibility modifier",
+    span { loc = "modifier:Modifier", message = "no code can refer to `__deinit`, so a visibility modifier has nothing to restrict" }
 )
 
 err(
@@ -5677,6 +5719,20 @@ err(
     41044,
     "an array that holds a class reference must be initialized as a whole",
     span { loc = "location", message = "'~name' is an array that holds a class reference; assign the whole array, for example from an initializer list, instead of its elements" }
+)
+
+err(
+    "class-reference-default-initialized",
+    41047,
+    "a value that holds a class reference cannot be default-initialized",
+    span { loc = "location", message = "a value of type '~typeName' is default-initialized here, but it holds a class reference, which cannot be null; give the value explicitly, or use 'Optional' for a reference that may be absent" }
+)
+
+err(
+    "variable-holding-class-reference-used-before-assignment",
+    41046,
+    "variable that holds a class reference is used before it is assigned",
+    span { loc = "location", message = "variable '~name' holds a class reference and is used before it is assigned" }
 )
 
 err(

@@ -286,6 +286,9 @@ void printDiagnosticArg(StringBuilder& sb, ASTNodeType nodeType)
     case ASTNodeType::FuncDecl:
         sb << "function";
         break;
+    case ASTNodeType::DeinitDecl:
+        sb << "__deinit";
+        break;
     case ASTNodeType::SubscriptDecl:
         sb << "__subscript";
         break;
