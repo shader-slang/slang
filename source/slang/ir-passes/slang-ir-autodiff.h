@@ -572,6 +572,8 @@ struct DifferentiableTypeConformanceContext
         IRDifferentialPairTypeBase* pairType,
         DiffConformanceKind target);
 
+    // Emits the sum of `op1` and `op2`, two values of the differential type of `primalType`,
+    // and returns it.
     IRInst* emitDAddOfDiffInstType(
         IRBuilder* builder,
         IRType* primalType,
