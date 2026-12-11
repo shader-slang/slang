@@ -33,18 +33,16 @@ void takesGroupSharedVector(const groupshared float2 v)
 {
 }
 
-// The `IFoo` arguments exercise existential opening in overload resolution.
 interface IFoo { int get(); }
-
-// `Foo` provides a concrete value to store in the private `IFoo` variable.
 struct Foo : IFoo { int get() { return 0; } }
-groupshared IFoo sharedBox;
+groupshared dyn IFoo sharedBox;
 
-void takesGroupSharedInterface<T : IFoo>(groupshared T v)
+// The generic parameters accept `dyn IFoo` so the calls can test the original box's storage.
+void takesGroupSharedBox<T>(groupshared T v)
 {
 }
 
-void takesGroupSharedConstInterface<T : IFoo>(const groupshared T v)
+void takesGroupSharedConstBox<T>(const groupshared T v)
 {
 }
 
@@ -95,16 +93,15 @@ void computeMain(uint3 tid : SV_GroupThreadID)
 //CHECK:                             ^^^^^^^^ error E30711
 //CHECK:                             ^^^^^^^^ E30711
 
-    // Overload resolution opens the interface arguments. The explicit `IFoo` parameter type
-    // requires the original arguments. The storage check accepts `sharedBox` and rejects
-    // `privateBox`.
-    takesGroupSharedInterface<IFoo>(sharedBox);
-    takesGroupSharedConstInterface<IFoo>(sharedBox);
-    IFoo privateBox = Foo();
-    takesGroupSharedInterface<IFoo>(privateBox);
-//CHECK:                            ^^^^^^^^^^ error E30711
-//CHECK:                            ^^^^^^^^^^ E30711
-    takesGroupSharedConstInterface<IFoo>(privateBox);
-//CHECK:                                 ^^^^^^^^^^ error E30711
-//CHECK:                                 ^^^^^^^^^^ E30711
+    // Overload resolution opens the box arguments. The explicit `dyn IFoo` specialization
+    // requires the original boxes. The storage check accepts `sharedBox` and rejects `privateBox`.
+    takesGroupSharedBox<dyn IFoo>(sharedBox);
+    takesGroupSharedConstBox<dyn IFoo>(sharedBox);
+    dyn IFoo privateBox = Foo();
+    takesGroupSharedBox<dyn IFoo>(privateBox);
+//CHECK:                          ^^^^^^^^^^ error E30711
+//CHECK:                          ^^^^^^^^^^ E30711
+    takesGroupSharedConstBox<dyn IFoo>(privateBox);
+//CHECK:                               ^^^^^^^^^^ error E30711
+//CHECK:                               ^^^^^^^^^^ E30711
 }

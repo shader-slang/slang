@@ -906,14 +906,18 @@ Expr* ComponentType::parseExprFromString(String exprStr, DiagnosticSink* sink)
 
 Type* ComponentType::getTypeFromString(String const& typeStr, DiagnosticSink* sink)
 {
-    // If we've looked up this type name before,
-    // then we can re-use it.
-    //
+    auto linkage = getLinkage();
+    const auto languageVersion = linkage->m_optionSet.getLanguageVersion();
+
+    // A legacy compile request can change its session version after a layout is created.
+    // For example, `Wrapper<IFoo>` can resolve with implicit boxing before Slang 202c.
+    // Reuse that lookup only while the same language version applies.
+    KeyValuePair<SlangLanguageVersion, String> lookupKey(languageVersion, typeStr);
     Type* type = nullptr;
-    if (m_types.tryGetValue(typeStr, type))
+    if (m_types.tryGetValue(lookupKey, type))
         return type;
 
-    auto astBuilder = getLinkage()->getASTBuilder();
+    auto astBuilder = linkage->getASTBuilder();
 
     // Otherwise, we need to start looking in
     // the modules that were directly or
@@ -921,24 +925,28 @@ Type* ComponentType::getTypeFromString(String const& typeStr, DiagnosticSink* si
     //
     Scope* scope = _getOrCreateScopeForLegacyLookup(astBuilder);
 
-    auto linkage = getLinkage();
-
     SLANG_AST_BUILDER_RAII(linkage->getASTBuilder());
 
     Expr* typeExpr = linkage->parseTermString(typeStr, scope);
-    SharedSemanticsContext sharedSemanticsContext(
-        linkage,
-        linkage->m_optionSet.getLanguageVersion(),
-        sink);
+    SharedSemanticsContext sharedSemanticsContext(linkage, languageVersion, sink);
     SemanticsVisitor visitor(&sharedSemanticsContext);
+    auto errorCountBefore = sink->getErrorCount();
     type = visitor.TranslateTypeNode(typeExpr);
-    auto typeOut = visitor.tryCoerceToProperType(TypeExp(type));
-    if (typeOut.type)
-        type = typeOut.type;
+    // Reflection type lookup preserves the interface contract for conformance queries. When a
+    // bare generic name has no usable defaults, we keep its declaration metadata so callers can
+    // inspect its parameters and supply their own arguments.
+    Type* completedType = nullptr;
+    if (visitor.tryCoerceToAliasableTypeImpl(TypeExp(typeExpr, type), &completedType, nullptr))
+        type = completedType;
+
+    // Generic checking can retain an error argument in a recovery type. We return and cache
+    // a type only when this query adds no semantic errors.
+    if (sink->getErrorCount() > errorCountBefore)
+        return nullptr;
 
     if (type)
     {
-        m_types[typeStr] = type;
+        m_types[lookupKey] = type;
     }
     return type;
 }
@@ -1020,13 +1028,20 @@ static Expr* maybeSimplifyExprForReflectionAPIUsage(Expr* originalExpr, ASTBuild
     return nullptr;
 }
 
-Expr* ComponentType::findDeclFromString(String const& name, DiagnosticSink* sink)
+Expr* ComponentType::findDeclFromString(
+    String const& name,
+    DeclLookupPurpose purpose,
+    DiagnosticSink* sink)
 {
-    // If we've looked up this type name before,
-    // then we can re-use it.
-    //
+    auto linkage = getLinkage();
+    const auto sessionLanguageVersion = linkage->m_optionSet.getLanguageVersion();
+
+    // Reflection can retrieve an interface requirement without a conforming type. Keep its
+    // result separate from entry-point lookup. Both parse the name using the session version,
+    // which a legacy compile request can change after reflection has begun.
+    DeclLookupKey lookupKey{purpose, sessionLanguageVersion, name};
     Expr* result = nullptr;
-    if (m_decls.tryGetValue(name, result))
+    if (m_decls.tryGetValue(lookupKey, result))
         return result;
 
 
@@ -1037,15 +1052,13 @@ Expr* ComponentType::findDeclFromString(String const& name, DiagnosticSink* sink
     // It might be possible to just create a temporary ASTBuilder - the worry though is
     // that the parsing sets a member variable in AST node to one of these scopes, and then
     // it become a dangling pointer. So for now we go with the linkages.
-    auto astBuilder = getLinkage()->getASTBuilder();
+    auto astBuilder = linkage->getASTBuilder();
 
     // Otherwise, we need to start looking in
     // the modules that were directly or
     // indirectly referenced.
     //
     Scope* scope = _getOrCreateScopeForLegacyLookup(astBuilder);
-
-    auto linkage = getLinkage();
 
     SLANG_AST_BUILDER_RAII(linkage->getASTBuilder());
 
@@ -1068,7 +1081,17 @@ Expr* ComponentType::findDeclFromString(String const& name, DiagnosticSink* sink
         // A module context makes `getCandidateExtensionsForTypeDecl` use `importedModulesList`.
         // This new context has not checked the source or its imports, so populate that list here.
         // `getModuleDependencies()` includes this module itself as well as its imports.
-        sharedSemanticsContext = new SharedSemanticsContext(linkage, module, sink);
+        // Metadata queries check the expression supplied by the API caller under the session's
+        // rules. Entry-point discovery uses the rules of the module whose code it compiles.
+        if (purpose == DeclLookupPurpose::Reflection)
+        {
+            sharedSemanticsContext =
+                new SharedSemanticsContext(linkage, module, sessionLanguageVersion, sink);
+        }
+        else
+        {
+            sharedSemanticsContext = new SharedSemanticsContext(linkage, module, sink);
+        }
         for (auto dependency : module->getModuleDependencies())
         {
             auto moduleDecl = dependency->getModuleDecl();
@@ -1083,18 +1106,42 @@ Expr* ComponentType::findDeclFromString(String const& name, DiagnosticSink* sink
     SemanticsContext context(sharedSemanticsContext);
     context = context.allowStaticReferenceToNonStaticMember().withSink(sink);
 
+    if (purpose == DeclLookupPurpose::Reflection)
+    {
+        // Reflection can retrieve the declaration named by `IFoo.method<int>` without choosing
+        // a conforming receiver. We designate the lookup of `IFoo.method`. The arguments are
+        // checked as ordinary expressions, so `IFoo.method<IFoo.getValue()>` still requires a
+        // conforming receiver for `getValue`.
+        auto lookupExpr = expr;
+        if (auto genericApp = as<GenericAppExpr>(expr))
+            lookupExpr = genericApp->functionExpr;
+        if (auto declRefExpr = as<DeclRefExpr>(lookupExpr))
+            context = context.withDeclarationReflectionLookup(declRefExpr);
+    }
+
     SemanticsVisitor visitor(context);
 
+    auto errorCountBefore = sink->getErrorCount();
     auto checkedExpr = visitor.CheckTerm(expr);
     checkedExpr = visitor.maybeResolveOverloadedExpr(checkedExpr, LookupMask::Default, nullptr);
 
-    if (as<DeclRefExpr>(checkedExpr) || as<OverloadedExpr>(checkedExpr))
+    const bool reportedError = sink->getErrorCount() > errorCountBefore;
+    // An invalid generic argument can leave a declaration containing an error type. That
+    // declaration cannot supply reflection metadata. Entry-point validation can still use a
+    // checked result to recognize a stage, for example when converting a generic argument
+    // produces a warning that was promoted to an error.
+    if (reportedError && purpose == DeclLookupPurpose::Reflection)
     {
-        result = checkedExpr;
+        // The reflection API exposes rejection as null. Remember it so repeated queries
+        // do not allocate more syntax nodes for the same name in the linkage's AST builder.
+        m_decls[lookupKey] = nullptr;
+        return nullptr;
     }
-    result = maybeSimplifyExprForReflectionAPIUsage(checkedExpr, astBuilder);
 
-    m_decls[name] = result;
+    result = maybeSimplifyExprForReflectionAPIUsage(checkedExpr, astBuilder);
+    // A separate entry-point request must still receive its lookup diagnostics.
+    if (!reportedError)
+        m_decls[lookupKey] = result;
     return result;
 }
 
@@ -1114,6 +1161,10 @@ Expr* ComponentType::findDeclFromStringInType(
     LookupMask mask,
     DiagnosticSink* sink)
 {
+    // Reflection queries on a box inspect the declarations of its interface.
+    if (auto boxType = as<ExistentialBoxType>(type))
+        type = boxType->getInterfaceType();
+
     // Only look up in the type if it is a DeclRefType
     if (!as<DeclRefType>(type))
         return nullptr;
@@ -1174,6 +1225,11 @@ Expr* ComponentType::findDeclFromStringInType(
     rs->baseExpression = typeExpr;
     rs->name = as<VarExpr>(expr)->name;
 
+    // Only the member lookup we just constructed can retrieve an interface requirement without
+    // a conforming receiver. A generic argument can contain its own lookup, which must use
+    // ordinary call checking.
+    visitor = visitor.withDeclarationReflectionLookup(rs);
+
     expr = rs;
 
     // If we have a generic-app expression, re-wrap the static-member expr
@@ -1183,7 +1239,12 @@ Expr* ComponentType::findDeclFromStringInType(
         expr = genericOuterExpr;
     }
 
+    auto errorCountBefore = sink->getErrorCount();
     auto checkedTerm = visitor.CheckTerm(expr);
+    // A declaration produced while recovering from an invalid generic argument is not
+    // valid metadata, even if the checked expression still names a declaration.
+    if (sink->getErrorCount() > errorCountBefore)
+        return nullptr;
 
     checkedTerm = maybeSimplifyExprForReflectionAPIUsage(checkedTerm, astBuilder);
 

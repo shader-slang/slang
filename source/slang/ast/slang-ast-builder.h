@@ -546,12 +546,8 @@ public:
 
     DeclRef<Decl> getLookupDeclRef(Type* base, SubtypeWitness* subtypeWitness, Decl* declToLookup)
     {
-        // A `LookupDeclRef`'s lookup `base` and its `subtypeWitness` must stay consistent:
-        // `base` should be the type that `subtypeWitness` proves conforms to the interface
-        // declaring `declToLookup` (i.e. `subtypeWitness->getSub()`). Conformance queries
-        // (`SemanticsVisitor::checkAndConstructSubtypeWitness`) now guarantee the witness is
-        // rooted at the queried type, so a caller threading both through here gets a
-        // well-formed lookup. See #11469 for the interface-as-existential-box subtlety.
+        // The caller supplies the type named by `subtypeWitness->getSub()` as `base`.
+        // The witness identifies the conformance that lookup uses to find `declToLookup`.
         auto result = getOrCreate<LookupDeclRef>(declToLookup, base, subtypeWitness);
         return result;
     }
@@ -782,6 +778,21 @@ public:
     DeclRef<Decl> getBuiltinDeclRef(const char* builtinMagicTypeName, ArrayView<Val*> genericArgs);
 
     Type* getAndType(Type* left, Type* right);
+
+    /// Get the existential box type retaining the supplied `interfaceType` operand.
+    ///
+    /// Requires a checked type naming one `InterfaceDecl`, with any generic arguments applied.
+    /// The box's canonicalization routine canonicalizes the interface operand when needed.
+    ExistentialBoxType* getExistentialBoxType(Type* interfaceType);
+
+    /// Get the compatibility conformance witness for a differentiable existential box.
+    ///
+    /// Requires `interfaceWitness` to start at the boxed interface and end at `IDifferentiable`
+    /// or `IDifferentiablePtrType`. The result relates `boxType` to that same built-in interface,
+    /// as described by `ExistentialBoxDifferentiabilityWitness`.
+    ExistentialBoxDifferentiabilityWitness* getExistentialBoxDifferentiabilityWitness(
+        ExistentialBoxType* boxType,
+        SubtypeWitness* interfaceWitness);
 
     Type* getModifiedType(Type* base, Count modifierCount, Val* const* modifiers);
     Type* getModifiedType(Type* base, List<Val*> const& modifiers)

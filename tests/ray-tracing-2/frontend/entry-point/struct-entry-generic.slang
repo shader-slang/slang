@@ -34,9 +34,13 @@ struct M<PayloadType> : rt::IMissShader
 
 // The tests pass 1.5 to the integer parameter N below. That conversion produces a warning,
 // or an error with -warnings-as-errors. The command-line diagnostic has no source location.
+// The converted argument still identifies the stage, so one conversion diagnostic explains
+// the failure.
 struct ValueMiss<let N : int> : rt::IMissShader
 //WARNING: warning[E30081]: implicit conversion not recommended
 //ERROR: error[E30081]: implicit conversion not recommended
+//ERROR-NOT: error[E30081]
+//ERROR-NOT: error[E38000]
 {
     typealias Context = MissContext<P>;
     static void invoke(in rt::MissInput<Context> input) {}

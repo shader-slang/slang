@@ -79,11 +79,15 @@ String getSourceTypeName(ASTBuilder* astBuilder, Type* stageType);
 String getEntryPointName(UnownedStringSlice sourceTypeName, Stage stage);
 
 
-/// Selects the checked stage implementation named by a stage type or its invoke member.
-DeclRef<FuncDecl> findEntryPointByName(
+/// Selects the stage implementation when the checked entry name denotes a stage or its invoke
+/// member.
+/// A null lookup result leaves ordinary entry-point diagnostics to the caller. When
+/// `outFoundStruct` is set, structural selection has either selected the implementation or
+/// diagnosed the stage, so the caller should skip the ordinary fallback.
+DeclRef<FuncDecl> findEntryPointFromLookup(
     Linkage* linkage,
     Module* module,
-    Name* name,
+    Expr* lookupResult,
     Profile& ioProfile,
     DiagnosticSink* sink,
     bool* outFoundStruct,

@@ -260,6 +260,9 @@ public:
     /// Any names in the string will be resolved using the modules
     /// referenced by the program.
     ///
+    /// Interface names and conjunctions produce interface metadata; `dyn IFoo` produces an
+    /// existential-box type. Callers that need a data type apply proper-type checking separately.
+    ///
     /// On an error, returns null and reports diagnostic messages
     /// to the provided `sink`.
     ///
@@ -268,9 +271,31 @@ public:
     ///
     Type* getTypeFromString(String const& typeStr, DiagnosticSink* sink);
     Expr* parseExprFromString(String expr, DiagnosticSink* sink);
-    Expr* findDeclFromString(String const& name, DiagnosticSink* sink);
+
+    /// The purpose of a component's declaration lookup.
+    enum class DeclLookupPurpose
+    {
+        EntryPoint,
+        Reflection,
+    };
+
+    /// Check an expression that names a declaration for entry-point discovery or reflection.
+    ///
+    /// Reflection may retrieve interface requirements without a concrete `This`. Entry-point
+    /// discovery still rejects callable requirements referenced through the interface itself.
+    /// Results are cached separately for each purpose and session language version.
+    /// Returns the checked expression after overload simplification. Entry-point discovery can
+    /// inspect a recovered expression to choose the appropriate diagnostic. Each failed entry
+    /// lookup runs again on retry so the caller receives its lookup diagnostics in `sink`.
+    /// Reflection caches null for a failed check because its API exposes only the result.
+    Expr* findDeclFromString(String const& name, DeclLookupPurpose purpose, DiagnosticSink* sink);
     Expr* tryResolveOverloadedExpr(Expr* exprIn);
 
+    /// Look up member metadata by name in `type`.
+    ///
+    /// For an existential box, lookup uses its enclosed interface. Interface requirements may
+    /// be reflected without a concrete `This`; this lookup does not supply one for invocation.
+    /// Returns null on failure and reports any diagnostics to `sink`.
     Expr* findDeclFromStringInType(
         Type* type,
         String const& name,
@@ -422,14 +447,31 @@ protected:
     // Cache of target-specific programs for each target.
     Dictionary<TargetRequest*, RefPtr<TargetProgram>> m_targetPrograms;
 
-    // Any types looked up dynamically using `getTypeFromString`
+    // Type lookups from `getTypeFromString`, keyed by the effective language version and spelling.
     //
     // TODO: Remove this. Type lookup should only be supported on `Module`s.
     //
-    Dictionary<String, Type*> m_types;
+    Dictionary<KeyValuePair<SlangLanguageVersion, String>, Type*> m_types;
 
-    // Any decls looked up dynamically using `findDeclFromString`.
-    Dictionary<String, Expr*> m_decls;
+    /// Identifies a checked declaration lookup, including the rules for parsing the name.
+    struct DeclLookupKey
+    {
+        DeclLookupPurpose purpose;
+        SlangLanguageVersion sessionLanguageVersion;
+        String name;
+
+        bool operator==(const DeclLookupKey&) const = default;
+
+        HashCode getHashCode() const
+        {
+            Hasher hasher;
+            hasher.hashValue(purpose);
+            hasher.hashValue(sessionLanguageVersion);
+            hasher.hashValue(name);
+            return hasher.getResult();
+        }
+    };
+    Dictionary<DeclLookupKey, Expr*> m_decls;
 
     Scope* m_lookupScope = nullptr;
     std::unique_ptr<Dictionary<String, IntVal*>> m_mapMangledNameToIntVal;

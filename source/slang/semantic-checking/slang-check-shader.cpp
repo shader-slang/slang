@@ -10,6 +10,7 @@
 #include "core/slang-char-util.h"
 #include "core/slang-type-text-util.h"
 #include "slang-lookup.h"
+#include "slang/ast/slang-ast-synthesis.h"
 #include "slang/layout-and-binding/slang-parameter-binding.h"
 #include "slang/slang-profile.h"
 #include "slang/slang-rich-diagnostics.h"
@@ -696,8 +697,9 @@ static void collectDepthOutputSemantics(
     }
 }
 
-/// Recursively walk `paramDeclRef` and add any existential/interface specialization parameters to
-/// `ioSpecializationParams`.
+/// Append the existential payload slots introduced by a shader parameter.
+///
+/// Returns false if finding the parameter's slots exceeds the supported type nesting depth.
 static bool _collectExistentialSpecializationParamsRec(
     ASTBuilder* astBuilder,
     SpecializationParams& ioSpecializationParams,
@@ -705,8 +707,11 @@ static bool _collectExistentialSpecializationParamsRec(
     DiagnosticSink* sink,
     UInt recursionDepth);
 
-/// Recursively walk `type` and add any existential/interface specialization parameters to
-/// `ioSpecializationParams`.
+/// Append the existential payload slots introduced by `type`.
+///
+/// Each box contributes one slot. An array shares the slots of its element type and a parameter
+/// group uses the slots in its contents. A structure contributes the slots from its instance
+/// fields in declaration order. Returns false if traversal exceeds the supported nesting depth.
 static bool _collectExistentialSpecializationParamsRec(
     ASTBuilder* astBuilder,
     SpecializationParams& ioSpecializationParams,
@@ -745,22 +750,19 @@ static bool _collectExistentialSpecializationParamsRec(
             recursionDepth + 1);
     }
 
-    if (auto declRefType = as<DeclRefType>(type))
+    if (as<ExistentialBoxType>(type))
+    {
+        // We add a specialization parameter to select the payload type stored in this box.
+        SpecializationParam specializationParam;
+        specializationParam.flavor = SpecializationParam::Flavor::ExistentialType;
+        specializationParam.loc = loc;
+        specializationParam.object = type;
+        ioSpecializationParams.add(specializationParam);
+    }
+    else if (auto declRefType = as<DeclRefType>(type))
     {
         auto typeDeclRef = declRefType->getDeclRef();
-        if (auto interfaceDeclRef = typeDeclRef.as<InterfaceDecl>())
-        {
-            // Each leaf parameter of interface type adds a specialization
-            // parameter, which determines the concrete type(s) that may
-            // be provided as arguments for that parameter.
-            //
-            SpecializationParam specializationParam;
-            specializationParam.flavor = SpecializationParam::Flavor::ExistentialType;
-            specializationParam.loc = loc;
-            specializationParam.object = type;
-            ioSpecializationParams.add(specializationParam);
-        }
-        else if (auto structDeclRef = typeDeclRef.as<StructDecl>())
+        if (auto structDeclRef = typeDeclRef.as<StructDecl>())
         {
             // A structure type should recursively introduce
             // existential slots for its fields.
@@ -781,9 +783,6 @@ static bool _collectExistentialSpecializationParamsRec(
         }
     }
 
-    // TODO: We eventually need to handle cases like constant
-    // buffers and parameter blocks that may have existential
-    // element types.
     return true;
 }
 
@@ -804,8 +803,8 @@ static bool _collectExistentialSpecializationParamsRec(
 }
 
 
-/// Collect any interface/existential specialization parameters for `paramDeclRef` into
-/// `ioParamInfo` and `ioSpecializationParams`
+/// Collect any existential specialization parameters for `paramDeclRef` into
+/// `ioParamInfo` and `ioSpecializationParams`.
 static bool _collectExistentialSpecializationParamsForShaderParam(
     ASTBuilder* astBuilder,
     ShaderParamInfo& ioParamInfo,
@@ -926,18 +925,16 @@ bool isPrimaryDecl(CallableDecl* decl)
     return (!decl->primaryDecl) || (decl == decl->primaryDecl);
 }
 
-// Finds a function by name, optionally sending only the not-found diagnostic to a separate sink.
-// Entry-point selection uses that sink while checking for a structural stage selection.
-DeclRef<FuncDecl> findFunctionDeclByName(
-    Module* translationUnit,
-    Name* name,
-    DiagnosticSink* sink,
-    DiagnosticSink* notFoundSink = nullptr)
+// Selects a function in the source module from a checked entry name. A bare generic name can
+// select the function if its generic parameters have defaults.
+static DeclRef<FuncDecl> getEntryPointFunction(
+    Module* module,
+    Expr* lookupResult,
+    DiagnosticSink* sink)
 {
     DeclRef<FuncDecl> entryPointFuncDeclRef;
 
-    auto expr = translationUnit->findDeclFromString(getText(name), sink);
-    if (auto declRefExpr = as<DeclRefExpr>(expr))
+    if (auto declRefExpr = as<DeclRefExpr>(lookupResult))
     {
         entryPointFuncDeclRef = declRefExpr->declRef.as<FuncDecl>();
 
@@ -945,33 +942,22 @@ DeclRef<FuncDecl> findFunctionDeclByName(
         {
             if (auto genDeclRef = as<GenericDecl>(declRefExpr->declRef))
             {
-                SharedSemanticsContext context(
-                    translationUnit->getLinkage(),
-                    translationUnit,
-                    sink);
+                SharedSemanticsContext context(module->getLinkage(), module, sink);
                 SemanticsVisitor visitor(&context);
                 entryPointFuncDeclRef = createDefaultSubstitutionsIfNeeded(
-                                            translationUnit->getASTBuilder(),
+                                            module->getASTBuilder(),
                                             &visitor,
-                                            translationUnit->getASTBuilder()->getMemberDeclRef(
+                                            module->getASTBuilder()->getMemberDeclRef(
                                                 genDeclRef,
                                                 genDeclRef.getDecl()->inner))
                                             .as<FuncDecl>();
             }
         }
 
-        if (entryPointFuncDeclRef && getModule(entryPointFuncDeclRef.getDecl()) != translationUnit)
+        if (entryPointFuncDeclRef && getModule(entryPointFuncDeclRef.getDecl()) != module)
             entryPointFuncDeclRef = DeclRef<FuncDecl>();
     }
 
-    if (!entryPointFuncDeclRef)
-    {
-        auto translationUnitSyntax = translationUnit->getModuleDecl();
-        (notFoundSink ? notFoundSink : sink)
-            ->diagnose(Diagnostics::EntryPointFunctionNotFound{
-                .name = name->text,
-                .location = translationUnitSyntax->loc});
-    }
     return entryPointFuncDeclRef;
 }
 
@@ -2247,9 +2233,16 @@ void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sink)
             // make up the entry point.
             //
             Name* name = linkage->getNamePool()->getName(stringLit->value);
-            DeclRef<FuncDecl> patchConstantFuncDeclRef = findFunctionDeclByName(module, name, sink);
+            auto lookupResult = module->findDeclFromString(
+                getText(name),
+                ComponentType::DeclLookupPurpose::EntryPoint,
+                sink);
+            auto patchConstantFuncDeclRef = getEntryPointFunction(module, lookupResult, sink);
             if (!patchConstantFuncDeclRef)
             {
+                sink->diagnose(Diagnostics::EntryPointFunctionNotFound{
+                    .name = name->text,
+                    .location = module->getModuleDecl()->loc});
                 sink->diagnose(Diagnostics::AttributeFunctionNotFound{
                     .funcName = name,
                     .attrName = "patchconstantfunc",
@@ -2999,25 +2992,24 @@ RefPtr<EntryPoint> findAndValidateEntryPoint(FrontEndEntryPointRequest* entryPoi
     auto entryPointName = entryPointReq->getName();
     auto entryPointProfile = entryPointReq->getProfile();
 
-    // Consider `-entry SkyMiss`, where SkyMiss implements rt::IMissShader. Ordinary function
-    // lookup reports that no function has that name, but experimental lookup may still select
-    // the struct's checked invoke implementation. Hold only the not-found diagnostic until
-    // structural lookup has had a chance to recognize the struct. A name such as `SkyMiss.invoke`
-    // can already resolve to a function, but still selects that same structural conformance.
-    // Other lookup diagnostics must reach the real sink: `SkyMiss<1.5>` can warn when converting
-    // a generic argument to int, and structural lookup reuses the cached result without emitting
-    // that warning again.
-    DiagnosticSink notFoundSink(linkage->getSourceManager(), sink->getSourceLocationLexer(), sink);
-    DeclRef<FuncDecl> entryPointFuncDeclRef =
-        findFunctionDeclByName(translationUnit->getModule(), entryPointName, sink, &notFoundSink);
+    // Both `-entry SkyMiss` and `-entry SkyMiss.invoke` can select the checked IMissShader
+    // conformance, even though only the latter can also name a function directly. Share the
+    // name lookup between both selectors. A failed lookup is uncached, so repeating it here
+    // would report the same diagnostics again.
+    auto module = translationUnit->getModule();
+    auto lookupResult = module->findDeclFromString(
+        getText(entryPointName),
+        ComponentType::DeclLookupPurpose::EntryPoint,
+        sink);
+    auto entryPointFuncDeclRef = getEntryPointFunction(module, lookupResult, sink);
     bool foundStructuralStage = false;
     Type* structuralStageType = nullptr;
     if (linkage->m_optionSet.getBoolOption(CompilerOptionName::ExperimentalFeature))
     {
-        auto structuralEntryPointFuncDeclRef = PortableRT::findEntryPointByName(
+        auto structuralEntryPointFuncDeclRef = PortableRT::findEntryPointFromLookup(
             linkage,
-            translationUnit->getModule(),
-            entryPointName,
+            module,
+            lookupResult,
             entryPointProfile,
             sink,
             &foundStructuralStage,
@@ -3026,17 +3018,15 @@ RefPtr<EntryPoint> findAndValidateEntryPoint(FrontEndEntryPointRequest* entryPoi
             entryPointFuncDeclRef = structuralEntryPointFuncDeclRef;
     }
 
-    // A recognized structural type already supplies either the entry point or its own diagnostic.
-    if (!foundStructuralStage && notFoundSink.outputBuffer.getLength())
-    {
-        sink->diagnoseRaw(
-            notFoundSink.getErrorCount() ? Severity::Error : Severity::Warning,
-            notFoundSink.outputBuffer.getUnownedSlice());
-    }
-
-    // Did we find a function declaration in our search?
     if (!entryPointFuncDeclRef)
     {
+        // A recognized stage already reports why its implementation could not be selected.
+        if (!foundStructuralStage)
+        {
+            sink->diagnose(Diagnostics::EntryPointFunctionNotFound{
+                .name = entryPointName->text,
+                .location = module->getModuleDecl()->loc});
+        }
         return nullptr;
     }
 
@@ -3622,6 +3612,58 @@ RefPtr<ComponentType> createUnspecializedGlobalAndEntryPointsComponentType(
     }
 }
 
+/// Check an existential box specialization argument and return its payload's interface conformance.
+///
+/// The argument must name a proper type conforming to the boxed interface. The dynamic-dispatch
+/// marker from `ISession::getDynamicType` is also valid because it leaves the payload type to be
+/// selected at run time.
+/// An interface contract only describes conformance, and a conjunction combines contracts.
+/// Neither can provide the payload of a box.
+/// This function diagnoses invalid arguments to `sink` and returns null.
+/// This function uses `parameterLoc` for API type arguments without expressions.
+static SubtypeWitness* checkExistentialBoxSpecializationArg(
+    SemanticsVisitor& visitor,
+    ExistentialBoxType* boxType,
+    SpecializationArg const& argument,
+    SourceLoc parameterLoc,
+    DiagnosticSink* sink)
+{
+    auto interfaceType = boxType->getInterfaceType();
+    auto argumentType = as<Type>(argument.val);
+    if (!argumentType)
+    {
+        sink->diagnose(Diagnostics::ExpectedTypeForSpecializationArg{
+            .param = interfaceType->toString(),
+            .location = parameterLoc});
+        return nullptr;
+    }
+    auto argumentLoc = argument.expr ? argument.expr->loc : parameterLoc;
+    if (isInterfaceType(argumentType))
+    {
+        sink->diagnose(Diagnostics::ExpectedProperTypeForSpecializationArg{
+            .type = argumentType,
+            .location = argumentLoc});
+        return nullptr;
+    }
+    if (as<AndType>(argumentType))
+    {
+        sink->diagnose(Diagnostics::ExpectedProperTypeForSpecializationArg{
+            .type = argumentType,
+            .location = argumentLoc});
+        return nullptr;
+    }
+
+    auto witness = visitor.isSubtype(argumentType, interfaceType, IsSubTypeOptions::None);
+    if (!witness)
+    {
+        sink->diagnose(Diagnostics::TypeArgumentDoesNotConformToInterface{
+            .typeArg = argumentType,
+            .interface = interfaceType,
+            .location = argumentLoc});
+    }
+    return witness;
+}
+
 RefPtr<ComponentType::SpecializationInfo> Module::_validateSpecializationArgsImpl(
     SpecializationArg const* args,
     Index argCount,
@@ -3665,6 +3707,15 @@ RefPtr<ComponentType::SpecializationInfo> Module::_validateSpecializationArgsImp
                         .param = genericTypeParamDecl->getName()->text,
                         .location = param.loc});
                     argType = getLinkage()->getASTBuilder()->getErrorType();
+                }
+
+                else
+                {
+                    // Global type arguments must be proper types. We preserve the checked type,
+                    // including implicit boxes permitted by the selected language version.
+                    // An argument supplied as metadata has only the parameter's source location.
+                    argType =
+                        visitor.CoerceToProperType(TypeExp(arg.expr, argType), param.loc).type;
                 }
 
                 // TODO: There is a serious flaw to this checking logic if we ever have cases where
@@ -3756,30 +3807,15 @@ RefPtr<ComponentType::SpecializationInfo> Module::_validateSpecializationArgsImp
 
         case SpecializationParam::Flavor::ExistentialType:
             {
-                auto interfaceType = as<Type>(param.object);
-                SLANG_ASSERT(interfaceType);
-
-                Type* argType = as<Type>(arg.val);
-                if (!argType)
-                {
-                    sink->diagnose(Diagnostics::ExpectedTypeForSpecializationArg{
-                        .param = interfaceType ? interfaceType->toString() : "<unknown type>",
-                        .location = param.loc});
-                    argType = getLinkage()->getASTBuilder()->getErrorType();
-                }
-
-                auto witness = visitor.isSubtype(argType, interfaceType, IsSubTypeOptions::None);
+                auto boxType = as<ExistentialBoxType>(param.object);
+                SLANG_RELEASE_ASSERT(boxType);
+                auto witness =
+                    checkExistentialBoxSpecializationArg(visitor, boxType, arg, param.loc, sink);
                 if (!witness)
-                {
-                    // If no witness was found, then we will be unable to satisfy
-                    // the conformances required.
-                    sink->diagnose(Diagnostics::TypeArgumentDoesNotConformToInterface{
-                        .typeArg = argType,
-                        .interface = interfaceType});
-                }
+                    continue;
 
                 ExpandedSpecializationArg expandedArg;
-                expandedArg.val = argType;
+                expandedArg.val = arg.val;
                 expandedArg.witness = witness;
 
                 specializationInfo->existentialArgs.add(expandedArg);
@@ -3952,9 +3988,8 @@ RefPtr<ComponentType::SpecializationInfo> EntryPoint::_validateSpecializationArg
             }
             if (auto typeVal = as<Type>(specializationArg.val))
             {
-                auto typeExpr = astBuilder->create<SharedTypeExpr>();
-                typeExpr->type = astBuilder->getTypeType(typeVal);
-                genericArgs.add(typeExpr);
+                ASTSynthesizer synthesizer(astBuilder, astBuilder->getNamePool());
+                genericArgs.add(synthesizer.emitStaticTypeExpr(typeVal));
             }
             else if (auto intVal = as<ConstantIntVal>(specializationArg.val))
             {
@@ -4064,19 +4099,16 @@ RefPtr<ComponentType::SpecializationInfo> EntryPoint::_validateSpecializationArg
 
         // TODO: We need to handle all the cases of "flavor" for the `param`s (not just types)
 
-        auto paramType = as<Type>(param.object);
-        auto argType = as<Type>(specializationArg.val);
-
-        auto witness = visitor.isSubtype(argType, paramType, IsSubTypeOptions::None);
+        auto boxType = as<ExistentialBoxType>(param.object);
+        SLANG_RELEASE_ASSERT(boxType);
+        auto witness = checkExistentialBoxSpecializationArg(
+            visitor,
+            boxType,
+            specializationArg,
+            param.loc,
+            sink);
         if (!witness)
-        {
-            // If no witness was found, then we will be unable to satisfy
-            // the conformances required.
-            sink->diagnose(Diagnostics::TypeArgumentDoesNotConformToInterface{
-                .typeArg = argType,
-                .interface = paramType});
             continue;
-        }
 
         ExpandedSpecializationArg expandedArg;
         expandedArg.val = specializationArg.val;
@@ -4213,6 +4245,7 @@ Type* Linkage::specializeType(
     Type* unspecializedType,
     Int argCount,
     Type* const* args,
+    ComponentType* program,
     DiagnosticSink* sink)
 {
     SLANG_ASSERT(unspecializedType);
@@ -4225,8 +4258,20 @@ Type* Linkage::specializeType(
     // TODO: We should cache and re-use specialized types
     // when the exact same arguments are provided again later.
 
-    SharedSemanticsContext sharedSemanticsContext(this, m_optionSet.getLanguageVersion(), sink);
+    SharedSemanticsContext sharedSemanticsContext(
+        this,
+        m_optionSet.getLanguageVersion(),
+        sink,
+        program);
     SemanticsVisitor visitor(&sharedSemanticsContext);
+
+    // We apply the session's proper-type rules before collecting payload slots in
+    // `unspecializedType`. For a reflected interface type such as `IFoo`, we form `dyn IFoo`
+    // in language versions through Slang 2026. In Slang 202c, we diagnose the use of `IFoo`
+    // where a proper type is expected. We check each payload type's conformance below.
+    unspecializedType = visitor.CoerceToProperType(TypeExp(unspecializedType)).type;
+    if (as<ErrorType>(unspecializedType))
+        return nullptr;
 
     SpecializationParams specializationParams;
     if (!_collectExistentialSpecializationParamsRec(
@@ -4247,12 +4292,25 @@ Type* Linkage::specializeType(
     ExpandedSpecializationArgs specializationArgs;
     for (Int aa = 0; aa < argCount; ++aa)
     {
-        auto paramType = as<Type>(specializationParams[aa].object);
-        auto argType = args[aa];
+        // The collector records boxes. We check each payload against the enclosed interface
+        // before storing its conformance witness in the specialized type.
+        auto& param = specializationParams[aa];
+        auto boxType = as<ExistentialBoxType>(param.object);
+        SLANG_RELEASE_ASSERT(boxType);
+        SpecializationArg specializationArg;
+        specializationArg.val = args[aa];
+        auto witness = checkExistentialBoxSpecializationArg(
+            visitor,
+            boxType,
+            specializationArg,
+            param.loc,
+            sink);
+        if (!witness)
+            return nullptr;
 
         ExpandedSpecializationArg arg;
-        arg.val = argType;
-        arg.witness = visitor.isSubtype(argType, paramType, IsSubTypeOptions::None);
+        arg.val = specializationArg.val;
+        arg.witness = witness;
         specializationArgs.add(arg);
     }
 

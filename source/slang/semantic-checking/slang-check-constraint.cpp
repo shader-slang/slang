@@ -3925,6 +3925,28 @@ bool SemanticsVisitor::TryUnifyTypesByStructuralMatch(
     QualType fst,
     QualType snd)
 {
+    // We match a box by its interface when inferring generic arguments inside that interface.
+    // Consider this example:
+    //
+    //     interface IValue<T> {}
+    //     struct FloatValue : IValue<float> {}
+    //     void use<T>(dyn IValue<T> value) {}
+    //     void test() { use(FloatValue()); }
+    //
+    // We infer `T = float` from the declared conformance when the argument is a `FloatValue`,
+    // or from the enclosed interface when the argument is already a `dyn IValue<float>`.
+    // This step gathers constraints in either operand order. After substitution, `_coerce`
+    // checks whether it can pack the value or convert the existing box.
+    auto fstBoxType = as<ExistentialBoxType>(fst);
+    auto sndBoxType = as<ExistentialBoxType>(snd);
+    if (fstBoxType || sndBoxType)
+    {
+        return TryUnifyTypesByStructuralMatch(
+            constraints,
+            unificationOptions,
+            QualType(fstBoxType ? fstBoxType->getInterfaceType() : fst.type, fst.isLeftValue),
+            QualType(sndBoxType ? sndBoxType->getInterfaceType() : snd.type, snd.isLeftValue));
+    }
     if (auto sndDeclRefType = as<DeclRefType>(snd))
     {
         auto sndDeclRef = sndDeclRefType->getDeclRef();

@@ -1099,35 +1099,21 @@ public:
     Index paramIndex = 0;
 };
 
-/// Layout information for an interface/existential type
+/// Layout information for an existential box type.
 ///
-/// This class is used to represent the layout of an interface type
-/// such as `IThing`, including both the information about the
-/// space consumed by the existential itself (including, e.g., the
-/// RTTI and witness-table infromation), along with any
-/// "pending" data related to legacy static specialization.
-///
+/// For a type such as `dyn IThing`, the layout accounts for the payload, type and conformance
+/// metadata, and one resource of each existential parameter category.
+/// The canonical form of `type` is an `ExistentialBoxType`.
 class ExistentialTypeLayout : public TypeLayout
 {
 public:
 };
 
-/// Layout information for a type with existential (sub-)field types specialized.
+/// Layout information for an `ExistentialSpecializedType`.
 ///
-/// This class is used to represent a type like `SomeStruct` that
-/// contains nested existential-type fields, and which has been explicitly
-/// specialized with concrete type information for those fields.
-///
-/// Note that the front-end language should not ever produce types that
-/// make use of layouts like this. The only way such a type layout can
-/// arise is if a user explicitly specialized a type with existential-type
-/// fields using the Slang API, and then used that specialized type as
-/// a type argument for a shader. This type layout class serves to remember
-/// the specialization information (and resulting layout) for the type.
-///
-/// TODO: Given our changes to how layout for existential types is being
-/// handled, the details of this type probably need to be re-thought.
-///
+/// The specialization API can supply the payload type of a box directly or the payload types
+/// of boxes nested inside a type. `baseTypeLayout` records the layout of that base type
+/// computed with the supplied payload types.
 class ExistentialSpecializedTypeLayout : public TypeLayout
 {
 public:
