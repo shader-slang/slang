@@ -286,7 +286,7 @@ def getGlslTests(nameSuffix, simpleTarget, computeTestTarget):
         "DepthTexture1D"           : TestInfo("110", 41),
         "DepthTexture1DArray"      : TestInfo("130", 42),
         "DepthTexture2D"           : TestInfo("110", 42),
-        "DepthTexture2DArray"      : TestInfo("130", 43).bug(8802),
+        "DepthTexture2DArray"      : TestInfo("130", 43).requireExtension("GL_EXT_texture_shadow_lod"),
         "DepthTexture2DMS"         : TestInfo("150", 15).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
         "DepthTexture2DMSArray"    : TestInfo("150", 16).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
         "DepthTexture3D"           : TestInfo(None,  43),
