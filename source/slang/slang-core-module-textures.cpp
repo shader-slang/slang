@@ -276,9 +276,11 @@ void TextureTypeInfo::writeGetDimensionFunctions()
             // shader-slang/slang#11669.
             StringBuilder metal;
             metal << "$q";
-            // Metal multisample textures have no mip chain, so their `get_width`/`get_height`/
-            // `get_depth` accessors take no LOD argument. Emit an empty argument for them; the
-            // single-arg `mipLevel` form is skipped for multisample above (`includeMipInfo`).
+            // Metal multisample textures have no mip chain, so their `get_width`/`get_height`
+            // accessors take no LOD argument and this fragment is empty for them. Multisample
+            // shapes are 2D-only in this generator, so no `get_depth` case is involved, and the
+            // `GetDimensions(uint mipLevel, ...)` overload is skipped for multisample by the
+            // `includeMipInfo` check above — this variable is never `"$1"` when it is `""`.
             const char* metalMipLevel = isMultisample ? "" : "0";
 
             // CUDA inline assembly numbers output operands before input operands. The mip-level
