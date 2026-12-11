@@ -4012,8 +4012,10 @@ static bool isMissingRequiredClassReferenceInitializer(
     VarDeclBase* varDecl,
     HeldClassReferenceKind heldKind)
 {
-    // A variable that holds no class reference may stay uninitialized.
-    if (heldKind == HeldClassReferenceKind::None)
+    // A variable that holds no class reference may stay uninitialized, and so may one whose
+    // type holds a class reference only for some type arguments: the specializations in which it
+    // does are checked after lowering (`checkSpecializedClassReferenceInitialization`).
+    if (heldKind == HeldClassReferenceKind::None || heldKind == HeldClassReferenceKind::Dependent)
         return false;
 
     // The initializer is either written in the source or the implicit default construction that
@@ -5741,12 +5743,28 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     {
         kind = HeldClassReferenceKind::Required;
     }
+    else if (
+        isDeclRefTypeOf<GenericTypeParamDeclBase>(type) || isDeclRefTypeOf<AssocTypeDecl>(type) ||
+        as<ThisType>(type))
+    {
+        // The type argument, or the conforming type, decides what a value of the type holds.
+        kind = HeldClassReferenceKind::Dependent;
+    }
+    else if (auto eachType = as<EachType>(type))
+    {
+        addMember(eachType->getElementType());
+    }
+    else if (auto expandType = as<ExpandType>(type))
+    {
+        addMember(expandType->getPatternType());
+    }
     else if (auto optionalType = as<OptionalType>(type))
     {
         // `none` is a value of `Optional<Counter>`, so every reference that the value type holds
-        // is optional here, including the required one of `Optional<Holder>`.
+        // is optional here, including the required one of `Optional<Holder>`. `Optional<T>`
+        // stays dependent: it holds an optional reference when `T` holds a reference.
         addMember(optionalType->getValueType());
-        if (kind != HeldClassReferenceKind::None)
+        if (kind > HeldClassReferenceKind::Dependent)
             kind = HeldClassReferenceKind::Optional;
     }
     else if (auto arrayType = as<ArrayExpressionType>(type))

@@ -905,5 +905,7 @@ return {
 	["constexprShlTargetDefined"] = 929,
 	["constexprShrTargetDefined"] = 930,
 	["constexprDivTargetDefined"] = 931,
-	["constexprIRemTargetDefined"] = 932
+	["constexprIRemTargetDefined"] = 932,
+	["Decoration.MayHoldClassReference"] = 933,
+	["DeferredClassReferenceCheck"] = 934
 }

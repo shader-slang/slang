@@ -550,27 +550,37 @@ struct Table<T>
     int count;
 }
 
-// Every slot of `table` starts out as a null reference. The stores to the first and the last
-// slot release what they overwrite, and the table releases all forty slots when it dies.
+// Every slot of `table` starts out as a null reference. An array that holds a class reference
+// is assigned as a whole, so the store to `slots` releases the forty nulls, the store to the
+// first slot releases the node it overwrites, and the table releases all forty slots when it
+// dies.
 [noinline]
-int fillTable<T>(T first, T last)
+int fillTable<T>(T slots[40], T last)
 {
     Table<T> table;
-    table.slots[0] = first;
-    table.slots[39] = last;
+    table.slots = slots;
     table.slots[0] = last;
     table.count = 2;
     return table.count;
 }
 
-// The table is gone when `fillTable` returns, so each node is back to the one reference that
-// its variable holds.
+// The table is gone when `fillTable` returns and `nodes` is not used after the call, so each
+// node is back to the one reference that its variable holds.
 [noinline]
 int testLongArrayInGenericStruct()
 {
     Node first = new Node(1);
     Node last = new Node(2);
-    int count = fillTable(first, last) + fillTable(3, 4);
+    Node nodes[40] = {
+        first, first, first, first, first, first, first, first, first, first,
+        first, first, first, first, first, first, first, first, first, first,
+        first, first, first, first, first, first, first, first, first, first,
+        first, first, first, first, first, first, first, first, first, first
+    };
+    int numbers[40];
+    for (int i = 0; i < 40; i++)
+        numbers[i] = i;
+    int count = fillTable(nodes, last) + fillTable(numbers, 4);
     return count * 100 + int(referenceCountAtObjectStart(first)) * 10 +
            int(referenceCountAtObjectStart(last));
 }
