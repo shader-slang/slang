@@ -353,12 +353,12 @@ SlangResult CPPSourceEmitter::calcTypeName(IRType* type, CodeGenTarget target, S
         }
     case kIROp_ComPtrType:
         {
+            // A reference to a COM interface is a raw pointer to the interface, and its
+            // reference counting is explicit in the IR.
             auto comPtrType = static_cast<IRComPtrType*>(type);
             auto baseType = cast<IRType>(comPtrType->getOperand(0));
-
-            out << "ComPtr<";
             SLANG_RETURN_ON_FAIL(calcTypeName(baseType, target, out));
-            out << ">";
+            out << "*";
             return SLANG_OK;
         }
     case kIROp_ClassRefType:
@@ -1451,6 +1451,12 @@ bool CPPSourceEmitter::tryEmitInstStmtImpl(IRInst* inst)
     }
 }
 
+/// Return whether `value` is a reference to a COM interface rather than a class reference.
+static bool isComReference(IRInst* value)
+{
+    return as<IRComPtrType>(unwrapAttributedType(value->getDataType())) != nullptr;
+}
+
 bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOuterPrec)
 {
     switch (inst->getOp())
@@ -1459,15 +1465,28 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
     case kIROp_FreeObject:
         {
             // The prelude implements the reference-count operations that
-            // `insertExplicitOwnership` inserted for class instances.
-            m_writer->emit(
-                inst->getOp() == kIROp_Retain ? "slang_retainObject(" : "slang_freeObject(");
+            // `insertExplicitOwnership` inserted. A reference to a COM interface is counted by
+            // the object behind the interface, and a class reference by the object header.
+            if (inst->getOp() == kIROp_FreeObject)
+                m_writer->emit("slang_freeObject(");
+            else if (isComReference(inst->getOperand(0)))
+                m_writer->emit("slang_retainComObject(");
+            else
+                m_writer->emit("slang_retainObject(");
             emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
             m_writer->emit(")");
             return true;
         }
     case kIROp_Release:
         {
+            if (isComReference(inst->getOperand(0)))
+            {
+                m_writer->emit("slang_releaseComObject(");
+                emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+                m_writer->emit(")");
+                return true;
+            }
+
             // A class has no subclasses, so the class of the released reference is the class of
             // the object, and its destroy function is the one to run when the last reference
             // is dropped.
@@ -1966,18 +1985,17 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
     case kIROp_MakeExistential:
     case kIROp_MakeExistentialWithRTTI:
         {
-            auto rsType = cast<IRComPtrType>(inst->getDataType());
-            m_writer->emit("ComPtr<");
-            m_writer->emit(getName(rsType->getOperand(0)));
-            m_writer->emit(">(");
             // The COM interfaces of an object are a member inside it, so a COM reference to the
-            // object points at that member rather than at the object header.
+            // object points at that member rather than at the object header. The conversion
+            // changes no count: the ownership pass has the result keep the reference that the
+            // operand held.
+            auto rsType = cast<IRComPtrType>(inst->getDataType());
             SLANG_RELEASE_ASSERT(as<IRClassRefType>(inst->getOperand(0)->getDataType()));
             m_writer->emit("static_cast<");
             m_writer->emit(getName(rsType->getOperand(0)));
             m_writer->emit("*>(slang_getComInterfaces(");
             emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
-            m_writer->emit(")))");
+            m_writer->emit("))");
             return true;
         }
     case kIROp_GetValueFromBoundInterface:
@@ -1989,9 +2007,7 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
             m_writer->emit("slang_getObjectOfComInterface<");
             m_writer->emit(getName(classType));
             m_writer->emit(">(");
-            auto prec = getInfo(EmitOp::Postfix);
-            emitOperand(inst->getOperand(0), leftSide(getInfo(EmitOp::General), prec));
-            m_writer->emit(".get()");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
             m_writer->emit(")");
             return true;
         }

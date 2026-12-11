@@ -2003,18 +2003,6 @@ struct IRDiffParamRef : IRInst
     FIDDLE(leafInst())
 };
 
-FIDDLE()
-struct IRGetNativePtr : IRInst
-{
-    FIDDLE(leafInst())
-};
-
-FIDDLE()
-struct IRGetManagedPtrWriteRef : IRInst
-{
-    FIDDLE(leafInst())
-};
-
 
 FIDDLE()
 struct IRImageSubscript : IRInst
@@ -4108,14 +4096,6 @@ $(type_info.return_type) $(type_info.method_name)(
 
         return emitWrapExistential(type, value, slotArgCount, slotArgVals.getBuffer());
     }
-
-    IRInst* emitManagedPtrAttach(IRInst* managedPtrVar, IRInst* value);
-
-    IRInst* emitManagedPtrDetach(IRType* type, IRInst* managedPtrVal);
-
-    IRInst* emitGetNativePtr(IRInst* value);
-
-    IRInst* emitGetManagedPtrWriteRef(IRInst* ptrToManagedPtr);
 
     IRInst* emitGpuForeach(List<IRInst*> args);
 

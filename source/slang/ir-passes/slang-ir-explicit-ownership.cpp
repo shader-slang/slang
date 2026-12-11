@@ -377,6 +377,8 @@ struct ExplicitOwnershipPass
         case kIROp_MakeArray:
         case kIROp_MakeTuple:
         case kIROp_UpdateElement:
+        case kIROp_MakeExistential:
+        case kIROp_MakeExistentialWithRTTI:
             return ProducerKind::Owned;
 
         case kIROp_Load:
@@ -440,6 +442,12 @@ struct ExplicitOwnershipPass
         case kIROp_UnconditionalBranch:
         case kIROp_Loop:
             // A tracked value is never a block, so a use by a branch is a block argument.
+            return OperandOwnership::Acquire;
+        case kIROp_MakeExistential:
+        case kIROp_MakeExistentialWithRTTI:
+            // The only interface values left when the pass runs are COM references, which
+            // `makeExistential` makes from a class reference. The COM reference holds the
+            // object as the class reference does, so it keeps the reference of its operand.
             return OperandOwnership::Acquire;
         default:
             return OperandOwnership::Borrow;
@@ -1063,13 +1071,15 @@ struct ExplicitOwnershipPass
         // pass adds functions to the module as it works: `IRBuilder::emitDefaultConstruct`
         // builds a long array in a function of its own. Such a function stores only null
         // references, so it needs no counting and is not processed.
-        bool hasClassType = false;
+        bool hasCountedReferenceType = false;
         List<IRFunc*> funcs;
         List<IRGlobalVar*> globalVars;
         for (auto inst : m_module->getGlobalInsts())
         {
-            if (as<IRClassDataType>(inst))
-                hasClassType = true;
+            // A module can hold COM references without declaring a class, when the objects
+            // behind them come from native code.
+            if (as<IRClassDataType>(inst) || as<IRComPtrType>(inst))
+                hasCountedReferenceType = true;
             else if (auto func = as<IRFunc>(inst))
             {
                 if (func->getFirstBlock())
@@ -1078,7 +1088,7 @@ struct ExplicitOwnershipPass
             else if (auto globalVar = as<IRGlobalVar>(inst))
                 globalVars.add(globalVar);
         }
-        if (!hasClassType)
+        if (!hasCountedReferenceType)
             return;
 
         for (auto globalVar : globalVars)
@@ -1134,7 +1144,10 @@ bool holdsCountedReferences(ExplicitOwnershipContext& context, IRType* type)
         {
             return doesTypeOrAnyNestedComponentSatisfyPredicate(
                 type,
-                [](IRType* candidate) { return candidate->getOp() == kIROp_ClassRefType; });
+                [](IRType* candidate) {
+                    return candidate->getOp() == kIROp_ClassRefType ||
+                           candidate->getOp() == kIROp_ComPtrType;
+                });
         });
 }
 
@@ -1147,19 +1160,6 @@ bool CountedReferenceOpPolicy::doesOpAffectType(IROp op, IRType* type) const
 {
     SLANG_RELEASE_ASSERT(isElementwiseOp(op));
     return holdsCountedReferences(m_context, type);
-}
-
-bool holdsComReferences(ExplicitOwnershipContext& context, IRType* type)
-{
-    return getOrComputeAnswer(
-        context.holdsComReferencesCache,
-        type,
-        [&]()
-        {
-            return doesTypeOrAnyNestedComponentSatisfyPredicate(
-                type,
-                [](IRType* candidate) { return isComInterfaceType(candidate); });
-        });
 }
 
 /// Return whether the class `classType` has a deinitializer, which destroying an object of the
@@ -1184,17 +1184,19 @@ static bool hasDeinitializer(IRClassDataType* classType)
     return false;
 }
 
-/// Return whether releasing a value of `type` may run a deinitializer, or release a COM
-/// reference, given that the classes in `visitedClasses` are already being examined.
-static bool mayRunDeinitializerOnRelease(
-    ExplicitOwnershipContext& context,
-    IRType* type,
-    HashSet<IRClassDataType*>& visitedClasses)
+/// Return whether releasing a value of `type` may run code of the program, given that the
+/// classes in `visitedClasses` are already being examined.
+static bool mayRunUserCodeOnRelease(IRType* type, HashSet<IRClassDataType*>& visitedClasses)
 {
     return doesTypeOrAnyNestedComponentSatisfyPredicate(
         type,
         [&](IRType* candidate)
         {
+            // The object behind a COM interface can come from native code, which can run any
+            // code when the last reference to the object is released.
+            if (candidate->getOp() == kIROp_ComPtrType)
+                return true;
+
             auto classType = getReferencedClassDataType(candidate);
             if (!classType)
                 return false;
@@ -1206,13 +1208,10 @@ static bool mayRunDeinitializerOnRelease(
                 return false;
             if (hasDeinitializer(classType))
                 return true;
+            // Destroying an object releases the references in its fields.
             for (auto field : classType->getFields())
             {
-                // Freeing an object releases the COM references in its fields, and the object
-                // behind a COM interface can run any code when its last reference is released.
-                auto fieldType = field->getFieldType();
-                if (holdsComReferences(context, fieldType) ||
-                    mayRunDeinitializerOnRelease(context, fieldType, visitedClasses))
+                if (mayRunUserCodeOnRelease(field->getFieldType(), visitedClasses))
                     return true;
             }
             return false;
@@ -1227,7 +1226,7 @@ bool canReleaseRunUserCode(ExplicitOwnershipContext& context, IRType* type)
         [&]()
         {
             HashSet<IRClassDataType*> visitedClasses;
-            return mayRunDeinitializerOnRelease(context, type, visitedClasses);
+            return mayRunUserCodeOnRelease(type, visitedClasses);
         });
 }
 

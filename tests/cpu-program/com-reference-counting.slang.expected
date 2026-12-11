@@ -1,0 +1,51 @@
+result code = 0
+standard error = {
+}
+standard output = {
+argument and result
+  sum 23
+  work
+  deinit counter 11
+  deinit counter 12
+  deinit factory 10
+discarded result
+  deinit counter 21
+  work
+  deinit factory 20
+out parameter
+  first 31
+  deinit counter 31
+  second 32
+  deinit counter 32
+  deinit factory 30
+call after out parameter
+  first 91
+  deinit counter 91
+  second 92
+  deinit counter 92
+  deinit factory 90
+inout parameter
+  deinit counter 41
+  exchanged 46
+  deinit counter 46
+  deinit factory 40
+native reference
+  count 2
+  count with a native reference 2
+  same pointer 1
+  deinit counter 50
+imported function
+  linked 60
+  deinit counter 60
+  deinit counter 61
+global variable
+  deinit counter 70
+  global 71
+  deinit counter 71
+  cleared
+aggregates
+  sum 241
+  deinit counter 80
+  deinit counter 81
+live objects: 0
+}

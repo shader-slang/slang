@@ -311,16 +311,25 @@ class Owner : IOwner
     }
 }
 
-// The generated C++ holds a COM reference in a `ComPtr`, whose assignment releases the reference
-// it overwrites. The store to `slot` can therefore destroy the owner and release its node, so
-// the node stays retained across the store.
+// A reference to a COM interface is counted like a class reference: the store to `slot` retains
+// `replacement` and releases the reference that `slot` held, and the generated C++ holds each
+// of them in a pointer to the interface. That release can destroy the owner and release its
+// node, so the node stays retained across it.
 //
 // IR-LABEL: nameHint("readAcrossComStore")
 // IR: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= load(
 // IR-NEXT: retain([[NODE]])
-// IR-NEXT: store(
+// IR-NEXT: retain([[REPLACEMENT:%[0-9a-zA-Z_]+]])
+// IR-NEXT: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: ComPtr(%IOwner){{.*}}= load(
+// IR-NEXT: store({{.*}}, [[REPLACEMENT]])
+// IR-NEXT: release([[OLD]])
 // IR: release([[NODE]])
 // IR-NEXT: return_val(
+//
+// CPP-DAG: static int32_t readAcrossComStore_0(Owner_0* owner_0, IOwner_0* * slot_0, IOwner_0* replacement_{{[0-9]+}})
+// CPP-DAG: slang_retainComObject(replacement_{{[0-9]+}});
+// CPP-DAG: IOwner_0* [[OLD:_S[0-9]+]] = *slot_0;
+// CPP-DAG: slang_releaseComObject([[OLD]]);
 [noinline]
 int readAcrossComStore(Owner owner, inout IOwner slot, IOwner replacement)
 {

@@ -375,12 +375,12 @@ void testMultipleComInterfaces()
 // `target` holds. The query adds a reference to the object, which is released before returning.
 bool queryYieldsSamePointer(ICounter source, IScale target)
 {
-    __intrinsic_asm "([](auto const& source, auto const& target) { using Target = typename std::decay_t<decltype(target)>::Type; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target.get()); })($0, $1)";
+    __intrinsic_asm "([](auto* source, auto* target) { using Target = std::remove_pointer_t<decltype(target)>; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target); })($0, $1)";
 }
 
 bool queryYieldsSamePointer(IScale source, ICounter target)
 {
-    __intrinsic_asm "([](auto const& source, auto const& target) { using Target = typename std::decay_t<decltype(target)>::Type; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target.get()); })($0, $1)";
+    __intrinsic_asm "([](auto* source, auto* target) { using Target = std::remove_pointer_t<decltype(target)>; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target); })($0, $1)";
 }
 
 // Returns whether COM queries for `ISlangUnknown` on `first` and on `second` yield the same

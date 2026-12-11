@@ -2399,7 +2399,10 @@ void CLikeSourceEmitter::_emitCallArgList(IRCall* inst, int startingOperandIndex
 void CLikeSourceEmitter::emitComInterfaceCallExpr(IRCall* inst, EmitOpInfo const& inOuterPrec)
 {
     auto funcValue = inst->getOperand(0);
-    auto object = funcValue->getOperand(0);
+    // We call the method through the reference that the call passes as `this`, which refers to
+    // the object that the method was looked up on. The caller keeps that reference for the
+    // duration of the call, which it does not have to do for the operand of the lookup.
+    auto object = inst->getArg(0);
     auto methodKey = funcValue->getOperand(1);
     auto prec = getInfo(EmitOp::Postfix);
 
@@ -2918,40 +2921,6 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
             m_writer->emit("String(");
             emitOperand(inst->getOperand(0), EmitOpInfo());
             m_writer->emit(")");
-            break;
-        }
-    case kIROp_GetNativePtr:
-        {
-            auto prec = getInfo(EmitOp::Postfix);
-            needClose = maybeEmitParens(outerPrec, prec);
-            emitOperand(inst->getOperand(0), leftSide(outerPrec, prec));
-            m_writer->emit(".get()");
-            break;
-        }
-    case kIROp_GetManagedPtrWriteRef:
-        {
-            auto prec = getInfo(EmitOp::Postfix);
-            needClose = maybeEmitParens(outerPrec, prec);
-            emitDereferenceOperand(inst->getOperand(0), leftSide(outerPrec, prec));
-            m_writer->emit(".writeRef()");
-            break;
-        }
-    case kIROp_ManagedPtrAttach:
-        {
-            auto prec = getInfo(EmitOp::Postfix);
-            needClose = maybeEmitParens(outerPrec, prec);
-            emitDereferenceOperand(inst->getOperand(0), leftSide(outerPrec, prec));
-            m_writer->emit(".attach(");
-            emitOperand(inst->getOperand(1), EmitOpInfo());
-            m_writer->emit(")");
-            break;
-        }
-    case kIROp_ManagedPtrDetach:
-        {
-            auto prec = getInfo(EmitOp::Postfix);
-            needClose = maybeEmitParens(outerPrec, prec);
-            emitOperand(inst->getOperand(0), leftSide(outerPrec, prec));
-            m_writer->emit(".detach()");
             break;
         }
     case kIROp_GetOffsetPtr:
@@ -4842,10 +4811,12 @@ void CLikeSourceEmitter::emitComInterfacesOfClass(
             m_writer->emit("virtual SLANG_NO_THROW ");
             emitType(func->getResultType(), "SLANG_MCALL " + getName(req->getRequirementKey()));
             m_writer->emit("(");
-            auto param = func->getFirstParam();
-            param = param->getNextParam();
-            for (; param; param = param->getNextParam())
+            // The `this` parameter is the object that the interfaces belong to.
+            auto firstParam = func->getFirstParam()->getNextParam();
+            for (auto param = firstParam; param; param = param->getNextParam())
             {
+                if (param != firstParam)
+                    m_writer->emit(", ");
                 emitParamType(param->getFullType(), getName(param));
             }
             m_writer->emit(") override;\n");
@@ -5414,16 +5385,22 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
             break;
         }
     case kIROp_NativePtrType:
+    case kIROp_ComPtrType:
+        // Both are emitted as a pointer to the interface, which only has to be declared.
         requiredLevel = EmitAction::ForwardDeclaration;
         break;
     case kIROp_LookupWitnessMethod:
     case kIROp_FieldExtract:
     case kIROp_FieldAddress:
+    case kIROp_Retain:
+    case kIROp_Release:
         {
+            // These instructions reach through a pointer to an interface, to call a method of
+            // it or to count a reference to it, so the interface has to be defined.
             auto opType = inst->getOperand(0)->getDataType();
-            if (auto nativePtrType = as<IRNativePtrType>(opType))
+            if (as<IRNativePtrType>(opType) || as<IRComPtrType>(opType))
             {
-                ensureInstOperand(ctx, nativePtrType->getValueType(), requiredLevel);
+                ensureInstOperand(ctx, opType->getOperand(0), requiredLevel);
             }
             break;
         }
@@ -5530,6 +5507,7 @@ void CLikeSourceEmitter::ensureGlobalInst(
     switch (inst->getOp())
     {
     case kIROp_NativePtrType:
+    case kIROp_ComPtrType:
         // Pointer type will have their value type emited as forward declaration,
         // but the pointer type itself should be considered emitted as definition.
         requiredLevel = EmitAction::Level::Definition;

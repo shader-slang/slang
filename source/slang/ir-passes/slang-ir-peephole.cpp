@@ -1528,16 +1528,6 @@ struct PeepholeContext : InstPassBase
                 }
             }
             break;
-        case kIROp_GetNativePtr:
-            {
-                if (inst->getOperand(0)->getOp() == kIROp_PtrLit)
-                {
-                    inst->replaceUsesWith(inst->getOperand(0));
-                    maybeRemoveOldInst(inst);
-                    changed = true;
-                }
-            }
-            break;
         case kIROp_MakeExistential:
             {
                 if (inst->getOperand(0)->getOp() == kIROp_ExtractExistentialValue)
