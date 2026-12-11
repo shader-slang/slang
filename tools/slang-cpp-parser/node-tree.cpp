@@ -92,7 +92,7 @@ SlangResult NodeTree::_calcDerivedTypesRec(ScopeNode* inScopeNode, DiagnosticSin
     {
         ClassLikeNode* classLikeNode = static_cast<ClassLikeNode*>(inScopeNode);
 
-        if (classLikeNode->m_super.hasContent())
+        if (classLikeNode->m_super.hasLogicalSpelling())
         {
             ScopeNode* parentScope = classLikeNode->m_parentScope;
             if (parentScope == nullptr)

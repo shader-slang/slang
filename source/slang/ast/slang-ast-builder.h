@@ -926,6 +926,11 @@ public:
 
     MemoryArena& getMemoryArena() { return m_arena; }
 
+    /// Returns the builder's token pool, allocating it on the first call.
+    ///
+    /// The pool owns the objects and spellings referenced by its lexical values.
+    TokenPool* getTokenPool();
+
     /// Get the shared AST builder
     SharedASTBuilder* getSharedASTBuilder() { return m_sharedASTBuilder; }
 
@@ -1028,6 +1033,7 @@ protected:
     Dictionary<CapabilitySet, CapabilitySetVal*> m_capabilitySetCache;
 
     MemoryArena m_arena;
+    RefPtr<TokenPool> m_tokenPool;
 };
 
 /// An `ASTBuilder` that is at the root of its own hierarchy.

@@ -1088,19 +1088,11 @@ static Token parseAttributeName(Parser* parser, Token& outOriginalLastToken)
         scopedIdentifierBuilder.append(nextIdentifier.getLogicalSpelling());
     }
 
-    // Make a 'token'
-    SourceManager* sourceManager = parser->sink->getSourceManager();
-    const UnownedStringSlice scopedIdentifier(
-        sourceManager->allocateStringSlice(scopedIdentifierBuilder.getUnownedSlice()));
-    Token token(TokenType::Identifier, scopedIdentifier, scopedIdSourceLoc);
-
-    // Get the name pool
-    auto namePool = parser->getNamePool();
-
-    // Since it's an Identifier have to set the name.
-    token.setName(namePool->getName(token.getLogicalSpelling()));
-
-    return token;
+    auto name = parser->getNamePool()->getName(scopedIdentifierBuilder.getUnownedSlice());
+    return parser->astBuilder->getTokenPool()->createToken(
+        TokenType::Identifier,
+        name,
+        scopedIdSourceLoc);
 }
 
 // Parse HLSL-style `[name(arg, ...)]` style "attribute" modifiers
@@ -1561,10 +1553,10 @@ static NameLoc ParseDeclName(Parser* parser, bool* outIsValidOperatorName = null
     if (outIsValidOperatorName)
         *outIsValidOperatorName = false;
 
-    Token nameToken;
     if (AdvanceIf(parser, "operator"))
     {
-        nameToken = parser->ReadToken();
+        auto nameToken = parser->ReadToken();
+        auto operatorSpelling = nameToken.getLogicalSpelling();
         bool isValidOperator = true;
         switch (nameToken.getTypeTag())
         {
@@ -1607,16 +1599,16 @@ static NameLoc ParseDeclName(Parser* parser, bool* outIsValidOperatorName = null
             break;
         case TokenType::LParent:
             parser->ReadToken(TokenType::RParent);
+            operatorSpelling = toSlice("()");
             break;
 
-        // Note(tfoley): Even more of a hack!
         case TokenType::QuestionMark:
             if (AdvanceIf(parser, TokenType::Colon))
             {
-                // Concat : onto ?
-                nameToken.setLogicalSpelling(UnownedStringSlice::fromLiteral("?:"));
+                operatorSpelling = toSlice("?:");
                 break;
-            }; // fall-thru
+            }
+            [[fallthrough]];
         default:
             parser->sink->diagnose(Diagnostics::InvalidOperator{
                 .op = nameToken.getLogicalSpelling(),
@@ -1628,10 +1620,7 @@ static NameLoc ParseDeclName(Parser* parser, bool* outIsValidOperatorName = null
         if (outIsValidOperatorName)
             *outIsValidOperatorName = isValidOperator;
 
-        if (nameToken.getTypeTag() == TokenType::LParent)
-            return NameLoc(getName(parser, "()"), nameToken.getLoc());
-
-        return NameLoc(getName(parser, nameToken.getLogicalSpelling()), nameToken.getLoc());
+        return NameLoc(getName(parser, operatorSpelling), nameToken.getLoc());
     }
     else
     {
@@ -2365,8 +2354,7 @@ public:
 /// Parse an optional body statement for a declaration that can have a body.
 static Stmt* parseOptBody(Parser* parser)
 {
-    Token semiColonToken;
-    if (AdvanceIf(parser, TokenType::Semicolon, &semiColonToken))
+    if (auto semiColonToken = parser->tokenReader.advanceIf<SemicolonToken>())
     {
         // empty body
         // if we see a `{` after a `;`, it is very likely an user error to
@@ -2418,10 +2406,7 @@ static Stmt* parseOptBody(Parser* parser)
             break;
         }
     }
-    Token eofToken;
-    eofToken.setTypeTag(TokenType::EndOfFile);
-    eofToken.setLoc(parser->tokenReader.peekLoc());
-    tokens.add(eofToken);
+    tokens.add(parser->astBuilder->getTokenPool()->createEndOfFile(parser->tokenReader.peekLoc()));
     return unparsedStmt;
 }
 
@@ -3110,11 +3095,10 @@ static Expr* parseGenericApp(Parser* parser, Expr* base)
     genericApp->argumentDelimeterLocs.add(parser->tokenReader.peekLoc());
     parser->genericDepth--;
 
-    if (parser->tokenReader.peekToken().getTypeTag() == TokenType::OpRsh)
+    if (auto rightShift = parser->tokenReader.peekToken().as<OpRshToken>())
     {
-        parser->tokenReader.peekToken().setTypeTag(TokenType::OpGreater);
-        parser->tokenReader.peekToken().setLoc(
-            SourceLoc::fromRaw(parser->tokenReader.peekLoc().getRaw() + 1));
+        auto replacement = rightShift.getPool()->splitRightShift(rightShift);
+        parser->tokenReader.replaceLookaheadToken(replacement);
     }
     else if (parser->LookAheadToken(TokenType::OpGreater))
         parser->ReadToken(TokenType::OpGreater);
@@ -7130,8 +7114,13 @@ static Stmt* parseTargetSwitchStmtImpl(Parser* parser, TargetSwitchStmt* stmt)
             {
                 auto token = parser->ReadToken();
                 parser->ReadToken(TokenType::Colon);
-                token.setLogicalSpelling(UnownedStringSlice(""));
-                caseNames.add(token);
+                // We keep the default label's location and give its capability token
+                // an empty spelling because this case names no capability.
+                caseNames.add(parser->astBuilder->getTokenPool()->createToken(
+                    token.getTypeTag(),
+                    UnownedStringSlice(),
+                    token.getLoc(),
+                    token.getFlags()));
             }
             else
                 break;
@@ -8648,21 +8637,13 @@ Precedence GetOpLevel(Parser* parser, const Token& token)
 
 static Expr* parseOperator(Parser* parser)
 {
-    Token opToken;
-    switch (parser->tokenReader.peekTokenType())
-    {
-    case TokenType::QuestionMark:
-        opToken = parser->ReadToken();
-        opToken.setLogicalSpelling(UnownedStringSlice::fromLiteral("?:"));
-        break;
-
-    default:
-        opToken = parser->ReadToken();
-        break;
-    }
+    auto opToken = parser->ReadToken();
+    auto spelling = opToken.getTypeTag() == TokenType::QuestionMark
+                        ? UnownedStringSlice::fromLiteral("?:")
+                        : opToken.getLogicalSpelling();
 
     auto opExpr = parser->astBuilder->create<VarExpr>();
-    opExpr->name = getName(parser, opToken.getLogicalSpelling());
+    opExpr->name = getName(parser, spelling);
     opExpr->scope = parser->currentScope;
     opExpr->loc = opToken.getLoc();
 
