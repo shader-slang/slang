@@ -423,6 +423,9 @@ inline FilteredMemberRefList<VarDecl> getFields(
     return getMembersOfType<VarDecl>(astBuilder, declRef, filterStyle);
 }
 
+/// Returns whether lowering can construct this aggregate from its declared instance fields.
+bool isConcreteFieldOwningAggregate(DeclRef<AggTypeDecl> aggTypeDeclRef);
+
 /// If the given `structTypeDeclRef` inherits from another struct type, return that base type
 DeclRefType* findBaseStructType(ASTBuilder* astBuilder, DeclRef<StructDecl> structTypeDeclRef);
 

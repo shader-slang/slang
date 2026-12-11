@@ -6581,30 +6581,6 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         return innerType;
     }
 
-    // True when this aggregate's concrete fields already exist at this point in lowering. Fields
-    // that only materialize during linking — a bodyless `extern struct X;` (`!hasBody`) or a
-    // link-time alias `export struct Foo : IFoo = Bar;` (`aliasedType`) — must not build a
-    // field-wise IRMakeStruct here, or it is emitted over an empty field list and reads out of
-    // bounds once specialization resolves the real fields (shader-slang/slang#12708).
-    // `SynthesizedStructDecl` is excluded for the same reason: it lowers to an autodiff-context
-    // type, not `VarDecl` fields.
-    //
-    // An `__intrinsic_type` declaration such as `Optional<T>` owns no fields either, although the
-    // core module declares it as a `struct`: `visitDeclRefType` lowers it to an IR type with an
-    // opcode of its own (`IROptionalType`), and an IRMakeStruct of that type is not a value of it.
-    //
-    // A class is not such an aggregate either: a value of a class type is a reference to an
-    // object, and an IRMakeStruct of the fields of the class is not a reference. A class
-    // reference has no default value, so `getDefaultVal` leaves it as a `DefaultConstruct`, which
-    // `checkSpecializedClassReferenceInitialization` reports if the program uses it.
-    static bool isConcreteFieldOwningAggregate(DeclRef<AggTypeDecl> aggTypeDeclRef)
-    {
-        auto decl = aggTypeDeclRef.getDecl();
-        if (!decl->hasBody || decl->aliasedType || decl->findModifier<IntrinsicTypeModifier>())
-            return false;
-        return aggTypeDeclRef.as<StructDecl>() || aggTypeDeclRef.as<GLSLInterfaceBlockDecl>();
-    }
-
     LoweredValInfo getDefaultVal(Type* type)
     {
         type = getOriginalTypeFromModifiedType(type);

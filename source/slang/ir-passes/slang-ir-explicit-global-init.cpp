@@ -620,6 +620,48 @@ struct MoveGlobalVarInitializationToEntryPointsPass
         return diagnosed;
     }
 
+    /// Returns whether the target already supplies the initial value of this global and
+    /// evaluating its initializer has no observable effects.
+    bool isRedundantZeroInitializer(IRGlobalVar* globalVar)
+    {
+        // HLSL starts static storage at zero. For example, emitting an explicit zero for
+        // `static uint table[70000];` can cause an array copy at entry.
+        auto target = m_targetProgram->getTargetReq()->getTarget();
+        if (!isHLSLBasedTarget(target))
+            return false;
+
+        // Without an initializer block there is nothing to remove.
+        auto block = globalVar->getFirstBlock();
+        if (!block)
+            return false;
+
+        // The front end rejects initializers on groupshared storage.
+        SLANG_ASSERT(!as<IRGroupSharedRate>(globalVar->getRate()));
+
+        // With multiple blocks, a single return cannot tell us what every path does.
+        if (block->getNextBlock())
+            return false;
+
+        // An initializer that does not return normally must still execute.
+        auto returnInst = as<IRReturn>(block->getTerminator());
+        if (!returnInst)
+            return false;
+
+        // Preserve the exact bits of the result, including the sign of floating-point zero.
+        if (!isAllZeroBitsConstant(returnInst->getVal()))
+            return false;
+
+        // Returning zero alone is insufficient. For example, an initializer can call a
+        // function that writes another global before returning zero.
+        for (auto inst = block->getFirstOrdinaryInst(); inst != returnInst;
+             inst = inst->getNextInst())
+        {
+            if (!isAllZeroBitsConstant(inst))
+                return false;
+        }
+        return true;
+    }
+
     /// Extract every selected initializer body, preserving module order.
     void extractSelectedInitializers()
     {
@@ -629,10 +671,18 @@ struct MoveGlobalVarInitializationToEntryPointsPass
         for (auto inst : m_module->getGlobalInsts())
         {
             auto globalVar = as<IRGlobalVar>(inst);
-            if (!globalVar || !shouldExtractInitializer(globalVar))
+            if (!globalVar)
                 continue;
 
-            extractInitializer(globalVar);
+            if (isRedundantZeroInitializer(globalVar))
+            {
+                // The redundancy check proved that this is the entire initializer.
+                globalVar->getFirstBlock()->removeAndDeallocate();
+                continue;
+            }
+
+            if (shouldExtractInitializer(globalVar))
+                extractInitializer(globalVar);
         }
     }
 

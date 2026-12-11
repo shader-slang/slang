@@ -9,6 +9,37 @@
 
 namespace Slang
 {
+/// Returns whether lowering can build an `IRMakeStruct` from the declared instance fields.
+bool isConcreteFieldOwningAggregate(DeclRef<AggTypeDecl> aggTypeDeclRef)
+{
+    auto decl = aggTypeDeclRef.getDecl();
+
+    // A forward declaration such as `extern struct X;` has no field definitions yet.
+    if (!decl->hasBody)
+        return false;
+
+    // For `export struct Foo : IFoo = Bar;`, linking supplies the fields of Bar.
+    // Building a value from Foo's empty field list would give it the wrong layout (#12708).
+    if (decl->aliasedType)
+        return false;
+
+    // For example, `Optional<T>` lowers to `IROptionalType` even though it is declared as a struct.
+    if (decl->findModifier<IntrinsicTypeModifier>())
+        return false;
+
+    // A struct value contains its declared instance fields.
+    if (aggTypeDeclRef.as<StructDecl>())
+        return true;
+
+    // A GLSL interface block also describes its layout through its member declarations.
+    if (aggTypeDeclRef.as<GLSLInterfaceBlockDecl>())
+        return true;
+
+    // Other aggregate declarations include classes, whose values are references, and
+    // synthesized autodiff contexts, whose representation is supplied during lowering.
+    return false;
+}
+
 bool SyntaxClassBase::isSubClassOf(SyntaxClassBase const& other) const
 {
     auto selfInfo = getInfo();
