@@ -807,16 +807,19 @@ static QualType getParamQualType(Type* paramType)
     return QualType(unwrapModifiedType(valueType), isLVal);
 }
 
-// Return whether an opened reflection argument can be used for its matched parameter.
-// For `read<T : IFoo>(groupshared T x)`, inference can bind `T` to the
+// Return whether final coercion can use the opened form of a reflection argument.
+// For `read<T : IFoo>(__ref T x)`, inference can bind `T` to the
 // `ExtractExistentialType` that `openExistential` creates for the `IFoo` argument. Reflection
-// supplies only type metadata, so final coercion can use the opened argument for that parameter.
-static bool canUseOpenedGroupSharedReflectionArgument(
+// supplies only type metadata, so final coercion can use that type without needing a storage
+// location.
+static bool canUseOpenedReflectionArgument(
     ParamDecl* param,
     Type* paramType,
     ExtractExistentialValueExpr* openedArg)
 {
-    if (!param->hasModifier<HLSLGroupSharedModifier>())
+    // `ResolveInvoke` saves arguments before packs are assembled. Use the matched declaration's
+    // mode so this rule applies only to parameters that can use the caller's storage.
+    if (getParamPassingMode(param) == ParamPassingMode::In)
         return false;
 
     // An explicit specialization such as `read<IFoo>` still expects the original interface
@@ -937,14 +940,14 @@ bool SemanticsVisitor::TryCheckOverloadCandidateTypes(
         }
         else
         {
-            // We know which parameter consumes this argument, including when an earlier
-            // parameter consumed several arguments as a pack.
+            // The coercion loop supplies the matched parameter. The saved expression uses
+            // the argument's index before packs are assembled.
             if (context.openedReflectionArgs.getCount() != 0)
             {
                 if (auto openedArg = context.openedReflectionArgs[argIndex - 1])
                 {
                     auto param = paramDecls[paramIndex].getDecl();
-                    if (canUseOpenedGroupSharedReflectionArgument(param, paramType.type, openedArg))
+                    if (canUseOpenedReflectionArgument(param, paramType.type, openedArg))
                         arg = {openedArg, openedArg->type.type};
                 }
             }
@@ -4003,8 +4006,8 @@ Expr* SemanticsVisitor::ResolveInvoke(InvokeExpr* expr)
         // We will report errors for this one candidate, then, to give
         // the user the most help we can.
         //
-        // After selecting the overload we normally undo existential opening for arguments
-        // passed by reference. The callee needs access to the original storage location.
+        // After selecting the overload, we normally restore the original expression for `out`,
+        // `inout`, borrow, and reference parameters so later checks can see the argument's storage.
         //
         auto funcType = context.bestCandidate->funcType;
         ShortList<ParamPassingMode> paramDirections;

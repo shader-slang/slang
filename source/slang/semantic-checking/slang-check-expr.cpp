@@ -8017,7 +8017,7 @@ static Expr* getSubExpressionDeterminingAddressSpace(Expr* expr)
     }
 }
 
-// Identify the arguments that `Linkage::specializeWithArgTypes` builds from reflected types.
+// Recognize the l-value placeholder shape used by `Linkage::specializeWithArgTypes`.
 bool SemanticsVisitor::isSpecializeWithArgTypesPlaceholder(Expr* arg)
 {
     // `openExistential` saves its input in `originalExpr`. If it opened a placeholder,
