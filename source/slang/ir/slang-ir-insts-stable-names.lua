@@ -907,5 +907,8 @@ return {
 	["constexprDivTargetDefined"] = 931,
 	["constexprIRemTargetDefined"] = 932,
 	["Decoration.MayHoldClassReference"] = 933,
-	["DeferredClassReferenceCheck"] = 934
+	["DeferredClassReferenceCheck"] = 934,
+	["beginDeinit"] = 935,
+	["endDeinit"] = 936,
+	["keepAliveUntilHere"] = 937
 }

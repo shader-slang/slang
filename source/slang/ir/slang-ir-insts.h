@@ -4250,6 +4250,18 @@ $(type_info.return_type) $(type_info.method_name)(
     /// released to the allocator.
     IRInst* emitFreeObject(IRInst* value);
 
+    /// Emit `beginDeinit(object)`, which sets the count of an object whose last reference was
+    /// released to one before the deinitializer of its class runs.
+    IRInst* emitBeginDeinit(IRInst* object);
+
+    /// Emit `endDeinit(object)`, which reports a run-time error unless the count of `object` is
+    /// one again after the deinitializer of its class has run.
+    IRInst* emitEndDeinit(IRInst* object);
+
+    /// Emit `keepAliveUntilHere(value)`, which keeps the references that `value` holds from
+    /// being released before this point.
+    IRInst* emitKeepAliveUntilHere(IRInst* value);
+
     IRVar* emitVar(IRType* type);
     IRVar* emitVar(IRType* type, AddressSpace addressSpace);
 
