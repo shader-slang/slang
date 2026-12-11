@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE:-E
+//TEST:SIMPLE:-E
 
 //__LINE__ and __FILE__ support
 

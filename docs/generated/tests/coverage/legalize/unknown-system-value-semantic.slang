@@ -17,8 +17,8 @@
 // legalizer drives both -target glsl and -target spirv (it runs "despite
 // the name" on the SPIR-V arm too), so the error fires here on spirv.
 // This is the error-path companion to the positive flatten/mapping
-// tests; DIAGNOSTIC_TEST validates locally without FileCheck.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage vertex
+// tests; TEST validates locally without FileCheck.
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage vertex
 struct VOut
 {
     float4 p : SV_Position;

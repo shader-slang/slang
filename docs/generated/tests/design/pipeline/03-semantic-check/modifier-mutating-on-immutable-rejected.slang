@@ -14,7 +14,7 @@
 // writable storage and the mutating method cannot legally run on it. CHECK
 // pins E30050 at the call.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S
 {

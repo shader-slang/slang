@@ -1,6 +1,6 @@
 // A source segment cannot select two module-wide Slang language versions.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #language slang 2025
 #language slang 2026

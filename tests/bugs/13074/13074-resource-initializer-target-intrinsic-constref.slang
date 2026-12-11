@@ -2,7 +2,7 @@
 // intrinsic has no IR body that proves whether it reads through that address, so moving this
 // initializer cannot be proved safe even though the intrinsic is marked `__readNone`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment -validate-ir
 
 Texture2D<float4> inputTexture;
 

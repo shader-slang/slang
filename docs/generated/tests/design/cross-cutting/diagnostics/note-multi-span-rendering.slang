@@ -15,7 +15,7 @@
 // `see previous definition` note at the first body, so the exhaustive check
 // fails if either record is lost.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int bar(){ return 1; }
 /*CHECK:

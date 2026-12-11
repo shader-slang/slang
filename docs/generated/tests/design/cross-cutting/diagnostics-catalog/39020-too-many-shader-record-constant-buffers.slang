@@ -14,7 +14,7 @@
 // At most one constant buffer may be tagged
 // `[[vk::shader_record]]`; declaring two triggers E39020.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage closesthit -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage closesthit -entry main
 
 [[vk::shader_record]]
 cbuffer SR1 { int a; }

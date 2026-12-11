@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag): -target hlsl -entry main
+//TEST:SIMPLE(diag=diag): -target hlsl -entry main
 
 // Test for diagnostic 31224: global const/uniform variables with initializers must be static
 // Exception: specialization constants are allowed to have initializers without static

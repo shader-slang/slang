@@ -13,7 +13,7 @@
 // the named member doesn't exist on the base. We name a non-existent
 // field `zzz` on a struct that only has `x` and `y`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Pt { int x; int y; }
 

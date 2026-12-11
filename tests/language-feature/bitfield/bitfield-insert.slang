@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-compile-arg -skip-spirv-validation
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK,no-downstream-validation):
 //TEST:COMPARE_COMPUTE(targets=dx12+metal+cuda+cpu+wgpu, filecheck-buffer=CHECK):
 
 // CHECK: 8765432F

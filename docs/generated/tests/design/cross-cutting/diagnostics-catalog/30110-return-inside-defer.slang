@@ -14,7 +14,7 @@
 // `return` inside a `defer` body would abandon the scope exit that is already
 // in progress. The CHECK pins the return-inside-defer error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { defer { return; } }
 
 //CHECK: E30110

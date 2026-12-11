@@ -16,7 +16,7 @@
 // pass emits RefParamWithInterfaceTypeInDynamicDispatch (E52010). The call site
 // `mutate(f)` passes a runtime-tagged `IFoo` into the `__ref IFoo` parameter.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target cuda -entry computeMain -stage compute
 
 interface IFoo { int get(); }
 struct A : IFoo { int x; int get() { return x; } }

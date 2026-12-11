@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0): -no-codegen
+//TEST:SIMPLE(diag=CHECK,exit-code=0): -no-codegen
 
 // Each declaration here initializes every class reference it holds, so the file compiles without
 // diagnostics. The file has no errors, so lowering and `checkClassReferenceInitialization` run on

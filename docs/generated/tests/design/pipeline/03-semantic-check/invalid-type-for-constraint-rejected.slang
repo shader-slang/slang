@@ -14,7 +14,7 @@
 // generic parameter list cannot produce a solvable constraint. CHECK pins
 // E30401 on the offending bound.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct NotAnInterface
 {

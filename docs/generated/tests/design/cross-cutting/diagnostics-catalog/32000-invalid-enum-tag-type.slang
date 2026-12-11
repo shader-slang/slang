@@ -14,7 +14,7 @@
 // Using a non-integer type (float) as the enum tag type triggers
 // E32000.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 enum E : float
 {

@@ -15,7 +15,7 @@
 // annotations pin the observed E31215 on the field plus the follow-up note that
 // points back at the constant-buffer declaration that forced the walk.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl
+//TEST:SIMPLE(diag=CHECK):-target hlsl
 
 struct Inner
 {

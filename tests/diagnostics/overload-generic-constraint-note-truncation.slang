@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // Exercises the shared display budget for issue #12965. The retained constraint-failed generics
 // are printed by the same ten-candidate cap and "N more" tail as the concrete `bestCandidates`

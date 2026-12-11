@@ -21,7 +21,7 @@
 // `hlsl.meta.slang` (the declaration and its `require` clause), which this
 // file cannot annotate.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage vertex -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage vertex -entry main
 
 struct VIn
 {

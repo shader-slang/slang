@@ -14,7 +14,7 @@
 // the required `f`, so no witness can be found or synthesized. CHECK pins
 // E38100 and the note pointing at the requirement's declaration.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IFoo
 {

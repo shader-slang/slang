@@ -12,7 +12,7 @@
 // as an unannotated diagnostic and fail the test. The only diagnostics expected
 // are the ordinary "file not found" ones, once each path is taken literally.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // `\u` is the dominant real-world trigger (e.g. "\utility", "\users").
 #include "rtx\utility\common.slangh"

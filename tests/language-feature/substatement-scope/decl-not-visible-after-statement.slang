@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // A declaration written as the unbraced substatement of an `if`, `else`,
 // `while`, `do`, `for`, or `defer` statement is scoped to that substatement,

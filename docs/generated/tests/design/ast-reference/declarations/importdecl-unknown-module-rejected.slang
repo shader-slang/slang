@@ -13,7 +13,7 @@
 // as an unchecked name. The imported module does not exist; the CHECK pins the
 // file-not-found diagnostic under the module name.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 import this_module_does_not_exist_zzz;
 /*CHECK:

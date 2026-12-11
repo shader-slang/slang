@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK1): -target spirv -entry vsInvalidTessFactor -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK2): -target spirv -entry vsInvalidDomainLocation -stage vertex
+//TEST:SIMPLE(diag=CHECK1): -target spirv -entry vsInvalidTessFactor -stage vertex
+//TEST:SIMPLE(diag=CHECK2): -target spirv -entry vsInvalidDomainLocation -stage vertex
 
 // Test hull/domain shader specific semantic validation.
 // SV_TessFactor, SV_InsideTessFactor, SV_DomainLocation, and SV_OutputControlPointID

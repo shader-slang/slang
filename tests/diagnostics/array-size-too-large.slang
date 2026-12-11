@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // An array type stores its size as an `int`, so a constant array size must fit in `int`. A size
 // written with an unsigned or 64-bit type can exceed `INT32_MAX`, and the checker reports it

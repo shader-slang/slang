@@ -14,7 +14,7 @@
 // has no meaning, and the check is what turns that into an error rather than
 // a silently ignored annotation. CHECK pins E31002 on the attribute name.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [numthreads(1, 1, 1)]
 struct S

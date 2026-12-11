@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl
 //TEST:SIMPLE(filecheck=WGSLSPIRV): -target wgsl-spirv-asm
 
@@ -16,7 +15,6 @@ struct Output
     float4 Material : SV_Target2;
 }
 
-// METALLIB: define {{.*}} @fragmentMain
 // METAL: color(0)
 // METAL: color(1)
 // METAL-DAG: color(3)

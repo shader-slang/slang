@@ -900,5 +900,10 @@ return {
 	["release"] = 924,
 	["freeObject"] = 925,
 	["Decoration.ObjectDestroyFunctionDecoration"] = 926,
-	["Decoration.HoldsClassReference"] = 927
+	["Decoration.HoldsClassReference"] = 927,
+	["Decoration.ConstantFoldFailureDiagnosed"] = 928,
+	["constexprShlTargetDefined"] = 929,
+	["constexprShrTargetDefined"] = 930,
+	["constexprDivTargetDefined"] = 931,
+	["constexprIRemTargetDefined"] = 932
 }

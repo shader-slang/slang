@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Companion to generic-arithmetic-coerce.slang: pins the target-type boundary
 // of the `_coerce` fast-rejection of opaque generic type parameters into

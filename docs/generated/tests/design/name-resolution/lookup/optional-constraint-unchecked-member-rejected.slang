@@ -16,7 +16,7 @@
 // unchecked optional witness and the otherwise-valid result is emptied.
 // CHECK annotates the message at the member and pins the code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 interface IPrintable { int code(); }
 

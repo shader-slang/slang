@@ -12,7 +12,7 @@
 // index 2, which is >= the float2 element count, so the swizzle check returns
 // nullptr and member lookup ultimately reports E30027 "member not found".
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
 
 float test(float2 v) { return v.z; }
 //CHECK:                        ^ member not found

@@ -13,7 +13,7 @@
 
 // Providing a misspelled space specifier (`spaze`) triggers E39009.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main -profile sm_5_0
 
 Texture2D<float> tex : register(t0, spaze0);
 

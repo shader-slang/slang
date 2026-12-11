@@ -15,7 +15,7 @@
 // bit-field validation branch in the struct-member decl check. CHECK pins
 // the observed E31301 code and its `(float)` substitution in the message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 struct S
 {

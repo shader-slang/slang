@@ -14,7 +14,7 @@
 // Passing a uniform (runtime) value to a constexpr-tagged parameter
 // triggers the constexpr-required diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 void foo(constexpr int n) {}
 

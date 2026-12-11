@@ -15,7 +15,7 @@
 // triggers E38104; `__return_val` is only available in functions
 // returning a non-copyable value.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int f()
 {

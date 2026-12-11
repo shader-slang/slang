@@ -5,7 +5,7 @@
 // We disable non-essential validation so that the ordinary recursion diagnostic does not stop
 // compilation before the initializer-safety analysis runs.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -O0 -validate-ir -disable-non-essential-validations
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -O0 -validate-ir -disable-non-essential-validations
 
 Texture2D<float4> inputTexture;
 RWStructuredBuffer<float4> output;

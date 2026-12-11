@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // An ordinary generic type parameter `T` that appears only in return position
 // is not constrained by any value argument, so it cannot be inferred from the

@@ -15,7 +15,7 @@
 // the struct does not have leaves lookup empty, and the CHECK pins the
 // member-not-found error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 struct S { int a; }
 void main() { S s; int b = s.notAMemberXyz; }
 

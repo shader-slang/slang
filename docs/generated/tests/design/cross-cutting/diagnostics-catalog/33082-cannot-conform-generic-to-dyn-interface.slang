@@ -13,7 +13,7 @@
 
 // A generic type conforming to a `dyn` interface is rejected.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-std 2026
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-std 2026
 
 dyn interface IFoo
 {

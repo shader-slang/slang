@@ -18,8 +18,8 @@
 // Both runs are required to report E33180 at the same caret, which is what
 // shows the diagnostic does not come from D8.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain -disable-non-essential-validations
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain -disable-non-essential-validations
 
 interface IFoo
 {

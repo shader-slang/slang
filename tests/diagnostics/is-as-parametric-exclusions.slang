@@ -2,7 +2,7 @@
 // (generic type parameters, nested generic args) and DO emit E30303 for
 // unrelated concrete types.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Dog
 {

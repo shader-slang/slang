@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -no-codegen
+//TEST:SIMPLE(diag=CHECK): -no-codegen
 
 // A class handle passed as an input, either the `this` of a class member or an input parameter of
 // class type, is an immutable reference to a mutable object. Rebinding it could only change a

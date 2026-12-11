@@ -13,7 +13,7 @@
 // inside `Foo` is not in the parent's scope; using its unqualified
 // name from main is undefined.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 namespace Foo {
     int helper() { return 5; }

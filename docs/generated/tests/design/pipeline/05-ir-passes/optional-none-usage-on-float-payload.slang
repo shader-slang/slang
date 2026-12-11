@@ -13,7 +13,7 @@
 // `Optional<float>` default-constructed (always none) is still
 // flagged when its `.value` is read.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
 
 uniform RWStructuredBuffer<float> buf;
 

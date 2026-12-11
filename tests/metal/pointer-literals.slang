@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 //TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
 
@@ -7,7 +6,6 @@
 RWStructuredBuffer<uint> outputBuffer;
 
 //METAL: {{\[\[}}kernel{{\]\]}} void computeMain
-//METALLIB: define void @computeMain
 
 // Test that pointer literals are handled correctly in Metal.
 

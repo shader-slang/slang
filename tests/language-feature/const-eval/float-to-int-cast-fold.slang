@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):
+//TEST:SIMPLE(diag=CHECK,exit-code=0):
 
 // Front-end constant folding of an explicit cast of a floating-point literal to an integer type.
 // The value truncates toward zero and must fit in the destination type.

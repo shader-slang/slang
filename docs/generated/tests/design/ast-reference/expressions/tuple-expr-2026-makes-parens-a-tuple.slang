@@ -17,7 +17,7 @@
 // type name, which is what identifies the parse as a tuple rather than any
 // other change of meaning.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2026
+//TEST:SIMPLE(diag=CHECK):-std 2026
 
 void main()
 {
