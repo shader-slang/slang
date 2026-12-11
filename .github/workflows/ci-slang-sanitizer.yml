@@ -6,10 +6,6 @@ on:
       runs-on:
         required: true
         type: string
-      server-count:
-        required: false
-        type: number
-        default: 2
       timeout-minutes:
         required: false
         type: number
@@ -208,11 +204,9 @@ jobs:
 
       - name: Run Tests with Sanitizers
         if: steps.build.outcome == 'success'
-        env:
-          SERVER_COUNT: ${{ inputs.server-count }}
         run: |
           # halt_on_error=0: continue after each error to find more issues
-          # per run. Using server-count > 1 isolates tests in separate
+          # per run. Using test servers isolates tests in separate
           # processes for better coverage.
           #
           # detect_stack_use_after_return=1: catch use-after-return (the
@@ -237,7 +231,6 @@ jobs:
             exit 1
           fi
 
-          export SLANG_RUN_SPIRV_VALIDATION=1
           export SLANG_USE_SPV_SOURCE_LANGUAGE_UNKNOWN=1
           # Sanitizer tests exercise the LLVM JIT on GCP runners that can
           # mis-report AVX-512 support and emit instructions the host cannot
@@ -258,10 +251,8 @@ jobs:
             "-enable-debug-layers" "false"
           )
 
-          if [ "$SERVER_COUNT" -gt 1 ]; then
-            slang_test_args+=("-use-test-server")
-            slang_test_args+=("-server-count" "$SERVER_COUNT")
-          fi
+          # slang-test chooses the server count from the core count of the runner.
+          slang_test_args+=("-use-test-server")
 
           # Print the fully-resolved command so the CI log shows exactly which
           # arguments were used (the conditional logic only shows the source).

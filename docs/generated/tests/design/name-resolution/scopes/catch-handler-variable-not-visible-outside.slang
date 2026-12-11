@@ -15,7 +15,7 @@
 // enclosing function scope reads the same name and must not resolve. The
 // annotated E30015 on `err` after the statement is what pins the boundary.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct MyError
 {

@@ -1,7 +1,7 @@
 // An imported GLSL atomic-counter type is not a supported global unless GLSL parsing supplied
 // the binding and offset layout consumed by its backing-storage rewrite.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -emit-spirv-directly -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -emit-spirv-directly -entry main -stage compute
 
 #language slang 2025
 import glsl;

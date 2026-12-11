@@ -14,7 +14,7 @@
 // A field in a `[raypayload]` struct without read/write access
 // qualifiers triggers E40000.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage closesthit -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage closesthit -entry main
 
 struct [raypayload] Payload
 {

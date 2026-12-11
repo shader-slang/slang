@@ -399,12 +399,12 @@ Reports information about dynamic dispatch sites for interface calls.
 
 <a id="skip-spirv-validation"></a>
 ### -skip-spirv-validation
-Skips spirv validation. 
+Skips spirv validation. (Will be deprecated; in favor of [-validate-with-downstream-compiler](#validate-with-downstream-compiler)) It cannot be combined with `-validate-with-downstream-compiler`; `slangc` reports an error for that pair. 
 
 
 <a id="validate-with-downstream-compiler"></a>
 ### -validate-with-downstream-compiler
-After emitting code, compile or validate it with the downstream compiler that matches the target: the SPIR-V validator for `spirv`, the Metal compiler for `metal`, DXC for `hlsl` with shader model 6.0 or higher and FXC below that, glslang for `glsl`, Tint for `wgsl`, NVRTC for `cuda`, and the C++ compiler for `cpp`. The exit code is not 0 if the downstream tool is not available, cannot run, or reports an error, or if the target has no downstream tool. `-skip-spirv-validation` has priority over this option for SPIR-V targets. 
+After emitting code, compile or validate it with the downstream compiler that matches the target: the SPIR-V validator for `spirv`, the Metal compiler for `metal`, DXC for `hlsl` with shader model 6.0 or higher and FXC below that, glslang for `glsl`, Tint for `wgsl`, NVRTC for `cuda`, and the C++ compiler for `cpp`. The exit code is not 0 if the downstream tool is not available, cannot run, or reports an error, or if the target has no downstream tool. NVRTC compiles only device code, so a `cuda` shader with host code, such as a function with the `CudaHost` attribute, fails with this option. 
 
 
 <a id="source-embed-style-1"></a>
@@ -1419,7 +1419,8 @@ A capability describes an optional feature that a target may or may not support.
 * `hlsl` 
 * `glsl` 
 * `c` 
-* `cpp` 
+* `cpu_kernel_cpp` 
+* `cpu_host_cpp` 
 * `cuda` 
 * `metal` 
 * `spirv` 
@@ -1522,6 +1523,7 @@ A capability describes an optional feature that a target may or may not support.
 * `spvDescriptorHeapEXT` 
 * `spvShader64BitIndexingEXT` 
 * `ser_hlsl_native` 
+* `cpp` 
 * `metallib_latest` 
 * `dxil_lib` 
 * `any_target` 
@@ -1616,6 +1618,7 @@ A capability describes an optional feature that a target may or may not support.
 * `GL_ARB_shader_image_load_store` : enables the GL_ARB_shader_image_load_store extension 
 * `GL_ARB_shader_image_size` : enables the GL_ARB_shader_image_size extension 
 * `GL_ARB_texture_multisample` : enables the GL_ARB_texture_multisample extension 
+* `GL_ARB_texture_cube_map_array` : enables the GL_ARB_texture_cube_map_array extension 
 * `GL_ARB_shader_texture_image_samples` : enables the GL_ARB_shader_texture_image_samples extension 
 * `GL_ARB_sparse_texture` : enables the GL_ARB_sparse_texture extension 
 * `GL_ARB_sparse_texture2` : enables the GL_ARB_sparse_texture2 extension 

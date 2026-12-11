@@ -32,7 +32,7 @@ answers "which decls does the name see?", overload resolution answers
 The test surface is the same shape as lookup: positive tests observe
 a runtime value via `//TEST:INTERPRET(filecheck=CHECK):` (the
 `printf` echo reveals which overload was picked); negative tests
-observe a diagnostic via `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`.
+observe a diagnostic via `//TEST:SIMPLE(diag=CHECK):`.
 Overload resolution is fixed at semantic check, so a single
 directive per claim is sufficient.
 
@@ -51,13 +51,13 @@ directive per claim is sufficient.
    - **the closer-scope candidate wins** — positive
      `//TEST:INTERPRET`;
    - **two equally-good candidates produce an ambiguity diagnostic**
-     — `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):` matching
+     — `//TEST:SIMPLE(diag=CHECK,non-exhaustive):` matching
      `ambiguous call to '~name'` (code 39999);
    - **no candidate is applicable** —
-     `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):` matching
+     `//TEST:SIMPLE(diag=CHECK,non-exhaustive):` matching
      `no overload applicable to arguments of type ~args` (code 39999);
    - **arity / direction / visibility / generic-inference fails** —
-     `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):` matching
+     `//TEST:SIMPLE(diag=CHECK,non-exhaustive):` matching
      the specific filter-step diagnostic;
    - **witness-table dispatch** — positive `//TEST:INTERPRET` that
      calls an interface method through a generic and observes the
@@ -98,7 +98,7 @@ directive per claim is sufficient.
 
 4. Coverage rules:
    - **15-25 tests total.** At least 30% must be
-     `DIAGNOSTIC_TEST` (negative — ambiguous, no-applicable, arity,
+     `TEST` (negative — ambiguous, no-applicable, arity,
      direction, visibility, inference-failed).
    - At least one **operator overload** test (positive INTERPRET).
    - At least one **witness-table dispatch** test (positive INTERPRET
@@ -139,7 +139,7 @@ runner per claim:
 
 - Positive: `//TEST:INTERPRET(filecheck=CHECK):`.
 - Ambiguity / no-applicable / inference-failed: use
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):` because the
+  `//TEST:SIMPLE(diag=CHECK,non-exhaustive):` because the
   resolver emits multiple notes (candidate locations) alongside the
   primary error.
 
@@ -154,14 +154,14 @@ import alone is what exercises the non-GLSL compatibility path described by
 Do not use any GPU-only directive. Do not add multi-backend
 directives — one directive per claim suffices.
 
-## DIAGNOSTIC_TEST gotchas (from earlier bundles)
+## TEST gotchas (from earlier bundles)
 
 - Caret columns are matched **exactly**. For tokens in columns 1-9
   use the block-comment form `/*CHECK: ... */`.
 - The runner's "Suggested annotations" output is the source of truth
   for column positions.
 - `non-exhaustive` is an argument inside parens:
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):`.
+  `//TEST:SIMPLE(diag=CHECK,non-exhaustive):`.
 - The "ambiguous call" diagnostic fires with cascading candidate
   notes (code 40011) — use `non-exhaustive` to pin only the primary
   error.
@@ -189,7 +189,7 @@ set** is built. Do not re-claim:
 
 ## Quality checklist
 
-- [ ] 15-25 tests; >= 30% are DIAGNOSTIC_TEST.
+- [ ] 15-25 tests; >= 30% are TEST.
 - [ ] Each algorithm section in the doc has at least one test.
 - [ ] At least one operator-overload test.
 - [ ] At least one witness-table dispatch test.

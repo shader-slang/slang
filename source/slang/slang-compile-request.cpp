@@ -208,7 +208,7 @@ static void _outputPreprocessorTokens(const TokenList& toks, ISlangWriter* write
     StringBuilder buf;
     for (const auto& tok : toks)
     {
-        buf << tok.getContent();
+        buf << tok.getLogicalSpelling();
         // We'll separate tokens with space for now
         buf.appendChar(' ');
     }
@@ -525,6 +525,7 @@ void FrontEndCompileRequest::parseTranslationUnit(TranslationUnitRequest* transl
             &includeSystem,
             combinedPreprocessorDefinitions,
             getLinkage(),
+            astBuilder->getTokenPool(),
             &preprocessorHandler);
 
         for (auto& segment : preprocessed)
@@ -654,6 +655,7 @@ List<PreprocessedSegment> preprocessSourceSegments(
     IncludeSystem* includeSystem,
     Dictionary<String, String> const& preprocessorDefinitions,
     Linkage* linkage,
+    TokenPool* tokenPool,
     PreprocessorHandler* preprocessorHandler)
 {
     List<PreprocessedSegment> result;
@@ -668,6 +670,7 @@ List<PreprocessedSegment> preprocessSourceSegments(
             includeSystem,
             preprocessorDefinitions,
             linkage,
+            tokenPool,
             seg.sourceLanguageDirective,
             ioLanguageVersion,
             preprocessorHandler);

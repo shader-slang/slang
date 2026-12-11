@@ -171,7 +171,6 @@ public:
     ~TestContext();
 
     Options options;
-    TestCategorySet categorySet;
 
     /// If set then tests are not run, but their requirements are set
 

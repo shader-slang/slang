@@ -34,6 +34,7 @@
 #include "slangc-tool.h"
 #include "slangi-tool.h"
 #include "test-context.h"
+#include "test-keyword-util.h"
 #include "test-output-path-util.h"
 #include "test-reporter.h"
 #include "test-target-util.h"
@@ -51,6 +52,8 @@
 #include "slang-cpp-types.h"
 
 #include <atomic>
+#include <condition_variable>
+#include <memory>
 #include <thread>
 
 #if SLANG_UNIX_FAMILY
@@ -67,31 +70,13 @@ using namespace Slang;
 // Constants for slang-test specific options
 static const char* kPreserveEmbeddedSourceOption = "-preserve-embedded-source";
 static const char* kValidateWithDownstreamCompilerOption = "-validate-with-downstream-compiler";
+static const char* kSkipSPIRVValidationOption = "-skip-spirv-validation";
+/// The test option that keeps `runSimpleTest` from adding the option above to a test by default.
+static const char* kNoDownstreamValidationTestOption = "no-downstream-validation";
 
 // Options for a particular test
 struct TestOptions
 {
-    enum Type
-    {
-        Normal,     ///< A regular test
-        Diagnostic, ///< Diagnostic tests will always run (as form of failure is being tested)
-    };
-
-    void addCategory(TestCategory* category)
-    {
-        if (categories.indexOf(category) < 0)
-        {
-            categories.add(category);
-        }
-    }
-    void addCategories(TestCategory* const* inCategories, Index count)
-    {
-        for (Index i = 0; i < count; ++i)
-        {
-            addCategory(inCategories[i]);
-        }
-    }
-
     // Small helper to help consistently interrogating for filecheck usage
     bool getFileCheckPrefix(String& prefix) const
     {
@@ -107,15 +92,48 @@ struct TestOptions
     }
     bool isNonExhaustiveDiagTest() const { return commandOptions.containsKey("non-exhaustive"); }
 
-    Type type = Type::Normal;
+    /// Return false when the test line has the option `cache-device=false`.
+    ///
+    /// A test can grow the memory that a device holds, and the device keeps that memory until it
+    /// is destroyed. For example, `tests/bugs/stk-chk.slang` puts 16 KB arrays on the stack of
+    /// each thread, and the Vulkan driver then holds about 4 GB of memory for the device. A
+    /// cached device stays alive for the next tests in the same test-server, so such a test opts
+    /// out of the cache and gets a device that is destroyed when the test ends.
+    bool allowsDeviceCache() const
+    {
+        String value;
+        return !commandOptions.tryGetValue("cache-device", value) || value != "false";
+    }
+
+    /// Returns the name that the option `id=` gives to this test, or an empty string. A test of
+    /// the same file can wait for this test with `wait=`. See TestIdState.
+    String getId() const
+    {
+        String id;
+        commandOptions.tryGetValue("id", id);
+        return id;
+    }
+
+    /// Returns the names in the option `wait=`, which separates them with '+'. The test starts
+    /// after the tests that have these names have finished.
+    List<String> getWaitIds() const
+    {
+        List<String> ids;
+        String value;
+        if (commandOptions.tryGetValue("wait", value))
+        {
+            List<UnownedStringSlice> names;
+            StringUtil::split(value.getUnownedSlice(), '+', names);
+            for (const auto& name : names)
+                ids.add(String(name.trim()));
+        }
+        return ids;
+    }
 
     String command;
     List<String> args;
 
     Dictionary<String, String> commandOptions;
-
-    // The categories that this test was assigned to
-    List<TestCategory*> categories;
 
     bool isEnabled = true;
     // True for a test that the synthesis of other APIs, or the synthesis of compile-only tests,
@@ -326,54 +344,6 @@ static bool _isEndOfLineOrParens(char c)
     }
 }
 
-static SlangResult _parseCategories(
-    TestCategorySet* categorySet,
-    char const** ioCursor,
-    TestOptions& out)
-{
-    char const* cursor = *ioCursor;
-
-    // If don't have ( we don't have category list
-    if (*cursor == '(')
-    {
-        cursor++;
-        const char* const start = cursor;
-
-        // Find the end
-        for (; !_isEndOfLineOrParens(*cursor); ++cursor)
-            ;
-        if (*cursor != ')')
-        {
-            *ioCursor = cursor;
-            return SLANG_FAIL;
-        }
-        cursor++;
-
-        List<UnownedStringSlice> slices;
-        StringUtil::split(UnownedStringSlice(start, cursor - 1), ',', slices);
-
-        for (auto& slice : slices)
-        {
-            // Trim any whitespace
-            auto categoryName = slice.trim();
-
-            TestCategory* category = categorySet->find(categoryName);
-
-            if (!category)
-            {
-                // Mark this test as disabled, as we don't have all of the categories
-                out.isEnabled = false;
-                break;
-            }
-
-            out.addCategory(category);
-        }
-    }
-
-    *ioCursor = cursor;
-    return SLANG_OK;
-}
-
 static SlangResult _parseCommandArguments(char const** ioCursor, TestOptions& out)
 {
     char const* cursor = *ioCursor;
@@ -454,13 +424,8 @@ static SlangResult _parseArg(const char** ioCursor, UnownedStringSlice& outArg)
     }
 }
 
-static SlangResult _gatherTestOptions(
-    TestCategorySet* categorySet,
-    char const** ioCursor,
-    TestOptions& outOptions)
+static SlangResult _gatherTestOptions(char const** ioCursor, TestOptions& outOptions)
 {
-    SLANG_RETURN_ON_FAIL(_parseCategories(categorySet, ioCursor, outOptions));
-
     char const* cursor = *ioCursor;
 
     if (*cursor != ':')
@@ -540,21 +505,6 @@ static SlangResult _gatherTestOptions(
 
 
 static RenderApiFlags _getRequiredRenderApisByCommand(const UnownedStringSlice& name);
-
-static void _combineOptions(
-    TestCategorySet* categorySet,
-    const TestOptions& fileOptions,
-    TestOptions& ioOptions)
-{
-    // And the file categories
-    ioOptions.addCategories(fileOptions.categories.getBuffer(), fileOptions.categories.getCount());
-
-    // If no categories were specified, then add the default category
-    if (ioOptions.categories.getCount() == 0)
-    {
-        ioOptions.categories.add(categorySet->defaultCategory);
-    }
-}
 
 static SlangResult _extractCommand(const char** ioCursor, UnownedStringSlice& outCommand)
 {
@@ -748,6 +698,15 @@ static SlangResult _addTestLine(
         return SLANG_E_INVALID_ARG;
     };
 
+    String cacheDeviceValue;
+    if (testDetails.options.commandOptions.tryGetValue("cache-device", cacheDeviceValue) &&
+        cacheDeviceValue != "false")
+    {
+        return reportError(
+            "the only value of the option 'cache-device=' is 'false'. The value is ",
+            cacheDeviceValue);
+    }
+
     const bool isMultiTargetLine = _isMultiTargetLine(testDetails.options);
 
     String targetsValue;
@@ -823,9 +782,31 @@ static SlangResult _addTestLine(
     return SLANG_OK;
 }
 
+// Reports a gather-phase message on the reporter, or to stderr when no reporter exists (a
+// gather pass without a context). The two sinks disagree about who owns the line ending: the
+// stderr form appends it, while the reporter path relies on the reporter adding it for
+// error messages. Stating each message once keeps the gather paths of `_gatherTestsForFile`
+// short.
+static void _reportGatherMessage(
+    TestReporter* testReporter,
+    TestMessageType type,
+    const char* format,
+    ...)
+{
+    va_list args;
+    va_start(args, format);
+    StringBuilder builder;
+    StringUtil::append(format, args, builder);
+    va_end(args);
+
+    if (testReporter)
+        testReporter->message(type, builder.produceString());
+    else
+        fprintf(stderr, "%s\n", builder.getBuffer());
+}
+
 // Try to read command-line options from the test file itself
 static SlangResult _gatherTestsForFile(
-    TestCategorySet* categorySet,
     String filePath,
     FileTestList* outTestList,
     TestContext* context = nullptr)
@@ -845,22 +826,12 @@ static SlangResult _gatherTestsForFile(
     {
         if (retryCount)
         {
-            if (testReporter)
-            {
-                testReporter->messageFormat(
-                    TestMessageType::Info,
-                    "Retrying to read test file '%s' (attempt %d)",
-                    filePath.getBuffer(),
-                    retryCount + 1);
-            }
-            else
-            {
-                fprintf(
-                    stderr,
-                    "Retrying to read test file '%s' (attempt %d)\n",
-                    filePath.getBuffer(),
-                    retryCount + 1);
-            }
+            _reportGatherMessage(
+                testReporter,
+                TestMessageType::Info,
+                "Retrying to read test file '%s' (attempt %d)",
+                filePath.getBuffer(),
+                retryCount + 1);
             std::this_thread::sleep_for(std::chrono::milliseconds(retryCount * 100));
         }
         readResult = Slang::File::readAllText(filePath, fileContents);
@@ -868,31 +839,19 @@ static SlangResult _gatherTestsForFile(
     if (SLANG_FAILED(readResult))
     {
         // Log file reading failure with details (thread-safe)
-        if (testReporter)
-        {
-            testReporter->messageFormat(
-                TestMessageType::RunError,
-                "Failed to read test file '%s' (error: 0x%08X)",
-                filePath.getBuffer(),
-                (unsigned int)readResult);
-        }
-        else
-        {
-            // Fallback to stderr if no context available
-            fprintf(
-                stderr,
-                "Failed to read test file '%s' (error: 0x%08X)\n",
-                filePath.getBuffer(),
-                (unsigned int)readResult);
-        }
+        _reportGatherMessage(
+            testReporter,
+            TestMessageType::RunError,
+            "Failed to read test file '%s' (error: 0x%08X)",
+            filePath.getBuffer(),
+            (unsigned int)readResult);
         return readResult;
     }
 
     // Walk through the lines of the file, looking for test commands
     char const* cursor = fileContents.begin();
 
-    // Options that are specified across all tests in the file.
-    TestOptions fileOptions;
+    bool warnedDeprecatedDiagnosticTest = false;
 
     while (*cursor)
     {
@@ -933,67 +892,56 @@ static SlangResult _gatherTestsForFile(
 
         const UnownedStringSlice disablePrefix = UnownedStringSlice::fromLiteral("DISABLE_");
 
+        // The keyword as the file spells it, for error messages; `command` below loses the
+        // DISABLE_ prefix to the strip.
+        const UnownedStringSlice originalCommand = command;
+
         TestDetails testDetails;
+
+        // Whether the line carried the DISABLE_ prefix, so an error about the line can name
+        // the keyword that preserves its state.
+        bool hadDisablePrefix = false;
 
         {
             if (command.startsWith(disablePrefix))
             {
                 testDetails.options.isEnabled = false;
                 command = command.tail(disablePrefix.getLength());
+                hadDisablePrefix = true;
             }
         }
 
-        if (command == "TEST_CATEGORY")
+        // TestKeywordUtil::classify owns which tokens count as test keywords, and its unit tests
+        // pin the outcomes.
+        const auto decision = TestKeywordUtil::classify(command);
+
+        if (decision == TestKeywordUtil::Decision::RunDeprecatedDiagnosticTest &&
+            !warnedDeprecatedDiagnosticTest)
         {
-            SlangResult res = _parseCategories(categorySet, &cursor, fileOptions);
-
-            // If it failed we are done, unless it was just 'not available'
-            if (SLANG_FAILED(res) && res != SLANG_E_NOT_AVAILABLE)
-            {
-                if (context && context->getTestReporter())
-                {
-                    context->getTestReporter()->messageFormat(
-                        TestMessageType::RunError,
-                        "Failed to parse TEST_CATEGORY in file '%s' (error: 0x%08X)",
-                        filePath.getBuffer(),
-                        (unsigned int)res);
-                }
-                else
-                {
-                    fprintf(
-                        stderr,
-                        "Failed to parse TEST_CATEGORY in file '%s' (error: 0x%08X)\n",
-                        filePath.getBuffer(),
-                        (unsigned int)res);
-                }
-                return res;
-            }
-
-            skipToEndOfLine(&cursor);
-            continue;
+            // The line still runs as a TEST. One warning per file is enough to find the lines.
+            warnedDeprecatedDiagnosticTest = true;
+            fprintf(
+                stderr,
+                "warning: the DIAGNOSTIC_TEST keyword is deprecated, and slang-test handles it as "
+                "TEST for now. Use %s in file '%s': the diag= option does the diagnostic work. "
+                "A later change makes this an error: "
+                "https://github.com/shader-slang/slang/issues/14970\n",
+                TestKeywordUtil::getDiagnosticTestReplacement(hadDisablePrefix),
+                filePath.getBuffer());
         }
 
-        if (command == "TEST")
+        if (decision == TestKeywordUtil::Decision::RunTest ||
+            decision == TestKeywordUtil::Decision::RunDeprecatedDiagnosticTest)
         {
-            SlangResult testRes = _gatherTestOptions(categorySet, &cursor, testDetails.options);
+            SlangResult testRes = _gatherTestOptions(&cursor, testDetails.options);
             if (SLANG_FAILED(testRes))
             {
-                if (context && context->getTestReporter())
-                {
-                    context->getTestReporter()->messageFormat(
-                        TestMessageType::RunError,
-                        "Failed to parse TEST directive in file '%s' (error: 0x%08X)",
-                        filePath.getBuffer(),
-                        (unsigned int)testRes);
-                }
-                else
-                {
-                    fprintf(
-                        stderr,
-                        "Failed to parse TEST directive in file '%s' (error: 0x%08X)\n",
-                        filePath.getBuffer(),
-                        (unsigned int)testRes);
-                }
+                _reportGatherMessage(
+                    testReporter,
+                    TestMessageType::RunError,
+                    "Failed to parse TEST directive in file '%s' (error: 0x%08X)",
+                    filePath.getBuffer(),
+                    (unsigned int)testRes);
                 return testRes;
             }
             applyMacroSubstitution(filePath, testDetails);
@@ -1003,51 +951,34 @@ static SlangResult _gatherTestsForFile(
                 _getRequiredRenderApisByCommand(testDetails.options.command.getUnownedSlice());
             testDetails.requirements.addUsedRenderApis(testRequiredApis);
 
-            // Apply the file wide options
-            _combineOptions(categorySet, fileOptions, testDetails.options);
             SLANG_RETURN_ON_FAIL(
                 _normalizeTestOutputPaths(filePath, testDetails.options.args, context));
 
-            SLANG_RETURN_ON_FAIL(_addTestLine(filePath, testDetails, outTestList, context));
-        }
-        else if (command == "DIAGNOSTIC_TEST")
-        {
-            SlangResult diagRes = _gatherTestOptions(categorySet, &cursor, testDetails.options);
-            if (SLANG_FAILED(diagRes))
-            {
-                if (context && context->getTestReporter())
-                {
-                    context->getTestReporter()->messageFormat(
-                        TestMessageType::RunError,
-                        "Failed to parse DIAGNOSTIC_TEST directive in file '%s' (error: 0x%08X)",
-                        filePath.getBuffer(),
-                        (unsigned int)diagRes);
-                }
-                else
-                {
-                    fprintf(
-                        stderr,
-                        "Failed to parse DIAGNOSTIC_TEST directive in file '%s' (error: 0x%08X)\n",
-                        filePath.getBuffer(),
-                        (unsigned int)diagRes);
-                }
-                return diagRes;
-            }
-            applyMacroSubstitution(filePath, testDetails);
-
-            // Apply the file wide options
-            _combineOptions(categorySet, fileOptions, testDetails.options);
-            SLANG_RETURN_ON_FAIL(
-                _normalizeTestOutputPaths(filePath, testDetails.options.args, context));
-
-            // Mark that it is a diagnostic test
-            testDetails.options.type = TestOptions::Type::Diagnostic;
             SLANG_RETURN_ON_FAIL(_addTestLine(filePath, testDetails, outTestList, context));
         }
         else
         {
-            // Hmm we don't know what kind of test this actually is.
-            // Assume that's ok and this *isn't* a test and ignore.
+            // An unrecognized directive that is shaped like a test keyword is likely a misspelled
+            // or stale one, for example `//DISABLED_TEST:`. Silently skipping such a line drops
+            // its tests from the run without a trace, so we fail the file instead. Directives of
+            // another shape, for example `//CHECK:` annotations and `//TEST_INPUT:` inputs, are
+            // not test keywords and stay silently ignored.
+            if (decision == TestKeywordUtil::Decision::FailUnrecognized)
+            {
+                // The message spells the keyword as the file does, before the DISABLE_ strip, so
+                // the reader can find the line it names.
+                _reportGatherMessage(
+                    testReporter,
+                    TestMessageType::RunError,
+                    "Unrecognized test keyword '%.*s' in file '%s'. "
+                    "The test keywords are TEST, DISABLE_TEST and TEST_IGNORE_FILE. "
+                    "A line with an unknown keyword is not a test, so its tests would not run.",
+                    (int)originalCommand.getLength(),
+                    originalCommand.begin(),
+                    filePath.getBuffer());
+                return SLANG_FAIL;
+            }
+            // The line is data (classified Ignore), not a test; skip it.
             skipToEndOfLine(&cursor);
         }
     }
@@ -2804,49 +2735,6 @@ static SlangResult _executeBinary(const UnownedStringSlice& hexDump, ExecuteResu
     return _executeBinaryFile(UnownedStringSlice(fileName), outExeRes);
 }
 
-static bool _areDiagnosticsEqual(const UnownedStringSlice& a, const UnownedStringSlice& b)
-{
-    ParseDiagnosticUtil::OutputInfo outA, outB;
-
-    // If we can't parse, we can't match, so fail.
-    if (SLANG_FAILED(ParseDiagnosticUtil::parseOutputInfo(a, outA)) ||
-        SLANG_FAILED(ParseDiagnosticUtil::parseOutputInfo(b, outB)))
-    {
-        fprintf(stderr, "Error: Unable to parse diagnostics for diagnostic test\n");
-        return false;
-    }
-
-    // The result codes must match, and std out
-    if (outA.resultCode != outB.resultCode ||
-        !StringUtil::areLinesEqual(outA.stdOut.getUnownedSlice(), outB.stdOut.getUnownedSlice()))
-    {
-        return false;
-    }
-
-    // Parse the compiler diagnostics and make sure they are the same.
-    // Ignores line number differences
-    return ParseDiagnosticUtil::areEqual(
-        outA.stdError.getUnownedSlice(),
-        outB.stdError.getUnownedSlice(),
-        ParseDiagnosticUtil::EqualityFlag::IgnoreLineNos);
-}
-
-static bool _areResultsEqual(TestOptions::Type type, const String& a, const String& b)
-{
-    switch (type)
-    {
-    case TestOptions::Type::Diagnostic:
-        return _areDiagnosticsEqual(a.getUnownedSlice(), b.getUnownedSlice());
-    case TestOptions::Type::Normal:
-        return a == b;
-    default:
-        {
-            SLANG_ASSERT(!"Unknown test type");
-            return false;
-        }
-    }
-}
-
 static String _calcModulePath(const TestInput& input)
 {
     // Make the module name the same as the source file
@@ -2874,6 +2762,7 @@ TestResult runDocTest(TestContext* context, TestInput& input)
 
     _initSlangCompiler(context, cmdLine);
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -2901,7 +2790,7 @@ TestResult runDocTest(TestContext* context, TestInput& input)
     TestResult result = TestResult::Pass;
 
     // Otherwise we compare to the expected output
-    if (!_areResultsEqual(input.testOptions->type, expectedOutput, actualOutput))
+    if (expectedOutput != actualOutput)
     {
         context->getTestReporter()->dumpOutputDifference(expectedOutput, actualOutput);
         result = TestResult::Fail;
@@ -2987,6 +2876,10 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
     args.add("-I./include");
     args.add("-Xgenericcpp");
     args.add("-I./external/unordered_dense/include");
+    // The arguments on the test line are further compiler options, such as
+    // `-experimental-feature`.
+    for (auto arg : input.testOptions->args)
+        args.add(arg);
     for (auto arg : args)
     {
         // If unescaping is needed, do it
@@ -3002,6 +2895,7 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
         }
     }
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
     ExecuteResult exeRes;
 
     // TODO(Yong) HACK:
@@ -3756,7 +3650,7 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
     }
     else
     {
-        if (!_areResultsEqual(input.testOptions->type, expectedOutput, actualOutput))
+        if (expectedOutput != actualOutput)
         {
             if (expectedOutput.startsWith("CONTAINS"))
             {
@@ -3793,6 +3687,54 @@ TestResult runLanguageServerTest(TestContext* context, TestInput& input)
     return result;
 }
 
+/// Returns true if the exit code of the tool under test is checked for the test, which is the case
+/// for a FileCheck test and for a diagnostic test (`diag=`). See `_checkExpectedExitCode`.
+static bool _hasExitCodeCheck(const TestInput& input)
+{
+    String prefix;
+    return input.testOptions->getDiagTestPrefix(prefix) ||
+           input.testOptions->getFileCheckPrefix(prefix);
+}
+
+/// Gets the exit code that a FileCheck test or a diagnostic test expects: the value of `exit-code`,
+/// or the default. The default is 0 (success) for a FileCheck test and 2 (a failed compilation)
+/// for a diagnostic test, because a diagnostic test usually checks an error.
+///
+/// Returns false and sets `outError` if the value of `exit-code` is not valid.
+static bool _getExpectedExitCode(const TestInput& input, int& outExpectedExitCode, String& outError)
+{
+    String diagPrefix;
+    outExpectedExitCode = input.testOptions->getDiagTestPrefix(diagPrefix)
+                              ? int(ToolReturnCode::CompilationFailed)
+                              : int(ToolReturnCode::Success);
+
+    String exitCodeOption;
+    if (!input.testOptions->commandOptions.tryGetValue("exit-code", exitCodeOption))
+        return true;
+
+    Int parsedExitCode = 0;
+    if (SLANG_FAILED(StringUtil::parseInt(exitCodeOption.getUnownedSlice(), parsedExitCode)))
+    {
+        outError = "the value of `exit-code` must be 0, 1 or 2";
+        return false;
+    }
+    if (parsedExitCode == int(ToolReturnCode::InternalCompilerError))
+    {
+        outError = "`exit-code=3` is not allowed, because 3 reports an internal compiler error. "
+                   "A test must never expect an internal compiler error. Fix the compiler bug "
+                   "instead";
+        return false;
+    }
+    if (parsedExitCode < int(ToolReturnCode::Success) ||
+        parsedExitCode > int(ToolReturnCode::CompilationFailed))
+    {
+        outError = "the value of `exit-code` must be 0, 1 or 2";
+        return false;
+    }
+    outExpectedExitCode = int(parsedExitCode);
+    return true;
+}
+
 /// Checks the exit code of the tool under test for a FileCheck test or a diagnostic test.
 ///
 /// A FileCheck test or a diagnostic test only looks at the text of the output, so it does not
@@ -3817,45 +3759,17 @@ static bool _checkExpectedExitCode(
 {
     outMismatch = false;
 
-    String diagPrefix;
-    String fileCheckPrefix;
-    const bool isDiagTest = input.testOptions->getDiagTestPrefix(diagPrefix);
-    if (!isDiagTest && !input.testOptions->getFileCheckPrefix(fileCheckPrefix))
+    if (!_hasExitCodeCheck(input))
         return true;
 
     auto reporter = context->getTestReporter();
 
-    int expectedExitCode =
-        isDiagTest ? int(ToolReturnCode::CompilationFailed) : int(ToolReturnCode::Success);
-    String exitCodeOption;
-    if (input.testOptions->commandOptions.tryGetValue("exit-code", exitCodeOption))
+    int expectedExitCode = 0;
+    String error;
+    if (!_getExpectedExitCode(input, expectedExitCode, error))
     {
-        Int parsedExitCode = 0;
-        if (SLANG_FAILED(StringUtil::parseInt(exitCodeOption.getUnownedSlice(), parsedExitCode)))
-        {
-            reporter->message(
-                TestMessageType::TestFailure,
-                "the value of `exit-code` must be 0, 1 or 2");
-            return false;
-        }
-        if (parsedExitCode == int(ToolReturnCode::InternalCompilerError))
-        {
-            reporter->message(
-                TestMessageType::TestFailure,
-                "`exit-code=3` is not allowed, because 3 reports an internal compiler error. "
-                "A test must never expect an internal compiler error. Fix the compiler bug "
-                "instead");
-            return false;
-        }
-        if (parsedExitCode < int(ToolReturnCode::Success) ||
-            parsedExitCode > int(ToolReturnCode::CompilationFailed))
-        {
-            reporter->message(
-                TestMessageType::TestFailure,
-                "the value of `exit-code` must be 0, 1 or 2");
-            return false;
-        }
-        expectedExitCode = int(parsedExitCode);
+        reporter->message(TestMessageType::TestFailure, error.getBuffer());
+        return false;
     }
 
     if (resultCode != expectedExitCode)
@@ -3866,6 +3780,63 @@ static bool _checkExpectedExitCode(
         reporter->message(TestMessageType::TestFailure, message.getBuffer());
         outMismatch = true;
     }
+    return true;
+}
+
+/// Returns true if `slang-test` may add `-validate-with-downstream-compiler` to the test.
+///
+/// The option is not added if the `slang-test` option `-validate-with-downstream-compiler false`
+/// turns it off for all tests, or if the test opts out with `no-downstream-validation`.
+static bool _shouldValidateWithDownstreamCompiler(TestContext* context, const TestInput& input)
+{
+    if (!context->options.downstreamValidation)
+        return false;
+    if (input.testOptions->commandOptions.containsKey(kNoDownstreamValidationTestOption))
+        return false;
+    return true;
+}
+
+/// Returns true if `slangc` runs the command line of the test and `slang-test` adds
+/// `-validate-with-downstream-compiler` to it: a `SIMPLE`, `SIMPLE_EX`, `COMMAND_LINE_SIMPLE` or
+/// `COMPILE` test.
+///
+/// The target of the test must be a target that gets the option by default, and `slang-test` must
+/// have the downstream tool for this target. The test does not need to expect the exit code 0: if
+/// the compilation fails, `slangc` stops before the validation, and the option has no effect.
+static bool _shouldAddDownstreamValidationOption(
+    TestContext* context,
+    const TestInput& input,
+    SlangCompileTarget target)
+{
+    const String& command = input.testOptions->command;
+    if (command != "SIMPLE" && command != "SIMPLE_EX" && command != "COMMAND_LINE_SIMPLE" &&
+        command != "COMPILE")
+        return false;
+
+    // We add a target to this list when the tests of the target pass with the option, so that the
+    // downstream compiler checks all the code that the tests emit. We add the targets one at a
+    // time, because many tests emit code that the downstream compiler rejects. The list is a
+    // temporary gate: when every target is supported, we remove it.
+    switch (target)
+    {
+    case SLANG_SPIRV:
+    case SLANG_SPIRV_ASM:
+    case SLANG_CUDA_SOURCE:
+    case SLANG_METAL:
+    case SLANG_GLSL:
+    case SLANG_WGSL:
+        break;
+    default:
+        return false;
+    }
+    if (!_shouldValidateWithDownstreamCompiler(context, input))
+        return false;
+
+    const PassThroughFlags validationFlags =
+        _getValidationPassThroughFlags(input.testOptions->args);
+    if ((validationFlags & context->availableBackendFlags) == 0)
+        return false;
+
     return true;
 }
 
@@ -3900,6 +3871,9 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
     const bool removeValidationOption =
         (validationFlags & context->availableBackendFlags) == 0 && validationFlags != 0;
 
+    // See what kind of target it is
+    const SlangCompileTarget target = _findTargetInArgs(input.testOptions->args);
+
     for (auto arg : input.testOptions->args)
     {
         // Filter out slang-test specific options that shouldn't be passed to slangc
@@ -3909,6 +3883,13 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
             continue;
         cmdLine.addArg(arg);
     }
+    if (_shouldAddDownstreamValidationOption(context, input, target))
+        cmdLine.addArg(kValidateWithDownstreamCompilerOption);
+    // A test with `no-downstream-validation` opts out of every validation with a downstream tool,
+    // including the SPIR-V validator that `SLANG_RUN_SPIRV_VALIDATION` turns on.
+    if (input.testOptions->commandOptions.containsKey(kNoDownstreamValidationTestOption) &&
+        (target == SLANG_SPIRV || target == SLANG_SPIRV_ASM))
+        cmdLine.addArg(kSkipSPIRVValidationOption);
 
     // If we can't set up for simple compilation, it's because some external resource isn't
     // available such as NVAPI headers. In that case we just ignore the test.
@@ -3918,6 +3899,7 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
     }
     // Keep compiler-based tests on the default optimization level unless a test opts out.
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -3926,9 +3908,6 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
     {
         return TestResult::Pass;
     }
-
-    // See what kind of target it is
-    const SlangCompileTarget target = _findTargetInArgs(input.testOptions->args);
 
     // If it's executable we run it and use it's output
     if (target == SLANG_HOST_EXECUTABLE)
@@ -3957,7 +3936,7 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
         actualOutput,
         exitCodeMismatch,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
-        [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
+        [](auto e, auto a) { return e == a; });
 }
 
 TestResult runSimpleLineTest(TestContext* context, TestInput& input)
@@ -3976,6 +3955,7 @@ TestResult runSimpleLineTest(TestContext* context, TestInput& input)
         cmdLine.addArg(arg);
     }
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4076,7 +4056,7 @@ TestResult runInterpreterTest(TestContext* context, TestInput& input)
         actualOutput,
         exitCodeMismatch,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
-        [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
+        [](auto e, auto a) { return e == a; });
 }
 
 TestResult runDispatcherTest(TestContext* context, TestInput& input)
@@ -4111,7 +4091,7 @@ TestResult runDispatcherTest(TestContext* context, TestInput& input)
         actualOutput,
         false,
         "result code = 0\nstandard error = {\n}\nstandard output = {\n}\n",
-        [&input](auto e, auto a) { return _areResultsEqual(input.testOptions->type, e, a); });
+        [](auto e, auto a) { return e == a; });
 }
 
 TestResult runCompile(TestContext* context, TestInput& input)
@@ -4138,7 +4118,14 @@ TestResult runCompile(TestContext* context, TestInput& input)
             cmdLine.addArg(arg);
         }
     }
+    const SlangCompileTarget compileTarget = _findTargetInArgs(input.testOptions->args);
+    if (_shouldAddDownstreamValidationOption(context, input, compileTarget))
+        cmdLine.addArg(kValidateWithDownstreamCompilerOption);
+    if (input.testOptions->commandOptions.containsKey(kNoDownstreamValidationTestOption) &&
+        (compileTarget == SLANG_SPIRV || compileTarget == SLANG_SPIRV_ASM))
+        cmdLine.addArg(kSkipSPIRVValidationOption);
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4169,7 +4156,7 @@ TestResult runCompileTarget(TestContext* context, TestInput& input)
     CommandLine cmdLine;
     cmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "render-test"));
     cmdLine.addArg(input.filePath);
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -4180,6 +4167,7 @@ TestResult runCompileTarget(TestContext* context, TestInput& input)
     SlangTest::addDefaultRenderTestSlangOptimization(
         cmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraRenderTestSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4256,6 +4244,7 @@ TestResult runReflectionTest(TestContext* context, TestInput& input)
         cmdLine.addArg(arg);
     }
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4356,6 +4345,7 @@ static TestResult runCPPCompilerCompile(TestContext* context, TestInput& input)
         cmdLine.addArg(arg);
     }
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4718,6 +4708,7 @@ static TestResult generateExpectedOutput(
     SlangTest::addDefaultSlangOptimization(
         expectedCmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(expectedCmdLine, context->options.extraSlangArgs);
 
     ExecuteResult expectedExeRes;
     TEST_RETURN_ON_DONE(
@@ -4767,6 +4758,7 @@ TestResult generateActualOutput(
     SlangTest::addDefaultSlangOptimization(
         actualCmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(actualCmdLine, context->options.extraSlangArgs);
 
     ExecuteResult actualExeRes;
     TEST_RETURN_ON_DONE(
@@ -4885,6 +4877,7 @@ TestResult generateHLSLBaseline(
     cmdLine.addArg("-pass-through");
     cmdLine.addArg(passThroughName);
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4945,6 +4938,7 @@ static TestResult _runHLSLComparisonTest(
     cmdLine.addArg("-target");
     cmdLine.addArg(targetFormat);
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -5033,6 +5027,7 @@ TestResult doGLSLComparisonTestRun(
         cmdLine.addArg(arg);
     }
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -5180,7 +5175,7 @@ TestResult runPerformanceProfile(TestContext* context, TestInput& input)
     cmdLine.addArg(input.filePath);
     cmdLine.addArg("-performance-profile");
 
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -5189,6 +5184,7 @@ TestResult runPerformanceProfile(TestContext* context, TestInput& input)
     SlangTest::addDefaultRenderTestSlangOptimization(
         cmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraRenderTestSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -5345,14 +5341,35 @@ TestResult runComputeComparisonImpl(
     cmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "render-test"));
     cmdLine.addArg(filePath999);
 
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
         cmdLine.addArg(arg);
     }
 
-    // The test of a target defines `SLANG_TEST_<TARGET>`, so that the shader can pick the code for
+    // A test that runs on Vulkan compiles its shader to SPIR-V, and the SPIR-V validator checks the
+    // module before the test runs it. The other render APIs get their binary from a downstream
+    // compiler already, or have no downstream tool, and `slangc` reports an error for such a
+    // target. So `slang-test` adds the options to the tests of the Vulkan API only. `render-test`
+    // passes the argument of `-Xslang` to the Slang compiler.
+    if (_getRenderApiFromArgs(input.testOptions->args) == RenderApiType::Vulkan)
+    {
+        if (input.testOptions->commandOptions.containsKey(kNoDownstreamValidationTestOption))
+        {
+            cmdLine.addArg("-Xslang");
+            cmdLine.addArg(kSkipSPIRVValidationOption);
+        }
+        else if (
+            _shouldValidateWithDownstreamCompiler(context, input) &&
+            (context->availableBackendFlags & PassThroughFlag::Glslang) != 0)
+        {
+            cmdLine.addArg("-Xslang");
+            cmdLine.addArg(kValidateWithDownstreamCompilerOption);
+        }
+    }
+
+    // The test of a target defines `TARGETS_<TARGET>`, so that the shader can pick the code for
     // one target.
     if (input.testOptions->target)
     {
@@ -5370,6 +5387,7 @@ TestResult runComputeComparisonImpl(
     SlangTest::addDefaultRenderTestSlangOptimization(
         cmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraRenderTestSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     if (context->isExecuting())
     {
@@ -5480,7 +5498,7 @@ TestResult doRenderComparisonTestRun(
     cmdLine.setExecutableLocation(ExecutableLocation(context->options.binDir, "render-test"));
     cmdLine.addArg(filePath);
 
-    _addRenderTestOptions(context->options, cmdLine, true);
+    _addRenderTestOptions(context->options, cmdLine, input.testOptions->allowsDeviceCache());
 
     for (auto arg : input.testOptions->args)
     {
@@ -5493,6 +5511,7 @@ TestResult doRenderComparisonTestRun(
     SlangTest::addDefaultRenderTestSlangOptimization(
         cmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraRenderTestSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -6425,6 +6444,7 @@ TestResult runSpvdbDebuggerTest(TestContext* context, TestInput& input)
         SlangTest::addDefaultSlangOptimization(
             slangcCmdLine,
             context->options.defaultOptimizationLevel);
+        SlangTest::addExtraSlangArgs(slangcCmdLine, context->options.extraSlangArgs);
 
         ExecuteResult slangcRes;
         TEST_RETURN_ON_DONE(
@@ -6539,20 +6559,6 @@ TestResult runTest(
     String const& testName,
     TestOptions const& testOptions)
 {
-    // Diagnostic tests validate front-end diagnostics that slangc emits before any backend
-    // runs, so they normally need no backend and run everywhere. The exception is
-    // `-emit-cpu-via-llvm`, which forces the slang-llvm backend before the diagnostic is
-    // reached; capture that here too. This branch returns before the general
-    // `_extractSlangCTestRequirements` path runs, so the two checks stay disjoint.
-    if (context->isCollectingRequirements() && testOptions.type == TestOptions::Diagnostic)
-    {
-        if (_hasOption(testOptions.args, "-emit-cpu-via-llvm"))
-        {
-            context->getTestRequirements()->addUsedBackEnd(SLANG_PASS_THROUGH_LLVM);
-        }
-        return TestResult::Pass;
-    }
-
     auto testInfo = _findTestCommandInfoByCommand(testOptions.command.getUnownedSlice());
 
     if (testInfo)
@@ -6568,51 +6574,6 @@ TestResult runTest(
 
     // No actual test runner found!
     return TestResult::Fail;
-}
-
-bool testCategoryMatches(TestCategory* sub, TestCategory* sup)
-{
-    auto ss = sub;
-    while (ss)
-    {
-        if (ss == sup)
-            return true;
-
-        ss = ss->parent;
-    }
-    return false;
-}
-
-bool testCategoryMatches(
-    TestCategory* categoryToMatch,
-    const Dictionary<TestCategory*, TestCategory*>& categorySet)
-{
-    for (const auto& [_, category] : categorySet)
-    {
-        if (testCategoryMatches(categoryToMatch, category))
-            return true;
-    }
-    return false;
-}
-
-bool testPassesCategoryMask(TestContext* context, TestOptions const& test)
-{
-    // Don't include a test we should filter out
-    for (auto testCategory : test.categories)
-    {
-        if (testCategoryMatches(testCategory, context->options.excludeCategories))
-            return false;
-    }
-
-    // Otherwise include any test the user asked for
-    for (auto testCategory : test.categories)
-    {
-        if (testCategoryMatches(testCategory, context->options.includeCategories))
-            return true;
-    }
-
-    // skip by default
-    return false;
 }
 
 static void _calcSynthesizedTests(
@@ -6686,12 +6647,6 @@ static void _calcSynthesizedTests(
 
         TestDetails synthTestDetails(srcTest.options);
         TestOptions& synthOptions = synthTestDetails.options;
-
-        // If there's a category associated with this render api, add it to the synthesized test
-        if (auto c = context->categorySet.find(RenderApiUtil::getApiName(synthRenderApiType)))
-        {
-            synthOptions.categories.add(c);
-        }
 
         // Mark as synthesized
         synthOptions.isSynthesized = true;
@@ -6809,8 +6764,6 @@ static void _calcTargetTests(
                 targetOptions.commandOptions.remove("targets");
                 targetOptions.target = target.flag;
                 targetOptions.sourceIndex = line.index;
-                if (auto c = context->categorySet.find(RenderApiUtil::getApiName(api)))
-                    targetOptions.addCategory(c);
                 appendTestTargetArgs(target, targetOptions.args);
 
                 // Work out the info about this test
@@ -6879,11 +6832,6 @@ static void _calcSynthesizedCompileTargetTests(
         TestOptions& synthOptions = synthDetails.options;
         synthOptions.command = "COMPILE_TARGET";
         synthOptions.isSynthesized = true;
-
-        if (auto c = context->categorySet.find("compile-target"))
-        {
-            synthOptions.categories.add(c);
-        }
 
         synthOptions.args = srcTest.options.args;
 
@@ -7028,7 +6976,7 @@ static bool _readsExpectedFile(const TestOptions& options)
 // `_validateOutput` runs only the `diag=` check for such a line, so the `CHECK` lines of
 // `filecheck=` are never run. Consider a preprocessor test:
 //
-//     //DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,diag=diag):-E
+//     //TEST:SIMPLE(filecheck=CHECK,diag=diag):-E
 //
 // The `diag=` check looks only at the diagnostics in the standard error. The text that `-E` writes
 // to the standard output is never checked, and a wrong `CHECK` line stays unnoticed. We report the
@@ -7046,7 +6994,7 @@ static bool _hasBothFileCheckAndDiag(const TestOptions& options)
 // Consider a file with two test lines:
 //
 //     //TEST:SIMPLE(filecheck=CHECK): -target spirv
-//     //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//     //TEST:SIMPLE(diag=CHECK): -target hlsl
 //
 // Output of line 1 is checked with the annotations, and `foo.slang.1.expected` is never read. The
 // file is dead, and it can show an old output format that misleads people.
@@ -7147,38 +7095,46 @@ static String _getTestOutputStem(
     return stem.produceString();
 }
 
-// A test that needs a GPU device, and that `-order-by-device` runs after all other tests.
-struct DeviceTest
+// A test that the scheduler orders by its device key: a subtest of a test file, or a unit test.
+// The scheduler collects all the tests, sorts them by the key, and runs them in this order.
+struct ScheduledTest
 {
-    String filePath;
-    String outputStem;
-    String testName;
-    TestOptions options;
+    /// True for a test that has `id=`. These tests are before all the other tests, so a test with
+    /// `wait=` starts after all the tests that it can wait for. See TestIdState.
+    bool hasId = false;
 
-    /// The tests with the same key use the same device. See _getDeviceOrderKey.
+    /// The tests with the same key use the same device. The key is empty when the test needs no
+    /// GPU device. See _getDeviceOrderKey.
     String deviceKey;
 
     /// The position of the file of the test in the list of files that slang-test runs. It is
     /// the shuffled order with `-shuffle-tests`, the order of the test prefixes with
     /// `-explicit-test-order`, and the alphabetical order otherwise. It orders the tests that have
-    /// the same device key.
+    /// the same device key. A unit test has the position -1, so it runs before the tests of the
+    /// files that have the same key. The slowest tests are unit tests, and they need to start
+    /// early.
     Index fileOrder = 0;
 
-    /// The position of the test in the run order of its file, to keep the order of the tests of
-    /// one file.
+    /// The position of the test in the run order of its file or of its unit test module, to keep
+    /// the order of the tests of one file.
     Index subTestIndex = 0;
+
+    /// Runs the test and records the result. Many threads can call it at the same time.
+    std::function<void()> run;
 };
 
-/// The tests that `_runTestsOnFile` collects instead of running them. Many threads add to it.
-struct DeviceTestList
+/// The tests that `_runTestsOnFile` collects, and the unit tests. Many threads add to it.
+struct ScheduledTestList
 {
     std::mutex mutex;
-    List<DeviceTest> tests;
+    List<ScheduledTest> tests;
 };
 
 // Returns the key of the device that a test uses, or an empty string if the test does not need a
-// GPU device. The tests with the same key can share one device, so running them one after the
-// other makes a test process create each device once.
+// GPU device, or if `-order-by-device` is off. A test uses the render APIs `usedApis`, and the
+// options `args` of its test line. A unit test has no options. The tests with the same key can
+// share one device, so running them one after the other makes a test process create each device
+// once.
 //
 // The key has the render API and the options of the test line that change the device (see
 // `DeviceCache::makeKey` in render-test). The key only orders the tests. A wrong key makes the
@@ -7186,15 +7142,21 @@ struct DeviceTestList
 //
 // Consider the test line `//TEST:COMPARE_COMPUTE:-dx12 -dx12-experimental`. The key is the
 // number of Direct3D 12, then `x`, which marks the experimental features.
-static String _getDeviceOrderKey(const TestDetails& details)
+static String _getDeviceOrderKey(
+    TestContext* context,
+    RenderApiFlags usedApis,
+    const List<String>& args)
 {
-    // These APIs use a device from the cache of render-test. CPU and CUDA devices are cheap, or
-    // are not cached.
+    if (!context->options.orderByDevice)
+        return String();
+
+    // These APIs use a device from the cache of render-test. CPU devices are cheap, so they are
+    // not cached.
     const RenderApiFlags kDeviceApis = RenderApiFlag::Vulkan | RenderApiFlag::D3D12 |
                                        RenderApiFlag::D3D11 | RenderApiFlag::Metal |
-                                       RenderApiFlag::WebGPU;
+                                       RenderApiFlag::WebGPU | RenderApiFlag::CUDA;
 
-    const RenderApiFlags apis = details.requirements.usedRenderApiFlags & kDeviceApis;
+    const RenderApiFlags apis = usedApis & kDeviceApis;
     if (!apis)
         return String();
 
@@ -7204,7 +7166,6 @@ static String _getDeviceOrderKey(const TestDetails& details)
     bool hasExperimentalFeatures = false;
     bool hasValidation = false;
     String nvapiSlot;
-    const auto& args = details.options.args;
     for (Index i = 0; i < args.getCount(); i++)
     {
         if (args[i] == "-dx12-experimental")
@@ -7259,17 +7220,85 @@ static void _runTestAndRecordResult(
         context->reportTestPass();
 }
 
-// Gathers the tests of a file and runs them. If `deviceTests` is not null, the tests that need a
-// GPU device go to `deviceTests` and do not run here (see `-order-by-device`).
+// Tells when the tests that have one `id=` in a file have finished, so that the tests that name
+// the id with `wait=` can start. For example, a test can read a module that an earlier test of the
+// same file writes:
+//
+//     //TEST:COMPILE(id=module): a.slang -o a.slang-module
+//     //TEST:COMPARE_COMPUTE(targets=all, wait=module): -xslang -r -xslang a.slang-module
+//
+// A line with `targets=` gives one test for each target, so an id can name many tests, and a
+// waiting test starts after all of them. `_runTestsOnFile` counts the tests of an id when it
+// gathers them, and the threads that run the tests only wait and signal.
+class TestIdState
+{
+public:
+    /// Counts one more test with this id.
+    void addTest() { m_pendingCount++; }
+
+    /// Tells that one test with this id has finished.
+    void finishTest()
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (--m_pendingCount == 0)
+            m_condition.notify_all();
+    }
+
+    /// Blocks until all the tests with this id have finished.
+    void waitUntilFinished()
+    {
+        std::unique_lock<std::mutex> lock(m_mutex);
+        m_condition.wait(lock, [&] { return m_pendingCount == 0; });
+    }
+
+private:
+    std::mutex m_mutex;
+    std::condition_variable m_condition;
+    int m_pendingCount = 0;
+};
+
+typedef Dictionary<String, std::shared_ptr<TestIdState>> TestIdStateMap;
+
+// Returns the reason why the `wait=` of a test is wrong, or an empty string if it is right.
+//
+// The scheduler puts the tests that have `id=` before all the other tests, and the threads take the
+// tests in this order. So a test that waits cannot wait for ever: the tests that it waits for are
+// before it in the order, and they do not wait themselves. The check of the device key below is
+// not needed for this order. `maxDeviceKeyOfId` has the highest device key of the tests of each
+// id of the file.
+static String _getWaitError(
+    const TestOptions& options,
+    const String& deviceKey,
+    const Dictionary<String, String>& maxDeviceKeyOfId)
+{
+    const List<String> waitIds = options.getWaitIds();
+    if (waitIds.getCount() && options.getId().getLength())
+        return "A test line cannot have both 'id=' and 'wait='.";
+    for (const auto& id : waitIds)
+    {
+        String maxDeviceKey;
+        if (!maxDeviceKeyOfId.tryGetValue(id, maxDeviceKey))
+            return String("'wait=") + id + "' names an id that no test line of this file has.";
+        if (deviceKey < maxDeviceKey)
+            return String("'wait=") + id +
+                   "' names a test that needs a device that runs after the device of this test.";
+    }
+    return String();
+}
+
+// Gathers the tests of a file and adds the tests that run to `scheduledTests`. The tests that do
+// not run, and the tests with an error in the test line, report their result here. `fileOrder` is
+// the position of the file in the list of files.
 static SlangResult _runTestsOnFile(
     TestContext* context,
     String filePath,
-    DeviceTestList* deviceTests = nullptr)
+    Index fileOrder,
+    ScheduledTestList& scheduledTests)
 {
     // Gather a list of tests to run
     FileTestList testList;
 
-    SLANG_RETURN_ON_FAIL(_gatherTestsForFile(&context->categorySet, filePath, &testList, context));
+    SLANG_RETURN_ON_FAIL(_gatherTestsForFile(filePath, &testList, context));
 
     if (testList.tests.getCount() == 0)
     {
@@ -7394,6 +7423,34 @@ static SlangResult _runTestsOnFile(
     const bool fileHasRunnableApiTest =
         !context->options.compileTest && _hasRunnableApiTest(context, testList.tests);
 
+    // The highest device key of the tests of each id. The ids are only in this file. See
+    // _getWaitError.
+    Dictionary<String, String> maxDeviceKeyOfId;
+    for (const auto& test : testList.tests)
+    {
+        const String id = test.options.getId();
+        if (_isMultiTargetLine(test.options) || id.getLength() == 0)
+            continue;
+        const String key =
+            _getDeviceOrderKey(context, test.requirements.usedRenderApiFlags, test.options.args);
+        String& maxKey = maxDeviceKeyOfId.getOrAddValue(id, String());
+        if (maxKey < key)
+            maxKey = key;
+    }
+
+    // The state of each id. See TestIdState.
+    TestIdStateMap idStates;
+    auto getIdState = [&](const String& id)
+    {
+        std::shared_ptr<TestIdState> state;
+        if (!idStates.tryGetValue(id, state))
+        {
+            state = std::make_shared<TestIdState>();
+            idStates.add(id, state);
+        }
+        return state;
+    };
+
     // We have found a test to run!
     for (Index orderIdx = 0; orderIdx < testOrder.getCount(); orderIdx++)
     {
@@ -7413,12 +7470,6 @@ static SlangResult _runTestsOnFile(
         // When -only-synthesized is set, only run synthesized compile-target tests
         if (context->options.onlySynthesized &&
             !(testDetails.options.isSynthesized && testDetails.options.command == "COMPILE_TARGET"))
-        {
-            continue;
-        }
-
-        // Check that the test passes our current category mask
-        if (!testPassesCategoryMask(context, testDetails.options))
         {
             continue;
         }
@@ -7556,27 +7607,62 @@ static SlangResult _runTestsOnFile(
                 : _findUnusedExpectedFile(filePath, subTestIndex, testList);
         const bool canIgnore = _canIgnore(context, testDetails, fileHasRunnableApiTest);
         const bool hasBothFileCheckAndDiag = _hasBothFileCheckAndDiag(testDetails.options);
+        const String deviceKey = _getDeviceOrderKey(
+            context,
+            testDetails.requirements.usedRenderApiFlags,
+            testDetails.options.args);
+        const String waitError = _getWaitError(testDetails.options, deviceKey, maxDeviceKeyOfId);
 
-        // A test that runs and needs a GPU device waits for the other tests. The tests that do
-        // not run, and the tests with an error in the test line, report their result here.
-        if (deviceTests && !canIgnore && !hasBothFileCheckAndDiag &&
-            unusedExpectedFile.getLength() == 0)
+        // A test that runs waits in the list of the scheduler. The tests that do not run, and the
+        // tests with an error in the test line, report their result here.
+        if (!canIgnore && !hasBothFileCheckAndDiag && unusedExpectedFile.getLength() == 0 &&
+            waitError.getLength() == 0)
         {
-            const String deviceKey = _getDeviceOrderKey(testDetails);
+            TestOptions options = testDetails.options;
             if (deviceKey.getLength())
             {
-                DeviceTest deviceTest;
-                deviceTest.filePath = filePath;
-                deviceTest.outputStem = outputStem;
-                deviceTest.testName = testName.produceString();
-                deviceTest.options = testDetails.options;
-                deviceTest.deviceKey = deviceKey;
-                deviceTest.subTestIndex = orderIdx;
-
-                std::lock_guard<std::mutex> lock(deviceTests->mutex);
-                deviceTests->tests.add(deviceTest);
-                continue;
+                // The group tells the test process that the tests of this device key run now, so
+                // that it can release the devices of the earlier keys. See
+                // DeviceCache::enterGroup.
+                options.args.add("-device-group");
+                options.args.add(deviceKey);
             }
+            const String testNameString = testName.produceString();
+
+            // The tests of an id add to its count while we gather, and no test runs before we
+            // have gathered all the tests. A test that waits for an id that has no test that runs
+            // finds a count of zero, and it does not wait.
+            List<std::shared_ptr<TestIdState>> waitStates;
+            for (const auto& id : testDetails.options.getWaitIds())
+                waitStates.add(getIdState(id));
+            std::shared_ptr<TestIdState> ownState;
+            const String id = testDetails.options.getId();
+            if (id.getLength())
+            {
+                ownState = getIdState(id);
+                ownState->addTest();
+            }
+
+            ScheduledTest scheduledTest;
+            scheduledTest.hasId = id.getLength() != 0;
+            scheduledTest.deviceKey = deviceKey;
+            scheduledTest.fileOrder = fileOrder;
+            scheduledTest.subTestIndex = orderIdx;
+            scheduledTest.run = [=]()
+            {
+                for (const auto& state : waitStates)
+                    state->waitUntilFinished();
+
+                TestReporter::TestScope scope(context->getTestReporter(), testNameString);
+                _runTestAndRecordResult(context, filePath, outputStem, testNameString, options);
+
+                if (ownState)
+                    ownState->finishTest();
+            };
+
+            std::lock_guard<std::mutex> lock(scheduledTests.mutex);
+            scheduledTests.tests.add(scheduledTest);
+            continue;
         }
 
         // Report the test and run/ignore
@@ -7600,8 +7686,18 @@ static SlangResult _runTestsOnFile(
                 context->getTestReporter()->addResult(TestResult::Fail);
                 context->reportTestFailure();
             }
-            else if (unusedExpectedFile.getLength())
+            else if (waitError.getLength())
             {
+                context->getTestReporter()->messageFormat(
+                    TestMessageType::TestFailure,
+                    "%s\n",
+                    waitError.getBuffer());
+                context->getTestReporter()->addResult(TestResult::Fail);
+                context->reportTestFailure();
+            }
+            else
+            {
+                SLANG_ASSERT(unusedExpectedFile.getLength() != 0);
                 context->getTestReporter()->messageFormat(
                     TestMessageType::TestFailure,
                     "'%s' is never read, because this test line uses 'filecheck=' or 'diag='. "
@@ -7609,15 +7705,6 @@ static SlangResult _runTestsOnFile(
                     unusedExpectedFile.getBuffer());
                 context->getTestReporter()->addResult(TestResult::Fail);
                 context->reportTestFailure();
-            }
-            else
-            {
-                _runTestAndRecordResult(
-                    context,
-                    filePath,
-                    outputStem,
-                    testName.produceString(),
-                    testDetails.options);
             }
         }
     }
@@ -7771,37 +7858,28 @@ void runTestsInParallel(TestContext* context, int count, const F& f)
     context->setTestReporter(originalReporter);
 }
 
-// Runs the tests that need a GPU device, in the order of their device key.
+// Runs the tests in the order of their device key. The tests that need no GPU device have the
+// empty key, so they run first.
 //
 // The threads take the tests one after the other from the same sorted list. So at one time, all
 // test processes work on the same device or on the next one. A process creates each device once,
 // and does not switch between devices. In the order of the files, each process uses every API,
 // and the device cache creates and destroys devices again and again.
-static void runDeviceTestsInDeviceOrder(
+static void runTestsInDeviceOrder(
     TestContext* context,
-    List<DeviceTest>& deviceTests,
-    const List<String>& files,
+    List<ScheduledTest>& scheduledTests,
     bool useMultiThread)
 {
-    // The threads of the first pass add the tests in a random order. We sort by the device key,
-    // then by the position of the file in `files`, and then by the position in the file. The
+    // The threads add the tests in a random order. The tests that have `id=` come first, then we
+    // sort by the device key, then by the position of the file, and then by the position in the
+    // file. A test with `wait=` has no `id=`, so it is after all the tests that it waits for. The
     // tests of one device key follow the order of the files, so `-shuffle-tests` shuffles them
     // inside the group of the key, and the order is the same in each run.
-    Dictionary<String, Index> fileOrders;
-    for (Index i = 0; i < files.getCount(); i++)
-        fileOrders.add(files[i], i);
-    for (auto& test : deviceTests)
-    {
-        Index fileOrder = 0;
-        const bool found = fileOrders.tryGetValue(test.filePath, fileOrder);
-        SLANG_ASSERT(found);
-        SLANG_UNUSED(found);
-        test.fileOrder = fileOrder;
-    }
-
-    deviceTests.sort(
-        [](const DeviceTest& a, const DeviceTest& b)
+    scheduledTests.sort(
+        [](const ScheduledTest& a, const ScheduledTest& b)
         {
+            if (a.hasId != b.hasId)
+                return a.hasId;
             if (a.deviceKey != b.deviceKey)
                 return a.deviceKey < b.deviceKey;
             if (a.fileOrder != b.fileOrder)
@@ -7809,36 +7887,45 @@ static void runDeviceTestsInDeviceOrder(
             return a.subTestIndex < b.subTestIndex;
         });
 
-    auto runDeviceTest = [&](int index)
-    {
-        const DeviceTest& test = deviceTests[index];
-
-        // The group tells the test process that the tests of this device key run now, so that it
-        // can release the devices of the earlier keys. See DeviceCache::enterGroup.
-        TestOptions options = test.options;
-        options.args.add("-device-group");
-        options.args.add(test.deviceKey);
-
-        TestReporter::TestScope scope(context->getTestReporter(), test.testName);
-        _runTestAndRecordResult(context, test.filePath, test.outputStem, test.testName, options);
-    };
-
     if (useMultiThread)
     {
-        runTestsInParallel(context, (int)deviceTests.getCount(), runDeviceTest);
+        runTestsInParallel(
+            context,
+            (int)scheduledTests.getCount(),
+            [&](int index) { scheduledTests[index].run(); });
     }
     else
     {
-        for (Index i = 0; i < deviceTests.getCount(); i++)
+        for (auto& test : scheduledTests)
         {
             if (context->stopSchedulingTests.load())
                 break;
-            runDeviceTest((int)i);
+            test.run();
         }
     }
 }
 
-void runTestsInDirectory(TestContext* context)
+// Returns true when `runTestsInDirectory` runs the tests on several threads, with one test server
+// for each thread.
+static bool _runsTestsInParallel(TestContext* context)
+{
+    switch (context->options.defaultSpawnType)
+    {
+    case SpawnType::UseFullyIsolatedTestServer:
+    case SpawnType::UseTestServer:
+        return context->options.serverCount > 1;
+    default:
+        return false;
+    }
+}
+
+// Runs the test files and the unit tests `unitTests`. A caller can only give unit tests when
+// `_runsTestsInParallel` is true.
+//
+// The first pass gathers the tests of all the files, and adds them to the unit tests in one list.
+// The second pass sorts the list by the device key and runs it. A unit test and a test of a file
+// are the same kind of item for the scheduler: the key comes from the render APIs of the test.
+void runTestsInDirectory(TestContext* context, List<ScheduledTest> unitTests)
 {
     List<String> files;
     getFilesInDirectory(context->options.testDir, files);
@@ -7902,18 +7989,19 @@ void runTestsInDirectory(TestContext* context)
             { return getPrefixIndex(a) < getPrefixIndex(b); });
     }
 
-    // With `-order-by-device`, the first pass runs all tests that need no GPU device and collects
-    // the others. The second pass runs the collected tests in the order of their device.
-    // A dry run only prints the names of the tests, so it needs no second pass.
-    DeviceTestList deviceTestList;
-    DeviceTestList* const deviceTests =
-        (context->options.orderByDevice && !context->options.dryRun) ? &deviceTestList : nullptr;
-
-    auto processFile = [&](String file)
+    ScheduledTestList scheduledTestList;
+    for (auto& unitTest : unitTests)
     {
+        unitTest.fileOrder = -1;
+        scheduledTestList.tests.add(unitTest);
+    }
+
+    auto processFile = [&](Index fileOrder)
+    {
+        const String file = files[fileOrder];
         if (shouldRunTest(context, file))
         {
-            SlangResult result = _runTestsOnFile(context, file, deviceTests);
+            SlangResult result = _runTestsOnFile(context, file, fileOrder, scheduledTestList);
             if (SLANG_FAILED(result))
             {
                 {
@@ -7931,37 +8019,21 @@ void runTestsInDirectory(TestContext* context)
             }
         }
     };
-    bool useMultiThread = false;
-    switch (context->options.defaultSpawnType)
-    {
-    case SpawnType::UseFullyIsolatedTestServer:
-    case SpawnType::UseTestServer:
-        useMultiThread = true;
-        break;
-    }
-    if (context->options.serverCount == 1)
-    {
-        useMultiThread = false;
-    }
+    const bool useMultiThread = _runsTestsInParallel(context);
+    SLANG_ASSERT(useMultiThread || unitTests.getCount() == 0);
     if (!useMultiThread)
     {
-        for (auto file : files)
+        for (Index fileOrder = 0; fileOrder < files.getCount(); fileOrder++)
         {
-            processFile(file);
+            processFile(fileOrder);
         }
     }
     else
     {
-        runTestsInParallel(
-            context,
-            (int)files.getCount(),
-            [&](int index) { processFile(files[index]); });
+        runTestsInParallel(context, (int)files.getCount(), [&](int index) { processFile(index); });
     }
 
-    if (deviceTests)
-    {
-        runDeviceTestsInDeviceOrder(context, deviceTests->tests, files, useMultiThread);
-    }
+    runTestsInDeviceOrder(context, scheduledTestList.tests, useMultiThread);
 }
 
 static void _disableCPPBackends(TestContext* context)
@@ -7999,103 +8071,105 @@ static TestResult _asTestResult(ToolReturnCode retCode)
     }
 }
 
-/// Loads a DLL containing unit test functions and run them one by one.
-///
-/// A test declares the render APIs that it uses (SLANG_UNIT_TEST), and a test that declares
-/// `NoRenderApi` is a compile test, so `-compile-test false` skips it.
-static SlangResult runUnitTestModule(
-    TestContext* context,
-    TestOptions& testOptions,
-    SpawnType spawnType,
-    const char* moduleName)
+/// The unit tests of one module, discovered and ready to run.
+class UnitTestModuleRun
 {
-    ISlangSharedLibraryLoader* loader = DefaultSharedLibraryLoader::getSingleton();
-    ComPtr<ISlangSharedLibrary> moduleLibrary;
-
-    SLANG_RETURN_ON_FAIL(loader->loadSharedLibrary(
-        Path::combine(context->dllDirectoryPath, moduleName).getBuffer(),
-        moduleLibrary.writeRef()));
-
-    UnitTestGetModuleFunc getModuleFunc =
-        (UnitTestGetModuleFunc)moduleLibrary->findFuncByName("slangUnitTestGetModule");
-    if (!getModuleFunc)
-        return SLANG_FAIL;
-
-    IUnitTestModule* testModule = getModuleFunc();
-    if (!testModule)
-        return SLANG_FAIL;
-
-    renderer_test::CoreDebugCallback coreDebugCallback;
-
-    UnitTestContext unitTestContext;
-    unitTestContext.slangGlobalSession = context->getSession();
-    unitTestContext.workDirectory = "";
-    // Intersect with probed available APIs so unit tests skip instead of fail
-    // when the required device type is not present on the current machine.
-    unitTestContext.enabledApis =
-        context->options.enabledApis & _getAvailableRenderApiFlags(context);
-    unitTestContext.enableDebugLayers = context->options.enableDebugLayers;
-    unitTestContext.executableDirectory = context->exeDirectoryPath.getBuffer();
-    unitTestContext.debugCallback = nullptr;
-
-    auto testCount = testModule->getTestCount();
-
-    struct TestItem
+public:
+    /// Loads `moduleName`, and collects the tests that `shouldRunTest` accepts.
+    SlangResult load(TestContext* context, SpawnType spawnType, const char* moduleName)
     {
-        UnitTestFunc testFunc;
-        String testName;
-        String command;
-        RenderApiFlags usedApis; ///< The render APIs that the test declares, or 0 for none
-    };
+        m_context = context;
+        m_spawnType = spawnType;
+        m_moduleName = moduleName;
 
-    List<TestItem> tests;
+        ISlangSharedLibraryLoader* loader = DefaultSharedLibraryLoader::getSingleton();
+        SLANG_RETURN_ON_FAIL(loader->loadSharedLibrary(
+            Path::combine(context->dllDirectoryPath, moduleName).getBuffer(),
+            m_moduleLibrary.writeRef()));
 
-    // Discover all tests first.
-    for (SlangInt i = 0; i < testCount; i++)
-    {
-        auto testFunc = testModule->getTestFunc(i);
-        auto testName = testModule->getTestName(i);
+        UnitTestGetModuleFunc getModuleFunc =
+            (UnitTestGetModuleFunc)m_moduleLibrary->findFuncByName("slangUnitTestGetModule");
+        if (!getModuleFunc)
+            return SLANG_FAIL;
 
-        auto command =
-            makeUnitTestKey(UnownedStringSlice(moduleName), UnownedStringSlice(testName));
+        m_testModule = getModuleFunc();
+        if (!m_testModule)
+            return SLANG_FAIL;
 
-        if (shouldRunTest(context, command))
+        m_unitTestContext.slangGlobalSession = context->getSession();
+        m_unitTestContext.workDirectory = "";
+        // Intersect with probed available APIs so unit tests skip instead of fail
+        // when the required device type is not present on the current machine.
+        m_unitTestContext.enabledApis =
+            context->options.enabledApis & _getAvailableRenderApiFlags(context);
+        m_unitTestContext.enableDebugLayers = context->options.enableDebugLayers;
+        m_unitTestContext.executableDirectory = context->exeDirectoryPath.getBuffer();
+        m_unitTestContext.debugCallback = nullptr;
+
+        // Discover all tests first.
+        const auto testCount = m_testModule->getTestCount();
+        for (SlangInt i = 0; i < testCount; i++)
         {
-            if (testPassesCategoryMask(context, testOptions))
-            {
-                tests.add(TestItem{testFunc, testName, command, testModule->getTestUsedApis(i)});
-            }
+            auto testFunc = m_testModule->getTestFunc(i);
+            auto testName = m_testModule->getTestName(i);
+            const RenderApiFlags usedApis = m_testModule->getTestUsedApis(i);
+            auto command =
+                makeUnitTestKey(UnownedStringSlice(moduleName), UnownedStringSlice(testName));
+            if (shouldRunTest(context, command))
+                m_tests.add(TestItem{testFunc, testName, command, usedApis});
         }
+        return SLANG_OK;
     }
 
-    auto runUnitTest = [&](TestItem test)
+    /// Returns the tests of the module in the form that `runTestsInDirectory` orders. The device
+    /// key of a unit test comes from the render APIs that it declares, as for a test of a file.
+    List<ScheduledTest> getScheduledTests()
     {
-        if (context->options.dryRun)
+        List<ScheduledTest> scheduledTests;
+        for (Index i = 0; i < m_tests.getCount(); i++)
+        {
+            ScheduledTest scheduledTest;
+            scheduledTest.deviceKey =
+                _getDeviceOrderKey(m_context, m_tests[i].usedApis, List<String>());
+            scheduledTest.subTestIndex = i;
+            scheduledTest.run = [this, i]() { runTest(i); };
+            scheduledTests.add(scheduledTest);
+        }
+        return scheduledTests;
+    }
+
+    /// Runs the test with the given index. When the tests go through a test server, many threads
+    /// can call this function at the same time.
+    void runTest(Index index)
+    {
+        const TestItem& test = m_tests[index];
+        if (m_context->options.dryRun)
         {
             printf("%s\n", test.command.getBuffer());
             return;
         }
 
-        auto reporter = context->getTestReporter();
-        TestOptions options = testOptions;
+        auto reporter = m_context->getTestReporter();
+        TestOptions options;
         options.command = test.command;
 
         // A unit test that uses no API that `-api` has enabled, or that uses no API when
         // `-compile-test false` is set, belongs to another kind of job, so we do not spawn it.
-        if (!context->canRunUnitTestUsingRenderApis(test.usedApis))
+        if (!m_context->canRunUnitTestUsingRenderApis(test.usedApis))
         {
             TestReporter::TestScope scopeTest(reporter, options.command);
             reporter->addResult(TestResult::Ignored);
             return;
         }
 
-        if (spawnType == SpawnType::UseTestServer ||
-            spawnType == SpawnType::UseFullyIsolatedTestServer)
+        if (m_spawnType == SpawnType::UseTestServer ||
+            m_spawnType == SpawnType::UseFullyIsolatedTestServer)
         {
             TestServerProtocol::ExecuteUnitTestArgs args;
-            args.enabledApis = context->options.enabledApis & _getAvailableRenderApiFlags(context);
-            args.enableDebugLayers = context->options.enableDebugLayers;
-            args.moduleName = moduleName;
+            args.enabledApis =
+                m_context->options.enabledApis & _getAvailableRenderApiFlags(m_context);
+            args.enableDebugLayers = m_context->options.enableDebugLayers;
+            args.moduleName = m_moduleName;
             args.testName = test.testName;
 
             {
@@ -8106,8 +8180,8 @@ static SlangResult runUnitTestModule(
                 exeRes.init();
 
                 SlangResult rpcRes = _executeRPC(
-                    context,
-                    spawnType,
+                    m_context,
+                    m_spawnType,
                     TestServerProtocol::ExecuteUnitTestArgs::g_methodName,
                     &args,
                     exeRes);
@@ -8147,13 +8221,13 @@ static SlangResult runUnitTestModule(
                 // name, so the key is built by makeUnitTestKey() rather than chosen here. That
                 // matters because choosing wrong has no visible symptom -- the lookup just never
                 // matches, and the only cost is the pointless retry this gate exists to avoid.
-                if (isFailed && !context->isRetry && !context->options.disableRetries &&
-                    !context->getTestReporter()->isExpectedFailure(makeUnitTestKey(
-                        UnownedStringSlice(moduleName),
+                if (isFailed && !m_context->isRetry && !m_context->options.disableRetries &&
+                    !m_context->getTestReporter()->isExpectedFailure(makeUnitTestKey(
+                        UnownedStringSlice(m_moduleName),
                         test.testName.getUnownedSlice())))
                 {
-                    std::lock_guard lock(context->mutexFailedTests);
-                    context->failedUnitTests.add(test.command);
+                    std::lock_guard lock(m_context->mutexFailedTests);
+                    m_context->failedUnitTests.add(test.command);
 
                     // Mark test as pending retry - it won't be counted in statistics yet
                     reporter->addResult(TestResult::PendingRetry);
@@ -8170,23 +8244,23 @@ static SlangResult runUnitTestModule(
 
             // TODO(JS): Problem here could be exception not handled properly across
             // shared library boundary.
-            testModule->setTestReporter(reporter);
+            m_testModule->setTestReporter(reporter);
 
             // Clear any previous debug messages
-            coreDebugCallback.clear();
+            m_coreDebugCallback.clear();
             auto rhiDebugBridge = renderer_test::createRetainedCoreToRHIDebugBridge();
-            unitTestContext.debugCallback = rhiDebugBridge.Ptr();
+            m_unitTestContext.debugCallback = rhiDebugBridge.Ptr();
             renderer_test::ScopedCoreDebugCallback scopedDebugCallback(
                 *rhiDebugBridge,
-                &coreDebugCallback);
+                &m_coreDebugCallback);
 
             try
             {
                 slang_replayMarker(test.testName.getBuffer());
-                test.testFunc(&unitTestContext);
+                test.testFunc(&m_unitTestContext);
 
                 // Check for VVL errors after test completion
-                String debugMessages = coreDebugCallback.getString();
+                String debugMessages = m_coreDebugCallback.getString();
                 if (debugMessages.getLength() > 0)
                 {
                     reporter->message(TestMessageType::TestFailure, debugMessages);
@@ -8201,46 +8275,84 @@ static SlangResult runUnitTestModule(
                 reporter->addResult(TestResult::Fail);
             }
         }
+    }
+
+    /// Runs all tests, on all the threads of `context` when the tests go through a test server.
+    void runAll()
+    {
+        bool useMultiThread = false;
+        if (m_spawnType == SpawnType::UseTestServer ||
+            m_spawnType == SpawnType::UseFullyIsolatedTestServer)
+        {
+            if (m_context->options.serverCount > 1)
+            {
+                useMultiThread = true;
+            }
+        }
+
+        if (useMultiThread)
+        {
+            runTestsInParallel(
+                m_context,
+                (int)m_tests.getCount(),
+                [&](int index) { runTest(index); });
+        }
+        else
+        {
+            auto reporter = TestReporter::get();
+
+            m_testModule->setTestReporter(reporter);
+
+            for (Index i = 0; i < m_tests.getCount(); i++)
+                runTest(i);
+        }
+
+        // Note `testModule->destroy()` is deliberately not called here. The registry it would empty
+        // has process lifetime and is filled in once, by the module's load-time static
+        // constructors, so this function must leave it intact for the retry pass to enumerate. (The
+        // test server, which holds the same kind of module, releases its own copy from its
+        // destructor at shutdown.)
+        //
+        // No unit test guards this: the cross-pass dlopen / static-constructor path it turns on
+        // cannot be driven from an in-process SLANG_UNIT_TEST, so a real two-pass run under CI is
+        // the only positive check. What does exist is a backstop -- reinstating the call would
+        // leave every unit-test deferral unredeemed, and `TestReporter::reconcilePendingRetries()`
+        // would then count them as failures. So the regression surfaces as red CI rather than as
+        // the silent green it used to be, but only because that safety net is there. Do not "tidy
+        // up" the missing destroy() on the assumption the unit tests cover it.
+    }
+
+private:
+    struct TestItem
+    {
+        UnitTestFunc testFunc;
+        String testName;
+        String command;
+        RenderApiFlags usedApis; ///< The render APIs that the test declares, or 0 for none
     };
 
-    bool useMultiThread = false;
-    if (spawnType == SpawnType::UseTestServer || spawnType == SpawnType::UseFullyIsolatedTestServer)
-    {
-        if (context->options.serverCount > 1)
-        {
-            useMultiThread = true;
-        }
-    }
+    TestContext* m_context = nullptr;
+    SpawnType m_spawnType = SpawnType::Default;
+    const char* m_moduleName = nullptr;
+    ComPtr<ISlangSharedLibrary> m_moduleLibrary;
+    IUnitTestModule* m_testModule = nullptr;
+    renderer_test::CoreDebugCallback m_coreDebugCallback;
+    UnitTestContext m_unitTestContext;
+    List<TestItem> m_tests;
+};
 
-    if (useMultiThread)
-    {
-        runTestsInParallel(
-            context,
-            (int)tests.getCount(),
-            [&](int index) { runUnitTest(tests[index]); });
-    }
-    else
-    {
-        auto reporter = TestReporter::get();
-
-        testModule->setTestReporter(reporter);
-
-        for (auto t : tests)
-            runUnitTest(t);
-    }
-
-    // Note `testModule->destroy()` is deliberately not called here. The registry it would empty has
-    // process lifetime and is filled in once, by the module's load-time static constructors, so
-    // this function must leave it intact for the retry pass to enumerate. (The test server, which
-    // holds the same kind of module, releases its own copy from its destructor at shutdown.)
-    //
-    // No unit test guards this: the cross-pass dlopen / static-constructor path it turns on cannot
-    // be driven from an in-process SLANG_UNIT_TEST, so a real two-pass run under CI is the only
-    // positive check. What does exist is a backstop -- reinstating the call would leave every
-    // unit-test deferral unredeemed, and `TestReporter::reconcilePendingRetries()` would then count
-    // them as failures. So the regression surfaces as red CI rather than as the silent green it
-    // used to be, but only because that safety net is there. Do not "tidy up" the missing
-    // destroy() on the assumption the unit tests cover it.
+/// Loads a DLL containing unit test functions and run them one by one.
+///
+/// A test declares the render APIs that it uses (SLANG_UNIT_TEST), and a test that declares
+/// `NoRenderApi` is a compile test, so `-compile-test false` skips it.
+static SlangResult runUnitTestModule(
+    TestContext* context,
+    SpawnType spawnType,
+    const char* moduleName)
+{
+    UnitTestModuleRun run;
+    SLANG_RETURN_ON_FAIL(run.load(context, spawnType, moduleName));
+    run.runAll();
     return SLANG_OK;
 }
 
@@ -8261,53 +8373,9 @@ SlangResult innerMain(int argc, char** argv)
     TestContext context;
     SLANG_RETURN_ON_FAIL(context.init(argv[0]))
 
-    auto& categorySet = context.categorySet;
-
-    // Set up our test categories here
-    auto fullTestCategory = categorySet.add("full", nullptr);
-    auto quickTestCategory = categorySet.add("quick", fullTestCategory);
-    auto smokeTestCategory = categorySet.add("smoke", quickTestCategory);
-    auto renderTestCategory = categorySet.add("render", fullTestCategory);
-    /*auto computeTestCategory = */ categorySet.add("compute", fullTestCategory);
-    auto vulkanTestCategory = categorySet.add("vulkan", fullTestCategory);
-    auto unitTestCategory = categorySet.add("unit-test", fullTestCategory);
-    auto cudaTestCategory = categorySet.add("cuda", fullTestCategory);
-    auto optixTestCategory = categorySet.add("optix", cudaTestCategory);
-
-    auto waveTestCategory = categorySet.add("wave", fullTestCategory);
-    auto waveMaskCategory = categorySet.add("wave-mask", waveTestCategory);
-    auto waveActiveCategory = categorySet.add("wave-active", waveTestCategory);
-
-    auto compatibilityIssueCategory = categorySet.add("compatibility-issue", fullTestCategory);
-
-    auto sharedLibraryCategory = categorySet.add("shared-library", fullTestCategory);
-
-    categorySet.add("compile-target", fullTestCategory);
-
-#if SLANG_WINDOWS_FAMILY
-    auto windowsCategory = categorySet.add("windows", fullTestCategory);
-#endif
-
-#if SLANG_UNIX_FAMILY
-    auto unixCategory = categorySet.add("unix", fullTestCategory);
-#endif
-
-#if SLANG_PTR_IS_64
-    auto ptr64Category = categorySet.add("64-bit", fullTestCategory);
-#else
-    auto ptr32Category = categorySet.add("32-bit", fullTestCategory);
-#endif
-
-    // An un-categorized test will always belong to the `full` category
-    categorySet.defaultCategory = fullTestCategory;
-
-    // All following values are initialized to '0', so null.
-    TestCategory* passThroughCategories[SLANG_PASS_THROUGH_COUNT_OF] = {nullptr};
-
-    // Work out what backends/pass-thrus are available. This has to run before Options::parse below
-    // because `-category`/`-exclude <backend-name>` resolves against the categories registered
-    // here. The "Supported backends:" line, however, is informational and gated on verbosity, which
-    // is only known after the parse, so we accumulate it here and print it once options are parsed.
+    // Work out what backends/pass-thrus are available. The "Supported backends:" line is
+    // informational and gated on verbosity, which is only known after Options::parse below, so we
+    // accumulate it here and print it once options are parsed.
     StringBuilder supportedBackends;
     {
         SlangSession* session = context.getSession();
@@ -8330,13 +8398,9 @@ SlangResult innerMain(int argc, char** argv)
 
                 buf << " " << name;
 
-                SLANG_ASSERT(passThroughCategories[i] == nullptr);
-                passThroughCategories[i] = categorySet.add(buf.getBuffer() + 1, fullTestCategory);
-
-                // Each token keeps its leading space (the `+ 1` above strips it only for the
-                // category name), so the joined line reads "Supported backends: a b". CI greps the
-                // literal "Supported backends: " (with the trailing space), so this is
-                // load-bearing.
+                // Each token keeps its leading space, so the joined line reads "Supported
+                // backends: a b". CI greps the literal "Supported backends: " (with the trailing
+                // space), so this is load-bearing.
                 supportedBackends << buf;
             }
         }
@@ -8347,25 +8411,10 @@ SlangResult innerMain(int argc, char** argv)
 
         const bool hasLlvm =
             SLANG_SUCCEEDED(session->checkPassThroughSupport(SLANG_PASS_THROUGH_LLVM));
-        const auto hostCallableCompiler = session->getDownstreamCompilerForTransition(
-            SLANG_CPP_SOURCE,
-            SLANG_SHADER_HOST_CALLABLE);
 
         if (hasLlvm)
         {
             SLANG_RETURN_ON_FAIL(context.locateLLVMFileCheck());
-        }
-
-        if (hasLlvm && hostCallableCompiler == SLANG_PASS_THROUGH_LLVM && SLANG_PROCESSOR_X86)
-        {
-            // TODO(JS)
-            // For some reason host-callable with llvm/double produces different results on x86
-        }
-        else
-        {
-            // Special category to mark a test only works for targets that work correctly with
-            // double (ie not x86/llvm)
-            categorySet.add("war-double-host-callable", fullTestCategory);
         }
     }
 
@@ -8382,13 +8431,8 @@ SlangResult innerMain(int argc, char** argv)
         context.setInnerMainFunc("slangi", &SlangITool::innerMain);
     }
 
-    SLANG_RETURN_ON_FAIL(Options::parse(
-        argc,
-        argv,
-        &categorySet,
-        StdWriters::getOut(),
-        StdWriters::getError(),
-        &context.options));
+    SLANG_RETURN_ON_FAIL(
+        Options::parse(argc, argv, StdWriters::getOut(), StdWriters::getError(), &context.options));
 
     Options& options = context.options;
 
@@ -8397,6 +8441,14 @@ SlangResult innerMain(int argc, char** argv)
     if (options.verbosity >= VerbosityLevel::Info)
     {
         StdWriters::getOut().print("Supported backends:%s\n", supportedBackends.getBuffer());
+
+        // Log the server count together with the detected core count, so that a log shows
+        // whether the count came from the machine or from `-server-count`.
+        const unsigned int coreCount = std::thread::hardware_concurrency();
+        StdWriters::getOut().print(
+            "Test server count: %d (logical CPU cores: %s)\n",
+            options.serverCount,
+            coreCount == 0 ? "unknown" : String((int)coreCount).getBuffer());
     }
 
     context.setMaxTestRunnerThreadCount(options.serverCount);
@@ -8496,20 +8548,6 @@ SlangResult innerMain(int argc, char** argv)
             args.getBuffer());
     }
 
-    if (options.includeCategories.getCount() == 0)
-    {
-        options.includeCategories.add(fullTestCategory, fullTestCategory);
-    }
-
-    // Exclude rendering tests when building under AppVeyor.
-    //
-    // TODO: this is very ad hoc, and we should do something cleaner.
-    if (options.outputMode == TestOutputMode::AppVeyor)
-    {
-        options.excludeCategories.add(renderTestCategory, renderTestCategory);
-        options.excludeCategories.add(vulkanTestCategory, vulkanTestCategory);
-    }
-
     {
         // Setup the reporter
         TestReporter reporter;
@@ -8517,10 +8555,32 @@ SlangResult innerMain(int argc, char** argv)
 
         context.setTestReporter(&reporter);
 
+        // If the files run on several threads, the unit tests run with them, and the scheduler
+        // orders them by device key as the tests of the files.
+        const char* const unitTestModuleNames[] = {"slang-unit-test-tool", "gfx-unit-test-tool"};
+        const bool unitTestsRunWithFiles = _runsTestsInParallel(&context);
         {
             TestReporter::SuiteScope suiteScope(&reporter, "tests");
+
+            UnitTestModuleRun unitTestModules[SLANG_COUNT_OF(unitTestModuleNames)];
+            List<ScheduledTest> unitTests;
+            if (unitTestsRunWithFiles)
+            {
+                for (Index i = 0; i < SLANG_COUNT_OF(unitTestModuleNames); i++)
+                {
+                    // A module that does not load has no tests, as when `runUnitTestModule`
+                    // fails.
+                    unitTestModules[i].load(
+                        &context,
+                        context.getFinalSpawnType(),
+                        unitTestModuleNames[i]);
+                    for (auto& unitTest : unitTestModules[i].getScheduledTests())
+                        unitTests.add(unitTest);
+                }
+            }
+
             // Enumerate test files according to policy
-            runTestsInDirectory(&context);
+            runTestsInDirectory(&context, unitTests);
         }
 
         // Run the unit tests (these are internal C++ tests - not specified via files in a
@@ -8546,18 +8606,12 @@ SlangResult innerMain(int argc, char** argv)
                     context.failedUnitTests.clear();
                 }
 
-                // Run the unit tests
+                // Run the unit tests. On the first pass, they have run already, if the files ran
+                // on several threads.
+                if (isRetry || !unitTestsRunWithFiles)
                 {
-                    TestOptions testOptions;
-                    testOptions.categories.add(unitTestCategory);
-                    testOptions.categories.add(smokeTestCategory);
-                    runUnitTestModule(&context, testOptions, spawnType, "slang-unit-test-tool");
-                }
-
-                {
-                    TestOptions testOptions;
-                    testOptions.categories.add(unitTestCategory);
-                    runUnitTestModule(&context, testOptions, spawnType, "gfx-unit-test-tool");
+                    for (const char* moduleName : unitTestModuleNames)
+                        runUnitTestModule(&context, spawnType, moduleName);
                 }
             }
 

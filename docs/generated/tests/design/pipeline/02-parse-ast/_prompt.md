@@ -138,7 +138,7 @@ built, all backends see the same shape. So:
   can only be produced if parsing succeeded.
 - For "is rejected" claims (the `## Failure modes` family and any
   diagnostic produced by error recovery), use
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`. When the token caret
+  `//TEST:SIMPLE(diag=CHECK):`. When the token caret
   lands in columns 1–9, use the `/*CHECK*/` block-comment form
   documented in `_common.md` rather than a `//CHECK` line.
 - **Do not** add multi-target `//TEST:SIMPLE` directives for

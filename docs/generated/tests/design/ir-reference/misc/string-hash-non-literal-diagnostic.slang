@@ -15,7 +15,7 @@
 // from a uniform, so it cannot fold; the CHECK pins the error code rather than
 // the message text because the code is the stable part of the contract.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 RWStructuredBuffer<uint> outputBuffer;
 uniform int sel;

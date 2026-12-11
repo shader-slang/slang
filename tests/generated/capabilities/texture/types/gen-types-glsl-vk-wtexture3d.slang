@@ -18,7 +18,7 @@
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
-//TEST_INPUT: RWTexture3D(size=4, content = one):name texHandle
+//TEST_INPUT: RWTexture3D(format=RGBA32Float, mipMaps=1, size=4, content = one):name texHandle
 WTexture3D<float4> texHandle;
 
 [shader("fragment")]

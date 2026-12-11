@@ -13,7 +13,7 @@
 // let-bound local; the CHECK pins the l-value diagnostic (E30011) at the
 // name, which is the only user-visible way immutability manifests.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

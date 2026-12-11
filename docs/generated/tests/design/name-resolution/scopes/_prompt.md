@@ -28,7 +28,7 @@ point P" (negative, observe an `undefined identifier` diagnostic).
      positive `//TEST:INTERPRET` whose `printf` echoes the resolved
      value;
    - **a name is _not_ in scope at a particular point** —
-     `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` matching the
+     `//TEST:SIMPLE(diag=CHECK):` matching the
      `undefined identifier` diagnostic at the use site;
    - **a name reachable through a sibling chain is found** —
      positive `//TEST:INTERPRET` that calls into the sibling
@@ -97,9 +97,9 @@ diagnostic surfaces from every target. Pick the lightest-weight
 runner per claim:
 
 - Positive observation of a resolved name → `//TEST:INTERPRET(filecheck=CHECK):`.
-- "Name X is not in scope" → `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`.
+- "Name X is not in scope" → `//TEST:SIMPLE(diag=CHECK):`.
 - "Same input is rejected at point P even though _other_ candidates
-  would resolve" → `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):`
+  would resolve" → `//TEST:SIMPLE(diag=CHECK,non-exhaustive):`
   when you only want to pin the `undefined identifier` and ignore
   any cascading diagnostics.
 
@@ -112,7 +112,7 @@ sufficient.
 
 Do not use any GPU-only directive.
 
-## DIAGNOSTIC_TEST gotchas (from earlier bundles)
+## TEST gotchas (from earlier bundles)
 
 These apply here:
 
@@ -123,7 +123,7 @@ These apply here:
 - The runner's "Suggested annotations you can copy" output is the
   source of truth for exact column positions.
 - `non-exhaustive` is an argument inside the parens:
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):`.
+  `//TEST:SIMPLE(diag=CHECK,non-exhaustive):`.
 - The `undefined identifier` diagnostic fires twice (once short,
   once with the name interpolated). Both must be annotated in
   exhaustive mode.
@@ -143,7 +143,7 @@ These apply here:
       desugaring, the typedef-in-block boundary, or another
       "implicit scopes" claim.
 - [ ] No test depends on a GPU. `//TEST:INTERPRET` and
-      `//DIAGNOSTIC_TEST` are the only directives used.
+      `//TEST` are the only directives used.
 - [ ] No test was written by inspecting an uncovered source line. If
       you find yourself thinking "this would cover the branch at
       `slang-lookup.cpp:NNNN`", stop. Re-read the doc.

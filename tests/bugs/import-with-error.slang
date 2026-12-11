@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 // non-exhaustive: cascading errors from imported file (import-with-error-extra.slang) and "(0): fatal error" at no location
 
 // Confirm that we correctly issue a diagnostic when

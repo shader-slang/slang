@@ -14,7 +14,7 @@
 // A ParameterBlock consumes a whole descriptor set; non-zero
 // `[[vk::binding(N, ...)]]` triggers E39015.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage compute -entry main
 
 struct GS { int v; }
 

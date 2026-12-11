@@ -7492,7 +7492,11 @@ struct MMALoadHelper<ElemT, layout, 16, 8, MatrixUse::MatrixB>
         uint4 loaded_v;
         if constexpr (layout == Layout::ColMajor)
         {
-            unsigned col = laneid >> 1;
+            // The tile has 8 columns of 16 elements, so lanes 0..15 cover it with one 128-bit
+            // load each. The shuffles below take their values from those lanes only, so we let
+            // lanes 16..31 repeat the loads of lanes 0..15 instead of reading the 8 columns that
+            // follow the tile, which can lie outside the buffer.
+            unsigned col = (laneid & 15) >> 1;
             unsigned side = laneid & 1;
             loaded_v = *reinterpret_cast<const uint4*>(&buffer[col * stride + side * 8]);
         }

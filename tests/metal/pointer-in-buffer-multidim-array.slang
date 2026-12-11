@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // Multi-dimensional array of multi-level pointers in a ConstantBuffer.
 // `int** ptrs[2][3]` is Array(Array(Ptr(Ptr(int)), 3), 2) — the pass must
@@ -20,8 +19,6 @@ RWStructuredBuffer<int> output;
 // CHECK: array<ulong
 // CHECK-LABEL: computeMain
 // CHECK: int device* device*
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

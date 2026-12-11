@@ -13,7 +13,7 @@
 
 // A `type_param` declaration inside a function body is invalid.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

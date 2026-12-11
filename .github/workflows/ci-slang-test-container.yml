@@ -6,10 +6,6 @@ on:
       config:
         required: true
         type: string
-      server-count:
-        required: false
-        type: number
-        default: 4
       runs-on:
         required: false
         type: string
@@ -21,6 +17,16 @@ on:
         required: false
         type: string
         default: t4
+      slang-test-args:
+        required: false
+        type: string
+        default: ""
+        description: "Extra slang-test options, separated by spaces (for example '-g3'). The weekly Slang options workflow uses them to run the tests with one more compiler option."
+      skip-list:
+        required: false
+        type: string
+        default: ""
+        description: "Path of an extra skip list for slang-test (for example 'tests/skip-force-g3.txt'). It lists the tests that expect the behavior of one specific option."
 
 jobs:
   # Run GPU tests in container with Vulkan and CUDA support.
@@ -126,11 +132,13 @@ jobs:
       # into the container image so the post-test step can extract backtraces.
 
       - name: Test Slang
+        env:
+          EXTRA_SLANG_TEST_ARGS: ${{ inputs.slang-test-args }}
+          EXTRA_SKIP_LIST: ${{ inputs.skip-list }}
         run: |
           # ulimit is per-step in GitHub Actions, so each step that runs a
           # binary we want cores from must raise it locally.
           ulimit -c unlimited
-          export SLANG_RUN_SPIRV_VALIDATION=1
           export SLANG_USE_SPV_SOURCE_LANGUAGE_UNKNOWN=1
 
           slang_test_args=(
@@ -168,10 +176,8 @@ jobs:
               ;;
           esac
 
-          if [ "${{ inputs.server-count }}" -gt 1 ]; then
-            slang_test_args+=("-use-test-server")
-            slang_test_args+=("-server-count" "${{ inputs.server-count }}")
-          fi
+          # slang-test chooses the server count from the core count of the runner.
+          slang_test_args+=("-use-test-server")
 
           # The validation layers run in the release jobs only. The results are the
           # same, and the debug jobs are slower, so this spreads the work.
@@ -183,12 +189,30 @@ jobs:
             slang_test_args+=("-enable-debug-layers" "false")
           fi
 
+          # The downstream compilers validate the emitted code in the release
+          # jobs only. The code that Slang emits does not depend on the build
+          # configuration, and the debug jobs are slower.
+          if [[ "${{ inputs.config }}" == "release" ]]; then
+            slang_test_args+=("-validate-with-downstream-compiler" "true")
+          else
+            slang_test_args+=("-validate-with-downstream-compiler" "false")
+          fi
+
           # Skip most neural tests in debug builds to reduce CI time. This
           # applies to the sm80plus tier too: a debug sm80plus job runs all
           # cooperative-matrix tests and the neural tests that
           # skip-list-debug.txt keeps enabled.
           if [[ "${{ inputs.config }}" == "debug" ]]; then
             slang_test_args+=("-skip-list" "tests/skip-list-debug.txt")
+          fi
+
+          # The caller can add slang-test options and one more skip list.
+          if [[ -n "$EXTRA_SLANG_TEST_ARGS" ]]; then
+            read -r -a extra_args <<<"$EXTRA_SLANG_TEST_ARGS"
+            slang_test_args+=("${extra_args[@]}")
+          fi
+          if [[ -n "$EXTRA_SKIP_LIST" ]]; then
+            slang_test_args+=("-skip-list" "$EXTRA_SKIP_LIST")
           fi
 
           # Print the fully-resolved command so the CI log shows exactly which

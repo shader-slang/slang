@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E1.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 import nonexistent_module_xyz_pqrs;
 void main() {}
 

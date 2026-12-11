@@ -13,7 +13,7 @@
 // message axis. The warning diagnostic must still be emitted with
 // nothing after `#warning:`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #warning
 /*CHECK:

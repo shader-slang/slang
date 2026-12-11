@@ -1,10 +1,10 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_MEMORY,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DMEMORY
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_MEMORY_MIXED): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DMEMORY_MIXED
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_MEMORY_ZERO): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DMEMORY_ZERO
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_MEMORY_RUNTIME): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DMEMORY_RUNTIME
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_SEMANTIC,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DSEMANTIC
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_SEMANTIC_MIXED): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DSEMANTIC_MIXED
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_SEMANTIC_RUNTIME): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DSEMANTIC_RUNTIME
+//TEST:SIMPLE(diag=CHECK_MEMORY,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DMEMORY
+//TEST:SIMPLE(diag=CHECK_MEMORY_MIXED): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DMEMORY_MIXED
+//TEST:SIMPLE(diag=CHECK_MEMORY_ZERO): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DMEMORY_ZERO
+//TEST:SIMPLE(diag=CHECK_MEMORY_RUNTIME): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DMEMORY_RUNTIME
+//TEST:SIMPLE(diag=CHECK_SEMANTIC,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DSEMANTIC
+//TEST:SIMPLE(diag=CHECK_SEMANTIC_MIXED): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DSEMANTIC_MIXED
+//TEST:SIMPLE(diag=CHECK_SEMANTIC_RUNTIME): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DSEMANTIC_RUNTIME
 import experimental.workgraph;
 
 [shader("node")]

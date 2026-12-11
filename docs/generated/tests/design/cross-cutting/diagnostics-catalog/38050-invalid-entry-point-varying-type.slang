@@ -14,7 +14,7 @@
 // `Atomic<int>` is a storage-class wrapper and cannot appear as
 // a varying parameter on any stage.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage vertex
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage vertex
 
 [shader("vertex")]
 float4 main(Atomic<int> a : A) : SV_Position

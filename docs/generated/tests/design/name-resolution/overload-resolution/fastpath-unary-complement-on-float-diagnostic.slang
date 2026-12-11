@@ -13,7 +13,7 @@
 // operand is rejected before candidate collection. CHECK pins the
 // bitwise/shift operand diagnostic on the `~` token.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

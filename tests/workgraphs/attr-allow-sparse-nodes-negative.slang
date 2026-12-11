@@ -1,9 +1,9 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_NODE_OUTPUT,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DNODE_OUTPUT
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_EMPTY_OUTPUT,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DEMPTY_OUTPUT
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_DISPATCH_INPUT,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DDISPATCH_INPUT
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_GROUP_INPUT,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DGROUP_INPUT
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_THREAD_OUTPUT_RECORDS,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DTHREAD_OUTPUT_RECORDS
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_EMPTY_INPUT,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DEMPTY_INPUT
+//TEST:SIMPLE(diag=CHECK_NODE_OUTPUT,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DNODE_OUTPUT
+//TEST:SIMPLE(diag=CHECK_EMPTY_OUTPUT,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DEMPTY_OUTPUT
+//TEST:SIMPLE(diag=CHECK_DISPATCH_INPUT,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DDISPATCH_INPUT
+//TEST:SIMPLE(diag=CHECK_GROUP_INPUT,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DGROUP_INPUT
+//TEST:SIMPLE(diag=CHECK_THREAD_OUTPUT_RECORDS,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DTHREAD_OUTPUT_RECORDS
+//TEST:SIMPLE(diag=CHECK_EMPTY_INPUT,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DEMPTY_INPUT
 import experimental.workgraph;
 
 struct Record

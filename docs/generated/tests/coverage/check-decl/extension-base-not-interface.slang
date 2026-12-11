@@ -14,7 +14,7 @@
 // conformances, so a struct base drives the extension-inheritance check.
 // CHECK pins E30813 and the `'B'` substitution.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 struct A {}
 struct B {}

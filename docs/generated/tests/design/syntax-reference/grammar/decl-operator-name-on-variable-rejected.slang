@@ -16,7 +16,7 @@
 // grants `allowOperatorName`, so the diagnostic must fire on the operator
 // token itself rather than on the initializer.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int operator+ = 10;
 //CHECK:    ^ error E20020

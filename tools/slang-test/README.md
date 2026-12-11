@@ -13,7 +13,7 @@ If no test prefix is specified, all tests will be run. Test prefixes can be used
 Example:
 
 ```bash
-slang-test -bindir path/to/bin -category full tests/compute/array-param
+slang-test -bindir path/to/bin tests/compute/array-param
 ```
 
 ## Command Line Options
@@ -26,23 +26,6 @@ slang-test -bindir path/to/bin -category full tests/compute/array-param
 - `-v`: Enable verbose output
 - `-verbose-paths`: Use verbose paths in output
 - `-hide-ignored`: Hide results from ignored tests
-
-### Test Selection and Categories
-
-- `-category <name>`: Only run tests in specified category
-- `-exclude <name>`: Exclude tests in specified category
-
-Available test categories:
-
-- `full`: All tests
-- `quick`: Quick tests
-- `smoke`: Basic smoke tests
-- `render`: Rendering-related tests
-- `compute`: Compute shader tests
-- `vulkan`: Vulkan-specific tests
-- `compatibility-issue`: Tests for compatibility issues
-
-A test may be in one or more categories. The categories are specified on top of a test, for example: //TEST(smoke,compute):COMPARE_COMPUTE:
 
 ### API Control Options
 
@@ -73,7 +56,9 @@ Available APIs:
 
 ### Test Execution Options
 
-- `-server-count <n>`: Set number of test servers (default: 1)
+- `-server-count <n>`: Set number of test servers. The default is the number of logical CPU cores,
+  at most 32 (virtual machines can report more cores than they can use). The default is 4 when
+  the core count is unknown. A count of 1 runs the tests in-process, without a test server.
 - `-use-shared-library`: Run tests in-process using shared library
 - `-use-test-server`: Run tests using test server
 - `-use-fully-isolated-test-server`: Run each test in isolated server
@@ -129,6 +114,8 @@ result only after the test returns.
 Tests are identified by a special comment at the start of the test file: `//TEST:<type>:`
 
 To ignore a test, use `//DISABLE_TEST` instead of `//TEST`.
+
+`slang-test` recognizes `TEST`, `DISABLE_TEST` and `TEST_IGNORE_FILE` as the keywords of a directive line. A line whose keyword is shaped like one of them (it ends with `_TEST` or starts with `TEST_`), but is none of them or the exempted `TEST_INPUT`, fails the whole file with an error instead of being silently skipped — a typo like `//DISABLED_TEST:` used to drop its tests from the run without a trace. `TEST_INPUT` lines are recognized but exempt from the rule: they are render-test input data, silently ignored — though a typo of one (for example `//TEST_INPUTT:`) keeps the shape and fails the file, exactly like any other misspelling. Other comment directives, for example `//CHECK:` annotations, are data and stay silently ignored. The old `DIAGNOSTIC_TEST` keyword is deprecated: a `//DIAGNOSTIC_TEST:` line still runs as `TEST` during a grace period, and `slang-test` prints a warning that names the replacement, `TEST` (or `DISABLE_TEST` for a disabled line) — the `diag=` option does the diagnostic work. A later change makes the keyword an error (https://github.com/shader-slang/slang/issues/14970).
 
 Available test types:
 
@@ -219,20 +206,20 @@ A line that has both `targets=` and an argument that chooses the target is an er
 
 The value of `targets=` is a list of names, separated by plus signs (`+`). These names are valid:
 
-| Name         | Arguments of `render-test`   | Predefined macro   |
-| ------------ | ---------------------------- | ------------------ |
-| `vk`         | `-vk -emit-spirv-directly`   | `SLANG_TEST_VK`    |
-| `glsl`       | `-vk -emit-spirv-via-glsl`   | `SLANG_TEST_GLSL`  |
-| `dx11`       | `-dx11`                      | `SLANG_TEST_DX11`  |
-| `dx12`       | `-dx12`                      | `SLANG_TEST_DX12`  |
-| `metal`      | `-metal`                     | `SLANG_TEST_METAL` |
-| `cuda`       | `-cuda`                      | `SLANG_TEST_CUDA`  |
-| `cpu`        | `-cpu`                       | `SLANG_TEST_CPU`   |
-| `wgpu`       | `-wgpu`                      | `SLANG_TEST_WGPU`  |
-| `llvm`       | `-llvm`                      | `SLANG_TEST_LLVM`  |
-| `all`        | every target in this table   |                    |
-| `all-<name>` | every target except `<name>` |                    |
-| `none`       | no target                    |                    |
+| Name         | Arguments of `render-test`   | Predefined macro |
+| ------------ | ---------------------------- | ---------------- |
+| `vk`         | `-vk -emit-spirv-directly`   | `TARGETS_VK`     |
+| `glsl`       | `-vk -emit-spirv-via-glsl`   | `TARGETS_GLSL`   |
+| `dx11`       | `-dx11`                      | `TARGETS_DX11`   |
+| `dx12`       | `-dx12`                      | `TARGETS_DX12`   |
+| `metal`      | `-metal`                     | `TARGETS_METAL`  |
+| `cuda`       | `-cuda`                      | `TARGETS_CUDA`   |
+| `cpu`        | `-cpu`                       | `TARGETS_CPU`    |
+| `wgpu`       | `-wgpu`                      | `TARGETS_WGPU`   |
+| `llvm`       | `-llvm`                      | `TARGETS_LLVM`   |
+| `all`        | every target in this table   |                  |
+| `all-<name>` | every target except `<name>` |                  |
+| `none`       | no target                    |                  |
 
 Use `all-<name>` for a test that cannot run on a target. For example, `targets=all-vk-cuda` runs on every target except `vk` and `cuda`, and `targets=vk+metal+cpu` runs on these three targets only.
 
@@ -249,12 +236,37 @@ Follow these rules:
 - An unknown name is an error. `slang-test` does not skip it.
 - Other test commands, such as `SIMPLE`, do not support `targets=`. `slang-test` reports an error for them.
 
-#### Predefined macros
+#### The option `cache-device=false`
 
-`slang-test` passes one macro definition to the Slang compiler for each test, as `-Xslang -DSLANG_TEST_<TARGET>`. The last column of the table above lists the macro of each target. `<TARGET>` is the name of the target in capital letters. A test defines the macro of its own target and no other macro. A shader uses the macro to pick the code for one target:
+By default, a test-server keeps the GPU device of a test and gives it to the next tests (see `-cache-rhi-device`). Some tests make a device hold much memory until the device is destroyed. For example, `tests/bugs/stk-chk.slang` puts large arrays on the stack of each thread, and the Vulkan driver then holds about 4 GB of memory for that device. Add `cache-device=false` to such a line. The test then gets its own device, and the device is destroyed when the test ends:
 
 ```
-#if defined(SLANG_TEST_METAL)
+//TEST:COMPARE_COMPUTE(targets=all-dx11-metal, cache-device=false):-g0
+```
+
+The only value of the option is `false`. Another value is an error.
+
+#### The options `id=` and `wait=`
+
+`slang-test` runs the tests of one file in parallel, on different threads. A test can need a file that an earlier test of the same file writes. For example, one line compiles a module, and the next line links it. Give the first line an `id=` and add `wait=` with that id to the line that needs the file. The second test then starts after the first test finishes:
+
+```
+//TEST:COMPILE(id=compile): tests/serialization/serialized-module.slang -o tests/serialization/serialized-module.slang-module
+//TEST:COMPARE_COMPUTE(targets=all, wait=compile):-xslang -r -xslang tests/serialization/serialized-module.slang-module
+```
+
+- An id belongs to one file, and two files can use the same id. Two lines of one file can have the same id. A test that waits for the id starts after all of them.
+- A line with `targets=` makes one test for each target. A test that waits for an id starts after all the tests that have the id.
+- Use `+` between the names to wait for more than one id, for example `wait=compile1+compile2`.
+- `slang-test` runs the tests that have an id before the other tests, so the line with `wait=` can be anywhere in the file. A line cannot have both `id=` and `wait=`, and the line with the id must not need a device that runs later. `slang-test` reports an error for these mistakes and for a name that no line has. A wrong name does not make the run hang.
+- A line that does not run, for example because of `-api` or `DISABLE_TEST`, does not stop the lines that wait for it.
+
+#### Predefined macros
+
+`slang-test` passes one macro definition to the Slang compiler for each test, as `-Xslang -DTARGETS_<TARGET>`. The last column of the table above lists the macro of each target. `<TARGET>` is the name of the target in capital letters. A test defines the macro of its own target and no other macro. A shader uses the macro to pick the code for one target:
+
+```
+#if defined(TARGETS_METAL)
 // Code for the Metal test only.
 #endif
 ```
@@ -294,10 +306,10 @@ A test with an expected failure should also have a `CHECK` line for the diagnost
 The exception is a test with the `diag=PREFIX` option (see [diagnostics](../../docs/diagnostics.md)): its expected exit code is `2` by default, because a diagnostic test usually checks an error. A diagnostic test that has only warnings must say `exit-code=0`:
 
 ```
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv
+//TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv
 ```
 
-A test line cannot have both `diag=PREFIX` and `filecheck=PREFIX`. `slang-test` reports an error and the test fails, because only the `diag=` check runs and the `CHECK` lines of `filecheck=` are never run. The `diag=` check looks at the diagnostics in the standard error, and the `filecheck=` check looks at the whole output. A test that needs both checks uses one test line for each of them. For example, a `-E` test uses `DIAGNOSTIC_TEST:SIMPLE(diag=diag):-E` for the diagnostics and `TEST:SIMPLE(filecheck=CHECK):-E` for the preprocessed text in the standard output.
+A test line cannot have both `diag=PREFIX` and `filecheck=PREFIX`. `slang-test` reports an error and the test fails, because only the `diag=` check runs and the `CHECK` lines of `filecheck=` are never run. The `diag=` check looks at the diagnostics in the standard error, and the `filecheck=` check looks at the whole output. A test that needs both checks uses one test line for each of them. For example, a `-E` test uses `TEST:SIMPLE(diag=diag):-E` for the diagnostics and `TEST:SIMPLE(filecheck=CHECK):-E` for the preprocessed text in the standard output.
 
 ### Validating emitted code with the downstream compiler
 
@@ -326,6 +338,22 @@ warning: Metal compiler not found; -validate-with-downstream-compiler is removed
 ```
 
 Only `SIMPLE` tests do this. A test of another type that passes the option to `slangc` gets the error from `slangc` when the tool is not available. Use the option only in tests that must produce valid output. A test that expects a failed compile does not use the option; it uses `exit-code=N` instead.
+
+`slang-test` adds `-validate-with-downstream-compiler` to some tests for you. It does this for a `SIMPLE`, `SIMPLE_EX`, `COMMAND_LINE_SIMPLE` or `COMPILE` test that has all of these properties:
+
+1. The target of the test is in the list of the targets that get the option by default. At this time, the list has `spirv`, `spirv-asm`, `cuda`, `metal`, `glsl` and `wgsl`. We add the other targets one at a time, because many tests emit code that the downstream compiler rejects.
+2. The test does not have the option `no-downstream-validation`.
+
+A test that expects a failed compile also gets the option. The compile fails before the validation, so the option has no effect on it.
+
+A `COMPARE_COMPUTE` test that runs on Vulkan also gets the option, as `-Xslang -validate-with-downstream-compiler` on the `render-test` command line, so that the SPIR-V validator checks the shader before the test runs it. The tests of the other render APIs do not need it, because a downstream compiler compiles their shaders to run them.
+
+A test that emits code that the downstream compiler rejects on purpose, or that has a known problem with the emitted code, sets `no-downstream-validation`. For a SPIR-V target, `slang-test` then also adds `-skip-spirv-validation`, so the test does not pass this option itself. `slangc` reports an error if the command line has `-validate-with-downstream-compiler` and `-skip-spirv-validation` together. Fix the emitted code when you can, and then remove the option from the test. A comment line above the test explains the reason, but it moves the line numbers of the file, so do not add one to a test that depends on them:
+
+```
+// The emitted code does not compile with NVRTC yet (issue #NNNN).
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target cuda -entry computeMain -stage compute
+```
 
 ## Language server tests
 
@@ -371,7 +399,7 @@ Render-test-backed tests, such as `COMPARE_COMPUTE_EX`, must forward the
 optimization option to slangc:
 
 ```text
-//TEST(compute):COMPARE_COMPUTE_EX:-vk -compute -shaderobj -Xslang -O3
+//TEST:COMPARE_COMPUTE_EX:-vk -compute -shaderobj -Xslang -O3
 ```
 
 Besides `-Xslang <option>`, the forwarding forms `-compile-arg <option>`,

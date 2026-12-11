@@ -1,8 +1,10 @@
 // gather-texture2darray.slang
 
 //TEST:COMPARE_COMPUTE(targets=vk+cpu+llvm, filecheck-buffer=CHECK):-output-using-type -render-feature hardware-device
-//TEST(compute):SIMPLE(filecheck=HLSL):-target hlsl -profile cs_6_6 -entry computeMain
-//TEST(compute):SIMPLE(filecheck=MTL):-target metal -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=HLSL):-target hlsl -profile cs_6_6 -entry computeMain
+// TODO(#14153): Remove `no-downstream-validation` when #14153 is fixed.
+// `RWTexture2D<float>.InterlockedAddF32` emits `texture2d<float>::atomic_fetch_add`, which MSL does not have.
+//TEST:SIMPLE(filecheck=MTL,no-downstream-validation):-target metal -entry computeMain -stage compute
 
 // Test atomics on a RWTexture2D<float>.
 

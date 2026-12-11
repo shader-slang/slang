@@ -512,11 +512,18 @@ static void validateDynInterfaceUseWithInheritanceDecl(
     }
 }
 
-static ConstructorDecl* _getDefaultCtor(StructDecl* structDecl);
+static ConstructorDecl* _getDefaultCtor(AggTypeDecl* aggTypeDecl);
+
+/// Return the constructors of `aggTypeDecl` that have a body, which are the ones whose bodies
+/// `synthesizeCtorBody` completes, excluding those inherited from a base type. A generic
+/// constructor such as `__init<T>(T input)` is returned as its inner `ConstructorDecl`. If one of
+/// the non-generic constructors is a default constructor, it is also written to
+/// `*defaultCtorOut`; otherwise `*defaultCtorOut` is left unchanged. A generic constructor is never
+/// the default constructor, because a call without arguments cannot infer its generic parameters.
 static List<ConstructorDecl*> _getCtorList(
     ASTBuilder* m_astBuilder,
     SemanticsVisitor* visitor,
-    StructDecl* structDecl,
+    AggTypeDecl* aggTypeDecl,
     ConstructorDecl** defaultCtorOut);
 static Expr* constructDefaultInitExprForType(SemanticsVisitor* visitor, VarDeclBase* varDecl);
 
@@ -648,6 +655,8 @@ struct SemanticsDeclAttributesVisitor : public SemanticsDeclVisitorBase,
 
     void visitStructDecl(StructDecl* structDecl);
 
+    void visitClassDecl(ClassDecl* classDecl);
+
     void checkVarDeclCommon(VarDeclBase* varDecl);
 
     void checkHLSLRegisterSemantic(VarDeclBase* varDecl, HLSLRegisterSemantic* registerSematnic);
@@ -757,6 +766,7 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     void checkCallableErrorType(CallableDecl* decl);
     void maybeInferPrefixModifierForOperator(CallableDecl* decl);
     void maybeDiagnoseOperatorDeclaredAsMember(FuncDecl* decl);
+    void checkDeinitDecl(DeinitDecl* deinitDecl);
     void checkPublicCallableOperandVisibility(CallableDecl* decl);
 
     void checkCallableConstraints(CallableDecl* decl);
@@ -766,6 +776,7 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     void visitFunctionDeclBase(FunctionDeclBase* decl);
 
     void visitFuncDecl(FuncDecl* funcDecl);
+    void visitDeinitDecl(DeinitDecl* deinitDecl);
 
     void visitParamDecl(ParamDecl* paramDecl);
 
@@ -794,7 +805,6 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     void visitSetterDecl(SetterDecl* decl);
 
     void cloneModifiers(Decl* dest, Decl* src);
-    void setFuncTypeIntoRequirementDecl(CallableDecl* decl, FuncType* funcType);
 };
 
 struct SemanticsDeclRedeclarationVisitor : public SemanticsDeclVisitorBase,
@@ -999,7 +1009,7 @@ struct SemanticsDeclBodyVisitor : public SemanticsDeclVisitorBase,
 private:
     struct DeclAndCtorInfo
     {
-        StructDecl* parent = nullptr;
+        AggTypeDecl* parent = nullptr;
         ConstructorDecl* defaultCtor = nullptr;
         List<ConstructorDecl*> ctorList;
         Type* type = nullptr;
@@ -1007,7 +1017,7 @@ private:
         DeclAndCtorInfo(
             ASTBuilder* m_astBuilder,
             SemanticsVisitor* visitor,
-            StructDecl* inParent,
+            AggTypeDecl* inParent,
             Type* inType,
             const bool getOnlyDefault)
         {
@@ -1021,9 +1031,9 @@ private:
     };
 
     void synthesizeCtorBody(
-        DeclAndCtorInfo& structDeclInfo,
+        DeclAndCtorInfo& aggTypeDeclInfo,
         List<DeclAndCtorInfo>& inheritanceDefaultCtorList,
-        StructDecl* structDecl);
+        AggTypeDecl* aggTypeDecl);
     void synthesizeCtorBodyForBases(
         ConstructorDecl* ctor,
         List<DeclAndCtorInfo>& inheritanceDefaultCtorList,
@@ -1366,8 +1376,14 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
 
     void visitTargetSwitchStmt(TargetSwitchStmt* stmt)
     {
+        // Several cases can share a body, as with `case a: case b:` or a `case cpp:` that
+        // semantic checking expanded into one `case` per target, and we visit each body once.
+        HashSet<Stmt*> visitedBodies;
         for (auto targetCase : stmt->targetCases)
-            dispatchIfNotNull(targetCase);
+        {
+            if (visitedBodies.add(targetCase->body))
+                dispatchIfNotNull(targetCase);
+        }
     }
 
     void visitTargetCaseStmt(TargetCaseStmt* stmt) { dispatchIfNotNull(stmt->body); }
@@ -1740,12 +1756,19 @@ QualType getTypeForDeclRef(
             // are immutable unless their passing mode is meant to be written.
             const bool isModernParam = as<ModernParamDecl>(paramDecl) != nullptr;
 
+            // An input parameter of class type is an immutable reference to a mutable object.
+            // Consider `void use(MyClass c) { c.x = 2; c = new MyClass(); }`: the field
+            // assignment changes the caller's object, while rebinding `c` could only change a
+            // local copy that the caller never observes, so we reject it. An `inout` class
+            // parameter is a mutable reference whose rebinding the caller does observe.
+            const bool isImmutableInput = isModernParam || isClassHandleType(qualType.type);
+
             // The effective passing mode decides whether the body may write a parameter.
             switch (getParamPassingMode(paramDecl))
             {
             case ParamPassingMode::In:
-                // A legacy (C-style) `in` parameter is a mutable local copy.
-                if (isModernParam)
+                // A legacy (C-style) `in` parameter of a value type is a mutable local copy.
+                if (isImmutableInput)
                     isLValue = false;
                 break;
             case ParamPassingMode::BorrowIn:
@@ -1753,7 +1776,7 @@ QualType getTypeForDeclRef(
                 // not be able to write it, and code that does is already incorrect. Making it
                 // read-only is a bug fix that requires updating existing tests, so we leave it to a
                 // separate change. Until then, a borrow follows the rule for `in`.
-                if (isModernParam)
+                if (isImmutableInput)
                     isLValue = false;
                 break;
             case ParamPassingMode::Out:
@@ -3421,6 +3444,42 @@ ConstructorDecl* SemanticsDeclVisitorBase::createCtor(
     return ctor;
 }
 
+FuncDecl* SemanticsDeclVisitorBase::createClassDestroyFunc(ClassDecl* decl)
+{
+    auto destroyFunc = m_astBuilder->create<FuncDecl>();
+    addModifier(destroyFunc, m_astBuilder->create<SynthesizedModifier>());
+    addModifier(destroyFunc, m_astBuilder->create<ArtificialModifier>());
+    destroyFunc->ownedScope = m_astBuilder->create<Scope>();
+    destroyFunc->ownedScope->containerDecl = destroyFunc;
+    destroyFunc->ownedScope->parent = getScope(decl);
+    destroyFunc->parentDecl = decl;
+    destroyFunc->loc = decl->loc;
+    destroyFunc->closingSourceLoc = destroyFunc->loc;
+    destroyFunc->nameAndLoc.name = getName(kClassDestroyFuncName);
+    destroyFunc->nameAndLoc.loc = destroyFunc->loc;
+    destroyFunc->returnType.type = m_astBuilder->getVoidType();
+
+    // The work of the function has no source form, so its body is empty in the AST, and
+    // lowering emits that work; see `findClassDestroyFunc`.
+    auto body = m_astBuilder->create<BlockStmt>();
+    body->scopeDecl = m_astBuilder->create<ScopeDecl>();
+    body->scopeDecl->ownedScope = m_astBuilder->create<Scope>();
+    body->scopeDecl->ownedScope->parent = getScope(destroyFunc);
+    body->scopeDecl->parentDecl = destroyFunc;
+    body->scopeDecl->loc = destroyFunc->loc;
+    body->scopeDecl->closingSourceLoc = destroyFunc->loc;
+    body->closingSourceLoc = destroyFunc->closingSourceLoc;
+    body->body = m_astBuilder->create<SeqStmt>();
+    destroyFunc->body = body;
+
+    decl->addMember(destroyFunc);
+
+    // A module that imports the class releases its instances, so the function is as visible
+    // as the class.
+    addVisibilityModifier(destroyFunc, getDeclVisibility(decl));
+    return destroyFunc;
+}
+
 static inline bool _isDefaultCtor(ConstructorDecl* ctor)
 {
     auto allParamHaveInitExpr = [](ConstructorDecl* ctor)
@@ -3442,9 +3501,9 @@ static inline bool _isDefaultCtor(ConstructorDecl* ctor)
     return false;
 }
 
-static ConstructorDecl* _getDefaultCtor(StructDecl* structDecl)
+static ConstructorDecl* _getDefaultCtor(AggTypeDecl* aggTypeDecl)
 {
-    for (auto ctor : structDecl->getMembersOfType<ConstructorDecl>())
+    for (auto ctor : aggTypeDecl->getMembersOfType<ConstructorDecl>())
     {
         if (_isDefaultCtor(ctor))
             return ctor;
@@ -3456,7 +3515,7 @@ static ConstructorDecl* _getDefaultCtor(StructDecl* structDecl)
 static List<ConstructorDecl*> _getCtorList(
     ASTBuilder* m_astBuilder,
     SemanticsVisitor* visitor,
-    StructDecl* structDecl,
+    AggTypeDecl* aggTypeDecl,
     ConstructorDecl** defaultCtorOut)
 {
     List<ConstructorDecl*> ctorList;
@@ -3465,21 +3524,29 @@ static List<ConstructorDecl*> _getCtorList(
         m_astBuilder,
         visitor,
         visitor->getName("$init"),
-        DeclRefType::create(m_astBuilder, structDecl),
-        structDecl->ownedScope,
-        LookupMask::Function,
+        DeclRefType::create(m_astBuilder, aggTypeDecl),
+        aggTypeDecl->ownedScope,
+        LookupMask::Default,
         (LookupOptions)((Index)LookupOptions::IgnoreInheritance | (Index)LookupOptions::NoDeref));
 
     if (!ctorLookupResult.isValid())
         return ctorList;
 
+    // A generic constructor such as `__init<T>(T input)` runs the field initializers like any
+    // other constructor, so we list its inner `ConstructorDecl` too. Lookup finds it as a
+    // `GenericDecl`, which `DeclPassesLookupMask` counts as a value rather than a function, so
+    // the lookup above is not restricted to `LookupMask::Function`.
     auto lookupResultHandle = [&](LookupResultItem& item)
     {
-        auto ctor = as<ConstructorDecl>(item.declRef.getDecl());
+        auto decl = item.declRef.getDecl();
+        const bool isGeneric = as<GenericDecl>(decl) != nullptr;
+        if (isGeneric)
+            decl = as<GenericDecl>(decl)->inner;
+        auto ctor = as<ConstructorDecl>(decl);
         if (!ctor || !ctor->body)
             return;
         ctorList.add(ctor);
-        if (_isDefaultCtor(ctor))
+        if (!isGeneric && _isDefaultCtor(ctor))
             *defaultCtorOut = ctor;
     };
     if (ctorLookupResult.items.getCount() == 0)
@@ -3535,6 +3602,7 @@ void SemanticsDeclHeaderVisitor::visitClassDecl(ClassDecl* classDecl)
         classDecl->addTag(TypeTag::Incomplete);
     }
     checkVisibility(classDecl);
+    createClassDestroyFunc(classDecl);
 }
 
 bool DiagnoseIsAllowedInitExpr(VarDeclBase* varDecl, DiagnosticSink* sink)
@@ -3664,6 +3732,14 @@ static Expr* constructDefaultInitExprForType(SemanticsVisitor* visitor, VarDeclB
         return nullptr;
 
     if (!isDefaultInitializable(varDecl))
+        return nullptr;
+
+    // A required class reference is never null, and only `new` creates the object it refers to,
+    // so a type that holds one has no default value. Consider a `Counter counter;` field of a
+    // default-initialized struct: it stays without an initializer, and a constructor of the
+    // struct must assign it (`checkClassReferenceInitialization`).
+    if (getHeldClassReferenceKind(visitor->getASTBuilder(), varDecl->type.type) ==
+        HeldClassReferenceKind::Required)
         return nullptr;
 
     if (auto defaultInitExpr = constructDefaultConstructorForType(
@@ -3929,6 +4005,49 @@ static bool _initExprIsRuntimeValue(ASTBuilder* astBuilder, Expr* expr)
     return false;
 }
 
+/// Return whether `varDecl`, whose type holds class references of kind `heldKind`, is left
+/// without the initializer it requires (E30044 and E30045). A required class reference is never
+/// null, so a variable such as `Counter c;`, `Counter counters[2];` or the member
+/// `static Counter shared;` would refer to no object. An optional reference is `none` or refers
+/// to an object, so `Optional<Counter> counters[2];` would hold neither.
+static bool isMissingRequiredClassReferenceInitializer(
+    VarDeclBase* varDecl,
+    HeldClassReferenceKind heldKind)
+{
+    // A variable that is not known to hold a class reference may stay uninitialized. If its
+    // type holds a class reference only for some type arguments, as in `T value;`, the
+    // specializations in which it does are checked after lowering
+    // (`checkSpecializedClassReferenceInitialization`).
+    if (!isKnownToHoldClassReference(heldKind))
+        return false;
+
+    // The initializer is either written in the source or the implicit default construction that
+    // `checkVarDeclCommon` adds before calling us: the explicit default constructor of a struct,
+    // or the one of `Optional`, which makes `Optional<Counter> counter;` start as `none`.
+    if (varDecl->initExpr)
+        return false;
+
+    // Only a `VarDecl` is initialized at its declaration. A parameter gets its value from the
+    // caller, and a generic value parameter from the specialization.
+    if (!as<VarDecl>(varDecl))
+        return false;
+
+    // An instance field is initialized by the constructors of its enclosing type, which
+    // `checkClassReferenceInitialization` checks after lowering. A static member has no
+    // constructor to initialize it, so it needs an initializer like a global.
+    const bool isInstanceField =
+        as<AggTypeDeclBase>(getParentDecl(varDecl)) && !isEffectivelyStatic(varDecl);
+    if (isInstanceField)
+        return false;
+
+    // A global shader parameter gets its value from the application, and type layout reports
+    // that a class cannot be a shader parameter.
+    if (isGlobalShaderParameter(varDecl))
+        return false;
+
+    return true;
+}
+
 void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
 {
     DiagnoseIsAllowedInitExpr(varDecl, getSink());
@@ -3936,9 +4055,19 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
     // Check for arrays of non-addressable types
     validateArrayElementTypeForVariable(varDecl);
 
+    // A required class reference is never null, and only `new` creates the object it refers to,
+    // so neither zero-initialization nor the implicit default construction below creates a class
+    // object. Zero-initialization is skipped for every type that holds a required class
+    // reference. Implicit default construction is skipped for a class type, where it would mean
+    // `Counter()` without `new`; a struct that holds a class reference can still be
+    // default-constructed by an explicit default constructor that assigns its class-typed fields.
+    const bool isClassTyped = isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(varDecl->getType()));
+    const HeldClassReferenceKind heldClassReferenceKind =
+        getHeldClassReferenceKind(getASTBuilder(), varDecl->getType());
+
     // if zero initialize is true, set everything to a default
     if (getOptionSet().hasOption(CompilerOptionName::ZeroInitialize) && !varDecl->initExpr &&
-        as<VarDecl>(varDecl))
+        as<VarDecl>(varDecl) && heldClassReferenceKind != HeldClassReferenceKind::Required)
     {
         varDecl->initExpr = constructDefaultInitExprForType(this, varDecl);
     }
@@ -3993,7 +4122,7 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
             }
         }
     }
-    else
+    else if (!isClassTyped)
     {
         // If a variable doesn't have an explicit initial-value
         // expression, it is still possible that it should
@@ -4097,6 +4226,23 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
                 }
             }
         }
+    }
+
+    // The check comes after implicit default construction, because a default constructor is a
+    // valid way to initialize a class reference: the explicit one of a struct assigns its
+    // class-typed fields, and the one of `Optional` yields `none`. A variable that implicit
+    // default construction does not reach, such as `Optional<Counter> counters[2];`, has no
+    // initializer here and is reported.
+    if (isMissingRequiredClassReferenceInitializer(varDecl, heldClassReferenceKind))
+    {
+        if (heldClassReferenceKind == HeldClassReferenceKind::Required)
+            getSink()->diagnose(Diagnostics::ClassReferenceVariableRequiresInitializer{
+                .type = varDecl->getType(),
+                .decl = varDecl});
+        else
+            getSink()->diagnose(Diagnostics::OptionalClassReferenceVariableRequiresInitializer{
+                .type = varDecl->getType(),
+                .decl = varDecl});
     }
 
     // Check after initialization and type inference: `let copy = input` is valid, while
@@ -5557,6 +5703,133 @@ Type* unwrapModifiedType(Type* type)
         else
             return type;
     }
+}
+
+static HeldClassReferenceKind getHeldClassReferenceKindImpl(
+    ASTBuilder* astBuilder,
+    Type* type,
+    Dictionary<Type*, HeldClassReferenceKind>& knownKinds,
+    UInt nestingDepth)
+{
+    // Substitution can create a distinct type at every level, as in
+    // `struct Box<T> { Box<Box<T>> next; }`, so `knownKinds` alone does not stop the walk. Such
+    // a type exceeds the nesting limit, which ordinary type validation diagnoses at its use, so we
+    // stop descending there.
+    if (nestingDepth >= kMaxTypeNestingDepth)
+        return HeldClassReferenceKind::None;
+
+    type = unwrapModifiedType(type);
+    if (!type)
+        return HeldClassReferenceKind::None;
+
+    // A type that occurs again has the kind we computed for it the first time, so we walk each
+    // distinct type once: `Tuple<T, T>` nested n levels deep would otherwise take 2^n visits. We
+    // cannot skip a repeated type instead: in `Tuple<Optional<Holder>, Holder>`, the first member
+    // makes the reference of `Holder` optional and the second one holds it as a required
+    // reference. A struct cannot contain itself by value, so a type that we are still visiting
+    // contributes nothing new, which is what the `None` recorded before the walk stands for.
+    if (auto knownKind = knownKinds.tryGetValue(type))
+        return *knownKind;
+    knownKinds[type] = HeldClassReferenceKind::None;
+
+    // A value holds the references of all its members, so its kind is the largest of theirs.
+    auto kind = HeldClassReferenceKind::None;
+    auto addMember = [&](Type* memberType)
+    {
+        auto memberKind =
+            getHeldClassReferenceKindImpl(astBuilder, memberType, knownKinds, nestingDepth + 1);
+        if (memberKind > kind)
+            kind = memberKind;
+    };
+
+    if (isDeclRefTypeOf<ClassDecl>(type))
+    {
+        kind = HeldClassReferenceKind::Required;
+    }
+    else if (
+        isDeclRefTypeOf<GenericTypeParamDeclBase>(type) || isDeclRefTypeOf<AssocTypeDecl>(type) ||
+        as<ThisType>(type))
+    {
+        // The type argument, or the conforming type, decides what a value of the type holds.
+        kind = HeldClassReferenceKind::Dependent;
+    }
+    else if (auto eachType = as<EachType>(type))
+    {
+        addMember(eachType->getElementType());
+    }
+    else if (auto expandType = as<ExpandType>(type))
+    {
+        addMember(expandType->getPatternType());
+    }
+    else if (auto optionalType = as<OptionalType>(type))
+    {
+        // `none` is a value of `Optional<Counter>`, so every reference that the value type holds
+        // is optional here, including the required one of `Optional<Holder>`. `Optional<T>`
+        // stays dependent and `Optional<IShape>` stays unknown: each holds an optional reference
+        // when its value type holds a reference.
+        addMember(optionalType->getValueType());
+        if (kind > HeldClassReferenceKind::Dependent)
+            kind = HeldClassReferenceKind::Optional;
+    }
+    else if (auto arrayType = as<ArrayExpressionType>(type))
+    {
+        addMember(arrayType->getElementType());
+    }
+    else if (auto tupleType = as<TupleType>(type))
+    {
+        // The type `Tuple<each T>` does not list its members, so what such a tuple holds is
+        // unknown here.
+        if (!as<ConcreteTypePack>(tupleType->getTypePack()))
+            kind = HeldClassReferenceKind::Unknown;
+        for (Index i = 0; i < tupleType->getMemberCount(); i++)
+            addMember(tupleType->getMember(i));
+    }
+    else if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
+    {
+        // A struct that inherits from another struct holds the fields of its base as well. A
+        // builtin type such as `int`, `float3` or `Texture2D` is a struct without fields.
+        if (auto baseStructType = findBaseStructType(astBuilder, structDeclRef))
+            addMember(baseStructType);
+        for (auto fieldDeclRef : getFields(astBuilder, structDeclRef, MemberFilterStyle::Instance))
+            addMember(getType(astBuilder, fieldDeclRef));
+    }
+    else if (!isDeclRefTypeOf<EnumDecl>(type))
+    {
+        // The types above and `enum` types are the ones whose values we know in full, or whose
+        // values a type argument decides. What a value of any other type holds is unknown. The
+        // main case is an interface type such as `IShape`: a value of it wraps an object of
+        // some type that implements `IShape`, and a class can be that type.
+        //
+        // A COM interface type such as `IUnknown` is classified here as well. Its value is
+        // always a reference, but not one that the compiler counts as it counts a class
+        // reference: the C++ back end holds it in a `ComPtr`. So the type is not known to hold
+        // a class reference, and like any other interface type, its value can refer to an
+        // object of a class that implements the interface.
+        kind = HeldClassReferenceKind::Unknown;
+    }
+    knownKinds[type] = kind;
+    return kind;
+}
+
+HeldClassReferenceKind getHeldClassReferenceKind(
+    ASTBuilder* astBuilder,
+    Type* type,
+    HeldClassReferenceKindCache* cache)
+{
+    if (cache)
+    {
+        if (auto cachedKind = cache->kinds.tryGetValue(type))
+            return *cachedKind;
+    }
+
+    // We record only the kind of `type` itself in `cache`. A kind in `knownKinds` is what a
+    // member contributes to this walk, which the nesting limit can cut short, so it is not
+    // always the kind that the member has on its own.
+    Dictionary<Type*, HeldClassReferenceKind> knownKinds;
+    auto kind = getHeldClassReferenceKindImpl(astBuilder, type, knownKinds, 0);
+    if (cache)
+        cache->kinds[type] = kind;
+    return kind;
 }
 
 void discoverExtensionDecls(List<ExtensionDecl*>& decls, Decl* parent)
@@ -7342,8 +7615,7 @@ static void _configureSynthesizedEffectiveThisParam(
         addModifier(callableDecl, noDiffThisModifier);
     }
 
-    thisExpr->type.isLeftValue =
-        isThisExprWritable(makeDeclRef(callableDecl).as<CallableDecl>(), paramInfo);
+    thisExpr->type.isLeftValue = doesParamPassingModeIndicateWritableStorage(paramInfo.mode);
 }
 
 static void populateParams(
@@ -7781,43 +8053,6 @@ void SemanticsVisitor::addModifiersToSynthesizedDecl(
         auto thisVisibility = getDeclVisibility(context->parentDecl);
         auto visibility = Math::Min(thisVisibility, requirementVisibility);
         addVisibilityModifier(synthesized, visibility);
-    }
-}
-
-/// Add the modifiers that spell `mode` to `paramDecl`. A parameter built from a
-/// function type has only its effective mode, and several spellings can produce the
-/// same mode (for example, `__ref_readonly` and its legacy alias `const __ref`), so
-/// we spell each mode one canonical way.
-static void addModifiersForParamPassingMode(
-    ASTBuilder* astBuilder,
-    ParamDecl* paramDecl,
-    ParamPassingMode mode)
-{
-    switch (mode)
-    {
-    case ParamPassingMode::In:
-        break;
-    case ParamPassingMode::Out:
-        addModifier(paramDecl, astBuilder->create<OutModifier>());
-        break;
-    case ParamPassingMode::BorrowInOut:
-        addModifier(paramDecl, astBuilder->create<InOutModifier>());
-        break;
-    case ParamPassingMode::BorrowIn:
-        addModifier(paramDecl, astBuilder->create<BorrowModifier>());
-        break;
-    case ParamPassingMode::RefReadWrite:
-        addModifier(paramDecl, astBuilder->create<RefModifier>());
-        break;
-    case ParamPassingMode::RefReadOnly:
-        addModifier(paramDecl, astBuilder->create<RefReadOnlyModifier>());
-        break;
-    case ParamPassingMode::RefWriteOnly:
-        addModifier(paramDecl, astBuilder->create<RefWriteOnlyModifier>());
-        break;
-    default:
-        SLANG_UNEXPECTED("unhandled parameter-passing mode");
-        break;
     }
 }
 
@@ -13347,9 +13582,9 @@ void SemanticsVisitor::validateEnumTagType(Type* type, SourceLoc const& loc)
     getSink()->diagnose(Diagnostics::InvalidEnumTagType{.type = type, .location = loc});
 }
 
-bool SemanticsVisitor::_hasExplicitConstructor(StructDecl* structDecl, bool checkBaseType)
+bool SemanticsVisitor::_hasExplicitConstructor(AggTypeDecl* aggTypeDecl, bool checkBaseType)
 {
-    if (!structDecl)
+    if (!aggTypeDecl)
         return false;
 
     auto _hasExplicitCtor = [](AggTypeDecl* aggDecl) -> bool
@@ -13366,13 +13601,13 @@ bool SemanticsVisitor::_hasExplicitConstructor(StructDecl* structDecl, bool chec
         return false;
     };
 
-    if (_hasExplicitCtor(structDecl))
+    if (_hasExplicitCtor(aggTypeDecl))
         return true;
 
     if (!checkBaseType)
         return false;
 
-    for (auto inheritanceMember : structDecl->getMembersOfType<InheritanceDecl>())
+    for (auto inheritanceMember : aggTypeDecl->getMembersOfType<InheritanceDecl>())
     {
         auto baseTypeDecl = isDeclRefTypeOf<AggTypeDecl>(inheritanceMember->base.type);
         if (baseTypeDecl && !as<InterfaceDecl>(baseTypeDecl))
@@ -14808,6 +15043,17 @@ Result SemanticsVisitor::checkFuncRedeclaration(FuncDecl* newDecl, FuncDecl* old
     //   one can have a body (in which case the other is a forward declaration),
     //   or else we have a redefinition error.
 
+    // A class has one deinitializer. The rules below let two functions of the same name
+    // coexist when their modifiers or targets differ, and none of those differences gives a
+    // second `__deinit` a meaning, so two deinitializers conflict before the rules apply. The
+    // message does not print the name of the function, which is `$deinit` and not a name that
+    // a program can write.
+    if (as<DeinitDecl>(newDecl) && as<DeinitDecl>(oldDecl))
+    {
+        getSink()->diagnose(Diagnostics::MultipleDeinits{.decl = newDecl, .firstDecl = oldDecl});
+        return SLANG_FAIL;
+    }
+
     auto newGenericDecl = as<GenericDecl>(newDecl->parentDecl);
     auto oldGenericDecl = as<GenericDecl>(oldDecl->parentDecl);
 
@@ -15697,16 +15943,14 @@ void SemanticsDeclBodyVisitor::synthesizeCtorBodyForMemberVar(
     Index& paramIndex)
 {
     // Static variables are initialized at start of runtime, not inside a constructor
-    // Once thing to notice is that if a member variable doesn't have name, it must be synthesized
-    // instead of defined by user, we should not put it into the constructor because it's not a real
-    // member.
-    if (varDeclBase->hasModifier<HLSLStaticModifier>() || varDeclBase->getName() == nullptr)
+    if (varDeclBase->hasModifier<HLSLStaticModifier>())
         return;
 
     Expr* initExpr = nullptr;
     auto structDecl = as<StructDecl>(varDeclBase->parentDecl);
-    bool useParamList = isMemberInitCtor;
-    useParamList = isMemberInitCtor && structDecl->m_membersVisibleInCtor.contains(varDeclBase);
+    SLANG_ASSERT(!isMemberInitCtor || structDecl);
+    bool useParamList =
+        isMemberInitCtor && structDecl->m_membersVisibleInCtor.contains(varDeclBase);
 
     if (!useParamList)
     {
@@ -15754,12 +15998,12 @@ void SemanticsDeclBodyVisitor::synthesizeCtorBodyForMemberVar(
 }
 
 void SemanticsDeclBodyVisitor::synthesizeCtorBody(
-    DeclAndCtorInfo& structDeclInfo,
+    DeclAndCtorInfo& aggTypeDeclInfo,
     List<DeclAndCtorInfo>& inheritanceDefaultCtorList,
-    StructDecl* structDecl)
+    AggTypeDecl* aggTypeDecl)
 {
     Dictionary<Decl*, Expr*> cachedDeclToCheckedVar;
-    for (auto ctor : structDeclInfo.ctorList)
+    for (auto ctor : aggTypeDeclInfo.ctorList)
     {
         auto seqStmt = _ensureCtorBodyIsSeqStmt(m_astBuilder, ctor);
         auto seqStmtChild = m_astBuilder->create<SeqStmt>();
@@ -15789,7 +16033,7 @@ void SemanticsDeclBodyVisitor::synthesizeCtorBody(
             ioParamIndex);
 
         // Then synthesize the initialization of the other members.
-        for (auto directMemberVarDecl : structDecl->getDirectMemberDeclsOfType<VarDeclBase>())
+        for (auto directMemberVarDecl : aggTypeDecl->getDirectMemberDeclsOfType<VarDeclBase>())
         {
             synthesizeCtorBodyForMemberVar(
                 ctor,
@@ -15815,36 +16059,47 @@ void SemanticsDeclBodyVisitor::visitAggTypeDecl(AggTypeDecl* aggTypeDecl)
         getSink()->diagnose(Diagnostics::CannotExportIncompleteType{.decl = aggTypeDecl});
     }
 
+    // We complete the constructor bodies of structs and classes here, once every field has been
+    // checked: each constructor first initializes inherited state and then every field that has
+    // an initializer. A class constructor is also where lowering allocates the object, so every
+    // construction of a class, including one through a synthesized default constructor, runs a
+    // constructor body completed here.
     auto structDecl = as<StructDecl>(aggTypeDecl);
-    if (!structDecl)
+    if (!structDecl && !as<ClassDecl>(aggTypeDecl))
         return;
 
+    // Only a struct can inherit fields, from a base struct. A class cannot inherit from a struct
+    // (E30814), and inheriting from another class is not supported (E30832), so a class has no
+    // inherited state to initialize.
     List<DeclAndCtorInfo> inheritanceDefaultCtorList{};
-    for (auto inheritanceMember : structDecl->getMembersOfType<InheritanceDecl>())
+    if (structDecl)
     {
-        auto declRefType = as<DeclRefType>(inheritanceMember->base.type);
-        if (!declRefType)
-            continue;
-        auto structOfInheritance = as<StructDecl>(declRefType->getDeclRef().getDecl());
-        if (!structOfInheritance)
-            continue;
-        inheritanceDefaultCtorList.add(
-            DeclAndCtorInfo(m_astBuilder, this, structOfInheritance, declRefType, true));
+        for (auto inheritanceMember : structDecl->getMembersOfType<InheritanceDecl>())
+        {
+            auto declRefType = as<DeclRefType>(inheritanceMember->base.type);
+            if (!declRefType)
+                continue;
+            auto structOfInheritance = as<StructDecl>(declRefType->getDeclRef().getDecl());
+            if (!structOfInheritance)
+                continue;
+            inheritanceDefaultCtorList.add(
+                DeclAndCtorInfo(m_astBuilder, this, structOfInheritance, declRefType, true));
+        }
     }
-    DeclAndCtorInfo structDeclInfo = DeclAndCtorInfo(
+    DeclAndCtorInfo aggTypeDeclInfo = DeclAndCtorInfo(
         m_astBuilder,
         this,
-        structDecl,
-        calcThisType(makeDeclRef(structDecl)),
+        aggTypeDecl,
+        calcThisType(makeDeclRef(aggTypeDecl)),
         false);
 
     // ensure all varDecl members are processed up to SemanticsBodyVisitor so we can be sure that if
     // init expressions of members are to be synthisised, they are.
     bool isDefaultInitializableType = isSubtype(
-        DeclRefType::create(m_astBuilder, structDecl),
+        DeclRefType::create(m_astBuilder, aggTypeDecl),
         m_astBuilder->getDefaultInitializableType(),
         IsSubTypeOptions::None);
-    for (auto varDeclBase : structDecl->getDirectMemberDeclsOfType<VarDeclBase>())
+    for (auto varDeclBase : aggTypeDecl->getDirectMemberDeclsOfType<VarDeclBase>())
     {
         ensureDecl(varDeclBase->getDefaultDeclRef(), DeclCheckState::DefaultConstructorReadyForUse);
         if (!isDefaultInitializableType || varDeclBase->initExpr)
@@ -15852,16 +16107,19 @@ void SemanticsDeclBodyVisitor::visitAggTypeDecl(AggTypeDecl* aggTypeDecl)
         varDeclBase->initExpr = constructDefaultInitExprForType(this, varDeclBase);
     }
 
-    synthesizeCtorBody(structDeclInfo, inheritanceDefaultCtorList, structDecl);
+    synthesizeCtorBody(aggTypeDeclInfo, inheritanceDefaultCtorList, aggTypeDecl);
 
-    if (structDeclInfo.defaultCtor)
+    // A struct whose default constructor ends up with an empty body is default-constructed
+    // without a call, so we remove that constructor. A class keeps it, because calling it is
+    // what allocates the object.
+    if (structDecl && aggTypeDeclInfo.defaultCtor)
     {
-        auto seqStmt = as<SeqStmt>(as<BlockStmt>(structDeclInfo.defaultCtor->body)->body);
+        auto seqStmt = as<SeqStmt>(as<BlockStmt>(aggTypeDeclInfo.defaultCtor->body)->body);
         if (seqStmt && seqStmt->stmts.getCount() == 0)
         {
             structDecl
                 ->_removeDirectMemberConstructorDeclBecauseSynthesizedAnotherDefaultConstructorInstead(
-                    structDeclInfo.defaultCtor);
+                    aggTypeDeclInfo.defaultCtor);
         }
     }
 }
@@ -15890,26 +16148,6 @@ Stmt* SemanticsVisitor::maybeParseStmt(Stmt* stmt, const SemanticsContext& conte
 void SemanticsDeclHeaderVisitor::cloneModifiers(Decl* dest, Decl* src)
 {
     dest->modifiers = src->modifiers;
-}
-void SemanticsDeclHeaderVisitor::setFuncTypeIntoRequirementDecl(
-    CallableDecl* decl,
-    FuncType* funcType)
-{
-    if (!funcType)
-        return;
-    decl->returnType.type = funcType->getResultType();
-    decl->errorType.type = funcType->getErrorType();
-    for (Index i = 0; i < funcType->getParamCount(); i++)
-    {
-        auto paramInfo = funcType->getParamInfo(i);
-        auto paramType = paramInfo.type;
-        auto paramDir = paramInfo.mode;
-
-        auto param = m_astBuilder->create<ParamDecl>();
-        param->type.type = paramType;
-        addModifiersForParamPassingMode(m_astBuilder, param, paramDir);
-        decl->addMember(param);
-    }
 }
 
 DeclaredSubtypeWitness* SemanticsVisitor::getThisTypeWitness(
@@ -17211,6 +17449,39 @@ void SemanticsDeclHeaderVisitor::visitFuncDecl(FuncDecl* funcDecl)
     maybeDiagnoseOperatorDeclaredAsMember(funcDecl);
 }
 
+void SemanticsDeclHeaderVisitor::visitDeinitDecl(DeinitDecl* deinitDecl)
+{
+    visitFuncDecl(deinitDecl);
+    checkDeinitDecl(deinitDecl);
+}
+
+/// Report a `__deinit` declaration that cannot be the deinitializer of a class.
+void SemanticsDeclHeaderVisitor::checkDeinitDecl(DeinitDecl* deinitDecl)
+{
+    // The deinitializer is the first step of destroying an object of a class, and only an
+    // object of a class is destroyed: a value of any other type is not reference counted. The
+    // step belongs to the declaration of the class, so an extension cannot add one.
+    if (!as<ClassDecl>(deinitDecl->parentDecl))
+    {
+        // The parser makes two declarations of a member function with a body that an interface
+        // declares: the requirement, and its default implementation inside an
+        // `InterfaceDefaultImplDecl`. We report a `__deinit` in an interface once, at the
+        // requirement.
+        if (!as<InterfaceDefaultImplDecl>(deinitDecl->parentDecl))
+            getSink()->diagnose(Diagnostics::DeinitOutsideClass{.decl = deinitDecl});
+        return;
+    }
+
+    if (auto staticModifier = deinitDecl->findModifier<HLSLStaticModifier>())
+        getSink()->diagnose(Diagnostics::StaticDeinit{.modifier = staticModifier});
+
+    // A visibility modifier restricts which code may refer to a declaration, and no code can
+    // refer to a deinitializer. We reject the modifier rather than ignore it, so that
+    // `private __deinit` does not read as a limit on which code may destroy an object.
+    if (auto visibilityModifier = deinitDecl->findModifier<VisibilityModifier>())
+        getSink()->diagnose(Diagnostics::DeinitWithVisibility{.modifier = visibilityModifier});
+}
+
 IntegerLiteralValue SemanticsVisitor::GetMinBound(IntVal* val)
 {
     if (auto constantVal = as<ConstantIntVal>(val))
@@ -17877,6 +18148,12 @@ void SemanticsDeclBasesVisitor::visitFuncExtensionDecl(FuncExtensionDecl* decl)
     // Then resolve the invoke with the checked diff expr and fake args.
     auto invokeExpr = subVisitor.constructUncheckedInvokeExpr(checkedDiffExpr, fakeArgs);
     auto resolved = subVisitor.ResolveInvoke(invokeExpr);
+
+    // ResolveInvoke can preserve the original call while marking its type as an error.
+    // Its base function may still name an unspecialized generic, so it cannot be used to
+    // synthesize an extension or the derivative interface's type-info witness.
+    if (subVisitor.IsErrorExpr(resolved))
+        return;
 
     // Extract the resolved base function from the higher-order expression.
     DeclRefExpr* baseFuncDeclRefExpr = nullptr;
@@ -21904,7 +22181,7 @@ void SemanticsDeclAttributesVisitor::checkHLSLRegisterSemantic(
     VarDeclBase* varDecl,
     HLSLRegisterSemantic* registerSemantic)
 {
-    auto registerName = registerSemantic->registerName.getContent();
+    auto registerName = registerSemantic->registerName.getLogicalSpelling();
     if (registerName.getLength() < 1)
     {
         getSink()->diagnose(Diagnostics::InvalidHlslRegisterName{
@@ -22253,6 +22530,30 @@ static BitfieldPackingOptions getBitfieldPackingOptions(slang::BitfieldPackingRu
         };
     }
     SLANG_UNREACHABLE("invalid bitfield packing rules");
+}
+
+void SemanticsDeclAttributesVisitor::visitClassDecl(ClassDecl* classDecl)
+{
+    // A class object exists only once a constructor has allocated it, so a class without an
+    // explicit constructor gets a synthesized default constructor. Consider
+    // `class Counter { int value = 3; }`: `new Counter()` resolves to this constructor, whose body
+    // `SemanticsDeclBodyVisitor::visitAggTypeDecl` completes with the field initializers, and
+    // lowering allocates the object at its start. Unlike a struct, a class gets no member-init
+    // constructor, so construction logic beyond the field initializers lives in an explicit
+    // `__init`. We synthesize the signature here, before overload resolution can look it up.
+    //
+    // A generic constructor such as `__init<T>(T input)` is an explicit constructor too, so a
+    // class that declares one gets no default constructor, and `new C()` cannot bypass it.
+    // `_hasExplicitConstructor` looks only at non-generic constructors, which a struct relies on
+    // to keep its synthesized constructors next to a generic one.
+    if (_hasExplicitConstructor(classDecl, true))
+        return;
+    for (auto genericDecl : classDecl->getMembersOfType<GenericDecl>())
+    {
+        if (as<ConstructorDecl>(genericDecl->inner))
+            return;
+    }
+    createCtor(classDecl, getDeclVisibility(classDecl));
 }
 
 void SemanticsDeclAttributesVisitor::visitStructDecl(StructDecl* structDecl)
@@ -22870,10 +23171,11 @@ struct CapabilityDeclReferenceVisitor
     void visitTargetSwitchStmt(TargetSwitchStmt* stmt)
     {
         CapabilitySet set;
-        auto targetCaseCount = stmt->targetCases.getCount();
         bool isStageSwitch = as<StageSwitchStmt>(stmt) != nullptr;
+        HashSet<TargetCaseStmt*> reportedSourceCases;
+        Dictionary<Stmt*, CapabilitySet> capabilityUsageOfBodies;
 
-        for (Index targetCaseIndex = 0; targetCaseIndex < targetCaseCount; targetCaseIndex++)
+        for (auto targetCase : getTargetCasesWithDefaultLast(stmt))
         {
             // The logic here is to collect a list of `case` statment capabilities
             // so that down-the-line we can specialize according to the compile-capabilities.
@@ -22894,16 +23196,8 @@ struct CapabilityDeclReferenceVisitor
             // the other `case` statments did not specify which is legal for the current calling
             // function (based on the parent function `require` decl).
             CapabilitySet targetCap;
-            if (CapabilityName(stmt->targetCases[targetCaseIndex]->capability) ==
-                CapabilityName::Invalid)
+            if (CapabilityName(targetCase->capability) == CapabilityName::Invalid)
             {
-                // swap the `default` case to the end so that we process it last
-                if (targetCaseCount - 1 != targetCaseIndex)
-                {
-                    for (Index i = targetCaseIndex; i < targetCaseCount - 1; i++)
-                        std::swap(stmt->targetCases[i], stmt->targetCases[i + 1]);
-                    continue;
-                }
                 if (as<StageSwitchStmt>(stmt))
                 {
                     if (!maybeRequireCapability || !maybeRequireCapability->capabilitySet)
@@ -22926,18 +23220,35 @@ struct CapabilityDeclReferenceVisitor
             }
             else
             {
-                targetCap =
-                    CapabilitySet(CapabilityName(stmt->targetCases[targetCaseIndex]->capability));
+                targetCap = CapabilitySet(CapabilityName(targetCase->capability));
 
                 if (maybeRequireCapability)
                 {
-                    CapabilitySet testingForInvalid{maybeRequireCapability->capabilitySet};
-                    // Ensure case statement is valid with parent `[require(...)]`
-                    testingForInvalid.join(targetCap);
-                    if (testingForInvalid.isInvalid())
+                    // We ensure that the `case` is valid with the parent `[require(...)]`, and
+                    // we judge it by the capability that the source names. Consider this example:
+                    //
+                    //     [require(cpu_host_cpp)]
+                    //     int f() { __target_switch { case cpp: return 1; } }
+                    //
+                    // `cpp` names the targets `cpu_kernel_cpp` and `cpu_host_cpp`, and semantic
+                    // checking has expanded `case cpp:` into one `case` per target, each with
+                    // `expandedFrom` pointing at `case cpp:`. The requirement reaches
+                    // `cpu_host_cpp`, so `case cpp:` is valid, and we skip the `case` of
+                    // `cpu_kernel_cpp`, which `f` can never select. A `case` whose targets the
+                    // requirement cannot reach at all is an error, which we report once for the
+                    // cases that were expanded from it.
+                    auto sourceCase =
+                        targetCase->expandedFrom ? targetCase->expandedFrom : targetCase;
+                    CapabilitySet namedCap(CapabilityName(sourceCase->capability));
+                    if (canRequirementReach(namedCap))
                     {
-                        StringBuilder targetCapSb, reqCapSb;
-                        printDiagnosticArg(targetCapSb, targetCap);
+                        if (!canRequirementReach(targetCap))
+                            continue;
+                    }
+                    else if (reportedSourceCases.add(sourceCase))
+                    {
+                        StringBuilder namedCapSb, reqCapSb;
+                        printDiagnosticArg(namedCapSb, namedCap);
                         printDiagnosticArg(
                             reqCapSb,
                             CapabilitySet{maybeRequireCapability->capabilitySet});
@@ -22946,17 +23257,24 @@ struct CapabilityDeclReferenceVisitor
                             outerContext.getOptionSet(),
                             DiagnosticCategory::Capability,
                             Diagnostics::ConflictingCapabilityDueToStatement{
-                                .requiredCaps = targetCapSb.produceString(),
+                                .requiredCaps = namedCapSb.produceString(),
                                 .context = String("[require] attribute"),
                                 .existingCaps = reqCapSb.produceString(),
-                                .location = stmt->targetCases[targetCaseIndex]->loc});
+                                .location = targetCase->loc});
                         handleParentDiagnosticFunc(DiagnosticCategory::Capability);
                     }
                 }
             }
-            auto targetCase = stmt->targetCases[targetCaseIndex];
             auto oldCap = targetCap;
-            auto bodyCap = getStatementCapabilityUsage(this, targetCase->body);
+            // The cases that semantic checking expanded from one `case` share its body, and so
+            // do the names of `case a: case b:`. We infer the capability usage of each body
+            // once, so that nested switches do not repeat the inference for every target.
+            CapabilitySet bodyCap;
+            if (!capabilityUsageOfBodies.tryGetValue(targetCase->body, bodyCap))
+            {
+                bodyCap = getStatementCapabilityUsage(this, targetCase->body);
+                capabilityUsageOfBodies.add(targetCase->body, bodyCap);
+            }
             targetCap.join(bodyCap);
             if (targetCap.isInvalid())
             {
@@ -23006,6 +23324,45 @@ struct CapabilityDeclReferenceVisitor
     }
 
 private:
+    /// Return the cases of `stmt` in the order in which we infer their capabilities: the cases
+    /// that name a capability, in source order, followed by `default`.
+    static List<TargetCaseStmt*> getTargetCasesWithDefaultLast(TargetSwitchStmt* stmt)
+    {
+        // A `default` case stands for the targets (or the stages, in a `__stage_switch`) that
+        // the other cases leave over, so we can only compute its capabilities after theirs.
+        // Consider this example:
+        //
+        //     __target_switch
+        //     {
+        //     default:   return 0;
+        //     case hlsl: return 1;
+        //     }
+        //
+        // We visit `case hlsl:` first and `default` second, which then stands for every target
+        // except HLSL. We order a copy of the list and leave the cases of `stmt` as the source
+        // places them, because no other consumer depends on where `default` is.
+        List<TargetCaseStmt*> cases;
+        List<TargetCaseStmt*> defaultCases;
+        for (auto targetCase : stmt->targetCases)
+        {
+            if (CapabilityName(targetCase->capability) == CapabilityName::Invalid)
+                defaultCases.add(targetCase);
+            else
+                cases.add(targetCase);
+        }
+        cases.addRange(defaultCases);
+        return cases;
+    }
+
+    /// Return whether the `[require(...)]` of the function that we visit allows code that needs
+    /// `caps`, which is the case when the two have a target and a stage in common.
+    bool canRequirementReach(const CapabilitySet& caps)
+    {
+        CapabilitySet joined{maybeRequireCapability->capabilitySet};
+        joined.join(caps);
+        return !joined.isInvalid();
+    }
+
     void mergeNewCapability(
         CapabilitySet& currentSet,
         CapabilitySet& newSet,
@@ -23181,6 +23538,19 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
                     stageToJoin = entrypoint->capabilitySet
                                       ? entrypoint->capabilitySet->getTargetStage()
                                       : CapabilityAtom::Invalid;
+            }
+
+            // An instance of a class is a reference-counted heap object, which only host C++
+            // code can allocate and free, so every class requires the host C++ target, and its
+            // `[require]` attributes narrow that requirement further. If the attributes name
+            // only other targets, as in `[require(hlsl)] class`, the two have no target in
+            // common, and the requirement is the invalid set, which no target satisfies. We
+            // return the invalid set here because `nonDestructiveJoin` below leaves it out.
+            if (as<ClassDecl>(parent))
+            {
+                localDeclaredCaps.join(CapabilitySet(CapabilityName::cpu_host_cpp));
+                if (localDeclaredCaps.isInvalid())
+                    return localDeclaredCaps;
             }
         }
         else
@@ -23954,6 +24324,44 @@ void validateStructuredBufferElementType(SemanticsVisitor* visitor, VarDeclBase*
     }
 }
 
+/// Return `decl` if it is a class, or else the innermost class that contains it, or null if
+/// there is none. For example, the constructor of `class Counter` returns `Counter`.
+static ClassDecl* findEnclosingClassDecl(Decl* decl)
+{
+    for (Decl* current = decl; current; current = getParentDecl(current))
+    {
+        if (auto classDecl = as<ClassDecl>(current))
+            return classDecl;
+    }
+    return nullptr;
+}
+
+/// Add a note that explains, in terms of the language, why `decl` cannot be used for the target
+/// and stage in `setToFind`, when the reason is one that the capability names alone do not make
+/// clear. `decl` is the declaration that a capability error blames.
+///
+/// The notes this function knows are:
+/// * A class, or a member of one, on a target other than host C++. Every class requires
+///   `cpu_host_cpp` (see `getDeclaredCapabilitySet`), and the members of a class inherit that
+///   requirement. A user who writes `class` in shader code may expect the HLSL keyword, so the
+///   note says what a Slang class is and where it is supported.
+static void maybeProvideDetailedExplanationForCapabilityError(
+    CompilerOptionSet& optionSet,
+    DiagnosticSink* sink,
+    Decl* decl,
+    CapabilitySet const& setToFind)
+{
+    if (auto classDecl = findEnclosingClassDecl(decl);
+        classDecl && setToFind.isIncompatibleWith(CapabilityName::cpu_host_cpp))
+    {
+        maybeDiagnose(
+            sink,
+            optionSet,
+            DiagnosticCategory::Capability,
+            Diagnostics::ClassRequiresHostCpp{.decl = classDecl});
+    }
+}
+
 void diagnoseMissingCapabilityProvenance(
     CompilerOptionSet& optionSet,
     DiagnosticSink* sink,
@@ -24012,6 +24420,11 @@ void diagnoseMissingCapabilityProvenance(
             optionSet,
             DiagnosticCategory::Capability,
             Diagnostics::SeeDefinitionOf{.decl = referencedDecl});
+        maybeProvideDetailedExplanationForCapabilityError(
+            optionSet,
+            sink,
+            referencedDecl,
+            setToFind);
         // If we find a 'require' modifier, this is contributing to the overall capability
         // incompatibility. We should hint to the user that this declaration is problematic.
         if (auto requireCapabilityAttribute =

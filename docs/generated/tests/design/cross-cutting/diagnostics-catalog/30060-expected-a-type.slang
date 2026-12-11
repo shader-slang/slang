@@ -15,7 +15,7 @@
 // there makes the checker report that a type was expected, which the CHECK
 // pins by code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { int x = 0; x y; }
 
 //CHECK: E30060

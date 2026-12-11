@@ -5,10 +5,9 @@
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -validate-ir -DUINT_FLAGS=1 -matrix-layout-column-major
 //TEST:SIMPLE(filecheck=SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir -DUINT_FLAGS=1 -matrix-layout-column-major
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -validate-ir -matrix-layout-column-major
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute -validate-ir -matrix-layout-column-major
 //TEST:SIMPLE(filecheck=COMPILE): -target llvm-shader-ir -entry computeMain -stage compute -validate-ir -matrix-layout-column-major
-//TEST(compute):COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=RESULT): -compute -output-using-type -xslang -DUINT_FLAGS=1 -xslang -matrix-layout-column-major
-//TEST(compute, metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=RESULT): -compute -output-using-type -xslang -matrix-layout-column-major
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=RESULT): -compute -output-using-type -xslang -DUINT_FLAGS=1 -xslang -matrix-layout-column-major
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=RESULT): -compute -output-using-type -xslang -matrix-layout-column-major
 
 // Matrix and Boolean elements exercise buffer element legalization before a sized view is
 // converted to an unsized view. The resulting views must still agree about the element layout.
@@ -62,5 +61,4 @@ void computeMain()
 // METAL: struct _MatrixStorage_float2x3_ColMajornatural
 // METAL: array<packed_float2, int(3)> data
 // METAL: void update{{[_0-9]*}}(const _MatrixStorage_float2x3_ColMajornatural{{[_0-9]*}} device* views_sized{{[_0-9]*}}, const _MatrixStorage_float2x3_ColMajornatural{{[_0-9]*}} device* views_unsized{{[_0-9]*}}, bool device* writableFlags{{[_0-9]*}}, float device* writableOutput{{[_0-9]*}})
-// METALLIB: define void @computeMain
 // RESULT: 3.0

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
 
 // An unrecognized SPIR-V opcode in a `__target_intrinsic(spirv, ...)` snippet must be reported as
 // snippet-parsing-failed (E29000), not crash the compiler. Two calls to the same malformed

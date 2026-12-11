@@ -1,7 +1,7 @@
 // Callable dispatch is forbidden in any-hit and intersection stages, even through a helper.
 // Re-enable when stage-input parameter types propagate their capability requirements:
 // https://github.com/shader-slang/slang/issues/13579
-//DISABLE_DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK): -experimental-feature -no-codegen
+//DISABLE_TEST:SIMPLE(filecheck=CHECK): -experimental-feature -no-codegen
 //CHECK: error[E361
 //CHECK: error[E361
 

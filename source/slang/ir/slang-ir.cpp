@@ -4212,7 +4212,68 @@ IRInst* IRBuilder::emitDefaultConstructRaw(IRType* type)
     return emitIntrinsicInst(type, kIROp_DefaultConstruct, 0, nullptr);
 }
 
-IRInst* IRBuilder::emitDefaultConstruct(IRType* type, bool fallback)
+/// Emit a call to a new function that builds the default value of the array type `type` with a
+/// loop, and return the result of the call, or null if the elements have no default value.
+static IRInst* emitDefaultConstructArrayWithLoop(
+    IRBuilder& builder,
+    IRType* type,
+    IRArrayType* arrayType,
+    bool fallback,
+    const DefaultConstructLeafPolicy* leafPolicy)
+{
+    // Consider `Node[64]`, where `Node` is a class whose default value the leaf policy makes
+    // the null reference. The function we generate is:
+    //
+    //     func _defaultConstructArray() -> Array<Node, 64>
+    //     {
+    //         %array = var : Array<Node, 64>
+    //         for each %index below 64:
+    //             store(getElementPtr(%array, %index), nullptr)
+    //         return_val(load(%array))
+    //     }
+    //
+    // The loop has a function of its own, so that the code at the insertion point of `builder`
+    // gets a single `call` and keeps its control flow.
+    SLANG_ASSERT(builder.getBlock());
+    auto module = builder.getModule();
+    IRBuilder funcBuilder(module);
+    funcBuilder.setInsertInto(module->getModuleInst());
+    auto func = funcBuilder.createFunc();
+    func->setFullType(funcBuilder.getFuncType(0, nullptr, type));
+    funcBuilder.addNameHintDecoration(func, UnownedStringSlice("_defaultConstructArray"));
+    funcBuilder.setInsertInto(func);
+    funcBuilder.emitBlock();
+
+    auto element =
+        funcBuilder.emitDefaultConstruct(arrayType->getElementType(), fallback, leafPolicy);
+    if (!element)
+    {
+        func->removeAndDeallocate();
+        return nullptr;
+    }
+
+    auto array = funcBuilder.emitVar(type);
+    auto intType = funcBuilder.getIntType();
+    IRBlock* bodyBlock = nullptr;
+    IRBlock* breakBlock = nullptr;
+    auto index = emitLoopBlocks(
+        &funcBuilder,
+        funcBuilder.getIntValue(intType, 0),
+        funcBuilder.getIntValue(intType, getIntVal(arrayType->getElementCount())),
+        bodyBlock,
+        breakBlock);
+    funcBuilder.setInsertBefore(bodyBlock->getFirstOrdinaryInst());
+    funcBuilder.emitStore(funcBuilder.emitElementAddress(array, index), element);
+    funcBuilder.setInsertInto(breakBlock);
+    funcBuilder.emitReturn(funcBuilder.emitLoad(array));
+
+    return builder.emitCallInst(type, func, 0, nullptr);
+}
+
+IRInst* IRBuilder::emitDefaultConstruct(
+    IRType* type,
+    bool fallback,
+    const DefaultConstructLeafPolicy* leafPolicy)
 {
     IRType* actualType = type;
     for (;;)
@@ -4277,7 +4338,7 @@ IRInst* IRBuilder::emitDefaultConstruct(IRType* type, bool fallback)
                 auto operand = tupleType->getOperand(i);
                 if (as<IRAttr>(operand))
                     break;
-                auto inner = emitDefaultConstruct((IRType*)operand, fallback);
+                auto inner = emitDefaultConstruct((IRType*)operand, fallback, leafPolicy);
                 if (!inner)
                     return nullptr;
                 elements.add(inner);
@@ -4286,14 +4347,23 @@ IRInst* IRBuilder::emitDefaultConstruct(IRType* type, bool fallback)
         }
     case kIROp_StructType:
         {
+            // Fields of the same type share one default value. A struct that repeats a field
+            // type at every level of nesting then takes a number of instructions that follows
+            // the number of levels, not the number of leaf fields.
+            Dictionary<IRType*, IRInst*> fieldTypeToDefaultValue;
             List<IRInst*> elements;
             auto structType = as<IRStructType>(actualType);
             for (auto field : structType->getFields())
             {
                 auto fieldType = field->getFieldType();
-                auto inner = emitDefaultConstruct(fieldType, fallback);
-                if (!inner)
-                    return nullptr;
+                IRInst* inner = nullptr;
+                if (!fieldTypeToDefaultValue.tryGetValue(fieldType, inner))
+                {
+                    inner = emitDefaultConstruct(fieldType, fallback, leafPolicy);
+                    if (!inner)
+                        return nullptr;
+                    fieldTypeToDefaultValue.add(fieldType, inner);
+                }
                 elements.add(inner);
             }
             return emitMakeStruct(type, elements);
@@ -4303,7 +4373,21 @@ IRInst* IRBuilder::emitDefaultConstruct(IRType* type, bool fallback)
             auto arrayType = as<IRArrayType>(actualType);
             if (auto count = as<IRIntLit>(arrayType->getElementCount()))
             {
-                auto element = emitDefaultConstruct(arrayType->getElementType(), fallback);
+                // A caller with a leaf policy needs a value for every element, so a long array
+                // cannot become a single `DefaultConstruct` as it does below. We build it with
+                // a loop instead of listing its elements.
+                constexpr int maxCountToListWithLeafPolicy = 32;
+                if (leafPolicy && count->getValue() > maxCountToListWithLeafPolicy)
+                {
+                    return emitDefaultConstructArrayWithLoop(
+                        *this,
+                        type,
+                        arrayType,
+                        fallback,
+                        leafPolicy);
+                }
+                auto element =
+                    emitDefaultConstruct(arrayType->getElementType(), fallback, leafPolicy);
                 if (!element)
                     return nullptr;
                 List<IRInst*> elements;
@@ -4362,6 +4446,11 @@ IRInst* IRBuilder::emitDefaultConstruct(IRType* type, bool fallback)
         }
     default:
         break;
+    }
+    if (leafPolicy)
+    {
+        if (auto leafValue = leafPolicy->emitLeafValue(*this, type))
+            return leafValue;
     }
     if (fallback)
     {
@@ -5548,6 +5637,36 @@ IRParam* IRBuilder::emitParamAtHead(IRType* type)
 IRInst* IRBuilder::emitAllocObj(IRType* type)
 {
     return emitIntrinsicInst(type, kIROp_AllocObj, 0, nullptr);
+}
+
+IRInst* IRBuilder::emitRetain(IRInst* value)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_Retain, 1, &value);
+}
+
+IRInst* IRBuilder::emitRelease(IRInst* value)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_Release, 1, &value);
+}
+
+IRInst* IRBuilder::emitFreeObject(IRInst* value)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_FreeObject, 1, &value);
+}
+
+IRInst* IRBuilder::emitBeginDeinit(IRInst* object)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_BeginDeinit, 1, &object);
+}
+
+IRInst* IRBuilder::emitEndDeinit(IRInst* object)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_EndDeinit, 1, &object);
+}
+
+IRInst* IRBuilder::emitKeepAliveUntilHere(IRInst* value)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_KeepAliveUntilHere, 1, &value);
 }
 
 IRVar* IRBuilder::emitVar(IRType* type)
@@ -9717,6 +9836,10 @@ bool IRInst::mightHaveSideEffects(
     case kIROp_ConstexprNeg:
     case kIROp_ConstexprShl:
     case kIROp_ConstexprShr:
+    case kIROp_ConstexprShlTargetDefined:
+    case kIROp_ConstexprShrTargetDefined:
+    case kIROp_ConstexprDivTargetDefined:
+    case kIROp_ConstexprIRemTargetDefined:
     case kIROp_ConstexprBitAnd:
     case kIROp_ConstexprBitOr:
     case kIROp_ConstexprBitXor:

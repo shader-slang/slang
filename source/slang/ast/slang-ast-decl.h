@@ -816,6 +816,15 @@ class FuncDecl : public FunctionDeclBase
     FIDDLE(...)
 };
 
+/// The deinitializer of a class, written `__deinit { ... }`: a member function without
+/// parameters that the destroy function of the class calls before it frees an object. Its name
+/// is one that user code cannot spell, so nothing else can call it or refer to it.
+FIDDLE()
+class DeinitDecl : public FuncDecl
+{
+    FIDDLE(...)
+};
+
 FIDDLE()
 class SynthesizedFuncDecl : public FunctionDeclBase
 {
@@ -1253,6 +1262,24 @@ InterfaceDecl* findParentInterfaceDecl(Decl* decl);
 bool isGenericConstraintParameterDecl(Decl* decl);
 
 bool isLocalVar(const Decl* decl);
+
+/// The name of the member function that semantic checking adds to every class to destroy an
+/// instance once its last reference is released. User code cannot spell the name, so it never
+/// collides with a declared member.
+extern const UnownedStringSlice kClassDestroyFuncName;
+
+/// Return the destroy function of the class `classDecl`, or null if semantic checking has not
+/// added it yet.
+///
+/// Consider `class Node { int value; Node next; }`. Semantic checking adds a member
+/// `void $destroy()` with an empty body to `Node`, and lowering makes that body run the
+/// deinitializer of the class, if it declares one, and free the object.
+/// The function is an ordinary member, so it gets its linkage name, its generic parameters, and
+/// its import into another module the way every member function does.
+FuncDecl* findClassDestroyFunc(ClassDecl* classDecl);
+
+/// Return whether `decl` is the destroy function of a class; see `findClassDestroyFunc`.
+bool isClassDestroyFunc(Decl* decl);
 
 
 void addSiblingScopeForContainerDecl(ASTBuilder* builder, Scope* destScope, ContainerDecl* source);

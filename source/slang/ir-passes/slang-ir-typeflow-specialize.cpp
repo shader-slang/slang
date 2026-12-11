@@ -1,6 +1,7 @@
 #include "slang-ir-typeflow-specialize.h"
 
 #include "slang-ir-any-value-marshalling.h"
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-inst-pass-base.h"
 #include "slang-ir-lower-dynamic-dispatch-insts.h"
 #include "slang-ir-specialize.h"
@@ -1095,6 +1096,18 @@ struct TypeFlowSpecializationContext
         return builder.getSetTagType(set);
     }
 
+    // Returns the function type that `context` was declared with. A `SpecializeExistentialsInFunc`
+    // context has no function type of its own, so we use the type of the function that it binds.
+    //
+    IRFuncType* getDeclaredFuncType(IRInst* context)
+    {
+        if (auto existentialSpecializedFunc = as<IRSpecializeExistentialsInFunc>(context))
+            context = getFuncDefinitionForContext(existentialSpecializedFunc);
+        auto funcType = as<IRFuncType>(context->getDataType());
+        SLANG_RELEASE_ASSERT(funcType);
+        return funcType;
+    }
+
     IRInst* _tryGetInfo(InstWithContext element)
     {
         auto found = propagationMap.tryGetValue(element);
@@ -1605,17 +1618,14 @@ struct TypeFlowSpecializationContext
     void updateFuncReturnInfo(IRInst* callable, IRInst* returnInfo, WorkQueue<WorkItem>& workQueue)
     {
         // Don't update info if the callee has a concrete return type.
-        IRInst* callableForType = callable;
-        if (auto fwb = as<IRSpecializeExistentialsInFunc>(callable))
-            callableForType = getFuncDefinitionForContext(fwb);
-        auto callableFuncType = cast<IRFuncType>(callableForType->getDataType());
-        if (isConcreteType(callableFuncType->getResultType()))
+        auto declaredResultType = getDeclaredFuncType(callable)->getResultType();
+        if (isConcreteType(declaredResultType))
             return;
 
         auto existingReturnInfo = getFuncReturnInfo(callable);
         // Use the function's declared return type as union mask for structural union.
         auto newReturnInfo =
-            unionPropagationInfo(callableFuncType->getResultType(), existingReturnInfo, returnInfo);
+            unionPropagationInfo(declaredResultType, existingReturnInfo, returnInfo);
 
         if (!areInfosEqual(existingReturnInfo, newReturnInfo))
         {
@@ -2182,11 +2192,8 @@ struct TypeFlowSpecializationContext
                         // earlier `specializeDynamicInsts` run wrote there, which
                         // `makeInfoForConcreteType` returns unchanged.
                         //
-                        IRInst* calleeForType = targetCallee;
-                        if (auto fwb = as<IRSpecializeExistentialsInFunc>(targetCallee))
-                            calleeForType = getFuncDefinitionForContext(fwb);
                         auto concreteReturnType =
-                            cast<IRFuncType>(calleeForType->getDataType())->getResultType();
+                            getDeclaredFuncType(targetCallee)->getResultType();
                         if (isConcreteType(concreteReturnType))
                         {
                             IRBuilder builder(module);
@@ -4428,6 +4435,10 @@ struct TypeFlowSpecializationContext
         if (params.getCount() == 0)
             return false;
 
+        // An expanded pack parameter is removed in favor of one parameter per element, so its
+        // variable is no longer an argument, while the other parameters keep their identity.
+        auto originalParams = collectParams(func);
+
         IRBuilder builder(func);
         for (auto param : params)
         {
@@ -4450,6 +4461,7 @@ struct TypeFlowSpecializationContext
         }
 
         fixUpFuncType(func);
+        remapDebugVarArgIndices(func, originalParams.getArrayView());
         return true;
     }
 
@@ -6215,38 +6227,15 @@ struct TypeFlowSpecializationContext
             for (Index i = 0; i < paramInfos.getCount(); i++)
                 updateParamType(i, paramInfos[i]);
 
-            if (auto resultInfo = getFuncReturnInfo(context))
+            IRInst* resultInfo = getFuncReturnInfo(context);
+            if (!resultInfo)
             {
-                resultType = updateType(resultTypeUnionMask, resultType, (IRType*)resultInfo);
+                auto declaredResultType = getDeclaredFuncType(context)->getResultType();
+                SLANG_ASSERT(isGlobalInst(declaredResultType));
+                resultInfo =
+                    makeInfoForConcreteType(module, declaredResultType, resultTypeUnionMask);
             }
-            else if (auto funcType = as<IRFuncType>(context->getDataType()))
-            {
-                SLANG_ASSERT(isGlobalInst(funcType->getResultType()));
-                resultType = updateType(
-                    resultTypeUnionMask,
-                    resultType,
-                    (IRType*)makeInfoForConcreteType(
-                        module,
-                        funcType->getResultType(),
-                        resultTypeUnionMask));
-            }
-            else if (auto boundFuncContext = as<IRSpecializeExistentialsInFunc>(context))
-            {
-                auto baseFuncForType = getFuncDefinitionForContext(boundFuncContext);
-                auto funcType2 = cast<IRFuncType>(baseFuncForType->getDataType());
-                SLANG_ASSERT(isGlobalInst(funcType2->getResultType()));
-                resultType = updateType(
-                    resultTypeUnionMask,
-                    resultType,
-                    (IRType*)makeInfoForConcreteType(
-                        module,
-                        funcType2->getResultType(),
-                        resultTypeUnionMask));
-            }
-            else
-            {
-                SLANG_UNEXPECTED("Cannot determine result type for context");
-            }
+            resultType = updateType(resultTypeUnionMask, resultType, (IRType*)resultInfo);
         }
 
         module->getContainerPool().free(&calleesToProcess);
@@ -6320,22 +6309,9 @@ struct TypeFlowSpecializationContext
         IRType* resultType = nullptr;
         auto returnInfo = getFuncReturnInfo(callee);
         if (auto loweredResult = getLoweredType(returnInfo))
-        {
             resultType = loweredResult;
-        }
-        else if (auto funcType = as<IRFuncType>(callee->getDataType()))
-        {
-            resultType = funcType->getResultType();
-        }
-        else if (auto boundFunc = as<IRSpecializeExistentialsInFunc>(callee))
-        {
-            auto baseFunc = getFuncDefinitionForContext(boundFunc);
-            resultType = cast<IRFuncType>(baseFunc->getDataType())->getResultType();
-        }
         else
-        {
-            SLANG_UNEXPECTED("Cannot determine result type for callee");
-        }
+            resultType = getDeclaredFuncType(callee)->getResultType();
 
         // Handle set-specialized generics: add tag types for dynamic WitnessTableSet args.
         List<IRType*>& extraParamTypes = *module->getContainerPool().getList<IRType>();

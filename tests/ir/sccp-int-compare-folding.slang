@@ -1,5 +1,5 @@
-//TEST(compute):COMPARE_COMPUTE(targets=cpu+vk,filecheck-buffer=CHECK):-output-using-type -g0
-//TEST:SIMPLE(filecheck=FOLD):-target spirv-asm -entry computeMain -stage compute
+//TEST:COMPARE_COMPUTE(targets=cpu+vk,filecheck-buffer=CHECK):-output-using-type -g0
+//TEST:SIMPLE(filecheck=FOLD):-target spirv-asm -entry computeMain -stage compute -O0
 
 // IR SCCP folds integer and bool comparisons in the type of their operands. For each integer type
 // below, `lo` is less than `hi` when compared in that type, and greater than `hi` when compared
@@ -12,7 +12,8 @@
 //
 // The operands are local variables initialized with constants, which the front end does not fold,
 // so SCCP folds the comparisons during IR lowering, the same way for every target. The FOLD test
-// checks that no comparison is left in the SPIR-V. Each comparison stores 1 when true and 0 when
+// checks that no comparison is left in the SPIR-V. It uses `-O0` so that spirv-opt does not run and
+// cannot fold the comparisons in place of SCCP. Each comparison stores 1 when true and 0 when
 // false, and every type expects the same 12 results.
 //
 // The run uses `-g0` because SPIR-V emit cannot describe `intptr_t` and `uintptr_t` locals in

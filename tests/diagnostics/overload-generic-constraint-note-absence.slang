@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // Companion to issue #12965: only generic candidates rejected for an unsatisfied *constraint*
 // (interface conformance or a `where` clause) get a reason note. A generic rejected for a

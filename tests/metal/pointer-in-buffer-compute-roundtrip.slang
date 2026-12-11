@@ -1,6 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
-//TEST(metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):-render-features argument-buffer-tier-2 -output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):-render-features argument-buffer-tier-2 -output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
 
 // Runtime validation of three-level pointer chain (int*** -> int** -> int* -> int).
@@ -53,8 +52,6 @@ int derefTriple(Level3* s3)
 // CHECK: int device* device*
 
 // CHECK-LABEL: computeMain
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

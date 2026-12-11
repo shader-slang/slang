@@ -69,13 +69,15 @@ void nestedParameterBlockTestImpl(IDevice* device, UnitTestContext* context)
         createBuffer(device, 0, rhi::ResourceState::UnorderedAccess);
 
     Slang::ComPtr<IShaderObject> materialObject;
-    SLANG_CHECK(SLANG_SUCCEEDED(device->createShaderObject(
+    SLANG_CHECK(SLANG_SUCCEEDED(device->createShaderObjectFromType(
+        shaderProgram,
         slangReflection->findTypeByName("MaterialSystem"),
         ShaderObjectContainerType::None,
         materialObject.writeRef())));
 
     Slang::ComPtr<IShaderObject> sceneObject;
-    SLANG_CHECK(SLANG_SUCCEEDED(device->createShaderObject(
+    SLANG_CHECK(SLANG_SUCCEEDED(device->createShaderObjectFromType(
+        shaderProgram,
         slangReflection->findTypeByName("Scene"),
         ShaderObjectContainerType::None,
         sceneObject.writeRef())));
@@ -85,7 +87,8 @@ void nestedParameterBlockTestImpl(IDevice* device, UnitTestContext* context)
     cursor["scene"].setObject(sceneObject);
 
     Slang::ComPtr<IShaderObject> globalCB;
-    SLANG_CHECK(SLANG_SUCCEEDED(device->createShaderObject(
+    SLANG_CHECK(SLANG_SUCCEEDED(device->createShaderObjectFromType(
+        shaderProgram,
         cursor[0].getTypeLayout()->getType(),
         ShaderObjectContainerType::None,
         globalCB.writeRef())));

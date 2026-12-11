@@ -11,7 +11,7 @@
 
 // Pin `no-member-of-name-in-type` (30027) to its rendered code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 struct S { int x; };
 void main()
 {

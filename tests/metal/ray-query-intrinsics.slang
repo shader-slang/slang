@@ -1,6 +1,5 @@
 //TEST:SIMPLE(filecheck=MTL): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=LIB): -target metallib -stage compute -entry computeMain
-//TEST(metal):COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -render-feature ray-query
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHECK):-output-using-type -render-feature ray-query
 
 // MTL-DAG: get_candidate_instance_id
 // MTL-DAG: get_candidate_user_instance_id
@@ -22,8 +21,6 @@
 // MTL-DAG: get_committed_triangle_barycentric_coord
 // MTL-DAG: get_committed_object_to_world_transform
 // MTL-DAG: get_committed_world_to_object_transform
-
-// LIB: computeMain
 
 //TEST_INPUT: set accelStruct = AccelerationStructure
 uniform RaytracingAccelerationStructure accelStruct;

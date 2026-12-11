@@ -2,7 +2,7 @@
 // initializer is evaluated in the function that uses the constant, where constant propagation
 // reports the division by zero at the call.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target cuda -entry computeMain -stage compute
 
 [__readNone]
 [ForceInline]

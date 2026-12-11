@@ -124,6 +124,39 @@ void DeviceCache::enterGroup(const char* group)
     currentGroup = group;
 }
 
+void DeviceCache::releaseDevicesOfType(rhi::DeviceType deviceType)
+{
+    std::lock_guard<std::mutex> lock(getMutex());
+    auto& deviceCache = getDeviceCache();
+    for (auto it = deviceCache.begin(); it != deviceCache.end();)
+    {
+        if (it->first.deviceType == deviceType)
+        {
+            it = deviceCache.erase(it);
+            getStats().evictions++;
+        }
+        else
+        {
+            ++it;
+        }
+    }
+}
+
+void DeviceCache::releaseDevice(rhi::IDevice* device)
+{
+    std::lock_guard<std::mutex> lock(getMutex());
+    auto& deviceCache = getDeviceCache();
+    for (auto it = deviceCache.begin(); it != deviceCache.end(); ++it)
+    {
+        if (it->second.device.get() == device)
+        {
+            deviceCache.erase(it);
+            getStats().evictions++;
+            return;
+        }
+    }
+}
+
 SlangResult DeviceCache::acquireDevice(
     const rhi::DeviceDesc& desc,
     rhi::IDevice** outDevice,
@@ -134,19 +167,6 @@ SlangResult DeviceCache::acquireDevice(
 
     *outDevice = nullptr;
     *outBridge = nullptr;
-
-    // CUDA is not cached (crashes); each call gets a fresh device wired to a fresh bridge.
-    if (desc.deviceType == rhi::DeviceType::CUDA)
-    {
-        Slang::RefPtr<renderer_test::CoreToRHIDebugBridge> bridge =
-            renderer_test::createRetainedCoreToRHIDebugBridge();
-        rhi::DeviceDesc localDesc = desc;
-        localDesc.debugCallback = bridge.Ptr();
-        SlangResult result = rhi::getRHI()->createDevice(localDesc, outDevice);
-        if (SLANG_SUCCEEDED(result))
-            *outBridge = bridge;
-        return result;
-    }
 
     std::lock_guard<std::mutex> lock(getMutex());
     auto& deviceCache = getDeviceCache();

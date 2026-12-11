@@ -15,7 +15,7 @@
 // CHECK pins the undefined-identifier error and its message, and exhaustive
 // mode turns "no suggestion note came with it" into part of the assertion.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

@@ -14,7 +14,7 @@
 // IBar", which the language spells with an inheritance clause instead, so the
 // constraint form has to be refused. CHECK pins E30427 on the `This` subject.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IBar
 {

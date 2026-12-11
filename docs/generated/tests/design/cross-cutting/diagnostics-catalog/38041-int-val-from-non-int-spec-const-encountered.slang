@@ -14,7 +14,7 @@
 // Using a float specialization constant as an array dimension
 // requires int-folding the non-int spec const, triggering E38041.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -emit-spirv-directly -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -emit-spirv-directly -stage compute -entry main
 
 [SpecializationConstant]
 const float f = 4.0;

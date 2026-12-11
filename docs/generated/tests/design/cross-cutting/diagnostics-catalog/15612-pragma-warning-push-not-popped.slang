@@ -15,7 +15,7 @@
 // stack unbalanced at end of translation. The CHECK pins the not-popped
 // warning code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 #pragma warning(push)
 void main() {}
 

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -Gec -no-codegen
+//TEST:SIMPLE(diag=CHECK): -Gec -no-codegen
 
 // Compatibility permits rebinding a direct resource through its mutable shadow. Explicit parameter
 // groups and legacy-buffer contents remain read-only aliases, so their writes must be rejected.

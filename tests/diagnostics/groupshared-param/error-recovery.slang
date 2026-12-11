@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 // An undefined name passed to an `out`, `inout` or `groupshared` parameter reaches the checks that
 // ask which storage an argument names (errors 30711 and 38039). Error recovery leaves such an

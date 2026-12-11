@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Verify a recursive PackBranch shape used through a method call on a
 // ParameterBlock-backed value is rejected as a cyclic type instead of

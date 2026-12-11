@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Verify an infinitely growing recursive field type fails cleanly during
 // lowering instead of recursing indefinitely through ctor/layout paths.

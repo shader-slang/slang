@@ -14,7 +14,7 @@
 // `[constref]` on a `[Differentiable]` member method of a
 // differentiable type triggers E38036.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S : IDifferentiable
 {

@@ -2741,6 +2741,7 @@ struct ForwardDiffTranslationContext
         case kIROp_NonUniformResourceIndex:
         case kIROp_IsType:
         case kIROp_StaticAssert:
+        case kIROp_DeferredClassReferenceCheck:
         case kIROp_ImageSubscript:
         case kIROp_ImageLoad:
         case kIROp_ImageStore:
@@ -2811,6 +2812,11 @@ struct ForwardDiffTranslationContext
             // existential object but with a dzero() for it's value.
             //
         case kIROp_CreateExistentialObject:
+            return translateNonDiffInst(builder, origInst);
+
+            // A `keepAliveUntilHere` marks where a local variable goes out of scope and
+            // computes nothing, so the primal code keeps it and it has no derivative.
+        case kIROp_KeepAliveUntilHere:
             return translateNonDiffInst(builder, origInst);
 
         case kIROp_StructKey:

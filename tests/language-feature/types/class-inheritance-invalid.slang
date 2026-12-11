@@ -4,7 +4,7 @@
 // This diagnostic emits identical summary and span text as one match, so pin its code and severity
 // instead of adding a second message annotation that cannot bind.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct MyStruct
 {

@@ -27,7 +27,6 @@ jobs:
       runs-on: '["ubuntu-22.04"]'
       container: ghcr.io/shader-slang/slang-linux-clang-ci:v1.0.1
       build-llvm: true
-      server-count: 1
     secrets: inherit
 
   coverage-macos:
@@ -39,7 +38,6 @@ jobs:
       config: relwithdebinfo
       runs-on: '["macos-latest"]'
       build-llvm: true
-      server-count: 1
     secrets: inherit
 
   coverage-windows:
@@ -51,7 +49,6 @@ jobs:
       config: relwithdebinfo
       runs-on: '["windows-latest"]'
       build-llvm: true
-      server-count: 1
     secrets: inherit
 
   merge-and-deploy:

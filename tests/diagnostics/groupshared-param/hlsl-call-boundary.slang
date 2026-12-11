@@ -6,8 +6,8 @@
 // optimization at every optimization level, so the second run repeats the first with
 // `-minimum-slang-optimization`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=HLSL):-target hlsl -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=HLSL):-target hlsl -entry computeMain -stage compute -minimum-slang-optimization
+//TEST:SIMPLE(diag=HLSL):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=HLSL):-target hlsl -entry computeMain -stage compute -minimum-slang-optimization
 
 RWStructuredBuffer<uint> outputBuffer;
 

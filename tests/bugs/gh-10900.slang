@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE:
+//TEST:SIMPLE:
 interface IBar
 {
 }

@@ -1,6 +1,6 @@
 // groupshared.slang
 
-//TEST(compute):COMPARE_COMPUTE(targets=all-cpu-llvm):-shaderobj
+//TEST:COMPARE_COMPUTE(targets=all-cpu-llvm):-shaderobj
 //TEST:COMPARE_COMPUTE(targets=vk+dx12+cuda):
 // Not supported in LLVM: barriers are not currently available
 

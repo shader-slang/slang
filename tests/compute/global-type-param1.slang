@@ -1,4 +1,4 @@
-//DISABLED_TEST(smoke,compute):COMPARE_COMPUTE:
+//DISABLE_TEST:COMPARE_COMPUTE:
 
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBufer
@@ -30,7 +30,7 @@ struct Impl : IBase
 
 cbuffer C
 {
-    float base0; // = 0.5    
+    float base0; // = 0.5
 }
 
 Texture2D tex1;  // = 0.0

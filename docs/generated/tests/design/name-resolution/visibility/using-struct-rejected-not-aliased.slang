@@ -17,7 +17,7 @@
 // message text naming the resolved type, which shows the argument was
 // resolved and then rejected for not being namespace-like.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct SomeStruct
 {

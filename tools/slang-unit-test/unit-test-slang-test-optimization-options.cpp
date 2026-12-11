@@ -365,3 +365,47 @@ SLANG_UNIT_TEST(slangTestDefaultOptimizationOverride, NoRenderApi)
         SLANG_CHECK(cmdLine.m_args[2] == "-metal");
     }
 }
+
+SLANG_UNIT_TEST(slangTestExtraSlangArgs, NoRenderApi)
+{
+    SLANG_CHECK(SlangTest::isSlangTestDebugLevelArg(UnownedStringSlice("-g0")));
+    SLANG_CHECK(SlangTest::isSlangTestDebugLevelArg(UnownedStringSlice("-g3")));
+    SLANG_CHECK(!SlangTest::isSlangTestDebugLevelArg(UnownedStringSlice("-g")));
+    SLANG_CHECK(!SlangTest::isSlangTestDebugLevelArg(UnownedStringSlice("-g4")));
+    SLANG_CHECK(!SlangTest::isSlangTestDebugLevelArg(UnownedStringSlice("-gdwarf")));
+
+    List<String> extraArgs;
+    extraArgs.add("-g3");
+    extraArgs.add("-obfuscate");
+
+    // The extra options go to the front, in order, so they cannot be consumed as the argument of
+    // a trailing option that a diagnostic test leaves dangling.
+    {
+        CommandLine cmdLine;
+        cmdLine.addArg("test.slang");
+        cmdLine.addArg("-target");
+
+        SlangTest::addExtraSlangArgs(cmdLine, extraArgs);
+
+        SLANG_CHECK(cmdLine.m_args.getCount() == 4);
+        SLANG_CHECK(cmdLine.m_args[0] == "-g3");
+        SLANG_CHECK(cmdLine.m_args[1] == "-obfuscate");
+        SLANG_CHECK(cmdLine.m_args[2] == "test.slang");
+        SLANG_CHECK(cmdLine.m_args[3] == "-target");
+    }
+
+    // A render-test command gets each extra option in its own -Xslang pair.
+    {
+        CommandLine cmdLine;
+        cmdLine.addArg("-vk");
+
+        SlangTest::addExtraRenderTestSlangArgs(cmdLine, extraArgs);
+
+        SLANG_CHECK(cmdLine.m_args.getCount() == 5);
+        SLANG_CHECK(cmdLine.m_args[0] == "-Xslang");
+        SLANG_CHECK(cmdLine.m_args[1] == "-g3");
+        SLANG_CHECK(cmdLine.m_args[2] == "-Xslang");
+        SLANG_CHECK(cmdLine.m_args[3] == "-obfuscate");
+        SLANG_CHECK(cmdLine.m_args[4] == "-vk");
+    }
+}

@@ -1,7 +1,7 @@
 // TriHit and CurveHit are both given explicit conformance ID 0 for IHit. Only one of them could
 // be reached from ID 0, so the compiler reports the collision instead of silently dropping one.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain -conformance "TriHit:IHit=0" -conformance "CurveHit:IHit=0"
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain -conformance "TriHit:IHit=0" -conformance "CurveHit:IHit=0"
 
 interface IHit
 {

@@ -333,7 +333,7 @@ def generateRejectionTestFile(pairs):
 // Each pair's conversion costs tie in both directions and neither side is
 // `bool` (which loses its ties by the compatibility rule), so neither type
 // is better and inference fails instead of picking a side (issue #10164).
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void joinArgs<T>(T a, T b)
 {{

@@ -747,7 +747,10 @@ void initCommandOptions(CommandOptions& options)
         {OptionKind::SkipSPIRVValidation,
          "-skip-spirv-validation",
          nullptr,
-         "Skips spirv validation."},
+         "Skips spirv validation. (Will be deprecated; in favor of "
+         "-validate-with-downstream-compiler) "
+         "It cannot be combined with `-validate-with-downstream-compiler`; `slangc` reports an "
+         "error for that pair."},
         {OptionKind::ValidateWithDownstreamCompiler,
          "-validate-with-downstream-compiler",
          nullptr,
@@ -757,7 +760,8 @@ void initCommandOptions(CommandOptions& options)
          "`wgsl`, NVRTC for `cuda`, and the C++ compiler for `cpp`. "
          "The exit code is not 0 if the downstream tool is not available, cannot run, or reports "
          "an error, or if the target has no downstream tool. "
-         "`-skip-spirv-validation` has priority over this option for SPIR-V targets."},
+         "NVRTC compiles only device code, so a `cuda` shader with host code, such as a "
+         "function with the `CudaHost` attribute, fails with this option."},
         {OptionKind::SourceEmbedStyle,
          "-source-embed-style",
          "-source-embed-style <source-embed-style>",
@@ -4830,6 +4834,16 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
     // option post-processing (e.g., entry point validation) use the correct settings
     // such as rich diagnostics and machine-readable output.
     applySettingsToDiagnosticSink(m_requestImpl->getSink(), m_sink, linkage->m_optionSet);
+
+    // `-validate-with-downstream-compiler` asks for validation and `-skip-spirv-validation` turns
+    // it off, so the two options contradict each other. We reject the pair instead of letting one
+    // silently win, in either order on the command line.
+    if (linkage->m_optionSet.getBoolOption(CompilerOptionName::ValidateWithDownstreamCompiler) &&
+        linkage->m_optionSet.getBoolOption(CompilerOptionName::SkipSPIRVValidation))
+    {
+        m_sink->diagnose(Diagnostics::ConflictingValidationOptions{});
+        return SLANG_FAIL;
+    }
 
     if (m_compileCoreModule)
     {

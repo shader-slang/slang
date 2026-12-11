@@ -1,10 +1,10 @@
 // constexpr.slang
-//TEST(compute):COMPARE_COMPUTE_EX(targets=all-cuda-llvm):-gcompute -shaderobj
-//DISABLED://TEST(compute, vulkan):COMPARE_COMPUTE_EX:-vk -gcompute -shaderobj
+//TEST:COMPARE_COMPUTE_EX(targets=all-cuda-llvm):-gcompute -shaderobj
+//DISABLED://TEST:COMPARE_COMPUTE_EX:-vk -gcompute -shaderobj
 //TEST:COMPARE_COMPUTE_EX(targets=metal):-gcompute
 //TEST:COMPARE_COMPUTE_EX(targets=wgpu):-gcompute
 // Not supported in LLVM: textures are not currently available
-//DISABLE_TEST(compute):COMPARE_COMPUTE:-llvm -gcompute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE:-llvm -gcompute -shaderobj
 
 //TEST_INPUT: Texture2D(size=4, content = one):name tex
 //TEST_INPUT: Sampler:name samp

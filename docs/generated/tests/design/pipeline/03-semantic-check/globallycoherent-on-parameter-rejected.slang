@@ -16,7 +16,7 @@
 // accepted, which is the half that shows `-allow-glsl` is not what admits it;
 // exhaustive mode asserts the field draws no diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 struct G { globallycoherent int a; }
 
