@@ -52,7 +52,7 @@ void MetalSourceEmitter::_emitHLSLParameterGroup(
     // this.
     SLANG_UNUSED(varDecl);
     SLANG_UNUSED(type);
-    SLANG_ASSERT(!"Metal does not allow shader parameters declared as global variables.");
+    SLANG_UNEXPECTED("Metal does not allow shader parameters declared as global variables.");
 }
 
 void MetalSourceEmitter::_emitHLSLTextureType(IRTextureTypeBase* texType)

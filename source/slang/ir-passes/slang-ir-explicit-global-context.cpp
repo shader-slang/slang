@@ -384,6 +384,16 @@ struct IntroduceExplicitGlobalContextPass
             replaceUsesOfGlobalVar(globalVar);
         }
 
+        // Remove lowered Metal globals that -preserve-params would otherwise retain.
+        if (isMetalTarget(m_target))
+        {
+            for (auto globalParam : m_globalParams)
+            {
+                SLANG_ASSERT(!globalParam.globalParam->firstUse);
+                globalParam.globalParam->removeAndDeallocate();
+            }
+        }
+
         // SPIRV requires a correct IR func-type to emit properly
         if (m_options.requiresFuncTypeCorrection())
         {
