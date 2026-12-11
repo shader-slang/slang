@@ -89,6 +89,15 @@ SLANG_UNIT_TEST(sourceFileProvidesEndGuard, NoRenderApi)
     SLANG_CHECK_ABORT(padded);
     auto* shared = sourceManager.createSourceFileWithBlob(path, padded);
     SLANG_CHECK(shared->getContentBlob() == padded.get());
+
+    // A zero in spare list capacity does not certify an end guard.
+    List<uint8_t> bytes = {'g', 'u', 'a', 'r', 'd', 0};
+    bytes.setCount(5);
+    auto listBlob = ListBlob::moveCreate(bytes);
+    auto* copiedList = sourceManager.createSourceFileWithBlob(path, listBlob);
+    SLANG_CHECK_ABORT(copiedList->getContent() == "guard");
+    SLANG_CHECK_ABORT(copiedList->getContentBlob() != listBlob.get());
+    SLANG_CHECK(*copiedList->getContent().end() == '\0');
 }
 
 SLANG_UNIT_TEST(sourceFileDecodedEndGuardPreservesZeroBytes, NoRenderApi)

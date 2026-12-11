@@ -215,7 +215,7 @@ void* ListBlob::castAs(const SlangUUID& guid)
 void* ListBlob::getObject(const Guid& guid)
 {
     // If the data is terminated return the pointer
-    if (_requestsTerminatedBytes(guid))
+    if (guid == SlangTerminatedChars::getTypeGuid())
     {
         const auto count = m_data.getCount();
         if (m_data.getCapacity() > count)
