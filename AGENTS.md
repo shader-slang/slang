@@ -196,7 +196,7 @@ Follow the principled path, not the minimal-edit-distance path.
   pass, lowering, type legalization, specialization, or the AST/IR representation). Trace it there.
 - Question every change. For a behavioral implementation change, if you cannot name a test that fails without it, the change probably should not exist.
   Ask whether the problem is telling you the direction or representation is flawed.
-  A naming, contract, decomposition, or explanation correction can be necessary without changing runtime behavior; justify it by the clarity requirement the current code fails to satisfy.
+  For a correction that preserves behavior, identify the clarity requirement that the existing name, contract, decomposition, or explanation fails to meet.
 - Do not mask. A guard, null-check, or special case that papers over malformed AST/IR/witness-table
   data is a band-aid hiding a representation bug. Make the representation correct so consumers stay
   simple.
@@ -239,9 +239,9 @@ high-risk until you can prove they are the right layer:
 - Guards that silently return a default value for an "impossible" shape. Use an assertion when the
   shape is truly out of contract; otherwise explain why the shape is valid input and add coverage.
 
-Start each review by making a short inventory of every new helper/fallback/special case in the
-diff. For each entry, record whether it survives, is reverted, or needs a producer-side fix. For
-every flagged change, write down the input-shape audit before keeping it:
+Begin the review by listing each new helper, fallback, and special case alongside any existing mechanism it overlaps with.
+Record the justification described in step 5 for each entry and whether it remains, was reverted, or was replaced by a producer-side fix.
+Run the full audit for every flagged entry before keeping it.
 
 1. What exact shape reaches this code? Include a concrete example and the producing function.
 2. Is that shape canonical and intentionally allowed, or is it an accidental alternative spelling?
@@ -249,9 +249,9 @@ every flagged change, write down the input-shape audit before keeping it:
    `substitute`/`resolve`/canonicalization path?
 4. What semantic source of truth already exists, and is this code rebuilding syntax or structural
    shape from it instead of preserving it?
-5. Which test fails if this change is removed, and does that test prove this layer is responsible?
-   Do the revert drill when practical: remove the helper/special case, run the smallest failing
-   test, and use the failure to identify the real producer-consumer break.
+5. For a behavioral change, name the test that fails without it and trace the failure to the layer that owns the behavior.
+   When practical, remove the helper or special case and run the smallest failing test to check the producer-to-consumer trace.
+   For a clarity-only change, identify the requirement the change satisfies and explain how it preserves behavior.
 6. Can the special case be replaced by an assertion plus a producer-side fix, or by reusing an
    existing helper?
 
