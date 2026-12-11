@@ -1,5 +1,14 @@
 //TEST:COMPARE_COMPUTE(targets=cpu+vk,filecheck-buffer=CHECK):-output-using-type
 
+// Test that IR SCCP folds an integer-to-floating-point conversion in the source integer type
+// (gh-14833). `IRIntLit` stores a `uint64_t` with the top bit set as a negative `IRIntegerValue`,
+// and the fold used to convert that stored value as signed, so `float(0xFFFFFFFFFFFFFFFFull)`
+// folded to -1.0. A folded conversion must give the same value as the conversion at run time.
+//
+// Outputs 0, 1, 2 and 4 are unsigned conversions that SCCP folds. Output 3 converts the same
+// `uint64_t` value at run time, as the reference. Outputs 5 and 6 fold negative `int64_t`
+// constants, which take the signed branch of the fold.
+
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;
 
