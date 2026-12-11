@@ -705,30 +705,30 @@ SLANG_UNIT_TEST(functionReflectionSpecializeGroupSharedAndOutParams, NoRenderApi
     SLANG_CHECK(getTypeFullName(specWriteBack->getReturnType()) == "float");
 }
 
-// Verify reflection specialization for parameter modes that can use the caller's storage. We
-// use interface metadata from both a name and a field and test inference and explicit `IFoo`.
+// Verify reflection specialization for parameter modes that can use the caller's storage.
+// Inference selects the opened payload type. An explicit `dyn IFoo` argument fixes the parameter
+// type to the box. We exercise both paths with `IFoo` from name lookup and `dyn IFoo` from a field.
 SLANG_UNIT_TEST(functionReflectionSpecializeInterfaceArgumentsAcrossParameterModes, NoRenderApi)
 {
     const char* source = R"(
-        // Overload resolution opens arguments of type `IFoo` before inferring `T`.
         interface IFoo { int get(); }
+        struct Holder { dyn IFoo value; }
 
-        // We reflect `Holder.value` to obtain the interface type through a field lookup.
-        struct Holder { IFoo value; }
-
-        public int readShared<T : IFoo>(int value, groupshared T x) { return value; }
-        public int readSharedConst<T : IFoo>(int value, const groupshared T x) { return value; }
+        public int readShared<T>(int value, groupshared T x) { return value; }
+        public int readSharedConst<T>(int value, const groupshared T x) { return value; }
 
         // The test only inspects function metadata, so the body leaves `x` uninitialized.
         #pragma warning(disable: 41018)
-        public int passOut<T : IFoo>(int value, out T x) { return value; }
+        public int passOut<T>(int value, out T x) { return value; }
         #pragma warning(default: 41018)
 
-        public int passInOut<T : IFoo>(int value, inout T x) { return value; }
-        public int passRef<T : IFoo>(int value, __ref T x) { return value; }
-        public int passRefReadOnly<T : IFoo>(int value, __ref_readonly T x) { return value; }
-        public int passRefWriteOnly<T : IFoo>(int value, __ref_writeonly T x) { return value; }
-        public int passConstRef<T : IFoo>(int value, __constref T x) { return value; }
+        public int passInOut<T>(int value, inout T x) { return value; }
+        public int passRef<T>(int value, __ref T x) { return value; }
+        public int passRefReadOnly<T>(int value, __ref_readonly T x) { return value; }
+        public int passRefWriteOnly<T>(int value, __ref_writeonly T x) { return value; }
+        public int passConstRef<T>(int value, __constref T x) { return value; }
+
+        public int readSharedConstrained<T : IFoo>(int value, groupshared T x) { return value; }
         )";
 
     ComPtr<slang::IGlobalSession> globalSession;
@@ -738,16 +738,18 @@ SLANG_UNIT_TEST(functionReflectionSpecializeInterfaceArgumentsAcrossParameterMod
     targetDesc.format = SLANG_HLSL;
     targetDesc.profile = globalSession->findProfile("sm_5_0");
 
-    // The read-only and write-only reference modifiers are experimental.
-    slang::CompilerOptionEntry experimentalFeature = {};
-    experimentalFeature.name = slang::CompilerOptionName::ExperimentalFeature;
-    experimentalFeature.value.kind = slang::CompilerOptionValueKind::Int;
-    experimentalFeature.value.intValue0 = 1;
+    // The read-only and write-only reference modifiers are experimental. Under Slang 2026,
+    // reflection can form a box from bare interface metadata when resolving a call.
+    const slang::CompilerOptionEntry options[] = {
+        {.name = slang::CompilerOptionName::ExperimentalFeature, .value = {.intValue0 = 1}},
+        {.name = slang::CompilerOptionName::LanguageVersion,
+         .value = {.intValue0 = SLANG_LANGUAGE_VERSION_2026}},
+    };
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
     sessionDesc.targets = &targetDesc;
-    sessionDesc.compilerOptionEntryCount = 1;
-    sessionDesc.compilerOptionEntries = &experimentalFeature;
+    sessionDesc.compilerOptionEntryCount = SLANG_COUNT_OF(options);
+    sessionDesc.compilerOptionEntries = options;
     ComPtr<slang::ISession> session;
     SLANG_CHECK_ABORT(globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);
 
@@ -761,34 +763,49 @@ SLANG_UNIT_TEST(functionReflectionSpecializeInterfaceArgumentsAcrossParameterMod
 
     auto interfaceType = layout->findTypeByName("IFoo");
     SLANG_CHECK_ABORT(interfaceType != nullptr);
+    auto boxType = layout->findTypeByName("dyn IFoo");
+    SLANG_CHECK_ABORT(boxType != nullptr);
     auto holderType = layout->findTypeByName("Holder");
     SLANG_CHECK_ABORT(holderType != nullptr);
     auto valueField = holderType->getFieldByIndex(0);
     SLANG_CHECK_ABORT(valueField != nullptr);
     auto fieldType = valueField->getType();
-    SLANG_CHECK_ABORT(fieldType != nullptr);
+    SLANG_CHECK_ABORT(fieldType == boxType);
     auto intType = layout->findTypeByName("int");
     SLANG_CHECK_ABORT(intType != nullptr);
 
     slang::TypeReflection* reflectedTypes[] = {interfaceType, fieldType};
-    const char* functionNames[] = {
-        "readShared",
-        "readSharedConst",
-        "passOut",
-        "passInOut",
-        "passRef",
-        "passRefReadOnly",
-        "passRefWriteOnly",
-        "passConstRef",
-    };
-    for (auto functionName : functionNames)
+    // Each function is tested with an inferred type and an explicit box type argument.
+    struct FunctionCase
     {
-        for (bool specifyInterfaceType : {true, false})
+        const char* name;
+        bool requiresConformanceToIFoo = false;
+    };
+    const FunctionCase functionCases[] = {
+        {"readShared"},
+        {"readSharedConst"},
+        {"passOut"},
+        {"passInOut"},
+        {"passRef"},
+        {"passRefReadOnly"},
+        {"passRefWriteOnly"},
+        {"passConstRef"},
+        {.name = "readSharedConstrained", .requiresConformanceToIFoo = true},
+    };
+    for (const auto& functionCase : functionCases)
+    {
+        for (bool specifyBoxType : {true, false})
         {
-            String lookupName = functionName;
-            if (specifyInterfaceType)
-                lookupName.append("<IFoo>");
+            String lookupName = functionCase.name;
+            if (specifyBoxType)
+                lookupName.append("<dyn IFoo>");
             auto function = layout->findFunctionByName(lookupName.getBuffer());
+            if (specifyBoxType && functionCase.requiresConformanceToIFoo)
+            {
+                // The box stores the payload's conformance. The constraint applies to `T` itself.
+                SLANG_CHECK(function == nullptr);
+                continue;
+            }
             SLANG_CHECK_ABORT(function != nullptr);
 
             for (auto reflectedType : reflectedTypes)
@@ -800,15 +817,20 @@ SLANG_UNIT_TEST(functionReflectionSpecializeInterfaceArgumentsAcrossParameterMod
                 SLANG_CHECK_ABORT(returnType != nullptr);
                 SLANG_CHECK(getTypeFullName(returnType) == "int");
 
-                // Inference selects the opened type, a strict subtype of `IFoo`.
-                // An explicit specialization uses `IFoo` itself as the parameter type.
                 auto parameter = specializedFunction->getParameterByIndex(1);
                 SLANG_CHECK_ABORT(parameter != nullptr);
                 auto parameterType = parameter->getType();
                 SLANG_CHECK_ABORT(parameterType != nullptr);
-                SLANG_CHECK(layout->isSubType(parameterType, interfaceType));
-                SLANG_CHECK(
-                    layout->isSubType(interfaceType, parameterType) == specifyInterfaceType);
+                if (specifyBoxType)
+                {
+                    SLANG_CHECK(parameterType == boxType);
+                }
+                else
+                {
+                    // Inference selects the opened payload type, a strict subtype of `IFoo`.
+                    SLANG_CHECK(layout->isSubType(parameterType, interfaceType));
+                    SLANG_CHECK(!layout->isSubType(interfaceType, parameterType));
+                }
             }
         }
     }

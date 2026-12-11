@@ -835,10 +835,9 @@ static QualType getParamQualType(Type* paramType)
 }
 
 // Return whether final coercion can use the opened form of a reflection argument.
-// For `read<T : IFoo>(__ref T x)`, inference can bind `T` to the
-// `ExtractExistentialType` that `openExistential` creates for the `IFoo` argument. Reflection
-// supplies only type metadata, so final coercion can use that type without needing a storage
-// location.
+// For `read<T>(__ref T x)`, inference can bind `T` to the `ExtractExistentialType` that
+// `openExistential` creates for a `dyn IFoo` argument. Reflection supplies only type metadata,
+// so final coercion can use the opened argument without needing a storage location.
 static bool canUseOpenedReflectionArgument(
     ParamDecl* param,
     Type* paramType,
@@ -849,8 +848,9 @@ static bool canUseOpenedReflectionArgument(
     if (getParamPassingMode(param) == ParamPassingMode::In)
         return false;
 
-    // An explicit specialization such as `read<IFoo>` still expects the original interface
-    // value. We use the opened argument only when its type is the matched parameter type.
+    // `ResolveInvoke` has restored the box argument for this reference mode. An explicit
+    // specialization such as `read<dyn IFoo>` keeps that argument because its parameter type
+    // differs from the opened type.
     return paramType->equals(openedArg->type.type);
 }
 
