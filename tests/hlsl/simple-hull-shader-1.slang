@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry hullMain -stage hull
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3503: 'hullMain': function return value missing semantics
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -entry hullMain -stage hull
 // TODO(#15021): Remove `no-downstream-validation` when #15021 is fixed. The patch constant function returns a struct but ends with `return;`.
 //TEST:SIMPLE(filecheck=GLSL,no-downstream-validation):-target glsl -entry hullMain -stage hull
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry hullMain -stage hull

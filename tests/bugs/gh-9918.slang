@@ -5,7 +5,8 @@
 // TODO(#15027): Remove `no-downstream-validation` when #15027 is fixed.
 // A helper function writes the mesh indices, and it comes before `layout(triangles) out;`.
 //TEST:SIMPLE(filecheck=CHECK_GLSL,no-downstream-validation): -target glsl -entry entry_mesh
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -entry entry_mesh
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: : error : error X3506: unrecognized compiler target 'ms_5_1'
+//TEST:SIMPLE(filecheck=CHECK_HLSL,no-downstream-validation): -target hlsl -entry entry_mesh
 
 // BorrowInOut/E54005 coverage for write-only mesh output reads lives in
 // tests/diagnostics/mesh-shader-output-read.slang. This test covers mesh-output

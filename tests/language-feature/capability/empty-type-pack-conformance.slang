@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=EMPTY): -target hlsl -whole-program
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: downstream compiler 'fxc' doesn't support whole program compilation
+//TEST:SIMPLE(filecheck=EMPTY,no-downstream-validation): -target hlsl -whole-program
 //TEST:SIMPLE(diag=NONEMPTY,non-exhaustive): -target hlsl -whole-program -DNONEMPTY_PACK=1
 
 // An empty element-wise constraint carries no target requirement. A nonempty pack must

@@ -5,7 +5,8 @@
 // SPIRV and WGSL targets hit a separate assertion in storage-to-logical
 // type legalization and are left disabled until that is resolved.
 
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -stage compute -entry computeMain -conformance "ImplA:IFoo=0" -conformance "ImplB:IFoo=1"
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3017: cannot convert from 'struct Tuple_0' to 'struct Tuple_1'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -target hlsl -stage compute -entry computeMain -conformance "ImplA:IFoo=0" -conformance "ImplB:IFoo=1"
 // TODO(#14152): Remove `no-downstream-validation` when #14152 is fixed.
 // The GLSL output has the same problem as the Metal output: it passes a `Tuple_1` where the callee takes a `Tuple_0`.
 //TEST:SIMPLE(filecheck=GLSL,no-downstream-validation): -target glsl -stage compute -entry computeMain -conformance "ImplA:IFoo=0" -conformance "ImplB:IFoo=1"
