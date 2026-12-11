@@ -21,6 +21,20 @@ internal TResult __invoke<TResult, TArgument, TFunc : IFunc<TResult, TArgument>>
     return function(argument);
 }
 
+/// Calls the differentiable `function` with `argument`.
+///
+/// `__invokeDifferentiable` is the counterpart of `__invoke` for the operations that propagate
+/// derivatives through the calls they make.
+[ForceInline]
+[Differentiable]
+internal TResult __invokeDifferentiable<
+    TResult : IDifferentiable,
+    TArgument : IDifferentiable,
+    TFunc : IDifferentiableFunc<TResult, TArgument>>(TFunc function, TArgument argument)
+{
+    return function(argument);
+}
+
 /// Adds higher-order element operations to fixed-size arrays.
 public extension<T, let N : int> Array<T, N>
 {
@@ -76,6 +90,34 @@ public extension<T, let N : int> Array<T, N>
 
     __intrinsic_op(generateComposite)
     internal static This __generate<TFunc>(functype(TFunc, int) -> T call, TFunc function);
+}
+
+/// Adds differentiable element operations to fixed-size arrays of differentiable elements.
+public extension<T : IDifferentiable, let N : int> Array<T, N>
+{
+    /// Applies the differentiable `function` to every element and returns the results in an
+    /// array of the same length. Derivatives flow from each element to its result.
+    ///
+    /// A differentiable function object also satisfies the `IFunc` constraint of the `map` that
+    /// does not propagate derivatives. We rank this overload above that one, so a call that
+    /// both accept and that nothing else tells apart propagates derivatives.
+    [ForceInline]
+    [Differentiable]
+    [OverloadRank(1)]
+    public Array<U, N> map<U : IDifferentiable, F : IDifferentiableFunc<U, T>>(F function)
+    {
+        static_assert(N != int.maxValue, "map requires an array with a statically known length");
+        return __mapWithDifferentiableFunctor(this, __invokeDifferentiable<U, T, F>, function);
+    }
+
+    // A differentiable function does not propagate derivatives to a parameter of a type that
+    // is not known to be differentiable, so the type of `__invokeDifferentiable` marks its
+    // `function` parameter `no_diff`.
+    __intrinsic_op(mapComposite)
+    internal static Array<U, N> __mapWithDifferentiableFunctor<U, TFunc>(
+        This source,
+        functype(no_diff TFunc, T) -> U call,
+        TFunc function);
 }
 
 /// Adds higher-order element operations to builtin vectors.

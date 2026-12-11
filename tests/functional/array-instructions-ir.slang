@@ -3,10 +3,11 @@
 // * each one produces its result with a single `generateComposite` or `mapComposite`
 //   instruction;
 // * the pass that runs before specialization turns every such instruction into a loop that is
-//   marked `[loopIndependentIterations]`;
-// * for an array of more than 8 elements, the mark is still on the loop once the array operation
-//   has been specialized, inlined into `computeMain` and simplified, in the IR that reaches the
-//   target emitter; and
+//   marked `[loopIndependentIterations]` and has the element count as its `[loopMaxIters]` bound,
+//   which reverse-mode differentiation requires of every loop;
+// * for an array of more than 8 elements, both marks are still on the loop once the array
+//   operation has been specialized, inlined into `computeMain` and simplified, in the IR that
+//   reaches the target emitter; and
 // * for an array of at most 8 elements, the loop is unrolled into one call per element.
 
 //TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry computeMain -stage compute -experimental-feature -dump-ir-before lowerGenerateAndMapComposite -dump-ir-after lowerGenerateAndMapComposite
@@ -21,20 +22,26 @@
 // CHECK-NOT: = mapComposite(
 
 // LOOP: ### AFTER lowerGenerateAndMapComposite:
-// LOOP: [loopIndependentIterations]
+// LOOP: [loopMaxIters(
+// LOOP-NEXT: [loopIndependentIterations]
 // LOOP-NEXT: loop(
-// LOOP: [loopIndependentIterations]
+// LOOP: [loopMaxIters(
+// LOOP-NEXT: [loopIndependentIterations]
 // LOOP-NEXT: loop(
-// LOOP: [loopIndependentIterations]
+// LOOP: [loopMaxIters(
+// LOOP-NEXT: [loopIndependentIterations]
 // LOOP-NEXT: loop(
 
 // EMIT: ### AFTER checkUnsupportedInst:
 // EMIT: func %computeMain{{[[:space:]]*}}: Func(Void)
 // EMIT: [loopIndependentIterations]
+// EMIT-NEXT: [loopMaxIters(9 : Int)]
 // EMIT-NEXT: loop(
 // EMIT: [loopIndependentIterations]
+// EMIT-NEXT: [loopMaxIters(9 : Int)]
 // EMIT-NEXT: loop(
 // EMIT: [loopIndependentIterations]
+// EMIT-NEXT: [loopMaxIters(9 : Int)]
 // EMIT-NEXT: loop(
 // EMIT-NOT: [loopIndependentIterations]
 // EMIT-COUNT-8: call %thrice(

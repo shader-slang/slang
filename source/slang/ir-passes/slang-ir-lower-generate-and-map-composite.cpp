@@ -63,6 +63,7 @@ void lowerToLoop(IRInst* inst, IRInst* sourceComposite, IRInst* elementFunc, IRI
     //
     //     let %result : Ptr(Array(%U, %N)) = var
     //     [loopIndependentIterations]
+    //     [loopMaxIters(%N)]
     //     loop(%head, %after, %continue, 0)
     //   %head(%index : Int):
     //     ifElse(cmpLT(%index, %N), %body, %after, %body)
@@ -99,6 +100,10 @@ void lowerToLoop(IRInst* inst, IRInst* sourceComposite, IRInst* elementFunc, IRI
     IRInst* firstIndex = builder.getIntValue(intType, 0);
     auto loop = builder.emitLoop(headBlock, afterBlock, continueBlock, 1, &firstIndex);
     builder.addDecoration(loop, kIROp_LoopIndependentIterationsDecoration);
+
+    // Reverse-mode differentiation needs a bound on the iteration count of every loop. The front
+    // end infers one for a `for` loop like this one; here the bound is the element count.
+    builder.addLoopMaxItersDecoration(loop, arrayType->getElementCount());
 
     builder.setInsertInto(headBlock);
     auto index = builder.emitParam(intType);
