@@ -384,6 +384,10 @@ alias cpp_cuda_hlsl_spirv = cpp | cuda | hlsl | spirv;
 /// [Compound]
 alias cpp_cuda_hlsl_metal_spirv = cpp | cuda | hlsl | metal | spirv;
 
+/// CPP, CUDA, HLSL, Metal, SPIRV and WGSL code-gen targets
+/// [Compound]
+alias cpp_cuda_hlsl_metal_spirv_wgsl = cpp | cuda | hlsl | metal | spirv | wgsl;
+
 /// CPP, and GLSL code-gen targets
 /// [Compound]
 alias cpp_glsl = cpp | glsl;
@@ -407,6 +411,18 @@ alias cpp_glsl_hlsl_metal_spirv_wgsl = cpp | glsl | hlsl | metal | spirv | wgsl;
 /// CPP, and HLSL code-gen targets
 /// [Compound]
 alias cpp_hlsl = cpp | hlsl;
+
+/// CPP, HLSL, and SPIRV code-gen targets
+/// [Compound]
+alias cpp_hlsl_spirv = cpp | hlsl | spirv;
+
+/// CPP, HLSL, SPIRV and WGSL code-gen targets
+/// [Compound]
+alias cpp_hlsl_spirv_wgsl = cpp | hlsl | spirv | wgsl;
+
+/// CPP, HLSL, Metal, SPIRV and WGSL code-gen targets
+/// [Compound]
+alias cpp_hlsl_metal_spirv_wgsl = cpp | hlsl | metal | spirv | wgsl;
 
 /// CUDA, GLSL, and HLSL code-gen targets
 /// [Compound]

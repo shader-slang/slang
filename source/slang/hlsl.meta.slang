@@ -1431,20 +1431,6 @@ void __glsl_requireCubeMapArray<Shape: __ITextureShape, let isArray:int>()
     }
 }
 
-// GLSL 4.20 includes GL_ARB_shader_image_load_store. Earlier GLSL versions need the extension
-// for imageLoad and imageStore on the image types that a storage texture (RWTexture, WTexture
-// and RasterizerOrderedTexture) uses. The GLSL path of each storage texture load and store calls
-// this function, so each of them requires the extension.
-[require(glsl, texture_sm_4_1)]
-void __glsl_requireImageLoadStore()
-{
-    __target_switch
-    {
-    case glsl:
-        __requireCapability(GL_ARB_shader_image_load_store);
-    }
-}
-
 //@public:
 
 __generic<T:ITexelElement, Shape: __ITextureShape, let isArray:int, let isMS:int, let sampleCount:int, let isShadow:int, let format:int>
@@ -5803,7 +5789,8 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
     $}
     [__readNone]
     [ForceInline]
-    [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+    [require(cpp_cuda_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     T Load(vector<int, Shape.dimensions+isArray> location)
     {
         __target_switch
@@ -5812,7 +5799,6 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
             case hlsl:
                 __intrinsic_asm ".Load";
             case glsl:
-                __glsl_requireImageLoadStore();
                 __intrinsic_asm "$(glslIntrinsic)";
             case cuda:
                 if (isArray != 0)
@@ -5934,7 +5920,8 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
 
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_spirv, texture_sm_4_1)]
+    [require(cpp_hlsl_spirv, texture_sm_4_1)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     T Load(vector<int, Shape.dimensions+isArray> location, vector<int, Shape.dimensions+isArray> offset)
     {
         __target_switch
@@ -5943,7 +5930,6 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
             case hlsl:
                 __intrinsic_asm ".Load";
             case glsl:
-                __glsl_requireImageLoadStore();
                 __intrinsic_asm "$(glslIntrinsicOffset)";
             case spirv:
                 return spirv_asm [__assumeValidResourceOperands]
@@ -5972,10 +5958,9 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
     ${
         } // if (access != kCoreModule_ResourceAccessWriteOnly)
     $}
-    [require(glsl, texture_sm_4_1)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     void __glslImageStore(vector<int, Shape.dimensions+isArray> location, T value)
     {
-        __glsl_requireImageLoadStore();
         __intrinsic_asm "imageStore($0, $1, $V2)";
     }
 
@@ -6089,6 +6074,8 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
         if (access != kCoreModule_ResourceAccessWriteOnly)
         {
     $}
+    [require(cpp_cuda_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     __subscript(vector<uint, Shape.dimensions+isArray> location) -> T
     {
         [__readNone]
@@ -6149,7 +6136,8 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
     // The target list omits `metal` so that using these types on Metal is a capability error.
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_spirv_wgsl, texture_sm_4_1_compute_fragment)]
+    [require(cpp_hlsl_spirv_wgsl, texture_sm_4_1_compute_fragment)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex)
     {
         __target_switch
@@ -6158,7 +6146,6 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
             case hlsl:
                 __intrinsic_asm ".Load";
             case glsl:
-                __glsl_requireImageLoadStore();
                 __intrinsic_asm "$(glslIntrinsicMS)";
             case spirv:
                 return spirv_asm [__assumeValidResourceOperands]
@@ -6175,7 +6162,8 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
 
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_spirv, texture_sm_4_1_compute_fragment)]
+    [require(cpp_hlsl_spirv, texture_sm_4_1_compute_fragment)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex, vector<int, Shape.dimensions+isArray> offset)
     {
         __target_switch
@@ -6184,7 +6172,6 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
             case hlsl:
                 __intrinsic_asm ".Load";
             case glsl:
-                __glsl_requireImageLoadStore();
                 __intrinsic_asm "$(glslIntrinsicMSOffset)";
             case spirv:
                 return spirv_asm [__assumeValidResourceOperands]
@@ -6210,13 +6197,16 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
         }
     }
 
-    [require(glsl, texture_sm_4_1_compute_fragment)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     void __glslImageStore(vector<int, Shape.dimensions+isArray> location, int sampleIndex, T value)
     {
-        __glsl_requireImageLoadStore();
         __intrinsic_asm "imageStore($0, $1, $2, $V3)";
     }
 
+    // Metal is in the target list so that a write to a multisampled texture reports error E41404
+    // ("cannot write to multisampled texture") instead of a generic unavailable-feature error.
+    [require(cpp_hlsl_metal_spirv_wgsl, texture_sm_4_1_compute_fragment)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     __subscript(vector<uint, Shape.dimensions+isArray> location, int sampleIndex) -> T
     {
         [__readNone]
