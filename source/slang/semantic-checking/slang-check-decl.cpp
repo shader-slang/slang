@@ -4014,9 +4014,10 @@ static bool isMissingRequiredClassReferenceInitializer(
     VarDeclBase* varDecl,
     HeldClassReferenceKind heldKind)
 {
-    // A variable that holds no class reference may stay uninitialized. So may `T value;` in
-    // generic code, which holds a class reference only once `T` is specialized to a type that
-    // has one.
+    // A variable that is not known to hold a class reference may stay uninitialized. If its
+    // type holds a class reference only for some type arguments, as in `T value;`, the
+    // specializations in which it does are checked after lowering
+    // (`checkSpecializedClassReferenceInitialization`).
     if (!isKnownToHoldClassReference(heldKind))
         return false;
 
@@ -5745,12 +5746,29 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     {
         kind = HeldClassReferenceKind::Required;
     }
+    else if (
+        isDeclRefTypeOf<GenericTypeParamDeclBase>(type) || isDeclRefTypeOf<AssocTypeDecl>(type) ||
+        as<ThisType>(type))
+    {
+        // The type argument, or the conforming type, decides what a value of the type holds.
+        kind = HeldClassReferenceKind::Dependent;
+    }
+    else if (auto eachType = as<EachType>(type))
+    {
+        addMember(eachType->getElementType());
+    }
+    else if (auto expandType = as<ExpandType>(type))
+    {
+        addMember(expandType->getPatternType());
+    }
     else if (auto optionalType = as<OptionalType>(type))
     {
         // `none` is a value of `Optional<Counter>`, so every reference that the value type holds
-        // is optional here, including the required one of `Optional<Holder>`.
+        // is optional here, including the required one of `Optional<Holder>`. `Optional<T>`
+        // stays dependent and `Optional<IShape>` stays unknown: each holds an optional reference
+        // when its value type holds a reference.
         addMember(optionalType->getValueType());
-        if (kind == HeldClassReferenceKind::Required)
+        if (kind > HeldClassReferenceKind::Dependent)
             kind = HeldClassReferenceKind::Optional;
     }
     else if (auto arrayType = as<ArrayExpressionType>(type))
@@ -5759,9 +5777,10 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     }
     else if (auto tupleType = as<TupleType>(type))
     {
-        // The members of `Tuple<each T>` are known only after specialization.
+        // The type `Tuple<each T>` does not list its members, so what such a tuple holds is
+        // unknown here.
         if (!as<ConcreteTypePack>(tupleType->getTypePack()))
-            kind = HeldClassReferenceKind::PossibleAfterSpecialization;
+            kind = HeldClassReferenceKind::Unknown;
         for (Index i = 0; i < tupleType->getMemberCount(); i++)
             addMember(tupleType->getMember(i));
     }
@@ -5776,16 +5795,17 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     }
     else if (!isDeclRefTypeOf<EnumDecl>(type))
     {
-        // The types above and `enum` types are the ones whose values we know in full. Every
-        // other type stands for a type that only specialization determines, such as `T`,
-        // `T.Element`, `IShape` or `This`, and a class can take its place.
+        // The types above and `enum` types are the ones whose values we know in full, or whose
+        // values a type argument decides. What a value of any other type holds is unknown. The
+        // main case is an interface type such as `IShape`: a value of it wraps an object of
+        // some type that implements `IShape`, and a class can be that type.
         //
         // A COM interface type such as `IUnknown` is classified here as well. Its value is
         // always a reference, but not one that the compiler counts as it counts a class
         // reference: the C++ back end holds it in a `ComPtr`. So the type is not known to hold
         // a class reference, and like any other interface type, its value can refer to an
         // object of a class that implements the interface.
-        kind = HeldClassReferenceKind::PossibleAfterSpecialization;
+        kind = HeldClassReferenceKind::Unknown;
     }
     knownKinds[type] = kind;
     return kind;

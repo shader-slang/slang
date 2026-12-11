@@ -413,19 +413,6 @@ static ModuleWideOperandUseClassification classifyModuleWideCallArgumentUse(
     return ModuleWideOperandUseClassification::Read;
 }
 
-/// Return whether `inst` is a `load` whose only users are `keepAliveUntilHere` markers.
-static bool isLoadForKeepAliveMarker(IRInst* inst)
-{
-    if (!as<IRLoad>(inst) || !inst->hasUses())
-        return false;
-    for (auto use = inst->firstUse; use; use = use->nextUse)
-    {
-        if (use->getUser()->getOp() != kIROp_KeepAliveUntilHere)
-            return false;
-    }
-    return true;
-}
-
 /// Classify the instruction that owns `use` for the module-wide uninitialized-value heuristic.
 ///
 /// We retain the exact operand use because one instruction can use the same value in roles with

@@ -906,7 +906,9 @@ return {
 	["constexprShrTargetDefined"] = 930,
 	["constexprDivTargetDefined"] = 931,
 	["constexprIRemTargetDefined"] = 932,
-	["beginDeinit"] = 933,
-	["endDeinit"] = 934,
-	["keepAliveUntilHere"] = 935
+	["Decoration.MayHoldClassReference"] = 933,
+	["DeferredClassReferenceCheck"] = 934,
+	["beginDeinit"] = 935,
+	["endDeinit"] = 936,
+	["keepAliveUntilHere"] = 937
 }

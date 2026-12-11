@@ -6086,9 +6086,11 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
 
     //@public:
 
+    // Metal has no read-write multisample texture: `texture2d_ms` accepts only `access::read`.
+    // The target list omits `metal` so that using these types on Metal is a capability error.
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1_compute_fragment)]
+    [require(cpp_glsl_hlsl_spirv_wgsl, texture_sm_4_1_compute_fragment)]
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex)
     {
         __target_switch
@@ -6096,34 +6098,6 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
             case cpp:
             case hlsl:
                 __intrinsic_asm ".Load";
-            case metal:
-                switch (Shape.flavor)
-                {
-                case $(SLANG_TEXTURE_2D):
-                    if (isShadow == 1)
-                    {
-                        if (isArray == 1)
-                            // The document seems to have a typo. `lod` must mean `sample`.
-                            // Tv read(uint2 coord, uint array, uint lod = 0) const
-                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), uint(($1).z), $2)$z";
-                        else
-                            // T read(uint2 coord, uint sample) const
-                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), $2)$z";
-                    }
-                    else
-                    {
-                        if (isArray == 1)
-                            // The document seems to have a typo. `lod` must mean `sample`.
-                            // Tv read(uint2 coord, uint array, uint lod = 0) const
-                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), uint(($1).z), $2)$z";
-                        else
-                            // Tv read(uint2 coord, uint sample) const
-                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), $2)$z";
-                    }
-                    break;
-                }
-                // TODO: This needs to be handled by the capability system
-                __intrinsic_asm "<Not supported>";
             case glsl:
                 __intrinsic_asm "$(glslIntrinsicMS)";
             case spirv:

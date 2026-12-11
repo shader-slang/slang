@@ -394,6 +394,12 @@ err(
 )
 
 err(
+    "conflicting-validation-options",
+    136,
+    "'-validate-with-downstream-compiler' cannot be combined with '-skip-spirv-validation', because the first option asks for validation and the second option skips it"
+)
+
+err(
     "unknown-source-language",
     19,
     "unknown source language '~language'",
@@ -5713,6 +5719,20 @@ err(
     41044,
     "an array that holds a class reference must be initialized as a whole",
     span { loc = "location", message = "'~name' is an array that holds a class reference; assign the whole array, for example from an initializer list, instead of its elements" }
+)
+
+err(
+    "class-reference-default-initialized",
+    41047,
+    "a value that holds a class reference cannot be default-initialized",
+    span { loc = "location", message = "a value of type '~typeName' is default-initialized here, but it holds a class reference, which cannot be null; give the value explicitly, or use 'Optional' for a reference that may be absent" }
+)
+
+err(
+    "variable-holding-class-reference-used-before-assignment",
+    41046,
+    "variable that holds a class reference is used before it is assigned",
+    span { loc = "location", message = "variable '~name' holds a class reference and is used before it is assigned" }
 )
 
 err(

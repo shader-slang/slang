@@ -98,7 +98,6 @@ cmake.exe --build --preset release
 After building Slang executables, run `slang-test` to see all tests are passing.
 
 ```
-set SLANG_RUN_SPIRV_VALIDATION=1
 build\Release\bin\slang-test.exe -use-test-server -server-count 8
 ```
 

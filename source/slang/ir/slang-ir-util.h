@@ -867,6 +867,10 @@ bool isArtificialInst(IRInst* inst);
 /// Return whether `inst` records source-level debug information without affecting execution.
 bool isDebugInfoInst(IRInst* inst);
 
+/// Return whether `inst` is a `load` whose only users are `keepAliveUntilHere` markers. Such a
+/// `load` names the value whose lifetime a marker ends, and is not a read by the program.
+bool isLoadForKeepAliveMarker(IRInst* inst);
+
 /// Return whether `op` is a dedicated IR operation that reads resource contents.
 bool doesOpReadResourceContents(IROp op);
 

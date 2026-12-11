@@ -1,0 +1,434 @@
+# Skip list for the nightly Slang options workflow, run with the option -g2.
+# (.github/workflows/nightly-slang-options.yml)
+#
+# slang-test reads this file with -skip-list. Each entry is a path prefix, the name of a
+# subtest, or the name of a test with its API, such as `tests/a.slang.1` or
+# `tests/a.slang (cpu)`. Everything after '#' is a comment.
+#
+# Each group below starts with the reason that the tests of the group fail with -g2.
+
+# tests/autodiff/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/autodiff/dont-warn-on-simple-prefer-recompute.slang
+tests/autodiff/dont-warn-on-simple-prefer-recompute.slang.1
+tests/autodiff/float-atomic-in-differentiable-function.slang.1
+tests/autodiff/link-prune-non-autodiff.slang
+tests/autodiff/non-autodiff-finalize-skip.slang.1
+tests/autodiff/reverse-loop-diff-only-2.slang.1
+tests/autodiff/reverse-loop-diff-only-3.slang.1
+tests/autodiff/reverse-loop-diff-only.slang.1
+tests/autodiff/reverse-loop-higher-order-diff-only.slang.1
+
+# tests/bindings/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/bindings/array-of-struct-of-resource.hlsl
+tests/bindings/binding0.hlsl
+tests/bindings/binding1.hlsl
+tests/bindings/explicit-binding.hlsl
+tests/bindings/multi-file.hlsl
+tests/bindings/parameter-blocks.slang
+tests/bindings/resources-in-cbuffer.hlsl
+tests/bindings/targets-and-uavs-structure.hlsl
+
+# tests/bugs/13074/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/bugs/13074/13074-static-resource-called-cuda-kernel.slang
+tests/bugs/13074/13074-static-resource-called-entry-point.slang
+tests/bugs/13074/13074-static-resource-d3d-parameter-forwarding.slang
+tests/bugs/13074/13074-static-resource-kinds.slang
+tests/bugs/13074/13074-static-resource-multiple-parameters.slang
+tests/bugs/13074/13074-static-resource-namespace.slang
+
+# tests/bugs/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/bugs/14238-global-const-force-inline-used-call.slang
+tests/bugs/14238-global-const-force-inline-used-call.slang.1
+tests/bugs/14238-global-const-force-inline-used-call.slang.2
+tests/bugs/cyclic-type-2.slang
+tests/bugs/cyclic-type.slang
+tests/bugs/gh-11021-hlsl-whole-program-profile.slang
+tests/bugs/gh-11021-hlsl-whole-program-profile.slang.1
+tests/bugs/gh-11021-hlsl-whole-program-profile.slang.2
+tests/bugs/gh-12525.slang
+tests/bugs/gh-13273-scoping.slang.2
+tests/bugs/gh-13273-scoping.slang.3
+tests/bugs/gh-13273-scoping.slang.4
+tests/bugs/gh-13273-scoping.slang.5
+tests/bugs/gh-13273.slang.1
+tests/bugs/gh-13273.slang.2
+tests/bugs/gh-13273.slang.3
+tests/bugs/gh-13273.slang.4
+tests/bugs/gh-13273.slang.5
+tests/bugs/gh-13273.slang.6
+tests/bugs/gh-13739-byte-address-load-store-order.slang
+tests/bugs/gh-13739-byte-address-load-store-order.slang.1
+tests/bugs/gh-13739-byte-address-load-store-order.slang.2
+tests/bugs/gh-13739-byte-address-load-unused-words.slang
+tests/bugs/gh-13739-byte-address-load-unused-words.slang.1
+tests/bugs/gh-13739-byte-address-load-unused-words.slang.2
+tests/bugs/gh-13739-byte-address-load-unused-words.slang.3
+tests/bugs/gh-13762-forceunroll-divide.slang
+tests/bugs/gh-13762-forceunroll-divide.slang.1
+tests/bugs/gh-13949.slang.1
+tests/bugs/gh-14345-inout-store-forwarding.slang
+tests/bugs/gh-14345-inout-store-forwarding.slang.1
+tests/bugs/gh-171.slang
+tests/bugs/gh-172.slang
+tests/bugs/gh-34.hlsl
+tests/bugs/gh-9396.slang
+tests/bugs/implicit-conversion-binary-op.hlsl
+tests/bugs/legalize-defuse-no-zero-init-non-var-primitive.slang
+tests/bugs/legalize-defuse-no-zero-init-non-var.slang.2
+tests/bugs/metal-return-value-lost.slang
+tests/bugs/metal-return-value-lost.slang.1
+tests/bugs/metal-return-value-lost.slang.2
+tests/bugs/metal-return-value-lost.slang.3
+tests/bugs/metal-return-value-lost.slang.4
+tests/bugs/sample-grad-clamp-lod.slang
+tests/bugs/uav-write-index.hlsl
+tests/bugs/vk-structured-buffer-load.hlsl
+
+# tests/compute/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/compute/comma-operator.slang.2
+tests/compute/half-texture.slang.2
+tests/compute/logic-no-short-circuit-evaluation.slang
+tests/compute/logic-no-short-circuit-evaluation.slang.1
+tests/compute/logic-no-short-circuit-evaluation.slang.2
+tests/compute/logic-no-short-circuit-evaluation.slang.4
+tests/compute/nonuniformres-as-function-parameter.slang
+tests/compute/nonuniformres-as-function-parameter.slang.1
+tests/compute/nonuniformres-as-function-parameter.slang.2
+tests/compute/nonuniformres-as-function-parameter.slang.4
+tests/compute/nonuniformres-nested-rwstructuredbuf.slang.4
+tests/compute/unbounded-array-of-array-syntax.slang.2
+
+# tests/cpu-program/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/cpu-program/class-reference-counting-ir.slang.1
+tests/cpu-program/class-reference-counting-ir.slang.2
+
+# tests/cross-compile/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/cross-compile/func-resource-param-array.slang
+tests/cross-compile/function-static-const.slang
+tests/cross-compile/loop-attribs.slang
+tests/cross-compile/multiview.slang
+tests/cross-compile/non-uniform-resource-index-metal-wgsl.slang
+tests/cross-compile/non-uniform-resource-index-metal-wgsl.slang.1
+tests/cross-compile/non-uniform-resource-index-metal-wgsl.slang.2
+tests/cross-compile/precise-keyword.slang.1
+tests/cross-compile/precise-keyword.slang.2
+
+# tests/cuda/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/cuda/aligned-load-store.slang.1
+tests/cuda/cuda-kernel-direct-call-scalar-initializer.slang
+tests/cuda/optix-coopvec-unused.slang
+
+# tests/diagnostics/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/diagnostics/constexpr-diagnostic-location.slang
+tests/diagnostics/constexpr-error.slang
+tests/diagnostics/entry-point-varying-stage-scope.slang.2
+tests/diagnostics/func-type-unsupported-imported-module.slang.1
+tests/diagnostics/integer-literal-overflow-types.slang
+tests/diagnostics/opaque-local-resource-select.slang
+tests/diagnostics/opaque-local-resource-select.slang.1
+tests/diagnostics/opaque-local-resource-struct.slang
+tests/diagnostics/opaque-local-resource-struct.slang.1
+tests/diagnostics/parameter-group-special-type-leak-location-cross-module.slang.1
+tests/diagnostics/recursive-type.slang
+tests/diagnostics/unbound-loop.slang
+
+# tests/fp-denormal-mode/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/fp-denormal-mode/denorm-mode-fp32.slang
+tests/fp-denormal-mode/denorm-mode-fp32.slang.1
+
+# tests/front-end/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/front-end/for-loop-trip-count-limits.slang
+tests/front-end/integer-literal-types-intmin.slang
+tests/front-end/integer-literal-types.slang
+
+# tests/glsl/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/glsl/integer-literal-sign-bit.slang
+tests/glsl/matrix-mul-wgsl-metal.slang
+tests/glsl/matrix-mul-wgsl-metal.slang.1
+tests/glsl/matrix-mul-wgsl-metal.slang.2
+tests/glsl/matrix-mul-wgsl-metal.slang.5
+
+# tests/gpu-feature/texture/query/footprint/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/gpu-feature/texture/query/footprint/nv-shader-texture-footprint.slang.1
+
+# tests/hlsl-intrinsic/packed/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/hlsl-intrinsic/packed/pack-unpack-float.slang.1
+tests/hlsl-intrinsic/packed/pack-unpack-float.slang.2
+tests/hlsl-intrinsic/packed/pack-unpack-float.slang.3
+
+# tests/hlsl-intrinsic/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/hlsl-intrinsic/subgroup-quad.slang.3
+
+# tests/hlsl/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/hlsl/lower-lvalue-cast-gated.slang
+
+# tests/hlsl/simple/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/hlsl/simple/allow-uav-conditional.hlsl
+tests/hlsl/simple/allow-uav-conditional.hlsl.1
+tests/hlsl/simple/compute-numthreads.hlsl
+tests/hlsl/simple/globallycoherent.hlsl
+tests/hlsl/simple/literal-typing.hlsl
+tests/hlsl/simple/rw-texture.hlsl
+
+# tests/ir/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/ir/dce-rw-buffer-load.slang
+tests/ir/loop-dce.slang (cpu)
+tests/ir/sccp-int-compare-folding.slang.1
+
+# tests/language-feature/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/0-array-1.slang
+
+# tests/language-feature/descriptor-handle/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/descriptor-handle/desc-handle-nv-bindless-global-width.slang.2
+tests/language-feature/descriptor-handle/desc-heap-direct-index.slang.4
+tests/language-feature/descriptor-handle/no-descriptor-handle-unused-bindless.slang
+tests/language-feature/descriptor-handle/parameter-block-used-bindless-heap.slang
+
+# tests/language-feature/dynamic-dispatch/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/dynamic-dispatch/late-reached-interface-singleton.slang.1
+tests/language-feature/dynamic-dispatch/self-ref-generic-via-interface.slang
+
+# tests/language-feature/execution-model/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/execution-model/varying-array-input.slang
+tests/language-feature/execution-model/varying-array-input.slang.1
+tests/language-feature/execution-model/vertex-return-struct-emission.slang
+tests/language-feature/execution-model/vertex-return-struct-emission.slang.1
+
+# tests/language-feature/groupshared-param/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/groupshared-param/dynamic-dispatch.slang
+tests/language-feature/groupshared-param/lowered-as-reference.slang.1
+
+# tests/language-feature/higher-order-functions/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/higher-order-functions/functype-kernel-target-specialized.slang.4
+
+# tests/language-feature/interfaces/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/interfaces/default-construct-conformance.slang
+
+# tests/language-feature/known-builtin-name/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/known-builtin-name/known-builtin-name.slang.2
+
+# tests/language-feature/lambda/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/lambda/lambda-in-generic-func.slang
+
+# tests/language-feature/pointer/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/pointer/redundant-coherent-load.slang
+tests/language-feature/pointer/redundant-coherent-store.slang
+
+# tests/language-feature/saturated-cooperation/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/saturated-cooperation/fuse-product.slang
+tests/language-feature/saturated-cooperation/fuse-product.slang.1
+
+# tests/language-feature/types/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/types/conditional-entrypoint.slang.7
+
+# tests/language-feature/types/modifiers/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/types/modifiers/snorm-modifier.slang
+tests/language-feature/types/modifiers/unorm-modifier.slang
+
+# tests/language-feature/unsized-buffers/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/language-feature/unsized-buffers/matrix-conversion.slang.8
+tests/language-feature/unsized-buffers/operations.slang.5
+tests/language-feature/unsized-buffers/special-atomics.slang.2
+tests/language-feature/unsized-buffers/unaligned-byte-access.slang.5
+
+# tests/legalization/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/legalization/empty-type-legalize-array-of-void.slang
+
+# tests/metal/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/metal/append-structured-buffer.slang.1
+tests/metal/matrix-storage-packed-layout.slang
+tests/metal/matrix-storage-packed-layout.slang.1
+tests/metal/matrix-storage-packed-layout.slang.2
+tests/metal/parameter-block.slang
+tests/metal/read-write-texture-fence-1.slang
+tests/metal/sv-instance-id.slang.3
+tests/metal/sv-instance-id.slang.4
+tests/metal/sv-instance-id.slang.5
+tests/metal/system-val-conversion.slang
+
+# tests/numerics/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/numerics/codegen.slang.1
+
+# tests/optimization/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/optimization/buffer-load-defer-aliasing-1.slang
+tests/optimization/buffer-load-defer-aliasing-2.slang
+tests/optimization/buffer-load-defer-user-pointer.slang
+tests/optimization/buffer-load-defer-user-pointer.slang.1
+tests/optimization/buffer-store-defer.slang
+tests/optimization/buffer-store-defer.slang.1
+tests/optimization/defer-structured-buffer-load.slang
+tests/optimization/get-array-element.slang
+tests/optimization/thread-switch-on-constant-phi-negative.slang.3
+tests/optimization/thread-switch-on-constant-phi.slang
+tests/optimization/thread-switch-on-constant-phi.slang.2
+
+# tests/pipeline/rasterization/mesh/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/pipeline/rasterization/mesh/component-write.slang
+tests/pipeline/rasterization/mesh/hlsl-syntax.slang
+tests/pipeline/rasterization/mesh/nested-component-write.slang
+tests/pipeline/rasterization/mesh/swizzled-store.slang
+
+# tests/pipeline/ray-tracing/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/pipeline/ray-tracing/acceleration-structure-in-compute-nv.slang
+tests/pipeline/ray-tracing/acceleration-structure-in-compute.slang
+tests/pipeline/ray-tracing/callable-entry-point-params.slang.8
+tests/pipeline/ray-tracing/ray-query-subroutine.slang
+tests/pipeline/ray-tracing/trace-ray-inline.slang
+
+# tests/ray-tracing-2/frontend/contracts/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/ray-tracing-2/frontend/contracts/stage-object-values.slang
+
+# tests/ray-tracing-2/frontend/entry-point/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/ray-tracing-2/frontend/entry-point/struct-entry.slang.4
+
+# tests/ray-tracing-2/ir/identity/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/ray-tracing-2/ir/identity/trace-program-descriptor-identity.slang
+
+# tests/reflection/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/reflection/ir-type-alignment-attr.slang
+tests/reflection/parameter-block-explicit-space.slang.1
+tests/reflection/unbounded-arrays.hlsl
+
+# tests/rewriter/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/rewriter/type-splitting.hlsl
+
+# tests/spirv/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/spirv/abort-defer.slang
+tests/spirv/address-space-specialize.slang
+tests/spirv/address-space-specialize.slang.1
+tests/spirv/array-stride-decoration-3.slang
+tests/spirv/atomic-image-access.slang
+tests/spirv/bitcast-16bit-types.slang
+tests/spirv/bitcast-64bit-types.slang
+tests/spirv/cmd-arg-debug-info.slang.1
+tests/spirv/debug-info-include-source-g0.slang.2
+tests/spirv/descriptor-heap-byte-address-buffer.slang.1
+tests/spirv/descriptor-heap-byte-address-buffer.slang.2
+tests/spirv/discard-phi-predecessors.slang
+tests/spirv/discard-phi-predecessors.slang.1
+tests/spirv/discard-phi-predecessors.slang.2
+tests/spirv/discard-phi-predecessors.slang.3
+tests/spirv/explicit-context-validation-builtin-compute-hlsl.slang
+tests/spirv/geometry-shader.slang
+tests/spirv/get-address-buffer-element-param-merge.slang
+tests/spirv/get-address-buffer-element-param-merge.slang.1
+tests/spirv/get-vertex-attribute.slang.1
+tests/spirv/gh-12219-fold-global-descriptor-handle-values.slang
+tests/spirv/groupshared-param-noinline-variable-pointers.slang.2
+tests/spirv/pointer-2.slang
+tests/spirv/ptr-to-signed-int-cast.slang
+tests/spirv/push-constant-single-block-per-entry-point.slang
+tests/spirv/push-constant-single-block-per-entry-point.slang.2
+tests/spirv/push-constant-single-block-per-entry-point.slang.3
+tests/spirv/resource-selection-array.slang
+tests/spirv/resource-selection-array.slang.1
+tests/spirv/resource-selection-combined.slang
+tests/spirv/resource-selection-combined.slang.1
+tests/spirv/resource-selection-combined.slang.10
+tests/spirv/resource-selection-combined.slang.2
+tests/spirv/resource-selection-combined.slang.3
+tests/spirv/resource-selection-combined.slang.4
+tests/spirv/resource-selection-combined.slang.5
+tests/spirv/resource-selection-combined.slang.6
+tests/spirv/resource-selection-combined.slang.9
+tests/spirv/resource-selection-consumer-results.slang
+tests/spirv/resource-selection-consumer-results.slang.1
+tests/spirv/resource-selection-consumer-results.slang.2
+tests/spirv/resource-selection-consumer-results.slang.3
+tests/spirv/resource-selection-consumer-results.slang.4
+tests/spirv/resource-selection-consumer-results.slang.5
+tests/spirv/resource-selection-consumer-results.slang.6
+tests/spirv/resource-selection-consumer-results.slang.7
+tests/spirv/resource-selection-consumer-results.slang.8
+tests/spirv/resource-selection-consumer-results.slang.9
+tests/spirv/resource-selection-derivatives.slang.7
+tests/spirv/resource-selection-derivatives.slang.8
+tests/spirv/resource-selection-independent-globals.slang
+tests/spirv/resource-selection-independent-globals.slang.1
+tests/spirv/resource-selection-independent-globals.slang.2
+tests/spirv/resource-selection-independent-globals.slang.3
+tests/spirv/resource-selection-independent-globals.slang.4
+tests/spirv/resource-selection-independent-graphs.slang.2
+tests/spirv/resource-selection-independent-graphs.slang.3
+tests/spirv/resource-selection-independent-graphs.slang.4
+tests/spirv/resource-selection-independent-graphs.slang.5
+tests/spirv/resource-selection-independent-graphs.slang.8
+tests/spirv/resource-selection-independent-loops.slang
+tests/spirv/resource-selection-independent-loops.slang.1
+tests/spirv/resource-selection-independent-simple.slang
+tests/spirv/resource-selection-independent-simple.slang.1
+tests/spirv/resource-selection-independent-simple.slang.10
+tests/spirv/resource-selection-independent-simple.slang.11
+tests/spirv/resource-selection-independent-simple.slang.12
+tests/spirv/resource-selection-independent-simple.slang.14
+tests/spirv/resource-selection-independent-simple.slang.2
+tests/spirv/resource-selection-independent-simple.slang.3
+tests/spirv/resource-selection-independent-simple.slang.8
+tests/spirv/resource-selection-independent-simple.slang.9
+tests/spirv/resource-selection-loop.slang
+tests/spirv/resource-selection-mixed-indices.slang
+tests/spirv/resource-selection-mixed-indices.slang.1
+tests/spirv/resource-selection-mixed-indices.slang.10
+tests/spirv/resource-selection-mixed-indices.slang.3
+tests/spirv/resource-selection-mixed-indices.slang.4
+tests/spirv/resource-selection-mixed-indices.slang.6
+tests/spirv/resource-selection-mixed-indices.slang.7
+tests/spirv/resource-selection-mixed-indices.slang.9
+tests/spirv/resource-selection-mixed-sources.slang
+tests/spirv/resource-selection-mixed-sources.slang.1
+tests/spirv/resource-selection-mixed-sources.slang.10
+tests/spirv/resource-selection-mixed-sources.slang.11
+tests/spirv/resource-selection-mixed-sources.slang.12
+tests/spirv/resource-selection-mixed-sources.slang.2
+tests/spirv/resource-selection-mixed-sources.slang.3
+tests/spirv/resource-selection-mixed-sources.slang.4
+tests/spirv/resource-selection-mixed-sources.slang.5
+tests/spirv/resource-selection-mixed-sources.slang.6
+tests/spirv/resource-selection-mixed-sources.slang.9
+tests/spirv/resource-selection-nested.slang
+tests/spirv/resource-selection-nested.slang.1
+tests/spirv/resource-selection-root-boundary.slang
+tests/spirv/resource-selection-root-boundary.slang.1
+tests/spirv/resource-selection-root-boundary.slang.2
+tests/spirv/resource-selection-root-boundary.slang.3
+tests/spirv/spec-constant-bool-int-cast.slang
+tests/spirv/spirv-version-option.slang
+tests/spirv/spirv-version-option.slang.1
+tests/spirv/spirv-version-option.slang.2
+tests/spirv/spirv-version-option.slang.3
+tests/spirv/spirv-version-option.slang.4
+tests/spirv/spirv-version-option.slang.5
+tests/spirv/tessellation-patch-constant-decoration.slang.1
+tests/spirv/texture-array-texel-write.slang
+tests/spirv/unsized-buffer-after-abort.slang.1
+tests/spirv/vk-buffer-pointer-1.slang
+
+# tests/vkray/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/vkray/hitobject-empty-payload-optional-operands.slang
+tests/vkray/hitobject-empty-payload-optional-operands.slang.1
+tests/vkray/intersection.slang
+tests/vkray/intersection.slang.1
+tests/vkray/miss.slang
+tests/vkray/multipleinout.slang
+tests/vkray/nonstruct-hit-attributes.slang
+tests/vkray/nonstruct-payload-entrypoint-call.slang
+tests/vkray/nonstruct-payload-entrypoint-call.slang.1
+tests/vkray/nonstruct-payload-library.slang
+tests/vkray/nonstruct-payload-receivers.slang
+tests/vkray/traceray-scalar-payload-copyout.slang
+tests/vkray/unused-incoming-payload.slang.1
+tests/vkray/unused-incoming-payload.slang.3
+
+# tests/wgsl/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
+tests/wgsl/byte-address-buffer-aligned-array.slang.5
+tests/wgsl/byte-address-buffer-load-half.slang.1
+tests/wgsl/cbuffer-scalar-array-bitcast.slang
+tests/wgsl/entry-point-uniform-array-scalar-layout.slang
+tests/wgsl/entry-point-uniform-array-scalar-layout.slang.1
+tests/wgsl/entry-point-uniform-array-scalar-layout.slang.2
+tests/wgsl/inout.slang
+tests/wgsl/interpolation-modifiers.slang.3
+tests/wgsl/loop.slang
+tests/wgsl/texture-gather-four-offsets.slang.3
+tests/wgsl/texture-load-offset.slang.3
+tests/wgsl/wave-lane-count-uniform-loop-bound.slang

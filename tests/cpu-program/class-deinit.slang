@@ -654,6 +654,31 @@ void runLocked<M : ILockable>(M mutex, M other)
     printf("  critical section\n");
 }
 
+// A variable of a type parameter needs no initializer. Its first assignment replaces no object,
+// and a path that leaves its scope before assigning it releases none.
+[noinline]
+T chooseOrFallback<T>(bool useFirst, T first, T fallback)
+{
+    T chosen;
+    if (useFirst)
+    {
+        chosen = first;
+        printf("  assigned\n");
+        return chosen;
+    }
+    printf("  not assigned\n");
+    return fallback;
+}
+
+[noinline]
+void testUnassignedGenericVariable()
+{
+    let first = new Guard(72);
+    let fallback = new Guard(73);
+    printf("  chose %d\n", chooseOrFallback(true, first, fallback).id);
+    printf("  chose %d\n", chooseOrFallback(false, first, fallback).id);
+}
+
 [noinline]
 void testGenericVariables()
 {
@@ -1107,6 +1132,8 @@ export __extern_cpp int main()
     testAssignedParameters();
     printf("generic variables\n");
     testGenericVariables();
+    printf("unassigned generic variable\n");
+    testUnassignedGenericVariable();
     printf("interface variables\n");
     testInterfaceVariables();
     printf("call through an interface\n");

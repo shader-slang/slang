@@ -3720,6 +3720,18 @@ bool isArtificialInst(IRInst* inst)
     return inst->findDecoration<IRArtificialDecoration>() != nullptr;
 }
 
+bool isLoadForKeepAliveMarker(IRInst* inst)
+{
+    if (!as<IRLoad>(inst) || !inst->hasUses())
+        return false;
+    for (auto use = inst->firstUse; use; use = use->nextUse)
+    {
+        if (use->getUser()->getOp() != kIROp_KeepAliveUntilHere)
+            return false;
+    }
+    return true;
+}
+
 bool isDebugInfoInst(IRInst* inst)
 {
     // Debug instructions describe source locations, variables, and scopes rather than executing at

@@ -3465,6 +3465,41 @@ void maybeSetRate(IRGenContext* context, IRInst* inst, Decl* decl)
 }
 
 
+/// Return the kind of class reference that a value of `type` holds; see
+/// `HeldClassReferenceKind`.
+static HeldClassReferenceKind getHeldClassReferenceKind(IRGenContext* context, Type* type)
+{
+    return getHeldClassReferenceKind(
+        context->astBuilder,
+        type,
+        &context->shared->heldClassReferenceKindCache);
+}
+
+// Mark `storage`, the IR for a field, a parameter or a variable of AST type `type`, with what
+// the type says about class references, which `checkClassReferenceInitialization` goes by.
+void addClassReferenceMark(IRGenContext* context, IRBuilder* builder, IRInst* storage, Type* type)
+{
+    // We record the fact during lowering because it takes the AST type to decide it: the IR type
+    // of a `Box<Counter>` field is only a `specialize`.
+    switch (getHeldClassReferenceKind(context, type))
+    {
+    case HeldClassReferenceKind::None:
+        break;
+    case HeldClassReferenceKind::Unknown:
+        // No specialization decides what a value of an interface type such as `IShape` holds,
+        // so there is nothing that a check of the storage could go by.
+        break;
+    case HeldClassReferenceKind::Dependent:
+        // A type such as `T` or `Box<T>` holds a class reference only for some type arguments.
+        builder->addDecorationIfNotExist(storage, kIROp_MayHoldClassReferenceDecoration);
+        break;
+    case HeldClassReferenceKind::Optional:
+    case HeldClassReferenceKind::Required:
+        builder->addDecorationIfNotExist(storage, kIROp_HoldsClassReferenceDecoration);
+        break;
+    }
+}
+
 LoweredValInfo createVar(IRGenContext* context, IRType* type, Decl* decl = nullptr)
 {
     auto builder = context->irBuilder;
@@ -3482,16 +3517,6 @@ LoweredValInfo createVar(IRGenContext* context, IRType* type, Decl* decl = nullp
     }
 
     return LoweredValInfo::ptr(irAlloc);
-}
-
-/// Return the kind of class reference that a value of `type` holds; see
-/// `HeldClassReferenceKind`.
-static HeldClassReferenceKind getHeldClassReferenceKind(IRGenContext* context, Type* type)
-{
-    return getHeldClassReferenceKind(
-        context->astBuilder,
-        type,
-        &context->shared->heldClassReferenceKindCache);
 }
 
 /// Return whether a value of `type` holds a class reference, or can hold one once concrete
@@ -6318,13 +6343,17 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     // An `__intrinsic_type` declaration such as `Optional<T>` owns no fields either, although the
     // core module declares it as a `struct`: `visitDeclRefType` lowers it to an IR type with an
     // opcode of its own (`IROptionalType`), and an IRMakeStruct of that type is not a value of it.
+    //
+    // A class is not such an aggregate either: a value of a class type is a reference to an
+    // object, and an IRMakeStruct of the fields of the class is not a reference. A class
+    // reference has no default value, so `getDefaultVal` leaves it as a `DefaultConstruct`, which
+    // `checkSpecializedClassReferenceInitialization` reports if the program uses it.
     static bool isConcreteFieldOwningAggregate(DeclRef<AggTypeDecl> aggTypeDeclRef)
     {
         auto decl = aggTypeDeclRef.getDecl();
         if (!decl->hasBody || decl->aliasedType || decl->findModifier<IntrinsicTypeModifier>())
             return false;
-        return aggTypeDeclRef.as<StructDecl>() || aggTypeDeclRef.as<ClassDecl>() ||
-               aggTypeDeclRef.as<GLSLInterfaceBlockDecl>();
+        return aggTypeDeclRef.as<StructDecl>() || aggTypeDeclRef.as<GLSLInterfaceBlockDecl>();
     }
 
     LoweredValInfo getDefaultVal(Type* type)
@@ -12146,6 +12175,14 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         {
             assignExpr(context, varVal, initExpr, decl->loc);
         }
+        else
+        {
+            // A variable without an initializer holds no class reference that semantic checking
+            // can see (E30044 and E30045), but `T result;` holds one when `T` is a class. We mark
+            // the variable so that `checkClassReferenceInitialization` records where the function
+            // reads it before assigning it.
+            addClassReferenceMark(context, context->irBuilder, varVal.val, decl->getType());
+        }
 
         if (canLocalVarHoldClassReference(context, decl))
             keepLocalVarAliveUntilScopeEnd(context, varVal);
@@ -12939,10 +12976,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
                     // The member for the base type holds the class references of the base, which
                     // constructors must initialize like those of any other field.
-                    if (isKnownToHoldClassReference(
-                            getHeldClassReferenceKind(context, superType.type)) &&
-                        !superKey->findDecoration<IRHoldsClassReferenceDecoration>())
-                        subBuilder->addDecoration(superKey, kIROp_HoldsClassReferenceDecoration);
+                    addClassReferenceMark(context, subBuilder, superKey, superType.type);
                 }
             }
         }
@@ -12975,12 +13009,8 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
             // A field that holds a class reference, optional or required, must be initialized by
             // every constructor, which `checkClassReferenceInitialization` verifies on the lowered
-            // constructors. We record the fact on the key here, where the AST type of the field
-            // is still at hand; for a field of type `Box<Counter>`, the IR type is only a
-            // `specialize`.
-            if (isKnownToHoldClassReference(
-                    getHeldClassReferenceKind(context, fieldDecl->getType())))
-                subBuilder->addDecoration(fieldKey, kIROp_HoldsClassReferenceDecoration);
+            // constructors.
+            addClassReferenceMark(context, subBuilder, fieldKey, fieldDecl->getType());
 
             for (auto mod : fieldDecl->modifiers)
             {
@@ -14421,9 +14451,8 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 const bool isCheckedOutParam =
                     paramInfo.decl || (paramInfo.isReturnDestination && as<ConstructorDecl>(decl));
                 if (isCheckedOutParam &&
-                    paramInfo.actualParamPassingModeToUse == ParamPassingMode::Out &&
-                    isKnownToHoldClassReference(getHeldClassReferenceKind(context, paramInfo.type)))
-                    subBuilder->addDecoration(irParam, kIROp_HoldsClassReferenceDecoration);
+                    paramInfo.actualParamPassingModeToUse == ParamPassingMode::Out)
+                    addClassReferenceMark(context, subBuilder, irParam, paramInfo.type);
 
                 // We will also add a name hint to the parameter. This will
                 // often be computed from the AST-level declaration (for an IR

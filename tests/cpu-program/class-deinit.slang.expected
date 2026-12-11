@@ -277,6 +277,15 @@ generic variables
   critical section
   after unlocked
   deinit 71
+unassigned generic variable
+  init 72
+  init 73
+  assigned
+  chose 72
+  not assigned
+  chose 73
+  deinit 73
+  deinit 72
 interface variables
   area 25
   deinit square 5
