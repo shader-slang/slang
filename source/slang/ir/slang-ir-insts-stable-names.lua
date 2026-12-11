@@ -910,5 +910,8 @@ return {
 	["DeferredClassReferenceCheck"] = 934,
 	["beginDeinit"] = 935,
 	["endDeinit"] = 936,
-	["keepAliveUntilHere"] = 937
+	["keepAliveUntilHere"] = 937,
+	["generateComposite"] = 938,
+	["mapComposite"] = 939,
+	["Decoration.loopIndependentIterations"] = 940
 }
