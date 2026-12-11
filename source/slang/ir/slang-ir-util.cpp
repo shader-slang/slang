@@ -2860,6 +2860,22 @@ IRParam* getParamAt(IRBlock* block, UIndex ii)
     SLANG_UNEXPECTED("ii >= paramCount");
 }
 
+List<IRParam*> collectParams(IRBlock* block)
+{
+    List<IRParam*> params;
+    for (auto param : block->getParams())
+        params.add(param);
+    return params;
+}
+
+List<IRParam*> collectParams(IRGlobalValueWithParams* func)
+{
+    List<IRParam*> params;
+    for (auto param : func->getParams())
+        params.add(param);
+    return params;
+}
+
 UnownedStringSlice getBasicTypeNameHint(IRType* basicType)
 {
     switch (basicType->getOp())
@@ -3718,6 +3734,18 @@ bool isArtificialInst(IRInst* inst)
         return false;
 
     return inst->findDecoration<IRArtificialDecoration>() != nullptr;
+}
+
+bool isLoadForKeepAliveMarker(IRInst* inst)
+{
+    if (!as<IRLoad>(inst) || !inst->hasUses())
+        return false;
+    for (auto use = inst->firstUse; use; use = use->nextUse)
+    {
+        if (use->getUser()->getOp() != kIROp_KeepAliveUntilHere)
+            return false;
+    }
+    return true;
 }
 
 bool isDebugInfoInst(IRInst* inst)

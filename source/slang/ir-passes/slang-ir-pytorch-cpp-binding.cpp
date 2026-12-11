@@ -3,6 +3,7 @@
 #include "slang-ir-autodiff.h"
 #include "slang-ir-lower-cuda-builtin-types.h"
 #include "slang/ir/slang-ir-insts.h"
+#include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
 #include "slang/slang-diagnostics.h"
 #include "slang/slang-rich-diagnostics.h"
@@ -402,11 +403,7 @@ static void generateCppBindingForFunc(IRFunc* func, DiagnosticSink* sink)
     builder.setInsertBefore(func->getFirstBlock()->getFirstOrdinaryInst());
 
     List<IRInst*> instsToRemove;
-    List<IRInst*> oldParams;
-    for (auto param : func->getFirstBlock()->getParams())
-    {
-        oldParams.add(param);
-    }
+    auto oldParams = collectParams(func);
 
     List<IRInst*> newParams;
     for (auto param : oldParams)
@@ -1149,11 +1146,7 @@ void lowerBuiltinTypesForKernelEntryPoints(IRModule* module, DiagnosticSink*)
     for (auto func : cudaKernels)
     {
         // Go through parameters and replace any built-in types with their equivalent.
-        List<IRParam*> params;
-        for (auto param : func->getFirstBlock()->getParams())
-        {
-            params.add(param);
-        }
+        auto params = collectParams(func);
 
         bool changed = false;
         List<LoweredBuiltinTypeInfo> loweredParamTypes;

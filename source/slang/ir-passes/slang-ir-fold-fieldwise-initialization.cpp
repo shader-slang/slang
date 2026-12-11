@@ -339,7 +339,7 @@ struct FieldwiseInitializationFolder
     }
 };
 
-void foldFieldwiseInitializationInFunc(IRFunc* func)
+void foldFieldwiseInitializationInFunc(IRFunc* func, ExplicitOwnershipContext& ownershipContext)
 {
     List<IRVar*> vars;
     for (auto block : func->getBlocks())
@@ -350,7 +350,7 @@ void foldFieldwiseInitializationInFunc(IRFunc* func)
             if (!var)
                 continue;
             auto structType = as<IRStructType>(var->getDataType()->getValueType());
-            if (structType && holdsCountedReferences(structType))
+            if (structType && holdsCountedReferences(ownershipContext, structType))
                 vars.add(var);
         }
     }
@@ -367,10 +367,12 @@ void foldFieldwiseInitializationInFunc(IRFunc* func)
 
 void foldFieldwiseInitialization(IRModule* module)
 {
+    // The pass changes no type, so one context serves every function of the module.
+    ExplicitOwnershipContext ownershipContext;
     for (auto inst : module->getGlobalInsts())
     {
         if (auto func = as<IRFunc>(inst))
-            foldFieldwiseInitializationInFunc(func);
+            foldFieldwiseInitializationInFunc(func, ownershipContext);
     }
 }
 

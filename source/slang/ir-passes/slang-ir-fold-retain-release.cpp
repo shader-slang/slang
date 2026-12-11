@@ -15,10 +15,12 @@
 // * `retain(x)` adds one to the count of the object that `x` refers to. It never destroys an
 //   object, and it reads and writes no memory other than that count.
 // * `release(x)` subtracts one from the count. When the count reaches zero, it runs the destroy
-//   function of the object's class, which releases the references in the fields of the object
-//   and then frees it. A release can therefore lower the count of any object that is reachable
-//   from the released one, whatever its class, and destroy it. Every address into a destroyed
-//   object is invalid afterwards. A release does not change memory that is still reachable.
+//   function of the object's class, which runs the deinitializer of the class, if it declares
+//   one, releases the references in the fields of the object and then frees it. A release can
+//   therefore lower the count of any object that is reachable from the released one, whatever
+//   its class, and destroy it. Every address into a destroyed object is invalid afterwards. A
+//   release that runs no code of the program (see `canReleaseRunUserCode`) does not change
+//   memory that is still reachable; one that runs a deinitializer may do whatever a call does.
 // * `freeObject(x)` returns the storage of an object to the allocator. It appears only in a
 //   destroy function, after the fields of the object have been released, and every address into
 //   the object is invalid afterwards.
@@ -135,6 +137,10 @@
 // does not apply to a block that a back edge enters, so a release never moves from the end of
 // one loop iteration into the next.
 //
+// An instruction without side effects can still read memory, as a `load` does, and a release
+// that runs a deinitializer can change what it reads. Such a release therefore moves only if
+// no instruction follows it in its block.
+//
 // The retain and release pairs of a block are folded before its trailing release can move, so
 // that the merge does not take a release away from the retain it cancels.
 //
@@ -167,7 +173,7 @@ namespace
 /// An instruction without side effects cannot change a count. Among the instructions with side
 /// effects, we list the ones that are known not to lower a count, and assume that every other
 /// one, such as a `release`, a `freeObject`, or a call, may.
-bool mayDropReference(IRInst* inst)
+bool mayDropReference(ExplicitOwnershipContext& ownershipContext, IRInst* inst)
 {
     // Debug information does not execute, so debug builds fold the same pairs.
     if (isDebugInfoInst(inst))
@@ -184,7 +190,7 @@ bool mayDropReference(IRInst* inst)
         // A store only writes memory, and the class references it overwrites are released
         // separately. A COM reference it overwrites is released by the store itself, because
         // the generated C++ assigns to a `ComPtr`.
-        return holdsComReferences(cast<IRStore>(inst)->getVal()->getDataType());
+        return holdsComReferences(ownershipContext, cast<IRStore>(inst)->getVal()->getDataType());
     case kIROp_Retain:
         // A retain only raises a count.
     case kIROp_SwizzledStore:
@@ -201,6 +207,11 @@ bool mayDropReference(IRInst* inst)
 
 struct FoldRetainReleaseContext
 {
+    explicit FoldRetainReleaseContext(ExplicitOwnershipContext& ownershipContext)
+        : m_ownershipContext(ownershipContext)
+    {
+    }
+
     // ## Local variables that a callee cannot reach
 
     /// Return whether `call` passes the argument at `argUse` to a parameter that receives an
@@ -382,7 +393,7 @@ struct FoldRetainReleaseContext
 
             // A retain cannot sink below an instruction that may drop a reference, unless the
             // instruction is a call that cannot reach the variable holding the retained value.
-            if (!mayDropReference(inst))
+            if (!mayDropReference(m_ownershipContext, inst))
                 continue;
             if (auto call = as<IRCall>(inst))
             {
@@ -399,18 +410,29 @@ struct FoldRetainReleaseContext
 
     // ## Merging the releases on the edges into a join
 
-    /// Return the `release` that `block` runs last before it branches, or null if the block
-    /// runs another instruction with side effects after its last `release`, or has none.
-    static IRInst* findTrailingRelease(IRBlock* block)
+    /// Return the `release` that `block` runs last before it branches, if the release can move
+    /// to the end of the block. Return null if an instruction after the release depends on it,
+    /// or if the block has no release.
+    IRInst* findTrailingRelease(IRBlock* block)
     {
+        bool isFollowedByInst = false;
         for (auto inst = block->getTerminator()->getPrevInst(); inst; inst = inst->getPrevInst())
         {
             if (inst->getOp() == kIROp_Release)
+            {
+                // Consider `release(%guard)` followed by `%count = load(%liveGuardCount)`, where
+                // the deinitializer of the guard decrements that global variable. The `load` has
+                // no side effects, but it has to run after the deinitializer.
+                if (isFollowedByInst &&
+                    canReleaseRunUserCode(m_ownershipContext, inst->getOperand(0)->getDataType()))
+                    return nullptr;
                 return inst;
+            }
             if (isDebugInfoInst(inst))
                 continue;
             if (inst->mightHaveSideEffects())
                 return nullptr;
+            isFollowedByInst = true;
         }
         return nullptr;
     }
@@ -419,7 +441,7 @@ struct FoldRetainReleaseContext
     /// of `join`, if they all release the same value, and return whether that was done. The
     /// conditions are listed under "Merging the releases on the edges into a join" at the top of
     /// this file.
-    static bool mergeReleasesIntoJoin(IRBlock* join, IRDominatorTree* dominatorTree)
+    bool mergeReleasesIntoJoin(IRBlock* join, IRDominatorTree* dominatorTree)
     {
         IRInst* value = nullptr;
         List<IRInst*> releases;
@@ -461,7 +483,7 @@ struct FoldRetainReleaseContext
     /// One merge can enable another: the releases of several values move one value at a time,
     /// last release first, and a merged release can become the trailing release of its block.
     /// We therefore repeat until nothing changes.
-    static bool mergeReleasesAtJoins(IRGlobalValueWithCode* code)
+    bool mergeReleasesAtJoins(IRGlobalValueWithCode* code)
     {
         auto dominatorTree = computeDominatorTree(code);
         bool changed = false;
@@ -503,6 +525,9 @@ struct FoldRetainReleaseContext
         return changed;
     }
 
+    // What the ownership passes have found out about types; see `ExplicitOwnershipContext`.
+    ExplicitOwnershipContext& m_ownershipContext;
+
     // Maps a local variable of the function being processed to whether its address escapes;
     // see `doesAddressEscape`.
     Dictionary<IRVar*, bool> m_variableEscapes;
@@ -510,9 +535,9 @@ struct FoldRetainReleaseContext
 
 } // namespace
 
-bool foldRetainRelease(IRModule* module)
+bool foldRetainRelease(IRModule* module, ExplicitOwnershipContext& ownershipContext)
 {
-    FoldRetainReleaseContext context;
+    FoldRetainReleaseContext context(ownershipContext);
     bool changed = false;
     for (auto inst : module->getGlobalInsts())
     {
