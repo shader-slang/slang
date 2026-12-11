@@ -664,6 +664,27 @@ IRInst* DifferentiableTypeConformanceContext::emitDAddOfDiffInstType(
         SLANG_UNEXPECTED("unexpected associated type during transposition");
     }
 
+    // A type pack has no `dadd` method of its own: its differential is the pack of its
+    // elements' differentials, so we add two of them element by element.
+    if (auto typePackType = as<IRTypePack>(primalType))
+    {
+        List<IRInst*> sumElements;
+        for (UInt i = 0; i < typePackType->getOperandCount(); i++)
+        {
+            auto elementType = (IRType*)typePackType->getOperand(i);
+            auto elementDiffType = (IRType*)this->getDifferentialForType(elementType);
+            sumElements.add(emitDAddOfDiffInstType(
+                builder,
+                elementType,
+                builder->emitGetTupleElement(elementDiffType, op1, i),
+                builder->emitGetTupleElement(elementDiffType, op2, i)));
+        }
+        return builder->emitMakeValuePack(
+            (IRType*)this->getDifferentialForType(primalType),
+            sumElements.getCount(),
+            sumElements.getBuffer());
+    }
+
     auto addMethod = this->getAddMethodForType(builder, primalType);
 
     // Should exist.
