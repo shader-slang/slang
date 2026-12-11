@@ -98,6 +98,7 @@
 #include "slang/ir-passes/slang-ir-lower-dynamic-dispatch-insts.h"
 #include "slang/ir-passes/slang-ir-lower-dynamic-resource-heap.h"
 #include "slang/ir-passes/slang-ir-lower-enum-type.h"
+#include "slang/ir-passes/slang-ir-lower-generate-and-map-composite.h"
 #include "slang/ir-passes/slang-ir-lower-glsl-ssbo-types.h"
 #include "slang/ir-passes/slang-ir-lower-l-value-cast.h"
 #include "slang/ir-passes/slang-ir-lower-matrix-swizzle-store.h"
@@ -680,6 +681,10 @@ void calcRequiredLoweringPassSet(
     case kIROp_SumVectorElements:
     case kIROp_SumMatrixElements:
         result.sumVectorMatrix = true;
+        break;
+    case kIROp_GenerateComposite:
+    case kIROp_MapComposite:
+        result.generateOrMapComposite = true;
         break;
     case kIROp_LateRequireCapability:
         result.lateRequireCapability = true;
@@ -1575,6 +1580,19 @@ Result linkAndOptimizeIR(
     if (requiredLoweringPassSet.lValueCast)
         SLANG_PASS(lowerLValueCast, targetProgram);
 
+    // `generateComposite` and `mapComposite` call a function once per element. We turn them into
+    // loops here, before specialization, so that specialization, dynamic dispatch and
+    // differentiation see only a loop of ordinary calls. The front end has already checked that
+    // each module initializes its class references, so that check sees the instructions and
+    // never the loops, which assign an array one element at a time.
+    //
+    // #11917: Gated on `generateOrMapComposite` to skip this whole-module walk when the module
+    // has none of these instructions. They are produced only by the front end, from the
+    // intrinsics of the `slang.functional` module, so any instance is present before the
+    // `calcRequiredLoweringPassSet` scan that governs this call site.
+    if (requiredLoweringPassSet.generateOrMapComposite)
+        SLANG_PASS(lowerGenerateAndMapComposite);
+
     // Fill in the default matrix layout where the source left it unspecified. Must run before
     // specialization, so `row_major float4x4` and `float4x4` match as one type, and before
     // `lowerEnumType`, which erases the `MatrixLayoutMode` type this pass looks for.
@@ -1756,11 +1774,8 @@ Result linkAndOptimizeIR(
     // Lower `Result<T,E>` types into ordinary struct types. This must happen
     // after specialization, since otherwise incompatible copies of the lowered
     // result structure are generated.
-    //
-    // This pass depends on getting accurate results from getAnyValueSize(),
-    // and must therefore run after lowering Optional types.
     if (requiredLoweringPassSet.resultType)
-        SLANG_PASS(lowerResultType, targetProgram, sink);
+        SLANG_PASS(lowerResultType, sink);
 
     if (requiredLoweringPassSet.nonVectorCompositeSelect)
     {

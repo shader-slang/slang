@@ -588,6 +588,12 @@ IRInst* emitLoopBlocks(
     IRBlock*& loopBodyBlock,
     IRBlock*& loopBreakBlock);
 
+// Split the block of `insertLoc` at that location and return the block that holds what
+// follows it. For `Before`, that is a new block that receives the instructions from
+// `insertLoc` on, which leaves the original block without a terminator; for `AtEnd`, a new
+// empty block; for `AtStart`, the original block itself, which is not split.
+IRBlock* splitBlockAt(IRInsertLoc insertLoc);
+
 void sortBlocksInFunc(IRGlobalValueWithCode* func);
 
 // Remove all linkage decorations from func.
