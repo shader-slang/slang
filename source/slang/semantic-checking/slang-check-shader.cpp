@@ -3713,7 +3713,9 @@ RefPtr<ComponentType::SpecializationInfo> Module::_validateSpecializationArgsImp
                 {
                     // Global type arguments must be proper types. We preserve the checked type,
                     // including implicit boxes permitted by the selected language version.
-                    argType = visitor.CoerceToProperType(TypeExp(arg.expr, argType)).type;
+                    // An argument supplied as metadata has only the parameter's source location.
+                    argType =
+                        visitor.CoerceToProperType(TypeExp(arg.expr, argType), param.loc).type;
                 }
 
                 // TODO: There is a serious flaw to this checking logic if we ever have cases where
@@ -4243,6 +4245,7 @@ Type* Linkage::specializeType(
     Type* unspecializedType,
     Int argCount,
     Type* const* args,
+    ComponentType* program,
     DiagnosticSink* sink)
 {
     SLANG_ASSERT(unspecializedType);
@@ -4255,7 +4258,11 @@ Type* Linkage::specializeType(
     // TODO: We should cache and re-use specialized types
     // when the exact same arguments are provided again later.
 
-    SharedSemanticsContext sharedSemanticsContext(this, m_optionSet.getLanguageVersion(), sink);
+    SharedSemanticsContext sharedSemanticsContext(
+        this,
+        m_optionSet.getLanguageVersion(),
+        sink,
+        program);
     SemanticsVisitor visitor(&sharedSemanticsContext);
 
     // We apply the session's proper-type rules before collecting payload slots in

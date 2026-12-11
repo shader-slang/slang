@@ -1102,12 +1102,19 @@ public:
         SLANG_RELEASE_ASSERT(languageVersion != SLANG_LANGUAGE_VERSION_UNKNOWN);
     }
 
+    /// Create a checking context for an API operation that has no primary module.
+    ///
+    /// The caller supplies the language version for the operation. Extension lookup uses the
+    /// modules loaded on `linkage` and includes the module dependencies of
+    /// `extensionLookupProgram` when supplied.
     SharedSemanticsContext(
         Linkage* linkage,
         SlangLanguageVersion languageVersion,
-        DiagnosticSink* sink)
+        DiagnosticSink* sink,
+        ComponentType* extensionLookupProgram = nullptr)
         : SharedSemanticsContext(linkage, nullptr, languageVersion, sink)
     {
+        m_extensionLookupProgram = extensionLookupProgram;
     }
 
     /// Creates a context for an ad hoc checking operation whose primary module may be absent.
@@ -1258,6 +1265,9 @@ public:
     DeclRef<GenericDecl> getDependentGenericParent(DeclRef<Decl> declRef);
 
 private:
+    /// The program whose module dependencies supply extensions for this API operation, if any.
+    ComponentType* m_extensionLookupProgram = nullptr;
+
     /// Mapping from type declarations to the known extensions that apply to them
     Dictionary<Decl*, RefPtr<CandidateExtensionList>> m_mapDeclToCandidateExtensions;
 
@@ -2229,7 +2239,8 @@ public:
     bool tryCoerceToAliasableTypeImpl(
         TypeExp const& typeExp,
         Type** outType,
-        DiagnosticSink* diagSink);
+        DiagnosticSink* diagSink,
+        SourceLoc fallbackLoc = {});
 
     /// Complete a checked type expression using the current diagnostic sink.
     ///
@@ -2250,7 +2261,7 @@ public:
     /// Returns a box retaining the checked interface operand, propagates an existing error, or
     /// returns `ErrorType` for an unsupported conjunction. A null `diagSink` suppresses the
     /// conjunction diagnostic.
-    Type* formExistentialBoxType(TypeExp const& interfaceType, DiagnosticSink* diagSink);
+    Type* formExistentialBoxType(Type* interfaceType, SourceLoc loc, DiagnosticSink* diagSink);
 
     /// Coerce a type expression to a type that can have values, including `void`.
     ///
@@ -2260,12 +2271,14 @@ public:
     /// An existing box type is already proper and is accepted in every version.
     /// The checked-input, required-output, and diagnostic-sink contracts match
     /// `tryCoerceToAliasableTypeImpl`. Rejected box formation also returns false and `ErrorType`.
+    /// When the type has no source position, `fallbackLoc` identifies the use that supplied it.
     bool CoerceToProperTypeImpl(
         TypeExp const& typeExp,
         Type** outProperType,
-        DiagnosticSink* diagSink);
+        DiagnosticSink* diagSink,
+        SourceLoc fallbackLoc);
 
-    TypeExp CoerceToProperType(TypeExp const& typeExp);
+    TypeExp CoerceToProperType(TypeExp const& typeExp, SourceLoc fallbackLoc = {});
 
     TypeExp tryCoerceToProperType(TypeExp const& typeExp);
 

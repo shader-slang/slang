@@ -1131,10 +1131,15 @@ Expr* ComponentType::findDeclFromString(
     // checked result to recognize a stage, for example when converting a generic argument
     // produces a warning that was promoted to an error.
     if (reportedError && purpose == DeclLookupPurpose::Reflection)
+    {
+        // The reflection API exposes rejection as null. Remember it so repeated queries
+        // do not allocate more syntax nodes for the same name in the linkage's AST builder.
+        m_decls[lookupKey] = nullptr;
         return nullptr;
+    }
 
     result = maybeSimplifyExprForReflectionAPIUsage(checkedExpr, astBuilder);
-    // A separate request must still receive the diagnostics from a failed lookup.
+    // A separate entry-point request must still receive its lookup diagnostics.
     if (!reportedError)
         m_decls[lookupKey] = result;
     return result;

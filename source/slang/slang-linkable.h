@@ -284,9 +284,10 @@ public:
     /// Reflection may retrieve interface requirements without a concrete `This`. Entry-point
     /// discovery still rejects callable requirements referenced through the interface itself.
     /// Results are cached separately for each purpose and session language version.
-    /// Returns the checked expression after overload simplification and reports diagnostics to
-    /// `sink`. Reflection returns null if checking reports an error. Entry-point discovery can
-    /// still inspect a recovered expression to select the appropriate diagnostic.
+    /// Returns the checked expression after overload simplification. Entry-point discovery can
+    /// inspect a recovered expression to choose the appropriate diagnostic. Each failed entry
+    /// lookup runs again on retry so the caller receives its lookup diagnostics in `sink`.
+    /// Reflection caches null for a failed check because its API exposes only the result.
     Expr* findDeclFromString(String const& name, DeclLookupPurpose purpose, DiagnosticSink* sink);
     Expr* tryResolveOverloadedExpr(Expr* exprIn);
 

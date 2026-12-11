@@ -5598,7 +5598,8 @@ SLANG_API SlangReflectionType* spReflection_specializeType(
     if (!unspecializedType)
         return nullptr;
 
-    auto linkage = programLayout->getProgram()->getLinkage();
+    auto program = programLayout->getProgram();
+    auto linkage = program->getLinkage();
 
     DiagnosticSink sink(linkage->getSourceManager(), Lexer::sourceLocationLexer);
     SLANG_EXCEPTION_TRY
@@ -5607,6 +5608,7 @@ SLANG_API SlangReflectionType* spReflection_specializeType(
             unspecializedType,
             specializationArgCount,
             (Type* const*)specializationArgs,
+            program,
             &sink);
 
         sink.getBlobIfNeeded(outDiagnostics);

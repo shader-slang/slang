@@ -19764,45 +19764,27 @@ List<ExtensionDecl*> const& SharedSemanticsContext::getCandidateExtensionsForTyp
     // not been built before, or if some code caused the lists to
     // be invalidated.
     //
-    // For API/reflection contexts (when m_module is null), we use an
+    // For contexts that search the linkage's loaded modules, we use an
     // incremental update strategy similar to ContainerDecl's lookup
     // accelerators: we track how many modules we've processed and only
     // add extensions from newly-loaded modules.
     //
-    // For module-scoped contexts (when m_module is set), we don't need this
-    // check because all imports are processed upfront before the cache is built.
-    //
+    // Module-scoped checking already knows which imports to search.
+    const bool usesLinkageModules = !m_module;
+
     if (!m_candidateExtensionListsBuilt)
     {
         m_candidateExtensionListsBuilt = true;
 
-        // We need to make sure that all extensions that were declared
-        // as parts of our core module are always visible,
-        // even if they are not explicit `import`ed into user code.
-        //
-        for (auto module : getSession()->coreModules)
+        // Core extensions are always visible. The program path below includes its core modules
+        // when it collects a deduplicated set of candidates.
+        const auto& coreModules = getSession()->coreModules;
+        if (!m_extensionLookupProgram)
         {
-            _addCandidateExtensionsFromModule(module->getModuleDecl());
+            for (auto module : coreModules)
+                _addCandidateExtensionsFromModule(module->getModuleDecl());
         }
 
-        // There are two primary modes in which the `SharedSemanticsContext`
-        // gets used.
-        //
-        // In the first mode, we are checking an entire `ModuleDecl`, and we
-        // need to always check things from the "point of view" of that module
-        // (so that the extensions that should be visible are based on what
-        // that module can access via `import`s).
-        //
-        // In the second mode, we are checking code related to API interactions
-        // by the user (e.g., parsing a type from a string, specializing an
-        // entry point to type arguments, etc.). In these cases there is no
-        // clear module that should determine the point of view for looking
-        // up extensions, and we instead need/want to consider any extensions
-        // from all modules loaded into the linkage.
-        //
-        // We differentiate these cases based on whether a "primary" module
-        // was set at the time the `SharedSemanticsContext` was constructed.
-        //
         if (m_module)
         {
             // We have a "primary" module that is being checked, and we should
@@ -19821,22 +19803,36 @@ List<ExtensionDecl*> const& SharedSemanticsContext::getCandidateExtensionsForTyp
                 _addCandidateExtensionsFromModule(moduleDecl);
             }
         }
+        else if (m_extensionLookupProgram)
+        {
+            // Reflection can use a conformance from any loaded module. Include the program's
+            // source modules as well, since an explicit compile request can contribute
+            // translation units that never entered the module loader.
+            ModuleDependencyList extensionModules;
+            for (auto& module : coreModules)
+                extensionModules.addLeafDependency(module);
+            for (auto& module : m_linkage->loadedModulesList)
+                extensionModules.addLeafDependency(module);
+            for (auto module : m_extensionLookupProgram->getModuleDependencies())
+                extensionModules.addLeafDependency(module);
+            for (auto module : extensionModules.getModuleList())
+                _addCandidateExtensionsFromModule(module->getModuleDecl());
+        }
         else
         {
-            // We are in one of the many ad hoc checking modes where we really
-            // want to resolve things based on the totality of what is
-            // available/defined within the current linkage.
-            //
+            // Session-only API operations search all modules loaded into the linkage.
             for (auto module : m_linkage->loadedModulesList)
             {
                 _addCandidateExtensionsFromModule(module->getModuleDecl());
             }
-            m_candidateExtensionListsBuiltForModuleCount = m_linkage->loadedModulesList.getCount();
         }
+
+        if (usesLinkageModules)
+            m_candidateExtensionListsBuiltForModuleCount = m_linkage->loadedModulesList.getCount();
     }
-    else if (!m_module)
+    else if (usesLinkageModules)
     {
-        // For ad hoc contexts without a primary module, incrementally add
+        // For contexts that search the linkage's loaded modules, incrementally add
         // extensions from any modules that have been loaded since we last
         // updated the cache. This follows the same pattern as ContainerDecl's
         // lookup accelerators.
@@ -19850,6 +19846,10 @@ List<ExtensionDecl*> const& SharedSemanticsContext::getCandidateExtensionsForTyp
         for (Index i = processedModuleCount; i < currentModuleCount; ++i)
         {
             auto module = m_linkage->loadedModulesList[i];
+            // A module may already have contributed its extensions through the program.
+            if (m_extensionLookupProgram &&
+                m_extensionLookupProgram->getModuleDependencies().contains(module.get()))
+                continue;
             _addCandidateExtensionsFromModule(module->getModuleDecl());
         }
 

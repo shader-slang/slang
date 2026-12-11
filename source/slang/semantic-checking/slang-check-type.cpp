@@ -274,10 +274,17 @@ bool isManagedType(Type* type)
     return false;
 }
 
+// Prefer the written type's location when an API can also identify what the type binds to.
+static SourceLoc getTypeUseLoc(Expr* typeExpr, SourceLoc fallbackLoc)
+{
+    return typeExpr && typeExpr->loc.isValid() ? typeExpr->loc : fallbackLoc;
+}
+
 bool SemanticsVisitor::tryCoerceToAliasableTypeImpl(
     TypeExp const& typeExp,
     Type** outType,
-    DiagnosticSink* diagSink)
+    DiagnosticSink* diagSink,
+    SourceLoc fallbackLoc)
 {
     SLANG_RELEASE_ASSERT(outType);
     Type* result = nullptr;
@@ -333,6 +340,7 @@ bool SemanticsVisitor::tryCoerceToAliasableTypeImpl(
 
     if (auto genericDeclRefType = as<GenericDeclRefType>(type))
     {
+        const auto typeUseLoc = getTypeUseLoc(typeExp.exp, fallbackLoc);
         // We use declared defaults when completing a reference to a generic declaration.
         // The programmer must write an argument list for a missing default or a parameter pack,
         // even when call inference could find an argument. For example, `Tuple<>` names the empty
@@ -352,9 +360,8 @@ bool SemanticsVisitor::tryCoerceToAliasableTypeImpl(
             if (requiresArgumentList)
             {
                 if (diagSink)
-                    diagSink->diagnose(Diagnostics::GenericTypeNeedsArgs{
-                        .type = type,
-                        .location = typeExp.exp ? typeExp.exp->loc : SourceLoc()});
+                    diagSink->diagnose(
+                        Diagnostics::GenericTypeNeedsArgs{.type = type, .location = typeUseLoc});
                 *outType = m_astBuilder->getErrorType();
                 return false;
             }
@@ -366,7 +373,7 @@ bool SemanticsVisitor::tryCoerceToAliasableTypeImpl(
         GenericInferenceContext inferenceContext;
         inferenceContext.genericDecl = genericDeclRef.getDecl();
         inferenceContext.failure = &failure;
-        inferenceContext.applicationLoc = typeExp.exp ? typeExp.exp->loc : SourceLoc();
+        inferenceContext.applicationLoc = typeUseLoc;
         ConversionCost solveCost = kConversionCost_None;
         auto specializedDeclRef = trySolveGenericArguments(
             _Move(inferenceContext),
@@ -401,9 +408,8 @@ bool SemanticsVisitor::tryCoerceToAliasableTypeImpl(
                 }
                 else
                 {
-                    diagSink->diagnose(Diagnostics::GenericTypeNeedsArgs{
-                        .type = type,
-                        .location = typeExp.exp ? typeExp.exp->loc : SourceLoc()});
+                    diagSink->diagnose(
+                        Diagnostics::GenericTypeNeedsArgs{.type = type, .location = typeUseLoc});
                 }
             }
             *outType = m_astBuilder->getErrorType();
@@ -423,7 +429,7 @@ bool SemanticsVisitor::tryCoerceToAliasableTypeImpl(
         {
             if (diagSink)
                 diagSink->diagnose(Diagnostics::CannotDefinePtrTypeToManagedResource{
-                    .location = typeExp.exp ? typeExp.exp->loc : SourceLoc()});
+                    .location = getTypeUseLoc(typeExp.exp, fallbackLoc)});
             *outType = m_astBuilder->getErrorType();
             return false;
         }
@@ -460,27 +466,28 @@ TypeExp SemanticsVisitor::checkInterfaceType(TypeExp typeExp)
 }
 
 Type* SemanticsVisitor::formExistentialBoxType(
-    TypeExp const& interfaceType,
+    Type* interfaceType,
+    SourceLoc loc,
     DiagnosticSink* diagSink)
 {
-    if (as<ErrorType>(interfaceType.type))
-        return interfaceType.type;
-    if (as<AndType>(interfaceType.type))
+    if (as<ErrorType>(interfaceType))
+        return interfaceType;
+    if (as<AndType>(interfaceType))
     {
         if (diagSink)
-            diagSink->diagnose(Diagnostics::ExistentialBoxConjunctionNotSupported{
-                .location = interfaceType.exp ? interfaceType.exp->loc : SourceLoc()});
+            diagSink->diagnose(Diagnostics::ExistentialBoxConjunctionNotSupported{.location = loc});
         return m_astBuilder->getErrorType();
     }
-    return m_astBuilder->getExistentialBoxType(interfaceType.type);
+    return m_astBuilder->getExistentialBoxType(interfaceType);
 }
 
 bool SemanticsVisitor::CoerceToProperTypeImpl(
     TypeExp const& typeExp,
     Type** outProperType,
-    DiagnosticSink* diagSink)
+    DiagnosticSink* diagSink,
+    SourceLoc fallbackLoc)
 {
-    if (!tryCoerceToAliasableTypeImpl(typeExp, outProperType, diagSink))
+    if (!tryCoerceToAliasableTypeImpl(typeExp, outProperType, diagSink, fallbackLoc))
         return false;
     auto type = *outProperType;
     if (!isValidGenericConstraintType(type))
@@ -491,7 +498,8 @@ bool SemanticsVisitor::CoerceToProperTypeImpl(
     // could defer the failure to lowering, including when the box type is only aliased.
     if (as<AndType>(type))
     {
-        *outProperType = formExistentialBoxType(TypeExp(typeExp.exp, type), diagSink);
+        *outProperType =
+            formExistentialBoxType(type, getTypeUseLoc(typeExp.exp, fallbackLoc), diagSink);
         return false;
     }
     if (isSlang202cOrLater(this))
@@ -499,7 +507,7 @@ bool SemanticsVisitor::CoerceToProperTypeImpl(
         if (diagSink)
             diagSink->diagnose(Diagnostics::ExplicitDynRequired{
                 .type = type,
-                .location = typeExp.exp ? typeExp.exp->loc : SourceLoc()});
+                .location = getTypeUseLoc(typeExp.exp, fallbackLoc)});
         *outProperType = m_astBuilder->getErrorType();
         return false;
     }
@@ -507,17 +515,17 @@ bool SemanticsVisitor::CoerceToProperTypeImpl(
     return true;
 }
 
-TypeExp SemanticsVisitor::CoerceToProperType(TypeExp const& typeExp)
+TypeExp SemanticsVisitor::CoerceToProperType(TypeExp const& typeExp, SourceLoc fallbackLoc)
 {
     TypeExp result = typeExp;
-    CoerceToProperTypeImpl(typeExp, &result.type, getSink());
+    CoerceToProperTypeImpl(typeExp, &result.type, getSink(), fallbackLoc);
     return result;
 }
 
 TypeExp SemanticsVisitor::tryCoerceToProperType(TypeExp const& typeExp)
 {
     TypeExp result = typeExp;
-    if (!CoerceToProperTypeImpl(typeExp, &result.type, nullptr))
+    if (!CoerceToProperTypeImpl(typeExp, &result.type, nullptr, {}))
         return TypeExp();
     return result;
 }

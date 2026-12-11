@@ -625,8 +625,12 @@ SLANG_NO_THROW slang::TypeReflection* SLANG_MCALL Linkage::specializeType(
     DiagnosticSink sink(getSourceManager(), Lexer::sourceLocationLexer);
     SLANG_EXCEPTION_TRY
     {
-        auto specializedType =
-            specializeType(unspecializedType, typeArgs.getCount(), typeArgs.getBuffer(), &sink);
+        auto specializedType = specializeType(
+            unspecializedType,
+            typeArgs.getCount(),
+            typeArgs.getBuffer(),
+            nullptr,
+            &sink);
         sink.getBlobIfNeeded(outDiagnostics);
 
         return asExternal(specializedType);

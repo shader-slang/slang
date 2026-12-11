@@ -10568,7 +10568,10 @@ Expr* SemanticsExprVisitor::visitAndTypeExpr(AndTypeExpr* expr)
 Expr* SemanticsExprVisitor::visitExistentialBoxTypeExpr(ExistentialBoxTypeExpr* expr)
 {
     expr->interfaceType = checkInterfaceType(expr->interfaceType);
-    auto boxType = formExistentialBoxType(expr->interfaceType, getSink());
+    auto boxType = formExistentialBoxType(
+        expr->interfaceType.type,
+        expr->interfaceType.exp ? expr->interfaceType.exp->loc : SourceLoc(),
+        getSink());
     expr->type = m_astBuilder->getTypeType(boxType);
     return expr;
 }

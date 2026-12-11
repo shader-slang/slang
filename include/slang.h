@@ -3969,7 +3969,8 @@ struct ShaderReflection
     }
 
     /** Specialize existential payload slots in `type`, using the rules of
-     * `ISession::specializeType`.
+     * `ISession::specializeType`. Extension lookup also includes source modules compiled directly
+     * into this program.
      */
     TypeReflection* specializeType(
         TypeReflection* type,

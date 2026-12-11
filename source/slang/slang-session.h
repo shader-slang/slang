@@ -301,11 +301,14 @@ public:
     ///
     /// Forms a proper base type using the session's language-version rules before collecting slots.
     /// Payload arguments must identify conforming types or the dynamic-dispatch marker.
+    /// Checks extensions in the session's loaded modules and any additional modules that
+    /// `program` depends on.
     /// Returns null with diagnostics in `sink` when conversion or payload conformance fails.
     Type* specializeType(
         Type* unspecializedType,
         Int argCount,
         Type* const* args,
+        ComponentType* program,
         DiagnosticSink* sink);
 
     /// Add a new target and return its index.

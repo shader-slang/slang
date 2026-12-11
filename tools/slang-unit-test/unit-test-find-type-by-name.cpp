@@ -270,8 +270,11 @@ SLANG_UNIT_TEST(existentialBoxReflectionIdentityAndSpecialization, NoRenderApi)
         SLANG_CHECK(layout->findTypeByName(reflectedName) == type);
     }
     auto boxType = layout->findTypeByName("dyn IFoo");
+    SLANG_CHECK_ABORT(boxType != nullptr);
     SLANG_CHECK(boxType->getKind() == slang::TypeReflection::Kind::Interface);
-    SLANG_CHECK(strcmp(boxType->getName(), "IFoo") == 0);
+    auto boxName = boxType->getName();
+    SLANG_CHECK_ABORT(boxName != nullptr);
+    SLANG_CHECK(strcmp(boxName, "IFoo") == 0);
 
     // Looking up a box through an interface alias must preserve its canonical semantic identity.
     auto aliasedBoxType = layout->findTypeByName("dyn Alias");
