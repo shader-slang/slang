@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry hullMain -stage hull
+// TODO(#15021): Remove `no-downstream-validation` when #15021 is fixed. The patch constant function returns a struct but ends with `return;`.
+//TEST:SIMPLE(filecheck=GLSL,no-downstream-validation):-target glsl -entry hullMain -stage hull
 
 // Currently SPIR-V fails to compile this hull shader (#4914)
 //DISABLE_TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry hullMain -stage hull

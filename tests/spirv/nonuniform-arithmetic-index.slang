@@ -1,6 +1,8 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
 //TEST:SIMPLE(filecheck=CHECK_HLSL):-target hlsl -entry main -stage compute
-//TEST:SIMPLE(filecheck=CHECK_GLSL):-target glsl -entry main -stage compute
+// TODO(#15026): Remove `no-downstream-validation` when #15026 is fixed.
+// The GLSL indexes a resource array with a 64-bit integer.
+//TEST:SIMPLE(filecheck=CHECK_GLSL,no-downstream-validation):-target glsl -entry main -stage compute
 
 // Regression test for https://github.com/shader-slang/slang/issues/13072
 //
