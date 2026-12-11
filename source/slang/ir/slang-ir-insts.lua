@@ -2536,6 +2536,17 @@ local insts = {
 				},
 			},
 			{
+				MayHoldClassReference = {
+					-- Marks a struct field key, an `out` parameter, or a local variable without
+					-- an initializer, whose type holds a class reference only for some type
+					-- arguments (`HeldClassReferenceKind::Dependent`), such as `T` or `Box<T>`.
+					-- `checkClassReferenceInitialization` tracks such storage like storage
+					-- marked `HoldsClassReference`, but records a use before assignment as a
+					-- `DeferredClassReferenceCheck` instead of reporting it.
+					struct_name = "MayHoldClassReferenceDecoration",
+				},
+			},
+			{
 				alwaysFold = {
 					-- A call to the decorated function should always be folded into its use site.
 					struct_name = "AlwaysFoldIntoUseSiteDecoration",
@@ -3598,6 +3609,25 @@ local insts = {
 		--
 		-- Parameters: IRCapabilitySet
 		operands = { { "capabilitySet", "IRCapabilitySet" } },
+	} },
+	{ DeferredClassReferenceCheck = {
+		-- Stands in front of an instruction that uses a part of some storage on a path that does
+		-- not assign it, which is an error only where that part holds a class reference.
+		-- `checkClassReferenceInitialization` emits it for storage whose type depends on a type
+		-- parameter, and `checkSpecializedClassReferenceInitialization` reports and removes it
+		-- after specialization. It is an instruction in the body, as `StaticAssert` is, so that
+		-- specialization and inlining clone it with the code it is about, and so that it goes
+		-- away with a block that specialization makes unreachable.
+		--
+		-- `storageType` is the type of the value that the storage holds, and the operands after
+		-- `typeNameOperand` are the keys of the fields that lead from such a value to the part.
+		-- The other operands say which diagnostic is reported, at the location of the instruction.
+		operands = {
+			{ "storageType", "IRType" },
+			{ "violationKindOperand", "IRIntLit" },
+			{ "nameOperand", "IRStringLit" },
+			{ "typeNameOperand", "IRStringLit" },
+		},
 	} },
 
 	-- Constexpr arithmetic ops. These are hoistable variants of the regular

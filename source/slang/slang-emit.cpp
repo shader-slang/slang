@@ -34,6 +34,7 @@
 #include "slang/ir-passes/slang-ir-autodiff.h"
 #include "slang/ir-passes/slang-ir-bind-existentials.h"
 #include "slang/ir-passes/slang-ir-byte-address-legalize.h"
+#include "slang/ir-passes/slang-ir-check-class-reference-initialization.h"
 #include "slang/ir-passes/slang-ir-check-optional-none-usage.h"
 #include "slang/ir-passes/slang-ir-check-recursion.h"
 #include "slang/ir-passes/slang-ir-check-shader-parameter-type.h"
@@ -682,6 +683,10 @@ void calcRequiredLoweringPassSet(
         break;
     case kIROp_LateRequireCapability:
         result.lateRequireCapability = true;
+        break;
+    case kIROp_ClassType:
+    case kIROp_DeferredClassReferenceCheck:
+        result.classReferenceCheck = true;
         break;
     case kIROp_MatrixType:
         // An `Unknown` layout needs the pass. So does `Unknown` passed as a generic argument,
@@ -1716,6 +1721,19 @@ Result linkAndOptimizeIR(
 
     if (requiredLoweringPassSet.optionalType)
         SLANG_PASS(lowerReinterpretOptional, targetProgram, sink);
+
+    // A generic can hold a class reference in storage whose type is a type parameter, which the
+    // checks at semantic checking and at lowering cannot decide. Every type is concrete now, and
+    // `Optional<C>` is still distinct from `C`, which `lowerOptionalType` below makes the same
+    // type. The pass removes every `DeferredClassReferenceCheck` of the specialized code, and
+    // without a class type it has nothing else to look at. Only the front end produces either
+    // of the two, so the scan at the start of this function has seen them.
+    if (requiredLoweringPassSet.classReferenceCheck)
+    {
+        SLANG_PASS(checkSpecializedClassReferenceInitialization, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
 
     // Check for accessing .value on an Optional that is always none.
     // This must run after simplifyIR (which eliminates dead branches that

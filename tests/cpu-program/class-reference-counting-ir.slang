@@ -2,7 +2,6 @@
 //TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=IR_VARIABLE):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=IR_FIELD):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
-//TEST:SIMPLE(filecheck=IR_LOOP):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=IR_ARRAY):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=EXPAND):-target host-cpp -stage compute -entry computeMain -dump-ir-after expandAggregateOps
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
@@ -15,9 +14,10 @@
 //
 // A variable whose type holds a class reference needs an initializer, so the cases about a
 // variable without a value are generic functions: a variable of a type parameter needs none,
-// because the type argument may hold no reference. Where the specialization of a generic
-// function lands among the other functions of the dump is incidental, so each of those cases
-// is checked with a prefix of its own (`IR_VARIABLE`, `IR_FIELD`, `IR_LOOP`, `IR_ARRAY`).
+// because the type argument may hold no reference, and the function only has to assign the
+// variable before it reads it. Where the specialization of a generic function lands among the
+// other functions of the dump is incidental, so each of those cases is checked with a prefix
+// of its own (`IR_VARIABLE`, `IR_FIELD`, `IR_ARRAY`).
 
 class Node
 {
@@ -203,11 +203,13 @@ struct Table<T>
     int count;
 }
 
-// The null references of a long array come from a generated function, whose loop stores a null
-// into each element, so the variable gets them with one call instead of a `makeArray` that
-// lists forty nulls.
+// The variable is written field by field, so it starts out with the default value of its type,
+// like `carrier` in `assignField`, and the store to `slots` releases the forty nulls of that
+// value. The null references of a long array come from a generated function, whose loop stores
+// a null into each element, so the variable gets them with one call instead of a `makeArray`
+// that lists forty nulls.
 //
-// IR_ARRAY-LABEL: nameHint("assignSlot")
+// IR_ARRAY-LABEL: nameHint("assignSlots")
 // IR_ARRAY: [[SLOTS:%[0-9a-zA-Z_]+]]{{.*}}: Array(%Node, 40 : Int){{.*}}= call %{{.*}}defaultConstructArray
 // IR_ARRAY-NEXT: [[DEFAULT:%[0-9a-zA-Z_]+]]{{.*}}: %Table{{.*}}= makeStruct([[SLOTS]], 0 : Int)
 // IR_ARRAY: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
@@ -222,11 +224,10 @@ struct Table<T>
 // IR_ARRAY: [[RESULT:%[0-9a-zA-Z_]+]]{{.*}}= load([[ARRAY]])
 // IR_ARRAY-NEXT: return_val([[RESULT]])
 [noinline]
-int assignSlot<T>(T front, T back)
+int assignSlots<T>(T slots[40])
 {
     Table<T> table;
-    table.slots[0] = front;
-    table.slots[39] = back;
+    table.slots = slots;
     table.count = 2;
     return table.count;
 }
@@ -381,39 +382,6 @@ Optional<Archive> findArchive()
     return none;
 }
 
-[noinline]
-int countValue<T>(T value)
-{
-    return 1;
-}
-
-// The loop reads `last` before the first iteration assigns it, which the compiler warns about,
-// so the block parameter that stands for `last` in the loop receives an undefined value on
-// entry. The ownership pass passes the null reference instead, which the first iteration can
-// release when it assigns the first value, so no undefined reference reaches the generated
-// code.
-//
-// IR_LOOP-LABEL: nameHint("countEarlierValues")
-// IR_LOOP-NOT: LoadFromUninitializedMemory
-// IR_LOOP: loop({{.*}}<ptr>,
-//
-// CPP: countEarlierValues_0(
-// CPP: Node_0* [[LAST:[a-zA-Z0-9_]+]] = nullptr;
-// CPP: slang_releaseObject<{{.*}}>([[LAST]]);
-[noinline]
-int countEarlierValues<T>(T values[3])
-{
-    T last;
-    int sum = 0;
-    for (int i = 0; i < 3; i++)
-    {
-        if (i > 0)
-            sum += countValue(last);
-        last = values[i];
-    }
-    return sum;
-}
-
 RWStructuredBuffer<int> outputBuffer;
 
 [numthreads(1, 1, 1)]
@@ -423,15 +391,19 @@ void computeMain()
     Owner owner = new Owner(14);
     IOwner slot = owner;
     IOwner replacement = new Owner(15);
-    Node nodes[3] = { new Node(0), new Node(1), new Node(2) };
+    Node slots[40] = {
+        node, node, node, node, node, node, node, node, node, node,
+        node, node, node, node, node, node, node, node, node, node,
+        node, node, node, node, node, node, node, node, node, node,
+        node, node, node, node, node, node, node, node, node, node
+    };
     rememberValue(node);
     rememberValue(1);
     outputBuffer[0] = borrowField() + assignVariable(new Node(2), new Node(3)).value +
                       readThroughVariable() + assignField(node, new Node(7)) +
-                      assignSlot(node, new Node(8)) + readHeldNode() + readReplacedNode() +
+                      assignSlots(slots) + readHeldNode() + readReplacedNode() +
                       releaseAtJoin(true) + readAcrossComStore(owner, slot, replacement) +
-                      (findHolder(false).hasValue ? 1 : 0) +
-                      (findArchive().hasValue ? 1 : 0) + countEarlierValues(nodes);
+                      (findHolder(false).hasValue ? 1 : 0) + (findArchive().hasValue ? 1 : 0);
     rememberValue(findHolder(false));
     lastFound = findHolder(true);
 }
