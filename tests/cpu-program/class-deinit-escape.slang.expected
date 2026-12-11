@@ -1,0 +1,8 @@
+result code = 1
+standard error = {
+error: `__deinit` of class `Registered` stored a reference to `this`, which is being destroyed
+}
+standard output = {
+work
+deinit 1
+}

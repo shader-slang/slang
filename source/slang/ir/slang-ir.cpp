@@ -5645,6 +5645,21 @@ IRInst* IRBuilder::emitFreeObject(IRInst* value)
     return emitIntrinsicInst(getVoidType(), kIROp_FreeObject, 1, &value);
 }
 
+IRInst* IRBuilder::emitBeginDeinit(IRInst* object)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_BeginDeinit, 1, &object);
+}
+
+IRInst* IRBuilder::emitEndDeinit(IRInst* object)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_EndDeinit, 1, &object);
+}
+
+IRInst* IRBuilder::emitKeepAliveUntilHere(IRInst* value)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_KeepAliveUntilHere, 1, &value);
+}
+
 IRVar* IRBuilder::emitVar(IRType* type)
 {
     auto allocatedType = getPtrType(type);

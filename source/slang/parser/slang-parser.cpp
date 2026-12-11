@@ -5052,6 +5052,49 @@ static NodeBase* parseConstructorDecl(Parser* parser, void* /*userData*/)
         });
 }
 
+/// Parse a deinitializer, `__deinit { ... }`, as a member function without parameters.
+static NodeBase* parseDeinitDecl(Parser* parser, void* /*userData*/)
+{
+    // A `DeinitDecl` is a `FuncDecl`, so that checking, lowering and linking treat its body
+    // like the body of any other method. The function gets a name that user code cannot spell,
+    // so a program cannot call it; the name lets the redeclaration check find a second
+    // deinitializer of the same class and gives the function its linkage name. We leave its
+    // source location invalid, so that the caller fills in the location of the `__deinit`
+    // keyword.
+    DeinitDecl* decl = parser->astBuilder->create<DeinitDecl>();
+    decl->nameAndLoc.name = getName(parser, "$deinit");
+
+    // A deinitializer has no parameter list, because a program cannot call it. A programmer
+    // who knows `__init()` is likely to write `__deinit()`, so we report that form by name, and
+    // skip the parentheses so that the body is still checked.
+    if (peekTokenType(parser) == TokenType::LParent)
+    {
+        parser->sink->diagnose(
+            Diagnostics::DeinitWithParameterList{.location = peekToken(parser).getLoc()});
+        SkipBalancedToken(&parser->tokenReader);
+    }
+
+    parser->PushScope(decl);
+    if (peekTokenType(parser) == TokenType::LBrace)
+    {
+        decl->body = parseOptBody(parser);
+        if (auto blockStmt = as<BlockStmt>(decl->body))
+            decl->closingSourceLoc = blockStmt->closingSourceLoc;
+        else if (auto unparsedStmt = as<UnparsedStmt>(decl->body))
+        {
+            if (unparsedStmt->tokens.getCount())
+                decl->closingSourceLoc = unparsedStmt->tokens.getLast().getLoc();
+        }
+    }
+    else
+    {
+        // A deinitializer without a body would do nothing, so the body is required.
+        parser->ReadToken(TokenType::LBrace);
+    }
+    parser->PopScope();
+    return decl;
+}
+
 static AccessorDecl* parseAccessorDecl(Parser* parser)
 {
     Modifiers modifiers = ParseModifiers(parser);
@@ -5665,11 +5708,15 @@ static ParamDecl* parseAttributeParamDecl(Parser* parser)
 // exact `ASTNodeType` checks instead of ranges that account for subclasses.
 // For example, both nodes in HLSL `class Outer { class Inner { int x; }; };`
 // must be checked as structs. The AST nodes themselves keep their actual types.
+// We report a `DeinitDecl` as `FuncDecl` for the same reason: `__deinit { ... }` may appear
+// where a member function may, and its body may declare what the body of a function may.
 // TODO (#13499): Declaration nesting validity belongs in semantic checking, not the parser.
 static ASTNodeType getDeclTypeForNestingValidity(ASTNodeType declType)
 {
     if (SyntaxClass<NodeBase>(declType).isSubClassOf<StructDecl>())
         return ASTNodeType::StructDecl;
+    if (SyntaxClass<NodeBase>(declType).isSubClassOf<FuncDecl>())
+        return ASTNodeType::FuncDecl;
     return declType;
 }
 
@@ -7840,6 +7887,8 @@ Stmt* Parser::parseIfLetStatement()
 
     // Now parse the body with the variable in scope
     ifStatement->positiveStatement = parseControlFlowBody(ifStatement);
+    // The scope of the binding ends where the body does, which is at the next token.
+    SourceLoc positiveScopeEndLoc = tokenReader.peekLoc();
     PopScope();
 
     if (LookAheadToken("else"))
@@ -7865,6 +7914,9 @@ Stmt* Parser::parseIfLetStatement()
         // enclosing function/block.
         BlockStmt* positiveScopeStmt = astBuilder->create<BlockStmt>();
         positiveScopeStmt->loc = identifierToken.getLoc();
+        // The language server searches a block only when the cursor is between its two
+        // locations, so the block needs a closing location to make the body reachable.
+        positiveScopeStmt->closingSourceLoc = positiveScopeEndLoc;
         positiveScopeStmt->scopeDecl = positiveScopeDecl;
         positiveScopeStmt->body = scopedBody;
         ifStatement->positiveStatement = positiveScopeStmt;
@@ -7873,7 +7925,17 @@ Stmt* Parser::parseIfLetStatement()
     newBody->stmts.add(ifStatement);
     PopScope();
 
-    return newBody;
+    // The temporary that holds the tested value belongs to the scope of the whole statement,
+    // so the statement is a block that owns that scope. A value that the temporary keeps alive,
+    // such as a reference to an object, is then released when the `if` statement ends and not
+    // when the enclosing block does.
+    BlockStmt* scopeStmt = astBuilder->create<BlockStmt>();
+    scopeStmt->loc = ifStatement->loc;
+    // The next token bounds the statement for language-server AST searches.
+    scopeStmt->closingSourceLoc = tokenReader.peekLoc();
+    scopeStmt->scopeDecl = scopeDecl;
+    scopeStmt->body = newBody;
+    return scopeStmt;
 }
 
 Stmt* Parser::parseControlFlowBody(Stmt* parentStmt)
@@ -11560,6 +11622,7 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     _makeParseDecl("extension", parseExtensionDecl),
     _makeParseDecl("__func_extension", parseFuncExtensionDecl),
     _makeParseDecl("__init", parseConstructorDecl),
+    _makeParseDecl("__deinit", parseDeinitDecl),
     _makeParseDecl("__subscript", parseSubscriptDecl),
     _makeParseDecl("property", parsePropertyDecl),
     _makeParseDecl("semantic", parseSemanticDecl),

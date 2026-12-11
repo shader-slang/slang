@@ -2271,8 +2271,8 @@ public:
     // starts to rely on content that every module of the new version has and older modules
     // lack, such as the destroy function that semantic checking adds to each class, or the
     // `DeferredClassReferenceCheck` that a generic carries for the code that specializes it.
-    const static UInt k_minSupportedModuleVersion = 49;
-    const static UInt k_maxSupportedModuleVersion = 50;
+    const static UInt k_minSupportedModuleVersion = 50;
+    const static UInt k_maxSupportedModuleVersion = 51;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

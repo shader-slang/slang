@@ -908,7 +908,10 @@ return {
 	["constexprIRemTargetDefined"] = 932,
 	["Decoration.MayHoldClassReference"] = 933,
 	["DeferredClassReferenceCheck"] = 934,
-	["generateComposite"] = 935,
-	["mapComposite"] = 936,
-	["Decoration.loopIndependentIterations"] = 937
+	["beginDeinit"] = 935,
+	["endDeinit"] = 936,
+	["keepAliveUntilHere"] = 937,
+	["generateComposite"] = 938,
+	["mapComposite"] = 939,
+	["Decoration.loopIndependentIterations"] = 940
 }

@@ -1124,6 +1124,26 @@ local insts = {
 	-- the allocator. It appears only in the destroy function that the front end generates for a
 	-- class. The ownership pass inserts the releases of the object's fields in front of it.
 	{ freeObject = { operands = { { "value" } } } },
+	-- `beginDeinit(object)` and `endDeinit(object)` enclose the call of the deinitializer in the
+	-- destroy function that the front end generates for a class that declares `__deinit`; the
+	-- destroy function of any other class has neither. The destroy function runs when the
+	-- count of `object` has dropped to zero. `beginDeinit` sets the count to one, so that the
+	-- deinitializer can retain and release `this` without destroying the object a second time.
+	-- `endDeinit` checks that the count is one again. Any other count means that the deinitializer
+	-- stored a reference to `this` somewhere that outlives it, which is a run-time error:
+	-- `endDeinit` reports it and does not return, so the object is never freed.
+	{ beginDeinit = { operands = { { "object" } } } },
+	{ endDeinit = { operands = { { "object" } } } },
+	-- `keepAliveUntilHere(value)` marks the earliest point at which the references that `value`
+	-- holds may be released. Lowering emits it where a local variable that can hold a class
+	-- reference goes out of scope or is assigned, because scopes are no longer known when the
+	-- ownership pass decides where each value is released. A variable whose type is a generic
+	-- parameter or an interface can hold one after specialization, so `value` need not hold a
+	-- reference. The instruction changes no count and generates no code: the ownership pass
+	-- treats it as a use of `value` and then removes it. A target that cannot represent class
+	-- instances removes the instruction right after linking (`removeKeepAliveMarkers`), so no
+	-- back end sees it.
+	{ keepAliveUntilHere = { operands = { { "value" } } } },
 	{ globalValueRef = { operands = { { "value" } } } },
 	{ makeUInt64 = { operands = { { "low" }, { "high" } } } },
 	{ makeVector = {} },
@@ -2804,7 +2824,8 @@ local insts = {
 			},
 			{
 				ObjectDestroyFunctionDecoration = {
-					-- Names the function that releases the fields of an instance of the decorated class
+					-- Names the function that destroys an instance of the decorated class: it runs the
+					-- deinitializer of the class, if there is one, releases the fields of the instance
 					-- and frees its storage. `release` calls it when an object's last reference is
 					-- dropped. The function is a member that semantic checking adds to the class, so a
 					-- module that imports the class links to the function of the module that defines
