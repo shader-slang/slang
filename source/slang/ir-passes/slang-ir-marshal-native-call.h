@@ -63,14 +63,6 @@ public:
         Int argCount,
         IRInst* const* originalArgs);
 
-    /// Add to `args` the native argument for `originalArg`, which the caller passes to an
-    /// `out`, `inout` or `ref` parameter of type `originalParamType`.
-    void marshalRefManagedValueToNativeValue(
-        IRBuilder& builder,
-        IRType* originalParamType,
-        IRInst* originalArg,
-        List<IRInst*>& args);
-
     // Marshal a managed value to a native value for input into a native functions.
     void marshalManagedValueToNativeValue(
         IRBuilder& builder,

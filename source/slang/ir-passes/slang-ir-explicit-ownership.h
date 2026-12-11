@@ -34,15 +34,28 @@
 // * A function borrows its parameters: the caller keeps them alive, and the callee neither
 //   retains nor releases them unless a use acquires one.
 // * A function returns an owned reference, which the caller releases.
-// * A memory location of a reference-holding type always holds owned references or null. A
-//   store releases the value it overwrites, a variable releases its contents when its address
-//   is no longer used, and the fields of an object are released when the object is freed.
+// * An `out` parameter passes memory without a value in it: the callee never reads what the
+//   caller left there, and stores its result without releasing anything. The caller owns the
+//   references of that result, and gives up the references that the argument holds before the
+//   call. The pass makes both sides explicit. In the caller, it stores a value whose
+//   references are null into the argument right before the call, which releases the old
+//   contents like any other store and leaves the argument defined if the callee returns
+//   without writing it. In the callee, it treats the parameter like a variable that the
+//   function does not release: the first store overwrites nothing, and a parameter that may be
+//   accessed before that store gets null references at the start of the function. An `inout`
+//   or `ref` parameter passes memory that holds a value, so a store to it in the callee
+//   releases that value.
+// * A memory location of a reference-holding type that has a value always holds owned
+//   references or null. A store releases the value it overwrites, a variable releases its
+//   contents when its address is no longer used, and the fields of an object are released when
+//   the object is freed.
 // * A variable starts out holding null references, which the pass makes explicit. It stores a
 //   value in which every reference is null into a local variable that may be read before its
 //   first store, and it makes such a value the initializer of a global variable that has none.
 // * A reference to a COM interface follows the same rules, and they are the rules of COM: a
-//   method borrows the references it is passed and returns a reference that its caller owns.
-//   Native code and Slang code therefore pass COM references to each other as they are (see
+//   method borrows the references it is passed, returns a reference that its caller owns, and
+//   writes an `out` parameter without releasing what the memory held. Native code and Slang
+//   code therefore pass COM references to each other as they are (see
 //   `NativeCallMarshallingContext::getNativeType`). `retain` and `release` of such a reference
 //   call `addRef` and `release` on the object, whether a Slang class or native code implements
 //   it. `makeExistential`, which makes a COM reference from a class reference, acquires its

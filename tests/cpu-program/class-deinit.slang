@@ -445,7 +445,8 @@ void replaceThroughInout(inout Guard g)
 }
 
 // A function does not release its parameters: the caller keeps the argument. A store through
-// an `inout` or `out` parameter releases what the caller's variable held.
+// an `inout` parameter releases what the caller's variable held, and the caller releases what
+// the argument of an `out` parameter holds before the call.
 [noinline]
 void testParameters()
 {

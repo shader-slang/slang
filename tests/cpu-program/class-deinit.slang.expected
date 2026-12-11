@@ -213,8 +213,8 @@ parameters
   init 8
   use 8
   after borrow
-  init 9
   deinit 8
+  init 9
   after out 9
   replacing 9
   init 10

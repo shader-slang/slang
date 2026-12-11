@@ -87,13 +87,13 @@ class CounterFactory : ICounterFactory
         return new Counter(base + value);
     }
 
-    // The store to an `out` parameter releases the reference that the argument held.
+    // The memory of an `out` parameter has no value when the method starts, so the store of
+    // the result releases nothing.
     //
     // IR-LABEL: nameHint("CounterFactory.createInto")
     // IR: [[COUNTER:%[0-9a-zA-Z_]+]]{{.*}}: ComPtr(%ICounter){{.*}}= makeExistential(
-    // IR-NEXT: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: ComPtr(%ICounter){{.*}}= load(
     // IR-NEXT: store({{.*}}, [[COUNTER]])
-    // IR-NEXT: release([[OLD]])
+    // IR-NEXT: return_val(
     //
     // CPP-DAG: virtual SLANG_NO_THROW void SLANG_MCALL createInto(int32_t {{[_a-zA-Z0-9]+}}, ICounter_0* * {{[_a-zA-Z0-9]+}}) override;
     void createInto(int value, out ICounter result)
@@ -144,15 +144,15 @@ int valueOf(ICounter counter)
     return counter.getValue();
 }
 
-// A COM method does not release the reference that the argument of an `out` parameter holds,
-// so the caller stores a null reference into the argument before the call, which releases it.
+// The callee of an `out` parameter does not release the reference that the argument holds, so
+// the caller stores a null reference into the argument before the call, which releases it.
 // The first of those stores gives the variable its first value and releases nothing.
 //
 // IR-LABEL: nameHint("fillTwice")
 // IR: [[COUNTER:%[0-9a-zA-Z_]+]]{{.*}}: Ptr(ComPtr(%ICounter)){{.*}}= var
 // IR-NEXT: store([[COUNTER]],
 // IR-NEXT: call {{.*}}, [[COUNTER]])
-// IR: release(
+// IR: call %valueOf(
 // IR-NEXT: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: ComPtr(%ICounter){{.*}}= load([[COUNTER]])
 // IR-NEXT: store([[COUNTER]],
 // IR-NEXT: release([[OLD]])
@@ -183,3 +183,11 @@ void computeMain()
     outputBuffer[0] = fillTwice(factory) + counter.link(factory.create(4)) +
                       (pointer == nullptr ? 0 : 1);
 }
+
+// The method that native code calls through the interface passes the memory of its caller on
+// to `CounterFactory.createInto` without reading it, so native code can pass memory that it
+// has not initialized.
+//
+// CPP: void CounterFactory_0::ComInterfaces::createInto(int32_t {{[_a-zA-Z0-9]+}}, ICounter_0* * [[RESULT:[_a-zA-Z0-9]+]])
+// CPP-NOT: = *[[RESULT]]
+// CPP: CounterFactory_createInto_0({{.*}}, [[RESULT]]);

@@ -29,8 +29,18 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
     case kIROp_BorrowInOutParamType:
     case kIROp_RefParamType:
     case kIROp_BorrowInParamType:
-    case kIROp_OutParamType:
         return builder.getPtrType(getNativeType(builder, (IRType*)type->getOperand(0)));
+    case kIROp_OutParamType:
+        {
+            // An `out` parameter keeps its direction in a native signature, because the
+            // direction says that the callee gets memory without a value in it, which decides
+            // who releases a reference there (see slang-ir-explicit-ownership.h). The other
+            // directions pass the address of a value, which a pointer type describes fully.
+            auto outParamType = cast<IROutParamType>(type);
+            return builder.getPtrTypeWithAddressSpace(
+                getNativeType(builder, outParamType->getValueType()),
+                outParamType);
+        }
     default:
         return type;
     }
@@ -212,21 +222,6 @@ IRFuncType* NativeCallMarshallingContext::getNativeFuncType(
     return funcType;
 }
 
-void NativeCallMarshallingContext::marshalRefManagedValueToNativeValue(
-    IRBuilder& builder,
-    IRType* originalParamType,
-    IRInst* originalArg,
-    List<IRInst*>& args)
-{
-    // Native code stores a reference that the caller owns into an `out` parameter, and does
-    // not release the reference that the argument held before, as a Slang function would. We
-    // therefore store a null reference into the argument first, which releases that value.
-    auto valueType = cast<IRPtrTypeBase>(originalParamType)->getValueType();
-    if (originalParamType->getOp() == kIROp_OutParamType && as<IRComPtrType>(valueType))
-        builder.emitStore(originalArg, builder.getNullPtrValue(valueType));
-    args.add(originalArg);
-}
-
 void NativeCallMarshallingContext::marshalManagedValueToNativeValue(
     IRBuilder& builder,
     IRType* originalParamType,
@@ -235,11 +230,6 @@ void NativeCallMarshallingContext::marshalManagedValueToNativeValue(
 {
     switch (originalParamType->getOp())
     {
-    case kIROp_BorrowInOutParamType:
-    case kIROp_RefParamType:
-    case kIROp_BorrowInParamType:
-    case kIROp_OutParamType:
-        return marshalRefManagedValueToNativeValue(builder, originalParamType, originalArg, args);
     case kIROp_StringType:
         {
             auto nativeStr = builder.emitGetNativeString(originalArg);

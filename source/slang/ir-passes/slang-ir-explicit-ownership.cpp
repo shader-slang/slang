@@ -362,6 +362,64 @@ struct ExplicitOwnershipPass
         builder.emitReturn(builder.emitDefaultConstruct(valueType, true, &m_nullReferencePolicy));
     }
 
+    /// Store a value whose references are null into the memory at `address`, at the insertion
+    /// point of `builder`.
+    void emitStoreOfNullReferences(IRBuilder& builder, IRInst* address)
+    {
+        auto valueType = cast<IRPtrTypeBase>(address->getDataType())->getValueType();
+        builder.emitStore(
+            address,
+            builder.emitDefaultConstruct(valueType, true, &m_nullReferencePolicy));
+    }
+
+    /// Return whether `paramType` is the type of an `out` parameter whose value holds counted
+    /// references.
+    bool isOutParamOfCountedReferences(IRType* paramType)
+    {
+        auto outParamType = as<IROutParamType>(paramType);
+        return outParamType && holdsCountedReferences(m_context, outParamType->getValueType());
+    }
+
+    /// Store a value whose references are null into every argument that a call in `func` passes
+    /// to an `out` parameter of a reference-holding type, right before the call.
+    void clearOutArguments(IRFunc* func)
+    {
+        // Consider `produceNode(node)` for `void produceNode(out Node node)`, where `node`
+        // holds an object before the call. The memory of an `out` parameter has no value as far
+        // as the callee knows, so the callee releases nothing when it stores its result there,
+        // and the caller has to give up the references of the argument first:
+        //
+        //     %old = load(%node)
+        //     store(%node, nullptr)
+        //     release(%old)
+        //     call produceNode(%node)
+        //
+        // We add only the store here. It is a store like any other to the steps of
+        // `processFunction`, which release the value that a store overwrites. Storing the null
+        // reference, rather than only releasing the old value, also keeps the argument defined
+        // when the callee returns without writing it, as a callee that throws does.
+        IRBuilder builder(m_module);
+        for (auto block : func->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                auto call = as<IRCall>(inst);
+                if (!call)
+                    continue;
+                auto funcType = as<IRFuncType>(call->getCallee()->getDataType());
+                SLANG_RELEASE_ASSERT(funcType);
+                SLANG_ASSERT(call->getArgCount() == funcType->getParamCount());
+                for (UInt i = 0; i < call->getArgCount(); i++)
+                {
+                    if (!isOutParamOfCountedReferences(funcType->getParamType(i)))
+                        continue;
+                    builder.setInsertBefore(call);
+                    emitStoreOfNullReferences(builder, call->getArg(i));
+                }
+            }
+        }
+    }
+
     // ## Classification
 
     /// Classify an instruction that produces a reference-holding value. Every other producer is
@@ -587,19 +645,21 @@ struct ExplicitOwnershipPass
 
     Index getInstOrder(IRInst* inst) { return m_instOrder.getValue(inst); }
 
-    /// Return the store that gives `variable` its first value, if nothing can access the
-    /// variable before that store. `users` are the users of `variable`.
-    IRStore* findInitializingStore(IRVar* variable, List<IRInst*> const& users)
+    /// Return the store that gives the memory of `storage`, a local variable or an `out`
+    /// parameter, its first value, if nothing can access the memory before that store. `users`
+    /// are the users of `storage`.
+    IRStore* findInitializingStore(IRInst* storage, List<IRInst*> const& users)
     {
         // Consider `Node node = makeChain(3);`, which lowers to `%node = var` followed by
         // `store(%node, %chain)`. The store is the first user of `%node` in the block that
         // declares it, so nothing reads the variable before the store runs. Such a variable
         // needs no initial value, and its first store overwrites nothing that would have to be
-        // released.
+        // released. The same holds for an `out` parameter whose first user in the entry block
+        // is a store to it, because its memory has no value when the function starts.
         IRInst* firstUser = nullptr;
         for (auto user : users)
         {
-            if (user->getParent() != variable->getParent())
+            if (user->getParent() != storage->getParent())
                 continue;
             if (!firstUser || getInstOrder(user) < getInstOrder(firstUser))
                 firstUser = user;
@@ -607,7 +667,7 @@ struct ExplicitOwnershipPass
         if (!firstUser)
             return nullptr;
         auto store = as<IRStore>(firstUser);
-        if (!store || store->getPtr() != variable)
+        if (!store || store->getPtr() != storage)
             return nullptr;
         return store;
     }
@@ -802,11 +862,16 @@ struct ExplicitOwnershipPass
         // that replace them are classified and counted like any other value.
         replaceUndefinedReferences(func);
 
+        // The caller of a function empties the arguments that it passes to `out` parameters.
+        // The stores that do so are counted in the steps below like the stores of the program.
+        clearOutArguments(func);
+
         // Step 1: collect the variables and values that hold references, and classify the
         // values. Parameters of the entry block are borrowed from the caller, and other block
         // parameters are owned. A borrowed result is retained right after it, which makes it
         // owned, unless it is a projection of an SSA aggregate that every use borrows.
         List<IRVar*> variables;
+        List<IRParam*> outParameters;
         List<IRInst*> borrowedValues;
         List<IRInst*> ownedValues;
         List<IRInst*> stores;
@@ -838,13 +903,16 @@ struct ExplicitOwnershipPass
                         variables.add(variable);
                     continue;
                 }
-                if (!holdsCountedReferences(m_context, inst->getDataType()))
-                    continue;
-                if (as<IRParam>(inst))
+                if (auto param = as<IRParam>(inst))
                 {
-                    (block == entryBlock ? borrowedValues : ownedValues).add(inst);
+                    if (block == entryBlock && isOutParamOfCountedReferences(param->getDataType()))
+                        outParameters.add(param);
+                    else if (holdsCountedReferences(m_context, param->getDataType()))
+                        (block == entryBlock ? borrowedValues : ownedValues).add(param);
                     continue;
                 }
+                if (!holdsCountedReferences(m_context, inst->getDataType()))
+                    continue;
 
                 if (inst->getOp() == kIROp_UpdateElement)
                     elementUpdates.add(inst);
@@ -895,6 +963,7 @@ struct ExplicitOwnershipPass
         Dictionary<IRUse*, Index> edgeReleaseIndices;
         HashSet<IRInst*> initializingStores;
         List<IRVar*> variablesWithoutInitializingStore;
+        List<IRParam*> outParametersWithoutInitializingStore;
         auto getEdgeReleases = [&](IRUse* edgeUse) -> EdgeReleases&
         {
             Index index = 0;
@@ -988,6 +1057,19 @@ struct ExplicitOwnershipPass
                 variablesWithoutInitializingStore.add(variable);
         }
 
+        // The memory of an `out` parameter has no value when the function starts, and it
+        // belongs to the caller, so the function gives it a first value like a variable but
+        // never releases what it holds at the end.
+        for (auto param : outParameters)
+        {
+            UserList users;
+            collectUsers(param, users);
+            if (auto store = findInitializingStore(param, users.list))
+                initializingStores.add(store);
+            else
+                outParametersWithoutInitializingStore.add(param);
+        }
+
         // Step 4: apply the plan. Positions are relative to instructions that already exist,
         // so the order of application does not matter.
         for (auto retain : retains)
@@ -1026,9 +1108,20 @@ struct ExplicitOwnershipPass
             builder.emitStore(variable, noReferences);
         }
 
+        // An `out` parameter that the function may access before a first store in the entry
+        // block starts out holding no references as well, so that every store to it can
+        // release the value the function stored before. The caller left nothing to release
+        // there, so this store overwrites the memory without reading it.
+        for (auto param : outParametersWithoutInitializingStore)
+        {
+            builder.setInsertBefore(entryBlock->getFirstOrdinaryInst());
+            emitStoreOfNullReferences(builder, param);
+        }
+
         // A store overwrites the references at its destination, so it releases them once the
         // new value is in place. Releasing after the store keeps `x = x` correct. The store
-        // that gives a variable its first value overwrites nothing; see `findInitializingStore`.
+        // that gives a variable or an `out` parameter its first value overwrites nothing; see
+        // `findInitializingStore`.
         for (auto inst : stores)
         {
             auto store = cast<IRStore>(inst);

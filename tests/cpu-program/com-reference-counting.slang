@@ -153,8 +153,8 @@ void testDiscardedResult()
     printf("  work\n");
 }
 
-// A COM method stores a reference that the caller owns into an `out` parameter. The reference
-// that the argument held before the call is released.
+// A COM method stores a reference that the caller owns into an `out` parameter, and the caller
+// releases the reference that the argument holds before the call.
 [noinline]
 void testOutParameter()
 {
@@ -177,6 +177,57 @@ void testCallAfterOutParameter()
     printf("  first %d\n", counter.getValue());
     factory.createInto(2, counter);
     printf("  second %d\n", counter.getValue());
+}
+
+// Calls `factory.createInto` the way native code does: the memory that receives the result
+// holds arbitrary bits before the call, and the caller releases the reference that the method
+// stores there. Returns the value of the new counter.
+int createIntoFromNativeCode(ICounterFactory factory, int value)
+{
+    __intrinsic_asm "([](auto factory, int value) { decltype(factory->create(0)) counter = reinterpret_cast<decltype(factory->create(0))>(size_t(0xCDCDCDCD)); factory->createInto(value, &counter); int result = counter->getValue(); counter->release(); return result; })($0, $1)";
+}
+
+// Native code does not initialize the memory that it passes to an `out` parameter, so the
+// method stores its result there without releasing what the memory held.
+[noinline]
+void testOutParameterFromNativeCode()
+{
+    ICounterFactory factory = makeFactory(110);
+    printf("  value %d\n", createIntoFromNativeCode(factory, 1));
+    printf("  work\n");
+}
+
+enum CounterError
+{
+    Failed,
+}
+
+[noinline]
+void makeCounterOrThrow(int value, bool fail, out ICounter result) throws CounterError
+{
+    if (fail)
+        throw CounterError.Failed;
+    result = new Counter(value);
+}
+
+// A callee that throws before it writes its `out` parameter leaves the argument without an
+// object, because the caller released the old one before the call.
+[noinline]
+void testThrowingOutParameter()
+{
+    ICounter counter = makeCounter(120);
+    do
+    {
+        try makeCounterOrThrow(121, false, counter);
+        printf("  made %d\n", valueOf(counter));
+        try makeCounterOrThrow(122, true, counter);
+        printf("  not reached\n");
+    }
+    catch (CounterError e)
+    {
+        printf("  caught\n");
+    }
+    printf("  work\n");
 }
 
 // A COM method that assigns an `inout` parameter releases the reference it replaces.
@@ -221,6 +272,25 @@ void testImportedFunction()
     ICounter other = makeCounter(61);
     ICounter linked = makeLinkedCounterImported(60, other);
     printf("  linked %d\n", valueOf(linked));
+}
+
+[DllExport]
+export void makeCounterInto(int value, out ICounter result)
+{
+    result = new Counter(value);
+}
+
+[DllImport("", "makeCounterInto")]
+void makeCounterIntoImported(int value, out ICounter result);
+
+// A native function stores a reference that the caller owns into an `out` parameter, and the
+// caller releases the reference that the argument holds before the call.
+[noinline]
+void testImportedOutParameter()
+{
+    ICounter counter = makeCounter(100);
+    makeCounterIntoImported(101, counter);
+    printf("  imported %d\n", valueOf(counter));
 }
 
 static Optional<ICounter> gCounter = none;
@@ -291,12 +361,18 @@ export __extern_cpp int main()
     testOutParameter();
     printf("call after out parameter\n");
     testCallAfterOutParameter();
+    printf("out parameter from native code\n");
+    testOutParameterFromNativeCode();
+    printf("throwing out parameter\n");
+    testThrowingOutParameter();
     printf("inout parameter\n");
     testInOutParameter();
     printf("native reference\n");
     testNativeRef();
     printf("imported function\n");
     testImportedFunction();
+    printf("imported out parameter\n");
+    testImportedOutParameter();
     printf("global variable\n");
     testGlobalVariable();
     printf("assignment to none\n");

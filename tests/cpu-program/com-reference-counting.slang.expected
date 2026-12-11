@@ -24,6 +24,17 @@ call after out parameter
   second 92
   deinit counter 92
   deinit factory 90
+out parameter from native code
+  deinit counter 111
+  value 111
+  work
+  deinit factory 110
+throwing out parameter
+  deinit counter 120
+  made 121
+  deinit counter 121
+  caught
+  work
 inout parameter
   deinit counter 41
   exchanged 46
@@ -38,6 +49,10 @@ imported function
   linked 60
   deinit counter 60
   deinit counter 61
+imported out parameter
+  deinit counter 100
+  imported 101
+  deinit counter 101
 global variable
   deinit counter 70
   global 71
