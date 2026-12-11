@@ -75,11 +75,14 @@ void sameTexture(uint3 id: SV_DispatchThreadID)
     outputBuffer[0] = sampleBoth(first, second, float2(id.xy));
 }
 
-// The arms write different textures to both structs, but under the same condition. Each written
-// field is a two-way choice, so the call runs in one of four arms.
+// The arms write different textures to both structs, but under the same condition. The written
+// fields are chosen together, so the call runs in one of two arms. Both calls are in the entry
+// point: its end may not come before the second one.
 //
 // CHOSEN: %chosenTexture = OpFunction
-// CHOSEN-COUNT-4: OpFunctionCall
+// CHOSEN: OpFunctionCall
+// CHOSEN-NOT: OpFunctionEnd
+// CHOSEN: OpFunctionCall
 // CHOSEN-NOT: OpFunctionCall
 // CHOSEN: OpFunctionEnd
 [numthreads(1, 1, 1)]
@@ -159,7 +162,9 @@ void sameCombined(uint3 id: SV_DispatchThreadID)
 }
 
 // CHOSEN_COMBINED: %chosenCombined = OpFunction
-// CHOSEN_COMBINED-COUNT-4: OpFunctionCall
+// CHOSEN_COMBINED: OpFunctionCall
+// CHOSEN_COMBINED-NOT: OpFunctionEnd
+// CHOSEN_COMBINED: OpFunctionCall
 // CHOSEN_COMBINED-NOT: OpFunctionCall
 // CHOSEN_COMBINED: OpFunctionEnd
 [numthreads(1, 1, 1)]

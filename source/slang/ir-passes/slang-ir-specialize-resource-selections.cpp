@@ -98,19 +98,63 @@ namespace Slang
 // so shared resource computations are rewritten together. Roots remain available and can be inputs
 // to separate graphs. A loop can introduce cycles through block parameters in a graph.
 //
-// The implementation has four phases: discover a selection graph, determine its finite recipe
-// alternatives and validate the constructions needed by its consumers, replace resource-valued
-// state with ordinary selectors and payloads, and rewrite terminal consumers. Selects and block
-// parameters belong to the selection graph, not the recipes. We can therefore represent a loop
-// with ordinary state instead of recursively expanding a resource expression. Replacement block
-// parameters exist before we construct any back-edge argument. Two recipe alternatives can use
-// Boolean state and an `if`/`else`; larger sets use integer state and a `switch`.
+// Resource values are often chosen together. Consider this example:
+//
+//     Texture2D<float4> firstTexture, secondTexture;
+//     SamplerState firstSampler, secondSampler;
+//     float4 sampleBoth(Texture2D<float4> t, SamplerState s, float2 uv);
+//     float4 f(bool useFirst, float2 uv)
+//     {
+//         Texture2D<float4> t;
+//         SamplerState s;
+//         if (useFirst) { t = firstTexture; s = firstSampler; }
+//         else { t = secondTexture; s = secondSampler; }
+//         return sampleBoth(t, s, uv);
+//     }
+//
+// SSA construction gives the block after the `if` one parameter for `t` and one for `s`. Each has
+// two recipes, but only two of the four combinations can occur, because the predecessor that ran
+// decides both parameters. We call such a run-time decision a *choice*, and each combination of
+// recipes that it can give to the values it decides a *joint alternative*. Here the two
+// parameters share a choice, so one selector tells us which pair to pass. The call has two
+// copies under one branch. Every select or constructor with several recipes has a choice of
+// its own, derived from the choices of its operands.
+//
+// We give selects and constructors a choice, and do not keep a separate selector for every value,
+// because a constructor has to know which combinations of its operands occur. Writing
+// `t.SampleLevel(s, uv, 0)` in place of the call above reaches this pass as a sample of
+// `makeCombinedTextureSampler(t, s)`. That constructor has four recipes, one per combination of
+// the recipes of `t` and `s`, and two alternatives, which it takes from the choice of `t` and `s`.
+//
+// Parameters supplied by different choices on one edge get separate selectors. A group whose
+// choice feeds back into itself also gets one selector per member: a loop that permutes
+// textures can reach every ordering even when each texture needs only a few selector values.
+// For acyclic groups we retain every tuple supplied by the incoming choices. For each choice,
+// we group alternatives that give the operation the same resource arguments into one arm.
+// We copy the operation once per combination of arms from distinct choices. Four independent
+// two-way choices can therefore produce sixteen calls even when they use the same two resources.
+//
+// A value keeps two descriptions of what it can be. Its recipes are every construction it could
+// have if its dependencies were chosen independently; they fix the layout of its payload state
+// and are computed first, by a fixed point that needs no knowledge of choices. The alternatives
+// of its choice are the recipes that can occur together with those of the other values of the
+// choice. The recipes can be a superset, for example for a combined texture-sampler whose two
+// parts one `if` assigned. The payload state of a recipe that cannot occur is never read.
+//
+// The implementation has five phases: discover a selection graph, determine its finite recipe
+// alternatives and validate the constructions needed by its consumers, group its values into
+// choices and determine their joint alternatives, replace resource-valued state with ordinary
+// selectors and payloads, and rewrite terminal consumers. Selects and block parameters belong to
+// the selection graph, not the recipes. We can therefore represent a loop with ordinary state
+// instead of recursively expanding a resource expression. Replacement block parameters exist
+// before we construct any back-edge argument. A choice between two alternatives can use Boolean
+// state and an `if`/`else`; larger sets use integer state and a `switch`.
 //
 // Graph discovery avoids revisiting shared values, and recipe interning shares repeated
 // construction descriptions. Neither limits combinations of independent resource choices.
 // We enumerate a constructor's child-recipe combinations during analysis and again when building
-// its selector and payloads. `emitConsumer` separately enumerates combinations of the operation's
-// distinct resource arguments.
+// its payloads, and the combinations of its operands' choices when building its selector.
+// `emitConsumer` separately enumerates the combinations of arms for the operation.
 //
 // This pass consumes late target IR. `stripAutoDiffDecorations`, also called by
 // `finalizeAutoDiffPass`, removes annotations such as `IRBackwardDerivativePrimalReturnDecoration`,
@@ -293,17 +337,75 @@ struct ResourceRecipe
     Index selectorNumber = -1;
 };
 
+/// A joint alternative lists the recipes that the members of a choice have together, in member
+/// order. It has value equality and a hash so that a choice records each combination once.
+struct ResourceJointAlternative
+{
+    List<Index> recipes;
+
+    /// Returns the alternative for a choice whose only member has the given recipe.
+    static ResourceJointAlternative fromRecipe(Index recipe)
+    {
+        ResourceJointAlternative alternative;
+        alternative.recipes.add(recipe);
+        return alternative;
+    }
+
+    bool operator==(const ResourceJointAlternative& other) const
+    {
+        return recipes == other.recipes;
+    }
+
+    HashCode getHashCode() const
+    {
+        Hasher hasher;
+        for (auto recipe : recipes)
+            hasher.hashValue(recipe);
+        return hasher.getResult();
+    }
+};
+
+struct ResourceSelectionValue;
+
+/// A choice is one run-time decision among joint alternatives, shared by the graph values that it
+/// decides.
+//
+// The members are either resource parameters of one block, which the predecessor that ran
+// decides together, or one select or constructor, which combines the decisions of its operands.
+// The selector of a block's choice is a new parameter of that block; a select or constructor
+// computes its selector where it is.
+//
+// The `members` define the alternatives: `alternatives[k].recipes[i]` is the recipe of
+// `members[i]` when the choice has taken alternative `k`. `selector` is the ordinary value that
+// identifies the alternative taken, and `selectorNumbers[k]` is the value it has for alternative
+// `k`. A Boolean selector is true for number 0. `assignSelectorNumbers` fixes the numbers and the
+// final order of `alternatives`; `alternativeMap` indexes them.
+struct ResourceSelectionChoice : RefObject
+{
+    List<ResourceSelectionValue*> members;
+    List<ResourceJointAlternative> alternatives;
+    Dictionary<ResourceJointAlternative, Index> alternativeMap;
+    List<Index> selectorNumbers;
+    bool hasBooleanSelector = false;
+    IRInst* selector = nullptr;
+};
+
 /// An IR value in a selection graph and the ordinary state used to choose its reconstruction.
 //
-// For each possible recipe, `payloads` contains values meaningful when `selector` names that
-// recipe. Payloads for other recipes need not describe a valid access: they are never reconstructed
-// on that execution path. A value with one recipe has a constant selector.
+// `recipes` lists every recipe the value could have if its dependencies were chosen
+// independently, and determines the payload state that is allocated for it. `choice` says which
+// of those recipes can occur, and relates them to the recipes of the other values decided
+// together with this one. A value has no choice exactly when it has one recipe. For each recipe,
+// `payloads` contains values meaningful when the value has that recipe. Payloads for other
+// recipes need not describe a valid access: they are never reconstructed on that execution path.
 struct ResourceSelectionValue : RefObject
 {
     IRInst* inst = nullptr;
     List<ResourceSelectionValue*> dependencies;
     OrderedHashSet<Index> recipes;
-    IRInst* selector = nullptr;
+    ResourceSelectionChoice* choice = nullptr;
+    /// The index of this value in `choice->members`, or -1 for a value that has no choice.
+    Index memberIndex = -1;
     Dictionary<Index, List<IRInst*>> payloads;
     bool isRoot = false;
 };
@@ -313,6 +415,24 @@ struct ResourceSelectionConsumer
 {
     IRInst* inst = nullptr;
     OrderedHashSet<ResourceSelectionValue*> arguments;
+};
+
+/// The arms of a choice with respect to some of the values it decides group its alternatives by
+/// the recipes they give to those values.
+//
+// Several joint alternatives can give the values the same recipes, because the choice can also
+// decide values that are not of interest. Each *arm* is one distinct combination of recipes.
+// `emitConsumer` copies a consumer once per arm of each choice that decides its arguments, and
+// the selector of one choice is translated into another's one arm at a time. A null choice
+// describes values with fixed recipes: one alternative and one arm.
+struct ResourceChoiceArms
+{
+    ResourceSelectionChoice* choice = nullptr;
+    List<ResourceSelectionValue*> values;
+    /// For each arm, the first alternative of `choice` that selects it.
+    List<Index> armAlternatives;
+    /// For each alternative of `choice`, the arm that it selects.
+    List<Index> alternativeArms;
 };
 
 /// The analysis and replacement mappings for rewriting one selection graph within a function.
@@ -325,6 +445,11 @@ struct ResourceSelectionContext
     Dictionary<ResourceRecipeKey, Index> recipeMap;
     List<ResourceRecipe> recipes;
     Dictionary<IRType*, List<Index>> recipesByType;
+    /// Every choice of the graph: one per select or constructor that has several recipes, and
+    /// the choices of block parameters, which `discoverChoices` only ever splits.
+    List<RefPtr<ResourceSelectionChoice>> choices;
+    /// The selects and constructors of the graph, each after the ones it depends on.
+    List<ResourceSelectionValue*> derivedValues;
     Dictionary<IRBlock*, List<IRParam*>> originalParams;
     Dictionary<IRInst*, Index> consumerMap;
     List<ResourceSelectionConsumer> consumers;
@@ -351,9 +476,11 @@ struct ResourceSelectionContext
             return false;
         if (!canMaterializeConsumerRecipes())
             return false;
+        discoverChoices();
 
-        // The recipe alternatives determine the ordinary values carried for each resource
-        // parameter. We allocate all parameters first because incoming loop state can be cyclic.
+        // The joint alternatives and the recipes determine the ordinary values carried for each
+        // resource parameter. We allocate all parameters first because incoming loop state can be
+        // cyclic.
         assignSelectorNumbers();
         createReplacementParams();
         emitReplacementValues();
@@ -529,17 +656,9 @@ struct ResourceSelectionContext
     /// Requires `use` to refer to an argument of `branch`.
     void includeBranchArgumentDestinationParam(IRUnconditionalBranch* branch, IRUse* use)
     {
-        auto param = branch->getTargetBlock()->getFirstParam();
-        for (UInt i = 0; i < branch->getArgCount(); i++, param = param->getNextParam())
-        {
-            SLANG_RELEASE_ASSERT(param);
-            if (branch->getArgs() + i == use)
-            {
-                addValue(param);
-                return;
-            }
-        }
-        SLANG_UNEXPECTED("A resource branch use must name an argument.");
+        auto argIndex = use - branch->getArgs();
+        SLANG_RELEASE_ASSERT(argIndex >= 0 && UIndex(argIndex) < branch->getArgCount());
+        addValue(getParamAt(branch->getTargetBlock(), UIndex(argIndex)));
     }
 
     /// Record the broadest descriptor index type without narrowing existing 64-bit indices.
@@ -595,12 +714,11 @@ struct ResourceSelectionContext
                         return false;
                     if (!isSelection(param))
                         return false;
-                    auto paramIndex = getParamIndexInBlock(param);
-                    for (auto predecessor : block->getPredecessors())
-                    {
-                        auto branch = cast<IRUnconditionalBranch>(predecessor->getTerminator());
-                        value->dependencies.add(addValue(branch->getArg((UInt)paramIndex)));
-                    }
+                    // The dependencies of a parameter are in the order of the predecessors of its
+                    // block: `dependencies[k]` is the value that predecessor `k` passes. Choice
+                    // discovery relates the parameters of a block through that index.
+                    for (auto incoming : getPhiArgs(param))
+                        value->dependencies.add(addValue(incoming));
                     if (!originalParams.containsKey(block))
                         for (auto originalParam : block->getParams())
                             originalParams[block].add(originalParam);
@@ -905,30 +1023,639 @@ struct ResourceSelectionContext
         return true;
     }
 
-    /// Assign recipe numbers within each resource type before constructing replacement selectors.
+    /// Return whether `value` is a select or constructor, whose state follows from its operands.
+    static bool isDerivedValue(ResourceSelectionValue* value)
+    {
+        if (value->isRoot)
+            return false;
+        return !as<IRParam>(value->inst);
+    }
+
+    /// List the selects and constructors of the graph so that each follows the ones it depends on.
+    void orderDerivedValues()
+    {
+        // Roots and block parameters already have their replacement state. Only derived
+        // operands delay a value. Count each operand occurrence so repeated operands release
+        // their user exactly once, when its last outstanding dependency becomes ready.
+        Dictionary<ResourceSelectionValue*, List<ResourceSelectionValue*>> users;
+        Dictionary<ResourceSelectionValue*, Index> pendingCounts;
+        for (auto value : values)
+        {
+            if (!isDerivedValue(value))
+                continue;
+            Index count = 0;
+            for (auto dependency : value->dependencies)
+            {
+                if (!isDerivedValue(dependency))
+                    continue;
+                users[dependency].add(value);
+                count++;
+            }
+            pendingCounts.add(value, count);
+            if (count == 0)
+                derivedValues.add(value);
+        }
+        // The list doubles as the ready queue. Appending a user here puts it after every
+        // operand whose replacement it will read.
+        for (Index i = 0; i < derivedValues.getCount(); i++)
+        {
+            if (auto dependents = users.tryGetValue(derivedValues[i]))
+                for (auto dependent : *dependents)
+                    if (--pendingCounts.getValue(dependent) == 0)
+                        derivedValues.add(dependent);
+        }
+        SLANG_RELEASE_ASSERT(UIndex(derivedValues.getCount()) == pendingCounts.getCount());
+    }
+
+    /// Make `value` the next member of `choice`.
+    static void addMember(ResourceSelectionChoice* choice, ResourceSelectionValue* value)
+    {
+        value->choice = choice;
+        value->memberIndex = choice->members.getCount();
+        choice->members.add(value);
+    }
+
+    /// Add a joint alternative to `choice` unless it is already present. Returns whether the
+    /// choice gained an alternative.
+    static bool addAlternative(
+        ResourceSelectionChoice* choice,
+        const ResourceJointAlternative& alternative)
+    {
+        if (!choice->alternativeMap.addIfNotExists(alternative, choice->alternatives.getCount()))
+            return false;
+        choice->alternatives.add(alternative);
+        return true;
+    }
+
+    /// Return the recipe that `value` has when its choice has taken `alternative`. A value with
+    /// a fixed recipe ignores `alternative`.
+    Index getRecipeForAlternative(ResourceSelectionValue* value, Index alternative)
+    {
+        auto choice = value->choice;
+        if (!choice)
+        {
+            SLANG_ASSERT(value->recipes.getCount() == 1);
+            return *value->recipes.begin();
+        }
+        return choice->alternatives[alternative].recipes[value->memberIndex];
+    }
+
+    /// Group the alternatives of `choice` into arms by the recipes they give to `projectedValues`.
+    ///
+    /// For example, a block with three predecessors that pass `(a, s0)`, `(a, s1)` and `(b, s1)`
+    /// to a texture and a sampler parameter has three joint alternatives. With respect to the
+    /// texture alone it has two arms, because the first two alternatives both make it `a`. A null
+    /// `choice` describes values with fixed recipes, and yields one alternative and one arm.
+    ResourceChoiceArms getChoiceArms(
+        ResourceSelectionChoice* choice,
+        const List<ResourceSelectionValue*>& projectedValues)
+    {
+        ResourceChoiceArms arms;
+        arms.choice = choice;
+        arms.values = projectedValues;
+        if (!choice)
+        {
+            // Fixed resources all belong to one arm. Its caller can materialize them directly.
+            arms.armAlternatives.add(0);
+            arms.alternativeArms.add(0);
+            return arms;
+        }
+        Dictionary<ResourceJointAlternative, Index> armForRecipes;
+        for (Index alternative = 0; alternative < choice->alternatives.getCount(); alternative++)
+        {
+            // Keep only the recipes this operation uses. Two alternatives that differ only
+            // in an unused sampler will then lead to the same emitted arm.
+            ResourceJointAlternative projected;
+            for (auto value : projectedValues)
+                projected.recipes.add(getRecipeForAlternative(value, alternative));
+
+            // The first alternative for a tuple represents its arm during emission. Record
+            // the reverse mapping for every alternative so its selector reaches that arm.
+            Index arm = arms.armAlternatives.getCount();
+            if (auto existingArm = armForRecipes.tryGetValueOrAdd(projected, arm))
+                arm = *existingArm;
+            else
+                arms.armAlternatives.add(alternative);
+            arms.alternativeArms.add(arm);
+        }
+        return arms;
+    }
+
+    /// List the distinct choices that decide the resource operands of `value`, in operand order.
+    static List<ResourceSelectionChoice*> getOperandChoices(ResourceSelectionValue* value)
+    {
+        List<ResourceSelectionChoice*> operandChoices;
+        for (auto dependency : value->dependencies)
+            if (dependency->choice)
+                if (!operandChoices.contains(dependency->choice))
+                    operandChoices.add(dependency->choice);
+        return operandChoices;
+    }
+
+    /// Group the alternatives of `operandChoice` into arms by the recipes they give to the
+    /// resource operands of `value` that it decides.
+    ResourceChoiceArms getOperandArms(
+        ResourceSelectionValue* value,
+        ResourceSelectionChoice* operandChoice)
+    {
+        List<ResourceSelectionValue*> operands;
+        for (auto dependency : value->dependencies)
+            if (dependency->choice == operandChoice)
+                operands.add(dependency);
+        return getChoiceArms(operandChoice, operands);
+    }
+
+    /// Describe a constructor when each of `operandChoices` has taken the alternative at the same
+    /// index of `operandAlternatives`.
+    Index getConstructorRecipeForAlternatives(
+        ResourceSelectionValue* value,
+        const List<ResourceSelectionChoice*>& operandChoices,
+        const List<Index>& operandAlternatives)
+    {
+        List<Index> childRecipes;
+        for (auto dependency : value->dependencies)
+        {
+            Index alternative = 0;
+            if (dependency->choice)
+                alternative = operandAlternatives[operandChoices.indexOf(dependency->choice)];
+            childRecipes.add(getRecipeForAlternative(dependency, alternative));
+        }
+        return getConstructorRecipe(value, childRecipes);
+    }
+
+    /// Return the choice that decides the values the members of a block choice receive from the
+    /// predecessor at `predecessorIndex`, or null when all of those values are fixed.
+    ///
+    /// Requires `splitBlockChoicesByIncomingChoice` to have left at most one such choice.
+    static ResourceSelectionChoice* getIncomingChoice(
+        ResourceSelectionChoice* choice,
+        Index predecessorIndex)
+    {
+        ResourceSelectionChoice* incomingChoice = nullptr;
+        for (auto member : choice->members)
+        {
+            auto memberChoice = member->dependencies[predecessorIndex]->choice;
+            if (!memberChoice)
+                continue;
+            SLANG_RELEASE_ASSERT(!incomingChoice || incomingChoice == memberChoice);
+            incomingChoice = memberChoice;
+        }
+        return incomingChoice;
+    }
+
+    /// Return the joint alternative that the members of a block choice receive from the
+    /// predecessor at `predecessorIndex` when the choice deciding the incoming values has taken
+    /// `incomingAlternative`.
+    ResourceJointAlternative getIncomingAlternative(
+        ResourceSelectionChoice* choice,
+        Index predecessorIndex,
+        Index incomingAlternative)
+    {
+        ResourceJointAlternative alternative;
+        for (auto member : choice->members)
+            alternative.recipes.add(getRecipeForAlternative(
+                member->dependencies[predecessorIndex],
+                incomingAlternative));
+        return alternative;
+    }
+
+    /// Give the resource parameters of each block that have several recipes one shared choice.
+    /// The predecessor that ran passes all of them, so one decision chooses them together.
+    void createBlockChoices()
+    {
+        for (auto value : values)
+        {
+            if (value->isRoot || value->choice || value->recipes.getCount() == 1)
+                continue;
+            auto param = as<IRParam>(value->inst);
+            if (!param)
+                continue;
+            RefPtr<ResourceSelectionChoice> choice = new ResourceSelectionChoice;
+            choices.add(choice);
+            for (auto blockParam : originalParams.getValue(cast<IRBlock>(param->getParent())))
+                if (auto member = valueMap.tryGetValue(blockParam))
+                    if ((*member)->recipes.getCount() > 1)
+                        addMember(choice, *member);
+        }
+    }
+
+    /// Give every select and constructor that has several recipes a choice of its own. Its
+    /// alternatives are the recipes that the choices of its operands can give it.
+    void createDerivedChoices()
+    {
+        for (auto value : derivedValues)
+        {
+            if (value->recipes.getCount() == 1)
+                continue;
+            RefPtr<ResourceSelectionChoice> choice = new ResourceSelectionChoice;
+            choices.add(choice);
+            addMember(choice, value);
+        }
+    }
+
+    /// Return whether the members of `choice` are block parameters, as opposed to one select or
+    /// constructor.
+    static bool isBlockChoice(ResourceSelectionChoice* choice)
+    {
+        return as<IRParam>(choice->members[0]->inst) != nullptr;
+    }
+
+    /// Return whether `value` is the first member of a block choice. The replacement state of
+    /// that parameter is preceded by the selector parameter of the choice.
+    static bool isFirstMemberOfBlockChoice(ResourceSelectionValue* value)
+    {
+        auto choice = value->choice;
+        return choice && value->memberIndex == 0 && isBlockChoice(choice);
+    }
+
+    /// Replace the members of a block choice, keeping it for the first of `memberGroups` and
+    /// creating one new block choice for each of the others.
+    void splitBlockChoice(
+        ResourceSelectionChoice* choice,
+        const List<List<ResourceSelectionValue*>>& memberGroups)
+    {
+        for (Index i = 0; i < memberGroups.getCount(); i++)
+        {
+            RefPtr<ResourceSelectionChoice> group = choice;
+            if (i != 0)
+            {
+                group = new ResourceSelectionChoice;
+                choices.add(group);
+            }
+            group->members.clear();
+            for (auto member : memberGroups[i])
+                addMember(group, member);
+        }
+    }
+
+    /// Split every block choice whose members receive values decided by different choices from
+    /// one predecessor. Returns whether a choice was split.
+    ///
+    /// Consider this example:
+    ///
+    ///     Texture2D<float4> t = firstTexture;
+    ///     SamplerState s = firstSampler;
+    ///     for (uint i = 0; i < count; i++)
+    ///     {
+    ///         t = select(replaceTexture(i), secondTexture, t);
+    ///         s = select(replaceSampler(i), secondSampler, s);
+    ///     }
+    ///
+    /// The loop header has a parameter for `t` and one for `s`, and its back edge passes two
+    /// selects with different conditions. The parameters are not decided together, so each one
+    /// gets its own choice. A parameter that receives a fixed value from that predecessor stays
+    /// with the first group: a fixed value agrees with any decision.
+    bool splitBlockChoicesByIncomingChoice()
+    {
+        bool changed = false;
+        for (Index i = 0; i < choices.getCount(); i++)
+        {
+            ResourceSelectionChoice* choice = choices[i];
+            if (!isBlockChoice(choice))
+                continue;
+            auto predecessorCount = choice->members[0]->dependencies.getCount();
+            for (Index predecessorIndex = 0; predecessorIndex < predecessorCount;
+                 predecessorIndex++)
+            {
+                List<ResourceSelectionChoice*> incomingChoices;
+                List<List<ResourceSelectionValue*>> memberGroups;
+                // Reserve the first group for fixed inputs and the first incoming selector.
+                // A fixed input has the same recipe for every value of that selector.
+                memberGroups.add(List<ResourceSelectionValue*>());
+                for (auto member : choice->members)
+                {
+                    auto incomingChoice = member->dependencies[predecessorIndex]->choice;
+                    Index group = 0;
+                    if (incomingChoice)
+                    {
+                        group = incomingChoices.indexOf(incomingChoice);
+                        if (group < 0)
+                        {
+                            group = incomingChoices.getCount();
+                            incomingChoices.add(incomingChoice);
+                            // Each additional selector varies independently on this edge and
+                            // therefore needs its own destination group.
+                            if (group != 0)
+                                memberGroups.add(List<ResourceSelectionValue*>());
+                        }
+                    }
+                    memberGroups[group].add(member);
+                }
+                if (memberGroups.getCount() == 1)
+                    continue;
+                splitBlockChoice(choice, memberGroups);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    /// Add the recipes that a constructor with its own choice has for every combination of the
+    /// alternatives of `operandChoices`. Returns whether its choice gained an alternative.
+    ///
+    /// Requires `operandAlternatives` to hold one alternative for each of the leading
+    /// `operandChoices`, and restores that prefix on return.
+    bool addConstructorAlternatives(
+        ResourceSelectionValue* value,
+        const List<ResourceSelectionChoice*>& operandChoices,
+        List<Index>& operandAlternatives)
+    {
+        if (operandAlternatives.getCount() == operandChoices.getCount())
+        {
+            // All operand choices are fixed on this path. The resulting constructor recipe
+            // is one alternative for the constructed value.
+            auto alternative = ResourceJointAlternative::fromRecipe(
+                getConstructorRecipeForAlternatives(value, operandChoices, operandAlternatives));
+            return addAlternative(value->choice, alternative);
+        }
+        bool changed = false;
+        // Several alternatives can give these operands the same recipes. One representative
+        // per arm suffices when extending the prefix for the next independent choice.
+        auto arms = getOperandArms(value, operandChoices[operandAlternatives.getCount()]);
+        for (auto alternative : arms.armAlternatives)
+        {
+            operandAlternatives.add(alternative);
+            changed |= addConstructorAlternatives(value, operandChoices, operandAlternatives);
+            operandAlternatives.removeLast();
+        }
+        return changed;
+    }
+
+    using ChoiceDependents = Dictionary<ResourceSelectionChoice*, List<ResourceSelectionChoice*>>;
+
+    /// Record which choices read each choice, in discovery order.
+    ChoiceDependents getChoiceDependents()
+    {
+        ChoiceDependents dependents;
+        for (auto choice : choices)
+        {
+            HashSet<ResourceSelectionChoice*> inputs;
+            for (auto member : choice->members)
+                for (auto dependency : member->dependencies)
+                    if (dependency->choice && inputs.add(dependency->choice))
+                        dependents[dependency->choice].add(choice);
+        }
+
+        return dependents;
+    }
+
+    /// Splits each multi-member choice that depends on itself, directly or through other choices.
+    /// Returns true if any choice was split. `dependents` describes the choices before splitting.
+    bool splitCyclicChoices(const ChoiceDependents& dependents)
+    {
+        // A loop that swaps two textures feeds the header choice back into itself. A pair
+        // chosen afresh inside the same loop can still share a selector. To distinguish them,
+        // look for strongly connected components in the resource dependencies.
+        struct Frame
+        {
+            ResourceSelectionChoice* choice;
+            Index nextDependent;
+        };
+        List<Frame> stack;
+        HashSet<ResourceSelectionChoice*> visited;
+        List<ResourceSelectionChoice*> finishOrder;
+        // Follow each choice to its users. Save its place on the stack while visiting a user
+        // so that we record its finish order only after exploring every outgoing edge.
+        for (auto root : choices)
+        {
+            if (!visited.add(root))
+                continue;
+            stack.add({root, 0});
+            while (stack.getCount())
+            {
+                auto& frame = stack.getLast();
+                auto users = dependents.tryGetValue(frame.choice);
+                if (users && frame.nextDependent < users->getCount())
+                {
+                    auto user = (*users)[frame.nextDependent++];
+                    if (visited.add(user))
+                        stack.add({user, 0});
+                    continue;
+                }
+                finishOrder.add(frame.choice);
+                stack.removeLast();
+            }
+        }
+
+        // Now walk the edges from user to input. In reverse finish order, each traversal
+        // collects precisely the unvisited choices that can reach one another.
+        visited.clear();
+        List<ResourceSelectionChoice*> component;
+        List<ResourceSelectionChoice*> cyclicGroups;
+        for (Index i = finishOrder.getCount(); i > 0; --i)
+        {
+            auto root = finishOrder[i - 1];
+            if (!visited.add(root))
+                continue;
+            component.clear();
+            component.add(root);
+            bool selfEdge = false;
+            for (Index j = 0; j < component.getCount(); ++j)
+            {
+                auto choice = component[j];
+                for (auto member : choice->members)
+                {
+                    for (auto dependency : member->dependencies)
+                    {
+                        auto input = dependency->choice;
+                        selfEdge |= input == choice;
+                        if (input && visited.add(input))
+                            component.add(input);
+                    }
+                }
+            }
+            // A component containing just one choice is cyclic only if it reads itself.
+            // Within a cycle, a choice with just one resource already has its own selector.
+            if (component.getCount() > 1 || selfEdge)
+                for (auto choice : component)
+                    if (choice->members.getCount() > 1)
+                        cyclicGroups.add(choice);
+        }
+
+        // Keep the dependency graph intact until all components have been discovered.
+        for (auto choice : cyclicGroups)
+        {
+            List<List<ResourceSelectionValue*>> memberGroups;
+            for (auto member : choice->members)
+            {
+                memberGroups.add(List<ResourceSelectionValue*>());
+                memberGroups.getLast().add(member);
+            }
+            splitBlockChoice(choice, memberGroups);
+        }
+        return cyclicGroups.getCount() != 0;
+    }
+
+    /// Records the resource recipe tuples supplied to each choice after group membership is final.
+    void discoverJointAlternatives(const ChoiceDependents& dependents)
+    {
+        // Visit every choice once. An edge carrying only fixed resources supplies a tuple
+        // immediately, even though it has no input choice to schedule this visit.
+        OrderedHashSet<ResourceSelectionChoice*> workList;
+        for (auto choice : choices)
+            workList.add(choice);
+
+        while (workList.getCount())
+        {
+            auto choice = *workList.begin();
+            workList.remove(choice);
+            bool changed = false;
+            if (isBlockChoice(choice))
+            {
+                // An edge supplies all the block parameters together. For each alternative
+                // on that edge, take the members' recipes from that same alternative.
+                auto predecessorCount = choice->members[0]->dependencies.getCount();
+                for (Index predecessorIndex = 0; predecessorIndex < predecessorCount;
+                     predecessorIndex++)
+                {
+                    auto incomingChoice = getIncomingChoice(choice, predecessorIndex);
+                    Index incomingCount = 1;
+                    if (incomingChoice)
+                        incomingCount = incomingChoice->alternatives.getCount();
+                    for (Index i = 0; i < incomingCount; i++)
+                        changed |= addAlternative(
+                            choice,
+                            getIncomingAlternative(choice, predecessorIndex, i));
+                }
+            }
+            else
+            {
+                auto value = choice->members[0];
+                if (as<IRSelect>(value->inst))
+                {
+                    // A select returns either operand. Every recipe supplied by either
+                    // operand is therefore an alternative for the result.
+                    for (auto operand : value->dependencies)
+                    {
+                        Index operandCount = 1;
+                        if (operand->choice)
+                            operandCount = operand->choice->alternatives.getCount();
+                        for (Index i = 0; i < operandCount; i++)
+                        {
+                            auto alternative = ResourceJointAlternative::fromRecipe(
+                                getRecipeForAlternative(operand, i));
+                            changed |= addAlternative(choice, alternative);
+                        }
+                    }
+                }
+                else
+                {
+                    // A constructor uses all its operands. Enumerate one alternative per
+                    // distinct choice so operands sharing a selector stay paired.
+                    List<Index> operandAlternatives;
+                    changed |= addConstructorAlternatives(
+                        value,
+                        getOperandChoices(value),
+                        operandAlternatives);
+                }
+            }
+            // Only a new tuple can change a dependent's alternatives. We removed this choice
+            // before processing it so a loop can schedule it again through a self-edge.
+            if (changed)
+                if (auto users = dependents.tryGetValue(choice))
+                    for (auto user : *users)
+                        workList.add(user);
+        }
+    }
+
+    /// Groups the graph's values into choices and records the joint alternatives of each choice.
+    ///
+    /// Requires completed recipe discovery. Afterwards a value has a choice exactly when it has
+    /// several recipes, and every choice has at least one alternative.
+    void discoverChoices()
+    {
+        // Start with a shared choice for the resource parameters of each block. Each select
+        // or constructor that can yield several recipes gets a choice of its own.
+        orderDerivedValues();
+        createBlockChoices();
+        createDerivedChoices();
+        // If one edge supplies independently chosen resources, its destination needs separate
+        // selectors. Propagate these splits before looking for cycles so that an unrelated
+        // parameter does not inherit another parameter's loop dependency.
+        while (splitBlockChoicesByIncomingChoice())
+        {
+        }
+        auto dependents = getChoiceDependents();
+        if (splitCyclicChoices(dependents))
+        {
+            // An outgoing edge can now supply several independent selectors. Propagate those
+            // splits downstream. Refining groups cannot create a cycle between previously
+            // acyclic choices, so the component analysis only needs to run once.
+            while (splitBlockChoicesByIncomingChoice())
+            {
+            }
+            dependents = getChoiceDependents();
+        }
+        // Membership is now final, so each position in a tuple names the same member
+        // throughout alternative discovery.
+        discoverJointAlternatives(dependents);
+        for (auto choice : choices)
+            SLANG_RELEASE_ASSERT(choice->alternatives.getCount() != 0);
+        for (auto value : values)
+            SLANG_RELEASE_ASSERT((value->choice == nullptr) == (value->recipes.getCount() == 1));
+    }
+
+    /// Assigns the run-time selector value for each alternative and determines which choices
+    /// can use Boolean selectors.
     void assignSelectorNumbers()
     {
+        // Give every recipe of a type a common number. A loop carrying one texture can then
+        // pass its selector along the back edge without translating between numberings.
         for (auto& entry : recipesByType)
             for (Index i = 0; i < entry.second.getCount(); i++)
                 recipes[entry.second[i]].selectorNumber = i;
+
+        for (auto choice : choices)
+        {
+            if (choice->members.getCount() != 1)
+            {
+                // A tuple can contain recipes of several types. Number whole tuples in
+                // discovery order within this choice.
+                for (Index i = 0; i < choice->alternatives.getCount(); i++)
+                    choice->selectorNumbers.add(i);
+                choice->hasBooleanSelector = choice->alternatives.getCount() <= 2;
+                continue;
+            }
+            auto member = choice->members[0];
+            // Keep the set discovered for this value while rebuilding its alternatives in
+            // recipe order. Some recipes in the independent-operand analysis can be unreachable.
+            auto discovered = choice->alternativeMap;
+            choice->alternatives.clear();
+            choice->alternativeMap.clear();
+            for (auto recipe : member->recipes)
+            {
+                auto alternative = ResourceJointAlternative::fromRecipe(recipe);
+                if (!discovered.containsKey(alternative))
+                    continue;
+                addAlternative(choice, alternative);
+                choice->selectorNumbers.add(recipes[recipe].selectorNumber);
+            }
+            // A single-resource selector uses the type-wide numbering. Even if this value
+            // has only two alternatives, their recipe numbers might be 0 and 2.
+            auto type = recipes[choice->alternatives[0].recipes[0]].key.type;
+            choice->hasBooleanSelector = recipesByType.getValue(type).getCount() <= 2;
+        }
     }
 
-    /// Return the Boolean or integer selector type for recipes of `resourceType` in this graph.
-    IRType* getSelectorType(IRBuilder& builder, IRType* resourceType)
+    /// Return the Boolean or integer type of the selector of `choice`.
+    static IRType* getSelectorType(IRBuilder& builder, ResourceSelectionChoice* choice)
     {
-        if (recipesByType.getValue(resourceType).getCount() <= 2)
+        if (choice->hasBooleanSelector)
             return builder.getBoolType();
         return builder.getUIntType();
     }
 
-    /// Return the selector constant for `recipeIndex`, with the first Boolean alternative true.
-    IRInst* getSelectorConstant(IRBuilder& builder, Index recipeIndex)
+    /// Return the value that the selector of `choice` has for `alternative`, with the Boolean
+    /// alternative numbered 0 true.
+    static IRInst* getSelectorConstant(
+        IRBuilder& builder,
+        ResourceSelectionChoice* choice,
+        Index alternative)
     {
-        const auto& recipe = recipes[recipeIndex];
-        auto type = getSelectorType(builder, recipe.key.type);
-        if (type == builder.getBoolType())
-            return builder.getBoolValue(recipe.selectorNumber == 0);
-        return builder.getIntValue(type, recipe.selectorNumber);
+        auto number = choice->selectorNumbers[alternative];
+        if (choice->hasBooleanSelector)
+            return builder.getBoolValue(number == 0);
+        return builder.getIntValue(builder.getUIntType(), number);
     }
 
     /// Negate a selector condition while eliminating a generated double negation.
@@ -1021,17 +1748,21 @@ struct ResourceSelectionContext
             if (!param)
                 continue;
             IRBuilder builder(param);
-            // One recipe needs no runtime choice. We keep a constant selector for the common
-            // replacement-state interface; later DCE can discard it after reconstruction.
-            if (value->recipes.getCount() == 1)
-                value->selector = getSelectorConstant(builder, *value->recipes.begin());
-            else
+            // The members of a block choice share one selector parameter, which we place before
+            // the state of the first member. One alternative needs no runtime choice; its
+            // selector is a constant.
+            auto choice = value->choice;
+            if (isFirstMemberOfBlockChoice(value))
             {
-                auto replacement =
-                    builder.createParam(getSelectorType(builder, param->getDataType()));
-                replacement->insertBefore(param);
-                replacement->sourceLoc = param->sourceLoc;
-                value->selector = replacement;
+                if (choice->alternatives.getCount() == 1)
+                    choice->selector = getSelectorConstant(builder, choice, 0);
+                else
+                {
+                    auto replacement = builder.createParam(getSelectorType(builder, choice));
+                    replacement->insertBefore(param);
+                    replacement->sourceLoc = param->sourceLoc;
+                    choice->selector = replacement;
+                }
             }
             for (auto recipe : value->recipes)
             {
@@ -1048,44 +1779,194 @@ struct ResourceSelectionContext
         }
     }
 
-    /// Build the selector decision tree for one constructor from its children's scalar selectors.
+    /// Build the ordinary value that equals `getValueForArm(arm)` when the choice of `arms` has
+    /// taken an alternative of `arm`. Fixed values have one arm, whose value is returned as is.
     ///
-    /// Requires completed recipe discovery and dependency replacement state. `childRecipes` must
-    /// contain one chosen recipe per dependency before `dependencyIndex` and is restored on return.
-    /// Emits only ordinary selects, not resource accesses.
+    /// Requires the selector of that choice to dominate the insertion point. Emits only ordinary
+    /// selects, not resource accesses.
+    template<typename F>
+    IRInst* emitValueForArms(
+        IRBuilder& builder,
+        const ResourceChoiceArms& arms,
+        const F& getValueForArm)
+    {
+        // The selector names one of the analyzed alternatives, so the value for the first
+        // alternative can be the default while tests for the later ones override it. We build
+        // the value of an arm where its first alternative is tested, so the instructions of one
+        // alternative stay together.
+        List<IRInst*> armValues;
+        armValues.setCount(arms.armAlternatives.getCount());
+        for (auto& armValue : armValues)
+            armValue = nullptr;
+        auto getArmValue = [&](Index arm)
+        {
+            if (!armValues[arm])
+                armValues[arm] = getValueForArm(arm);
+            return armValues[arm];
+        };
+        auto choice = arms.choice;
+        IRInst* result = getArmValue(arms.alternativeArms[0]);
+        for (Index alternative = 1; alternative < arms.alternativeArms.getCount(); alternative++)
+        {
+            auto armValue = getArmValue(arms.alternativeArms[alternative]);
+            auto condition = emitSelectorEquals(
+                builder,
+                choice->selector,
+                getSelectorConstant(builder, choice, alternative));
+            result = emitValueSelect(builder, condition, armValue, result);
+        }
+        return result;
+    }
+
+    /// Build the selector of `target` from the selector of the choice of `arms`, where
+    /// `getTargetAlternativeForArm(arm)` is the alternative that `target` takes for `arm`.
+    ///
+    /// The source selector is reused when both choices give every alternative the same number.
+    template<typename F>
+    IRInst* emitSelectorForArms(
+        IRBuilder& builder,
+        const ResourceChoiceArms& arms,
+        ResourceSelectionChoice* target,
+        const F& getTargetAlternativeForArm)
+    {
+        if (auto source = arms.choice)
+        {
+            // Following a source alternative through its arm tells us which target number
+            // it must encode. If the type and every number agree, pass the selector through.
+            bool sameNumbers = source->hasBooleanSelector == target->hasBooleanSelector;
+            for (Index i = 0; i < arms.alternativeArms.getCount(); i++)
+            {
+                auto targetAlternative = getTargetAlternativeForArm(arms.alternativeArms[i]);
+                if (source->selectorNumbers[i] != target->selectorNumbers[targetAlternative])
+                    sameNumbers = false;
+            }
+            if (sameNumbers)
+                return source->selector;
+        }
+        // Otherwise each arm supplies the constant from the target numbering. With fixed
+        // inputs there is just one arm, so the result is that constant.
+        return emitValueForArms(
+            builder,
+            arms,
+            [&](Index arm)
+            { return getSelectorConstant(builder, target, getTargetAlternativeForArm(arm)); });
+    }
+
+    /// Build the Boolean that is true when `value` has `recipe`.
+    ///
+    /// The selector of a choice equals the number of exactly one alternative, so we compare it
+    /// with the number of each alternative that gives `value` the recipe. A value with a choice
+    /// of its own has one such alternative and needs one comparison. A recipe that no
+    /// alternative gives, or that all of them give, needs none.
+    IRInst* emitHasRecipe(IRBuilder& builder, ResourceSelectionValue* value, Index recipe)
+    {
+        auto choice = value->choice;
+        if (!choice)
+            return builder.getBoolValue(getRecipeForAlternative(value, 0) == recipe);
+        List<Index> matches;
+        for (Index alternative = 0; alternative < choice->alternatives.getCount(); alternative++)
+            if (getRecipeForAlternative(value, alternative) == recipe)
+                matches.add(alternative);
+        if (matches.getCount() == 0 || matches.getCount() == choice->alternatives.getCount())
+            return builder.getBoolValue(matches.getCount() != 0);
+        IRInst* result = nullptr;
+        for (auto alternative : matches)
+        {
+            auto condition = emitSelectorEquals(
+                builder,
+                choice->selector,
+                getSelectorConstant(builder, choice, alternative));
+            if (result)
+                result = builder.emitOr(builder.getBoolType(), result, condition);
+            else
+                result = condition;
+        }
+        return result;
+    }
+
+    /// Build the selector that one operand of a select with its own choice contributes: the
+    /// alternative of `value` that names the recipe `operand` has.
+    IRInst* emitSelectOperandSelector(
+        IRBuilder& builder,
+        ResourceSelectionValue* value,
+        ResourceSelectionValue* operand)
+    {
+        List<ResourceSelectionValue*> arguments;
+        arguments.add(operand);
+        auto arms = getChoiceArms(operand->choice, arguments);
+        return emitSelectorForArms(
+            builder,
+            arms,
+            value->choice,
+            [&](Index arm)
+            {
+                auto alternative = ResourceJointAlternative::fromRecipe(
+                    getRecipeForAlternative(operand, arms.armAlternatives[arm]));
+                return value->choice->alternativeMap.getValue(alternative);
+            });
+    }
+
+    /// Build the selector of a constructor with its own choice from the selectors of the choices
+    /// that decide its operands.
+    ///
+    /// Requires `operandAlternatives` to hold one alternative for each of the leading
+    /// `operandChoices`, and restores that prefix on return.
     IRInst* emitConstructorSelector(
         IRBuilder& builder,
         ResourceSelectionValue* value,
-        Index dependencyIndex,
-        List<Index>& childRecipes)
+        const List<ResourceSelectionChoice*>& operandChoices,
+        List<Index>& operandAlternatives)
     {
-        // We extend the chosen prefix to obtain each possible constructor recipe, then use the
-        // dependencies' selectors to choose its number. Each dependency selects one of its
-        // analyzed alternatives, so its first alternative can be the default while later matches
-        // override that choice.
-        if (dependencyIndex == value->dependencies.getCount())
-            return getSelectorConstant(builder, getConstructorRecipe(value, childRecipes));
-        auto dependency = value->dependencies[dependencyIndex];
-        IRInst* result = nullptr;
-        for (auto recipe : dependency->recipes)
+        if (operandAlternatives.getCount() == operandChoices.getCount())
         {
-            childRecipes.add(recipe);
-            auto alternative =
-                emitConstructorSelector(builder, value, dependencyIndex + 1, childRecipes);
-            childRecipes.removeLast();
-            if (!result)
-                result = alternative;
-            else
-            {
-                auto condition = emitSelectorEquals(
-                    builder,
-                    dependency->selector,
-                    getSelectorConstant(builder, recipe));
-                result = emitValueSelect(builder, condition, alternative, result);
-            }
+            // Discovery already assigned a number to this constructor recipe. At the leaf
+            // we can emit that number directly.
+            auto alternative = ResourceJointAlternative::fromRecipe(
+                getConstructorRecipeForAlternatives(value, operandChoices, operandAlternatives));
+            return getSelectorConstant(
+                builder,
+                value->choice,
+                value->choice->alternativeMap.getValue(alternative));
         }
-        SLANG_RELEASE_ASSERT(result);
-        return result;
+        // Build the result for each arm of the next operand choice. Its selector picks
+        // which of those results becomes the selector for the constructed value.
+        auto arms = getOperandArms(value, operandChoices[operandAlternatives.getCount()]);
+        return emitValueForArms(
+            builder,
+            arms,
+            [&](Index arm)
+            {
+                operandAlternatives.add(arms.armAlternatives[arm]);
+                auto selector =
+                    emitConstructorSelector(builder, value, operandChoices, operandAlternatives);
+                operandAlternatives.removeLast();
+                return selector;
+            });
+    }
+
+    /// Build the selector that the predecessor at `predecessorIndex` passes to a block choice.
+    IRInst* emitIncomingSelector(
+        IRBuilder& builder,
+        ResourceSelectionChoice* choice,
+        Index predecessorIndex)
+    {
+        // Take every member from the same predecessor. These values are the tuple
+        // that this edge will pass to the destination block.
+        List<ResourceSelectionValue*> incomingValues;
+        for (auto member : choice->members)
+            incomingValues.add(member->dependencies[predecessorIndex]);
+        auto arms = getChoiceArms(getIncomingChoice(choice, predecessorIndex), incomingValues);
+        // Look up each incoming tuple in the destination choice. The same tuple can
+        // have a different selector number on the two sides of this edge.
+        return emitSelectorForArms(
+            builder,
+            arms,
+            choice,
+            [&](Index arm)
+            {
+                return choice->alternativeMap.getValue(
+                    getIncomingAlternative(choice, predecessorIndex, arms.armAlternatives[arm]));
+            });
     }
 
     /// Build payloads for every recipe produced by a constructor's resource-operand alternatives.
@@ -1169,12 +2050,10 @@ struct ResourceSelectionContext
             // The SPIR-V implementation of combined `Load` extracts the image with
             // `CombinedTextureSamplerGetTexture`. Normalization finds the same texture-array
             // recipe in both alternatives, but their index payloads still differ. We merge those
-            // payloads with the combined selector so the fetch uses the selected `i` or `j`.
+            // payloads on the recipe of the combined value so the fetch uses the selected `i` or
+            // `j`.
             SLANG_RELEASE_ASSERT(isProjection);
-            auto condition = emitSelectorEquals(
-                builder,
-                value->dependencies[0]->selector,
-                getSelectorConstant(builder, childRecipes[0]));
+            auto condition = emitHasRecipe(builder, value->dependencies[0], childRecipes[0]);
             for (Index i = 0; i < payload.getCount(); i++)
             {
                 auto replacement = emitValueSelect(builder, condition, payload[i], (*existing)[i]);
@@ -1188,86 +2067,69 @@ struct ResourceSelectionContext
 
     /// Emit acyclic replacement calculations after all parameter replacements have been allocated.
     ///
-    /// Requires completed recipe discovery, selector numbering, and replacement-parameter
-    /// allocation. Completes the selector and payload state for every graph value.
+    /// Requires completed recipe and choice discovery, selector numbering, and
+    /// replacement-parameter allocation. Completes the payload state of every graph value and the
+    /// selector of every select and constructor that has a choice.
     void emitReplacementValues()
     {
-        // Discovery order need not place every dependency before its use, so we repeatedly scan
-        // the graph values and complete whichever ones have ready dependencies. Between visits,
-        // a non-null `selector` means both the selector and every recipe payload have been
-        // created. Within one visit, we may assign the selector first, but we fill all payloads
-        // before advancing; no dependent visit observes that partially built state.
-        //
-        // `createReplacementParams` has allocated the complete ordinary state for the graph's
-        // non-entry resource block parameters. Those replacements break loop dependencies. Every
-        // other value can be completed once its dependencies' states exist, justifying the
-        // progress check below.
-        Index remaining = 0;
+        // A root is reconstructed from its IR value alone, and `createReplacementParams` has
+        // allocated the complete ordinary state for the graph's non-entry resource block
+        // parameters, including the selectors of their choices. Those replacements break loop
+        // dependencies. `derivedValues` lists every other value after the ones it depends on, so
+        // the state of its operands exists when we reach it. A select or constructor with a
+        // choice defines the selector of that choice.
         for (auto value : values)
-            if (!value->selector)
-                remaining++;
-        while (remaining)
+            if (value->isRoot)
+                value->payloads[*value->recipes.begin()] = List<IRInst*>();
+        for (auto value : derivedValues)
         {
-            Index previousRemaining = remaining;
-            for (auto value : values)
+            IRBuilder builder(value->inst);
+            builder.setInsertBefore(value->inst);
+            auto choice = value->choice;
+            bool definesSelector = choice != nullptr;
+            if (auto select = as<IRSelect>(value->inst))
             {
-                if (value->selector)
-                    continue;
-                bool dependenciesReady = true;
-                for (auto dependency : value->dependencies)
-                    if (!dependency->selector)
-                        dependenciesReady = false;
-                if (!dependenciesReady)
-                    continue;
-
-                IRBuilder builder(value->inst);
-                if (!value->isRoot)
-                    builder.setInsertBefore(value->inst);
-                if (value->isRoot)
-                {
-                    auto recipe = *value->recipes.begin();
-                    value->selector = getSelectorConstant(builder, recipe);
-                    value->payloads[recipe] = List<IRInst*>();
-                }
-                else if (auto select = as<IRSelect>(value->inst))
-                {
-                    auto onTrue = value->dependencies[0];
-                    auto onFalse = value->dependencies[1];
-                    value->selector = emitValueSelect(
+                auto onTrue = value->dependencies[0];
+                auto onFalse = value->dependencies[1];
+                if (definesSelector)
+                    choice->selector = emitValueSelect(
                         builder,
                         select->getCondition(),
-                        onTrue->selector,
-                        onFalse->selector);
-                    for (auto recipe : value->recipes)
+                        emitSelectOperandSelector(builder, value, onTrue),
+                        emitSelectOperandSelector(builder, value, onFalse));
+                for (auto recipe : value->recipes)
+                {
+                    auto& payload = value->payloads[recipe];
+                    for (Index i = 0; i < recipes[recipe].payloadTypes.getCount(); i++)
                     {
-                        auto& payload = value->payloads[recipe];
-                        for (Index i = 0; i < recipes[recipe].payloadTypes.getCount(); i++)
-                        {
-                            auto truePayload = getPayloadOrDefault(builder, onTrue, recipe, i);
-                            auto falsePayload = getPayloadOrDefault(builder, onFalse, recipe, i);
-                            auto replacement = emitValueSelect(
-                                builder,
-                                select->getCondition(),
-                                truePayload,
-                                falsePayload);
-                            if (replacement != truePayload)
-                                if (replacement != falsePayload)
-                                    selectedPayloads.add(replacement);
-                            payload.add(replacement);
-                        }
+                        auto truePayload = getPayloadOrDefault(builder, onTrue, recipe, i);
+                        auto falsePayload = getPayloadOrDefault(builder, onFalse, recipe, i);
+                        auto replacement = emitValueSelect(
+                            builder,
+                            select->getCondition(),
+                            truePayload,
+                            falsePayload);
+                        if (replacement != truePayload)
+                            if (replacement != falsePayload)
+                                selectedPayloads.add(replacement);
+                        payload.add(replacement);
                     }
                 }
-                else
-                {
-                    List<Index> childRecipes;
-                    value->selector = emitConstructorSelector(builder, value, 0, childRecipes);
-                    addConstructorPayloads(builder, value, 0, childRecipes);
-                }
-                remaining--;
             }
-            // Only parameter edges can close a resource-value cycle. Their replacement values were
-            // allocated before this loop, so every remaining acyclic dependency must progress.
-            SLANG_RELEASE_ASSERT(remaining < previousRemaining);
+            else
+            {
+                if (definesSelector)
+                {
+                    List<Index> operandAlternatives;
+                    choice->selector = emitConstructorSelector(
+                        builder,
+                        value,
+                        getOperandChoices(value),
+                        operandAlternatives);
+                }
+                List<Index> childRecipes;
+                addConstructorPayloads(builder, value, 0, childRecipes);
+            }
         }
     }
 
@@ -1275,10 +2137,10 @@ struct ResourceSelectionContext
     void transferSelectedStateNames()
     {
         // For the same-array optimization, the selected index is in the first payload. For
-        // choices between different recipes, the selected recipe is identified by the selector.
-        // We move the original name hint to that ordinary value so an IR dump still identifies
-        // the state corresponding to the programmer's resource variable, including across loop
-        // iterations.
+        // choices between different recipes, the selected recipe is identified by the selector
+        // of the value's choice, which takes the name of the first value that has one. We move
+        // the original name hint to that ordinary value so an IR dump still identifies the state
+        // corresponding to the programmer's resource variable, including across loop iterations.
         for (auto value : values)
         {
             if (value->isRoot)
@@ -1286,15 +2148,17 @@ struct ResourceSelectionContext
             auto nameHint = value->inst->findDecoration<IRNameHintDecoration>();
             if (!nameHint)
                 continue;
-            auto replacement = value->selector;
-            if (value->recipes.getCount() == 1)
+            IRInst* replacement = nullptr;
+            if (value->choice)
+                replacement = value->choice->selector;
+            else
             {
                 auto recipe = *value->recipes.begin();
                 const auto& payload = value->payloads.getValue(recipe);
                 if (payload.getCount())
                     replacement = payload[0];
             }
-            if (as<IRConstant>(replacement))
+            if (!replacement || as<IRConstant>(replacement))
                 continue;
             if (replacement->findDecoration<IRNameHintDecoration>())
                 continue;
@@ -1303,7 +2167,8 @@ struct ResourceSelectionContext
         }
     }
 
-    /// Replace each resource parameter's argument slot with its selector and payload arguments.
+    /// Replace each resource parameter's argument slot with its payload arguments, preceded by
+    /// the selector of its block choice for the first member of that choice.
     ///
     /// Requires completed replacement state. Preserves ordinary arguments and structural loop
     /// operands.
@@ -1312,13 +2177,17 @@ struct ResourceSelectionContext
         // We rebuild complete branch argument lists from the saved parameter lists. That expands
         // each resource slot exactly once, even when two parameters received the same incoming
         // resource value, while preserving ordinary arguments and structural loop operands.
+        // The selector of a block choice is passed in the slot of its first member, where
+        // `createReplacementParams` placed the selector parameter.
         for (auto& entry : originalParams)
         {
             List<IRBlock*> predecessors;
             for (auto predecessor : entry.first->getPredecessors())
                 predecessors.add(predecessor);
-            for (auto predecessor : predecessors)
+            for (Index predecessorIndex = 0; predecessorIndex < predecessors.getCount();
+                 predecessorIndex++)
             {
+                auto predecessor = predecessors[predecessorIndex];
                 auto branch = cast<IRUnconditionalBranch>(predecessor->getTerminator());
                 IRBuilder builder(branch);
                 builder.setInsertBefore(branch);
@@ -1333,8 +2202,11 @@ struct ResourceSelectionContext
                     }
                     auto destination = *mapped;
                     auto incoming = valueMap.getValue(branch->getArg((UInt)i));
-                    if (destination->recipes.getCount() > 1)
-                        arguments.add(incoming->selector);
+                    SLANG_RELEASE_ASSERT(incoming == destination->dependencies[predecessorIndex]);
+                    auto choice = destination->choice;
+                    if (isFirstMemberOfBlockChoice(destination))
+                        if (choice->alternatives.getCount() > 1)
+                            arguments.add(emitIncomingSelector(builder, choice, predecessorIndex));
                     for (auto recipe : destination->recipes)
                         for (Index j = 0; j < recipes[recipe].payloadTypes.getCount(); j++)
                             arguments.add(getPayloadOrDefault(builder, incoming, recipe, j));
@@ -1410,22 +2282,76 @@ struct ResourceSelectionContext
             .emitIntrinsicInst(key.type, key.op, (UInt)operands.getCount(), operands.getBuffer());
     }
 
-    /// Return the recipe identified by one constant selector in a graph value's alternative set.
-    Index findRecipeForConstant(IRBuilder& builder, ResourceSelectionValue* value, IRInst* constant)
+    /// Return the alternative of `choice` identified by one constant value of its selector.
+    Index findAlternativeForConstant(
+        IRBuilder& builder,
+        ResourceSelectionChoice* choice,
+        IRInst* constant)
     {
-        for (auto recipe : value->recipes)
-            if (getSelectorConstant(builder, recipe) == constant)
-                return recipe;
+        for (Index i = 0; i < choice->alternatives.getCount(); i++)
+            if (getSelectorConstant(builder, choice, i) == constant)
+                return i;
         SLANG_UNEXPECTED("A resource selector must name one of its analyzed alternatives.");
+    }
+
+    /// List the arms of each distinct choice with respect to the resource arguments of `consumer`
+    /// that it decides, in the order of the first argument of each choice.
+    List<ResourceChoiceArms> getConsumerArms(ResourceSelectionConsumer& consumer)
+    {
+        List<ResourceSelectionChoice*> argumentChoices;
+        List<List<ResourceSelectionValue*>> choiceArguments;
+        for (auto argument : consumer.arguments)
+        {
+            Index index = -1;
+            // Arguments with the same selector must dispatch together. Give each fixed
+            // argument its own position so it is materialized at that point in the dispatch.
+            if (argument->choice)
+                index = argumentChoices.indexOf(argument->choice);
+            if (index < 0)
+            {
+                index = argumentChoices.getCount();
+                argumentChoices.add(argument->choice);
+                choiceArguments.add(List<ResourceSelectionValue*>());
+            }
+            choiceArguments[index].add(argument);
+        }
+        // Once all arguments for a choice are known, group alternatives that give
+        // this consumer identical recipes for those arguments.
+        List<ResourceChoiceArms> consumerArms;
+        for (Index i = 0; i < argumentChoices.getCount(); i++)
+            consumerArms.add(getChoiceArms(argumentChoices[i], choiceArguments[i]));
+        return consumerArms;
+    }
+
+    /// Emit the resources that the arguments in `arms` have in `arm`, and map the original
+    /// arguments to them in `environment`.
+    void materializeArmArguments(
+        IRBuilder& builder,
+        const ResourceChoiceArms& arms,
+        Index arm,
+        IRCloneEnv& environment)
+    {
+        for (auto argument : arms.values)
+        {
+            auto recipe = getRecipeForAlternative(argument, arms.armAlternatives[arm]);
+            Index payloadIndex = 0;
+            auto resource = materializeRecipe(
+                builder,
+                recipe,
+                argument->payloads.getValue(recipe),
+                payloadIndex);
+            environment.mapOldValToNew[argument->inst] = resource;
+        }
     }
 
     /// Clone an operation with concrete resource arguments, dispatching each independent choice.
     ///
     /// Requires completed replacement state and validated recipes. `environment` must map the
-    /// arguments before `argumentIndex` to their materialized resources. Returns the cloned
-    /// operation or the block parameter merging its result; a conditional operation without a
-    /// result returns null. Leaves the builder in the final merge block when dispatch is emitted,
-    /// or at the insertion point after the cloned operation otherwise.
+    /// arguments in the entries of `consumerArms` before `choiceIndex` to their materialized
+    /// resources. Returns the cloned operation or the block parameter merging its result; a
+    /// conditional operation without a result returns null. Leaves the builder in the final merge
+    /// block when dispatch is emitted, or at the insertion point after the cloned operation
+    /// otherwise.
     ///
     /// On entry the builder must be inserting into the block that will receive the dispatch
     /// terminator — the split block at the top level, the current arm block during recursion.
@@ -1435,65 +2361,89 @@ struct ResourceSelectionContext
     IRInst* emitConsumer(
         IRBuilder& builder,
         ResourceSelectionConsumer& consumer,
-        const List<ResourceSelectionValue*>& arguments,
-        Index argumentIndex,
+        const List<ResourceChoiceArms>& consumerArms,
+        Index choiceIndex,
         IRCloneEnv& environment)
     {
-        // Each recursive level handles one resource argument, not another path through the
-        // original selection graph. A repeated argument is registered only once. Independently
-        // selected arguments can require a Cartesian product, but a selected combined pair
-        // remains one argument and therefore preserves its joint choice.
-        // A retained call with four independently selected two-way sampler arguments produces 16
-        // call copies before simplification, even with only two roots shared by all arguments.
-        //
-        // Each branch receives a child clone environment so choosing a resource in one arm
-        // cannot change the mappings used by another arm.
-        if (argumentIndex == arguments.getCount())
+        // Each level supplies the arguments decided by one choice. Once all arguments have
+        // concrete resources in this environment, we can emit the consumer for this path.
+        if (choiceIndex == consumerArms.getCount())
             return cloneInst(&environment, &builder, consumer.inst);
-        auto value = arguments[argumentIndex];
-        if (value->recipes.getCount() == 1)
+        const auto& arms = consumerArms[choiceIndex];
+        auto armCount = arms.armAlternatives.getCount();
+        if (armCount == 1)
         {
-            auto recipe = *value->recipes.begin();
-            Index payloadIndex = 0;
-            auto resource =
-                materializeRecipe(builder, recipe, value->payloads.getValue(recipe), payloadIndex);
-            environment.mapOldValToNew[value->inst] = resource;
-            return emitConsumer(builder, consumer, arguments, argumentIndex + 1, environment);
+            // Every alternative gives this consumer the same resources. Supply them here
+            // and continue with the next choice in the current block.
+            materializeArmArguments(builder, arms, 0, environment);
+            return emitConsumer(builder, consumer, consumerArms, choiceIndex + 1, environment);
         }
 
-        List<Index> alternatives;
+        auto choice = arms.choice;
         IRInst* condition = nullptr;
         // A constructed pair can have a larger abstract alternative set but only two reachable
         // choices when both components used the same condition. Scalar-select construction has
         // already removed the impossible combinations; we dispatch its two constant arms directly.
-        if (auto select = as<IRSelect>(value->selector))
+        if (auto select = as<IRSelect>(choice->selector))
         {
             if (as<IRConstant>(select->getTrueResult()))
                 if (as<IRConstant>(select->getFalseResult()))
                 {
-                    alternatives.add(
-                        findRecipeForConstant(builder, value, select->getTrueResult()));
-                    alternatives.add(
-                        findRecipeForConstant(builder, value, select->getFalseResult()));
-                    condition = select->getCondition();
+                    // The two constants are the only alternatives this selector can name,
+                    // and the arms are tested with the condition of the select, so
+                    // `alternativeArms` stays empty.
+                    ResourceChoiceArms selectedArms;
+                    selectedArms.choice = choice;
+                    selectedArms.values = arms.values;
+                    selectedArms.armAlternatives.add(
+                        findAlternativeForConstant(builder, choice, select->getTrueResult()));
+                    selectedArms.armAlternatives.add(
+                        findAlternativeForConstant(builder, choice, select->getFalseResult()));
+                    return emitConsumerArms(
+                        builder,
+                        consumer,
+                        consumerArms,
+                        choiceIndex,
+                        environment,
+                        selectedArms,
+                        select->getCondition());
                 }
         }
-        if (alternatives.getCount() == 0)
-        {
-            for (auto recipe : value->recipes)
-                alternatives.add(recipe);
-            if (alternatives.getCount() == 2)
-                condition = emitSelectorEquals(
-                    builder,
-                    value->selector,
-                    getSelectorConstant(builder, alternatives[0]));
-        }
+        if (choice->alternatives.getCount() == 2)
+            condition = emitSelectorEquals(
+                builder,
+                choice->selector,
+                getSelectorConstant(builder, choice, arms.armAlternatives[0]));
+        return emitConsumerArms(
+            builder,
+            consumer,
+            consumerArms,
+            choiceIndex,
+            environment,
+            arms,
+            condition);
+    }
+
+    /// Emit the branch of `emitConsumer` for one choice: one arm per entry of
+    /// `arms.armAlternatives`, an `if`/`else` on `condition` when it is given and a `switch` on
+    /// the selector of the choice otherwise.
+    IRInst* emitConsumerArms(
+        IRBuilder& builder,
+        ResourceSelectionConsumer& consumer,
+        const List<ResourceChoiceArms>& consumerArms,
+        Index choiceIndex,
+        IRCloneEnv& environment,
+        const ResourceChoiceArms& arms,
+        IRInst* condition)
+    {
+        auto choice = arms.choice;
+        auto armCount = arms.armAlternatives.getCount();
 
         auto after = builder.createBlock();
-        List<IRBlock*> arms;
-        for (Index i = 0; i < alternatives.getCount(); i++)
+        List<IRBlock*> armBlocks;
+        for (Index i = 0; i < armCount; i++)
         {
-            arms.add(builder.createBlock());
+            armBlocks.add(builder.createBlock());
         }
         // The arms and their merge block are inserted right after the block being split
         // instead of being appended to the end of the function. The final merge block
@@ -1504,29 +2454,33 @@ struct ResourceSelectionContext
         // keeps the same adjacency when it splits a block around an inlined call.
         IRBlock* insertAfterBlock = builder.getBlock();
         SLANG_ASSERT(insertAfterBlock && getParentFunc(insertAfterBlock) == func);
-        for (auto arm : arms)
+        for (auto armBlock : armBlocks)
         {
-            arm->insertAfter(insertAfterBlock);
-            insertAfterBlock = arm;
+            armBlock->insertAfter(insertAfterBlock);
+            insertAfterBlock = armBlock;
         }
         after->insertAfter(insertAfterBlock);
         if (condition)
-            builder.emitIfElse(condition, arms[0], arms[1], after);
+            builder.emitIfElse(condition, armBlocks[0], armBlocks[1], after);
         else
         {
             // The generated selector identifies one of the analyzed alternatives. After the
-            // explicit case tests fail, it must identify the last alternative, so that arm can
-            // be the default without an additional invalid-selector path.
+            // explicit case tests fail, it must identify an alternative of the last arm, so that
+            // arm can be the default without an additional invalid-selector path. Alternatives
+            // that give this consumer's arguments the same recipes share an arm.
             List<IRInst*> cases;
-            for (Index i = 0; i + 1 < alternatives.getCount(); i++)
+            for (Index i = 0; i < arms.alternativeArms.getCount(); i++)
             {
-                cases.add(getSelectorConstant(builder, alternatives[i]));
-                cases.add(arms[i]);
+                auto arm = arms.alternativeArms[i];
+                if (arm + 1 == armCount)
+                    continue;
+                cases.add(getSelectorConstant(builder, choice, i));
+                cases.add(armBlocks[arm]);
             }
             builder.emitSwitch(
-                value->selector,
+                choice->selector,
                 after,
-                arms.getLast(),
+                armBlocks.getLast(),
                 (UInt)cases.getCount(),
                 cases.getBuffer());
         }
@@ -1537,18 +2491,16 @@ struct ResourceSelectionContext
         bool hasResult = false;
         if (resultType)
             hasResult = resultType->getOp() != kIROp_VoidType;
-        for (Index i = 0; i < alternatives.getCount(); i++)
+        for (Index i = 0; i < armCount; i++)
         {
-            builder.setInsertInto(arms[i]);
-            auto recipe = alternatives[i];
-            Index payloadIndex = 0;
-            auto resource =
-                materializeRecipe(builder, recipe, value->payloads.getValue(recipe), payloadIndex);
+            builder.setInsertInto(armBlocks[i]);
+            // Inherit resources chosen at earlier levels. Keep this arm's bindings local
+            // so the next arm can bind the same arguments to different resources.
             IRCloneEnv armEnvironment;
             armEnvironment.parent = &environment;
-            armEnvironment.mapOldValToNew[value->inst] = resource;
+            materializeArmArguments(builder, arms, i, armEnvironment);
             auto result =
-                emitConsumer(builder, consumer, arguments, argumentIndex + 1, armEnvironment);
+                emitConsumer(builder, consumer, consumerArms, choiceIndex + 1, armEnvironment);
             if (hasResult)
                 builder.emitBranch(after, 1, &result);
             else
@@ -1597,15 +2549,14 @@ struct ResourceSelectionContext
         // One scan updates this graph's cached selectors and payload slots for the original
         // consumer, regardless of how many operation copies its dispatch emitted. This also works
         // when a later consumer was rewritten first: its emitted IR uses follow the replacement.
+        for (auto choice : choices)
+            if (choice->selector == original)
+                choice->selector = replacement;
         for (auto value : values)
-        {
-            if (value->selector == original)
-                value->selector = replacement;
             for (auto& entry : value->payloads)
                 for (auto& payload : entry.second)
                     if (payload == original)
                         payload = replacement;
-        }
         if (selectedPayloads.contains(original))
         {
             selectedPayloads.remove(original);
@@ -1617,13 +2568,10 @@ struct ResourceSelectionContext
     void rewriteConsumer(ResourceSelectionConsumer& consumer)
     {
         bool requiresDispatch = false;
-        List<ResourceSelectionValue*> arguments;
-        for (auto argument : consumer.arguments)
-        {
-            arguments.add(argument);
-            if (argument->recipes.getCount() > 1)
+        auto consumerArms = getConsumerArms(consumer);
+        for (const auto& arms : consumerArms)
+            if (arms.armAlternatives.getCount() > 1)
                 requiresDispatch = true;
-        }
         if (requiresDispatch)
         {
             // Introducing divergent execution can change implicit derivatives. We still perform
@@ -1661,7 +2609,7 @@ struct ResourceSelectionContext
             }
             builder.setInsertInto(block);
             IRCloneEnv environment;
-            auto replacement = emitConsumer(builder, consumer, arguments, 0, environment);
+            auto replacement = emitConsumer(builder, consumer, consumerArms, 0, environment);
             if (replacement)
                 replaceConsumerResult(original, replacement);
 
@@ -1680,7 +2628,7 @@ struct ResourceSelectionContext
         {
             builder.setInsertBefore(original);
             IRCloneEnv environment;
-            auto replacement = emitConsumer(builder, consumer, arguments, 0, environment);
+            auto replacement = emitConsumer(builder, consumer, consumerArms, 0, environment);
             if (replacement)
                 replaceConsumerResult(original, replacement);
         }
