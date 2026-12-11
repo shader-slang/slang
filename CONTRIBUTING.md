@@ -245,15 +245,11 @@ For a quick reference, follow the instructions below.
 #### Windows
 
 1. Download and install VulkanSDK from the [LunarG SDK page](https://www.lunarg.com/vulkan-sdk).
-2. Set an environment variable to enable SPIR-V validation in the Slang compiler:
-   ```
-   C:\git\slang> set SLANG_RUN_SPIRV_VALIDATION=1
-   ```
-3. Run `slang-test` with multiple threads. This may take 10 minutes or less depending on the performance of your computer.
+2. Run `slang-test` with multiple threads. This may take 10 minutes or less depending on the performance of your computer.
    ```
    C:\git\slang> build\Release\bin\slang-test.exe -use-test-server
    ```
-4. Check whether the tests finished as expected.
+3. Check whether the tests finished as expected.
 
 #### Linux
 

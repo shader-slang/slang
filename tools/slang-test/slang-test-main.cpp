@@ -70,6 +70,7 @@ using namespace Slang;
 // Constants for slang-test specific options
 static const char* kPreserveEmbeddedSourceOption = "-preserve-embedded-source";
 static const char* kValidateWithDownstreamCompilerOption = "-validate-with-downstream-compiler";
+static const char* kSkipSPIRVValidationOption = "-skip-spirv-validation";
 /// The test option that keeps `runSimpleTest` from adding the option above to a test by default.
 static const char* kNoDownstreamValidationTestOption = "no-downstream-validation";
 
@@ -2761,6 +2762,7 @@ TestResult runDocTest(TestContext* context, TestInput& input)
 
     _initSlangCompiler(context, cmdLine);
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -2893,6 +2895,7 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
         }
     }
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
     ExecuteResult exeRes;
 
     // TODO(Yong) HACK:
@@ -3780,36 +3783,51 @@ static bool _checkExpectedExitCode(
     return true;
 }
 
-/// Returns true if `runSimpleTest` adds `-validate-with-downstream-compiler` to the `SIMPLE` tests
-/// with this target, unless the test has the option `no-downstream-validation`.
+/// Returns true if `slang-test` may add `-validate-with-downstream-compiler` to the test.
 ///
-/// A target is added to this list when the `SIMPLE` tests of the target pass with the option, so
-/// that the downstream compiler checks all the code that the tests emit. We add the targets one at
-/// a time, because many tests emit code that the downstream compiler rejects.
-static bool _isDownstreamValidationDefaultTarget(SlangCompileTarget target)
+/// The option is not added if the `slang-test` option `-validate-with-downstream-compiler false`
+/// turns it off for all tests, or if the test opts out with `no-downstream-validation`.
+static bool _shouldValidateWithDownstreamCompiler(TestContext* context, const TestInput& input)
 {
-    return target == SLANG_CUDA_SOURCE || target == SLANG_METAL;
+    if (!context->options.downstreamValidation)
+        return false;
+    if (input.testOptions->commandOptions.containsKey(kNoDownstreamValidationTestOption))
+        return false;
+    return true;
 }
 
-/// Returns true if `runSimpleTest` adds `-validate-with-downstream-compiler` to the test.
+/// Returns true if `slangc` runs the command line of the test and `slang-test` adds
+/// `-validate-with-downstream-compiler` to it: a `SIMPLE`, `SIMPLE_EX`, `COMMAND_LINE_SIMPLE` or
+/// `COMPILE` test.
 ///
-/// The test must expect the exit code 0, either by default or with `exit-code=0`: a test that
-/// expects a failed compilation does not emit code to validate. The option is not added if the
-/// test has it already, if the test opts out with `no-downstream-validation`, or if `slang-test`
-/// has no downstream tool for the target. The `slang-test` option
-/// `-validate-with-downstream-compiler false` turns the option off for all tests.
+/// The target of the test must be a target that gets the option by default, and `slang-test` must
+/// have the downstream tool for this target. The test does not need to expect the exit code 0: if
+/// the compilation fails, `slangc` stops before the validation, and the option has no effect.
 static bool _shouldAddDownstreamValidationOption(
     TestContext* context,
     const TestInput& input,
     SlangCompileTarget target)
 {
-    if (!context->options.downstreamValidation)
+    const String& command = input.testOptions->command;
+    if (command != "SIMPLE" && command != "SIMPLE_EX" && command != "COMMAND_LINE_SIMPLE" &&
+        command != "COMPILE")
         return false;
-    if (input.testOptions->command != "SIMPLE" || !_isDownstreamValidationDefaultTarget(target))
+
+    // We add a target to this list when the tests of the target pass with the option, so that the
+    // downstream compiler checks all the code that the tests emit. We add the targets one at a
+    // time, because many tests emit code that the downstream compiler rejects. The list is a
+    // temporary gate: when every target is supported, we remove it.
+    switch (target)
+    {
+    case SLANG_SPIRV:
+    case SLANG_SPIRV_ASM:
+    case SLANG_CUDA_SOURCE:
+    case SLANG_METAL:
+        break;
+    default:
         return false;
-    if (input.testOptions->commandOptions.containsKey(kNoDownstreamValidationTestOption))
-        return false;
-    if (input.testOptions->args.indexOf(kValidateWithDownstreamCompilerOption) != Index(-1))
+    }
+    if (!_shouldValidateWithDownstreamCompiler(context, input))
         return false;
 
     const PassThroughFlags validationFlags =
@@ -3817,10 +3835,7 @@ static bool _shouldAddDownstreamValidationOption(
     if ((validationFlags & context->availableBackendFlags) == 0)
         return false;
 
-    int expectedExitCode = 0;
-    String error;
-    return _hasExitCodeCheck(input) && _getExpectedExitCode(input, expectedExitCode, error) &&
-           expectedExitCode == 0;
+    return true;
 }
 
 TestResult runSimpleTest(TestContext* context, TestInput& input)
@@ -3868,6 +3883,11 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
     }
     if (_shouldAddDownstreamValidationOption(context, input, target))
         cmdLine.addArg(kValidateWithDownstreamCompilerOption);
+    // A test with `no-downstream-validation` opts out of every validation with a downstream tool,
+    // including the SPIR-V validator that `SLANG_RUN_SPIRV_VALIDATION` turns on.
+    if (input.testOptions->commandOptions.containsKey(kNoDownstreamValidationTestOption) &&
+        (target == SLANG_SPIRV || target == SLANG_SPIRV_ASM))
+        cmdLine.addArg(kSkipSPIRVValidationOption);
 
     // If we can't set up for simple compilation, it's because some external resource isn't
     // available such as NVAPI headers. In that case we just ignore the test.
@@ -3877,6 +3897,7 @@ TestResult runSimpleTest(TestContext* context, TestInput& input)
     }
     // Keep compiler-based tests on the default optimization level unless a test opts out.
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -3932,6 +3953,7 @@ TestResult runSimpleLineTest(TestContext* context, TestInput& input)
         cmdLine.addArg(arg);
     }
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4094,7 +4116,14 @@ TestResult runCompile(TestContext* context, TestInput& input)
             cmdLine.addArg(arg);
         }
     }
+    const SlangCompileTarget compileTarget = _findTargetInArgs(input.testOptions->args);
+    if (_shouldAddDownstreamValidationOption(context, input, compileTarget))
+        cmdLine.addArg(kValidateWithDownstreamCompilerOption);
+    if (input.testOptions->commandOptions.containsKey(kNoDownstreamValidationTestOption) &&
+        (compileTarget == SLANG_SPIRV || compileTarget == SLANG_SPIRV_ASM))
+        cmdLine.addArg(kSkipSPIRVValidationOption);
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4136,6 +4165,7 @@ TestResult runCompileTarget(TestContext* context, TestInput& input)
     SlangTest::addDefaultRenderTestSlangOptimization(
         cmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraRenderTestSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4212,6 +4242,7 @@ TestResult runReflectionTest(TestContext* context, TestInput& input)
         cmdLine.addArg(arg);
     }
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4312,6 +4343,7 @@ static TestResult runCPPCompilerCompile(TestContext* context, TestInput& input)
         cmdLine.addArg(arg);
     }
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4674,6 +4706,7 @@ static TestResult generateExpectedOutput(
     SlangTest::addDefaultSlangOptimization(
         expectedCmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(expectedCmdLine, context->options.extraSlangArgs);
 
     ExecuteResult expectedExeRes;
     TEST_RETURN_ON_DONE(
@@ -4723,6 +4756,7 @@ TestResult generateActualOutput(
     SlangTest::addDefaultSlangOptimization(
         actualCmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(actualCmdLine, context->options.extraSlangArgs);
 
     ExecuteResult actualExeRes;
     TEST_RETURN_ON_DONE(
@@ -4841,6 +4875,7 @@ TestResult generateHLSLBaseline(
     cmdLine.addArg("-pass-through");
     cmdLine.addArg(passThroughName);
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4901,6 +4936,7 @@ static TestResult _runHLSLComparisonTest(
     cmdLine.addArg("-target");
     cmdLine.addArg(targetFormat);
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -4989,6 +5025,7 @@ TestResult doGLSLComparisonTestRun(
         cmdLine.addArg(arg);
     }
     SlangTest::addDefaultSlangOptimization(cmdLine, context->options.defaultOptimizationLevel);
+    SlangTest::addExtraSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -5145,6 +5182,7 @@ TestResult runPerformanceProfile(TestContext* context, TestInput& input)
     SlangTest::addDefaultRenderTestSlangOptimization(
         cmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraRenderTestSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -5308,6 +5346,27 @@ TestResult runComputeComparisonImpl(
         cmdLine.addArg(arg);
     }
 
+    // A test that runs on Vulkan compiles its shader to SPIR-V, and the SPIR-V validator checks the
+    // module before the test runs it. The other render APIs get their binary from a downstream
+    // compiler already, or have no downstream tool, and `slangc` reports an error for such a
+    // target. So `slang-test` adds the options to the tests of the Vulkan API only. `render-test`
+    // passes the argument of `-Xslang` to the Slang compiler.
+    if (_getRenderApiFromArgs(input.testOptions->args) == RenderApiType::Vulkan)
+    {
+        if (input.testOptions->commandOptions.containsKey(kNoDownstreamValidationTestOption))
+        {
+            cmdLine.addArg("-Xslang");
+            cmdLine.addArg(kSkipSPIRVValidationOption);
+        }
+        else if (
+            _shouldValidateWithDownstreamCompiler(context, input) &&
+            (context->availableBackendFlags & PassThroughFlag::Glslang) != 0)
+        {
+            cmdLine.addArg("-Xslang");
+            cmdLine.addArg(kValidateWithDownstreamCompilerOption);
+        }
+    }
+
     // The test of a target defines `TARGETS_<TARGET>`, so that the shader can pick the code for
     // one target.
     if (input.testOptions->target)
@@ -5326,6 +5385,7 @@ TestResult runComputeComparisonImpl(
     SlangTest::addDefaultRenderTestSlangOptimization(
         cmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraRenderTestSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     if (context->isExecuting())
     {
@@ -5449,6 +5509,7 @@ TestResult doRenderComparisonTestRun(
     SlangTest::addDefaultRenderTestSlangOptimization(
         cmdLine,
         context->options.defaultOptimizationLevel);
+    SlangTest::addExtraRenderTestSlangArgs(cmdLine, context->options.extraSlangArgs);
 
     ExecuteResult exeRes;
     TEST_RETURN_ON_DONE(spawnAndWait(context, outputStem, input.spawnType, cmdLine, exeRes));
@@ -6381,6 +6442,7 @@ TestResult runSpvdbDebuggerTest(TestContext* context, TestInput& input)
         SlangTest::addDefaultSlangOptimization(
             slangcCmdLine,
             context->options.defaultOptimizationLevel);
+        SlangTest::addExtraSlangArgs(slangcCmdLine, context->options.extraSlangArgs);
 
         ExecuteResult slangcRes;
         TEST_RETURN_ON_DONE(

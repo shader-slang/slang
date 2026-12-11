@@ -1,0 +1,76 @@
+# Skip list for the nightly Slang options workflow, run with the option -O1.
+# (.github/workflows/nightly-slang-options.yml)
+#
+# slang-test reads this file with -skip-list. Each entry is a path prefix, the name of a
+# subtest, or the name of a test with its API, such as `tests/a.slang.1` or
+# `tests/a.slang (cpu)`. Everything after '#' is a comment.
+#
+# Each group below starts with the reason that the tests of the group fail with -O1.
+
+# tests/bugs/: The test checks the code that the compiler makes at -O0. At -O1, the optimizer removes or changes that code, so the expected text does not match.
+tests/bugs/gh-13762-forceunroll-divide.slang
+
+# tests/cooperative-matrix/: The test checks the code that the compiler makes at -O0. At -O1, the optimizer removes or changes that code, so the expected text does not match.
+tests/cooperative-matrix/subscript.slang.2
+
+# tests/cross-compile/: The test checks the code that the compiler makes at -O0. At -O1, the optimizer removes or changes that code, so the expected text does not match.
+tests/cross-compile/sign.slang
+
+# tests/glsl-intrinsic/raytracing/: The test checks the code that the compiler makes at -O0. At -O1, the optimizer removes or changes that code, so the expected text does not match.
+tests/glsl-intrinsic/raytracing/ray-location-multiple-operands.slang
+
+# tests/glsl/: The test checks the code that the compiler makes at -O0. At -O1, the optimizer removes or changes that code, so the expected text does not match.
+tests/glsl/push-constant-export-reads-one-of-two-blocks.slang.1
+tests/glsl/push-constant-read-by-exported-function.slang.1
+
+# tests/language-feature/coverage/: The test checks the code that the compiler makes at -O0. At -O1, the optimizer removes or changes that code, so the expected text does not match.
+tests/language-feature/coverage/coverage-spirv-atomics.slang
+
+# tests/llvm/: The test checks the code that the compiler makes at -O0. At -O1, the optimizer removes or changes that code, so the expected text does not match.
+tests/llvm/enum-bool-switch.slang
+
+# tests/numerics/: The test checks the code that the compiler makes at -O0. At -O1, the optimizer removes or changes that code, so the expected text does not match.
+tests/numerics/codegen.slang.1
+
+# tests/optimization/: The test checks the code that the compiler makes at -O0. At -O1, the optimizer removes or changes that code, so the expected text does not match.
+tests/optimization/buffer-load-defer-aliasing.slang
+tests/optimization/buffer-load-defer-user-pointer.slang
+tests/optimization/buffer-load-specialize-1.slang
+tests/optimization/immutable-buffer-load.slang.1
+
+# tests/spirv/: The test checks the code that the compiler makes at -O0. At -O1, the optimizer removes or changes that code, so the expected text does not match.
+tests/spirv/bitcast-16bit-types.slang
+tests/spirv/bitcast-32bit-types.slang
+tests/spirv/bitcast-64bit-types.slang
+tests/spirv/bitcast-8bit-types.slang
+tests/spirv/bitcast-matrix.slang
+tests/spirv/bitcast-pointer-vector-version.slang
+tests/spirv/bitcast-pointers.slang
+tests/spirv/bitcast-struct-array.slang
+tests/spirv/bitcast-vector.slang
+tests/spirv/debug-info-enum.slang
+tests/spirv/debug-info-line-variable.slang
+tests/spirv/debug-info-user-init-this-noncopyable.slang
+tests/spirv/debug-info-user-init-this.slang
+tests/spirv/debug-info.slang
+tests/spirv/debug-store.slang
+tests/spirv/debug-value-dynamic-index.slang
+tests/spirv/debug-var-void-argument.slang
+tests/spirv/debug-var-void-variable.slang
+tests/spirv/deduplicate-annotation-preserve-distinct.slang
+tests/spirv/deduplicate-annotation-spirv-asm.slang
+tests/spirv/gh-12219-fold-global-descriptor-handle-bindless.slang
+tests/spirv/gh-12219-fold-global-descriptor-handle-const.slang
+tests/spirv/gh-12219-fold-global-descriptor-handle-values.slang
+tests/spirv/partial-modify.slang
+tests/spirv/preserve-param.slang
+tests/spirv/undefined-opaque-handle-ray-access.slang.2
+tests/spirv/undefined-opaque-handle-ray-access.slang.4
+
+# tests/vkray/: The test checks the code that the compiler makes at -O0. At -O1, the optimizer removes or changes that code, so the expected text does not match.
+tests/vkray/callable-empty-data.slang.2
+tests/vkray/unused-incoming-payload.slang
+tests/vkray/unused-incoming-payload.slang.1
+tests/vkray/unused-incoming-payload.slang.2
+tests/vkray/unused-incoming-payload.slang.3
+tests/vkray/unused-incoming-payload.slang.4

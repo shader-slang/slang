@@ -94,6 +94,10 @@ struct RequiredLoweringPassSet
     bool lateRequireCapability;
     bool unresolvedMatrixLayout;
     bool generateOrMapComposite;
+
+    /// Whether linked IR contains a class type or a `DeferredClassReferenceCheck`, which are
+    /// what `checkSpecializedClassReferenceInitialization` looks at.
+    bool classReferenceCheck;
 };
 
 /// A context for code generation in the compiler back-end

@@ -339,13 +339,16 @@ warning: Metal compiler not found; -validate-with-downstream-compiler is removed
 
 Only `SIMPLE` tests do this. A test of another type that passes the option to `slangc` gets the error from `slangc` when the tool is not available. Use the option only in tests that must produce valid output. A test that expects a failed compile does not use the option; it uses `exit-code=N` instead.
 
-`slang-test` adds `-validate-with-downstream-compiler` to some `SIMPLE` tests for you. It does this for a `SIMPLE` test that has all of these properties:
+`slang-test` adds `-validate-with-downstream-compiler` to some tests for you. It does this for a `SIMPLE`, `SIMPLE_EX`, `COMMAND_LINE_SIMPLE` or `COMPILE` test that has all of these properties:
 
-1. The test uses a `filecheck=` or `diag=` option, and its expected exit code is 0, either by default or with `exit-code=0`.
-2. The target of the test is in the list of the targets that get the option by default. At this time, the list has `cuda` and `metal`. We add the other targets one at a time, because many tests emit code that the downstream compiler rejects.
-3. The test does not have the option `no-downstream-validation`.
+1. The target of the test is in the list of the targets that get the option by default. At this time, the list has `spirv`, `spirv-asm`, `cuda` and `metal`. We add the other targets one at a time, because many tests emit code that the downstream compiler rejects.
+2. The test does not have the option `no-downstream-validation`.
 
-A test that emits code that the downstream compiler rejects on purpose, or that has a known problem with the emitted code, sets `no-downstream-validation`. Fix the emitted code when you can, and then remove the option from the test. A comment line above the test explains the reason, but it moves the line numbers of the file, so do not add one to a test that depends on them:
+A test that expects a failed compile also gets the option. The compile fails before the validation, so the option has no effect on it.
+
+A `COMPARE_COMPUTE` test that runs on Vulkan also gets the option, as `-Xslang -validate-with-downstream-compiler` on the `render-test` command line, so that the SPIR-V validator checks the shader before the test runs it. The tests of the other render APIs do not need it, because a downstream compiler compiles their shaders to run them.
+
+A test that emits code that the downstream compiler rejects on purpose, or that has a known problem with the emitted code, sets `no-downstream-validation`. For a SPIR-V target, `slang-test` then also adds `-skip-spirv-validation`, so the test does not pass this option itself. `slangc` reports an error if the command line has `-validate-with-downstream-compiler` and `-skip-spirv-validation` together. Fix the emitted code when you can, and then remove the option from the test. A comment line above the test explains the reason, but it moves the line numbers of the file, so do not add one to a test that depends on them:
 
 ```
 // The emitted code does not compile with NVRTC yet (issue #NNNN).

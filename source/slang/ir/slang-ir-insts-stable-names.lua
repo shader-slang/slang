@@ -906,7 +906,9 @@ return {
 	["constexprShrTargetDefined"] = 930,
 	["constexprDivTargetDefined"] = 931,
 	["constexprIRemTargetDefined"] = 932,
-	["generateComposite"] = 933,
-	["mapComposite"] = 934,
-	["Decoration.loopIndependentIterations"] = 935
+	["Decoration.MayHoldClassReference"] = 933,
+	["DeferredClassReferenceCheck"] = 934,
+	["generateComposite"] = 935,
+	["mapComposite"] = 936,
+	["Decoration.loopIndependentIterations"] = 937
 }
