@@ -3,9 +3,14 @@
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -xslang -std -xslang 2026 -output-using-type
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -xslang -std -xslang 202c -output-using-type
 
+// These cases pack concrete and generic values and upcast boxes along interface refinement
+// paths. We call `getValue` on the resulting boxes and also record evaluation counts and
+// argument order in the output buffer so repeated or reordered evaluations are observable.
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out
 RWStructuredBuffer<int> outputBuffer;
 
+// `IDerived` and `IGrandchild` exercise direct and transitive refinement. The two payload
+// types implement `getValue` differently so the result also checks which conformance was used.
 interface IBase
 {
     int getValue();
@@ -39,6 +44,7 @@ struct Second : IDerived
     }
 }
 
+// Upcasting `dyn IGenericDerived<T>` must preserve `T` in the base interface.
 interface IGenericBase<T>
 {
     T getValue();
@@ -84,6 +90,8 @@ no_diff First makeNoDiffValue(int payload)
 typealias BaseContract = IBase;
 typealias BaseBox = dyn BaseContract;
 
+// Count each field initializer evaluation in `outputBuffer[17]` and return `First(71)` in a
+// box. Both field fixtures upcast that result in their initializers.
 dyn IDerived makeField()
 {
     outputBuffer[17] += 1;
@@ -101,6 +109,7 @@ struct GenericFieldHolder<T>
     dyn IBase value = makeField();
 }
 
+// The getter and setter have separate counters so we can detect an extra read or a write-back.
 struct AccessorStorage
 {
     int unused;
@@ -119,6 +128,7 @@ struct AccessorStorage
     }
 }
 
+// Count each call in `outputBuffer[0]`. The parity of `kind` selects which payload type to box.
 dyn IDerived makeEffectful(int kind)
 {
     outputBuffer[0] += 1;
@@ -129,12 +139,14 @@ dyn IDerived makeEffectful(int kind)
     return Second(17);
 }
 
+// Append the digit 1 to the trace in `outputBuffer[15]` and return 7 for the call to `combine`.
 int firstEffect()
 {
     outputBuffer[15] = outputBuffer[15] * 10 + 1;
     return 7;
 }
 
+// Append the digit 2 to the same trace and return a box containing `First(23)`.
 dyn IDerived secondEffect()
 {
     outputBuffer[15] = outputBuffer[15] * 10 + 2;

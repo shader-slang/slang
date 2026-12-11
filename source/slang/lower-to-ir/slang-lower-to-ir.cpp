@@ -7126,6 +7126,10 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         return emitOptionalTypeCast(optType, isType, value);
     }
 
+    /// Return an optional containing the opened payload when it has the target type.
+    ///
+    /// Requires `expr->value` to lower to `ExtractedExistential`. The target witness proves
+    /// that the target type conforms to the opened box's interface.
     LoweredValInfo visitOpenedExistentialTypeCastExpr(OpenedExistentialTypeCastExpr* expr)
     {
         // The explicit opening supplies the payload and its conformance witness together.
@@ -7193,6 +7197,10 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         return LoweredValInfo::simple(irVal);
     }
 
+    /// Test whether the opened payload has the target type.
+    ///
+    /// Requires `expr->value` to lower to `ExtractedExistential`. The target witness proves
+    /// that the target type conforms to the opened box's interface.
     LoweredValInfo visitOpenedExistentialTypeTestExpr(OpenedExistentialTypeTestExpr* expr)
     {
         // The explicit opening gives us the concrete payload and witness from the same box.

@@ -1,5 +1,8 @@
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -xslang -std -xslang legacy -output-using-type
 
+// For a generic `as` target, the compiler can compare the type of the entire box. The other
+// cases pass a runtime-selected payload to generics that compare its type with `Foo`. The
+// fixture uses legacy mode because it allows those calls without a statically known payload type.
 //TEST_INPUT:ubuffer(count=7, stride=4):out
 RWStructuredBuffer<int> outputBuffer;
 

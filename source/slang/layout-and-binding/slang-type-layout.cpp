@@ -6056,7 +6056,21 @@ static TypeLayoutResult _createTypeLayout(TypeLayoutContext& context, Type* type
     {
         // Every box wraps a single interface. Semantic checking rejects `dyn (IReadable &
         // IWritable)` before layout, so the header needs room for one conformance witness.
-        auto interfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(boxType->getInterfaceType());
+        auto interfaceType = as<DeclRefType>(boxType->getInterfaceType());
+        SLANG_RELEASE_ASSERT(interfaceType);
+        auto interfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(interfaceType);
+        SLANG_RELEASE_ASSERT(interfaceDeclRef);
+
+        // A linked program can replace an extern interface declaration with its definition.
+        // Use a matching interface definition to read `[anyValueSize]`. The link-time type
+        // lookup can also resolve to an aggregate of a different kind by name. Such an
+        // aggregate cannot specify the box's payload size.
+        if (context.programLayout)
+        {
+            if (auto linkedInterfaceDeclRef =
+                    isDeclRefTypeOf<InterfaceDecl>(context.lookupExternDeclRefType(interfaceType)))
+                interfaceDeclRef = linkedInterfaceDeclRef;
+        }
         RefPtr<ExistentialTypeLayout> typeLayout = new ExistentialTypeLayout();
         typeLayout->type = type;
         typeLayout->rules = rules;

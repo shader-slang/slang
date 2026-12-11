@@ -3,6 +3,8 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -std 2026 -no-codegen
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -std 202c -no-codegen
 
+// A `Box` value stores a payload and its conformance witness for `IFoo`. Passing the box type
+// as `T` fails because `T.get()` requires a witness for `T` itself.
 interface IFoo
 {
     static int get();
@@ -13,7 +15,6 @@ int constrained<T : IFoo>()
     return T.get();
 }
 
-// A box stores a conforming payload; the box itself has no static requirement implementation.
 int invalidConformance()
 {
     return constrained<Box>();

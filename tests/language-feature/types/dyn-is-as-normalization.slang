@@ -3,7 +3,7 @@
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -xslang -std -xslang 2026 -output-using-type
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -xslang -std -xslang 202c -output-using-type
 
-//TEST_INPUT:ubuffer(count=28, stride=4):out
+//TEST_INPUT:ubuffer(count=30, stride=4):out
 RWStructuredBuffer<int> outputBuffer;
 
 [anyValueSize(16)]
@@ -80,6 +80,23 @@ Optional<Foo> ordinaryAs<Source : IFoo>(Source value)
     return value as Foo;
 }
 
+// Each application of `IGeneric` gives a different interface for its box.
+interface IGeneric<T> {}
+
+// The wrapper lets the test compare whole proper types while the unresolved argument
+// appears only in the interface inside the box.
+struct Wrapper<T> {}
+
+bool isWrapper<T>(Wrapper<dyn IGeneric<int>> value)
+{
+    return value is Wrapper<dyn IGeneric<T>>;
+}
+
+Optional<Wrapper<dyn IGeneric<T>>> castWrapper<T>(Wrapper<dyn IGeneric<int>> value)
+{
+    return value as Wrapper<dyn IGeneric<T>>;
+}
+
 [numthreads(1, 1, 1)]
 void computeMain()
 {
@@ -137,6 +154,10 @@ void computeMain()
     // ordinary type comparisons succeed in every tested language mode.
     outputBuffer[25] = ordinaryIs(Foo(37)) ? 1 : 0;
     outputBuffer[26] = ordinaryAs(Foo(37)).value.payload;
+
+    Wrapper<dyn IGeneric<int>> wrapper;
+    outputBuffer[28] = isWrapper<int>(wrapper) ? 1 : 0;
+    outputBuffer[29] = castWrapper<int>(wrapper).hasValue ? 1 : 0;
 }
 
 // CHECK: type: int32_t
@@ -168,3 +189,5 @@ void computeMain()
 // CHECK-NEXT: {{^1$}}
 // CHECK-NEXT: {{^37$}}
 // CHECK-NEXT: {{^0$}}
+// CHECK-NEXT: {{^1$}}
+// CHECK-NEXT: {{^1$}}

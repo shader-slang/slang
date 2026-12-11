@@ -3967,12 +3967,18 @@ Expr* SemanticsVisitor::CheckExpr(Expr* uncheckedExpr)
     //
     auto checkedExpr = maybeResolveOverloadedExpr(checkedTerm, LookupMask::Default, getSink());
 
-    // Next, we want to ensure that the `expr` actually has a type
-    // that is allowable in an expression context (e.g., make sure
-    // that `expr` names a value and not a type).
-    //
-    // TODO: Implement this step.
+    // A term such as `dyn IFoo` names a type. When a caller needs a value expression,
+    // we diagnose it before lowering tries to evaluate it as a boxed value.
+    if (auto type = as<TypeType>(checkedExpr->type))
+    {
+        if (as<ExistentialBoxType>(type->getType()))
+        {
+            getSink()->diagnose(Diagnostics::ExistentialBoxTypeUsedAsValue{.expr = checkedExpr});
+            return CreateErrorExpr(checkedExpr);
+        }
+    }
 
+    // TODO: Check the remaining kinds of type-valued terms at this boundary.
     return checkedExpr;
 }
 
@@ -6765,6 +6771,11 @@ static bool _isSizeOfType(Type* type)
     // form.
     type = unwrapModifiedType(type);
 
+    // The IR layout for an existential box accounts for its payload and the metadata
+    // needed to identify the payload's type and conformance.
+    if (as<ExistentialBoxType>(type))
+        return true;
+
     if (as<ArithmeticExpressionType>(type) || as<ArrayExpressionType>(type) ||
         as<PtrTypeBase>(type) || as<TupleType>(type) || as<GenericDeclRefType>(type))
     {
@@ -8594,6 +8605,10 @@ static bool _isTypeParametric(Type* type)
 {
     if (!type)
         return false;
+    // The type of `dyn I<T>` depends on the interface argument. The comparison still uses
+    // the whole box type after specialization.
+    if (auto boxType = as<ExistentialBoxType>(type))
+        return _isTypeParametric(boxType->getInterfaceType());
     if (as<ThisType>(type))
         return true;
     if (auto declRefType = as<DeclRefType>(type))
@@ -8719,8 +8734,9 @@ Expr* SemanticsExprVisitor::visitIsTypeExpr(IsTypeExpr* expr)
 
     // An unresolved test compares the checked operand's static type with the target type.
     // We defer interface-constrained subjects and the type parameter dependence recognized by
-    // `_isTypeParametric`, and avoid cascading diagnostics for erroneous types. That predicate
-    // handles declaration-reference types, not embedded parameters in arrays or vectors.
+    // `_isTypeParametric`, and avoid cascading diagnostics for erroneous types. The predicate
+    // follows generic declaration references and boxed interfaces. It does not inspect array or
+    // vector elements.
     // Unrelated concrete types have no possible match.
     if (as<ErrorType>(subjectType))
         return expr;

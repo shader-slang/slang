@@ -1,11 +1,13 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -std 202c -no-codegen
 
+// In Slang 202c, using an interface name without `dyn` as a parameter type, field type, generic
+// type argument, or array element type is an error. The parameter case also checks an alias
+// because the alias denotes the same interface.
 interface IFoo
 {
 }
 typealias Alias = IFoo;
 
-// Aliases retain interfaces, so the diagnostic applies equally through an alias.
 void direct(IFoo value)
 {
 }

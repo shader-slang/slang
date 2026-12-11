@@ -31,6 +31,8 @@ void body()
 //CHECK:          ^ differentiation of existential box type 'dyn IDifferentiablePtrType' through IDifferentiablePtrType is not supported
 }
 
+// The box's interface refines `IDifferentiablePtrType`. We reach the box by recursively
+// visiting the fields of the parameter's struct type.
 interface IPtr : IDifferentiablePtrType {}
 struct Holder
 {

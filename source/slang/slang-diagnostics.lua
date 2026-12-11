@@ -3712,6 +3712,13 @@ err(
 )
 
 err(
+    "existential-box-type-used-as-value",
+    30329,
+    "an existential box type cannot be evaluated as a value",
+    span { loc = "expr:Expr" }
+)
+
+err(
     "non-method-interface-requirement-cannot-have-body",
     30317,
     "interface requirement has body",

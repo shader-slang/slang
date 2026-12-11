@@ -2206,7 +2206,7 @@ public:
     /// receives the completed type on success, null if no type was found, or `ErrorType` if
     /// completion or type validation failed. An existing `ErrorType` propagates as a success.
     /// A null `diagSink` suppresses diagnostics from this coercion, for speculative API queries.
-    bool coerceToAliasableTypeImpl(
+    bool tryCoerceToAliasableTypeImpl(
         TypeExp const& typeExp,
         Type** outType,
         DiagnosticSink* diagSink);
@@ -2214,7 +2214,7 @@ public:
     /// Complete a checked type expression using the current diagnostic sink.
     ///
     /// The result preserves the expression and replaces its type with the result of
-    /// `coerceToAliasableTypeImpl`.
+    /// `tryCoerceToAliasableTypeImpl`.
     TypeExp coerceToAliasableType(TypeExp const& typeExp);
 
     /// Check an unchecked type expression, then apply `coerceToAliasableType`.
@@ -2239,7 +2239,7 @@ public:
     /// In Slang 202c and later, this function rejects an interface type rather than forming a box.
     /// An existing box type is already proper and is accepted in every version.
     /// The checked-input, required-output, and diagnostic-sink contracts match
-    /// `coerceToAliasableTypeImpl`; rejected box formation also returns false and `ErrorType`.
+    /// `tryCoerceToAliasableTypeImpl`. Rejected box formation also returns false and `ErrorType`.
     bool CoerceToProperTypeImpl(
         TypeExp const& typeExp,
         Type** outProperType,
@@ -4179,6 +4179,11 @@ public:
         FuncType* fst,
         FuncType* snd);
 
+    /// Match two type structures and add constraints for the generic arguments they expose.
+    ///
+    /// Returns true when the structures match for inference. Conversion checking happens after
+    /// the inferred arguments are substituted. On failure, `constraints` can retain entries
+    /// from parts of the structures that matched before the failure.
     bool TryUnifyTypesByStructuralMatch(
         GenericInferenceContext& constraints,
         UnificationOptions unificationOptions,

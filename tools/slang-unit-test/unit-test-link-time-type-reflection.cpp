@@ -19,6 +19,76 @@ static String getTypeFullName(slang::TypeReflection* type)
     return String((const char*)blob->getBufferPointer());
 }
 
+// The linked interface supplies the payload size, while the box keeps its reflected identity.
+SLANG_UNIT_TEST(linkTimeExistentialBoxLayout, NoRenderApi)
+{
+    const char* consumerSource = R"(
+        extern interface IValue {}
+        [anyValueSize(32)] interface ILocal {}
+        uniform dyn IValue externalBox;
+        uniform dyn ILocal localBox;
+    )";
+    const char* definitionSource = R"(
+        [anyValueSize(32)] export interface IValue {}
+    )";
+
+    ComPtr<slang::IGlobalSession> globalSession;
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef())));
+    slang::TargetDesc target = {};
+    target.format = SLANG_HLSL;
+    target.profile = globalSession->findProfile("sm_6_0");
+    slang::SessionDesc desc = {};
+    desc.targetCount = 1;
+    desc.targets = &target;
+    ComPtr<slang::ISession> session;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(globalSession->createSession(desc, session.writeRef())));
+
+    auto consumer =
+        session->loadModuleFromSourceString("boxConsumer", "box-consumer.slang", consumerSource);
+    SLANG_CHECK_ABORT(consumer != nullptr);
+    auto definition = session->loadModuleFromSourceString(
+        "boxDefinition",
+        "box-definition.slang",
+        definitionSource);
+    SLANG_CHECK_ABORT(definition != nullptr);
+
+    // A standalone query sees only the extern declaration. Its default payload area is 16 bytes,
+    // and the box header adds another 16 bytes.
+    auto consumerLayout = consumer->getLayout();
+    SLANG_CHECK_ABORT(consumerLayout != nullptr);
+    auto boxType = consumerLayout->findTypeByName("dyn IValue");
+    SLANG_CHECK_ABORT(boxType != nullptr);
+    auto standaloneLayout = session->getTypeLayout(boxType);
+    SLANG_CHECK_ABORT(standaloneLayout != nullptr);
+    SLANG_CHECK(standaloneLayout->getSize() == 32);
+
+    slang::IComponentType* components[] = {consumer, definition};
+    ComPtr<slang::IComponentType> composite;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
+        session->createCompositeComponentType(components, 2, composite.writeRef())));
+    ComPtr<slang::IComponentType> program;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(composite->link(program.writeRef())));
+    auto programLayout = program->getLayout();
+    SLANG_CHECK_ABORT(programLayout != nullptr);
+    SLANG_CHECK_ABORT(programLayout->getParameterCount() == 2);
+
+    // The linked external and local interfaces both reserve 32 payload bytes.
+    // The next parameter starts after the full external box footprint.
+    auto externalParam = programLayout->getParameterByIndex(0);
+    auto localParam = programLayout->getParameterByIndex(1);
+    SLANG_CHECK_ABORT(externalParam != nullptr);
+    SLANG_CHECK_ABORT(localParam != nullptr);
+    auto externalLayout = externalParam->getTypeLayout();
+    auto localLayout = localParam->getTypeLayout();
+    SLANG_CHECK_ABORT(externalLayout != nullptr);
+    SLANG_CHECK_ABORT(localLayout != nullptr);
+    SLANG_CHECK(externalLayout->getType() == boxType);
+    SLANG_CHECK(externalLayout->getSize() == 48);
+    SLANG_CHECK(localLayout->getSize() == 48);
+    SLANG_CHECK(localParam->getOffset() == 48);
+}
+
 // Test that the reflection API provides correct info about modules with link-time types.
 
 SLANG_UNIT_TEST(linkTimeTypeReflection, NoRenderApi)

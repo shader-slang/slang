@@ -3,6 +3,8 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -std 2026 -no-codegen
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -std 202c -no-codegen
 
+// Calling a static requirement needs a conforming type to bind `This`. Both calls through
+// `IFoo` must fail, including the call to the requirement with a default body.
 interface IFoo
 {
     static int required();

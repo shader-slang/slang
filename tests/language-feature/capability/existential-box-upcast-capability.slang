@@ -4,6 +4,9 @@
 //TEST:SIMPLE(diag=CHECK): -std 202c -target spirv -emit-spirv-directly -entry main -stage compute
 //TEST:SIMPLE(filecheck=SPIRV): -std 202c -DALLOW_NON_UNIFORM -target spirv -emit-spirv-directly -entry main -stage compute
 
+// Upcasting a box must preserve the capability requirement of the call that produced it.
+// The cases that omit `spvShaderNonUniform` check the diagnostic. Supplying that capability
+// lets the compiler emit the entry point.
 interface IBase {}
 interface IDerived : IBase {}
 struct Concrete : IDerived {}

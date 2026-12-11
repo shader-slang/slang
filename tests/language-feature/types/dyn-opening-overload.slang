@@ -1,5 +1,7 @@
 //TEST:SIMPLE(filecheck=CHECK): -std legacy -target hlsl -stage compute -entry main
 
+// The thread index makes both `A` and `B` possible payload types for the same box. The emitted
+// call identifies which of the two overloads accepts the argument after opening that box.
 interface IFoo
 {
     int get();

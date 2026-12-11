@@ -3,8 +3,11 @@
 //TEST:SIMPLE: -std 2026 -no-codegen
 //TEST:SIMPLE: -std 202c -no-codegen
 
-// Suffixes after `(dyn IValue)` form the same pointer and array types as alias spellings.
-// Returning each alias-based wrapper checks the type selected by expression parsing.
+// In the pointer and array cases, the parameter types use the parentheses-and-star rule.
+// The return types use aliases built from `Box`. The generic wrappers have no conversions
+// between different instantiations, so each return checks the pointer depth and array shape
+// selected by expression parsing. The cast cases dereference pointers to `Value` and box the
+// result as `dyn IValue`.
 interface IValue
 {
     int read();

@@ -276,9 +276,14 @@ SLANG_UNIT_TEST(functionReflection, NoRenderApi)
     auto holderType = layout->findTypeByName("AttributedBox");
     SLANG_CHECK_ABORT(interfaceType != nullptr);
     SLANG_CHECK_ABORT(holderType != nullptr);
+    SLANG_CHECK_ABORT(holderType->getFieldCount() == 1);
+    auto field = holderType->getFieldByIndex(0);
+    SLANG_CHECK_ABORT(field != nullptr);
+    auto boxType = field->getType();
+    SLANG_CHECK_ABORT(boxType != nullptr);
     slang::TypeReflection* metadataTypes[] = {
         interfaceType,
-        holderType->getFieldByIndex(0)->getType(),
+        boxType,
     };
     for (auto metadataType : metadataTypes)
     {
@@ -300,7 +305,8 @@ SLANG_UNIT_TEST(functionReflection, NoRenderApi)
     }
 
     // Qualified global queries retrieve the same metadata with either member spelling.
-    // Their cached results must not allow a requirement to become an entry point.
+    // The reflection result must not allow a requirement to become an entry point. Each
+    // entry-point query must explain the missing conforming receiver, including on retry.
     const char* qualifiedRequirements[] = {
         "IAttributed.color",
         "IAttributed::color",
@@ -312,17 +318,20 @@ SLANG_UNIT_TEST(functionReflection, NoRenderApi)
     {
         auto requirement = layout->findFunctionByName(qualifiedName);
         SLANG_CHECK_ABORT(requirement != nullptr);
-        ComPtr<slang::IEntryPoint> invalidEntryPoint;
-        ComPtr<slang::IBlob> lookupDiagnostics;
-        SLANG_CHECK(SLANG_FAILED(module->findAndCheckEntryPoint(
-            qualifiedName,
-            SLANG_STAGE_COMPUTE,
-            invalidEntryPoint.writeRef(),
-            lookupDiagnostics.writeRef())));
-        SLANG_CHECK(invalidEntryPoint == nullptr);
-        SLANG_CHECK_ABORT(lookupDiagnostics != nullptr);
-        SLANG_CHECK(String((const char*)lookupDiagnostics->getBufferPointer())
-                        .contains("cannot reference interface requirement"));
+        for (int attempt = 0; attempt < 2; ++attempt)
+        {
+            ComPtr<slang::IEntryPoint> invalidEntryPoint;
+            ComPtr<slang::IBlob> lookupDiagnostics;
+            SLANG_CHECK(SLANG_FAILED(module->findAndCheckEntryPoint(
+                qualifiedName,
+                SLANG_STAGE_COMPUTE,
+                invalidEntryPoint.writeRef(),
+                lookupDiagnostics.writeRef())));
+            SLANG_CHECK(invalidEntryPoint == nullptr);
+            SLANG_CHECK_ABORT(lookupDiagnostics != nullptr);
+            SLANG_CHECK(String((const char*)lookupDiagnostics->getBufferPointer())
+                            .contains("cannot reference interface requirement"));
+        }
         SLANG_CHECK(layout->findFunctionByName(qualifiedName) == requirement);
     }
     SLANG_CHECK(

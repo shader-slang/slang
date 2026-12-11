@@ -7,6 +7,9 @@
 //TEST:SIMPLE: -std 2026 -no-codegen
 //TEST:SIMPLE: -std 202c -no-codegen
 
+// An interface alias can still name a generic constraint or the interface operand of `dyn`.
+// The cases below check default generic arguments, conformance tests through aliases and
+// refinement, and a call through a box whose aliased interface uses a type parameter.
 interface IFoo
 {
     int get();

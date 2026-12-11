@@ -3,6 +3,9 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -std 2026 -no-codegen
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -std 202c -no-codegen
 
+// Both operators reject box and conjunction targets, whether written directly or through an
+// alias. When the left operand names a type, there is no value to open. The last three cases
+// check the diagnostics for trying to test those types directly.
 interface IFoo
 {
 }
@@ -17,18 +20,17 @@ typealias Both = IFoo & IBar;
 
 void check(Foo value)
 {
-    let first = value is dyn IFoo;
-    let second = value as dyn IFoo;
-    let third = value is Box;
-    let fourth = value as Box;
-    let fifth = value is Both;
-    let sixth = value as Both;
-    let seventh = value is (IFoo & IBar);
-    let eighth = value as (IFoo & IBar);
-    // A type-level box operand has no payload to open and does not conform to `IFoo`.
-    let ninth = Box is IFoo;
-    let tenth = Box is Foo;
-    let eleventh = IFoo is Foo;
+    let explicitBoxTest = value is dyn IFoo;
+    let explicitBoxCast = value as dyn IFoo;
+    let boxAliasTest = value is Box;
+    let boxAliasCast = value as Box;
+    let conjunctionAliasTest = value is Both;
+    let conjunctionAliasCast = value as Both;
+    let explicitConjunctionTest = value is (IFoo & IBar);
+    let explicitConjunctionCast = value as (IFoo & IBar);
+    let boxConformanceTest = Box is IFoo;
+    let boxTypeComparison = Box is Foo;
+    let interfaceTypeComparison = IFoo is Foo;
 }
 
 // CHECK-NOT: internal error

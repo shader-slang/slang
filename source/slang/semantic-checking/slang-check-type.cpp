@@ -274,7 +274,7 @@ bool isManagedType(Type* type)
     return false;
 }
 
-bool SemanticsVisitor::coerceToAliasableTypeImpl(
+bool SemanticsVisitor::tryCoerceToAliasableTypeImpl(
     TypeExp const& typeExp,
     Type** outType,
     DiagnosticSink* diagSink)
@@ -435,7 +435,7 @@ bool SemanticsVisitor::coerceToAliasableTypeImpl(
 TypeExp SemanticsVisitor::coerceToAliasableType(TypeExp const& typeExp)
 {
     TypeExp result = typeExp;
-    coerceToAliasableTypeImpl(typeExp, &result.type, getSink());
+    tryCoerceToAliasableTypeImpl(typeExp, &result.type, getSink());
     return result;
 }
 
@@ -480,7 +480,7 @@ bool SemanticsVisitor::CoerceToProperTypeImpl(
     Type** outProperType,
     DiagnosticSink* diagSink)
 {
-    if (!coerceToAliasableTypeImpl(typeExp, outProperType, diagSink))
+    if (!tryCoerceToAliasableTypeImpl(typeExp, outProperType, diagSink))
         return false;
     auto type = *outProperType;
     if (!isValidGenericConstraintType(type))

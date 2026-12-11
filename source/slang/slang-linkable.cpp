@@ -906,14 +906,18 @@ Expr* ComponentType::parseExprFromString(String exprStr, DiagnosticSink* sink)
 
 Type* ComponentType::getTypeFromString(String const& typeStr, DiagnosticSink* sink)
 {
-    // If we've looked up this type name before,
-    // then we can re-use it.
-    //
+    auto linkage = getLinkage();
+    const auto languageVersion = linkage->m_optionSet.getLanguageVersion();
+
+    // A legacy compile request can change its session version after a layout is created.
+    // For example, `Wrapper<IFoo>` can resolve with implicit boxing before Slang 202c.
+    // Reuse that lookup only while the same language version applies.
+    KeyValuePair<SlangLanguageVersion, String> lookupKey(languageVersion, typeStr);
     Type* type = nullptr;
-    if (m_types.tryGetValue(typeStr, type))
+    if (m_types.tryGetValue(lookupKey, type))
         return type;
 
-    auto astBuilder = getLinkage()->getASTBuilder();
+    auto astBuilder = linkage->getASTBuilder();
 
     // Otherwise, we need to start looking in
     // the modules that were directly or
@@ -921,15 +925,10 @@ Type* ComponentType::getTypeFromString(String const& typeStr, DiagnosticSink* si
     //
     Scope* scope = _getOrCreateScopeForLegacyLookup(astBuilder);
 
-    auto linkage = getLinkage();
-
     SLANG_AST_BUILDER_RAII(linkage->getASTBuilder());
 
     Expr* typeExpr = linkage->parseTermString(typeStr, scope);
-    SharedSemanticsContext sharedSemanticsContext(
-        linkage,
-        linkage->m_optionSet.getLanguageVersion(),
-        sink);
+    SharedSemanticsContext sharedSemanticsContext(linkage, languageVersion, sink);
     SemanticsVisitor visitor(&sharedSemanticsContext);
     auto errorCountBefore = sink->getErrorCount();
     type = visitor.TranslateTypeNode(typeExpr);
@@ -937,7 +936,7 @@ Type* ComponentType::getTypeFromString(String const& typeStr, DiagnosticSink* si
     // bare generic name has no usable defaults, we keep its declaration metadata so callers can
     // inspect its parameters and supply their own arguments.
     Type* completedType = nullptr;
-    if (visitor.coerceToAliasableTypeImpl(TypeExp(typeExpr, type), &completedType, nullptr))
+    if (visitor.tryCoerceToAliasableTypeImpl(TypeExp(typeExpr, type), &completedType, nullptr))
         type = completedType;
 
     // Generic checking can retain an error argument in a recovery type. We return and cache
@@ -947,7 +946,7 @@ Type* ComponentType::getTypeFromString(String const& typeStr, DiagnosticSink* si
 
     if (type)
     {
-        m_types[typeStr] = type;
+        m_types[lookupKey] = type;
     }
     return type;
 }
@@ -1110,6 +1109,7 @@ Expr* ComponentType::findDeclFromString(
 
     SemanticsVisitor visitor(context);
 
+    auto errorCountBefore = sink->getErrorCount();
     auto checkedExpr = visitor.CheckTerm(expr);
     checkedExpr = visitor.maybeResolveOverloadedExpr(checkedExpr, LookupMask::Default, nullptr);
 
@@ -1119,7 +1119,10 @@ Expr* ComponentType::findDeclFromString(
     }
     result = maybeSimplifyExprForReflectionAPIUsage(checkedExpr, astBuilder);
 
-    m_decls[lookupKey] = result;
+    // The cache holds only the result. Checking again when a previous lookup reported an
+    // error lets each call report the specific reason the declaration could not be used.
+    if (sink->getErrorCount() == errorCountBefore)
+        m_decls[lookupKey] = result;
     return result;
 }
 

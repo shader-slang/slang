@@ -5,6 +5,9 @@
 
 import slang.raytracing.portable;
 
+// The structural stage interface describes a shader stage and has no runtime representation.
+// We use its box type in ordinary runtime declarations and inside optional, array, and pointer
+// types to check that wrapping it cannot supply a runtime representation.
 typealias StageBox = dyn rt::IMissShader;
 
 StageBox invalidGlobal;

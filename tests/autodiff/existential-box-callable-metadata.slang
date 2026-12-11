@@ -3,6 +3,9 @@
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -xslang -std -xslang 2026 -output-using-type
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -xslang -std -xslang 202c -output-using-type
 
+// Accessing `.fwd_diff` uses the callable's differentiability information for boxed parameters
+// and results. The output checks the primal value, a tangent through both boxed calls, and
+// the reverse derivative of the function that combines them.
 interface IValue : IDifferentiable
 {
     [Differentiable]

@@ -444,11 +444,11 @@ protected:
     // Cache of target-specific programs for each target.
     Dictionary<TargetRequest*, RefPtr<TargetProgram>> m_targetPrograms;
 
-    // Any types looked up dynamically using `getTypeFromString`
+    // Type lookups from `getTypeFromString`, keyed by the effective language version and spelling.
     //
     // TODO: Remove this. Type lookup should only be supported on `Module`s.
     //
-    Dictionary<String, Type*> m_types;
+    Dictionary<KeyValuePair<SlangLanguageVersion, String>, Type*> m_types;
 
     // Lookup results are keyed by purpose and name so metadata cannot bypass entry-point checks.
     Dictionary<KeyValuePair<DeclLookupPurpose, String>, Expr*> m_decls;

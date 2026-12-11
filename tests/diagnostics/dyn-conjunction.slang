@@ -3,6 +3,9 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -std 2026 -no-codegen
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -std 202c -no-codegen
 
+// An interface conjunction can name a generic constraint. The tests below reject forming a box
+// over that conjunction, whether requested with `dyn` or by using the alias as a parameter type
+// or generic type argument.
 interface IFoo
 {
 }
@@ -11,7 +14,6 @@ interface IBar
 }
 typealias Both = IFoo & IBar;
 
-// A conjunction remains valid as an alias or constraint, but cannot be boxed.
 void constrained<T : Both>(T value)
 {
 }

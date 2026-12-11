@@ -1,4 +1,8 @@
 // unit-test-find-type-by-name.cpp
+//
+// These tests first check name lookup for ordinary types and aliases from extensions.
+// The existential box cases then compare the reflected interface contract with its box
+// and exercise the APIs that consume each under the session's language rules.
 
 #include "core/slang-string.h"
 #include "slang-com-ptr.h"
@@ -150,6 +154,41 @@ SLANG_UNIT_TEST(findTypeByNameExtensionTypeAlias, NoRenderApi)
     SLANG_CHECK_ABORT(vectorAliasType->getElementCount() == 4);
     SLANG_CHECK_ABORT(
         vectorAliasType->getScalarType() == slang::TypeReflection::ScalarType::UInt32);
+}
+
+// A legacy request can select a language version after its first reflection query.
+SLANG_UNIT_TEST(findTypeByNameRefreshesChangedLanguageVersion, NoRenderApi)
+{
+    const char* source = R"(
+        interface IFoo {}
+        struct Wrapper<T> { T value; }
+    )";
+
+    ComPtr<slang::IGlobalSession> globalSession;
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef())));
+    ComPtr<slang::ICompileRequest> request;
+    request.attach(spCreateCompileRequest(globalSession));
+    SLANG_CHECK_ABORT(request != nullptr);
+    spAddCodeGenTarget(request, SLANG_HLSL);
+    int unit = spAddTranslationUnit(request, SLANG_SOURCE_LANGUAGE_SLANG, "typeNameVersion");
+    spAddTranslationUnitSourceString(request, unit, "type-name-version.slang", source);
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(spCompile(request)));
+
+    auto layout = slang::ShaderReflection::get(request);
+    SLANG_CHECK_ABORT(layout != nullptr);
+
+    // The default version accepts both spellings and selects the same type for each.
+    auto explicitWrapper = layout->findTypeByName("Wrapper<dyn IFoo>");
+    SLANG_CHECK_ABORT(explicitWrapper != nullptr);
+    SLANG_CHECK(layout->findTypeByName("Wrapper<IFoo>") == explicitWrapper);
+
+    // The same layout must reject the cached implicit spelling after the version changes.
+    const char* options[] = {"-std", "202c"};
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(spProcessCommandLineArguments(request, options, SLANG_COUNT_OF(options))));
+    SLANG_CHECK(layout->findTypeByName("Wrapper<IFoo>") == nullptr);
+    SLANG_CHECK(layout->findTypeByName("Wrapper<dyn IFoo>") == explicitWrapper);
 }
 
 // Reflection preserves box identity through full names and container elements, while interface

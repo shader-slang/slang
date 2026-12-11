@@ -1101,32 +1101,19 @@ public:
 
 /// Layout information for an existential box type.
 ///
-/// For a type such as `dyn IThing`, the layout records the storage consumed by the packed value,
-/// RTTI, and witness table, along with any pending data for static specialization.
-/// Canonicalizing `type` yields an `ExistentialBoxType`; an interface constraint has no data
-/// layout.
-///
+/// For a type such as `dyn IThing`, the layout accounts for the payload, type and conformance
+/// metadata, and one resource of each existential parameter category.
+/// The canonical form of `type` is an `ExistentialBoxType`.
 class ExistentialTypeLayout : public TypeLayout
 {
 public:
 };
 
-/// Layout information for a type with existential box fields specialized.
+/// Layout information for an `ExistentialSpecializedType`.
 ///
-/// This class is used to represent a type like `SomeStruct` that
-/// contains nested existential box fields, and which has been explicitly
-/// specialized with concrete type information for those fields.
-///
-/// Note that the front-end language should not ever produce types that
-/// make use of layouts like this. The only way such a type layout can
-/// arise is if a user explicitly specialized a type with existential box
-/// fields using the Slang API, and then used that specialized type as
-/// a type argument for a shader. This type layout class serves to remember
-/// the specialization information (and resulting layout) for the type.
-///
-/// TODO: Given our changes to how layout for existential box types is being
-/// handled, the details of this type probably need to be re-thought.
-///
+/// The specialization API can supply the payload type of a box directly or the payload types
+/// of boxes nested inside a type. `baseTypeLayout` records the layout of that base type
+/// computed with the supplied payload types.
 class ExistentialSpecializedTypeLayout : public TypeLayout
 {
 public:
