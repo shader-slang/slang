@@ -853,6 +853,25 @@ Witness* findVariadicPackCountWitnessForConstraint(
     return nullptr;
 }
 
+// An `ArgRestriction` says how the source constraints of a generic restrict one
+// of its ordinary arguments. Overload ranking prefers the candidate that
+// restricts its arguments more, so the values go from least to most specific.
+enum class ArgRestriction
+{
+    // No constraint mentions the parameter, so the generic accepts any argument
+    // for it.
+    Unconstrained,
+
+    // The parameter only appears in the target of a constraint on another
+    // parameter, such as `U` in `F : IFunc<U, float>`. That constraint
+    // determines the argument, and the generic accepts whatever it determines.
+    Dependent,
+
+    // The parameter is the subject of a constraint, such as `U` in
+    // `U : IDifferentiable`.
+    Constrained,
+};
+
 // An `ArgState` classifies the current argument stored in `m_args` for one
 // ordinary argument or witness argument position. The state decides whether that
 // current argument is ready for substitution, and whether later solver
@@ -917,8 +936,15 @@ struct ArgInfo
     ConstraintPriority getPriority() const { return m_priority; }
     void setPriority(ConstraintPriority priority) { m_priority = priority; }
 
-    bool isConstrainedForOverloadRanking() const { return m_constrainedForOverloadRanking; }
-    void markConstrainedForOverloadRanking() { m_constrainedForOverloadRanking = true; }
+    ArgRestriction getRestrictionForOverloadRanking() const
+    {
+        return m_restrictionForOverloadRanking;
+    }
+    void addRestrictionForOverloadRanking(ArgRestriction restriction)
+    {
+        if (restriction > m_restrictionForOverloadRanking)
+            m_restrictionForOverloadRanking = restriction;
+    }
 
     ShortList<QualType, 8>& getTypeConstraints()
     {
@@ -933,7 +959,7 @@ private:
     Val* m_substitutedDefaultArg = nullptr;
     ConstraintPriority m_priority = ConstraintPriority::Default;
     ShortList<QualType, 8> m_typeConstraints;
-    bool m_constrainedForOverloadRanking = false;
+    ArgRestriction m_restrictionForOverloadRanking = ArgRestriction::Unconstrained;
 };
 
 // Return the default generic argument for one ordinary parameter.
@@ -3100,20 +3126,22 @@ private:
         return nullptr;
     }
 
-    // Mark the argument corresponding to `constraintDecl` as constrained by
-    // a subtype constraint in `m_argInfo`.
+    // Record in `m_argInfo` how a subtype or equality constraint restricts the
+    // arguments that `constraintDecl` mentions.
     bool markArgConstrainedBySubtypeConstraint(GenericTypeConstraintDecl* constraintDecl)
     {
-        // Both sides of a subtype/equality constraint can restrict ordinary
-        // arguments. `T.A : IBar<U>` constrains `T` through the associated-type
-        // subject and `U` through the interface target, so mark dependencies
-        // from both declaration-time values.
-        return markArgConstrainedByTypeVal(constraintDecl->sub.type) &&
-               markArgConstrainedByTypeVal(constraintDecl->sup.type);
+        // A conformance constraint restricts its subject and determines the
+        // parameters in its target: `T.A : IBar<U>` constrains `T`, while `U`
+        // is whatever `T.A` conforms to. An equality constraint has no target
+        // and restricts both of its sides.
+        auto supRestriction = constraintDecl->isEqualityConstraint ? ArgRestriction::Constrained
+                                                                   : ArgRestriction::Dependent;
+        return markArgConstrainedByTypeVal(constraintDecl->sub.type, ArgRestriction::Constrained) &&
+               markArgConstrainedByTypeVal(constraintDecl->sup.type, supRestriction);
     }
 
-    // Mark every ordinary argument mentioned by `typeVal` as constrained in `m_argInfo`.
-    bool markArgConstrainedByTypeVal(Val* typeVal)
+    // Record `restriction` in `m_argInfo` for every ordinary argument mentioned by `typeVal`.
+    bool markArgConstrainedByTypeVal(Val* typeVal, ArgRestriction restriction)
     {
         // The specificity rule is about source generic structure, not the final
         // substituted type. A direct subject like `T : IFoo`, a nested subject
@@ -3130,7 +3158,7 @@ private:
             // parameters are harmless here and keep the metadata faithful to the
             // argument graph.
             if (as<GenericTypeParamDeclBase>(dependencyDecl) || isGenericValueParam(dependencyDecl))
-                markArgConstrainedForOverloadRanking(dependencyDecl);
+                addArgRestrictionForOverloadRanking(dependencyDecl, restriction);
         }
         return true;
     }
@@ -3142,8 +3170,12 @@ private:
         // A coercion constraint can constrain an argument on either side of the
         // conversion, such as `T -> float` or `float -> T`. Mark both
         // declaration-time sides before solving the witness.
-        return markArgConstrainedByTypeVal(constraintDecl->fromType.type) &&
-               markArgConstrainedByTypeVal(constraintDecl->toType.type);
+        return markArgConstrainedByTypeVal(
+                   constraintDecl->fromType.type,
+                   ArgRestriction::Constrained) &&
+               markArgConstrainedByTypeVal(
+                   constraintDecl->toType.type,
+                   ArgRestriction::Constrained);
     }
 
     // Mark the argument corresponding to `constraintDecl` as constrained by a
@@ -3154,12 +3186,12 @@ private:
         // the declaration-time type. `where T has diff type info` marks the
         // argument for `T` even if `T` has already been solved to a concrete
         // type.
-        return markArgConstrainedByTypeVal(constraintDecl->type.type);
+        return markArgConstrainedByTypeVal(constraintDecl->type.type, ArgRestriction::Constrained);
     }
 
-    // Mark the argument corresponding to `ordinaryParamDecl` as constrained for
-    // overload ranking in `m_argInfo`.
-    void markArgConstrainedForOverloadRanking(Decl* ordinaryParamDecl)
+    // Record in `m_argInfo` that a source constraint restricts the argument
+    // corresponding to `ordinaryParamDecl` at least as much as `restriction`.
+    void addArgRestrictionForOverloadRanking(Decl* ordinaryParamDecl, ArgRestriction restriction)
     {
         // Some constraints may not be rooted in a generic parameter, so a null
         // declaration simply means there is no argument to mark.
@@ -3168,17 +3200,18 @@ private:
 
         // This is metadata about an ordinary argument rather than the argument
         // value itself, so it lives beside the state in `m_argInfo`.
-        m_argInfo[ordinaryParamDecl].markConstrainedForOverloadRanking();
+        m_argInfo[ordinaryParamDecl].addRestrictionForOverloadRanking(restriction);
     }
 
-    // Return true if the argument corresponding to `ordinaryParamDecl` is marked
-    // as constrained for overload ranking in `m_argInfo`.
-    bool isArgConstrainedForOverloadRanking(Decl* ordinaryParamDecl)
+    // Return how the source constraints restrict the argument corresponding to
+    // `ordinaryParamDecl`, as recorded in `m_argInfo`.
+    ArgRestriction getArgRestrictionForOverloadRanking(Decl* ordinaryParamDecl)
     {
-        // Missing metadata means no source generic constraint marked the
-        // argument, so the old unconstrained-parameter penalty still applies.
+        // Missing metadata means no source generic constraint mentions the
+        // argument.
         auto argInfo = m_argInfo.tryGetValue(ordinaryParamDecl);
-        return argInfo && argInfo->isConstrainedForOverloadRanking();
+        return argInfo ? argInfo->getRestrictionForOverloadRanking()
+                       : ArgRestriction::Unconstrained;
     }
 
     // Try to solve the witness for a type-coercion constraint.
@@ -3376,19 +3409,35 @@ private:
         return true;
     }
 
-    // Add overload cost for unconstrained type parameters.
+    // Add overload cost for the type parameters that the generic does not constrain.
     void addUnconstrainedGenericParamCost()
     {
-        // Preserve the previous ranking rule: a candidate with `T : IFoo` is
-        // more specific than one with unconstrained `T`. The marking step uses
-        // source generic constraints, so this final pass only needs to charge
-        // type parameters that were never marked.
+        // A candidate that restricts a type parameter more is more specific.
+        // Consider these candidates:
+        //
+        //     int f<F>(F f);
+        //     int f<U, F : IFunc<U, float>>(F f);
+        //     int f<U : IDifferentiable, F : IFunc<U, float>>(F f);
+        //
+        // Each one accepts every call that the next one accepts, so each one
+        // costs more than the next. The first leaves `F` unconstrained. The
+        // second constrains `F` and leaves `U` dependent. The third constrains
+        // both, and only pays for the upcasts of its witnesses.
         for (auto genericDecl : m_genericDecls)
         {
             for (auto typeParamDecl : genericDecl->getMembersOfType<GenericTypeParamDecl>())
             {
-                if (!isArgConstrainedForOverloadRanking(typeParamDecl))
+                switch (getArgRestrictionForOverloadRanking(typeParamDecl))
+                {
+                case ArgRestriction::Unconstrained:
                     m_outBaseCost += kConversionCost_UnconstraintGenericParam;
+                    break;
+                case ArgRestriction::Dependent:
+                    m_outBaseCost += kConversionCost_DependentGenericParam;
+                    break;
+                case ArgRestriction::Constrained:
+                    break;
+                }
             }
         }
     }

@@ -94,6 +94,10 @@ FIDDLE() namespace Slang
 
         kConversionCost_GenericParamUpcast = 1,
         kConversionCost_LambdaToFunc = 1,
+
+        // A generic type parameter that is not the subject of a constraint and that the
+        // constraint of another parameter determines, such as `U` in `<U, F : IFunc<U, float>>`.
+        kConversionCost_DependentGenericParam = 10,
         kConversionCost_UnconstraintGenericParam = 20,
         kConversionCost_SizedArrayToUnsizedArray = 30,
 
