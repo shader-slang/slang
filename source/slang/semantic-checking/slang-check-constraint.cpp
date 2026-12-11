@@ -865,6 +865,8 @@ enum class ArgRestriction
     // The parameter only appears in the target of a constraint on another
     // parameter, such as `U` in `F : IFunc<U, float>`. That constraint
     // determines the argument, and the generic accepts whatever it determines.
+    // The argument is not chosen independently, so overload ranking charges the
+    // subject of the constraint for it, not the parameter itself.
     Dependent,
 
     // The parameter is the subject of a constraint, such as `U` in
@@ -1210,7 +1212,7 @@ public:
         // constraints do not double-count. A candidate with `T : IFoo` remains
         // more specific than an unconstrained `T`, and a subtype witness
         // contributes the conversion cost chosen by `isSubtype()`.
-        addUnconstrainedGenericParamCost();
+        addGenericParamRestrictionCost();
         m_outBaseCost += m_context.typePromotionCost + computeFinalWitnessCost();
 
         // The final decl-ref uses the current argument arrays: ordinary
@@ -3409,8 +3411,53 @@ private:
         return true;
     }
 
-    // Add overload cost for the type parameters that the generic does not constrain.
-    void addUnconstrainedGenericParamCost()
+    // Return whether the target of `constraintDecl` mentions a type parameter
+    // that is not the subject of any constraint.
+    bool doesConstraintTargetMentionDependentTypeParam(GenericTypeConstraintDecl* constraintDecl)
+    {
+        // An equality constraint has no target; it restricts both of its sides.
+        if (constraintDecl->isEqualityConstraint)
+            return false;
+
+        for (auto dependencyDecl : getDependentDeclsForVal(constraintDecl->sup.type))
+        {
+            // Only type parameters pay for being unconstrained, so only they
+            // make a constraint weaker by being left open in its target.
+            if (!as<GenericTypeParamDecl>(dependencyDecl))
+                continue;
+
+            // A parameter of an outer generic, such as `T` in a method
+            // constraint `F : IFunc<U, T>` of `extension<T> Array<T>`, is fixed
+            // by the decl-ref of the method and is not left open here.
+            if (!isGenericDeclBeingSolved(dependencyDecl->parentDecl))
+                continue;
+
+            if (getArgRestrictionForOverloadRanking(dependencyDecl) == ArgRestriction::Dependent)
+                return true;
+        }
+        return false;
+    }
+
+    // Collect the parameters that a conformance constraint only constrains in
+    // part, because its target mentions a type parameter that is not the
+    // subject of any constraint, such as `F` in `<U, F : IFunc<U, float>>`.
+    void collectPartiallyConstrainedParams(HashSet<Decl*>& outParamDecls)
+    {
+        for (auto const& constraint : m_solverConstraints)
+        {
+            if (constraint.kind != SolverConstraint::Kind::WitnessConstraint)
+                continue;
+            auto constraintDecl = as<GenericTypeConstraintDecl>(constraint.decl);
+            if (!constraintDecl || !doesConstraintTargetMentionDependentTypeParam(constraintDecl))
+                continue;
+            for (auto subjectDecl : getDependentDeclsForVal(constraintDecl->sub.type))
+                outParamDecls.add(subjectDecl);
+        }
+    }
+
+    // Add overload cost for the type parameters that the generic leaves
+    // unconstrained or constrains only in part.
+    void addGenericParamRestrictionCost()
     {
         // A candidate that restricts a type parameter more is more specific.
         // Consider these candidates:
@@ -3421,8 +3468,17 @@ private:
         //
         // Each one accepts every call that the next one accepts, so each one
         // costs more than the next. The first leaves `F` unconstrained. The
-        // second constrains `F` and leaves `U` dependent. The third constrains
-        // both, and only pays for the upcasts of its witnesses.
+        // second constrains `F`, but its constraint accepts any `U`. The third
+        // constrains `U` as well, and only pays for the upcasts of its
+        // witnesses.
+        //
+        // The second candidate pays for `F` and not for `U`, because the
+        // constraint on `F` determines `U`. A constraint whose target mentions
+        // several such parameters, like `T : IBox<A, B, C>`, therefore still
+        // costs less than leaving `T` unconstrained.
+        HashSet<Decl*> partiallyConstrainedParamDecls;
+        collectPartiallyConstrainedParams(partiallyConstrainedParamDecls);
+
         for (auto genericDecl : m_genericDecls)
         {
             for (auto typeParamDecl : genericDecl->getMembersOfType<GenericTypeParamDecl>())
@@ -3433,9 +3489,10 @@ private:
                     m_outBaseCost += kConversionCost_UnconstraintGenericParam;
                     break;
                 case ArgRestriction::Dependent:
-                    m_outBaseCost += kConversionCost_DependentGenericParam;
                     break;
                 case ArgRestriction::Constrained:
+                    if (partiallyConstrainedParamDecls.contains(typeParamDecl))
+                        m_outBaseCost += kConversionCost_PartiallyConstrainedGenericParam;
                     break;
                 }
             }
