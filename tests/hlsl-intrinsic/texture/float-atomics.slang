@@ -1,7 +1,8 @@
 // gather-texture2darray.slang
 
 //TEST:COMPARE_COMPUTE(targets=vk+cpu+llvm, filecheck-buffer=CHECK):-output-using-type -render-feature hardware-device
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -profile cs_6_6 -entry computeMain
+// `nvHLSLExtns.h` is not found. The test does not define `NV_SHADER_EXTN_SLOT`, so `slang-test` does not add the NVAPI include path for DXC.
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -profile cs_6_6 -entry computeMain
 // TODO(#14153): Remove `no-downstream-validation` when #14153 is fixed.
 // `RWTexture2D<float>.InterlockedAddF32` emits `texture2d<float>::atomic_fetch_add`, which MSL does not have.
 //TEST:SIMPLE(filecheck=MTL,no-downstream-validation):-target metal -entry computeMain -stage compute

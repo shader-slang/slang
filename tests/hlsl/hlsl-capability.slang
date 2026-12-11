@@ -1,7 +1,9 @@
 //TEST:SIMPLE(filecheck=CHECK_CS): -target hlsl -stage compute -entry computeMain -profile cs_6_3
 //TEST:SIMPLE(filecheck=CHECK_SM): -target hlsl -stage compute -entry computeMain -profile sm_6_3
-//TEST:SIMPLE(filecheck=CHECK_CS_CAP): -target hlsl -stage compute -entry computeMain -profile cs_6_3 -capability hlsl_2018
-//TEST:SIMPLE(filecheck=CHECK_SM_CAP): -target hlsl -stage compute -entry computeMain -profile sm_6_3 -capability hlsl_2018
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. `-capability hlsl_2018` makes `slangc` emit `&&` and `||` on vectors, and DXC rejects this for HLSL 2021 (the default).
+//TEST:SIMPLE(filecheck=CHECK_CS_CAP,no-downstream-validation): -target hlsl -stage compute -entry computeMain -profile cs_6_3 -capability hlsl_2018
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. `-capability hlsl_2018` makes `slangc` emit `&&` and `||` on vectors, and DXC rejects this for HLSL 2021 (the default).
+//TEST:SIMPLE(filecheck=CHECK_SM_CAP,no-downstream-validation): -target hlsl -stage compute -entry computeMain -profile sm_6_3 -capability hlsl_2018
 
 // Test IR code generation for the `?:` "select" operator with the hlsl_2018 capability and cs_6_3 profile.
 

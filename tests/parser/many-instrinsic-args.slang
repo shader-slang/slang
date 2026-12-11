@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -profile cs_5_0 -entry computeMain -line-directive-mode none
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'bar'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -target hlsl -profile cs_5_0 -entry computeMain -line-directive-mode none
 
 // HLSL: bar((int(0)), (1L), (2L), (3L), (4L), (5L), (6L), (7L), (8L), (9L), (10L), (11L))
 

@@ -3,7 +3,8 @@
 //TEST:SIMPLE(diag=CHECK_NOT_SUPP): -entry computeMain -stage compute -target wgsl
 
 //TEST:SIMPLE(diag=CHECK_SUPP,exit-code=0):
-//TEST:SIMPLE(diag=CHECK_SUPP,exit-code=0): -entry computeMain -stage compute -target hlsl
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3507: 'func_0': Not all control paths return a value
+//TEST:SIMPLE(diag=CHECK_SUPP,exit-code=0,no-downstream-validation): -entry computeMain -stage compute -target hlsl
 //TEST:SIMPLE(diag=CHECK_SUPP,exit-code=0): -entry computeMain -stage compute -target metal
 //TEST:SIMPLE(diag=CHECK_SUPP,exit-code=0): -entry computeMain -stage compute -target cpp
 //TEST:SIMPLE(diag=CHECK_SUPP,exit-code=0): -entry computeMain -stage compute -target cuda

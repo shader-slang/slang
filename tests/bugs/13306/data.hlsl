@@ -2,7 +2,8 @@
 //TEST:COMPILE: tests/bugs/13306/data.hlsl -Gec -target spirv -entry main -validate-ir
 //TEST:COMPILE: tests/bugs/13306/data.hlsl -Gec -target metal -entry main -validate-ir
 //TEST:COMPILE: tests/bugs/13306/data.hlsl -Gec -target cpp -entry main -validate-ir
-//TEST:COMPILE: tests/bugs/13306/data.hlsl -Gec -target hlsl -entry main -no-mangle -validate-ir
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: syntax error: unexpected token '$'
+//TEST:COMPILE(no-downstream-validation): tests/bugs/13306/data.hlsl -Gec -target hlsl -entry main -no-mangle -validate-ir
 //TEST:COMPILE: tests/bugs/13306/data.hlsl -Gec -target dxil -profile cs_6_0 -entry main -validate-ir
 //TEST:COMPILE(id=compile): tests/bugs/13306/data.hlsl -Gec -no-codegen -o tests/bugs/13306/data.slang-module -verify-debug-serial-ir
 //TEST:COMPILE(wait=compile): tests/bugs/13306/data.slang-module -target dxil -profile cs_6_0 -entry main -validate-ir

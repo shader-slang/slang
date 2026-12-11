@@ -1,4 +1,5 @@
-//TEST:SIMPLE(diag=CHECK,exit-code=0,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
+// The test shader has no `NodeDispatchGrid` attribute on purpose, and DXC rejects a broadcasting node without it.
+//TEST:SIMPLE(diag=CHECK,exit-code=0,non-exhaustive,no-downstream-validation): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
 
 // Test that an unresolved NodeLaunch attribute does not cascade into missing
 // NodeLaunch or numthreads diagnostics.

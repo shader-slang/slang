@@ -1,5 +1,7 @@
-//TEST:SIMPLE(filecheck=DEFAULT): -target hlsl -whole-program
-//TEST:SIMPLE(filecheck=SM62): -target hlsl -profile sm_6_2 -whole-program
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: downstream compiler 'fxc' doesn't support whole program compilation
+//TEST:SIMPLE(filecheck=DEFAULT,no-downstream-validation): -target hlsl -whole-program
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC cannot validate `lib_6_2` output: "Must disable validation for unsupported lib_6_1 or lib_6_2 targets".
+//TEST:SIMPLE(filecheck=SM62,no-downstream-validation): -target hlsl -profile sm_6_2 -whole-program
 //TEST:SIMPLE(filecheck=SM63): -target hlsl -profile sm_6_3 -whole-program
 
 // E41026 reports switch fall-through restructuring, expected only for the SM5.1 fallback.

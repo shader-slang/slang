@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -capability hlsl_nvapi
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC: error : 'nvHLSLExtns.h' file not found
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -target hlsl -capability hlsl_nvapi
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -capability spvShaderInvocationReorderNV
 //TEST:SIMPLE(filecheck=NO_NV,exit-code=2): -target spirv-asm
 //TEST:SIMPLE(filecheck=EXT_ONLY,exit-code=2): -target spirv-asm -capability spvShaderInvocationReorderEXT -restrictive-capability-check

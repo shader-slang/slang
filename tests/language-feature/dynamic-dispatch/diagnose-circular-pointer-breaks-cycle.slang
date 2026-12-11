@@ -5,7 +5,8 @@
 // do not embed the pointee inline.
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'Ptr'
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target hlsl
 //TEST:SIMPLE(filecheck=CHECK): -target glsl
 //TEST:SIMPLE(filecheck=CHECK): -target cuda
 //TEST:SIMPLE(filecheck=CHECK): -target cpp

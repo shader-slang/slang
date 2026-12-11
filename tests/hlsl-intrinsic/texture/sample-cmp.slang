@@ -1,5 +1,6 @@
 // Test shader for SampleCmpGrad and SampleCmpBias functions
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -stage fragment -entry fragmentMain -target hlsl -DUSE_SPARSE
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3088: Texture1D<float> object does not have method 'SampleCmpGrad'
+//TEST:SIMPLE(filecheck=CHECK_HLSL,no-downstream-validation): -stage fragment -entry fragmentMain -target hlsl -DUSE_SPARSE
 //TEST:SIMPLE(filecheck=CHECK_DXIL): -target dxil-assembly -entry fragmentMain -stage fragment -profile ps_6_8 -DUSE_SPARSE
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -stage fragment -entry fragmentMain -target spirv -DUSE_SPARSE
 // GLSL has no sparse-residency shadow forms, so USE_SPARSE is left off for the GLSL run.

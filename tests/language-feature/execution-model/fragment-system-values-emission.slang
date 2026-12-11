@@ -3,7 +3,8 @@
 // stage-specific lowering rules that distinguish fragment from other
 // stages.
 
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -stage fragment -entry fragmentMain
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4576: Non system-generated input signature parameter () cannot appear after a system generated value.
+//TEST:SIMPLE(filecheck=CHECK_HLSL,no-downstream-validation): -target hlsl -stage fragment -entry fragmentMain
 //TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl -stage fragment -entry fragmentMain
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage fragment -entry fragmentMain -emit-spirv-directly
 

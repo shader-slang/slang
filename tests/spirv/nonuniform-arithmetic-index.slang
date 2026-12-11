@@ -1,5 +1,6 @@
 //TEST:SIMPLE(filecheck=CHECK):-target spirv -entry main -stage compute -emit-spirv-directly
-//TEST:SIMPLE(filecheck=CHECK_HLSL):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint64_t'
+//TEST:SIMPLE(filecheck=CHECK_HLSL,no-downstream-validation):-target hlsl -entry main -stage compute
 // TODO(#15026): Remove `no-downstream-validation` when #15026 is fixed.
 // The GLSL indexes a resource array with a 64-bit integer.
 //TEST:SIMPLE(filecheck=CHECK_GLSL,no-downstream-validation):-target glsl -entry main -stage compute

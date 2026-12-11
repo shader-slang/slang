@@ -66,7 +66,8 @@ float4 fragmentMainWithCap(float3 barycentrics : SV_Barycentrics) : SV_Target
 }
 
 // HLSL path: the same requirement maps to sm_6_1 rather than the SPIR-V extension.
-//TEST:SIMPLE(diag=CHECK_HLSL,exit-code=0):-stage fragment -entry fragmentMainHlsl -target hlsl -profile sm_6_0
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC rejects `SV_Barycentrics` for ps 6.0: "invalid semantic 'SV_Barycentrics' for ps 6.0".
+//TEST:SIMPLE(diag=CHECK_HLSL,exit-code=0,no-downstream-validation):-stage fragment -entry fragmentMainHlsl -target hlsl -profile sm_6_0
 
 [shader("fragment")]
 float4 fragmentMainHlsl(float3 barycentrics : SV_Barycentrics) : SV_Target
