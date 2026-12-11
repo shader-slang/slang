@@ -1253,7 +1253,7 @@ alias GL_ARB_gpu_shader5 = _GL_ARB_gpu_shader5 | _spirv_1_0;
 
 /// Represents the GL_ARB_shader_image_load_store extension.
 /// [EXT]
-alias GL_ARB_shader_image_load_store = GL_EXT_shader_image_load_store;
+alias GL_ARB_shader_image_load_store = _GL_ARB_shader_image_load_store | _spirv_1_0;
 
 /// Represents the GL_ARB_shader_image_size extension.
 /// [EXT]
