@@ -539,6 +539,17 @@ struct IRFormatDecoration : IRDecoration
 };
 
 FIDDLE()
+struct IRPhysicalTypeDecoration : IRDecoration
+{
+    FIDDLE(leafInst())
+
+    IRTypeLayoutRuleName getLayoutRuleName()
+    {
+        return IRTypeLayoutRuleName(getLayoutRuleOperand()->getValue());
+    }
+};
+
+FIDDLE()
 struct IRSizeAndAlignmentDecoration : IRDecoration
 {
     FIDDLE(leafInst())
@@ -4955,17 +4966,30 @@ $(type_info.return_type) $(type_info.method_name)(
             getIntValue(getIntType(), offset));
     }
 
-    void addPhysicalTypeDecoration(IRInst* value)
+    void addSizeAndAlignmentDecoration(
+        IRType* type,
+        IRTypeLayoutRuleName rule,
+        IRIntegerValue size,
+        IRIntegerValue alignment)
     {
-        addDecorationIfNotExist(value, kIROp_PhysicalTypeDecoration);
-    }
-
-    void addPhysicalStructDecorations(IRStructType* type, IRTypeLayoutRuleName layoutRule)
-    {
-        addPhysicalTypeDecoration(type);
         addDecoration(
             type,
-            kIROp_PhysicalLayoutRuleDecoration,
+            kIROp_SizeAndAlignmentDecoration,
+            getIntValue(getIntType(), IRIntegerValue(rule)),
+            getIntValue(getInt64Type(), size),
+            getIntValue(getIntType(), alignment));
+    }
+
+    void addPhysicalTypeDecoration(IRInst* type, IRTypeLayoutRuleName layoutRule)
+    {
+        if (auto physical = type->findDecoration<IRPhysicalTypeDecoration>())
+        {
+            SLANG_RELEASE_ASSERT(physical->getLayoutRuleName() == layoutRule);
+            return;
+        }
+        addDecoration(
+            type,
+            kIROp_PhysicalTypeDecoration,
             getIntValue(getIntType(), IRIntegerValue(layoutRule)));
     }
 

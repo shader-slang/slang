@@ -955,6 +955,8 @@ typename IRFilteredInstList<T>::Iterator IRFilteredInstList<T>::end()
 // Types
 
 
+struct IRTypeLayoutRules;
+
 // All types in the IR are represented as instructions which conceptually
 // execute before run time.
 FIDDLE()
@@ -962,6 +964,9 @@ struct IRType : IRInst
 {
     FIDDLE(baseInst{noIsaImpl = true})
     IRType* getCanonicalType() { return this; }
+
+    /// Use the storage rule recorded on a physical type, or the rule provided by its use.
+    IRTypeLayoutRules* getLayoutRules(IRTypeLayoutRules* defaultRules);
 
     // Hack: specialize can also be a type. We should consider using a
     // separate `specializeType` op code for types so we can use the normal
@@ -1546,7 +1551,7 @@ struct IRArrayTypeBase : IRType
             return nullptr;
 
         case kIROp_UnsizedArrayType:
-            if (getOperandCount() == 2)
+            if (getOperandCount() >= 2)
                 return getOperand(1);
             return nullptr;
         }
@@ -1719,15 +1724,11 @@ struct IRStructField : IRInst
 // *not* contain the keys, because code needs to be able to
 // reference the keys from scopes outside of the struct.
 //
-struct IRTypeLayoutRules;
 
 FIDDLE()
 struct IRStructType : IRType
 {
     FIDDLE(leafInst())
-
-    /// Return the layout selected during storage lowering, or natural layout for a logical struct.
-    IRTypeLayoutRules* getLayoutRules();
 
     IRFilteredInstList<IRStructField> getFields()
     {

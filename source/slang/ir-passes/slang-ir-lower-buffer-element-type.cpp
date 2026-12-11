@@ -1,6 +1,7 @@
 #include "slang-ir-lower-buffer-element-type.h"
 
 #include "slang-ir-legalize-matrix-types.h"
+#include "slang-legalize-types.h"
 #include "slang/ir/slang-ir-clone.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-layout.h"
@@ -441,13 +442,8 @@ const char* getLayoutName(IRTypeLayoutRuleName name)
 
 void maybeAddPhysicalTypeDecoration(IRBuilder& builder, IRInst* type, TypeLoweringConfig config)
 {
-    if (!config.lowerToPhysicalType)
-        return;
-
-    if (auto structType = as<IRStructType>(type))
-        builder.addPhysicalStructDecorations(structType, config.layoutRuleName);
-    else
-        builder.addPhysicalTypeDecoration(type);
+    if (config.lowerToPhysicalType)
+        builder.addPhysicalTypeDecoration(type, config.layoutRuleName);
 }
 
 struct LoweredElementTypeContext
@@ -458,6 +454,8 @@ struct LoweredElementTypeContext
     {
         Dictionary<IRType*, LoweredElementTypeInfo> loweredTypeInfo;
         Dictionary<IRType*, LoweredElementTypeInfo> mapLoweredTypeToInfo;
+        Dictionary<IRStructType*, IRStructTypeLayout*> packedStructLayouts;
+        HashSet<KeyValuePair<IRType*, IRTypeLayout*>> visitedLayouts;
     };
 
     Dictionary<TypeLoweringConfig, RefPtr<LoweredTypeMap>> loweredTypeInfoMaps;
@@ -764,13 +762,15 @@ struct LoweredElementTypeContext
                     &elementSizeAlignment);
                 elementSizeAlignment =
                     config.getLayoutRule()->alignCompositeElement(elementSizeAlignment);
-                auto innerArrayType = builder.getArrayTypeBase(
-                    arrayTypeBase->getOp(),
+                auto innerArrayType = builder.getUnsizedArrayType(
                     loweredInnerTypeInfo.loweredType,
-                    nullptr,
                     needExplicitLayout ? builder.getIntValue(
                                              builder.getUIntType(),
                                              elementSizeAlignment.getStride())
+                                       : nullptr,
+                    needExplicitLayout ? cast<IRIntLit>(builder.getIntValue(
+                                             builder.getIntType(),
+                                             IRIntegerValue(config.layoutRuleName)))
                                        : nullptr);
                 maybeAddPhysicalTypeDecoration(builder, innerArrayType, config);
                 info.loweredType = innerArrayType;
@@ -813,6 +813,22 @@ struct LoweredElementTypeContext
             info.loweredType = loweredType;
             // Create fields.
             {
+                IRStructTypeLayout* reflected = nullptr;
+                if (config.lowerToPhysicalType)
+                    getTypeLoweringMap(config).packedStructLayouts.tryGetValue(
+                        structType,
+                        reflected);
+                Dictionary<IRInst*, IRVarOffsetAttr*> uniformOffsets;
+                if (reflected)
+                {
+                    for (auto attr : reflected->getFieldLayoutAttrs())
+                    {
+                        if (auto offset =
+                                attr->getLayout()->findOffsetAttr(LayoutResourceKind::Uniform))
+                            uniformOffsets.add(attr->getFieldKey(), offset);
+                    }
+                }
+                bool completeLayout = reflected != nullptr;
                 Index fieldId = 0;
                 for (auto field : structType->getFields())
                 {
@@ -821,6 +837,7 @@ struct LoweredElementTypeContext
                     if (config.addressSpace == AddressSpace::UserPointer &&
                         as<IRUnsizedArrayType>(loweredFieldTypeInfo.loweredType))
                     {
+                        completeLayout = false;
                         fieldId++;
                         loweredFieldTypeInfo.loweredType = builder.getVoidType();
                         continue;
@@ -829,18 +846,36 @@ struct LoweredElementTypeContext
                         loweredType,
                         field->getKey(),
                         loweredFieldTypeInfo.loweredType);
-                    if (config.lowerToPhysicalType && target->shouldEmitSPIRVDirectly())
+                    if (auto offset = uniformOffsets.tryGetValue(field->getKey()))
                     {
-                        if (auto placed = field->getKey()->findDecoration<IRPackOffsetDecoration>())
+                        builder.addOffsetDecoration(
+                            storageField,
+                            config.layoutRuleName,
+                            (*offset)->getOffsetInst()->getValue());
+                    }
+                    else
+                    {
+                        completeLayout = false;
+                        // A type reached only through a pointer or descriptor handle may have
+                        // no parameter layout. Its explicit placements still constrain IR layout.
+                        if (config.lowerToPhysicalType)
                         {
-                            builder.addOffsetDecoration(
-                                storageField,
-                                config.layoutRuleName,
-                                placed->getByteOffset());
+                            if (auto placed =
+                                    field->getKey()->findDecoration<IRPackOffsetDecoration>())
+                                builder.addOffsetDecoration(
+                                    storageField,
+                                    config.layoutRuleName,
+                                    placed->getByteOffset());
                         }
                     }
                     fieldId++;
                 }
+                if (completeLayout && reflected->getSizeInBytes().isFinite())
+                    builder.addSizeAndAlignmentDecoration(
+                        loweredType,
+                        config.layoutRuleName,
+                        reflected->getSizeInBytes().getFiniteValue().getValidValue(),
+                        reflected->getAlignmentInBytes());
             }
 
             // Create unpack func.
@@ -1749,6 +1784,61 @@ struct LoweredElementTypeContext
         return clonedFunc;
     }
 
+    // Bind a shader parameter's reflected layout to the types used by buffer lowering.
+    // The same struct can be used in a constant buffer and a structured buffer, so retain
+    // the offsets in the lowering map for that particular buffer configuration.
+    void collectPackedStructLayouts(
+        IRType* type,
+        IRTypeLayout* layout,
+        LoweredTypeMap* map = nullptr)
+    {
+        if (auto array = as<IRArrayTypeBase>(type))
+        {
+            if (auto arrayLayout = as<IRArrayTypeLayout>(layout))
+                collectPackedStructLayouts(
+                    array->getElementType(),
+                    arrayLayout->getElementTypeLayout(),
+                    map);
+        }
+        else if (auto group = as<IRUniformParameterGroupType>(type))
+        {
+            if (auto groupLayout = as<IRParameterGroupTypeLayout>(layout))
+                collectPackedStructLayouts(
+                    group->getElementType(),
+                    groupLayout->getElementVarLayout()->getTypeLayout(),
+                    &getTypeLoweringMap(getTypeLoweringConfigForBuffer(target, type)));
+        }
+        else if (auto bufferLayout = as<IRStructuredBufferTypeLayout>(layout))
+        {
+            if (as<IRHLSLStructuredBufferTypeBase>(type) || as<IRGLSLShaderStorageBufferType>(type))
+                collectPackedStructLayouts(
+                    cast<IRType>(type->getOperand(0)),
+                    bufferLayout->getElementTypeLayout(),
+                    &getTypeLoweringMap(getTypeLoweringConfigForBuffer(target, type)));
+        }
+        else if (auto structType = as<IRStructType>(type))
+        {
+            auto structLayout = as<IRStructTypeLayout>(layout);
+            if (!structLayout)
+                return;
+
+            if (map && !map->visitedLayouts.add({type, layout}))
+                return;
+            for (auto field : structType->getFields())
+            {
+                if (map && field->getKey()->findDecoration<IRPackOffsetDecoration>())
+                    map->packedStructLayouts.set(structType, structLayout);
+                // Scalar fields cannot contain a nested buffer or struct layout.
+                auto fieldType = field->getFieldType();
+                if (as<IRBasicType>(fieldType) || as<IRVectorType>(fieldType) ||
+                    as<IRMatrixType>(fieldType))
+                    continue;
+                if (auto fieldLayout = getFieldLayout(structLayout, field->getKey()))
+                    collectPackedStructLayouts(fieldType, fieldLayout->getTypeLayout(), map);
+            }
+        }
+    }
+
     void processModule(IRModule* module)
     {
         IRBuilder builder(module);
@@ -1756,7 +1846,6 @@ struct LoweredElementTypeContext
         // Fix the pointer types of `RWStructuredBufferGetElementPtr` and
         // `FieldAddress` to be layout-aware.
         fixBufferAccessPointerTypes(module->getModuleInst());
-
         struct BufferTypeInfo
         {
             IRType* bufferType;
@@ -1765,8 +1854,14 @@ struct LoweredElementTypeContext
             IRType* loweredBufferType = nullptr;
         };
         List<BufferTypeInfo> bufferTypeInsts;
+        bool hasPackOffset = false;
         for (auto globalInst : module->getGlobalInsts())
         {
+            if (as<IRStructKey>(globalInst))
+            {
+                hasPackOffset |= globalInst->findDecoration<IRPackOffsetDecoration>() != nullptr;
+                continue;
+            }
             IRType* elementType = nullptr;
 
             if (auto ptrType = as<IRPtrTypeBase>(globalInst))
@@ -1812,6 +1907,22 @@ struct LoweredElementTypeContext
             if (!leafTypeLoweringPolicy->needsElementLowering(elementType, config))
                 continue;
             bufferTypeInsts.add(BufferTypeInfo{bufferType, elementType, config});
+        }
+
+        // HLSL packoffset places explicit fields before implicit fields. Read that
+        // placement from the parameter layouts before lowering any buffer types.
+        if (hasPackOffset)
+        {
+            for (auto param : module->getGlobalInsts())
+            {
+                if (!as<IRGlobalParam>(param))
+                    continue;
+                if (auto decor = param->findDecoration<IRLayoutDecoration>())
+                {
+                    if (auto var = as<IRVarLayout>(decor->getLayout()))
+                        collectPackedStructLayouts(param->getDataType(), var->getTypeLayout());
+                }
+            }
         }
 
         List<IRCastStorageToLogicalBase*> castInstWorkList;

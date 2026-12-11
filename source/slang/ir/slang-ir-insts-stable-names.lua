@@ -922,6 +922,5 @@ return {
 	["getRuntimeArrayObjectCount"] = 950,
 	["getRuntimeArrayObjectElementPtr"] = 951,
 	["isUniquelyReferenced"] = 952,
-	["takeRuntimeArrayObjectElement"] = 953,
-	["Decoration.PhysicalLayoutRule"] = 954
+	["takeRuntimeArrayObjectElement"] = 953
 }

@@ -1,8 +1,8 @@
 //TEST:SIMPLE(filecheck=CHECK): -entry main -target spirv-asm
-// The inner fields occupy 48 bytes. The existing structured-buffer ABI reserves 64
-// bytes for Inner, so changing the debug description must preserve the tail and stride.
-// CHECK-DAG: OpMemberDecorate %Outer_std430 1 Offset 64
-// CHECK-DAG: OpDecorate %_runtimearr_Outer_std430 ArrayStride 80
+// Inner ends at byte 48 even though its third field fills an earlier gap.
+// The tail follows Inner, and the array stride includes the enclosing struct's padding.
+// CHECK-DAG: OpMemberDecorate %Outer_std430 1 Offset 48
+// CHECK-DAG: OpDecorate %_runtimearr_Outer_std430 ArrayStride 64
 struct Inner
 {
     float a : packoffset(c0.x);

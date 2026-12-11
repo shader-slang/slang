@@ -83,7 +83,13 @@ local insts = {
 					{
 						UnsizedArray = {
 							struct_name = "UnsizedArrayType",
-							operands = { { "elementType", "IRType" }, { "stride", optional = true } },
+							operands = {
+								{ "elementType", "IRType" },
+								{ "stride", optional = true },
+								-- Physical arrays with equal strides can have different layout rules.
+								-- Include the rule in the type's key so their decorations stay distinct.
+								{ "storageLayoutRule", "IRIntLit", optional = true },
+							},
 						},
 					},
 				},
@@ -2077,11 +2083,9 @@ local insts = {
 				nameHint = { struct_name = "NameHintDecoration", operands = { { "nameOperand", "IRStringLit" } } },
 			},
 			{
-				PhysicalType = { struct_name = "PhysicalTypeDecoration" },
-			},
-			{
-				PhysicalLayoutRule = {
-					struct_name = "PhysicalLayoutRuleDecoration",
+				PhysicalType = {
+					-- A lowered storage type carries the IRTypeLayoutRuleName that governs its layout.
+					struct_name = "PhysicalTypeDecoration",
 					operands = { { "layoutRuleOperand", "IRIntLit" } },
 				},
 			},
@@ -2473,14 +2477,13 @@ local insts = {
 			},
 			{
 				SizeAndAlignment = {
-					-- Cache the allocation size and alignment for a layout rule. Store the occupied extent
-					-- when it differs from the allocation size.
+					-- A `[SizeAndAlignment(l,s,a)]` decoration is attached to a type to indicate that is has size `s` and alignment
+					-- `a` under layout rules `l`.
 					struct_name = "SizeAndAlignmentDecoration",
 					operands = {
 						{ "layoutNameOperand" },
 						{ "sizeOperand", "IRIntLit" },
 						{ "alignmentOperand", "IRIntLit" },
-						{ "occupiedExtentOperand", "IRIntLit", optional = true },
 					},
 				},
 			},
