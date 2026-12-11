@@ -14851,18 +14851,20 @@ uint4 msad4(uint reference, uint2 source, uint4 accum)
             (source.x >> 16) | (source.y << 16),
             (source.x >> 24) | (source.y << 8));
 
-        // Each iteration adds, to all four lanes, the difference that belongs to one reference
-        // byte. HLSL leaves the difference of a zero reference byte out of every sum.
+        // Element `i` of `referenceBytes` is byte `i` of `reference`. HLSL leaves the difference
+        // of a zero reference byte out of every sum, so element `i` of `masks` has all bits set
+        // only when that byte is not zero.
+        int4 referenceBytes =
+            int4(uint4(reference, reference >> 8, reference >> 16, reference >> 24) & 0xFF);
+        uint4 masks = select(referenceBytes != 0, uint4(0xFFFFFFFFu), uint4(0));
+
+        // Each statement adds, to all four lanes, the difference that belongs to one reference
+        // byte: byte `i` of every window against reference byte `i`.
         uint4 result = accum;
-        for (uint shift = 0; shift < 32; shift += 8)
-        {
-            int referenceByte = int((reference >> shift) & 0xFF);
-            if (referenceByte != 0)
-            {
-                int4 sourceBytes = int4((windows >> shift) & 0xFF);
-                result += uint4(abs(sourceBytes - referenceByte));
-            }
-        }
+        result += masks.x & uint4(abs(int4(windows & 0xFF) - referenceBytes.x));
+        result += masks.y & uint4(abs(int4((windows >> 8) & 0xFF) - referenceBytes.y));
+        result += masks.z & uint4(abs(int4((windows >> 16) & 0xFF) - referenceBytes.z));
+        result += masks.w & uint4(abs(int4(windows >> 24) - referenceBytes.w));
         return result;
     }
 }
