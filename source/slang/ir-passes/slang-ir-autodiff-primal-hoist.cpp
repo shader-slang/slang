@@ -2093,14 +2093,13 @@ RefPtr<HoistedPrimalsInfo> ensurePrimalAvailability(
                 if (!canInstBeStored(inst))
                     return true;
 
-                switch (inst->getOp())
-                {
-                case kIROp_GetSequentialID:
-                case kIROp_ExtractExistentialValue:
+                // The IR places a hoistable inst by its operands, so a use in another block
+                // gets its own copy only when an operand is replaced there. An example is the
+                // `makeValuePack(p)` of a variadic parameter `p` that we store.
+                if (getIROpInfo(inst->getOp()).isHoistable())
                     return true;
-                }
 
-                return false;
+                return inst->getOp() == kIROp_ExtractExistentialValue;
             };
 
             UseGraph useGraph = UseGraph::from(instToStore, isRelevantUse, isPassthroughInst);
