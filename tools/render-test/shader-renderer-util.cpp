@@ -141,10 +141,24 @@ inline int calcNumMipLevels(TextureType type, Extent3D size)
         textureDesc.mipCount = calcNumMipLevels(textureDesc.type, textureDesc.size);
     }
 
+    // A multisample texture has one mip level.
+    if (isMS)
+    {
+        textureDesc.mipCount = 1;
+    }
+
     // Metal doesn't support mip maps for 1D textures.
-    if ((isMS) || (device->getDeviceType() == DeviceType::Metal &&
-                   (textureDesc.type == TextureType::Texture1D ||
-                    textureDesc.type == TextureType::Texture1DArray)))
+    const DeviceType deviceType = device->getDeviceType();
+    const bool is1D = textureDesc.type == TextureType::Texture1D ||
+                      textureDesc.type == TextureType::Texture1DArray;
+    if (is1D && deviceType == DeviceType::Metal)
+    {
+        textureDesc.mipCount = 1;
+    }
+
+    // WebGPU doesn't support mip maps for 1D textures either. The maximum mip level count of a
+    // "1d" texture is 1 in the WebGPU specification, section "Texture Creation".
+    if (is1D && deviceType == DeviceType::WGPU)
     {
         textureDesc.mipCount = 1;
     }

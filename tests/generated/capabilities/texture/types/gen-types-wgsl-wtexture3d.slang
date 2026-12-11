@@ -10,15 +10,14 @@
 // - Target version for negative test:     None
 //
 
-// Compute test disabled, see https://github.com/shader-slang/slang/issues/8786
 //TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target wgsl
-//DISABLE_TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=POSITIVE_RESULT):
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=POSITIVE_RESULT):
 //DISABLE_TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target None
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
-//TEST_INPUT: RWTexture3D(size=4, content = one):name texHandle
+//TEST_INPUT: RWTexture3D(format=RGBA32Float, mipMaps=1, size=4, content = one):name texHandle
 WTexture3D<float4> texHandle;
 
 [shader("fragment")]

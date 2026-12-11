@@ -11,13 +11,16 @@ genTargetDirectory = "tests/generated/capabilities/texture/types/"
 #
 # Tests specifications for all these types must be specified by
 # backends. See getMetalTests() for a simple example.
+#
+# A WTexture input uses the format RGBA32Float and one mip level. WebGPU needs the format of the
+# shader and a single mip level for a storage texture.
 testInputForTestType = {
     "Texture1D<float4>"        : "Texture1D(size=4, content = one)",
     "Texture1DArray<float4>"   : "Texture1D(size=4, content = one, arrayLength=2)",
     "Texture2D<float4>"        : "Texture2D(size=4, content = one)",
     "Texture2DArray<float4>"   : "Texture2D(size=4, content = one, arrayLength=2)",
-    "Texture2DMS<float4>"      : "Texture2D(size=4, content = one, sampleCount = two)",
-    "Texture2DMSArray<float4>" : "Texture2D(size=4, content = one, sampleCount = two, arrayLength=2)",
+    "Texture2DMS<float4>"      : "Texture2D(size=4, content = one, sampleCount = four)",
+    "Texture2DMSArray<float4>" : "Texture2D(size=4, content = one, sampleCount = four, arrayLength=2)",
     "Texture3D<float4>"        : "Texture3D(size=4, content = one)",
     "TextureCube<float4>"      : "TextureCube(size=4, content = one)",
     "TextureCubeArray<float4>" : "TextureCube(size=4, content = one, arrayLength=2)",
@@ -26,8 +29,8 @@ testInputForTestType = {
     "DepthTexture1DArray"   : "Texture1D(format=D32Float, size=4, content = one, arrayLength=2)",
     "DepthTexture2D"        : "Texture2D(format=D32Float, size=4, content = one)",
     "DepthTexture2DArray"   : "Texture2D(format=D32Float, size=4, content = one, arrayLength=2)",
-    "DepthTexture2DMS"      : "Texture2D(format=D32Float, size=4, content = one, sampleCount = two)",
-    "DepthTexture2DMSArray" : "Texture2D(format=D32Float, size=4, content = one, sampleCount = two, arrayLength=2)",
+    "DepthTexture2DMS"      : "Texture2D(format=D32Float, size=4, content = one, sampleCount = four)",
+    "DepthTexture2DMSArray" : "Texture2D(format=D32Float, size=4, content = one, sampleCount = four, arrayLength=2)",
     "DepthTexture3D"        : "Texture3D(format=D32Float, size=4, content = one)",
     "DepthTextureCube"      : "TextureCube(format=D32Float, size=4, content = one)",
     "DepthTextureCubeArray" : "TextureCube(format=D32Float, size=4, content = one, arrayLength=2)",
@@ -36,15 +39,15 @@ testInputForTestType = {
     "RWTexture1DArray<float4>"   : "RWTexture1D(size=4, content = one, arrayLength=2)",
     "RWTexture2D<float4>"        : "RWTexture2D(size=4, content = one)",
     "RWTexture2DArray<float4>"   : "RWTexture2D(size=4, content = one, arrayLength=2)",
-    "RWTexture2DMS<float4>"      : "RWTexture2D(size=4, content = one, sampleCount = two)",
-    "RWTexture2DMSArray<float4>" : "RWTexture2D(size=4, content = one, sampleCount = two, arrayLength=2)",
+    "RWTexture2DMS<float4>"      : "RWTexture2D(size=4, content = one, sampleCount = four)",
+    "RWTexture2DMSArray<float4>" : "RWTexture2D(size=4, content = one, sampleCount = four, arrayLength=2)",
     "RWTexture3D<float4>"        : "RWTexture3D(size=4, content = one)",
 
-    "WTexture1D<float4>"        : "RWTexture1D(size=4, content = one)",
-    "WTexture1DArray<float4>"   : "RWTexture1D(size=4, content = one, arrayLength=2)",
-    "WTexture2D<float4>"        : "RWTexture2D(size=4, content = one)",
-    "WTexture2DArray<float4>"   : "RWTexture2D(size=4, content = one, arrayLength=2)",
-    "WTexture3D<float4>"        : "RWTexture3D(size=4, content = one)",
+    "WTexture1D<float4>"        : "RWTexture1D(format=RGBA32Float, mipMaps=1, size=4, content = one)",
+    "WTexture1DArray<float4>"   : "RWTexture1D(format=RGBA32Float, mipMaps=1, size=4, content = one, arrayLength=2)",
+    "WTexture2D<float4>"        : "RWTexture2D(format=RGBA32Float, mipMaps=1, size=4, content = one)",
+    "WTexture2DArray<float4>"   : "RWTexture2D(format=RGBA32Float, mipMaps=1, size=4, content = one, arrayLength=2)",
+    "WTexture3D<float4>"        : "RWTexture3D(format=RGBA32Float, mipMaps=1, size=4, content = one)",
 
     "FeedbackTexture2D<SAMPLER_FEEDBACK_MIN_MIP>"      : "Texture2D(size=4, content = one)",
     "FeedbackTexture2DArray<SAMPLER_FEEDBACK_MIN_MIP>" : "Texture2D(size=4, content = one, arrayLength=2)",
@@ -140,11 +143,11 @@ def getWgslTests():
     }
 
     tests = {
-        "Texture1D<float4>"        : TestInfo("1.0", 12).disableComputeTest(8786),
+        "Texture1D<float4>"        : TestInfo("1.0", 12),
         "Texture1DArray<float4>"   : TestInfo(None,  13),
         "Texture2D<float4>"        : TestInfo("1.0", 13),
         "Texture2DArray<float4>"   : TestInfo("1.0", 14),
-        "Texture2DMS<float4>"      : TestInfo("1.0", 13).disableComputeTest(8786),
+        "Texture2DMS<float4>"      : TestInfo("1.0", 13),
         "Texture2DMSArray<float4>" : TestInfo(None,  14),
         "Texture3D<float4>"        : TestInfo("1.0", 14),
         "TextureCube<float4>"      : TestInfo("1.0", 3),
@@ -168,11 +171,11 @@ def getWgslTests():
         "RWTexture2DMSArray<float4>" : TestInfo(None,  16),
         "RWTexture3D<float4>"        : TestInfo("1.0", 13).disableComputeTest(8786),
 
-        "WTexture1D<float4>"        : TestInfo("1.0", 21).disableComputeTest(8786),
+        "WTexture1D<float4>"        : TestInfo("1.0", 21),
         "WTexture1DArray<float4>"   : TestInfo(None,  22),
-        "WTexture2D<float4>"        : TestInfo("1.0", 22).disableComputeTest(8786),
-        "WTexture2DArray<float4>"   : TestInfo("1.0", 23).disableComputeTest(8786),
-        "WTexture3D<float4>"        : TestInfo("1.0", 23).disableComputeTest(8786),
+        "WTexture2D<float4>"        : TestInfo("1.0", 22),
+        "WTexture2DArray<float4>"   : TestInfo("1.0", 23),
+        "WTexture3D<float4>"        : TestInfo("1.0", 23),
 
         "FeedbackTexture2D<SAMPLER_FEEDBACK_MIN_MIP>"      : TestInfo(None,  32),
         "FeedbackTexture2DArray<SAMPLER_FEEDBACK_MIN_MIP>" : TestInfo(None,  33),
