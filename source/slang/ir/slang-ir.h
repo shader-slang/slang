@@ -1719,10 +1719,16 @@ struct IRStructField : IRInst
 // *not* contain the keys, because code needs to be able to
 // reference the keys from scopes outside of the struct.
 //
+struct IRTypeLayoutRules;
+
 FIDDLE()
 struct IRStructType : IRType
 {
     FIDDLE(leafInst())
+
+    /// Return the layout selected during storage lowering, or natural layout for a logical struct.
+    IRTypeLayoutRules* getLayoutRules();
+
     IRFilteredInstList<IRStructField> getFields()
     {
         return IRFilteredInstList<IRStructField>(getChildren());
@@ -2282,8 +2288,8 @@ public:
     //
     // Serialized AST tokens also use numeric tags. Changing those assignments requires raising
     // the minimum version so older tags cannot be decoded as different token kinds.
-    const static UInt k_minSupportedModuleVersion = 55;
-    const static UInt k_maxSupportedModuleVersion = 58;
+    const static UInt k_minSupportedModuleVersion = 59;
+    const static UInt k_maxSupportedModuleVersion = 59;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.
