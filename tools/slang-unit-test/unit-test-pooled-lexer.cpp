@@ -14,6 +14,8 @@ SLANG_UNIT_TEST(lexerReadsEmptyTokenRangesAsEndOfFile, NoRenderApi)
     const auto eof = reader.peekToken().as<EndOfFileToken>();
     SLANG_CHECK_ABORT(bool(eof));
     SLANG_CHECK(!eof.getLoc().isValid());
+    SLANG_CHECK(eof.getPool() == nullptr);
+    SLANG_CHECK(eof.getRawToken().is<RawEndOfFile>());
     SLANG_CHECK(reader.advanceIf<EndOfFileToken>().getObject() == eof.getObject());
     SLANG_CHECK(reader.peekToken().getObject() == eof.getObject());
 

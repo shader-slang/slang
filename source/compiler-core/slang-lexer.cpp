@@ -50,11 +50,8 @@ TokenReader::TokenReader(Token const* begin, Token const* end)
     if (!begin)
     {
         SLANG_RELEASE_ASSERT(!end);
-        // An unbacked span has no token from which to obtain a pool.
-        static TokenPool emptySpanPool;
-        static const auto emptySpanEnd = emptySpanPool.createEndOfFile();
-        m_endOfFile = emptySpanEnd;
-        m_nextToken = emptySpanEnd;
+        m_endOfFile = Token::getUnbackedEndOfFile();
+        m_nextToken = m_endOfFile;
         return;
     }
 

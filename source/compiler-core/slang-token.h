@@ -179,7 +179,8 @@ private:
 /// can have leading trivia. The location and spellings refer to the raw token.
 /// The flags describe logical whitespace, which may change during preprocessing
 /// independently of the physical trivia.
-/// The token borrows its shared record from the pool and keeps its own location and flags.
+/// The token keeps its own location and flags. A pool normally owns the shared record.
+/// A reader without a token array uses a static EOF record with no pool.
 struct Token
 {
     static constexpr LexemeType type = LexemeTypes::Token;
@@ -246,7 +247,9 @@ struct Token
 
 private:
     friend class TokenPool;
+    friend struct TokenReader;
 
+    static Token getUnbackedEndOfFile();
     const TokenObj* m_object = nullptr;
     SourceLoc m_loc;
     TokenFlags m_flags = 0;

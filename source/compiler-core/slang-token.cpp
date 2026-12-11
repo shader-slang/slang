@@ -243,6 +243,15 @@ Token TokenPool::splitRightShift(OpRshToken token)
     return createToken(second, {}, token.getTrailingTrivia().getObjects());
 }
 
+Token Token::getUnbackedEndOfFile()
+{
+    static const LexemeObj lexeme(nullptr, TokenType::EndOfFile, {}, {}, nullptr);
+    static const TokenObj object(&lexeme, {}, {}, 0);
+    Token token;
+    token.m_object = &object;
+    return token;
+}
+
 TriviaList Token::getLeadingTrivia() const
 {
     if (!m_object)
