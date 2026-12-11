@@ -153,6 +153,28 @@ inline void slang_destroyObjectThunk(SlangObjectHeader* object)
     destroy(static_cast<T*>(object));
 }
 
+// What `slang_destroyObject` keeps track of on each thread: how deeply its calls are nested,
+// and the objects whose destruction it has put off, the one queued last first.
+struct SlangDestroyState
+{
+    int depth = 0;
+    SlangObjectHeader* pending = nullptr;
+};
+
+inline SlangDestroyState& slang_getDestroyState()
+{
+    static thread_local SlangDestroyState state;
+    return state;
+}
+
+// Destroys the object that was queued last.
+inline void slang_destroyQueuedObject(SlangDestroyState& state)
+{
+    SlangObjectHeader* object = state.pending;
+    state.pending = (SlangObjectHeader*)intptr_t(object->rc.load(std::memory_order_relaxed));
+    reinterpret_cast<SlangDestroyObjectFunc>(object->rtti)(object);
+}
+
 // Runs `destroy` on an object whose last reference was released. The objects that this
 // releases in turn, such as the rest of a long linked list, are destroyed as well, without
 // overflowing the stack however long the chain is.
@@ -163,36 +185,82 @@ inline void slang_destroyObject(SlangObjectHeader* object, SlangDestroyObjectFun
     // nodes would therefore nest a million calls, so we bound the nesting depth: an object that
     // is reached at the bound is queued, and the outermost call destroys the queued objects
     // once its own object is destroyed.
-    static thread_local int depth = 0;
-    static thread_local SlangObjectHeader* pending = nullptr;
-    const int kMaxDestroyDepth = 64;
-    if (depth >= kMaxDestroyDepth)
+    SlangDestroyState& state = slang_getDestroyState();
+    const int kMaxDestroyDepth = 32;
+    if (state.depth >= kMaxDestroyDepth)
     {
-        // Nothing refers to a queued object any more, so nothing reads its header. We use the
-        // header as the list node: the count holds the link to the next queued object, and the
-        // type information pointer holds the destroy function to run on this one.
-        object->rc.store(int64_t(intptr_t(pending)), std::memory_order_relaxed);
+        // Nothing refers to a queued object any more, and its destroy function has not started,
+        // so nothing reads its header. We use the header as the list node: the count holds the
+        // link to the next queued object, and the type information pointer holds the destroy
+        // function to run on this one.
+        object->rc.store(int64_t(intptr_t(state.pending)), std::memory_order_relaxed);
         object->rtti = reinterpret_cast<void*>(destroy);
-        pending = object;
+        state.pending = object;
         return;
     }
 
-    depth++;
+    state.depth++;
     destroy(object);
 
-    // Only the outermost call drains the queue, because the stack is at its shallowest there.
+    // The outermost call drains the queue, because the stack is at its shallowest there.
     // Destroying a queued object can queue further objects, which the same loop then destroys,
     // so the loop ends when no object is left.
-    if (depth == 1)
+    if (state.depth == 1)
     {
-        while (pending)
-        {
-            SlangObjectHeader* next = pending;
-            pending = (SlangObjectHeader*)intptr_t(next->rc.load(std::memory_order_relaxed));
-            reinterpret_cast<SlangDestroyObjectFunc>(next->rtti)(next);
-        }
+        while (state.pending)
+            slang_destroyQueuedObject(state);
     }
-    depth--;
+    state.depth--;
+}
+
+// Prepares `object`, whose last reference was released, for the `__deinit` of its class. The
+// destroy function of a class that declares `__deinit` calls this function, then the
+// deinitializer, then `slang_endDeinit`.
+inline void slang_beginDeinit(SlangObjectHeader* object)
+{
+    // The deinitializer is a method of the object, so its code may retain and release `this`,
+    // for example when it passes `this` to a function that keeps it in a local variable. The
+    // destroy function holds one reference while the deinitializer runs, so that such a
+    // release does not bring the count to zero and destroy the object a second time. We store
+    // the count rather than add to it because `slang_destroyObject` uses the count of a queued
+    // object as a link.
+    object->rc.store(1, std::memory_order_relaxed);
+}
+
+// Checks that the `__deinit` of `object` left no reference to the object behind, and ends the
+// program with an error if it did.
+inline void slang_endDeinit(SlangObjectHeader* object, const char* className)
+{
+    // A deinitializer that stored `this`, say in a global variable or in a field of another
+    // object, leaves a reference to an object that is about to be freed. The count tells:
+    // only the reference that `slang_beginDeinit` set up may be left. A thread that the
+    // deinitializer handed `this` to has to be done with it before the deinitializer returns,
+    // which is also what makes its updates of the count visible here.
+    //
+    // A reference can also be left in an object that the deinitializer released but that is
+    // not destroyed yet. Consider a deinitializer that wraps `this` in a `Box` for a call and
+    // drops the box afterwards. When the nesting of `slang_destroyObject` is at its bound, the
+    // box is queued and still holds its reference here. The objects that this deinitializer
+    // queued are the ones queued last, so we destroy queued objects until the count is back
+    // to one.
+    SlangDestroyState& state = slang_getDestroyState();
+    while (object->rc.load(std::memory_order_relaxed) != 1 && state.pending)
+        slang_destroyQueuedObject(state);
+    if (object->rc.load(std::memory_order_relaxed) == 1)
+        return;
+
+    // The program cannot continue: the object must not be freed while something refers to it,
+    // and it cannot live on, because its deinitializer has already run. We end the process
+    // with `_Exit` rather than `abort` so that every platform reports the same exit code and
+    // none opens a dialog. `_Exit` does not write out buffered output, so we flush what the
+    // program has printed so far, and then the error.
+    fflush(nullptr);
+    fprintf(
+        stderr,
+        "error: `__deinit` of class `%s` stored a reference to `this`, which is being destroyed\n",
+        className);
+    fflush(stderr);
+    _Exit(1);
 }
 
 // Adds one reference to `object` and returns the new count. A null reference is ignored.

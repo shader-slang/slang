@@ -431,6 +431,14 @@ static ModuleWideOperandUseClassification classifyModuleWideOperandUse(IRUse* us
     if (isDebugInfoInst(user))
         return ModuleWideOperandUseClassification::Ignored;
 
+    // A `keepAliveUntilHere` marker says where the lifetime of a local variable ends, and is
+    // not an operation of the program. Lowering names the value of the variable with a `load`,
+    // which SSA construction replaces with the value when it can, so neither the marker nor a
+    // `load` that only markers use reads the variable: `T items[2];` in a generic function
+    // reads nothing when its scope ends.
+    if (user->getOp() == kIROp_KeepAliveUntilHere || isLoadForKeepAliveMarker(user))
+        return ModuleWideOperandUseClassification::Ignored;
+
     // `getAliasableInstructions` follows each alias-producing instruction to its eventual users.
     // We therefore defer read/write classification until one of those users consumes the alias.
     if (isAliasable(user))

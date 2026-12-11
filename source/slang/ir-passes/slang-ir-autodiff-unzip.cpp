@@ -729,9 +729,7 @@ struct UnzippingContext
 
     void splitParameterBlock(IRBlock* paramBlock, IRBlock* primalBlock, IRBlock* diffBlock)
     {
-        List<IRParam*> fwdParams;
-        for (auto param : paramBlock->getParams())
-            fwdParams.add(param);
+        auto fwdParams = collectParams(paramBlock);
 
         // Split the parameters into two and insert them into the
         // appropriate blocks.

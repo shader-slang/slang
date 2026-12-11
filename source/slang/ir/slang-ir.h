@@ -2278,8 +2278,8 @@ public:
     // we raise it when an existing instruction changes meaning: an older module gives a value of
     // a class the `class` instruction itself as its type, where this compiler expects a
     // `ClassRef` of that instruction.
-    const static UInt k_minSupportedModuleVersion = 50;
-    const static UInt k_maxSupportedModuleVersion = 50;
+    const static UInt k_minSupportedModuleVersion = 51;
+    const static UInt k_maxSupportedModuleVersion = 51;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

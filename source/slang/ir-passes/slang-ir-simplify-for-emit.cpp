@@ -23,6 +23,7 @@ struct SimplifyForEmitContext : public InstPassBase
     TargetRequest* targetReq;
     InstWorkList followUpWorkList;
     InstHashSet followUpWorkListSet;
+    ExplicitOwnershipContext ownershipContext;
 
     void addToFollowUpWorkList(IRInst* inst)
     {
@@ -167,7 +168,7 @@ struct SimplifyForEmitContext : public InstPassBase
         // An aggregate that holds counted references is released after the last use that
         // `insertExplicitOwnership` saw. A duplicate placed at a later user of the element
         // would read the aggregate after that release, so such an element stays where it is.
-        if (holdsCountedReferences(inst->getOperand(0)->getDataType()))
+        if (holdsCountedReferences(ownershipContext, inst->getOperand(0)->getDataType()))
             return;
 
         // Create a duplicate for each use site.

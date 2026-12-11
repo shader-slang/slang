@@ -1493,6 +1493,30 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
             m_writer->emit(">()");
             return true;
         }
+    case kIROp_BeginDeinit:
+        {
+            m_writer->emit("slang_beginDeinit(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(")");
+            return true;
+        }
+    case kIROp_EndDeinit:
+        {
+            // The error that the prelude reports for a deinitializer that stored `this` names
+            // the class as the program spells it. A module whose names were stripped has only
+            // the name that the class has in the generated code.
+            auto classType = getReferencedClassDataType(inst->getOperand(0)->getDataType());
+            SLANG_RELEASE_ASSERT(classType);
+            String className = getName(classType);
+            if (auto nameHint = classType->findDecoration<IRNameHintDecoration>())
+                className = nameHint->getName();
+            m_writer->emit("slang_endDeinit(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(", ");
+            emitStringLiteral(className);
+            m_writer->emit(")");
+            return true;
+        }
     case kIROp_SizedBufferToUnsizedBuffer:
         {
             // Both forms are prelude aggregates. The unsized value retains only

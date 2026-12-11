@@ -295,6 +295,15 @@ bool isNonAccessingInst(IRInst* inst)
 {
     if (isDebugInfoInst(inst))
         return true;
+
+    // Lowering marks where a local variable goes out of scope, and where an assignment replaces
+    // its value, with a `keepAliveUntilHere` of a `load` of the variable. The marker is not an
+    // operation of the program, so `T result; result = a;` does not read `result` before it is
+    // assigned: the ownership pass releases the null reference that an unassigned variable
+    // holds.
+    if (isLoadForKeepAliveMarker(inst))
+        return true;
+
     switch (inst->getOp())
     {
     case kIROp_LiveRangeStart:
