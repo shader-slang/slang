@@ -305,27 +305,29 @@ bool isNonAccessingInst(IRInst* inst)
     }
 }
 
-// Return the struct or class type that `type` names, looking through the `specialize` that a
-// generic type uses for itself, or null if `type` names neither.
+// Return the struct that `type` names or the class that `type` refers to an instance of, looking
+// through the `specialize` that a generic type uses for itself, or null if `type` is neither.
 IRInst* getAggregateTypeOfFields(IRType* type)
 {
     IRInst* resolved = type;
+    if (auto classRefType = as<IRClassRefType>(resolved))
+        resolved = classRefType->getClassDataType();
     if (auto specialize = as<IRSpecialize>(resolved))
     {
         if (auto generic = as<IRGeneric>(specialize->getBase()))
             resolved = findInnerMostGenericReturnVal(generic);
     }
-    if (as<IRStructType>(resolved) || as<IRClassType>(resolved))
+    if (as<IRStructType>(resolved) || as<IRClassDataType>(resolved))
         return resolved;
     return nullptr;
 }
 
-// Return the fields of `aggregateType`, a struct or class type.
+// Return the fields of `aggregateType`, a struct or a class.
 IRFilteredInstList<IRStructField> getFieldsOfAggregate(IRInst* aggregateType)
 {
     if (auto structType = as<IRStructType>(aggregateType))
         return structType->getFields();
-    return cast<IRClassType>(aggregateType)->getFields();
+    return cast<IRClassDataType>(aggregateType)->getFields();
 }
 
 // Return the struct type whose marked fields are the slots of storage of type `type` that
@@ -877,7 +879,7 @@ HashSet<IRInst*> findConstructedValueOrigins(IRFunc* func, IRInst* constructedTy
     HashSet<IRInst*> origins;
     for (auto block : func->getBlocks())
     {
-        if (as<IRClassType>(constructedType))
+        if (as<IRClassDataType>(constructedType))
         {
             for (auto inst : block->getChildren())
             {
@@ -1058,7 +1060,7 @@ struct SpecializedTypeClassifier
                 kind = memberKind;
         };
 
-        if (as<IRClassType>(type))
+        if (as<IRClassRefType>(type))
         {
             kind = HeldReferenceKind::Required;
         }
@@ -1105,10 +1107,16 @@ IRType* getTypeOfCheckedPart(IRDeferredClassReferenceCheck* check)
     IRType* type = check->getStorageType();
     for (UInt i = kFirstKeyOperandOfDeferredCheck; i < check->getOperandCount(); i++)
     {
-        if (!as<IRStructType>(type) && !as<IRClassType>(type))
+        // The storage of a class under construction is the instance that the reference refers
+        // to. Only the storage as a whole can be one, because a field that holds a reference
+        // is a single slot; see `collectSlots`.
+        IRInst* aggregateType = type;
+        if (auto classRefType = as<IRClassRefType>(type))
+            aggregateType = classRefType->getClassDataType();
+        if (!as<IRStructType>(aggregateType) && !as<IRClassDataType>(aggregateType))
             return nullptr;
         IRType* fieldType = nullptr;
-        for (auto field : getFieldsOfAggregate(type))
+        for (auto field : getFieldsOfAggregate(aggregateType))
         {
             if (field->getKey() == check->getOperand(i))
             {

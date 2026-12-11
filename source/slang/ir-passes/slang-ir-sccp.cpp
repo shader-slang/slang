@@ -1728,7 +1728,7 @@ struct SCCPContext
             switch (child->getOp())
             {
             case kIROp_StructType:
-            case kIROp_ClassType:
+            case kIROp_ClassDataType:
             case kIROp_InterfaceType:
             case kIROp_WitnessTable:
                 changed |= applyOnScope(child);

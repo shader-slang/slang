@@ -5466,11 +5466,12 @@ IRStructType* IRBuilder::createStructType()
     return structType;
 }
 
-IRClassType* IRBuilder::createClassType()
+IRClassDataType* IRBuilder::createClassDataType()
 {
-    IRClassType* classType = createInst<IRClassType>(this, kIROp_ClassType, getTypeKind());
-    addGlobalValue(this, classType);
-    return classType;
+    IRClassDataType* classDataType =
+        createInst<IRClassDataType>(this, kIROp_ClassDataType, getTypeKind());
+    addGlobalValue(this, classDataType);
+    return classDataType;
 }
 
 IREnumType* IRBuilder::createEnumType(IRType* tagType)
@@ -5904,9 +5905,9 @@ IRInst* IRBuilder::emitFieldExtract(IRInst* base, IRInst* fieldKey)
 
 IRInst* IRBuilder::emitFieldExtract(IRType* type, IRInst* base, IRInst* field)
 {
-    // A field of a class is storage in a heap object, not part of the class-typed value, so it is
-    // read with a `load` from `emitFieldAddress` on the reference instead.
-    SLANG_ASSERT(!as<IRClassType>(base->getDataType()));
+    // A field of a class is storage in a heap object, not part of the reference to the object,
+    // so it is read with a `load` from `emitFieldAddress` on the reference instead.
+    SLANG_ASSERT(!as<IRClassRefType>(base->getDataType()));
 
     auto inst = createInst<IRFieldExtract>(this, kIROp_FieldExtract, type, base, field);
 
@@ -5952,14 +5953,15 @@ IRInst* IRBuilder::emitFieldAddress(IRInst* basePtr, IRInst* fieldKey)
     {
         valueType = ptrLikeType->getElementType();
     }
-    else if (auto classType = as<IRClassType>(basePtrType))
+    else if (auto classRefType = as<IRClassRefType>(basePtrType))
     {
-        // A class-typed value refers to its object, so its fields are addressed through it.
-        valueType = classType;
+        // A class reference refers to an object, so the fields of the object are addressed
+        // through it.
+        valueType = classRefType->getClassDataType();
     }
     // A struct and a class both hold their fields as `IRStructField` children, so we look up the
     // field the same way for either.
-    SLANG_RELEASE_ASSERT(as<IRStructType>(valueType) || as<IRClassType>(valueType));
+    SLANG_RELEASE_ASSERT(as<IRStructType>(valueType) || as<IRClassDataType>(valueType));
     IRType* resultType = nullptr;
     for (auto child : valueType->getChildren())
     {
@@ -5987,7 +5989,7 @@ IRInst* IRBuilder::emitFieldAddress(IRType* type, IRInst* base, IRInst* field)
 
     // The fields of a class are addressed through the class reference itself. A pointer to a
     // variable that holds the reference only addresses the variable, not the object.
-    SLANG_ASSERT(!isPtrToClassType(base->getDataType()));
+    SLANG_ASSERT(!isPtrToClassRefType(base->getDataType()));
 
     // Propagate pointer address space if it is available on base.
     type = maybePropagateAddressSpace(this, base, type);
@@ -8066,7 +8068,7 @@ static bool shouldFoldInstIntoUses(IRDumpContext* context, IRInst* inst)
     switch (inst->getOp())
     {
     case kIROp_StructType:
-    case kIROp_ClassType:
+    case kIROp_ClassDataType:
     case kIROp_GLSLShaderStorageBufferType:
     case kIROp_InterfaceType:
         return false;
@@ -8530,7 +8532,7 @@ static void dumpInstBody(IRDumpContext* context, IRInst* inst)
 
     case kIROp_WitnessTable:
     case kIROp_StructType:
-    case kIROp_ClassType:
+    case kIROp_ClassDataType:
     case kIROp_GLSLShaderStorageBufferType:
     case kIROp_SPIRVAsm:
         dumpIRParentInst(context, inst);
@@ -8748,7 +8750,7 @@ bool isNominalOp(IROp op)
     switch (op)
     {
     case kIROp_StructType:
-    case kIROp_ClassType:
+    case kIROp_ClassDataType:
     case kIROp_GLSLShaderStorageBufferType:
     case kIROp_InterfaceType:
     case kIROp_Generic:

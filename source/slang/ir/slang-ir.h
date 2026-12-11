@@ -1729,8 +1729,12 @@ struct IRStructType : IRType
     }
 };
 
+// A class is represented the same way as a struct: a parent instruction that contains the
+// fields of one instance. A value never has this type; a value that refers to an instance has
+// the type `IRClassRefType` of it.
+//
 FIDDLE()
-struct IRClassType : IRType
+struct IRClassDataType : IRType
 {
     FIDDLE(leafInst())
     IRFilteredInstList<IRStructField> getFields()
@@ -2270,9 +2274,12 @@ public:
     // their node IDs can be decoded as different AST classes. We also raise it when the compiler
     // starts to rely on content that every module of the new version has and older modules
     // lack, such as the destroy function that semantic checking adds to each class, or the
-    // `DeferredClassReferenceCheck` that a generic carries for the code that specializes it.
-    const static UInt k_minSupportedModuleVersion = 49;
-    const static UInt k_maxSupportedModuleVersion = 49;
+    // `DeferredClassReferenceCheck` that a generic carries for the code that specializes it. And
+    // we raise it when an existing instruction changes meaning: an older module gives a value of
+    // a class the `class` instruction itself as its type, where this compiler expects a
+    // `ClassRef` of that instruction.
+    const static UInt k_minSupportedModuleVersion = 50;
+    const static UInt k_maxSupportedModuleVersion = 50;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

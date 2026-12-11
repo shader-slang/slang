@@ -312,7 +312,7 @@ void NativeCallMarshallingContext::marshalManagedValueToNativeResultValue(
         SLANG_UNREACHABLE("out and ref types should be handled before reaching here.");
         break;
     case kIROp_StringType:
-    case kIROp_ClassType:
+    case kIROp_ClassRefType:
         SLANG_UNREACHABLE(
             "isFunctionSignatureValidForNativeCall and isComMethodSignatureValidForNativeCall "
             "reject managed native results.");

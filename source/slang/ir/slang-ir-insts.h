@@ -4162,7 +4162,7 @@ $(type_info.return_type) $(type_info.method_name)(
     IRStructType* createStructType();
 
     // Create an initially empty `class` type.
-    IRClassType* createClassType();
+    IRClassDataType* createClassDataType();
 
     // Create an an `enum` type with the given tag type.
     IREnumType* createEnumType(IRType* tagType);
