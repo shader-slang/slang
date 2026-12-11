@@ -454,7 +454,12 @@ const char* getLayoutName(IRTypeLayoutRuleName name)
 
 void maybeAddPhysicalTypeDecoration(IRBuilder& builder, IRInst* type, TypeLoweringConfig config)
 {
-    if (config.lowerToPhysicalType)
+    if (!config.lowerToPhysicalType)
+        return;
+
+    if (auto structType = as<IRStructType>(type))
+        builder.addPhysicalStructDecorations(structType, config.layoutRuleName);
+    else
         builder.addPhysicalTypeDecoration(type);
 }
 
@@ -833,10 +838,20 @@ struct LoweredElementTypeContext
                         loweredFieldTypeInfo.loweredType = builder.getVoidType();
                         continue;
                     }
-                    builder.createStructField(
+                    auto storageField = builder.createStructField(
                         loweredType,
                         field->getKey(),
                         loweredFieldTypeInfo.loweredType);
+                    if (config.lowerToPhysicalType && target->shouldEmitSPIRVDirectly())
+                    {
+                        if (auto placed = field->getKey()->findDecoration<IRPackOffsetDecoration>())
+                        {
+                            builder.addOffsetDecoration(
+                                storageField,
+                                config.layoutRuleName,
+                                placed->getByteOffset());
+                        }
+                    }
                     fieldId++;
                 }
             }

@@ -1975,9 +1975,12 @@ local insts = {
 				nameHint = { struct_name = "NameHintDecoration", operands = { { "nameOperand", "IRStringLit" } } },
 			},
 			{
-				PhysicalType = {
-					struct_name = "PhysicalTypeDecoration",
-					min_operands = 1,
+				PhysicalType = { struct_name = "PhysicalTypeDecoration" },
+			},
+			{
+				PhysicalLayoutRule = {
+					struct_name = "PhysicalLayoutRuleDecoration",
+					operands = { { "layoutRuleOperand", "IRIntLit" } },
 				},
 			},
 			{
@@ -2367,13 +2370,14 @@ local insts = {
 			},
 			{
 				SizeAndAlignment = {
-					-- A `[SizeAndAlignment(l,s,a)]` decoration is attached to a type to indicate that is has size `s` and alignment
-					-- `a` under layout rules `l`.
+					-- Cache the allocation size and alignment for a layout rule. Store the occupied extent
+					-- when it differs from the allocation size.
 					struct_name = "SizeAndAlignmentDecoration",
 					operands = {
 						{ "layoutNameOperand" },
 						{ "sizeOperand", "IRIntLit" },
 						{ "alignmentOperand", "IRIntLit" },
+						{ "occupiedExtentOperand", "IRIntLit", optional = true },
 					},
 				},
 			},

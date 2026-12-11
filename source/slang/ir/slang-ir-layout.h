@@ -43,6 +43,10 @@ struct IRSizeAndAlignment
 
     IRIntegerValue size = 0;
 
+    // Layout queries also return the extent covered by the fields of a struct.
+    // Explicit field offsets can make this differ from the size used for allocation.
+    IRIntegerValue occupiedExtent = 0;
+
     // Used for an unsized array as a final struct member
     const static IRIntegerValue kIndeterminateSize = std::numeric_limits<IRIntegerValue>::min();
 

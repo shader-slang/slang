@@ -913,5 +913,6 @@ return {
 	["keepAliveUntilHere"] = 937,
 	["generateComposite"] = 938,
 	["mapComposite"] = 939,
-	["Decoration.loopIndependentIterations"] = 940
+	["Decoration.loopIndependentIterations"] = 940,
+	["Decoration.PhysicalLayoutRule"] = 941
 }

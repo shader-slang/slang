@@ -931,6 +931,11 @@ FIDDLE()
 struct IRPackOffsetDecoration : IRDecoration
 {
     FIDDLE(leafInst())
+
+    IRIntegerValue getByteOffset()
+    {
+        return (getIntVal(getRegisterOffset()) * 4 + getIntVal(getComponentOffset())) * 4;
+    }
 };
 
 FIDDLE()
@@ -4938,9 +4943,27 @@ $(type_info.return_type) $(type_info.method_name)(
     IRVarLayout* getVarLayout(List<IRInst*> const& operands);
     IREntryPointLayout* getEntryPointLayout(IRVarLayout* paramsLayout, IRVarLayout* resultLayout);
 
+    void addOffsetDecoration(IRStructField* field, IRTypeLayoutRuleName rule, IRIntegerValue offset)
+    {
+        addDecoration(
+            field,
+            kIROp_OffsetDecoration,
+            getIntValue(getIntType(), IRIntegerValue(rule)),
+            getIntValue(getIntType(), offset));
+    }
+
     void addPhysicalTypeDecoration(IRInst* value)
     {
-        addDecoration(value, kIROp_PhysicalTypeDecoration);
+        addDecorationIfNotExist(value, kIROp_PhysicalTypeDecoration);
+    }
+
+    void addPhysicalStructDecorations(IRStructType* type, IRTypeLayoutRuleName layoutRule)
+    {
+        addPhysicalTypeDecoration(type);
+        addDecoration(
+            type,
+            kIROp_PhysicalLayoutRuleDecoration,
+            getIntValue(getIntType(), IRIntegerValue(layoutRule)));
     }
 
     void addAlignedAddressDecoration(IRInst* value, IRInst* alignment)

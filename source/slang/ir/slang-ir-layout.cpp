@@ -87,6 +87,21 @@ IRIntegerValue getIntegerValueFromInst(IRInst* inst)
     return as<IRIntLit>(inst)->value.intVal;
 }
 
+static IROffsetDecoration* findOffsetDecorationForLayout(
+    IRStructField* field,
+    IRTypeLayoutRuleName layoutName)
+{
+    for (auto decorInst : field->getDecorations())
+    {
+        if (auto decor = as<IROffsetDecoration>(decorInst))
+        {
+            if (decor->getLayoutName() == layoutName)
+                return decor;
+        }
+    }
+    return nullptr;
+}
+
 Result IRTypeLayoutRules::calcSizeAndAlignment(
     TargetRequest* targetReq,
     IRType* type,
@@ -141,6 +156,7 @@ Result IRTypeLayoutRules::calcSizeAndAlignment(
         {
             auto structType = cast<IRStructType>(type);
             IRSizeAndAlignment structLayout;
+            IRIntegerValue occupiedExtent = 0;
             IRIntegerValue offset = 0;
             IRIntegerValue lastFieldAlignment = 0;
             IRType* lastFieldType = NULL;
@@ -176,30 +192,25 @@ Result IRTypeLayoutRules::calcSizeAndAlignment(
                 structLayout.alignment =
                     std::max(structLayout.alignment, fieldTypeLayout.alignment);
 
-                IRIntegerValue fieldOffset = structLayout.size;
-                if (auto module = type->getModule())
+                // Buffer lowering may have already placed this field for the requested rule.
+                // Its offset does not advance the allocation cursor for implicit fields.
+                auto fieldOffset = structLayout.size;
+                if (auto placed = findOffsetDecorationForLayout(field, ruleName))
+                    fieldOffset = placed->getOffset();
+                else if (auto module = type->getModule())
                 {
-                    // If we are in a situation where attaching new
-                    // decorations is possible, then we want to
-                    // cache the field offset on the IR field
-                    // instruction.
-                    //
                     IRBuilder builder(module);
-
-                    auto intType = builder.getIntType();
-                    builder.addDecoration(
-                        field,
-                        kIROp_OffsetDecoration,
-                        builder.getIntValue(intType, (IRIntegerValue)ruleName),
-                        builder.getIntValue(intType, fieldOffset));
+                    builder.addOffsetDecoration(field, ruleName, fieldOffset);
                 }
-                if (!seenFinalUnsizedArrayField)
-                    structLayout.size += fieldTypeLayout.size;
+                const auto fieldSize = seenFinalUnsizedArrayField ? 0 : fieldTypeLayout.size;
+                occupiedExtent = std::max(occupiedExtent, fieldOffset + fieldSize);
+                structLayout.size += fieldSize;
                 offset = structLayout.size;
                 lastFieldType = field->getFieldType();
                 lastFieldAlignment = fieldTypeLayout.alignment;
             }
             *outSizeAndAlignment = alignCompositeElement(structLayout);
+            outSizeAndAlignment->occupiedExtent = occupiedExtent;
             return SLANG_OK;
         }
         break;
@@ -579,6 +590,16 @@ IRSizeAndAlignmentDecoration* findSizeAndAlignmentDecorationForLayout(
     return nullptr;
 }
 
+IRTypeLayoutRules* IRStructType::getLayoutRules()
+{
+    if (!findDecoration<IRPhysicalTypeDecoration>())
+        return IRTypeLayoutRules::getNatural();
+
+    auto rule = findDecoration<IRPhysicalLayoutRuleDecoration>();
+    SLANG_RELEASE_ASSERT(rule);
+    return IRTypeLayoutRules::get(IRTypeLayoutRuleName(rule->getLayoutRuleOperand()->getValue()));
+}
+
 Result getSizeAndAlignment(
     TargetRequest* targetReq,
     IRTypeLayoutRules* rules,
@@ -588,6 +609,8 @@ Result getSizeAndAlignment(
     if (auto decor = findSizeAndAlignmentDecorationForLayout(type, rules->ruleName))
     {
         *outSizeAndAlignment = IRSizeAndAlignment(decor->getSize(), (int)decor->getAlignment());
+        auto extent = decor->getOccupiedExtentOperand();
+        outSizeAndAlignment->occupiedExtent = extent ? extent->getValue() : decor->getSize();
         return SLANG_OK;
     }
 
@@ -599,6 +622,8 @@ Result getSizeAndAlignment(
 
     IRSizeAndAlignment sizeAndAlignment;
     SLANG_RETURN_ON_FAIL(rules->calcSizeAndAlignment(targetReq, type, &sizeAndAlignment));
+    if (!as<IRStructType>(type))
+        sizeAndAlignment.occupiedExtent = sizeAndAlignment.size;
 
     if (auto module = type->getModule())
     {
@@ -606,32 +631,21 @@ Result getSizeAndAlignment(
 
         auto intType = builder.getIntType();
         auto int64Type = builder.getInt64Type();
-        builder.addDecoration(
-            type,
-            kIROp_SizeAndAlignmentDecoration,
+        IRInst* operands[] = {
             builder.getIntValue(intType, (IRIntegerValue)rules->ruleName),
             builder.getIntValue(int64Type, sizeAndAlignment.size),
-            builder.getIntValue(intType, sizeAndAlignment.alignment));
+            builder.getIntValue(intType, sizeAndAlignment.alignment),
+            nullptr};
+        Int operandCount = 3;
+        if (sizeAndAlignment.occupiedExtent != sizeAndAlignment.size)
+            operands[operandCount++] =
+                builder.getIntValue(int64Type, sizeAndAlignment.occupiedExtent);
+        builder.addDecoration(type, kIROp_SizeAndAlignmentDecoration, operands, operandCount);
     }
 
     *outSizeAndAlignment = sizeAndAlignment;
     return SLANG_OK;
 }
-IROffsetDecoration* findOffsetDecorationForLayout(
-    IRStructField* field,
-    IRTypeLayoutRuleName layoutName)
-{
-    for (auto decorInst : field->getDecorations())
-    {
-        if (auto decor = as<IROffsetDecoration>(decorInst))
-        {
-            if (decor->getLayoutName() == layoutName)
-                return decor;
-        }
-    }
-    return nullptr;
-}
-
 Result getOffset(
     TargetRequest* targetReq,
     IRTypeLayoutRules* rules,

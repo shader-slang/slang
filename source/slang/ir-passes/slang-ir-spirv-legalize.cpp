@@ -173,7 +173,7 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
             inst->getElementType(),
             builder.getIntValue(builder.getUIntType(), elementSize.getStride()));
         const auto structType = builder.createStructType();
-        builder.addPhysicalTypeDecoration(structType);
+        builder.addPhysicalStructDecorations(structType, layoutRules->ruleName);
         const auto arrayKey = builder.createStructKey();
         builder.createStructField(structType, arrayKey, arrayType);
         IRSizeAndAlignment structSize;
@@ -251,7 +251,6 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         IRBuilder builder(parameterGroupType);
         builder.setInsertBefore(parameterGroupType);
         auto structType = builder.createStructType();
-        builder.addPhysicalTypeDecoration(structType);
         addToWorkList(structType);
         StringBuilder sb;
         sb << "cbuffer_";
@@ -271,6 +270,7 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
             (UInt)bufferTypeOperands.getCount(),
             bufferTypeOperands.getArrayView().getBuffer()));
         auto rules = getTypeLayoutRuleForBuffer(m_sharedContext->m_targetProgram, newCbType);
+        builder.addPhysicalStructDecorations(structType, rules->ruleName);
         IRSizeAndAlignment sizeAlignment;
         getSizeAndAlignment(m_sharedContext->m_targetRequest, rules, structType, &sizeAlignment);
         return WrappedCBufferElementInfo{structType, key, newCbType};
@@ -2307,7 +2307,7 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         {
             structType = builder.createStructType();
             builder.addNameHintDecoration(structType, toSlice("AbortMessage"));
-            builder.addPhysicalTypeDecoration(structType);
+            builder.addPhysicalStructDecorations(structType, IRTypeLayoutRuleName::Natural);
             for (auto fieldType : fieldTypes)
                 builder.createStructField(structType, builder.createStructKey(), fieldType);
             m_abortMessageTypes.add(typeKey, structType);
@@ -2911,6 +2911,11 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
             auto wrapperStruct = builder.createStructType();
             auto key = builder.createStructKey();
             builder.createStructField(wrapperStruct, key, structType);
+
+            // The wrapper stores the same block at byte zero.
+            builder.addPhysicalStructDecorations(
+                wrapperStruct,
+                structType->getLayoutRules()->ruleName);
 
             // Copy the block decoration from the inner struct to the wrapper
             if (structType->findDecorationImpl(kIROp_SPIRVBlockDecoration))
