@@ -46,8 +46,8 @@ struct TokenSpan
 /// A reader over a token array that repeats EOF when it reaches the end.
 struct TokenReader
 {
-    /// Constructs a reader without an array. Its lookahead is empty.
-    TokenReader() = default;
+    /// Constructs an empty reader that reports EOF.
+    TokenReader();
 
     /// Reads a span, or reports EOF for a default-constructed span.
     explicit TokenReader(TokenSpan const& tokens)

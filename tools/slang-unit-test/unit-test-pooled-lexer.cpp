@@ -1,9 +1,13 @@
+// The tests cover reads of individual lexemes and tokens with trivia. They
+// reconstruct spelling and locations, check which occurrences share storage,
+// and verify the order of newline markers and EOF.
+
 #include "compiler-core/slang-lexer.h"
 #include "unit-test/slang-unit-test.h"
 
 using namespace Slang;
 
-SLANG_UNIT_TEST(lexerReadsDefaultTokenSpanAsEndOfFile, NoRenderApi)
+SLANG_UNIT_TEST(lexerReadsEmptyTokenRangesAsEndOfFile, NoRenderApi)
 {
     TokenReader reader{TokenSpan{}};
     SLANG_CHECK(reader.isAtEnd());
@@ -12,6 +16,12 @@ SLANG_UNIT_TEST(lexerReadsDefaultTokenSpanAsEndOfFile, NoRenderApi)
     SLANG_CHECK(!eof.getLoc().isValid());
     SLANG_CHECK(reader.advanceIf<EndOfFileToken>().getObject() == eof.getObject());
     SLANG_CHECK(reader.peekToken().getObject() == eof.getObject());
+
+    TokenReader empty;
+    SLANG_CHECK(empty.isAtEnd());
+    SLANG_CHECK(empty.peekToken().getObject() == eof.getObject());
+    SLANG_CHECK(empty.advanceToken().getObject() == eof.getObject());
+    SLANG_CHECK(empty.peekToken().getObject() == eof.getObject());
 }
 
 SLANG_UNIT_TEST(lexerKeepsBothSpellingsOfMacroTerminator, NoRenderApi)

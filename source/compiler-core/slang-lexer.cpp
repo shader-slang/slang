@@ -39,6 +39,11 @@ TokenSpan::TokenSpan()
 {
 }
 
+TokenReader::TokenReader()
+    : TokenReader(nullptr, nullptr)
+{
+}
+
 TokenReader::TokenReader(Token const* begin, Token const* end)
     : m_cursor(begin), m_end(end)
 {
