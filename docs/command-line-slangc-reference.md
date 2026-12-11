@@ -1618,6 +1618,7 @@ A capability describes an optional feature that a target may or may not support.
 * `GL_ARB_shader_image_load_store` : enables the GL_ARB_shader_image_load_store extension 
 * `GL_ARB_shader_image_size` : enables the GL_ARB_shader_image_size extension 
 * `GL_ARB_texture_multisample` : enables the GL_ARB_texture_multisample extension 
+* `GL_ARB_texture_cube_map_array` : enables the GL_ARB_texture_cube_map_array extension 
 * `GL_ARB_shader_texture_image_samples` : enables the GL_ARB_shader_texture_image_samples extension 
 * `GL_ARB_sparse_texture` : enables the GL_ARB_sparse_texture extension 
 * `GL_ARB_sparse_texture2` : enables the GL_ARB_sparse_texture2 extension 

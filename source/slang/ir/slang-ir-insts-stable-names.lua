@@ -911,5 +911,8 @@ return {
 	["beginDeinit"] = 935,
 	["endDeinit"] = 936,
 	["keepAliveUntilHere"] = 937,
-	["Type.ClassRef"] = 938
+	["generateComposite"] = 938,
+	["mapComposite"] = 939,
+	["Decoration.loopIndependentIterations"] = 940,
+	["Type.ClassRef"] = 941
 }

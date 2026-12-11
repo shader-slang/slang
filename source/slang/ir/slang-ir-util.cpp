@@ -1974,6 +1974,36 @@ IRInst* emitLoopBlocks(
     return loopParam;
 }
 
+IRBlock* splitBlockAt(IRInsertLoc insertLoc)
+{
+    IRBuilder builder(insertLoc.getInst());
+    builder.setInsertBefore(insertLoc.getInst());
+    if (insertLoc.getMode() == IRInsertLoc::Mode::Before)
+    {
+        auto newBlock = builder.emitBlock();
+        for (auto inst = insertLoc.getInst(); inst;)
+        {
+            auto nextInst = inst->getNextInst();
+            inst->insertAtEnd(newBlock);
+            inst = nextInst;
+        }
+        return newBlock;
+    }
+    if (insertLoc.getMode() == IRInsertLoc::Mode::AtEnd)
+    {
+        // Nothing to split, just return a new block.
+        return builder.emitBlock();
+    }
+    else if (insertLoc.getMode() == IRInsertLoc::Mode::AtStart)
+    {
+        return insertLoc.getBlock();
+    }
+    else
+    {
+        SLANG_UNIMPLEMENTED_X("splitBlockAt: unsupported insert loc mode");
+    }
+}
+
 void sortBlocksInFunc(IRGlobalValueWithCode* func)
 {
     auto order = getReverseMirroredPostorder(func);

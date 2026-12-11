@@ -4347,14 +4347,23 @@ IRInst* IRBuilder::emitDefaultConstruct(
         }
     case kIROp_StructType:
         {
+            // Fields of the same type share one default value. A struct that repeats a field
+            // type at every level of nesting then takes a number of instructions that follows
+            // the number of levels, not the number of leaf fields.
+            Dictionary<IRType*, IRInst*> fieldTypeToDefaultValue;
             List<IRInst*> elements;
             auto structType = as<IRStructType>(actualType);
             for (auto field : structType->getFields())
             {
                 auto fieldType = field->getFieldType();
-                auto inner = emitDefaultConstruct(fieldType, fallback, leafPolicy);
-                if (!inner)
-                    return nullptr;
+                IRInst* inner = nullptr;
+                if (!fieldTypeToDefaultValue.tryGetValue(fieldType, inner))
+                {
+                    inner = emitDefaultConstruct(fieldType, fallback, leafPolicy);
+                    if (!inner)
+                        return nullptr;
+                    fieldTypeToDefaultValue.add(fieldType, inner);
+                }
                 elements.add(inner);
             }
             return emitMakeStruct(type, elements);
