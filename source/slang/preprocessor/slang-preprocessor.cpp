@@ -3995,15 +3995,8 @@ static void HandleDefineDirective(PreprocessorDirectiveContext* context)
 
         case TokenType::EndOfFile:
         case TokenType::EndOfDirective:
-            // The end of the current line/file ends the directive, and serves
-            // as the end-of-file marker for the macro's definition as well.
-            //
-            token = context->m_preprocessor->tokenPool->createToken(
-                TokenType::EndOfFile,
-                token.getLogicalSpelling(),
-                token.getLoc(),
-                token.getFlags());
-            macro->tokens.add(token);
+            // Macro expansion reads the replacement list as a token stream ending in EOF.
+            macro->tokens.add(context->m_preprocessor->tokenPool->createEndOfFileAt(token));
             break;
         }
         break;

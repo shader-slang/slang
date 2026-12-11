@@ -2,6 +2,11 @@
 #ifndef SLANG_PREPROCESSOR_H_INCLUDED
 #define SLANG_PREPROCESSOR_H_INCLUDED
 
+// `preprocessSource` uses the caller's services to expand directives and macros.
+// It returns a token list and reports any language selection through its output
+// parameters. Callbacks can collect file dependencies and other information
+// during preprocessing.
+
 #include "compiler-core/slang-include-system.h"
 #include "compiler-core/slang-lexer.h"
 #include "core/slang-basic.h"

@@ -372,6 +372,13 @@ public:
     /// Creates an EOF occurrence with no trivia.
     EndOfFileToken createEndOfFile(SourceLoc loc = {}, TokenFlags flags = 0);
 
+    /// Represents the end of a token range at `boundary`.
+    ///
+    /// `boundary` must be a token from this pool. An existing EOF is returned as supplied.
+    /// For other kinds, the EOF keeps the location, flags, spellings, and name of
+    /// `boundary` and has no trivia.
+    Token createEndOfFileAt(Token boundary);
+
     /// Returns the unconsumed second `>` from a `>>` token in this pool.
     ///
     /// Requires logical spelling `>>` and a physical spelling of at least two bytes

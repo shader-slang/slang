@@ -48,6 +48,8 @@ struct TokenReader
 {
     /// Constructs a reader without an array. Its lookahead is empty.
     TokenReader() = default;
+
+    /// Reads a span, or reports EOF for a default-constructed span.
     explicit TokenReader(TokenSpan const& tokens)
         : TokenReader(tokens.begin(), tokens.end())
     {
@@ -59,8 +61,9 @@ struct TokenReader
 
     /// Reads up to, but does not consume, the token at `end`.
     ///
-    /// Both pointers refer to entries in the same array. At `end` the reader
-    /// reports EOF with that entry's spelling, location, and flags.
+    /// Both pointers are null for an empty span without storage. Otherwise they refer to
+    /// entries in the same array, and the reader reports EOF with the spelling, location,
+    /// and flags of the entry at `end`.
     TokenReader(Token const* begin, Token const* end);
     struct ParsingCursor
     {

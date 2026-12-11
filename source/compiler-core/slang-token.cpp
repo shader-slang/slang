@@ -209,6 +209,22 @@ EndOfFileToken TokenPool::createEndOfFile(SourceLoc loc, TokenFlags flags)
     return createToken(TokenType::EndOfFile, UnownedStringSlice(), loc, flags).as<EndOfFileToken>();
 }
 
+Token TokenPool::createEndOfFileAt(Token boundary)
+{
+    SLANG_ASSERT(boundary.getPool() == this);
+    if (boundary.is<EndOfFileToken>())
+        return boundary;
+
+    auto lexeme = createLexeme(
+        TokenType::EndOfFile,
+        boundary.getPhysicalSpelling(),
+        boundary.getLogicalSpelling(),
+        boundary.getLoc(),
+        boundary.getFlags(),
+        boundary.getNameOrNull());
+    return createToken(lexeme.as<RawToken>());
+}
+
 Token TokenPool::splitRightShift(OpRshToken token)
 {
     SLANG_RELEASE_ASSERT(token.getPool() == this);

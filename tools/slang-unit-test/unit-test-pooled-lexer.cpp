@@ -3,6 +3,37 @@
 
 using namespace Slang;
 
+SLANG_UNIT_TEST(lexerReadsDefaultTokenSpanAsEndOfFile, NoRenderApi)
+{
+    TokenReader reader{TokenSpan{}};
+    SLANG_CHECK(reader.isAtEnd());
+    const auto eof = reader.peekToken().as<EndOfFileToken>();
+    SLANG_CHECK_ABORT(bool(eof));
+    SLANG_CHECK(!eof.getLoc().isValid());
+    SLANG_CHECK(reader.advanceIf<EndOfFileToken>().getObject() == eof.getObject());
+    SLANG_CHECK(reader.peekToken().getObject() == eof.getObject());
+}
+
+SLANG_UNIT_TEST(lexerKeepsBothSpellingsOfMacroTerminator, NoRenderApi)
+{
+    TokenPool pool;
+    const auto loc = SourceLoc::fromRaw(10);
+    const auto physical = toSlice("\\\n\n");
+    const auto logical = toSlice("\n");
+    const auto flags = TokenFlag::AtStartOfLine;
+    const auto lexeme = pool.createLexeme(TokenType::EndOfDirective, physical, logical, loc, flags);
+    const auto delimiter = pool.createToken(lexeme.as<RawToken>());
+    const auto eof = pool.createEndOfFileAt(delimiter);
+
+    SLANG_CHECK(eof.is<EndOfFileToken>());
+    SLANG_CHECK(eof.getPhysicalSpelling() == physical);
+    SLANG_CHECK(eof.getLogicalSpelling() == logical);
+    SLANG_CHECK(eof.getSpellingRange().begin == loc);
+    SLANG_CHECK(eof.getSpellingRange().end == loc + physical.getLength());
+    SLANG_CHECK(eof.getFlags() == flags);
+    SLANG_CHECK(pool.createEndOfFileAt(eof).getObject() == eof.getObject());
+}
+
 SLANG_UNIT_TEST(lexerPooledValues, NoRenderApi)
 {
     TokenPool pool;

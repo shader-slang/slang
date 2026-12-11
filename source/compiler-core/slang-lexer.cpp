@@ -42,25 +42,24 @@ TokenSpan::TokenSpan()
 TokenReader::TokenReader(Token const* begin, Token const* end)
     : m_cursor(begin), m_end(end)
 {
-    SLANG_RELEASE_ASSERT(begin);
-    SLANG_RELEASE_ASSERT(end);
-    auto endToken = *end;
-    m_endOfFile = endToken;
-    if (!endToken.is<EndOfFileToken>())
+    if (!begin)
     {
-        // Macro arguments can end at a comma or closing parenthesis in a larger
-        // stream. The reader uses that delimiter's location for diagnostics on
-        // missing input while it reports EOF to clients parsing the argument.
-        auto pool = endToken.getPool();
+        SLANG_RELEASE_ASSERT(!end);
+        // An unbacked span has no token from which to obtain a pool.
+        static TokenPool emptySpanPool;
+        static const auto emptySpanEnd = emptySpanPool.createEndOfFile();
+        m_endOfFile = emptySpanEnd;
+        m_nextToken = emptySpanEnd;
+        return;
+    }
+
+    SLANG_RELEASE_ASSERT(end);
+    m_endOfFile = *end;
+    if (!end->is<EndOfFileToken>())
+    {
+        auto pool = end->getPool();
         SLANG_RELEASE_ASSERT(pool);
-        auto lexeme = pool->createLexeme(
-            TokenType::EndOfFile,
-            endToken.getPhysicalSpelling(),
-            endToken.getLogicalSpelling(),
-            endToken.getLoc(),
-            endToken.getFlags(),
-            endToken.getNameOrNull());
-        m_endOfFile = pool->createToken(lexeme.as<RawToken>());
+        m_endOfFile = pool->createEndOfFileAt(*end);
     }
     _updateLookaheadToken();
 }
