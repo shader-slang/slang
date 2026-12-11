@@ -317,12 +317,10 @@ public:
     /// Set the content as a string
     void setContents(const String& content);
 
-    /// Return the contents of `rawBlob` decoded to UTF-8 with any leading Unicode
-    /// Byte-Order-Marker removed. This is the canonical "raw file bytes -> source text" transform:
-    /// a UTF-8 file with no BOM is returned unchanged (same blob), while a BOM-prefixed or
-    /// non-UTF-8 file is decoded into a fresh blob. Both `setContents` and any other consumer that
-    /// needs BOM-free source text from an on-disk blob should route through here so the decode
-    /// lives in exactly one place.
+    /// Decodes `rawBlob` to UTF-8 and removes any leading byte-order mark.
+    ///
+    /// A UTF-8 file without a byte-order mark keeps its original blob. A fresh
+    /// blob has a readable NUL after its counted bytes.
     static ComPtr<ISlangBlob> decodeContentBlob(ISlangBlob* rawBlob);
 
     /// Calculate a display path -> can canonicalize if necessary
@@ -629,11 +627,6 @@ struct SourceManager
     SourceFile* findSourceFileByPath(const String& name) const;
     /// Find a source file by path recursively.
     SourceFile* findSourceFileByPathRecursively(const String& name) const;
-
-    /// Searches this manager, and then the parent to see if can find a match
-    SourceFile* findSourceFileByContentRecursively(const char* text);
-    /// Find the source file that contains *the memory* text points to.
-    SourceFile* findSourceFileByContent(const char* text) const;
 
     /// Get the file system associated with this source manager
     ISlangFileSystemExt* getFileSystemExt() const { return m_fileSystemExt; }

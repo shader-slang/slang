@@ -47,9 +47,13 @@ static UnownedStringSlice _getSlice(ID3DBlob* blob)
     return StringUtil::getSlice((ISlangBlob*)blob);
 }
 
+/// Handles FXC's include callbacks for one compilation.
+///
+/// FXC borrows each buffer until it calls Close. For a nested include, FXC can
+/// pass the parent buffer's address to Open. We track the buffer FXC received
+/// because SourceFile may store a separate copy.
 struct FxcIncludeHandler : ID3DInclude
 {
-
     STDMETHOD(Open)
     (D3D_INCLUDE_TYPE includeType,
      LPCSTR fileName,
@@ -58,42 +62,33 @@ struct FxcIncludeHandler : ID3DInclude
      UINT* outSize) override
     {
         SLANG_UNUSED(includeType);
-        // NOTE! The pParentData means the *text* of any previous include.
-        // In order to work out what *path* that came from, we need to seach which source file it
-        // came from, and use it's path
+        const Index parentIndex = parentData ? findOpenInclude(parentData) : -1;
+        const String& parentPath =
+            parentIndex < 0 ? m_rootPathInfo.foundPath : m_openIncludes[parentIndex].path;
 
-        // Assume the root pathInfo initially
-        PathInfo includedFromPathInfo = m_rootPathInfo;
-
-        // Lets try and find the parent source if there is any
-        if (parentData)
-        {
-            SourceFile* foundSourceFile =
-                m_system.getSourceManager()->findSourceFileByContentRecursively(
-                    (const char*)parentData);
-            if (foundSourceFile)
-            {
-                includedFromPathInfo = foundSourceFile->getPathInfo();
-            }
-        }
-
-        String path(fileName);
         PathInfo pathInfo;
         ComPtr<ISlangBlob> blob;
-
         SLANG_RETURN_ON_FAIL(
-            m_system.findAndLoadFile(path, includedFromPathInfo.foundPath, pathInfo, blob));
+            m_system.findAndLoadFile(String(fileName), parentPath, pathInfo, blob));
 
-        // Return the data
         *outData = blob->getBufferPointer();
         *outSize = (UINT)blob->getBufferSize();
+        // FXC can omit Close for an empty include returned with a null pointer.
+        if (*outData)
+            m_openIncludes.add(OpenInclude{_Move(blob), _Move(pathInfo.foundPath)});
 
         return S_OK;
     }
 
-    STDMETHOD(Close)(LPCVOID pData) override
+    STDMETHOD(Close)(LPCVOID data) override
     {
-        SLANG_UNUSED(pData);
+        if (!data)
+            return S_OK;
+        const Index includeIndex = findOpenInclude(data);
+        SLANG_RELEASE_ASSERT(includeIndex >= 0);
+        // Removing the last element leaves its value in the list's storage.
+        m_openIncludes[includeIndex] = {};
+        m_openIncludes.removeAt(includeIndex);
         return S_OK;
     }
     FxcIncludeHandler(
@@ -105,7 +100,28 @@ struct FxcIncludeHandler : ID3DInclude
     }
 
     PathInfo m_rootPathInfo;
+
+private:
+    /// Keeps the bytes given to FXC together with the path used to load them.
+    struct OpenInclude
+    {
+        ComPtr<ISlangBlob> blob;
+        String path;
+    };
+
+    /// Finds the latest open that returned this address, even if the blob was reused.
+    Index findOpenInclude(const void* data) const
+    {
+        for (Index i = m_openIncludes.getCount() - 1; i >= 0; --i)
+        {
+            if (m_openIncludes[i].blob->getBufferPointer() == data)
+                return i;
+        }
+        return -1;
+    }
+
     IncludeSystem m_system;
+    List<OpenInclude> m_openIncludes;
 };
 
 class FXCDownstreamCompiler : public DownstreamCompilerBase
