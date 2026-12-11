@@ -1719,10 +1719,16 @@ struct IRStructField : IRInst
 // *not* contain the keys, because code needs to be able to
 // reference the keys from scopes outside of the struct.
 //
+struct IRTypeLayoutRules;
+
 FIDDLE()
 struct IRStructType : IRType
 {
     FIDDLE(leafInst())
+
+    /// Return the layout selected during storage lowering, or natural layout for a logical struct.
+    IRTypeLayoutRules* getLayoutRules();
+
     IRFilteredInstList<IRStructField> getFields()
     {
         return IRFilteredInstList<IRStructField>(getChildren());
@@ -2271,8 +2277,8 @@ public:
     // starts to rely on content that every module of the new version has and older modules
     // lack, such as the destroy function that semantic checking adds to each class, or the
     // `DeferredClassReferenceCheck` that a generic carries for the code that specializes it.
-    const static UInt k_minSupportedModuleVersion = 50;
-    const static UInt k_maxSupportedModuleVersion = 51;
+    const static UInt k_minSupportedModuleVersion = 52;
+    const static UInt k_maxSupportedModuleVersion = 52;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.
