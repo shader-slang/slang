@@ -5723,8 +5723,20 @@ IRInst* IRBuilder::emitDiffParamRef(IRType* type, IRInst* param)
     return inst;
 }
 
+/// Assert that `ptr` is not a class reference, which a `load` cannot read through.
+static void assertLoadOperandIsNotClassRef(IRInst* ptr)
+{
+    // A class reference is not a pointer to a value: no value has the type of the object that
+    // it refers to, and the fields of the object are read with a `load` from
+    // `emitFieldAddress` on the reference. A variable that holds a reference has the type
+    // `Ptr(ClassRef(C))`, and a `load` from it stays valid.
+    SLANG_ASSERT(!as<IRClassRefType>(unwrapAttributedType(ptr->getDataType())));
+}
+
 IRInst* IRBuilder::emitLoad(IRType* type, IRInst* ptr)
 {
+    assertLoadOperandIsNotClassRef(ptr);
+
     auto inst = createInst<IRLoad>(this, kIROp_Load, type, ptr);
 
     addInst(inst);
@@ -5733,6 +5745,8 @@ IRInst* IRBuilder::emitLoad(IRType* type, IRInst* ptr)
 
 IRInst* IRBuilder::emitLoad(IRType* type, IRInst* ptr, IRInst* align)
 {
+    assertLoadOperandIsNotClassRef(ptr);
+
     auto inst = createInst<IRLoad>(this, kIROp_Load, type, ptr, getAttr(kIROp_AlignedAttr, align));
 
     addInst(inst);
@@ -5741,6 +5755,8 @@ IRInst* IRBuilder::emitLoad(IRType* type, IRInst* ptr, IRInst* align)
 
 IRInst* IRBuilder::emitLoad(IRType* type, IRInst* ptr, ArrayView<IRInst*> attributes)
 {
+    assertLoadOperandIsNotClassRef(ptr);
+
     ShortList<IRInst*> params;
     params.add(ptr);
     params.addRange(attributes);
