@@ -3824,6 +3824,7 @@ static bool _shouldAddDownstreamValidationOption(
     case SLANG_CUDA_SOURCE:
     case SLANG_METAL:
     case SLANG_GLSL:
+    case SLANG_WGSL:
         break;
     default:
         return false;

@@ -1,5 +1,7 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when the WGSL output is valid.
+// The `override` variables of the output are not substituted before Tint converts the module.
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation): -target wgsl -entry computeMain -stage compute
 //TEST:SIMPLE_EX(filecheck=GLSL): -lang glsl tests/spirv/specialization-constant.slang -target glsl
 //TEST:SIMPLE(filecheck=GLSL): -target glsl
 //TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/spirv/specialization-constant.slang -target spirv
