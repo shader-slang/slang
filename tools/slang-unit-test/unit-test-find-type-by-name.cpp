@@ -1,5 +1,6 @@
 // unit-test-find-type-by-name.cpp
 
+#include "core/slang-string.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -551,10 +552,15 @@ struct ExistentialReflectionFixture
     slang::IModule* module = nullptr;
     slang::ProgramLayout* layout = nullptr;
 
-    // Loads the same declarations under `version`; only proper-type consumers apply its policy.
+    // Load a module whose source language version differs from the reflection session's version.
     void initialize(SlangLanguageVersion version)
     {
-        const char* source = R"(
+        StringBuilder source;
+        if (version == SLANG_LANGUAGE_VERSION_202C)
+            source << "#language slang 2026\n";
+        else
+            source << "#language slang 202c\n";
+        source << R"(
             public interface IFoo {}
             public interface IRefined : IFoo {}
             public interface IGeneric<T> {}
@@ -567,6 +573,12 @@ struct ExistentialReflectionFixture
             public T identity<T>(T value) { return value; }
             public int constrained<T : IFoo>(T value) { return 0; }
         )";
+        if (version == SLANG_LANGUAGE_VERSION_202C)
+        {
+            // The module's version permits a field to use implicit boxing even while the
+            // session requires explicit boxes in reflection queries.
+            source << "public struct ImplicitBox { IFoo value; }\n";
+        }
         SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
             slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef())));
         slang::CompilerOptionEntry languageVersion = {};
@@ -587,7 +599,7 @@ struct ExistentialReflectionFixture
         module = session->loadModuleFromSourceString(
             "existentialReflectionConsumers",
             "existential-reflection-consumers.slang",
-            source,
+            source.getBuffer(),
             diagnostics.writeRef());
         if (!module)
         {
@@ -837,6 +849,15 @@ SLANG_UNIT_TEST(existentialBoxReflectionProperTypeConsumers, NoRenderApi)
         auto box = layout->findTypeByName("dyn IFoo");
         SLANG_CHECK_ABORT(raw != nullptr);
         SLANG_CHECK_ABORT(box != nullptr);
+        if (version == SLANG_LANGUAGE_VERSION_202C)
+        {
+            auto implicitBox = layout->findTypeByName("ImplicitBox");
+            SLANG_CHECK_ABORT(implicitBox != nullptr);
+            SLANG_CHECK_ABORT(implicitBox->getFieldCount() == 1);
+            auto field = implicitBox->getFieldByIndex(0);
+            SLANG_CHECK_ABORT(field != nullptr);
+            SLANG_CHECK(field->getType() == box);
+        }
 
         // Function calls open boxed arguments; raw metadata must enter through the same rule.
         auto refined = layout->findTypeByName("IRefined");

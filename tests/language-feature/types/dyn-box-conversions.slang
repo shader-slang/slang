@@ -186,7 +186,7 @@ void computeMain()
     FieldHolder holder = FieldHolder();
     outputBuffer[11] = holder.value.getValue();
 
-    // Replacing the upcast package must not replace the original derived box.
+    // Assigning to `directBase` leaves the payload in `derived` unchanged.
     directBase = First(99);
     outputBuffer[12] = derived.getValue();
     outputBuffer[13] = directBase.getValue();

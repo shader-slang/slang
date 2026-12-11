@@ -697,8 +697,9 @@ static void collectDepthOutputSemantics(
     }
 }
 
-/// Recursively walk `paramDeclRef` and add any existential specialization parameters to
-/// `ioSpecializationParams`.
+/// Append the existential payload slots introduced by a shader parameter.
+///
+/// Returns false if finding the parameter's slots exceeds the supported type nesting depth.
 static bool _collectExistentialSpecializationParamsRec(
     ASTBuilder* astBuilder,
     SpecializationParams& ioSpecializationParams,
@@ -706,8 +707,11 @@ static bool _collectExistentialSpecializationParamsRec(
     DiagnosticSink* sink,
     UInt recursionDepth);
 
-/// Recursively walk `type` and add any existential specialization parameters to
-/// `ioSpecializationParams`.
+/// Append the existential payload slots introduced by `type`.
+///
+/// Each box contributes one slot. An array shares the slots of its element type and a parameter
+/// group uses the slots in its contents. A structure contributes the slots from its instance
+/// fields in declaration order. Returns false if traversal exceeds the supported nesting depth.
 static bool _collectExistentialSpecializationParamsRec(
     ASTBuilder* astBuilder,
     SpecializationParams& ioSpecializationParams,
@@ -3622,8 +3626,11 @@ RefPtr<ComponentType> createUnspecializedGlobalAndEntryPointsComponentType(
 
 /// Check an existential box specialization argument and return its payload's interface conformance.
 ///
-/// Interface constraints and conjunctions cannot supply stored data, even when a reflexive subtype
-/// query would succeed. The argument must name a proper type conforming to the boxed interface.
+/// The argument must name a proper type conforming to the boxed interface. The dynamic-dispatch
+/// marker from `ISession::getDynamicType` is also valid because it leaves the payload type to be
+/// selected at run time.
+/// An interface contract only describes conformance, and a conjunction combines contracts.
+/// Neither can provide the payload of a box.
 /// This function diagnoses invalid arguments to `sink` and returns null.
 /// This function uses `parameterLoc` for API type arguments without expressions.
 static SubtypeWitness* checkExistentialBoxSpecializationArg(

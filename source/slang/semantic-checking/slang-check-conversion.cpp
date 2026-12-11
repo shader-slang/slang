@@ -2466,9 +2466,11 @@ bool SemanticsVisitor::_coerce(
         }
     }
 
-    // Packing a box requires a witness for its payload, rather than a conformance to the box.
-    // For a box upcast, we check the interface refinement to determine whether conversion is
-    // possible. We then open the box and compose the payload's conformance proof.
+    // For an ordinary upcast, we look for a subtype witness between the two value types.
+    // For box packing, we look for a conformance from the value's type to the target interface.
+    // If the value is already boxed, we look for a refinement between the two interfaces.
+    // When building the upcast expression, we open the box and compose that refinement
+    // with the payload's conformance.
     auto fromBoxType = as<ExistentialBoxType>(fromType);
     auto toBoxType = as<ExistentialBoxType>(toType);
     auto witnessSubType = fromType.type;
@@ -3469,9 +3471,9 @@ Expr* SemanticsVisitor::createExistentialBoxUpcastExpr(
     //     dyn IBase base = makeDerived();
     //
     // Opening the call result needs a temporary so its payload and witness come from one
-    // evaluation. We place these bindings in a fresh scope at the conversion itself. Adding
-    // them to an enclosing expression's existing bindings would introduce additional hoisting.
-    // Initializer coercion can also run after expression checking has closed its temporary scope.
+    // evaluation. We place the binding at the conversion so `makeDerived()` runs where the
+    // converted expression is evaluated. Initializer coercion can also run after expression
+    // checking has closed the enclosing temporary scope.
     ExprLocalScope localScope;
     SemanticsVisitor visitor = withExprLocalScope(&localScope);
 

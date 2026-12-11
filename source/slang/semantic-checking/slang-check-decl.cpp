@@ -10955,9 +10955,14 @@ static bool doesWitnessLookupPathContainInheritance(
     // If inheritance linearization selects `Value : IDerived : IBase<int> : IRoot`, only the
     // `IBase<int> : IRoot` requirement owns the nested `Value : IRoot` table. The requirement
     // through `IBase<float>` shares the inheritance declaration, but records the selected proof
-    // instead of another table. We retain the owning interface application when comparing them.
-    // A requirement lookup and a lexical refinement reference can select that same requirement;
-    // projecting it from its lexical parent gives both references the ordinary canonical form.
+    // instead of another table. The requirement's declaration and the specialized interface
+    // that declares it together identify the step in the proof.
+    //
+    // Inheritance facets use canonical interface types. For a lookup-backed reference,
+    // `LookupDeclRef::_getBaseOverride` also gets the interface declaration reference from
+    // the canonical type at the witness's supertype endpoint. We use `getMemberDeclRef` on
+    // those lexical parents so a lookup and a direct refinement can name the same step,
+    // including when one reference spells a generic argument through a type alias.
     auto targetDeclRef = astBuilder->getMemberDeclRef<Decl>(
         targetInheritanceDeclRef.getParent(),
         targetInheritanceDeclRef.getDecl());
@@ -10966,8 +10971,6 @@ static bool doesWitnessLookupPathContainInheritance(
     {
         if (auto declaredSubtypeWitness = as<DeclaredSubtypeWitness>(currentWitness))
         {
-            // We compare canonical member references so generic arguments remain part of the
-            // requirement identity, including when a non-generic parent gives a direct reference.
             auto witnessDeclRef = declaredSubtypeWitness->getDeclRef();
             auto witnessRequirementDeclRef =
                 astBuilder->getMemberDeclRef(witnessDeclRef.getParent(), witnessDeclRef.getDecl());
@@ -10976,6 +10979,8 @@ static bool doesWitnessLookupPathContainInheritance(
 
             if (auto lookupDeclRef = SubstitutionSet(witnessDeclRef).findLookupDeclRef())
             {
+                // The declaration may have been reached through another requirement. Check
+                // that projection, then follow the proof that supplied it.
                 auto lookupRequirementDeclRef = astBuilder->getMemberDeclRef(
                     lookupDeclRef->getParent(),
                     lookupDeclRef->getDecl());
@@ -20964,6 +20969,8 @@ bool checkDerivativeAttributeImpl(
             {
                 goto error;
             }
+            // We still check the receiver and generic signature after reporting a parameter
+            // mismatch. A derivative association requires all three checks to succeed.
             bool parametersMatch = true;
             for (Index ii = 0; ii < argList.getCount(); ++ii)
             {

@@ -3802,6 +3802,7 @@ static TypeSpec _parseSimpleTypeSpec(Parser* parser)
         // Using `ParseType` avoids the cast heuristics of expression parsing. For example,
         // `typealias T = (IFoo & IBar);` must group the conjunction rather than parse a cast.
         auto openParen = parser->ReadToken(TokenType::LParent);
+        ScopedGenericDepthReset genericDepthScope(parser);
         auto parenExpr = parser->astBuilder->create<ParenExpr>();
         parenExpr->loc = openParen.getLoc();
         parenExpr->base = parser->ParseType();
@@ -9237,9 +9238,9 @@ static bool _isCast(Parser* parser, Expr* expr)
     case TokenType::OpMul:
     case TokenType::OpBitAnd:
         {
-            // Additional parentheses leave a `dyn` type expression ineligible as a binary
-            // operand. We look through them only for the `dyn` case so casts such as
-            // `((dyn IFoo))**value` follow the same rule as `(dyn IFoo)**value`.
+            // A `dyn` type expression cannot be a binary operand, even when surrounded by
+            // parentheses. We classify the expression under those parentheses for the `dyn`
+            // case, so `((dyn IFoo))**value` follows the same rule as `(dyn IFoo)**value`.
             Expr* groupedType = expr;
             while (auto parenExpr = as<ParenExpr>(groupedType))
                 groupedType = parenExpr->base;

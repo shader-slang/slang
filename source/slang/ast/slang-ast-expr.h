@@ -581,8 +581,9 @@ class OpenedExistentialTypeTestExpr : public Expr
 
     /// The target type's conformance to the interface in `value`'s `ExtractExistentialType`.
     ///
-    /// The witness is non-null in a checked expression and may come from an optional constraint.
-    FIDDLE() Val* targetWitness = nullptr;
+    /// The checker supplies this witness when it creates the test. The witness may come from an
+    /// optional constraint.
+    FIDDLE() SubtypeWitness* targetWitness = nullptr;
 };
 
 /// An optional cast of an opened existential payload.
@@ -605,8 +606,9 @@ class OpenedExistentialTypeCastExpr : public Expr
 
     /// The target type's conformance to the interface in `value`'s `ExtractExistentialType`.
     ///
-    /// The witness is non-null in a checked expression and may come from an optional constraint.
-    FIDDLE() Val* targetWitness = nullptr;
+    /// The checker supplies this witness when it creates the cast. The witness may come from an
+    /// optional constraint.
+    FIDDLE() SubtypeWitness* targetWitness = nullptr;
 };
 
 FIDDLE(abstract)

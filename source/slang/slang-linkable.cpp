@@ -933,9 +933,9 @@ Type* ComponentType::getTypeFromString(String const& typeStr, DiagnosticSink* si
     SemanticsVisitor visitor(&sharedSemanticsContext);
     auto errorCountBefore = sink->getErrorCount();
     type = visitor.TranslateTypeNode(typeExpr);
-    // Type lookup also supplies interface metadata to conformance APIs. Default completion must
-    // preserve that category; callers that need stored data perform proper-type coercion
-    // separately.
+    // Reflection type lookup preserves the interface contract for conformance queries. When a
+    // bare generic name has no usable defaults, we keep its declaration metadata so callers can
+    // inspect its parameters and supply their own arguments.
     Type* completedType = nullptr;
     if (visitor.coerceToAliasableTypeImpl(TypeExp(typeExpr, type), &completedType, nullptr))
         type = completedType;
@@ -1097,8 +1097,10 @@ Expr* ComponentType::findDeclFromString(
 
     if (purpose == DeclLookupPurpose::Reflection)
     {
-        // For a generic application, we designate only its function lookup as reflection
-        // metadata. Argument expressions receive no interface-requirement exemption.
+        // Reflection can retrieve the declaration named by `IFoo.method<int>` without choosing
+        // a conforming receiver. We designate the lookup of `IFoo.method`. The arguments are
+        // checked as ordinary expressions, so `IFoo.method<IFoo.getValue()>` still requires a
+        // conforming receiver for `getValue`.
         auto lookupExpr = expr;
         if (auto genericApp = as<GenericAppExpr>(expr))
             lookupExpr = genericApp->functionExpr;
@@ -1201,8 +1203,9 @@ Expr* ComponentType::findDeclFromStringInType(
     rs->baseExpression = typeExpr;
     rs->name = as<VarExpr>(expr)->name;
 
-    // The outer member lookup retrieves metadata, even for an interface requirement without
-    // a conforming type. Nested arguments receive no interface-requirement exemption.
+    // Only the member lookup we just constructed can retrieve an interface requirement without
+    // a conforming receiver. A generic argument can contain its own lookup, which must use
+    // ordinary call checking.
     visitor = visitor.withDeclarationReflectionLookup(rs);
 
     expr = rs;

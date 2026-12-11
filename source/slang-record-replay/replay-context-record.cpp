@@ -709,10 +709,9 @@ void ReplayContext::record(RecordFlag flags, slang::TypeReflection*& type)
         type->getFullName(nameBlob.writeRef());
         const char* typeName = nameBlob ? (const char*)nameBlob->getBufferPointer() : nullptr;
 
-        // Go via decl ref to get to the module that owns the type, and from there its module.
-        // Not all TypeReflections are DeclRefTypes (e.g. basic types), so guard against null.
-        // A box belongs to the module declaring its interface. We unwrap only for that module
-        // query; `typeName` contains the complete boxed type name for lookup during replay.
+        // Playback looks up `typeName` in a recorded module. For a box, use the module
+        // declaring its interface. Keep the `dyn` spelling in `typeName` so lookup recovers
+        // the box and its interface arguments.
         auto owningType = Slang::asInternal(type);
         if (auto boxType = Slang::as<Slang::ExistentialBoxType>(owningType))
             owningType = boxType->getInterfaceType();

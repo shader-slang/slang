@@ -7111,9 +7111,10 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
 
     LoweredValInfo visitAsTypeExpr(AsTypeExpr* expr)
     {
-        // An ordinary cast compares the whole operand type with the target type. We preserve
-        // the l-value until the success block so a property read has the existing evaluation
-        // behavior even when the unresolved generic target specializes to the box type itself.
+        // An unresolved `AsTypeExpr` compares the whole operand type with the target type.
+        // When the operand is a box and a generic target specializes to that same box type,
+        // the cast succeeds with the whole box. We defer a property read until that success path
+        // needs the value.
         auto value = lowerLValueExpr(context, expr->value);
         auto optType = lowerType(context, expr->type);
         SLANG_RELEASE_ASSERT(optType->getOp() == kIROp_OptionalType);

@@ -2619,6 +2619,10 @@ struct TypeReflection
         FloatE5M2 = SLANG_SCALAR_TYPE_FLOAT_E5M2,
     };
 
+    /// Returns the reflected type's kind.
+    ///
+    /// An interface contract and its existential box both report `Kind::Interface`.
+    /// Use `getFullName()` to distinguish `IFoo` from `dyn IFoo`.
     Kind getKind() { return (Kind)spReflectionType_GetKind((SlangReflectionType*)this); }
 
     // only useful if `getKind() == Kind::Struct`
@@ -2717,15 +2721,19 @@ struct TypeReflection
         return spReflectionType_GetResourceAccess((SlangReflectionType*)this);
     }
 
-    /// Returns the type's name without any type-level modifier wrappers
-    /// (`no_diff`, `unorm`, `snorm`, ...). To inspect a modifier on a
-    /// specific declaration, use `findModifier()` on the owning
-    /// `VariableReflection` / `FunctionReflection`.
+    /// Returns the type's short name.
+    ///
+    /// For `dyn IFoo`, the short name is the enclosed interface's name, `IFoo`.
+    /// The name excludes type-level modifiers such as `no_diff`, `unorm`, and `snorm`.
+    /// Use `findModifier()` on the owning `VariableReflection` or `FunctionReflection`
+    /// to inspect a modifier on a declaration.
     char const* getName() { return spReflectionType_GetName((SlangReflectionType*)this); }
 
-    /// Returns the fully-qualified type name without any type-level
-    /// modifier wrappers (`no_diff`, `unorm`, `snorm`, ...). See
-    /// `getName()` for retrieving modifier information.
+    /// Returns the fully qualified type name.
+    ///
+    /// For an existential box, the full name includes the `dyn` spelling.
+    /// The name excludes type-level modifiers. Use `findModifier()` on the owning
+    /// `VariableReflection` or `FunctionReflection` to inspect a modifier on a declaration.
     SlangResult getFullName(ISlangBlob** outNameBlob)
     {
         return spReflectionType_GetFullName((SlangReflectionType*)this, outNameBlob);
@@ -3601,10 +3609,10 @@ struct FunctionReflection
 
         Uses the language-version option of the session that owns this function's declaration,
         as described by `ISession`. A module's `#language` directive does not override that option.
-        Through Slang 2026, the compiler implicitly converts interface metadata to its
-        existential-box type. In Slang 202c, callers must supply explicit `dyn` types.
-        Normal call inference opens existential arguments to infer their payload types.
-        Returns null if the call cannot be resolved.
+        Through Slang 2026, a reflected argument type such as `IFoo` describes an argument of
+        type `dyn IFoo`. In Slang 202c, callers must supply the explicit box type.
+        Call inference can open an existential argument to infer its payload type.
+        Returns null if the call cannot be resolved. This function does not report diagnostics.
      */
     FunctionReflection* specializeWithArgTypes(unsigned int argCount, TypeReflection* const* types)
     {
@@ -3901,7 +3909,7 @@ struct ShaderReflection
     /** Find a type by its name.
 
         An interface name such as `IFoo` identifies the interface contract. Use `dyn IFoo` to
-        look up its existential-box type.
+        look up its existential box type.
     */
     TypeReflection* findTypeByName(const char* name)
     {
@@ -3982,7 +3990,7 @@ struct ShaderReflection
         Uses the program's session language-version option, as described by `ISession`, rather
         than a module's `#language` directive.
         Through Slang 2026, the compiler implicitly converts interface metadata supplied as a
-        type argument to its existential-box type. In Slang 202c, callers must supply an explicit
+        type argument to its existential box type. In Slang 202c, callers must supply an explicit
         box type, such as `dyn IFoo`. Constraints apply directly to the resulting type arguments.
         `FunctionReflection::specializeWithArgTypes` performs call inference, which can open
         existential boxes to infer their payload types.
@@ -4005,6 +4013,11 @@ struct ShaderReflection
             outDiagnostics);
     }
 
+    /// Tests the subtype relationship between two reflected types.
+    ///
+    /// A conformance query takes the interface contract as `superType`. For example, a type
+    /// implementing `IFoo` is a subtype of `IFoo`. The existential box `dyn IFoo` stores a
+    /// conforming value and does not itself conform to `IFoo`.
     bool isSubType(TypeReflection* subType, TypeReflection* superType)
     {
         return spReflection_isSubType(
@@ -4782,7 +4795,8 @@ struct ISession : public ISlangUnknown
         `dyn IFoo` through Slang 2026; in Slang 202c, the caller must supply the explicit box as
         the base.
         An interface contract or existential box cannot itself be a payload argument.
-        Returns null on failure, with diagnostics in `outDiagnostics` when requested.
+        Supply one argument per payload slot. Returns null if the base or a payload type
+        fails semantic checking, with diagnostics in `outDiagnostics` when requested.
      */
     virtual SLANG_NO_THROW TypeReflection* SLANG_MCALL specializeType(
         TypeReflection* type,
@@ -4828,7 +4842,7 @@ struct ISession : public ISlangUnknown
 
     /** Get the mangled name for a type RTTI object.
 
-        For an existential-box type `dyn IFoo`, returns the same name as for its enclosed
+        For an existential box type `dyn IFoo`, returns the same name as for its enclosed
         interface `IFoo`.
      */
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
@@ -4836,7 +4850,7 @@ struct ISession : public ISlangUnknown
 
     /** Get the mangled name for a type witness.
 
-        When `interfaceType` is an existential-box type such as `dyn IFoo`, this function uses
+        When `interfaceType` is an existential box type such as `dyn IFoo`, this function uses
         its enclosed interface `IFoo`. The `type` argument still identifies the conforming type.
      */
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL getTypeConformanceWitnessMangledName(
@@ -4847,7 +4861,7 @@ struct ISession : public ISlangUnknown
     /** Get the sequential ID used to identify a type witness in a dynamic object.
 
         The sequential ID is part of the RTTI bytes returned by `getDynamicObjectRTTIBytes`.
-        This function interprets an existential-box `interfaceType` as its enclosed interface,
+        This function interprets an existential box type passed in `interfaceType` as its interface,
         as described by `getTypeConformanceWitnessMangledName`.
      */
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL getTypeConformanceWitnessSequentialID(
