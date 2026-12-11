@@ -6,10 +6,10 @@
 namespace Slang
 {
 struct IRModule;
-class TargetProgram;
 class DiagnosticSink;
 
-/// Lower `IRResultType<T,E>` types to ordinary `struct`s.
-void lowerResultType(IRModule* module, TargetProgram* targetProgram, DiagnosticSink* sink);
+/// Lower each `IRResultType<T, E>` to a `struct` with a tag, a field of type `T` and a field of
+/// type `E`.
+void lowerResultType(IRModule* module, DiagnosticSink* sink);
 
 } // namespace Slang

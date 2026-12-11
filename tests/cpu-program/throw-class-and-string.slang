@@ -1,10 +1,9 @@
 //TEST:EXECUTABLE:
 
-// The result of a function that `throws` holds either the value or the error. A class reference,
-// a COM reference and a `String` cannot be packed into the bytes of an `AnyValue`, so a result
-// with such a value or error has a field of each type. Most cases create class instances, on
-// the path that returns and on the path that throws, and `main` prints the number of instances
-// that are still alive at the end, which must be zero.
+// The result of a function that `throws` holds the value and the error in a field of each type,
+// so the value and the error can be class references, COM references and strings. Most cases
+// create class instances, on the path that returns and on the path that throws, and `main`
+// prints the number of instances that are still alive at the end, which must be zero.
 
 int64_t liveObjectCount()
 {
@@ -111,6 +110,21 @@ String makeName(int value) throws MakeError
     return "node";
 }
 
+NativeString makeNativeName(int value) throws MakeError
+{
+    if (value < 0)
+        throw MakeError.Missing;
+    return "native";
+}
+
+// A null pointer is a value that the function returns, not an error.
+Ptr<int> findSlot(int value) throws MakeError
+{
+    if (value < 0)
+        throw MakeError.Negative;
+    return nullptr;
+}
+
 int checkedValue(int value) throws ErrorInfo
 {
     if (value < 0)
@@ -199,6 +213,32 @@ void testName(int value)
     }
 }
 
+void testNativeName(int value)
+{
+    do
+    {
+        let name = try makeNativeName(value);
+        printf("native name: %d characters\n", name.getLength());
+    }
+    catch (error: MakeError)
+    {
+        printf("native name: error %d\n", codeOf(error));
+    }
+}
+
+void testNullPointer(int value)
+{
+    do
+    {
+        let slot = try findSlot(value);
+        printf("null pointer: %d\n", int(slot == nullptr));
+    }
+    catch (error: MakeError)
+    {
+        printf("null pointer: error %d\n", codeOf(error));
+    }
+}
+
 void testClassError(int value)
 {
     do
@@ -251,6 +291,10 @@ export __extern_cpp int main()
     testComReference(-9);
     testName(6);
     testName(-6);
+    testNativeName(2);
+    testNativeName(-2);
+    testNullPointer(1);
+    testNullPointer(-1);
     testClassError(7);
     testClassError(-7);
     testClassErrorOfVoidFunction(8);

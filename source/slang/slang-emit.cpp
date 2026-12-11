@@ -1730,11 +1730,8 @@ Result linkAndOptimizeIR(
     // Lower `Result<T,E>` types into ordinary struct types. This must happen
     // after specialization, since otherwise incompatible copies of the lowered
     // result structure are generated.
-    //
-    // This pass depends on getting accurate results from getAnyValueSize(),
-    // and must therefore run after lowering Optional types.
     if (requiredLoweringPassSet.resultType)
-        SLANG_PASS(lowerResultType, targetProgram, sink);
+        SLANG_PASS(lowerResultType, sink);
 
     if (requiredLoweringPassSet.nonVectorCompositeSelect)
     {
