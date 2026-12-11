@@ -236,6 +236,23 @@ void testGlobalVariable()
     printf("  cleared\n");
 }
 
+[noinline]
+void keepCounter(inout Optional<ICounter> slot, ICounter counter)
+{
+    slot = counter;
+}
+
+// The first assignment to a variable that starts out as `none` releases the null reference
+// that the variable holds, which does nothing.
+[noinline]
+void testAssignmentToNone()
+{
+    Optional<ICounter> counter = none;
+    counter = makeCounter(130);
+    keepCounter(counter, makeCounter(131));
+    printf("  kept %d\n", valueOf(counter.value));
+}
+
 struct CounterPair
 {
     ICounter first;
@@ -282,6 +299,8 @@ export __extern_cpp int main()
     testImportedFunction();
     printf("global variable\n");
     testGlobalVariable();
+    printf("assignment to none\n");
+    testAssignmentToNone();
     printf("aggregates\n");
     testAggregates();
     printf("live objects: %d\n", int(liveObjectCount()));

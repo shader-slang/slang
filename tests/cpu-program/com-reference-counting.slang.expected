@@ -43,6 +43,10 @@ global variable
   global 71
   deinit counter 71
   cleared
+assignment to none
+  deinit counter 130
+  kept 131
+  deinit counter 131
 aggregates
   sum 241
   deinit counter 80
