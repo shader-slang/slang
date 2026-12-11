@@ -1,7 +1,7 @@
 // Using SV_VertexID in a fragment shader should produce a proper diagnostic error,
 // not an internal compiler error. SV_VertexID is only valid in vertex shaders.
 
-//TEST:SIMPLE(diag=CHECK): -target spirv -skip-spirv-validation
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 struct VsOutput
 {

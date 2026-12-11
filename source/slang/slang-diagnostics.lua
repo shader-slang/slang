@@ -394,6 +394,12 @@ err(
 )
 
 err(
+    "conflicting-validation-options",
+    136,
+    "'-validate-with-downstream-compiler' cannot be combined with '-skip-spirv-validation', because the first option asks for validation and the second option skips it"
+)
+
+err(
     "unknown-source-language",
     19,
     "unknown source language '~language'",

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK): -target spirv -skip-spirv-validation
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Test that per-primitive semantics used in a vertex output generate a diagnostic.
 // Per-primitive semantics must only appear in 'out primitives' / OutputPrimitives<> parameters.

@@ -1,0 +1,335 @@
+# Skip list for the nightly Slang options workflow, run with the option -minimum-slang-optimization.
+# (.github/workflows/nightly-slang-options.yml)
+#
+# slang-test reads this file with -skip-list. Each entry is a path prefix, the name of a
+# subtest, or the name of a test with its API, such as `tests/a.slang.1` or
+# `tests/a.slang (cpu)`. Everything after '#' is a comment.
+#
+# Each group below starts with the reason that the tests of the group fail with -minimum-slang-optimization.
+
+# tests/autodiff/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/autodiff/array-param.slang (cpu)
+tests/autodiff/array-param.slang (llvm)
+tests/autodiff/coopvec-exp10.slang (cpu)
+tests/autodiff/coopvec-subscript-double.slang (cpu)
+tests/autodiff/coopvec-subscript.slang.2 (cpu)
+tests/autodiff/coopvec.slang.2 (cpu)
+tests/autodiff/cuda-autodiff-capture-values.slang
+tests/autodiff/cuda-autodiff-capture-values.slang.1
+tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang (cpu)
+tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang (llvm)
+tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.1 (cpu)
+tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.1 (llvm)
+tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.2 (cpu)
+tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.2 (llvm)
+tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.3 (cpu)
+tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.3 (llvm)
+tests/autodiff/custom-derivative-through-interface-requirement-shapes.slang (cpu)
+tests/autodiff/custom-derivative-through-interface-requirement-shapes.slang (llvm)
+tests/autodiff/custom-fwd-derivative-through-interface-requirement.slang.5 (cpu)
+tests/autodiff/custom-fwd-derivative-through-interface-requirement.slang.5 (llvm)
+tests/autodiff/custom-fwd-derivative-through-interface-requirement.slang.6 (cpu)
+tests/autodiff/custom-fwd-derivative-through-interface-requirement.slang.6 (llvm)
+tests/autodiff/dynamic-dispatch-primal-substitute.slang (cpu)
+tests/autodiff/dynamic-dispatch-primal-substitute.slang (llvm)
+tests/autodiff/empty-ptr-differential-chain.slang
+tests/autodiff/empty-ptr-differential-chain.slang.1
+tests/autodiff/empty-ptr-differential-chain.slang.2
+tests/autodiff/empty-ptr-differential-chain.slang.3
+tests/autodiff/generic-container-arithmetic-constraint.slang (cpu)
+tests/autodiff/generic-container-arithmetic-constraint.slang (llvm)
+tests/autodiff/generic-inlining.slang (cpu)
+tests/autodiff/generic-inlining.slang (llvm)
+tests/autodiff/imported-interface-requirements.slang (cpu)
+tests/autodiff/imported-interface-requirements.slang (llvm)
+tests/autodiff/reverse-loop-diff-only-2.slang.1
+tests/autodiff/reverse-loop-diff-only-3.slang.1
+tests/autodiff/reverse-loop-diff-only.slang.1
+tests/autodiff/reverse-loop-exit-value-inference-1.slang.1
+tests/autodiff/reverse-loop-higher-order-diff-only.slang.1
+
+# tests/bugs/13074/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/bugs/13074/13074-static-resource-array.slang.1
+tests/bugs/13074/13074-static-resource-array.slang.2
+tests/bugs/13074/13074-static-resource-buffer-kinds.slang
+tests/bugs/13074/13074-static-resource-buffer-kinds.slang.1
+tests/bugs/13074/13074-static-resource-multiple-entry-points.slang
+tests/bugs/13074/13074-static-resource-namespace.slang
+tests/bugs/13074/13074-static-resource-nested-array.slang
+tests/bugs/13074/13074-static-resource-nested-array.slang.1
+tests/bugs/13074/13074-static-resource-partial-array-write.slang.1
+
+# tests/bugs/13306/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/bugs/13306/data.hlsl.5
+tests/bugs/13306/data.hlsl.7
+tests/bugs/13306/resources.hlsl.2
+tests/bugs/13306/type-kinds.hlsl.2
+
+# tests/bugs/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/bugs/14238-global-const-force-inline-div-by-zero.slang
+tests/bugs/g3180-swizzle-nd-vectors.slang
+tests/bugs/g3180-swizzle-nd-vectors.slang.1
+tests/bugs/g3180-swizzle-nd-vectors.slang.2
+tests/bugs/g3180-swizzle-nd-vectors.slang.3
+tests/bugs/g3180-swizzle-nd-vectors.slang.4
+tests/bugs/gh-10441.slang
+tests/bugs/gh-13739-byte-address-load-store-order.slang.1
+tests/bugs/gh-13739-byte-address-load-unused-words.slang.1
+tests/bugs/gh-13762-forceunroll-divide.slang.1
+tests/bugs/gh-13949.slang.1
+tests/bugs/gh-13954-int-const-fold-missing-narrowing.slang (cpu)
+tests/bugs/gh-13954-int-const-fold-missing-narrowing.slang (llvm)
+tests/bugs/gh-13978-int-compare-folding-ast.slang (cpu)
+tests/bugs/gh-3783.slang
+tests/bugs/gh-5781.slang
+tests/bugs/gh-6698.slang
+tests/bugs/gh-9396.slang
+tests/bugs/metal-return-value-lost.slang
+tests/bugs/metal-return-value-lost.slang.1
+tests/bugs/metal-return-value-lost.slang.2
+tests/bugs/metal-return-value-lost.slang.3
+tests/bugs/metal-return-value-lost.slang.4
+tests/bugs/neural-autodiff-constexpr-crash-full.slang
+tests/bugs/neural-autodiff-constexpr-crash.slang
+
+# tests/compute/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/compute/atomics-invalid-dest-type.slang
+tests/compute/byte-address-buffer-aligned.slang.3
+tests/compute/byte-address-buffer-aligned.slang.6
+tests/compute/byte-address-buffer-array.slang.2
+tests/compute/byte-address-buffer-grouped-widths-11593.slang
+tests/compute/nonuniformres-array-of-textures.slang.4
+tests/compute/unbounded-array-of-array-syntax.slang.2
+
+# tests/cooperative-matrix/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/cooperative-matrix/metal-unsupported.slang.4
+tests/cooperative-matrix/metal-unsupported.slang.6
+
+# tests/cooperative-vector/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/cooperative-vector/array.slang.1
+tests/cooperative-vector/copyFrom.slang.2 (cpu)
+tests/cooperative-vector/copyFrom.slang.3
+tests/cooperative-vector/inout.slang.1
+tests/cooperative-vector/max-int-overload.slang (cpu)
+tests/cooperative-vector/store-groupshared-hlsl-unrolled.slang
+tests/cooperative-vector/variadic-init-cast.slang.2 (cpu)
+tests/cooperative-vector/variadic-init-cast.slang.3
+tests/cooperative-vector/variadic-init.slang.2 (cpu)
+tests/cooperative-vector/variadic-init.slang.3
+
+# tests/cross-compile/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/cross-compile/glsl-samplecmplevelzero.slang
+tests/cross-compile/non-uniform-resource-index-metal-wgsl.slang
+tests/cross-compile/non-uniform-resource-index-metal-wgsl.slang.1
+tests/cross-compile/non-uniform-resource-index-metal-wgsl.slang.2
+tests/cross-compile/non-uniform-resource-index-metal-wgsl.slang.4
+tests/cross-compile/non-uniform-resource-index-metal-wgsl.slang.5
+
+# tests/cuda/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/cuda/cuda-kernel-direct-call-scalar-initializer.slang
+tests/cuda/optix-coopvec.slang
+tests/cuda/texture-load-offset.slang
+tests/cuda/texture2dms-unsupported-on-cuda.slang
+tests/cuda/vector-dot-unroll.slang
+tests/cuda/vector-dot-unroll.slang.1
+tests/cuda/vector-dot-unroll.slang.2
+tests/cuda/vector-dot-unroll.slang.3
+
+# tests/diagnostics/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/diagnostics/array-size-int64-min-div-minus-one.slang
+tests/diagnostics/array-size-target-defined-shift.slang
+tests/diagnostics/array-size-target-defined-shift.slang.1
+tests/diagnostics/array-size-target-defined-shift.slang.2
+tests/diagnostics/constexpr-error.slang
+tests/diagnostics/func-type-unsupported-array.slang
+tests/diagnostics/func-type-unsupported-array.slang.1
+tests/diagnostics/func-type-unsupported-array.slang.2
+tests/diagnostics/func-type-unsupported-composite-cpp-target.slang
+tests/diagnostics/func-type-unsupported-composite-cpp-target.slang.1
+tests/diagnostics/func-type-unsupported-composite-cpp-target.slang.2
+tests/diagnostics/func-type-unsupported-groupshared.slang
+tests/diagnostics/func-type-unsupported-groupshared.slang.1
+tests/diagnostics/func-type-unsupported-imported-module.slang.1
+tests/diagnostics/func-type-unsupported-local-variable.slang
+tests/diagnostics/func-type-unsupported-local-variable.slang.1
+tests/diagnostics/func-type-unsupported-local-variable.slang.2
+tests/diagnostics/func-type-unsupported-local-variable.slang.3
+tests/diagnostics/func-type-unsupported-on-kernel-target.slang
+tests/diagnostics/func-type-unsupported-on-kernel-target.slang.1
+tests/diagnostics/func-type-unsupported-on-kernel-target.slang.2
+tests/diagnostics/func-type-unsupported-on-kernel-target.slang.3
+tests/diagnostics/func-type-unsupported-result-code.slang
+tests/diagnostics/func-type-unsupported-write-only-global.slang
+tests/diagnostics/func-type-unsupported-write-only-global.slang.1
+tests/diagnostics/func-type-unsupported-write-only-global.slang.2
+tests/diagnostics/opaque-local-resource-accel.slang
+tests/diagnostics/opaque-local-resource-categories.slang
+tests/diagnostics/opaque-local-resource-combined-sampler.slang
+tests/diagnostics/opaque-local-resource-combined-sampler.slang.1
+tests/diagnostics/opaque-local-resource-combined-sampler.slang.2
+tests/diagnostics/opaque-local-resource-combined-sampler.slang.3
+tests/diagnostics/opaque-local-resource-select-wgsl.slang
+tests/diagnostics/optional-resource-generic-none-aggregate.slang
+tests/diagnostics/optional-resource-generic-none-glsl.slang
+tests/diagnostics/optional-resource-generic-none-sampler.slang
+tests/diagnostics/optional-resource-generic-none-wgsl.slang
+tests/diagnostics/optional-resource-generic-none.slang
+tests/diagnostics/string-type-unsupported-on-kernel-cpp.slang
+tests/diagnostics/target-defined-generic-static-const.slang
+tests/diagnostics/unbound-loop.slang
+tests/diagnostics/uninitialized-loop-carried.slang
+
+# tests/generated/capabilities/texture/types/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/generated/capabilities/texture/types/gen-types-wgsl-texturecube.slang
+tests/generated/capabilities/texture/types/gen-types-wgsl-texturecubearray.slang
+
+# tests/glsl-intrinsic/raytracing/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/glsl-intrinsic/raytracing/glsl-rayGen.slang.1
+
+# tests/glsl/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/glsl/matrix-mul-wgsl-metal.slang
+tests/glsl/matrix-mul-wgsl-metal.slang.1
+
+# tests/hlsl-intrinsic/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/hlsl-intrinsic/subgroup-quad.slang.3
+tests/hlsl-intrinsic/vector-dot-int-unroll.slang
+tests/hlsl-intrinsic/vector-dot-int-unroll.slang.1
+tests/hlsl-intrinsic/vector-dot-int-unroll.slang.2
+
+# tests/ir/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/ir/force-unroll-non-generic-non-diff.slang
+tests/ir/loop-dce.slang (cpu)
+tests/ir/loop-inversion-debug-value.slang
+tests/ir/loop-inversion-debug-value.slang.1
+tests/ir/loop-inversion.slang
+tests/ir/loop-inversion.slang.1
+tests/ir/loop-inversion.slang.2
+tests/ir/loop-inversion.slang.3
+tests/ir/loop-inversion.slang.4
+tests/ir/loop-inversion.slang.5
+tests/ir/loop-unroll-nested-break-on-outer.slang
+tests/ir/loop-unroll-nested-chained-dependent-bounds.slang
+tests/ir/loop-unroll-nested-dependent-bound.slang
+tests/ir/loop-unroll-nested-phi-carried-bound.slang
+tests/ir/loop-unroll-nested-skip-level-bound.slang
+tests/ir/loop-unroll-nested-spherical-harmonics.slang
+tests/ir/loop-unroll-simplify.slang
+
+# tests/language-feature/const-eval/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/language-feature/const-eval/polynomial-substitution-narrowing.slang (cpu)
+
+# tests/language-feature/descriptor-handle/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/language-feature/descriptor-handle/desc-handle-0.slang.3
+tests/language-feature/descriptor-handle/desc-handle-3.slang.5
+tests/language-feature/descriptor-handle/desc-handle-3.slang.6
+tests/language-feature/descriptor-handle/desc-heap-direct-index-o0.slang.1
+tests/language-feature/descriptor-handle/desc-heap-direct-index.slang
+tests/language-feature/descriptor-handle/desc-heap-direct-index.slang.1
+tests/language-feature/descriptor-handle/desc-heap-direct-index.slang.4
+tests/language-feature/descriptor-handle/desc-heap-nonuniform-spirv.slang.3
+tests/language-feature/descriptor-handle/desc-heap-nonuniform.slang.1
+
+# tests/language-feature/dynamic-dispatch/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/language-feature/dynamic-dispatch/array-of-tuples-of-interfaces-1.slang (cpu)
+tests/language-feature/dynamic-dispatch/array-of-tuples-of-interfaces-1.slang (llvm)
+tests/language-feature/dynamic-dispatch/descriptor-handle-dynamic-dispatch.slang.3
+tests/language-feature/dynamic-dispatch/late-reached-interface-array-return.slang.1
+tests/language-feature/dynamic-dispatch/late-reached-interface-dispatched-factory-mixed.slang.1
+tests/language-feature/dynamic-dispatch/late-reached-interface-dispatched-factory.slang.1
+tests/language-feature/dynamic-dispatch/late-reached-interface-factory.slang.1
+tests/language-feature/dynamic-dispatch/late-reached-interface-merge.slang.1
+tests/language-feature/dynamic-dispatch/late-reached-interface-optional-return.slang.1
+tests/language-feature/dynamic-dispatch/late-reached-interface-tuple-return.slang.1
+
+# tests/language-feature/interfaces/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/language-feature/interfaces/default-method-differentiable.slang (cpu)
+tests/language-feature/interfaces/default-method-differentiable.slang (llvm)
+
+# tests/language-feature/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/language-feature/overload-resolution.slang
+
+# tests/language-feature/saturated-cooperation/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/language-feature/saturated-cooperation/fuse-product.slang
+tests/language-feature/saturated-cooperation/fuse-product.slang.1
+
+# tests/language-feature/types/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/language-feature/types/conditional-lowering.slang (cpu)
+tests/language-feature/types/conditional-lowering.slang (llvm)
+tests/language-feature/types/matrix-layout-array-coerce.slang (llvm)
+
+# tests/language-feature/unsized-buffers/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/language-feature/unsized-buffers/element-layout.slang.4
+tests/language-feature/unsized-buffers/element-layout.slang.5
+tests/language-feature/unsized-buffers/special-atomics.slang.2
+tests/language-feature/unsized-buffers/unaligned-byte-access.slang.4
+tests/language-feature/unsized-buffers/unaligned-byte-access.slang.5
+
+# tests/library/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/library/precompiled-module-library-resource.slang
+
+# tests/metal/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/metal/append-structured-buffer.slang.1
+tests/metal/atomic-float-unsupported.slang
+tests/metal/atomic-texture-buffer.slang.1
+tests/metal/byte-address-buffer.slang
+tests/metal/math-vector.slang
+tests/metal/mesh-index-expression.slang.2
+tests/metal/packed-vector-element-extract.slang
+tests/metal/sv-instance-id.slang.3
+tests/metal/sv-instance-id.slang.4
+tests/metal/sv-instance-id.slang.5
+tests/metal/system-val-conversion.slang
+
+# tests/neural/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/neural/fflayer-autodiff-backward-test.slang.3
+tests/neural/fflayer-no-bias-test.slang.3
+tests/neural/fflayer-wavetangled-vector-test.slang.8
+
+# tests/numerics/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/numerics/cooperative-vector-integer.slang.2 (cpu)
+tests/numerics/differentiable-cooperative-vector-runtime.slang (cpu)
+tests/numerics/vector-dot-product.slang.2
+tests/numerics/vector-dot-product.slang.3
+
+# tests/pipeline/ray-tracing/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/pipeline/ray-tracing/callable-entry-point-params.slang.8
+
+# tests/spirv/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/spirv/cmd-arg-debug-info.slang.1
+tests/spirv/descriptor-heap-byte-address-buffer.slang.3
+tests/spirv/explicit-context-validation-raytracing-glsl.slang
+tests/spirv/resource-selection-independent-graphs.slang.5
+
+# tests/vkray/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/vkray/nonstruct-payload-library.slang
+
+# tests/wgsl/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
+tests/wgsl/binding-array.slang
+tests/wgsl/binding-array.slang.1
+tests/wgsl/binding-array.slang.2
+tests/wgsl/byte-address-buffer-aligned-array.slang
+tests/wgsl/byte-address-buffer-aligned-array.slang.2
+tests/wgsl/byte-address-buffer-load-half.slang.1
+tests/wgsl/cbuffer-scalar-array-bitcast.slang
+tests/wgsl/cbuffer-scalar-array-copy.slang
+tests/wgsl/cbuffer-scalar-array-copy.slang.1
+tests/wgsl/cbuffer-scalar-array-copy.slang.2
+tests/wgsl/depth-texture.slang
+tests/wgsl/integer-texture-sample.slang
+tests/wgsl/integer-texture-sample.slang.1
+tests/wgsl/interpolation-modifiers.slang.3
+tests/wgsl/loop.slang
+tests/wgsl/static-const-array-indexing.slang
+tests/wgsl/static-const-array-nested.slang
+tests/wgsl/static-const-matrix.slang
+tests/wgsl/texture-gather-four-offsets.slang.3
+tests/wgsl/texture-load-offset.slang
+tests/wgsl/texture-load-offset.slang.2
+tests/wgsl/texture-load-offset.slang.3
+tests/wgsl/texture-sampler-less.slang
+tests/wgsl/texture.slang
+tests/wgsl/uniform-scalar-array-element-as-call-arg.slang
+tests/wgsl/uniform-scalar-array-element-as-call-arg.slang.1
+tests/wgsl/vector-math-no-loop.slang.1
+tests/wgsl/vk-shift-binding-paramgroup.slang
+tests/wgsl/wave-lane-count-uniform-loop-bound.slang

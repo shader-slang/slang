@@ -178,7 +178,8 @@ static bool compileWithSlang(SharedLibrary::Handle library)
     targetDesc.profile = globalSession->findProfile("spirv_1_5");
 
     // Without optimization or validation the copy does not load slang-glslang, which is checked on
-    // its own. Validation is turned off explicitly because CI exports SLANG_RUN_SPIRV_VALIDATION=1.
+    // its own. Validation is turned off explicitly, so that the check does not depend on the
+    // environment variable SLANG_RUN_SPIRV_VALIDATION, which a developer can set.
     slang::CompilerOptionEntry options[2] = {};
     options[0].name = slang::CompilerOptionName::Optimization;
     options[0].value.intValue0 = SLANG_OPTIMIZATION_LEVEL_NONE;
