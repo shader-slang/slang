@@ -956,9 +956,9 @@ struct SharedSemanticsContext : public RefObject
 
     /// The Slang language version whose rules apply to this checking session.
     ///
-    /// Normal module checking derives this value from the primary module. Ad hoc checking that
-    /// has no primary module must instead choose a version explicitly when it constructs the
-    /// context.
+    /// Normal module checking derives this value from the primary module. An API operation
+    /// that checks a separate expression can select its own version while retaining the
+    /// module's visibility rules.
     SlangLanguageVersion m_languageVersion = SLANG_LANGUAGE_VERSION_UNKNOWN;
 
     DiagnosticSink* m_sink = nullptr;
@@ -1072,22 +1072,42 @@ public:
         DiagnosticSink* sink,
         LoadedModuleDictionary* environmentModules = nullptr,
         TranslationUnitRequest* translationUnit = nullptr)
+        : SharedSemanticsContext(
+              linkage,
+              module,
+              _getModuleLanguageVersion(module),
+              sink,
+              environmentModules,
+              translationUnit)
+    {
+    }
+
+    /// Create a context with an explicit language version for the expressions being checked.
+    ///
+    /// If supplied, `module` still determines which extensions are visible.
+    SharedSemanticsContext(
+        Linkage* linkage,
+        Module* module,
+        SlangLanguageVersion languageVersion,
+        DiagnosticSink* sink,
+        LoadedModuleDictionary* environmentModules = nullptr,
+        TranslationUnitRequest* translationUnit = nullptr)
         : m_linkage(linkage)
         , m_module(module)
-        , m_languageVersion(_getModuleLanguageVersion(module))
+        , m_languageVersion(languageVersion)
         , m_sink(sink)
         , m_environmentModules(environmentModules)
         , m_translationUnitRequest(translationUnit)
     {
+        SLANG_RELEASE_ASSERT(languageVersion != SLANG_LANGUAGE_VERSION_UNKNOWN);
     }
 
     SharedSemanticsContext(
         Linkage* linkage,
         SlangLanguageVersion languageVersion,
         DiagnosticSink* sink)
-        : m_linkage(linkage), m_languageVersion(languageVersion), m_sink(sink)
+        : SharedSemanticsContext(linkage, nullptr, languageVersion, sink)
     {
-        SLANG_RELEASE_ASSERT(languageVersion != SLANG_LANGUAGE_VERSION_UNKNOWN);
     }
 
     /// Creates a context for an ad hoc checking operation whose primary module may be absent.
@@ -4298,6 +4318,13 @@ public:
     /// Check a generic application where the operands have already been checked.
     Expr* checkGenericAppWithCheckedArgs(GenericAppExpr* genericAppExpr);
 
+    /// Check an operand that can name a type or a value.
+    ///
+    /// Resolve overloads and record lambda captures. The checked operand can have type
+    /// `TypeType`, as it can for an operand of `__intrinsic_asm`.
+    Expr* checkTypeOrValueExpr(Expr* expr);
+
+    /// Check a value expression and diagnose a term naming an existential box type.
     Expr* CheckExpr(Expr* expr);
 
 

@@ -1033,9 +1033,13 @@ Expr* ComponentType::findDeclFromString(
     DeclLookupPurpose purpose,
     DiagnosticSink* sink)
 {
-    // A metadata query may retain an interface requirement with an unknown `This`, while
-    // entry-point discovery must reject it. We cache the purpose as well as the name.
-    KeyValuePair<DeclLookupPurpose, String> lookupKey(purpose, name);
+    auto linkage = getLinkage();
+    const auto sessionLanguageVersion = linkage->m_optionSet.getLanguageVersion();
+
+    // Reflection can retrieve an interface requirement without a conforming type. Keep its
+    // result separate from entry-point lookup. Both parse the name using the session version,
+    // which a legacy compile request can change after reflection has begun.
+    DeclLookupKey lookupKey{purpose, sessionLanguageVersion, name};
     Expr* result = nullptr;
     if (m_decls.tryGetValue(lookupKey, result))
         return result;
@@ -1048,15 +1052,13 @@ Expr* ComponentType::findDeclFromString(
     // It might be possible to just create a temporary ASTBuilder - the worry though is
     // that the parsing sets a member variable in AST node to one of these scopes, and then
     // it become a dangling pointer. So for now we go with the linkages.
-    auto astBuilder = getLinkage()->getASTBuilder();
+    auto astBuilder = linkage->getASTBuilder();
 
     // Otherwise, we need to start looking in
     // the modules that were directly or
     // indirectly referenced.
     //
     Scope* scope = _getOrCreateScopeForLegacyLookup(astBuilder);
-
-    auto linkage = getLinkage();
 
     SLANG_AST_BUILDER_RAII(linkage->getASTBuilder());
 
@@ -1079,7 +1081,17 @@ Expr* ComponentType::findDeclFromString(
         // A module context makes `getCandidateExtensionsForTypeDecl` use `importedModulesList`.
         // This new context has not checked the source or its imports, so populate that list here.
         // `getModuleDependencies()` includes this module itself as well as its imports.
-        sharedSemanticsContext = new SharedSemanticsContext(linkage, module, sink);
+        // Metadata queries check the expression supplied by the API caller under the session's
+        // rules. Entry-point discovery uses the rules of the module whose code it compiles.
+        if (purpose == DeclLookupPurpose::Reflection)
+        {
+            sharedSemanticsContext =
+                new SharedSemanticsContext(linkage, module, sessionLanguageVersion, sink);
+        }
+        else
+        {
+            sharedSemanticsContext = new SharedSemanticsContext(linkage, module, sink);
+        }
         for (auto dependency : module->getModuleDependencies())
         {
             auto moduleDecl = dependency->getModuleDecl();
@@ -1113,15 +1125,17 @@ Expr* ComponentType::findDeclFromString(
     auto checkedExpr = visitor.CheckTerm(expr);
     checkedExpr = visitor.maybeResolveOverloadedExpr(checkedExpr, LookupMask::Default, nullptr);
 
-    if (as<DeclRefExpr>(checkedExpr) || as<OverloadedExpr>(checkedExpr))
-    {
-        result = checkedExpr;
-    }
-    result = maybeSimplifyExprForReflectionAPIUsage(checkedExpr, astBuilder);
+    const bool reportedError = sink->getErrorCount() > errorCountBefore;
+    // An invalid generic argument can leave a declaration containing an error type. That
+    // declaration cannot supply reflection metadata. Entry-point validation can still use a
+    // checked result to recognize a stage, for example when converting a generic argument
+    // produces a warning that was promoted to an error.
+    if (reportedError && purpose == DeclLookupPurpose::Reflection)
+        return nullptr;
 
-    // The cache holds only the result. Checking again when a previous lookup reported an
-    // error lets each call report the specific reason the declaration could not be used.
-    if (sink->getErrorCount() == errorCountBefore)
+    result = maybeSimplifyExprForReflectionAPIUsage(checkedExpr, astBuilder);
+    // A separate request must still receive the diagnostics from a failed lookup.
+    if (!reportedError)
         m_decls[lookupKey] = result;
     return result;
 }
@@ -1220,7 +1234,12 @@ Expr* ComponentType::findDeclFromStringInType(
         expr = genericOuterExpr;
     }
 
+    auto errorCountBefore = sink->getErrorCount();
     auto checkedTerm = visitor.CheckTerm(expr);
+    // A declaration produced while recovering from an invalid generic argument is not
+    // valid metadata, even if the checked expression still names a declaration.
+    if (sink->getErrorCount() > errorCountBefore)
+        return nullptr;
 
     checkedTerm = maybeSimplifyExprForReflectionAPIUsage(checkedTerm, astBuilder);
 

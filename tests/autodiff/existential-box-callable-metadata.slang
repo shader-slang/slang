@@ -6,12 +6,17 @@
 // Accessing `.fwd_diff` uses the callable's differentiability information for boxed parameters
 // and results. The output checks the primal value, a tangent through both boxed calls, and
 // the reverse derivative of the function that combines them.
+
+// The compiler uses this refinement of `IDifferentiable` when building derivative signatures
+// that use `dyn IValue`. The test reads the boxed float through the differentiable `get`
+// requirement.
 interface IValue : IDifferentiable
 {
     [Differentiable]
     float get();
 }
 
+// This implementation passes the float through unchanged, so both derivative checks expect 1.
 struct Value : IValue
 {
     float value;
@@ -54,7 +59,6 @@ RWStructuredBuffer<float> outputBuffer;
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    // Direct derivative members use callable metadata for the boxed result and parameter.
     outputBuffer[0] = makeBox.fwd_diff(diffPair(3.0, 1.0)).p.get();
     outputBuffer[1] = readBox.fwd_diff(makeBox.fwd_diff(diffPair(3.0, 1.0))).d;
     var pair = diffPair(3.0, 0.0);

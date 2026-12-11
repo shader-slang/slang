@@ -385,10 +385,10 @@ void diagnoseInputInNativeEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sin
 // Generic stages currently need arguments in the entry name, for example `-entry "M<P>"`.
 // TODO(#13800): Support separate CLI/API specialization while keeping invoke, its stage contract,
 // and target validation consistent with the concrete arguments.
-DeclRef<FuncDecl> findEntryPointByName(
+DeclRef<FuncDecl> findEntryPointFromLookup(
     Linkage* linkage,
     Module* module,
-    Name* name,
+    Expr* lookupResult,
     Profile& ioProfile,
     DiagnosticSink* sink,
     bool* outFoundStruct,
@@ -402,23 +402,19 @@ DeclRef<FuncDecl> findEntryPointByName(
     *outStageType = nullptr;
     SharedSemanticsContext sharedContext(linkage, module, sink);
     SemanticsVisitor visitor(&sharedContext);
-    auto expr = module->findDeclFromString(
-        getText(name),
-        ComponentType::DeclLookupPurpose::EntryPoint,
-        sink);
-    auto declRefExpr = as<DeclRefExpr>(expr);
+    auto declRefExpr = as<DeclRefExpr>(lookupResult);
     auto stageTypeDeclRef =
         declRefExpr ? declRefExpr->declRef.as<AggTypeDecl>() : DeclRef<AggTypeDecl>();
     bool selectedInvoke = false;
     if (!stageTypeDeclRef)
     {
-        auto overloadedExpr = as<OverloadedExpr>(expr);
+        auto overloadedExpr = as<OverloadedExpr>(lookupResult);
         auto memberName = declRefExpr      ? declRefExpr->declRef.getName()
                           : overloadedExpr ? overloadedExpr->lookupResult2.getName()
                                            : nullptr;
         if (getText(memberName) != "invoke")
             return DeclRef<FuncDecl>();
-        auto base = visitor.GetBaseExpr(expr);
+        auto base = visitor.GetBaseExpr(lookupResult);
         auto typeType = base ? as<TypeType>(base->type) : nullptr;
         if (!typeType)
             return DeclRef<FuncDecl>();

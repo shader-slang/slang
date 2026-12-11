@@ -640,8 +640,10 @@ void SemanticsStmtVisitor::visitTargetCaseStmt(TargetCaseStmt* stmt)
 void SemanticsStmtVisitor::visitIntrinsicAsmStmt(IntrinsicAsmStmt* stmt)
 {
     WithOuterStmt subContext(this, stmt);
+    // Intrinsic assembly accepts types for use in the emitted code alongside values.
+    // Lowering uses `TypeType` to tell these operands apart.
     for (auto& arg : stmt->args)
-        arg = subContext.CheckExpr(arg);
+        arg = subContext.checkTypeOrValueExpr(arg);
 }
 
 void SemanticsStmtVisitor::visitDefaultStmt(DefaultStmt* stmt)

@@ -921,6 +921,21 @@ SLANG_UNIT_TEST(existentialBoxReflectionProperTypeConsumers, NoRenderApi)
             }
         }
 
+        // Looking up a function with explicit generic arguments checks the supplied name under
+        // the session's version. The module may have used different boxing rules in its body.
+        auto implicitIdentity = layout->findFunctionByName("identity<IFoo>");
+        auto explicitIdentity = layout->findFunctionByName("identity<dyn IFoo>");
+        SLANG_CHECK_ABORT(explicitIdentity != nullptr);
+        SLANG_CHECK(explicitIdentity->getReturnType() == box);
+        if (version == SLANG_LANGUAGE_VERSION_202C)
+        {
+            SLANG_CHECK(implicitIdentity == nullptr);
+        }
+        else
+        {
+            SLANG_CHECK(implicitIdentity == explicitIdentity);
+        }
+
         // Layout and all four container kinds use the same proper-type policy.
         auto rawLayout = layout->getTypeLayout(raw);
         auto sessionRawLayout = fixture.session->getTypeLayout(raw);

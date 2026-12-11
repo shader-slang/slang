@@ -3956,16 +3956,16 @@ Expr* SemanticsExprVisitor::visitAssignExpr(AssignExpr* expr)
     return checkAssignWithCheckedOperands(expr);
 }
 
-Expr* SemanticsVisitor::CheckExpr(Expr* uncheckedExpr)
+Expr* SemanticsVisitor::checkTypeOrValueExpr(Expr* uncheckedExpr)
 {
     auto checkedTerm = CheckTerm(uncheckedExpr);
     checkedTerm = maybeRegisterLambdaCapture(checkedTerm);
+    return maybeResolveOverloadedExpr(checkedTerm, LookupMask::Default, getSink());
+}
 
-    // First, we want to do any disambiguation that is needed in order
-    // to turn the `term` into an expression that names a single
-    // value (and not something overloaded).
-    //
-    auto checkedExpr = maybeResolveOverloadedExpr(checkedTerm, LookupMask::Default, getSink());
+Expr* SemanticsVisitor::CheckExpr(Expr* uncheckedExpr)
+{
+    auto checkedExpr = checkTypeOrValueExpr(uncheckedExpr);
 
     // A term such as `dyn IFoo` names a type. When a caller needs a value expression,
     // we diagnose it before lowering tries to evaluate it as a boxed value.

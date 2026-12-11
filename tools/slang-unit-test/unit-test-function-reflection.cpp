@@ -495,6 +495,61 @@ SLANG_UNIT_TEST(reflectionRefreshesChangedLanguageVersion, NoRenderApi)
     spDestroySession(session);
 }
 
+// Declaration lookup checks explicit generic arguments under the current session rules.
+SLANG_UNIT_TEST(findFunctionByNameRefreshesChangedLanguageVersion, NoRenderApi)
+{
+    const char* source = R"(
+        public interface IFoo {}
+        public T identity<T>(T value) { return value; }
+        public struct Holder
+        {
+            public static T identity<T>(T value) { return value; }
+        };
+    )";
+
+    ComPtr<slang::IGlobalSession> globalSession;
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef())));
+    ComPtr<slang::ICompileRequest> request;
+    request.attach(spCreateCompileRequest(globalSession));
+    SLANG_CHECK_ABORT(request != nullptr);
+    spAddCodeGenTarget(request, SLANG_HLSL);
+    int unit = spAddTranslationUnit(request, SLANG_SOURCE_LANGUAGE_SLANG, "declLookupVersion");
+    spAddTranslationUnitSourceString(request, unit, "decl-lookup-version.slang", source);
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(spCompile(request)));
+
+    auto layout = slang::ShaderReflection::get(request);
+    SLANG_CHECK_ABORT(layout != nullptr);
+    auto boxType = layout->findTypeByName("dyn IFoo");
+    auto holderType = layout->findTypeByName("Holder");
+    SLANG_CHECK_ABORT(boxType != nullptr);
+    SLANG_CHECK_ABORT(holderType != nullptr);
+
+    // Before 202c, an explicit type argument written as `IFoo` forms a box.
+    auto implicitFunction = layout->findFunctionByName("identity<IFoo>");
+    auto implicitMethod = layout->findFunctionByNameInType(holderType, "identity<IFoo>");
+    SLANG_CHECK_ABORT(implicitFunction != nullptr);
+    SLANG_CHECK_ABORT(implicitMethod != nullptr);
+    SLANG_CHECK(implicitFunction->getReturnType() == boxType);
+    SLANG_CHECK(implicitMethod->getReturnType() == boxType);
+
+    // After a version change the same layout must reject the cached name and the equivalent
+    // spelling it has never seen. Member lookup must also reject an invalid type argument.
+    const char* options[] = {"-std", "202c"};
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(spProcessCommandLineArguments(request, options, SLANG_COUNT_OF(options))));
+    SLANG_CHECK(layout->findFunctionByName("identity<IFoo>") == nullptr);
+    SLANG_CHECK(layout->findFunctionByName("identity< IFoo >") == nullptr);
+    SLANG_CHECK(layout->findFunctionByNameInType(holderType, "identity<IFoo>") == nullptr);
+
+    auto explicitFunction = layout->findFunctionByName("identity<dyn IFoo>");
+    auto explicitMethod = layout->findFunctionByNameInType(holderType, "identity<dyn IFoo>");
+    SLANG_CHECK_ABORT(explicitFunction != nullptr);
+    SLANG_CHECK_ABORT(explicitMethod != nullptr);
+    SLANG_CHECK(explicitFunction->getReturnType() == boxType);
+    SLANG_CHECK(explicitMethod->getReturnType() == boxType);
+}
+
 // Regression test for shader-slang/slang#11277. `ModifiedType` wrappers
 // (e.g. the auto-`no_diff` synthesized on a `[Differentiable]` generic's
 // signature, or an explicit `no_diff` on a struct field) used to leak out

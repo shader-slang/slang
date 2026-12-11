@@ -1,7 +1,7 @@
 //TEST:SIMPLE(diag=CHECK): -std 202c -entry main -stage compute -target hlsl
 
-// The `dyn` operator forms a type. The compiler accepts it in a parameter declaration and
-// diagnoses it where a statement or a loop iteration expression would evaluate a value.
+// The empty `IFoo` interface isolates the use of `dyn IFoo` as a parameter type in `takeBox`.
+// Both uses of `(dyn IFoo)` in `main` try to evaluate that type as a value.
 interface IFoo {}
 
 void takeBox(dyn IFoo value) {}

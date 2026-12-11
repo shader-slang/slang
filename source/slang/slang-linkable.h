@@ -283,9 +283,10 @@ public:
     ///
     /// Reflection may retrieve interface requirements without a concrete `This`. Entry-point
     /// discovery still rejects callable requirements referenced through the interface itself.
-    /// Results are cached separately for each purpose.
-    /// Returns the checked expression after overload simplification. Resolution failures may
-    /// return null or an error expression; callers validate the result kind.
+    /// Results are cached separately for each purpose and session language version.
+    /// Returns the checked expression after overload simplification and reports diagnostics to
+    /// `sink`. Reflection returns null if checking reports an error. Entry-point discovery can
+    /// still inspect a recovered expression to select the appropriate diagnostic.
     Expr* findDeclFromString(String const& name, DeclLookupPurpose purpose, DiagnosticSink* sink);
     Expr* tryResolveOverloadedExpr(Expr* exprIn);
 
@@ -293,6 +294,7 @@ public:
     ///
     /// For an existential box, lookup uses its enclosed interface. Interface requirements may
     /// be reflected without a concrete `This`; this lookup does not supply one for invocation.
+    /// Returns null on failure and reports any diagnostics to `sink`.
     Expr* findDeclFromStringInType(
         Type* type,
         String const& name,
@@ -450,8 +452,25 @@ protected:
     //
     Dictionary<KeyValuePair<SlangLanguageVersion, String>, Type*> m_types;
 
-    // Lookup results are keyed by purpose and name so metadata cannot bypass entry-point checks.
-    Dictionary<KeyValuePair<DeclLookupPurpose, String>, Expr*> m_decls;
+    /// Identifies a checked declaration lookup, including the rules for parsing the name.
+    struct DeclLookupKey
+    {
+        DeclLookupPurpose purpose;
+        SlangLanguageVersion sessionLanguageVersion;
+        String name;
+
+        bool operator==(const DeclLookupKey&) const = default;
+
+        HashCode getHashCode() const
+        {
+            Hasher hasher;
+            hasher.hashValue(purpose);
+            hasher.hashValue(sessionLanguageVersion);
+            hasher.hashValue(name);
+            return hasher.getResult();
+        }
+    };
+    Dictionary<DeclLookupKey, Expr*> m_decls;
 
     Scope* m_lookupScope = nullptr;
     std::unique_ptr<Dictionary<String, IntVal*>> m_mapMangledNameToIntVal;
