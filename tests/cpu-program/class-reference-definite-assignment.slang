@@ -2,7 +2,7 @@
 
 // A local variable that holds a class reference may be declared without an initializer, as long
 // as every path assigns it before the function reads it. A struct is assigned as a whole or one
-// field at a time, and a run of assignments that covers every field becomes one store of the
+// field at a time, and the assignments that initialize every field of it become one store of the
 // whole value (`foldFieldwiseInitialization`). `main` prints the number of instances that are
 // still alive after every case, which must be zero.
 // `tests/diagnostics/class-reference-definite-assignment.slang` covers the rejected forms.
@@ -299,13 +299,28 @@ int use(Counter counter)
 int readThroughPointerBetweenFields(Counter a, Counter b)
 {
     Table table;
-    table.slot = a;
-    table.counts = { 0, 0 };
     int* count = &table.counts[0];
     table.counts = { b.value, b.value };
     int seen = *count;
-    table.slot = b;
+    table.slot = a;
     return seen * 10 + table.slot.value;
+}
+
+// Assignments that overwrite the fields of an initialized variable stay separate: each of them
+// releases the instance that its field referred to, before the code that follows it runs.
+int overwrittenByField(Counter a, Counter b)
+{
+    Pair pair;
+    pair.first = new Counter(5);
+    pair.second = new Counter(6);
+    pair.count = 0;
+    let before = liveObjectCount();
+    pair.first = a;
+    let between = liveObjectCount();
+    pair.second = b;
+    pair.count = 1;
+    let after = liveObjectCount();
+    return int(before - between) * 10 + int(between - after);
 }
 
 void runCases()
@@ -339,6 +354,7 @@ void runCases()
     printf("by field then inout: %d\n", byFieldThenInOut(one, two));
     printf("read between fields: %d\n", readBetweenFields(one, two));
     printf("read through pointer between fields: %d\n", readThroughPointerBetweenFields(one, two));
+    printf("overwritten by field: %d\n", overwrittenByField(one, two));
 }
 
 export __extern_cpp int main()

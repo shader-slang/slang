@@ -184,10 +184,6 @@ struct Violation
     // The field, parameter, array or variable that the diagnostic is about.
     String name;
 
-    // For a violation about an `out` parameter or a variable, the path from it to the part that
-    // is unassigned, which the diagnostic names as `pair.second`; empty for the whole storage.
-    FieldPath partPath;
-
     SourceLoc location;
 
     // Return whether the violation is about a part of an `out` parameter or of a variable.
@@ -198,12 +194,22 @@ struct Violation
                kind == Kind::VariableUsedBeforeAssignment;
     }
 
-    // Return the name that the diagnostic shows for what the violation is about.
+    // Set the path from the `out` parameter or variable to the part that is unassigned, which
+    // is empty when the violation is about the whole of it.
+    void setPartPath(FieldPath const& path)
+    {
+        SLANG_RELEASE_ASSERT(isAboutPartOfNamedStorage());
+        m_partPath = path;
+    }
+
+    // Return the name that the diagnostic shows for the `out` parameter or variable, or for
+    // the unassigned part of it, such as `pair.second`.
     String getDiagnosticName() const
     {
-        if (partPath.getCount() == 0)
+        SLANG_RELEASE_ASSERT(isAboutPartOfNamedStorage());
+        if (m_partPath.getCount() == 0)
             return name;
-        return name + "." + getPathName(partPath);
+        return name + "." + getPathName(m_partPath);
     }
 
     // Return whether the diagnostic names the constructed type in addition to the field.
@@ -225,6 +231,7 @@ struct Violation
     }
 
 private:
+    FieldPath m_partPath;
     String m_constructedTypeName;
 };
 
@@ -720,7 +727,7 @@ struct ClassReferenceInitializationChecker
                                  ? Violation::Kind::OutParameterNotAssigned
                                  : Violation::Kind::OutParameterUsedBeforeAssignment;
             violation.name = getStorageName();
-            violation.partPath = slotPath;
+            violation.setPartPath(slotPath);
             return violation;
         }
 
@@ -728,7 +735,7 @@ struct ClassReferenceInitializationChecker
         {
             violation.kind = Violation::Kind::VariableUsedBeforeAssignment;
             violation.name = getStorageName();
-            violation.partPath = slotPath;
+            violation.setPartPath(slotPath);
             return violation;
         }
 
@@ -1151,8 +1158,10 @@ void reportDeferredChecks(
             violation.name = check->getNameOperand()->getStringSlice();
             if (violation.isAboutPartOfNamedStorage())
             {
+                FieldPath partPath;
                 for (UInt i = kFirstKeyOperandOfDeferredCheck; i < check->getOperandCount(); i++)
-                    violation.partPath.add(cast<IRStructKey>(check->getOperand(i)));
+                    partPath.add(cast<IRStructKey>(check->getOperand(i)));
+                violation.setPartPath(partPath);
             }
             if (violation.namesConstructedType())
             {

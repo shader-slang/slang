@@ -32,6 +32,12 @@
 //
 // The variable is then initialized by a single store, and SSA construction can promote it.
 //
+// We fold only the stores that initialize the variable, which are its first accesses in the block
+// that declares it; `insertExplicitOwnership` recognizes the initializing store of a variable by
+// the same condition. Stores that come later overwrite the references that the variable holds,
+// and each of them releases the one it overwrites, so folding them would move those releases to
+// another place in the code.
+//
 // We fold only variables whose type holds a counted reference, which exist only in host code,
 // so the code that the other targets generate for a struct stays the way it is written.
 
@@ -45,32 +51,65 @@ namespace Slang
 {
 namespace
 {
-// What a run of stores has assigned to a struct variable, or to one of its nested fields.
-struct AssignedPart
+// What the initializing stores have assigned to a struct variable or to one of its nested fields:
+// nothing yet, one value for the whole part, or the fields of the part one at a time.
+class AssignedPart
 {
-    // The value that a store assigned to the part as a whole, or null.
-    IRInst* value = nullptr;
+public:
+    bool isUnassigned() const { return !m_value && m_fields.getCount() == 0; }
+    bool isAssignedAsWhole() const { return m_value != nullptr; }
+    bool isAssignedByField() const { return m_fields.getCount() != 0; }
 
-    // For a part of a struct type that the run assigns one field at a time, what it has assigned
-    // to each field, in the order of the fields; empty otherwise.
-    List<AssignedPart> fields;
-
-    bool isUnassigned() const { return !value && fields.getCount() == 0; }
-
-    // Return whether the run has assigned the whole part.
+    // Return whether the stores have assigned the whole part.
     bool isComplete() const
     {
-        if (value)
+        if (isAssignedAsWhole())
             return true;
-        if (fields.getCount() == 0)
+        if (!isAssignedByField())
             return false;
-        for (auto const& field : fields)
+        for (auto const& field : m_fields)
         {
             if (!field.isComplete())
                 return false;
         }
         return true;
     }
+
+    // Return the value that a store assigned to the part as a whole.
+    IRInst* getValue() const
+    {
+        SLANG_ASSERT(isAssignedAsWhole());
+        return m_value;
+    }
+
+    void assignAsWhole(IRInst* value)
+    {
+        SLANG_ASSERT(isUnassigned());
+        m_value = value;
+    }
+
+    // Return what the stores have assigned to the field at `fieldIndex` of the part, which is
+    // of a struct type with `fieldCount` fields and becomes a part that is assigned by field.
+    AssignedPart& getFieldToAssign(Index fieldIndex, Index fieldCount)
+    {
+        SLANG_ASSERT(!isAssignedAsWhole());
+        if (!isAssignedByField())
+            m_fields.setCount(fieldCount);
+        return m_fields[fieldIndex];
+    }
+
+    AssignedPart const& getField(Index fieldIndex) const
+    {
+        SLANG_ASSERT(isAssignedByField());
+        return m_fields[fieldIndex];
+    }
+
+private:
+    IRInst* m_value = nullptr;
+
+    // What the stores have assigned to each field, in the order of the fields of the struct
+    // type; empty unless the part is assigned by field.
+    List<AssignedPart> m_fields;
 };
 
 // Return whether `use`, an argument of `call`, is passed to a parameter that refers to the
@@ -85,22 +124,21 @@ bool isBorrowedByCall(IRCall* call, IRUse* use)
     return as<IROutParamTypeBase>(paramType) || as<IRBorrowInParamType>(paramType);
 }
 
-// Folds the stores to the fields of one struct variable.
+// Folds the stores that initialize one struct variable field by field.
 struct FieldwiseInitializationFolder
 {
     IRVar* var;
     IRStructType* structType;
 
     // `var` and every `get_field_addr` that is based on it or on another one of these, which are
-    // the addresses of the parts that a run assigns.
+    // the addresses of the parts that a store can initialize.
     HashSet<IRInst*> fieldAddresses;
 
     // The instructions that read or write the variable, through `var` or through an address
-    // derived from it, grouped by the block they are in.
-    Dictionary<IRBlock*, HashSet<IRInst*>> accessesInBlock;
-    List<IRBlock*> blocksWithAccesses;
+    // derived from it.
+    HashSet<IRInst*> accesses;
 
-    // The stores of the run that we are following, and what they have assigned so far.
+    // The initializing stores that we have followed, and what they have assigned so far.
     List<IRStore*> run;
     AssignedPart assigned;
 
@@ -124,7 +162,8 @@ struct FieldwiseInitializationFolder
                 //     int seen = *count;
                 //     table.slot = c;
                 //
-                // The load through `count` reads the variable between the two stores.
+                // The load through `count` reads the variable between the two stores, and
+                // `count` is computed before the first of them.
                 if (use != user->getOperands())
                     return false;
                 if (user->getOp() == kIROp_FieldAddress && fieldAddresses.contains(address))
@@ -156,18 +195,13 @@ struct FieldwiseInitializationFolder
                 return false;
             }
 
-            auto block = as<IRBlock>(user->getParent());
-            if (!block)
-                return false;
-            if (!accessesInBlock.containsKey(block))
-                blocksWithAccesses.add(block);
-            accessesInBlock[block].add(user);
+            accesses.add(user);
         }
         return true;
     }
 
-    // If `store` writes to a field of the variable and the run has not assigned any part of
-    // that field yet, record the assignment and return true.
+    // If `store` writes to a field of the variable and the stores before it have not assigned
+    // any part of that field, record the assignment and return true.
     bool tryAddToRun(IRStore* store)
     {
         // A store through any other address, such as that of an array element, writes only a
@@ -196,60 +230,51 @@ struct FieldwiseInitializationFolder
             // A store to a field of a part that already has a value would change that value,
             // which a single `makeStruct` cannot express.
             auto partStructType = as<IRStructType>(partType);
-            if (!partStructType || part->value)
+            if (!partStructType || part->isAssignedAsWhole())
                 return false;
 
             Index fieldIndex = 0;
+            Index fieldCount = 0;
             IRStructField* matchingField = nullptr;
             for (auto field : partStructType->getFields())
             {
                 if (field->getKey() == reversedPath[i])
                 {
                     matchingField = field;
-                    break;
+                    fieldIndex = fieldCount;
                 }
-                fieldIndex++;
+                fieldCount++;
             }
             if (!matchingField)
                 return false;
 
-            if (part->fields.getCount() == 0)
-            {
-                Index fieldCount = 0;
-                for (auto field : partStructType->getFields())
-                {
-                    SLANG_UNUSED(field);
-                    fieldCount++;
-                }
-                part->fields.setCount(fieldCount);
-            }
-            part = &part->fields[fieldIndex];
+            part = &part->getFieldToAssign(fieldIndex, fieldCount);
             partType = matchingField->getFieldType();
         }
         if (!part->isUnassigned())
             return false;
-        part->value = store->getVal();
+        part->assignAsWhole(store->getVal());
         run.add(store);
         return true;
     }
 
-    // Return the value of type `type` that the run has assigned to `part`.
+    // Return the value of type `type` that the stores have assigned to `part`.
     IRInst* emitAssignedValue(IRBuilder& builder, AssignedPart const& part, IRType* type)
     {
-        if (part.value)
-            return part.value;
+        if (part.isAssignedAsWhole())
+            return part.getValue();
         List<IRInst*> fieldValues;
         Index fieldIndex = 0;
         for (auto field : cast<IRStructType>(type)->getFields())
         {
             fieldValues.add(
-                emitAssignedValue(builder, part.fields[fieldIndex], field->getFieldType()));
+                emitAssignedValue(builder, part.getField(fieldIndex), field->getFieldType()));
             fieldIndex++;
         }
         return builder.emitMakeStruct(type, fieldValues);
     }
 
-    // Replace the stores of the run, which have assigned every field, with one store of the
+    // Replace the initializing stores, which have assigned every field, with one store of the
     // whole value at the place of the last of them.
     void foldRun()
     {
@@ -273,53 +298,44 @@ struct FieldwiseInitializationFolder
         }
     }
 
-    void resetRun()
-    {
-        run.clear();
-        assigned = AssignedPart();
-    }
-
-    void processBlock(IRBlock* block)
-    {
-        // The stores of a run are in one block, and nothing else accesses the variable between
-        // the first and the last of them: `collectAccesses` has found every instruction that
-        // can. The fields therefore hold the same values at the last store whether each store
-        // writes its field on its own or the last one writes them all, however control reaches
-        // the block and whatever the rest of the function does with the variable.
-        auto const& accesses = accessesInBlock[block];
-        resetRun();
-        for (IRInst* inst = block->getFirstInst(); inst;)
-        {
-            // Folding removes the stores of the run, of which `inst` is the last.
-            auto next = inst->getNextInst();
-            if (accesses.contains(inst))
-            {
-                auto store = as<IRStore>(inst);
-                if (!store || !tryAddToRun(store))
-                {
-                    // Any other access ends the run: a read observes the fields one at a time,
-                    // and a second store to a field starts a new run of its own.
-                    resetRun();
-                    if (store)
-                        tryAddToRun(store);
-                }
-                if (assigned.isComplete())
-                {
-                    foldRun();
-                    resetRun();
-                }
-            }
-            inst = next;
-        }
-    }
-
+    // Fold the stores that initialize the variable, if they assign every field.
     void process()
     {
         fieldAddresses.add(var);
         if (!collectAccesses(var))
             return;
-        for (auto block : blocksWithAccesses)
-            processBlock(block);
+
+        // The stores that initialize the variable are its first accesses in the block that
+        // declares it, and `collectAccesses` has found every instruction that can access it.
+        // The fields therefore hold the same values at the last of these stores whether each
+        // store writes its field on its own or the last one writes them all, and nothing can
+        // tell the difference before that store.
+        //
+        // We leave every later store alone, because it overwrites a value. Consider:
+        //
+        //     pair.first = c;
+        //     log();
+        //     pair.second = d;
+        //
+        // The first store releases the reference that it overwrites, which can destroy an
+        // object, before `log()` runs. One store of the whole value in place of the second
+        // store would release that reference after `log()`.
+        for (auto inst = var->getNextInst(); inst; inst = inst->getNextInst())
+        {
+            if (!accesses.contains(inst))
+                continue;
+
+            // A read sees the fields that are assigned so far, and a second store to a field
+            // overwrites the first, so either one ends the initialization.
+            auto store = as<IRStore>(inst);
+            if (!store || !tryAddToRun(store))
+                return;
+            if (assigned.isComplete())
+            {
+                foldRun();
+                return;
+            }
+        }
     }
 };
 
