@@ -80,7 +80,8 @@ void pointerInParamBlockRoundtripTestImpl(IDevice* device, UnitTestContext* cont
     GFX_CHECK_CALL_ABORT(device->createRootShaderObject(shaderProgram, rootObject.writeRef()));
 
     ComPtr<IShaderObject> paramsObject;
-    GFX_CHECK_CALL_ABORT(device->createShaderObject(
+    GFX_CHECK_CALL_ABORT(device->createShaderObjectFromType(
+        shaderProgram,
         slangReflection->findTypeByName("PtrParams"),
         ShaderObjectContainerType::None,
         paramsObject.writeRef()));
