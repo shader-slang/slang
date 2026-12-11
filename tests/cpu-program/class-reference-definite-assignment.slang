@@ -2,9 +2,11 @@
 
 // A local variable that holds a class reference may be declared without an initializer, as long
 // as every path assigns it before the function reads it. A struct is assigned as a whole or one
-// field at a time, and the assignments that initialize every field of it become one store of the
-// whole value (`foldFieldwiseInitialization`). `main` prints the number of instances that are
-// still alive after every case, which must be zero.
+// field at a time. Assignments that initialize every field become one store of the whole value
+// (`foldFieldwiseInitialization`) when they are the first accesses of the variable in the block
+// that declares it, as in `byField`; elsewhere, as in `byFieldOnEveryPath`, they stay separate
+// stores. `main` prints the number of instances that are still alive after every case, which
+// must be zero.
 // `tests/diagnostics/class-reference-definite-assignment.slang` covers the rejected forms.
 
 int64_t liveObjectCount()

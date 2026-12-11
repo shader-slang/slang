@@ -1748,10 +1748,10 @@ Result linkAndOptimizeIR(
 
     // A struct variable that holds a class reference may be assigned one field at a time, which
     // leaves it in memory, where `insertExplicitOwnership` has to give it null references first
-    // and release them at each store. Once every field is assigned, the stores amount to one
-    // store of a `makeStruct`, which the simplifications below promote to a value. The struct
-    // types list their fields now that `Optional` is lowered, and without a class type no
-    // variable holds a class reference.
+    // and release them at each store. When the first accesses of the variable assign every
+    // field, those stores amount to one store of a `makeStruct`, which the simplifications below
+    // promote to a value. The struct types list their fields now that `Optional` is lowered, and
+    // without a class type no variable holds a class reference.
     if (requiredLoweringPassSet.classReferenceCheck)
         SLANG_PASS(foldFieldwiseInitialization);
 
