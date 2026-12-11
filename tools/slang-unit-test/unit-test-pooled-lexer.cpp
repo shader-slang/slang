@@ -26,7 +26,7 @@ SLANG_UNIT_TEST(lexerReadsEmptyTokenRangesAsEndOfFile, NoRenderApi)
     SLANG_CHECK(empty.peekToken().getObject() == eof.getObject());
 }
 
-SLANG_UNIT_TEST(lexerKeepsBothSpellingsOfMacroTerminator, NoRenderApi)
+SLANG_UNIT_TEST(lexerEndOfFileAtBoundaryPreservesBothSpellings, NoRenderApi)
 {
     TokenPool pool;
     const auto loc = SourceLoc::fromRaw(10);

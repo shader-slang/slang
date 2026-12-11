@@ -1,3 +1,7 @@
+// We intern the bytes between brackets to exercise lookup with no terminating NUL.
+// After changing the input, we check that slice and string lookups still return the original
+// `Name`.
+
 #include "compiler-core/slang-name.h"
 #include "unit-test/slang-unit-test.h"
 

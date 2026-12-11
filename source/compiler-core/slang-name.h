@@ -58,8 +58,7 @@ struct NamePool
     Name* tryGetName(String const& text);
 
 private:
-    // The dictionary owns its keys. We hash and compare their bytes directly so
-    // lookup can borrow the caller's spelling.
+    /// Hashes the same spelling identically in an owned string or a borrowed slice.
     struct NameTextHash : Hash<String>
     {
         using is_transparent = void;
@@ -67,6 +66,9 @@ private:
         HashCode operator()(UnownedStringSlice text) const { return text.getHashCode(); }
     };
 
+    /// Compares name spellings by length and byte contents.
+    ///
+    /// For a borrowed lookup, the dictionary passes the slice first and the stored key second.
     struct NameTextEqual
     {
         using is_transparent = void;
@@ -82,6 +84,7 @@ private:
         }
     };
 
+    // The dictionary owns its keys so a borrowed spelling only needs to live through lookup.
     Dictionary<String, RefPtr<Name>, NameTextHash, NameTextEqual> names;
 };
 

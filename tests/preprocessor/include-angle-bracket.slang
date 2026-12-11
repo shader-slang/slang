@@ -1,7 +1,8 @@
 //TEST:SIMPLE: -Itests/preprocessor
 //TEST:SIMPLE: -DSPLICED_INCLUDE -Itests/preprocessor
 //TEST:SIMPLE(diag=diag): -DSPLIT_INCLUDE -Itests/preprocessor -E
-// #include support
+// A backslash continues an angled include path across a line break.
+// A bare line break ends the directive.
 
 int foo() { return 0; }
 

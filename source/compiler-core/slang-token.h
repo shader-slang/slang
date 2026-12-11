@@ -144,7 +144,7 @@ private:
     const LexemeObj* m_object = nullptr;
     SourceLoc m_loc;
     TokenFlags m_flags = 0;
-    // Mirrors the pooled lexeme's tag so kind checks can read the occurrence directly.
+    // Mirrors the lexeme record's tag so kind checks can read the occurrence directly.
     LexemeTypeTag m_tag = LexemeTypeTag::Unknown;
 };
 
@@ -250,7 +250,7 @@ private:
     const TokenObj* m_object = nullptr;
     SourceLoc m_loc;
     TokenFlags m_flags = 0;
-    // Mirrors the pooled lexeme's tag so kind checks can read the occurrence directly.
+    // Mirrors the raw lexeme's tag so kind checks can read the occurrence directly.
     LexemeTypeTag m_tag = LexemeTypeTag::Unknown;
 };
 

@@ -144,6 +144,8 @@ void Lexer::initialize(
     m_trailingTrivia.clear();
     m_pendingNewline = {};
 
+    // SourceView uses SourceFile's guarded storage, even for an empty view.
+    // This lets the lexer read the byte at the end of the slice.
     auto content = sourceView->getContent();
 
     m_begin = content.begin();
