@@ -147,7 +147,10 @@ struct ErrorHandlingLoweringContext
 
         // If we are in a throwing function and sees a `return(val)` inst,
         // replace it with a `return makeResultValue(val)`, so that it returns a `Result<T,E>` type.
+        // The result keeps the location of the `return`, where the lowering of the result
+        // reports an error type that has no default value.
         IRBuilder builder(module);
+        IRBuilderSourceLocRAII sourceLocScope(&builder, ret->sourceLoc);
         builder.setInsertBefore(ret);
         auto resultType =
             builder.getResultType(funcType->getResultType(), throwAttr->getErrorType());

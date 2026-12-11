@@ -110,6 +110,10 @@ struct ResultTypeLoweringContext
         auto builder = &builderStorage;
         builder->setInsertBefore(inst);
 
+        // The default value of the error field carries the location of the `return`, for the
+        // reason that `processMakeResultError` gives for the value field.
+        IRBuilderSourceLocRAII sourceLocScope(builder, inst->sourceLoc);
+
         auto info = getLoweredResultType(builder, inst->getDataType());
 
         List<IRInst*> operands;
