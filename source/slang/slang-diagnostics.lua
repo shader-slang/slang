@@ -2547,6 +2547,13 @@ err(
     span { loc = "location", message = "type '~type:Type' conforms to '~first:Type' and to '~second:Type'; a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>' for one type 'T'" }
 )
 
+err(
+    "ref-accessor-requires-experimental-feature",
+    30136,
+    "`ref` accessor definitions require '-experimental-feature'",
+    span { loc = "location", message = "`ref` accessor definitions are rejected in user code unless '-experimental-feature' is enabled." }
+)
+
 -- type pack diagnostics
 
 err(
