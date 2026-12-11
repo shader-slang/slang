@@ -17,6 +17,8 @@
 //TEST:SIMPLE(filecheck=COLORDIMSLIB): -stage compute -entry colorDimsMain -target metallib
 //TEST:SIMPLE(filecheck=DEPTHDIMSARR): -stage compute -entry depthDimsArrayMain -target metal
 //TEST:SIMPLE(filecheck=DEPTHDIMSARRLIB): -stage compute -entry depthDimsArrayMain -target metallib
+//TEST:SIMPLE(filecheck=COLORDIMSARR): -stage compute -entry colorDimsArrayMain -target metal
+//TEST:SIMPLE(filecheck=COLORDIMSARRLIB): -stage compute -entry colorDimsArrayMain -target metallib
 
 // Gather: Metal depth-texture `gather` takes no component argument, but color
 // `texture2d::gather` does. Each depth shape (2D, 2D-array, cube, cube-array) must omit
@@ -52,6 +54,7 @@
 DepthTexture2DMS depthMS;
 Texture2DMS<float4> colorMS;
 DepthTexture2DMSArray depthMSArray;
+Texture2DMSArray<float4> colorMSArray;
 DepthTexture2D depthTex;
 DepthTexture2DArray depthArray;
 DepthTextureCube depthCube;
@@ -100,6 +103,21 @@ void depthDimsArrayMain()
     // DEPTHDIMSARR-NOT: get_height(0)
     // DEPTHDIMSARRLIB: @depthDimsArrayMain
     // DEPTHDIMSARRLIB-NOT: error :
+    outBuf[0] = float(w + h + e + s);
+}
+
+[numthreads(1, 1, 1)]
+void colorDimsArrayMain()
+{
+    uint w, h, e, s;
+    colorMSArray.GetDimensions(w, h, e, s);
+    // COLORDIMSARR: get_width()
+    // COLORDIMSARR: get_height()
+    // COLORDIMSARR: get_array_size()
+    // COLORDIMSARR-NOT: get_width(0)
+    // COLORDIMSARR-NOT: get_height(0)
+    // COLORDIMSARRLIB: @colorDimsArrayMain
+    // COLORDIMSARRLIB-NOT: error :
     outBuf[0] = float(w + h + e + s);
 }
 
