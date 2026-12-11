@@ -47,6 +47,57 @@ SharedASTBuilder::SharedASTBuilder(Session* session, RootASTBuilder* rootASTBuil
     }
 }
 
+SharedASTBuilder::SharedASTBuilder(Session* session, SharedASTBuilder const& frozenBuiltins)
+    : m_errorType(frozenBuiltins.m_errorType)
+    , m_bottomType(frozenBuiltins.m_bottomType)
+    , m_initializerListType(frozenBuiltins.m_initializerListType)
+    , m_overloadedType(frozenBuiltins.m_overloadedType)
+    , m_IBufferDataLayoutType(frozenBuiltins.m_IBufferDataLayoutType)
+    , m_stringType(frozenBuiltins.m_stringType)
+    , m_nativeStringType(frozenBuiltins.m_nativeStringType)
+    , m_enumTypeType(frozenBuiltins.m_enumTypeType)
+    , m_dynamicType(frozenBuiltins.m_dynamicType)
+    , m_nullPtrType(frozenBuiltins.m_nullPtrType)
+    , m_noneType(frozenBuiltins.m_noneType)
+    , m_diffInterfaceType(frozenBuiltins.m_diffInterfaceType)
+    , m_forwardDiffFuncInterfaceType(frozenBuiltins.m_forwardDiffFuncInterfaceType)
+    , m_builtinIntegerType(frozenBuiltins.m_builtinIntegerType)
+    , m_builtinFloatingPointType(frozenBuiltins.m_builtinFloatingPointType)
+    , m_builtinLogicalType(frozenBuiltins.m_builtinLogicalType)
+    , m_magicEnumTypes(frozenBuiltins.m_magicEnumTypes)
+    , m_magicDecls(frozenBuiltins.m_magicDecls)
+    , m_builtinRequirementDecls(frozenBuiltins.m_builtinRequirementDecls)
+    , m_sliceToTypeMap(frozenBuiltins.m_sliceToTypeMap)
+    , m_nameToTypeMap(frozenBuiltins.m_nameToTypeMap)
+    , m_namePool(session->getNamePool())
+    , m_thisTypeName(frozenBuiltins.m_thisTypeName)
+    , m_astBuilder(frozenBuiltins.m_astBuilder)
+    , m_session(session)
+{
+    SLANG_ASSERT(m_astBuilder->isFrozen());
+    ::memcpy(m_builtinTypes, frozenBuiltins.m_builtinTypes, sizeof(m_builtinTypes));
+}
+
+void SharedASTBuilder::createLazyBuiltinState()
+{
+    getStringType();
+    getNativeStringType();
+    getEnumTypeType();
+    getDynamicType();
+    getNullPtrType();
+    getNoneType();
+    getDiffInterfaceType();
+    getBuiltinIntegerInterfaceType();
+    getBuiltinFloatingPointInterfaceType();
+    getBuiltinLogicalInterfaceType();
+    getIBufferDataLayoutType();
+    getErrorType();
+    getBottomType();
+    getInitializerListType();
+    getOverloadedType();
+    getThisTypeName();
+}
+
 SyntaxClass<> SharedASTBuilder::findSyntaxClass(const UnownedStringSlice& slice)
 {
     SyntaxClass typeInfo;
@@ -339,6 +390,18 @@ RootASTBuilder::RootASTBuilder(Session* globalSession)
     m_name = "RootASTBuilder";
 }
 
+DerivedSessionASTBuilder::DerivedSessionASTBuilder(
+    Session* globalSession,
+    RootASTBuilder* builtinASTBuilder)
+    : m_sharedASTBuilderStorage(globalSession, *builtinASTBuilder->getSharedASTBuilder())
+{
+    SLANG_ASSERT(builtinASTBuilder->isFrozen());
+    m_parent = builtinASTBuilder;
+    m_depth = builtinASTBuilder->m_depth + 1;
+    m_sharedASTBuilder = &m_sharedASTBuilderStorage;
+    m_name = "DerivedSessionASTBuilder";
+}
+
 ASTBuilder::~ASTBuilder()
 {
     for (NodeBase* node : m_dtorNodes)
@@ -347,6 +410,13 @@ ASTBuilder::~ASTBuilder()
         nodeClass.destructInstance(node);
     }
     incrementEpoch();
+}
+
+void ASTBuilder::freeze()
+{
+    SLANG_ASSERT(!m_frozenState);
+    SLANG_ASSERT(!m_parent);
+    m_frozenState = std::make_unique<FrozenState>();
 }
 
 Val* ASTBuilder::_getOrCreateImplSlowPath(ValNodeDesc&& desc)
@@ -525,6 +595,9 @@ Val* ASTBuilder::_getOrCreateValDirectly(ValNodeDesc&& desc)
     if (auto found = m_cachedNodes.tryGetValue(desc))
         return *found;
 
+    if (m_frozenState)
+        return _getOrCreateValInFrozenBuilder(_Move(desc));
+
     // If we don't have a cache hit at this level,
     // then we just need to create the node and
     // update our cache.
@@ -539,6 +612,23 @@ Val* ASTBuilder::_getOrCreateValDirectly(ValNodeDesc&& desc)
 
     m_cachedNodes.add(ValKey(node), _Move(node));
 
+    return node;
+}
+
+Val* ASTBuilder::_getOrCreateValInFrozenBuilder(ValNodeDesc&& desc)
+{
+    std::lock_guard<std::recursive_mutex> lock(m_frozenState->mutex);
+
+    auto& valsCreatedAfterFreeze = m_frozenState->valsCreatedAfterFreeze;
+    if (auto found = valsCreatedAfterFreeze.tryGetValue(desc))
+        return *found;
+
+    auto node = as<Val>(desc.type.createInstance(this));
+    SLANG_RELEASE_ASSERT(node);
+    for (auto& operand : desc.operands)
+        node->m_operands.add(operand);
+
+    valsCreatedAfterFreeze.add(ValKey(node), node);
     return node;
 }
 
@@ -609,7 +699,12 @@ Type* ASTBuilder::getMagicEnumType(const char* magicEnumName)
     if (!cache.tryGetValue(magicEnumName, res))
     {
         res = getSpecializedBuiltinType({}, magicEnumName);
-        cache.add(magicEnumName, res);
+
+        // The shared builder of a frozen builder is read concurrently by every global session
+        // that shares it, so the type is recomputed (to the same canonical node) instead of
+        // being cached there.
+        if (!isFrozen())
+            cache.add(magicEnumName, res);
     }
     return res;
 }

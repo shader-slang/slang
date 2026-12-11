@@ -237,6 +237,14 @@ class ContainerDecl : public Decl
     ///
     bool isUsingOnDemandDeserializationForDirectMembers();
 
+    /// Read every direct member that is still waiting to be deserialized on demand, and build the
+    /// lookup accelerators, so that later queries of the direct members only read this container.
+    ///
+    /// We call this on every container of the builtin modules before several global sessions
+    /// start sharing them (see `Session::freezeBuiltinModulesForSharing`).
+    ///
+    void prepareDirectMemberDeclsForConcurrentReads();
+
     //
     // NOTE: The operations after this point are *not* considered part of
     // the public API of `ContainerDecl`, and new code should not be
@@ -323,6 +331,9 @@ private:
     bool _areLookupAcceleratorsValid();
     void _invalidateLookupAccelerators();
     void _ensureLookupAcceleratorsAreValid();
+
+    /// Fail if the list of direct members of this container must not be modified.
+    void _checkDirectMemberDeclsCanBeModified();
 };
 
 // Base class for all variable declarations
@@ -923,6 +934,15 @@ class ModuleDecl : public NamespaceDeclBase
     /// Find a declaration exported from this module by its `mangledName`.
     ///
     Decl* _findSerializedDeclByMangledExportName(UnownedStringSlice const& mangledName);
+
+    /// Read every exported declaration of this deserialized module, and make later lookups of its
+    /// exports by mangled name read-only, so that several threads can perform them concurrently.
+    ///
+    /// We call this on each builtin module before several global sessions start sharing it (see
+    /// `Session::freezeBuiltinModulesForSharing`). It does nothing for a module whose exports are
+    /// not deserialized on demand.
+    ///
+    void prepareSerializedExportsForConcurrentReads();
 };
 
 // Represents a transparent scope of declarations that are defined in a single source file.

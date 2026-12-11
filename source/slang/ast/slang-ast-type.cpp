@@ -2038,7 +2038,12 @@ SubtypeWitness* ExtractExistentialType::getSubtypeWitness()
             this,
             getOriginalInterfaceType(),
             getDeclRef());
-    this->cachedSubtypeWitness = openedWitness;
+
+    // A type owned by a frozen AST builder is shared by several global sessions and must not be
+    // modified (see `ASTBuilder::isFrozen()`), so its witness is recomputed (to the same
+    // canonical node) instead of cached.
+    if (!getASTBuilder()->isFrozen())
+        this->cachedSubtypeWitness = openedWitness;
     return openedWitness;
 }
 
@@ -2057,7 +2062,9 @@ DeclRef<ThisTypeDecl> ExtractExistentialType::getThisTypeDeclRef()
     DeclRef<ThisTypeDecl> specialiedInterfaceDeclRef =
         getCurrentASTBuilder()->getLookupDeclRef(openedWitness, thisTypeDecl).as<ThisTypeDecl>();
 
-    this->cachedThisTypeDeclRef = specialiedInterfaceDeclRef;
+    // See `getSubtypeWitness()` for why a frozen type does not cache the result.
+    if (!getASTBuilder()->isFrozen())
+        this->cachedThisTypeDeclRef = specialiedInterfaceDeclRef;
     return specialiedInterfaceDeclRef;
 }
 

@@ -170,11 +170,43 @@ slang_createGlobalSession(SlangInt apiVersion, slang::IGlobalSession** outGlobal
     return slang_createGlobalSession2(&desc, outGlobalSession);
 }
 
+/// Should a global session created with `desc` share the frozen builtin modules of a template
+/// session with other global sessions (see `Session::createWithSharedBuiltinModules`)?
+///
+/// Sharing avoids loading the builtin modules again for each global session, which matters to
+/// applications that create one global session per thread. It is disabled when the builtin
+/// modules are being built, and can be disabled by setting `SLANG_DISABLE_SHARED_BUILTINS` to a
+/// value other than `0`.
+static bool _shouldShareBuiltinModules(
+    const SlangGlobalSessionDesc* desc,
+    const Slang::GlobalSessionInternalDesc* internalDesc)
+{
+    if (internalDesc->isBootstrap || internalDesc->disableSharedBuiltinModules)
+        return false;
+
+    // Only API version 0 is implemented; other versions fail while creating the session.
+    if (desc->apiVersion != 0)
+        return false;
+
+    Slang::StringBuilder disableValue;
+    if (SLANG_SUCCEEDED(Slang::PlatformUtil::getEnvironmentVariable(
+            Slang::UnownedStringSlice("SLANG_DISABLE_SHARED_BUILTINS"),
+            disableValue)) &&
+        disableValue.getLength() != 0 && disableValue.getUnownedSlice() != "0")
+    {
+        return false;
+    }
+    return true;
+}
+
 SLANG_API SlangResult slang_createGlobalSessionImpl(
     const SlangGlobalSessionDesc* desc,
     const Slang::GlobalSessionInternalDesc* internalDesc,
     slang::IGlobalSession** outGlobalSession)
 {
+    if (_shouldShareBuiltinModules(desc, internalDesc))
+        return Slang::Session::createWithSharedBuiltinModules(*desc, outGlobalSession);
+
     Slang::ComPtr<slang::IGlobalSession> globalSession;
 
 #ifdef SLANG_ENABLE_IR_BREAK_ALLOC

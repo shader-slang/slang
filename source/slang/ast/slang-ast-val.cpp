@@ -17,10 +17,31 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <atomic>
 #include <typeinfo>
 
 namespace Slang
 {
+
+// A value owned by a frozen AST builder can be resolved by several threads at once (see
+// `Val::_resolveFrozenVal`), so its cached resolution is read and written atomically.
+static Val* _loadResolvedValAtomically(Val*& slot)
+{
+#if defined(_MSC_VER) && !defined(__clang__)
+    return std::atomic_ref<Val*>(slot).load(std::memory_order_acquire);
+#else
+    return __atomic_load_n(&slot, __ATOMIC_ACQUIRE);
+#endif
+}
+
+static void _storeResolvedValAtomically(Val*& slot, Val* value)
+{
+#if defined(_MSC_VER) && !defined(__clang__)
+    std::atomic_ref<Val*>(slot).store(value, std::memory_order_release);
+#else
+    __atomic_store_n(&slot, value, __ATOMIC_RELEASE);
+#endif
+}
 
 void ValNodeDesc::init()
 {
@@ -76,6 +97,9 @@ Val* Val::resolveImpl()
 
 Val* Val::resolve()
 {
+    if (getASTBuilder()->isFrozen())
+        return _resolveFrozenVal();
+
     auto astBuilder = getCurrentASTBuilder();
     // If we are not in a proper checking context, just return the previously resolved val.
     if (!astBuilder)
@@ -96,6 +120,35 @@ Val* Val::resolve()
     }
 #endif
     return m_resolvedVal;
+}
+
+Val* Val::_resolveFrozenVal()
+{
+    // Epochs exist because resolving a value can depend on checking state that is still being
+    // published, such as the witness tables of a module being checked. A value owned by a
+    // frozen builder is made only of builtin declarations, which were fully checked before the
+    // builder was frozen, so its resolution can never change: we resolve it at most once and
+    // ignore epochs. Values that existed when the builder was frozen were all resolved then (see
+    // `Session::freezeBuiltinModulesForSharing`), so this path only computes a resolution for a
+    // value created after freezing.
+    //
+    // Threads working for different global sessions can race to resolve the same value, but
+    // every resolution of a frozen value yields the same canonical node, so whichever thread
+    // publishes last stores the same pointer.
+    if (auto resolvedVal = _loadResolvedValAtomically(m_resolvedVal))
+        return resolvedVal;
+    if (!getCurrentASTBuilder())
+        return this;
+
+    auto resolvedVal = resolveImpl();
+
+    // The resolution is built from the same builtin declarations, so it belongs to the frozen
+    // builder as well. A value from any other builder could be freed while this frozen value is
+    // still shared, so such a resolution must never be cached here.
+    SLANG_ASSERT(resolvedVal->getASTBuilder()->isFrozen());
+    if (resolvedVal->getASTBuilder()->isFrozen())
+        _storeResolvedValAtomically(m_resolvedVal, resolvedVal);
+    return resolvedVal;
 }
 
 void Val::_setUnique()
