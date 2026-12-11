@@ -4,6 +4,8 @@
 // that the extension applies to. The members are available for every target
 // type, and each of them sees whether the constraint is satisfied.
 
+// The interface that the optional constraints below ask about. `float` is the
+// only type in this test that conforms to it.
 interface IThing
 {
     int thing();
@@ -14,6 +16,7 @@ extension float : IThing
     int thing() { return 7; }
 }
 
+// The target type of the generic extension below.
 struct Box<T>
 {
     T value;
@@ -29,17 +32,18 @@ extension<T> Box<T>
         return 0;
     }
 
-    // The optional constraint of a generic method is decided separately from
-    // the one of the extension.
-    int countThings<U>(U other)
+    // Returns 1 if `T : IThing` is satisfied, plus 10 if `U : IThing` is. The
+    // optional constraint of the method is decided separately from the one of
+    // the extension, so all four results occur.
+    int conformanceCode<U>(U other)
         where optional U : IThing
     {
-        int count = 0;
+        int code = 0;
         if (T is IThing)
-            count += 1;
+            code += 1;
         if (U is IThing)
-            count += 10;
-        return count;
+            code += 10;
+        return code;
     }
 }
 
@@ -65,10 +69,10 @@ void main()
     // CHECK: 11 1 10 0
     printf(
         "%d %d %d %d\n",
-        floatBox.countThings(1.0f),
-        floatBox.countThings(1),
-        intBox.countThings(1.0f),
-        intBox.countThings(1));
+        floatBox.conformanceCode(1.0f),
+        floatBox.conformanceCode(1),
+        intBox.conformanceCode(1.0f),
+        intBox.conformanceCode(1));
 
     float[3] floats = { 1.0f, 2.0f, 3.0f };
     int[4] ints = { 1, 2, 3, 4 };

@@ -1,13 +1,16 @@
 //TEST:SIMPLE(diag=CHECK):
 
 // A generic parameter that appears only in an optional constraint is not
-// inferred from that constraint; the reference has to give it explicitly.
+// inferred from that constraint. Without a default for the parameter, the
+// reference has to give it explicitly.
 
+// A box whose content type is the interface argument `U`.
 interface IBox<U>
 {
     U get();
 }
 
+// A box that fixes the content type to `int`.
 struct IntBox : IBox<int>
 {
     int get() { return 3; }

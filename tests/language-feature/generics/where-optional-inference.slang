@@ -4,6 +4,8 @@
 // call infers the arguments that the same declaration without the constraint
 // would get, and the constraint is then decided for those arguments.
 
+// The interface that the optional constraints below ask about. `float` is the
+// only type in this test that conforms to it.
 interface IThing
 {
     int thing();
@@ -47,6 +49,8 @@ int thingOfFloat<T : __BuiltinFloatingPointType>(T x)
     return 0;
 }
 
+// `IBox` and `IOther` are two generic interfaces that one type can conform to
+// with different arguments.
 interface IBox<U>
 {
     U get();
@@ -57,6 +61,8 @@ interface IOther<U>
     U other();
 }
 
+// `Small` and `Large` differ in size, so `sizeof(U)` shows which of them was
+// solved for `U`.
 struct Small
 {
     int a;
@@ -68,6 +74,7 @@ struct Large
     int b;
 }
 
+// A type whose two conformances disagree about the interface argument.
 struct Both : IBox<Small>, IOther<Large>
 {
     Small get() { return Small(1); }
@@ -79,6 +86,17 @@ struct Both : IBox<Small>, IOther<Large>
 // call; it is unsatisfied for `U = Large`.
 int sizeOfOther<T, U>(T x)
     where T : IOther<U>
+    where optional T : IBox<U>
+{
+    if (T is IBox<U>)
+        return -1;
+    return sizeof(U);
+}
+
+// `U` appears only in the optional constraint, so it is not inferred from the
+// `IBox<Small>` conformance of the argument. It takes its default, and the
+// constraint is unsatisfied for `U = int16_t`.
+int sizeOfDefault<T, U = int16_t>(T x)
     where optional T : IBox<U>
 {
     if (T is IBox<U>)
@@ -113,4 +131,7 @@ void main()
     // CHECK: 8
     Both both;
     printf("%d\n", sizeOfOther(both));
+
+    // CHECK: 2
+    printf("%d\n", sizeOfDefault(both));
 }
