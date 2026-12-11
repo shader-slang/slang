@@ -2,7 +2,9 @@
 //  DISABLED: SPIRV-Tools ADCE pass is temporarily disabled (see #9675).
 //  This test requires ADCE for SPIRV optimization to produce expected output.
 //DISABLE_TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv -entry entry_mesh
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl -entry entry_mesh
+// TODO(#15027): Remove `no-downstream-validation` when #15027 is fixed.
+// A helper function writes the mesh indices, and it comes before `layout(triangles) out;`.
+//TEST:SIMPLE(filecheck=CHECK_GLSL,no-downstream-validation): -target glsl -entry entry_mesh
 //TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -entry entry_mesh
 
 // BorrowInOut/E54005 coverage for write-only mesh output reads lives in

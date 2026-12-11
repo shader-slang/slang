@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target glsl -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK): -target wgsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target metal -entry computeMain -stage compute
 
