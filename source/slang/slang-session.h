@@ -30,6 +30,8 @@
 namespace Slang
 {
 
+class ComponentType;
+
 /// A dictionary of modules to be considered when resolving `import`s,
 /// beyond those that would normally be found through a `Linkage`.
 ///
