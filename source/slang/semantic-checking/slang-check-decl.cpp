@@ -18901,6 +18901,20 @@ static bool _astTypeIncludesDynamicDispatch(
 
 void SemanticsDeclHeaderVisitor::visitAccessorDecl(AccessorDecl* decl)
 {
+    // A `ref` accessor desugars into a function that returns a reference, which
+    // most of our targets cannot express, so a definition of one produces code
+    // that is not valid on those targets. Accessors without a body (the
+    // `__intrinsic_op ... ref;` form used by the core and standard modules) are
+    // lowered by the backend that owns the intrinsic, so they are unaffected.
+    // User code opts in to a definition with '-experimental-feature', the same
+    // way it opts in to the `ref` keyword on parameters.
+    if (as<RefAccessorDecl>(decl) && decl->body &&
+        !getOptionSet().getBoolOption(CompilerOptionName::ExperimentalFeature) &&
+        !isFromCoreModule(decl))
+    {
+        getSink()->diagnose(
+            Diagnostics::RefAccessorRequiresExperimentalFeature{.location = decl->loc});
+    }
 
     // Note: This subroutine is used by both `get`
     // and `ref` accessors, but is bypassed by
