@@ -15659,6 +15659,241 @@ static void ensureAllDeclsRec(IRGenContext* context, Decl* decl)
     }
 }
 
+static IRInst* getRootVar(IRInst* ptr)
+{
+    while (ptr)
+    {
+        if (as<IRVar>(ptr))
+            return ptr;
+        if (auto fieldAddr = as<IRFieldAddress>(ptr))
+            ptr = fieldAddr->getBase();
+        else if (auto elemAddr = as<IRGetElementPtr>(ptr))
+            ptr = elemAddr->getBase();
+        else
+            break;
+    }
+    return nullptr;
+}
+
+static void propagatePreciseBeforeSSA(IRModule* module)
+{
+    List<IRInst*> workList;
+    HashSet<IRInst*> visited;
+    HashSet<IRInst*> visitedPtrs;
+    IRBuilder builder(module);
+
+    auto markPrecise = [&](IRInst* inst)
+    {
+        if (!inst || visited.contains(inst))
+            return;
+        visited.add(inst);
+        if (!inst->findDecoration<IRPreciseDecoration>())
+            builder.addDecoration(inst, kIROp_PreciseDecoration);
+        workList.add(inst);
+    };
+    
+    // Helper: trace all direct, field, element, and swizzled stores to a pointer.
+    auto tracePointerWrites = [&](IRInst* initialPtr)
+    {
+        if (!initialPtr || visitedPtrs.contains(initialPtr))
+            return;
+
+        List<IRInst*> ptrQueue;
+        visitedPtrs.add(initialPtr);
+        ptrQueue.add(initialPtr);
+
+        for (Index p = 0; p < ptrQueue.getCount(); ++p)
+        {
+            IRInst* ptr = ptrQueue[p];
+            for (auto use = ptr->firstUse; use; use = use->nextUse)
+            {
+                IRInst* user = use->getUser();
+                if (as<IRFieldAddress>(user) || as<IRGetElementPtr>(user))
+                {
+                    if (!visitedPtrs.contains(user))
+                    {
+                        visitedPtrs.add(user);
+                        ptrQueue.add(user);
+                    }
+                }
+                else if (auto store = as<IRStore>(user))
+                {
+                    if (store->getPtr() == ptr)
+                        markPrecise(store->getVal());
+                }
+                else if (auto swizzleStore = as<IRSwizzledStore>(user))
+                {
+                    if (swizzleStore->getDest() == ptr)
+                        markPrecise(swizzleStore->getSource());
+                }
+            }
+        }
+    };
+
+    // 1. Recursively collect `IRPreciseDecoration` instances, including those within `IRFunc` and nested `IRGeneric` internal functions.
+    auto collectPrecise = [&](auto& self, IRInst* parent) -> void
+    {
+        for (auto child : parent->getChildren())
+        {
+            if (child->findDecoration<IRPreciseDecoration>())
+                markPrecise(child);
+
+            if (auto makeStruct = as<IRMakeStruct>(child))
+            {
+                IRType* dataType = makeStruct->getDataType();
+                if (auto spec = as<IRSpecialize>(dataType))
+                {
+                    if (auto gen = as<IRGeneric>(spec->getBase()))
+                        dataType = as<IRType>(findGenericReturnVal(gen));
+                }
+
+                if (auto structType = as<IRStructType>(dataType))
+                {
+                    UInt fieldIdx = 0;
+                    for (auto field : structType->getFields())
+                    {
+                        if (fieldIdx >= makeStruct->getOperandCount())
+                            break;
+
+                        if (auto key = field->getKey())
+                        {
+                            if (key->findDecoration<IRPreciseDecoration>())
+                                markPrecise(makeStruct->getOperand(fieldIdx));
+                        }
+                        fieldIdx++;
+                    }
+                }
+            }
+            
+            if (child->getFirstChild())
+                self(self, child);
+        }
+    };
+    collectPrecise(collectPrecise, module->getModuleInst());
+
+    // 2. Propagate source-computing instructions backward along def-use chains.
+    for (Index i = 0; i < workList.getCount(); ++i)
+    {
+        IRInst* curr = workList[i];
+
+        // If `curr` is a local memory variable (including a struct), identify all `IRStore` operations that write to it—whether directly or via a pointer to one of its fields.
+        if (as<IRVar>(curr))
+        {
+            tracePointerWrites(curr);
+            continue;
+        }
+        
+        if (as<IRStructKey>(curr))
+        {
+            for (auto use = curr->firstUse; use; use = use->nextUse)
+            {
+                if (auto fieldAddr = as<IRFieldAddress>(use->getUser()))
+                {
+                    if (fieldAddr->getField() == curr)
+                       tracePointerWrites(fieldAddr);  
+                }    
+            }  
+            continue;
+        }    
+
+        //If `curr` is a function marked as "precise," track all of its return values.
+        if (auto func = as<IRFunc>(curr))
+        {
+            for (auto block : func->getBlocks())
+            {
+                if (auto ret = as<IRReturn>(block->getTerminator()))
+                    markPrecise(ret->getVal());
+            }
+            continue;
+        }
+
+        if (auto param = as<IRParam>(curr))
+        {
+            if (auto block = as<IRBlock>(param->getParent()))
+            {
+                if (auto func = as<IRFunc>(block->getParent()))
+                {
+                    if (block == func->getFirstBlock())
+                    {
+                        UInt paramIdx = 0;
+                        bool found = false;
+                        for (auto p : block->getParams())
+                        {
+                            if (p == param)
+                            {
+                                found = true;
+                                break;
+                            }    
+                            paramIdx++;
+                        } 
+                        
+                        if (found)
+                        {
+                            auto propagateToCallSites = [&](IRInst* callable)
+                            {
+                                for (auto use = callable->firstUse; use; use = use->nextUse)
+                                {
+                                    if (auto call = as<IRCall>(use->getUser()))
+                                    {
+                                        if (call->getCallee() == callable && (1 + paramIdx) < call->getOperandCount())
+                                            markPrecise(call->getOperand(1 + paramIdx));
+                                    }    
+                                }    
+                            };
+                            
+                            propagateToCallSites(func);
+                            IRInst* funcParent = func->getParent();
+                            if (auto gen = as<IRGeneric>(funcParent ? funcParent->getParent() : nullptr))
+                            {
+                                if (findGenericReturnVal(gen) == func)
+                                {
+                                    propagateToCallSites(gen);
+                                    for (auto use = gen->firstUse; use; use = use->nextUse)
+                                    {
+                                        if (auto spec = as<IRSpecialize>(use->getUser()))
+                                        {
+                                            if (spec->getBase() == gen)
+                                                propagateToCallSites(spec);
+                                        }
+                                    }
+                                }
+                            }
+                        }    
+                    }    
+                }    
+            }    
+        }    
+        
+        UInt startIdx = as<IRCall>(curr) ? 1 : 0;
+        for (UInt opIdx = startIdx; opIdx < curr->getOperandCount(); ++opIdx)
+        {
+            IRInst* op = curr->getOperand(opIdx);
+            switch (op->getOp())
+            {
+            case kIROp_Add:
+            case kIROp_Sub:
+            case kIROp_Mul:
+            case kIROp_Div:
+            case kIROp_Neg:
+            case kIROp_FRem:
+            case kIROp_Load:
+            case kIROp_DefaultConstruct:
+            case kIROp_MakeVector:
+            case kIROp_Swizzle:
+            case kIROp_FieldExtract:
+            case kIROp_GetElement:
+            case kIROp_Call:
+                markPrecise(op);
+                break;
+            default:
+                if (auto rootVar = getRootVar(op))
+                    markPrecise(rootVar);
+                break;
+            }
+        }
+    }
+}
+
 RefPtr<IRModule> generateIRForTranslationUnit(
     ASTBuilder* astBuilder,
     TranslationUnitRequest* translationUnit)
@@ -15860,6 +16095,7 @@ RefPtr<IRModule> generateIRForTranslationUnit(
     // simplifications. Diagnose folding that failed due to target-defined
     // behavior. (E.g., oversized shifts, INT_MIN / -1)
     //
+    propagatePreciseBeforeSSA(module);
     constructSSA(module);
     applySparseConditionalConstantPropagation(module, nullptr, compileRequest->getSink());
 
@@ -15922,6 +16158,7 @@ RefPtr<IRModule> generateIRForTranslationUnit(
         changed = performMandatoryEarlyInlining(module, &modifiedFuncs.getHashSet());
         if (changed)
         {
+            propagatePreciseBeforeSSA(module);
             changed = peepholeOptimizeGlobalScope(nullptr, module);
             if (!minimumOptimizations)
             {
