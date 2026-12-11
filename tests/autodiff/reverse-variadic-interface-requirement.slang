@@ -7,12 +7,14 @@
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;
 
+/// Computes `x * x`.
 struct Square : IDifferentiableFunc<float, float>
 {
     [Differentiable]
     float operator()(float x) { return x * x; }
 }
 
+/// Computes `x * factor`. Differentiation treats `factor` as a constant.
 struct Scale : IDifferentiableFunc<float, float>
 {
     float factor;
@@ -22,6 +24,7 @@ struct Scale : IDifferentiableFunc<float, float>
     float operator()(float x) { return x * factor; }
 }
 
+/// Computes `weight * x * y`. Differentiation treats `weight` as a constant.
 struct WeightedProduct : IDifferentiableFunc<float, float, float>
 {
     float weight;
@@ -43,6 +46,8 @@ float applyBinary<F : IDifferentiableFunc<float, float, float>>(F f, float x, fl
     return f(x, y);
 }
 
+/// Returns the sum of `f(xs[i])` over the 10 elements, so differentiation goes through a call to
+/// `f` in every iteration of a loop.
 [Differentiable]
 float sum<F : IDifferentiableFunc<float, float>>(F f, float[10] xs)
 {
