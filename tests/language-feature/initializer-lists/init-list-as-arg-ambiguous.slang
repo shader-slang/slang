@@ -16,7 +16,7 @@
 // call instead produced a spurious `error 30019: type mismatch` because the
 // `int3` candidate was wrongly rejected during overload resolution.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct ABC
 {

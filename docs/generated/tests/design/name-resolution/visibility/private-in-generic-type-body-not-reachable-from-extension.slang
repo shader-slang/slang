@@ -21,7 +21,7 @@
 // the generic `extension<T> G<T>` — so the CHECKs prove the rejection is not
 // an artefact of one instantiation shape.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct G<T>
 {

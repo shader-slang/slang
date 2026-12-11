@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_BCAST): -entry broadcastingMain -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_COAL): -entry coalescingMain -experimental-feature
+//TEST:SIMPLE(diag=CHECK_BCAST): -entry broadcastingMain -experimental-feature
+//TEST:SIMPLE(diag=CHECK_COAL): -entry coalescingMain -experimental-feature
 import experimental.workgraph;
 
 // Test that non-thread-launch node shaders still require a numthreads attribute.

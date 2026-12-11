@@ -15,7 +15,7 @@
 // matrix with dimension 1 in a pixel shader output position)
 // triggers E39028.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage vertex -entry main -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage vertex -entry main -profile sm_5_0
 
 interface IFoo {}
 

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):
+//TEST:SIMPLE(diag=CHECK,exit-code=0):
 
 // Front-end constant folding of the integer bitwise operators `~ & | ^` and the shifts
 // `<< >>` on int8_t, uint8_t, int64_t and uint64_t operands. Shift counts have the same

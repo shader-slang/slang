@@ -13,7 +13,7 @@
 
 // A generic `dyn` interface is rejected under Slang 2026 semantics.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-std 2026
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-std 2026
 
 dyn interface IFoo<T>
 {

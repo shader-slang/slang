@@ -1110,9 +1110,9 @@ local insts = {
 	-- array or a tuple) that holds class references, in which case the instruction applies to
 	-- every reference in the aggregate. `expandAggregateOps` rewrites the aggregate form into
 	-- instructions on single references, so a back end implements only that form. A null
-	-- reference is ignored. An undefined value of such a type (`Poison` or
-	-- `LoadFromUninitializedMemory`) is the all-zero value by convention, so every reference in
-	-- it is null.
+	-- reference is ignored. Every reference in the operand has a defined value: the ownership
+	-- pass replaces each undefined value (`Poison` or `LoadFromUninitializedMemory`) and each
+	-- `DefaultConstruct` of such a type with a value whose references are null.
 	--
 	-- `retain(value)` adds one reference to each object that `value` refers to.
 	{ retain = { operands = { { "value" } } } },
@@ -2558,6 +2558,17 @@ local insts = {
 				},
 			},
 			{
+				MayHoldClassReference = {
+					-- Marks a struct field key, an `out` parameter, or a local variable without
+					-- an initializer, whose type holds a class reference only for some type
+					-- arguments (`HeldClassReferenceKind::Dependent`), such as `T` or `Box<T>`.
+					-- `checkClassReferenceInitialization` tracks such storage like storage
+					-- marked `HoldsClassReference`, but records a use before assignment as a
+					-- `DeferredClassReferenceCheck` instead of reporting it.
+					struct_name = "MayHoldClassReferenceDecoration",
+				},
+			},
+			{
 				alwaysFold = {
 					-- A call to the decorated function should always be folded into its use site.
 					struct_name = "AlwaysFoldIntoUseSiteDecoration",
@@ -2889,6 +2900,17 @@ local insts = {
 			},
 			{
 				DisallowSpecializationWithExistentialsDecoration = { },
+			},
+			{
+				ConstantFoldFailureDiagnosed = {
+					-- Marks that the constant fold failure of this IR instruction
+					-- has been diagnosed. This avoids diagnosing the same issue by
+					-- successive SCCP passes.
+					--
+					-- For example,
+					-- 'div(-9223372036854775808 : Int64, -1 : Int64)' has a target-defined
+					-- result and cannot be constant-folded by target-independent passes.
+				},
 			},
 		},
 	},
@@ -3611,6 +3633,25 @@ local insts = {
 		-- Parameters: IRCapabilitySet
 		operands = { { "capabilitySet", "IRCapabilitySet" } },
 	} },
+	{ DeferredClassReferenceCheck = {
+		-- Stands in front of an instruction that uses a part of some storage on a path that does
+		-- not assign it, which is an error only where that part holds a class reference.
+		-- `checkClassReferenceInitialization` emits it for storage whose type depends on a type
+		-- parameter, and `checkSpecializedClassReferenceInitialization` reports and removes it
+		-- after specialization. It is an instruction in the body, as `StaticAssert` is, so that
+		-- specialization and inlining clone it with the code it is about, and so that it goes
+		-- away with a block that specialization makes unreachable.
+		--
+		-- `storageType` is the type of the value that the storage holds, and the operands after
+		-- `typeNameOperand` are the keys of the fields that lead from such a value to the part.
+		-- The other operands say which diagnostic is reported, at the location of the instruction.
+		operands = {
+			{ "storageType", "IRType" },
+			{ "violationKindOperand", "IRIntLit" },
+			{ "nameOperand", "IRStringLit" },
+			{ "typeNameOperand", "IRStringLit" },
+		},
+	} },
 
 	-- Constexpr arithmetic ops. These are hoistable variants of the regular
 	-- arithmetic ops, used for lowering compile-time integer expressions
@@ -3645,6 +3686,15 @@ local insts = {
 	{ constexprCastIntToEnum = { operands = { { "value" } }, hoistable = true } },
 	{ constexprCastEnumToInt = { operands = { { "value" } }, hoistable = true } },
 	{ constexprEnumCast = { operands = { { "value" } }, hoistable = true } },
+	-- Constexpr ops whose operands are constants but whose result is target-defined, for example
+	-- `INT_MIN / -1` or a shift by at least the operand width. These ops replace the
+	-- corresponding constexpr ops above when constant folding has failed and reported it, so that
+	-- they are not folded or reported again. A failed fold is not a compile-time constant, so
+	-- these ops never reach code emission: `checkUnsupportedInst` reports them.
+	{ constexprShlTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
+	{ constexprShrTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
+	{ constexprDivTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
+	{ constexprIRemTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
 	-- Work-graph Barrier flag intrinsics: convert a compile-time BarrierMemoryTypeFlags/BarrierSemanticFlags
 	-- integer value to the corresponding target named-constant expression (e.g. "(UAV_MEMORY)").
 	{ getEnumBarrierMemoryTypeFlags = { operands = { { "flags" } }, hoistable = true } },

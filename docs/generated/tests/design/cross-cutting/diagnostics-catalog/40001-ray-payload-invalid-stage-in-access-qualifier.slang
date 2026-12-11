@@ -14,7 +14,7 @@
 // Using an invalid stage name (`bogus`) in a ray payload access
 // qualifier triggers E40001.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage closesthit -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage closesthit -entry main
 
 struct [raypayload] Payload
 {

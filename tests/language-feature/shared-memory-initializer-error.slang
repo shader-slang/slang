@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag): -target hlsl -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag): -target glsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=diag): -target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=diag): -target glsl -stage compute -entry computeMain
 
 RWStructuredBuffer<uint> outputBuffer;
 

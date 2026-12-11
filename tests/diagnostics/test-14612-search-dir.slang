@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2):-I tests/diagnostics/test-14612/../test-14612
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-I tests/diagnostics/test-14612/../test-14612
 
 // Companion to test-14612.slang: the module is not resolvable relative to the importing file, so
 // the import only succeeds through a search directory whose spelling contains `..`. That route

@@ -31,7 +31,10 @@ assignment
   init 2
   deinit 1
   after assignment
+  init 3
   deinit 2
+  after parenthesized assignment
+  deinit 3
 assignment from variable
   init 1
   init 2
@@ -452,6 +455,15 @@ generic variables
   critical section
   after unlocked
   deinit 71
+unassigned generic variable
+  init 72
+  init 73
+  assigned
+  chose 72
+  not assigned
+  chose 73
+  deinit 73
+  deinit 72
 interface variables
   area 25
   deinit square 5
@@ -469,18 +481,18 @@ fields
   init 3
   work
   deinit owner of 1 2 3
-  deinit 3
-  deinit 2
   deinit 1
+  deinit 2
+  deinit 3
 nested owners
   init 10
   init 20
   work
   deinit tree
-  deinit branch 2
-  deinit 20
   deinit branch 1
   deinit 10
+  deinit branch 2
+  deinit 20
 aggregate fields
   init 1
   init 2
@@ -491,14 +503,14 @@ aggregate fields
   init 7
   init 8
   work
-  deinit 8
-  deinit 6
-  deinit 7
-  deinit 4
-  deinit 5
+  deinit 1
   deinit 2
   deinit 3
-  deinit 1
+  deinit 4
+  deinit 5
+  deinit 6
+  deinit 7
+  deinit 8
 aggregate variables
   init 1
   init 2

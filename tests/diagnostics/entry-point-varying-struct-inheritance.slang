@@ -6,12 +6,12 @@
 // structs nested inside another varying struct. On Metal and WGSL only
 // inputs are rejected, because outputs already compile correctly there.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=SPV_IN,non-exhaustive):-target spirv -entry fragmentInput
-//DIAGNOSTIC_TEST:SIMPLE(diag=SPV_OUT,non-exhaustive):-target spirv -entry vertexOutput
-//DIAGNOSTIC_TEST:SIMPLE(diag=SPV_NESTED,non-exhaustive):-target spirv -entry nestedInput
-//DIAGNOSTIC_TEST:SIMPLE(diag=GLSL_IN,non-exhaustive):-target glsl -entry fragmentInput
-//DIAGNOSTIC_TEST:SIMPLE(diag=METAL_IN,non-exhaustive):-target metal -entry fragmentInput
-//DIAGNOSTIC_TEST:SIMPLE(diag=WGSL_IN,non-exhaustive):-target wgsl -entry nestedInput
+//TEST:SIMPLE(diag=SPV_IN,non-exhaustive):-target spirv -entry fragmentInput
+//TEST:SIMPLE(diag=SPV_OUT,non-exhaustive):-target spirv -entry vertexOutput
+//TEST:SIMPLE(diag=SPV_NESTED,non-exhaustive):-target spirv -entry nestedInput
+//TEST:SIMPLE(diag=GLSL_IN,non-exhaustive):-target glsl -entry fragmentInput
+//TEST:SIMPLE(diag=METAL_IN,non-exhaustive):-target metal -entry fragmentInput
+//TEST:SIMPLE(diag=WGSL_IN,non-exhaustive):-target wgsl -entry nestedInput
 
 struct Base
 {

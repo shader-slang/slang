@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Verify an ill-formed PackBranch that forwards the same pack unchanged is
 // rejected as a cyclic type when concretely observed through `sizeof`.

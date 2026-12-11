@@ -7,17 +7,17 @@
 // `__ref_readonly`, an output for `__ref_writeonly`, and both for `__ref`, so those checks report
 // their own problems with it.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=REF):-target spirv -entry refParam -stage fragment -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=REF):-target hlsl -entry refParam -stage fragment -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONSTREF):-target spirv -entry constRefParam -stage fragment -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=RO):-target spirv -entry readOnlyParam -stage fragment -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=WO):-target spirv -entry writeOnlyParam -stage fragment -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=UNIFORM):-target spirv -entry uniformRefParam -stage compute -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=MULTI):-target spirv -entry multiRefParam -stage fragment -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=BORROW,exit-code=0):-target spirv -entry constRefBorrowParam -stage fragment -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=RODEPTH):-target spirv -entry readOnlyDepth -stage fragment -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=WODEPTH):-target spirv -entry writeOnlyTwoDepths -stage fragment -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=REFPOS):-target spirv -entry refPosition -stage vertex -experimental-feature
+//TEST:SIMPLE(diag=REF):-target spirv -entry refParam -stage fragment -experimental-feature
+//TEST:SIMPLE(diag=REF):-target hlsl -entry refParam -stage fragment -experimental-feature
+//TEST:SIMPLE(diag=CONSTREF):-target spirv -entry constRefParam -stage fragment -experimental-feature
+//TEST:SIMPLE(diag=RO):-target spirv -entry readOnlyParam -stage fragment -experimental-feature
+//TEST:SIMPLE(diag=WO):-target spirv -entry writeOnlyParam -stage fragment -experimental-feature
+//TEST:SIMPLE(diag=UNIFORM):-target spirv -entry uniformRefParam -stage compute -experimental-feature
+//TEST:SIMPLE(diag=MULTI):-target spirv -entry multiRefParam -stage fragment -experimental-feature
+//TEST:SIMPLE(diag=BORROW,exit-code=0):-target spirv -entry constRefBorrowParam -stage fragment -experimental-feature
+//TEST:SIMPLE(diag=RODEPTH):-target spirv -entry readOnlyDepth -stage fragment -experimental-feature
+//TEST:SIMPLE(diag=WODEPTH):-target spirv -entry writeOnlyTwoDepths -stage fragment -experimental-feature
+//TEST:SIMPLE(diag=REFPOS):-target spirv -entry refPosition -stage vertex -experimental-feature
 
 [shader("fragment")]
 float4 refParam(__ref float4 color : COLOR0) : SV_Target

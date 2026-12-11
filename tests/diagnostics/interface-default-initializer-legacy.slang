@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,exit-code=0): -target spirv -entry computeMain -stage compute
 
 // Before Slang 2026, default initialization of an interface value is deprecated, and the warning is
 // reported where IR generation materializes the value. A struct member of interface type without an

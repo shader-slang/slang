@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Issue #11545: `ByteAddressBuffer`/`RWByteAddressBuffer` `LoadAligned`/`Store`
 // take a `constexpr` alignment, so a runtime (non-compile-time-constant)

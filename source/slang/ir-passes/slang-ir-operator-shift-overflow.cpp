@@ -25,6 +25,7 @@ void checkForOperatorShiftOverflowRecursive(IRInst* inst, DiagnosticSink* sink)
                 switch (opInst->getOp())
                 {
                 case kIROp_Lsh:
+                case kIROp_Rsh:
                     {
                         SLANG_ASSERT(opInst->getOperandCount() == 2);
 
@@ -50,18 +51,39 @@ void checkForOperatorShiftOverflowRecursive(IRInst* inst, DiagnosticSink* sink)
                         auto rhsLit = as<IRIntLit>(rhs);
                         if (rhsLit)
                         {
-                            // For literal shift amounts, warn if the shift overflows the LHS type.
+                            // For literal left/right shift amounts, warn if the shift overflows the
+                            // LHS bit width.
+                            //
+                            // This handles expressions of type `x << C` where `x` is a non-constant
+                            // variable and `C` is a constant. Fully constant expressions are
+                            // diagnosed by slang-ir-sccp.cpp.
                             IRIntegerValue shiftAmount = rhsLit->getValue();
-                            if (lhsSizeAlignment.size * 8 <= shiftAmount)
+                            if ((lhsSizeAlignment.size * 8 <= shiftAmount || shiftAmount < 0) &&
+                                !as<IRIntLit>(lhs))
                             {
-                                sink->diagnose(Diagnostics::OperatorShiftLeftOverflow{
-                                    .lhsType = lhsType,
-                                    .shiftAmount = shiftAmount,
-                                    .location = opInst->sourceLoc,
-                                });
+                                String shiftAmountStr{};
+
+                                if (isSignedType(rhsLit->getDataType()))
+                                    shiftAmountStr.append(shiftAmount);
+                                else
+                                    shiftAmountStr.append(
+                                        static_cast<IRUnsignedIntegerValue>(shiftAmount));
+
+                                if (opInst->getOp() == kIROp_Lsh)
+                                    sink->diagnose(Diagnostics::OperatorShiftLeftOverflow{
+                                        .lhsType = lhsType,
+                                        .shiftAmount = shiftAmountStr,
+                                        .location = opInst->sourceLoc,
+                                    });
+                                else
+                                    sink->diagnose(Diagnostics::OperatorShiftRightOverflow{
+                                        .lhsType = lhsType,
+                                        .shiftAmount = shiftAmountStr,
+                                        .location = opInst->sourceLoc,
+                                    });
                             }
                         }
-                        else if (lhsSizeAlignment.size < 4)
+                        else if (lhsSizeAlignment.size < 4 && opInst->getOp() == kIROp_Lsh)
                         {
                             // For non-literal shift amounts on a narrow LHS type (< 32 bits),
                             // warn only when the shift amount type is wider than the LHS. This

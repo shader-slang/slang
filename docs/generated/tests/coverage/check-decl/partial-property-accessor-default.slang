@@ -22,7 +22,7 @@
 // accepted declaration for a property; see finding
 // `check-decl-property-accessor-default-advice-unactionable`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl
+//TEST:SIMPLE(diag=CHECK):-target hlsl
 
 interface IProp
 {

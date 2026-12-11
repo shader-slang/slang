@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHK,exit-code=0): -target spirv -entry computeMain
+//TEST:SIMPLE(diag=CHK,exit-code=0): -target spirv -entry computeMain
 
 float f(float) { return 1; }
 
@@ -56,6 +56,28 @@ T generic_undefined_return()
 {
     T y;
     return y;
+}
+
+__generic<T>
+void generic_fill(out T values[2], T source[2])
+{
+    values = source;
+}
+
+// A variable whose type depends on `T` may hold a class reference, which is released when
+// the variable is assigned and when its scope ends. Neither release reads the variable;
+// `filled` is a variable that stays in memory, because a call writes it through `out`.
+__generic<T>
+void generic_released_variables(T source[2])
+{
+    T assigned[2];
+    assigned = source;
+    Tuple<T, int> pair;
+    pair = makeTuple(source[0], 1);
+    T filled[2];
+    filled = source;
+    generic_fill(filled, source);
+    T unused[2];
 }
 
 // Array variables

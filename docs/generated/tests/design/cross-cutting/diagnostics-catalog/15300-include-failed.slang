@@ -14,7 +14,7 @@
 // `#include` resolves its path against the search paths. A file present on none
 // of them fails the include; the CHECK pins the include-failed error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 #include "no-such-file-xyz.h"
 void main() {}
 

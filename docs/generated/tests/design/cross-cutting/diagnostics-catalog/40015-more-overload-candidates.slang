@@ -16,7 +16,7 @@
 // unary `*` to an `int` fails against the whole `operator*` overload set, and
 // the CHECK pins that summary note's code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { int x = 0; int y = *x; }
 
 //CHECK: E40015

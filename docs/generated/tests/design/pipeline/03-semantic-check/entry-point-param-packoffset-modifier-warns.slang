@@ -15,7 +15,7 @@
 // the report; if it fires here it fires whenever the modifier appears in this
 // position. CHECK pins E38010 and the message naming the keyword and parameter.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

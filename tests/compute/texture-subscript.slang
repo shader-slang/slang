@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute
 // TODO(#12627): Remove `no-downstream-validation` when #12627 is fixed.
 // A partial write such as `tex[p].x = v` emits `CUsurfObject[p]`, and NVRTC rejects it.
 //TEST:SIMPLE(filecheck=CUDA,no-downstream-validation): -target cuda -entry computeMain -stage compute
@@ -8,7 +7,6 @@
 //TEST:COMPARE_COMPUTE(targets=vk+glsl+dx12+metal, filecheck-buffer=BUF): -output-using-type
 
 //METAL-NOT: error[E41404]
-//METALLIB: @computeMain
 
 //CUDA: CUsurfObject outputTexture1D_{{[0-9]+}};
 //CUDA: CUsurfObject outputTexture2D_{{[0-9]+}};

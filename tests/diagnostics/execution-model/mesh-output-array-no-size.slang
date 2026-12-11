@@ -1,6 +1,6 @@
 // Test that mesh shader output arrays must have a size.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry meshMain -stage mesh
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry meshMain -stage mesh
 
 struct VertexOutput
 {

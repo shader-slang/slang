@@ -1,9 +1,9 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=DECLARATION): -experimental-feature -ignore-capabilities -no-codegen -DTEST_DECLARATION
-//DIAGNOSTIC_TEST:SIMPLE(diag=NESTED): -experimental-feature -ignore-capabilities -no-codegen -DTEST_NESTED
-//DIAGNOSTIC_TEST:SIMPLE(diag=GENERIC_CONTEXT): -experimental-feature -ignore-capabilities -no-codegen -DTEST_GENERIC_CONTEXT
-//DIAGNOSTIC_TEST:SIMPLE(diag=CAST): -experimental-feature -ignore-capabilities -no-codegen -DTEST_CAST
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONSTRUCTOR): -experimental-feature -ignore-capabilities -no-codegen -DTEST_CONSTRUCTOR
-//DIAGNOSTIC_TEST:SIMPLE(diag=NONE): -experimental-feature -ignore-capabilities -no-codegen -DTEST_NONE
+//TEST:SIMPLE(diag=DECLARATION): -experimental-feature -ignore-capabilities -no-codegen -DTEST_DECLARATION
+//TEST:SIMPLE(diag=NESTED): -experimental-feature -ignore-capabilities -no-codegen -DTEST_NESTED
+//TEST:SIMPLE(diag=GENERIC_CONTEXT): -experimental-feature -ignore-capabilities -no-codegen -DTEST_GENERIC_CONTEXT
+//TEST:SIMPLE(diag=CAST): -experimental-feature -ignore-capabilities -no-codegen -DTEST_CAST
+//TEST:SIMPLE(diag=CONSTRUCTOR): -experimental-feature -ignore-capabilities -no-codegen -DTEST_CONSTRUCTOR
+//TEST:SIMPLE(diag=NONE): -experimental-feature -ignore-capabilities -no-codegen -DTEST_NONE
 
 import slang.raytracing.portable;
 

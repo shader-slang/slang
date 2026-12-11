@@ -1,8 +1,8 @@
 //TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir
 //TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=REF):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservedKeepAliveMarkers
-//TEST:SIMPLE(filecheck=VALUE):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservedKeepAliveMarkers
+//TEST:SIMPLE(filecheck=REF):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservableKeepAliveMarkers
+//TEST:SIMPLE(filecheck=VALUE):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservableKeepAliveMarkers
 
 // Checks the instructions that the compiler produces for a class with a deinitializer: what
 // its destroy function does, and where a local variable is released.
@@ -126,14 +126,14 @@ class Owner
     }
 }
 
-// The destroy function releases the fields from the last to the first.
+// The destroy function releases the fields in the order of their declarations.
 //
 // IR: nameHint("Owner.$destroy")
-// IR: get_field_addr(%{{.*}}, %second)
+// IR: get_field_addr(%{{.*}}, %first)
 // IR: release(
 // IR: get_field_addr(%{{.*}}, %plain)
 // IR: release(
-// IR: get_field_addr(%{{.*}}, %first)
+// IR: get_field_addr(%{{.*}}, %second)
 // IR: release(
 // IR-NEXT: freeObject(
 

@@ -14,7 +14,7 @@
 // A [ForceUnroll] loop with a runtime bound cannot terminate during
 // the limited iteration budget — the unrolling pass aborts.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 RWStructuredBuffer<int> o;
 

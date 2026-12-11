@@ -105,6 +105,14 @@ class TestInfo:
         self.disableForIssue = None
         self.disableComputeForIssue = None
         self.disableNegativeTestForIssue = None
+        self.requiredExtension = None
+
+    # Add an extension to the profile of the positive and negative tests. Use it
+    # when the type needs a GLSL extension that no GLSL version includes. The
+    # negative test has the extension too, so only the GLSL version can make it fail.
+    def requireExtension(self, extension):
+        self.requiredExtension = extension
+        return self
 
     # Mark the test completely skipped due to a bug
     def bug(self, issue):
@@ -196,19 +204,19 @@ def getMetalTests():
         "Texture1DArray<float4>"   : TestInfo("1.0", 13),
         "Texture2D<float4>"        : TestInfo("1.0", 13),
         "Texture2DArray<float4>"   : TestInfo("1.0", 14),
-        "Texture2DMS<float4>"      : TestInfo("1.0", 13).bug(8457),
-        "Texture2DMSArray<float4>" : TestInfo("2.0", 14).bug(8457),
+        "Texture2DMS<float4>"      : TestInfo("1.0", 15).disableComputeTest(14974),
+        "Texture2DMSArray<float4>" : TestInfo("2.0", 16).disableComputeTest(14974),
         "Texture3D<float4>"        : TestInfo("1.0", 14),
         "TextureCube<float4>"      : TestInfo("1.0", 3),
         "TextureCubeArray<float4>" : TestInfo("1.0", 4),
 
-        "DepthTexture1D"           : TestInfo(None,  41).bug(8721),
-        "DepthTexture1DArray"      : TestInfo(None,  42).bug(8721),
+        "DepthTexture1D"           : TestInfo(None,  41),
+        "DepthTexture1DArray"      : TestInfo(None,  42),
         "DepthTexture2D"           : TestInfo("1.0", 42),
         "DepthTexture2DArray"      : TestInfo("1.0", 43),
-        "DepthTexture2DMS"         : TestInfo("1.0", 15).disableComputeTest(8457),
-        "DepthTexture2DMSArray"    : TestInfo("2.0", 16).disableComputeTest(8457),
-        "DepthTexture3D"           : TestInfo(None,  43).bug(8721),
+        "DepthTexture2DMS"         : TestInfo("1.0", 15).disableComputeTest(14974),
+        "DepthTexture2DMSArray"    : TestInfo("2.0", 16).disableComputeTest(14974),
+        "DepthTexture3D"           : TestInfo(None,  43),
         "DepthTextureCube"         : TestInfo("1.0", 43),
         "DepthTextureCubeArray"    : TestInfo("1.0", 44),
 
@@ -216,8 +224,8 @@ def getMetalTests():
         "RWTexture1DArray<float4>"   : TestInfo("1.0", 12),
         "RWTexture2D<float4>"        : TestInfo("1.0", 12),
         "RWTexture2DArray<float4>"   : TestInfo("1.0", 13),
-        "RWTexture2DMS<float4>"      : TestInfo(None,  15).bug(8721),
-        "RWTexture2DMSArray<float4>" : TestInfo(None,  16).bug(8721),
+        "RWTexture2DMS<float4>"      : TestInfo(None,  15),
+        "RWTexture2DMSArray<float4>" : TestInfo(None,  16),
         "RWTexture3D<float4>"        : TestInfo("1.0", 13),
 
         "WTexture1D<float4>"        : TestInfo("1.0", 21),
@@ -270,17 +278,17 @@ def getGlslTests(nameSuffix, simpleTarget, computeTestTarget):
         "Texture2DMSArray<float4>" : TestInfo("150", 14).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
         "Texture3D<float4>"        : TestInfo("110", 3),
         "TextureCube<float4>"      : TestInfo("110", 3),
-        "TextureCubeArray<float4>" : TestInfo("400", 4).disableNegativeTest(8912),
+        "TextureCubeArray<float4>" : TestInfo("400", 4),
 
-        "DepthTexture1D"           : TestInfo("110", 41).bug(8802),
-        "DepthTexture1DArray"      : TestInfo("130", 42).bug(8802),
-        "DepthTexture2D"           : TestInfo("110", 42).bug(8802),
+        "DepthTexture1D"           : TestInfo("110", 41),
+        "DepthTexture1DArray"      : TestInfo("130", 42),
+        "DepthTexture2D"           : TestInfo("110", 42),
         "DepthTexture2DArray"      : TestInfo("130", 43).bug(8802),
         "DepthTexture2DMS"         : TestInfo("150", 15).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
         "DepthTexture2DMSArray"    : TestInfo("150", 16).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
         "DepthTexture3D"           : TestInfo(None,  43),
-        "DepthTextureCube"         : TestInfo("110", 43).bug(8802),
-        "DepthTextureCubeArray"    : TestInfo("400", 44).bug(8802),
+        "DepthTextureCube"         : TestInfo("130", 43).requireExtension("GL_EXT_texture_shadow_lod"),
+        "DepthTextureCubeArray"    : TestInfo("400", 44).requireExtension("GL_EXT_texture_shadow_lod"),
 
         "RWTexture1D<float4>"        : TestInfo("420", 11).disableNegativeTest(8908),
         "RWTexture1DArray<float4>"   : TestInfo("420", 12).disableNegativeTest(8908),
@@ -405,6 +413,8 @@ def generateSingleTest(filepath, backend, testType, testInfo):
 
     if positiveTestTarget is not None:
         positiveSimpleTestTarget = positiveTestTarget[1]
+        if testInfo.requiredExtension is not None:
+            positiveSimpleTestTarget += f"+{testInfo.requiredExtension}"
         positiveComputeTestTarget = positiveTestTarget[2]
     else:
         disablePositiveSimpleTestPrefix = "DISABLE_"
@@ -412,6 +422,8 @@ def generateSingleTest(filepath, backend, testType, testInfo):
 
     if negativeTestTarget is not None:
         negativeSimpleTestTarget = negativeTestTarget[1]
+        if testInfo.requiredExtension is not None:
+            negativeSimpleTestTarget += f"+{testInfo.requiredExtension}"
     else:
         disableNegativeSimpleTestPrefix = "DISABLE_"
 

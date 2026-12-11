@@ -816,6 +816,15 @@ class FuncDecl : public FunctionDeclBase
     FIDDLE(...)
 };
 
+/// The deinitializer of a class, written `__deinit { ... }`: a member function without
+/// parameters that the destroy function of the class calls before it frees an object. Its name
+/// is one that user code cannot spell, so nothing else can call it or refer to it.
+FIDDLE()
+class DeinitDecl : public FuncDecl
+{
+    FIDDLE(...)
+};
+
 FIDDLE()
 class SynthesizedFuncDecl : public FunctionDeclBase
 {
@@ -1271,17 +1280,6 @@ FuncDecl* findClassDestroyFunc(ClassDecl* classDecl);
 
 /// Return whether `decl` is the destroy function of a class; see `findClassDestroyFunc`.
 bool isClassDestroyFunc(Decl* decl);
-
-/// The name of the member function that the parser makes of a `__deinit` declaration. User code
-/// cannot spell the name, so nothing can call the function or refer to it.
-extern const UnownedStringSlice kDeinitFuncName;
-
-/// Return whether `decl` is a deinitializer: the function that the parser makes of a `__deinit`
-/// declaration.
-bool isDeinitFunc(Decl* decl);
-
-/// Return the deinitializer that the class `classDecl` declares, or null if it declares none.
-FuncDecl* findClassDeinitFunc(ClassDecl* classDecl);
 
 
 void addSiblingScopeForContainerDecl(ASTBuilder* builder, Scope* destScope, ContainerDecl* source);

@@ -3,7 +3,7 @@
 // module such as `slang.numerics` (which needs `-experimental-feature`). Here `sin` is declared by
 // `ITrigonometricFunctions`, and `where T : ITrigonometricFunctions` is valid advice.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -experimental-feature
+//TEST:SIMPLE(diag=CHECK):-target spirv -experimental-feature
 
 import slang.numerics;
 

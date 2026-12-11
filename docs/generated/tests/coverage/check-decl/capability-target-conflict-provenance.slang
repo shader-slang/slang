@@ -20,7 +20,7 @@
 // behaviour under test; it is filed separately as finding
 // `check-decl-capability-provenance-duplicate-notes`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 [require(hlsl)]
 void usesHlslOnly()

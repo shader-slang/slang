@@ -766,7 +766,7 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     void checkCallableErrorType(CallableDecl* decl);
     void maybeInferPrefixModifierForOperator(CallableDecl* decl);
     void maybeDiagnoseOperatorDeclaredAsMember(FuncDecl* decl);
-    void checkDeinitDecl(FuncDecl* deinitDecl);
+    void checkDeinitDecl(DeinitDecl* deinitDecl);
     void checkPublicCallableOperandVisibility(CallableDecl* decl);
 
     void checkCallableConstraints(CallableDecl* decl);
@@ -776,6 +776,7 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     void visitFunctionDeclBase(FunctionDeclBase* decl);
 
     void visitFuncDecl(FuncDecl* funcDecl);
+    void visitDeinitDecl(DeinitDecl* deinitDecl);
 
     void visitParamDecl(ParamDecl* paramDecl);
 
@@ -4013,8 +4014,11 @@ static bool isMissingRequiredClassReferenceInitializer(
     VarDeclBase* varDecl,
     HeldClassReferenceKind heldKind)
 {
-    // A variable that holds no class reference may stay uninitialized.
-    if (heldKind == HeldClassReferenceKind::None)
+    // A variable that is not known to hold a class reference may stay uninitialized. If its
+    // type holds a class reference only for some type arguments, as in `T value;`, the
+    // specializations in which it does are checked after lowering
+    // (`checkSpecializedClassReferenceInitialization`).
+    if (!isKnownToHoldClassReference(heldKind))
         return false;
 
     // The initializer is either written in the source or the implicit default construction that
@@ -5742,12 +5746,29 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     {
         kind = HeldClassReferenceKind::Required;
     }
+    else if (
+        isDeclRefTypeOf<GenericTypeParamDeclBase>(type) || isDeclRefTypeOf<AssocTypeDecl>(type) ||
+        as<ThisType>(type))
+    {
+        // The type argument, or the conforming type, decides what a value of the type holds.
+        kind = HeldClassReferenceKind::Dependent;
+    }
+    else if (auto eachType = as<EachType>(type))
+    {
+        addMember(eachType->getElementType());
+    }
+    else if (auto expandType = as<ExpandType>(type))
+    {
+        addMember(expandType->getPatternType());
+    }
     else if (auto optionalType = as<OptionalType>(type))
     {
         // `none` is a value of `Optional<Counter>`, so every reference that the value type holds
-        // is optional here, including the required one of `Optional<Holder>`.
+        // is optional here, including the required one of `Optional<Holder>`. `Optional<T>`
+        // stays dependent and `Optional<IShape>` stays unknown: each holds an optional reference
+        // when its value type holds a reference.
         addMember(optionalType->getValueType());
-        if (kind != HeldClassReferenceKind::None)
+        if (kind > HeldClassReferenceKind::Dependent)
             kind = HeldClassReferenceKind::Optional;
     }
     else if (auto arrayType = as<ArrayExpressionType>(type))
@@ -5756,25 +5777,59 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     }
     else if (auto tupleType = as<TupleType>(type))
     {
+        // The type `Tuple<each T>` does not list its members, so what such a tuple holds is
+        // unknown here.
+        if (!as<ConcreteTypePack>(tupleType->getTypePack()))
+            kind = HeldClassReferenceKind::Unknown;
         for (Index i = 0; i < tupleType->getMemberCount(); i++)
             addMember(tupleType->getMember(i));
     }
     else if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
     {
-        // A struct that inherits from another struct holds the fields of its base as well.
+        // A struct that inherits from another struct holds the fields of its base as well. A
+        // builtin type such as `int`, `float3` or `Texture2D` is a struct without fields.
         if (auto baseStructType = findBaseStructType(astBuilder, structDeclRef))
             addMember(baseStructType);
         for (auto fieldDeclRef : getFields(astBuilder, structDeclRef, MemberFilterStyle::Instance))
             addMember(getType(astBuilder, fieldDeclRef));
     }
+    else if (!isDeclRefTypeOf<EnumDecl>(type))
+    {
+        // The types above and `enum` types are the ones whose values we know in full, or whose
+        // values a type argument decides. What a value of any other type holds is unknown. The
+        // main case is an interface type such as `IShape`: a value of it wraps an object of
+        // some type that implements `IShape`, and a class can be that type.
+        //
+        // A COM interface type such as `IUnknown` is classified here as well. Its value is
+        // always a reference, but not one that the compiler counts as it counts a class
+        // reference: the C++ back end holds it in a `ComPtr`. So the type is not known to hold
+        // a class reference, and like any other interface type, its value can refer to an
+        // object of a class that implements the interface.
+        kind = HeldClassReferenceKind::Unknown;
+    }
     knownKinds[type] = kind;
     return kind;
 }
 
-HeldClassReferenceKind getHeldClassReferenceKind(ASTBuilder* astBuilder, Type* type)
+HeldClassReferenceKind getHeldClassReferenceKind(
+    ASTBuilder* astBuilder,
+    Type* type,
+    HeldClassReferenceKindCache* cache)
 {
+    if (cache)
+    {
+        if (auto cachedKind = cache->kinds.tryGetValue(type))
+            return *cachedKind;
+    }
+
+    // We record only the kind of `type` itself in `cache`. A kind in `knownKinds` is what a
+    // member contributes to this walk, which the nesting limit can cut short, so it is not
+    // always the kind that the member has on its own.
     Dictionary<Type*, HeldClassReferenceKind> knownKinds;
-    return getHeldClassReferenceKindImpl(astBuilder, type, knownKinds, 0);
+    auto kind = getHeldClassReferenceKindImpl(astBuilder, type, knownKinds, 0);
+    if (cache)
+        cache->kinds[type] = kind;
+    return kind;
 }
 
 void discoverExtensionDecls(List<ExtensionDecl*>& decls, Decl* parent)
@@ -14988,6 +15043,17 @@ Result SemanticsVisitor::checkFuncRedeclaration(FuncDecl* newDecl, FuncDecl* old
     //   one can have a body (in which case the other is a forward declaration),
     //   or else we have a redefinition error.
 
+    // A class has one deinitializer. The rules below let two functions of the same name
+    // coexist when their modifiers or targets differ, and none of those differences gives a
+    // second `__deinit` a meaning, so two deinitializers conflict before the rules apply. The
+    // message does not print the name of the function, which is `$deinit` and not a name that
+    // a program can write.
+    if (as<DeinitDecl>(newDecl) && as<DeinitDecl>(oldDecl))
+    {
+        getSink()->diagnose(Diagnostics::MultipleDeinits{.decl = newDecl, .firstDecl = oldDecl});
+        return SLANG_FAIL;
+    }
+
     auto newGenericDecl = as<GenericDecl>(newDecl->parentDecl);
     auto oldGenericDecl = as<GenericDecl>(oldDecl->parentDecl);
 
@@ -15186,19 +15252,7 @@ Result SemanticsVisitor::checkFuncRedeclaration(FuncDecl* newDecl, FuncDecl* old
 
         if (hasConflict)
         {
-            // A second deinitializer is a redefinition like any other. Its message does not
-            // print the name of the function, which is `$deinit` and not a name that a program
-            // can write.
-            if (isDeinitFunc(newDecl))
-            {
-                getSink()->diagnose(Diagnostics::MultipleDeinits{
-                    .decl = newDecl,
-                    .firstDecl = diagnostic.original});
-            }
-            else
-            {
-                getSink()->diagnose(diagnostic);
-            }
+            getSink()->diagnose(diagnostic);
             return SLANG_FAIL;
         }
     }
@@ -17393,19 +17447,28 @@ void SemanticsDeclHeaderVisitor::visitFuncDecl(FuncDecl* funcDecl)
 
     checkCallableDeclCommon(funcDecl);
     maybeDiagnoseOperatorDeclaredAsMember(funcDecl);
-    if (isDeinitFunc(funcDecl))
-        checkDeinitDecl(funcDecl);
+}
+
+void SemanticsDeclHeaderVisitor::visitDeinitDecl(DeinitDecl* deinitDecl)
+{
+    visitFuncDecl(deinitDecl);
+    checkDeinitDecl(deinitDecl);
 }
 
 /// Report a `__deinit` declaration that cannot be the deinitializer of a class.
-void SemanticsDeclHeaderVisitor::checkDeinitDecl(FuncDecl* deinitDecl)
+void SemanticsDeclHeaderVisitor::checkDeinitDecl(DeinitDecl* deinitDecl)
 {
     // The deinitializer is the first step of destroying an object of a class, and only an
     // object of a class is destroyed: a value of any other type is not reference counted. The
     // step belongs to the declaration of the class, so an extension cannot add one.
     if (!as<ClassDecl>(deinitDecl->parentDecl))
     {
-        getSink()->diagnose(Diagnostics::DeinitOutsideClass{.decl = deinitDecl});
+        // The parser makes two declarations of a member function with a body that an interface
+        // declares: the requirement, and its default implementation inside an
+        // `InterfaceDefaultImplDecl`. We report a `__deinit` in an interface once, at the
+        // requirement.
+        if (!as<InterfaceDefaultImplDecl>(deinitDecl->parentDecl))
+            getSink()->diagnose(Diagnostics::DeinitOutsideClass{.decl = deinitDecl});
         return;
     }
 

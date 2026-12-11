@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK):
+//TEST:SIMPLE(filecheck=CHECK):
 // CHECK-NOT: an internal error threw
 // CHECK-NOT: error:
 

@@ -15,7 +15,7 @@
 // int) -> int` and `func accum(inout int) -> int`, which could not be
 // recovered if the mode were kept outside the type.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int store(out int x) { x = 1; return 0; }
 /*CHECK:

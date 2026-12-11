@@ -30,7 +30,7 @@ block).
 
 Coverage strategy: one claim per doc section arm, with a positive
 `//TEST:INTERPRET` test that echoes the resolved value for each
-algorithm-shape claim and a `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`
+algorithm-shape claim and a `//TEST:SIMPLE(diag=CHECK):`
 test that pins the diagnostic for each failure mode. Boundary probes
 sit on the same anchor as their parent claim: inheritance depth three,
 a diamond base, the second pointer-like resource shape, the second

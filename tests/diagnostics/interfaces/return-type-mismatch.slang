@@ -1,6 +1,6 @@
 // return-type-mismatch.slang
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 enum LobeTypes : uint32_t { None = 0, Diffuse = 1 }
 

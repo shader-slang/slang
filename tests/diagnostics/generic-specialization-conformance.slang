@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // A generic function constrained by `T : IFoo` cannot be specialized when the
 // inferred argument type does not conform to the required interface. The

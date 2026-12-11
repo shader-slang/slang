@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv -entry computeMain -stage compute
 
 // Some statements bind a name that is visible in their body: the unwrapped
 // value of `if (let ...)`, the error variable of a `catch` handler, and the

@@ -152,7 +152,7 @@ module-versions` (no input file needed).
    - **multi-target `TEST:SIMPLE`** tests that observe source-location
      round-trip across backends.
 4. **Do not use** `INTERPRET` for any claim here — `slangi` does not
-   exercise serialized-module loading. `DIAGNOSTIC_TEST` is also not
+   exercise serialized-module loading. `TEST` is also not
    the natural fit; the serialization layer's user-facing diagnostics
    are about malformed modules, which we cannot construct.
 

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK):
+//TEST:SIMPLE(filecheck=CHECK):
 
 [SpecializationConstant] const int MAX_ITERS = 0;
 

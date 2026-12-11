@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -no-codegen
+//TEST:SIMPLE(diag=CHECK): -no-codegen
 
 // A deinitializer is the first step of destroying an object of a class. Nothing calls it but
 // the destruction of the object, so only a class declares one, a class declares one at most,
@@ -28,6 +28,28 @@ class TwoDeinitializers
     __deinit
 /*CHECK:
     ^^^^^^^^ the first `__deinit` is declared here
+*/
+    {
+    }
+
+    __deinit
+/*CHECK:
+    ^^^^^^^^ E30446
+    ^^^^^^^^ this class already declares a `__deinit`
+*/
+    {
+    }
+}
+
+// A modifier that lets two functions of the same name coexist does not make room for a
+// second deinitializer.
+class TwoDeinitializersWithModifier
+{
+    int id;
+
+    __prefix __deinit
+/*CHECK:
+             ^^^^^^^^ the first `__deinit` is declared here
 */
     {
     }
@@ -172,5 +194,22 @@ class DeinitializerWithResult
                ^ expected an expression of type 'void', got 'int'
                ^ explicit conversion from 'int' to 'void' is possible
 */
+    }
+}
+
+// The body of a deinitializer may declare what the body of a function may, so it cannot
+// declare a function.
+class DeinitializerWithNestedFunction
+{
+    int id;
+
+    __deinit
+    {
+        void helper() {}
+/*CHECK:
+             ^^^^^^ E30102
+             ^^^^^^ function is not allowed here.
+*/
+        id = 0;
     }
 }

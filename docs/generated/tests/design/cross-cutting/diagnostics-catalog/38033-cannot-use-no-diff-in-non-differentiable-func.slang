@@ -14,7 +14,7 @@
 // Using `no_diff` inside a function that is not marked
 // `[Differentiable]` triggers E38033.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 float helper(float x) { return x; }
 

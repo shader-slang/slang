@@ -1,4 +1,4 @@
-//TEST_DISABLED:SIMPLE(filecheck=CHECK): -entry MainPs -stage fragment -profile glsl_450 -target spirv
+//DISABLE_TEST:SIMPLE(filecheck=CHECK): -entry MainPs -stage fragment -profile glsl_450 -target spirv
 //CHECK: OpEntryPoint
 
 SamplerComparisonState g_tSFMShadowDepthTexture_sampler; 

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // A generic parameter inferred from several mixed-type arguments picks a
 // common type only when one is strictly better, with one exception: a

@@ -15,7 +15,7 @@
 // BlockStmt's own. Reading the body-local after the loop must fail as an
 // undefined identifier.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

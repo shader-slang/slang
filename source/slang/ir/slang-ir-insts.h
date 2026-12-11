@@ -2777,13 +2777,25 @@ struct IRDebugVar : IRInst
     IRInst* getLine() { return getOperand(1); }
     IRInst* getCol() { return getOperand(2); }
     IRInst* getScope() { return getOperand(3); }
-    IRInst* getArgIndex() { return getOperandCount() > 4 ? getOperand(4) : nullptr; }
+
+    // The argument index is an optional trailing operand that only a parameter's variable has.
+    static constexpr UInt kArgIndexOperand = 4;
+
+    bool hasArgIndex() { return getOperandCount() > kArgIndexOperand; }
+    IRInst* getArgIndex() { return hasArgIndex() ? getOperand(kArgIndexOperand) : nullptr; }
 
     // Update an existing optional argument index; this does not append one to a local variable.
     void setArgIndex(IRInst* argIndex)
     {
-        if (getOperandCount() > 4)
-            setOperand(4, argIndex);
+        if (hasArgIndex())
+            setOperand(kArgIndexOperand, argIndex);
+    }
+
+    // Remove the argument index, which turns a parameter's variable into a local variable.
+    void clearArgIndexOperand()
+    {
+        SLANG_RELEASE_ASSERT(getOperandCount() == kArgIndexOperand + 1);
+        removeOperand(kArgIndexOperand);
     }
 };
 
@@ -3210,6 +3222,15 @@ struct IR$(inst.struct_name) : IR$(inst.parent_struct)
 #endif // FIDDLE END
 
 struct IRBuilderSourceLocRAII;
+struct IRBuilder;
+
+/// Gives `IRBuilder::emitDefaultConstruct` the value of a leaf type that has no default value,
+/// such as a class reference.
+struct DefaultConstructLeafPolicy
+{
+    /// Return the value to use for `type`, or null if the policy has no value for it either.
+    virtual IRInst* emitLeafValue(IRBuilder& builder, IRType* type) const = 0;
+};
 
 struct IRBuilder
 {
@@ -3915,7 +3936,11 @@ $(type_info.return_type) $(type_info.method_name)(
     /// Emits appropriate inst for constructing a default value of `type`.
     /// If `fallback` is true, will emit `DefaultConstruct` inst on unknown types.
     /// Otherwise, returns nullptr if we can't materialize the inst.
-    IRInst* emitDefaultConstruct(IRType* type, bool fallback = true);
+    /// A caller that needs a value for every leaf of `type` passes a `leafPolicy`.
+    IRInst* emitDefaultConstruct(
+        IRType* type,
+        bool fallback = true,
+        const DefaultConstructLeafPolicy* leafPolicy = nullptr);
 
     /// Emits a raw `DefaultConstruct` opcode without attempting to fold/materialize
     /// the inst.

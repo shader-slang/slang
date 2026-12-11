@@ -2,10 +2,10 @@
 // to unconstrained generics, the compiler must emit error 33180 for each.
 // Requested by reviewer: test with `let` instead of `var` (#9934).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target glsl -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target metal -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target glsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target metal -stage compute -entry computeMain
 
 #lang slang 2025
 

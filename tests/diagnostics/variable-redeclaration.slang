@@ -1,6 +1,6 @@
 // variable-redeclaration.slang
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 
 // This test confirms that the compiler produces

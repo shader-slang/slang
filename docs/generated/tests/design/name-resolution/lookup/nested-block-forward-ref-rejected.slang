@@ -16,7 +16,7 @@
 // the caller diagnoses. CHECK annotates the short and interpolated
 // forms plus the stable code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

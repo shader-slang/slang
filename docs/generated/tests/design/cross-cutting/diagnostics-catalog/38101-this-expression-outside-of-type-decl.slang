@@ -13,7 +13,7 @@
 
 // Using `this` from a global function triggers E38101.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int f()
 {

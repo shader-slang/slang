@@ -8,8 +8,8 @@ imported class
   open 3
   open 4
   work 1 2 3
-  close 4
   close 3
+  close 4
   close 2
   close 1
 live objects: 0

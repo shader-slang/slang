@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
 
 // `cpp` names the two targets `cpu_kernel_cpp` and `cpu_host_cpp`, and a `case cpp:` arm of a
 // `__target_switch` applies to both of them.

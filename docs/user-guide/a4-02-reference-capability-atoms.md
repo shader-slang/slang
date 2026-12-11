@@ -437,6 +437,9 @@ Extensions
 `GL_ARB_sparse_texture_clamp`
 > Represents the GL_ARB_sparse_texture_clamp extension.
 
+`GL_ARB_texture_cube_map_array`
+> Represents the GL_ARB_texture_cube_map_array extension.
+
 `GL_ARB_texture_gather`
 > Represents the GL_ARB_texture_gather extension.
 
