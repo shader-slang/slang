@@ -64,7 +64,7 @@ Testable consequences:
   // CHECK: <opcode-X-or-its-replacement>
   ```
 - **"Validation pass X emits diagnostic D"** — use
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` and match the diagnostic
+  `//TEST:SIMPLE(diag=CHECK):` and match the diagnostic
   verbatim. Anchor at the same source line as the offending construct
   (per `_common.md` lessons on diagnostic placement).
 - **"Pass X removes opcode Y"** — write source that would produce Y
@@ -123,10 +123,10 @@ Testable consequences:
 #### Phase D: validation / stripping
 
 - **`checkForRecursiveTypes`** (D1) rejects a self-referential
-  struct. Verify by `DIAGNOSTIC_TEST`.
+  struct. Verify by `TEST`.
 - **`checkForMissingReturns`** (D5) warns when a non-void function
   lacks a return on every control-flow path. Verify by
-  `DIAGNOSTIC_TEST`.
+  `TEST`.
 - **`stripFrontEndOnlyInstructions`** (D10) removes
   `IRHighLevelDeclDecoration` and similar front-end-only insts. A
   `CHECK-NOT: HighLevelDecl` (or another doc-named front-end-only
@@ -170,7 +170,7 @@ Testable consequences:
 2. 12–18 `.slang` test files. Most are
    `//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -dump-ir
 -o - -entry main -stage compute` (the prompt's required
-   directive). Two or three may be `DIAGNOSTIC_TEST` for the
+   directive). Two or three may be `TEST` for the
    validation passes that surface diagnostics.
 
 The `size_cap_files` cap is 50; staying in the 12-18 range keeps
@@ -213,7 +213,7 @@ function naturally bound at the next pass boundary.
 For validation diagnostics, use:
 
 ```
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
 ```
 
 ## Lessons captured for pre-link tests
@@ -255,7 +255,7 @@ These are in addition to the universal lessons in `_common.md`.
 - [ ] All IR-observation tests use the canonical
       `-target spirv-asm -dump-ir -o - -entry main
 -stage compute` directive.
-- [ ] Diagnostic tests use `DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` and
+- [ ] Diagnostic tests use `TEST:SIMPLE(diag=CHECK):` and
       verbatim error text from the runner's suggested annotations.
 - [ ] No test depends on a GPU.
 - [ ] No test asserts on the order in which the phases or passes

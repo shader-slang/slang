@@ -14,7 +14,7 @@
 // A made-up SV_ semantic name is not in the system-value table
 // and is rejected at code-generation time.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 [numthreads(1,1,1)]
 void main(float x : SV_BOGUSNAME) {}

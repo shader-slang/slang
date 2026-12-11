@@ -14,7 +14,7 @@
 // the struct fails the type step; CHECK pins both the type-mismatch error and
 // the note that names the conversion as explicit-only.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Boxed { int v; __init(int x) { v = x; } }
 

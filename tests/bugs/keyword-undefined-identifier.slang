@@ -1,6 +1,6 @@
 // keyword-undeclared-identifier.slang
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Test that using a contextual keyword in
 // a context where it is an underfined

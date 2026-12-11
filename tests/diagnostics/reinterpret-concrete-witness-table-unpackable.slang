@@ -3,7 +3,7 @@
 // for unresolved use-site types. A concrete specialization with an unpackable
 // String payload must still report the user-facing AnyValue diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
 
 interface IHasValue
 {

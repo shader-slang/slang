@@ -1,7 +1,7 @@
 // A `ReadNone` target intrinsic can still read resource contents. Moving this initializer could
 // therefore change which texture it selects.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -validate-ir
 
 Texture2D<float4> textures[2];
 ByteAddressBuffer textureIndices;

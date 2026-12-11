@@ -2,6 +2,7 @@
 #include "slang-ir-entry-point-uniforms.h"
 
 #include "slang-ir-entry-point-pass.h"
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
@@ -281,6 +282,8 @@ struct CollectEntryPointUniformParams : PerEntryPointPass
         // need to iterate the parameter list carefully to deal with
         // us modifying it along the way.
         //
+        auto originalParams = collectParams(entryPointFunc);
+
         IRParam* nextParam = nullptr;
         UInt paramCounter = 0;
         HashSet<LayoutResourceKind> resourceKinds;
@@ -523,6 +526,10 @@ struct CollectEntryPointUniformParams : PerEntryPointPass
         }
 
         fixUpFuncType(entryPointFunc);
+
+        // A uniform parameter is now a field of the collected parameter, so its debug variable
+        // is no longer an argument, and the collected parameter shifts the varying ones.
+        remapDebugVarArgIndices(entryPointFunc, originalParams.getArrayView());
     }
 
     void ensureCollectedParamAndTypeHaveBeenCreated()
@@ -616,6 +623,8 @@ struct MoveEntryPointUniformParametersToGlobalScope : PerEntryPointPass
         // need to iterate the parameter list carefully to deal with
         // us modifying it along the way.
         //
+        auto originalParams = collectParams(entryPointFunc);
+
         IRParam* nextParam = nullptr;
         for (IRParam* param = entryPointFunc->getFirstParam(); param; param = nextParam)
         {
@@ -681,6 +690,10 @@ struct MoveEntryPointUniformParametersToGlobalScope : PerEntryPointPass
         }
 
         fixUpFuncType(entryPointFunc);
+
+        // A uniform parameter is now a global one, so its debug variable is no longer an
+        // argument.
+        remapDebugVarArgIndices(entryPointFunc, originalParams.getArrayView());
     }
 };
 

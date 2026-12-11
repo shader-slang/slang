@@ -21,7 +21,7 @@ $ build/Release/bin/slang-test -test-dir docs/generated/tests \
 With validation enabled — which is what the CI container does — it fails:
 
 ```
-$ SLANG_RUN_SPIRV_VALIDATION=1 build/Release/bin/slang-test ... same file
+$ build/Release/bin/slang-test ... same file
 error: line 61: Opcode PtrAccessChain requires one of these capabilities:
   Addresses VariablePointersStorageBuffer VariablePointers PhysicalStorageBufferAddresses
 66% of tests passed (2/3)
@@ -50,8 +50,8 @@ Two compounding mistakes, both worth naming:
    which is an invitation to investigate, not to delete.
 
 2. **The environment difference was never reproduced.** The distinguishing
-   variable is `SLANG_RUN_SPIRV_VALIDATION=1`, documented in `CLAUDE.md`.
-   Setting it takes one command and settles the question immediately.
+   factor is SPIR-V validation. Turning it on takes one command and settles
+   the question immediately.
 
 The general rule this suggests: an expected-failure entry that attributes a
 failure to a _specific environment_ cannot be retired by a run in a different

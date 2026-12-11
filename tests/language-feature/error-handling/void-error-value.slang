@@ -12,7 +12,7 @@
 // SPIRV: OpCompositeExtract
 // SPIRV: OpFunction {{.*}} DontInline
 // HLSL: struct ResultType
-// HLSL: unpackAnyValue
+// HLSL: .error_
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<uint> outputBuffer;

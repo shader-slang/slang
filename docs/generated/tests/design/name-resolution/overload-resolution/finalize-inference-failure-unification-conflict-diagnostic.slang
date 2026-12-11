@@ -14,7 +14,7 @@
 // bindings. CHECK pins the message that names both deduced types, which is the
 // evidence that the focused arm fired rather than the blanket fallback.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct Custom { int v; }
 

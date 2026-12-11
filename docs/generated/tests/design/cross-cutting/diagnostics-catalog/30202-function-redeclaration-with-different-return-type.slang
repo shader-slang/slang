@@ -15,7 +15,7 @@
 // the same function with a different return type conflicts with the earlier
 // one. The CHECK pins that error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void f();
 int f() { return 1; }
 void main() { f(); }

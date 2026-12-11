@@ -15,7 +15,7 @@
 // A -> B -> C in one step; CHECK pins the type-mismatch error the caller sees
 // once the nested conversion is disallowed.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct A { int v; }
 struct B { int v; __implicit_conversion(0) __init(A a) { v = a.v + 1; } }

@@ -12,12 +12,12 @@
 // Each function is tested in isolation via `-entry`, which compiles only that one
 // entry point, so exactly the single E30705 diagnostic is produced per case.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=TWOPARAMS):-target spirv -entry twoParams -stage fragment
-//DIAGNOSTIC_TEST:SIMPLE(diag=TWOSAME):-target spirv -entry twoSame -stage fragment
-//DIAGNOSTIC_TEST:SIMPLE(diag=RETSTRUCT):-target spirv -entry retStruct -stage fragment
-//DIAGNOSTIC_TEST:SIMPLE(diag=MIXED):-target spirv -entry mixed -stage fragment
-//DIAGNOSTIC_TEST:SIMPLE(diag=INDEXED):-target spirv -entry indexed -stage fragment
-//DIAGNOSTIC_TEST:SIMPLE(diag=ARRAYFIELD):-target spirv -entry arrayField -stage fragment
+//TEST:SIMPLE(diag=TWOPARAMS):-target spirv -entry twoParams -stage fragment
+//TEST:SIMPLE(diag=TWOSAME):-target spirv -entry twoSame -stage fragment
+//TEST:SIMPLE(diag=RETSTRUCT):-target spirv -entry retStruct -stage fragment
+//TEST:SIMPLE(diag=MIXED):-target spirv -entry mixed -stage fragment
+//TEST:SIMPLE(diag=INDEXED):-target spirv -entry indexed -stage fragment
+//TEST:SIMPLE(diag=ARRAYFIELD):-target spirv -entry arrayField -stage fragment
 
 // Two depth outputs across two `out` parameters.
 [shader("fragment")]

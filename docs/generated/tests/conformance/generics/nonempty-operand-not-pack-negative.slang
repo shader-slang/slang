@@ -15,7 +15,7 @@
 // E30413 fires on the declaration, proving the guard only accepts a direct
 // reference to a type or value pack parameter of the current generic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 int notAPack<each T>() where nonempty(int) { return 1; }
 //CHECK: E30413

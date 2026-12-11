@@ -16,7 +16,7 @@
 // diagnostic the compiler emits — which it can only do if the constructor call
 // on the preceding line produced none.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 struct S
 {

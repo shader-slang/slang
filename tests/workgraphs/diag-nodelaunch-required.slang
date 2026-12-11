@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -experimental-feature
+//TEST:SIMPLE(diag=CHECK): -experimental-feature
 import experimental.workgraph;
 
 // Test that node entry points must specify a NodeLaunch mode.

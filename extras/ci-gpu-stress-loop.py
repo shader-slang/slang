@@ -179,7 +179,6 @@ def generate_test_script(cmake_config, gfx_only, config):
             " -skip-reference-image-generation"
             " -show-adapter-info"
             " -use-test-server"
-            " -server-count 4"
         )
         if config == "debug":
             test_cmd += " -skip-list tests/skip-list-debug.txt"

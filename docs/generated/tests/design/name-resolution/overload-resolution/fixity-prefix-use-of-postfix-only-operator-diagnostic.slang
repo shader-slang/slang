@@ -14,7 +14,7 @@
 // that could otherwise accept a V. CHECK pins the resulting no-overload error,
 // which is the user-visible consequence of the fixity rejection.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct V { int x; }
 

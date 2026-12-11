@@ -14,7 +14,7 @@
 // BlockStmt rather than populating SwitchStmt::scopeDecl. Reading the
 // case-local after the switch must fail with an undefined identifier.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

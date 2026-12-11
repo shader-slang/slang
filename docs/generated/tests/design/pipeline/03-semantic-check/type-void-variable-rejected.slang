@@ -14,7 +14,7 @@
 // type checker has resolved it and applied the variable-type rule. CHECK pins
 // E30009 on the type token.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

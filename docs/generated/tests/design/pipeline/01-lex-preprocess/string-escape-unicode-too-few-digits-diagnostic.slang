@@ -14,7 +14,7 @@
 // the ill-formed-Unicode-escape diagnostic fires, pinned to code
 // E10008 with the digit-count requirement in its message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

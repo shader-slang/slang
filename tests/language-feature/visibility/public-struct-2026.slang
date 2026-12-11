@@ -2,7 +2,7 @@
 // `public`; explicit `internal`/`private` members still stay hidden across the module boundary.
 // The consumer below is pinned to an older language version to show that the elevation is driven
 // by the *defining* (provider) module's version, not the importing module's.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #language slang 2025
 

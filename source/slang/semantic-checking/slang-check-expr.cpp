@@ -2555,6 +2555,20 @@ IntVal* SemanticsVisitor::tryFoldUncheckedLiteralInitializer(Type* type, Expr* i
     return as<IntVal>(TypeCastIntVal::tryFoldImpl(m_astBuilder, type, literalVal, nullptr));
 }
 
+/// Return the flag that records whether a constant fold failure of `expr` has been reported.
+/// Without generic substitutions, folding `expr` again gives the same result, so we use the flag
+/// stored on `expr`, which also tells lowering that the failure has been reported. Under generic
+/// substitutions, the same expression can fold to different values, such as `1 << N` for `S<40>`
+/// and for `S<50>`, so we return `localFlag`. Each value is then reported, and the flag on `expr`
+/// does not stop IR SCCP from reporting the value of another specialization.
+static bool* getFoldFailureDiagnosedFlag(
+    ExprWithArgsBase* expr,
+    SubstitutionSet substs,
+    bool& localFlag)
+{
+    return substs ? &localFlag : &expr->foldFailureDiagnosed;
+}
+
 IntVal* SemanticsVisitor::tryConstantFoldExpr(
     SubstExpr<InvokeExpr> invokeExpr,
     ConstantFoldingKind kind,
@@ -2736,12 +2750,17 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
             return argVals[0];
 
         // delegate to builtin ops folder
+        bool localFoldFailureDiagnosed{};
         return BuiltinOperationIntVal::tryFoldImpl(
             m_astBuilder,
             invokeExpr.getExpr()->type.type,
             opKind,
             newArgs,
             getFoldDiagnosticSink(circularityInfo),
+            getFoldFailureDiagnosedFlag(
+                invokeExpr.getExpr(),
+                invokeExpr.getSubsts(),
+                localFoldFailureDiagnosed),
             funcDeclRefExpr.getExpr()->loc);
     }
 }
@@ -2916,12 +2935,14 @@ IntVal* SemanticsVisitor::tryConstantFoldBuiltinOperatorExpr(
     // If all operands are concrete, fold to a constant directly. Pass the operator expression's
     // location so a divide-by-zero diagnostic points at the offending operator (`1 / 0`) rather
     // than being location-less.
+    bool localFoldFailureDiagnosed{};
     if (auto folded = as<IntVal>(BuiltinOperationIntVal::tryFoldImpl(
             m_astBuilder,
             resultType,
             op,
             argVals,
             getFoldDiagnosticSink(circularityInfo),
+            getFoldFailureDiagnosedFlag(e, expr.getSubsts(), localFoldFailureDiagnosed),
             e->loc)))
         return folded;
 
@@ -7982,17 +8003,25 @@ static Expr* getSubExpressionDeterminingAddressSpace(Expr* expr)
     }
 }
 
-// Return whether `arg` is one of the type-only placeholder arguments that
-// `Linkage::specializeWithArgTypes` builds to resolve a call from reflected types.
-static bool isSpecializeWithArgTypesPlaceholder(Expr* arg)
+// Recognize the l-value placeholder shape used by `Linkage::specializeWithArgTypes`.
+bool SemanticsVisitor::isSpecializeWithArgTypesPlaceholder(Expr* arg)
 {
-    // A placeholder is a bare `VarExpr` with a checked l-value type but neither a name nor a
-    // declaration. It stands for some l-value of its type and names no storage, so a check about
-    // which storage an argument names has no answer for it.
-    //
+    // `openExistential` saves its input in `originalExpr`. If it opened a placeholder,
+    // the API still supplied only a type.
+    if (auto openedArg = as<ExtractExistentialValueExpr>(arg))
+        arg = openedArg->originalExpr;
+
+    // Reflection constructs a `VarExpr` directly and leaves the name and declaration empty
+    // because the API supplies no storage location.
     auto varExpr = as<VarExpr>(arg);
-    return varExpr && varExpr->astNodeType == ASTNodeType::VarExpr && !varExpr->name &&
-           !varExpr->declRef && varExpr->type.type && varExpr->type.isLeftValue;
+    if (!varExpr || varExpr->astNodeType != ASTNodeType::VarExpr)
+        return false;
+    if (varExpr->name || varExpr->declRef)
+        return false;
+
+    // Reflection gives the placeholder its checked type and marks it as an l-value so that
+    // overload resolution can consider reference parameters.
+    return varExpr->type.type && varExpr->type.isLeftValue;
 }
 
 // Return whether `expr` has an error type, or is an implicit cast of an expression that has one.

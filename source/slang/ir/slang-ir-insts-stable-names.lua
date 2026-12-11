@@ -900,5 +900,18 @@ return {
 	["release"] = 924,
 	["freeObject"] = 925,
 	["Decoration.ObjectDestroyFunctionDecoration"] = 926,
-	["Decoration.HoldsClassReference"] = 927
+	["Decoration.HoldsClassReference"] = 927,
+	["Decoration.ConstantFoldFailureDiagnosed"] = 928,
+	["constexprShlTargetDefined"] = 929,
+	["constexprShrTargetDefined"] = 930,
+	["constexprDivTargetDefined"] = 931,
+	["constexprIRemTargetDefined"] = 932,
+	["Decoration.MayHoldClassReference"] = 933,
+	["DeferredClassReferenceCheck"] = 934,
+	["beginDeinit"] = 935,
+	["endDeinit"] = 936,
+	["keepAliveUntilHere"] = 937,
+	["generateComposite"] = 938,
+	["mapComposite"] = 939,
+	["Decoration.loopIndependentIterations"] = 940
 }

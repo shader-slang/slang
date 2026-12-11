@@ -14,7 +14,7 @@
 // function and CHECK pins the visibility error code, which only fires if the
 // modifier actually restricted lookup.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S
 {

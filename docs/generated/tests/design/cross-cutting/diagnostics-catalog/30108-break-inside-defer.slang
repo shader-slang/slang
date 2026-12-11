@@ -15,7 +15,7 @@
 // out of that scope. `break` inside `defer` is rejected even though the `defer`
 // sits inside a loop, and the CHECK pins that error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { for (int i = 0; i < 2; i++) { defer { break; } } }
 
 //CHECK: E30108

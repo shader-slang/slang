@@ -1,6 +1,6 @@
 // Tests that ref accessors returning interface types are rejected (#10244).
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 // Returning a reference to an interface-typed value is incompatible
 // with dynamic dispatch. Interface values are stored as existential

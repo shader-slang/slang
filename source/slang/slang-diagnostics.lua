@@ -394,6 +394,12 @@ err(
 )
 
 err(
+    "conflicting-validation-options",
+    136,
+    "'-validate-with-downstream-compiler' cannot be combined with '-skip-spirv-validation', because the first option asks for validation and the second option skips it"
+)
+
+err(
     "unknown-source-language",
     19,
     "unknown source language '~language'",
@@ -1164,6 +1170,13 @@ err(
     span { loc = "location", message = "unexpected function body after signature declaration, is this ';' a typo?" }
 )
 
+err(
+    "deinit-with-parameter-list",
+    20105,
+    "`__deinit` takes no parameter list",
+    span { loc = "location", message = "`__deinit` takes no parameters, because a program cannot call it; write `__deinit { ... }`" }
+)
+
 warning(
     "keyword-used-as-name",
     20103,
@@ -1671,6 +1684,35 @@ err(
     30444,
     "a variable declaration is not allowed as a condition",
     span { loc = "location" }
+)
+
+err(
+    "deinit-outside-class",
+    30445,
+    "`__deinit` can only be declared in a class",
+    span { loc = "decl:Decl", message = "`__deinit` can only be declared in the body of a class" }
+)
+
+err(
+    "multiple-deinits",
+    30446,
+    "a class can declare only one `__deinit`",
+    span { loc = "decl:Decl", message = "this class already declares a `__deinit`" },
+    note { message = "the first `__deinit` is declared here", span { loc = "firstDecl:Decl" } }
+)
+
+err(
+    "static-deinit",
+    30447,
+    "`__deinit` cannot be `static`",
+    span { loc = "modifier:Modifier", message = "`__deinit` runs on the object that is being destroyed, so it cannot be `static`" }
+)
+
+err(
+    "deinit-with-visibility",
+    30448,
+    "`__deinit` cannot have a visibility modifier",
+    span { loc = "modifier:Modifier", message = "no code can refer to `__deinit`, so a visibility modifier has nothing to restrict" }
 )
 
 err(
@@ -5680,6 +5722,20 @@ err(
 )
 
 err(
+    "class-reference-default-initialized",
+    41047,
+    "a value that holds a class reference cannot be default-initialized",
+    span { loc = "location", message = "a value of type '~typeName' is default-initialized here, but it holds a class reference, which cannot be null; give the value explicitly, or use 'Optional' for a reference that may be absent" }
+)
+
+err(
+    "variable-holding-class-reference-used-before-assignment",
+    41046,
+    "variable that holds a class reference is used before it is assigned",
+    span { loc = "location", message = "variable '~name' holds a class reference and is used before it is assigned" }
+)
+
+err(
     "cannot-default-initialize-resource",
     41032,
     "cannot default-initialize resource type",
@@ -5766,7 +5822,14 @@ warning(
     "operator-shift-left-overflow",
     41030,
     "left shift overflow",
-    span { loc = "location", message = "left shift amount exceeds the number of bits and the result will be always zero, (`~lhsType:IRInst' << `~shiftAmount:Int`)." }
+    span { loc = "location", message = "left shift amount is out of bounds and the result is target-defined (`~lhsType:IRInst` << `~shiftAmount`)." }
+)
+
+warning(
+    "operator-shift-right-overflow",
+    41045,
+    "right shift overflow",
+    span { loc = "location", message = "right shift amount is out of bounds and the result is target-defined (`~lhsType:IRInst` >> `~shiftAmount`)." }
 )
 
 err(
@@ -6638,6 +6701,13 @@ warning(
     56115,
     "'WaveSize(~waveSize:int)' cannot be honored on target '~target', whose wave size is always ~targetWaveSize:int; the attribute will be ignored",
     span { loc = "location", message = "the entry point runs with ~targetWaveSize:int-lane waves, so code that assumes ~waveSize:int lanes per wave computes wrong results" }
+)
+
+err(
+    "target-defined-value-not-supported-on-target",
+    56116,
+    "target-defined value is not supported on this target",
+    span { loc = "location", message = "the value of expression ~arg0Val ~op ~arg1Val is target-defined, and target '~target:CodeGenTarget' rejects it." }
 )
 
 -- SPIRV (57001-57007)

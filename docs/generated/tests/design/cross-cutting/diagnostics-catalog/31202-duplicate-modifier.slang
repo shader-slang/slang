@@ -14,7 +14,7 @@
 // Repeating a modifier on one declaration is redundant. Writing `static static`
 // fires the duplicate-modifier error, which the CHECK pins.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 [numthreads(1,1,1)]
 void main() { static static int x = 0; }
 

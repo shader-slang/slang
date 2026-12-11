@@ -1110,9 +1110,9 @@ local insts = {
 	-- array or a tuple) that holds class references, in which case the instruction applies to
 	-- every reference in the aggregate. `expandAggregateOps` rewrites the aggregate form into
 	-- instructions on single references, so a back end implements only that form. A null
-	-- reference is ignored. An undefined value of such a type (`Poison` or
-	-- `LoadFromUninitializedMemory`) is the all-zero value by convention, so every reference in
-	-- it is null.
+	-- reference is ignored. Every reference in the operand has a defined value: the ownership
+	-- pass replaces each undefined value (`Poison` or `LoadFromUninitializedMemory`) and each
+	-- `DefaultConstruct` of such a type with a value whose references are null.
 	--
 	-- `retain(value)` adds one reference to each object that `value` refers to.
 	{ retain = { operands = { { "value" } } } },
@@ -1124,6 +1124,26 @@ local insts = {
 	-- the allocator. It appears only in the destroy function that the front end generates for a
 	-- class. The ownership pass inserts the releases of the object's fields in front of it.
 	{ freeObject = { operands = { { "value" } } } },
+	-- `beginDeinit(object)` and `endDeinit(object)` enclose the call of the deinitializer in the
+	-- destroy function that the front end generates for a class that declares `__deinit`; the
+	-- destroy function of any other class has neither. The destroy function runs when the
+	-- count of `object` has dropped to zero. `beginDeinit` sets the count to one, so that the
+	-- deinitializer can retain and release `this` without destroying the object a second time.
+	-- `endDeinit` checks that the count is one again. Any other count means that the deinitializer
+	-- stored a reference to `this` somewhere that outlives it, which is a run-time error:
+	-- `endDeinit` reports it and does not return, so the object is never freed.
+	{ beginDeinit = { operands = { { "object" } } } },
+	{ endDeinit = { operands = { { "object" } } } },
+	-- `keepAliveUntilHere(value)` marks the earliest point at which the references that `value`
+	-- holds may be released. Lowering emits it where a local variable that can hold a class
+	-- reference goes out of scope or is assigned, because scopes are no longer known when the
+	-- ownership pass decides where each value is released. A variable whose type is a generic
+	-- parameter or an interface can hold one after specialization, so `value` need not hold a
+	-- reference. The instruction changes no count and generates no code: the ownership pass
+	-- treats it as a use of `value` and then removes it. A target that cannot represent class
+	-- instances removes the instruction right after linking (`removeKeepAliveMarkers`), so no
+	-- back end sees it.
+	{ keepAliveUntilHere = { operands = { { "value" } } } },
 	{ globalValueRef = { operands = { { "value" } } } },
 	{ makeUInt64 = { operands = { { "low" }, { "high" } } } },
 	{ makeVector = {} },
@@ -1141,6 +1161,18 @@ local insts = {
 	},
 	{ makeArray = {} },
 	{ makeArrayFromElement = { operands = { { "element" } } } },
+	-- `generateComposite(elementFunc[, funcThis])` produces the composite value whose element at
+	-- index `i` is `elementFunc(funcThis, i)`, or `elementFunc(i)` when there is no `funcThis`.
+	-- The calls are made in index order. The result is an array for now; vectors and matrices
+	-- still build their result with a loop in the `slang.functional` module.
+	-- `lowerGenerateAndMapComposite` turns the instruction into a loop before specialization.
+	{ generateComposite = { min_operands = 1 } },
+	-- `mapComposite(composite, elementFunc[, funcThis])` produces the composite value whose
+	-- element at index `i` is `elementFunc(funcThis, composite[i])`, or `elementFunc(composite[i])`
+	-- when there is no `funcThis`. The calls are made in index order, and the result has as many
+	-- elements as `composite`. Both are arrays for now, as for `generateComposite`.
+	-- `lowerGenerateAndMapComposite` turns the instruction into a loop before specialization.
+	{ mapComposite = { min_operands = 2 } },
 	{ makeCoopVector = {} },
 	{ makeCoopVectorFromValuePack = { operands = { { "valuePack" } } } },
 	{ makeCoopMatrixFromScalar = {} },
@@ -1879,6 +1911,13 @@ local insts = {
 			},
 			{ loopControl = { struct_name = "LoopControlDecoration", operands = { { "modeOperand", "IRConstant" } } } },
 			{ loopMaxIters = { struct_name = "LoopMaxItersDecoration", min_operands = 1 } },
+			-- A `loopIndependentIterations` decoration on a `loop` states that no iteration uses a value
+			-- that another iteration computes: the loop carries only its induction variable from one
+			-- iteration to the next, and each iteration stores only to memory that no other iteration
+			-- accesses. A function that the loop body calls can still have side effects of its own.
+			-- The loop unrolling pass unrolls such a loop when it runs a constant number of at most 8
+			-- iterations.
+			{ loopIndependentIterations = { struct_name = "LoopIndependentIterationsDecoration" } },
 			{
 				loopExitPrimalValue = {
 					struct_name = "LoopExitPrimalValueDecoration",
@@ -2536,6 +2575,17 @@ local insts = {
 				},
 			},
 			{
+				MayHoldClassReference = {
+					-- Marks a struct field key, an `out` parameter, or a local variable without
+					-- an initializer, whose type holds a class reference only for some type
+					-- arguments (`HeldClassReferenceKind::Dependent`), such as `T` or `Box<T>`.
+					-- `checkClassReferenceInitialization` tracks such storage like storage
+					-- marked `HoldsClassReference`, but records a use before assignment as a
+					-- `DeferredClassReferenceCheck` instead of reporting it.
+					struct_name = "MayHoldClassReferenceDecoration",
+				},
+			},
+			{
 				alwaysFold = {
 					-- A call to the decorated function should always be folded into its use site.
 					struct_name = "AlwaysFoldIntoUseSiteDecoration",
@@ -2774,7 +2824,8 @@ local insts = {
 			},
 			{
 				ObjectDestroyFunctionDecoration = {
-					-- Names the function that releases the fields of an instance of the decorated class
+					-- Names the function that destroys an instance of the decorated class: it runs the
+					-- deinitializer of the class, if there is one, releases the fields of the instance
 					-- and frees its storage. `release` calls it when an object's last reference is
 					-- dropped. The function is a member that semantic checking adds to the class, so a
 					-- module that imports the class links to the function of the module that defines
@@ -2866,6 +2917,17 @@ local insts = {
 			},
 			{
 				DisallowSpecializationWithExistentialsDecoration = { },
+			},
+			{
+				ConstantFoldFailureDiagnosed = {
+					-- Marks that the constant fold failure of this IR instruction
+					-- has been diagnosed. This avoids diagnosing the same issue by
+					-- successive SCCP passes.
+					--
+					-- For example,
+					-- 'div(-9223372036854775808 : Int64, -1 : Int64)' has a target-defined
+					-- result and cannot be constant-folded by target-independent passes.
+				},
 			},
 		},
 	},
@@ -3588,6 +3650,25 @@ local insts = {
 		-- Parameters: IRCapabilitySet
 		operands = { { "capabilitySet", "IRCapabilitySet" } },
 	} },
+	{ DeferredClassReferenceCheck = {
+		-- Stands in front of an instruction that uses a part of some storage on a path that does
+		-- not assign it, which is an error only where that part holds a class reference.
+		-- `checkClassReferenceInitialization` emits it for storage whose type depends on a type
+		-- parameter, and `checkSpecializedClassReferenceInitialization` reports and removes it
+		-- after specialization. It is an instruction in the body, as `StaticAssert` is, so that
+		-- specialization and inlining clone it with the code it is about, and so that it goes
+		-- away with a block that specialization makes unreachable.
+		--
+		-- `storageType` is the type of the value that the storage holds, and the operands after
+		-- `typeNameOperand` are the keys of the fields that lead from such a value to the part.
+		-- The other operands say which diagnostic is reported, at the location of the instruction.
+		operands = {
+			{ "storageType", "IRType" },
+			{ "violationKindOperand", "IRIntLit" },
+			{ "nameOperand", "IRStringLit" },
+			{ "typeNameOperand", "IRStringLit" },
+		},
+	} },
 
 	-- Constexpr arithmetic ops. These are hoistable variants of the regular
 	-- arithmetic ops, used for lowering compile-time integer expressions
@@ -3622,6 +3703,15 @@ local insts = {
 	{ constexprCastIntToEnum = { operands = { { "value" } }, hoistable = true } },
 	{ constexprCastEnumToInt = { operands = { { "value" } }, hoistable = true } },
 	{ constexprEnumCast = { operands = { { "value" } }, hoistable = true } },
+	-- Constexpr ops whose operands are constants but whose result is target-defined, for example
+	-- `INT_MIN / -1` or a shift by at least the operand width. These ops replace the
+	-- corresponding constexpr ops above when constant folding has failed and reported it, so that
+	-- they are not folded or reported again. A failed fold is not a compile-time constant, so
+	-- these ops never reach code emission: `checkUnsupportedInst` reports them.
+	{ constexprShlTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
+	{ constexprShrTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
+	{ constexprDivTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
+	{ constexprIRemTargetDefined = { operands = { { "left" }, { "right" } }, hoistable = true } },
 	-- Work-graph Barrier flag intrinsics: convert a compile-time BarrierMemoryTypeFlags/BarrierSemanticFlags
 	-- integer value to the corresponding target named-constant expression (e.g. "(UAV_MEMORY)").
 	{ getEnumBarrierMemoryTypeFlags = { operands = { { "flags" } }, hoistable = true } },

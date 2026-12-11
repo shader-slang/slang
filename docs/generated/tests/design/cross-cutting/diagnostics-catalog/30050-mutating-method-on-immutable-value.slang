@@ -15,7 +15,7 @@
 // mutable value. Calling it on a `const` local is rejected, and the CHECK pins
 // that error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 struct S { int a; [mutating] void m() { a = 1; } }
 void main() { const S s = {1}; s.m(); }
 

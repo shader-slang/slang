@@ -15,7 +15,7 @@
 // makes the attribute argument fail its literal-kind check, and the CHECK pins
 // the expected-a-string-literal error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 [shader(1)]
 void main() {}
 

@@ -5,14 +5,13 @@
 //     extras/test-generators/generate-tests-capabilities-texture-types.py
 //
 // Texture types capability test: glsl-vk / DepthTextureCube
-// - Type supported since target version:  110
+// - Type supported since target version:  130
 // - Target version for positive test:     150
 // - Target version for negative test:     None
 //
 
-// Test disabled, see https://github.com/shader-slang/slang/issues/8802
-//DISABLE_TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_150
-//DISABLE_TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
+//TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_150+GL_EXT_texture_shadow_lod
+//TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
 //DISABLE_TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target None
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer

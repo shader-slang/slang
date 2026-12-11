@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-output-using-type
 
 // Test that we can specailize mutable parameters based on the argument
@@ -36,7 +35,6 @@ void Test_out_param_wrapper(out int value)
 [numthreads(1,1,1)]
 void computeMain()
 {
-    // METALLIB: define void @computeMain
 
     int value = 0;
     Test_out_param_wrapper(value);

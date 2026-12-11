@@ -14,7 +14,7 @@
 // Requesting -pass-through with a downstream tool (fxc) that is
 // not installed produces the pass-through-not-found error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target dxil -entry main -profile cs_6_0 -pass-through fxc
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target dxil -entry main -profile cs_6_0 -pass-through fxc
 
 [numthreads(1,1,1)]
 void main() {}

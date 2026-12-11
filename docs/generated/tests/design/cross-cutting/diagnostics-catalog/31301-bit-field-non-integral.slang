@@ -14,7 +14,7 @@
 // Bit-fields are only defined for integral storage. Declaring one on a `float`
 // member is rejected, which the CHECK observes by code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 struct S { float a : 4; }
 [numthreads(1,1,1)]
 void main() { S s; }

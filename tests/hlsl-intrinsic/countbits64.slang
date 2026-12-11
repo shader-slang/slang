@@ -22,8 +22,8 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     uint3 r7 = countbits(int64_t3(0b0LL << 32, 0b1LL << 32, 0b11LL << 32));
     uint4 r8 = countbits(int64_t4(0b0LL << 32, 0b1LL << 32, 0b11LL << 32, 0b111LL << 32));
 
-    uint bigShiftU32 = 0b111U << 32;
-    int bigShiftI32 = 0b1111 << 32;
+    uint bigShiftU32 = 0b1110U << 31;
+    int bigShiftI32 = 0b11110 << 31;
 
     uint bitCountBigShiftU32 = countbits(bigShiftU32);
     uint bitCountBigShiftI32 = countbits(bigShiftI32);

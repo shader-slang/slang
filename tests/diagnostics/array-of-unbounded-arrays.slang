@@ -1,6 +1,6 @@
 // Test that arrays of unbounded arrays are not allowed
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -stage compute -entry computeMain
 
 // Array of unbounded arrays - should error (unbounded arrays are NonAddressable)
 int arrayOfUnbounded[3][];

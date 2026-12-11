@@ -15,7 +15,7 @@
 // bare `return` in an `int`-returning function omits it, and the CHECK pins
 // the return-needs-expression error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 int f() { return; }
 void main() { f(); }
 

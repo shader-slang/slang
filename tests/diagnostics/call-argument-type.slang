@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHK):
+//TEST:SIMPLE(diag=CHK):
 // call function with wrong argument type
 
 struct A {};

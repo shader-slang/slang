@@ -14,7 +14,7 @@
 // ray-payload parameter rules, must produce E39032 against the payload
 // parameter; the caret annotation pins the diagnostic to that parameter.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target metal -entry main -stage miss
+//TEST:SIMPLE(diag=CHECK):-target metal -entry main -stage miss
 
 struct Payload
 {

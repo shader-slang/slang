@@ -6,6 +6,7 @@
 #include "slang-ir-simplify-cfg.h"
 #include "slang/ir/slang-ir-clone.h"
 #include "slang/ir/slang-ir-insts.h"
+#include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
 
 namespace Slang
@@ -46,11 +47,7 @@ struct SingleReturnContext : public InstPassBase
         builder.setInsertInto(loopHeaderBlock);
 
         // Move all params into `loopHeaderBlock`.
-        List<IRParam*> params;
-        for (auto param : originalStartBlock->getParams())
-        {
-            params.add(param);
-        }
+        auto params = collectParams(originalStartBlock);
         for (auto param : params)
         {
             loopHeaderBlock->addParam(param);

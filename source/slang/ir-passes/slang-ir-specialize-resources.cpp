@@ -2,6 +2,7 @@
 #include "slang-ir-specialize-resources.h"
 
 #include "slang-ir-inline.h"
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-specialize-function-call.h"
 #include "slang-ir-specialize-resource-selections.h"
 #include "slang-ir-ssa-simplification.h"
@@ -774,6 +775,10 @@ struct ResourceOutputSpecializationPass
 
         /// What do do with existing arguments at call sites
         OldArgMode oldArgMode = OldArgMode::Keep;
+
+        /// The parameter that takes the place of the original one, which is the original
+        /// parameter itself when it is kept, or null when it is removed.
+        IRParam* newParam = nullptr;
     };
 
     // It is possible that specializing a function output may require
@@ -862,11 +867,20 @@ struct ResourceOutputSpecializationPass
             nextParam = param->getNextParam();
 
             ParamInfo paramInfo;
+            paramInfo.newParam = param;
             auto result = maybeSpecializeParam(param, paramInfo, outFuncInfo);
             if (failedResult(result))
                 return result;
             outFuncInfo.oldParams.add(paramInfo);
         }
+
+        // The parameter debug variables keep naming the same parameters after the removals and
+        // replacements above.
+        //
+        List<IRInst*> oldParamReplacements;
+        for (auto const& paramInfo : outFuncInfo.oldParams)
+            oldParamReplacements.add(paramInfo.newParam);
+        remapDebugVarArgIndices(func, oldParamReplacements.getArrayView());
 
         auto result = maybeSpecializeResult(func, outFuncInfo.result, outFuncInfo);
         if (failedResult(result))
@@ -1140,9 +1154,10 @@ struct ResourceOutputSpecializationPass
             // instead, which means a `T` instead of an
             // `InOut<T>`.
             //
-            IRInst* newParam = paramsBuilder.createParam(valueType);
+            IRParam* newParam = paramsBuilder.createParam(valueType);
             newParam->insertBefore(param);
             param->transferDecorationsTo(newParam);
+            outParamInfo.newParam = newParam;
 
             // The start of the function body should assign
             // from the `in` parameter to the local variable.
@@ -1163,6 +1178,7 @@ struct ResourceOutputSpecializationPass
             // and we don't need callers to pass in anything.
             //
             outParamInfo.oldArgMode = ParamInfo::OldArgMode::Ignore;
+            outParamInfo.newParam = nullptr;
         }
 
         // Before we change something (and likely break this

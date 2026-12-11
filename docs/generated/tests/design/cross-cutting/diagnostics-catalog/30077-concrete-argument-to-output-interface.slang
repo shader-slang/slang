@@ -13,7 +13,7 @@
 
 // Passing a concrete struct as an `out` parameter typed to an interface is invalid.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IThing { int get(); }
 struct Impl : IThing { int get() { return 42; } };

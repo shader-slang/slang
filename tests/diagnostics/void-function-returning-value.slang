@@ -2,7 +2,7 @@
 
 // Confirm that we diagnose a `void` function that returns a value.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHK):-stage compute -entry main -target dxbc
+//TEST:SIMPLE(diag=CHK):-stage compute -entry main -target dxbc
 
 void good()
 {

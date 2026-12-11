@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // A ConstantBuffer<A> vs ConstantBuffer<B> argument mismatch must produce a
 // LOCATED E30019 (caret + "expected/got" detail), like the plain-struct and

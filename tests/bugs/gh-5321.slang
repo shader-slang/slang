@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 uniform uint FillType_Solid = 0u;
 //CHECK:     ^^^^^^^^^^^^^^ global const requires static

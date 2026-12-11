@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag): -target spirv
+//TEST:SIMPLE(diag=diag): -target spirv
 
 // Test that generic value parameters with float types are properly rejected
 

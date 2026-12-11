@@ -122,7 +122,7 @@ all backends see the same shape. So:
   print an observable value distinguishing one bracketing from
   another. Use the smallest body that prints `ok` or a small integer.
 - For "is rejected" claims, use
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`. When the caret lands in
+  `//TEST:SIMPLE(diag=CHECK):`. When the caret lands in
   columns 1–9, use the `/*CHECK*/` block-comment form documented in
   `_common.md` rather than a `//CHECK` line.
 - **Do not** add multi-target `//TEST:SIMPLE` directives for

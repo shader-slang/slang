@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
 
 // A module that declares a `...DerivativeOf` derivative for a function with a reference parameter
 // from another module is rejected, whether it imports that module with a plain or an

@@ -13,7 +13,7 @@
 // produces E38100. FailsAssoc declares no ElemType; CHECK pins the caret-aligned
 // "missing interface member" message and E38100 on the struct declaration line.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 interface IHasAssoc
 {

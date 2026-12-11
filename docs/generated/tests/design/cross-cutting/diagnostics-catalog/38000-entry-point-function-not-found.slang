@@ -14,7 +14,7 @@
 // Requesting an entry-point name that doesn't exist in the source
 // triggers E38000.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -entry doesNotExist -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -entry doesNotExist -stage compute
 
 [numthreads(1,1,1)]
 void main() {}

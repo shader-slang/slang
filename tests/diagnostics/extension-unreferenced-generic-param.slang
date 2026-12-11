@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 // Test unreferenced generic parameters in extensions
 
 // Error case 1: Simple unreferenced generic parameter

@@ -15,7 +15,7 @@
 // makes option parsing fail; the CHECK pins the unknown-profile code so the
 // rejection cannot silently degrade into a default profile.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-profile bogusprofile
+//TEST:SIMPLE(diag=CHECK):-profile bogusprofile
 [numthreads(1,1,1)]
 void main() {}
 

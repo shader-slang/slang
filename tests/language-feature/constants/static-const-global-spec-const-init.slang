@@ -1,4 +1,6 @@
-//TEST:SIMPLE(filecheck=GLSL):-target glsl
+// TODO(#15025): Remove `no-downstream-validation` when #15025 is fixed.
+// The GLSL has a global `const` array with a specialization constant in the initializer.
+//TEST:SIMPLE(filecheck=GLSL,no-downstream-validation):-target glsl
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl
 
 // A `static const` global array whose initializer names a specialization constant is

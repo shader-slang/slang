@@ -34,6 +34,7 @@
 #include "slang/ir-passes/slang-ir-autodiff.h"
 #include "slang/ir-passes/slang-ir-bind-existentials.h"
 #include "slang/ir-passes/slang-ir-byte-address-legalize.h"
+#include "slang/ir-passes/slang-ir-check-class-reference-initialization.h"
 #include "slang/ir-passes/slang-ir-check-optional-none-usage.h"
 #include "slang/ir-passes/slang-ir-check-recursion.h"
 #include "slang/ir-passes/slang-ir-check-shader-parameter-type.h"
@@ -97,6 +98,7 @@
 #include "slang/ir-passes/slang-ir-lower-dynamic-dispatch-insts.h"
 #include "slang/ir-passes/slang-ir-lower-dynamic-resource-heap.h"
 #include "slang/ir-passes/slang-ir-lower-enum-type.h"
+#include "slang/ir-passes/slang-ir-lower-generate-and-map-composite.h"
 #include "slang/ir-passes/slang-ir-lower-glsl-ssbo-types.h"
 #include "slang/ir-passes/slang-ir-lower-l-value-cast.h"
 #include "slang/ir-passes/slang-ir-lower-matrix-swizzle-store.h"
@@ -680,8 +682,16 @@ void calcRequiredLoweringPassSet(
     case kIROp_SumMatrixElements:
         result.sumVectorMatrix = true;
         break;
+    case kIROp_GenerateComposite:
+    case kIROp_MapComposite:
+        result.generateOrMapComposite = true;
+        break;
     case kIROp_LateRequireCapability:
         result.lateRequireCapability = true;
+        break;
+    case kIROp_ClassType:
+    case kIROp_DeferredClassReferenceCheck:
+        result.classReferenceCheck = true;
         break;
     case kIROp_MatrixType:
         // An `Unknown` layout needs the pass. So does `Unknown` passed as a generic argument,
@@ -1165,6 +1175,14 @@ Result linkAndOptimizeIR(
 
     validateIRModuleIfEnabled(codeGenContext, irModule);
 
+    // Lowering marks where each local variable that can hold a class reference goes out of
+    // scope, for the ownership pass below. Whether a variable of a generic or an interface type
+    // holds one is known only after specialization, so shader code has such markers too. A
+    // target that cannot represent class instances has no reference to release, so we remove
+    // its markers here, before any other pass sees them.
+    if (!doesTargetSupportClassInstances(targetRequest))
+        SLANG_PASS(removeKeepAliveMarkers);
+
     // Scan the IR module and determine which lowering/legalization passes are needed.
     RequiredLoweringPassSet& requiredLoweringPassSet = codeGenContext->getRequiredLoweringPassSet();
     requiredLoweringPassSet = {};
@@ -1562,6 +1580,19 @@ Result linkAndOptimizeIR(
     if (requiredLoweringPassSet.lValueCast)
         SLANG_PASS(lowerLValueCast, targetProgram);
 
+    // `generateComposite` and `mapComposite` call a function once per element. We turn them into
+    // loops here, before specialization, so that specialization, dynamic dispatch and
+    // differentiation see only a loop of ordinary calls. The front end has already checked that
+    // each module initializes its class references, so that check sees the instructions and
+    // never the loops, which assign an array one element at a time.
+    //
+    // #11917: Gated on `generateOrMapComposite` to skip this whole-module walk when the module
+    // has none of these instructions. They are produced only by the front end, from the
+    // intrinsics of the `slang.functional` module, so any instance is present before the
+    // `calcRequiredLoweringPassSet` scan that governs this call site.
+    if (requiredLoweringPassSet.generateOrMapComposite)
+        SLANG_PASS(lowerGenerateAndMapComposite);
+
     // Fill in the default matrix layout where the source left it unspecified. Must run before
     // specialization, so `row_major float4x4` and `float4x4` match as one type, and before
     // `lowerEnumType`, which erases the `MatrixLayoutMode` type this pass looks for.
@@ -1717,6 +1748,19 @@ Result linkAndOptimizeIR(
     if (requiredLoweringPassSet.optionalType)
         SLANG_PASS(lowerReinterpretOptional, targetProgram, sink);
 
+    // A generic can hold a class reference in storage whose type is a type parameter, which the
+    // checks at semantic checking and at lowering cannot decide. Every type is concrete now, and
+    // `Optional<C>` is still distinct from `C`, which `lowerOptionalType` below makes the same
+    // type. The pass removes every `DeferredClassReferenceCheck` of the specialized code, and
+    // without a class type it has nothing else to look at. Only the front end produces either
+    // of the two, so the scan at the start of this function has seen them.
+    if (requiredLoweringPassSet.classReferenceCheck)
+    {
+        SLANG_PASS(checkSpecializedClassReferenceInitialization, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
+
     // Check for accessing .value on an Optional that is always none.
     // This must run after simplifyIR (which eliminates dead branches that
     // might access a none value) but before lowerOptionalType (which removes
@@ -1730,11 +1774,8 @@ Result linkAndOptimizeIR(
     // Lower `Result<T,E>` types into ordinary struct types. This must happen
     // after specialization, since otherwise incompatible copies of the lowered
     // result structure are generated.
-    //
-    // This pass depends on getting accurate results from getAnyValueSize(),
-    // and must therefore run after lowering Optional types.
     if (requiredLoweringPassSet.resultType)
-        SLANG_PASS(lowerResultType, targetProgram, sink);
+        SLANG_PASS(lowerResultType, sink);
 
     if (requiredLoweringPassSet.nonVectorCompositeSelect)
     {
@@ -1915,6 +1956,14 @@ Result linkAndOptimizeIR(
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
 
+    // Lowering marks every local variable that can hold a class reference after specialization.
+    // Most of those variables turn out to hold a value whose release the program cannot observe,
+    // such as an `int` or an empty struct. Every type that can hold a reference is a struct, an
+    // array or a class by now, so we can tell which markers the ownership pass needs, and we
+    // remove the others before type legalization takes their values apart.
+    if (doesTargetSupportClassInstances(targetRequest))
+        SLANG_PASS(removeUnobservableKeepAliveMarkers);
+
     // Expand captured parameters for CUDA (including PTX and OptiX) and Metal after tuple
     // lowering, before aggregate parameters are converted to references. Keep the other target
     // pipelines unchanged until this optimization is validated for them.
@@ -1937,7 +1986,10 @@ Result linkAndOptimizeIR(
         // as the later target pipelines do.
         SLANG_PASS(cleanUpVoidType);
         SLANG_PASS(simplifyIR, targetProgram, defaultIRSimplificationOptions, sink);
-        return SLANG_OK;
+        // The bytecode cannot represent a constant expression that can never be evaluated, such
+        // as an array size of `1 << 32`, so we report it as the other targets do below.
+        SLANG_PASS(checkUnevaluableConstExprInsts, sink);
+        return sink->getErrorCount() == 0 ? SLANG_OK : SLANG_FAIL;
     }
 
     // After dynamic dispatch logic is resolved into ordinary function calls,
@@ -2011,6 +2063,19 @@ Result linkAndOptimizeIR(
     }
 
     validateIRModuleIfEnabled(codeGenContext, irModule);
+
+    // After specialization, inlining and simplification, an integer operation that SCCP left
+    // unfolded because of a target-defined result reaches code generation. We check those
+    // operations here, before target legalization, because WGSL legalization wraps a constant shift
+    // count in a cast.
+    SLANG_PASS(checkTargetDefinedConstantIntOps, targetRequest, sink);
+
+    // A constant expression with a target-defined value, such as an array size of `1 << 32` from a
+    // generic type argument, can never be evaluated. Later passes, such as the buffer element type
+    // lowering, need the values of such expressions, so we stop here when one is reported.
+    SLANG_PASS(checkUnevaluableConstExprInsts, sink);
+    if (sink->getErrorCount() != 0)
+        return SLANG_FAIL;
 
     if ((target == CodeGenTarget::HLSL || isD3DTarget(targetRequest)) &&
         requiredLoweringPassSet.barrierFlagValidation)
@@ -2877,9 +2942,12 @@ Result linkAndOptimizeIR(
     // instruction per reference, which is the form the emitter implements.
     if (doesTargetSupportClassInstances(targetRequest))
     {
-        SLANG_PASS(insertExplicitOwnership);
-        SLANG_PASS(foldRetainRelease);
-        SLANG_PASS(expandAggregateOps, CountedReferenceOpPolicy());
+        // The three passes ask the same questions about the same types, and none of them
+        // changes a type, so they share what they find out.
+        ExplicitOwnershipContext ownershipContext;
+        SLANG_PASS(insertExplicitOwnership, ownershipContext);
+        SLANG_PASS(foldRetainRelease, ownershipContext);
+        SLANG_PASS(expandAggregateOps, CountedReferenceOpPolicy(ownershipContext));
         validateIRModuleIfEnabled(codeGenContext, irModule);
     }
 
