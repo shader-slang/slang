@@ -4,6 +4,7 @@
 #include "core/slang-performance-profiler.h"
 #include "slang-ir-dce.h"
 #include "slang-ir-inline.h"
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-loop-unroll.h"
 #include "slang-ir-lower-dynamic-dispatch-insts.h"
 #include "slang-ir-peephole.h"
@@ -3618,6 +3619,10 @@ struct SpecializationContext
         if (params.getCount() == 0)
             return false;
 
+        // An expanded pack parameter is removed in favor of one parameter per element, so its
+        // variable is no longer an argument, while the other parameters keep their identity.
+        auto originalParams = collectParams(func);
+
         IRBuilder builder(func);
         for (auto param : params)
         {
@@ -3641,6 +3646,7 @@ struct SpecializationContext
         }
 
         fixUpFuncType(func);
+        remapDebugVarArgIndices(func, originalParams.getArrayView());
         return true;
     }
 
@@ -4012,6 +4018,17 @@ IRInst* specializeGenericWithSetArgs(
             }
         }
     }
+
+    // The tag parameters come before the parameters of the original function, so the positions
+    // of those parameters, and of their debug variables, shift by the number of tags.
+    //
+    List<Index> newArgIndices;
+    for (auto param : cast<IRFunc>(genericReturnVal)->getParams())
+    {
+        SLANG_UNUSED(param);
+        newArgIndices.add(extraParamTypes.getCount() + newArgIndices.getCount());
+    }
+    remapDebugVarArgIndices(loweredFunc, newArgIndices.getArrayView());
 
     return loweredFunc;
 }

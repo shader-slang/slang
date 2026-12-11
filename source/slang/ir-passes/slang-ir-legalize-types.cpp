@@ -2592,11 +2592,24 @@ struct LegalFuncBuilder
         // Each parameter of the original function will translate into
         // zero or more parameters in the legalized function signature.
         //
+        // We record where each original parameter starts in the new list, so that parameter
+        // debug variables keep naming the same parameters.
+        //
         UInt oldParamCount = oldFuncType->getParamCount();
+        List<Index> newArgIndices;
+        bool argIndicesChanged = false;
         for (UInt pp = 0; pp < oldParamCount; ++pp)
         {
             auto legalParamType = legalizeType(m_context, oldFuncType->getParamType(pp));
-            _addParam(legalParamType);
+            Index firstNewParamIndex = m_paramTypes.getCount();
+            bool isLegalizedParamNonEmpty = _addParam(legalParamType);
+            Index newIndex = isLegalizedParamNonEmpty ? firstNewParamIndex : -1;
+            argIndicesChanged = argIndicesChanged || newIndex != Index(pp);
+            newArgIndices.add(newIndex);
+        }
+        if (argIndicesChanged)
+        {
+            m_context->debugVarArgIndexRemaps.add(oldFunc, newArgIndices);
         }
 
         // We will record how many parameters resulted from
@@ -2722,8 +2735,9 @@ private:
     /// The result type of the legalized function (can be null to represent `void`)
     IRType* m_resultType = nullptr;
 
-    /// Add a parameter of type `t` to the function signature
-    void _addParam(LegalType t)
+    /// Add the parameters that represent a value of type `t` to the function signature, and
+    /// return whether `t` needed at least one.
+    bool _addParam(LegalType t)
     {
         // This logic is a simple recursion over the structure of `t`,
         // with the leaf case adding parameters of simple IR type.
@@ -2731,32 +2745,31 @@ private:
         switch (t.flavor)
         {
         case LegalType::Flavor::none:
-            break;
+            return false;
 
         case LegalType::Flavor::simple:
             m_paramTypes.add(t.getSimple());
-            break;
+            return true;
 
         case LegalType::Flavor::implicitDeref:
-            {
-                auto imp = t.getImplicitDeref();
-                _addParam(imp->valueType);
-            }
-            break;
+            return _addParam(t.getImplicitDeref()->valueType);
+
         case LegalType::Flavor::pair:
             {
                 auto pairInfo = t.getPair();
-                _addParam(pairInfo->ordinaryType);
-                _addParam(pairInfo->specialType);
+                bool addedOrdinary = _addParam(pairInfo->ordinaryType);
+                bool addedSpecial = _addParam(pairInfo->specialType);
+                return addedOrdinary || addedSpecial;
             }
-            break;
+
         case LegalType::Flavor::tuple:
             {
-                auto tup = t.getTuple();
-                for (auto& elem : tup->elements)
-                    _addParam(elem.type);
+                bool added = false;
+                for (auto& elem : t.getTuple()->elements)
+                    added = _addParam(elem.type) || added;
+                return added;
             }
-            break;
+
         default:
             SLANG_UNEXPECTED("unknown legalized type flavor");
         }
@@ -4098,6 +4111,10 @@ static void legalizeTypes(IRTypeLegalizationContext* context)
     pass.context = context;
 
     pass.processModule(context->module);
+
+    for (const auto& [func, newArgIndices] : context->debugVarArgIndexRemaps)
+        remapDebugVarArgIndices(func, newArgIndices.getArrayView());
+    context->debugVarArgIndexRemaps.clear();
 }
 
 // We use the same basic type legalization machinery for both simplifying
