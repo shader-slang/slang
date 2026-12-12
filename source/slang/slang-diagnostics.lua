@@ -2517,6 +2517,13 @@ err(
     span { loc = "modifier:Modifier", message = "'~modifier' is intended for the core module, so it is rejected in user code unless '-experimental-feature' is enabled." }
 )
 
+err(
+    "ref-accessor-requires-experimental-feature",
+    30134,
+    "`ref` accessor definitions require '-experimental-feature'",
+    span { loc = "location", message = "`ref` accessor definitions are rejected in user code unless '-experimental-feature' is enabled." }
+)
+
 -- type pack diagnostics
 
 err(
