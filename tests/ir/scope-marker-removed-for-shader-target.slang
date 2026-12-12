@@ -43,11 +43,49 @@ float applyScale<T : IScale>(T scaler, float x)
     return identity(copy).scale(x);
 }
 
+interface IUnit
+{
+    associatedtype Value;
+    static Value make();
+    static float toFloat(Value value);
+}
+
+struct FloatUnit : IUnit
+{
+    typealias Value = float;
+
+    static float make()
+    {
+        return 1.0;
+    }
+
+    static float toFloat(float value)
+    {
+        return value;
+    }
+}
+
+struct Units<T : IUnit>
+{
+    // The initial value of a global variable is a full expression as well, so its initializer
+    // has a temp scope, which holds the result of `make`.
+    //
+    // LOWER-LABEL: nameHint("gUnit")
+    // LOWER: beginTempScope
+    // LOWER: holdLifetimeInTempScope(
+    // LOWER: endTempScope(
+    //
+    // LINKED: nameHint("gUnit")
+    // LINKED-NOT: TempScope
+    // LINKED: return_val
+    static float gUnit = T.toFloat(T.make());
+}
+
 RWStructuredBuffer<float> outputBuffer;
 
 [numthreads(1, 1, 1)]
 void computeMain()
 {
     Twice twice;
-    outputBuffer[0] = applyScale(twice, 3.0);
+    outputBuffer[0] = applyScale(twice, 3.0) + Units<FloatUnit>.gUnit;
 }
