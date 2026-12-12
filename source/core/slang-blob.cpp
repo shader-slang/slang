@@ -3,6 +3,14 @@
 namespace Slang
 {
 
+// These blob implementations can use one pointer for both casts because they
+// know the position of the NUL after the counted bytes.
+static bool _requestsTerminatedBytes(const Guid& guid)
+{
+    return guid == SlangTerminatedChars::getTypeGuid() ||
+           guid == BlobBytesWithEndGuard::getTypeGuid();
+}
+
 /* !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! BlobBase !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! */
 
 ISlangUnknown* BlobBase::getInterface(const Guid& guid)
@@ -143,7 +151,7 @@ void* StringBlob::getObject(const Guid& guid)
         return this;
     }
     // Can always be accessed as terminated char*
-    if (guid == SlangTerminatedChars::getTypeGuid())
+    if (_requestsTerminatedBytes(guid))
     {
         return const_cast<char*>(m_slice.begin());
     }
@@ -164,7 +172,7 @@ void* RawBlob::castAs(const SlangUUID& guid)
 void* RawBlob::getObject(const Guid& guid)
 {
     // If the data has 0 termination, we can return the pointer
-    if (guid == SlangTerminatedChars::getTypeGuid() && m_data.isTerminated())
+    if (_requestsTerminatedBytes(guid) && m_data.isTerminated())
     {
         return (char*)m_data.getData();
     }

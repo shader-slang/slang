@@ -26,7 +26,7 @@ SLANG_UNIT_TEST(lexerReadsEmptyTokenRangesAsEndOfFile, NoRenderApi)
     SLANG_CHECK(empty.peekToken().getObject() == eof.getObject());
 }
 
-SLANG_UNIT_TEST(lexerKeepsBothSpellingsOfMacroTerminator, NoRenderApi)
+SLANG_UNIT_TEST(lexerEndOfFileAtBoundaryPreservesBothSpellings, NoRenderApi)
 {
     TokenPool pool;
     const auto loc = SourceLoc::fromRaw(10);
@@ -114,6 +114,33 @@ SLANG_UNIT_TEST(lexerPooledValues, NoRenderApi)
     SLANG_CHECK(reader.isAtEnd());
 }
 
+SLANG_UNIT_TEST(lexerBoundedReaderUsesSharedEndOfFile, NoRenderApi)
+{
+    TokenPool pool;
+    auto rangeEnd = pool.createEndOfFile();
+    auto comma = pool.createToken(
+        TokenType::Comma,
+        toSlice(","),
+        SourceLoc::fromRaw(10),
+        TokenFlag::AfterWhitespace);
+    auto definitionEnd =
+        pool.createToken(TokenType::EndOfFile, toSlice("\n"), SourceLoc::fromRaw(11));
+    const Token tokens[] = {comma, definitionEnd};
+
+    // An empty macro argument uses the delimiter's occurrence data.
+    TokenReader argument(tokens, tokens, rangeEnd);
+    auto end = argument.advanceIf<EndOfFileToken>();
+    SLANG_CHECK_ABORT(bool(end));
+    SLANG_CHECK(end.getObject() == rangeEnd.getObject());
+    SLANG_CHECK(end.getLoc() == comma.getLoc());
+    SLANG_CHECK(end.getFlags() == comma.getFlags());
+    SLANG_CHECK(argument.peekToken().getObject() == end.getObject());
+
+    TokenReader replacement(tokens, tokens + 1, rangeEnd);
+    SLANG_CHECK(bool(replacement.advanceIf<CommaToken>()));
+    SLANG_CHECK(replacement.peekToken().getObject() == definitionEnd.getObject());
+}
+
 SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
 {
     TokenPool pool;
@@ -125,6 +152,11 @@ SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
     DiagnosticSink sink(&sources, nullptr);
     Lexer lexer;
     lexer.initialize(view, &sink, nullptr, &pool);
+
+    const auto marker =
+        pool.createToken(TokenType::EndOfDirective, UnownedStringSlice()).as<EndOfDirectiveToken>();
+    Lexer lexerWithMarker;
+    lexerWithMarker.initialize(view, &sink, nullptr, &pool, &marker);
 
     // Comment newlines and escaped newlines are part of their lexemes.
     // Preprocessing sees the other newlines in input order, even though
@@ -152,6 +184,19 @@ SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
         SLANG_CHECK(token.getLoc() > prevLoc);
         prevLoc = token.getLoc();
 
+        auto marked = lexerWithMarker.readTokenWithNewlines();
+        SLANG_CHECK(marked.getTypeTag() == item.kind);
+        SLANG_CHECK(marked.getLoc() == token.getLoc());
+        SLANG_CHECK(marked.getFlags() == token.getFlags());
+        if (item.kind == TokenType::EndOfDirective)
+        {
+            SLANG_CHECK(marked.getObject() == marker.getObject());
+        }
+        else
+        {
+            SLANG_CHECK(marked.getObject() == token.getObject());
+        }
+
         if (token.getLogicalSpelling() == "first")
         {
             StringBuilder trailing;
@@ -160,6 +205,9 @@ SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
             SLANG_CHECK(trailing.getUnownedSlice() == " /* comment\ncontinues */\r\n");
         }
     }
+
+    lexerWithMarker.initialize(view, &sink, nullptr, &pool);
+    SLANG_CHECK(lexerWithMarker.readTokenWithNewlines().getLogicalSpelling() == "\n");
 }
 
 SLANG_UNIT_TEST(lexerSplitSplicedRightShift, NoRenderApi)

@@ -115,6 +115,7 @@ Lexeme TokenPool::createLexeme(
     Lexeme lexeme;
     lexeme.m_loc = loc;
     lexeme.m_flags = flags;
+    lexeme.m_tag = kind;
     if (auto existing = m_impl->lexemes.tryGetValue(key))
     {
         lexeme.m_object = *existing;
@@ -154,6 +155,7 @@ Token TokenPool::createToken(
     Token token;
     token.m_loc = raw.getLoc();
     token.m_flags = raw.getFlags();
+    token.m_tag = raw.getTypeTag();
     if (auto existing = m_impl->tokens.tryGetValue(key))
     {
         token.m_object = *existing;
@@ -249,6 +251,7 @@ Token Token::getUnbackedEndOfFile()
     static const TokenObj object(&lexeme, {}, {}, 0);
     Token token;
     token.m_object = &object;
+    token.m_tag = TokenType::EndOfFile;
     return token;
 }
 

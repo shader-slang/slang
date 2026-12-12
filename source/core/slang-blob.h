@@ -15,6 +15,14 @@
 namespace Slang
 {
 
+/// An internal cast ID for blob storage with a readable NUL at `ISlangBlob::getBufferSize()`.
+///
+/// The cast returns `ISlangBlob::getBufferPointer()` when the blob guarantees the extra byte.
+struct BlobBytesWithEndGuard
+{
+    SLANG_CLASS_GUID(0x0daae491, 0x2efa, 0x4c6f, {0x9f, 0x4e, 0xcc, 0xab, 0x31, 0xf1, 0x19, 0x99});
+};
+
 /** Base class for simple blobs.
  */
 class BlobBase : public ComBaseObject, public ISlangBlob, public ICastable

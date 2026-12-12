@@ -304,7 +304,9 @@ public:
     /// Get the content size
     size_t getContentSize() const { return m_contentSize; }
 
-    /// Get the content
+    /// Returns the decoded bytes, followed in storage by one readable NUL.
+    ///
+    /// A file recorded only by its size has an empty slice.
     const UnownedStringSlice& getContent() const { return m_content; }
 
     /// Get path info
@@ -315,12 +317,10 @@ public:
     /// Set the content as a string
     void setContents(const String& content);
 
-    /// Return the contents of `rawBlob` decoded to UTF-8 with any leading Unicode
-    /// Byte-Order-Marker removed. This is the canonical "raw file bytes -> source text" transform:
-    /// a UTF-8 file with no BOM is returned unchanged (same blob), while a BOM-prefixed or
-    /// non-UTF-8 file is decoded into a fresh blob. Both `setContents` and any other consumer that
-    /// needs BOM-free source text from an on-disk blob should route through here so the decode
-    /// lives in exactly one place.
+    /// Decodes `rawBlob` to UTF-8 and removes any leading byte-order mark.
+    ///
+    /// A UTF-8 file without a byte-order mark keeps its original blob. A fresh
+    /// blob has a readable NUL after its counted bytes.
     static ComPtr<ISlangBlob> decodeContentBlob(ISlangBlob* rawBlob);
 
     /// Calculate a display path -> can canonicalize if necessary
@@ -355,6 +355,13 @@ public:
 
     SHA1::Digest getDigest();
 
+private:
+    /// Installs the decoded contents with a NUL after the counted bytes.
+    ///
+    /// `inputHasEndGuard` indicates that `blob` already has a readable NUL at its
+    /// advertised size.
+    void _setContents(ISlangBlob* blob, bool inputHasEndGuard);
+
 protected:
     SourceManager* m_sourceManager; ///< The source manager this belongs to
     PathInfo
@@ -362,7 +369,7 @@ protected:
 
     ComPtr<ISlangBlob> m_contentBlob; ///< A blob that owns the storage for the file contents. If
                                       ///< nullptr, there is no contents
-    UnownedStringSlice m_content;     ///< The actual contents of the file.
+    UnownedStringSlice m_content = toSlice("");
     size_t m_contentSize; ///< Initially set to the raw blob size; updated by setContents() to
                           ///< the decoded content size after BOM/encoding processing.
 
@@ -620,11 +627,6 @@ struct SourceManager
     SourceFile* findSourceFileByPath(const String& name) const;
     /// Find a source file by path recursively.
     SourceFile* findSourceFileByPathRecursively(const String& name) const;
-
-    /// Searches this manager, and then the parent to see if can find a match
-    SourceFile* findSourceFileByContentRecursively(const char* text);
-    /// Find the source file that contains *the memory* text points to.
-    SourceFile* findSourceFileByContent(const char* text) const;
 
     /// Get the file system associated with this source manager
     ISlangFileSystemExt* getFileSystemExt() const { return m_fileSystemExt; }

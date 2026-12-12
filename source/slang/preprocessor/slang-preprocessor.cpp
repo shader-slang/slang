@@ -1234,6 +1234,12 @@ struct Preprocessor
     /// A pre-allocated token that can be returned to represent end-of-input situations.
     Token endOfFileToken;
 
+    /// The spelling-free EOF used to mark the end of a macro argument or replacement span.
+    EndOfFileToken macroRangeEnd;
+
+    /// Lexer streams reuse this token's record for their newline markers.
+    EndOfDirectiveToken endOfDirectiveToken;
+
     /// Callback handlers
     PreprocessorHandler* handler = nullptr;
 
@@ -1351,7 +1357,8 @@ LexerInputStream::LexerInputStream(Preprocessor* preprocessor, SourceView* sourc
         sourceView,
         GetSink(preprocessor),
         preprocessor->getNamePool(),
-        preprocessor->tokenPool);
+        preprocessor->tokenPool,
+        &preprocessor->endOfDirectiveToken);
     m_lookaheadToken = m_lexer.readTokenWithNewlines();
 }
 
@@ -2315,12 +2322,15 @@ TokenReader MacroInvocation::_getArgTokens(Index paramIndex)
         // return an empty token range
         if (m_args.getCount() == 0 && m_macro->params.getCount() == 1)
         {
-            return TokenReader(argTokens, argTokens);
+            return TokenReader(argTokens, argTokens, m_preprocessor->macroRangeEnd);
         }
 
         SLANG_ASSERT(paramIndex < m_args.getCount());
         auto arg = m_args[paramIndex];
-        return TokenReader(argTokens + arg.beginTokenIndex, argTokens + arg.endTokenIndex);
+        return TokenReader(
+            argTokens + arg.beginTokenIndex,
+            argTokens + arg.endTokenIndex,
+            m_preprocessor->macroRangeEnd);
     }
     else
     {
@@ -2347,11 +2357,12 @@ TokenReader MacroInvocation::_getArgTokens(Index paramIndex)
             if (lastArgIndex >= 0)
             {
                 auto arg = m_args[lastArgIndex];
-                return TokenReader(argTokens + arg.endTokenIndex, argTokens + arg.endTokenIndex);
+                auto end = argTokens + arg.endTokenIndex;
+                return TokenReader(end, end, m_preprocessor->macroRangeEnd);
             }
             else
             {
-                return TokenReader(argTokens, argTokens);
+                return TokenReader(argTokens, argTokens, m_preprocessor->macroRangeEnd);
             }
         }
 
@@ -2362,7 +2373,10 @@ TokenReader MacroInvocation::_getArgTokens(Index paramIndex)
         //
         auto firstArg = m_args[firstArgIndex];
         auto lastArg = m_args[lastArgIndex];
-        return TokenReader(argTokens + firstArg.beginTokenIndex, argTokens + lastArg.endTokenIndex);
+        return TokenReader(
+            argTokens + firstArg.beginTokenIndex,
+            argTokens + lastArg.endTokenIndex,
+            m_preprocessor->macroRangeEnd);
     }
 }
 
@@ -2396,8 +2410,10 @@ void MacroInvocation::_initCurrentOpStream()
             // the chosen range, and push a matching input stream.
             //
             auto tokenBuffer = m_macro->tokens.begin();
-            auto tokenReader =
-                TokenReader(tokenBuffer + beginTokenIndex, tokenBuffer + endTokenIndex);
+            TokenReader tokenReader(
+                tokenBuffer + beginTokenIndex,
+                tokenBuffer + endTokenIndex,
+                m_preprocessor->macroRangeEnd);
             PretokenizedInputStream* stream =
                 new PretokenizedInputStream(m_preprocessor, tokenReader);
             m_currentOpStreams.push(stream);
@@ -3559,8 +3575,7 @@ static void HandleIncludeDirective(PreprocessorDirectiveContext* context)
     {
         StringBuilder pathSB;
         Expect(context, TokenType::OpLess, PreprocessorExpectDiag::TokenInDirective, &pathToken);
-        while (PeekRawTokenType(context) != TokenType::OpGreater &&
-               PeekRawTokenType(context) != TokenType::EndOfFile)
+        while (!IsEndOfLine(context) && PeekRawTokenType(context) != TokenType::OpGreater)
         {
             pathSB << AdvanceRawToken(context).getLogicalSpelling();
         }
@@ -4347,8 +4362,11 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
                 }
                 else
                 {
+                    const auto tokenDescription = end.is<EndOfDirectiveToken>()
+                                                      ? toSlice("end of directive")
+                                                      : end.getLogicalSpelling();
                     GetSink(context)->diagnose(Diagnostics::UnexpectedToken{
-                        .tokenType = end.getLogicalSpelling(),
+                        .tokenType = tokenDescription,
                         .location = endLoc});
                     return finish();
                 }
@@ -5064,8 +5082,11 @@ TokenList preprocessSource(
     preprocessor.namePool = desc.namePool;
 
     preprocessor.tokenPool = desc.tokenPool;
-    preprocessor.endOfFileToken =
-        desc.tokenPool->createEndOfFile(SourceLoc(), TokenFlag::AtStartOfLine);
+    preprocessor.macroRangeEnd = desc.tokenPool->createEndOfFile();
+    preprocessor.endOfFileToken = preprocessor.macroRangeEnd.withFlags(TokenFlag::AtStartOfLine);
+    preprocessor.endOfDirectiveToken =
+        desc.tokenPool->createToken(TokenType::EndOfDirective, UnownedStringSlice())
+            .as<EndOfDirectiveToken>();
     preprocessor.contentAssistInfo = desc.contentAssistInfo;
 
     preprocessor.warningStateTracker =

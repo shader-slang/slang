@@ -66,6 +66,28 @@ TokenReader::TokenReader(Token const* begin, Token const* end)
     _updateLookaheadToken();
 }
 
+TokenReader::TokenReader(Token const* begin, Token const* end, const EndOfFileToken& rangeEnd)
+    : m_cursor(begin), m_end(end)
+{
+    SLANG_RELEASE_ASSERT(begin);
+    SLANG_RELEASE_ASSERT(end);
+    const Token& endToken = *end;
+    m_endOfFile = endToken;
+    if (!endToken.is<EndOfFileToken>())
+    {
+        SLANG_RELEASE_ASSERT(endToken && rangeEnd);
+        SLANG_ASSERT(rangeEnd.getPool() == endToken.getPool());
+        SLANG_ASSERT(rangeEnd.getPhysicalSpellingLength() == 0);
+        SLANG_ASSERT(rangeEnd.getLogicalSpellingLength() == 0);
+        SLANG_ASSERT(rangeEnd.getLeadingTrivia().getCount() == 0);
+        SLANG_ASSERT(rangeEnd.getTrailingTrivia().getCount() == 0);
+        m_endOfFile = rangeEnd;
+        m_endOfFile.m_loc = endToken.getLoc();
+        m_endOfFile.m_flags = endToken.getFlags();
+    }
+    _updateLookaheadToken();
+}
+
 const Token& TokenReader::peekToken() const
 {
     return m_nextToken;
@@ -101,17 +123,29 @@ void Lexer::initialize(
     SourceView* sourceView,
     DiagnosticSink* sink,
     NamePool* namePool,
-    TokenPool* tokenPool)
+    TokenPool* tokenPool,
+    const EndOfDirectiveToken* directiveDelimiter)
 {
     m_sourceView = sourceView;
     m_sink = sink;
     m_namePool = namePool;
     SLANG_RELEASE_ASSERT(tokenPool);
     m_tokenPool = tokenPool;
+    if (directiveDelimiter)
+    {
+        SLANG_ASSERT(*directiveDelimiter && directiveDelimiter->getPool() == tokenPool);
+        SLANG_ASSERT(directiveDelimiter->getPhysicalSpellingLength() == 0);
+        SLANG_ASSERT(directiveDelimiter->getLogicalSpellingLength() == 0);
+        SLANG_ASSERT(directiveDelimiter->getLeadingTrivia().getCount() == 0);
+        SLANG_ASSERT(directiveDelimiter->getTrailingTrivia().getCount() == 0);
+    }
+    m_directiveDelimiter = directiveDelimiter ? directiveDelimiter->getObject() : nullptr;
     m_leadingTrivia.clear();
     m_trailingTrivia.clear();
     m_pendingNewline = {};
 
+    // SourceView uses SourceFile's guarded storage, even for an empty view.
+    // This lets the lexer read the byte at the end of the slice.
     auto content = sourceView->getContent();
 
     m_begin = content.begin();
@@ -221,33 +255,30 @@ static void _handleNewLineInner(Lexer* lexer, int c)
 // escaped newlines.
 static int _peek(Lexer* lexer, int offset = 0)
 {
-    int pos = 0;
-    int c = kEOF;
-
-    do
+    const char* cursor = lexer->m_cursor;
+    const char* end = lexer->m_end;
+    for (;;)
     {
-        if (lexer->m_cursor + pos >= lexer->m_end)
+        // The guard lets us read the first byte before checking for EOF.
+        // A zero inside the input still belongs to the input.
+        int c = *cursor;
+        if (c == 0 && cursor == end)
             return kEOF;
-
-        c = lexer->m_cursor[pos++];
+        ++cursor;
 
         while (c == '\\')
         {
-            // We might have a backslash-escaped newline.
-            // Look at the next byte (if any) to see.
-            //
-            // Note(tfoley): We are assuming a null-terminated input here,
-            // so that we can safely look at the next byte without issue.
-            int d = lexer->m_cursor[pos++];
+            // The byte after a final backslash is the source's NUL guard.
+            int d = *cursor++;
             switch (d)
             {
             case '\r':
             case '\n':
                 {
                     // The newline was escaped, so return the code point after *that*
-                    int e = lexer->m_cursor[pos++];
+                    int e = *cursor++;
                     if (_formsNewlinePair(d, e))
-                        c = lexer->m_cursor[pos++];
+                        c = *cursor++;
                     else
                         c = e;
                     continue;
@@ -263,19 +294,19 @@ static int _peek(Lexer* lexer, int offset = 0)
         if (isUtf8LeadingByte((Byte)c))
         {
             // Consume all unicode characters.
-            pos--;
+            --cursor;
             bool first{true};
             bool invalid{};
             c = getUnicodePointFromUTF8(
                 [&]() -> unsigned char
                 {
-                    if (lexer->m_cursor + pos >= lexer->m_end)
+                    if (cursor == end)
                         return 0U;
 
-                    if (first || isUtf8ContinuationByte(lexer->m_cursor[pos]))
+                    if (first || isUtf8ContinuationByte(*cursor))
                     {
                         first = false;
-                        return static_cast<unsigned char>(lexer->m_cursor[pos++]);
+                        return static_cast<unsigned char>(*cursor++);
                     }
 
                     // Current byte is not a continuation byte, so we don't
@@ -291,10 +322,13 @@ static int _peek(Lexer* lexer, int offset = 0)
             if (invalid)
                 c = ' ';
         }
-        // Default case is to just hand along the byte we read as an ASCII code point.
-    } while (offset--);
+        if (offset-- == 0)
+            return c;
 
-    return c;
+        // Looking past a backslash or splice can have read the guard.
+        if (cursor > end)
+            return kEOF;
+    }
 }
 
 // Get the next code point from the input, and advance the cursor.
@@ -304,20 +338,14 @@ static int _advance(Lexer* lexer)
     // escaped line endings.
     for (;;)
     {
-        // If we are at the end of the input, then the task is easy.
-        if (lexer->m_cursor >= lexer->m_end)
+        int c = *lexer->m_cursor;
+        if (c == 0 && lexer->m_cursor == lexer->m_end)
             return kEOF;
-
-        // Look at the next raw byte, and decide what to do
-        int c = *lexer->m_cursor++;
+        ++lexer->m_cursor;
 
         if (c == '\\')
         {
-            // We might have a backslash-escaped newline.
-            // Look at the next byte (if any) to see.
-            //
-            // Note(tfoley): We are assuming a null-terminated input here,
-            // so that we can safely look at the next byte without issue.
+            // The next byte is readable even when the backslash ends the input.
             int d = *lexer->m_cursor;
             switch (d)
             {
@@ -2653,6 +2681,16 @@ Token Lexer::_readToken(bool shouldReturnNewlines)
 
 Token Lexer::_makeDirectiveEnd(NewLineTrivia newline)
 {
+    if (m_directiveDelimiter)
+    {
+        Token occurrence;
+        occurrence.m_object = m_directiveDelimiter;
+        occurrence.m_tag = EndOfDirectiveToken::tag;
+        occurrence.m_loc = newline.getLoc();
+        occurrence.m_flags = newline.getFlags();
+        return occurrence;
+    }
+
     // The stream uses a distinct token kind for the delimiter. It still
     // describes the same input bytes as the newline attached to a token.
     auto delimiter = m_tokenPool->createLexeme(

@@ -639,18 +639,47 @@ ComPtr<ISlangBlob> SourceFile::decodeContentBlob(ISlangBlob* rawBlob)
         int(rawContentSize - offset),
         decodedBuffer);
 
-    auto size = decodedBuffer.getCount();
+    // Keep the guard in the allocation, outside the decoded byte count.
+    const auto size = decodedBuffer.getCount();
+    decodedBuffer.add('\0');
     ScopedAllocation temp;
-    temp.attach(decodedBuffer.detachBuffer(), size);
+    temp.attach(decodedBuffer.detachBuffer(), size + 1);
+    temp.setSizeInBytes(size);
     return RawBlob::moveCreate(temp);
+}
+
+static bool _hasSourceEndGuard(ISlangBlob* blob)
+{
+    ComPtr<ICastable> castable;
+    if (SLANG_FAILED(blob->queryInterface(SLANG_IID_PPV_ARGS(castable.writeRef()))))
+        return false;
+
+    const auto* guardedBytes = castable->castAs(BlobBytesWithEndGuard::getTypeGuid());
+    return guardedBytes && guardedBytes == blob->getBufferPointer();
 }
 
 void SourceFile::setContents(ISlangBlob* blob)
 {
+    _setContents(blob, /*inputHasEndGuard=*/false);
+}
+
+void SourceFile::_setContents(ISlangBlob* blob, bool inputHasEndGuard)
+{
     SLANG_ASSERT(blob->getBufferSize() == m_contentSize);
 
-    m_contentBlob = decodeContentBlob(blob);
+    auto decoded = decodeContentBlob(blob);
+    // When decoding allocates a new blob, it adds the guard as part of that
+    // allocation. An unchanged blob needs the same guarantee from its producer.
+    bool hasEndGuard = decoded.get() != blob || inputHasEndGuard;
+    if (!hasEndGuard)
+        hasEndGuard = _hasSourceEndGuard(blob);
+    if (!hasEndGuard)
+    {
+        decoded = RawBlob::create(blob->getBufferPointer(), blob->getBufferSize());
+        SLANG_RELEASE_ASSERT(decoded);
+    }
 
+    m_contentBlob = _Move(decoded);
     char const* decodedContentBegin = (char const*)m_contentBlob->getBufferPointer();
     const UInt decodedContentSize = m_contentBlob->getBufferSize();
     char const* decodedContentEnd = decodedContentBegin + decodedContentSize;
@@ -673,7 +702,7 @@ void SourceFile::setContents(ISlangBlob* blob)
 void SourceFile::setContents(const String& content)
 {
     ComPtr<ISlangBlob> contentBlob = StringUtil::createStringBlob(content);
-    setContents(contentBlob);
+    _setContents(contentBlob, /*inputHasEndGuard=*/true);
 }
 
 SourceFile::SourceFile(SourceManager* sourceManager, const PathInfo& pathInfo, size_t contentSize)
@@ -981,35 +1010,6 @@ SourceFile* SourceManager::findSourceFileRecursively(const String& uniqueIdentit
         }
         manager = manager->m_parent;
     } while (manager);
-    return nullptr;
-}
-
-SourceFile* SourceManager::findSourceFileByContentRecursively(const char* text)
-{
-    const SourceManager* manager = this;
-    do
-    {
-        SourceFile* sourceFile = manager->findSourceFileByContent(text);
-        if (sourceFile)
-        {
-            return sourceFile;
-        }
-        manager = manager->m_parent;
-    } while (manager);
-    return nullptr;
-}
-
-SourceFile* SourceManager::findSourceFileByContent(const char* text) const
-{
-    for (SourceFile* sourceFile : getSourceFiles())
-    {
-        auto content = sourceFile->getContent();
-
-        if (text >= content.begin() && text <= content.end())
-        {
-            return sourceFile;
-        }
-    }
     return nullptr;
 }
 
