@@ -118,18 +118,15 @@ void SemanticsVisitor::visitModifier(Modifier*)
     // Do nothing with modifiers for now
 }
 
-DeclRef<VarDeclBase> SemanticsVisitor::tryGetIntOrEnumSpecializationConstant(Expr* expr)
+DeclRef<VarDeclBase> SemanticsVisitor::tryGetIntOrEnumSpecializationConstant(Expr* checkedExpr)
 {
-    // First type-check the expression as normal
-    expr = CheckExpr(expr);
-
-    if (IsErrorExpr(expr))
+    if (IsErrorExpr(checkedExpr))
         return DeclRef<VarDeclBase>();
 
-    if (!isValidCompileTimeConstantType(expr->type))
+    if (!isValidCompileTimeConstantType(checkedExpr->type))
         return DeclRef<VarDeclBase>();
 
-    auto specConstVar = as<VarExpr>(expr);
+    auto specConstVar = as<VarExpr>(checkedExpr);
     if (!specConstVar || !specConstVar->declRef)
         return DeclRef<VarDeclBase>();
 
@@ -402,9 +399,12 @@ Modifier* SemanticsVisitor::validateAttribute(
         {
             IntVal* value = nullptr;
 
-            auto arg = attr->args[i];
+            auto& arg = attr->args[i];
             if (arg)
             {
+                // Keep the checked source alongside the folded extent. For example,
+                // [numthreads(int(Mode.Width), 1, 1)] references the Width declaration.
+                arg = CheckExpr(arg);
                 auto specConstDecl = tryGetIntOrEnumSpecializationConstant(arg);
                 if (specConstDecl)
                 {
@@ -413,7 +413,11 @@ Modifier* SemanticsVisitor::validateAttribute(
                     continue;
                 }
 
-                auto intValue = checkLinkTimeConstantIntVal(arg);
+                auto intValue = CheckIntegerConstantExpression(
+                    arg,
+                    IntegerConstantExpressionCoercionType::AnyInteger,
+                    nullptr,
+                    ConstantFoldingKind::LinkTime);
                 if (!intValue)
                 {
                     return nullptr;
@@ -2307,6 +2311,7 @@ Modifier* SemanticsVisitor::checkModifier(
             auto arg = attr->args[i];
             if (arg)
             {
+                arg = CheckExpr(arg);
                 auto specConstDecl = tryGetIntOrEnumSpecializationConstant(arg);
                 if (specConstDecl)
                 {
