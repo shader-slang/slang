@@ -341,13 +341,6 @@ void useConditionalTemporary(bool flag)
     useId(flag ? makeGuard().id : 0);
 }
 
-static bool gEnabled = true;
-
-// Lowering opens temp scopes for the full expressions of a function. The initializer of a
-// global variable is none of them, so the result of the call in the operand of `&&` is held in
-// no scope here, which no pass would replace before the code is generated.
-static bool gHasGuard = gEnabled && makeGuard().id == 6;
-
 // The object that an operand of `?:` creates is held like any other temporary, also when it is
 // the value of the `?:` that the function returns. The scope ends in front of the `return`.
 //
@@ -458,6 +451,47 @@ Guard keepGuard()
     return makeGuard();
 }
 
+static bool gEnabled = true;
+
+// The initial value of a global variable is a full expression as well, so lowering encloses
+// the initializer in a temp scope, which holds the temporary that the operand of `&&` creates
+// until the initial value has been computed.
+//
+// LOWER-LABEL: nameHint("gHasGuard")
+// LOWER: [[SCOPE:%[0-9a-zA-Z_]+]]{{.*}}= beginTempScope
+// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
+// LOWER-NEXT: holdLifetimeInTempScope([[SCOPE]], [[TEMP]])
+// LOWER: endTempScope([[SCOPE]])
+// LOWER-NEXT: return_val
+//
+// `materializeTempScopes` and the ownership pass handle the initializer like the body of a
+// function that returns the initial value: the scope gets a variable for the reference, and
+// the object is released in front of the `return`.
+//
+// TEMPS-LABEL: nameHint("gHasGuard")
+// TEMPS: [[SLOT:%[0-9a-zA-Z_]+]]{{.*}}: Ptr(ClassRef(%Guard)){{.*}}= var
+// TEMPS: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}= call %makeGuard()
+// TEMPS-NEXT: store([[SLOT]], [[TEMP]])
+// TEMPS: [[HELD:%[0-9a-zA-Z_]+]]{{.*}}= load([[SLOT]])
+// TEMPS-NEXT: keepAliveUntilHere([[HELD]])
+// TEMPS-NEXT: return_val
+//
+// IR-LABEL: nameHint("gHasGuard")
+// IR: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}= call %makeGuard()
+// IR: unconditionalBranch({{.*}}, [[TEMP]])
+// IR: param [[HELD:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard)
+// IR-NEXT: release([[HELD]])
+// IR-NEXT: return_val
+static bool gHasGuard = gEnabled && makeGuard().id == 6;
+
+// The variable takes over the result of a call that is its initial value, so the result is no
+// temporary, and the scope of the initializer holds nothing and is not kept.
+//
+// LOWER-LABEL: nameHint("gKeptGuard")
+// LOWER-NOT: TempScope
+// LOWER: return_val
+static Guard gKeptGuard = makeGuard();
+
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain()
@@ -484,5 +518,5 @@ void computeMain()
     forwardEach(makeGuard(), makeGuard());
     let kept = keepGuard();
     if (gHasGuard)
-        useId(0);
+        useId(gKeptGuard.id);
 }

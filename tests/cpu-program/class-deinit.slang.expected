@@ -4,9 +4,11 @@ standard error = {
 standard output = {
   init 70
   made 70
+  use id 70
   deinit 70
   init 71
   made 71
+  use id 71
   deinit 71
   init 72
   made 72

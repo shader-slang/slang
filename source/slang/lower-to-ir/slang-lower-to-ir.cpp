@@ -12067,8 +12067,13 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // value. Target initialization passes or emission later store that value in the global.
             beginGlobalVarInitializer(subBuilder, irGlobal);
 
-            LoweredValInfo initVal = lowerLValueExpr(subContext, initExpr);
-            subContext->irBuilder->emitReturn(getSimpleVal(subContext, initVal));
+            // The initial value is a full expression, so its temporaries are released before
+            // the initializer returns. The variable takes over the value itself.
+            TempScope tempScope(subContext);
+            auto initVal = getSimpleVal(subContext, lowerLValueExpr(subContext, initExpr));
+            tempScope.handOver(initVal);
+            tempScope.end();
+            subContext->irBuilder->emitReturn(initVal);
         }
 
         // We finish any enclosing generics so each specialization refers to its own storage.

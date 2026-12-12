@@ -1336,8 +1336,8 @@ void testCycle()
 // The initial value of a global variable is a full expression, so the temporaries of an
 // initializer are released when the value has been computed. The initializers run before
 // `main`, so what they print comes first in the output.
-static int gIdOfTemporary = makeGuard(70).getId();
-static bool gConditionalOperand = gIdOfTemporary == 70 && makeGuard(71).getId() == 71;
+static int gIdOfTemporary = useId(makeGuard(70).getId());
+static bool gConditionalOperand = gIdOfTemporary == 70 && useId(makeGuard(71).getId()) == 71;
 
 // A global variable takes over the result of the call that initializes it, and one that is
 // initialized from another variable holds a reference of its own.

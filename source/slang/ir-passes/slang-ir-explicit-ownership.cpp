@@ -431,7 +431,7 @@ struct ExplicitOwnershipPass
 
     /// Replace the temp scopes of `func` with variables that hold the references that the
     /// scopes keep alive.
-    void materializeTempScopes(IRFunc* func)
+    void materializeTempScopes(IRGlobalValueWithCode* func)
     {
         // The holds of a scope are collected in the order of the blocks of the function,
         // which is the order in which lowering, and later specialization and inlining,
@@ -1467,7 +1467,15 @@ void materializeTempScopes(IRModule* module)
     for (auto inst : module->getGlobalInsts())
     {
         if (auto func = as<IRFunc>(inst))
+        {
             pass.materializeTempScopes(func);
+        }
+        else if (auto globalVar = as<IRGlobalVar>(inst))
+        {
+            // The initial value of a global variable is a full expression, so its initializer
+            // can have a temp scope.
+            pass.materializeTempScopes(globalVar);
+        }
     }
 }
 
