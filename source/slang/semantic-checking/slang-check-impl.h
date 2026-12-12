@@ -3467,8 +3467,7 @@ public:
     {
         // Constraints from inferred argument types or where-clauses.
         Required = 0,
-        // constraints from `where optional` clauses and hint values from
-        // inferred-but-non-binding unification steps
+        // hint values from inferred-but-non-binding unification steps
         Optional,
         // default generic argument values (e.g., T = int)
         Default
@@ -4109,10 +4108,6 @@ public:
         // element is currently being constrained.
         Index indexInTypePack = 0;
 
-        // True when the discovered constraint should be treated as optional
-        // overload-ranking information rather than as a required answer.
-        bool optionalConstraint = false;
-
         // True when a discovered type argument must be an exact answer instead
         // of being merged through the usual type-join behavior.
         bool equalityConstraint = false;
@@ -4151,13 +4146,11 @@ public:
 
     bool TryUnifyIntParam(
         GenericInferenceContext& constraints,
-        UnificationOptions unificationOptions,
         GenericValueParamDecl* paramDecl,
         IntVal* val);
 
     bool TryUnifyIntParam(
         GenericInferenceContext& constraints,
-        UnificationOptions unificationOptions,
         DeclRef<VarDeclBase> const& varRef,
         IntVal* val);
 
