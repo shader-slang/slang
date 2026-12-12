@@ -1,5 +1,6 @@
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv -capability abort
-//TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl -capability abort
+// glslang does not support the extension `GL_EXT_shader_abort` yet. Remove `no-downstream-validation` when it does.
+//TEST:SIMPLE(filecheck=CHECK_GLSL,no-downstream-validation): -target glsl -capability abort
 
 // Verify that abort() emits OpAbortKHR for SPIR-V with the required capability and
 // extension, packaging the format string + args into an explicitly laid out struct,

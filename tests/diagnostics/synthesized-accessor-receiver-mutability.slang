@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // A synthesized nonmutating accessor must check its forwarding expression with an immutable
 // receiver. An ordinary field or mutating subscript therefore cannot satisfy either setter below.

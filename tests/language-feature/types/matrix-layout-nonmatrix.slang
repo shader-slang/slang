@@ -1,7 +1,7 @@
 // Regression for shader-slang/slang#12990: a matrix layout modifier on a non-matrix type is
 // diagnosed (E39026), including on an ordinary declaration such as a struct field.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -profile cs_6_0 -entry main
+//TEST:SIMPLE(diag=CHECK): -target hlsl -profile cs_6_0 -entry main
 
 struct S
 {

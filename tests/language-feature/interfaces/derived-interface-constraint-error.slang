@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 // A type that conforms to the derived interface but whose inherited associated
 // type does not satisfy the interface-level constraint must be rejected. The

@@ -14,7 +14,7 @@
 // Here the enclosing function returns plain `int`, so neither branch applies and
 // the expression is diagnosed and typed as an error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
 
 int test()
 {

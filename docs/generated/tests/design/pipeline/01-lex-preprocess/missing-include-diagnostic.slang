@@ -13,7 +13,7 @@
 // a diagnostic. We FileCheck for the "failed to find include file"
 // message text in the diagnostic stream.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #include "this-file-does-not-exist.slang.h"
 //CHECK: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ include file not found

@@ -13,7 +13,7 @@
 // preprocessor must detect the cycle and emit the cyclic-include
 // diagnostic instead of recursing forever.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #include "include-self-cycle-diagnostic.slang"
 //CHECK: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cyclic include

@@ -12,7 +12,7 @@
 // Input-shape variation for check-recursion: three functions form a
 // cycle A -> B -> C -> A. The pass diagnoses one of the cycle edges.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
 
 uniform RWStructuredBuffer<int> buf;
 

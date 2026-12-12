@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Simple check to see that the compiler returns an error message if the
 // custom derivative definition points to an undefined function.

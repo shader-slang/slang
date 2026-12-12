@@ -1,8 +1,8 @@
 //TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir
 //TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=REF):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservedKeepAliveMarkers
-//TEST:SIMPLE(filecheck=VALUE):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservedKeepAliveMarkers
+//TEST:SIMPLE(filecheck=REF):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservableKeepAliveMarkers
+//TEST:SIMPLE(filecheck=VALUE):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeUnobservableKeepAliveMarkers
 
 // Checks the instructions that the compiler produces for a class with a deinitializer: what
 // its destroy function does, and where a local variable is released.
@@ -28,7 +28,7 @@ class Guard
 // reference to the object is left, before it frees the object.
 //
 // LOWER: [nameHint("Guard.$deinit")]
-// LOWER-NEXT: func %[[DEINIT:[0-9a-zA-Z_]+]]{{.*}}: Func(Void, %Guard)
+// LOWER-NEXT: func %[[DEINIT:[0-9a-zA-Z_]+]]{{.*}}: Func(Void, ClassRef(%Guard))
 // LOWER: nameHint("Guard.$destroy")
 // LOWER: beginDeinit(%[[THIS:[0-9a-zA-Z_]+]])
 // LOWER-NEXT: call %[[DEINIT]](%[[THIS]])
@@ -62,12 +62,12 @@ void work()
 // marker.
 //
 // LOWER-LABEL: nameHint("holdGuard")
-// LOWER: [[GUARD:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// LOWER: [[GUARD:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // LOWER-NEXT: call %work()
 // LOWER-NEXT: keepAliveUntilHere([[GUARD]])
 //
 // IR-LABEL: nameHint("holdGuard")
-// IR: [[GUARD:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// IR: [[GUARD:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // IR-NEXT: call %work()
 // IR-NEXT: release([[GUARD]])
 // IR-NOT: keepAliveUntilHere
@@ -102,7 +102,7 @@ class Plain
 // and the object is released after its last use.
 //
 // IR-LABEL: nameHint("holdPlain")
-// IR: [[PLAIN:%[0-9a-zA-Z_]+]]{{.*}}: %Plain{{.*}}= call
+// IR: [[PLAIN:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Plain){{.*}}= call
 // IR-NEXT: release([[PLAIN]])
 // IR-NEXT: call %work()
 [noinline]
@@ -126,14 +126,14 @@ class Owner
     }
 }
 
-// The destroy function releases the fields from the last to the first.
+// The destroy function releases the fields in the order of their declarations.
 //
 // IR: nameHint("Owner.$destroy")
-// IR: get_field_addr(%{{.*}}, %second)
+// IR: get_field_addr(%{{.*}}, %first)
 // IR: release(
 // IR: get_field_addr(%{{.*}}, %plain)
 // IR: release(
-// IR: get_field_addr(%{{.*}}, %first)
+// IR: get_field_addr(%{{.*}}, %second)
 // IR: release(
 // IR-NEXT: freeObject(
 
@@ -141,7 +141,7 @@ class Owner
 // fields, so a variable that refers to an `Owner` holds it to the end of the scope.
 //
 // IR-LABEL: nameHint("holdOwner")
-// IR: [[OWNER:%[0-9a-zA-Z_]+]]{{.*}}: %Owner{{.*}}= call
+// IR: [[OWNER:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Owner){{.*}}= call
 // IR-NEXT: call %work()
 // IR-NEXT: release([[OWNER]])
 [noinline]
@@ -154,15 +154,15 @@ void holdOwner()
 // An assignment marks the value that the variable held, after the new value is computed.
 //
 // LOWER-LABEL: nameHint("assignGuard")
-// LOWER: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
-// LOWER: [[NEW:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// LOWER: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
+// LOWER: [[NEW:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // LOWER-NEXT: keepAliveUntilHere([[OLD]])
 // LOWER-NEXT: call %work()
 // LOWER-NEXT: keepAliveUntilHere([[NEW]])
 //
 // IR-LABEL: nameHint("assignGuard")
-// IR: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
-// IR: [[NEW:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// IR: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
+// IR: [[NEW:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // IR-NEXT: release([[OLD]])
 // IR-NEXT: call %work()
 // IR-NEXT: release([[NEW]])
@@ -248,7 +248,7 @@ struct IntMaker : IMaker
 // their order in the module is arbitrary.
 //
 // REF: func %{{.*}}: Func(Void, %GuardMaker)
-// REF: [[PRODUCT:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// REF: [[PRODUCT:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // REF-NEXT: call %work()
 // REF-NEXT: keepAliveUntilHere([[PRODUCT]])
 //
@@ -279,12 +279,12 @@ void useId(int id)
 // expression ends, here behind the call of `useId`, although the read of `id` is its last use.
 //
 // LOWER-LABEL: nameHint("useTemporary")
-// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // LOWER: call %useId(
 // LOWER-NEXT: keepAliveUntilHere([[TEMP]])
 //
 // IR-LABEL: nameHint("useTemporary")
-// IR: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// IR: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // IR: call %useId(
 // IR-NEXT: release([[TEMP]])
 [noinline]
@@ -297,7 +297,7 @@ void useTemporary()
 // in the block of the operand, which is in front of the call of `useId`.
 //
 // LOWER-LABEL: nameHint("useConditionalTemporary")
-// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // LOWER: keepAliveUntilHere([[TEMP]])
 // LOWER-NEXT: unconditionalBranch(
 // LOWER: call %useId(
@@ -333,7 +333,7 @@ struct GuardList
 // temporary, with one marker.
 //
 // LOWER-LABEL: nameHint("useElement")
-// LOWER: [[ELEMENT:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// LOWER: [[ELEMENT:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // LOWER: call %useId(
 // LOWER-NEXT: keepAliveUntilHere([[ELEMENT]])
 // LOWER-NEXT: return_val

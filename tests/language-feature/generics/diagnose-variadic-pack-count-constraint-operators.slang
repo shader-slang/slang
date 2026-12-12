@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void badNotEqual<let N : int, each T>() where countof(T) != N
 //CHECK:                                                 ^^ `countof(...)` pack-count constraint requires '=='

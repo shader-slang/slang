@@ -14,7 +14,7 @@
 // with no attribute present and CHECK pins the not-modifiable error code -- the
 // same code a write to a `const` produces.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S
 {

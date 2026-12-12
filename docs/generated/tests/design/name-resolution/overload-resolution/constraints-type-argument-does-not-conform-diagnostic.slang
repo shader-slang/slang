@@ -14,7 +14,7 @@
 // fails and the ForReal re-check reports it. CHECK pins the
 // does-not-conform-to-interface error at the argument.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IShape { int kind(); }
 

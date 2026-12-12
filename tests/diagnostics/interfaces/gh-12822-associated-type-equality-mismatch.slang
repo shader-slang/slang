@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // On-demand resolution must expose the concrete `float` witness to the generic solver without
 // turning a genuine mismatch into an unresolved symbolic comparison or accepting it coinductively.

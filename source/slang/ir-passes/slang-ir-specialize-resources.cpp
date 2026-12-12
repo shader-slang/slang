@@ -2,6 +2,8 @@
 #include "slang-ir-specialize-resources.h"
 
 #include "slang-ir-inline.h"
+#include "slang-ir-insert-debug-value-store.h"
+#include "slang-ir-legalize-local-resource-arrays.h"
 #include "slang-ir-specialize-function-call.h"
 #include "slang-ir-specialize-resource-selections.h"
 #include "slang-ir-ssa-simplification.h"
@@ -774,6 +776,10 @@ struct ResourceOutputSpecializationPass
 
         /// What do do with existing arguments at call sites
         OldArgMode oldArgMode = OldArgMode::Keep;
+
+        /// The parameter that takes the place of the original one, which is the original
+        /// parameter itself when it is kept, or null when it is removed.
+        IRParam* newParam = nullptr;
     };
 
     // It is possible that specializing a function output may require
@@ -862,11 +868,20 @@ struct ResourceOutputSpecializationPass
             nextParam = param->getNextParam();
 
             ParamInfo paramInfo;
+            paramInfo.newParam = param;
             auto result = maybeSpecializeParam(param, paramInfo, outFuncInfo);
             if (failedResult(result))
                 return result;
             outFuncInfo.oldParams.add(paramInfo);
         }
+
+        // The parameter debug variables keep naming the same parameters after the removals and
+        // replacements above.
+        //
+        List<IRInst*> oldParamReplacements;
+        for (auto const& paramInfo : outFuncInfo.oldParams)
+            oldParamReplacements.add(paramInfo.newParam);
+        remapDebugVarArgIndices(func, oldParamReplacements.getArrayView());
 
         auto result = maybeSpecializeResult(func, outFuncInfo.result, outFuncInfo);
         if (failedResult(result))
@@ -1140,9 +1155,10 @@ struct ResourceOutputSpecializationPass
             // instead, which means a `T` instead of an
             // `InOut<T>`.
             //
-            IRInst* newParam = paramsBuilder.createParam(valueType);
+            IRParam* newParam = paramsBuilder.createParam(valueType);
             newParam->insertBefore(param);
             param->transferDecorationsTo(newParam);
+            outParamInfo.newParam = newParam;
 
             // The start of the function body should assign
             // from the `in` parameter to the local variable.
@@ -1163,6 +1179,7 @@ struct ResourceOutputSpecializationPass
             // and we don't need callers to pass in anything.
             //
             outParamInfo.oldArgMode = ParamInfo::OldArgMode::Ignore;
+            outParamInfo.newParam = nullptr;
         }
 
         // Before we change something (and likely break this
@@ -1555,26 +1572,18 @@ static bool specializeResourceOutputs(
 
 bool specializeResourceUsage(IRModule* irModule, CodeGenContext* codeGenContext)
 {
-    // Simplification after specialization can remove intermediate loads and stores. We
-    // therefore apply selection, input, and output specialization until none of those steps
-    // changes the module.
-    //
-    // Output specialization records a function when callers cannot reconstruct its resource return
-    // or output parameter. We then try to inline direct calls to that function, simplify, and retry
-    // specialization. Once output inlining makes no progress, the D3D resource-input step
-    // tries to inline calls whose resource arguments do not have a recognized HLSL form.
     bool result = false;
     for (;;)
     {
         bool changed = true;
         HashSet<IRFunc*> unspecializableFuncs;
 
-        // We first apply selection, input, and output specialization without removing call
-        // boundaries. Simplification after each successful round exposes resource values hidden
-        // behind temporary loads and stores.
+        // Exhaust the rewrites that preserve call boundaries before trying to inline any calls.
         while (changed)
         {
-            changed = false;
+            // Splitting alone counts as progress. Its whole-variable stores need the
+            // simplification below even when no resource specialization succeeds this round.
+            changed = legalizeLocalResourceArrays(irModule, codeGenContext->getTargetReq());
             unspecializableFuncs.clear();
             changed |= specializeResourceSelections(codeGenContext, irModule);
             changed |= specializeResourceOutputs(codeGenContext, irModule, unspecializableFuncs);
@@ -1582,6 +1591,8 @@ bool specializeResourceUsage(IRModule* irModule, CodeGenContext* codeGenContext)
 
             if (changed)
             {
+                // Promoting the new variables exposes the stored resources directly to the
+                // selection, output, and parameter specializations in the next round.
                 simplifyIR(
                     irModule,
                     codeGenContext->getTargetProgram(),

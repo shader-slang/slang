@@ -3871,6 +3871,11 @@ public:
         List<Expr*>* args = nullptr;
         Type** argTypes = nullptr;
 
+        // Opened reflection arguments saved when `ResolveInvoke` restores their original
+        // expressions. A nonempty view has one slot per argument before packing, with null
+        // entries for arguments that were not saved.
+        ConstArrayView<ExtractExistentialValueExpr*> openedReflectionArgs;
+
         Index getArgCount() { return argCount; }
         Expr*& getArg(Index index) { return (*args)[index]; }
         Type* getArgType(Index index)
@@ -4283,6 +4288,7 @@ public:
 
     void compareMemoryQualifierOfParamToArgument(ParamDecl* paramIn, Expr* argIn);
 
+    static bool isSpecializeWithArgTypesPlaceholder(Expr* arg);
     bool argumentNamesGroupSharedStorage(Expr* arg);
     void checkArgumentOfGroupSharedParam(ParamDecl* paramIn, Expr* argIn);
     Decl* findGroupSharedVariablePartlyWrittenInDifferentiatedBody(Expr* target, Expr* storage);

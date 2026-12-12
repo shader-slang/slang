@@ -123,7 +123,11 @@ IRType* fromDirectionAndType(IRBuilder* builder, ParameterDirectionInfo info, IR
 
 bool isAnnotation(IRInst* inst);
 
-bool isPtrToClassType(IRInst* type);
+bool isPtrToClassRefType(IRInst* type);
+
+/// Return the class that `type` refers to an instance of, or null if `type` is not a reference
+/// to a class instance or the class is still the `specialize` of a generic.
+IRClassDataType* getReferencedClassDataType(IRInst* type);
 
 bool isPtrToArrayType(IRInst* type);
 
@@ -584,6 +588,12 @@ IRInst* emitLoopBlocks(
     IRBlock*& loopBodyBlock,
     IRBlock*& loopBreakBlock);
 
+// Split the block of `insertLoc` at that location and return the block that holds what
+// follows it. For `Before`, that is a new block that receives the instructions from
+// `insertLoc` on, which leaves the original block without a terminator; for `AtEnd`, a new
+// empty block; for `AtStart`, the original block itself, which is not split.
+IRBlock* splitBlockAt(IRInsertLoc insertLoc);
+
 void sortBlocksInFunc(IRGlobalValueWithCode* func);
 
 // Remove all linkage decorations from func.
@@ -613,6 +623,15 @@ int getParamIndexInBlock(IRParam* paramInst);
 bool isGlobalOrUnknownMutableAddress(IRGlobalValueWithCode* parentFunc, IRInst* inst);
 
 bool isZero(IRInst* inst);
+
+/// Return true if `inst` is a constant whose representation is all zero bits: a zero integer,
+/// `false`, positive floating-point zero, a scalar conversion of any of those values, or an
+/// aggregate built entirely from all-zero constants.
+///
+/// Unlike `isZero`, the test is on bits rather than on numeric value, so negative zero is not
+/// accepted. A consumer can therefore replace the value by a zero-filled representation, such as
+/// SPIR-V `OpConstantNull` or storage that starts zeroed.
+bool isAllZeroBitsConstant(IRInst* inst);
 
 bool isOne(IRInst* inst);
 
@@ -700,11 +719,86 @@ inline bool isCompositeType(IRType* type)
     }
 }
 
+/// Return whether `type` satisfies `predicate`, or a value of `type` has, at any depth, a
+/// component whose type does. `predicate` is called as `bool predicate(IRType*)`.
+template<typename TypePredicate>
+bool doesTypeOrAnyNestedComponentSatisfyPredicate(IRType* type, const TypePredicate& predicate)
+{
+    if (!type)
+        return false;
+    if (predicate(type))
+        return true;
+
+    // The components of a value are the values that it holds inline: the fields of a struct,
+    // the elements of an array, a tuple or a type pack, and the value of an `Optional`, a
+    // `Conditional` or a `Result`. Consider `struct Holder { Optional<Node> node; int count; }`
+    // with a class `Node`: the components of a `Holder` have the types `Optional<Node>`, `Node`
+    // and `int`.
+    //
+    // A class reference or a pointer refers to a value that is stored elsewhere, so the fields
+    // of `Node` are not components of a `Holder`, and we do not look into them. A predicate
+    // that asks about what a reference refers to continues there itself.
+    switch (type->getOp())
+    {
+    case kIROp_StructType:
+        for (auto field : cast<IRStructType>(type)->getFields())
+        {
+            if (doesTypeOrAnyNestedComponentSatisfyPredicate(field->getFieldType(), predicate))
+                return true;
+        }
+        return false;
+    case kIROp_ArrayType:
+    case kIROp_UnsizedArrayType:
+        return doesTypeOrAnyNestedComponentSatisfyPredicate(
+            cast<IRArrayTypeBase>(type)->getElementType(),
+            predicate);
+    case kIROp_TupleType:
+    case kIROp_TypePack:
+        for (UInt i = 0; i < type->getOperandCount(); i++)
+        {
+            if (doesTypeOrAnyNestedComponentSatisfyPredicate(
+                    (IRType*)type->getOperand(i),
+                    predicate))
+                return true;
+        }
+        return false;
+    case kIROp_OptionalType:
+        return doesTypeOrAnyNestedComponentSatisfyPredicate(
+            cast<IROptionalType>(type)->getValueType(),
+            predicate);
+    case kIROp_ConditionalType:
+        return doesTypeOrAnyNestedComponentSatisfyPredicate(
+            cast<IRConditionalType>(type)->getValueType(),
+            predicate);
+    case kIROp_ResultType:
+        return doesTypeOrAnyNestedComponentSatisfyPredicate(
+                   cast<IRResultType>(type)->getValueType(),
+                   predicate) ||
+               doesTypeOrAnyNestedComponentSatisfyPredicate(
+                   cast<IRResultType>(type)->getErrorType(),
+                   predicate);
+    case kIROp_AttributedType:
+        return doesTypeOrAnyNestedComponentSatisfyPredicate(
+            cast<IRAttributedType>(type)->getBaseType(),
+            predicate);
+    default:
+        return false;
+    }
+}
+
 IRType* getSPIRVSampledElementType(IRInst* sampledType);
 
 IRType* replaceVectorElementType(IRType* originalVectorType, IRType* t);
 
 IRParam* getParamAt(IRBlock* block, UIndex ii);
+
+/// Returns the parameters of `block` in order, as a list that stays valid while a pass adds,
+/// removes or reorders the block's parameters.
+List<IRParam*> collectParams(IRBlock* block);
+
+/// Returns the parameters of `func` in order, as a list that stays valid while a pass adds,
+/// removes or reorders the function's parameters.
+List<IRParam*> collectParams(IRGlobalValueWithParams* func);
 
 /// Selects the compute derivative grouping, honoring explicit entry-point attributes.
 /// Without an attribute, selects linear only for a literal numthreads Y extent of 1.
@@ -799,6 +893,10 @@ bool isArtificialInst(IRInst* inst);
 
 /// Return whether `inst` records source-level debug information without affecting execution.
 bool isDebugInfoInst(IRInst* inst);
+
+/// Return whether `inst` is a `load` whose only users are `keepAliveUntilHere` markers. Such a
+/// `load` names the value whose lifetime a marker ends, and is not a read by the program.
+bool isLoadForKeepAliveMarker(IRInst* inst);
 
 /// Return whether `op` is a dedicated IR operation that reads resource contents.
 bool doesOpReadResourceContents(IROp op);

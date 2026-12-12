@@ -14,7 +14,7 @@
 // bare `return;`. The CHECK pins the E30006 diagnostic on the `return`
 // token.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int f()
 {

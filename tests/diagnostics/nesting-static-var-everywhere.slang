@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // Static variables are allowed in struct, interface, extension, enum, and module.
 // None of these should produce nesting-validation diagnostics.

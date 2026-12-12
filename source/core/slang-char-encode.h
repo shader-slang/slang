@@ -257,7 +257,7 @@ public:
     /// Get the
     static CharEncoding* getEncoding(CharEncodeType type) { return g_encoding[Index(type)]; }
 
-    CharEncoding(CharEncodeType encodingType)
+    constexpr CharEncoding(CharEncodeType encodingType)
         : m_encodingType(encodingType)
     {
     }

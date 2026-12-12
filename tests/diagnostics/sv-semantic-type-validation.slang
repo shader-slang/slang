@@ -1,22 +1,22 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK1): -target spirv -entry vsWrongVectorSize -stage vertex
+//TEST:SIMPLE(diag=CHECK1): -target spirv -entry vsWrongVectorSize -stage vertex
 //TEST:SIMPLE(filecheck=CHECK2): -target spirv -entry vsPositionFloat2 -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK3): -target spirv -entry vsConditionalWrongType -stage vertex
+//TEST:SIMPLE(diag=CHECK3): -target spirv -entry vsConditionalWrongType -stage vertex
 //TEST:SIMPLE(filecheck=CHECK4): -target spirv -entry vsConditionalCorrectType -stage vertex
 //TEST:SIMPLE(filecheck=CHECK5): -target spirv -entry vsConditionalOutputFloat2 -stage vertex
 //TEST:SIMPLE(filecheck=CHECK6): -target spirv -entry vsConditionalOutputCorrectType -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK7): -target spirv -entry vsConditionalOutputWrongType -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK8): -target spirv -entry vsPositionScalar -stage vertex
+//TEST:SIMPLE(diag=CHECK7): -target spirv -entry vsConditionalOutputWrongType -stage vertex
+//TEST:SIMPLE(diag=CHECK8): -target spirv -entry vsPositionScalar -stage vertex
 //TEST:SIMPLE(filecheck=CHECK9): -target spirv -entry vsPositionFloat3 -stage vertex
 //TEST:SIMPLE(filecheck=CHECK10): -target hlsl -entry vsPositionFloat2 -stage vertex
 // Tests for cross-category coercion rejection (issue #6428):
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK11): -target hlsl -entry vsBoolViewID -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK12): -target hlsl -entry fsIntIsFrontFace -stage fragment
+//TEST:SIMPLE(diag=CHECK11): -target hlsl -entry vsBoolViewID -stage vertex
+//TEST:SIMPLE(diag=CHECK12): -target hlsl -entry fsIntIsFrontFace -stage fragment
 //TEST:SIMPLE(filecheck=CHECK13): -target hlsl -entry csInt3DispatchThreadID -stage compute
 // Tests for unsized-array element-type path in isSemanticTypeCompatible:
 //TEST:SIMPLE(filecheck=CHECK14): -target hlsl -entry vsClipDistanceFloat -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK15): -target hlsl -entry vsClipDistanceInt -stage vertex
+//TEST:SIMPLE(diag=CHECK15): -target hlsl -entry vsClipDistanceInt -stage vertex
 // The Metal SV_InstanceID rewrite relies on this front-end check admitting only scalars:
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK16): -target metal -entry vsVectorInstanceID -stage vertex
+//TEST:SIMPLE(diag=CHECK16): -target metal -entry vsVectorInstanceID -stage vertex
 
 // Test type validation for system value semantics.
 // Each SV_ semantic declares its accepted types. Shape mismatches (e.g., vector for a

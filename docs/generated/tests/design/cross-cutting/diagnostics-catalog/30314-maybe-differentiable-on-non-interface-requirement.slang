@@ -14,7 +14,7 @@
 // [MaybeDifferentiable] applied to a normal function (not an interface requirement)
 // triggers the diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [MaybeDifferentiable]
 float f(float x) { return x; }

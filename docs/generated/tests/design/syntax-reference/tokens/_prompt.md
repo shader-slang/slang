@@ -84,7 +84,7 @@ to verify the lexer-level behavior, not target-specific emit). Prefer:
   with `printf` and check output.
 - `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type`
   — when a buffer write is the cleanest assertion.
-- `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` — for "is rejected" or
+- `//TEST:SIMPLE(diag=CHECK):` — for "is rejected" or
   "produces error" claims.
 - `//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm` — only when the
   lexer-level claim must be observed in emitted code (rare for this

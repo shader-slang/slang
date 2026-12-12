@@ -543,6 +543,10 @@ struct SharedIRGenContext
     // The local variables that hold by-value parameters whose type can hold a class reference.
     List<IRVar*> paramVarsThatCanHoldClassReference;
 
+    // The kinds of class reference that the types of this module hold; lowering asks for the
+    // kind of the type of every local variable, assignment and parameter.
+    HeldClassReferenceKindCache heldClassReferenceKindCache;
+
     void setGlobalValue(Decl* decl, LoweredValInfo value)
     {
         globalEnv.mapDeclToValue[decl] = value;
@@ -1005,7 +1009,8 @@ LoweredValInfo emitCallToDeclRef(
     IRType* funcType,
     UInt argCount,
     IRInst* const* args,
-    const TryClauseEnvironment& tryEnv)
+    const TryClauseEnvironment& tryEnv,
+    bool foldFailureDiagnosed = false)
 {
     SLANG_ASSERT(funcType);
 
@@ -1024,11 +1029,14 @@ LoweredValInfo emitCallToDeclRef(
             return LoweredValInfo::simple(args[0]);
         }
         auto intrinsicOp = IROp(getIntrinsicOp(funcDecl, intrinsicOpModifier));
+        IRInst* inst{};
         switch (intrinsicOp)
         {
         case kIROp_GetOffsetPtr:
             SLANG_ASSERT(argCount == 2);
-            return LoweredValInfo::simple(builder->emitGetOffsetPtr(args[0], args[1]));
+            inst = builder->emitGetOffsetPtr(args[0], args[1]);
+            break;
+
         case kIROp_CastToVoid:
             // A `(void)expr` cast (the builtin `__init(T)` on `void`) has no data
             // content: it evaluates `expr` for its side effects and yields `void`.
@@ -1037,11 +1045,18 @@ LoweredValInfo emitCallToDeclRef(
             // than a `kIROp_CastToVoid` instruction, which no backend can emit and
             // which would only duplicate the one canonical spelling of a void value.
             SLANG_RELEASE_ASSERT(argCount == 1);
-            return LoweredValInfo::simple(builder->getVoidValue());
+            inst = builder->getVoidValue();
+            break;
+
         default:
-            return LoweredValInfo::simple(
-                builder->emitIntrinsicInst(type, intrinsicOp, argCount, args));
+            inst = builder->emitIntrinsicInst(type, intrinsicOp, argCount, args);
+            break;
         }
+
+        if (foldFailureDiagnosed)
+            builder->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
+
+        return LoweredValInfo::simple(inst);
     }
 
     // Fallback case is to emit an actual call.
@@ -1057,7 +1072,8 @@ LoweredValInfo emitCallToDeclRef(
     DeclRef<Decl> funcDeclRef,
     IRType* funcType,
     List<IRInst*> const& args,
-    const TryClauseEnvironment& tryEnv)
+    const TryClauseEnvironment& tryEnv,
+    bool foldFailureDiagnosed = false)
 {
     return emitCallToDeclRef(
         context,
@@ -1066,7 +1082,8 @@ LoweredValInfo emitCallToDeclRef(
         funcType,
         args.getCount(),
         args.getBuffer(),
-        tryEnv);
+        tryEnv,
+        foldFailureDiagnosed);
 }
 
 /// Emit a call to the given `accessorDeclRef`.
@@ -1962,6 +1979,25 @@ static IRInst* ensureAbstractThisWitnessVisibleFromCurrentScope(
     Type* thisType);
 bool isAbstractWitnessTable(IRInst* inst);
 
+/// Return the target-defined constexpr op for `op`. Only shifts, division and remainder can have
+/// a target-defined result; see `BuiltinOperationIntVal::hasTargetDefinedValue`.
+static IROp getTargetDefinedConstexprOp(BuiltinOperationKind op)
+{
+    switch (op)
+    {
+    case BuiltinOperationKind::Lsh:
+        return kIROp_ConstexprShlTargetDefined;
+    case BuiltinOperationKind::Rsh:
+        return kIROp_ConstexprShrTargetDefined;
+    case BuiltinOperationKind::Div:
+        return kIROp_ConstexprDivTargetDefined;
+    case BuiltinOperationKind::Mod:
+        return kIROp_ConstexprIRemTargetDefined;
+    default:
+        SLANG_UNEXPECTED("operation cannot have a target-defined result");
+    }
+}
+
 struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, LoweredValInfo>
 {
     IRGenContext* context;
@@ -1996,6 +2032,22 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
         auto builder = getBuilder();
         auto resType =
             maybeAddRateType(builder, specConstRateType, lowerType(context, val->getType()));
+
+        // An operation whose arguments are constants but whose result is target-defined cannot be
+        // folded. We emit it as a target-defined constexpr op, which IR SCCP neither folds nor
+        // reports. For example, `int a[1 << 40]` lowers its size to
+        // `constexprShlTargetDefined(1, 40)`. The front end reported the failed fold if it folded
+        // the operation with a diagnostic sink. Generic arguments substituted by the front end, as
+        // in `ShiftedArray<1, 32>`, are folded without a sink, so that value is not reported.
+        if (val->hasTargetDefinedValue())
+        {
+            return LoweredValInfo::simple(builder->emitIntrinsicInst(
+                resType,
+                getTargetDefinedConstexprOp(val->getOp()),
+                args.getCount(),
+                args.getBuffer()));
+        }
+
         // Emit the corresponding hoistable constexpr IR op, keyed on the operator enum.
         switch (val->getOp())
         {
@@ -2889,7 +2941,14 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
         }
 
         auto loweredDeclRef = emitDeclRef(context, declRef, context->irBuilder->getTypeKind());
-        return (IRType*)getSimpleVal(context, loweredDeclRef);
+        auto irType = (IRType*)getSimpleVal(context, loweredDeclRef);
+
+        // The IR value of a class declaration describes the data of one instance, which lives
+        // on the heap. A value whose type is the class refers to an instance, so its IR type is
+        // a reference to that data and not the data itself.
+        if (declRef.as<ClassDecl>())
+            return getBuilder()->getClassRefType(irType);
+        return irType;
     }
 
     IRType* visitValuePackType(ValuePackType* type)
@@ -3420,6 +3479,41 @@ void maybeSetRate(IRGenContext* context, IRInst* inst, Decl* decl)
 }
 
 
+/// Return the kind of class reference that a value of `type` holds; see
+/// `HeldClassReferenceKind`.
+static HeldClassReferenceKind getHeldClassReferenceKind(IRGenContext* context, Type* type)
+{
+    return getHeldClassReferenceKind(
+        context->astBuilder,
+        type,
+        &context->shared->heldClassReferenceKindCache);
+}
+
+// Mark `storage`, the IR for a field, a parameter or a variable of AST type `type`, with what
+// the type says about class references, which `checkClassReferenceInitialization` goes by.
+void addClassReferenceMark(IRGenContext* context, IRBuilder* builder, IRInst* storage, Type* type)
+{
+    // We record the fact during lowering because it takes the AST type to decide it: the IR type
+    // of a `Box<Counter>` field is only a `specialize`.
+    switch (getHeldClassReferenceKind(context, type))
+    {
+    case HeldClassReferenceKind::None:
+        break;
+    case HeldClassReferenceKind::Unknown:
+        // No specialization decides what a value of an interface type such as `IShape` holds,
+        // so there is nothing that a check of the storage could go by.
+        break;
+    case HeldClassReferenceKind::Dependent:
+        // A type such as `T` or `Box<T>` holds a class reference only for some type arguments.
+        builder->addDecorationIfNotExist(storage, kIROp_MayHoldClassReferenceDecoration);
+        break;
+    case HeldClassReferenceKind::Optional:
+    case HeldClassReferenceKind::Required:
+        builder->addDecorationIfNotExist(storage, kIROp_HoldsClassReferenceDecoration);
+        break;
+    }
+}
+
 LoweredValInfo createVar(IRGenContext* context, IRType* type, Decl* decl = nullptr)
 {
     auto builder = context->irBuilder;
@@ -3439,76 +3533,11 @@ LoweredValInfo createVar(IRGenContext* context, IRType* type, Decl* decl = nullp
     return LoweredValInfo::ptr(irAlloc);
 }
 
-/// Return whether a value of `type` can hold a class reference once concrete types have taken
-/// the place of the generic parameters and interfaces that `type` mentions. The types in
-/// `visitedTypes` are already being examined.
-static bool canTypeHoldClassReferenceImpl(
-    ASTBuilder* astBuilder,
-    Type* type,
-    HashSet<Type*>& visitedTypes,
-    UInt nestingDepth)
+/// Return whether a value of `type` holds a class reference, or can hold one once concrete
+/// types have taken the place of the generic parameters and interfaces that `type` mentions.
+static bool canTypeHoldClassReference(IRGenContext* context, Type* type)
 {
-    // We answer "no" only for a type whose values we know in full: an `enum`, and an `Optional`,
-    // array, tuple or struct whose members all answer "no". A builtin type such as `int`,
-    // `float3` or `Texture2D` is a struct without fields. Every other type is a class, or stands
-    // for a type that only specialization determines, such as `T`, `T.Element`, `IShape` or
-    // `This`, and a class can take its place.
-    type = unwrapModifiedType(type);
-
-    // A type that we met before adds nothing: had one of its members been able to hold a
-    // reference, the walk would have ended there. Substitution can create a distinct type at
-    // every level, as in `struct Box<T> { Box<Box<T>> next; }`, so we also stop at the nesting
-    // limit, which ordinary type validation diagnoses at the use of such a type.
-    if (!type || !visitedTypes.add(type) || nestingDepth >= kMaxTypeNestingDepth)
-        return false;
-
-    auto canMemberHold = [&](Type* memberType) {
-        return canTypeHoldClassReferenceImpl(
-            astBuilder,
-            memberType,
-            visitedTypes,
-            nestingDepth + 1);
-    };
-
-    if (auto optionalType = as<OptionalType>(type))
-        return canMemberHold(optionalType->getValueType());
-    if (auto arrayType = as<ArrayExpressionType>(type))
-        return canMemberHold(arrayType->getElementType());
-    if (auto tupleType = as<TupleType>(type))
-    {
-        // The members of `Tuple<each T>` are known only after specialization.
-        if (!as<ConcreteTypePack>(tupleType->getTypePack()))
-            return true;
-        for (Index i = 0; i < tupleType->getMemberCount(); i++)
-        {
-            if (canMemberHold(tupleType->getMember(i)))
-                return true;
-        }
-        return false;
-    }
-    if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
-    {
-        if (auto baseStructType = findBaseStructType(astBuilder, structDeclRef))
-        {
-            if (canMemberHold(baseStructType))
-                return true;
-        }
-        for (auto fieldDeclRef : getFields(astBuilder, structDeclRef, MemberFilterStyle::Instance))
-        {
-            if (canMemberHold(getType(astBuilder, fieldDeclRef)))
-                return true;
-        }
-        return false;
-    }
-    return !isDeclRefTypeOf<EnumDecl>(type);
-}
-
-/// Return whether a value of `type` can hold a class reference once concrete types have taken
-/// the place of the generic parameters and interfaces that `type` mentions.
-static bool canTypeHoldClassReference(ASTBuilder* astBuilder, Type* type)
-{
-    HashSet<Type*> visitedTypes;
-    return canTypeHoldClassReferenceImpl(astBuilder, type, visitedTypes, 0);
+    return getHeldClassReferenceKind(context, type) != HeldClassReferenceKind::None;
 }
 
 /// Return whether `decl` is a local variable that can hold a class reference, which keeps the
@@ -3518,7 +3547,7 @@ static bool canLocalVarHoldClassReference(IRGenContext* context, VarDeclBase* de
     // Consider `F.Shape shape = factory.make(3);` in a function that is generic in `F`. Whether
     // `shape` holds a class reference is known only when the function is specialized, and the
     // scope of `shape` is known only here, so we treat `shape` like a variable of a class type.
-    // Once the code is specialized, `removeUnobservedKeepAliveMarkers` removes the markers of a
+    // Once the code is specialized, `removeUnobservableKeepAliveMarkers` removes the markers of a
     // variable that turns out to hold no reference.
     //
     // A variable that the checker introduces for a temporary, such as the one that holds `obj`
@@ -3526,7 +3555,7 @@ static bool canLocalVarHoldClassReference(IRGenContext* context, VarDeclBase* de
     // released like any other temporary.
     return isLocalVar(decl) && !isFunctionStaticVarDecl(decl) &&
            !decl->hasModifier<LocalTempVarModifier>() &&
-           canTypeHoldClassReference(context->astBuilder, decl->getType());
+           canTypeHoldClassReference(context, decl->getType());
 }
 
 /// Emit `keepAliveUntilHere` for `varVal`, the value of a local variable, at every exit of the
@@ -3636,7 +3665,7 @@ private:
 /// expression that is being lowered, if a value of that type can hold a class reference.
 static void addTemporary(IRGenContext* context, Type* type, IRInst* value)
 {
-    if (context->temporaryScope && canTypeHoldClassReference(context->astBuilder, type))
+    if (context->temporaryScope && canTypeHoldClassReference(context, type))
         context->temporaryScope->add(value);
 }
 
@@ -5237,8 +5266,12 @@ struct ExprLoweringContext
             SLANG_UNEXPECTED("BuiltinOperatorExpr with non-fast-path operation kind");
             break;
         }
-        return LoweredValInfo::simple(
-            getBuilder()->emitIntrinsicInst(irType, op, (UInt)argCount, args));
+
+        IRInst* inst = getBuilder()->emitIntrinsicInst(irType, op, (UInt)argCount, args);
+        if (expr->foldFailureDiagnosed)
+            getBuilder()->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
+
+        return LoweredValInfo::simple(inst);
     }
 
     LoweredValInfo visitInvokeExprImpl(
@@ -5480,8 +5513,14 @@ struct ExprLoweringContext
                 type = context->irBuilder->getVoidType();
             }
 
-            auto callResult =
-                emitCallToDeclRef(context, type, funcDeclRef, funcTypeInfo.type, irArgs, tryEnv);
+            auto callResult = emitCallToDeclRef(
+                context,
+                type,
+                funcDeclRef,
+                funcTypeInfo.type,
+                irArgs,
+                tryEnv,
+                expr->foldFailureDiagnosed);
             applyOutArgumentFixups(context, argFixups);
 
             if (funcTypeInfo.returnViaLastRefParam)
@@ -6413,13 +6452,17 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     // An `__intrinsic_type` declaration such as `Optional<T>` owns no fields either, although the
     // core module declares it as a `struct`: `visitDeclRefType` lowers it to an IR type with an
     // opcode of its own (`IROptionalType`), and an IRMakeStruct of that type is not a value of it.
+    //
+    // A class is not such an aggregate either: a value of a class type is a reference to an
+    // object, and an IRMakeStruct of the fields of the class is not a reference. A class
+    // reference has no default value, so `getDefaultVal` leaves it as a `DefaultConstruct`, which
+    // `checkSpecializedClassReferenceInitialization` reports if the program uses it.
     static bool isConcreteFieldOwningAggregate(DeclRef<AggTypeDecl> aggTypeDeclRef)
     {
         auto decl = aggTypeDeclRef.getDecl();
         if (!decl->hasBody || decl->aliasedType || decl->findModifier<IntrinsicTypeModifier>())
             return false;
-        return aggTypeDeclRef.as<StructDecl>() || aggTypeDeclRef.as<ClassDecl>() ||
-               aggTypeDeclRef.as<GLSLInterfaceBlockDecl>();
+        return aggTypeDeclRef.as<StructDecl>() || aggTypeDeclRef.as<GLSLInterfaceBlockDecl>();
     }
 
     LoweredValInfo getDefaultVal(Type* type)
@@ -7525,7 +7568,11 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     /// variable or by-value parameter that can hold a class reference.
     bool isAssignmentToLocalVarThatCanHoldClassReference(AssignExpr* expr, LoweredValInfo leftVal)
     {
-        auto varExpr = as<VarExpr>(expr->left);
+        // `(guard) = value` assigns the same variable as `guard = value`.
+        Expr* left = expr->left;
+        while (auto parenExpr = as<ParenExpr>(left))
+            left = parenExpr->base;
+        auto varExpr = as<VarExpr>(left);
         if (!varExpr)
             return false;
         auto decl = varExpr->declRef.getDecl();
@@ -7537,7 +7584,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         auto paramDecl = as<ParamDecl>(decl);
         return paramDecl && leftVal.flavor == LoweredValInfo::Flavor::Ptr &&
                leftVal.val->findDecoration<IRInParamProxyVarDecoration>() &&
-               canTypeHoldClassReference(context->astBuilder, paramDecl->getType());
+               canTypeHoldClassReference(context, paramDecl->getType());
     }
 
     LoweredValInfo visitAssignExpr(AssignExpr* expr)
@@ -11835,8 +11882,6 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             outerGeneric = emitOuterGenerics(subContext, decl, decl);
         }
 
-        auto initExpr = decl->initExpr;
-
         // We want to be able to support cases where a global constant is defined in
         // another module and we should not bind to its value at (front-end) compile
         // time. We handle this by adding a level of indirection where a global constant
@@ -11855,7 +11900,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         // to the module we are lowering.
 
         IRInst* irConstant = nullptr;
-        if (!initExpr)
+        if (auto initExpr = decl->initExpr; !initExpr)
         {
             // If we don't know the value we want to use, then we just create
             // a global constant IR node with the right type.
@@ -11865,6 +11910,19 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         }
         else
         {
+            LoweredValInfo loweredInitVal{};
+
+            // If the front-end has already completely folded the init
+            // expression, we'll use it. While avoiding redundant compile-time
+            // evaluation, it also avoids redundant warning diagnostics from
+            // expressions such as "true ? 1 : 1 << -1" where the front-end has
+            // already determined that "1 << -1" does not need to be
+            // evaluated. Otherwise, we'll lower the init expression.
+            if (auto astVal = as<ConstantIntVal>(decl->val))
+                loweredInitVal = lowerVal(subContext, astVal);
+            else
+                loweredInitVal = lowerRValueExpr(subContext, initExpr);
+
             // We lower the value expression directly, which yields a
             // global instruction to represent the value. There is
             // no guarantee that this instruction is unique (e.g.,
@@ -11872,7 +11930,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // with the value `5`, then we might have only a single
             // instruction to represent `5`.
             //
-            auto irInitVal = getSimpleVal(subContext, lowerRValueExpr(subContext, initExpr));
+            auto irInitVal = getSimpleVal(subContext, loweredInitVal);
 
             // We construct a distinct IR instruction to represent the
             // constant itself, with the value as an operand.
@@ -12293,6 +12351,14 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         if (auto initExpr = decl->initExpr)
         {
             assignExpr(context, varVal, initExpr, decl->loc);
+        }
+        else
+        {
+            // A variable without an initializer holds no class reference that semantic checking
+            // can see (E30044 and E30045), but `T result;` holds one when `T` is a class. We mark
+            // the variable so that `checkClassReferenceInitialization` records where the function
+            // reads it before assigning it.
+            addClassReferenceMark(context, context->irBuilder, varVal.val, decl->getType());
         }
 
         if (canLocalVarHoldClassReference(context, decl))
@@ -12960,7 +13026,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         }
         else if (as<ClassDecl>(decl))
         {
-            irAggType = subBuilder->createClassType();
+            irAggType = subBuilder->createClassDataType();
         }
         else if (as<GLSLInterfaceBlockDecl>(decl))
         {
@@ -13087,10 +13153,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
                     // The member for the base type holds the class references of the base, which
                     // constructors must initialize like those of any other field.
-                    if (getHeldClassReferenceKind(context->astBuilder, superType.type) !=
-                            HeldClassReferenceKind::None &&
-                        !superKey->findDecoration<IRHoldsClassReferenceDecoration>())
-                        subBuilder->addDecoration(superKey, kIROp_HoldsClassReferenceDecoration);
+                    addClassReferenceMark(context, subBuilder, superKey, superType.type);
                 }
             }
         }
@@ -13123,12 +13186,8 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
             // A field that holds a class reference, optional or required, must be initialized by
             // every constructor, which `checkClassReferenceInitialization` verifies on the lowered
-            // constructors. We record the fact on the key here, where the AST type of the field
-            // is still at hand; for a field of type `Box<Counter>`, the IR type is only a
-            // `specialize`.
-            if (getHeldClassReferenceKind(context->astBuilder, fieldDecl->getType()) !=
-                HeldClassReferenceKind::None)
-                subBuilder->addDecoration(fieldKey, kIROp_HoldsClassReferenceDecoration);
+            // constructors.
+            addClassReferenceMark(context, subBuilder, fieldKey, fieldDecl->getType());
 
             for (auto mod : fieldDecl->modifiers)
             {
@@ -14076,7 +14135,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 //
                 if (targetMod->targetToken.getTypeTag() == TokenType::Unknown)
                     return;
-                else if (!targetMod->targetToken.hasContent())
+                else if (!targetMod->targetToken.hasLogicalSpelling())
                     return;
             }
         }
@@ -14163,20 +14222,6 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         auto stringLitExpr = as<StringLiteralExpr>(expr);
         SLANG_ASSERT(stringLitExpr);
         return as<IRStringLit>(builder->getStringValue(stringLitExpr->value.getUnownedSlice()));
-    }
-
-    bool isClassType(IRType* type)
-    {
-        type = (IRType*)unwrapAttributedType(type);
-        if (auto specialize = as<IRSpecialize>(type))
-        {
-            return findSpecializeReturnVal(specialize)->getOp() == kIROp_ClassType;
-        }
-        else if (auto genericInst = as<IRGeneric>(type))
-        {
-            return findGenericReturnVal(genericInst)->getOp() == kIROp_ClassType;
-        }
-        return type->getOp() == kIROp_ClassType;
     }
 
     void lowerAutoPyBindCudaFunctionDecorations(
@@ -14338,7 +14383,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
         auto builder = subContext->irBuilder;
         auto object = getSimpleVal(subContext, subContext->thisVal);
-        if (auto deinitDecl = findClassDeinitFunc(classDecl))
+        if (auto deinitDecl = classDecl->findFirstDirectMemberDeclOfType<DeinitDecl>())
         {
             auto deinitDeclRef = createDefaultSpecializedDeclRef(subContext, nullptr, deinitDecl)
                                      .as<FunctionDeclBase>();
@@ -14569,10 +14614,8 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 const bool isCheckedOutParam =
                     paramInfo.decl || (paramInfo.isReturnDestination && as<ConstructorDecl>(decl));
                 if (isCheckedOutParam &&
-                    paramInfo.actualParamPassingModeToUse == ParamPassingMode::Out &&
-                    getHeldClassReferenceKind(context->astBuilder, paramInfo.type) !=
-                        HeldClassReferenceKind::None)
-                    subBuilder->addDecoration(irParam, kIROp_HoldsClassReferenceDecoration);
+                    paramInfo.actualParamPassingModeToUse == ParamPassingMode::Out)
+                    addClassReferenceMark(context, subBuilder, irParam, paramInfo.type);
 
                 // We will also add a name hint to the parameter. This will
                 // often be computed from the AST-level declaration (for an IR
@@ -14666,7 +14709,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                             // which then holds it until the function returns; see
                             // `keepAssignedParamVarsAliveUntilReturn`.
                             if (paramInfo.decl &&
-                                canTypeHoldClassReference(context->astBuilder, paramInfo.type))
+                                canTypeHoldClassReference(context, paramInfo.type))
                                 context->shared->paramVarsThatCanHoldClassReference.add(irLocal);
                         }
                     }
@@ -14839,8 +14882,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     subContext->thisVal = LoweredValInfo::ptr(thisVar);
                     thisStorage = thisVar;
 
-                    // For class-typed objects, we need to allocate it from heap.
-                    if (isClassType(irResultType))
+                    // An instance of a class lives on the heap, so the constructor of a class
+                    // allocates the instance that it initializes.
+                    if (as<IRClassRefType>(unwrapAttributedType(irResultType)))
                     {
                         auto allocatedObj = subContext->irBuilder->emitAllocObj(irResultType);
                         subContext->irBuilder->emitStore(thisVar, allocatedObj);
@@ -16223,7 +16267,6 @@ RefPtr<IRModule> generateIRForTranslationUnit(
         insertDebugValueStore(context->shared->debugValueContext, module);
     }
 
-
     // A class reference is never null. That is a rule of the language rather than a lint, so we
     // check that constructors and `out` parameters assign class references even when
     // non-essential validation is disabled. The check reads the storage of a struct constructor
@@ -16231,8 +16274,9 @@ RefPtr<IRModule> generateIRForTranslationUnit(
     // promotes that `var` to values.
     checkClassReferenceInitialization(module, compileRequest->getSink());
 
-    // Next, attempt to promote local variables to SSA
-    // temporaries and do basic simplifications.
+    // Next, attempt to promote local variables to SSA temporaries and do basic
+    // simplifications. Diagnose folding that failed due to target-defined
+    // behavior. (E.g., oversized shifts, INT_MIN / -1)
     //
     constructSSA(module);
     applySparseConditionalConstantPropagation(module, nullptr, compileRequest->getSink());

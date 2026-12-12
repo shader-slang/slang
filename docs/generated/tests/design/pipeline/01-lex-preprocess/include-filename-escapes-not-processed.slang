@@ -15,7 +15,7 @@
 // diagnostic must report the path with `\x41` intact — a report of
 // `no-such-dirA-missing...` would mean escapes were processed.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #include "no-such-dir\x41-missing.slang.h"
 //CHECK: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ include file not found

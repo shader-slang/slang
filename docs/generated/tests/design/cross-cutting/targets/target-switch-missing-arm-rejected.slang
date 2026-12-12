@@ -16,7 +16,7 @@
 // reachable callee carries no implementation for that target and the
 // capability check fails at the entry-point signature.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target glsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target glsl -entry main -stage compute
 
 int pickHlslOnly()
 {

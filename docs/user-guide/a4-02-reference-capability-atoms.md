@@ -437,6 +437,9 @@ Extensions
 `GL_ARB_sparse_texture_clamp`
 > Represents the GL_ARB_sparse_texture_clamp extension.
 
+`GL_ARB_texture_cube_map_array`
+> Represents the GL_ARB_texture_cube_map_array extension.
+
 `GL_ARB_texture_gather`
 > Represents the GL_ARB_texture_gather extension.
 
@@ -1184,6 +1187,9 @@ Compound Capabilities
 `cpp_cuda_hlsl_metal_spirv`
 > CPP, CUDA, HLSL, Metal, and SPIRV code-gen targets
 
+`cpp_cuda_hlsl_metal_spirv_wgsl`
+> CPP, CUDA, HLSL, Metal, SPIRV and WGSL code-gen targets
+
 `cpp_cuda_hlsl_spirv`
 > CPP, CUDA, HLSL, and SPIRV code-gen targets
 
@@ -1222,6 +1228,15 @@ Compound Capabilities
 
 `cpp_hlsl`
 > CPP, and HLSL code-gen targets
+
+`cpp_hlsl_metal_spirv_wgsl`
+> CPP, HLSL, Metal, SPIRV and WGSL code-gen targets
+
+`cpp_hlsl_spirv`
+> CPP, HLSL, and SPIRV code-gen targets
+
+`cpp_hlsl_spirv_wgsl`
+> CPP, HLSL, SPIRV and WGSL code-gen targets
 
 `cpp_llvm`
 > CPP and LLVM code-gen targets

@@ -15,7 +15,7 @@
 // the integer requirement from the compile-time requirement: this is rejected
 // for its type, not for being non-constant.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 void nonIntegerCount<each T>() where countof(T) == float(2) {}
 //CHECK: E30432

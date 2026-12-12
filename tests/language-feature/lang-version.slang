@@ -12,12 +12,12 @@
 //TEST:SIMPLE(filecheck=CHECK_2026): -target spirv -DVER_2027_2
 
 //TEST:SIMPLE(filecheck=CHECK_LEGACY,exit-code=2): -target spirv
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG1): -target spirv -DVER_ILLEGAL
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG2): -target spirv -DVER_ILLEGAL2
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG3): -target spirv -DVER_ILLEGAL3
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG4): -target spirv -DVER_ILLEGAL4
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG5): -target spirv -DLANG_ILLEGAL
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG6): -target spirv -DLANG_ILLEGAL_2
+//TEST:SIMPLE(diag=DIAG1): -target spirv -DVER_ILLEGAL
+//TEST:SIMPLE(diag=DIAG2): -target spirv -DVER_ILLEGAL2
+//TEST:SIMPLE(diag=DIAG3): -target spirv -DVER_ILLEGAL3
+//TEST:SIMPLE(diag=DIAG4): -target spirv -DVER_ILLEGAL4
+//TEST:SIMPLE(diag=DIAG5): -target spirv -DLANG_ILLEGAL
+//TEST:SIMPLE(diag=DIAG6): -target spirv -DLANG_ILLEGAL_2
 
 // Note: tests/compute/cast-zero-to-struct.slang has testing for Slang 2026 vs 2027 behavior
 

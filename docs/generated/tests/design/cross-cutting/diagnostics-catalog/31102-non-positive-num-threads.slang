@@ -15,7 +15,7 @@
 // threads. The CHECK pins the non-positive-numthreads error for an X extent of
 // 0.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 [numthreads(0,1,1)]
 void main() {}
 

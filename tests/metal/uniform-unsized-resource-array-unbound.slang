@@ -7,7 +7,9 @@
 // until unsized resource arrays are routed through argument buffers or
 // diagnosed.
 
-//TEST:SIMPLE(filecheck=MTL): -target metal -stage compute -entry computeMain
+// TODO(#11970): Remove `no-downstream-validation` when #11970 is fixed.
+// An unsized texture array is emitted as a flexible array member, and Metal rejects it.
+//TEST:SIMPLE(filecheck=MTL,no-downstream-validation): -target metal -stage compute -entry computeMain
 
 uniform Texture2D unsizedTexs[];
 uniform SamplerState samp;

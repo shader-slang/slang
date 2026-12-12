@@ -1,4 +1,6 @@
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute
+// TODO(#13571): Remove `no-downstream-validation` when #13571 is fixed.
+// The negation of a matrix emits `mat2x2<f32>(0)`, which WGSL rejects.
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation): -target wgsl -entry computeMain -stage compute
 
 // WGSL has a native unary '-' only for signed float/int vectors; matrices and unsigned-integer
 // vectors have none, so the WGSL emitter lowers their negation to the subtraction

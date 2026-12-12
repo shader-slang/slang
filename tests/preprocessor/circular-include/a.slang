@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag): -target spirv
+//TEST:SIMPLE(diag=diag): -target spirv
 //diag: cyclic include
 //diag: cyclic `#include` of file '"a.slang"'
 

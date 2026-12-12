@@ -11,7 +11,7 @@
 // Use non-exhaustive mode: we want to pin the stage-incompatibility
 // error specifically (E36107) without enumerating every related
 // note / span that the diagnostic system emits.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -emit-spirv-directly -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -emit-spirv-directly -entry computeMain -stage compute
 
 // CHECK: E36107
 // CHECK: unavailable features in entry point

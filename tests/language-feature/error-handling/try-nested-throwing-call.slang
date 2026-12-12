@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // A `try` covers only the call it wraps. A throwing call inside that call's operands needs its
 // own `try`, as in `try g(try f())` (#13489). Apart from `nonThrowingOuterCall`, every `try` here

@@ -384,6 +384,10 @@ alias cpp_cuda_hlsl_spirv = cpp | cuda | hlsl | spirv;
 /// [Compound]
 alias cpp_cuda_hlsl_metal_spirv = cpp | cuda | hlsl | metal | spirv;
 
+/// CPP, CUDA, HLSL, Metal, SPIRV and WGSL code-gen targets
+/// [Compound]
+alias cpp_cuda_hlsl_metal_spirv_wgsl = cpp | cuda | hlsl | metal | spirv | wgsl;
+
 /// CPP, and GLSL code-gen targets
 /// [Compound]
 alias cpp_glsl = cpp | glsl;
@@ -407,6 +411,18 @@ alias cpp_glsl_hlsl_metal_spirv_wgsl = cpp | glsl | hlsl | metal | spirv | wgsl;
 /// CPP, and HLSL code-gen targets
 /// [Compound]
 alias cpp_hlsl = cpp | hlsl;
+
+/// CPP, HLSL, and SPIRV code-gen targets
+/// [Compound]
+alias cpp_hlsl_spirv = cpp | hlsl | spirv;
+
+/// CPP, HLSL, SPIRV and WGSL code-gen targets
+/// [Compound]
+alias cpp_hlsl_spirv_wgsl = cpp | hlsl | spirv | wgsl;
+
+/// CPP, HLSL, Metal, SPIRV and WGSL code-gen targets
+/// [Compound]
+alias cpp_hlsl_metal_spirv_wgsl = cpp | hlsl | metal | spirv | wgsl;
 
 /// CUDA, GLSL, and HLSL code-gen targets
 /// [Compound]
@@ -1087,6 +1103,7 @@ def _GL_ARB_gpu_shader5 : _GLSL_150;
 def _GL_ARB_shader_image_load_store : _GL_EXT_shader_image_load_store;
 def _GL_ARB_shader_image_size : _GLSL_420;
 def _GL_ARB_texture_multisample : _GLSL_140;
+def _GL_ARB_texture_cube_map_array : _GLSL_130;
 def _GL_ARB_shader_texture_image_samples : _GLSL_150;
 def _GL_ARB_sparse_texture : glsl;
 def _GL_ARB_sparse_texture2 : _GL_ARB_sparse_texture;
@@ -1252,7 +1269,7 @@ alias GL_ARB_gpu_shader5 = _GL_ARB_gpu_shader5 | _spirv_1_0;
 
 /// Represents the GL_ARB_shader_image_load_store extension.
 /// [EXT]
-alias GL_ARB_shader_image_load_store = GL_EXT_shader_image_load_store;
+alias GL_ARB_shader_image_load_store = _GL_ARB_shader_image_load_store | _spirv_1_0;
 
 /// Represents the GL_ARB_shader_image_size extension.
 /// [EXT]
@@ -1261,6 +1278,10 @@ alias GL_ARB_shader_image_size = _GL_ARB_shader_image_size | spvImageQuery | met
 /// Represents the GL_ARB_texture_multisample extension.
 /// [EXT]
 alias GL_ARB_texture_multisample = _GL_ARB_texture_multisample | _spirv_1_0;
+
+/// Represents the GL_ARB_texture_cube_map_array extension.
+/// [EXT]
+alias GL_ARB_texture_cube_map_array = _GL_ARB_texture_cube_map_array | _spirv_1_0;
 
 /// Represents the GL_ARB_shader_texture_image_samples extension.
 /// [EXT]
@@ -2209,7 +2230,7 @@ alias GLSL_400 = _GLSL_400
                | cpp
                | llvm
                // extensions to propagate
-               | glsl_spirv + GL_ARB_gpu_shader5 + GL_ARB_texture_gather
+               | glsl_spirv + GL_ARB_gpu_shader5 + GL_ARB_texture_gather + GL_ARB_texture_cube_map_array
                // previous
                | GLSL_330
                ;

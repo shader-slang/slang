@@ -14,7 +14,7 @@
 // Using a float vector type for SV_DispatchThreadID instead of
 // uint/int vector triggers E38024.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
 
 [numthreads(1,1,1)]
 void main(float3 tid : SV_DispatchThreadID) {}

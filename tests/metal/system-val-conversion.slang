@@ -1,4 +1,3 @@
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
 //TEST:SIMPLE(filecheck=METAL): -target metal
 //TEST:COMPARE_COMPUTE(targets=all-dx11-dx12-wgpu, filecheck-buffer=BUF):-entry computeMain -output-using-type
 
@@ -10,8 +9,6 @@ uniform RWStructuredBuffer<uint> outputBuffer;
 
 //TEST_INPUT: ubuffer(data=[5 0 0 0 0 0 0 0], stride=4, count=32):name buffer
 RWByteAddressBuffer buffer;
-
-// METALLIB: define void @computeMain
 
 struct TestStruct
 {

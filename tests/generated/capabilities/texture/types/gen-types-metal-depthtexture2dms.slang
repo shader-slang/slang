@@ -10,7 +10,7 @@
 // - Target version for negative test:     None
 //
 
-// Compute test disabled, see https://github.com/shader-slang/slang/issues/8457
+// Compute test disabled, see https://github.com/shader-slang/slang/issues/14974
 //TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target metal -profile metallib_2_3
 //DISABLE_TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=POSITIVE_RESULT):
 //DISABLE_TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target None
@@ -18,7 +18,7 @@
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
-//TEST_INPUT: Texture2D(format=D32Float, size=4, content = one, sampleCount = two):name texHandle
+//TEST_INPUT: Texture2D(format=D32Float, size=4, content = one, sampleCount = four):name texHandle
 DepthTexture2DMS texHandle;
 
 [shader("fragment")]

@@ -1,4 +1,4 @@
-//DISABLED_TEST:COMPARE_COMPUTE: -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE: -shaderobj
 
 //TEST_INPUT:type Wrapper<Impl>
 

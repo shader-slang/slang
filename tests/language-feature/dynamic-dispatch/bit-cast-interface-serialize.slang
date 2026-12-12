@@ -6,7 +6,7 @@
 //   #10222 — specialization lowers existential to compact tagged-union
 // See parent issue #9920.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain -conformance "FooA:IFoo=0" -conformance "FooB:IFoo=1"
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain -conformance "FooA:IFoo=0" -conformance "FooB:IFoo=1"
 
 [anyValueSize(16)]
 interface IFoo

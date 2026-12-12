@@ -1,7 +1,7 @@
 // Reading buffer contents observes mutable resource state. Moving this initializer could observe a
 // different value at `textureIndices[0]` and therefore select a different texture.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -validate-ir
 
 Texture2D<float4> textures[2];
 RWStructuredBuffer<uint> textureIndices;

@@ -14,7 +14,7 @@
 // class, so the only observable outcome of a failed name binding is the
 // E30015 error the CHECK pins.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

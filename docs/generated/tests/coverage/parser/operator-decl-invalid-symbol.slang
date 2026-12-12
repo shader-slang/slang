@@ -15,7 +15,7 @@
 // through to the default case and diagnoses. CHECK pins E20008 and the
 // observed message naming the rejected token.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 int operator @(int a, int b) { return a; }
 //CHECK: E20008

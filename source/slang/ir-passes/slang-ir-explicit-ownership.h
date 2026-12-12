@@ -37,12 +37,17 @@
 // * A memory location of a reference-holding type always holds owned references or null. A
 //   store releases the value it overwrites, a variable releases its contents when its address
 //   is no longer used, and the fields of an object are released when the object is freed.
-// * An undefined value (`Poison` or `LoadFromUninitializedMemory`) of a reference-holding type
-//   is all-zero, so it holds no references and is safe to retain and to release. A variable
-//   that may be read before its first store is set to such a value where it is declared. A
-//   back end emits an undefined value of such a type as zero, and a later pass keeps a store
-//   of one; see `isUndefinedValueWithArbitraryContents`.
-// * A new object has all-zero fields, so its fields hold no references either. The pass stores
+// * A variable starts out holding null references, which the pass makes explicit. It stores a
+//   value in which every reference is null into a local variable that may be read before its
+//   first store, and it makes such a value the initializer of a global variable that has none.
+// * No reference is left without a defined value after the pass, because a `release` of
+//   arbitrary bits would write through a stray pointer. A reference has no defined value in an
+//   undefined value (`Poison` or `LoadFromUninitializedMemory`), and none in a
+//   `DefaultConstruct` either, because a class has no default value. The pass replaces each
+//   such value of a reference-holding type, in a function and in the initializer of a global
+//   variable, with a value whose references are null. A back end can therefore treat every
+//   undefined value that it meets as having arbitrary contents.
+// * A new object has all-zero fields, so its fields hold no references. The pass stores
 //   nothing into the fields of the result of `allocObj`: allocating the object with a count of
 //   one and with zeroed fields is the contract of that instruction, which every back end that
 //   supports classes implements.
@@ -64,8 +69,7 @@
 //
 // A `retain` or `release` that the pass emits applies to a value of any reference-holding type,
 // and stands for every reference the value holds. `expandAggregateOps` replaces the ones on
-// aggregates with instructions on the references themselves. A `release` drops the references
-// of an aggregate from its last element to its first.
+// aggregates with instructions on the references themselves, in the order of the elements.
 //
 // ## Lifetimes of local variables
 //
@@ -95,13 +99,15 @@
 // released after its last use.
 //
 // A target runs the pass on SSA form, after every pass that creates or duplicates class values
-// and before `eliminatePhis`. Every later pass has to keep two properties of the result: a
-// reference-holding value is not used after the `release` that ends its lifetime, and a copy of
-// a reference-holding value that is not counted replaces the original instead of adding to it,
-// as the store and load that `eliminatePhis` makes of a branch argument do.
+// and before `eliminatePhis`. Every later pass has to keep three properties of the result: a
+// reference-holding value is not used after the `release` that ends its lifetime, a copy of a
+// reference-holding value that is not counted replaces the original instead of adding to it, as
+// the store and load that `eliminatePhis` makes of a branch argument do, and no reference
+// without a defined value is introduced.
 
 #pragma once
 
+#include "core/slang-basic.h"
 #include "slang-ir-expand-aggregate-ops.h"
 
 namespace Slang
@@ -110,8 +116,28 @@ struct IRInst;
 struct IRModule;
 struct IRType;
 
+/// Remembers the answers of `holdsCountedReferences`, `holdsComReferences` and
+/// `canReleaseRunUserCode`, which the passes that work with counted references ask about the
+/// same types for every instruction.
+struct ExplicitOwnershipContext
+{
+    // An answer depends on the fields of the structs and classes that a type is made of, and on
+    // whether the destroy function of a class runs a deinitializer. A context is therefore
+    // valid for as long as no pass changes or removes those: `insertExplicitOwnership`,
+    // `foldRetainRelease` and `expandAggregateOps` do neither, so a target runs them with one
+    // context.
+    //
+    // Each dictionary maps a type to the answer of the function it is named after. A function
+    // records only the answer for the type it was asked about, not the answers for the types it
+    // visits on the way: the walk of `canReleaseRunUserCode` answers "no" for a class that it
+    // is already examining, which is not the answer for that class on its own.
+    Dictionary<IRType*, bool> holdsCountedReferencesCache;
+    Dictionary<IRType*, bool> holdsComReferencesCache;
+    Dictionary<IRType*, bool> canReleaseRunUserCodeCache;
+};
+
 /// Add explicit `retain` and `release` instructions for every counted reference in `module`.
-void insertExplicitOwnership(IRModule* module);
+void insertExplicitOwnership(IRModule* module, ExplicitOwnershipContext& context);
 
 /// Remove every `keepAliveUntilHere` marker from `module`. A target that cannot represent class
 /// instances has no reference whose release a marker could delay, so it removes the markers
@@ -122,21 +148,29 @@ void removeKeepAliveMarkers(IRModule* module);
 /// the ones whose value has a type for which `canReleaseRunUserCode` is false. A target runs
 /// this as soon as `Optional`, interface and tuple values are lowered to structs, so that the
 /// type legalization passes see no marker on a value they take apart.
-void removeUnobservedKeepAliveMarkers(IRModule* module);
+void removeUnobservableKeepAliveMarkers(IRModule* module);
 
 /// Return whether a value of `type` holds at least one counted reference, either because it is
 /// a reference to a class instance or because it is an aggregate with a reference-holding
 /// element. For example, `struct Holder { Node node; int count; }` holds one reference, and
 /// `Node[4]` holds four.
-bool holdsCountedReferences(IRType* type);
+bool holdsCountedReferences(ExplicitOwnershipContext& context, IRType* type);
 
 /// Describes `retain` and `release` to `expandAggregateOps`: both apply to every counted
 /// reference that their operand holds, so each affects exactly the types for which
 /// `holdsCountedReferences` is true.
 struct CountedReferenceOpPolicy : ElementwiseOpPolicy
 {
+    explicit CountedReferenceOpPolicy(ExplicitOwnershipContext& context)
+        : m_context(context)
+    {
+    }
+
     bool isElementwiseOp(IROp op) const override;
     bool doesOpAffectType(IROp op, IRType* type) const override;
+
+private:
+    ExplicitOwnershipContext& m_context;
 };
 
 /// Return whether a value of `type` holds at least one reference to a COM interface, either
@@ -145,7 +179,7 @@ struct CountedReferenceOpPolicy : ElementwiseOpPolicy
 /// `insertExplicitOwnership` does not count COM references. The C++ back end holds each of them
 /// in a `ComPtr`, which releases its reference when it is assigned another one, so overwriting a
 /// value of such a type can lower the count of an object without a `release` in the IR.
-bool holdsComReferences(IRType* type);
+bool holdsComReferences(ExplicitOwnershipContext& context, IRType* type);
 
 /// Return whether releasing a value of `type` can run code of the program, which makes the
 /// point of the release observable.
@@ -153,23 +187,6 @@ bool holdsComReferences(IRType* type);
 /// A release runs such code when it destroys an object of a class that declares `__deinit`, or
 /// an object that holds, directly or through other objects, a reference to an object of such a
 /// class or a COM reference.
-bool canReleaseRunUserCode(IRType* type);
-
-/// Return whether `value` is an undefined value (`Poison` or `LoadFromUninitializedMemory`) whose
-/// contents nothing depends on, so that a pass may leave out a store of it.
-///
-/// An undefined value of a type that holds counted references is not such a value: it is
-/// all-zero by convention, and the releases that `insertExplicitOwnership` inserts depend on
-/// that. Consider:
-///
-///     Node last;
-///     for (int i = 0; i < count; i++)
-///         last = makeChain(i);
-///
-/// The block parameter that stands for `last` in the loop receives an undefined value on entry,
-/// and the loop releases the parameter when it assigns the next chain. The release is safe only
-/// if the variable that `eliminatePhis` makes of the parameter really is null on entry, so the
-/// store of the undefined value into that variable must stay.
-bool isUndefinedValueWithArbitraryContents(IRInst* value);
+bool canReleaseRunUserCode(ExplicitOwnershipContext& context, IRType* type);
 
 } // namespace Slang

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -no-codegen
+//TEST:SIMPLE(diag=CHECK): -no-codegen
 
 // A deinitializer is written `__deinit { ... }`. It takes no arguments, because nothing calls
 // it, so it has no parameter list, and it has a body.
@@ -10,7 +10,7 @@ class WithParameterList
     __deinit()
 /*CHECK:
             ^ E20105
-            ^ `__deinit` takes no parameters, because nothing calls it; write `__deinit { ... }`
+            ^ `__deinit` takes no parameters, because a program cannot call it; write `__deinit { ... }`
 */
     {
     }

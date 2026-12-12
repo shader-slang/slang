@@ -1,7 +1,7 @@
 //TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK): -Xslang -DSKIP_HALF_PRECISION
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK): -profile cs_6_2
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):
-//TEST_DISABLED(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -wgpu -compute
+//DISABLE_TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -wgpu -compute
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<uint> outputBuffer;

@@ -15,7 +15,7 @@
 // rather than the hex spelling. The CHECK pins the character inside the message
 // so a switch to the hex form would be caught.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

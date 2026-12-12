@@ -4212,7 +4212,68 @@ IRInst* IRBuilder::emitDefaultConstructRaw(IRType* type)
     return emitIntrinsicInst(type, kIROp_DefaultConstruct, 0, nullptr);
 }
 
-IRInst* IRBuilder::emitDefaultConstruct(IRType* type, bool fallback)
+/// Emit a call to a new function that builds the default value of the array type `type` with a
+/// loop, and return the result of the call, or null if the elements have no default value.
+static IRInst* emitDefaultConstructArrayWithLoop(
+    IRBuilder& builder,
+    IRType* type,
+    IRArrayType* arrayType,
+    bool fallback,
+    const DefaultConstructLeafPolicy* leafPolicy)
+{
+    // Consider `Node[64]`, where `Node` is a class whose default value the leaf policy makes
+    // the null reference. The function we generate is:
+    //
+    //     func _defaultConstructArray() -> Array<Node, 64>
+    //     {
+    //         %array = var : Array<Node, 64>
+    //         for each %index below 64:
+    //             store(getElementPtr(%array, %index), nullptr)
+    //         return_val(load(%array))
+    //     }
+    //
+    // The loop has a function of its own, so that the code at the insertion point of `builder`
+    // gets a single `call` and keeps its control flow.
+    SLANG_ASSERT(builder.getBlock());
+    auto module = builder.getModule();
+    IRBuilder funcBuilder(module);
+    funcBuilder.setInsertInto(module->getModuleInst());
+    auto func = funcBuilder.createFunc();
+    func->setFullType(funcBuilder.getFuncType(0, nullptr, type));
+    funcBuilder.addNameHintDecoration(func, UnownedStringSlice("_defaultConstructArray"));
+    funcBuilder.setInsertInto(func);
+    funcBuilder.emitBlock();
+
+    auto element =
+        funcBuilder.emitDefaultConstruct(arrayType->getElementType(), fallback, leafPolicy);
+    if (!element)
+    {
+        func->removeAndDeallocate();
+        return nullptr;
+    }
+
+    auto array = funcBuilder.emitVar(type);
+    auto intType = funcBuilder.getIntType();
+    IRBlock* bodyBlock = nullptr;
+    IRBlock* breakBlock = nullptr;
+    auto index = emitLoopBlocks(
+        &funcBuilder,
+        funcBuilder.getIntValue(intType, 0),
+        funcBuilder.getIntValue(intType, getIntVal(arrayType->getElementCount())),
+        bodyBlock,
+        breakBlock);
+    funcBuilder.setInsertBefore(bodyBlock->getFirstOrdinaryInst());
+    funcBuilder.emitStore(funcBuilder.emitElementAddress(array, index), element);
+    funcBuilder.setInsertInto(breakBlock);
+    funcBuilder.emitReturn(funcBuilder.emitLoad(array));
+
+    return builder.emitCallInst(type, func, 0, nullptr);
+}
+
+IRInst* IRBuilder::emitDefaultConstruct(
+    IRType* type,
+    bool fallback,
+    const DefaultConstructLeafPolicy* leafPolicy)
 {
     IRType* actualType = type;
     for (;;)
@@ -4277,7 +4338,7 @@ IRInst* IRBuilder::emitDefaultConstruct(IRType* type, bool fallback)
                 auto operand = tupleType->getOperand(i);
                 if (as<IRAttr>(operand))
                     break;
-                auto inner = emitDefaultConstruct((IRType*)operand, fallback);
+                auto inner = emitDefaultConstruct((IRType*)operand, fallback, leafPolicy);
                 if (!inner)
                     return nullptr;
                 elements.add(inner);
@@ -4286,14 +4347,23 @@ IRInst* IRBuilder::emitDefaultConstruct(IRType* type, bool fallback)
         }
     case kIROp_StructType:
         {
+            // Fields of the same type share one default value. A struct that repeats a field
+            // type at every level of nesting then takes a number of instructions that follows
+            // the number of levels, not the number of leaf fields.
+            Dictionary<IRType*, IRInst*> fieldTypeToDefaultValue;
             List<IRInst*> elements;
             auto structType = as<IRStructType>(actualType);
             for (auto field : structType->getFields())
             {
                 auto fieldType = field->getFieldType();
-                auto inner = emitDefaultConstruct(fieldType, fallback);
-                if (!inner)
-                    return nullptr;
+                IRInst* inner = nullptr;
+                if (!fieldTypeToDefaultValue.tryGetValue(fieldType, inner))
+                {
+                    inner = emitDefaultConstruct(fieldType, fallback, leafPolicy);
+                    if (!inner)
+                        return nullptr;
+                    fieldTypeToDefaultValue.add(fieldType, inner);
+                }
                 elements.add(inner);
             }
             return emitMakeStruct(type, elements);
@@ -4303,7 +4373,21 @@ IRInst* IRBuilder::emitDefaultConstruct(IRType* type, bool fallback)
             auto arrayType = as<IRArrayType>(actualType);
             if (auto count = as<IRIntLit>(arrayType->getElementCount()))
             {
-                auto element = emitDefaultConstruct(arrayType->getElementType(), fallback);
+                // A caller with a leaf policy needs a value for every element, so a long array
+                // cannot become a single `DefaultConstruct` as it does below. We build it with
+                // a loop instead of listing its elements.
+                constexpr int maxCountToListWithLeafPolicy = 32;
+                if (leafPolicy && count->getValue() > maxCountToListWithLeafPolicy)
+                {
+                    return emitDefaultConstructArrayWithLoop(
+                        *this,
+                        type,
+                        arrayType,
+                        fallback,
+                        leafPolicy);
+                }
+                auto element =
+                    emitDefaultConstruct(arrayType->getElementType(), fallback, leafPolicy);
                 if (!element)
                     return nullptr;
                 List<IRInst*> elements;
@@ -4362,6 +4446,11 @@ IRInst* IRBuilder::emitDefaultConstruct(IRType* type, bool fallback)
         }
     default:
         break;
+    }
+    if (leafPolicy)
+    {
+        if (auto leafValue = leafPolicy->emitLeafValue(*this, type))
+            return leafValue;
     }
     if (fallback)
     {
@@ -5386,11 +5475,12 @@ IRStructType* IRBuilder::createStructType()
     return structType;
 }
 
-IRClassType* IRBuilder::createClassType()
+IRClassDataType* IRBuilder::createClassDataType()
 {
-    IRClassType* classType = createInst<IRClassType>(this, kIROp_ClassType, getTypeKind());
-    addGlobalValue(this, classType);
-    return classType;
+    IRClassDataType* classDataType =
+        createInst<IRClassDataType>(this, kIROp_ClassDataType, getTypeKind());
+    addGlobalValue(this, classDataType);
+    return classDataType;
 }
 
 IREnumType* IRBuilder::createEnumType(IRType* tagType)
@@ -5642,8 +5732,20 @@ IRInst* IRBuilder::emitDiffParamRef(IRType* type, IRInst* param)
     return inst;
 }
 
+/// Assert that `ptr` is not a class reference, which a `load` cannot read through.
+static void assertLoadOperandIsNotClassRef(IRInst* ptr)
+{
+    // A class reference is not a pointer to a value: no value has the type of the object that
+    // it refers to, and the fields of the object are read with a `load` from
+    // `emitFieldAddress` on the reference. A variable that holds a reference has the type
+    // `Ptr(ClassRef(C))`, and a `load` from it stays valid.
+    SLANG_ASSERT(!as<IRClassRefType>(unwrapAttributedType(ptr->getDataType())));
+}
+
 IRInst* IRBuilder::emitLoad(IRType* type, IRInst* ptr)
 {
+    assertLoadOperandIsNotClassRef(ptr);
+
     auto inst = createInst<IRLoad>(this, kIROp_Load, type, ptr);
 
     addInst(inst);
@@ -5652,6 +5754,8 @@ IRInst* IRBuilder::emitLoad(IRType* type, IRInst* ptr)
 
 IRInst* IRBuilder::emitLoad(IRType* type, IRInst* ptr, IRInst* align)
 {
+    assertLoadOperandIsNotClassRef(ptr);
+
     auto inst = createInst<IRLoad>(this, kIROp_Load, type, ptr, getAttr(kIROp_AlignedAttr, align));
 
     addInst(inst);
@@ -5660,6 +5764,8 @@ IRInst* IRBuilder::emitLoad(IRType* type, IRInst* ptr, IRInst* align)
 
 IRInst* IRBuilder::emitLoad(IRType* type, IRInst* ptr, ArrayView<IRInst*> attributes)
 {
+    assertLoadOperandIsNotClassRef(ptr);
+
     ShortList<IRInst*> params;
     params.add(ptr);
     params.addRange(attributes);
@@ -5839,9 +5945,9 @@ IRInst* IRBuilder::emitFieldExtract(IRInst* base, IRInst* fieldKey)
 
 IRInst* IRBuilder::emitFieldExtract(IRType* type, IRInst* base, IRInst* field)
 {
-    // A field of a class is storage in a heap object, not part of the class-typed value, so it is
-    // read with a `load` from `emitFieldAddress` on the reference instead.
-    SLANG_ASSERT(!as<IRClassType>(base->getDataType()));
+    // A field of a class is storage in a heap object, not part of the reference to the object,
+    // so it is read with a `load` from `emitFieldAddress` on the reference instead.
+    SLANG_ASSERT(!as<IRClassRefType>(base->getDataType()));
 
     auto inst = createInst<IRFieldExtract>(this, kIROp_FieldExtract, type, base, field);
 
@@ -5887,14 +5993,15 @@ IRInst* IRBuilder::emitFieldAddress(IRInst* basePtr, IRInst* fieldKey)
     {
         valueType = ptrLikeType->getElementType();
     }
-    else if (auto classType = as<IRClassType>(basePtrType))
+    else if (auto classRefType = as<IRClassRefType>(basePtrType))
     {
-        // A class-typed value refers to its object, so its fields are addressed through it.
-        valueType = classType;
+        // A class reference refers to an object, so the fields of the object are addressed
+        // through it.
+        valueType = classRefType->getClassDataType();
     }
     // A struct and a class both hold their fields as `IRStructField` children, so we look up the
     // field the same way for either.
-    SLANG_RELEASE_ASSERT(as<IRStructType>(valueType) || as<IRClassType>(valueType));
+    SLANG_RELEASE_ASSERT(as<IRStructType>(valueType) || as<IRClassDataType>(valueType));
     IRType* resultType = nullptr;
     for (auto child : valueType->getChildren())
     {
@@ -5922,7 +6029,7 @@ IRInst* IRBuilder::emitFieldAddress(IRType* type, IRInst* base, IRInst* field)
 
     // The fields of a class are addressed through the class reference itself. A pointer to a
     // variable that holds the reference only addresses the variable, not the object.
-    SLANG_ASSERT(!isPtrToClassType(base->getDataType()));
+    SLANG_ASSERT(!isPtrToClassRefType(base->getDataType()));
 
     // Propagate pointer address space if it is available on base.
     type = maybePropagateAddressSpace(this, base, type);
@@ -8001,7 +8108,7 @@ static bool shouldFoldInstIntoUses(IRDumpContext* context, IRInst* inst)
     switch (inst->getOp())
     {
     case kIROp_StructType:
-    case kIROp_ClassType:
+    case kIROp_ClassDataType:
     case kIROp_GLSLShaderStorageBufferType:
     case kIROp_InterfaceType:
         return false;
@@ -8465,7 +8572,7 @@ static void dumpInstBody(IRDumpContext* context, IRInst* inst)
 
     case kIROp_WitnessTable:
     case kIROp_StructType:
-    case kIROp_ClassType:
+    case kIROp_ClassDataType:
     case kIROp_GLSLShaderStorageBufferType:
     case kIROp_SPIRVAsm:
         dumpIRParentInst(context, inst);
@@ -8683,7 +8790,7 @@ bool isNominalOp(IROp op)
     switch (op)
     {
     case kIROp_StructType:
-    case kIROp_ClassType:
+    case kIROp_ClassDataType:
     case kIROp_GLSLShaderStorageBufferType:
     case kIROp_InterfaceType:
     case kIROp_Generic:
@@ -9747,6 +9854,10 @@ bool IRInst::mightHaveSideEffects(
     case kIROp_ConstexprNeg:
     case kIROp_ConstexprShl:
     case kIROp_ConstexprShr:
+    case kIROp_ConstexprShlTargetDefined:
+    case kIROp_ConstexprShrTargetDefined:
+    case kIROp_ConstexprDivTargetDefined:
+    case kIROp_ConstexprIRemTargetDefined:
     case kIROp_ConstexprBitAnd:
     case kIROp_ConstexprBitOr:
     case kIROp_ConstexprBitXor:

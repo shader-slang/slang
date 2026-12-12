@@ -1,6 +1,7 @@
 // slang-ir-glsl-legalize.cpp
 #include "slang-ir-glsl-legalize.h"
 
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-inst-pass-base.h"
 #include "slang-ir-single-return.h"
 #include "slang-ir-specialize-function-call.h"
@@ -3477,8 +3478,12 @@ static void replaceAllUsesOfMeshOutputValWithLegalizedVal(
                 auto elementType = elementPtrType->getValueType();
                 auto elementIndex = elementPtr->getIndex();
 
-                auto replacementElementPtr =
-                    getSubscriptVal(builder, elementType, replacement, elementIndex);
+                // As for `IRMeshOutputRef` above, `replacement` represents a pointer, so we
+                // subscript the value it points to and take the address of the element.
+                auto replacementDstVal = dereferenceVal(builder, replacement);
+                auto replacementElementVal =
+                    getSubscriptVal(builder, elementType, replacementDstVal, elementIndex);
+                auto replacementElementPtr = getPtrToVal(builder, replacementElementVal);
 
                 replaceAllUsesOfMeshOutputValWithLegalizedVal(
                     context,
@@ -3510,9 +3515,24 @@ static void replaceAllUsesOfMeshOutputValWithLegalizedVal(
                 auto replacementSrcVal = dereferenceVal(builder, replacement);
                 replaceAllUsesOfMeshOutputValWithLegalizedVal(context, load, replacementSrcVal);
             }
-            else if (const auto swiz = as<IRSwizzledStore>(user); swiz)
+            else if (auto swizzledStore = as<IRSwizzledStore>(user))
             {
-                SLANG_UNEXPECTED("Swizzled store to a non-address ScalarizedVal");
+                // For vertices[i].position.yx = value, write value.x to gl_Position.y
+                // and value.y to gl_Position.x. The other output components stay untouched.
+                SLANG_ASSERT(instToReplace == swizzledStore->getDest());
+                auto source = swizzledStore->getSource();
+                auto replacementDstVal = dereferenceVal(builder, replacement);
+                for (UInt i = 0; i < swizzledStore->getElementCount(); i++)
+                {
+                    auto component = builder->emitElementExtract(source, IRIntegerValue(i));
+                    auto replacementComponentVal = getSubscriptVal(
+                        builder,
+                        component->getDataType(),
+                        replacementDstVal,
+                        swizzledStore->getElementIndex(i));
+                    assign(builder, replacementComponentVal, ScalarizedVal::value(component));
+                }
+                swizzledStore->removeAndDeallocate();
             }
             else if (auto call = as<IRCall>(user))
             {
@@ -5035,6 +5055,10 @@ void legalizeEntryPointForGLSL(
         invokePatchConstantFuncInHullShader(&context, codeGenContext, scalarizedGlobalOutput);
     }
 
+    // The parameters of the entry point become global inputs and outputs below, so none of
+    // their debug variables remains an argument.
+    auto originalParams = collectParams(func);
+
     // Special handling for ray tracing shaders
     switch (stage)
     {
@@ -5100,6 +5124,7 @@ void legalizeEntryPointForGLSL(
             pp->removeAndDeallocate();
             pp = next;
         }
+        remapDebugVarArgIndices(func, originalParams.getArrayView());
     }
 
     // Finally, we need to patch up the type of the entry point,
