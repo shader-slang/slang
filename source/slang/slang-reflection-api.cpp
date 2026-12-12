@@ -161,6 +161,15 @@ static inline ProgramLayout* convert(SlangReflection* program)
     return (SlangReflection*)program;
 }
 
+// Inspecting a type (`as<>`, `getCanonicalType()`, `convert()`) resolves it, which reads the
+// current AST builder, and reflection calls can run on a thread that has not set one, or that
+// still holds the builder of another global session. Layouts synthesized for a parameter scope,
+// or for its default constant buffer, have no type; for those, keep the current builder.
+static ASTBuilder* getASTBuilderForReflection(Type* type)
+{
+    return type ? type->getASTBuilderForReflection() : getCurrentASTBuilder();
+}
+
 static bool isScalarType(Type* type)
 {
     if (as<BasicExpressionType>(type))
@@ -227,6 +236,7 @@ static SlangParameterCategory maybeRemapParameterCategory(
         // Is the category they were asking about one that makes sense for the type
         // of this variable?
         Type* type = typeLayout->getType();
+        SLANG_AST_BUILDER_RAII(getASTBuilderForReflection(type));
         while (auto arrayType = as<ArrayExpressionType>(type))
             type = arrayType->getElementType();
         switch (spReflectionType_GetKind(convert(type)))
@@ -348,7 +358,11 @@ SlangReflectionType* spReflectionUserAttribute_GetArgumentType(
     auto userAttr = convert(attrib);
     if (!userAttr)
         return nullptr;
-    return convert(userAttr->args[index]->type.type);
+    if (index >= (unsigned int)userAttr->args.getCount())
+        return nullptr;
+    auto argType = userAttr->args[index]->type.type;
+    SLANG_AST_BUILDER_RAII(getASTBuilderForReflection(argType));
+    return convert(argType);
 }
 SLANG_API SlangResult spReflectionUserAttribute_GetArgumentValueInt(
     SlangReflectionUserAttribute* attrib,
@@ -424,6 +438,8 @@ SLANG_API SlangTypeKind spReflectionType_GetKind(SlangReflectionType* inType)
     auto type = convert(inType);
     if (!type)
         return SLANG_TYPE_KIND_NONE;
+
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
 
     // TODO(tfoley): Don't emit the same type more than once...
 
@@ -556,6 +572,8 @@ SLANG_API unsigned int spReflectionType_GetFieldCount(SlangReflectionType* inTyp
     if (!type)
         return 0;
 
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
+
     // TODO: maybe filter based on kind
 
     if (auto declRefType = as<DeclRefType>(type))
@@ -585,6 +603,8 @@ SLANG_API SlangReflectionVariable* spReflectionType_GetFieldByIndex(
     auto type = convert(inType);
     if (!type)
         return nullptr;
+
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
 
     // TODO: maybe filter based on kind
 
@@ -624,6 +644,8 @@ SLANG_API size_t spReflectionType_GetSpecializedElementCount(
     if (!type)
         return 0;
 
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
+
     IntVal* elementCount;
     bool isUnsized;
     if (auto arrayType = as<ArrayExpressionType>(type))
@@ -660,6 +682,8 @@ SLANG_API SlangReflectionType* spReflectionType_GetElementType(SlangReflectionTy
     auto type = convert(inType);
     if (!type)
         return nullptr;
+
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
 
     if (auto arrayType = as<ArrayExpressionType>(type))
     {
@@ -703,6 +727,8 @@ SLANG_API unsigned int spReflectionType_GetRowCount(SlangReflectionType* inType)
     if (!type)
         return 0;
 
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
+
     if (auto matrixType = as<MatrixExpressionType>(type))
     {
         return (unsigned int)getIntVal(matrixType->getRowCount());
@@ -725,6 +751,8 @@ SLANG_API unsigned int spReflectionType_GetColumnCount(SlangReflectionType* inTy
     if (!type)
         return 0;
 
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
+
     if (auto matrixType = as<MatrixExpressionType>(type))
     {
         return (unsigned int)getIntVal(matrixType->getColumnCount());
@@ -746,6 +774,8 @@ SLANG_API SlangScalarType spReflectionType_GetScalarType(SlangReflectionType* in
     auto type = convert(inType);
     if (!type)
         return SLANG_SCALAR_TYPE_NONE;
+
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
 
     if (auto matrixType = as<MatrixExpressionType>(type))
     {
@@ -803,6 +833,9 @@ SLANG_API unsigned int spReflectionType_GetUserAttributeCount(SlangReflectionTyp
     auto type = convert(inType);
     if (!type)
         return 0;
+
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
+
     if (auto declRefType = as<DeclRefType>(type))
     {
         return getUserAttributeCount(declRefType->getDeclRef().getDecl());
@@ -816,6 +849,9 @@ SLANG_API SlangReflectionUserAttribute* spReflectionType_GetUserAttribute(
     auto type = convert(inType);
     if (!type)
         return 0;
+
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
+
     if (auto declRefType = as<DeclRefType>(type))
     {
         return getUserAttributeByIndex(declRefType->getDeclRef().getDecl(), index);
@@ -829,6 +865,9 @@ SLANG_API SlangReflectionUserAttribute* spReflectionType_FindUserAttributeByName
     auto type = convert(inType);
     if (!type)
         return 0;
+
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
+
     if (auto declRefType = as<DeclRefType>(type))
     {
         ASTBuilder* astBuilder = declRefType->getASTBuilderForReflection();
@@ -849,8 +888,10 @@ SLANG_API SlangReflectionType* spReflectionType_applySpecializations(
     if (!type || !genericDeclRef)
         return nullptr;
 
-    return convert(
-        substituteType(SubstitutionSet(genericDeclRef), type->getASTBuilderForReflection(), type));
+    auto astBuilder = type->getASTBuilderForReflection();
+    SLANG_AST_BUILDER_RAII(astBuilder);
+
+    return convert(substituteType(SubstitutionSet(genericDeclRef), astBuilder, type));
 }
 
 SLANG_API SlangResourceShape spReflectionType_GetResourceShape(SlangReflectionType* inType)
@@ -858,6 +899,8 @@ SLANG_API SlangResourceShape spReflectionType_GetResourceShape(SlangReflectionTy
     auto type = convert(inType);
     if (!type)
         return SLANG_RESOURCE_NONE;
+
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
 
     while (auto arrayType = as<ArrayExpressionType>(type))
     {
@@ -914,6 +957,8 @@ SLANG_API SlangResourceAccess spReflectionType_GetResourceAccess(SlangReflection
     if (!type)
         return SLANG_RESOURCE_ACCESS_NONE;
 
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
+
     while (auto arrayType = as<ArrayExpressionType>(type))
     {
         type = arrayType->getElementType();
@@ -961,6 +1006,8 @@ SLANG_API SlangResourceAccess spReflectionType_GetResourceAccess(SlangReflection
 SLANG_API char const* spReflectionType_GetName(SlangReflectionType* inType)
 {
     auto type = convert(inType);
+
+    SLANG_AST_BUILDER_RAII(getASTBuilderForReflection(type));
 
     if (auto declRefType = as<DeclRefType>(type))
     {
@@ -1128,6 +1175,9 @@ SLANG_API SlangReflectionVariable* spReflection_FindVarByNameInType(
         programLayout->getTargetReq()->getLinkage()->getSourceManager(),
         Lexer::sourceLocationLexer);
 
+    auto astBuilder = program->getLinkage()->getASTBuilder();
+    SLANG_AST_BUILDER_RAII(astBuilder);
+
     SLANG_EXCEPTION_TRY
     {
         auto result = program->findDeclFromStringInType(type, name, LookupMask::Value, &sink);
@@ -1156,6 +1206,8 @@ SLANG_API SlangReflectionType* spReflection_FindTypeByName(
     Slang::DiagnosticSink sink(
         programLayout->getTargetReq()->getLinkage()->getSourceManager(),
         Lexer::sourceLocationLexer);
+
+    SLANG_AST_BUILDER_RAII(program->getLinkage()->getASTBuilder());
 
     SLANG_EXCEPTION_TRY
     {
@@ -1241,6 +1293,7 @@ DeclRef<Decl> getInnermostGenericParent(DeclRef<Decl> declRef)
 SLANG_API SlangReflectionGeneric* spReflectionType_GetGenericContainer(SlangReflectionType* type)
 {
     auto slangType = convert(type);
+    SLANG_AST_BUILDER_RAII(getASTBuilderForReflection(slangType));
     if (auto declRefType = as<DeclRefType>(slangType))
     {
         return convertDeclToGeneric(getInnermostGenericParent(declRefType->getDeclRef()));
@@ -1271,6 +1324,8 @@ SLANG_API SlangReflectionType* spReflectionType_GetResourceResultType(SlangRefle
     auto type = convert(inType);
     if (!type)
         return nullptr;
+
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
 
     while (auto arrayType = as<ArrayExpressionType>(type))
     {
@@ -1318,6 +1373,8 @@ SLANG_API SlangReflectionType* spReflectionTypeLayout_GetType(
     auto typeLayout = convert(inTypeLayout);
     if (!typeLayout)
         return nullptr;
+
+    SLANG_AST_BUILDER_RAII(getASTBuilderForReflection(typeLayout->type));
 
     return convert(typeLayout->type);
 }
@@ -1769,6 +1826,8 @@ SLANG_API SlangInt spReflectionType_getSpecializedTypeArgCount(SlangReflectionTy
     if (!type)
         return 0;
 
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
+
     auto specializedType = as<ExistentialSpecializedType>(type);
     if (!specializedType)
         return 0;
@@ -1783,6 +1842,8 @@ SLANG_API SlangReflectionType* spReflectionType_getSpecializedTypeArgType(
     auto type = convert(inType);
     if (!type)
         return nullptr;
+
+    SLANG_AST_BUILDER_RAII(type->getASTBuilderForReflection());
 
     auto specializedType = as<ExistentialSpecializedType>(type);
     if (!specializedType)
@@ -2109,6 +2170,9 @@ struct ExtendedTypeLayoutContext
 
     void addRangesRec(TypeLayout* typeLayout, BindingRangePath const& path, LayoutSize multiplier)
     {
+        // Each level only inspects its own `typeLayout->type`, so scope the builder per level.
+        SLANG_AST_BUILDER_RAII(getASTBuilderForReflection(typeLayout->type));
+
         if (auto structTypeLayout = as<StructTypeLayout>(typeLayout))
         {
             // For a structure type, we need to recursively
@@ -2738,6 +2802,7 @@ SLANG_API SlangInt spReflectionTypeLayout_isBindingRangeSpecializable(
         return SLANG_BINDING_TYPE_UNKNOWN;
     auto& bindingRange = extTypeLayout->m_bindingRanges[index];
     auto type = bindingRange.leafTypeLayout->getType();
+    SLANG_AST_BUILDER_RAII(getASTBuilderForReflection(type));
     if (asInterfaceType(type))
         return 1;
     if (auto parameterGroupType = as<ParameterGroupType>(type))
@@ -5409,6 +5474,9 @@ SLANG_API SlangReflectionType* spReflectionTypeParameter_GetConstraintByIndex(
     {
         if (auto globalGenericParamDecl = as<GlobalGenericParamDecl>(genericParamLayout->decl))
         {
+            auto astBuilder = getModule(globalGenericParamDecl)->getLinkage()->getASTBuilder();
+            SLANG_AST_BUILDER_RAII(astBuilder);
+
             auto constraints =
                 globalGenericParamDecl->getMembersOfType<GenericTypeConstraintDecl>();
             return convert(constraints[index]->sup.Ptr());
@@ -5588,6 +5656,7 @@ SLANG_API SlangReflectionType* spReflection_specializeType(
         return nullptr;
 
     auto linkage = programLayout->getProgram()->getLinkage();
+    SLANG_AST_BUILDER_RAII(linkage->getASTBuilder());
 
     DiagnosticSink sink(linkage->getSourceManager(), Lexer::sourceLocationLexer);
     SLANG_EXCEPTION_TRY
