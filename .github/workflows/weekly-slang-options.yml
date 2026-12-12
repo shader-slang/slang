@@ -1,4 +1,4 @@
-name: Nightly Slang Options
+name: Weekly Slang Options
 
 # Runs the slang-test jobs of ci.yml once for each of some slangc options (not -obfuscate yet),
 # because a bug that appears with only one option (for example -O0, -g3 or
@@ -21,8 +21,8 @@ name: Nightly Slang Options
 on:
   workflow_dispatch:
   schedule:
-    # Run nightly at 6:00 AM UTC, after the other nightly workflows.
-    - cron: "0 6 * * *"
+    # Run weekly on Sunday at 6:00 AM UTC, away from the nightly workflows.
+    - cron: "0 6 * * 0"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

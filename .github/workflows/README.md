@@ -248,13 +248,13 @@ not compete for the same runners.
 | `nightly-remix-test.yml`           | nightly                            | Compiles all RTX Remix shaders.                                      |
 | `nightly-slang-test.yml`           | nightly                            | Runs the generated, doc-anchored suite under `docs/`.                |
 | `nightly-slang-sascha-test.yml`    | nightly                            | Compiles the Sascha Willems Vulkan sample shaders.                   |
-| `nightly-slang-options.yml`        | nightly                            | Runs the slang-test jobs of ci.yml for advanced slangc options.      |
 | `nightly-slang-vkglcts-test.yml`   | nightly                            | Runs the Vulkan CTS with Slang as the shader compiler.               |
 | `nightly-mdl-perf-test.yml`        | nightly                            | Compile-performance suite for the MDL workloads.                     |
 | `claude-perf-bisect.yml`           | after a red perf nightly           | Shadow bisect of a confirmed compile-perf change.                    |
 | `ci-analytics.yml`                 | daily                              | Collects CI run statistics and publishes them.                       |
 | `pr-sweep-nightly.yml`             | nightly                            | Board-sync backstop over every open PR.                              |
 | `cmake-options.yml`                | weekly                             | Builds the matrix of non-default CMake option combinations.          |
+| `weekly-slang-options.yml`         | weekly (Sunday)                    | Runs the slang-test jobs of ci.yml for advanced slangc options.      |
 
 ## 4. PR board sync and bots
 

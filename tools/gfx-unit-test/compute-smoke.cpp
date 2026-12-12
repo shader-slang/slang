@@ -49,7 +49,8 @@ void computeSmokeTestImpl(IDevice* device, UnitTestContext* context)
 
         // Now we can use this type to create a shader object that can be bound to the root object.
         ComPtr<IShaderObject> transformer;
-        GFX_CHECK_CALL_ABORT(device->createShaderObject(
+        GFX_CHECK_CALL_ABORT(device->createShaderObjectFromType(
+            shaderProgram,
             addTransformerType,
             ShaderObjectContainerType::None,
             transformer.writeRef()));

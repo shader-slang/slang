@@ -982,14 +982,10 @@ struct UninitializedPathTraversal
         workList.add(edge);
     }
 
-    /// Walk the CFG from `func`'s entry without crossing a propagation boundary.
-    void collect(IRGlobalValueWithCode* func)
+    /// Collects blocks reachable from entry without crossing a propagation boundary.
+    void collect(IRBlock* entry)
     {
-        // A boundary blocks propagation to successors, but its block remains reachable because a
-        // read can occur before an instruction-level boundary. The predecessor on each work item
-        // also lets us omit a branch made infeasible when short-circuit lowering passes a constant
-        // block argument.
-        if (auto entry = func->getFirstBlock())
+        if (entry)
             addEdge(nullptr, entry);
 
         while (workList.getCount())
@@ -998,9 +994,13 @@ struct UninitializedPathTraversal
             workList.removeLast();
             auto predecessor = edge.key;
             auto block = edge.value;
+            // addEdge already recorded this block. A read in it can precede the boundary,
+            // even though the uninitialized value cannot reach a successor through this block.
             if (blocksWithPropagationBoundary.contains(block))
                 continue;
 
+            // Short-circuit lowering can pass a constant block argument on this incoming edge.
+            // Use its predecessor to rule out the branch that cannot execute.
             IRBlock* infeasibleSuccessor = nullptr;
             if (predecessor)
                 infeasibleSuccessor = getInfeasibleBranchFromPredecessor(block, predecessor);
@@ -1013,6 +1013,29 @@ struct UninitializedPathTraversal
         }
     }
 };
+
+bool canReachReadBeforeWrite(
+    IRBlock* declarationBlock,
+    const HashSet<IRBlock*>& writingBlocks,
+    const HashSet<IRBlock*>& readingBeforeWriteBlocks)
+{
+    SLANG_ASSERT(declarationBlock);
+    if (readingBeforeWriteBlocks.getCount() == 0)
+        return false;
+
+    // A loop exit alone does not establish a write. Follow break edges as usual so a
+    // path that skips the write can still reach a read after the loop.
+    HashSet<IRBlock*> noSuppressedLoopBreaks;
+    UninitializedPathTraversal traversal(writingBlocks, noSuppressedLoopBreaks);
+    traversal.collect(declarationBlock);
+
+    // The traversal includes the first writing block on each path. If that block also reads
+    // before its write, the read observes the unwritten value that entered the block.
+    for (auto block : readingBeforeWriteBlocks)
+        if (traversal.reachableBlocks.contains(block))
+            return true;
+    return false;
+}
 
 /// Retain reads reached before any propagation boundary.
 static void retainReadsReachedBeforePropagationBoundary(
@@ -1076,7 +1099,7 @@ static void retainReadsReachableWithoutPropagationBoundary(
     UninitializedPathTraversal traversal(
         boundaryLocations.blocksWithPropagationBoundary,
         loopBreakBlocksThatStopPropagation);
-    traversal.collect(func);
+    traversal.collect(func->getFirstBlock());
     retainReadsReachedBeforePropagationBoundary(
         traversal.reachableBlocks,
         readsWithPriorBoundary,

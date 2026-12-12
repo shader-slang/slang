@@ -1,6 +1,10 @@
 #ifndef SLANG_LEXER_H
 #define SLANG_LEXER_H
 
+// `Lexer` scans source text into lexemes or groups them into tokens with trivia.
+// `TokenReader` provides lookahead over tokens that have already been collected.
+// It can report EOF at the end of a subrange, such as one macro argument.
+
 #include "core/slang-basic.h"
 #include "slang-diagnostic-sink.h"
 
@@ -8,8 +12,10 @@ namespace Slang
 {
 struct NamePool;
 
-//
+/// A sequence of lexemes, with EOF as its last element when read from a lexer.
+using LexemeList = List<Lexeme>;
 
+/// A sequence of tokens whose last entry is EOF. Iteration excludes that entry.
 struct TokenList
 {
     const Token* begin() const;
@@ -19,8 +25,6 @@ struct TokenList
 
     List<Token> m_tokens;
 };
-
-using LexemeList = TokenList;
 
 struct TokenSpan
 {
@@ -39,25 +43,28 @@ struct TokenSpan
     const Token* m_end;
 };
 
+/// A reader over a token array that repeats EOF when it reaches the end.
 struct TokenReader
 {
-    Token m_nextToken;
+    /// Constructs an empty reader that reports EOF.
     TokenReader();
+
+    /// Reads a span, or reports EOF for a default-constructed span.
     explicit TokenReader(TokenSpan const& tokens)
-        : m_cursor(tokens.begin()), m_end(tokens.end())
+        : TokenReader(tokens.begin(), tokens.end())
     {
-        _updateLookaheadToken();
     }
     explicit TokenReader(TokenList const& tokens)
-        : m_cursor(tokens.begin()), m_end(tokens.end())
+        : TokenReader(tokens.begin(), tokens.end())
     {
-        _updateLookaheadToken();
     }
-    explicit TokenReader(Token const* begin, Token const* end)
-        : m_cursor(begin), m_end(end)
-    {
-        _updateLookaheadToken();
-    }
+
+    /// Reads up to, but does not consume, the token at `end`.
+    ///
+    /// Both pointers are null for an empty span without storage. Otherwise they refer to
+    /// entries in the same array, and the reader reports EOF with the spelling, location,
+    /// and flags of the entry at `end`.
+    TokenReader(Token const* begin, Token const* end);
     struct ParsingCursor
     {
         bool operator==(const ParsingCursor& rhs) const
@@ -88,19 +95,42 @@ struct TokenReader
         return cursor.tokenReaderCursor == m_cursor;
     }
     bool isAtEnd() const { return m_cursor == m_end; }
-    Token& peekToken();
+    const Token& peekToken() const;
     TokenType peekTokenType() const;
     SourceLoc peekLoc() const;
 
     Token advanceToken();
 
-    int getCount() { return (int)(m_end - m_cursor); }
+    /// Consumes and returns a token of type `T`.
+    ///
+    /// Returns an empty value without advancing on a mismatch. At the end, a
+    /// successful match returns EOF and leaves the reader at the same position.
+    template<typename T>
+    T advanceIf()
+    {
+        auto token = peekToken().as<T>();
+        if (token)
+            advanceToken();
+        return token;
+    }
 
-    const Token* m_cursor;
-    const Token* m_end;
-    static Token getEndOfFileToken();
+    /// Replaces the current token without advancing past its array entry.
+    void replaceLookaheadToken(Token token)
+    {
+        SLANG_RELEASE_ASSERT(!isAtEnd());
+        SLANG_RELEASE_ASSERT(token);
+        m_nextToken = token;
+    }
+
+    int getCount() { return m_cursor ? int(m_end - m_cursor) : 0; }
+
+    const Token* m_cursor = nullptr;
+    const Token* m_end = nullptr;
 
 private:
+    Token m_nextToken;
+    Token m_endOfFile;
+
     /// Update the lookahead token in `m_nextToken` to reflect the cursor state
     void _updateLookaheadToken();
 };
@@ -112,40 +142,58 @@ enum
                                      << 2, ///< Suppress errors about invalid/unsupported characters
 };
 
+/// Scans a source view as lexemes, tokens with trivia, or tokens with newline delimiters.
+///
+/// Use one of these views for the duration of a scan.
 struct Lexer
 {
+    /// Begins scanning `sourceView`.
+    ///
+    /// The view and token pool must remain alive during scanning. Returned
+    /// lexemes and tokens borrow their storage from the pool. When supplied,
+    /// `namePool` provides interned names for identifiers and completion requests.
     void initialize(
         SourceView* sourceView,
         DiagnosticSink* sink,
         NamePool* namePool,
-        MemoryArena* memoryArena);
+        TokenPool* tokenPool);
 
-    ~Lexer();
-
-    /// Runs the lexer to try and extract a single token, which is returned.
-    /// This can be used by the DiagnosticSink to be able to display more appropriate
-    /// information when displaying a source location - such as underscoring the
-    /// token at that location.
+    /// Estimates the spelling extent for a diagnostic underline.
     ///
-    /// NOTE! This function is relatively slow, and is designed for use around this specific
-    /// purpose. It does not return a token or a token type, because that information is
-    /// not needed by the DiagnosticSink.
+    /// Returns a slice of `in`, or an empty slice if the first lexeme is invalid
+    /// or has empty spelling. The diagnostic renderer supplies the line from the column of
+    /// interest to the end of the line.
     static UnownedStringSlice sourceLocationLexer(const UnownedStringSlice& in);
 
-    /// Lex the next token in the input stream, returning an EOF token if at end.
-    Token lexToken();
-
-    /// Lex all tokens (up to the end of the stream) that are semantically relevant
-    TokenList lexAllSemanticTokens();
-
-    /// Read the lexemes used for markup extraction.
+    /// Reads one raw token or trivia lexeme, including EOF.
     ///
-    /// Includes comments and omits horizontal whitespace and newlines.
-    /// Stores an EOF sentinel after the range visited by iteration.
-    LexemeList lexAllMarkupLexemes();
+    /// The physical spelling includes any escaped newlines consumed during the read.
+    Lexeme readLexeme();
 
-    /// Lex all tokens (up to the end of the stream) whether relevant or not.
-    TokenList lexAllTokens();
+    /// Reads a token with its leading and trailing trivia.
+    ///
+    /// Trailing trivia stops at the next raw lexeme or just after the first
+    /// unescaped newline outside a comment. Remaining trivia leads the next
+    /// token, which can be EOF.
+    Token readToken();
+
+    /// Reads a token with trivia, or reports the next newline as `EndOfDirective`.
+    ///
+    /// The caller sees each unescaped newline outside a comment before the next
+    /// raw token. The same newline remains in the trivia preceding or following
+    /// an adjacent raw token.
+    Token readTokenWithNewlines();
+
+    /// Reads the remaining tokens with trivia, including EOF.
+    TokenList readAllTokens();
+
+    /// Reads the remaining raw tokens and trivia, including EOF.
+    LexemeList readAllLexemes();
+
+    /// Reads the remaining raw tokens and comments, including EOF.
+    LexemeList readAllMarkupLexemes();
+
+    TokenPool* getTokenPool() const { return m_tokenPool; }
 
     /// Get the diagnostic sink, taking into account flags. Will return null if suppressing
     /// diagnostics.
@@ -171,7 +219,35 @@ struct Lexer
     TokenFlags m_tokenFlags;
     LexerFlags m_lexerFlags;
 
-    MemoryArena* m_memoryArena;
+    bool m_hasLineSplice = false;
+
+private:
+    /// Determines how `_readLexeme` handles trivia at the cursor.
+    enum class LexemeReadMode
+    {
+        /// Reads the next lexeme, including trivia.
+        Any,
+        /// Reads trivia when present. Otherwise returns an empty lexeme without advancing.
+        Trivia,
+        /// Reads a raw token after the caller has consumed any preceding trivia.
+        RawToken,
+    };
+
+    Lexeme _readLexeme(LexemeReadMode mode);
+    Token _readToken(bool shouldReturnNewlines);
+    Token _makeDirectiveEnd(NewLineTrivia newline);
+
+    /// Removes escaped newlines from `physical`.
+    ///
+    /// The result borrows lexer storage and expires at the next call to
+    /// `_getLogicalSpelling` or `initialize`.
+    UnownedStringSlice _getLogicalSpelling(UnownedStringSlice physical);
+
+    TokenPool* m_tokenPool = nullptr;
+    List<const LexemeObj*> m_leadingTrivia;
+    List<const LexemeObj*> m_trailingTrivia;
+    NewLineTrivia m_pendingNewline;
+    List<char> m_logicalSpellingScratch;
 };
 
 

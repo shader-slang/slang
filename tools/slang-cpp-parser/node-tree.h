@@ -93,6 +93,9 @@ protected:
 
     NamePool* m_namePool;
 
+    /// Owns the token and spelling storage referenced by parsed nodes.
+    TokenPool m_tokenPool;
+
     RefPtr<ScopeNode> m_rootNode; ///< The root scope
 
     List<RefPtr<SourceOrigin>> m_sourceOrigins;
