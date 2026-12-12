@@ -3437,6 +3437,8 @@ void CLikeSourceEmitter::_emitInst(IRInst* inst)
     case kIROp_Poison:
     case kIROp_DefaultConstruct:
         {
+            // These are declared with no initializer, so the WGSL emitter's `canEmitAsLet`
+            // keeps them `var`; a new no-initializer emission shape must be added there.
             auto type = inst->getDataType();
             _emitInstAsDefaultInitializedVar(inst, type);
         }
@@ -3483,6 +3485,9 @@ void CLikeSourceEmitter::_emitInst(IRInst* inst)
 
     case kIROp_SwizzleSet:
         {
+            // The result temporary is stored into after its declaration below, so the WGSL
+            // emitter's `canEmitAsLet` keeps it `var`; a new store-after-declaration emission
+            // shape must be added there.
             auto ii = (IRSwizzleSet*)inst;
             emitInstResultDecl(inst);
             emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
@@ -3558,6 +3563,9 @@ void CLikeSourceEmitter::_emitInst(IRInst* inst)
 
     case kIROp_UpdateElement:
         {
+            // The result temporary is stored into after its declaration below, so the WGSL
+            // emitter's `canEmitAsLet` keeps it `var`; a new store-after-declaration emission
+            // shape must be added there.
             auto ii = (IRUpdateElement*)inst;
             auto subscriptOuter = getInfo(EmitOp::General);
             auto subscriptPrec = getInfo(EmitOp::Postfix);
