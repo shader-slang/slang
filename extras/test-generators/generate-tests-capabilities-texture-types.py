@@ -277,8 +277,8 @@ def getGlslTests(nameSuffix, simpleTarget, computeTestTarget):
         "Texture1DArray<float4>"   : TestInfo("130", 2),
         "Texture2D<float4>"        : TestInfo("110", 2),
         "Texture2DArray<float4>"   : TestInfo("130", 3),
-        "Texture2DMS<float4>"      : TestInfo("150", 13).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
-        "Texture2DMSArray<float4>" : TestInfo("150", 14).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
+        "Texture2DMS<float4>"      : TestInfo("150", 13), # bare Load supported since GLSL 1.50 (#11874)
+        "Texture2DMSArray<float4>" : TestInfo("150", 14), # bare Load supported since GLSL 1.50 (#11874)
         "Texture3D<float4>"        : TestInfo("110", 3),
         "TextureCube<float4>"      : TestInfo("110", 3),
         "TextureCubeArray<float4>" : TestInfo("400", 4),
@@ -287,8 +287,8 @@ def getGlslTests(nameSuffix, simpleTarget, computeTestTarget):
         "DepthTexture1DArray"      : TestInfo("130", 42),
         "DepthTexture2D"           : TestInfo("110", 42),
         "DepthTexture2DArray"      : TestInfo("130", 43).requireExtension("GL_EXT_texture_shadow_lod"),
-        "DepthTexture2DMS"         : TestInfo("150", 15).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
-        "DepthTexture2DMSArray"    : TestInfo("150", 16).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
+        "DepthTexture2DMS"         : TestInfo("150", 15), # bare Load supported since GLSL 1.50 (#11874)
+        "DepthTexture2DMSArray"    : TestInfo("150", 16), # bare Load supported since GLSL 1.50 (#11874)
         "DepthTexture3D"           : TestInfo(None,  43),
         "DepthTextureCube"         : TestInfo("130", 43).requireExtension("GL_EXT_texture_shadow_lod"),
         "DepthTextureCubeArray"    : TestInfo("400", 44).requireExtension("GL_EXT_texture_shadow_lod"),
