@@ -21,7 +21,7 @@ on:
         required: false
         type: string
         default: ""
-        description: "Extra slang-test options, separated by spaces (for example '-g3'). The nightly Slang options workflow uses them to run the tests with one more compiler option."
+        description: "Extra slang-test options, separated by spaces (for example '-g3'). The weekly Slang options workflow uses them to run the tests with one more compiler option."
       skip-list:
         required: false
         type: string

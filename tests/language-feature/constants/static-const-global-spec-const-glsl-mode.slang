@@ -1,4 +1,6 @@
-//TEST:SIMPLE_EX(filecheck=CHECK): -lang glsl tests/language-feature/constants/static-const-global-spec-const-glsl-mode.slang -target glsl -stage compute -entry main
+// TODO(#15025): Remove `no-downstream-validation` when #15025 is fixed.
+// The GLSL has a global `const` array with a specialization constant in the initializer.
+//TEST:SIMPLE_EX(filecheck=CHECK,no-downstream-validation): -lang glsl tests/language-feature/constants/static-const-global-spec-const-glsl-mode.slang -target glsl -stage compute -entry main
 
 // In GLSL mode a global `const` without `uniform`, `in`, `out` or `buffer` gets an implicit
 // `static`, so a `const` array over a `layout(constant_id)` constant reaches the same E31226

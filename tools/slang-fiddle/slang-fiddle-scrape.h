@@ -23,19 +23,17 @@ class Node : public Val
 public:
 };
 
-// Grouping Tokens and Trivia
-
+/// A token and its balanced-delimiter skip count, shared by copies of a parser cursor.
 class TokenWithTriviaNode : public RefObject
 {
 public:
     TokenType getType() const { return token.getTypeTag(); }
 
-    List<Token> leadingTrivia;
     Token token;
-    List<Token> trailingTrivia;
     Count skipCount = 0;
 };
 
+/// Refers to the token at one position in Fiddle's token stream.
 struct TokenWithTrivia
 {
 public:
@@ -59,10 +57,15 @@ public:
 
     Count getSkipCount() const { return node ? node->skipCount : 0; }
 
-    void setType(TokenType type) const { node->token.setTypeTag(type); }
-
-    List<Token> const& getLeadingTrivia() const { return node->leadingTrivia; }
-    List<Token> const& getTrailingTrivia() const { return node->trailingTrivia; }
+    /// Consumes the first `>` of a `>>` without moving the cursor.
+    ///
+    /// All cursors referring to the same node see the second `>` in its place.
+    void consumeFirstGreater() const
+    {
+        SLANG_RELEASE_ASSERT(getType() == TokenType::OpRsh);
+        auto token = node->token.as<OpRshToken>();
+        node->token = token.getPool()->splitRightShift(token);
+    }
 
     operator TokenWithTriviaNode*() { return node; }
 
@@ -168,6 +171,7 @@ class LogicalNamespaceBase : public LogicalContainerDecl
 class LogicalModule : public LogicalNamespaceBase
 {
 public:
+    TokenPool tokenPool;
 };
 
 class LogicalNamespace : public LogicalNamespaceBase
@@ -351,12 +355,15 @@ T* findDecl(ContainerDecl* outerDecl, UnownedStringSlice const& name)
 }
 
 
+/// Parse declarations from `inputSourceView` into `logicalModule`.
+///
+/// The result borrows lexical data from `logicalModule`. The caller keeps the module
+/// alive while using the returned syntax.
 RefPtr<SourceUnit> parseSourceUnit(
     SourceView* inputSourceView,
     LogicalModule* logicalModule,
     NamePool* namePool,
     DiagnosticSink* sink,
-    SourceManager* sourceManager,
     String outputFileName);
 
 bool hasAnyFiddleInvocations(SourceUnit* sourceUnit);

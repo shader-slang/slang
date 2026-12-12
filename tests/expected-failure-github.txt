@@ -19,3 +19,12 @@ tests/bugs/array-size-groupshared.slang (wgpu)
 tests/bugs/generic-groupshared.slang (wgpu)
 tests/compute/groupshared.slang (wgpu)
 tests/metal/groupshared-threadlocal-same-parameter.slang (wgpu)
+# Vulkan validation errors (VUID-VkShaderModuleCreateInfo-pCode-08737) that the debug layer
+# reports since slang-rhi stopped hiding them. The glsl tests should pass after the glslang
+# submodule update. The vk test is a Slang bug: it emits GLSL.std.450 Sin on a non-32-bit float.
+tests/cuda/firstbithigh-signedness.slang (glsl)
+tests/cuda/firstbithigh-signedness.slang.1 (glsl)
+tests/spirv/spec-constant-operations.slang.1 (glsl)
+tests/bugs/14321-struct-static-const-force-inline-uniform-arg.slang.4 (glsl)
+tests/llvm/jit-teardown-debug-info.slang (glsl)
+tests/autodiff/coopvec.slang (vk)

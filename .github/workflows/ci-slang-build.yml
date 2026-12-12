@@ -26,6 +26,14 @@ on:
         required: false
         type: boolean
         default: true
+      osx-architectures:
+        description: >-
+          Optional value for CMAKE_OSX_ARCHITECTURES, for example
+          "arm64;x86_64" to build a universal macOS binary. When empty,
+          CMake uses the host architecture.
+        required: false
+        type: string
+        default: ""
       save-sccache:
         description: "Save sccache to GitHub Actions cache (for sccache-populate on master)"
         required: false
@@ -159,6 +167,7 @@ jobs:
           INPUT_PLATFORM: ${{ inputs.platform }}
           INPUT_CONFIG: ${{ inputs.config }}
           INPUT_BUILD_LLVM: ${{ inputs.build-llvm }}
+          INPUT_OSX_ARCHITECTURES: ${{ inputs.osx-architectures }}
           INPUT_SAVE_SCCACHE: ${{ inputs.save-sccache }}
           INPUT_WARNINGS_AS_ERRORS: ${{ inputs.warnings-as-errors }}
         run: |
@@ -217,6 +226,12 @@ jobs:
               echo "ℹ️  No cache compiler launcher available"
             fi
 
+            # Optional macOS architecture list (for example "arm64;x86_64").
+            cmake_arch_defines=()
+            if [[ -n "$INPUT_OSX_ARCHITECTURES" ]]; then
+              cmake_arch_defines+=("-DCMAKE_OSX_ARCHITECTURES=$INPUT_OSX_ARCHITECTURES")
+            fi
+
             # When save-sccache is requested, sccache must be available
             if [[ "$INPUT_SAVE_SCCACHE" == "true" && -z "${sccache_path:-}" ]]; then
               echo "::error::save-sccache is true but sccache is not available"
@@ -236,7 +251,8 @@ jobs:
                 "-DSLANG_SLANG_LLVM_BINARY_URL=$(pwd)/build/dist-release/slang-llvm.zip" \
                 "-DCMAKE_COMPILE_WARNING_AS_ERROR=$INPUT_WARNINGS_AS_ERRORS" \
                 -DSLANG_IGNORE_ABORT_MSG=ON \
-                "${cmake_launcher_defines[@]}"
+                "${cmake_launcher_defines[@]}" \
+                "${cmake_arch_defines[@]}"
               cmake --workflow --preset "$INPUT_CONFIG"
             elif [[ "$INPUT_BUILD_LLVM" = "false" ]]; then
               # LLVM was explicitly not requested for this platform/config
@@ -247,7 +263,8 @@ jobs:
                 -DSLANG_SLANG_LLVM_FLAVOR=DISABLE \
                 "-DCMAKE_COMPILE_WARNING_AS_ERROR=$INPUT_WARNINGS_AS_ERRORS" \
                 -DSLANG_IGNORE_ABORT_MSG=ON \
-                "${cmake_launcher_defines[@]}"
+                "${cmake_launcher_defines[@]}" \
+                "${cmake_arch_defines[@]}"
               cmake --workflow --preset "$INPUT_CONFIG"
             else
               # Otherwise, use the "system" llvm we have just build or got from the
@@ -256,7 +273,8 @@ jobs:
                 -DSLANG_SLANG_LLVM_FLAVOR=USE_SYSTEM_LLVM \
                 "-DCMAKE_COMPILE_WARNING_AS_ERROR=$INPUT_WARNINGS_AS_ERRORS" \
                 -DSLANG_IGNORE_ABORT_MSG=ON \
-                "${cmake_launcher_defines[@]}"
+                "${cmake_launcher_defines[@]}" \
+                "${cmake_arch_defines[@]}"
               cmake --workflow --preset "$INPUT_CONFIG"
             fi
           fi
@@ -268,6 +286,28 @@ jobs:
           elif command -v ccache &> /dev/null; then
             echo "📊 ccache statistics (post-build):"
             ccache --show-stats || true
+          fi
+
+      - name: Verify macOS binaries contain the requested architectures
+        if: inputs.osx-architectures != ''
+        env:
+          INPUT_OSX_ARCHITECTURES: ${{ inputs.osx-architectures }}
+        run: |
+          # Each requested architecture must be a slice of the key binaries.
+          # The x86_64 slice cannot run on macOS 27 (no Rosetta 2), so we
+          # check its presence with lipo and run only the arm64 slice.
+          IFS=';' read -ra archs <<< "$INPUT_OSX_ARCHITECTURES"
+          for f in "build/${cmake_config}/bin/slangc" "build/${cmake_config}/lib/libslang-compiler.dylib"; do
+            test -f "$f" || { echo "::error::missing $f"; exit 1; }
+            have="$(lipo -archs "$f")"
+            echo "$f: $have"
+            for a in "${archs[@]}"; do
+              [[ " $have " == *" $a "* ]] || { echo "::error::$f lacks slice $a"; exit 1; }
+            done
+          done
+          # Run only the arm64 slice; the runner may have no Rosetta 2.
+          if [[ " ${archs[*]} " == *" arm64 "* ]]; then
+            arch -arm64 "build/${cmake_config}/bin/slangc" -version
           fi
 
       - name: Verify third-party notices ship in the metadata component

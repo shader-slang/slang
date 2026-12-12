@@ -3,6 +3,7 @@
 
 #include "slang-ir-inline.h"
 #include "slang-ir-insert-debug-value-store.h"
+#include "slang-ir-legalize-local-resource-arrays.h"
 #include "slang-ir-specialize-function-call.h"
 #include "slang-ir-specialize-resource-selections.h"
 #include "slang-ir-ssa-simplification.h"
@@ -1571,26 +1572,18 @@ static bool specializeResourceOutputs(
 
 bool specializeResourceUsage(IRModule* irModule, CodeGenContext* codeGenContext)
 {
-    // Simplification after specialization can remove intermediate loads and stores. We
-    // therefore apply selection, input, and output specialization until none of those steps
-    // changes the module.
-    //
-    // Output specialization records a function when callers cannot reconstruct its resource return
-    // or output parameter. We then try to inline direct calls to that function, simplify, and retry
-    // specialization. Once output inlining makes no progress, the D3D resource-input step
-    // tries to inline calls whose resource arguments do not have a recognized HLSL form.
     bool result = false;
     for (;;)
     {
         bool changed = true;
         HashSet<IRFunc*> unspecializableFuncs;
 
-        // We first apply selection, input, and output specialization without removing call
-        // boundaries. Simplification after each successful round exposes resource values hidden
-        // behind temporary loads and stores.
+        // Exhaust the rewrites that preserve call boundaries before trying to inline any calls.
         while (changed)
         {
-            changed = false;
+            // Splitting alone counts as progress. Its whole-variable stores need the
+            // simplification below even when no resource specialization succeeds this round.
+            changed = legalizeLocalResourceArrays(irModule, codeGenContext->getTargetReq());
             unspecializableFuncs.clear();
             changed |= specializeResourceSelections(codeGenContext, irModule);
             changed |= specializeResourceOutputs(codeGenContext, irModule, unspecializableFuncs);
@@ -1598,6 +1591,8 @@ bool specializeResourceUsage(IRModule* irModule, CodeGenContext* codeGenContext)
 
             if (changed)
             {
+                // Promoting the new variables exposes the stored resources directly to the
+                // selection, output, and parameter specializations in the next round.
                 simplifyIR(
                     irModule,
                     codeGenContext->getTargetProgram(),
