@@ -64,6 +64,7 @@
 #include "slang/ir-passes/slang-ir-explicit-ownership.h"
 #include "slang/ir-passes/slang-ir-fix-entrypoint-callsite.h"
 #include "slang/ir-passes/slang-ir-float-non-uniform-resource-index.h"
+#include "slang/ir-passes/slang-ir-fold-fieldwise-initialization.h"
 #include "slang/ir-passes/slang-ir-fold-retain-release.h"
 #include "slang/ir-passes/slang-ir-fuse-satcoop.h"
 #include "slang/ir-passes/slang-ir-glsl-legalize.h"
@@ -1176,12 +1177,13 @@ Result linkAndOptimizeIR(
     validateIRModuleIfEnabled(codeGenContext, irModule);
 
     // Lowering marks where each local variable that can hold a class reference goes out of
-    // scope, for the ownership pass below. Whether a variable of a generic or an interface type
-    // holds one is known only after specialization, so shader code has such markers too. A
-    // target that cannot represent class instances has no reference to release, so we remove
-    // its markers here, before any other pass sees them.
+    // scope, and encloses each full expression whose temporaries can hold one in a temp scope,
+    // for the ownership pass below. Whether a value of a generic or an interface type holds
+    // one is known only after specialization, so shader code has such markers and scopes too.
+    // A target that cannot represent class instances has no reference to release, so we remove
+    // them here, before any other pass sees them.
     if (!doesTargetSupportClassInstances(targetRequest))
-        SLANG_PASS(removeKeepAliveMarkers);
+        SLANG_PASS(removeLifetimeMarkers);
 
     // Scan the IR module and determine which lowering/legalization passes are needed.
     RequiredLoweringPassSet& requiredLoweringPassSet = codeGenContext->getRequiredLoweringPassSet();
@@ -1771,6 +1773,15 @@ Result linkAndOptimizeIR(
     if (requiredLoweringPassSet.optionalType)
         SLANG_PASS(lowerOptionalType, sink);
 
+    // A struct variable that holds a class reference may be assigned one field at a time, which
+    // leaves it in memory, where `insertExplicitOwnership` has to give it null references first
+    // and release them at each store. When the first accesses of the variable assign every
+    // field, those stores amount to one store of a `makeStruct`, which the simplifications below
+    // promote to a value. The struct types list their fields now that `Optional` is lowered, and
+    // without a class type no variable holds a class reference.
+    if (requiredLoweringPassSet.classReferenceCheck)
+        SLANG_PASS(foldFieldwiseInitialization);
+
     // Lower `Result<T,E>` types into ordinary struct types. This must happen
     // after specialization, since otherwise incompatible copies of the lowered
     // result structure are generated.
@@ -1956,13 +1967,18 @@ Result linkAndOptimizeIR(
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
 
-    // Lowering marks every local variable that can hold a class reference after specialization.
-    // Most of those variables turn out to hold a value whose release the program cannot observe,
+    // Lowering marks every local variable that can hold a class reference after specialization,
+    // and holds every temporary that can hold one in the temp scope of its full expression.
+    // Most of those values turn out to hold nothing whose release the program can observe,
     // such as an `int` or an empty struct. Every type that can hold a reference is a struct, an
-    // array or a class by now, so we can tell which markers the ownership pass needs, and we
-    // remove the others before type legalization takes their values apart.
+    // array or a class by now, so we can tell which markers and which holds the ownership pass
+    // needs. We turn those holds into local variables with markers of their own, and remove
+    // the other holds and markers, before type legalization takes their values apart.
     if (doesTargetSupportClassInstances(targetRequest))
+    {
+        SLANG_PASS(materializeTempScopes);
         SLANG_PASS(removeUnobservableKeepAliveMarkers);
+    }
 
     // Expand captured parameters for CUDA (including PTX and OptiX) and Metal after tuple
     // lowering, before aggregate parameters are converted to references. Keep the other target

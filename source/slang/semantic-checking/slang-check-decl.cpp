@@ -2744,6 +2744,26 @@ void SemanticsDeclHeaderVisitor::checkPushConstantBufferType(VarDeclBase* varDec
     }
 }
 
+/// Return an `ExtractExistentialType` that `val` refers to, or null if `val` refers to none.
+/// Such a type stands for the concrete type inside a value of an interface type.
+static ExtractExistentialType* findOpenedExistentialType(Val* val, HashSet<Val*>& ioVisitedVals)
+{
+    // A `Val` can refer to another one through many operands, as `Pair<T, T>` refers to `T`
+    // twice, so we search each `Val` only once.
+    if (!val || !ioVisitedVals.add(val))
+        return nullptr;
+    if (auto openedType = as<ExtractExistentialType>(val))
+        return openedType;
+    for (Index i = 0; i < val->getOperandCount(); i++)
+    {
+        if (val->m_operands[i].kind != ValNodeOperandKind::ValNode)
+            continue;
+        if (auto openedType = findOpenedExistentialType(val->getOperand(i), ioVisitedVals))
+            return openedType;
+    }
+    return nullptr;
+}
+
 void SemanticsDeclHeaderVisitor::deriveVarTypeFromInitExpr(VarDeclBase* varDecl)
 {
     SemanticsContext contextToUse = withDeclToExcludeFromLookup(varDecl);
@@ -2761,9 +2781,25 @@ void SemanticsDeclHeaderVisitor::deriveVarTypeFromInitExpr(VarDeclBase* varDecl)
     if (parentFunc != m_parentFunc)
         contextToUse = contextToUse.withParentFunc(parentFunc);
 
-    SemanticsVisitor subVisitor(contextToUse);
+    // Consider `let product = getMaker().shared();`, where `getMaker()` returns a value of an
+    // interface type and `shared` returns a `Ref<Product>` of the associated type `Product`.
+    // Checking the call moves the result of `getMaker()` into a temporary `tmp`, and the type
+    // of `product` is the `Product` of the concrete type inside `tmp`.
+    //
+    // We check the initial value in an `ExprLocalScope` of its own, `initExprScope`, which
+    // records the binding `LetExpr(tmp = getMaker(), ...)` of the temporary.
+    ExprLocalScope initExprScope;
+    SemanticsVisitor subVisitor(contextToUse.withExprLocalScope(&initExprScope));
     initExpr = subVisitor.CheckExpr(initExpr);
+
+    // Opening the reference gives `OpenRefExpr(tmp.shared())`, which no `LetExpr` wraps yet.
     initExpr = maybeOpenRef(initExpr);
+
+    // Wrapping that expression in the bindings of the scope gives
+    // `LetExpr(tmp = getMaker(), OpenRefExpr(tmp.shared()))`. The `LetExpr`s are still the
+    // outermost expressions, which is where lowering finds the temporaries that it lowers
+    // before the type of the variable.
+    initExpr = initExprScope.wrapWithBindings(initExpr);
 
     // TODO: We might need some additional steps here to ensure
     // that the type of the expression is one we are okay with
@@ -2773,6 +2809,25 @@ void SemanticsDeclHeaderVisitor::deriveVarTypeFromInitExpr(VarDeclBase* varDecl)
 
     varDecl->initExpr = initExpr;
     varDecl->type.type = initExpr->type;
+
+    // The inferred type can depend on the concrete type of a value of an interface type, as
+    // the type of `product` does above. A non-static local variable can have such a type,
+    // because its function computes that value before it declares the variable. The type of
+    // a global variable, a `static` variable or a field is used outside the code that
+    // evaluates the initial value, where that value does not exist, so we diagnose a
+    // declaration like `static let gProduct = getMaker().make(1);`.
+    const bool isNonStaticLocalVar =
+        isLocalVar(varDecl) && !varDecl->hasModifier<HLSLStaticModifier>();
+    if (!isNonStaticLocalVar)
+    {
+        HashSet<Val*> visitedVals;
+        if (auto openedType = findOpenedExistentialType(varDecl->type.type, visitedVals))
+        {
+            getSink()->diagnose(Diagnostics::InferredVarTypeDependsOnInterfaceValue{
+                .interfaceType = openedType->getOriginalInterfaceType(),
+                .decl = varDecl});
+        }
+    }
 
     varDecl->setCheckState(DeclCheckState::DefinitionChecked);
     _validateCircularVarDefinition(varDecl);
@@ -4007,9 +4062,9 @@ static bool _initExprIsRuntimeValue(ASTBuilder* astBuilder, Expr* expr)
 
 /// Return whether `varDecl`, whose type holds class references of kind `heldKind`, is left
 /// without the initializer it requires (E30044 and E30045). A required class reference is never
-/// null, so a variable such as `Counter c;`, `Counter counters[2];` or the member
-/// `static Counter shared;` would refer to no object. An optional reference is `none` or refers
-/// to an object, so `Optional<Counter> counters[2];` would hold neither.
+/// null, so a global such as `static Counter shared;` would refer to no object. An optional
+/// reference is `none` or refers to an object, so `static Optional<Counter> counters[2];` would
+/// hold neither.
 static bool isMissingRequiredClassReferenceInitializer(
     VarDeclBase* varDecl,
     HeldClassReferenceKind heldKind)
@@ -4043,6 +4098,14 @@ static bool isMissingRequiredClassReferenceInitializer(
     // A global shader parameter gets its value from the application, and type layout reports
     // that a class cannot be a shader parameter.
     if (isGlobalShaderParameter(varDecl))
+        return false;
+
+    // A local variable may be declared first and assigned later, as in
+    // `Counter c; if (flag) c = a; else c = b;`. `checkClassReferenceInitialization` follows the
+    // paths of the function after lowering and reports each read that an assignment does not
+    // precede. A global or a `static` variable has no single path of assignments to follow, so
+    // it needs its initializer.
+    if (isLocalVar(varDecl) && !varDecl->hasModifier<HLSLStaticModifier>())
         return false;
 
     return true;
@@ -4230,9 +4293,9 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
 
     // The check comes after implicit default construction, because a default constructor is a
     // valid way to initialize a class reference: the explicit one of a struct assigns its
-    // class-typed fields, and the one of `Optional` yields `none`. A variable that implicit
-    // default construction does not reach, such as `Optional<Counter> counters[2];`, has no
-    // initializer here and is reported.
+    // class-typed fields, and the one of `Optional` yields `none`. A global that implicit
+    // default construction does not reach, such as `static Optional<Counter> counters[2];`, has
+    // no initializer here and is reported.
     if (isMissingRequiredClassReferenceInitializer(varDecl, heldClassReferenceKind))
     {
         if (heldClassReferenceKind == HeldClassReferenceKind::Required)
@@ -5705,6 +5768,14 @@ Type* unwrapModifiedType(Type* type)
     }
 }
 
+DeclRef<StructDecl> getActualCompositeStructDecl(Type* type)
+{
+    type = unwrapModifiedType(type);
+    if (as<OptionalType>(type) || as<ArrayExpressionType>(type) || as<TupleType>(type))
+        return DeclRef<StructDecl>();
+    return isDeclRefTypeOf<StructDecl>(type);
+}
+
 static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     ASTBuilder* astBuilder,
     Type* type,
@@ -5784,7 +5855,7 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
         for (Index i = 0; i < tupleType->getMemberCount(); i++)
             addMember(tupleType->getMember(i));
     }
-    else if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
+    else if (auto structDeclRef = getActualCompositeStructDecl(type))
     {
         // A struct that inherits from another struct holds the fields of its base as well. A
         // builtin type such as `int`, `float3` or `Texture2D` is a struct without fields.

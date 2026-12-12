@@ -10,9 +10,8 @@
 // - Target version for negative test:     410
 //
 
-// Compute test disabled, see https://github.com/shader-slang/slang/issues/10490
 //TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_420
-//DISABLE_TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
+//TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
 //TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_410
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer

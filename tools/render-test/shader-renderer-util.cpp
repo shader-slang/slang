@@ -188,7 +188,16 @@ inline int calcNumMipLevels(TextureType type, Extent3D size)
 
     if (isMS)
     {
-        textureDesc.usage |= TextureUsage::RenderTarget;
+        // A multisample texture is filled by a clear, because a copy cannot write to it. A color
+        // texture is cleared as a render target, and a depth texture as a depth-stencil target.
+        if (formatInfo.kind == FormatKind::DepthStencil)
+        {
+            textureDesc.usage |= TextureUsage::DepthStencil;
+        }
+        else
+        {
+            textureDesc.usage |= TextureUsage::RenderTarget;
+        }
         textureOut = device->createTexture(textureDesc);
         clearTexture(textureOut.get(), inputDesc.content, device);
     }
@@ -248,6 +257,7 @@ inline int calcNumMipLevels(TextureType type, Extent3D size)
     switch (formatInfo.kind)
     {
     case FormatKind::Float:
+    case FormatKind::Normalized:
         {
             float clearValue[4] = {0.0f, 0.0f, 0.0f, 0.0f};
             switch (content)
@@ -289,28 +299,6 @@ inline int calcNumMipLevels(TextureType type, Extent3D size)
                 return SLANG_FAIL;
             }
             commandEncoder->clearTextureUint(texture, range, clearValue);
-            break;
-        }
-    case FormatKind::Normalized:
-        {
-            int32_t clearValue[4] = {0, 0, 0, 0};
-            switch (content)
-            {
-            case InputTextureContent::Zero:
-                // clearValue is already all zeros
-                break;
-            case InputTextureContent::One:
-                clearValue[0] = clearValue[1] = clearValue[2] = clearValue[3] = 1;
-                break;
-            case InputTextureContent::ChessBoard:
-            case InputTextureContent::Gradient:
-                // For chessboard or gradient, we can't use a single clear value
-                // Instead, we should use a compute shader or multiple draw calls
-                SLANG_ASSERT(!"ChessBoard or Gradient content type is not supported for "
-                              "multisampled textures - requires compute shader implementation");
-                return SLANG_FAIL;
-            }
-            commandEncoder->clearTextureSint(texture, range, clearValue);
             break;
         }
     case FormatKind::DepthStencil:

@@ -5772,6 +5772,11 @@ ${
         const char* glslIntrinsicOffset = "$cimageLoad($0, ($1)+($2))$z";
         const char* glslIntrinsicMS = "$cimageLoad($0, $1, $2)$z";
         const char* glslIntrinsicMSOffset = "$cimageLoad($0, ($1)+($3), $2)$z";
+        // GLSL emits a rasterizer-ordered texture as a plain `image`, whose ordered access also
+        // needs the fragment shader interlock extension.
+        const char* glslImageRequirement = access == kCoreModule_ResourceAccessRasterizerOrdered
+            ? "[require(glsl, GL_ARB_shader_image_load_store, GL_ARB_fragment_shader_interlock)]"
+            : "[require(glsl, GL_ARB_shader_image_load_store)]";
 $}
 
 __generic<T:ITexelElement, Shape: __ITextureShape, let isArray:int, let sampleCount:int, let isShadow:int, let format:int>
@@ -5790,7 +5795,7 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
     [__readNone]
     [ForceInline]
     [require(cpp_cuda_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     T Load(vector<int, Shape.dimensions+isArray> location)
     {
         __target_switch
@@ -5921,7 +5926,7 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
     [__readNone]
     [ForceInline]
     [require(cpp_hlsl_spirv, texture_sm_4_1)]
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     T Load(vector<int, Shape.dimensions+isArray> location, vector<int, Shape.dimensions+isArray> offset)
     {
         __target_switch
@@ -5958,7 +5963,7 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
     ${
         } // if (access != kCoreModule_ResourceAccessWriteOnly)
     $}
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     void __glslImageStore(vector<int, Shape.dimensions+isArray> location, T value)
     {
         __intrinsic_asm "imageStore($0, $1, $V2)";
@@ -6075,7 +6080,7 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
         {
     $}
     [require(cpp_cuda_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     __subscript(vector<uint, Shape.dimensions+isArray> location) -> T
     {
         [__readNone]
@@ -6137,7 +6142,7 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
     [__readNone]
     [ForceInline]
     [require(cpp_hlsl_spirv_wgsl, texture_sm_4_1_compute_fragment)]
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex)
     {
         __target_switch
@@ -6163,7 +6168,7 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
     [__readNone]
     [ForceInline]
     [require(cpp_hlsl_spirv, texture_sm_4_1_compute_fragment)]
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex, vector<int, Shape.dimensions+isArray> offset)
     {
         __target_switch
@@ -6197,7 +6202,7 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
         }
     }
 
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     void __glslImageStore(vector<int, Shape.dimensions+isArray> location, int sampleIndex, T value)
     {
         __intrinsic_asm "imageStore($0, $1, $2, $V3)";
@@ -6206,7 +6211,7 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
     // Metal is in the target list so that a write to a multisampled texture reports error E41404
     // ("cannot write to multisampled texture") instead of a generic unavailable-feature error.
     [require(cpp_hlsl_metal_spirv_wgsl, texture_sm_4_1_compute_fragment)]
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     __subscript(vector<uint, Shape.dimensions+isArray> location, int sampleIndex) -> T
     {
         [__readNone]
@@ -11906,6 +11911,16 @@ internal T __wgsl_firstTrailingBit<T>(T value)
     }
 }
 
+// GLSL `findMSB` accepts only 32-bit `int` and `uint`. The scalar `firstbithigh` widens
+// narrower integers and splits 64-bit integers before it calls this function.
+internal uint __glsl_findMSB<T : __BuiltinIntegerType>(T value)
+{
+    __target_switch
+    {
+    case glsl: __intrinsic_asm "findMSB";
+    }
+}
+
 /// Find first set bit starting at high bit and working down.
 /// @param value The value to find set bits in.
 /// @return The bit index number of the most significant bit,
@@ -11925,7 +11940,35 @@ uint firstbithigh<T : __BuiltinIntegerType>(T value)
     case cpp: __intrinsic_asm "$P_firstbithigh($0)";
     case cuda: __intrinsic_asm "$P_firstbithigh($0)";
     case glsl:
-        __intrinsic_asm "findMSB";
+        if (T is int || T is uint)
+        {
+            return __glsl_findMSB(value);
+        }
+        else if (T is int8_t || T is int16_t)
+        {
+            return __glsl_findMSB(__intCast<int>(value));
+        }
+        else if (T is uint8_t || T is uint16_t)
+        {
+            return __glsl_findMSB(__intCast<uint>(value));
+        }
+        else
+        {
+            uint64_t val = __intCast<uint64_t>(value);
+            if (__isSignedInt<T>() && value < T(0))
+                val = ~val;
+
+            uint2 halves = __asuint2(val);
+            uint highestBitHalf = halves.y != 0 ? halves.y : halves.x;
+            uint count = __glsl_findMSB(highestBitHalf);
+
+            if (count == ~0u)
+                return uint(-1);
+
+            if (halves.y != 0)
+                count += 32;
+            return count;
+        }
     case hlsl: __intrinsic_asm "firstbithigh";
     case metal:
         {
@@ -11999,7 +12042,7 @@ vector<uint, N> firstbithigh<T : __BuiltinIntegerType, let N : int>(vector<T, N>
 {
     __target_switch
     {
-    case glsl: __intrinsic_asm "findMSB";
+    case glsl: VECTOR_MAP_UNARY(uint, N, firstbithigh, value);
     case hlsl: __intrinsic_asm "firstbithigh";
     case spirv:
         if (T is int)
@@ -34370,8 +34413,10 @@ CoopVec<T, N> step<T : __BuiltinFloatingPointType, let N : int>(CoopVec<T, N> ed
     }
 }
 
-// Provide CoopVec trig overloads needed by common differentiable math. HLSL/SPIR-V
-// lower natively when available; the fallback preserves element-wise semantics.
+// Provide CoopVec trig overloads needed by common differentiable math. HLSL lowers
+// natively when available. SPV_NV_cooperative_vector does not allow the GLSL.std.450
+// Sin and Cos instructions on cooperative vectors, so SPIR-V uses the element-wise
+// fallback, which preserves element-wise semantics.
 [require(cooperative_vector)]
 CoopVec<T, N> sin<T : __BuiltinFloatingPointType, let N : int>(CoopVec<T, N> x)
 {
@@ -34379,11 +34424,6 @@ CoopVec<T, N> sin<T : __BuiltinFloatingPointType, let N : int>(CoopVec<T, N> x)
     {
     case hlsl:
         __intrinsic_asm "sin($0)";
-    case spirv:
-        return spirv_asm
-        {
-            result:$$CoopVec<T, N> = OpExtInst glsl450 Sin $x;
-        };
     default:
         CoopVec<T, N> ret;
         for(int i = 0; i < N; ++i)
@@ -34399,11 +34439,6 @@ CoopVec<T, N> cos<T : __BuiltinFloatingPointType, let N : int>(CoopVec<T, N> x)
     {
     case hlsl:
         __intrinsic_asm "cos($0)";
-    case spirv:
-        return spirv_asm
-        {
-            result:$$CoopVec<T, N> = OpExtInst glsl450 Cos $x;
-        };
     default:
         CoopVec<T, N> ret;
         for(int i = 0; i < N; ++i)

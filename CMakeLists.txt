@@ -186,6 +186,21 @@ if(SLANG_ENABLE_TSAN AND WIN32)
     message(FATAL_ERROR "SLANG_ENABLE_TSAN is not supported on Windows.")
 endif()
 option(SLANG_ENABLE_COVERAGE "Enable code coverage instrumentation")
+# CI builds that use sccache turn this internal option OFF. GitHub limits the
+# Actions cache that holds the sccache data to 10 GB for the repository. The
+# objects of the Slang sources change with almost every commit, so old versions
+# pile up in that cache until it is full. With the option OFF, the Slang targets
+# get a compiler flag that sccache refuses to cache (see
+# cmake/CompilerFlags.cmake). sccache then keeps only the third-party code,
+# which changes rarely. The option has no effect on MSVC: there, the
+# /d1trimfile flag already stops sccache from caching the Slang sources,
+# whatever the value of the option. The option is not meant for release builds
+# or for local use.
+advanced_option(
+    SLANG_INTERNAL_CACHE_SLANG_SOURCES
+    "Internal CI setting: let a compiler cache such as sccache cache the Slang sources; CI turns it OFF"
+    ON
+)
 option(
     SLANG_ENABLE_TIME_TRACE
     "Enable Clang time trace profiling for build analysis"

@@ -1,5 +1,9 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv
-//TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type
+// glslang emits SPIR-V 1.0 by default. SPIR-V before 1.4 does not allow `OpSpecConstantOp`
+// conversions such as `UConvert` without the Kernel capability, so the glsl target asks for 1.4. The option -Wno-41012 hides the warning
+// about the implicit profile upgrade.
+//TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=BUF):-output-using-type -capability spirv_1_4 -Xslang -Wno-41012
 
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;

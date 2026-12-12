@@ -93,6 +93,10 @@ jobs:
             "sccache-linux-gcc-x86_64-debug-${CURRENT_COMMIT}"
             "sccache-macos-clang-aarch64-release-${CURRENT_COMMIT}"
             "sccache-macos-clang-aarch64-debug-${CURRENT_COMMIT}"
+            "sccache-macos-clang-x86_64-release-${CURRENT_COMMIT}"
+            "sccache-macos-clang-x86_64-debug-${CURRENT_COMMIT}"
+            "sccache-macos-clang-aarch64-macos27-universal-release-${CURRENT_COMMIT}"
+            "sccache-macos-clang-aarch64-macos27-universal-debug-${CURRENT_COMMIT}"
             "sccache-linux-gcc-aarch64-release-${CURRENT_COMMIT}"
             "sccache-linux-gcc-aarch64-debug-${CURRENT_COMMIT}"
             "sccache-windows-cl-x86_64-release-${CURRENT_COMMIT}"
@@ -471,6 +475,91 @@ jobs:
       runs-on: '["macos-latest"]'
       warnings-as-errors: true
       build-llvm: true
+      save-sccache: true
+
+  # The macOS variants below mirror the build-macos-* jobs in ci.yml that use
+  # build-llvm: false. They have their own cache keys, so each needs its own
+  # entry here; without one a pull request build starts with a cold cache.
+  build-macos-x86_64-release:
+    needs: [check-changes]
+    if: >-
+      !cancelled() && needs.check-changes.result == 'success' &&
+      needs.check-changes.outputs.should-build == 'true'
+    uses: ./.github/workflows/ci-slang-build.yml
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      os: macos
+      compiler: clang
+      platform: x86_64
+      config: release
+      runs-on: '["macos-latest"]'
+      warnings-as-errors: true
+      build-llvm: false
+      osx-architectures: "x86_64"
+      save-sccache: true
+
+  build-macos-x86_64-debug:
+    needs: [check-changes]
+    if: >-
+      !cancelled() && needs.check-changes.result == 'success' &&
+      needs.check-changes.outputs.should-build == 'true'
+    uses: ./.github/workflows/ci-slang-build.yml
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      os: macos
+      compiler: clang
+      platform: x86_64
+      config: debug
+      runs-on: '["macos-latest"]'
+      warnings-as-errors: true
+      build-llvm: false
+      osx-architectures: "x86_64"
+      save-sccache: true
+
+  build-macos-27-universal-release:
+    needs: [check-changes]
+    if: >-
+      !cancelled() && needs.check-changes.result == 'success' &&
+      needs.check-changes.outputs.should-build == 'true'
+    uses: ./.github/workflows/ci-slang-build.yml
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: release
+      runs-on: '["xcode-27"]'
+      warnings-as-errors: true
+      build-llvm: false
+      osx-architectures: "arm64;x86_64"
+      sccache-key-suffix: -macos27-universal
+      save-sccache: true
+
+  build-macos-27-universal-debug:
+    needs: [check-changes]
+    if: >-
+      !cancelled() && needs.check-changes.result == 'success' &&
+      needs.check-changes.outputs.should-build == 'true'
+    uses: ./.github/workflows/ci-slang-build.yml
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: debug
+      runs-on: '["xcode-27"]'
+      warnings-as-errors: true
+      build-llvm: false
+      osx-architectures: "arm64;x86_64"
+      sccache-key-suffix: -macos27-universal
       save-sccache: true
 
   build-linux-aarch64-release:

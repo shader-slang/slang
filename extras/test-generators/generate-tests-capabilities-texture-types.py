@@ -109,12 +109,20 @@ class TestInfo:
         self.disableComputeForIssue = None
         self.disableNegativeTestForIssue = None
         self.requiredExtension = None
+        self.negativeWithoutExtension = False
 
     # Add an extension to the profile of the positive and negative tests. Use it
     # when the type needs a GLSL extension that no GLSL version includes. The
     # negative test has the extension too, so only the GLSL version can make it fail.
     def requireExtension(self, extension):
         self.requiredExtension = extension
+        return self
+
+    # Make the negative test use the version of the positive test, without the extension
+    # that requireExtension() adds. Use it when the extension, and not the GLSL version,
+    # is what the type needs. Call it after requireExtension().
+    def negativeTestWithoutExtension(self):
+        self.negativeWithoutExtension = True
         return self
 
     # Mark the test completely skipped due to a bug
@@ -277,8 +285,8 @@ def getGlslTests(nameSuffix, simpleTarget, computeTestTarget):
         "Texture1DArray<float4>"   : TestInfo("130", 2),
         "Texture2D<float4>"        : TestInfo("110", 2),
         "Texture2DArray<float4>"   : TestInfo("130", 3),
-        "Texture2DMS<float4>"      : TestInfo("150", 13).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
-        "Texture2DMSArray<float4>" : TestInfo("150", 14).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
+        "Texture2DMS<float4>"      : TestInfo("150", 13), # bare Load supported since GLSL 1.50 (#11874)
+        "Texture2DMSArray<float4>" : TestInfo("150", 14), # bare Load supported since GLSL 1.50 (#11874)
         "Texture3D<float4>"        : TestInfo("110", 3),
         "TextureCube<float4>"      : TestInfo("110", 3),
         "TextureCubeArray<float4>" : TestInfo("400", 4),
@@ -287,8 +295,8 @@ def getGlslTests(nameSuffix, simpleTarget, computeTestTarget):
         "DepthTexture1DArray"      : TestInfo("130", 42),
         "DepthTexture2D"           : TestInfo("110", 42),
         "DepthTexture2DArray"      : TestInfo("130", 43).requireExtension("GL_EXT_texture_shadow_lod"),
-        "DepthTexture2DMS"         : TestInfo("150", 15).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
-        "DepthTexture2DMSArray"    : TestInfo("150", 16).disableComputeTest(8786), # bare Load supported since GLSL 1.50 (#11874)
+        "DepthTexture2DMS"         : TestInfo("150", 15), # bare Load supported since GLSL 1.50 (#11874)
+        "DepthTexture2DMSArray"    : TestInfo("150", 16), # bare Load supported since GLSL 1.50 (#11874)
         "DepthTexture3D"           : TestInfo(None,  43),
         "DepthTextureCube"         : TestInfo("130", 43).requireExtension("GL_EXT_texture_shadow_lod"),
         "DepthTextureCubeArray"    : TestInfo("400", 44).requireExtension("GL_EXT_texture_shadow_lod"),
@@ -297,8 +305,8 @@ def getGlslTests(nameSuffix, simpleTarget, computeTestTarget):
         "RWTexture1DArray<float4>"   : TestInfo("420", 12),
         "RWTexture2D<float4>"        : TestInfo("420", 12),
         "RWTexture2DArray<float4>"   : TestInfo("420", 13),
-        "RWTexture2DMS<float4>"      : TestInfo("420", 15).disableComputeTest(10490),
-        "RWTexture2DMSArray<float4>" : TestInfo("420", 16).disableComputeTest(10490),
+        "RWTexture2DMS<float4>"      : TestInfo("420", 15),
+        "RWTexture2DMSArray<float4>" : TestInfo("420", 16),
         "RWTexture3D<float4>"        : TestInfo("420", 13),
 
         "WTexture1D<float4>"        : TestInfo("420", 21),
@@ -310,11 +318,11 @@ def getGlslTests(nameSuffix, simpleTarget, computeTestTarget):
         "FeedbackTexture2D<SAMPLER_FEEDBACK_MIN_MIP>"      : TestInfo(None,  32),
         "FeedbackTexture2DArray<SAMPLER_FEEDBACK_MIN_MIP>" : TestInfo(None,  33),
 
-        "RasterizerOrderedTexture1D<float4>"        : TestInfo("450", 21).disableComputeTest(8787).disableNegativeTest(8908), # note: this feature requires ARB_fragment_shader_interlock
-        "RasterizerOrderedTexture1DArray<float4>"   : TestInfo("450", 22).disableComputeTest(8787).disableNegativeTest(8908), # note: this feature requires ARB_fragment_shader_interlock
-        "RasterizerOrderedTexture2D<float4>"        : TestInfo("450", 22).disableComputeTest(8787).disableNegativeTest(8908), # note: this feature requires ARB_fragment_shader_interlock
-        "RasterizerOrderedTexture2DArray<float4>"   : TestInfo("450", 23).disableComputeTest(8787).disableNegativeTest(8908), # note: this feature requires ARB_fragment_shader_interlock
-        "RasterizerOrderedTexture3D<float4>"        : TestInfo("450", 23).disableComputeTest(8787).disableNegativeTest(8908), # note: this feature requires ARB_fragment_shader_interlock
+        "RasterizerOrderedTexture1D<float4>"        : TestInfo("450", 21).disableComputeTest(8787).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
+        "RasterizerOrderedTexture1DArray<float4>"   : TestInfo("450", 22).disableComputeTest(8787).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
+        "RasterizerOrderedTexture2D<float4>"        : TestInfo("450", 22).disableComputeTest(8787).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
+        "RasterizerOrderedTexture2DArray<float4>"   : TestInfo("450", 23).disableComputeTest(8787).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
+        "RasterizerOrderedTexture3D<float4>"        : TestInfo("450", 23).disableComputeTest(8787).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
     }
 
     return (backend, tests)
@@ -406,6 +414,13 @@ def generateSingleTest(filepath, backend, testType, testInfo):
     if negativeTestTarget is not None:
         negativeTestTargetVersion = negativeTestTarget[0]
 
+    # The negative test of a type that needs an extension uses the version of the positive
+    # test and no extension.
+    if testInfo.negativeWithoutExtension:
+        assert testInfo.requiredExtension is not None and positiveTestTarget is not None
+        negativeTestTarget = positiveTestTarget
+        negativeTestTargetVersion = positiveTestTargetVersion
+
     # Determine test targets
     positiveSimpleTestTarget = "None"
     positiveComputeTestTarget = "None"
@@ -425,7 +440,7 @@ def generateSingleTest(filepath, backend, testType, testInfo):
 
     if negativeTestTarget is not None:
         negativeSimpleTestTarget = negativeTestTarget[1]
-        if testInfo.requiredExtension is not None:
+        if testInfo.requiredExtension is not None and not testInfo.negativeWithoutExtension:
             negativeSimpleTestTarget += f"+{testInfo.requiredExtension}"
     else:
         disableNegativeSimpleTestPrefix = "DISABLE_"
