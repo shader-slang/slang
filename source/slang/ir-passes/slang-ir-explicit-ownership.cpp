@@ -114,7 +114,7 @@ struct NullReferencePolicy : DefaultConstructLeafPolicy
 
     IRInst* emitLeafValue(IRBuilder& builder, IRType* type) const override
     {
-        if (unwrapAttributedType(type)->getOp() == kIROp_ClassType)
+        if (unwrapAttributedType(type)->getOp() == kIROp_ClassRefType)
             return builder.getNullPtrValue(type);
 
         // The builder also asks about every other type it has no default value for, such as
@@ -197,7 +197,7 @@ struct ExplicitOwnershipPass
         //         __deinit { socket.close(); }
         //     }
         //
-        //     func Connection.$destroy(%this : Connection)
+        //     func Connection.$destroy(%this : ClassRef(Connection))
         //     {
         //         beginDeinit(%this)
         //         call Connection.$deinit(%this)
@@ -220,12 +220,13 @@ struct ExplicitOwnershipPass
         // destroy the object it refers to in turn; each back end decides how deep such nested
         // destruction may go before it defers objects to a worklist.
         auto object = freeObject->getOperand(0);
-        auto classType = cast<IRClassType>(unwrapAttributedType(object->getDataType()));
+        auto classDataType = getReferencedClassDataType(object->getDataType());
+        SLANG_RELEASE_ASSERT(classDataType);
 
         IRBuilder builder(m_module);
         builder.setInsertBefore(freeObject);
 
-        for (auto field : classType->getFields())
+        for (auto field : classDataType->getFields())
         {
             auto fieldType = field->getFieldType();
             if (!holdsCountedReferences(m_context, fieldType))
@@ -1067,7 +1068,7 @@ struct ExplicitOwnershipPass
         List<IRGlobalVar*> globalVars;
         for (auto inst : m_module->getGlobalInsts())
         {
-            if (as<IRClassType>(inst))
+            if (as<IRClassDataType>(inst))
                 hasClassType = true;
             else if (auto func = as<IRFunc>(inst))
             {
@@ -1133,7 +1134,7 @@ bool holdsCountedReferences(ExplicitOwnershipContext& context, IRType* type)
         {
             return doesTypeOrAnyNestedComponentSatisfyPredicate(
                 type,
-                [](IRType* candidate) { return candidate->getOp() == kIROp_ClassType; });
+                [](IRType* candidate) { return candidate->getOp() == kIROp_ClassRefType; });
         });
 }
 
@@ -1163,7 +1164,7 @@ bool holdsComReferences(ExplicitOwnershipContext& context, IRType* type)
 
 /// Return whether the class `classType` has a deinitializer, which destroying an object of the
 /// class runs.
-static bool hasDeinitializer(IRClassType* classType)
+static bool hasDeinitializer(IRClassDataType* classType)
 {
     // The destroy function of a class is the one place that says what destroying an object of
     // the class does. The front end emits it with a `beginDeinit` in front of the call of the
@@ -1188,13 +1189,13 @@ static bool hasDeinitializer(IRClassType* classType)
 static bool mayRunDeinitializerOnRelease(
     ExplicitOwnershipContext& context,
     IRType* type,
-    HashSet<IRClassType*>& visitedClasses)
+    HashSet<IRClassDataType*>& visitedClasses)
 {
     return doesTypeOrAnyNestedComponentSatisfyPredicate(
         type,
         [&](IRType* candidate)
         {
-            auto classType = as<IRClassType>(candidate);
+            auto classType = getReferencedClassDataType(candidate);
             if (!classType)
                 return false;
 
@@ -1225,7 +1226,7 @@ bool canReleaseRunUserCode(ExplicitOwnershipContext& context, IRType* type)
         type,
         [&]()
         {
-            HashSet<IRClassType*> visitedClasses;
+            HashSet<IRClassDataType*> visitedClasses;
             return mayRunDeinitializerOnRelease(context, type, visitedClasses);
         });
 }

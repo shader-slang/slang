@@ -244,7 +244,7 @@ SlangResult DocMarkupExtractor::_extractMarkup(
             // Block markup comes from a single comment lexeme.
             SLANG_ASSERT(foundMarkup.range.getCount() == 1);
 
-            const auto& lexeme = info.lexemes->m_tokens[foundMarkup.range.start];
+            const auto& lexeme = (*info.lexemes)[foundMarkup.range.start];
             uint32_t offset = sourceView->getRange().getOffset(lexeme.getLoc());
 
             const UnownedStringSlice startLine = sourceFile->getLineContainingOffset(offset);
@@ -268,14 +268,14 @@ SlangResult DocMarkupExtractor::_extractMarkup(
 
                 if (i == 0)
                 {
-                    if (startLine.isMemoryContained(line.begin()))
+                    // A line splice shortens the logical spelling. When the lengths
+                    // agree, we use the location to measure indentation in the file.
+                    const auto* commentStart = sourceFile->getContent().begin() + offset;
+                    if (content.getLength() == lexeme.getSpellingRange().getSize() &&
+                        startLine.isMemoryContained(commentStart))
                     {
-                        // For now we'll ignore tabs, and that the indent amount is, the amount of
-                        // *byte* NOTE! This is only appropriate for ASCII without tabs.
                         maxIndent =
-                            _calcIndent(UnownedStringSlice(startLine.begin(), line.begin()));
-
-                        // Let's strip the start stuff
+                            _calcIndent(UnownedStringSlice(startLine.begin(), commentStart));
                         line = removeStart(foundMarkup.type, line);
                     }
                 }
@@ -324,7 +324,7 @@ SlangResult DocMarkupExtractor::_extractMarkup(
             const auto& range = foundMarkup.range;
             for (Index i = range.start; i < range.end; ++i)
             {
-                const auto& lexeme = info.lexemes->m_tokens[i];
+                const auto& lexeme = (*info.lexemes)[i];
                 UnownedStringSlice line = lexeme.getLogicalSpelling();
                 line = removeStart(foundMarkup.type, line);
 
@@ -368,7 +368,7 @@ Index DocMarkupExtractor::_findStartLexemeIndex(const FindInfo& info, Location l
 {
     Index openCount = 0;
 
-    const auto& lexemes = info.lexemes->m_tokens;
+    const auto& lexemes = *info.lexemes;
     const Index lexemeIndex = info.lexemeIndex;
 
     Index direction = isBefore(location) ? -1 : 1;
@@ -528,7 +528,7 @@ SlangResult DocMarkupExtractor::_findMarkup(
 {
     out.reset();
 
-    const auto& lexemes = info.lexemes->m_tokens;
+    const auto& lexemes = *info.lexemes;
 
     Index startIndex = _findStartLexemeIndex(info, location);
     if (startIndex <= 0)
@@ -881,7 +881,7 @@ SlangResult DocMarkupExtractor::extract(
         LexemeList lexemes;
         List<MarkupVisibility> lineVisibility;
 
-        MemoryArena memoryArena(4096);
+        RefPtr<TokenPool> tokenPool;
 
         NamePool namePool;
 
@@ -912,14 +912,15 @@ SlangResult DocMarkupExtractor::extract(
                 viewIndex = entry.viewIndex;
                 sourceView = outViews[viewIndex];
 
-                // Make all memory free again
-                memoryArena.reset();
+                // The markup copied out of the previous view no longer needs its lexemes.
+                lexemes.clear();
+                tokenPool = new TokenPool();
 
                 // Run the lexer
                 Lexer lexer;
-                lexer.initialize(sourceView, sink, &namePool, &memoryArena);
+                lexer.initialize(sourceView, sink, &namePool, tokenPool);
 
-                lexemes = lexer.lexAllMarkupLexemes();
+                lexemes = lexer.readAllMarkupLexemes();
 
                 // Let's work out the access
 
@@ -940,8 +941,7 @@ SlangResult DocMarkupExtractor::extract(
 
             dst.visibilty = lineVisibility[lineIndex];
 
-            Index lexemeIndex =
-                _findLexemeIndex(loc, lexemes.m_tokens.getBuffer(), lexemes.m_tokens.getCount());
+            Index lexemeIndex = _findLexemeIndex(loc, lexemes.getBuffer(), lexemes.getCount());
             if (lexemeIndex >= 0 && lineIndex >= 0)
             {
                 FindInfo findInfo;

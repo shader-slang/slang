@@ -8,6 +8,7 @@ slang_add_target(
     LINK_WITH_PUBLIC unordered_dense::unordered_dense
     INCLUDE_DIRECTORIES_PUBLIC
         ${slang_SOURCE_DIR}/source
+        ${slang_SOURCE_DIR}/generated/source
         ${slang_SOURCE_DIR}/include
     PRECOMPILE_HEADERS
         ${CMAKE_CURRENT_SOURCE_DIR}/slang-basic.h

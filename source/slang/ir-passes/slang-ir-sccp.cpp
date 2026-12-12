@@ -520,6 +520,19 @@ struct SCCPContext
                 }
                 break;
             case kIROp_IntLit:
+                {
+                    // A `uint64_t` constant with the top bit set is stored as a negative
+                    // `IRIntegerValue`, so we read the value in its own type. The value is
+                    // rounded to `double` first and then to `type`, so an integer above 2^53
+                    // can fold 1 ULP away from a single rounding to `float`.
+                    const MathIntValue intVal =
+                        getMathIntValueOfIRIntLit(cast<IRIntLit>(irConstant));
+                    const IRFloatingPointValue floatVal =
+                        intVal.isNegative() ? IRFloatingPointValue(intVal.getSignedValue())
+                                            : IRFloatingPointValue(intVal.getUnsignedValue());
+                    resultVal = getBuilder()->getFloatValue(type, floatVal);
+                }
+                break;
             case kIROp_BoolLit:
                 resultVal = getBuilder()->getFloatValue(
                     type,
@@ -1728,7 +1741,7 @@ struct SCCPContext
             switch (child->getOp())
             {
             case kIROp_StructType:
-            case kIROp_ClassType:
+            case kIROp_ClassDataType:
             case kIROp_InterfaceType:
             case kIROp_WitnessTable:
                 changed |= applyOnScope(child);

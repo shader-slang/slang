@@ -335,7 +335,7 @@ local function getBasicTypesForBuilderMethods()
 		"FuncType", -- the result and params have always been given in the "wrong" order, and the IRAttr oddness at the end
 		-- Identity semantics - use createXxxType() instead of getXxxType()
 		"StructType",
-		"ClassType",
+		"ClassDataType",
 	}
 
 	local excluded_set = {}

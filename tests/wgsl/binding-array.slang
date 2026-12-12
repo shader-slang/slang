@@ -6,10 +6,12 @@
 // The SIZED output was checked with Tint from Dawn c943ea32 and with naga 25; the Tint bundled
 // with slang-test does not know `binding_array`, so `wgsl-spirv-asm` cannot validate it here.
 
-//TEST:SIMPLE(filecheck=SIZED): -target wgsl -stage fragment -entry sizedMain
-//TEST:SIMPLE(filecheck=UNSIZED): -target wgsl -stage fragment -entry unsizedMain
-//TEST:SIMPLE(filecheck=SAMPLERS): -target wgsl -stage fragment -entry samplerMain
-//TEST:SIMPLE(filecheck=HEAP): -target wgsl -stage compute -entry heapMain
+// TODO(#13861): Remove `no-downstream-validation` when slang-test uses a newer Tint.
+// The bundled Tint (Dawn 2024-09) does not know `binding_array`.
+//TEST:SIMPLE(filecheck=SIZED,no-downstream-validation): -target wgsl -stage fragment -entry sizedMain
+//TEST:SIMPLE(filecheck=UNSIZED,no-downstream-validation): -target wgsl -stage fragment -entry unsizedMain
+//TEST:SIMPLE(filecheck=SAMPLERS,no-downstream-validation): -target wgsl -stage fragment -entry samplerMain
+//TEST:SIMPLE(filecheck=HEAP,no-downstream-validation): -target wgsl -stage compute -entry heapMain
 
 // SIZED: var textures_0 : binding_array<texture_2d<f32>, i32(8)>;
 // SIZED-NOT: array<texture_2d

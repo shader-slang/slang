@@ -109,8 +109,9 @@ static bool _isSubCommand(const char* arg)
         "  -only-synthesized             Only run synthesized compile-target tests\n"
         "                                 (implies -synthesize-compile-targets)\n"
 
-        "  -enable-debug-layers [true|false] Enable or disable Validation Layer for Vulkan\n"
-        "                                 and Debug Device for DX\n"
+        "  -enable-debug-layers [true|false] Enable or disable Validation Layer for Vulkan,\n"
+        "                                 Debug Device for DX, and Shader Validation for Metal\n"
+        "                                 (macOS 15.0 or later)\n"
         "  -cache-rhi-device [true|false] Enable or disable RHI device caching (default: true)\n"
         "  -order-by-device [true|false]  Run the tests that need a GPU device in the order of\n"
         "                                 their device (API), so that a test process uses one\n"
@@ -208,7 +209,8 @@ static bool _parseBoolOperand(const char* value)
 
 #if _DEBUG
     // Enabling debug layers by default in debug builds.
-    // For DX12 it will use the debug layer, for Vulkan it will enable validation layers.
+    // For DX12 it will use the debug layer, for Vulkan it will enable validation layers,
+    // for Metal it will enable shader validation.
     //
     // CI/CD will explicitly disable this until we address all of VUID errors.
     // https://github.com/shader-slang/slang/issues/4798

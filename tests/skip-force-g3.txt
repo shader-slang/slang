@@ -1,5 +1,5 @@
-# Skip list for the nightly Slang options workflow, run with the option -g3.
-# (.github/workflows/nightly-slang-options.yml)
+# Skip list for the weekly Slang options workflow, run with the option -g3.
+# (.github/workflows/weekly-slang-options.yml)
 #
 # slang-test reads this file with -skip-list. Each entry is a path prefix, the name of a
 # subtest, or the name of a test with its API, such as `tests/a.slang.1` or

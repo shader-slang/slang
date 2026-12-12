@@ -1554,12 +1554,16 @@ A capability describes an optional feature that a target may or may not support.
 * `cpp_cuda_hlsl` 
 * `cpp_cuda_hlsl_spirv` 
 * `cpp_cuda_hlsl_metal_spirv` 
+* `cpp_cuda_hlsl_metal_spirv_wgsl` 
 * `cpp_glsl` 
 * `cpp_glsl_hlsl_spirv` 
 * `cpp_glsl_hlsl_spirv_wgsl` 
 * `cpp_glsl_hlsl_metal_spirv` 
 * `cpp_glsl_hlsl_metal_spirv_wgsl` 
 * `cpp_hlsl` 
+* `cpp_hlsl_spirv` 
+* `cpp_hlsl_spirv_wgsl` 
+* `cpp_hlsl_metal_spirv_wgsl` 
 * `cuda_glsl_hlsl` 
 * `cuda_glsl_nvapi` 
 * `cuda_hlsl_metal_spirv` 

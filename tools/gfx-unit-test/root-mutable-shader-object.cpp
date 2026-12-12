@@ -52,7 +52,8 @@ void mutableRootShaderObjectTestImpl(IDevice* device, UnitTestContext* context)
 
     slang::TypeReflection* addTransformerType = slangReflection->findTypeByName("AddTransformer");
     ComPtr<IShaderObject> transformer;
-    GFX_CHECK_CALL_ABORT(device->createShaderObject(
+    GFX_CHECK_CALL_ABORT(device->createShaderObjectFromType(
+        shaderProgram,
         addTransformerType,
         ShaderObjectContainerType::None,
         transformer.writeRef()));

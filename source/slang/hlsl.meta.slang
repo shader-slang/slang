@@ -5789,7 +5789,8 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
     $}
     [__readNone]
     [ForceInline]
-    [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+    [require(cpp_cuda_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     T Load(vector<int, Shape.dimensions+isArray> location)
     {
         __target_switch
@@ -5919,7 +5920,8 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
 
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_spirv, texture_sm_4_1)]
+    [require(cpp_hlsl_spirv, texture_sm_4_1)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     T Load(vector<int, Shape.dimensions+isArray> location, vector<int, Shape.dimensions+isArray> offset)
     {
         __target_switch
@@ -5956,7 +5958,7 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
     ${
         } // if (access != kCoreModule_ResourceAccessWriteOnly)
     $}
-    [require(glsl, texture_sm_4_1)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     void __glslImageStore(vector<int, Shape.dimensions+isArray> location, T value)
     {
         __intrinsic_asm "imageStore($0, $1, $V2)";
@@ -6072,6 +6074,8 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
         if (access != kCoreModule_ResourceAccessWriteOnly)
         {
     $}
+    [require(cpp_cuda_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     __subscript(vector<uint, Shape.dimensions+isArray> location) -> T
     {
         [__readNone]
@@ -6132,7 +6136,8 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
     // The target list omits `metal` so that using these types on Metal is a capability error.
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_spirv_wgsl, texture_sm_4_1_compute_fragment)]
+    [require(cpp_hlsl_spirv_wgsl, texture_sm_4_1_compute_fragment)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex)
     {
         __target_switch
@@ -6157,7 +6162,8 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
 
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_spirv, texture_sm_4_1_compute_fragment)]
+    [require(cpp_hlsl_spirv, texture_sm_4_1_compute_fragment)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex, vector<int, Shape.dimensions+isArray> offset)
     {
         __target_switch
@@ -6191,12 +6197,16 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
         }
     }
 
-    [require(glsl, texture_sm_4_1_compute_fragment)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     void __glslImageStore(vector<int, Shape.dimensions+isArray> location, int sampleIndex, T value)
     {
         __intrinsic_asm "imageStore($0, $1, $2, $V3)";
     }
 
+    // Metal is in the target list so that a write to a multisampled texture reports error E41404
+    // ("cannot write to multisampled texture") instead of a generic unavailable-feature error.
+    [require(cpp_hlsl_metal_spirv_wgsl, texture_sm_4_1_compute_fragment)]
+    [require(glsl, GL_ARB_shader_image_load_store)]
     __subscript(vector<uint, Shape.dimensions+isArray> location, int sampleIndex) -> T
     {
         [__readNone]
@@ -14858,17 +14868,29 @@ uint4 msad4(uint reference, uint2 source, uint4 accum)
     {
     case hlsl: __intrinsic_asm "msad4";
     default:
-        int4 bytesRef = (reference >> uint4(24, 16, 8, 0)) & 0xFF;
-        int4 bytesX   = (source.x  >> uint4(24, 16, 8, 0)) & 0xFF;
-        int4 bytesY   = (source.y  >> uint4(24, 16, 8, 0)) & 0xFF;
+        // The eight source bytes are `source.x` followed by `source.y`, least significant byte
+        // first. Lane `k` of the result compares the four bytes of `reference` with source bytes
+        // `k` to `k + 3`, and lane `k` of `windows` packs those four source bytes.
+        uint4 windows = uint4(
+            source.x,
+            (source.x >> 8) | (source.y << 24),
+            (source.x >> 16) | (source.y << 16),
+            (source.x >> 24) | (source.y << 8));
 
-        uint4 mask = select(bytesRef == 0, 0, 0xFFFFFFFFu);
+        // Element `i` of `referenceBytes` is byte `i` of `reference`. HLSL leaves the difference
+        // of a zero reference byte out of every sum, so element `i` of `masks` has all bits set
+        // only when that byte is not zero.
+        int4 referenceBytes =
+            int4(uint4(reference, reference >> 8, reference >> 16, reference >> 24) & 0xFF);
+        uint4 masks = select(referenceBytes != 0, uint4(0xFFFFFFFFu), uint4(0));
 
+        // Each statement adds, to all four lanes, the difference that belongs to one reference
+        // byte: byte `i` of every window against reference byte `i`.
         uint4 result = accum;
-        result += mask.x & abs(bytesRef - int4(bytesX.x,           bytesY.y, bytesY.z, bytesY.w));
-        result += mask.y & abs(bytesRef - int4(bytesX.x, bytesX.y,           bytesY.z, bytesY.w));
-        result += mask.z & abs(bytesRef - int4(bytesX.x, bytesX.y, bytesX.z,           bytesY.w));
-        result += mask.w & abs(bytesRef - int4(bytesX.x, bytesX.y, bytesX.z, bytesX.w));
+        result += masks.x & uint4(abs(int4(windows & 0xFF) - referenceBytes.x));
+        result += masks.y & uint4(abs(int4((windows >> 8) & 0xFF) - referenceBytes.y));
+        result += masks.z & uint4(abs(int4((windows >> 16) & 0xFF) - referenceBytes.z));
+        result += masks.w & uint4(abs(int4(windows >> 24) - referenceBytes.w));
         return result;
     }
 }
