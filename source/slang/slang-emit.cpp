@@ -75,6 +75,7 @@
 #include "slang/ir-passes/slang-ir-legalize-binary-operator.h"
 #include "slang/ir-passes/slang-ir-legalize-composite-select.h"
 #include "slang/ir-passes/slang-ir-legalize-empty-array.h"
+#include "slang/ir-passes/slang-ir-legalize-float-atomic-compare-exchange.h"
 #include "slang/ir-passes/slang-ir-legalize-global-values.h"
 #include "slang/ir-passes/slang-ir-legalize-image-subscript.h"
 #include "slang/ir-passes/slang-ir-legalize-matrix-types.h"
@@ -2932,6 +2933,11 @@ Result linkAndOptimizeIR(
     // Legalization keeps a void placeholder for `differential` to preserve field positions.
     // The earlier void cleanup has already run, so remove these new placeholders before emit.
     SLANG_PASS(cleanUpVoidType);
+
+    // SPIR-V and GLSL have integer atomic compare-exchange only. Run after inlining, so that the
+    // destination of each one is grounded in a global buffer parameter.
+    if (isKhronosTarget(targetRequest))
+        SLANG_PASS(legalizeFloatAtomicCompareExchange, targetRequest, target, sink);
 
     // The ownership pass releases each reference after the last use it sees, so it runs after
     // the last pass that creates or duplicates class values. It runs before `eliminatePhis`, so
