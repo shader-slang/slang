@@ -223,6 +223,16 @@ temporaries until the end of the full expression
   use id 1
   deinit 1
   after field of a temporary
+  init 7
+  use id 7
+  deinit 7
+  after field of a new object
+  init 8
+  init 9
+  use id 9
+  deinit 9
+  deinit 8
+  after field of a new struct
   init 2
   made 2
   init 3
@@ -276,6 +286,10 @@ temporaries of return and throw
   made 2
   use id 2
   deinit 2
+  init 5
+  made 5
+  use id 5
+  deinit 5
   deferred
   deinit 1
   returned 2
@@ -327,27 +341,34 @@ temporaries of conditions
 temporaries of conditional operands
   init 1
   made 1
-  deinit 1
   use id 1
+  deinit 1
   after ?:
   init 2
   made 2
   use id 2
-  deinit 2
   use id 3
+  deinit 2
   in body
   after &&
   in body
   after ||
   init 5
   made 5
-  deinit 5
   use id 5
+  deinit 5
   after nested ?:
   init 7
-  deinit 7
   use id 1
+  deinit 7
   after optional
+  use id 0
+  init 8
+  made 8
+  use id 8
+  deinit 8
+  use id 2
+  after loop
   use id 0
   after ?:
   after &&
@@ -360,11 +381,15 @@ temporaries of conditional operands
   init 6
   made 6
   use id 6
-  deinit 6
   use id 6
+  deinit 6
   after nested ?:
   use id 0
   after optional
+  use id 0
+  use id 1
+  use id 2
+  after loop
   init 9
   init 1
   made 1
@@ -380,19 +405,83 @@ temporaries of conditional operands
   deinit 2
   deinit 9
 temporaries and errors
+  init 3
+  made 3
+  use id 3
+  deinit 3
+  after try
   init 1
   made 1
   use id 3
   deinit 1
   no error
+  init 3
+  made 3
+  use id 3
+  deinit 3
+  after try
   init 1
   made 1
   deinit 1
   caught
+temporaries of expand
+  init 1
+  made 1
+  init 2
+  made 2
+  init 3
+  made 3
+  use id 3
+  deinit 3
+  deinit 2
+  deinit 1
+  after ids of temporaries
+  init 1
+  made 1
+  init 2
+  made 2
+  init 3
+  made 3
+  use id 3
+  deinit 3
+  deinit 2
+  deinit 1
+  after temporaries as elements
+  use id 0
+  after ids of temporaries
+  use id 0
+  after temporaries as elements
+temporaries of aggregate types
+  init 1
+  init 2
+  use id 1
+  deinit 1
+  deinit 2
+  after struct
+  init 3
+  use id 3
+  deinit 3
+  after tuple
+  init 4
+  init 5
+  use id 5
+  deinit 4
+  deinit 5
+  after array
+  init 6
+  use id 6
+  deinit 6
+  after optional
+  init 7
+  init 8
+  use id 2
+  deinit 7
+  deinit 8
+  after nested struct
 temporaries in generic code
   use id 4
-  deinit square 3
   use id 9
+  deinit square 3
   deinit square 2
   area 13
 parameters

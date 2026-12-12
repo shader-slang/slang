@@ -4288,6 +4288,17 @@ $(type_info.return_type) $(type_info.method_name)(
     /// being released before this point.
     IRInst* emitKeepAliveUntilHere(IRInst* value);
 
+    /// Emit `beginTempScope()`, which begins the temp scope of a full expression, and return
+    /// the instruction, which stands for the scope.
+    IRInst* emitBeginTempScope();
+
+    /// Emit `holdLifetimeInTempScope(scope, value)`, which keeps the references that `value`
+    /// holds alive until `scope` ends. `value` may have any type.
+    IRInst* emitHoldLifetimeInTempScope(IRInst* scope, IRInst* value);
+
+    /// Emit `endTempScope(scope)`, which releases what `scope` holds.
+    IRInst* emitEndTempScope(IRInst* scope);
+
     IRVar* emitVar(IRType* type);
     IRVar* emitVar(IRType* type, AddressSpace addressSpace);
 
