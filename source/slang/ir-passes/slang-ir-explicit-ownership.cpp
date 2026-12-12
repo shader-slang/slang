@@ -10,8 +10,8 @@
 //
 // The pass handles one function at a time and never needs information from another function,
 // because the conventions fix what each side of a call does. The initializer of a global variable
-// is handled like a function that returns the initial value. `processCode` is the body of the
-// pass; the comment at the start of its body lists the steps and shows them on an example.
+// is handled like a function that returns the initial value. `processFunction` is the body of
+// the pass; the comment at the start of its body lists the steps and shows them on an example.
 // The sections of this file provide what those steps need:
 //
 // * "References without a value" makes every reference that the IR leaves undefined the null
@@ -684,11 +684,11 @@ struct ExplicitOwnershipPass
         return builder;
     }
 
-    /// Make the counting of the references in `code` explicit, so that on every path each owned
+    /// Make the counting of the references in `func` explicit, so that on every path each owned
     /// reference is either released or acquired by a use, exactly once.
-    void processCode(IRGlobalValueWithCode* code)
+    void processFunction(IRGlobalValueWithCode* func)
     {
-        // `code` is a function or the initializer of a global variable. An initializer is the
+        // `func` is a function or the initializer of a global variable. An initializer is the
         // body of a function without parameters whose `return` gives the variable its initial
         // value, so the variable acquires the reference as the caller of a function does.
         //
@@ -791,13 +791,13 @@ struct ExplicitOwnershipPass
 
         // A marker that remains delays a release that the program can observe. It is an
         // instruction that uses its operand, so the steps below release the operand behind it.
-        removeUnobservableKeepAliveMarkers(code);
-        auto keepAlives = collectKeepAliveMarkers(code);
+        removeUnobservableKeepAliveMarkers(func);
+        auto keepAlives = collectKeepAliveMarkers(func);
 
         // The steps below retain and release the values they find, which is safe only for a
         // value with defined references, so the undefined ones are replaced first. The values
         // that replace them are classified and counted like any other value.
-        replaceUndefinedReferences(code);
+        replaceUndefinedReferences(func);
 
         // Step 1: collect the variables and values that hold references, and classify the
         // values. Parameters of the entry block are borrowed from the caller, and other block
@@ -809,8 +809,8 @@ struct ExplicitOwnershipPass
         List<IRInst*> stores;
         List<IRInst*> elementUpdates;
         List<IRInst*> objectFrees;
-        auto entryBlock = code->getFirstBlock();
-        for (auto block : code->getBlocks())
+        auto entryBlock = func->getFirstBlock();
+        for (auto block : func->getBlocks())
         {
             List<IRInst*> insts;
             for (auto inst : block->getChildren())
@@ -872,7 +872,7 @@ struct ExplicitOwnershipPass
         // of each value is computed on the original CFG and values dying along the same edge
         // share a block. Nothing is inserted while we plan, so the positions recorded here stay
         // valid.
-        numberInsts(code);
+        numberInsts(func);
 
         struct PlannedRelease
         {
@@ -1069,7 +1069,7 @@ struct ExplicitOwnershipPass
         // builds a long array in a function of its own. Such a function stores only null
         // references, so it needs no counting and is not processed.
         bool hasClassType = false;
-        List<IRGlobalValueWithCode*> codes;
+        List<IRGlobalValueWithCode*> funcs;
         List<IRGlobalVar*> globalVarsWithoutInitializer;
         for (auto inst : m_module->getGlobalInsts())
         {
@@ -1078,12 +1078,13 @@ struct ExplicitOwnershipPass
             else if (auto func = as<IRFunc>(inst))
             {
                 if (func->getFirstBlock())
-                    codes.add(func);
+                    funcs.add(func);
             }
             else if (auto globalVar = as<IRGlobalVar>(inst))
             {
+                // The initializer of a global variable is processed like a function.
                 if (globalVar->getFirstBlock())
-                    codes.add(globalVar);
+                    funcs.add(globalVar);
                 else
                     globalVarsWithoutInitializer.add(globalVar);
             }
@@ -1094,8 +1095,8 @@ struct ExplicitOwnershipPass
         for (auto globalVar : globalVarsWithoutInitializer)
             initializeGlobalVar(globalVar);
 
-        for (auto code : codes)
-            processCode(code);
+        for (auto func : funcs)
+            processFunction(func);
     }
 
     IRModule* m_module;
@@ -1103,7 +1104,7 @@ struct ExplicitOwnershipPass
     ExplicitOwnershipContext& m_context;
     NullReferencePolicy m_nullReferencePolicy;
 
-    // The state below describes the function that `processCode` is working on.
+    // The state below describes the function that `processFunction` is working on.
 
     // The projections that are not retained, because every use borrows them.
     HashSet<IRInst*> m_borrowedProjections;
