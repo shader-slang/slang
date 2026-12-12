@@ -32863,11 +32863,12 @@ struct CoopVec<T : __BuiltinArithmeticType, let N : int> : IArray<T>, IArithmeti
     {
         __target_switch
         {
-        case hlsl:
-            __intrinsic_asm "$0 = $1";
         case optix_coopvec:
             __intrinsic_asm "optixCoopVecCvt<OptixCoopVec<$[0], $[1]>>(*($0))", T, N;
         default:
+            // The cast intrinsics lower to target conversion ops (e.g. `OpFConvert` or an
+            // HLSL vector constructor call), which keeps the body transposable for autodiff;
+            // an opaque target-asm assignment would silently produce zero gradients.
             if (__isFloat<T>() && __isInt<U>())
                 this = __int_to_float_cast<T>(other);
             else if (__isInt<T>() && __isFloat<U>())
