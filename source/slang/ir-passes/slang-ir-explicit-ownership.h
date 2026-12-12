@@ -33,7 +33,8 @@
 //
 // * A function borrows its parameters: the caller keeps them alive, and the callee neither
 //   retains nor releases them unless a use acquires one.
-// * A function returns an owned reference, which the caller releases.
+// * A function returns an owned reference, which the caller releases. The initializer of a
+//   global variable returns the initial value in the same way, and the variable keeps it.
 // * A memory location of a reference-holding type always holds owned references or null. A
 //   store releases the value it overwrites, a variable releases its contents when its address
 //   is no longer used, and the fields of an object are released when the object is freed.
@@ -89,7 +90,9 @@
 // the file is closed after `useHandle` has returned. This holds for every temporary of the
 // full expression, also for one that an operand of `?:`, `&&` or `||` creates on one path
 // only, and for the one that each element of the pattern of an `expand` creates. The
-// temporaries of a full expression are released in the reverse order of their creation.
+// temporaries of a full expression are released in the reverse order of their creation. The
+// initial value of a global variable is a full expression as well, so its temporaries are
+// released before the initializer returns.
 //
 // Lowering encloses the code of a full expression in a temp scope (`beginTempScope` and
 // `endTempScope`) and holds each such result in the scope with `holdLifetimeInTempScope`.

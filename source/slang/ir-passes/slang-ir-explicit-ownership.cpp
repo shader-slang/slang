@@ -9,7 +9,8 @@
 // and owned memory locations) are documented at the top of the header.
 //
 // The pass handles one function at a time and never needs information from another function,
-// because the conventions fix what each side of a call does. `processFunction` is the body of
+// because the conventions fix what each side of a call does. The initializer of a global variable
+// is handled like a function that returns the initial value. `processFunction` is the body of
 // the pass; the comment at the start of its body lists the steps and shows them on an example.
 // The sections of this file provide what those steps need:
 //
@@ -145,7 +146,7 @@ void removeKeepAliveMarker(IRInst* keepAlive)
 }
 
 /// Return the `keepAliveUntilHere` markers of `func`.
-List<IRInst*> collectKeepAliveMarkers(IRFunc* func)
+List<IRInst*> collectKeepAliveMarkers(IRGlobalValueWithCode* func)
 {
     List<IRInst*> keepAlives;
     for (auto block : func->getBlocks())
@@ -266,7 +267,7 @@ struct ExplicitOwnershipPass
 
     /// Remove the `keepAliveUntilHere` markers of `func` whose effect the program cannot observe:
     /// the ones that delay a release that runs no code of the program.
-    void removeUnobservableKeepAliveMarkers(IRFunc* func)
+    void removeUnobservableKeepAliveMarkers(IRGlobalValueWithCode* func)
     {
         // Lowering marks where each local variable that holds a class reference goes out of
         // scope or is assigned, without knowing what the release of its value does. Consider:
@@ -430,7 +431,7 @@ struct ExplicitOwnershipPass
 
     /// Replace the temp scopes of `func` with variables that hold the references that the
     /// scopes keep alive.
-    void materializeTempScopes(IRFunc* func)
+    void materializeTempScopes(IRGlobalValueWithCode* func)
     {
         // The holds of a scope are collected in the order of the blocks of the function,
         // which is the order in which lowering, and later specialization and inlining,
@@ -774,7 +775,7 @@ struct ExplicitOwnershipPass
 
     /// Record the position of every instruction of `func`, so that `getInstOrder` can tell which
     /// of two instructions of one block comes first.
-    void numberInsts(IRFunc* func)
+    void numberInsts(IRGlobalValueWithCode* func)
     {
         m_instOrder.clear();
         Index order = 0;
@@ -893,8 +894,12 @@ struct ExplicitOwnershipPass
 
     /// Make the counting of the references in `func` explicit, so that on every path each owned
     /// reference is either released or acquired by a use, exactly once.
-    void processFunction(IRFunc* func)
+    void processFunction(IRGlobalValueWithCode* func)
     {
+        // `func` is a function or the initializer of a global variable. An initializer is the
+        // body of a function without parameters whose `return` gives the variable its initial
+        // value, so the variable acquires the reference as the caller of a function does.
+        //
         // Each value and each variable of a reference-holding type either owns the references it
         // holds or borrows them from something that outlives it, following the rules in the
         // header.
@@ -1272,8 +1277,8 @@ struct ExplicitOwnershipPass
         // builds a long array in a function of its own. Such a function stores only null
         // references, so it needs no counting and is not processed.
         bool hasClassType = false;
-        List<IRFunc*> funcs;
-        List<IRGlobalVar*> globalVars;
+        List<IRGlobalValueWithCode*> funcs;
+        List<IRGlobalVar*> globalVarsWithoutInitializer;
         for (auto inst : m_module->getGlobalInsts())
         {
             if (as<IRClassDataType>(inst))
@@ -1284,18 +1289,19 @@ struct ExplicitOwnershipPass
                     funcs.add(func);
             }
             else if (auto globalVar = as<IRGlobalVar>(inst))
-                globalVars.add(globalVar);
+            {
+                // The initializer of a global variable is processed like a function.
+                if (globalVar->getFirstBlock())
+                    funcs.add(globalVar);
+                else
+                    globalVarsWithoutInitializer.add(globalVar);
+            }
         }
         if (!hasClassType)
             return;
 
-        for (auto globalVar : globalVars)
-        {
-            if (globalVar->getFirstBlock())
-                replaceUndefinedReferences(globalVar);
-            else
-                initializeGlobalVar(globalVar);
-        }
+        for (auto globalVar : globalVarsWithoutInitializer)
+            initializeGlobalVar(globalVar);
 
         for (auto func : funcs)
             processFunction(func);
@@ -1460,8 +1466,10 @@ void materializeTempScopes(IRModule* module)
     ExplicitOwnershipPass pass(module, context);
     for (auto inst : module->getGlobalInsts())
     {
-        if (auto func = as<IRFunc>(inst))
-            pass.materializeTempScopes(func);
+        // The initial value of a global variable is a full expression, so the initializer of
+        // a global variable has temp scopes like the body of a function.
+        if (as<IRFunc>(inst) || as<IRGlobalVar>(inst))
+            pass.materializeTempScopes(cast<IRGlobalValueWithCode>(inst));
     }
 }
 
@@ -1473,8 +1481,10 @@ void removeUnobservableKeepAliveMarkers(IRModule* module)
     ExplicitOwnershipPass pass(module, context);
     for (auto inst : module->getGlobalInsts())
     {
-        if (auto func = as<IRFunc>(inst))
-            pass.removeUnobservableKeepAliveMarkers(func);
+        // The initializer of a global variable is code like the body of a function, so the
+        // markers in it are handled in the same way.
+        if (as<IRFunc>(inst) || as<IRGlobalVar>(inst))
+            pass.removeUnobservableKeepAliveMarkers(cast<IRGlobalValueWithCode>(inst));
     }
 }
 

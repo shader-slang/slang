@@ -3665,15 +3665,39 @@ private:
     IRInst* m_scope;
 };
 
+/// Return whether `context` emits code that runs: the body of a function or the initializer of
+/// a global variable, rather than a value at the scope of the module or of a generic.
+static bool isEmittingCodeThatRuns(IRGenContext* context)
+{
+    for (auto parent = context->irBuilder->getInsertLoc().getParent(); parent;
+         parent = parent->getParent())
+    {
+        if (as<IRFunc>(parent) || as<IRGlobalVar>(parent))
+            return true;
+    }
+    return false;
+}
+
 /// Hold `value`, the result of a call whose type is `type`, in the temp scope of the full
 /// expression that is being lowered, if a value of that type can hold a class reference.
 static void holdTemporary(IRGenContext* context, Type* type, IRInst* value)
 {
+    auto tempScope = context->tempScope;
+    if (!tempScope)
+    {
+        // Every expression of code that runs is part of a full expression, and whatever lowers
+        // a full expression opens a temp scope for it. A call without a scope is therefore part
+        // of the value of a constant, such as `static const float kScale = computeScale();`,
+        // which lowering emits at the scope of the module, where nothing is released.
+        SLANG_ASSERT(!isEmittingCodeThatRuns(context));
+        return;
+    }
+
     // A value of a type such as `int` holds no reference whatever the code is specialized for,
     // so holding it would only add instructions. For every other type, including a generic
     // parameter or an interface, the pass that gives the scopes their storage decides.
-    if (context->tempScope && canTypeHoldClassReference(context, type))
-        context->tempScope->hold(value);
+    if (canTypeHoldClassReference(context, type))
+        tempScope->hold(value);
 }
 
 /// Return whether a call of `decl` lowers to a call instruction, whose result is a value that
@@ -10152,6 +10176,10 @@ static IRInst* maybeEmitDebugLexicalBlockAt(IRGenContext* context, SourceLoc loc
 
 void lowerStmt(IRGenContext* context, Stmt* stmt)
 {
+    // A statement is no part of an expression, so the temp scope of a full expression never
+    // extends over a statement.
+    SLANG_ASSERT(!context->tempScope);
+
     IRBuilderSourceLocRAII sourceLocInfo(context->irBuilder, stmt->loc);
 
     StmtLoweringVisitor visitor;
@@ -12067,8 +12095,13 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // value. Target initialization passes or emission later store that value in the global.
             beginGlobalVarInitializer(subBuilder, irGlobal);
 
-            LoweredValInfo initVal = lowerLValueExpr(subContext, initExpr);
-            subContext->irBuilder->emitReturn(getSimpleVal(subContext, initVal));
+            // The initial value is a full expression, so its temporaries are released before
+            // the initializer returns. The variable takes over the value itself.
+            TempScope tempScope(subContext);
+            auto initVal = getSimpleVal(subContext, lowerLValueExpr(subContext, initExpr));
+            tempScope.handOver(initVal);
+            tempScope.end();
+            subContext->irBuilder->emitReturn(initVal);
         }
 
         // We finish any enclosing generics so each specialization refers to its own storage.
@@ -12334,7 +12367,8 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     // The variable takes over its initial value, which is therefore no
                     // temporary of the initializer.
                     keepLocalVarAliveUntilScopeEnd(context, initVal);
-                    context->tempScope->handOver(initVal.val);
+                    if (context->tempScope)
+                        context->tempScope->handOver(initVal.val);
                 }
 
                 context->setGlobalValue(decl, initVal);
