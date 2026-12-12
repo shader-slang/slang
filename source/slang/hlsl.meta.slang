@@ -34370,8 +34370,10 @@ CoopVec<T, N> step<T : __BuiltinFloatingPointType, let N : int>(CoopVec<T, N> ed
     }
 }
 
-// Provide CoopVec trig overloads needed by common differentiable math. HLSL/SPIR-V
-// lower natively when available; the fallback preserves element-wise semantics.
+// Provide CoopVec trig overloads needed by common differentiable math. HLSL lowers
+// natively when available. SPV_NV_cooperative_vector does not allow the GLSL.std.450
+// Sin and Cos instructions on cooperative vectors, so SPIR-V uses the element-wise
+// fallback, which preserves element-wise semantics.
 [require(cooperative_vector)]
 CoopVec<T, N> sin<T : __BuiltinFloatingPointType, let N : int>(CoopVec<T, N> x)
 {
@@ -34379,11 +34381,6 @@ CoopVec<T, N> sin<T : __BuiltinFloatingPointType, let N : int>(CoopVec<T, N> x)
     {
     case hlsl:
         __intrinsic_asm "sin($0)";
-    case spirv:
-        return spirv_asm
-        {
-            result:$$CoopVec<T, N> = OpExtInst glsl450 Sin $x;
-        };
     default:
         CoopVec<T, N> ret;
         for(int i = 0; i < N; ++i)
@@ -34399,11 +34396,6 @@ CoopVec<T, N> cos<T : __BuiltinFloatingPointType, let N : int>(CoopVec<T, N> x)
     {
     case hlsl:
         __intrinsic_asm "cos($0)";
-    case spirv:
-        return spirv_asm
-        {
-            result:$$CoopVec<T, N> = OpExtInst glsl450 Cos $x;
-        };
     default:
         CoopVec<T, N> ret;
         for(int i = 0; i < N; ++i)
