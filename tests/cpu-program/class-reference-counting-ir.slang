@@ -3,6 +3,7 @@
 //TEST:SIMPLE(filecheck=IR_VARIABLE):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=IR_FIELD):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=IR_ARRAY):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
+//TEST:SIMPLE(filecheck=IR_FOLD):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=EXPAND):-target host-cpp -stage compute -entry computeMain -dump-ir-after expandAggregateOps
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
 
@@ -12,12 +13,11 @@
 // without a defined value is an explicit null in the IR and in the generated C++.
 // `class-reference-counting.slang` checks that the counts balance when the code runs.
 //
-// A variable whose type holds a class reference needs an initializer, so the cases about a
-// variable without a value are generic functions: a variable of a type parameter needs none,
-// because the type argument may hold no reference, and the function only has to assign the
-// variable before it reads it. Where the specialization of a generic function lands among the
-// other functions of the dump is incidental, so each of those cases is checked with a prefix
-// of its own (`IR_VARIABLE`, `IR_FIELD`, `IR_ARRAY`).
+// A variable may be declared without an initializer, and the function only has to assign it
+// before it reads it. The cases about such a variable are generic functions, and where the
+// specialization of a generic function lands among the other functions of the dump is
+// incidental, so each of those cases is checked with a prefix of its own (`IR_VARIABLE`,
+// `IR_FIELD`, `IR_ARRAY`, `IR_FOLD`).
 
 class Node
 {
@@ -174,9 +174,31 @@ struct Carrier<T>
     int count;
 }
 
-// A variable that is written field by field is read before any store to the whole variable.
-// It starts out with the default value of its type, whose reference is null, so the store to
-// its field releases a null.
+// A variable whose fields are all assigned before anything reads it is initialized by one
+// store of the whole value (`foldFieldwiseInitialization`), so it needs no initial value, and
+// nothing is loaded or released for the assignments.
+//
+// IR_FOLD-LABEL: nameHint("initializeByField")
+// IR_FOLD: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
+// IR_FOLD-NOT: <ptr>
+// IR_FOLD-NOT: load(
+// IR_FOLD: [[VALUE:%[0-9a-zA-Z_]+]]{{.*}}: %Carrier{{.*}}= makeStruct(%item{{[0-9]*}}, 2 : Int)
+// IR_FOLD-NEXT: store([[VARIABLE]], [[VALUE]])
+// IR_FOLD-NOT: release(
+// IR_FOLD: call %replaceValue
+[noinline]
+int initializeByField<T>(T item, T replacement)
+{
+    Carrier<T> carrier;
+    carrier.item = item;
+    carrier.count = 2;
+    replaceValue(carrier, Carrier<T>(replacement, 7));
+    return carrier.count;
+}
+
+// A variable whose fields are assigned on different paths stays a variable that is written
+// field by field. It starts out with the default value of its type, whose reference is null,
+// so the store to its field releases a null.
 //
 // IR_FIELD-LABEL: nameHint("assignField")
 // IR_FIELD: [[DEFAULT:%[0-9a-zA-Z_]+]]{{.*}}: %Carrier{{.*}}= makeStruct(<ptr>, 0 : Int)
@@ -186,11 +208,14 @@ struct Carrier<T>
 // IR_FIELD-NEXT: store(
 // IR_FIELD-NEXT: release([[OLD]])
 [noinline]
-int assignField<T>(T item, T replacement)
+int assignField<T>(T item, T replacement, bool flag)
 {
     Carrier<T> carrier;
-    carrier.item = item;
     carrier.count = 2;
+    if (flag)
+        carrier.item = item;
+    else
+        carrier.item = replacement;
     replaceValue(carrier, Carrier<T>(replacement, 7));
     return carrier.count;
 }
@@ -203,11 +228,11 @@ struct Table<T>
     int count;
 }
 
-// The variable is written field by field, so it starts out with the default value of its type,
-// like `carrier` in `assignField`, and the store to `slots` releases the forty nulls of that
-// value. The null references of a long array come from a generated function, whose loop stores
-// a null into each element, so the variable gets them with one call instead of a `makeArray`
-// that lists forty nulls.
+// The fields of the variable are assigned on different paths, so it starts out with the default
+// value of its type, like `carrier` in `assignField`, and the store to `slots` releases the
+// forty nulls of that value. The null references of a long array come from a generated function,
+// whose loop stores a null into each element, so the variable gets them with one call instead of
+// a `makeArray` that lists forty nulls.
 //
 // IR_ARRAY-LABEL: nameHint("assignSlots")
 // IR_ARRAY: [[SLOTS:%[0-9a-zA-Z_]+]]{{.*}}: Array(%Node, 40 : Int){{.*}}= call %{{.*}}defaultConstructArray
@@ -224,11 +249,12 @@ struct Table<T>
 // IR_ARRAY: [[RESULT:%[0-9a-zA-Z_]+]]{{.*}}= load([[ARRAY]])
 // IR_ARRAY-NEXT: return_val([[RESULT]])
 [noinline]
-int assignSlots<T>(T slots[40])
+int assignSlots<T>(T slots[40], bool flag)
 {
     Table<T> table;
-    table.slots = slots;
     table.count = 2;
+    if (flag)
+        table.slots = slots;
     return table.count;
 }
 
@@ -400,8 +426,9 @@ void computeMain()
     rememberValue(node);
     rememberValue(1);
     outputBuffer[0] = borrowField() + assignVariable(new Node(2), new Node(3)).value +
-                      readThroughVariable() + assignField(node, new Node(7)) +
-                      assignSlots(slots) + readHeldNode() + readReplacedNode() +
+                      readThroughVariable() + assignField(node, new Node(7), true) +
+                      initializeByField(node, new Node(7)) +
+                      assignSlots(slots, true) + readHeldNode() + readReplacedNode() +
                       releaseAtJoin(true) + readAcrossComStore(owner, slot, replacement) +
                       (findHolder(false).hasValue ? 1 : 0) + (findArchive().hasValue ? 1 : 0);
     rememberValue(findHolder(false));

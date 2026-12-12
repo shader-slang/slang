@@ -2566,22 +2566,24 @@ local insts = {
 			},
 			{
 				HoldsClassReference = {
-					-- Marks a struct field key, or an `out` parameter, whose type holds a class
-					-- reference, optional or required (`getHeldClassReferenceKind`).
-					-- Uninitialized storage is neither `none` nor a reference to an object, so
-					-- `checkClassReferenceInitialization` requires every constructor to
-					-- initialize such a field and every function to assign such a parameter.
+					-- States that a part of a struct field, an `out` parameter or a local
+					-- variable holds a class reference, whether or not the reference is
+					-- wrapped in `Optional<>`. The operands are the keys of the fields that
+					-- lead from the decorated field, parameter or variable to the part, and
+					-- there are none when the part is all of it: a variable
+					-- `Pair<Counter> pair;` has one decoration for `first` and one for
+					-- `second`. `checkClassReferenceInitialization` uses the decorations to
+					-- require that each such part is assigned before it is read.
 					struct_name = "HoldsClassReferenceDecoration",
 				},
 			},
 			{
 				MayHoldClassReference = {
-					-- Marks a struct field key, an `out` parameter, or a local variable without
-					-- an initializer, whose type holds a class reference only for some type
-					-- arguments (`HeldClassReferenceKind::Dependent`), such as `T` or `Box<T>`.
-					-- `checkClassReferenceInitialization` tracks such storage like storage
-					-- marked `HoldsClassReference`, but records a use before assignment as a
-					-- `DeferredClassReferenceCheck` instead of reporting it.
+					-- States the same as `HoldsClassReference` about a part whose type holds a
+					-- class reference only for some type arguments, such as `T` or
+					-- `Optional<T>`. A read of such a part before it is assigned is an error
+					-- only in the specializations in which the part does hold a class
+					-- reference.
 					struct_name = "MayHoldClassReferenceDecoration",
 				},
 			},
