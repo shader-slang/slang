@@ -6461,6 +6461,13 @@ err(
 )
 
 err(
+    "force-inlined-function-cannot-be-recursive",
+    55219,
+    "force-inlined function cannot be recursive",
+    span { loc = "location", message = "recursion detected in call to '~callee:IRInst', but the callee is force-inlined: its body is expanded at each call site, so a force-inlined function cannot take part in a recursion cycle." }
+)
+
+err(
     "unable-to-auto-map-cuda-type-to-host-type",
     56001,
     "CUDA type mapping failed",

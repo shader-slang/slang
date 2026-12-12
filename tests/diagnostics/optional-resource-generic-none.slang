@@ -6,9 +6,9 @@
 // specialization. The compiler must reject this with a diagnostic rather than
 // crash: there is no default/zero value for an opaque handle on Khronos targets.
 //
-// The caret pins the diagnostic to the user's `none`, exercising the
-// `defaultVal->sourceLoc = inst->sourceLoc` propagation in the Optional lowering;
-// without it the location would fall back to a synthesized inst's use.
+// The accessor returning `Optional<T>` is auto force-inlined, so the default
+// construction materializes in the caller and the diagnostic lands on the
+// expression whose evaluation needs the opaque local rather than on the `none`.
 
 //TEST:SIMPLE(diag=CHECK):-target spirv
 
@@ -19,8 +19,6 @@ struct TextureArray<T>
     __subscript() -> Optional<T>
     {
         get { return none; }
-//CHECK:             ^^^^ opaque type in local variable is not supported for Khronos targets
-//CHECK:             ^^^^ a resource or other opaque-typed value ('Texture2D') cannot be placed in a function-local variable for Khronos targets (SPIR-V/GLSL) or WGSL; this usually comes from selecting a resource with control flow (e.g. a '?:' or 'if'/'else') or returning one from a function
     }
 }
 
@@ -31,4 +29,6 @@ TextureArray<Texture2D> textures;
 float4 fs_main() : SV_Target
 {
     return textures[].value.Load(int3(0));
+//CHECK:           ^ opaque type in local variable is not supported for Khronos targets
+//CHECK:           ^ a resource or other opaque-typed value ('Texture2D') cannot be placed in a function-local variable for Khronos targets (SPIR-V/GLSL) or WGSL; this usually comes from selecting a resource with control flow (e.g. a '?:' or 'if'/'else') or returning one from a function
 }
