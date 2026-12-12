@@ -72,9 +72,11 @@ struct ByteAddressBufferLegalizationContext
         // ByteAddressBuffer types directly.
         for (auto param : m_replacedByteAddressBufferParams)
         {
-            removeDeadElementAccesses(param);
+            removeDeadViews(param);
 
-            // Only remove if it has no uses (its uses should have been replaced)
+            // Only remove if it has no uses: by now its uses were either translated to
+            // the equivalent structured buffer, or were dead views removed just above.
+            // A use left at this point is one this pass does not translate.
             if (!param->hasUses())
             {
                 param->removeAndDeallocate();
@@ -140,8 +142,12 @@ struct ByteAddressBufferLegalizationContext
         }
     }
 
-    // Remove the element accesses of `inst` that have no uses, including nested
-    // accesses into arrays of arrays.
+    // Remove the views of `inst` that have no uses, including nested views:
+    // element accesses into arrays of buffers, and conversions to the unsized
+    // buffer types. These are exactly the view shapes that
+    // `getEquivalentStructuredBuffer` builds replacements for, so they are the
+    // users its translation can leave behind; a new view case there must be
+    // mirrored here.
     //
     // Consider a load from `arr[i]`, where `arr` is a global array of byte-address
     // buffers. `getEquivalentStructuredBuffer` indexes the equivalent
@@ -149,15 +155,33 @@ struct ByteAddressBufferLegalizationContext
     // `getElement(arr, i)` loses its last use when the load is replaced. The dead
     // access still uses `arr`, so it would keep the replaced parameter alive.
     //
-    void removeDeadElementAccesses(IRInst* inst)
+    // A conversion to an unsized buffer type behaves the same way. Passing a
+    // sized buffer to a function that takes `__UnsizedByteAddressBuffer`
+    // materializes a `sizedBufferToUnsizedBuffer(%buffer)` view at the call
+    // site; once the loads are translated, `getEquivalentStructuredBuffer`
+    // builds a new view over the equivalent structured buffer, and the original
+    // conversion loses its last use. The dead conversion still uses `%buffer`,
+    // so it would keep the replaced parameter alive, and `-preserve-params`
+    // would then force backends to emit that parameter's byte-address type,
+    // which SPIR-V has no representation for (its emitter aborts), and which
+    // GLSL would emit as a second block at the same binding.
+    //
+    // Removing a user while walking the uses of `inst` is safe because
+    // `traverseUsers` snapshots the use list before invoking the callback.
+    //
+    void removeDeadViews(IRInst* inst)
     {
-        traverseUsers<IRGetElement>(
+        traverseUsers(
             inst,
-            [&](IRGetElement* elementAccess)
+            [&](IRInst* user)
             {
-                removeDeadElementAccesses(elementAccess);
-                if (!elementAccess->hasUses())
-                    elementAccess->removeAndDeallocate();
+                if (user->getOp() == kIROp_GetElement ||
+                    user->getOp() == kIROp_SizedBufferToUnsizedBuffer)
+                {
+                    removeDeadViews(user);
+                    if (!user->hasUses())
+                        user->removeAndDeallocate();
+                }
             });
     }
 
@@ -1458,6 +1482,9 @@ struct ByteAddressBufferLegalizationContext
         {
             // A view of a byte-address buffer becomes a view of its equivalent structured
             // buffer. Preserve the conversion so the two logical types remain distinct.
+            // The original view may lose its last use once everything is translated;
+            // `removeDeadViews` removes such dead views so they do not keep the
+            // replaced parameter alive.
             auto buffer =
                 getEquivalentStructuredBuffer(elementType, byteAddressBuffer->getOperand(0));
             if (!buffer)
