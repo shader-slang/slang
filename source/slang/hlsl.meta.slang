@@ -90,11 +90,11 @@ uint2 __structuredBufferGetDimensions(ConsumeStructuredBuffer<T,L> buffer);
 
 __intrinsic_op($(kIROp_StructuredBufferGetDimensions))
 [require(cpp_cuda_glsl_hlsl_spirv_wgsl_llvm, structuredbuffer)]
-uint2 __structuredBufferGetDimensions<T,L:IBufferDataLayout>(StructuredBuffer<T,L> buffer);
+uint2 __structuredBufferGetDimensions<T,L:IBufferDataLayout>(__SizedStructuredBuffer<T,L> buffer);
 
 __intrinsic_op($(kIROp_StructuredBufferGetDimensions))
 [require(cpp_cuda_glsl_hlsl_spirv_wgsl_llvm, structuredbuffer_rw)]
-uint2 __structuredBufferGetDimensions<T,L:IBufferDataLayout>(RWStructuredBuffer<T,L> buffer);
+uint2 __structuredBufferGetDimensions<T,L:IBufferDataLayout>(__SizedRWStructuredBuffer<T,L> buffer);
 
 __intrinsic_op($(kIROp_StructuredBufferGetDimensions))
 [require(cpp_cuda_glsl_hlsl_spirv_wgsl_llvm, structuredbuffer_rw)]
@@ -172,7 +172,7 @@ $}
     [__readNone]
     __intrinsic_op($(kIROp_SizedBufferToUnsizedBuffer))
     __implicit_conversion($(kConversionCost_GenericParamUpcast))
-    __init(ByteAddressBuffer buffer);
+    __init(__SizedByteAddressBuffer buffer);
 ${
     } else {
 $}
@@ -6633,11 +6633,11 @@ uint64_t __asuint64(uint2 i)
 
 __intrinsic_op($(kIROp_ByteAddressBufferLoad))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer)]
-T __byteAddressBufferLoad<T>(ByteAddressBuffer buffer, uint offset, constexpr uint alignment);
+T __byteAddressBufferLoad<T>(__SizedByteAddressBuffer buffer, uint offset, constexpr uint alignment);
 
 __intrinsic_op($(kIROp_ByteAddressBufferLoad))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
-T __byteAddressBufferLoad<T>(RWByteAddressBuffer buffer, uint offset, constexpr uint alignment);
+T __byteAddressBufferLoad<T>(__SizedRWByteAddressBuffer buffer, uint offset, constexpr uint alignment);
 
 __intrinsic_op($(kIROp_ByteAddressBufferLoad))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
@@ -6645,7 +6645,7 @@ T __byteAddressBufferLoad<T>(RasterizerOrderedByteAddressBuffer buffer, uint off
 
 __intrinsic_op($(kIROp_ByteAddressBufferStore))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
-void __byteAddressBufferStore<T>(RWByteAddressBuffer buffer, uint offset, constexpr uint alignment, T value);
+void __byteAddressBufferStore<T>(__SizedRWByteAddressBuffer buffer, uint offset, constexpr uint alignment, T value);
 
 __intrinsic_op($(kIROp_ByteAddressBufferStore))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
@@ -6717,7 +6717,7 @@ $}
     [__readNone]
     __intrinsic_op($(kIROp_SizedBufferToUnsizedBuffer))
     __implicit_conversion($(kConversionCost_GenericParamUpcast))
-    __init(StructuredBuffer<T, L> buffer);
+    __init(__SizedStructuredBuffer<T, L> buffer);
 ${
     } else {
 $}
@@ -6922,7 +6922,7 @@ $}
     [__readNone]
     __intrinsic_op($(kIROp_SizedBufferToUnsizedBuffer))
     __implicit_conversion($(kConversionCost_GenericParamUpcast))
-    __init(RWByteAddressBuffer buffer);
+    __init(__SizedRWByteAddressBuffer buffer);
 ${
     } else {
 $}
@@ -8035,7 +8035,7 @@ $}
     [__readNone]
     __intrinsic_op($(kIROp_SizedBufferToUnsizedBuffer))
     __implicit_conversion($(kConversionCost_GenericParamUpcast))
-    __init(RWStructuredBuffer<T, L> buffer);
+    __init(__SizedRWStructuredBuffer<T, L> buffer);
 ${
     } else {
 $}
@@ -11195,10 +11195,10 @@ __generic<T : __BuiltinFloatingPointType> vector<T,4> dst(vector<T,4> x, vector<
 
 // Given a RWByteAddressBuffer allow it to be interpreted as a RWStructuredBuffer
 __intrinsic_op($(kIROp_GetEquivalentStructuredBuffer))
-RWStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(RWByteAddressBuffer b);
+__SizedRWStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(__SizedRWByteAddressBuffer b);
 
 __intrinsic_op($(kIROp_GetEquivalentStructuredBuffer))
-StructuredBuffer<T> __getEquivalentStructuredBuffer<T>(ByteAddressBuffer b);
+__SizedStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(__SizedByteAddressBuffer b);
 
 __intrinsic_op($(kIROp_GetEquivalentStructuredBuffer))
 RasterizerOrderedStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(RasterizerOrderedByteAddressBuffer b);
@@ -29402,13 +29402,17 @@ struct DynamicResourceTypeInfo
 };
 
 const DynamicResourceTypeInfo kDynamicResourceCastableTypes[] = {
-    { "StructuredBuffer<T, L>", "StorageBuffer", "General", "Read" },
-    { "RWStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
+    { "__SizedStructuredBuffer<T, L>", "StorageBuffer", "General", "Read" },
+    { "__UnsizedStructuredBuffer<T, L>", "StorageBuffer", "General", "Read" },
+    { "__SizedRWStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
+    { "__UnsizedRWStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
     { "AppendStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
     { "ConsumeStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
     { "RasterizerOrderedStructuredBuffer<T, L>", "StorageBuffer", "General", "RasterizerOrdered" },
-    { "ByteAddressBuffer", "StorageBuffer", "General", "Read" },
-    { "RWByteAddressBuffer", "StorageBuffer", "General", "ReadWrite" },
+    { "__SizedByteAddressBuffer", "StorageBuffer", "General", "Read" },
+    { "__UnsizedByteAddressBuffer", "StorageBuffer", "General", "Read" },
+    { "__SizedRWByteAddressBuffer", "StorageBuffer", "General", "ReadWrite" },
+    { "__UnsizedRWByteAddressBuffer", "StorageBuffer", "General", "ReadWrite" },
     { "RasterizerOrderedByteAddressBuffer", "StorageBuffer", "General", "RasterizerOrdered" },
     { "SamplerState", "Sampler", "Sampler", "Unknown" },
     { "SamplerComparisonState", "Sampler", "Sampler", "Unknown" },
