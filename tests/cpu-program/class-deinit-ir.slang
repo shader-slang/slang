@@ -279,12 +279,12 @@ void useId(int id)
 // expression ends, here behind the call of `useId`, although the read of `id` is its last use.
 //
 // LOWER-LABEL: nameHint("useTemporary")
-// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // LOWER: call %useId(
 // LOWER-NEXT: keepAliveUntilHere([[TEMP]])
 //
 // IR-LABEL: nameHint("useTemporary")
-// IR: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// IR: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // IR: call %useId(
 // IR-NEXT: release([[TEMP]])
 [noinline]
@@ -297,7 +297,7 @@ void useTemporary()
 // in the block of the operand, which is in front of the call of `useId`.
 //
 // LOWER-LABEL: nameHint("useConditionalTemporary")
-// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // LOWER: keepAliveUntilHere([[TEMP]])
 // LOWER-NEXT: unconditionalBranch(
 // LOWER: call %useId(
@@ -340,7 +340,7 @@ struct GuardList
 // temporary, with one marker.
 //
 // LOWER-LABEL: nameHint("useElement")
-// LOWER: [[ELEMENT:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// LOWER: [[ELEMENT:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // LOWER: call %useId(
 // LOWER-NEXT: keepAliveUntilHere([[ELEMENT]])
 // LOWER-NEXT: return_val
