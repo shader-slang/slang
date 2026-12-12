@@ -452,6 +452,14 @@ local insts = {
 				},
 			},
 			{
+				TempScope = {
+					-- The type of the value of `beginTempScope`, which stands for one temp scope
+					-- in the instructions that hold a value in the scope and that end it.
+					struct_name = "TempScopeType",
+					hoistable = true,
+				},
+			},
+			{
 				NativePtr = {
 					-- A NativePtr<T> type represents a native pointer to a managed resource.
 					struct_name = "NativePtrType",
@@ -1160,9 +1168,28 @@ local insts = {
 	-- parameter or an interface can hold one after specialization, so `value` need not hold a
 	-- reference. The instruction changes no count and generates no code: the ownership pass
 	-- treats it as a use of `value` and then removes it. A target that cannot represent class
-	-- instances removes the instruction right after linking (`removeKeepAliveMarkers`), so no
+	-- instances removes the instruction right after linking (`removeLifetimeMarkers`), so no
 	-- back end sees it.
 	{ keepAliveUntilHere = { operands = { { "value" } } } },
+	-- A temp scope keeps the temporaries of one full expression alive until the expression has
+	-- been evaluated: in `useHandle(makeFile().handle)` the file is closed after `useHandle` has
+	-- returned. Lowering emits `beginTempScope` where a full expression begins,
+	-- `holdLifetimeInTempScope(scope, value)` right after each `value` that the expression
+	-- creates and that no variable holds, such as the result of a call, and `endTempScope(scope)`
+	-- where the expression has been evaluated. `value` may have any type, and a hold may sit in
+	-- a block that runs only on some paths, or in the pattern of an `expand`, which
+	-- specialization copies once for each element of the pack.
+	--
+	-- A scope keeps the references that each held `value` has at its hold alive until
+	-- `endTempScope`, which releases them, the ones of the last hold first. A path that leaves
+	-- the expression without reaching `endTempScope`, as a call that throws does, releases them
+	-- where it leaves. Once the types are specialized, `materializeTempScopes` gives every such
+	-- reference a variable of its own that starts out null, and removes the three instructions.
+	-- A target that cannot represent class instances removes them right after linking
+	-- (`removeLifetimeMarkers`). No back end sees them either way.
+	{ beginTempScope = {} },
+	{ holdLifetimeInTempScope = { operands = { { "scope" }, { "value" } } } },
+	{ endTempScope = { operands = { { "scope" } } } },
 	{ globalValueRef = { operands = { { "value" } } } },
 	{ makeUInt64 = { operands = { { "low" }, { "high" } } } },
 	{ makeVector = {} },

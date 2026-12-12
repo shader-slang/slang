@@ -5670,6 +5670,24 @@ IRInst* IRBuilder::emitKeepAliveUntilHere(IRInst* value)
     return emitIntrinsicInst(getVoidType(), kIROp_KeepAliveUntilHere, 1, &value);
 }
 
+IRInst* IRBuilder::emitBeginTempScope()
+{
+    return emitIntrinsicInst(getType(kIROp_TempScopeType), kIROp_BeginTempScope, 0, nullptr);
+}
+
+IRInst* IRBuilder::emitHoldLifetimeInTempScope(IRInst* scope, IRInst* value)
+{
+    SLANG_ASSERT(scope->getOp() == kIROp_BeginTempScope);
+    IRInst* operands[] = {scope, value};
+    return emitIntrinsicInst(getVoidType(), kIROp_HoldLifetimeInTempScope, 2, operands);
+}
+
+IRInst* IRBuilder::emitEndTempScope(IRInst* scope)
+{
+    SLANG_ASSERT(scope->getOp() == kIROp_BeginTempScope);
+    return emitIntrinsicInst(getVoidType(), kIROp_EndTempScope, 1, &scope);
+}
+
 IRVar* IRBuilder::emitVar(IRType* type)
 {
     auto allocatedType = getPtrType(type);
