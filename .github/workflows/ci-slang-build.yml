@@ -39,6 +39,16 @@ on:
         required: false
         type: boolean
         default: false
+      sccache-key-suffix:
+        description: >-
+          Optional text inserted after the platform in the sccache cache key,
+          for example "-macos27-universal". Builds whose compiler or
+          architecture list differs from the plain os/compiler/platform/config
+          build need their own key, because sccache entries from the other
+          build can never hit, and a shared key prefix would restore them.
+        required: false
+        type: string
+        default: ""
       artifact-name-suffix:
         description: >-
           Optional suffix appended to the build/tests artifact names, so a
@@ -96,9 +106,9 @@ jobs:
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ${{ inputs.os == 'windows' && 'C:/sccache' || '/tmp/.cache/sccache' }}
-          key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
+          key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}${{ inputs.sccache-key-suffix }}-${{ inputs.config }}-${{ github.sha }}
           restore-keys: |
-            sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-
+            sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}${{ inputs.sccache-key-suffix }}-${{ inputs.config }}-
 
       # Authenticate to Google Cloud for LLVM downloads (skip for fork PRs)
       - name: Authenticate to Google Cloud
@@ -440,4 +450,4 @@ jobs:
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ${{ inputs.os == 'windows' && 'C:/sccache' || '/tmp/.cache/sccache' }}
-          key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
+          key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}${{ inputs.sccache-key-suffix }}-${{ inputs.config }}-${{ github.sha }}
