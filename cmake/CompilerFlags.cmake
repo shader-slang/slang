@@ -292,7 +292,11 @@ function(set_default_compile_options target)
             ${target}
             PRIVATE "-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/="
         )
-    elseif(CMAKE_CXX_COMPILER_ID MATCHES "MSVC" AND NOT SLANG_ENABLE_COVERAGE)
+    elseif(
+        CMAKE_CXX_COMPILER_ID MATCHES "MSVC"
+        AND NOT SLANG_ENABLE_COVERAGE
+        AND NOT "$ENV{SLANG_CI_SCCACHE_MEASURE}" STREQUAL "1"
+    )
         target_compile_options(
             ${target}
             PRIVATE "/d1trimfile:${CMAKE_SOURCE_DIR}\\"

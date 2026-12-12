@@ -124,6 +124,12 @@ jobs:
         with:
           platform: ${{ inputs.os }}
 
+      # Measurement only: start from an empty sccache directory with no size limit.
+      - name: Reset sccache for the size measurement
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: reset
+
       - name: Setup
         uses: ./.github/actions/common-setup
         with:
@@ -227,9 +233,6 @@ jobs:
               cmake_launcher_defines+=("-DCMAKE_CXX_COMPILER_LAUNCHER=${sccache_path}")
               # Disable PCH when using sccache (known incompatibility causes linker errors)
               cmake_launcher_defines+=("-DSLANG_ENABLE_PCH=OFF")
-              # Keep only third-party code in the sccache data, to stay under
-              # the 10 GB limit of the GitHub Actions cache.
-              cmake_launcher_defines+=("-DSLANG_INTERNAL_CACHE_SLANG_SOURCES=OFF")
             elif [[ -n "${ccache_symlinks_path:-}" ]]; then
               echo "🔧 Using ccache (local): ${ccache_symlinks_path}"
               echo "🔧 CCACHE_DIR is set to: ${CCACHE_DIR:-'not set'}"
@@ -300,6 +303,14 @@ jobs:
             echo "📊 ccache statistics (post-build):"
             ccache --show-stats || true
           fi
+
+      # Measurement only: record the size of the sccache data.
+      - name: Report the sccache size
+        if: always()
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: report
+          name: ${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}${{ inputs.sccache-key-suffix }}-${{ inputs.config }}
 
       - name: Verify macOS binaries contain the requested architectures
         if: inputs.osx-architectures != ''
