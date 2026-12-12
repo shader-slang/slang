@@ -1376,6 +1376,11 @@ typedef uint32_t SlangSizeT;
         // host code, such as a function with the `CudaHost` attribute, fails with this option.
         ValidateWithDownstreamCompiler = 165,
 
+        // `bool`: Inline every function that has exactly one call site before emitting code, so
+        // downstream compilers (DXC, FXC, Tint) do not clone large bodies once per wrapper level.
+        // Off by default.
+        InlineSingleCallFunctions = 166,
+
         // Do not assign an explicit value to CountOf. It must remain one past the last option,
         // which it derives implicitly from the preceding (highest-valued) enumerator.
         CountOf,
