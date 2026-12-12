@@ -45,6 +45,12 @@ native reference
   count with a native reference 2
   same pointer 1
   deinit counter 50
+temporary
+  value 140
+  deinit counter 140
+  use native 141
+  used 1
+  deinit counter 141
 imported function
   linked 60
   deinit counter 60
@@ -58,6 +64,11 @@ global variable
   global 71
   deinit counter 71
   cleared
+global initializer
+  second 150
+  deinit counter 150
+  cleared second
+  deinit counter 151
 assignment to none
   deinit counter 130
   kept 131

@@ -252,6 +252,23 @@ void testNativeRef()
     printf("  same pointer %d\n", isSamePointer(native, counter) ? 1 : 0);
 }
 
+[noinline]
+int useNative(NativeRef<ICounter> native, int value)
+{
+    printf("  use native %d\n", value);
+    return 1;
+}
+
+// A temporary COM reference stays alive until the full expression that created it has been
+// evaluated: `printf` prints the value before the first counter is destroyed, and the native
+// reference that `useNative` receives refers to a live object for the whole call.
+[noinline]
+void testTemporary()
+{
+    printf("  value %d\n", valueOf(makeCounter(140)));
+    printf("  used %d\n", useNative(NativeRef<ICounter>(makeCounter(141)), 141));
+}
+
 [DllExport]
 export ICounter makeLinkedCounter(int value, ICounter other)
 {
@@ -304,6 +321,21 @@ void testGlobalVariable()
     printf("  global %d\n", valueOf(gCounter.value));
     gCounter = none;
     printf("  cleared\n");
+}
+
+static Optional<ICounter> gFirstCounter = makeCounter(150);
+static Optional<ICounter> gSecondCounter = gFirstCounter;
+
+// A global variable that is initialized from another one holds a reference of its own, so the
+// object stays alive when the first variable is assigned another one.
+[noinline]
+void testGlobalInitializer()
+{
+    gFirstCounter = makeCounter(151);
+    printf("  second %d\n", valueOf(gSecondCounter.value));
+    gSecondCounter = none;
+    printf("  cleared second\n");
+    gFirstCounter = none;
 }
 
 [noinline]
@@ -369,12 +401,16 @@ export __extern_cpp int main()
     testInOutParameter();
     printf("native reference\n");
     testNativeRef();
+    printf("temporary\n");
+    testTemporary();
     printf("imported function\n");
     testImportedFunction();
     printf("imported out parameter\n");
     testImportedOutParameter();
     printf("global variable\n");
     testGlobalVariable();
+    printf("global initializer\n");
+    testGlobalInitializer();
     printf("assignment to none\n");
     testAssignmentToNone();
     printf("aggregates\n");
