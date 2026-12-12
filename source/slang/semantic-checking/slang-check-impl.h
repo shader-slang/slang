@@ -1665,7 +1665,9 @@ public:
     public:
         void addBinding(LetExpr* binding);
 
-        LetExpr* getOuterMostBinding() const { return m_outerMostBinding; }
+        /// Return `expr`, an expression checked in this scope, wrapped in the bindings of the
+        /// scope, or `expr` itself if the scope has none.
+        Expr* wrapWithBindings(Expr* expr);
 
         /// Return the expression inside the bindings that wrap `expr`, an expression checked in
         /// its own scope, or `expr` itself if it has none.
