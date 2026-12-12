@@ -2747,7 +2747,6 @@ struct ForwardDiffTranslationContext
         case kIROp_ImageStore:
         case kIROp_SubpassLoad:
         case kIROp_UnpackAnyValue:
-        case kIROp_GetNativePtr:
         case kIROp_CastIntToFloat:
         case kIROp_CastFloatToInt:
         case kIROp_CastIntToEnum:

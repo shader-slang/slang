@@ -311,16 +311,25 @@ class Owner : IOwner
     }
 }
 
-// The generated C++ holds a COM reference in a `ComPtr`, whose assignment releases the reference
-// it overwrites. The store to `slot` can therefore destroy the owner and release its node, so
-// the node stays retained across the store.
+// A reference to a COM interface is counted like a class reference: the store to `slot` retains
+// `replacement` and releases the reference that `slot` held, and the generated C++ holds each
+// of them in a pointer to the interface. That release can destroy the owner and release its
+// node, so the node stays retained across it.
 //
 // IR-LABEL: nameHint("readAcrossComStore")
 // IR: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= load(
 // IR-NEXT: retain([[NODE]])
-// IR-NEXT: store(
+// IR-NEXT: retain([[REPLACEMENT:%[0-9a-zA-Z_]+]])
+// IR-NEXT: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: ComPtr(%IOwner){{.*}}= load(
+// IR-NEXT: store({{.*}}, [[REPLACEMENT]])
+// IR-NEXT: release([[OLD]])
 // IR: release([[NODE]])
 // IR-NEXT: return_val(
+//
+// CPP-DAG: static int32_t readAcrossComStore_0(Owner_0* owner_0, IOwner_0* * slot_0, IOwner_0* replacement_{{[0-9]+}})
+// CPP-DAG: slang_retainComObject(replacement_{{[0-9]+}});
+// CPP-DAG: IOwner_0* [[OLD:_S[0-9]+]] = *slot_0;
+// CPP-DAG: slang_releaseComObject([[OLD]]);
 [noinline]
 int readAcrossComStore(Owner owner, inout IOwner slot, IOwner replacement)
 {
@@ -382,6 +391,57 @@ Optional<Archive> findArchive()
     return none;
 }
 
+// The memory of an `out` parameter has no value when the function starts, so the store of the
+// new object releases nothing.
+//
+// IR-LABEL: nameHint("produceNode")
+// IR: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= call
+// IR-NEXT: store({{.*}}, [[NODE]])
+// IR-NEXT: return_val(
+[noinline]
+void produceNode(out Node node, int value)
+{
+    node = new Node(value);
+}
+
+// The caller gives up the object that the argument of an `out` parameter holds: it stores a
+// null reference into the argument before the call, which releases the object.
+//
+// IR-LABEL: nameHint("replaceThroughOut")
+// IR: [[VAR:%[0-9a-zA-Z_]+]]{{.*}}: Ptr(ClassRef(%Node)){{.*}}= var
+// IR: store([[VAR]],
+// IR-NEXT: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= load([[VAR]])
+// IR-NEXT: store([[VAR]],
+// IR-NEXT: release([[OLD]])
+// IR-NEXT: call %produceNode([[VAR]],
+[noinline]
+int replaceThroughOut()
+{
+    Node node = new Node(1);
+    produceNode(node, 2);
+    return node.value;
+}
+
+// No store in the first block gives the parameter its first value when the function writes it
+// on two paths, so the parameter starts out with a null reference, and each store releases
+// the value it overwrites, as a store to a variable does.
+//
+// IR-LABEL: nameHint("produceEither")
+// IR: param [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: OutParam(ClassRef(%Node))
+// IR: store([[NODE]],
+// IR-NEXT: ifElse(
+// IR: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= load([[NODE]])
+// IR-NEXT: store([[NODE]],
+// IR-NEXT: release([[OLD]])
+[noinline]
+void produceEither(out Node node, bool first)
+{
+    if (first)
+        node = new Node(1);
+    else
+        node = new Node(2);
+}
+
 RWStructuredBuffer<int> outputBuffer;
 
 [numthreads(1, 1, 1)]
@@ -403,7 +463,9 @@ void computeMain()
                       readThroughVariable() + assignField(node, new Node(7)) +
                       assignSlots(slots) + readHeldNode() + readReplacedNode() +
                       releaseAtJoin(true) + readAcrossComStore(owner, slot, replacement) +
-                      (findHolder(false).hasValue ? 1 : 0) + (findArchive().hasValue ? 1 : 0);
+                      (findHolder(false).hasValue ? 1 : 0) + (findArchive().hasValue ? 1 : 0) +
+                      replaceThroughOut();
+    produceEither(node, true);
     rememberValue(findHolder(false));
     lastFound = findHolder(true);
 }

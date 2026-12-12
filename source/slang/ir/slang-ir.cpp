@@ -7235,73 +7235,6 @@ IRInst* IRBuilder::emitOr(IRType* type, IRInst* left, IRInst* right)
     return inst;
 }
 
-IRInst* IRBuilder::emitGetNativePtr(IRInst* value)
-{
-    auto valueType = value->getDataType();
-    SLANG_RELEASE_ASSERT(valueType);
-    switch (valueType->getOp())
-    {
-    case kIROp_InterfaceType:
-        return emitIntrinsicInst(
-            getNativePtrType((IRType*)valueType),
-            kIROp_GetNativePtr,
-            1,
-            &value);
-        break;
-    case kIROp_ComPtrType:
-        return emitIntrinsicInst(
-            getNativePtrType((IRType*)valueType->getOperand(0)),
-            kIROp_GetNativePtr,
-            1,
-            &value);
-        break;
-    case kIROp_ExtractExistentialType:
-        return emitGetNativePtr(value->getOperand(0));
-    default:
-        SLANG_UNEXPECTED("invalid operand type for `getNativePtr`.");
-        UNREACHABLE_RETURN(nullptr);
-    }
-}
-
-IRInst* IRBuilder::emitManagedPtrAttach(IRInst* managedPtrVar, IRInst* value)
-{
-    IRInst* args[] = {managedPtrVar, value};
-    return emitIntrinsicInst(getVoidType(), kIROp_ManagedPtrAttach, 2, args);
-}
-
-IRInst* IRBuilder::emitManagedPtrDetach(IRType* type, IRInst* managedPtrVal)
-{
-    return emitIntrinsicInst(type, kIROp_ManagedPtrDetach, 1, &managedPtrVal);
-}
-
-IRInst* IRBuilder::emitGetManagedPtrWriteRef(IRInst* ptrToManagedPtr)
-{
-    auto type = ptrToManagedPtr->getDataType();
-    auto ptrType = as<IRPtrTypeBase>(type);
-    SLANG_RELEASE_ASSERT(ptrType);
-    auto managedPtrType = ptrType->getValueType();
-    switch (managedPtrType->getOp())
-    {
-    case kIROp_InterfaceType:
-        return emitIntrinsicInst(
-            getPtrType(getNativePtrType((IRType*)managedPtrType)),
-            kIROp_GetManagedPtrWriteRef,
-            1,
-            &ptrToManagedPtr);
-        break;
-    case kIROp_ComPtrType:
-        return emitIntrinsicInst(
-            getPtrType(getNativePtrType((IRType*)managedPtrType->getOperand(0))),
-            kIROp_GetManagedPtrWriteRef,
-            1,
-            &ptrToManagedPtr);
-        break;
-    default:
-        SLANG_UNEXPECTED("invalid operand type for `getNativePtr`.");
-        UNREACHABLE_RETURN(nullptr);
-    }
-}
-
 IRInst* IRBuilder::emitGpuForeach(List<IRInst*> args)
 {
     auto inst = createInst<IRInst>(
@@ -9934,7 +9867,6 @@ bool IRInst::mightHaveSideEffects(
     case kIROp_PackAnyValue:
     case kIROp_UnpackAnyValue:
     case kIROp_Reinterpret:
-    case kIROp_GetNativePtr:
     case kIROp_BackwardDiffIntermediateContextType:
     case kIROp_MakeTargetTuple:
     case kIROp_GetTargetTupleElement:

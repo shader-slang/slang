@@ -20,20 +20,16 @@
 //   therefore lower the count of any object that is reachable from the released one, whatever
 //   its class, and destroy it. Every address into a destroyed object is invalid afterwards. A
 //   release that runs no code of the program (see `canReleaseRunUserCode`) does not change
-//   memory that is still reachable; one that runs a deinitializer may do whatever a call does.
+//   memory that is still reachable; one that runs a deinitializer, or that releases a COM
+//   reference, may do whatever a call does.
 // * `freeObject(x)` returns the storage of an object to the allocator. It appears only in a
 //   destroy function, after the fields of the object have been released, and every address into
 //   the object is invalid afterwards.
 //
 // Every other instruction with side effects, a call in particular, may do all of the above,
-// except for the few that `mayDropReference` lists as unable to lower a count. A store of a
-// value without COM references is one of them: it replaces the references in a memory location,
-// and the release of the references it overwrites is a separate `release` instruction.
-//
-// A store of a value that holds a COM reference may lower a count. The ownership pass does not
-// count COM references, and the generated C++ holds each of them in a `ComPtr`, whose
-// assignment releases the reference it overwrites. The object behind a COM interface can be a
-// class instance, so such a store can destroy objects as a `release` does.
+// except for the few that `mayDropReference` lists as unable to lower a count. A store is one of
+// them: it replaces the references in a memory location, and the release of the references it
+// overwrites is a separate `release` instruction.
 //
 // A memory location holds a reference of its own to every object it refers to, from the store
 // that puts the reference there until a `release` of the contents of the location.
@@ -173,7 +169,7 @@ namespace
 /// An instruction without side effects cannot change a count. Among the instructions with side
 /// effects, we list the ones that are known not to lower a count, and assume that every other
 /// one, such as a `release`, a `freeObject`, or a call, may.
-bool mayDropReference(ExplicitOwnershipContext& ownershipContext, IRInst* inst)
+bool mayDropReference(IRInst* inst)
 {
     // Debug information does not execute, so debug builds fold the same pairs.
     if (isDebugInfoInst(inst))
@@ -187,10 +183,7 @@ bool mayDropReference(ExplicitOwnershipContext& ownershipContext, IRInst* inst)
     switch (inst->getOp())
     {
     case kIROp_Store:
-        // A store only writes memory, and the class references it overwrites are released
-        // separately. A COM reference it overwrites is released by the store itself, because
-        // the generated C++ assigns to a `ComPtr`.
-        return holdsComReferences(ownershipContext, cast<IRStore>(inst)->getVal()->getDataType());
+        // A store only writes memory, and the references it overwrites are released separately.
     case kIROp_Retain:
         // A retain only raises a count.
     case kIROp_SwizzledStore:
@@ -393,7 +386,7 @@ struct FoldRetainReleaseContext
 
             // A retain cannot sink below an instruction that may drop a reference, unless the
             // instruction is a call that cannot reach the variable holding the retained value.
-            if (!mayDropReference(m_ownershipContext, inst))
+            if (!mayDropReference(inst))
                 continue;
             if (auto call = as<IRCall>(inst))
             {

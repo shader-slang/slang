@@ -434,7 +434,10 @@ local insts = {
 			},
 			{
 				ComPtr = {
-					-- A ComPtr<T> type is treated as a opaque type that represents a reference-counted handle to a COM object.
+					-- A `ComPtr<I>` is a counted reference to an object through its COM interface
+					-- `I`. `lowerComInterfaces` makes it the type of every value of a COM
+					-- interface type on a target that counts references, and the ownership pass
+					-- inserts the `retain` and `release` of such a value.
 					struct_name = "ComPtrType",
 					operands = { { "valueType", "IRType" } },
 					hoistable = true,
@@ -1121,23 +1124,26 @@ local insts = {
 	-- fields: the first store to a field releases the null it overwrites, and the destroy
 	-- function of the class releases a field that was never assigned.
 	{ allocObj = {} },
-	-- Explicit reference counting of class instances. The ownership pass
+	-- Explicit reference counting of class instances and COM objects. The ownership pass
 	-- (slang-ir-explicit-ownership.cpp) inserts these instructions, so every back end executes the
 	-- same reference-count operations instead of deriving its own.
 	--
-	-- The operand of `retain` and `release` is a class reference, or an aggregate (a struct, an
-	-- array or a tuple) that holds class references, in which case the instruction applies to
+	-- The operand of `retain` and `release` is a counted reference, which is a class reference
+	-- (`ClassRef`) or a reference to a COM interface (`ComPtr`), or an aggregate (a struct, an
+	-- array or a tuple) that holds counted references, in which case the instruction applies to
 	-- every reference in the aggregate. `expandAggregateOps` rewrites the aggregate form into
 	-- instructions on single references, so a back end implements only that form. A null
 	-- reference is ignored. Every reference in the operand has a defined value: the ownership
 	-- pass replaces each undefined value (`Poison` or `LoadFromUninitializedMemory`) and each
 	-- `DefaultConstruct` of such a type with a value whose references are null.
 	--
-	-- `retain(value)` adds one reference to each object that `value` refers to.
+	-- `retain(value)` adds one reference to each object that `value` refers to. For a reference
+	-- to a COM interface it calls `addRef` of the interface.
 	{ retain = { operands = { { "value" } } } },
 	-- `release(value)` drops one reference to each object that `value` refers to. When that was
-	-- the last reference to an object, it runs the destroy function that
-	-- `ObjectDestroyFunctionDecoration` names on the object's class.
+	-- the last reference to an instance of a class, it runs the destroy function that
+	-- `ObjectDestroyFunctionDecoration` names on the object's class. For a reference to a COM
+	-- interface it calls `release` of the interface, and the object decides what that does.
 	{ release = { operands = { { "value" } } } },
 	-- `freeObject(value)` returns the storage of an object whose last reference was released to
 	-- the allocator. It appears only in the destroy function that the front end generates for a
@@ -1403,14 +1409,6 @@ local insts = {
 	{ getNativeStr = { operands = { { "stringValue" } } } },
 	-- Make String from a NativeString.
 	{ makeString = { operands = { { "nativeStringValue" } } } },
-	-- Get a native ptr from a ComPtr or RefPtr
-	{ getNativePtr = { operands = { { "elementType" } } } },
-	-- Get a write reference to a managed ptr var (operand must be Ptr<ComPtr<T>> or Ptr<RefPtr<T>>).
-	{ getManagedPtrWriteRef = { operands = { { "ptrToManagedPtr" } } } },
-	-- Attach a managedPtr var to a NativePtr without changing its ref count.
-	{ ManagedPtrAttach = { operands = { { "ptrValue" } } } },
-	-- Attach a managedPtr var to a NativePtr without changing its ref count.
-	{ ManagedPtrDetach = { operands = { { "ptrValue" } } } },
 	-- "Subscript" an image at a pixel coordinate to get pointer
 	{ imageSubscript = { operands = { { "image" }, { "coord" }, { "sampleCoord", optional = true } } } },
 	-- Load from an Image.

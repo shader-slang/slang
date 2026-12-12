@@ -41,9 +41,6 @@ static bool _canReplace(IRUse* use)
 
 void lowerComInterfaces(IRModule* module, ArtifactStyle artifactStyle, DiagnosticSink* sink)
 {
-    // First, lower all COM methods and their call sites out of `Result` and other managed types.
-    lowerComMethods(module, sink);
-
     // Find all of the COM interfaces
     List<IRInterfaceType*> comInterfaces;
     for (auto child : module->getGlobalInsts())
@@ -91,10 +88,10 @@ void lowerComInterfaces(IRModule* module, ArtifactStyle artifactStyle, Diagnosti
             // uses, leading to a `IInterface*` becoming `IInterface**`.
             //
 
-            // TODO(JS): This is a temporary fix, in that whether kernel or not
-            // shouldn't control the ptr type in general
-            // It's necessary here though because Kernel doesn't have ComPtr<>
-            // so has to be a raw pointer
+            // A host target counts the references to a COM object (see
+            // `insertExplicitOwnership`), so a value of the interface is a `ComPtr`, a counted
+            // reference. A kernel target cannot count references, so the value is the raw
+            // pointer that native code passed in.
             IRType* result = (artifactStyle == ArtifactStyle::Host)
                                  ? static_cast<IRType*>(builder.getComPtrType(comIntf))
                                  : static_cast<IRType*>(builder.getNativePtrType(comIntf));
@@ -107,6 +104,10 @@ void lowerComInterfaces(IRModule* module, ArtifactStyle artifactStyle, Diagnosti
             }
         }
     }
+
+    // We lower the COM methods and their call sites to native signatures after the replacement
+    // above, so that marshalling sees which values are counted references.
+    lowerComMethods(module, sink);
 }
 
 } // namespace Slang
