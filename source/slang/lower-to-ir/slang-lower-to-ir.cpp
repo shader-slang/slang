@@ -621,6 +621,8 @@ struct CatchHandler
     CatchHandler* prev = nullptr;
 };
 
+struct TempScope;
+
 struct IRGenContext
 {
     ASTBuilder* astBuilder;
@@ -679,6 +681,10 @@ struct IRGenContext
     // The current scope end for use with `defer`.
     IRBlock* scopeEndBlock = nullptr;
 
+    // The temp scope of the full expression that is being lowered, or null between full
+    // expressions.
+    TempScope* tempScope = nullptr;
+
     // Recursion depth for lowering nested invoke/default-construction chains.
     UInt invokeLoweringRecursionDepth = 0;
 
@@ -711,6 +717,7 @@ struct IRGenContext
         currentDebugScope = nullptr;
         irFunc = nullptr;
         debugFunctionBody = nullptr;
+        tempScope = nullptr;
     }
 
     void setGlobalValue(Decl* decl, LoweredValInfo value) { shared->setGlobalValue(decl, value); }
@@ -3589,6 +3596,103 @@ static void keepLocalVarAliveUntilScopeEnd(IRGenContext* context, LoweredValInfo
     emitCurrentDebugScope(context);
 }
 
+/// The temp scope of the full expression that is being lowered: the `beginTempScope` in front
+/// of the code of the expression, and the `endTempScope` behind it.
+struct TempScope
+{
+    // Consider `useHandle(makeFile().handle);`. No variable holds the object that `makeFile()`
+    // returns, and the read of `handle` is its last use, but the language releases a temporary
+    // only when the full expression that created it has been evaluated, here after `useHandle`
+    // has returned. Only lowering knows where a full expression begins and ends, so the code
+    // that lowers one opens a scope, and each call that is lowered meanwhile holds its result
+    // in the scope with `holdLifetimeInTempScope`, right where the result is created.
+    //
+    // Lowering decides nothing else. A hold may sit in a block that runs only on some paths,
+    // as in `useHandle(flag ? makeFile().handle : 0)`, or in the pattern of an `expand`, which
+    // creates one temporary for each element of the pack, and the type of the held value may
+    // depend on a generic parameter. Once the code is specialized, `materializeTempScopes`
+    // gives each reference that a scope holds a variable of its own.
+
+    explicit TempScope(IRGenContext* context)
+        : m_context(context), m_outer(context->tempScope)
+    {
+        m_scope = context->irBuilder->emitBeginTempScope();
+        context->tempScope = this;
+    }
+
+    ~TempScope() { end(); }
+
+    /// Keep `value` alive until the scope ends.
+    void hold(IRInst* value) { m_context->irBuilder->emitHoldLifetimeInTempScope(m_scope, value); }
+
+    /// Stop holding `value`, because a variable or the caller takes it over.
+    void handOver(IRInst* value)
+    {
+        // Consider `let file = makeFile();`. The variable keeps the result of the call alive
+        // for longer than the full expression does, so the scope has nothing to add. A value
+        // is held at most once, right behind the call that returned it.
+        for (auto use = value->firstUse; use; use = use->nextUse)
+        {
+            auto user = use->getUser();
+            if (user->getOp() == kIROp_HoldLifetimeInTempScope && user->getOperand(0) == m_scope)
+            {
+                user->removeAndDeallocate();
+                return;
+            }
+        }
+    }
+
+    /// End the scope: what it holds is released at the current insert location.
+    void end()
+    {
+        if (m_context->tempScope != this)
+            return;
+        m_context->tempScope = m_outer;
+
+        // Most full expressions create no temporary that can hold a reference, and a scope
+        // that holds nothing has no effect, so we do not keep it.
+        if (m_scope->hasUses())
+            m_context->irBuilder->emitEndTempScope(m_scope);
+        else
+            m_scope->removeAndDeallocate();
+    }
+
+private:
+    IRGenContext* m_context;
+    TempScope* m_outer;
+
+    /// The `beginTempScope` of the scope.
+    IRInst* m_scope;
+};
+
+/// Hold `value`, the result of a call whose type is `type`, in the temp scope of the full
+/// expression that is being lowered, if a value of that type can hold a class reference.
+static void holdTemporary(IRGenContext* context, Type* type, IRInst* value)
+{
+    // A value of a type such as `int` holds no reference whatever the code is specialized for,
+    // so holding it would only add instructions. For every other type, including a generic
+    // parameter or an interface, the pass that gives the scopes their storage decides.
+    if (context->tempScope && canTypeHoldClassReference(context, type))
+        context->tempScope->hold(value);
+}
+
+/// Return whether a call of `decl` lowers to a call instruction, whose result is a value that
+/// nothing holds yet, rather than to the instruction of an intrinsic operation.
+static bool lowersToCallInst(Decl* decl)
+{
+    // `emitCallToDeclRef` lowers a call of a function with `__intrinsic_op`, such as `a + b`,
+    // to an instruction of its own. The value of that instruction is no temporary: it holds
+    // no reference that its operands do not hold.
+    return !decl->hasModifier<IntrinsicOpModifier>();
+}
+
+/// Evaluate the full expression `expr` and return its value.
+static IRInst* lowerFullExpr(IRGenContext* context, Expr* expr)
+{
+    TempScope tempScope(context);
+    return getSimpleVal(context, lowerRValueExpr(context, expr));
+}
+
 // When we try to turn a `LoweredValInfo` into an address of some temporary storage,
 // we can either do it "aggressively" or not (what we'll call the "default" behavior,
 // although it isn't strictly more common).
@@ -4569,6 +4673,18 @@ static LoweredValInfo _emitCallToAccessor(
 
     applyOutArgumentFixups(context, fixups);
 
+    // The value that a getter returns is a temporary like the result of any other call.
+    if (auto getterDeclRef = accessorDeclRef.as<GetterDecl>())
+    {
+        if (lowersToCallInst(getterDeclRef.getDecl()))
+        {
+            holdTemporary(
+                context,
+                getResultType(context->astBuilder, getterDeclRef),
+                getSimpleVal(context, result));
+        }
+    }
+
     return result;
 }
 
@@ -5180,6 +5296,17 @@ struct ExprLoweringContext
         return LoweredValInfo::simple(inst);
     }
 
+    /// Hold `result`, the value that the call `expr` returned, in the temp scope of the full
+    /// expression that is being lowered, unless `destination` takes the value over.
+    void holdCallResult(InvokeExpr* expr, LoweredValInfo result, LoweredValInfo destination)
+    {
+        // The result of a call is a temporary of the enclosing full expression, unless the
+        // caller of this visitor stores it in a destination, which then keeps it alive.
+        if (destination.flavor != LoweredValInfo::Flavor::None)
+            return;
+        holdTemporary(context, expr->type, getSimpleVal(context, result));
+    }
+
     LoweredValInfo visitInvokeExprImpl(
         InvokeExpr* expr,
         LoweredValInfo destination,
@@ -5431,6 +5558,8 @@ struct ExprLoweringContext
 
             if (funcTypeInfo.returnViaLastRefParam)
                 return result;
+            if (lowersToCallInst(funcDeclRef.getDecl()))
+                holdCallResult(expr, callResult, destination);
             return callResult;
         }
         else if (auto funcType = as<FuncType>(expr->functionExpr->type))
@@ -5447,6 +5576,7 @@ struct ExprLoweringContext
                 tryEnv);
 
             applyOutArgumentFixups(context, argFixups);
+            holdCallResult(expr, result, destination);
             return result;
         }
 
@@ -7482,6 +7612,10 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             auto rightVal = getSimpleVal(context, lowerRValueExpr(context, expr->right));
             getBuilder()->emitKeepAliveUntilHere(getSimpleVal(context, leftVal));
             assign(context, leftVal, LoweredValInfo::simple(rightVal));
+
+            // The variable takes over the value, so it is no longer a temporary.
+            if (context->tempScope)
+                context->tempScope->handOver(rightVal);
             return leftVal;
         }
         assignExpr(context, leftVal, expr->right, expr->loc);
@@ -8115,7 +8249,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
 
     IRInst* visitExprConditionClause(ExprConditionClause* conditionClause)
     {
-        return getSimpleVal(context, lowerRValueExpr(context, conditionClause->expr));
+        return lowerFullExpr(context, conditionClause->expr);
     }
 
     IRInst* visitDeclConditionClause(DeclConditionClause* conditionClause)
@@ -8129,7 +8263,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         // The checked predicate reads the declared variable. We lower its declaration first
         // so the same initialized variable supplies the test and any references in the body.
         lowerDecl(context, conditionClause->decl);
-        return getSimpleVal(context, lowerRValueExpr(context, predicateExpr));
+        return lowerFullExpr(context, predicateExpr);
     }
 
     /// Enter a debug lexical block for the statement's declarations when emitting debug info.
@@ -8333,8 +8467,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         {
             maybeEmitDebugLine(context, this, stmt, condExpr->loc);
 
-            auto irCondition =
-                getSimpleVal(context, lowerRValueExpr(context, stmt->predicateExpression));
+            auto irCondition = lowerFullExpr(context, stmt->predicateExpression);
 
             coverageBranchLoc = condExpr->loc;
             coverageBranchSiteID =
@@ -8418,6 +8551,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         if (auto incrExpr = stmt->sideEffectExpression)
         {
             maybeEmitDebugLine(context, this, stmt, incrExpr->loc);
+            TempScope tempScope(context);
             lowerRValueExpr(context, incrExpr);
         }
 
@@ -8661,6 +8795,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         // so that an expression statement that names
         // a location (but doesn't load from it)
         // will not actually emit a load.
+        TempScope tempScope(context);
         lowerLValueExpr(context, stmt->expression);
     }
 
@@ -8715,10 +8850,16 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         //
         if (auto expr = stmt->expression)
         {
+            // The temporaries of the operand are released when the value to return has been
+            // computed, which is before the `defer` statements and the local variables of the
+            // function are.
+            TempScope tempScope(context);
+
             if (context->returnDestination.flavor != LoweredValInfo::Flavor::None)
             {
                 // If this function should return via a __ref parameter, do that and return void.
                 lowerRValueExprWithDestination(context, context->returnDestination, expr);
+                tempScope.end();
                 getBuilder()->emitReturn();
                 return;
             }
@@ -8729,6 +8870,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
                 // this = val;
                 // return this;
                 lowerRValueExprWithDestination(context, context->thisVal, expr);
+                tempScope.end();
                 getBuilder()->emitReturn(getSimpleVal(context, context->thisVal));
                 return;
             }
@@ -8745,7 +8887,11 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
             //
             if (!expr->type.type->equals(context->astBuilder->getVoidType()))
             {
-                getBuilder()->emitReturn(getSimpleVal(context, loweredExpr));
+                // The caller takes over the value that is returned.
+                auto returnVal = getSimpleVal(context, loweredExpr);
+                tempScope.handOver(returnVal);
+                tempScope.end();
+                getBuilder()->emitReturn(returnVal);
             }
             else
             {
@@ -8758,6 +8904,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
                 // values of type `void`), and then treat an AST `return;`
                 // as equivalent to something like `return void();`.
                 //
+                tempScope.end();
                 getBuilder()->emitReturn();
             }
         }
@@ -8819,8 +8966,10 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         auto builder = getBuilder();
         startBlockIfNeeded(stmt);
 
+        TempScope tempScope(context);
         auto loweredExpr = lowerRValueExpr(context, stmt->expression);
         auto loweredVal = getSimpleVal(context, loweredExpr);
+        tempScope.end();
         auto throwType = lowerType(context, stmt->expression->type);
 
         CatchHandler handler;
@@ -9456,7 +9605,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         //
 
         // First emit code to compute the condition:
-        auto conditionVal = getSimpleVal(context, lowerRValueExpr(context, stmt->condition));
+        auto conditionVal = lowerFullExpr(context, stmt->condition);
 
         // Check for any cases or default.
         if (!hasSwitchCases(stmt->body))
@@ -11918,8 +12067,13 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // value. Target initialization passes or emission later store that value in the global.
             beginGlobalVarInitializer(subBuilder, irGlobal);
 
-            LoweredValInfo initVal = lowerLValueExpr(subContext, initExpr);
-            subContext->irBuilder->emitReturn(getSimpleVal(subContext, initVal));
+            // The initial value is a full expression, so its temporaries are released before
+            // the initializer returns. The variable takes over the value itself.
+            TempScope tempScope(subContext);
+            auto initVal = getSimpleVal(subContext, lowerLValueExpr(subContext, initExpr));
+            tempScope.handOver(initVal);
+            tempScope.end();
+            subContext->irBuilder->emitReturn(initVal);
         }
 
         // We finish any enclosing generics so each specialization refers to its own storage.
@@ -12080,8 +12234,10 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
             builder->insertBlock(initBlock);
             emitCurrentDebugScope(context);
+            TempScope tempScope(context);
             LoweredValInfo initVal = lowerLValueExpr(context, initExpr);
             assign(context, globalVal, initVal);
+            tempScope.end();
             assign(context, boolVal, LoweredValInfo::simple(builder->getBoolValue(true)));
             builder->emitBranch(afterBlock);
 
@@ -12121,6 +12277,18 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             return lowerMemberVarDecl(decl);
         }
 
+        // A variable that the checker introduces for a temporary is declared in the middle of
+        // an expression, and its initial value is part of that expression. The initial value
+        // of every other local variable is a full expression.
+        if (decl->hasModifier<LocalTempVarModifier>())
+            return lowerLocalVarDecl(decl);
+        TempScope tempScope(context);
+        return lowerLocalVarDecl(decl);
+    }
+
+    /// Emit IR for the local variable `decl` and its initial value.
+    LoweredValInfo lowerLocalVarDecl(VarDecl* decl)
+    {
         // A user-defined variable declaration will usually turn into
         // an `alloca` operation for the variable's storage,
         // plus some code to initialize it and then store to the variable.
@@ -12167,7 +12335,12 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 }
 
                 if (canLocalVarHoldClassReference(context, decl))
+                {
+                    // The variable takes over its initial value, which is therefore no
+                    // temporary of the initializer.
                     keepLocalVarAliveUntilScopeEnd(context, initVal);
+                    context->tempScope->handOver(initVal.val);
+                }
 
                 context->setGlobalValue(decl, initVal);
                 return initVal;
