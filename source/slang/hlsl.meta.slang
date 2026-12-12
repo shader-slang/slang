@@ -29991,6 +29991,23 @@ uint64_t clockARB()
     }
 }
 
+// Sized structured buffers expose an int subscript through IArray, which also
+// requires getCount(). Unsized buffers have no element count, so they provide
+// the int subscript explicitly to support the same index conversions.
+${
+for (auto bufferType : { "__UnsizedStructuredBuffer", "__UnsizedRWStructuredBuffer" }) {
+$}
+extension<T, L : IBufferDataLayout> $(bufferType)<T, L>
+{
+    __subscript(int index) -> T
+    {
+        get { return this.Load(index); }
+    }
+}
+${
+}
+$}
+
 extension<T, L : IBufferDataLayout> StructuredBuffer<T, L> : IArray<T>
 {
     int getCount() { uint count; uint stride; this.GetDimensions(count, stride); return count; }
