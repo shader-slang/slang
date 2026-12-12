@@ -914,5 +914,9 @@ return {
 	["generateComposite"] = 938,
 	["mapComposite"] = 939,
 	["Decoration.loopIndependentIterations"] = 940,
-	["Type.ClassRef"] = 941
+	["Type.ClassRef"] = 941,
+	["Type.TempScope"] = 942,
+	["beginTempScope"] = 943,
+	["holdLifetimeInTempScope"] = 944,
+	["endTempScope"] = 945
 }
