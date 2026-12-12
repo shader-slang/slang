@@ -3526,9 +3526,9 @@ LoweredValInfo createVar(IRGenContext* context, IRType* type, Decl* decl = nullp
     return LoweredValInfo::ptr(irAlloc);
 }
 
-/// Evaluate the initial value of the temporary that `letExpr` declares, and bind the temporary
-/// to that value for the code that is lowered next.
-static void bindTemporary(IRGenContext* context, LetExpr* letExpr)
+/// Lower the initial value of the temporary that `letExpr` declares, and record it as the value
+/// of the temporary for the code that is lowered next.
+static void lowerTempValue(IRGenContext* context, LetExpr* letExpr)
 {
     // Note: The semantics here are annoyingly subtle.
     //
@@ -3549,13 +3549,13 @@ static void bindTemporary(IRGenContext* context, LetExpr* letExpr)
     context->setGlobalValue(letExpr->decl, initVal);
 }
 
-/// Bind the temporaries that the checker has declared around `expr`, and return the expression
-/// inside their `LetExpr`s.
-static Expr* bindEnclosingTemporaries(IRGenContext* context, Expr* expr)
+/// Lower the temporaries in the expression-local scope of `expr`, which the `LetExpr`s around
+/// `expr` declare, and return the expression inside those `LetExpr`s.
+static Expr* lowerTempValuesInExprScope(IRGenContext* context, Expr* expr)
 {
     while (auto letExpr = as<LetExpr>(expr))
     {
-        bindTemporary(context, letExpr);
+        lowerTempValue(context, letExpr);
         expr = letExpr->body;
     }
     return expr;
@@ -7529,7 +7529,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
 
     LoweredValInfo visitLetExpr(LetExpr* expr)
     {
-        bindTemporary(context, expr);
+        lowerTempValue(context, expr);
         return lowerSubExpr(expr->body);
     }
 
@@ -12143,11 +12143,18 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         // an interface type and `make` returns an associated type. The checker moves the
         // result of `getMaker()` into a temporary, which a `LetExpr` around the initial-value
         // expression declares, and the type of `product` is the associated type of the
-        // concrete type inside that temporary. The type therefore refers to the temporary, so
-        // we bind the temporaries of the initial value before we lower the type.
+        // concrete type inside that temporary. Lowering the type therefore needs the value of
+        // the temporary.
+        //
+        // In principle we could lower the initial value first, which lowers its temporaries,
+        // then define the variable, and store the value into it last. We use
+        // destination-driven lowering for the initial value instead: `assignExpr` lowers the
+        // expression into the storage of the variable, so the variable, and with it the type,
+        // must exist before the initial value is lowered. We therefore lower only the
+        // temporaries of the `LetExpr`s around the initial value ahead of the type.
         Expr* initExpr = decl->initExpr;
         if (initExpr)
-            initExpr = bindEnclosingTemporaries(context, initExpr);
+            initExpr = lowerTempValuesInExprScope(context, initExpr);
 
         // A user-defined variable declaration will usually turn into
         // an `alloca` operation for the variable's storage,
@@ -15322,7 +15329,7 @@ LoweredValInfo ensureDecl(IRGenContext* context, Decl* decl)
     subContext.irBuilder = &subIRBuilder;
     subContext.env = &subEnv;
 
-    // A temporary of an expression is bound where its `LetExpr` is lowered, which is before
+    // A temporary of an expression is lowered where its `LetExpr` is lowered, which is before
     // the code that refers to it, so it is never lowered on demand.
     SLANG_RELEASE_ASSERT(!decl->hasModifier<LocalTempVarModifier>());
 

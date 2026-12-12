@@ -2744,6 +2744,24 @@ void SemanticsDeclHeaderVisitor::checkPushConstantBufferType(VarDeclBase* varDec
     }
 }
 
+/// Return an `ExtractExistentialType` that `val` refers to, or null if `val` refers to none.
+/// Such a type stands for the concrete type inside a value of an interface type.
+static ExtractExistentialType* findOpenedExistentialType(Val* val)
+{
+    if (!val)
+        return nullptr;
+    if (auto openedType = as<ExtractExistentialType>(val))
+        return openedType;
+    for (Index i = 0; i < val->getOperandCount(); i++)
+    {
+        if (val->m_operands[i].kind != ValNodeOperandKind::ValNode)
+            continue;
+        if (auto openedType = findOpenedExistentialType(val->getOperand(i)))
+            return openedType;
+    }
+    return nullptr;
+}
+
 void SemanticsDeclHeaderVisitor::deriveVarTypeFromInitExpr(VarDeclBase* varDecl)
 {
     SemanticsContext contextToUse = withDeclToExcludeFromLookup(varDecl);
@@ -2761,15 +2779,24 @@ void SemanticsDeclHeaderVisitor::deriveVarTypeFromInitExpr(VarDeclBase* varDecl)
     if (parentFunc != m_parentFunc)
         contextToUse = contextToUse.withParentFunc(parentFunc);
 
-    // The inferred type can refer to a temporary of the initial value. In
-    // `let x = makeFoo().get()`, where `makeFoo` returns an interface whose `get` returns a
-    // `Ref<Product>`, the type of `x` is the `Product` of the temporary that holds `makeFoo()`.
-    // We open the reference inside the scope of the initial value, so the bindings of its
-    // temporaries stay the outermost expressions and lowering finds them before the type.
+    // Consider `let product = getMaker().shared();`, where `getMaker()` returns a value of an
+    // interface type and `shared` returns a `Ref<Product>` of the associated type `Product`.
+    // Checking the call moves the result of `getMaker()` into a temporary `tmp`, and the type
+    // of `product` is the `Product` of the concrete type inside `tmp`.
+    //
+    // We check the initial value in an `ExprLocalScope` of its own, `initExprScope`, which
+    // records the binding `LetExpr(tmp = getMaker(), ...)` of the temporary.
     ExprLocalScope initExprScope;
     SemanticsVisitor subVisitor(contextToUse.withExprLocalScope(&initExprScope));
     initExpr = subVisitor.CheckExpr(initExpr);
+
+    // Opening the reference gives `OpenRefExpr(tmp.shared())`, which no `LetExpr` wraps yet.
     initExpr = maybeOpenRef(initExpr);
+
+    // Wrapping that expression in the bindings of the scope gives
+    // `LetExpr(tmp = getMaker(), OpenRefExpr(tmp.shared()))`. The `LetExpr`s are still the
+    // outermost expressions, which is where lowering finds the temporaries that it lowers
+    // before the type of the variable.
     initExpr = initExprScope.wrapWithBindings(initExpr);
 
     // TODO: We might need some additional steps here to ensure
@@ -2780,6 +2807,24 @@ void SemanticsDeclHeaderVisitor::deriveVarTypeFromInitExpr(VarDeclBase* varDecl)
 
     varDecl->initExpr = initExpr;
     varDecl->type.type = initExpr->type;
+
+    // The inferred type can depend on the concrete type of a value of an interface type, as
+    // the type of `product` does above. A non-static local variable can have such a type,
+    // because its function computes that value before it declares the variable. The type of
+    // a global variable, a `static` variable or a field is used outside the code that
+    // evaluates the initial value, where that value does not exist, so we diagnose a
+    // declaration like `static let gProduct = getMaker().make(1);`.
+    const bool isNonStaticLocalVar =
+        isLocalVar(varDecl) && !varDecl->hasModifier<HLSLStaticModifier>();
+    if (!isNonStaticLocalVar)
+    {
+        if (auto openedType = findOpenedExistentialType(varDecl->type.type))
+        {
+            getSink()->diagnose(Diagnostics::InferredVarTypeDependsOnInterfaceValue{
+                .interfaceType = openedType->getOriginalInterfaceType(),
+                .decl = varDecl});
+        }
+    }
 
     varDecl->setCheckState(DeclCheckState::DefinitionChecked);
     _validateCircularVarDefinition(varDecl);
