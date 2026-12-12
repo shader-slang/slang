@@ -303,6 +303,7 @@ void CompilerOptionSet::writeCommandLineArgs(Session* globalSession, StringBuild
         case CompilerOptionName::BindlessSpaceIndex:
         case CompilerOptionName::SPIRVResourceHeapStride:
         case CompilerOptionName::SPIRVSamplerHeapStride:
+        case CompilerOptionName::ParameterBlockBaseSpace:
             for (auto v : option.value)
             {
                 sb << " " << name << " " << v.intValue;

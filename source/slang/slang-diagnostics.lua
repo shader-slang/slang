@@ -5445,6 +5445,13 @@ warning(
     span { loc = "decl:Decl", message = "binding attribute on uniform '~decl' will be ignored since it will be packed into the default constant buffer at descriptor set 0 binding 0. To use explicit bindings, declare the uniform inside a constant buffer." }
 )
 
+warning(
+    "parameter-block-base-space-ignores-default-space",
+    39038,
+    "ParameterBlock base space does not shift default-space parameters",
+    span { loc = "location", message = "'-parameter-block-base-space' applies only to ParameterBlock allocations; parameters that use the default space (such as $Globals or implicitly bound entry-point parameters) keep their default allocation at space 0." }
+)
+
 
 -- Load semantic checking diagnostics (part 12) - IL code generation
 -- (inlined from slang-diagnostics-semantic-checking-12.lua)
