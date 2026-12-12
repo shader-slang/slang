@@ -603,15 +603,48 @@ bool isConcreteType(IRInst* inst)
     return true;
 }
 
+// Returns true if `type` is a placeholder rather than a fixed type: an associated type looked up
+// from a witness table, the type of an opened existential, `This`, or a generic type parameter.
+//
+static bool isTypeVariable(IRInst* type)
+{
+    type = unwrapAttributedType(type);
+    if (!type)
+        return false;
+    if (isConcreteType(type))
+        return false;
+
+    switch (type->getOp())
+    {
+    case kIROp_LookupWitnessMethod:
+    case kIROp_AssociatedType:
+    case kIROp_ThisType:
+    case kIROp_ExtractExistentialType:
+        return true;
+    case kIROp_Param:
+        return as<IRTypeType>(type->getDataType()) || as<IRTypeKind>(type->getDataType());
+    default:
+        break;
+    }
+
+    // `specializeLookupWitnessMethod` and `specializeExtractExistentialType` replace a type
+    // variable with an inst that selects its type by a run-time tag.
+    if (auto tagType = as<IRSetTagType>(type->getDataType()))
+        return as<IRTypeSet>(tagType->getSet()) != nullptr;
+    return false;
+}
+
 // Returns true if `type` is a propagation-info kind (`TaggedUnionType`, `UntaggedUnionType` or
 // `ElementOfSetType`) rather than an ordinary IR type.
 //
 // An earlier `specializeDynamicInsts` run writes lowered infos back onto the insts it specializes,
 // so a later run can find info where it expects an IR type: as an inst's data type, as a callee's
 // declared result type, or nested inside a structural type. `isConcreteType` is true for these
-// kinds, which are global insts that cannot be refined further. We reuse such info as is, and never
-// wrap it in an `UntaggedUnionType`, because info is not a payload type. Treating it instead as an
-// upper bound for further refinement would be a broader change to the lattice.
+// kinds, which are global insts that cannot be refined further. We reuse such info as is, and do
+// not wrap it in an `UntaggedUnionType`, except at a payload position (see `isPayloadPosition`):
+// there the info that a callee declares is its payload type, so the caller sees the untagged union
+// of it, as for any concrete payload type. Treating such info instead as an upper bound for further
+// refinement would be a broader change to the lattice.
 //
 // The test is by exact opcode, so an `IRAttributedType` around one of these kinds is not
 // recognized. `ElementOfSetType` is info as well, although `getLoweredType` writes a `SetTagType`
@@ -652,9 +685,11 @@ IRInst* makeInfoForConcreteType(IRModule* module, IRInst* type, IRInst* paramTyp
     // Consider a function `IFoo make()` that an earlier `specializeDynamicInsts` run specialized,
     // so its declared result type is now the `TaggedUnionType` describing the returned value. A
     // call reached only in a later run takes its info from that declared type. The info already
-    // describes the value, whatever position it flows into, so `paramType` has nothing left to
-    // decompose. Wrapping it would describe a payload whose type is an existential, an
-    // `UntaggedUnionType` operand info that the `ExtractExistential*` analyzers reject.
+    // describes the value, so `paramType` has nothing left to decompose. Wrapping it would describe
+    // a payload whose type is an existential, an `UntaggedUnionType` operand info that the
+    // `ExtractExistential*` analyzers reject. Payload positions are the exception: there the caller
+    // sees an untagged union of the declared type, which `getReturnInfoForCaller` and
+    // `getParamInfos` build by mapping the payload positions of the info that we return here.
     //
     if (isRefinedInfoType(type))
         return type;
@@ -1059,10 +1094,52 @@ struct TypeFlowSpecializationContext
     //
     // Typically used as the type of the value part of existential objects.
     //
-    IRUntaggedUnionType* makeUntaggedUnionType(IRTypeSet* typeSet)
+    // The union holds the payload type of each type in `typeSet` (see `getPayloadType`), so that
+    // a type that holds an interface can be packed. `loc` is where we report a type that has no
+    // payload type.
+    //
+    IRUntaggedUnionType* makeUntaggedUnionType(IRTypeSet* typeSet, SourceLoc loc = SourceLoc())
     {
+        auto payloadTypeSet = mapTypesInSet(
+            typeSet,
+            [&](IRInst* type) -> IRInst* { return getPayloadTypeOrSelf(type, loc); });
         IRBuilder builder(module);
-        return builder.getUntaggedUnionType(typeSet);
+        return builder.getUntaggedUnionType(payloadTypeSet);
+    }
+
+    // Returns `typeSet` with each lazily translated type, such as a backward context, translated.
+    // We translate such types only where a value of them exists, so that derivatives that the
+    // program never calls stay untranslated.
+    //
+    IRTypeSet* translateTypesInSet(IRTypeSet* typeSet)
+    {
+        return mapTypesInSet(
+            typeSet,
+            [&](IRInst* type) -> IRInst*
+            {
+                // A null resolution means translation failed and already reported an error.
+                auto resolvedType = translationContext.resolveInst(type);
+                return resolvedType ? resolvedType : type;
+            });
+    }
+
+    // Returns `typeSet` with each type replaced by `mapType(type)`. The `none`, unbounded and
+    // uninitialized elements are not types, so they stay as they are.
+    //
+    template<typename F>
+    IRTypeSet* mapTypesInSet(IRTypeSet* typeSet, const F& mapType)
+    {
+        HashSet<IRInst*>& elements = *module->getContainerPool().getHashSet<IRInst>();
+        forEachInSet(
+            module,
+            typeSet,
+            [&](IRInst* element)
+            { elements.add(as<IRType>(element) ? mapType(element) : element); });
+
+        IRBuilder builder(module);
+        auto result = cast<IRTypeSet>(builder.getSet(kIROp_TypeSet, elements));
+        module->getContainerPool().free(&elements);
+        return result;
     }
 
     // Make an element-of-set type out of a given set.
@@ -1106,6 +1183,201 @@ struct TypeFlowSpecializationContext
         auto funcType = as<IRFuncType>(context->getDataType());
         SLANG_RELEASE_ASSERT(funcType);
         return funcType;
+    }
+
+    // The helpers below handle values that cross a dispatched call as payloads, such as the
+    // backward context that a dispatched derivative returns as `T.MinimalContext`. The caller holds
+    // an untagged union of the payload type, and the callee sees the payload type itself. Both
+    // derive the payload type from the callee's declared type alone, so they agree on its layout.
+
+    // Returns the payload type of the declared type `type`: `type` with each interface, also inside
+    // tuples and arrays, replaced by the tagged union of its conformances. A concrete type is its
+    // own payload type. Returns null if `type` has no payload type: we report E41014 for such a
+    // type at once, and E50100 for an interface without conformances after propagation (see
+    // `diagnosePayloadInterfacesWithoutConformances`).
+    //
+    IRType* getPayloadType(IRInst* type, SourceLoc loc)
+    {
+        if (isConcreteType(type))
+            return (IRType*)type;
+
+        IRBuilder builder(module);
+        if (auto interfaceType = as<IRInterfaceType>(type))
+        {
+            auto payloadType = makeTaggedUnionOfAllConformances(interfaceType);
+            if (!payloadType)
+                payloadInterfacesWithoutConformances.addIfNotExists(interfaceType, loc);
+            return payloadType;
+        }
+
+        // A backward context stores the checkpointed values of a loop in arrays.
+        if (auto arrayType = as<IRArrayType>(type))
+        {
+            auto elementType = getPayloadType(arrayType->getElementType(), loc);
+            if (!elementType)
+                return nullptr;
+            return builder.getArrayType(
+                elementType,
+                arrayType->getElementCount(),
+                getArrayStride(arrayType));
+        }
+
+        // The name sentinel of a named tuple is concrete, so the payload tuple keeps its name.
+        if (auto tupleType = as<IRTupleType>(type))
+        {
+            List<IRType*> elementTypes;
+            for (UInt i = 0; i < tupleType->getOperandCount(); i++)
+            {
+                auto elementType = getPayloadType(tupleType->getOperand(i), loc);
+                if (!elementType)
+                    return nullptr;
+                elementTypes.add(elementType);
+            }
+            return builder.getTupleType(elementTypes);
+        }
+
+        diagnoseUnsupportedPayloadType(type, loc);
+        return nullptr;
+    }
+
+    // Returns the payload type of `type`, or `type` itself after reporting that it has none. A type
+    // set keeps such a type so that analysis can go on; the reported error stops the pass before
+    // specialization.
+    //
+    IRType* getPayloadTypeOrSelf(IRInst* type, SourceLoc loc)
+    {
+        if (auto payloadType = getPayloadType(type, loc))
+            return payloadType;
+        return (IRType*)type;
+    }
+
+    // Reports error 41014 for `type`, which has no payload type, at most once per type.
+    void diagnoseUnsupportedPayloadType(IRInst* type, SourceLoc loc)
+    {
+        if (diagnosedUnsupportedPayloadTypes.add(type))
+        {
+            sink->diagnose(Diagnostics::TypeCannotBePackedIntoAnyValue{
+                .type = (IRType*)type,
+                .location = loc});
+        }
+    }
+
+    // Returns true if a value crosses the call as a payload, that is, if the call site sees a type
+    // variable (`maskType`) where the callee declares a type of its own (`declaredType`). A callee
+    // that declares a type variable, such as a generic parameter, receives the value unchanged.
+    //
+    bool isPayloadPosition(IRInst* maskType, IRInst* declaredType)
+    {
+        return isTypeVariable(maskType) && !isTypeVariable(declaredType);
+    }
+
+    // Returns true if `isPayloadPosition` holds for the two types or for a pair of their tuple
+    // elements, as in the `Tuple<float, T.MinimalContext>` that a primal half returns.
+    //
+    bool hasPayloadPosition(IRInst* maskType, IRInst* declaredType)
+    {
+        if (isPayloadPosition(maskType, declaredType))
+            return true;
+
+        auto maskTuple = as<IRTupleType>(maskType);
+        auto declaredTuple = as<IRTupleType>(declaredType);
+        if (!maskTuple || !declaredTuple)
+            return false;
+
+        // Both tuples describe the same position in one signature, so their elements correspond.
+        SLANG_RELEASE_ASSERT(maskTuple->getOperandCount() == declaredTuple->getOperandCount());
+        for (UInt i = 0; i < maskTuple->getOperandCount(); i++)
+        {
+            if (hasPayloadPosition(maskTuple->getOperand(i), declaredTuple->getOperand(i)))
+                return true;
+        }
+        return false;
+    }
+
+    // The side of a dispatched call from which we view a payload.
+    enum class PayloadView
+    {
+        Caller, // Sees the untagged union of the payload type.
+        Callee, // Sees the payload type itself.
+    };
+
+    // Returns `info` with the info at each payload position replaced by what `view` sees there.
+    // That info depends only on the declared type, so we know it even when `info` is null. Returns
+    // null if any other tuple element has neither info nor a concrete declared type.
+    //
+    IRInst* mapPayloadPositions(
+        IRInst* maskType,
+        IRInst* declaredType,
+        IRInst* info,
+        PayloadView view,
+        SourceLoc loc)
+    {
+        if (!hasPayloadPosition(maskType, declaredType))
+            return info;
+
+        // Attributes such as `no_diff` do not change the payload.
+        maskType = unwrapAttributedType(maskType);
+        declaredType = unwrapAttributedType(declaredType);
+        info = unwrapAttributedType(info);
+
+        IRBuilder builder(module);
+        if (isPayloadPosition(maskType, declaredType))
+        {
+            auto payloadType = getPayloadType(declaredType, loc);
+            if (!payloadType || view == PayloadView::Callee)
+                return payloadType;
+            return makeUntaggedUnionType(
+                cast<IRTypeSet>(builder.getSingletonSet(kIROp_TypeSet, payloadType)));
+        }
+
+        auto maskTuple = cast<IRTupleType>(maskType);
+        auto declaredTuple = cast<IRTupleType>(declaredType);
+        auto infoTuple = as<IRTupleType>(info);
+        List<IRType*> elementInfos;
+        for (UInt i = 0; i < declaredTuple->getOperandCount(); i++)
+        {
+            auto declaredElementType = declaredTuple->getOperand(i);
+            IRInst* elementInfo = infoTuple ? infoTuple->getOperand(i) : nullptr;
+            if (!elementInfo && isConcreteType(declaredElementType))
+                elementInfo = declaredElementType;
+
+            elementInfo = mapPayloadPositions(
+                maskTuple->getOperand(i),
+                declaredElementType,
+                elementInfo,
+                view,
+                loc);
+            if (!elementInfo)
+                return none();
+            elementInfos.add((IRType*)elementInfo);
+        }
+        return builder.getTupleType(elementInfos);
+    }
+
+    // Applies `mapPayloadPositions` to a parameter, looking through a direction such as `inout`.
+    IRInst* mapPayloadPositionsOfParam(
+        IRType* maskParamType,
+        IRType* declaredParamType,
+        IRInst* info,
+        PayloadView view,
+        SourceLoc loc)
+    {
+        const auto [maskDirection, maskValueType] = splitParameterDirectionAndType(maskParamType);
+        const auto [declaredDirection, declaredValueType] =
+            splitParameterDirectionAndType(declaredParamType);
+        if (!hasPayloadPosition(maskValueType, declaredValueType))
+            return info;
+
+        if (declaredDirection.kind == ParameterDirectionInfo::Kind::In)
+            return mapPayloadPositions(maskValueType, declaredValueType, info, view, loc);
+
+        auto valueInfo = info ? cast<IRPtrTypeBase>(info)->getValueType() : nullptr;
+        auto mappedValueInfo =
+            mapPayloadPositions(maskValueType, declaredValueType, valueInfo, view, loc);
+        if (!mappedValueInfo)
+            return none();
+        IRBuilder builder(module);
+        return fromDirectionAndType(&builder, declaredDirection, (IRType*)mappedValueInfo);
     }
 
     IRInst* _tryGetInfo(InstWithContext element)
@@ -1793,7 +2065,14 @@ struct TypeFlowSpecializationContext
             if (auto elementOfSetType =
                     as<IRElementOfSetType, IRDynamicCastBehavior::NoUnwrap>(dataTypeInfo))
             {
-                return makeUntaggedUnionType(cast<IRTypeSet>(elementOfSetType->getSet()));
+                // The witness-table entries of an associated type, such as a backward context, may
+                // still be lazily translated. A value of the type exists here, so we translate them
+                // before the union takes their payload types. Other type sets, such as those of a
+                // generic parameter, must keep the entries that the specialization arguments hold.
+                auto typeSet = cast<IRTypeSet>(elementOfSetType->getSet());
+                if (as<IRLookupWitnessMethod>(inst->getDataType()))
+                    typeSet = translateTypesInSet(typeSet);
+                return makeUntaggedUnionType(typeSet, inst->sourceLoc);
             }
         }
 
@@ -2076,6 +2355,10 @@ struct TypeFlowSpecializationContext
                 if (!firstBlock)
                     return;
 
+                // The callee's signature as the caller sees it locates the payload positions.
+                auto callSiteMask = maybeExpandFuncType(
+                    this->callSiteFuncType[InstWithContext(edge.callerContext, callInst)]);
+
                 UInt argIndex = 1; // Skip callee (operand 0)
                 for (auto param : firstBlock->getParams())
                 {
@@ -2126,6 +2409,15 @@ struct TypeFlowSpecializationContext
 
                         IRInst* argInfo =
                             tryGetArgInfo(edge.callerContext, arg, param->getDataType());
+
+                        // At a payload position, the callee sees its declared payload type rather
+                        // than the caller's untagged union.
+                        argInfo = mapPayloadPositionsOfParam(
+                            callSiteMask->getParamType(argIndex - 1),
+                            param->getDataType(),
+                            argInfo,
+                            PayloadView::Callee,
+                            callInst->sourceLoc);
 
                         switch (paramDirection.kind)
                         {
@@ -2182,27 +2474,20 @@ struct TypeFlowSpecializationContext
                 //
                 if (!isConcreteType(callInst->getDataType()))
                 {
-                    auto returnInfoPtr = funcReturnInfo.tryGetValue(targetCallee);
-                    auto returnInfo = (returnInfoPtr) ? *returnInfoPtr : nullptr;
-                    if (!returnInfo)
-                    {
-                        // If the targetCallee's return type is concrete, but the
-                        // callInst's return type is not, we should still propagate the
-                        // known concrete type. The return type may also be info that an
-                        // earlier `specializeDynamicInsts` run wrote there, which
-                        // `makeInfoForConcreteType` returns unchanged.
-                        //
-                        auto concreteReturnType =
-                            getDeclaredFuncType(targetCallee)->getResultType();
-                        if (isConcreteType(concreteReturnType))
-                        {
-                            IRBuilder builder(module);
-                            returnInfo = makeInfoForConcreteType(
-                                module,
-                                concreteReturnType,
-                                callInst->getDataType());
-                        }
-                    }
+                    // The callee must return exactly the payload type that the caller unpacks, so
+                    // we widen its return info at payload positions.
+                    if (auto widenedReturnInfo = mapPayloadPositions(
+                            callInst->getDataType(),
+                            getDeclaredFuncType(targetCallee)->getResultType(),
+                            getFuncReturnInfo(targetCallee),
+                            PayloadView::Callee,
+                            callInst->sourceLoc))
+                        updateFuncReturnInfo(targetCallee, widenedReturnInfo, workQueue);
+
+                    auto returnInfo = getReturnInfoForCaller(
+                        targetCallee,
+                        callInst->getDataType(),
+                        callInst->sourceLoc);
 
                     if (returnInfo)
                     {
@@ -4206,7 +4491,15 @@ struct TypeFlowSpecializationContext
     // info for them yet (not ready to propagate). The caller should skip adding
     // the propagation edge in this case.
     //
-    IRInst* maybeGetBoundFunc(IRInst* callee, List<IRInst*>& paramInfos, WorkQueue<WorkItem>&)
+    // `callSiteMask` is the callee's signature as a dispatched call site sees it, which locates the
+    // payload parameters. It is null for a direct call, which sees the callee's own signature and
+    // so has no payload parameters.
+    //
+    IRInst* maybeGetBoundFunc(
+        IRInst* callee,
+        IRFuncType* callSiteMask,
+        List<IRInst*>& paramInfos,
+        WorkQueue<WorkItem>&)
     {
         // Only handle direct (non-generic, non-intrinsic) functions.
         IRFunc* func = as<IRFunc>(callee);
@@ -4237,7 +4530,7 @@ struct TypeFlowSpecializationContext
             const auto [paramDirection, paramType] =
                 splitParameterDirectionAndType(param->getDataType());
 
-            // There are three cases where we don't need to create a binding for a parameter:
+            // There are four cases where we don't need to create a binding for a parameter:
             // (i) Concrete parameter: if the parameter is already concrete, we don't need to bind
             //     it.
             // (ii) Out parameter: we currently only support specialization based on input
@@ -4246,9 +4539,19 @@ struct TypeFlowSpecializationContext
             //     de-functionalization here, and do so in a
             //     later pass. If we eventually merged these two passes, we could remove
             //     this exception and handle FuncType parameters with bindings as well.
+            // (iv) Payload parameter: the callee sees its declared payload type there, whatever
+            //     the caller passes, so there is nothing to specialize on.
             //
+            bool isPayloadParam = false;
+            if (callSiteMask)
+            {
+                const auto [maskDirection, maskValueType] =
+                    splitParameterDirectionAndType(callSiteMask->getParamType(argIndex));
+                isPayloadParam = hasPayloadPosition(maskValueType, paramType);
+            }
+
             if (isConcreteType(paramType) || paramDirection == ParameterDirectionInfo::Kind::Out ||
-                paramType->getOp() == kIROp_FuncType)
+                paramType->getOp() == kIROp_FuncType || isPayloadParam)
             {
                 IRBuilder builder(module);
                 bindings.add(builder.getVoidValue());
@@ -4735,6 +5038,12 @@ struct TypeFlowSpecializationContext
                 elementOfSetType->getSet(),
                 [&](IRInst* func) { funcs.add(func); });
 
+            // A dispatched call sees each callee through the signature of the callee value, which
+            // locates the payload positions.
+            auto calleeFuncType = as<IRFuncType>(callee->getDataType());
+            SLANG_RELEASE_ASSERT(calleeFuncType);
+            auto callSiteMask = maybeExpandFuncType(calleeFuncType);
+
             for (auto func : funcs)
             {
                 auto resolvedFunc = translationContext.resolveInst(func);
@@ -4746,7 +5055,8 @@ struct TypeFlowSpecializationContext
                 }
                 auto paramInfos =
                     convertArgInfosToParamInfos(cast<IRFuncType>(resolvedFunc->getDataType()));
-                if (auto boundCallee = maybeGetBoundFunc(resolvedFunc, paramInfos, workQueue))
+                if (auto boundCallee =
+                        maybeGetBoundFunc(resolvedFunc, callSiteMask, paramInfos, workQueue))
                     propagateToCallSite(boundCallee);
             }
 
@@ -4758,9 +5068,11 @@ struct TypeFlowSpecializationContext
             if (!resolvedCallee)
                 return none();
 
+            // A direct call sees the callee's own signature, so it has no payload positions.
             auto paramInfos =
                 convertArgInfosToParamInfos(cast<IRFuncType>(resolvedCallee->getDataType()));
-            if (auto boundCallee = maybeGetBoundFunc(resolvedCallee, paramInfos, workQueue))
+            if (auto boundCallee =
+                    maybeGetBoundFunc(resolvedCallee, nullptr, paramInfos, workQueue))
                 propagateToCallSite(boundCallee);
         }
 
@@ -4995,6 +5307,9 @@ struct TypeFlowSpecializationContext
         }
     }
 
+    // Returns the info of each parameter of `context` as a caller with the signature
+    // `funcTypeUnionMask` sees it.
+    //
     List<IRInst*> getParamInfos(IRInst* context, IRFuncType* funcTypeUnionMask)
     {
         auto baseFunc = getFuncDefinitionForContext(context);
@@ -5002,20 +5317,20 @@ struct TypeFlowSpecializationContext
         UInt index = 0;
         for (auto param : baseFunc->getParams())
         {
-            if (auto paramInfo = tryGetInfo(context, param))
-                paramInfos.add(paramInfo);
-            else if (isConcreteType(param->getDataType()))
-            {
-                paramInfos.add(makeInfoForConcreteType(
-                    module,
-                    param->getDataType(),
-                    funcTypeUnionMask->getParamType(index)));
-            }
-            else
-            {
-                // Info not ready yet.
-                paramInfos.add(nullptr);
-            }
+            auto maskType = funcTypeUnionMask->getParamType(index);
+            auto paramType = param->getDataType();
+
+            // We derive the info and then map its payload positions, as `getReturnInfoForCaller`
+            // does for the result. Null info means that the info is not ready yet.
+            IRInst* paramInfo = tryGetInfo(context, param);
+            if (!paramInfo && isConcreteType(paramType))
+                paramInfo = makeInfoForConcreteType(module, paramType, maskType);
+            paramInfos.add(mapPayloadPositionsOfParam(
+                maskType,
+                paramType,
+                paramInfo,
+                PayloadView::Caller,
+                param->sourceLoc));
 
             index++;
         }
@@ -5162,6 +5477,29 @@ struct TypeFlowSpecializationContext
         //
         funcReturnInfo.addIfNotExists(context, none());
         return funcReturnInfo[context];
+    }
+
+    // Returns the info of a call to `context` as a caller with result type `maskType` sees it: the
+    // recorded return info, or for a concrete declared result type without one the info derived
+    // from that type, with each payload position mapped to what the caller sees.
+    //
+    // We map payload positions even for a concrete declared type, because a callee that an earlier
+    // type-flow run specialized declares its payload type, such as a `TaggedUnionType`, which
+    // counts as concrete. `makeInfoForConcreteType` returns that type unwrapped, and the mapping
+    // gives the caller the untagged union of it.
+    //
+    IRInst* getReturnInfoForCaller(IRInst* context, IRType* maskType, SourceLoc loc)
+    {
+        auto declaredResultType = getDeclaredFuncType(context)->getResultType();
+        IRInst* returnInfo = getFuncReturnInfo(context);
+        if (!returnInfo && isConcreteType(declaredResultType))
+            returnInfo = makeInfoForConcreteType(module, declaredResultType, maskType);
+        return mapPayloadPositions(
+            maskType,
+            declaredResultType,
+            returnInfo,
+            PayloadView::Caller,
+            loc);
     }
 
     // Set up initial information for parameters based on their types.
@@ -6227,9 +6565,12 @@ struct TypeFlowSpecializationContext
             for (Index i = 0; i < paramInfos.getCount(); i++)
                 updateParamType(i, paramInfos[i]);
 
-            IRInst* resultInfo = getFuncReturnInfo(context);
+            IRInst* resultInfo =
+                getReturnInfoForCaller(context, resultTypeUnionMask, getDiagnosticPos(context));
             if (!resultInfo)
             {
+                // A callee that never returns has no return info, so its declared result type
+                // stands in.
                 auto declaredResultType = getDeclaredFuncType(context)->getResultType();
                 SLANG_ASSERT(isGlobalInst(declaredResultType));
                 resultInfo =
@@ -8318,14 +8659,31 @@ struct TypeFlowSpecializationContext
         return result;
     }
 
-    // Report error 50100: `interfaceType` has no conformances, so we cannot dispatch on it.
+    // Reports error 50100: `interfaceType` has no conformances, so we cannot dispatch on it. We
+    // record the interface so that the fallback reports, which run later, do not repeat it.
     void diagnoseNoTypeConformances(IRInterfaceType* interfaceType, SourceLoc loc)
     {
+        diagnosedNoTypeConformancesInterfaces.add(interfaceType);
         StringBuilder typeStr;
         printDiagnosticArg(typeStr, interfaceType);
         sink->diagnose(Diagnostics::NoTypeConformancesFoundForInterface{
             .interfaceType = typeStr.produceString(),
             .location = loc});
+    }
+
+    // Reports E50100 for each interface without conformances that a payload type needed, unless
+    // the interface was already reported. A value of such an interface is reported where it comes
+    // from, such as a buffer load; the report at the dispatched call is the fallback for a value
+    // without such an origin, such as an uninitialized local. We report after propagation because
+    // the call can be analyzed before the value's origin.
+    //
+    void diagnosePayloadInterfacesWithoutConformances()
+    {
+        for (const auto& [interfaceType, loc] : payloadInterfacesWithoutConformances)
+        {
+            if (!diagnosedNoTypeConformancesInterfaces.contains(interfaceType))
+                diagnoseNoTypeConformances(interfaceType, loc);
+        }
     }
 
     bool processModule()
@@ -8340,6 +8698,7 @@ struct TypeFlowSpecializationContext
         //    instructions), then function scope.
         //
         performInformationPropagation();
+        diagnosePayloadInterfacesWithoutConformances();
 
         if (sink->getErrorCount() > 0)
         {
@@ -8405,13 +8764,16 @@ struct TypeFlowSpecializationContext
     // non-concrete result types during propagation.
     HashSet<IRInst*> diagnosedBitCasts;
 
-    // Set of interface types already diagnosed with E50100 "no type conformances"
-    // inside `diagnoseUnresolvedLookupWitnesses`, so a single missing conformance
-    // surfacing at multiple surviving `lookupWitnessMethod` sites fires at most
-    // one diagnostic.  Local to the post-specialization walker — `processModule`
-    // bails out on any Part-1 error before that walker runs, so there is no
-    // cross-phase deduplication to coordinate.
+    // Interfaces already reported with E50100 "no type conformances". The fallback reports, for
+    // payload types and in `diagnoseUnresolvedLookupWitnesses`, skip them.
     HashSet<IRInst*> diagnosedNoTypeConformancesInterfaces;
+
+    // Interfaces without conformances that a payload type needed, each with the location of the
+    // first use. `diagnosePayloadInterfacesWithoutConformances` reports them after propagation.
+    OrderedDictionary<IRInterfaceType*, SourceLoc> payloadInterfacesWithoutConformances;
+
+    // Non-concrete types that `getPayloadType` already diagnosed as having no payload type.
+    HashSet<IRInst*> diagnosedUnsupportedPayloadTypes;
 
     // Emit error 33180 for an invalid existential specialization, deduplicating by `dedupKey`.
     // Returns true if the diagnostic was emitted (first time for this key).

@@ -776,8 +776,37 @@ struct UntaggedUnionLoweringContext : public InstPassBase
         return true;
     }
 
+    // Returns true if `type` contains a dynamically dispatched interface, looking through tuples
+    // and arrays; struct fields are left to existential lowering. Type-flow replaces such an
+    // interface with a tagged union in a payload that crosses a dispatched call (see
+    // `getPayloadType`), but does not yet do so inside a tuple or array that is itself stored in an
+    // existential, so we cannot lower that case.
+    //
+    static bool holdsInterfaceThroughTuplesOrArrays(IRType* type)
+    {
+        if (auto interfaceType = as<IRInterfaceType>(type))
+            return !isComInterfaceType(interfaceType);
+        if (auto arrayType = as<IRArrayTypeBase>(type))
+            return holdsInterfaceThroughTuplesOrArrays(arrayType->getElementType());
+        if (auto tupleType = as<IRTupleType>(type))
+        {
+            for (UInt i = 0; i < tupleType->getOperandCount(); i++)
+            {
+                if (holdsInterfaceThroughTuplesOrArrays((IRType*)tupleType->getOperand(i)))
+                    return true;
+            }
+        }
+        return false;
+    }
+
     void lowerUntaggedUnionType(IRUntaggedUnionType* untaggedUnionType)
     {
+        for (UInt i = 0; i < untaggedUnionType->getSet()->getCount(); i++)
+        {
+            if (auto type = as<IRType>(untaggedUnionType->getSet()->getElement(i)))
+                SLANG_RELEASE_ASSERT(!holdsInterfaceThroughTuplesOrArrays(type));
+        }
+
         // `none` has no payload, so a set with one real type needs no AnyValue container. For
         // example, `UntaggedUnion({Foo, none})` can store `Foo` directly while the tagged union's
         // separate witness-table tag continues to record whether the value is `Foo` or `none`.
