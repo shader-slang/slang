@@ -141,6 +141,7 @@ enum class ValueCategory
     SourceEmbedStyle,
     LanguageVersion,
     BitfieldPackingRules,
+    SPIRVInlineMode,
 
     CountOf,
 };
@@ -170,6 +171,7 @@ SLANG_GET_VALUE_CATEGORY(VulkanShift, HLSLToVulkanLayoutOptions::Kind)
 SLANG_GET_VALUE_CATEGORY(SourceEmbedStyle, SourceEmbedUtil::Style)
 SLANG_GET_VALUE_CATEGORY(Language, SourceLanguage)
 SLANG_GET_VALUE_CATEGORY(BitfieldPackingRules, slang::BitfieldPackingRules)
+SLANG_GET_VALUE_CATEGORY(SPIRVInlineMode, slang::SPIRVInlineMode)
 
 } // namespace
 
@@ -310,6 +312,13 @@ void initCommandOptions(CommandOptions& options)
             "Bitfield Packing Rules",
             UserValue(ValueCategory::BitfieldPackingRules));
         options.addValues(TypeTextUtil::getBitfieldPackingRulesInfos());
+
+        options.addCategory(
+            CategoryKind::Value,
+            "spirv-inline-mode",
+            "SPIR-V Inline Mode",
+            UserValue(ValueCategory::SPIRVInlineMode));
+        options.addValues(TypeTextUtil::getSPIRVInlineModeInfos());
 
         options.addCategory(
             CategoryKind::Value,
@@ -988,6 +997,13 @@ void initCommandOptions(CommandOptions& options)
          "-spirv-core-grammar",
          nullptr,
          "A path to a specific spirv.core.grammar.json to use when generating SPIR-V output"},
+        {OptionKind::SPIRVInlineMode,
+         "-spirv-inline",
+         "-spirv-inline <spirv-inline-mode>",
+         "Select the function inlining pass that the SPIR-V optimizer runs at -O1 and above. The "
+         "value must be one of the <spirv-inline-mode> values documented below; the default is "
+         "exhaustive. The other passes of the optimization level are unchanged. Has no effect at "
+         "-O0."},
         {OptionKind::IncompleteLibrary,
          "-incomplete-library",
          nullptr,
@@ -3460,6 +3476,13 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
                 slang::BitfieldPackingRules rules = slang::BitfieldPackingRules::Default;
                 SLANG_RETURN_ON_FAIL(_expectValue(rules));
                 linkage->m_optionSet.set(optionKind, rules);
+                break;
+            }
+        case OptionKind::SPIRVInlineMode:
+            {
+                slang::SPIRVInlineMode mode = slang::SPIRVInlineMode::Exhaustive;
+                SLANG_RETURN_ON_FAIL(_expectValue(mode));
+                linkage->m_optionSet.set(optionKind, mode);
                 break;
             }
         case OptionKind::NoMangle:

@@ -300,6 +300,10 @@ struct DownstreamCompileOptions
     FloatingPointDenormalMode denormalModeFp16 = FloatingPointDenormalMode::Any;
     FloatingPointDenormalMode denormalModeFp32 = FloatingPointDenormalMode::Any;
     FloatingPointDenormalMode denormalModeFp64 = FloatingPointDenormalMode::Any;
+
+    /// The function inlining pass of the SPIR-V optimizer's presets (`-spirv-inline`). Only the
+    /// SPIR-V optimizer reads it.
+    slang::SPIRVInlineMode spirvInlineMode = slang::SPIRVInlineMode::Exhaustive;
 };
 static_assert(std::is_trivially_copyable_v<DownstreamCompileOptions>);
 

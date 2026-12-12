@@ -883,6 +883,11 @@ SlangResult CodeGenContext::compileSourceWithDownstream(
             break;
         }
 
+        // `-spirv-inline`, for a SPIR-V compile that runs the optimizer (GLSL through glslang).
+        options.spirvInlineMode =
+            getTargetProgram()->getOptionSet().getEnumOption<slang::SPIRVInlineMode>(
+                CompilerOptionName::SPIRVInlineMode);
+
         switch (getTargetProgram()->getOptionSet().getFloatingPointMode())
         {
         case FloatingPointMode::Default:
