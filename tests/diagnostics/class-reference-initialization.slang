@@ -150,10 +150,12 @@ public struct HolderWithPrivateField
     public int count = 0;
 }
 
-// A field of a generic struct type holds a class reference when its type argument is a class.
+// A field of a generic struct type holds a class reference when its type argument is a class,
+// and is assigned one field at a time like any other struct.
 struct Box<T>
 {
     T item;
+    int count;
 }
 
 class HoldsBox
@@ -162,9 +164,22 @@ class HoldsBox
     __init() {}
 /*CHECK:
     ^^^^^^ constructor returns without initializing a field that holds a class reference
-    ^^^^^^ constructor returns without initializing field 'box', which holds a class reference
+    ^^^^^^ constructor returns without initializing field 'box.item', which holds a class reference
 */
 }
+
+class HoldsBoxAssignedByField
+{
+    Box<Counter> box;
+    Box<int> plain;
+    __init() { box.item = new Counter(); }
+}
+
+void fillBox(out Box<Counter> box) { box.item = new Counter(); }
+
+void fillCountOfBox(out Box<Counter> box) { box.count = 1; }
+//CHECK:                                                   ^ out parameter that holds a class reference is not assigned
+//CHECK:                                                   ^ returning without assigning out parameter 'box.item', which holds a class reference
 
 void assignOnOnePath(out Counter counter, bool flag)
 {
@@ -195,7 +210,7 @@ void forward(out Counter counter) { assign(counter); }
 
 // A struct is assigned one field at a time, whether it is an `out` parameter or a field of the
 // value under construction. Assigning only some of its class references leaves the rest
-// unassigned.
+// unassigned, and the error names the first one that is.
 struct Pair
 {
     Counter first;
@@ -217,7 +232,7 @@ void fillHalfOfPair(out Pair pair)
 }
 /*CHECK:
 ^ out parameter that holds a class reference is not assigned
-^ returning without assigning out parameter 'pair', which holds a class reference
+^ returning without assigning out parameter 'pair.second', which holds a class reference
 */
 
 class HoldsPair
@@ -321,7 +336,7 @@ struct Derived : Base
 
 void leaveDerived(out Derived derived) {}
 //CHECK:                                ^ out parameter that holds a class reference is not assigned
-//CHECK:                                ^ returning without assigning out parameter 'derived', which holds a class reference
+//CHECK:                                ^ returning without assigning out parameter 'derived.base.counter', which holds a class reference
 
 // A branch on a constant condition takes only one edge, so `if (false)` never assigns the field.
 class AssignedUnderFalse

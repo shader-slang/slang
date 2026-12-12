@@ -143,17 +143,17 @@ int unassignedField<T : IValue>(T a)
     pair.first = a;
     return pair.second.get();
 //CHECK:                  ^ variable that holds a class reference is used before it is assigned
-//CHECK:                  ^ variable 'pair' holds a class reference and is used before it is assigned
+//CHECK:                  ^ variable 'pair.second' holds a class reference and is used before it is assigned
 }
 
-// Two fields that are unassigned at the same use are one error.
+// Two fields that are unassigned at the same use are one error, which names the first of them.
 Pair<T> unassignedPair<T : IValue>()
 {
     Pair<T> pair;
     return pair;
 /*CHECK:
     ^^^^^^ variable that holds a class reference is used before it is assigned
-    ^^^^^^ variable 'pair' holds a class reference and is used before it is assigned
+    ^^^^^^ variable 'pair.first' holds a class reference and is used before it is assigned
 */
 }
 
@@ -250,16 +250,19 @@ void readFirst<T : IValue>(out T result, T value)
 }
 
 // A struct is assigned one field at a time, and every field that holds a class reference has
-// to be assigned: `item` holds one in `Mixed<Counter>` and none in `Mixed<Plain>`.
-void fillFixedOnly(out Mixed<Counter> mixed, Counter counter)
+// to be assigned: `item` holds one in `Mixed<Counter>` and none in `Mixed<Plain>`. The error
+// names the field that is left unassigned.
+void fillFixedOnly<T : IValue>(out Mixed<T> mixed, Counter counter)
 {
     mixed.fixed = counter;
 }
 /*CHECK:
 ^ out parameter that holds a class reference is not assigned
-^ returning without assigning out parameter 'mixed', which holds a class reference
+^ returning without assigning out parameter 'mixed.item', which holds a class reference
 */
 
+// The type of the parameter is concrete here, so the fields that hold a class reference are
+// known without specialization: `Mixed<Plain>` holds one only in `fixed`.
 void fillFixedOnlyOfPlain(out Mixed<Plain> mixed, Counter counter)
 {
     mixed.fixed = counter;
@@ -391,9 +394,10 @@ void computeMain()
     sum += assigned.get() + plainAssigned.get();
 
     Mixed<Counter> mixed = Mixed<Counter>(counter, counter);
-    fillFixedOnly(mixed, counter);
-//CHECK:         ^ see call to 'fillFixedOnly'
+    fillFixedOnly<Counter>(mixed, counter);
+//CHECK:                  ^ see call to 'fillFixedOnly'
     Mixed<Plain> mixedPlain = Mixed<Plain>(plain, counter);
+    fillFixedOnly<Plain>(mixedPlain, counter);
     fillFixedOnlyOfPlain(mixedPlain, counter);
     sum += mixed.item.get() + mixedPlain.item.get();
 
