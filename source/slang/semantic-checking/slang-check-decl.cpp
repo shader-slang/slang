@@ -5801,11 +5801,11 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
         // some type that implements `IShape`, and a class can be that type.
         //
         // A COM interface type such as `IUnknown` is classified here as well. Its value is
-        // always a counted reference, but to an object that need not be an instance of a
-        // class, and a variable of the type may be declared without one, as in
-        // `IFoo foo; createFoo(foo);`. So the type is not known to hold a class reference, and
-        // like any other interface type, its value can refer to an object of a class that
-        // implements the interface.
+        // always a reference, which a host target counts and a kernel target passes as a plain
+        // pointer, but to an object that need not be an instance of a class, and a variable of
+        // the type may be declared without one, as in `IFoo foo; createFoo(foo);`. So the type
+        // is not known to hold a class reference, and like any other interface type, its value
+        // can refer to an object of a class that implements the interface.
         kind = HeldClassReferenceKind::Unknown;
     }
     knownKinds[type] = kind;

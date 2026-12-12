@@ -29,8 +29,10 @@ void keepCounter(inout ICounter slot, ICounter counter)
 
 RWStructuredBuffer<int> outputBuffer;
 
-// The caller owns the references that `createCounter` returns: it releases the second one
-// after the call that borrowed it, and the first one at the end of the scope of `slot`.
+// The caller owns the references that `createCounter` returns. `keepCounter` puts the second
+// object into `slot` and releases the first. The caller releases its own reference to the
+// second object after the call that borrowed it, and the reference that `slot` holds at the
+// end of the scope of `slot`.
 //
 // CHECK: void _computeMain()
 // CHECK: keepCounter_0(&slot_{{[0-9]+}}, [[SECOND:[_a-zA-Z0-9]+]]);
