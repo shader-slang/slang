@@ -375,12 +375,12 @@ static bool gEnabled = true;
 // temporary of the operand of `&&` is released where the operand has been evaluated.
 //
 // LOWER-LABEL: nameHint("gHasGuard")
-// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// LOWER: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // LOWER: keepAliveUntilHere([[TEMP]])
 // LOWER-NEXT: unconditionalBranch(
 //
 // IR-LABEL: nameHint("gHasGuard")
-// IR: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: %Guard{{.*}}= call
+// IR: [[TEMP:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Guard){{.*}}= call
 // IR: release([[TEMP]])
 // IR-NEXT: unconditionalBranch(
 static bool gHasGuard = gEnabled && makeGuard().id == 6;
