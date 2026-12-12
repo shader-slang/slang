@@ -316,6 +316,7 @@ jobs:
       build-llvm: false
       osx-architectures: "arm64;x86_64"
       artifact-name-suffix: -macos-27
+      sccache-key-suffix: -macos27-universal
 
   # Debug variant of the macOS 27 universal build. DXC is always built as
   # MinSizeRel, so this adds coverage only for Slang's own debug configuration.
@@ -335,6 +336,7 @@ jobs:
       build-llvm: false
       osx-architectures: "arm64;x86_64"
       artifact-name-suffix: -macos-27
+      sccache-key-suffix: -macos27-universal
 
   # Linux ARM64 builds (GitHub-hosted)
   build-linux-debug-gcc-aarch64:

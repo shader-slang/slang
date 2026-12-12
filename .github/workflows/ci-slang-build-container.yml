@@ -135,9 +135,12 @@ jobs:
 
           # Configure with CUDA support, use LLVM from GCS, use sccache
           # Disable PCH when using sccache (known incompatibility causes linker errors)
+          # Keep only third-party code in the sccache data, to stay under the
+          # 10 GB limit of the GitHub Actions cache.
           cmake --preset default --fresh \
             -DSLANG_ENABLE_CUDA=ON \
             -DSLANG_ENABLE_PCH=OFF \
+            -DSLANG_INTERNAL_CACHE_SLANG_SOURCES=OFF \
             -DSLANG_SLANG_LLVM_FLAVOR=USE_SYSTEM_LLVM \
             -DCMAKE_C_COMPILER_LAUNCHER="${sccache_path}" \
             -DCMAKE_CXX_COMPILER_LAUNCHER="${sccache_path}"

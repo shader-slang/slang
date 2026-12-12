@@ -115,6 +115,9 @@ jobs:
             # Precompiled headers are incompatible with sccache and cause
             # linker errors, matching what ci-slang-build.yml does.
             cmake_launcher_defines+=("-DSLANG_ENABLE_PCH=OFF")
+            # Keep only third-party code in the sccache data, to stay under
+            # the 10 GB limit of the GitHub Actions cache.
+            cmake_launcher_defines+=("-DSLANG_INTERNAL_CACHE_SLANG_SOURCES=OFF")
             sccache --show-stats || true
           fi
 

@@ -4007,9 +4007,9 @@ static bool _initExprIsRuntimeValue(ASTBuilder* astBuilder, Expr* expr)
 
 /// Return whether `varDecl`, whose type holds class references of kind `heldKind`, is left
 /// without the initializer it requires (E30044 and E30045). A required class reference is never
-/// null, so a variable such as `Counter c;`, `Counter counters[2];` or the member
-/// `static Counter shared;` would refer to no object. An optional reference is `none` or refers
-/// to an object, so `Optional<Counter> counters[2];` would hold neither.
+/// null, so a global such as `static Counter shared;` would refer to no object. An optional
+/// reference is `none` or refers to an object, so `static Optional<Counter> counters[2];` would
+/// hold neither.
 static bool isMissingRequiredClassReferenceInitializer(
     VarDeclBase* varDecl,
     HeldClassReferenceKind heldKind)
@@ -4043,6 +4043,14 @@ static bool isMissingRequiredClassReferenceInitializer(
     // A global shader parameter gets its value from the application, and type layout reports
     // that a class cannot be a shader parameter.
     if (isGlobalShaderParameter(varDecl))
+        return false;
+
+    // A local variable may be declared first and assigned later, as in
+    // `Counter c; if (flag) c = a; else c = b;`. `checkClassReferenceInitialization` follows the
+    // paths of the function after lowering and reports each read that an assignment does not
+    // precede. A global or a `static` variable has no single path of assignments to follow, so
+    // it needs its initializer.
+    if (isLocalVar(varDecl) && !varDecl->hasModifier<HLSLStaticModifier>())
         return false;
 
     return true;
@@ -4230,9 +4238,9 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
 
     // The check comes after implicit default construction, because a default constructor is a
     // valid way to initialize a class reference: the explicit one of a struct assigns its
-    // class-typed fields, and the one of `Optional` yields `none`. A variable that implicit
-    // default construction does not reach, such as `Optional<Counter> counters[2];`, has no
-    // initializer here and is reported.
+    // class-typed fields, and the one of `Optional` yields `none`. A global that implicit
+    // default construction does not reach, such as `static Optional<Counter> counters[2];`, has
+    // no initializer here and is reported.
     if (isMissingRequiredClassReferenceInitializer(varDecl, heldClassReferenceKind))
     {
         if (heldClassReferenceKind == HeldClassReferenceKind::Required)
@@ -5705,6 +5713,14 @@ Type* unwrapModifiedType(Type* type)
     }
 }
 
+DeclRef<StructDecl> getActualCompositeStructDecl(Type* type)
+{
+    type = unwrapModifiedType(type);
+    if (as<OptionalType>(type) || as<ArrayExpressionType>(type) || as<TupleType>(type))
+        return DeclRef<StructDecl>();
+    return isDeclRefTypeOf<StructDecl>(type);
+}
+
 static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     ASTBuilder* astBuilder,
     Type* type,
@@ -5784,7 +5800,7 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
         for (Index i = 0; i < tupleType->getMemberCount(); i++)
             addMember(tupleType->getMember(i));
     }
-    else if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
+    else if (auto structDeclRef = getActualCompositeStructDecl(type))
     {
         // A struct that inherits from another struct holds the fields of its base as well. A
         // builtin type such as `int`, `float3` or `Texture2D` is a struct without fields.

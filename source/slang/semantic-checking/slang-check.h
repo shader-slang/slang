@@ -52,14 +52,15 @@ Type* unwrapModifiedType(Type* type);
 ///   by an explicit constructor, such as a default constructor of `Holder` that assigns
 ///   `counter`.
 ///
-/// Storage of a type that holds an optional or a required reference is never left
-/// uninitialized, because uninitialized storage is neither `none` nor a reference to an object:
-/// `Counter counters[2];` and `Optional<Counter> counters[2];` both need an initializer. Storage
-/// of a dependent type may stay uninitialized where it is declared, as `T result;` does in
-/// existing generic code; `checkClassReferenceInitialization` records where a function reads
-/// such storage before assigning it, and the error is reported for each specialization in which
-/// the storage holds a class reference. Storage of an unknown kind may stay uninitialized as
-/// well, and is not checked, because no specialization decides what it holds.
+/// Storage of a type that holds an optional or a required reference is never read while it is
+/// uninitialized, because uninitialized storage is neither `none` nor a reference to an object.
+/// A global or a `static` variable of such a type needs an initializer. A local variable may be
+/// declared without one, as in `Counter counter;` or `T result;`:
+/// `checkClassReferenceInitialization` reports where a function reads the variable before
+/// assigning it, and for storage of a dependent type it records the read, which is then
+/// reported for each specialization in which the storage holds a class reference. Storage of an
+/// unknown kind may stay uninitialized as well, and is not checked, because no specialization
+/// decides what it holds.
 ///
 /// The enumerators are ordered so that the larger of two kinds describes a value that holds the
 /// references of both. `Dependent` is the larger kind of `Tuple<IShape, T>`, because the part
@@ -73,8 +74,9 @@ enum class HeldClassReferenceKind
     Required,
 };
 
-/// Return whether a value of a type of `kind` is known to hold a class reference, optional or
-/// required, whatever the type arguments are and whatever objects its interface types wrap.
+/// Return whether a value of a type of `kind` is known to hold a class reference, whether or not
+/// the reference is wrapped in `Optional<>`, whatever the type arguments are and whatever objects
+/// its interface types wrap.
 inline bool isKnownToHoldClassReference(HeldClassReferenceKind kind)
 {
     return kind >= HeldClassReferenceKind::Optional;
@@ -99,6 +101,12 @@ HeldClassReferenceKind getHeldClassReferenceKind(
     ASTBuilder* astBuilder,
     Type* type,
     HeldClassReferenceKindCache* cache = nullptr);
+
+/// Return the struct declaration of `type` if a value of the type is a composite of the fields
+/// of that struct, and a null reference otherwise. `Optional`, arrays and tuples are excluded:
+/// the core module declares them as structs too, but a value of one of them holds what its type
+/// arguments say, not fields.
+DeclRef<StructDecl> getActualCompositeStructDecl(Type* type);
 
 OrderedDictionary<GenericTypeParamDeclBase*, List<Type*>> getCanonicalGenericConstraints(
     ASTBuilder* builder,
