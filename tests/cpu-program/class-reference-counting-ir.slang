@@ -65,7 +65,7 @@ struct Holder
 //
 // EXPAND-LABEL: nameHint("makeHolder")
 // EXPAND: [[RESULT:%[0-9a-zA-Z_]+]]{{.*}}: %Holder{{.*}}= load(
-// EXPAND-NEXT: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: %Node{{.*}}= get_field([[RESULT]], %node)
+// EXPAND-NEXT: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= get_field([[RESULT]], %node)
 // EXPAND-NEXT: retain([[NODE]])
 [noinline]
 Holder makeHolder(int value)
@@ -182,7 +182,7 @@ struct Carrier<T>
 // IR_FIELD: [[DEFAULT:%[0-9a-zA-Z_]+]]{{.*}}: %Carrier{{.*}}= makeStruct(<ptr>, 0 : Int)
 // IR_FIELD: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
 // IR_FIELD-NEXT: store([[VARIABLE]], [[DEFAULT]])
-// IR_FIELD: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: %Node{{.*}}= load(
+// IR_FIELD: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= load(
 // IR_FIELD-NEXT: store(
 // IR_FIELD-NEXT: release([[OLD]])
 [noinline]
@@ -210,13 +210,13 @@ struct Table<T>
 // that lists forty nulls.
 //
 // IR_ARRAY-LABEL: nameHint("assignSlots")
-// IR_ARRAY: [[SLOTS:%[0-9a-zA-Z_]+]]{{.*}}: Array(%Node, 40 : Int){{.*}}= call %{{.*}}defaultConstructArray
+// IR_ARRAY: [[SLOTS:%[0-9a-zA-Z_]+]]{{.*}}: Array(ClassRef(%Node), 40 : Int){{.*}}= call %{{.*}}defaultConstructArray
 // IR_ARRAY-NEXT: [[DEFAULT:%[0-9a-zA-Z_]+]]{{.*}}: %Table{{.*}}= makeStruct([[SLOTS]], 0 : Int)
 // IR_ARRAY: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
 // IR_ARRAY-NEXT: store([[VARIABLE]], [[DEFAULT]])
 //
 // IR_ARRAY-LABEL: nameHint("_defaultConstructArray")
-// IR_ARRAY: [[ARRAY:%[0-9a-zA-Z_]+]]{{.*}}: Ptr(Array(%Node, 40 : Int)){{.*}}= var
+// IR_ARRAY: [[ARRAY:%[0-9a-zA-Z_]+]]{{.*}}: Ptr(Array(ClassRef(%Node), 40 : Int)){{.*}}= var
 // IR_ARRAY-NEXT: loop(
 // IR_ARRAY: cmpLT({{.*}}, 40 : Int)
 // IR_ARRAY: [[SLOT:%[0-9a-zA-Z_]+]]{{.*}}= getElementPtr([[ARRAY]],
@@ -256,7 +256,7 @@ int readHeldNode()
 //
 // IR-LABEL: nameHint("readReplacedNode")
 // IR: call %replaceNode
-// IR: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: %Node{{.*}}= load(
+// IR: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= load(
 // IR-NEXT: retain([[NODE]])
 // IR-NOT: release(
 // IR: call %bumpAndReplaceNode
@@ -316,7 +316,7 @@ class Owner : IOwner
 // the node stays retained across the store.
 //
 // IR-LABEL: nameHint("readAcrossComStore")
-// IR: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: %Node{{.*}}= load(
+// IR: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= load(
 // IR-NEXT: retain([[NODE]])
 // IR-NEXT: store(
 // IR: release([[NODE]])
@@ -374,7 +374,7 @@ struct Archive
 //
 // IR-LABEL: nameHint("findArchive")
 // IR-NOT: defaultConstruct
-// IR: [[ENTRIES:%[0-9a-zA-Z_]+]]{{.*}}: Array(%Node, 5000 : Int){{.*}}= call %{{.*}}defaultConstructArray
+// IR: [[ENTRIES:%[0-9a-zA-Z_]+]]{{.*}}: Array(ClassRef(%Node), 5000 : Int){{.*}}= call %{{.*}}defaultConstructArray
 // IR-NEXT: makeStruct([[ENTRIES]])
 [noinline]
 Optional<Archive> findArchive()

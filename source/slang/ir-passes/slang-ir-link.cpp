@@ -345,7 +345,7 @@ IRInst* IRSpecContext::maybeCloneValue(IRInst* originalValue)
     switch (originalValue->getOp())
     {
     case kIROp_StructType:
-    case kIROp_ClassType:
+    case kIROp_ClassDataType:
     case kIROp_Func:
     case kIROp_Generic:
     case kIROp_GlobalVar:
@@ -2655,8 +2655,8 @@ struct IRPrelinkContext : IRSpecContext
         case kIROp_StructType:
             clonedInst = builderForClone->createStructType();
             break;
-        case kIROp_ClassType:
-            clonedInst = builderForClone->createClassType();
+        case kIROp_ClassDataType:
+            clonedInst = builderForClone->createClassDataType();
             break;
         case kIROp_EnumType:
             clonedInst = builderForClone->createEnumType(

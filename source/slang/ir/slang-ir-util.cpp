@@ -358,9 +358,17 @@ bool isAnnotation(IRInst* inst)
     return as<IRAnnotation>(inst);
 }
 
-bool isPtrToClassType(IRInst* type)
+bool isPtrToClassRefType(IRInst* type)
 {
-    return isPointerOfType(type, kIROp_ClassType);
+    return isPointerOfType(type, kIROp_ClassRefType);
+}
+
+IRClassDataType* getReferencedClassDataType(IRInst* type)
+{
+    auto classRefType = as<IRClassRefType>(unwrapAttributedType(type));
+    if (!classRefType)
+        return nullptr;
+    return as<IRClassDataType>(classRefType->getClassDataType());
 }
 
 bool isPtrToArrayType(IRInst* type)
@@ -1071,6 +1079,10 @@ void getTypeNameHint(StringBuilder& sb, IRInst* type)
             }
         }
         break;
+    case kIROp_ClassRefType:
+        // User code names the type of a reference to an instance by the class itself.
+        getTypeNameHint(sb, as<IRClassRefType>(type)->getClassDataType());
+        break;
     case kIROp_ParameterBlockType:
         sb << "ParameterBlock<";
         getTypeNameHint(sb, as<IRParameterBlockType>(type)->getElementType());
@@ -1674,9 +1686,9 @@ bool isPtrLikeOrHandleType(IRInst* type)
     case kIROp_BorrowInParamType:
     case kIROp_ByValueBorrowInParamType:
     case kIROp_GLSLShaderStorageBufferType:
-    // A class-typed value is a reference to an object that any other reference to it can read
-    // and write, so it is a handle to mutable storage just like a pointer.
-    case kIROp_ClassType:
+    // A class reference refers to an object that any other reference to it can read and write,
+    // so it is a handle to mutable storage just like a pointer.
+    case kIROp_ClassRefType:
     // Work-graph output records are mutable handles, so treat them as pointer-like.
     case kIROp_ThreadNodeOutputRecordsType:
     case kIROp_GroupNodeOutputRecordsType:
@@ -3033,7 +3045,7 @@ struct GenericChildrenMigrationContextImpl
                 case kIROp_StructType:
                 case kIROp_StructKey:
                 case kIROp_InterfaceType:
-                case kIROp_ClassType:
+                case kIROp_ClassDataType:
                 case kIROp_Func:
                 case kIROp_Generic:
                 case kIROp_Expand:

@@ -539,7 +539,8 @@ void CLikeSourceEmitter::emitWitnessTable(IRWitnessTable* witnessTable)
 
 void CLikeSourceEmitter::emitComWitnessTable(IRWitnessTable* witnessTable)
 {
-    auto classType = witnessTable->getConcreteType();
+    auto classType = getReferencedClassDataType(witnessTable->getConcreteType());
+    SLANG_RELEASE_ASSERT(classType);
     for (auto ent : witnessTable->getEntries())
     {
         auto req = ent->getRequirementKey();
@@ -2616,11 +2617,6 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
             }
             m_writer->emit(")");
         }
-        break;
-    case kIROp_AllocObj:
-        m_writer->emit("new ");
-        m_writer->emit(getName(inst->getDataType()));
-        m_writer->emit("()");
         break;
     case kIROp_MakeUInt64:
         m_writer->emit("((");
@@ -4726,7 +4722,7 @@ void CLikeSourceEmitter::emitStructDeclarationsBlock(
     m_writer->emit("}");
 }
 
-void CLikeSourceEmitter::emitClass(IRClassType* classType)
+void CLikeSourceEmitter::emitClass(IRClassDataType* classType)
 {
     ensureTypePrelude(classType);
 
@@ -4782,7 +4778,7 @@ void CLikeSourceEmitter::emitClass(IRClassType* classType)
 }
 
 void CLikeSourceEmitter::emitComInterfacesOfClass(
-    IRClassType* classType,
+    IRClassDataType* classType,
     List<IRWitnessTable*> const& comWitnessTables)
 {
     // The interfaces live in a member that follows the object header, rather than in base
@@ -5353,8 +5349,8 @@ void CLikeSourceEmitter::emitGlobalInstImpl(IRInst* inst)
     case kIROp_StructType:
         emitStruct(cast<IRStructType>(inst));
         break;
-    case kIROp_ClassType:
-        emitClass(cast<IRClassType>(inst));
+    case kIROp_ClassDataType:
+        emitClass(cast<IRClassDataType>(inst));
         break;
     case kIROp_InterfaceType:
         emitInterface(cast<IRInterfaceType>(inst));
@@ -5469,13 +5465,20 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
         // Similarly, a `call` instruction only needs the callee
         // to be forward-declared, etc.
 
-        // A field of class type holds a pointer, so its class only needs a forward
-        // declaration. This lets a class refer to itself, as in `class Node { Node next; }`.
+        // A field that holds a class reference holds a pointer, so its class only needs a
+        // forward declaration. This lets a class refer to itself, as in
+        // `class Node { Node next; }`.
         auto operand = inst->getOperand(ii);
-        auto operandLevel = requiredLevel;
-        if (as<IRStructField>(inst) && as<IRClassType>(operand))
-            operandLevel = EmitAction::ForwardDeclaration;
-        ensureInstOperand(ctx, operand, operandLevel);
+        auto classRefType = as<IRClassRefType>(operand);
+        if (classRefType && as<IRStructField>(inst))
+        {
+            ensureInstOperand(
+                ctx,
+                classRefType->getClassDataType(),
+                EmitAction::ForwardDeclaration);
+            continue;
+        }
+        ensureInstOperand(ctx, operand, requiredLevel);
     }
 
     for (auto child : inst->getDecorationsAndChildren())
@@ -5688,7 +5691,7 @@ void CLikeSourceEmitter::emitForwardDeclaration(IRInst* inst)
         emitFuncDecl(cast<IRFunc>(inst));
         break;
     case kIROp_StructType:
-    case kIROp_ClassType:
+    case kIROp_ClassDataType:
         m_writer->emit("struct ");
         m_writer->emit(getName(inst));
         m_writer->emit(";\n");

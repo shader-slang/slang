@@ -45,19 +45,20 @@ SLANG_UNIT_TEST(irFieldAddressThroughClassReference, NoRenderApi)
 
     auto intType = builder.getIntType();
     auto floatType = builder.getFloatType();
-    auto classType = builder.createClassType();
+    auto classDataType = builder.createClassDataType();
     auto valueKey = builder.createStructKey();
     auto scaleKey = builder.createStructKey();
-    builder.createStructField(classType, valueKey, intType);
-    builder.createStructField(classType, scaleKey, floatType);
+    builder.createStructField(classDataType, valueKey, intType);
+    builder.createStructField(classDataType, scaleKey, floatType);
+    auto classRefType = builder.getClassRefType(classDataType);
 
     builder.setInsertInto(module.get());
     auto func = builder.createFunc();
-    IRType* parameterTypes[] = {classType};
+    IRType* parameterTypes[] = {classRefType};
     func->setFullType(builder.getFuncType(1, parameterTypes, builder.getVoidType()));
     builder.setInsertInto(func);
     builder.emitBlock();
-    auto counter = builder.emitParam(classType);
+    auto counter = builder.emitParam(classRefType);
 
     auto valueAddr = builder.emitFieldAddress(counter, valueKey);
     checkClassFieldAddress(valueAddr, counter, valueKey, intType);

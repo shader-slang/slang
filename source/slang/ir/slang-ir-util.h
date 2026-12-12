@@ -123,7 +123,11 @@ IRType* fromDirectionAndType(IRBuilder* builder, ParameterDirectionInfo info, IR
 
 bool isAnnotation(IRInst* inst);
 
-bool isPtrToClassType(IRInst* type);
+bool isPtrToClassRefType(IRInst* type);
+
+/// Return the class that `type` refers to an instance of, or null if `type` is not a reference
+/// to a class instance or the class is still the `specialize` of a generic.
+IRClassDataType* getReferencedClassDataType(IRInst* type);
 
 bool isPtrToArrayType(IRInst* type);
 
