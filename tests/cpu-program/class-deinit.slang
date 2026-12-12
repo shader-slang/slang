@@ -526,6 +526,9 @@ void testTemporaryOfThrowOperand() throws GuardError
     throw errorFor(makeGuard(4).id);
 }
 
+// An error source whose `error` property prints when its getter runs. The property has a
+// setter as well, which makes lowering defer the call of the getter to the place that needs
+// the value.
 struct ErrorSource
 {
     int code;
