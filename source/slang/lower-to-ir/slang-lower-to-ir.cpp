@@ -3475,9 +3475,10 @@ static HeldClassReferenceKind getHeldClassReferenceKind(IRGenContext* context, T
         &context->shared->heldClassReferenceKindCache);
 }
 
-// Mark `storage` for each part of a value of AST type `type` that holds a class reference, where
-// `path` holds the field keys that lead from `storage` to that value.
-void addClassReferenceMarksOfPart(
+// Add a `HoldsClassReference` or `MayHoldClassReference` decoration to `storage` for each part of
+// a value of AST type `type` that holds a class reference, where `path` holds the field keys that
+// lead from `storage` to that value.
+void addHoldsClassReferenceDecorations(
     IRGenContext* context,
     IRBuilder* builder,
     IRInst* storage,
@@ -3496,13 +3497,13 @@ void addClassReferenceMarksOfPart(
     // part of its own. Any other type, such as a class, an `Optional`, an array or a tuple, is
     // assigned as a whole. A struct cannot contain itself by value, so the bound only stops the
     // walk in a type that exceeds the nesting limit, which is then a single part.
-    auto structDeclRef = getStructDeclOfFieldwiseType(type);
+    auto structDeclRef = getActualCompositeStructDecl(type);
     if (structDeclRef && UInt(path.getCount()) < kMaxTypeNestingDepth)
     {
         auto addMember = [&](Decl* memberDecl, Type* memberType)
         {
             path.add(getSimpleVal(context, ensureDecl(context, memberDecl)));
-            addClassReferenceMarksOfPart(context, builder, storage, memberType, path);
+            addHoldsClassReferenceDecorations(context, builder, storage, memberType, path);
             path.removeLast();
         };
 
@@ -3528,23 +3529,28 @@ void addClassReferenceMarksOfPart(
         path.getCount());
 }
 
-// Mark `storage`, the IR for a field, a parameter or a variable of AST type `type`, with the
-// parts of it that hold a class reference, which `checkClassReferenceInitialization` goes by.
-void addClassReferenceMarks(IRGenContext* context, IRBuilder* builder, IRInst* storage, Type* type)
+// Decorate `storage`, the IR for a variable or a parameter of AST type `type`, with the parts of
+// it that hold a class reference, which `checkClassReferenceInitialization` goes by. A field is a
+// member variable, and the IR for it is its key.
+void addHoldsClassReferenceDecorationsOnVarOrParam(
+    IRGenContext* context,
+    IRBuilder* builder,
+    IRInst* storage,
+    Type* type)
 {
     // Consider a variable `Pair<Counter> pair;` of this type:
     //
     //     struct Pair<T> { T first; T second; int count; }
     //
     // A function may assign `pair.first` and `pair.second` one at a time, so the variable gets a
-    // mark for each of them, which names the field by its key, and none for `count`. We find
+    // decoration for each of them, which names the field by its key, and none for `count`. We find
     // the parts here because it takes the AST type to do it: the IR type of `pair` is only a
     // `specialize`, and the fields of `Pair` have the type `T` in the IR.
     SLANG_ASSERT(
         !storage->findDecoration<IRHoldsClassReferenceDecoration>() &&
         !storage->findDecoration<IRMayHoldClassReferenceDecoration>());
     List<IRInst*> path;
-    addClassReferenceMarksOfPart(context, builder, storage, type, path);
+    addHoldsClassReferenceDecorations(context, builder, storage, type, path);
 }
 
 LoweredValInfo createVar(IRGenContext* context, IRType* type, Decl* decl = nullptr)
@@ -12225,10 +12231,14 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         else
         {
             // A variable without an initializer, such as `Counter counter;` or `T result;`, holds
-            // no value until the function assigns it. We mark the parts of it that hold a class
-            // reference so that `checkClassReferenceInitialization` finds where the function
-            // reads one of them before assigning it.
-            addClassReferenceMarks(context, context->irBuilder, varVal.val, decl->getType());
+            // no value until the function assigns it. We decorate it with the parts of it that
+            // hold a class reference so that `checkClassReferenceInitialization` finds where the
+            // function reads one of them before assigning it.
+            addHoldsClassReferenceDecorationsOnVarOrParam(
+                context,
+                context->irBuilder,
+                varVal.val,
+                decl->getType());
         }
 
         if (canLocalVarHoldClassReference(context, decl))
@@ -13023,7 +13033,11 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
                     // The member for the base type holds the class references of the base, which
                     // constructors must initialize like those of any other field.
-                    addClassReferenceMarks(context, subBuilder, superKey, superType.type);
+                    addHoldsClassReferenceDecorationsOnVarOrParam(
+                        context,
+                        subBuilder,
+                        superKey,
+                        superType.type);
                 }
             }
         }
@@ -13054,10 +13068,14 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // a "field" instruction.
             subBuilder->createStructField(irAggType, fieldKey, fieldType);
 
-            // A field that holds a class reference, optional or required, must be initialized by
-            // every constructor, which `checkClassReferenceInitialization` verifies on the lowered
-            // constructors.
-            addClassReferenceMarks(context, subBuilder, fieldKey, fieldDecl->getType());
+            // A field that holds a class reference, whether or not the reference is wrapped in
+            // `Optional<>`, must be initialized by every constructor, which
+            // `checkClassReferenceInitialization` verifies on the lowered constructors.
+            addHoldsClassReferenceDecorationsOnVarOrParam(
+                context,
+                subBuilder,
+                fieldKey,
+                fieldDecl->getType());
 
             for (auto mod : fieldDecl->modifiers)
             {
@@ -14490,16 +14508,21 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     irParam->sourceLoc = paramDecl->loc;
                 }
 
-                // An `out` parameter that holds a class reference, optional or required, must be
-                // assigned before the function returns, which `checkClassReferenceInitialization`
-                // verifies. The same holds for the return destination through which the
-                // constructor of a non-copyable type returns the value it constructs; the check
-                // treats that parameter as the value under construction.
+                // An `out` parameter that holds a class reference, whether or not the reference is
+                // wrapped in `Optional<>`, must be assigned before the function returns, which
+                // `checkClassReferenceInitialization` verifies. The same holds for the return
+                // destination through which the constructor of a non-copyable type returns the
+                // value it constructs; the check treats that parameter as the value under
+                // construction.
                 const bool isCheckedOutParam =
                     paramInfo.decl || (paramInfo.isReturnDestination && as<ConstructorDecl>(decl));
                 if (isCheckedOutParam &&
                     paramInfo.actualParamPassingModeToUse == ParamPassingMode::Out)
-                    addClassReferenceMarks(context, subBuilder, irParam, paramInfo.type);
+                    addHoldsClassReferenceDecorationsOnVarOrParam(
+                        context,
+                        subBuilder,
+                        irParam,
+                        paramInfo.type);
 
                 // We will also add a name hint to the parameter. This will
                 // often be computed from the AST-level declaration (for an IR

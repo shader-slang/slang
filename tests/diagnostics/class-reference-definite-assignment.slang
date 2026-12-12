@@ -1,9 +1,9 @@
 //TEST:SIMPLE(diag=CHECK): -no-codegen
 
-// A local variable that holds a class reference, optional or required, may be declared without
-// an initializer, but every path has to assign it before the function reads it. A struct is
-// assigned as a whole or one field at a time, and only its fields that hold a class reference
-// are tracked; an array is assigned as a whole.
+// A local variable that holds a class reference, whether or not the reference is wrapped in
+// `Optional<>`, may be declared without an initializer, but every path has to assign it before
+// the function reads it. A struct is assigned as a whole or one field at a time, and only its
+// fields that hold a class reference are tracked; an array is assigned as a whole.
 // `tests/cpu-program/class-reference-definite-assignment.slang` runs the accepted forms.
 
 class Counter

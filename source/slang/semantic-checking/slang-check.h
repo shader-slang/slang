@@ -74,8 +74,9 @@ enum class HeldClassReferenceKind
     Required,
 };
 
-/// Return whether a value of a type of `kind` is known to hold a class reference, optional or
-/// required, whatever the type arguments are and whatever objects its interface types wrap.
+/// Return whether a value of a type of `kind` is known to hold a class reference, whether or not
+/// the reference is wrapped in `Optional<>`, whatever the type arguments are and whatever objects
+/// its interface types wrap.
 inline bool isKnownToHoldClassReference(HeldClassReferenceKind kind)
 {
     return kind >= HeldClassReferenceKind::Optional;
@@ -101,10 +102,11 @@ HeldClassReferenceKind getHeldClassReferenceKind(
     Type* type,
     HeldClassReferenceKindCache* cache = nullptr);
 
-/// Return the declaration of `type` if a value of the type is made of the fields of a struct,
-/// and a null reference otherwise. The core module declares `Optional`, arrays and tuples as
-/// structs too, but a value of one of them holds what its type arguments say, not fields.
-DeclRef<StructDecl> getStructDeclOfFieldwiseType(Type* type);
+/// Return the struct declaration of `type` if a value of the type is a composite of the fields
+/// of that struct, and a null reference otherwise. `Optional`, arrays and tuples are excluded:
+/// the core module declares them as structs too, but a value of one of them holds what its type
+/// arguments say, not fields.
+DeclRef<StructDecl> getActualCompositeStructDecl(Type* type);
 
 OrderedDictionary<GenericTypeParamDeclBase*, List<Type*>> getCanonicalGenericConstraints(
     ASTBuilder* builder,

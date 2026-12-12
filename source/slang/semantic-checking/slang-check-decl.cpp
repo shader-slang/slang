@@ -5713,7 +5713,7 @@ Type* unwrapModifiedType(Type* type)
     }
 }
 
-DeclRef<StructDecl> getStructDeclOfFieldwiseType(Type* type)
+DeclRef<StructDecl> getActualCompositeStructDecl(Type* type)
 {
     type = unwrapModifiedType(type);
     if (as<OptionalType>(type) || as<ArrayExpressionType>(type) || as<TupleType>(type))
@@ -5800,7 +5800,7 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
         for (Index i = 0; i < tupleType->getMemberCount(); i++)
             addMember(tupleType->getMember(i));
     }
-    else if (auto structDeclRef = getStructDeclOfFieldwiseType(type))
+    else if (auto structDeclRef = getActualCompositeStructDecl(type))
     {
         // A struct that inherits from another struct holds the fields of its base as well. A
         // builtin type such as `int`, `float3` or `Texture2D` is a struct without fields.
