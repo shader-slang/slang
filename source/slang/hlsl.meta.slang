@@ -11906,6 +11906,16 @@ internal T __wgsl_firstTrailingBit<T>(T value)
     }
 }
 
+// GLSL `findMSB` accepts only 32-bit `int` and `uint`. The scalar `firstbithigh` widens
+// narrower integers and splits 64-bit integers before it calls this function.
+internal uint __glsl_findMSB<T : __BuiltinIntegerType>(T value)
+{
+    __target_switch
+    {
+    case glsl: __intrinsic_asm "findMSB";
+    }
+}
+
 /// Find first set bit starting at high bit and working down.
 /// @param value The value to find set bits in.
 /// @return The bit index number of the most significant bit,
@@ -11925,7 +11935,35 @@ uint firstbithigh<T : __BuiltinIntegerType>(T value)
     case cpp: __intrinsic_asm "$P_firstbithigh($0)";
     case cuda: __intrinsic_asm "$P_firstbithigh($0)";
     case glsl:
-        __intrinsic_asm "findMSB";
+        if (T is int || T is uint)
+        {
+            return __glsl_findMSB(value);
+        }
+        else if (T is int8_t || T is int16_t)
+        {
+            return __glsl_findMSB(__intCast<int>(value));
+        }
+        else if (T is uint8_t || T is uint16_t)
+        {
+            return __glsl_findMSB(__intCast<uint>(value));
+        }
+        else
+        {
+            uint64_t val = __intCast<uint64_t>(value);
+            if (__isSignedInt<T>() && value < T(0))
+                val = ~val;
+
+            uint2 halves = __asuint2(val);
+            uint highestBitHalf = halves.y != 0 ? halves.y : halves.x;
+            uint count = __glsl_findMSB(highestBitHalf);
+
+            if (count == ~0u)
+                return uint(-1);
+
+            if (halves.y != 0)
+                count += 32;
+            return count;
+        }
     case hlsl: __intrinsic_asm "firstbithigh";
     case metal:
         {
@@ -11999,7 +12037,7 @@ vector<uint, N> firstbithigh<T : __BuiltinIntegerType, let N : int>(vector<T, N>
 {
     __target_switch
     {
-    case glsl: __intrinsic_asm "findMSB";
+    case glsl: VECTOR_MAP_UNARY(uint, N, firstbithigh, value);
     case hlsl: __intrinsic_asm "firstbithigh";
     case spirv:
         if (T is int)
