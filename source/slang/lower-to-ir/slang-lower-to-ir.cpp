@@ -2934,7 +2934,14 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
         }
 
         auto loweredDeclRef = emitDeclRef(context, declRef, context->irBuilder->getTypeKind());
-        return (IRType*)getSimpleVal(context, loweredDeclRef);
+        auto irType = (IRType*)getSimpleVal(context, loweredDeclRef);
+
+        // The IR value of a class declaration describes the data of one instance, which lives
+        // on the heap. A value whose type is the class refers to an instance, so its IR type is
+        // a reference to that data and not the data itself.
+        if (declRef.as<ClassDecl>())
+            return getBuilder()->getClassRefType(irType);
+        return irType;
     }
 
     IRType* visitValuePackType(ValuePackType* type)
@@ -12877,7 +12884,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         }
         else if (as<ClassDecl>(decl))
         {
-            irAggType = subBuilder->createClassType();
+            irAggType = subBuilder->createClassDataType();
         }
         else if (as<GLSLInterfaceBlockDecl>(decl))
         {
@@ -13986,7 +13993,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 //
                 if (targetMod->targetToken.getTypeTag() == TokenType::Unknown)
                     return;
-                else if (!targetMod->targetToken.hasContent())
+                else if (!targetMod->targetToken.hasLogicalSpelling())
                     return;
             }
         }
@@ -14073,20 +14080,6 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         auto stringLitExpr = as<StringLiteralExpr>(expr);
         SLANG_ASSERT(stringLitExpr);
         return as<IRStringLit>(builder->getStringValue(stringLitExpr->value.getUnownedSlice()));
-    }
-
-    bool isClassType(IRType* type)
-    {
-        type = (IRType*)unwrapAttributedType(type);
-        if (auto specialize = as<IRSpecialize>(type))
-        {
-            return findSpecializeReturnVal(specialize)->getOp() == kIROp_ClassType;
-        }
-        else if (auto genericInst = as<IRGeneric>(type))
-        {
-            return findGenericReturnVal(genericInst)->getOp() == kIROp_ClassType;
-        }
-        return type->getOp() == kIROp_ClassType;
     }
 
     void lowerAutoPyBindCudaFunctionDecorations(
@@ -14747,8 +14740,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     subContext->thisVal = LoweredValInfo::ptr(thisVar);
                     thisStorage = thisVar;
 
-                    // For class-typed objects, we need to allocate it from heap.
-                    if (isClassType(irResultType))
+                    // An instance of a class lives on the heap, so the constructor of a class
+                    // allocates the instance that it initializes.
+                    if (as<IRClassRefType>(unwrapAttributedType(irResultType)))
                     {
                         auto allocatedObj = subContext->irBuilder->emitAllocObj(irResultType);
                         subContext->irBuilder->emitStore(thisVar, allocatedObj);

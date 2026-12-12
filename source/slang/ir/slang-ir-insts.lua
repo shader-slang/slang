@@ -441,6 +441,17 @@ local insts = {
 				},
 			},
 			{
+				ClassRef = {
+					-- A `ClassRef<C>` is a counted reference to an instance of the class whose
+					-- data type is `C`, and is the type of every value of that class in user
+					-- code. `C` is a `class` instruction, or the `specialize` of a generic
+					-- class before specialization.
+					struct_name = "ClassRefType",
+					operands = { { "classDataType", "IRType" } },
+					hoistable = true,
+				},
+			},
+			{
 				NativePtr = {
 					-- A NativePtr<T> type represents a native pointer to a managed resource.
 					struct_name = "NativePtrType",
@@ -786,7 +797,15 @@ local insts = {
 				},
 			},
 			{
-				class = { struct_name = "ClassType", parent = true },
+				class = {
+					-- The declaration of a class, which holds the `field` instructions that
+					-- lay out the data of one instance. The type of a value that refers to
+					-- an instance is `ClassRef` of this instruction, never the instruction
+					-- itself, because an instance lives on the heap and is not a value that
+					-- code can hold or copy.
+					struct_name = "ClassDataType",
+					parent = true,
+				},
 			},
 			{ interface = { struct_name = "InterfaceType", global = true } },
 			{
@@ -1095,12 +1114,12 @@ local insts = {
 			operands = { { "param", "IRGlobalGenericParam" }, { "val", "IRInst" } },
 		},
 	},
-	-- `allocObj` allocates an instance of the class that is its type and returns a reference to
-	-- it. The new object has a reference count of one, which the result owns, and all of its
-	-- fields are zero, so every reference in it is null. A back end has to allocate the object in
-	-- that state, because the ownership pass does not initialize the fields: the first store to a
-	-- field releases the null it overwrites, and the destroy function of the class releases a
-	-- field that was never assigned.
+	-- `allocObj` allocates an instance of a class and returns a reference to it, so its type is
+	-- the `ClassRef` of that class. The new object has a reference count of one, which the result
+	-- owns, and all of its fields are zero, so every reference in it is null. A back end has to
+	-- allocate the object in that state, because the ownership pass does not initialize the
+	-- fields: the first store to a field releases the null it overwrites, and the destroy
+	-- function of the class releases a field that was never assigned.
 	{ allocObj = {} },
 	-- Explicit reference counting of class instances. The ownership pass
 	-- (slang-ir-explicit-ownership.cpp) inserts these instructions, so every back end executes the

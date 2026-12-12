@@ -123,7 +123,11 @@ IRType* fromDirectionAndType(IRBuilder* builder, ParameterDirectionInfo info, IR
 
 bool isAnnotation(IRInst* inst);
 
-bool isPtrToClassType(IRInst* type);
+bool isPtrToClassRefType(IRInst* type);
+
+/// Return the class that `type` refers to an instance of, or null if `type` is not a reference
+/// to a class instance or the class is still the `specialize` of a generic.
+IRClassDataType* getReferencedClassDataType(IRInst* type);
 
 bool isPtrToArrayType(IRInst* type);
 
@@ -619,6 +623,15 @@ int getParamIndexInBlock(IRParam* paramInst);
 bool isGlobalOrUnknownMutableAddress(IRGlobalValueWithCode* parentFunc, IRInst* inst);
 
 bool isZero(IRInst* inst);
+
+/// Return true if `inst` is a constant whose representation is all zero bits: a zero integer,
+/// `false`, positive floating-point zero, a scalar conversion of any of those values, or an
+/// aggregate built entirely from all-zero constants.
+///
+/// Unlike `isZero`, the test is on bits rather than on numeric value, so negative zero is not
+/// accepted. A consumer can therefore replace the value by a zero-filled representation, such as
+/// SPIR-V `OpConstantNull` or storage that starts zeroed.
+bool isAllZeroBitsConstant(IRInst* inst);
 
 bool isOne(IRInst* inst);
 

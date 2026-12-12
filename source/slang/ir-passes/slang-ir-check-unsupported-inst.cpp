@@ -748,7 +748,7 @@ void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, Diagnos
 
     for (auto globalInst : module->getGlobalInsts())
     {
-        if (!as<IRClassType>(globalInst))
+        if (!as<IRClassDataType>(globalInst))
             continue;
         auto loc =
             globalInst->sourceLoc.isValid() ? globalInst->sourceLoc : findFirstUseLoc(globalInst);

@@ -151,8 +151,11 @@ struct ComMethodLoweringContext : public InstPassBase
             entry->setOperand(1, nativeFunc);
         }
 
-        auto classType = witnessTable->getConcreteType();
-        builder.addCOMWitnessDecoration(classType, witnessTable);
+        // The type that conforms to a COM interface is a reference to a class, and the class
+        // itself lists the interfaces that its instances implement.
+        auto classDataType = getReferencedClassDataType(witnessTable->getConcreteType());
+        SLANG_RELEASE_ASSERT(classDataType);
+        builder.addCOMWitnessDecoration(classDataType, witnessTable);
     }
 
     void processModule()

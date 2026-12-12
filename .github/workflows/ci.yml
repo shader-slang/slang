@@ -258,10 +258,49 @@ jobs:
       config: release
       runs-on: '["macos-latest"]'
 
-  # Exercise the default macOS DXC source-build path on macOS 27, which catches
+  # Temporary x86_64-only macOS builds. A universal build needs a universal
+  # LLVM, and we have no cache space for it yet (see #15073). These jobs cross-compile
+  # for x86_64 without LLVM. We replace them with universal builds when LLVM is
+  # available.
+  build-macos-debug-clang-x86_64:
+    needs: [filter, wait-for-human-priority]
+    if: >-
+      needs.filter.outputs.should-run == 'true' &&
+      (needs.wait-for-human-priority.result == 'success' ||
+       needs.wait-for-human-priority.result == 'skipped')
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: x86_64
+      config: debug
+      runs-on: '["macos-latest"]'
+      build-llvm: false
+      osx-architectures: x86_64
+
+  build-macos-release-clang-x86_64:
+    needs: [filter, wait-for-human-priority]
+    if: >-
+      needs.filter.outputs.should-run == 'true' &&
+      (needs.wait-for-human-priority.result == 'success' ||
+       needs.wait-for-human-priority.result == 'skipped')
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: x86_64
+      config: release
+      runs-on: '["macos-latest"]'
+      build-llvm: false
+      osx-architectures: x86_64
+
+  # Exercise the macOS DXC source-build path on macOS 27, which catches
   # host-specific failures such as #13077 where DXC's clang-tblgen is not
-  # executable. macos-latest currently uses macOS 26.
-  build-macos-27-release-clang-aarch64:
+  # executable. macos-latest currently uses macOS 26. The build is universal
+  # (arm64 + x86_64): the x86_64 slice is cross-compiled, and the nested DXC
+  # build receives the same architecture list, while its host tools must still
+  # run natively as arm64.
+  build-macos-27-release-clang-universal:
     needs: [filter, wait-for-human-priority]
     if: >-
       needs.filter.outputs.should-run == 'true' &&
@@ -275,7 +314,29 @@ jobs:
       config: release
       runs-on: '["xcode-27"]'
       build-llvm: false
+      osx-architectures: "arm64;x86_64"
       artifact-name-suffix: -macos-27
+      sccache-key-suffix: -macos27-universal
+
+  # Debug variant of the macOS 27 universal build. DXC is always built as
+  # MinSizeRel, so this adds coverage only for Slang's own debug configuration.
+  build-macos-27-debug-clang-universal:
+    needs: [filter, wait-for-human-priority]
+    if: >-
+      needs.filter.outputs.should-run == 'true' &&
+      (needs.wait-for-human-priority.result == 'success' ||
+       needs.wait-for-human-priority.result == 'skipped')
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: debug
+      runs-on: '["xcode-27"]'
+      build-llvm: false
+      osx-architectures: "arm64;x86_64"
+      artifact-name-suffix: -macos-27
+      sccache-key-suffix: -macos27-universal
 
   # Linux ARM64 builds (GitHub-hosted)
   build-linux-debug-gcc-aarch64:
@@ -985,9 +1046,12 @@ jobs:
         build-linux-release-gcc-aarch64,
         build-linux-release-gcc-wasm,
         build-linux-release-gcc-x86_64,
-        build-macos-27-release-clang-aarch64,
+        build-macos-27-debug-clang-universal,
+        build-macos-27-release-clang-universal,
         build-macos-debug-clang-aarch64,
+        build-macos-debug-clang-x86_64,
         build-macos-release-clang-aarch64,
+        build-macos-release-clang-x86_64,
         build-windows-debug-cl-aarch64,
         build-windows-debug-cl-x86_64,
         build-windows-release-cl-aarch64,

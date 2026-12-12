@@ -2,14 +2,25 @@
 #pragma once
 
 #include "core/slang-array-view.h"
+#include "core/slang-dictionary.h"
 
 namespace Slang
 {
 class DiagnosticSink;
+struct IRBlock;
 struct IRFunc;
 struct IRModule;
 struct IRUse;
 struct IRVar;
+
+/// Returns true if a path from declarationBlock can reach a read before the value is written.
+/// writingBlocks contains every block that writes the value. readingBeforeWriteBlocks contains
+/// every block that reads it before any write in that block. A block can belong to both sets.
+/// declarationBlock must be non-null, and all blocks must belong to the same function.
+bool canReachReadBeforeWrite(
+    IRBlock* declarationBlock,
+    const HashSet<IRBlock*>& writingBlocks,
+    const HashSet<IRBlock*>& readingBeforeWriteBlocks);
 
 /// A `GeneratedResourceLocalUseEffect` records how one instruction accesses a generated resource
 /// local through one pointer operand.
