@@ -552,6 +552,18 @@ struct DiffTransposePass
         auto diffParamBlock =
             cast<IRUnconditionalBranch>(terminalPrimalBlocks[0]->getTerminator())->getTargetBlock();
 
+        // The IR keeps a hoistable inst in the block of its operands, so a differential inst
+        // that depends only on parameters, such as the `makeValuePack(dParam)` that packs a
+        // variadic parameter, sits in the parameter block. We collect those insts before the
+        // parameter transposition below adds reverse-mode insts of its own to that block.
+        //
+        List<IRInst*> fwdParamBlockInsts;
+        for (auto inst = diffParamBlock->getFirstOrdinaryInst(); inst; inst = inst->getNextInst())
+        {
+            if (!as<IRTerminatorInst>(inst))
+                fwdParamBlockInsts.add(inst);
+        }
+
         // Traverse all instructions/blocks in reverse (starting from the terminator inst)
         // look for insts/blocks marked with IRDifferentialInstDecoration,
         // and transpose them in the revDiffFunc.
@@ -802,7 +814,15 @@ struct DiffTransposePass
         builder.setInsertInto(lastRevBlock);
         {
             IRBuilderSourceLocRAII sourceLocationScope(&builder, revDiffFunc->sourceLoc);
-            List<IRInst*> instsToRemove;
+
+            // The parameter block's insts run before every other differential inst, so their
+            // transposes come last, right before the parameter gradients are written back.
+            transposeParamBlockInsts(&builder, fwdParamBlockInsts);
+
+            // We remove each forward-mode inst before the insts it uses.
+            List<IRInst*> instsToRemove = fwdParamBlockInsts;
+            instsToRemove.reverse();
+
             for (auto pair : transposedParams)
             {
                 auto fwdParam = pair.key;
@@ -927,6 +947,63 @@ struct DiffTransposePass
         accumulatorAddrMap[fwdInst] = tempRevVar;
 
         return tempRevVar;
+    }
+
+    // Add the gradients collected for `fwdInst` to its function-scope accumulator variable,
+    // which carries them to the block that transposes `fwdInst`.
+    void moveRevGradientsToAccumulator(IRBuilder* builder, IRInst* fwdInst)
+    {
+        if (isNoDiffType(fwdInst->getDataType()))
+        {
+            popRevGradients(fwdInst);
+            return;
+        }
+
+        auto primalType = tryGetPrimalTypeFromDiffInst(fwdInst);
+        SLANG_ASSERT(primalType);
+
+        if (auto accAddr = getOrCreateAccumulatorAddr(fwdInst))
+        {
+            IRBuilderSourceLocRAII sourceLocationScope(builder, fwdInst->sourceLoc);
+
+            // Accumulate all gradients, including our accumulator variable,
+            // into one inst.
+            //
+            auto gradients = popRevGradients(fwdInst);
+            gradients.add(RevGradient(fwdInst, builder->emitLoad(accAddr), nullptr));
+
+            auto gradInst = emitAggregateValue(builder, primalType, gradients);
+
+            builder->emitStore(accAddr, gradInst);
+        }
+    }
+
+    // Transpose `fwdInsts`, the ordinary insts of the differential parameter block, and leave
+    // the resulting parameter gradients in the parameters' accumulator variables.
+    void transposeParamBlockInsts(IRBuilder* builder, const List<IRInst*>& fwdInsts)
+    {
+        for (Index i = fwdInsts.getCount() - 1; i >= 0; i--)
+        {
+            // An inst is in the differential parameter block only because it uses a
+            // differential parameter.
+            SLANG_ASSERT(isDifferentialInst(fwdInsts[i]));
+            transposeInst(builder, fwdInsts[i]);
+        }
+
+        List<IRInst*> gradientTargets;
+        for (const auto& [inst, _] : gradientsMap)
+            gradientTargets.add(inst);
+
+        for (auto target : gradientTargets)
+        {
+            // As in `transposeBlock`, gradients of global insts are dropped.
+            if (as<IRModuleInst>(target->getParent()))
+                popRevGradients(target);
+            else
+                moveRevGradientsToAccumulator(builder, target);
+        }
+
+        SLANG_ASSERT(gradientsMap.getCount() == 0);
     }
 
     bool isInstUsedOutsideParentBlock(IRInst* inst)
@@ -1112,31 +1189,7 @@ struct DiffTransposePass
         }
 
         for (auto externInst : externInsts)
-        {
-            if (isNoDiffType(externInst->getDataType()))
-            {
-                popRevGradients(externInst);
-                continue;
-            }
-
-            auto primalType = tryGetPrimalTypeFromDiffInst(externInst);
-            SLANG_ASSERT(primalType);
-
-            if (auto accAddr = getOrCreateAccumulatorAddr(externInst))
-            {
-                IRBuilderSourceLocRAII sourceLocationScope(&builder, externInst->sourceLoc);
-
-                // Accumulate all gradients, including our accumulator variable,
-                // into one inst.
-                //
-                auto gradients = popRevGradients(externInst);
-                gradients.add(RevGradient(externInst, builder.emitLoad(accAddr), nullptr));
-
-                auto gradInst = emitAggregateValue(&builder, primalType, gradients);
-
-                builder.emitStore(accAddr, gradInst);
-            }
-        }
+            moveRevGradientsToAccumulator(&builder, externInst);
 
         // For now, we're not going to handle global insts, and simply ignore them
         // Eventually, we want to turn these into global writes.
