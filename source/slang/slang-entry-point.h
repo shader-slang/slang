@@ -260,6 +260,7 @@ public:
         SLANG_OVERRIDE; // { return getModule()->getModuleDependencies(); }
     List<SourceFile*> const& getFileDependencies()
         SLANG_OVERRIDE; // { return getModule()->getFileDependencies(); }
+    slang::DependencyKind getFileDependencyKind(Index index) SLANG_OVERRIDE;
 
     /// Create a dummy `EntryPoint` that is only usable for pass-through compilation.
     static RefPtr<EntryPoint> createDummyForPassThrough(

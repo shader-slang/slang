@@ -5850,6 +5850,35 @@ struct IComponentType2 : public ISlangUnknown
 };
     #define SLANG_UUID_IComponentType2 IComponentType2::getTypeGuid()
 
+/** The kind of a file dependency that a module has recorded.
+
+A module records every file it depends on, and `IModule::getDependencyFilePath` enumerates
+those files. `IModule::getDependencyKind` classifies each entry in that same list with one
+of these kinds.
+*/
+enum class DependencyKind : int32_t
+{
+    /// The kind was not recorded: the module was loaded from a binary that predates
+    /// dependency-kind tracking, the binary carried a kind byte outside this build's
+    /// enumeration (clamped on read), or the queried index was out of range.
+    Unknown = 0,
+
+    /// A source file of the module itself.
+    OwnSource = 1,
+
+    /// A file pulled into the module by a `#include` or `__include` directive.
+    IncludedFile = 2,
+
+    /// A file folded in from a module that this module `import`s, including files that were
+    /// themselves `#include`d inside the imported module: the kind records this module's
+    /// relationship to the file, not the file's own history. When a file is reachable by
+    /// several routes, the first recorded kind wins; recording happens in a fixed order —
+    /// the module's own sources, then its `#include` files during preprocessing, then
+    /// imported modules' files, then `__include` fragments during semantic checking — so a
+    /// file reachable via both an `import` and an `__include` classifies as `ImportedModule`.
+    ImportedModule = 3,
+};
+
 /** A module is the granularity of shader code compilation and loading.
 
 In most cases a module corresponds to a single compile "translation unit."
@@ -5921,6 +5950,11 @@ struct IModule : public IComponentType
      */
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
     disassemble(slang::IBlob** outDisassembledBlob) = 0;
+
+    /// Get the kind of a file this module depends on.
+    /// `index` addresses the same dependency list as `getDependencyFilePath`;
+    /// an out-of-range index returns `DependencyKind::Unknown`.
+    virtual SLANG_NO_THROW DependencyKind SLANG_MCALL getDependencyKind(SlangInt32 index) = 0;
 };
 
     #define SLANG_UUID_IModule IModule::getTypeGuid()

@@ -290,7 +290,7 @@ protected:
     //
     void handleFileDependency(SourceFile* sourceFile) SLANG_OVERRIDE
     {
-        m_module->addFileDependency(sourceFile);
+        m_module->addFileDependency(sourceFile, slang::DependencyKind::IncludedFile);
         m_translationUnit->addIncludedSourceFileIfNotExist(sourceFile);
     }
 

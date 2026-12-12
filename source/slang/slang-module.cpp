@@ -82,12 +82,12 @@ SHA1::Digest Module::computeDigest()
 void Module::addModuleDependency(Module* module)
 {
     m_moduleDependencyList.addDependency(module);
-    m_fileDependencyList.addDependency(module);
+    m_fileDependencyList.addDependency(module, slang::DependencyKind::ImportedModule);
 }
 
-void Module::addFileDependency(SourceFile* sourceFile)
+void Module::addFileDependency(SourceFile* sourceFile, slang::DependencyKind kind)
 {
-    m_fileDependencyList.addDependency(sourceFile);
+    m_fileDependencyList.addDependency(sourceFile, kind);
 }
 
 void Module::setModuleDecl(ModuleDecl* moduleDecl)
@@ -332,6 +332,15 @@ SLANG_NO_THROW char const* SLANG_MCALL Module::getDependencyFilePath(SlangInt32 
     return sourceFile->getPathInfo().hasFoundPath()
                ? sourceFile->getPathInfo().getMostUniqueIdentity().getBuffer()
                : nullptr;
+}
+
+SLANG_NO_THROW slang::DependencyKind SLANG_MCALL Module::getDependencyKind(SlangInt32 index)
+{
+    // This query crosses the public COM boundary, so an out-of-range client index
+    // reports Unknown instead of reading out of bounds.
+    if (index < 0 || index >= getDependencyFileCount())
+        return slang::DependencyKind::Unknown;
+    return getFileDependencyKind(index);
 }
 
 void Module::_discoverEntryPoints(DiagnosticSink* sink, const List<RefPtr<TargetRequest>>& targets)
