@@ -105,205 +105,165 @@ if (auto foo = as<IRFoo>(inst))
 
 For variables that are set but never read outside an `if` (e.g., a plain local variable), use `SLANG_UNUSED(var)` with a comment explaining why.
 
-### Problem-Solving Methodology
+### Code craft
 
-Follow the **principled path**, not the minimal-edit-distance path. The goal is a correct
+These rules apply to every change, by people and agents, and reviewers check them. The C++ subset,
+file layout and naming conventions are in `docs/design/coding-conventions.md`.
+
+Design follows the principled path, not the minimal-edit-distance path: the goal is a correct
 representation that is robust by construction, even when that means a larger rework.
 
-- **Fix root causes, not symptoms.** When a bug appears in emit/codegen, the cause is usually
-  upstream (an IR pass, type legalization, specialization, lowering, or the AST/IR representation
-  itself). Trace it there and fix it there.
-- **Question every change.** Before keeping a change, answer: _Why is this change necessary? What
-  test fails without it? Is this the right fix, or is the problem telling me the
-  direction/representation is flawed?_ If you cannot name a test that fails without a change, the
-  change probably should not exist.
-- **Do not mask.** A guard, null-check, or special case that papers over a malformed
-  AST/IR/witness-table is a band-aid that hides a representation bug. A guard that is never hit
-  under correct input is dead code. Prefer making the representation correct so consumers stay
-  simple.
-- **Interrogate the input shape.** Whenever you write or change code that handles a particular
-  shape of input — an AST node, IR inst, witness, type, etc. — always ask: _is that input shape
-  itself correct and principled, or should the upstream producer of it be fixed instead?_ If the
-  shape is wrong or accidental, fix the producer; handle it here only when the shape is genuinely
-  valid input. This is the routine double-check that root-causing was done at the right layer, and
-  its answer is required in the PR description (see the Process report below).
-- **Prefer correct representation over edit distance.** If two surface forms _should_ be
-  equivalent, model them identically. If a consumer reads data by position/index/identity when the
-  data is conceptually an unordered key→value set (e.g. witness-table / interface requirement
-  entries), make the access by role/key, not by position.
-- **Keep a working log/report.** Maintain a scratch markdown document throughout the task that
-  records: the problem and a motivating example, road-blockers encountered, how issues **cascade**
-  (one fix exposing the next), the fix chosen for each and _why it is principled_ (with a concrete
-  code trace), and alternatives that were rejected and why. This log is what you distill into the
-  PR description below. (Keep the log out of the commit — it feeds the PR body, it is not a repo
-  artifact.)
+- **Fix the cause where it starts.** When a later phase meets a wrong shape, fix the phase that made
+  it. A bug that shows up in emit usually starts upstream, in an IR pass, legalization,
+  specialization, lowering or the AST/IR representation. Handle the whole class of inputs and their
+  siblings, not only the case that failed. The front end decides semantic validity, target support
+  and layout. An IR pass diagnoses only a target limit that appears after lowering, such as a
+  resource local that a lowering pass creates, and emitters only print the IR. Of the correct
+  designs, choose the simplest.
+- **Assert what cannot happen.** If the design says a shape cannot occur, assert it: `SLANG_ASSERT`
+  where the shape is built, `SLANG_RELEASE_ASSERT` for out-of-contract input to a helper. Do not
+  return a default or write a branch for it. A guard that correct input never reaches is dead code.
+  A shape that a user can write gets a diagnostic. Code that runs only after a reported error keeps
+  a quiet guard, because an assert there turns the reported error into a crash.
+- **Weigh each addition by its real risk and cost.** Do not add a guard, test hardening or comment
+  for a failure that an earlier diagnostic, the test harness or CI already catches. Code on a hot
+  path, such as name lookup, does no work that only rare cases need. Verify an automated reviewer's
+  claim before you act on it, and stop when its suggestions do not converge.
+- **Write each piece of logic once.** Repeated logic moves into one documented routine. Before you
+  write a helper, look for one in `slang-ast-type.h`, `slang-ir-util.h` and the other `*-util.h`
+  headers. A new kind of construct gets the same infrastructure as its peers. A routine has one
+  purpose: a parameter that the routine tests to choose its path means two routines. Map or
+  classify a thing in one place, and delete the code that a change makes unreachable.
+  New code follows the conventions of the code around it. A fact is documented once, in its home,
+  and other text links to it. A generated file changes only through its generator.
+- **Put meaning in types.** Distinct cases are distinct types, enums or optionals, not flags,
+  sentinel values or names. IR facts are attributes or decorations, not extra positional operands.
+  A value has one representation: two spellings that mean the same thing are built the same way,
+  and a key→value set is read by key, not by position.
+- **Names say exactly what the thing is.** Use the project's established term. `get` cannot fail;
+  `find` and `tryGet` can.
+- **Keep control flow flat.** Put the early-outs first. One condition goes in each `if`. Give a
+  value a name once and test the name; do not repeat a sub-expression inside and around a
+  condition. Write the common case as the straight path. Each early-out asserts its precondition or
+  has a comment that says when the case occurs and why the handling is correct.
+- **Change only what was asked.** One PR solves one problem: a fix, a new restriction and an
+  extension go in separate PRs, and a breaking change waits for a maintainer decision. Code that you
+  move or rewrite meets the current standards. Do what a reviewer asked and what your reply
+  promised. Keep a behavior change only if you can name the test that fails without it. Before you
+  keep a change, ask whether the problem says that the representation is wrong.
 
-### Self-Review for Unprincipled Changes
+**Unprincipled-fix check.** A fix is unprincipled when it repairs a shape after the fact instead of
+fixing the producer. Before you finish a compiler change, list each new helper, fallback and special
+case in the diff, and the existing mechanism it overlaps with. For each one, name the input shape,
+the function that produces it, and the test that fails without it. Each of these patterns is
+unprincipled until you show that the shape is valid input and that this layer owns the logic: a
+custom equivalence check over `DeclRef`, `Val`, `Type` or witness values; syntax rebuilt from
+checked semantic values; a helper that redoes substitution, lookup, generic solving or lowering for
+one case; a walk over operands, substitutions or IR users to recover context; a consumer that
+patches the output of an earlier phase; a special case for one subclass, magic name, argument index
+or entry order.
 
-Before finalizing a non-trivial compiler change, review the diff for signs that the fix is
-compensating for a bad AST/IR/`Val`/witness representation. Treat these patterns as red flags until
-you can prove they are the right layer:
+Fix the producer so that `substitute`, `resolve` and the canonical builders make the values
+identical. When practical, remove the change and run the smallest failing test to find the real
+break. Passing tests alone do not justify the change. If it stays, the Process report says why the
+shape is valid and why this layer owns it, with a code trace from producer to consumer.
 
-- **Custom semantic equivalence.** New recursive helpers over `DeclRef`, `Val`, `Type`, `Witness`,
-  or IR shapes (for example `are...Equivalent`, `does...Match`, or `try...Match`) often mean two
-  alternative representations were allowed to survive. First ask why `substitute`, `resolve`,
-  `getCanonicalType`, `equals`, or an existing canonical builder does not already make the values
-  identical.
-- **Unaudited helper growth.** Treat every new helper, fallback, and `try...` function as a review
-  target, not only large or complicated ones. A helper that exists to make one failing test pass,
-  or that reimplements part of substitution, resolution, AST copy, generic solving, lookup, or
-  lowering, is often the place where an unprincipled fix hides.
-- **Semantic-to-syntax reconstruction.** Code that turns checked semantic data (`Val`, `Type`,
-  `DeclRef`, witness, lowered IR value) back into syntax (`Expr`, `TypeExp`, parser-shaped AST) is
-  a strong smell. The checked semantic field should usually be the source of truth; rebuilding
-  surface syntax, as in a helper that recreates an expression from an `IntVal`, usually means the
-  producer/copier/substitution path is preserving the wrong representation.
-- **Context rediscovery by graph walking.** Code that walks arbitrary operand graphs, substitution
-  chains, witness chains, lookup paths, or IR users to recover generic arguments, requirement keys,
-  canonical paths, or parent declarations is usually downstream repair. Prefer storing or building
-  the canonical form at the producer.
-- **Consumer-side patching.** Lowering, emit, specialization, typeflow, and backend code should not
-  patch malformed AST/IR shapes from earlier phases. If these consumers need front-end-specific
-  knowledge of an accidental representation, trace and fix the producer instead.
-- **Hardcoded representation trivia.** Special cases for particular `DeclRef` subclasses, builtin
-  magic type names, generic argument indices, witness-table entry order, or nested-vs-flat
-  specialization shape need a strong invariant and usually belong at a canonical construction
-  boundary.
-- **Silent impossible-shape handling.** A guard that returns a default value for an out-of-contract
-  shape hides bugs. Assert impossible shapes; handle a shape only when you can explain why it is
-  valid input.
+Comments and text:
 
-Begin the review with a "suspect helpers" inventory: list every new helper/fallback/special case,
-what existing mechanism it overlaps with, the test that fails without it, and whether it survived,
-was reverted, or was replaced by a producer-side fix. For every flagged change, run this audit
-before keeping it:
+- **A doc comment states the contract.** It says what the declaration is or does and what it
+  promises, in complete sentences, with an example when the behavior is not obvious. It does not
+  say how it is implemented, who calls it, or which pass makes its input: if a change in a caller
+  can make the comment wrong, the comment is wrong. Write a one-line brief, a blank line, then the
+  details. Implementation notes go inside the body; the comment directly above a declaration is
+  its doc comment.
 
-1. Name the exact input shape, the producing function, and a concrete source or IR example.
-2. Decide whether that shape is canonical and intentionally allowed, or an accidental alternative
-   spelling that should be eliminated.
-3. If it is accidental, try the producer-side fix first so downstream code can use the normal
-   `substitute`/`resolve`/canonicalization path.
-4. Name the semantic source of truth that already exists. If the change rebuilds syntax or a
-   parallel structural form from that source of truth, justify why the stored representation cannot
-   be fixed instead.
-5. Name the test that fails without the change and explain why that test proves this layer owns the
-   logic. When practical, do the revert drill: remove the helper/special case, run the smallest
-   failing test, and use the failure to trace the real producer-consumer break.
-6. Prefer replacing the special case with an assertion plus a producer fix, or with an existing
-   helper that already encodes the invariant.
+  ```cpp
+  /// Find the loop that encloses `stmt`.
+  ///
+  /// Returns null when `stmt` is not inside a loop.
+  ```
 
-Do not keep a flagged change only because it makes tests pass. If it remains necessary, the
-`Process report` section of the PR description must justify why the input shape is valid and why
-this layer owns the logic, with a code trace from producer to consumer.
+- **An implementation comment explains the why.** It states the problem, the strategy, and why the
+  strategy is better than the reasonable alternatives. It describes the code as it is now, with no
+  issue numbers, PR numbers, dates or history of the change. It is descriptive and in the present
+  tense, with "we" or a named thing as the subject ("We split X into Y because Z"), not a bare
+  "This". It finishes the thought. If one line needs several paragraphs of justification, change
+  the code instead: extract a named helper, assert the invariant, or simplify the condition.
+  It does not repeat what the code, an assert or a name says, or describe code that lives elsewhere.
+- **Every statement is precise and true.** Do not justify a behavior with "as in C++" or "as DXC
+  does". Only an actor can act: write "the compiler rejects", not "the language rejects". Do not put
+  an untested claim in a reply or a document: cite compiler output, a CI log or the normative
+  specification. User-facing prose is plain: short sentences, each term defined before use.
+- **A diagnostic says what is wrong.** Its message names the construct that caused the problem. A
+  note can show related code or why the check failed, and a help line can suggest a fix. No part
+  gives commands, design rationale, references to other languages, or flags and file extensions
+  that are not part of the problem or its fix. It states the current status, such as "(allowed for
+  compatibility)", not the history. Each conflicting part gets its own span, and a diagnostic about
+  where a construct appears does not hide the errors inside it. A new restriction on code that
+  compiled before starts as a warning. The parser diagnoses only syntax.
 
-### Code Style and Review Conventions
+Review comments and PR text are descriptive too. The command form is only for procedures, such as
+build steps.
 
-Recurring review feedback distilled into rules — following them avoids review round-trips. (These
-govern how code reads and is structured; the Problem-Solving Methodology above governs _what_ to
-change.)
+Language changes:
 
-- **Write function comments as complete sentences: what, then why.** State what the function does
-  first; then, if the reason it exists isn't obvious from that description, add a brief summary of
-  why. For non-trivial behavior, include a concrete example. Avoid terse fragment- or bullet-only
-  comments on a function. For instance, `substituteElementOfCompositeType` should read like _"Return
-  `target` with its element type replaced by `newElementType`, preserving shape: scalar →
-  newElementType, `vector<T,N>` → `vector<newElementType,N>`, `matrix<T,R,C>` → `matrix<newElementType,R,C>`."_
-  — not _"element coerce target"_.
-
-- **Write comments as declarative statements about the design, not imperatives directed at the
-  reader.** State how the code is structured and why, in the present tense ("We split X into Y
-  because Z"), not as an instruction to whoever is reading it ("Keep X in Y"). Prefer:
-
-  > _"We have split support for automatic differentiation into a supplement that loads as a
-  > separate module, in order to improve compile times for code that doesn't need it. Existing
-  > Slang code may assume autodiff support is pervasively available, so we place the relevant
-  > public declarations and attributes here in the core module rather than the supplement; user
-  > code that refers to these attributes triggers on-demand loading of the autodiff supplement."_
-
-  over:
-
-  > _"Keep the custom-derivative attribute spellings in the base module. Semantic checking uses a
-  > recognized attribute as the signal to load the full autodiff module before validating it."_
-
-  An imperative comment tends to state only _what_ to do and skip _why_ the structure exists;
-  declarative "we" phrasing makes the why unavoidable. Give a paragraph an explicit subject
-  instead of opening with an unattached "This."
-
-- **Keep comments proportionate to what they explain, and land on a conclusion.** A comment
-  records durable state — an invariant, a constraint, the reason for an unusual shape — not the
-  edits or review rounds that produced it (a renumbering note belongs in the commit message, not
-  the header). Prefer one "if X, then Y, because Z" sentence over a paragraph of premises that
-  never states its point. If justifying a single conditional or a single line takes several
-  paragraphs, treat that as a signal to restructure the code — extract a named helper, assert the
-  invariant, simplify the condition — rather than a signal to add more prose. This is about
-  ordinary comments; a genuinely subtle cross-pass invariant can still warrant the fuller worked
-  example below, but that is the exception, not the default.
-
-- **Use conversational examples for code comments and PR explanations.** When explaining a subtle
-  compiler path, prefer "Consider this example:" followed by the relevant user code. Do not use
-  abstract labels such as "Full source shape", "AST trace", or "IR trace" as a substitute for
-  explanation. After the code, describe what happens step by step in natural prose: which parser,
-  checker, copier, lowering pass, or IR pass creates the shape; what invariant the local code
-  preserves; and which downstream consumer depends on that invariant. Include enough of the user's
-  original code for the example to make sense on its own.
-
-- **Reuse before you write; then extract non-trivial logic into a named, documented helper.** Before
-  writing a new helper, search for an existing one — what you need is often already provided by a
-  shared header (the AST/IR helpers in `slang-ast-type.h`, `slang-ir-util.h`, and the various
-  `*-util.h` files). For example, to test whether a type is a `DeclRefType` of a particular
-  declaration, use the existing `isDeclRefTypeOf<T>(type)` rather than re-deriving it. When the
-  logic genuinely is new, don't bury a multi-step computation in an inline lambda or a long inline
-  block: give it an intention-revealing name (`coerceOperandsOfBuiltinBinaryExpr`,
-  `substituteElementOfCompositeType`, `unifyBaseType`) and a doc comment, so the caller stays
-  readable and the helper is reusable.
-
-- **Keep one source of truth; delete dead code after a refactor.** Map or classify a given thing in
-  exactly one place — e.g. the operator-name → operation-kind mapping lives only in
-  `getBuiltinOperationKindFromString`, not re-implemented at call sites. When a change makes a
-  branch, fallback, or helper unreachable, remove it rather than leaving it as dead code.
-
-- **One canonical representation per value; assert the invariant.** Don't introduce a second
-  AST/IR/`Val` representation for something that already has one — multiple forms of the same logical
-  value break `equals`/identity checks and deduplication. When an invariant guarantees a
-  representation is never produced for certain inputs (e.g. `+`/`-`/`*` are always a
-  `PolynomialIntVal`, never a `BuiltinOperationIntVal`), `SLANG_ASSERT` it at the construction site
-  so a violation is caught rather than silently producing a divergent form.
-
-- **Fail loudly on out-of-contract input.** When a helper is only valid for a restricted set of
-  inputs, `SLANG_RELEASE_ASSERT` on anything outside that set instead of silently returning a default
-  — e.g. `substituteElementOfCompositeType` asserts its operand is a builtin scalar/vector/matrix.
+- **Follow the language evolution process.** The spec's
+  `specification/introduction-language-evolution.md` says which changes need a proposal, and such a
+  change waits until its proposal is approved. A change that rejects code that compiled before, or
+  changes what it means, takes effect only from an unreleased language version. Under released
+  versions the compiler keeps the old behavior and warns, and
+  `docs/user-guide/11-language-version.md` lists the change. The reference text is settled first,
+  in a linked spec PR, and the code and tests implement it.
+- **Design for the long term.** A feature exposes only what its targets can implement, shows a
+  hidden runtime cost in its spelling, and can grow into the general mechanism without a breaking
+  change. A declaration requires exactly the capability atoms it uses. New syntax accepts only the
+  forms it lists: loosening a rule later is compatible, tightening it is not. Code with a sensible
+  meaning gets support, not a new diagnostic.
+- **Each concept has one definition.** Every construct and API uses it, and paired constructs behave
+  alike. The compiler does not fold, and tests do not pin, a result that a target may define
+  differently, such as an oversized shift. No result depends on the host toolchain, C library or
+  locale. A command-line option only fills a default that the source leaves open.
+- **Tests pin the semantics.** A test checks the observable result at the layer that implements it,
+  not only that the code compiles. It compares equivalent spellings value by value and covers each
+  variant, such as each language version. A check that a downstream compiler or driver makes
+  unreliable is removed with a comment that says why, not weakened.
+- **The reference describes the language as it is.** A page true to the current compiler lands now
+  and is refined later. It covers every accepted construct, shows a deprecated form only in a remark
+  that names its replacement, and states no accidental behavior as a rule. It is target-independent
+  and states a few orthogonal rules, with examples in their own section.
 
 ### PR Workflow
 
 1. **Format your code**: Run `./extras/formatting.sh` before committing
-2. **Label your PR**: Use "pr: non-breaking" (default) or "pr: breaking change" (for ABI/language breaking changes)
+2. **Label your PR**: Use "pr: non-breaking" (default) or "pr: breaking change" when existing code can stop compiling or change what it does (see `CONTRIBUTING.md`); the PR description names each silent change of behavior
 3. **Include tests**: Add regression tests as `.slang` files under `tests/`
 4. **Write the PR description in this required five-part format:**
 
-   1. **Motivation** — the problem being solved, with a concrete example / motivating test case.
+   1. **Motivation** — the problem, with a concrete example or motivating test case.
    2. **Proposed solution** — the approach, and why it is the principled one.
-   3. **Change summary** — a table or list of the files/areas touched and what each does.
-   4. **Concepts and vocabulary** — a short glossary, placed between the change summary and the
-      process report. Restate only the _codebase-specific or subtle_ terms the report relies on, as
-      a reminder for the reviewer (e.g. witness / `getSub`, facet / `getInheritanceInfo`, the
-      fixpoint solver, or a non-obvious distinction the fix hinges on). Do **not** explain basic,
-      well-known concepts (e.g. interface, associated type) — assume them.
-   5. **Process report** — explain _every_ change with a logical reason. For a change that
-      addresses a **cascading** issue, describe the issue (with its motivating test case) and
-      justify why the fix is correct with a **code trace** (the exact functions/insts involved),
-      not just a description. State explicitly why each change is necessary and principled rather
-      than a workaround. For any change that handles, guards, or special-cases a particular input
-      shape, the report **must** answer the input-shape check from the methodology — _is that shape
-      correct and principled, or should its producer have been fixed instead?_ — so a reviewer can
-      confirm the fix sits at the right layer.
+   3. **Change summary** — a table or list of the files or areas touched and what each does.
+   4. **Concepts and vocabulary** — a short glossary between the change summary and the process
+      report. It restates only the codebase-specific or subtle terms that the report uses (for
+      example witness / `getSub`, facet / `getInheritanceInfo`, the fixpoint solver, or a
+      distinction the fix depends on). It does not explain well-known concepts such as interface or
+      associated type.
+   5. **Process report** — a logical reason for _every_ change, and why it is necessary and
+      principled rather than a workaround. For a **cascading** issue, it gives the motivating test
+      case and a **code trace** (the exact functions or instructions involved). For each change
+      that handles, guards or special-cases an input shape, it says whether that shape is correct
+      or whether its producer should have been fixed, so a reviewer can confirm the layer.
 
-   Write for a reviewer who does not have the full context in their head. Use the same
-   conversational style required for code comments: start from a concrete user-code example, include
-   the full relevant snippet instead of just naming a type or function, and explain the logical
-   steps in order. Say what the compiler builds, how that representation flows through named
-   functions or IR instructions, and why the chosen fix preserves the invariant. Avoid terse labels
-   such as "AST trace"; make the prose read like an explanation to a reviewer who is learning the
-   scenario for the first time.
+   Write for a reviewer who learns the scenario for the first time. Start with "Consider this
+   example:" and the full relevant input, not only a type or function name: the user code, command
+   or other input that triggers a compiler change, or the affected text or command for a
+   documentation or tooling change. For a compiler change, then explain in prose, step by step, what
+   the compiler builds, how it flows through named functions or IR instructions, and why the fix
+   keeps the invariant. Do not use terse labels such as "AST trace". This worked-example style is
+   for PR descriptions only; source comments follow the comment rules above.
+
+   Keep a scratch log while you work: the problem and an example, blockers, how one fix exposes the
+   next, the fix for each issue and why it is principled, and the alternatives you rejected.
+   Distill it into the PR description, and do not commit it.
 
 ### Testing
 
@@ -375,7 +335,7 @@ working on repro handling. Inputs are validated before use.
 - **Lexer** (`source/compiler-core/slang-lexer.cpp`): Tokenizes source code
 - **Preprocessor** (`source/slang/preprocessor/slang-preprocessor.cpp`): Handles #include, macros, conditionals
 - **Parser** (`source/slang/parser/slang-parser.cpp`): Recursive descent parser producing AST
-- **Semantic Checker** (`source/slang/slang-check.cpp`): Type checking, name resolution, validation
+- **Semantic Checker** (`source/slang/slang-check.cpp`, `source/slang/semantic-checking/slang-check-*.cpp`): Type checking, name resolution, validation
 - **IR Generation** (`source/slang/lower-to-ir/slang-lower-to-ir.cpp`): Converts AST to Slang IR
 - **IR Passes** (`source/slang/ir-passes/slang-ir-*.cpp`): Optimization and lowering passes
 - **Code Emission** (`source/slang/emission/slang-emit-*.cpp`): Target-specific code generation
@@ -505,7 +465,6 @@ slangc -dump-ir-before specializeModule -dump-ir-after specializeModule -target 
 - Always combine `-dump-ir` with `-target` (otherwise compilation stops early) and `-o <file>` (otherwise target code mixes with IR on stdout)
 - Use `extras/split-ir-dump.py` to split large dumps into per-pass files. See `extras/split-ir-dump.md` for details.
 - You can insert `dumpIRToString()` in C++ code and write to a file with `File::writeAllText()` for ad-hoc inspection.
-- When debugging, focus on root causes in IR passes (specialization, inlining, type legalization, buffer lowering) rather than band-aid fixes in emit logic. The compiler philosophy is to keep emission simple and do heavy transforms in IR passes.
 
 #### InstTrace
 
