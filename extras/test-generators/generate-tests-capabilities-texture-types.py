@@ -297,8 +297,8 @@ def getGlslTests(nameSuffix, simpleTarget, computeTestTarget):
         "RWTexture1DArray<float4>"   : TestInfo("420", 12),
         "RWTexture2D<float4>"        : TestInfo("420", 12),
         "RWTexture2DArray<float4>"   : TestInfo("420", 13),
-        "RWTexture2DMS<float4>"      : TestInfo("420", 15).disableComputeTest(10490),
-        "RWTexture2DMSArray<float4>" : TestInfo("420", 16).disableComputeTest(10490),
+        "RWTexture2DMS<float4>"      : TestInfo("420", 15),
+        "RWTexture2DMSArray<float4>" : TestInfo("420", 16),
         "RWTexture3D<float4>"        : TestInfo("420", 13),
 
         "WTexture1D<float4>"        : TestInfo("420", 21),
