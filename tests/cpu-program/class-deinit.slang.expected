@@ -302,6 +302,8 @@ temporaries of return and throw
   deinit 4
   deinit 3
   caught
+  error of 7
+  caught
 temporaries of conditions
   init 1
   made 1

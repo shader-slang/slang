@@ -417,11 +417,15 @@ void consume<each T>(expand each T values)
 // PACK: store([[SLOT2]], {{%.*}})
 // PACK: store([[SLOT3]], {{%.*}})
 // PACK: store([[SLOT4]], {{%.*}})
-// PACK: {{.*}}= load([[SLOT4]])
-// PACK: {{.*}}= load([[SLOT3]])
-// PACK: {{.*}}= load([[SLOT2]])
-// PACK: {{.*}}= load([[SLOT1]])
-// PACK: return_val
+// PACK: [[HELD4:%[0-9a-zA-Z_]+]]{{.*}}= load([[SLOT4]])
+// PACK-NEXT: keepAliveUntilHere([[HELD4]])
+// PACK-NEXT: [[HELD3:%[0-9a-zA-Z_]+]]{{.*}}= load([[SLOT3]])
+// PACK-NEXT: keepAliveUntilHere([[HELD3]])
+// PACK-NEXT: [[HELD2:%[0-9a-zA-Z_]+]]{{.*}}= load([[SLOT2]])
+// PACK-NEXT: keepAliveUntilHere([[HELD2]])
+// PACK-NEXT: [[HELD1:%[0-9a-zA-Z_]+]]{{.*}}= load([[SLOT1]])
+// PACK-NEXT: keepAliveUntilHere([[HELD1]])
+// PACK-NEXT: return_val
 //
 // The program cannot observe the release of an `int` or a `float`, so the scope of the
 // specialization for such a pack holds nothing and gets no variable.

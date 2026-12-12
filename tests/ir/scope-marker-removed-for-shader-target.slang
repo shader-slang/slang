@@ -43,6 +43,7 @@ float applyScale<T : IScale>(T scaler, float x)
     return identity(copy).scale(x);
 }
 
+// A unit makes a value of its associated type and converts such a value to a float.
 interface IUnit
 {
     associatedtype Value;
@@ -50,6 +51,7 @@ interface IUnit
     static float toFloat(Value value);
 }
 
+// The unit that `computeMain` uses: its values are plain floats, which hold no reference.
 struct FloatUnit : IUnit
 {
     typealias Value = float;
@@ -65,6 +67,8 @@ struct FloatUnit : IUnit
     }
 }
 
+// A generic type with a static variable whose initializer calls the functions of `T`, so the
+// type of the result of `make` depends on the generic parameter.
 struct Units<T : IUnit>
 {
     // The initial value of a global variable is a full expression as well, so its initializer

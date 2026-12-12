@@ -526,6 +526,34 @@ void testTemporaryOfThrowOperand() throws GuardError
     throw errorFor(makeGuard(4).id);
 }
 
+struct ErrorSource
+{
+    int code;
+
+    property GuardError error
+    {
+        get
+        {
+            printf("  error of %d\n", code);
+            return GuardError.Failed;
+        }
+        set
+        {
+            code = 0;
+        }
+    }
+}
+
+// The operand of `throw` is evaluated once, as part of the full expression: a property that
+// the operand reads runs its getter one time.
+[noinline]
+void testPropertyAsThrowOperand() throws GuardError
+{
+    ErrorSource source;
+    source.code = 7;
+    throw source.error;
+}
+
 // The condition of `if`, `while`, `do`, `for` and `switch`, and the step of a `for`, are full
 // expressions: their temporaries are released before the body or the next iteration runs.
 [noinline]
@@ -1331,7 +1359,7 @@ void testCycle()
     b.other = a;
 }
 
-// --- Global variables
+// ## Initializers of global variables
 
 // The initial value of a global variable is a full expression, so the temporaries of an
 // initializer are released when the value has been computed. The initializers run before
@@ -1426,6 +1454,14 @@ export __extern_cpp int main()
     do
     {
         try testTemporaryOfThrowOperand();
+    }
+    catch (GuardError e)
+    {
+        printf("  caught\n");
+    }
+    do
+    {
+        try testPropertyAsThrowOperand();
     }
     catch (GuardError e)
     {

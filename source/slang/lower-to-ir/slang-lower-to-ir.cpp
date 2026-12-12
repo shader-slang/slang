@@ -9079,7 +9079,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         }
         else
         {
-            builder->emitThrow(getSimpleVal(context, loweredExpr));
+            builder->emitThrow(loweredVal);
         }
     }
 
