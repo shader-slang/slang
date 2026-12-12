@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -entry computeMain -target hlsl -profile cs_6_5 
+// `nvHLSLExtns.h` is not found. The test does not define `NV_SHADER_EXTN_SLOT`, so `slang-test` does not add the NVAPI include path for DXC.
+//TEST:SIMPLE(filecheck=CHECK_HLSL,no-downstream-validation): -entry computeMain -target hlsl -profile cs_6_5
 
 //CHECK_HLSL: NvRtGetCandidateClusterID
 //CHECK_HLSL: NvRtGetCommittedClusterID
@@ -40,15 +41,15 @@ float GetRayT<let RAY_QUERY_FLAGS: uint>(uint rayInlineFlags)
                 return 0.0f;
         }
     }
-    else 
+    else
     {
         if( rq.CommittedStatus() == COMMITTED_TRIANGLE_HIT )
-        {  
+        {
             rq.Abort();
             return rq.CommittedRayT();
         }
     }
-    
+
     int committedClusterId = rq.CommittedClusterID();
     ray.TMin = 0.01f + committedClusterId;
     return 0.0f;

@@ -27,7 +27,8 @@
 // The fix avoids emitting that dead default-init store when hoisting.
 
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=HLSL):  -target hlsl  -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4575: reading uninitialized value
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):  -target hlsl  -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=GLSL):  -target glsl  -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=WGSL):  -target wgsl  -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPV):   -target spirv-asm -entry computeMain -stage compute -emit-spirv-directly

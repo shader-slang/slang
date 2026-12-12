@@ -1,7 +1,8 @@
 // Verify that a user-defined scalar can assemble the IReal conjunction from independent
 // arithmetic, elementary-function, and ordering conformances.
 
-//TEST:SIMPLE: -target hlsl -entry main -stage compute -o numeric-interfaces-custom-elementary.hlsl -experimental-feature
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'int16_t'
+//TEST:SIMPLE(no-downstream-validation): -target hlsl -entry main -stage compute -o numeric-interfaces-custom-elementary.hlsl -experimental-feature
 //TEST:SIMPLE: -target spirv -entry main -stage compute -o numeric-interfaces-custom-elementary.spv -experimental-feature
 
 import slang.numerics;

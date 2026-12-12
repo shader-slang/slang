@@ -1,6 +1,7 @@
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -entry main -stage compute -target spirv
 //TEST:SIMPLE(filecheck=CHECK_GLSL): -entry main -stage compute -target glsl
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -entry main -stage compute -target hlsl
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveGetLaneIndex'
+//TEST:SIMPLE(filecheck=CHECK_HLSL,no-downstream-validation): -entry main -stage compute -target hlsl
 //TEST:SIMPLE(filecheck=CHECK_METAL): -entry main -stage compute -target metal
 // TODO(#13914): Remove `no-downstream-validation` when #13914 is fixed.
 // WGSL has no `i64`, and Tint rejects the emitted type.

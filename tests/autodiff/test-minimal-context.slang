@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -profile cs_5_0 -entry computeMain -line-directive-mode none
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4000: variable '_S5' used without having been completely initialized
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target hlsl -profile cs_5_0 -entry computeMain -line-directive-mode none
 //TEST:SIMPLE(filecheck=CHECK): -target cuda -profile cs_5_0 -entry computeMain -line-directive-mode none
 //DISABLE_TEST:SIMPLE(filecheck=CTX):-target glsl -stage compute -entry computeMain -report-checkpoint-intermediates
 

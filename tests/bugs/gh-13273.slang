@@ -7,7 +7,8 @@
 // `popBelow`, `popField` or `loopPop` does not change the results of the CPU and CUDA runtime
 // tests above, so only the source checks would catch it there.
 //TEST:SIMPLE(filecheck=SRC): -target glsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=SRC): -target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3508: 'pop_0': output parameter 's_1' not completely initialized
+//TEST:SIMPLE(filecheck=SRC,no-downstream-validation): -target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SRC): -target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SRC): -target wgsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SRC): -target cuda -entry computeMain -stage compute

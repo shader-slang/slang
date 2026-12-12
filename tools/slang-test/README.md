@@ -341,7 +341,7 @@ Only `SIMPLE` tests do this. A test of another type that passes the option to `s
 
 `slang-test` adds `-validate-with-downstream-compiler` to some tests for you. It does this for a `SIMPLE`, `SIMPLE_EX`, `COMMAND_LINE_SIMPLE` or `COMPILE` test that has all of these properties:
 
-1. The target of the test is in the list of the targets that get the option by default. At this time, the list has `spirv`, `spirv-asm`, `cuda`, `metal`, `glsl` and `wgsl`. We add the other targets one at a time, because many tests emit code that the downstream compiler rejects.
+1. The target of the test is in the list of the targets that get the option by default. At this time, the list has `spirv`, `spirv-asm`, `cuda`, `metal`, `glsl`, `wgsl` and `hlsl`. For `hlsl`, DXC validates a test with shader model 6.0 or higher, and FXC validates a test with a lower shader model (the default is 5.1). We add the other targets one at a time, because many tests emit code that the downstream compiler rejects.
 2. The test does not have the option `no-downstream-validation`.
 
 A test that expects a failed compile also gets the option. The compile fails before the validation, so the option has no effect on it.

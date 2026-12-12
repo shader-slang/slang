@@ -7,7 +7,8 @@
 // This test verifies correct HLSL and GLSL emission of WaveActiveMin inside
 // divergent branches, plus reconvergence with WaveActiveSum after the if/else.
 
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -stage compute -entry computeMain
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveActiveMin'
+//TEST:SIMPLE(filecheck=CHECK_HLSL,no-downstream-validation): -target hlsl -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv-asm -stage compute -entry computeMain -emit-spirv-directly
 

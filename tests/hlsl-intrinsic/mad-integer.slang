@@ -46,7 +46,8 @@
 // SPV_OPS-DAG: OpExtInst %float %{{[A-Za-z0-9_]+}} Fma
 
 // HLSL keeps the native `mad` for all 12 calls: 11 integer calls and the float control.
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint64_t'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -entry computeMain -stage compute
 // HLSL-COUNT-12: mad(
 
 // Every `mad` call has an operand loaded from a buffer, so none of them is constant-folded.

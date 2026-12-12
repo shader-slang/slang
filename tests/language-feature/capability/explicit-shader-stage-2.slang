@@ -1,5 +1,6 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target hlsl -entry main -profile sm_5_0
-//TEST:SIMPLE(filecheck=CHECK_IGNORE_CAPS): -target hlsl -entry main -profile sm_5_0 -ignore-capabilities
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3503: 'main': function return value missing semantics
+//TEST:SIMPLE(filecheck=CHECK_IGNORE_CAPS,no-downstream-validation): -target hlsl -entry main -profile sm_5_0 -ignore-capabilities
 
 // CHECK: error[E36107]
 // CHECK: entrypoint 'main' uses features that are not available

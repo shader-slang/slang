@@ -1,6 +1,7 @@
 //TEST:SIMPLE(filecheck=METAL): -stage compute -entry computeMain -target metal -DEMIT_SOURCE
 //TEST:SIMPLE(filecheck=METALLIB): -stage compute -entry computeMain -target metallib -DEMIT_SOURCE -DMETALLIB
-//TEST:SIMPLE(filecheck=HLSL): -stage compute -entry computeMain -target hlsl -DEMIT_SOURCE
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3013: 'CalculateLevelOfDetail': no matching 2 parameter intrinsic method
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -stage compute -entry computeMain -target hlsl -DEMIT_SOURCE
 
 // It appears that when kIROp_CombinedTextureSamplerGetSampler is used,
 // "$1" refers to a sampler not the first parameter of the function.

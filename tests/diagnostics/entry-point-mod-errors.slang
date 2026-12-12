@@ -12,7 +12,8 @@
 // register, and packoffset, which are unsupported on every target's entry point).
 // We use `-target hlsl` rather than `-target dxil` so the check does not depend on
 // a downstream DXC being installed.
-//TEST:SIMPLE(diag=CHECK,exit-code=0): -entry computeMain -target hlsl
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3502: 'computeMain': input parameter 'test4_0' missing semantics, expected one of 'SV_GroupID', 'SV_GroupThreadID', 'SV_DispatchThreadID', or 'SV_GroupIndex'
+//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation): -entry computeMain -target hlsl
 [shader("compute")]
 [numthreads(1,1,1)]
 void computeMain(

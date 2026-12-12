@@ -2,7 +2,8 @@
 //TEST:COMPARE_COMPUTE(targets=dx12+cuda, filecheck-buffer=CHECK):-profile cs_6_0 -output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type
 
-//TEST:SIMPLE(filecheck=CHECK2):-target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3018: invalid subscript 'Load'
+//TEST:SIMPLE(filecheck=CHECK2,no-downstream-validation):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK3):-target spirv -entry computeMain -stage compute -O1
 //TEST:SIMPLE(filecheck=CHECK3):-target spirv -emit-spirv-directly -entry computeMain -stage compute -O1
 

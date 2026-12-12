@@ -1,5 +1,6 @@
 //TEST:COMPARE_COMPUTE(targets=all-dx11-dx12-wgpu, filecheck-buffer=CHECK):-output-using-type -Xslang -experimental-feature
-//TEST:SIMPLE: -target hlsl -entry computeMain -stage compute -o builtin-scalar-numeric-extrema.hlsl -experimental-feature
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint16_t'
+//TEST:SIMPLE(no-downstream-validation): -target hlsl -entry computeMain -stage compute -o builtin-scalar-numeric-extrema.hlsl -experimental-feature
 //TEST:SIMPLE: -target spirv -entry computeMain -stage compute -o builtin-scalar-numeric-extrema.spv -experimental-feature
 
 // Verify that builtin scalar numeric constraints include extrema operations across signed-integer,

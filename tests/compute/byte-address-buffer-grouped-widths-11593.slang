@@ -10,7 +10,8 @@
 // directly off the output. These cases load overlapping addresses, which the SPIR-V backend
 // reuses across cases; SPIR-V group widths are checked in `byte-address-buffer-grouped.slang`.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3018: invalid subscript 'Load'
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry computeMain -stage compute
 
 RWByteAddressBuffer buffer;
 
