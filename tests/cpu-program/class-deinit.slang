@@ -464,13 +464,17 @@ int idOrDefault(int id = makeGuard(6).id)
 // A temporary stays alive until the end of the full expression, also when its last use comes
 // earlier: `useId` runs after the id has been read from the object, and before the object is
 // destroyed. The temporaries of a full expression are released in the reverse order of their
-// creation. The value that a getter returns and the value of a default argument are
-// temporaries like the result of any other call.
+// creation. The object that a `new` expression creates, the value that a getter returns and
+// the value of a default argument are temporaries like the result of any other call.
 [noinline]
 void testTemporariesUntilEndOfFullExpression()
 {
     useId(makeGuard(1).id);
     printf("  after field of a temporary\n");
+    useId((new Guard(7)).id);
+    printf("  after field of a new object\n");
+    useId(Pair(new Guard(8), new Guard(9)).second.id);
+    printf("  after field of a new struct\n");
     useId(makeGuard(2).getId() + makeGuard(3).getId());
     printf("  after two temporaries\n");
     let source = GuardSource(4);
@@ -497,12 +501,13 @@ void testTemporariesOfInitializersAndAssignments()
 }
 
 // The temporaries of the operand of `return` are released once the value to return has been
-// computed, which is before the `defer` statements run and the variables are released.
+// computed, which is before the `defer` statements run and the variables are released. A
+// statement in the body of a `defer` is a full expression of its own.
 [noinline]
 int testTemporaryOfReturnOperand()
 {
     let local = new Guard(1);
-    defer { printf("  deferred\n"); }
+    defer { useId(makeGuard(5).id); printf("  deferred\n"); }
     return useId(makeGuard(2).id);
 }
 
@@ -551,9 +556,9 @@ void testTemporariesOfConditions()
 }
 
 // An operand of `?:`, `&&` or `||` that is not evaluated creates no temporary. The temporaries
-// of one that is evaluated are released when that operand has been evaluated, which is before
-// the rest of the full expression runs, whether the type of the temporary is a class or an
-// `Optional`.
+// of one that is evaluated are released like every other temporary, when the full expression
+// has been evaluated, whether the type of the temporary is a class or an `Optional`. A full
+// expression in a loop starts every iteration without temporaries.
 [noinline]
 void testTemporariesOfConditionalOperands(bool flag)
 {
@@ -569,11 +574,14 @@ void testTemporariesOfConditionalOperands(bool flag)
     printf("  after nested ?:\n");
     useId(flag ? (maybeGuard(7).hasValue ? 1 : 0) : 0);
     printf("  after optional\n");
+    for (int i = 0; i < 3; i++)
+        useId(flag && i == 1 ? makeGuard(8).id : i);
+    printf("  after loop\n");
 }
 
-// The value of an operand of `?:` is not released with the temporaries of the operand: it is
-// the value of the `?:`, which is a temporary when the value of an operand is one. It is
-// released at the end of the full expression, unless the caller or a variable takes it over.
+// The object that an operand of `?:` creates is a temporary of the full expression, also when
+// it is the value of the `?:`. A caller or a variable that takes the value over keeps the
+// object alive after that.
 [noinline]
 Guard pickGuard(bool flag, Guard other)
 {
@@ -600,13 +608,90 @@ int idOrThrow(int id, bool fail) throws GuardError
     return id;
 }
 
-// When a call throws, the temporaries that the full expression has created so far are
-// released on the way out.
+[noinline]
+Guard makeGuardOrThrow(int id, bool fail) throws GuardError
+{
+    if (fail)
+        throw GuardError.Failed;
+    return makeGuard(id);
+}
+
+// The result of a `try` call is a temporary like the result of any other call. When a call
+// throws, the temporaries that the full expression has created so far are released on the way
+// out.
 [noinline]
 void testTemporariesAndErrors(bool fail) throws GuardError
 {
+    useId((try makeGuardOrThrow(3, false)).id);
+    printf("  after try\n");
     useId(makeGuard(1).id + try idOrThrow(2, fail));
     printf("  no error\n");
+}
+
+[noinline]
+int countValues<each T>(expand each T values)
+{
+    return countof(T);
+}
+
+// The pattern of an `expand` is evaluated once for each element of the pack. The temporaries
+// that each evaluation creates are temporaries of the full expression that contains the
+// `expand`, whether the pattern uses them up or they are the elements themselves.
+[noinline]
+void testTemporariesOfExpand<each T : IInteger>(expand each T ids)
+{
+    useId(countValues(expand makeGuard((each ids).toInt()).id));
+    printf("  after ids of temporaries\n");
+    useId(countValues(expand makeGuard((each ids).toInt())));
+    printf("  after temporaries as elements\n");
+}
+
+[noinline]
+Pair makePair(int id)
+{
+    return Pair(new Guard(id), new Guard(id + 1));
+}
+
+[noinline]
+Tuple<int, Guard> makeGuardTuple(int id)
+{
+    return makeTuple(id, new Guard(id));
+}
+
+[noinline]
+Guard[2] makeGuardArray(int id)
+{
+    Guard guards[2] = { new Guard(id), new Guard(id + 1) };
+    return guards;
+}
+
+struct Entry
+{
+    int count;
+    Optional<Pair> pair;
+}
+
+[noinline]
+Entry makeEntry(int id)
+{
+    return Entry(2, makePair(id));
+}
+
+// A temporary of a struct, a tuple, an array or an `Optional` type keeps every object that
+// it refers to alive until the end of the full expression.
+[noinline]
+void testTemporariesOfAggregateTypes()
+{
+    useId(makePair(1).first.id);
+    printf("  after struct\n");
+    useId(makeGuardTuple(3)._1.id);
+    printf("  after tuple\n");
+    useId(makeGuardArray(4)[1].id);
+    printf("  after array\n");
+    useId(maybeGuard(6).value.id);
+    printf("  after optional\n");
+    useId(makeEntry(7).count);
+    printf("  after nested struct\n");
 }
 
 // The rules are the same in generic code, where the type of a temporary is an associated type.
@@ -1340,6 +1425,11 @@ export __extern_cpp int main()
     {
         printf("  caught\n");
     }
+    printf("temporaries of expand\n");
+    testTemporariesOfExpand(1, 2, 3);
+    testTemporariesOfExpand();
+    printf("temporaries of aggregate types\n");
+    testTemporariesOfAggregateTypes();
     printf("temporaries in generic code\n");
     printf("  area %d\n", areaOfTemporaries(SquareFactory(), true));
     printf("parameters\n");

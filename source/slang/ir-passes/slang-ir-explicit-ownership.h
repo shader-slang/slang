@@ -86,11 +86,17 @@
 //
 // The result of a call that no variable takes over is a temporary, which stays alive until the
 // full expression that contains the call has been evaluated: in `useHandle(makeFile().handle)`
-// the file is closed after `useHandle` has returned. Lowering marks every such result with
-// `keepAliveUntilHere` at the end of its full expression, the result of the last call first.
-// The result of a call in an operand that is evaluated conditionally, such as the second
-// operand of `?:`, or in the pattern of an `expand`, is marked where that operand or that
-// element of the pattern has been evaluated.
+// the file is closed after `useHandle` has returned. This holds for every temporary of the
+// full expression, also for one that an operand of `?:`, `&&` or `||` creates on one path
+// only, and for the one that each element of the pattern of an `expand` creates. The
+// temporaries of a full expression are released in the reverse order of their creation.
+//
+// Lowering encloses the code of a full expression in a temp scope (`beginTempScope` and
+// `endTempScope`) and holds each such result in the scope with `holdLifetimeInTempScope`.
+// `materializeTempScopes` runs once the types are specialized and every `expand` is replaced
+// by its elements. It gives each reference that a scope holds a local variable that is null
+// until the hold stores into it, and marks the variable with `keepAliveUntilHere` where the
+// scope ends, so the rules for local variables above cover temporaries as well.
 //
 // A program can tell when an object is destroyed only if destroying it runs code of the
 // program: the deinitializer of its class, the destruction of another object whose class has
@@ -139,10 +145,16 @@ struct ExplicitOwnershipContext
 /// Add explicit `retain` and `release` instructions for every counted reference in `module`.
 void insertExplicitOwnership(IRModule* module, ExplicitOwnershipContext& context);
 
-/// Remove every `keepAliveUntilHere` marker from `module`. A target that cannot represent class
-/// instances has no reference whose release a marker could delay, so it removes the markers
-/// right after linking instead of running `insertExplicitOwnership`.
-void removeKeepAliveMarkers(IRModule* module);
+/// Remove every `keepAliveUntilHere` marker and every temp scope from `module`. A target that
+/// cannot represent class instances has no reference whose release they could delay, so it
+/// removes them right after linking instead of running `insertExplicitOwnership`.
+void removeLifetimeMarkers(IRModule* module);
+
+/// Replace the temp scopes of `module` with local variables that hold the references whose
+/// release the program can observe, and that are marked with `keepAliveUntilHere` where their
+/// scope ends. A target runs this as soon as `Optional`, interface and tuple values are
+/// lowered to structs, which is when it can tell the references that a held value contains.
+void materializeTempScopes(IRModule* module);
 
 /// Remove the `keepAliveUntilHere` markers of `module` that `insertExplicitOwnership` ignores:
 /// the ones whose value has a type for which `canReleaseRunUserCode` is false. A target runs

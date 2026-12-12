@@ -25,6 +25,9 @@
 //   object is freed.
 // * "Lifetimes of local variables" decides which of the `keepAliveUntilHere` markers that
 //   lowering emitted for local variables extend the lifetime of a value.
+// * "Lifetimes of temporaries" gives the temp scopes that lowering emitted for full
+//   expressions their storage. It runs as a pass of its own, `materializeTempScopes`, long
+//   before the rest, and leaves variables and markers that the other sections handle.
 //
 // The pass counts the references of a value as a whole. It emits one `retain` or `release` for
 // a value of any reference-holding type, such as a struct with a class-typed field, and
@@ -156,19 +159,41 @@ List<IRInst*> collectKeepAliveMarkers(IRFunc* func)
     return keepAlives;
 }
 
-/// Remove the `keepAliveUntilHere` markers among the descendants of `parent`.
-void removeKeepAliveMarkersIn(IRInst* parent)
+/// Remove the `keepAliveUntilHere` markers and the holds and ends of temp scopes among the
+/// descendants of `parent`, and add the `beginTempScope` instructions there to `scopes`.
+void removeLifetimeMarkersIn(IRInst* parent, List<IRInst*>& scopes)
 {
     IRInst* next = nullptr;
     for (auto child = parent->getFirstChild(); child; child = next)
     {
         next = child->getNextInst();
-        if (child->getOp() == kIROp_KeepAliveUntilHere)
+        switch (child->getOp())
+        {
+        case kIROp_KeepAliveUntilHere:
             removeKeepAliveMarker(child);
-        else
-            removeKeepAliveMarkersIn(child);
+            break;
+        case kIROp_HoldLifetimeInTempScope:
+        case kIROp_EndTempScope:
+            child->removeAndDeallocate();
+            break;
+        case kIROp_BeginTempScope:
+            // The holds and the end of the scope use this instruction and come after it.
+            scopes.add(child);
+            break;
+        default:
+            removeLifetimeMarkersIn(child, scopes);
+            break;
+        }
     }
 }
+
+/// The instructions of one temp scope of a function, each list in the order of the function.
+struct TempScopeInsts
+{
+    IRInst* begin = nullptr;
+    List<IRInst*> holds;
+    List<IRInst*> ends;
+};
 
 /// Implements `insertExplicitOwnership`: plans and inserts the `retain` and `release`
 /// instructions of one function at a time. The answers about types live in the shared
@@ -264,6 +289,189 @@ struct ExplicitOwnershipPass
             if (!canReleaseRunUserCode(m_context, value->getDataType()))
                 removeKeepAliveMarker(keepAlive);
         }
+    }
+
+    // ## Lifetimes of temporaries
+
+    /// Add to `references` the class references in `value` whose release the program can
+    /// observe, in the order of the elements of `value`. The instructions that read them out of
+    /// `value` are emitted with `builder`.
+    void collectObservableReferences(IRBuilder& builder, IRInst* value, List<IRInst*>& references)
+    {
+        // Consider a temporary of type `struct Entry { Guard guard; Node node; int id; }`,
+        // where the class `Guard` declares `__deinit` and the class `Node` does not. The
+        // program can tell when the guard is destroyed, so the scope has to keep it alive.
+        // Releasing the node only frees memory, so the node is released after its last use,
+        // like a local variable of type `Node` (see `removeUnobservableKeepAliveMarkers`).
+        auto type = as<IRType>(unwrapAttributedType(value->getDataType()));
+        if (!canReleaseRunUserCode(m_context, type))
+            return;
+
+        // `Optional`, tuple and interface values are structs by now, so a value that holds a
+        // reference is a reference, a struct or an array.
+        if (auto structType = as<IRStructType>(type))
+        {
+            for (auto field : structType->getFields())
+            {
+                auto fieldType = field->getFieldType();
+                if (!canReleaseRunUserCode(m_context, fieldType))
+                    continue;
+                collectObservableReferences(
+                    builder,
+                    builder.emitFieldExtract(fieldType, value, field->getKey()),
+                    references);
+            }
+            return;
+        }
+        if (auto arrayType = as<IRArrayType>(type))
+        {
+            auto elementCount = getIntVal(arrayType->getElementCount());
+            for (IRIntegerValue i = 0; i < elementCount; i++)
+            {
+                collectObservableReferences(
+                    builder,
+                    builder.emitElementExtract(value, i),
+                    references);
+            }
+            return;
+        }
+        SLANG_RELEASE_ASSERT(type->getOp() == kIROp_ClassRefType);
+        references.add(value);
+    }
+
+    /// Replace the instructions of `scope` with variables that hold the references that the
+    /// scope keeps alive.
+    void materializeTempScope(TempScopeInsts const& scope)
+    {
+        // Consider `useId(flag ? makeGuard().id : 0);`, where the class `Guard` declares
+        // `__deinit`. Lowering emits:
+        //
+        //     block %entry:
+        //         %scope = beginTempScope
+        //         ifElse(%flag, %then, %else, %merge)
+        //     block %then:
+        //         %guard = call makeGuard()
+        //         holdLifetimeInTempScope(%scope, %guard)
+        //         %id = load(get_field_addr(%guard, id))
+        //         unconditionalBranch(%merge, %id)
+        //     block %else:
+        //         unconditionalBranch(%merge, 0)
+        //     block %merge(%arg : Int):
+        //         call useId(%arg)
+        //         endTempScope(%scope)
+        //
+        // The guard has to stay alive until `useId` has returned, but `%merge` cannot refer
+        // to `%guard`, which exists on one path only. We give the scope a variable for the
+        // reference, which holds null until the hold stores into it, and read the variable
+        // where the scope ends:
+        //
+        //     block %entry:
+        //         %slot = var : Ptr(ClassRef(Guard))
+        //         store(%slot, nullptr)
+        //         ifElse(%flag, %then, %else, %merge)
+        //     block %then:
+        //         %guard = call makeGuard()
+        //         store(%slot, %guard)
+        //         ...
+        //     block %merge(%arg : Int):
+        //         call useId(%arg)
+        //         keepAliveUntilHere(load(%slot))
+        //
+        // The variable is now a local variable like any other. The marker keeps it in use
+        // until the end of the scope, and `insertExplicitOwnership` releases what it holds
+        // behind the marker, and on a path that leaves the expression before the marker, as a
+        // call that throws does, where that path leaves. A null reference is released
+        // without effect, so the path through `%else` needs no code of its own. SSA
+        // construction usually turns the variable into a value on the way there.
+        //
+        // The language allows no null class reference, but the IR does, and a variable is
+        // null exactly when its hold has not run. Each hold gets variables of its own, so the
+        // copies that specialization makes of a hold in the pattern of an `expand` keep one
+        // object each.
+        IRBuilder builder(m_module);
+        IRBuilder slotBuilder(m_module);
+        slotBuilder.setInsertBefore(scope.begin);
+
+        List<List<IRVar*>> slotsOfHolds;
+        for (auto hold : scope.holds)
+        {
+            builder.setInsertBefore(hold);
+            List<IRInst*> references;
+            collectObservableReferences(builder, hold->getOperand(1), references);
+
+            List<IRVar*> slots;
+            for (auto reference : references)
+            {
+                auto referenceType = reference->getDataType();
+                auto slot = slotBuilder.emitVar(referenceType);
+                slotBuilder.emitStore(slot, slotBuilder.getNullPtrValue(referenceType));
+                builder.emitStore(slot, reference);
+                slots.add(slot);
+            }
+            slotsOfHolds.add(_Move(slots));
+            hold->removeAndDeallocate();
+        }
+
+        // The temporaries are released in the reverse order of their creation, and the
+        // references of one temporary in the order of its elements, as a `release` of the
+        // whole value would release them.
+        for (auto end : scope.ends)
+        {
+            builder.setInsertBefore(end);
+            for (Index i = slotsOfHolds.getCount() - 1; i >= 0; i--)
+            {
+                for (auto slot : slotsOfHolds[i])
+                    builder.emitKeepAliveUntilHere(builder.emitLoad(slot));
+            }
+            end->removeAndDeallocate();
+        }
+        scope.begin->removeAndDeallocate();
+    }
+
+    /// Replace the temp scopes of `func` with variables that hold the references that the
+    /// scopes keep alive.
+    void materializeTempScopes(IRFunc* func)
+    {
+        // The holds of a scope are collected in the order of the blocks of the function,
+        // which is the order in which lowering, and later specialization and inlining,
+        // emitted them.
+        List<TempScopeInsts> scopes;
+        Dictionary<IRInst*, Index> scopeIndices;
+        auto getScope = [&](IRInst* begin) -> TempScopeInsts&
+        {
+            SLANG_RELEASE_ASSERT(begin->getOp() == kIROp_BeginTempScope);
+            Index index = 0;
+            if (!scopeIndices.tryGetValue(begin, index))
+            {
+                index = scopes.getCount();
+                scopes.add(TempScopeInsts{begin, {}, {}});
+                scopeIndices[begin] = index;
+            }
+            return scopes[index];
+        };
+        for (auto block : func->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                switch (inst->getOp())
+                {
+                case kIROp_BeginTempScope:
+                    getScope(inst);
+                    break;
+                case kIROp_HoldLifetimeInTempScope:
+                    getScope(inst->getOperand(0)).holds.add(inst);
+                    break;
+                case kIROp_EndTempScope:
+                    getScope(inst->getOperand(0)).ends.add(inst);
+                    break;
+                default:
+                    break;
+                }
+            }
+        }
+
+        for (auto& scope : scopes)
+            materializeTempScope(scope);
     }
 
     // ## References without a value
@@ -1231,9 +1439,30 @@ bool canReleaseRunUserCode(ExplicitOwnershipContext& context, IRType* type)
         });
 }
 
-void removeKeepAliveMarkers(IRModule* module)
+void removeLifetimeMarkers(IRModule* module)
 {
-    removeKeepAliveMarkersIn(module->getModuleInst());
+    List<IRInst*> scopes;
+    removeLifetimeMarkersIn(module->getModuleInst(), scopes);
+
+    // Nothing uses a scope any more once its holds and its end are gone.
+    for (auto scope : scopes)
+    {
+        SLANG_ASSERT(!scope->hasUses());
+        scope->removeAndDeallocate();
+    }
+}
+
+void materializeTempScopes(IRModule* module)
+{
+    // Type legalization changes the types of the module between this pass and
+    // `insertExplicitOwnership`, so the two do not share a context.
+    ExplicitOwnershipContext context;
+    ExplicitOwnershipPass pass(module, context);
+    for (auto inst : module->getGlobalInsts())
+    {
+        if (auto func = as<IRFunc>(inst))
+            pass.materializeTempScopes(func);
+    }
 }
 
 void removeUnobservableKeepAliveMarkers(IRModule* module)
