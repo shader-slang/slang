@@ -17042,6 +17042,23 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
         SLANG_RELEASE_ASSERT(entryPointLayout->inferredCapabilityRequirements);
         CapabilitySet set{entryPointLayout->inferredCapabilityRequirements};
         lowerEntryPointShader64BitIndexingRequirement(builder, irFunc, set);
+
+        // The inferred requirements are stage-agnostic (they must validate against every
+        // target), so a multi-stage requirement such as the `fragmentprocessing` capability
+        // behind `ddx` also carries alternatives for stages this entry point is not compiled
+        // for, and those alternatives can imply a higher version (the raytracing and mesh
+        // alternatives imply `_spirv_1_4` via SPV_KHR_ray_tracing and SPV_EXT_mesh_shader).
+        // Joining the entry point's own stage atom is a destructive intersection: it removes
+        // every alternative for another stage, while a requirement that names no stage
+        // survives under every stage. This is the same stage projection
+        // `collectSemanticAccessorRequirement` applies to semantic accessors, minus its
+        // `isStageOnlyRequirement` filter, which we do not need because the projected set is
+        // only read here and never stored. An entry point whose stage is unknown keeps its
+        // requirements unprojected.
+        if (auto entryStage = entryPointLayout->profile.getStage(); entryStage != Stage::Unknown)
+        {
+            set.join(CapabilitySet((CapabilityName)getAtomFromStage(entryStage)));
+        }
         for (auto atomSet : set.getAtomSets())
         {
             for (auto atomVal : atomSet)
