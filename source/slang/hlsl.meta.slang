@@ -16,6 +16,7 @@ in uint __builtinWaveIndex : SV_WaveIndex;
 in uint __builtinWaveCount : SV_WaveCount;
 in uint __builtinGroupIndex : SV_GroupIndex;
 in uint3 __builtinWorkgroupCount : SV_WorkgroupCount;
+in uint3 __builtinDispatchedWorkgroupSize : SV_DispatchedWorkgroupSize;
 
 //@public:
 /// Represents an interface for buffer data layout.
@@ -8686,11 +8687,53 @@ void AllMemoryBarrierWithGroupSync()
     }
 }
 
-// Returns the workgroup size of the calling entry point.
+//@hidden:
+
+// The `[numthreads]` size of the calling entry point. `materializeGetWorkGroupSize` folds it to a
+// compile-time constant per entry point. `WorkgroupSize()` returns it on the targets whose
+// pipeline fixes the workgroup size to `[numthreads]`.
 [require(compute)]
 [require(meshshading)]
 __intrinsic_op($(kIROp_GetWorkGroupSize))
-int3 WorkgroupSize();
+int3 __numthreadsWorkgroupSize();
+
+//@public:
+
+/// Returns the workgroup size of the calling compute dispatch.
+///
+/// On Metal and CUDA the host chooses the threadgroup (block) size when it dispatches the
+/// kernel, and it need not match `[numthreads]`. There this reads the dispatched size:
+/// `[[dispatch_threads_per_threadgroup]]` on Metal and `blockDim` on CUDA. The value is the
+/// size the host requested, the same in every threadgroup: on Metal, a non-uniform dispatch
+/// (`dispatchThreads:`) runs smaller threadgroups at the edges of the grid, and this still
+/// returns the requested size there, as `blockDim` does on CUDA.
+///
+/// On the other targets, and in Metal mesh and object functions, the pipeline fixes the
+/// workgroup size to `[numthreads]`, so this returns that size as a compile-time constant.
+///
+/// Core-module functions built on this value follow it: `WaveGetNumWaves()` on HLSL, CUDA and
+/// Metal, and the GLSL `gl_WorkGroupSize` property.
+[ForceInline]
+[require(compute)]
+[require(meshshading)]
+int3 WorkgroupSize()
+{
+    __target_switch
+    {
+    case metal:
+        __stage_switch
+        {
+        case compute:
+            return int3(__builtinDispatchedWorkgroupSize);
+        default:
+            return __numthreadsWorkgroupSize();
+        }
+    case cuda:
+        return int3(cudaBlockDim());
+    default:
+        return __numthreadsWorkgroupSize();
+    }
+}
 
 // Returns the number of workgroups that have been dispatched to a compute shader.
 [require(glsl_spirv, GLSL_430_SPIRV_1_0_compute)]
@@ -18653,6 +18696,7 @@ uint WaveGetNumWaves()
         {
         case compute:
             {
+                // The dispatched size on CUDA and Metal, the [numthreads] constant on HLSL.
                 int3 workgroupSize = WorkgroupSize();
                 uint totalThreads = uint(workgroupSize.x * workgroupSize.y * workgroupSize.z);
                 uint waveSize = WaveGetLaneCount();
