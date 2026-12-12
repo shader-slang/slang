@@ -4085,6 +4085,13 @@ err(
     span { loc = "decl:Decl", message = "generic value parameter type '~type' is not supported; only integer and enum types are allowed" }
 )
 
+err(
+    "inferred-var-type-depends-on-interface-value",
+    30626,
+    "the inferred type of '~decl:Decl' depends on a value of an interface type",
+    span { loc = "decl:Decl", message = "the type depends on the concrete type of a value of type '~interfaceType:Type'; only a non-static local variable can have such a type" }
+)
+
 --
 -- 307xx: parameters
 --
