@@ -29440,12 +29440,51 @@ struct DescriptorHandle<T:IOpaqueDescriptor> : IComparable
     __intrinsic_op($(kIROp_CastUInt2ToDescriptorHandle))
     __init(uint2 handleValue);
 
-    /// Constructor for uint64_t handles
+    /// Construct a handle from a `uint64` value. On CUDA every kind's `DescriptorHandle` is a
+    /// native `uint64`, and on SPIR-V exactly the NV-encodable texture/sampler kinds are (under
+    /// `spvBindlessTextureNV`); every other kind — constant, structured and byte-address buffers,
+    /// acceleration structures, `TextureBuffer`, `SubpassInput` — is a `uint2` heap index on every
+    /// SPIR-V target, and a `uint64` value converts to that representation instead. The
+    /// buffer-shaped `_Texture` kinds (`Buffer<T>` / `RWBuffer<T>`, i.e. texel buffers) are
+    /// encodable like any other `_Texture`. An integer literal such as the `0` in
+    /// `RWStructuredBuffer<float>.Handle(0)` is viable for this constructor by a plain widening
+    /// conversion to the scalar `uint64_t` parameter, while the `uint2` overload would require a
+    /// splat of the scalar into a vector, a costlier conversion — so overload resolution picks
+    /// this constructor for every kind, and it therefore cannot declare a kind-specific
+    /// capability: a declared `[require(spvBindlessTextureNV, ...)]` here attached the NV
+    /// *texture* capability to structured buffers, and a plain-SPIR-V compile emitted a false
+    /// `E41012` profile-upgrade warning for a kind that never uses the NV representation (#14775).
+    /// The requirement is instead imposed per kind and only on the SPIR-V family; the declared
+    /// requirements gate per target family by the same mechanism as the `uint2` constructor,
+    /// with a deliberately different family set (`spirv` / `cuda` here).
     [ForceInline]
-    [require(spvBindlessTextureNV, descriptor_handle)]
+    [require(spirv, descriptor_handle)]
     [require(cuda, descriptor_handle)]
-    __intrinsic_op($(kIROp_CastUInt64ToDescriptorHandle))
-    __init(uint64_t handleValue);
+    __init(uint64_t handleValue)
+    {
+        // The `__requireCapability` statement lowers to an IR instruction that the
+        // late-capability pass diagnoses, and dead-branch elimination removes it once the
+        // `__isBindlessTextureNVEncodable<T>()` guard folds false for a non-encodable kind. The
+        // `__target_switch` keeps the requirement off the CUDA target, where `uint64` is the
+        // legitimate native representation for every kind. The requirement's arm must stay
+        // `case spirv:` — a target-switch arm's capability is inferred for the containing
+        // function, so a `case spvBindlessTextureNV:` arm would re-attach the NV capability to
+        // every caller of every kind, the very bug this constructor fixes (see
+        // `usesNativeSpirvDescriptorHandle` above for the same trap); the foldable kind guard is
+        // what makes the requirement conditional.
+        __target_switch
+        {
+        case spirv:
+            if (__isBindlessTextureNVEncodable<T>())
+            {
+                __requireCapability(spvBindlessTextureNV);
+            }
+            break;
+        default:
+            break;
+        }
+        return __castUInt64ToDescriptorHandle<T>(handleValue);
+    }
 
     [ForceInline]
     bool equals(DescriptorHandle<T> other)
@@ -29711,6 +29750,15 @@ T __makeCombinedTextureSamplerFromHandle<T, U>(U handle);
 
 __intrinsic_op($(kIROp_CastDescriptorHandleToResource))
 T __castDescriptorHandleToResource<T:IOpaqueDescriptor>(DescriptorHandle<T> ptr);
+
+// The `uint64` → `DescriptorHandle<T>` representation cast backing the `uint64` handle
+// constructor. It carries no capability requirement of its own: which kinds may use a `uint64`
+// handle, and on which targets, is the constructor's decision (see its comment for the
+// kind-conditional requirement), while this cast is representation-only — the SPIR-V emitter
+// forwards it when the handle's representation is `uint64` and bitcasts it to the `uint2` heap
+// index otherwise.
+__intrinsic_op($(kIROp_CastUInt64ToDescriptorHandle))
+DescriptorHandle<T> __castUInt64ToDescriptorHandle<T:IOpaqueDescriptor>(uint64_t handleValue);
 
 public enum BindlessDescriptorOptions
 {

@@ -312,11 +312,11 @@ The `DescriptorHandle<T>` conversions below *are* owned by this page.
 | `CastEnumToInt` | `IRCastEnumToInt` | `value` | | `emitCast` table (Enum→Int and the first half of Enum→Float / Enum→Bool / Enum→Ptr); also the tag step of the HLSL-compatibility implicit conversion from an unscoped enum to a builtin scalar, which wraps the operand in a `BuiltinCastExpr` to the tag type first ([slang-check-conversion.cpp](../../../../source/slang/semantic-checking/slang-check-conversion.cpp) line 2287) | Casts an enum value to its underlying integer tag. |
 | `CastIntToEnum` | `IRCastIntToEnum` | `value` | | `emitCast` table (Int→Enum, Bool→Enum, and the second half of Float→Enum / Ptr→Enum) | Casts an integer to an enum type. |
 | `EnumCast` | `IREnumCast` | `value` | | `emitCast` table (Enum→Enum) | Casts between two enum types with the same underlying type. Enum-to-enum conversion written in Slang source does not reach this cell: the checker's explicit-coercion path for an enum target ([slang-check-conversion.cpp](../../../../source/slang/semantic-checking/slang-check-conversion.cpp) line 2328) first coerces the operand to the *target* enum's tag type and then wraps that tag in the target enum, so it builds two nested `BuiltinCastExpr` nodes and lowering emits a `CastEnumToInt` followed by a `CastIntToEnum`. The Enum→Enum cell is reached only where a single `emitCast` call already has both enum types in hand. |
-| `CastUInt2ToDescriptorHandle` | `IRCastUInt2ToDescriptorHandle` | `value` | | `DescriptorHandle<T>.__init(uint2)` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29158) | Packs a `uint2` as a descriptor handle. |
-| `CastDescriptorHandleToUInt2` | `IRCastDescriptorHandleToUInt2` | `value` | | `uint2.__init(DescriptorHandle<T>)` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29225) | Unpacks a descriptor handle to a `uint2`. |
-| `CastUInt64ToDescriptorHandle` | `IRCastUInt64ToDescriptorHandle` | `value` | | `DescriptorHandle<T>.__init(uint64_t)` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29165) | Packs a `uint64_t` as a descriptor handle. |
-| `CastDescriptorHandleToUInt64` | `IRCastDescriptorHandleToUInt64` | `value` | | `uint64_t.__init(DescriptorHandle<T>)` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29234) | Unpacks a descriptor handle to a `uint64_t`. |
-| `CastDescriptorHandleToResource` | `IRCastDescriptorHandleToResource` | `handle` | | `__castDescriptorHandleToResource<T>` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29430); also `MetalParameterBlockElementTypeLoweringPolicy::lowerLeafLogicalType` ([slang-ir-lower-buffer-element-type.cpp](../../../../source/slang/ir-passes/slang-ir-lower-buffer-element-type.cpp) line 3409) | Turns a descriptor handle into the resource it names. |
+| `CastUInt2ToDescriptorHandle` | `IRCastUInt2ToDescriptorHandle` | `value` | | `DescriptorHandle<T>.__init(uint2)` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29397) | Packs a `uint2` as a descriptor handle. |
+| `CastDescriptorHandleToUInt2` | `IRCastDescriptorHandleToUInt2` | `value` | | `uint2.__init(DescriptorHandle<T>)` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29506) | Unpacks a descriptor handle to a `uint2`. |
+| `CastUInt64ToDescriptorHandle` | `IRCastUInt64ToDescriptorHandle` | `value` | | `__castUInt64ToDescriptorHandle<T>`, the intrinsic the `DescriptorHandle<T>.__init(uint64_t)` constructor calls ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29717) | Packs a `uint64_t` as a descriptor handle. |
+| `CastDescriptorHandleToUInt64` | `IRCastDescriptorHandleToUInt64` | `value` | | `uint64_t.__init(DescriptorHandle<T>)` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29514) | Unpacks a descriptor handle to a `uint64_t`. |
+| `CastDescriptorHandleToResource` | `IRCastDescriptorHandleToResource` | `handle` | | `__castDescriptorHandleToResource<T>` ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29708); also `MetalParameterBlockElementTypeLoweringPolicy::lowerLeafLogicalType` ([slang-ir-lower-buffer-element-type.cpp](../../../../source/slang/ir-passes/slang-ir-lower-buffer-element-type.cpp) line 3409) | Turns a descriptor handle into the resource it names. |
 | `CastResourceToDescriptorHandle` | `IRCastResourceToDescriptorHandle` | `resource` | | `MetalParameterBlockElementTypeLoweringPolicy::lowerLeafLogicalType` ([slang-ir-lower-buffer-element-type.cpp](../../../../source/slang/ir-passes/slang-ir-lower-buffer-element-type.cpp) line 3410) | The reverse direction; has no core-module spelling and is only produced by Metal parameter-block lowering. |
 
 ### Memory
@@ -794,20 +794,27 @@ semantic check before lowering runs.
 
 `DescriptorHandle<T>` — the `kIROp_DescriptorHandleType` type, owned by
 [types.md](types.md#pointer-types) and declared at
-[hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29153
+[hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) line 29393
 — is an opaque bindless handle. Six opcodes on this page, in three pairs,
 convert to and from it, and this page is their only full treatment —
 [misc.md](misc.md#storage-type-legalization-casts) cross-links here
 rather than repeating them.
 
 Two are the pack / unpack pair for a 64-bit handle:
-`CastUInt64ToDescriptorHandle` is the `DescriptorHandle<T>.__init(uint64_t)`
-constructor and `CastDescriptorHandleToUInt64` is the matching
+`CastUInt64ToDescriptorHandle` is produced by the `__castUInt64ToDescriptorHandle<T>`
+intrinsic that the `DescriptorHandle<T>.__init(uint64_t)` constructor calls, and
+`CastDescriptorHandleToUInt64` is the matching
 `uint64_t.__init(DescriptorHandle<T>)` extension, so user code writes
-an ordinary initialization and the IR gets a one-operand cast. They are
-gated on `spvBindlessTextureNV` and `cuda`, which is why the `uint2`
+an ordinary initialization and the IR gets a one-operand cast. Only the
+pack direction is kind-conditional: the constructor is gated on the
+`spirv` and `cuda` target families and imposes `spvBindlessTextureNV`
+per kind — only the NV-encodable texture/sampler kinds acquire it, via a
+`__requireCapability` inside the constructor body — while the unpack
+extension still declares the blanket `spvBindlessTextureNV` / `cuda`
+requirements for every kind (shader-slang/slang#14777 tracks the mirror
+fix). This is why the `uint2`
 pair (`CastUInt2ToDescriptorHandle` / `CastDescriptorHandleToUInt2`)
-exists alongside them for the targets that spell a handle as two
+exists alongside them for the kinds and targets that spell a handle as two
 32-bit words.
 
 The other two convert between a handle and the resource it names.
