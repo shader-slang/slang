@@ -3491,6 +3491,8 @@ struct TypeFlowSpecializationContext
         return builder.getResultType((IRType*)valueInfo, (IRType*)errorInfo);
     }
 
+    // Returns the info of a result that holds a value, or `none()` when the result type is
+    // concrete or one half of the info is not known.
     IRInst* analyzeMakeResultValue(IRInst* context, IRMakeResultValue* inst)
     {
         // The info of a `Result<T, E>` is a `Result` of the infos of its value and its error,
@@ -3512,6 +3514,8 @@ struct TypeFlowSpecializationContext
         return builder.getResultType((IRType*)valueInfo, emptyInfo->getErrorType());
     }
 
+    // Returns the info of a result that holds an error, or `none()` when the result type is
+    // concrete or one half of the info is not known.
     IRInst* analyzeMakeResultError(IRInst* context, IRMakeResultError* inst)
     {
         // The value half of the info is that of the empty result, as the error half is for a

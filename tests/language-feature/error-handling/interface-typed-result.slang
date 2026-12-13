@@ -8,6 +8,8 @@
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
+// The two errors, and the two shapes, differ in size and in how they compute their result, so
+// that a wrong tag or a wrong payload shows in the output.
 interface IError
 {
     int code();

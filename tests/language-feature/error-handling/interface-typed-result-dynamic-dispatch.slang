@@ -7,6 +7,8 @@
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
+// The two errors, and the two shapes, differ in size and in how they compute their result, so
+// that a wrong tag or a wrong payload shows in the output.
 interface IError
 {
     int code();
@@ -42,6 +44,8 @@ struct Rect : IShape
     int area() { return width * height; }
 }
 
+// Each implementation of `IFactory` makes a shape of its own type and throws an error of its
+// own type.
 interface IFactory
 {
     IShape make(int size) throws IError;
@@ -50,6 +54,7 @@ interface IFactory
     void check(int size) throws IError;
 }
 
+// Makes a `Square`, or throws a `SmallError`.
 struct SquareFactory : IFactory
 {
     int limit;
@@ -68,6 +73,7 @@ struct SquareFactory : IFactory
     }
 }
 
+// Makes a `Rect`, or throws a `LargeError`.
 struct RectFactory : IFactory
 {
     int height;
