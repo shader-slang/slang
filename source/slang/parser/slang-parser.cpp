@@ -426,6 +426,8 @@ static Expr* _parseGenericArg(Parser* parser);
 
 static Expr* parsePrefixExpr(Parser* parser);
 
+static bool isKeywordAvailable(Parser* parser, const char* keyword);
+
 static NodeBase* parseFirstExpr(Parser* parser, void* userData);
 static NodeBase* parseLastExpr(Parser* parser, void* userData);
 static NodeBase* parseTrimFirstExpr(Parser* parser, void* userData);
@@ -7345,12 +7347,12 @@ static bool peekTypeName(Parser* parser)
 }
 
 /// Return true if the statement at the next token is a `new` expression, such as
-/// `new Guard(1).run();`. Because `new` is a contextual keyword, `new:` remains a label and
-/// `new x;` remains a declaration when a type named `new` is in scope.
+/// `new Guard(1).run();`. Because `new` is a contextual keyword, `new:` remains a label, and a
+/// declaration named `new` in scope keeps the statement a declaration, as in `new<int> x;`.
 static bool peekNewExprStmt(Parser* parser)
 {
     return parser->LookAheadToken("new") && !parser->LookAheadToken(TokenType::Colon, 1) &&
-           !peekTypeName(parser);
+           isKeywordAvailable(parser, "new");
 }
 
 Stmt* parseCompileTimeForStmt(Parser* parser)

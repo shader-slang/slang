@@ -3,11 +3,14 @@
 // A `new` expression ends at its argument list, so the postfix operators that follow it apply to
 // the new object, and a statement can start with `new`.
 
+// A class whose constructor prints its `id`, so the output shows which objects were constructed
+// and in which order.
 class Guard
 {
     int id;
     int values[3];
 
+    // Store `i` and three multiples of it, and print the construction trace.
     __init(int i)
     {
         id = i;
@@ -27,6 +30,7 @@ class Guard
     }
 }
 
+// A class nested in a generic type, so the callee of `new` contains a generic application.
 struct Pool<T>
 {
     class Slot
@@ -38,6 +42,7 @@ struct Pool<T>
     }
 }
 
+// A class nested in a type, so the callee of `new` is a member expression.
 struct Outer
 {
     class Inner
@@ -49,6 +54,7 @@ struct Outer
     }
 }
 
+// A class in a namespace, so the callee of `new` is a `::`-qualified name.
 namespace shapes
 {
     class Circle
@@ -60,6 +66,7 @@ namespace shapes
     }
 }
 
+// A class without a constructor, for a `new` expression that has no argument list.
 class Empty
 {
     int value = 31;
