@@ -2155,22 +2155,11 @@ __magic_type(NativeRefType)
 __intrinsic_type($(kIROp_NativePtrType))
 struct NativeRef
 {
-    __intrinsic_op($(kIROp_GetNativePtr))
+    // A `NativeRef<T>` is the pointer that the reference `val` holds, without a count of its
+    // own, so the conversion changes only the type of the value.
+    __intrinsic_op($(kIROp_BitCast))
     __init(T val);
 };
-
-__generic<T>
-__intrinsic_op($(kIROp_ManagedPtrAttach))
-void __managed_ptr_attach(__ref T val, NativeRef<T> nativeVal);
-
-__generic<T>
-[__unsafeForceInlineEarly]
-T __attachToNativeRef(NativeRef<T> nativeVal)
-{
-    T result;
-    __managed_ptr_attach(result, nativeVal);
-    return result;
-}
 
 //@public:
 

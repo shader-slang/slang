@@ -2,6 +2,7 @@
 
 #include "slang-ir-cleanup-void.h"
 
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir.h"
 
@@ -14,9 +15,6 @@ struct CleanUpVoidContext
     InstWorkList workList;
     InstHashSet workListSet;
     InstHashSet m_instsToRemove;
-    // Maps IRDebugVar old argument index -> new argument index after IRFunc void-parameter removal.
-    // A value of -1 means the corresponding IRFunc parameter was a VoidType and removed.
-    Dictionary<IRFunc*, List<Index>> m_debugVarRemappedArgIndices;
 
     CleanUpVoidContext(IRModule* inModule)
         : module(inModule), workList(inModule), workListSet(inModule), m_instsToRemove(inModule)
@@ -73,10 +71,10 @@ struct CleanUpVoidContext
             break;
         case kIROp_Func:
             {
-                // Remove void parameters.
-                // To keep the ArgIndex operand of the IRDebugVars
-                // corresponding to the function parameters correct, we build a
-                // map to update the IRDebugVar argument indices later.
+                // Remove void parameters, and renumber the parameter debug variables so that
+                // their argument indices keep naming the same parameters. The children of the
+                // function are processed after it, so the variable of a removed parameter, which
+                // becomes a local one of void type, is removed below like any other.
                 List<IRParam*> paramsToRemove;
                 auto func = as<IRFunc>(inst);
                 List<Index> argIndexRemap; // Indexed by old ArgIndex, with value of new ArgIndex
@@ -107,7 +105,7 @@ struct CleanUpVoidContext
 
                 if (paramsToRemove.getCount() != 0)
                 {
-                    m_debugVarRemappedArgIndices.add(func, argIndexRemap);
+                    remapDebugVarArgIndices(func, argIndexRemap.getArrayView());
                 }
             }
             break;
@@ -128,42 +126,9 @@ struct CleanUpVoidContext
             break;
         case kIROp_DebugVar:
             {
-                // 1. Update the DebugVar's ArgIndex operand or mark the
-                // DebugVar for removal if it was a VoidType parameter when the
-                // Func was processed.
-                // 2. Detect VoidType DebugVars
-                // 3. Remove VoidType DebugVars and any DebugValue users of the DebugVar
+                // Remove VoidType DebugVars and any DebugValue users of the DebugVar.
                 auto debugVar = as<IRDebugVar>(inst);
                 bool removeDebugVar = false;
-
-                // DebugVar corresponding to a function parameter?
-                if (auto argIndexInst = as<IRIntLit>(debugVar->getArgIndex()))
-                {
-                    if (auto parentFunc = getParentFunc(debugVar))
-                    {
-                        if (auto remappedArgIndices =
-                                m_debugVarRemappedArgIndices.tryGetValue(parentFunc))
-                        {
-                            Index oldArgIndex = (Index)argIndexInst->getValue();
-                            if (oldArgIndex >= 0 && oldArgIndex < remappedArgIndices->getCount())
-                            {
-                                Index newArgIndex = (*remappedArgIndices)[oldArgIndex];
-                                if (newArgIndex < 0)
-                                {
-                                    removeDebugVar = true;
-                                }
-                                else if (newArgIndex != oldArgIndex)
-                                {
-                                    // Update the ArgIndex operand
-                                    IRBuilder builder(module);
-                                    builder.setInsertBefore(debugVar);
-                                    debugVar->setArgIndex(
-                                        builder.getIntValue(builder.getUIntType(), newArgIndex));
-                                }
-                            }
-                        }
-                    }
-                }
 
                 // Detect any VoidType DebugVars, e.g. from locally declared
                 // variables

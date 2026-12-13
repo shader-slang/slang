@@ -358,9 +358,17 @@ bool isAnnotation(IRInst* inst)
     return as<IRAnnotation>(inst);
 }
 
-bool isPtrToClassType(IRInst* type)
+bool isPtrToClassRefType(IRInst* type)
 {
-    return isPointerOfType(type, kIROp_ClassType);
+    return isPointerOfType(type, kIROp_ClassRefType);
+}
+
+IRClassDataType* getReferencedClassDataType(IRInst* type)
+{
+    auto classRefType = as<IRClassRefType>(unwrapAttributedType(type));
+    if (!classRefType)
+        return nullptr;
+    return as<IRClassDataType>(classRefType->getClassDataType());
 }
 
 bool isPtrToArrayType(IRInst* type)
@@ -1071,6 +1079,10 @@ void getTypeNameHint(StringBuilder& sb, IRInst* type)
             }
         }
         break;
+    case kIROp_ClassRefType:
+        // User code names the type of a reference to an instance by the class itself.
+        getTypeNameHint(sb, as<IRClassRefType>(type)->getClassDataType());
+        break;
     case kIROp_ParameterBlockType:
         sb << "ParameterBlock<";
         getTypeNameHint(sb, as<IRParameterBlockType>(type)->getElementType());
@@ -1674,9 +1686,9 @@ bool isPtrLikeOrHandleType(IRInst* type)
     case kIROp_BorrowInParamType:
     case kIROp_ByValueBorrowInParamType:
     case kIROp_GLSLShaderStorageBufferType:
-    // A class-typed value is a reference to an object that any other reference to it can read
-    // and write, so it is a handle to mutable storage just like a pointer.
-    case kIROp_ClassType:
+    // A class reference refers to an object that any other reference to it can read and write,
+    // so it is a handle to mutable storage just like a pointer.
+    case kIROp_ClassRefType:
     // Work-graph output records are mutable handles, so treat them as pointer-like.
     case kIROp_ThreadNodeOutputRecordsType:
     case kIROp_GroupNodeOutputRecordsType:
@@ -1960,6 +1972,36 @@ IRInst* emitLoopBlocks(
     loopBuilder.setInsertInto(ifBreakBlock);
     loopBuilder.emitBranch(loopBreakBlock);
     return loopParam;
+}
+
+IRBlock* splitBlockAt(IRInsertLoc insertLoc)
+{
+    IRBuilder builder(insertLoc.getInst());
+    builder.setInsertBefore(insertLoc.getInst());
+    if (insertLoc.getMode() == IRInsertLoc::Mode::Before)
+    {
+        auto newBlock = builder.emitBlock();
+        for (auto inst = insertLoc.getInst(); inst;)
+        {
+            auto nextInst = inst->getNextInst();
+            inst->insertAtEnd(newBlock);
+            inst = nextInst;
+        }
+        return newBlock;
+    }
+    if (insertLoc.getMode() == IRInsertLoc::Mode::AtEnd)
+    {
+        // Nothing to split, just return a new block.
+        return builder.emitBlock();
+    }
+    else if (insertLoc.getMode() == IRInsertLoc::Mode::AtStart)
+    {
+        return insertLoc.getBlock();
+    }
+    else
+    {
+        SLANG_UNIMPLEMENTED_X("splitBlockAt: unsupported insert loc mode");
+    }
 }
 
 void sortBlocksInFunc(IRGlobalValueWithCode* func)
@@ -2483,6 +2525,41 @@ bool isZero(IRInst* inst)
     }
 }
 
+bool isAllZeroBitsConstant(IRInst* inst)
+{
+    switch (inst->getOp())
+    {
+    case kIROp_IntLit:
+        return as<IRIntLit>(inst)->getValue() == 0;
+    case kIROp_BoolLit:
+        return as<IRBoolLit>(inst)->getValue() == false;
+    case kIROp_FloatLit:
+        return bitCast<UInt64>(as<IRFloatLit>(inst)->getValue()) == 0;
+    // Converting a zero integer or positive zero yields zero bits; lowering keeps such a
+    // conversion explicit, as in `uint4 v = 0;`, until constant folding removes it.
+    case kIROp_IntCast:
+    case kIROp_FloatCast:
+    case kIROp_CastIntToFloat:
+    case kIROp_CastFloatToInt:
+        return isAllZeroBitsConstant(inst->getOperand(0));
+    case kIROp_MakeVector:
+    case kIROp_MakeVectorFromScalar:
+    case kIROp_MakeMatrix:
+    case kIROp_MakeMatrixFromScalar:
+    case kIROp_MakeArray:
+    case kIROp_MakeArrayFromElement:
+    case kIROp_MakeStruct:
+        for (UInt i = 0; i < inst->getOperandCount(); i++)
+        {
+            if (!isAllZeroBitsConstant(inst->getOperand(i)))
+                return false;
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool isOne(IRInst* inst)
 {
     switch (inst->getOp())
@@ -2860,6 +2937,22 @@ IRParam* getParamAt(IRBlock* block, UIndex ii)
     SLANG_UNEXPECTED("ii >= paramCount");
 }
 
+List<IRParam*> collectParams(IRBlock* block)
+{
+    List<IRParam*> params;
+    for (auto param : block->getParams())
+        params.add(param);
+    return params;
+}
+
+List<IRParam*> collectParams(IRGlobalValueWithParams* func)
+{
+    List<IRParam*> params;
+    for (auto param : func->getParams())
+        params.add(param);
+    return params;
+}
+
 UnownedStringSlice getBasicTypeNameHint(IRType* basicType)
 {
     switch (basicType->getOp())
@@ -2952,7 +3045,7 @@ struct GenericChildrenMigrationContextImpl
                 case kIROp_StructType:
                 case kIROp_StructKey:
                 case kIROp_InterfaceType:
-                case kIROp_ClassType:
+                case kIROp_ClassDataType:
                 case kIROp_Func:
                 case kIROp_Generic:
                 case kIROp_Expand:
@@ -3718,6 +3811,18 @@ bool isArtificialInst(IRInst* inst)
         return false;
 
     return inst->findDecoration<IRArtificialDecoration>() != nullptr;
+}
+
+bool isLoadForKeepAliveMarker(IRInst* inst)
+{
+    if (!as<IRLoad>(inst) || !inst->hasUses())
+        return false;
+    for (auto use = inst->firstUse; use; use = use->nextUse)
+    {
+        if (use->getUser()->getOp() != kIROp_KeepAliveUntilHere)
+            return false;
+    }
+    return true;
 }
 
 bool isDebugInfoInst(IRInst* inst)

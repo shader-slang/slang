@@ -4,7 +4,7 @@
 // is to see the file you requested. If there's a bug in slang-module output, it's
 // important that -dump-module looks at the specific file you requested.
 
-//TEST:COMPILE(id=compile): tests/ir/dump-module.slang -o tests/ir/dump-module.slang-module -target spirv -embed-downstream-ir -skip-spirv-validation
+//TEST:COMPILE(id=compile,no-downstream-validation): tests/ir/dump-module.slang -o tests/ir/dump-module.slang-module -target spirv -embed-downstream-ir
 
 //TEST:SIMPLE(filecheck=CHECK1, wait=compile): -dump-module tests/ir/dump-module.slang-module
 //TEST:SIMPLE(filecheck=CHECK2): -dump-module tests/ir/dump-module.slang

@@ -7,19 +7,17 @@
 // Texture types capability test: glsl-vk / RasterizerOrderedTexture2DArray<float4>
 // - Type supported since target version:  450
 // - Target version for positive test:     450
-// - Target version for negative test:     440
+// - Target version for negative test:     450
 //
 
-// Compute test disabled, see https://github.com/shader-slang/slang/issues/8787
-// Negative test disabled, see https://github.com/shader-slang/slang/issues/8908
-//TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_450
-//DISABLE_TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
-//DISABLE_TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_440
+//TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_450+GL_ARB_fragment_shader_interlock
+//TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
+//TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_450
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
-//TEST_INPUT: Texture2D(size=4, content = one, arrayLength=2):name texHandle
+//TEST_INPUT: RWTexture2D(size=4, content = one, arrayLength=2):name texHandle
 RasterizerOrderedTexture2DArray<float4> texHandle;
 
 [shader("fragment")]

@@ -311,7 +311,7 @@ slang-test must run from repository root
 
 ```bash
 # Run all tests with multiple servers (takes from 10 to 30 minutes)
-./build/Release/bin/slang-test -use-test-server -server-count 8
+./build/Release/bin/slang-test -use-test-server
 
 # Run specific test
 # The test file must be placed under "tests/" directory

@@ -50,6 +50,10 @@ void SemanticsContext::ExprLocalScope::addBinding(LetExpr* binding)
     {
         SLANG_ASSERT(m_outerMostBinding);
 
+        // The inner-most binding has no body until the scope wraps an expression, and the
+        // scope takes no binding after that.
+        SLANG_ASSERT(!m_innerMostBinding->body);
+
         // If we already have bindings, then `binding`
         // will become the new inner-most binding.
         //
@@ -63,6 +67,20 @@ void SemanticsContext::ExprLocalScope::addBinding(LetExpr* binding)
     while (auto letExpr = as<LetExpr>(expr))
         expr = letExpr->body;
     return expr;
+}
+
+Expr* SemanticsContext::ExprLocalScope::wrapWithBindings(Expr* expr)
+{
+    if (!m_outerMostBinding)
+        return expr;
+
+    // A scope wraps only one expression, so the inner-most binding has no body yet.
+    SLANG_ASSERT(!m_innerMostBinding->body);
+
+    for (auto binding = m_outerMostBinding; binding; binding = as<LetExpr>(binding->body))
+        binding->type = expr->type;
+    m_innerMostBinding->body = expr;
+    return m_outerMostBinding;
 }
 
 Expr* SemanticsContext::ExprLocalScope::hoistBindings(ASTBuilder* astBuilder, Expr* expr)
@@ -2399,32 +2417,7 @@ Expr* SemanticsVisitor::_CheckTerm(Expr* term)
     if (IsErrorExpr(checkedTerm))
         return checkedTerm;
 
-    LetExpr* outerMostBinding = exprLocalScope.getOuterMostBinding();
-    if (!outerMostBinding)
-    {
-        return checkedTerm;
-    }
-
-    LetExpr* binding = outerMostBinding;
-    auto type = checkedTerm->type;
-    while (binding)
-    {
-        binding->type = type;
-
-        if (const auto body = binding->body)
-        {
-            binding = as<LetExpr>(body);
-            SLANG_ASSERT(binding);
-            continue;
-        }
-        else
-        {
-            binding->body = checkedTerm;
-            break;
-        }
-    }
-
-    return outerMostBinding;
+    return exprLocalScope.wrapWithBindings(checkedTerm);
 }
 
 Expr* SemanticsVisitor::CreateErrorExpr(Expr* expr)
@@ -8017,17 +8010,25 @@ static Expr* getSubExpressionDeterminingAddressSpace(Expr* expr)
     }
 }
 
-// Return whether `arg` is one of the type-only placeholder arguments that
-// `Linkage::specializeWithArgTypes` builds to resolve a call from reflected types.
-static bool isSpecializeWithArgTypesPlaceholder(Expr* arg)
+// Recognize the l-value placeholder shape used by `Linkage::specializeWithArgTypes`.
+bool SemanticsVisitor::isSpecializeWithArgTypesPlaceholder(Expr* arg)
 {
-    // A placeholder is a bare `VarExpr` with a checked l-value type but neither a name nor a
-    // declaration. It stands for some l-value of its type and names no storage, so a check about
-    // which storage an argument names has no answer for it.
-    //
+    // `openExistential` saves its input in `originalExpr`. If it opened a placeholder,
+    // the API still supplied only a type.
+    if (auto openedArg = as<ExtractExistentialValueExpr>(arg))
+        arg = openedArg->originalExpr;
+
+    // Reflection constructs a `VarExpr` directly and leaves the name and declaration empty
+    // because the API supplies no storage location.
     auto varExpr = as<VarExpr>(arg);
-    return varExpr && varExpr->astNodeType == ASTNodeType::VarExpr && !varExpr->name &&
-           !varExpr->declRef && varExpr->type.type && varExpr->type.isLeftValue;
+    if (!varExpr || varExpr->astNodeType != ASTNodeType::VarExpr)
+        return false;
+    if (varExpr->name || varExpr->declRef)
+        return false;
+
+    // Reflection gives the placeholder its checked type and marks it as an l-value so that
+    // overload resolution can consider reference parameters.
+    return varExpr->type.type && varExpr->type.isLeftValue;
 }
 
 // Return whether `expr` has an error type, or is an implicit cast of an expression that has one.

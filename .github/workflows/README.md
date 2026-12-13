@@ -254,6 +254,7 @@ not compete for the same runners.
 | `ci-analytics.yml`                 | daily                              | Collects CI run statistics and publishes them.                       |
 | `pr-sweep-nightly.yml`             | nightly                            | Board-sync backstop over every open PR.                              |
 | `cmake-options.yml`                | weekly                             | Builds the matrix of non-default CMake option combinations.          |
+| `weekly-slang-options.yml`         | weekly (Sunday)                    | Runs the slang-test jobs of ci.yml for advanced slangc options.      |
 
 ## 4. PR board sync and bots
 

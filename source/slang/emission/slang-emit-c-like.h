@@ -470,7 +470,7 @@ public:
     // This is used independently of `emitStruct` by some GLSL parameter group
     // output functionality
     void emitStructDeclarationsBlock(IRStructType* structType, bool allowOffsetLayout);
-    void emitClass(IRClassType* structType);
+    void emitClass(IRClassDataType* classType);
 
     /// Emit the `ComInterfaces` member of `classType`, which implements the COM interfaces that
     /// `comWitnessTables` say the class conforms to.
@@ -488,7 +488,7 @@ public:
     /// A reference to the object points at its header, and a COM reference to it points at
     /// `comInterfaces`, which begins with the virtual table pointer that COM requires.
     void emitComInterfacesOfClass(
-        IRClassType* classType,
+        IRClassDataType* classType,
         List<IRWitnessTable*> const& comWitnessTables);
 
     void emitStructDeclarationSeparator() { emitStructDeclarationSeparatorImpl(); }

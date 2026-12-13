@@ -505,7 +505,7 @@ bool Test_ScalarType()
         && genIType(-1) == findLSB(genIType(zero))
         && genIType(-1) == findLSB(genUType(zero))
 
-        // CHECK_GLSL-COUNT-2: findMSB(
+        // CHECK_GLSL-COUNT-2: firstbithigh_{{[0-9]+}}(
         // CHECK_SPIR: FindSMsb{{ }}
         // CHECK_SPIR: FindUMsb{{ }}
         && genIType(-1) == findMSB(genIType(zero))

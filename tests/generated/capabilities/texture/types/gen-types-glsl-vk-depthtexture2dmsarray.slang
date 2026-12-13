@@ -10,15 +10,14 @@
 // - Target version for negative test:     None
 //
 
-// Compute test disabled, see https://github.com/shader-slang/slang/issues/8786
 //TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_150
-//DISABLE_TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
+//TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
 //DISABLE_TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target None
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
-//TEST_INPUT: Texture2D(format=D32Float, size=4, content = one, sampleCount = two, arrayLength=2):name texHandle
+//TEST_INPUT: Texture2D(format=D32Float, size=4, content = one, sampleCount = four, arrayLength=2):name texHandle
 DepthTexture2DMSArray texHandle;
 
 [shader("fragment")]

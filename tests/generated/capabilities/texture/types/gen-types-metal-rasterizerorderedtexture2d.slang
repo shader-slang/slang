@@ -18,7 +18,7 @@
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
-//TEST_INPUT: Texture2D(size=4, content = one):name texHandle
+//TEST_INPUT: RWTexture2D(size=4, content = one):name texHandle
 RasterizerOrderedTexture2D<float4> texHandle;
 
 [shader("fragment")]

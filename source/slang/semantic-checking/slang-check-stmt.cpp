@@ -1415,7 +1415,9 @@ void SemanticsStmtVisitor::tryInferLoopMaxIterations(ForStmt* stmt)
             auto maxItersAttr = m_astBuilder->create<InferredMaxItersAttribute>();
             auto litExpr = m_astBuilder->create<IntegerLiteralExpr>();
             litExpr->type.type = m_astBuilder->getIntType();
-            litExpr->token.setName(getNamePool()->getName(String(loopIterations)));
+            litExpr->token = m_astBuilder->getTokenPool()->createToken(
+                TokenType::IntegerLiteral,
+                getNamePool()->getName(String(loopIterations)));
             maxItersAttr->args.add(litExpr);
             maxItersAttr->intArgVals.add(
                 m_astBuilder->getIntVal(m_astBuilder->getIntType(), loopIterations));

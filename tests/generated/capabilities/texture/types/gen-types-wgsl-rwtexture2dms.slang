@@ -17,7 +17,7 @@
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
-//TEST_INPUT: RWTexture2D(size=4, content = one, sampleCount = two):name texHandle
+//TEST_INPUT: RWTexture2D(size=4, content = one, sampleCount = four):name texHandle
 RWTexture2DMS<float4> texHandle;
 
 [shader("fragment")]

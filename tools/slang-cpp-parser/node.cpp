@@ -317,7 +317,7 @@ void ScopeNode::addChild(Node* child)
 {
     addChildIgnoringName(child);
 
-    if (child->m_name.hasContent())
+    if (child->m_name.hasLogicalSpelling())
     {
         m_childMap.add(child->m_name.getLogicalSpelling(), child);
     }
@@ -356,7 +356,7 @@ void ScopeNode::dump(int indentCount, StringBuilder& out)
         }
     case Kind::Namespace:
         {
-            if (m_name.hasContent())
+            if (m_name.hasLogicalSpelling())
             {
                 out << "namespace " << m_name.getLogicalSpelling() << " {\n";
             }
@@ -597,7 +597,7 @@ void ClassLikeNode::calcDerivedDepthFirst(List<ClassLikeNode*>& outNodes)
 
 void ClassLikeNode::dumpDerived(int indentCount, StringBuilder& out)
 {
-    if (isClassLike() && isReflected() && m_name.hasContent())
+    if (isClassLike() && isReflected() && m_name.hasLogicalSpelling())
     {
         _indent(indentCount, out);
         out << m_name.getLogicalSpelling() << "\n";
@@ -681,7 +681,7 @@ void ClassLikeNode::dump(int indentCount, StringBuilder& out)
         out << ") ";
     }
 
-    if (m_super.hasContent())
+    if (m_super.hasLogicalSpelling())
     {
         out << " : " << m_super.getLogicalSpelling();
     }

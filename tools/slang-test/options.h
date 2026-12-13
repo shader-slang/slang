@@ -60,7 +60,7 @@ struct Options
     bool compileTest = true;
 
     // When true, `slang-test` adds `-validate-with-downstream-compiler` to the SIMPLE tests of the
-    // targets that have this validation by default (see _isDownstreamValidationDefaultTarget in
+    // targets that support this validation (see _shouldAddDownstreamValidationOption in
     // slang-test-main.cpp). When false, it adds nothing. A test that has the option in its own
     // arguments still validates.
     bool downstreamValidation = true;
@@ -120,6 +120,13 @@ struct Options
     // The slangc optimization-level argument injected for tests that do not specify their own
     // optimization level. It can be set from "-O0" through "-O3" and defaults to "-O0".
     Slang::String defaultOptimizationLevel = "-O0";
+
+    // The extra slangc options that slang-test adds to the command line of every test that
+    // invokes slangc, directly or through render-test. They come from `-g0` to `-g3`,
+    // `-obfuscate`, `-minimum-slang-optimization` and `-disable-non-essential-validations`. A
+    // nightly job uses them to run the whole suite with one more compiler option. The options
+    // come before the options of the test, so an option that the test sets itself has priority.
+    Slang::List<Slang::String> extraSlangArgs;
 
     bool emitSPIRVDirectly = true;
 
