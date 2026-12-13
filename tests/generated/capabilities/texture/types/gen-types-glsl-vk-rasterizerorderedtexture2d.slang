@@ -10,15 +10,14 @@
 // - Target version for negative test:     450
 //
 
-// Compute test disabled, see https://github.com/shader-slang/slang/issues/8787
 //TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_450+GL_ARB_fragment_shader_interlock
-//DISABLE_TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
+//TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
 //TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_450
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
-//TEST_INPUT: Texture2D(size=4, content = one):name texHandle
+//TEST_INPUT: RWTexture2D(size=4, content = one):name texHandle
 RasterizerOrderedTexture2D<float4> texHandle;
 
 [shader("fragment")]
