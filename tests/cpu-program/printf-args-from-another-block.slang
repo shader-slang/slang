@@ -4,12 +4,15 @@
 // An argument of `printf` reaches the generated code when its value is computed in a basic block
 // other than the one that prints it, and when it is a part of a larger value.
 
+// The error of `make`. The test throws `Missing`, whose value is 1, so the value that a handler
+// prints differs from a zero-initialized argument.
 enum MakeError
 {
     Negative,
     Missing,
 }
 
+// Return `value`, or throw `MakeError.Missing` when `value` is negative.
 int make(int value) throws MakeError
 {
     if (value < 0)
@@ -17,6 +20,8 @@ int make(int value) throws MakeError
     return value;
 }
 
+// A value whose last field lies after two others, so reading that field in place takes its offset
+// and its size.
 struct Triple
 {
     int first;

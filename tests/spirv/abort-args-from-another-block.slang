@@ -8,12 +8,15 @@
 
 RWStructuredBuffer<int> outputBuffer;
 
+// The error of `make`. The test throws `Missing`, whose value is 1, so the value that a handler
+// aborts with differs from a zero-initialized argument.
 enum MakeError
 {
     Negative,
     Missing,
 }
 
+// Return `value`, or throw `MakeError.Missing` when `value` is negative.
 int make(int value) throws MakeError
 {
     if (value < 0)
