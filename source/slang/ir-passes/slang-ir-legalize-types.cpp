@@ -3800,11 +3800,18 @@ struct IRTypeLegalizationPass
         inst->scratchData |= (1 << kHasBeenAddedScratchBitIndex);
     }
 
+    // Return true if `inst` no longer blocks the instructions that depend on it: it is on the
+    // work list, has been processed, or is treated as if it had been.
     bool hasBeenAddedToWorkListOrProcessed(IRInst* inst)
     {
-        if (!inst)
+        // An `IRInterfaceRequirementEntry` never goes on the work list, so its scratch bits
+        // stay clear. We ask `hasBeenAddedToWorkList` first, because an interface type would
+        // otherwise wait for its requirement entries forever, and with it every instruction
+        // whose type mentions the interface, such as a function that takes a `NativeRef` of a
+        // COM interface.
+        if (hasBeenAddedToWorkList(inst))
             return true;
-        return (inst->scratchData != 0);
+        return hasBeenAddedOrProcessed(inst);
     }
 
     // We will add a simple query to check whether an instruciton
