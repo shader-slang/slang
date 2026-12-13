@@ -10,9 +10,10 @@
 // - Target version for negative test:     None
 //
 
-//TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target metal -profile metallib_2_3
+//TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragmentMain -stage fragment -target metal -profile metallib_2_3
 //TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=POSITIVE_RESULT):
-//DISABLE_TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target None
+//TEST:COMPARE_RENDER_COMPUTE(targets=metal, filecheck-buffer=POSITIVE_RESULT):
+//DISABLE_TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragmentMain -stage fragment -target None
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
@@ -20,11 +21,41 @@ RWStructuredBuffer<int> outputBuffer;
 //TEST_INPUT: RWTexture3D(format=RGBA32Float, mipMaps=1, size=4, content = one):name texHandle
 WTexture3D<float4> texHandle;
 
+cbuffer Uniforms
+{
+    float4x4 modelViewProjection;
+}
+
+struct AssembledVertex
+{
+    float3 position;
+    float3 color;
+    float2 uv;
+};
+
+struct VertexStageInput
+{
+    AssembledVertex assembledVertex : A;
+};
+
+struct VertexStageOutput
+{
+    float4 sv_position : SV_Position;
+};
+
+[shader("vertex")]
+VertexStageOutput vertexMain(VertexStageInput input)
+{
+    VertexStageOutput output;
+    output.sv_position = mul(modelViewProjection, float4(input.assembledVertex.position, 1.0));
+    return output;
+}
+
 [shader("fragment")]
-void fragMain()
+float4 fragmentMain() : SV_Target
 {
 // POSITIVE-NOT: {{(error|warning).*}}:
-// POSITIVE-LABEL: fragMain
+// POSITIVE-LABEL: fragmentMain
 // POSITIVE-NOT: {{(error|warning).*}}:
 
 //NEGATIVE: error
@@ -33,6 +64,7 @@ void fragMain()
     texHandle.Store(int3(0, 0, 0), float4(0, 0, 0, 0));
     ret = 1;
     outputBuffer[0] = 0x12345 + ret;
+    return float4(0, 0, 0, 1);
 }
 
 [numthreads(4, 1, 1)]

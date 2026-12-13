@@ -10,9 +10,10 @@
 // - Target version for negative test:     None
 //
 
-//TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_150
+//TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragmentMain -stage fragment -target glsl -profile glsl_150
 //TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
-//DISABLE_TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target None
+//TEST:COMPARE_RENDER_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
+//DISABLE_TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragmentMain -stage fragment -target None
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
@@ -20,8 +21,38 @@ RWStructuredBuffer<int> outputBuffer;
 //TEST_INPUT: Texture2D(size=4, content = one, sampleCount = four, arrayLength=2):name texHandle
 Texture2DMSArray<float4> texHandle;
 
+cbuffer Uniforms
+{
+    float4x4 modelViewProjection;
+}
+
+struct AssembledVertex
+{
+    float3 position;
+    float3 color;
+    float2 uv;
+};
+
+struct VertexStageInput
+{
+    AssembledVertex assembledVertex : A;
+};
+
+struct VertexStageOutput
+{
+    float4 sv_position : SV_Position;
+};
+
+[shader("vertex")]
+VertexStageOutput vertexMain(VertexStageInput input)
+{
+    VertexStageOutput output;
+    output.sv_position = mul(modelViewProjection, float4(input.assembledVertex.position, 1.0));
+    return output;
+}
+
 [shader("fragment")]
-void fragMain()
+float4 fragmentMain() : SV_Target
 {
 // POSITIVE-NOT: {{(error|warning).*}}:
 // POSITIVE-LABEL: main
@@ -32,6 +63,7 @@ void fragMain()
     int ret = 0;
     ret = int((texHandle.Load(int4(0, 0, 0, 0))).x);
     outputBuffer[0] = 0x12345 + ret;
+    return float4(0, 0, 0, 1);
 }
 
 [numthreads(4, 1, 1)]
