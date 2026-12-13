@@ -5,6 +5,8 @@
 # starts with an empty sccache directory and an unlimited cache size, and it
 # lets sccache cache the Slang sources on every platform. The numbers are the
 # largest that sccache can store for one commit.
+# A separate job builds LLVM with sccache on the five platforms that have an
+# LLVM prebuilt, and breaks its size down by component.
 #
 # Run it from a draft pull request: the main CI workflow skips draft pull
 # requests, so only these builds run.
@@ -104,9 +106,95 @@ jobs:
     with:
       runs-on: '["ubuntu-22.04"]'
 
+  # LLVM is not part of the 21 caches above: CI downloads a prebuilt LLVM. This
+  # job builds LLVM like external/build-llvm.sh does, with sccache, to find out
+  # how much sccache data a cached LLVM build would add.
+  llvm:
+    name: llvm ${{ matrix.os }}-${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: linux, compiler: gcc, platform: x86_64, runner: ["ubuntu-22.04"]}
+          - {os: linux, compiler: gcc, platform: aarch64, runner: ["ubuntu-24.04-arm"]}
+          - {os: macos, compiler: clang, platform: aarch64, runner: ["macos-latest"]}
+          - {os: windows, compiler: cl, platform: x86_64, runner: ["Windows", "self-hosted", "build"]}
+          - {os: windows, compiler: cl, platform: aarch64, runner: ["windows-11-vs2026-arm"]}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+
+      - name: Set up native build tools
+        uses: ./.github/actions/common-setup
+        with:
+          os: ${{ matrix.os }}
+          compiler: ${{ matrix.compiler }}
+          platform: ${{ matrix.platform }}
+          config: release
+          build-llvm: false
+
+      # The LLVM prebuilt for Windows x64 uses MSVC 14.43 (see sccache-populate.yml).
+      - name: Select Windows x64 consumer toolset
+        if: matrix.os == 'windows' && matrix.platform == 'x86_64'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        env:
+          FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+        with:
+          arch: x64
+          toolset: 14.43
+
+      - name: Setup sccache
+        uses: ./.github/actions/setup-sccache
+        with:
+          platform: ${{ matrix.os }}
+
+      - name: Reset sccache for the size measurement
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: reset
+
+      - name: Build LLVM with sccache
+        run: |
+          start=$(date +%s)
+          launcher="${sccache_path//\\//}"
+          root="$(pwd)"
+          if command -v cygpath &> /dev/null; then root="$(cygpath -m "$root")"; fi
+          ./external/build-llvm.sh \
+            --source-dir "$root/llvm-src" \
+            --install-prefix "$root/build/llvm-project-install" \
+            -- \
+            "-DCMAKE_C_COMPILER_LAUNCHER=$launcher" \
+            "-DCMAKE_CXX_COMPILER_LAUNCHER=$launcher"
+          echo "LLVM_BUILD_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+          sccache --show-stats
+
+      - name: Break down the LLVM build by component
+        if: always()
+        run: |
+          out="${RUNNER_TEMP:-/tmp}/sccache-size"
+          if command -v cygpath &> /dev/null; then out="$(cygpath -u "$out")"; fi
+          mkdir -p "$out"
+          py="$(command -v python3 || command -v python)"
+          "$py" ./.github/actions/sccache-measure/llvm-groups.py \
+            llvm-src/build build/llvm-project-install \
+            "$out/llvm-groups.json" "${LLVM_BUILD_SECONDS:-0}"
+
+      - name: Report the sccache size
+        if: always()
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: report
+          name: llvm-${{ matrix.os }}-${{ matrix.platform }}
+
   summary:
     name: Collect the sccache sizes
-    needs: [build, build-linux-x86_64, static, sanitizer]
+    needs: [build, build-linux-x86_64, static, sanitizer, llvm]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -161,8 +249,10 @@ jobs:
                   f"{mib(row['total_tar'])} | {row['files']} | {row['requests']} | "
                   f"{row['executed']} | {row['writes']} | {row['not_cacheable']} |"
               )
-          total_zstd = sum(r["total_zstd"] for r in rows)
-          lines.append(f"| **Total ({len(rows)} builds)** | **{mib(total_zstd)}** | | | | | | | |")
+          slang_rows = [r for r in rows if not r["name"].startswith("llvm-")]
+          llvm_rows = [r for r in rows if r["name"].startswith("llvm-")]
+          total_zstd = sum(r["total_zstd"] for r in slang_rows)
+          lines.append(f"| **Total ({len(slang_rows)} Slang builds, not LLVM)** | **{mib(total_zstd)}** | | | | | | | |")
           text = "\n".join(lines)
           print(text)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as handle:
@@ -170,6 +260,34 @@ jobs:
               handle.write(text + "\n")
           with open("sccache-size-all.json", "w") as handle:
               json.dump(rows, handle, indent=2)
+
+          # LLVM: how much of the build is in each component.
+          llvm_lines = []
+          for report_path in sorted(glob.glob("sizes/sccache-size-llvm-*/llvm-groups.json")):
+              with open(report_path) as handle:
+                  llvm = json.load(handle)
+              name = os.path.basename(os.path.dirname(report_path))
+              llvm_lines.append(f"### {name}")
+              llvm_lines.append("")
+              llvm_lines.append(
+                  f"Build time {llvm['build_seconds'] // 60} min. "
+                  f"{llvm['object_files']} object files, {mib(llvm['object_bytes'])} MiB uncompressed. "
+                  f"Install directory {mib(llvm['install_bytes'])} MiB, "
+                  f"as tar.gz {mib(llvm['install_targz_bytes'])} MiB."
+              )
+              llvm_lines.append("")
+              llvm_lines.append("| Component (uncompressed objects) | MiB | Files |")
+              llvm_lines.append("|---|---|---|")
+              for group, entry in list(llvm["groups"].items())[:15]:
+                  llvm_lines.append(f"| `{group}` | {mib(entry['bytes'])} | {entry['files']} |")
+              llvm_lines.append("")
+          if llvm_rows:
+              llvm_zstd = sum(r["total_zstd"] for r in llvm_rows if r["total_zstd"] > 0)
+              llvm_lines.insert(0, f"Stored size of the LLVM sccache data where zstd was available: {mib(llvm_zstd)} MiB.\n")
+          if llvm_lines:
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as handle:
+                  handle.write("\n## LLVM build with sccache\n\n")
+                  handle.write("\n".join(llvm_lines) + "\n")
 
       - name: Upload the combined report
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
