@@ -328,7 +328,8 @@ Shared step bundles in [`../actions/`](../actions/), used as
 | `common-test-setup`    | Setup shared by every test job.                            |
 | `check-supported-apis` | Fails a test job early when a backend or API is missing.   |
 | `setup-llvm-from-gcs`  | Fetches prebuilt LLVM, building only on a cache miss.      |
-| `setup-sccache`        | Installs and configures sccache.                           |
+| `setup-sccache`        | Installs sccache and sets its size limit per key.          |
+| `sccache-report`       | Prints the sccache size and hit rate of a build.           |
 | `setup-vulkan-icd`     | Works around a driver-specific Vulkan ICD failure.         |
 | `format-setup`         | Installs the formatting tools.                             |
 | `check-disk-space`     | Fails a job early when free disk space is low.             |

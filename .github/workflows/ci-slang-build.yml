@@ -123,6 +123,7 @@ jobs:
         uses: ./.github/actions/setup-sccache
         with:
           platform: ${{ inputs.os }}
+          key-prefix: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}${{ inputs.sccache-key-suffix }}-${{ inputs.config }}
 
       - name: Setup
         uses: ./.github/actions/common-setup
@@ -443,6 +444,10 @@ jobs:
           name: slang-tests-${{ inputs.os }}-${{ inputs.platform }}-${{ inputs.compiler }}-${{ inputs.config }}${{ inputs.artifact-name-suffix }}
           path: artifacts-staging/
           retention-days: 1
+
+      - name: Report sccache size
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/sccache-report
 
       # Save sccache cache (only when explicitly requested, e.g. from sccache-populate on master)
       - name: Save sccache cache

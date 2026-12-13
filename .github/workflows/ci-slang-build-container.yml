@@ -105,6 +105,7 @@ jobs:
         uses: ./.github/actions/setup-sccache
         with:
           platform: linux
+          key-prefix: sccache-linux-gcc-x86_64-${{ inputs.config }}
 
       - name: Setup LLVM from GCS
         uses: ./.github/actions/setup-llvm-from-gcs
@@ -230,6 +231,10 @@ jobs:
             ls -la build/ || echo "No build directory found"
             exit 1
           fi
+
+      - name: Report sccache size
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/sccache-report
 
       # Save sccache cache (master only, for sccache-populate workflow)
       - name: Save sccache cache (master only)
