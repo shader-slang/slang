@@ -161,10 +161,11 @@ runs:
     # recently used objects when the data reaches the limit. Without a limit,
     # stale objects stay in the data and fill the 10 GB GitHub Actions cache.
     # Each limit is the size of a cold build of the key, measured in #15095,
-    # plus 5 percent. All keys together must stay below the 10 GB limit of
-    # the GitHub Actions cache, so raise a value only after you check that
-    # total. A key that is not in the table, or a call without a key prefix,
-    # gets the minimum, 100M.
+    # plus 5 percent. On Windows, /d1trimfile stops sccache from caching the
+    # Slang sources, so the Windows values are much smaller. All keys together
+    # must stay below the 10 GB limit of the GitHub Actions cache, so raise a
+    # value only after you check that total. A key that is not in the table,
+    # or a call without a key prefix, gets the minimum, 100M.
     - name: Set the size limit of sccache
       shell: bash
       env:
@@ -173,8 +174,8 @@ runs:
         case "$KEY_PREFIX" in
           sccache-macos-clang-aarch64-macos27-universal-debug) size=1000M ;;
           sccache-macos-clang-aarch64-macos27-universal-release) size=700M ;;
-          sccache-windows-cl-x86_64-debug | sccache-windows-cl-aarch64-debug) size=675M ;;
-          sccache-windows-cl-x86_64-release | sccache-windows-cl-aarch64-release) size=500M ;;
+          sccache-windows-cl-x86_64-debug | sccache-windows-cl-aarch64-debug) size=250M ;;
+          sccache-windows-cl-x86_64-release | sccache-windows-cl-aarch64-release) size=50M ;;
           sccache-linux-gcc-x86_64-debug) size=575M ;;
           sccache-linux-gcc-x86_64-release) size=400M ;;
           sccache-linux-gcc-aarch64-debug) size=525M ;;
@@ -182,7 +183,7 @@ runs:
           sccache-macos-clang-aarch64-debug | sccache-macos-clang-x86_64-debug) size=575M ;;
           sccache-macos-clang-aarch64-release | sccache-macos-clang-x86_64-release) size=400M ;;
           sccache-linux-clang-18-x86_64-asan-v2) size=275M ;;
-          sccache-static-windows-cl-x86_64-debug | sccache-static-windows-cl-x86_64-release) size=350M ;;
+          sccache-static-windows-cl-x86_64-debug | sccache-static-windows-cl-x86_64-release) size=25M ;;
           sccache-static-macos-clang-aarch64-debug | sccache-static-macos-clang-aarch64-release) size=300M ;;
           sccache-static-linux-gcc-aarch64-release) size=300M ;;
           sccache-static-linux-gcc-aarch64-debug) size=250M ;;
