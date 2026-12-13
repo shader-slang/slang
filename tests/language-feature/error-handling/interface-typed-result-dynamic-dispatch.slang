@@ -44,8 +44,8 @@ struct Rect : IShape
     int area() { return width * height; }
 }
 
-// Each implementation of `IFactory` makes a shape of its own type and throws an error of its
-// own type.
+// The implementations of `IFactory` differ in which shapes they make and which errors they
+// throw.
 interface IFactory
 {
     IShape make(int size) throws IError;
