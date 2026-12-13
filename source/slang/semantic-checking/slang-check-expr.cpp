@@ -5855,7 +5855,12 @@ struct LambdaCaptureVisitor : ModifyingExprVisitor<LambdaCaptureVisitor>
         auto resultMemberExpr = astBuilder->create<MemberExpr>();
         resultMemberExpr->declRef = capturedVarDecl;
         resultMemberExpr->baseExpression = thisLambdaExpr;
+
+        // A reference to the captured variable has the type of its field. That is the error
+        // type when we diagnosed the capture above, so the expressions that use the reference
+        // get no diagnostic of their own.
         resultMemberExpr->type = exprIn->type;
+        resultMemberExpr->type.type = capturedVarDecl->type.type;
         resultMemberExpr->loc = exprIn->loc;
         resultMemberExpr->type.isLeftValue = false;
         resultMemberExpr->checked = true;

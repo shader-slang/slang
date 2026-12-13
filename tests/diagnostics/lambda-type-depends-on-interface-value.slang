@@ -50,6 +50,12 @@ int useLambdas()
 //CHECK:                   ^^^^^^^ E30627
 //CHECK:                   ^^^^^^^ the type of 'product' depends on the concrete type of a value of type 'IMaker'
 
+    // The lambda expression returns the captured variable. The checker reports the capture, and
+    // not the result type that follows from it.
+    let getProduct = () => product;
+//CHECK:                   ^^^^^^^ E30627
+//CHECK:                   ^^^^^^^ the type of 'product' depends on the concrete type of a value of type 'IMaker'
+
     // The associated type is an argument of the type of the captured variable.
     let found = getMaker().find(2);
     let hasFound = () => found.hasValue;
@@ -63,6 +69,13 @@ int useLambdas()
     let getIdOfMaker = () => productOfMaker.getId() + productOfMaker.getId();
 //CHECK:                     ^^^^^^^^^^^^^^ E30627
 //CHECK:                     ^^^^^^^^^^^^^^ the type of 'productOfMaker' depends on the concrete type of a value of type 'IMaker'
+
+    // The type of the captured variable is written as an alias of such a type.
+    typealias LocalProduct = maker.Product;
+    LocalProduct productOfAlias = maker.make(5);
+    let getIdOfAlias = () => productOfAlias.getId();
+//CHECK:                     ^^^^^^^^^^^^^^ E30627
+//CHECK:                     ^^^^^^^^^^^^^^ the type of 'productOfAlias' depends on the concrete type of a value of type 'IMaker'
 
     // The lambda expression that uses the variable is inside another one, which captures the
     // variable to pass it on.
