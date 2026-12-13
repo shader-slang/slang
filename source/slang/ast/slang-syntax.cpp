@@ -1017,6 +1017,18 @@ bool isClassHandleType(Type* type)
     return bool(isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(type)));
 }
 
+bool isClassOnlyInterfaceType(Type* type)
+{
+    auto interfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(unwrapModifiedType(type));
+    return interfaceDeclRef &&
+           interfaceDeclRef.getDecl()->hasModifier<ClassOnlyInterfaceModifier>();
+}
+
+bool isObjectReferenceType(Type* type)
+{
+    return isClassHandleType(type) || isClassOnlyInterfaceType(type);
+}
+
 bool doesTypeHaveNoDiffModifier(Type* type)
 {
     if (auto modifiedType = as<ModifiedType>(type))

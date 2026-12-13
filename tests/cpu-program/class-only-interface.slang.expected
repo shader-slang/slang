@@ -1,0 +1,63 @@
+result code = 0
+standard error = {
+}
+standard output = {
+dispatch
+total area 22.0, radius 2.0
+area through both references 24.0 24.0
+live objects: 0
+conversions
+a circle, area 3.0
+a rect 2.0 x 3.0, area 6.0
+a triangle with base 2.0, area 4.0
+object is a circle of radius 5.0
+object is unrelated to shapes
+object is something else
+area per side 2.0 2.0
+cast to a type parameter 1 0, from a type parameter 7.0 0.0
+live objects: 0
+members
+size 2, top 2, first 7, name 1, popped 2
+size 2, top -1, first 7, name 2, popped 20
+capacity 4 8
+live objects: 0
+storage
+locals 2 10
+struct field 3 7
+tuple element 12
+array elements 115
+replacing a counter
+inout 50, out 60
+class fields 112
+global 1
+clearing the global
+leaving the scope
+  destroy CounterPair, first 52
+  destroy Counter 60
+  destroy Counter 100
+  destroy Counter 3
+  destroy DoubleCounter 12
+  destroy DoubleCounter 52
+live objects: 0
+optional
+picked 11
+  destroy Counter 11
+picked 22
+  destroy DoubleCounter 22
+picked none
+live objects: 0
+generics
+generic 3 5
+counts after the calls 3 5
+is a counter 1 0
+after reset 0
+  destroy DoubleCounter 5
+  destroy Counter 0
+live objects: 0
+other interfaces
+renamed 7 700
+com and class-only 5 15 3
+com method 700, exported function 7
+ordinary interface 0.0 5.0
+live objects: 0
+}

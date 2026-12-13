@@ -82,7 +82,9 @@ struct OptionalTypeLoweringContext
             outKind = LoweredOptionalTypeKind::PtrValue;
             return true;
         case kIROp_InterfaceType:
-            if (isComInterfaceType((IRType*)type))
+            // A value of a class-only interface type is a reference to an object, as a value
+            // of a class type is, so `none` is the null reference.
+            if (isComInterfaceType((IRType*)type) || isClassOnlyInterfaceType(type))
                 outKind = LoweredOptionalTypeKind::PtrValue;
             else
                 outKind = LoweredOptionalTypeKind::ExistentialValue;

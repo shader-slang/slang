@@ -573,6 +573,11 @@ struct ClassReferenceInitializationChecker
     // The struct or class type a constructor constructs, for diagnostics.
     IRInst* constructedType = nullptr;
 
+    // The source locations at which a use of an unassigned `out` parameter or variable was
+    // reported. One report per location is enough: a call through a variable of a class-only
+    // interface type reads the variable once for the object and again for its class.
+    HashSet<SourceLoc::RawValue> reportedLocations;
+
     // Says, for each entry of `storage.fieldPaths`, whether the part is assigned.
     using FieldPathSet = List<bool>;
 
@@ -652,7 +657,9 @@ struct ClassReferenceInitializationChecker
             {
                 if (assigned[fieldPathIndex] || storage.fieldPaths[fieldPathIndex].isDependent)
                     continue;
-                reportViolation(sink, makeViolation(inst, effect, fieldPathIndex));
+                auto violation = makeViolation(inst, effect, fieldPathIndex);
+                if (reportedLocations.add(violation.location.getRaw()))
+                    reportViolation(sink, violation);
                 return;
             }
         }
@@ -1073,7 +1080,7 @@ struct SpecializedTypeClassifier
                 kind = memberKind;
         };
 
-        if (as<IRClassRefType>(type))
+        if (as<IRClassRefType>(type) || isClassOnlyInterfaceType(type))
         {
             kind = HeldReferenceKind::Required;
         }

@@ -360,8 +360,8 @@ int readAcrossComStore(Owner owner, inout IOwner slot, IOwner replacement)
 // each type argument, and only the ones that hold a reference get an initializer.
 //
 // CPP-DAG: int32_t last_{{[0-9]+}};
-// CPP-DAG: Node_0* last_{{[0-9]+}} = nullptr;
-// CPP-DAG: _slang_Optional_Holder_0 last_{{[0-9]+}} = { { nullptr, int(0) }, false };
+// CPP-DAG: Node_0* last_{{[0-9]+}} = static_cast<Node_0*>(nullptr);
+// CPP-DAG: _slang_Optional_Holder_0 last_{{[0-9]+}} = { { static_cast<Node_0*>(nullptr), int(0) }, false };
 [noinline]
 void rememberValue<T>(T value)
 {
@@ -377,7 +377,7 @@ void rememberValue<T>(T value)
 // IR-NOT: defaultConstruct
 // IR: makeStruct(<ptr>, 0 : Int)
 //
-// CPP-DAG: lastFound_{{[0-9]+}} = { { nullptr, int(0) }, false };
+// CPP-DAG: lastFound_{{[0-9]+}} = { { static_cast<Node_0*>(nullptr), int(0) }, false };
 static Optional<Holder> lastFound = none;
 
 [noinline]

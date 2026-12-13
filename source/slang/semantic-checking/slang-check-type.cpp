@@ -267,6 +267,8 @@ bool isManagedType(Type* type)
             return true;
         if (as<InterfaceDecl>(decl) && decl->findModifier<ComInterfaceAttribute>())
             return true;
+        if (decl->hasModifier<ClassOnlyInterfaceModifier>())
+            return true;
     }
     return false;
 }

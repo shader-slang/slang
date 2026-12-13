@@ -4795,12 +4795,8 @@ void CLikeSourceEmitter::emitComInterfacesOfClass(
     m_writer->emit("\n{\n");
     m_writer->indent();
 
-    auto destroyDecoration = classType->findDecoration<IRObjectDestroyFunctionDecoration>();
-    SLANG_RELEASE_ASSERT(destroyDecoration);
     m_writer->emit("SLANG_OBJECT_COM_INTERFACES(");
     m_writer->emit(getName(classType));
-    m_writer->emit(", ");
-    m_writer->emit(getName(destroyDecoration->getDestroyFunc()));
     m_writer->emit(")\n");
     m_writer->emit("void* getInterface(const Guid & uuid)\n{\n");
     m_writer->indent();
@@ -5433,7 +5429,7 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
 
     if (auto destroyDecoration = as<IRObjectDestroyFunctionDecoration>(inst))
     {
-        // Code that releases a reference to a class names the destroy function of the class, so
+        // Code that allocates an object of a class names the destroy function of the class, so
         // we declare that function wherever the class is defined. The declaration takes a
         // pointer to the class, which needs only a declaration of the class; the function is
         // defined later, once the class it destroys is complete.

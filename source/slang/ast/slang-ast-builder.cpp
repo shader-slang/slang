@@ -138,6 +138,16 @@ Type* SharedASTBuilder::getDiffInterfaceType()
     return m_diffInterfaceType;
 }
 
+Type* SharedASTBuilder::getClassInterfaceType()
+{
+    if (!m_classInterfaceType)
+    {
+        auto decl = findMagicDecl("ClassInterfaceType");
+        m_classInterfaceType = DeclRefType::create(m_astBuilder, makeDeclRef<Decl>(decl));
+    }
+    return m_classInterfaceType;
+}
+
 // Finds a top-level interface declaration of the core module named `name`, recursing into both
 // the `FileDecl`s the eager core module source is organized into (core.meta.slang,
 // hlsl.meta.slang, autodiff-base.meta.slang all land in the same `Core` module; see

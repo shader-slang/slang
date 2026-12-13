@@ -4276,6 +4276,14 @@ $(type_info.return_type) $(type_info.method_name)(
     /// released to the allocator.
     IRInst* emitFreeObject(IRInst* value);
 
+    /// Emit `castObjectRef(reference)`, which converts a reference to a class instance between
+    /// the `ClassRef` of its class and `ObjectRef`. `type` is the type to convert to.
+    IRInst* emitCastObjectRef(IRType* type, IRInst* reference);
+
+    /// Emit `getObjectTypeID(reference)`, which returns the number that identifies the class of
+    /// the instance that `reference` refers to, and zero for a null reference.
+    IRInst* emitGetObjectTypeID(IRInst* reference);
+
     /// Emit `beginDeinit(object)`, which sets the count of an object whose last reference was
     /// released to one before the deinitializer of its class runs.
     IRInst* emitBeginDeinit(IRInst* object);
@@ -5492,6 +5500,11 @@ $(type_info.return_type) $(type_info.method_name)(
     void addComInterfaceDecoration(IRInst* inst, UnownedStringSlice guid)
     {
         addDecoration(inst, kIROp_ComInterfaceDecoration, getStringValue(guid));
+    }
+
+    void addClassOnlyInterfaceDecoration(IRInst* inst)
+    {
+        addDecoration(inst, kIROp_ClassOnlyInterfaceDecoration);
     }
 
     void addTypeConstraintDecoration(IRInst* inst, IRInst* constraintType)

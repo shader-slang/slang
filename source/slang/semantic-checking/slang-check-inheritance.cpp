@@ -697,6 +697,17 @@ InheritanceInfo SharedSemanticsContext::_calcInheritanceInfo(
             visitor.ensureDecl(enumDecl, DeclCheckState::ReadyForLookup);
     }
 
+    // A class's `IClass` conformance is synthesized in the same way, in
+    // `SemanticsDeclBasesVisitor::visitClassDecl`, which queries no subtype relation of the class
+    // itself. It adds the conformance before it checks the bases that the class lists, so a
+    // linearization that one of those bases requests while the class is mid-check sees it.
+    if (auto classDeclRef = declRef.as<ClassDecl>())
+    {
+        auto* classDecl = classDeclRef.getDecl();
+        if (!classDecl->checkState.isBeingChecked())
+            visitor.ensureDecl(classDecl, DeclCheckState::ReadyForLookup);
+    }
+
     if (auto extensionDeclRef = declRef.as<ExtensionDecl>())
     {
         auto extendedType = getTargetType(astBuilder, extensionDeclRef);

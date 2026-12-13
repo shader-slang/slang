@@ -69,8 +69,8 @@ using Slang_FuncType = TResult(SLANG_MCALL*)(Args...);
 // as raw pointers and calls the functions below.
 //
 // An instance of an ordinary Slang class, which is every class that the compiler supports
-// today, begins with a `SlangObjectHeader`: the reference count, followed by a pointer that is
-// reserved for run-time type information. We use this layout on every back end that supports
+// today, begins with a `SlangObjectHeader`: the reference count, followed by a pointer to the
+// run-time type information of its class. We use this layout on every back end that supports
 // such classes, so that the count and the type of an object sit at the same offsets whichever
 // back end produced the code that uses it. The layout belongs to this prelude and not to the
 // IR: `retain`, `release` and `freeObject` do not say where the count of an object is, so a
@@ -80,9 +80,27 @@ using Slang_FuncType = TResult(SLANG_MCALL*)(Args...);
 // The count is atomic, so that the references to one object can be retained and released on
 // different threads, as the COM references that a program hands to its host can be.
 //
-// Generated C++ does not need run-time type information yet. A class has no subclasses, so the
-// class of a reference is known wherever the reference is released, and each release names the
-// destroy function that the compiler generated for that class.
+// A class has no subclasses, so the class of a reference of class type is known wherever the
+// reference is used, and a release of it names the destroy function that the compiler generated
+// for that class. A value of a class-only interface type is a reference to an object whose
+// class is known only when the program runs. Generated code holds such a reference as a
+// `SlangObjectHeader*` and asks the type information of the object for what depends on the
+// class: the destroy function, and the ID by which a call through the interface picks the
+// implementation to run.
+struct SlangObjectHeader;
+
+typedef void (*SlangDestroyObjectFunc)(SlangObjectHeader* object);
+
+struct SlangTypeInfo
+{
+    // The destroy function of the class, adapted to take the object header.
+    SlangDestroyObjectFunc destroy;
+
+    // The number that tells the class apart from the other classes of the program. It is never
+    // zero, which is the ID that `slang_getObjectTypeID` reports for a null reference.
+    uint32_t typeID;
+};
+
 struct SlangObjectHeader
 {
     SlangObjectHeader()
@@ -93,15 +111,13 @@ struct SlangObjectHeader
     SlangObjectHeader& operator=(const SlangObjectHeader&) = delete;
 
     std::atomic<int64_t> rc;
-    void* rtti;
+    const SlangTypeInfo* rtti;
 };
 
 static_assert(offsetof(SlangObjectHeader, rc) == 0, "an object begins with its reference count");
 static_assert(
     offsetof(SlangObjectHeader, rtti) == sizeof(int64_t),
     "the type information pointer follows the reference count");
-
-typedef void (*SlangDestroyObjectFunc)(SlangObjectHeader* object);
 
 // Counts the class instances that are allocated and not yet freed, so that tests can check that
 // a program releases every object it creates.
@@ -116,11 +132,21 @@ inline int64_t slang_getLiveObjectCount()
     return slang_getLiveObjectCounter().load(std::memory_order_relaxed);
 }
 
+// Adapts `destroy`, the destroy function of class `T`, to a function that takes the object
+// header, so that `slang_destroyObject` can run the destroy function of any class.
+template<typename T, void (*destroy)(T*)>
+inline void slang_destroyObjectThunk(SlangObjectHeader* object)
+{
+    destroy(static_cast<T*>(object));
+}
+
 // Allocates an instance of class `T` with a count of one and with every field zero, which is
-// what `allocObj` promises: the fields of a new object hold no references.
-template<typename T>
+// what `allocObj` promises: the fields of a new object hold no references. The object records
+// `destroy`, the destroy function of `T`, and `typeID`, the ID of `T`, as its type information.
+template<typename T, void (*destroy)(T*), uint32_t typeID>
 inline T* slang_allocObject()
 {
+    static const SlangTypeInfo typeInfo = {&slang_destroyObjectThunk<T, destroy>, typeID};
     slang_getLiveObjectCounter().fetch_add(1, std::memory_order_relaxed);
     // The fields are zero because `new T()` value-initializes the object. A generated class
     // declares no constructor, so C++ first sets the whole object to zero and then runs the
@@ -131,7 +157,9 @@ inline T* slang_allocObject()
     // that the implicit constructor has to set up: the header, whose constructor sets the count
     // to one; the virtual table pointers of `comInterfaces`; and the fields of types such as
     // `ComPtr` and `String`.
-    return new T();
+    T* object = new T();
+    object->rtti = &typeInfo;
+    return object;
 }
 
 // Frees an instance whose counted references the compiler-generated destroy function has
@@ -143,14 +171,6 @@ inline void slang_freeObject(T* object)
     // `delete` runs the destructor of `T`, which releases what the IR does not count: the COM
     // references and strings that fields of types such as `ComPtr` and `String` hold.
     delete object;
-}
-
-// Adapts `destroy`, the destroy function of class `T`, to a function that takes the object
-// header, so that `slang_destroyObject` can run the destroy function of any class.
-template<typename T, void (*destroy)(T*)>
-inline void slang_destroyObjectThunk(SlangObjectHeader* object)
-{
-    destroy(static_cast<T*>(object));
 }
 
 // What `slang_destroyObject` keeps track of on each thread: how deeply its calls are nested,
@@ -172,13 +192,13 @@ inline void slang_destroyQueuedObject(SlangDestroyState& state)
 {
     SlangObjectHeader* object = state.pending;
     state.pending = (SlangObjectHeader*)intptr_t(object->rc.load(std::memory_order_relaxed));
-    reinterpret_cast<SlangDestroyObjectFunc>(object->rtti)(object);
+    object->rtti->destroy(object);
 }
 
-// Runs `destroy` on an object whose last reference was released. The objects that this
-// releases in turn, such as the rest of a long linked list, are destroyed as well, without
+// Runs the destroy function of an object whose last reference was released. The objects that
+// this releases in turn, such as the rest of a long linked list, are destroyed as well, without
 // overflowing the stack however long the chain is.
-inline void slang_destroyObject(SlangObjectHeader* object, SlangDestroyObjectFunc destroy)
+inline void slang_destroyObject(SlangObjectHeader* object)
 {
     // The destroy function of an object releases the fields of the object, and a release that
     // drops the last reference to another object calls this function again. A list of a million
@@ -190,17 +210,15 @@ inline void slang_destroyObject(SlangObjectHeader* object, SlangDestroyObjectFun
     if (state.depth >= kMaxDestroyDepth)
     {
         // Nothing refers to a queued object any more, and its destroy function has not started,
-        // so nothing reads its header. We use the header as the list node: the count holds the
-        // link to the next queued object, and the type information pointer holds the destroy
-        // function to run on this one.
+        // so nothing reads its count. We use the header as the list node: the count holds the
+        // link to the next queued object.
         object->rc.store(int64_t(intptr_t(state.pending)), std::memory_order_relaxed);
-        object->rtti = reinterpret_cast<void*>(destroy);
         state.pending = object;
         return;
     }
 
     state.depth++;
-    destroy(object);
+    object->rtti->destroy(object);
 
     // The outermost call drains the queue, because the stack is at its shallowest there.
     // Destroying a queued object can queue further objects, which the same loop then destroys,
@@ -274,21 +292,24 @@ inline int64_t slang_retainObject(SlangObjectHeader* object)
     return object->rc.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
-// Drops one reference to `object`, an instance of class `T`, and returns the new count. When
-// that was the last reference, the object is destroyed with `destroy`, the destroy function
-// that the compiler generated for `T`. A null reference is ignored.
-template<typename T, void (*destroy)(T*)>
-inline int64_t slang_releaseObject(T* object)
+// Drops one reference to `object` and returns the new count. When that was the last reference,
+// the object is destroyed with the destroy function of its class. A null reference is ignored.
+inline int64_t slang_releaseObject(SlangObjectHeader* object)
 {
     if (!object)
         return 0;
-    SlangObjectHeader* header = object;
     // The thread that drops the last reference destroys the object, so its decrement has to
     // observe everything that other threads wrote to the object before they dropped theirs.
-    int64_t count = header->rc.fetch_sub(1, std::memory_order_acq_rel) - 1;
+    int64_t count = object->rc.fetch_sub(1, std::memory_order_acq_rel) - 1;
     if (count == 0)
-        slang_destroyObject(header, &slang_destroyObjectThunk<T, destroy>);
+        slang_destroyObject(object);
     return count;
+}
+
+// Returns the ID of the class of `object`, or zero for a null reference.
+inline uint32_t slang_getObjectTypeID(SlangObjectHeader* object)
+{
+    return object ? object->rtti->typeID : 0;
 }
 
 // A class that implements COM interfaces keeps them in a `ComInterfaces` member named
@@ -337,9 +358,8 @@ inline T* slang_getObjectOfComInterface(TInterface* comInterface)
 
 // Implements `getObject` and `ISlangUnknown` for the `ComInterfaces` member of `CLASS`.
 // `getObject` returns the object that the interfaces belong to, and the `ISlangUnknown` methods
-// operate on the count in the header of that object. `DESTROY` is the destroy function that the
-// compiler generated for the class, and `ComInterfaces` provides `getInterface`.
-#define SLANG_OBJECT_COM_INTERFACES(CLASS, DESTROY)                                                \
+// operate on the count in the header of that object. `ComInterfaces` provides `getInterface`.
+#define SLANG_OBJECT_COM_INTERFACES(CLASS)                                                         \
     CLASS* getObject()                                                                             \
     {                                                                                              \
         return slang_getContainingObject(this, &CLASS::comInterfaces);                             \
@@ -360,7 +380,7 @@ inline T* slang_getObjectOfComInterface(TInterface* comInterface)
     }                                                                                              \
     SLANG_NO_THROW uint32_t SLANG_MCALL release() SLANG_OVERRIDE                                   \
     {                                                                                              \
-        return uint32_t(slang_releaseObject<CLASS, &DESTROY>(getObject()));                        \
+        return uint32_t(slang_releaseObject(getObject()));                                         \
     }
 
 #endif

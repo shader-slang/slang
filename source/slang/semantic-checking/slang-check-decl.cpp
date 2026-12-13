@@ -465,6 +465,11 @@ static void validateDynInterfaceUseWithInheritanceDecl(
     if (!interfaceDeclIsDyn)
         return;
 
+    // A value of a class-only interface type is a reference to an object, not a copy of a value
+    // in storage of a fixed size, so we do not restrict the classes that conform to one.
+    if (visitor->isClassOnlyInterface(interfaceDecl))
+        return;
+
     if (!allowExperimentalDynamicDispatch(visitor, optionSet))
     {
         if (auto extensionDeclParent = as<ExtensionDecl>(decl->parentDecl))
@@ -1756,12 +1761,13 @@ QualType getTypeForDeclRef(
             // are immutable unless their passing mode is meant to be written.
             const bool isModernParam = as<ModernParamDecl>(paramDecl) != nullptr;
 
-            // An input parameter of class type is an immutable reference to a mutable object.
+            // An input parameter of class type, or of a class-only interface type, is an
+            // immutable reference to a mutable object.
             // Consider `void use(MyClass c) { c.x = 2; c = new MyClass(); }`: the field
             // assignment changes the caller's object, while rebinding `c` could only change a
             // local copy that the caller never observes, so we reject it. An `inout` class
             // parameter is a mutable reference whose rebinding the caller does observe.
-            const bool isImmutableInput = isModernParam || isClassHandleType(qualType.type);
+            const bool isImmutableInput = isModernParam || isObjectReferenceType(qualType.type);
 
             // The effective passing mode decides whether the body may write a parameter.
             switch (getParamPassingMode(paramDecl))
@@ -5758,8 +5764,10 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
             kind = memberKind;
     };
 
-    if (isDeclRefTypeOf<ClassDecl>(type))
+    if (isObjectReferenceType(type))
     {
+        // A value of a class-only interface type such as `IClass` is a reference to an object
+        // of some class, as a value of a class type is.
         kind = HeldClassReferenceKind::Required;
     }
     else if (
@@ -5813,8 +5821,8 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     {
         // The types above and `enum` types are the ones whose values we know in full, or whose
         // values a type argument decides. What a value of any other type holds is unknown. The
-        // main case is an interface type such as `IShape`: a value of it wraps an object of
-        // some type that implements `IShape`, and a class can be that type.
+        // main case is an interface type such as `IShape` that is not class-only: a value of
+        // it wraps an object of some type that implements `IShape`, and a class can be that type.
         //
         // A COM interface type such as `IUnknown` is classified here as well. Its value is
         // always a reference, but not one that the compiler counts as it counts a class
@@ -12691,6 +12699,24 @@ bool SemanticsVisitor::checkConformance(
 {
     auto superType = inheritanceDecl->base.type;
 
+    // Only a class can conform to a class-only interface. An interface that lists one among its
+    // bases is class-only itself, and a bound on an associated type is a requirement on the
+    // types that implement the enclosing interface, so neither of them makes a type that is not
+    // a class conform.
+    if (auto superInterfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(superType);
+        superInterfaceDeclRef && isClassOnlyInterface(superInterfaceDeclRef.getDecl()))
+    {
+        auto subTypeDecl = isDeclRefTypeOf<Decl>(subType).getDecl();
+        if (!as<ClassDecl>(subTypeDecl) && !as<InterfaceDecl>(subTypeDecl) &&
+            !as<AssocTypeDecl>(subTypeDecl))
+        {
+            getSink()->diagnose(Diagnostics::OnlyClassCanConformToClassOnlyInterface{
+                .type = subType,
+                .interface = superType,
+                .inheritanceDecl = inheritanceDecl});
+        }
+    }
+
     if (auto declRefType = as<DeclRefType>(subType))
     {
         auto declRef = declRefType->getDeclRef();
@@ -13162,10 +13188,21 @@ void SemanticsDeclBasesVisitor::_validateCrossModuleInheritance(
     }
 }
 
+bool SemanticsVisitor::isClassOnlyInterface(InterfaceDecl* decl)
+{
+    ensureDecl(decl, DeclCheckState::ReadyForLookup);
+    return decl->hasModifier<ClassOnlyInterfaceModifier>();
+}
+
 void SemanticsDeclBasesVisitor::visitInterfaceDecl(InterfaceDecl* decl)
 {
     SLANG_OUTER_SCOPE_CONTEXT_DECL_RAII(this, decl);
     checkVisibility(decl);
+
+    // `IClass` is the root of the class-only interfaces; every other one inherits from it.
+    bool isClassOnly =
+        isDeclRefTypeOf<InterfaceDecl>(m_astBuilder->getClassInterfaceType()).getDecl() == decl;
+
     for (auto inheritanceDecl : decl->getMembersOfType<InheritanceDecl>())
     {
         ensureDecl(inheritanceDecl, DeclCheckState::CanUseBaseOfInheritanceDecl);
@@ -13225,6 +13262,38 @@ void SemanticsDeclBasesVisitor::visitInterfaceDecl(InterfaceDecl* decl)
                 getSink()->diagnose(
                     Diagnostics::InterfaceInheritingComMustBeCom{.decl = inheritanceDecl});
             }
+        }
+
+        // A base that is being checked at this point is on an inheritance cycle through `decl`.
+        // We leave the cycle to the linearization of the inheritance graph, which reports it.
+        auto baseInterfaceDecl = baseInterfaceDeclRef.getDecl();
+        if (!baseInterfaceDecl->checkState.isBeingChecked() &&
+            isClassOnlyInterface(baseInterfaceDecl))
+        {
+            // An object behind a COM interface need not be an object of a Slang class, so a COM
+            // interface cannot also promise that only classes implement it.
+            if (decl->findModifier<ComInterfaceAttribute>())
+            {
+                getSink()->diagnose(Diagnostics::ComInterfaceCannotInheritClassOnlyInterface{
+                    .baseType = baseType,
+                    .inheritanceDecl = inheritanceDecl});
+            }
+            isClassOnly = true;
+        }
+    }
+
+    if (isClassOnly)
+    {
+        addModifier(decl, m_astBuilder->create<ClassOnlyInterfaceModifier>());
+
+        // `[anyValueSize]` bounds the size of the values that are copied into a value of the
+        // interface type. A value of a class-only interface type is a reference to an object, so
+        // the attribute would have no meaning.
+        if (auto anyValueSizeAttr = decl->findModifier<AnyValueSizeAttribute>())
+        {
+            getSink()->diagnose(Diagnostics::AnyValueSizeOnClassOnlyInterface{
+                .decl = decl,
+                .attr = anyValueSizeAttr});
         }
     }
 
@@ -13431,6 +13500,18 @@ void SemanticsDeclBasesVisitor::visitClassDecl(ClassDecl* decl)
     // order) is allowed to declare a base `class` type.
     //
     SLANG_OUTER_SCOPE_CONTEXT_DECL_RAII(this, decl);
+
+    // Every class conforms to `IClass` without listing it. We add the conformance before we
+    // check the bases that the class lists, so that a base which asks whether the class conforms
+    // to `IClass` finds it, as `IHandler<Counter>` does in `class Counter : IHandler<Counter>`
+    // with `interface IHandler<T : IClass>`.
+    {
+        auto classConformanceDecl = m_astBuilder->create<InheritanceDecl>();
+        classConformanceDecl->loc = decl->loc;
+        classConformanceDecl->nameAndLoc.name = getName("$inheritance");
+        classConformanceDecl->base.type = m_astBuilder->getClassInterfaceType();
+        decl->addMember(classConformanceDecl);
+    }
 
     Index inheritanceClauseCounter = 0;
     for (auto inheritanceDecl : decl->getMembersOfType<InheritanceDecl>())
@@ -18516,14 +18597,26 @@ static std::optional<ParamPassingMode> _foldReceiverParamModeSpecifiers(
     return mode;
 }
 
-/// Diagnose receiver parameter mode specifiers on declarations that cannot use them.
-///
-/// Requires declarations for class members when `isClassMember` is true, or declarations
-/// without a receiver parameter otherwise.
+/// The reason that a declaration cannot use a receiver parameter mode specifier.
+enum class ReceiverParamModeSpecifierError
+{
+    /// The declaration has no receiver parameter.
+    NoReceiverParam,
+
+    /// The declaration is a member of a class, whose receiver is a reference to the object.
+    ClassMember,
+
+    /// The declaration is a member of a class-only interface, whose receiver is a reference to
+    /// the object as well.
+    ClassOnlyInterfaceMember,
+};
+
+/// Diagnose receiver parameter mode specifiers on declarations that cannot use them, for the
+/// reason that `error` gives.
 static void _diagnoseReceiverParamModeSpecifiers(
     SemanticsVisitor* semantics,
     List<Decl*> const& policyDecls,
-    bool isClassMember)
+    ReceiverParamModeSpecifierError error)
 {
     for (auto policyDecl : policyDecls)
     {
@@ -18532,16 +18625,22 @@ static void _diagnoseReceiverParamModeSpecifiers(
             if (!_isReceiverParamModeSpecifier(modifier))
                 continue;
 
-            if (isClassMember)
+            switch (error)
             {
+            case ReceiverParamModeSpecifierError::ClassMember:
                 semantics->getSink()->diagnose(
                     Diagnostics::ReceiverParamModeSpecifierOnClassMember{.specifier = modifier});
-            }
-            else
-            {
+                break;
+            case ReceiverParamModeSpecifierError::ClassOnlyInterfaceMember:
+                semantics->getSink()->diagnose(
+                    Diagnostics::ReceiverParamModeSpecifierOnClassOnlyInterfaceMember{
+                        .specifier = modifier});
+                break;
+            case ReceiverParamModeSpecifierError::NoReceiverParam:
                 semantics->getSink()->diagnose(
                     Diagnostics::ReceiverParamModeSpecifierWithoutReceiverParam{
                         .specifier = modifier});
+                break;
             }
         }
     }
@@ -18577,22 +18676,24 @@ std::optional<ParamInfo> SemanticsVisitor::checkEffectiveThisParamInfo(
     // mode: a `SynthesizedParamPassingModeModifier` makes the mode declaration-owned; otherwise the
     // default receiver mode, collected policy, and declared receiver type determine it. Declaration
     // ownership is what lets a synthesized wrapper retain a non-`In` mode even for a class
-    // receiver; an ordinary class member instead diagnoses mode specifiers and defaults to `In`.
+    // receiver; an ordinary class member instead diagnoses mode specifiers and defaults to `In`,
+    // and so does a member of a class-only interface, whose receiver is a reference to an object
+    // of a class as well.
     // Finally, encode `no_diff` in the parameter value type and return the `ParamInfo`.
     List<Decl*> policyDecls;
     policyDecls.add(decl);
 
-    auto diagnoseModeAttributes = [&](bool isClassMember)
+    auto diagnoseModeAttributes = [&](ReceiverParamModeSpecifierError error)
     {
         if (shouldDiagnoseModeAttributes)
-            _diagnoseReceiverParamModeSpecifiers(this, policyDecls, isClassMember);
+            _diagnoseReceiverParamModeSpecifiers(this, policyDecls, error);
     };
 
     // A constructor operates on a local `this` value that is uninitialized on entry and returned
     // by default at the end of the body. That value is deliberately not modeled as a parameter.
     if (as<ConstructorDecl>(decl))
     {
-        diagnoseModeAttributes(false);
+        diagnoseModeAttributes(ReceiverParamModeSpecifierError::NoReceiverParam);
         return std::nullopt;
     }
 
@@ -18606,7 +18707,7 @@ std::optional<ParamInfo> SemanticsVisitor::checkEffectiveThisParamInfo(
         // `GenericDecl`.
         if (isEffectivelyStatic(innerDecl, parentDecl))
         {
-            diagnoseModeAttributes(false);
+            diagnoseModeAttributes(ReceiverParamModeSpecifierError::NoReceiverParam);
             return std::nullopt;
         }
 
@@ -18627,13 +18728,13 @@ std::optional<ParamInfo> SemanticsVisitor::checkEffectiveThisParamInfo(
             continue;
         }
 
-        diagnoseModeAttributes(false);
+        diagnoseModeAttributes(ReceiverParamModeSpecifierError::NoReceiverParam);
         return std::nullopt;
     }
 
     if (!receiverProvider)
     {
-        diagnoseModeAttributes(false);
+        diagnoseModeAttributes(ReceiverParamModeSpecifierError::NoReceiverParam);
         return std::nullopt;
     }
 
@@ -18641,6 +18742,7 @@ std::optional<ParamInfo> SemanticsVisitor::checkEffectiveThisParamInfo(
     ParamPassingMode mode = ParamPassingMode::In;
     bool hasDeclarationOwnedMode = false;
     bool isClassMember = false;
+    bool isClassOnlyInterfaceMember = false;
 
     if (auto synthesizedMode = decl->findModifier<SynthesizedParamPassingModeModifier>())
     {
@@ -18652,6 +18754,8 @@ std::optional<ParamInfo> SemanticsVisitor::checkEffectiveThisParamInfo(
     {
         receiverType =
             DeclRefType::create(m_astBuilder, DeclRef<Decl>(defaultImplDecl->thisTypeDecl));
+        auto interfaceDecl = as<InterfaceDecl>(defaultImplDecl->parentDecl);
+        isClassOnlyInterfaceMember = interfaceDecl && isClassOnlyInterface(interfaceDecl);
     }
     else if (auto extensionDecl = as<ExtensionDecl>(receiverProvider))
     {
@@ -18666,7 +18770,7 @@ std::optional<ParamInfo> SemanticsVisitor::checkEffectiveThisParamInfo(
             auto targetInfo = findEffectiveThisParamInfo(targetDeclRefType->getDeclRef());
             if (!targetInfo)
             {
-                diagnoseModeAttributes(false);
+                diagnoseModeAttributes(ReceiverParamModeSpecifierError::NoReceiverParam);
                 return std::nullopt;
             }
             receiverType = targetInfo->type;
@@ -18689,17 +18793,21 @@ std::optional<ParamInfo> SemanticsVisitor::checkEffectiveThisParamInfo(
         SLANG_ASSERT(aggTypeDecl);
         receiverType = calcThisType(getDefaultDeclRef(aggTypeDecl));
         isClassMember = as<ClassDecl>(aggTypeDecl) != nullptr;
+        auto interfaceDecl = as<InterfaceDecl>(aggTypeDecl);
+        isClassOnlyInterfaceMember = interfaceDecl && isClassOnlyInterface(interfaceDecl);
     }
 
     if (!receiverType)
     {
-        diagnoseModeAttributes(false);
+        diagnoseModeAttributes(ReceiverParamModeSpecifierError::NoReceiverParam);
         return std::nullopt;
     }
 
-    if (isClassMember)
+    if (isClassMember || isClassOnlyInterfaceMember)
     {
-        diagnoseModeAttributes(true);
+        diagnoseModeAttributes(
+            isClassMember ? ReceiverParamModeSpecifierError::ClassMember
+                          : ReceiverParamModeSpecifierError::ClassOnlyInterfaceMember);
         if (!hasDeclarationOwnedMode)
             mode = ParamPassingMode::In;
     }
@@ -23558,11 +23666,14 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
 
             // An instance of a class is a reference-counted heap object, which only host C++
             // code can allocate and free, so every class requires the host C++ target, and its
-            // `[require]` attributes narrow that requirement further. If the attributes name
-            // only other targets, as in `[require(hlsl)] class`, the two have no target in
-            // common, and the requirement is the invalid set, which no target satisfies. We
-            // return the invalid set here because `nonDestructiveJoin` below leaves it out.
-            if (as<ClassDecl>(parent))
+            // `[require]` attributes narrow that requirement further. A value of a class-only
+            // interface type is a reference to such an object, so the interface has the same
+            // requirement. If the attributes name only other targets, as in
+            // `[require(hlsl)] class`, the two have no target in common, and the requirement is
+            // the invalid set, which no target satisfies. We return the invalid set here because
+            // `nonDestructiveJoin` below leaves it out.
+            auto interfaceDecl = as<InterfaceDecl>(parent);
+            if (as<ClassDecl>(parent) || (interfaceDecl && isClassOnlyInterface(interfaceDecl)))
             {
                 localDeclaredCaps.join(CapabilitySet(CapabilityName::cpu_host_cpp));
                 if (localDeclaredCaps.isInvalid())
@@ -24340,14 +24451,15 @@ void validateStructuredBufferElementType(SemanticsVisitor* visitor, VarDeclBase*
     }
 }
 
-/// Return `decl` if it is a class, or else the innermost class that contains it, or null if
-/// there is none. For example, the constructor of `class Counter` returns `Counter`.
-static ClassDecl* findEnclosingClassDecl(Decl* decl)
+/// Return `decl` if it is a class or a class-only interface, or else the innermost such
+/// declaration that contains it, or null if there is none. For example, the constructor of
+/// `class Counter` returns `Counter`.
+static AggTypeDecl* findEnclosingClassOrClassOnlyInterfaceDecl(Decl* decl)
 {
     for (Decl* current = decl; current; current = getParentDecl(current))
     {
-        if (auto classDecl = as<ClassDecl>(current))
-            return classDecl;
+        if (as<ClassDecl>(current) || current->hasModifier<ClassOnlyInterfaceModifier>())
+            return as<AggTypeDecl>(current);
     }
     return nullptr;
 }
@@ -24357,24 +24469,36 @@ static ClassDecl* findEnclosingClassDecl(Decl* decl)
 /// clear. `decl` is the declaration that a capability error blames.
 ///
 /// The notes this function knows are:
-/// * A class, or a member of one, on a target other than host C++. Every class requires
-///   `cpu_host_cpp` (see `getDeclaredCapabilitySet`), and the members of a class inherit that
-///   requirement. A user who writes `class` in shader code may expect the HLSL keyword, so the
-///   note says what a Slang class is and where it is supported.
+/// * A class or a class-only interface, or a member of one, on a target other than host C++.
+///   Every class and every class-only interface requires `cpu_host_cpp` (see
+///   `getDeclaredCapabilitySet`), and their members inherit that requirement. A user who writes
+///   `class` in shader code may expect the HLSL keyword, so the note says what a Slang class is
+///   and where it is supported.
 static void maybeProvideDetailedExplanationForCapabilityError(
     CompilerOptionSet& optionSet,
     DiagnosticSink* sink,
     Decl* decl,
     CapabilitySet const& setToFind)
 {
-    if (auto classDecl = findEnclosingClassDecl(decl);
-        classDecl && setToFind.isIncompatibleWith(CapabilityName::cpu_host_cpp))
+    auto typeDecl = findEnclosingClassOrClassOnlyInterfaceDecl(decl);
+    if (!typeDecl || !setToFind.isIncompatibleWith(CapabilityName::cpu_host_cpp))
+        return;
+
+    if (as<ClassDecl>(typeDecl))
     {
         maybeDiagnose(
             sink,
             optionSet,
             DiagnosticCategory::Capability,
-            Diagnostics::ClassRequiresHostCpp{.decl = classDecl});
+            Diagnostics::ClassRequiresHostCpp{.decl = typeDecl});
+    }
+    else
+    {
+        maybeDiagnose(
+            sink,
+            optionSet,
+            DiagnosticCategory::Capability,
+            Diagnostics::ClassOnlyInterfaceRequiresHostCpp{.decl = typeDecl});
     }
 }
 

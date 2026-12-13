@@ -1673,6 +1673,13 @@ err(
 )
 
 err(
+    "receiver-param-mode-specifier-on-class-only-interface-member",
+    30449,
+    "receiver-mode specifier is not allowed on a member of a class-only interface",
+    span { loc = "specifier:Modifier", message = "receiver-mode specifier '~specifier' is not allowed on a member of a class-only interface; its receiver is a reference to an object and always uses the `in` parameter-passing mode." }
+)
+
+err(
     "cpp-style-trailing-receiver-param-const-requires-hlsl",
     30443,
     "trailing `const` is only allowed in the HLSL dialect",
@@ -1713,6 +1720,13 @@ err(
     30448,
     "`__deinit` cannot have a visibility modifier",
     span { loc = "modifier:Modifier", message = "no code can refer to `__deinit`, so a visibility modifier has nothing to restrict" }
+)
+
+err(
+    "reinterpret-of-object-reference",
+    30450,
+    "`reinterpret` cannot convert a reference to an object",
+    span { loc = "expr:Expr", message = "`reinterpret` cannot convert type '~fromType:Type' to type '~toType:Type': a value of a class type or of a class-only interface type is a reference to an object, and `reinterpret` gives the bytes of a value another type" }
 )
 
 err(
@@ -4246,6 +4260,27 @@ err(
     30832,
     "type '~type:Type' cannot be used for inheritance",
     span { loc = "inheritanceDecl:Decl", message = "type '~type' cannot be used for inheritance" }
+)
+
+err(
+    "only-class-can-conform-to-class-only-interface",
+    30833,
+    "type '~type:Type' cannot conform to class-only interface '~interface:Type'",
+    span { loc = "inheritanceDecl:Decl", message = "type '~type' cannot conform to '~interface': only a class can conform to a class-only interface, which is `IClass` or an interface that inherits from it" }
+)
+
+err(
+    "com-interface-cannot-inherit-class-only-interface",
+    30834,
+    "a [COM] interface cannot inherit from a class-only interface",
+    span { loc = "inheritanceDecl:Decl", message = "a [COM] interface cannot inherit from class-only interface '~baseType:Type'" }
+)
+
+err(
+    "any-value-size-on-class-only-interface",
+    30835,
+    "'anyValueSize' is not allowed on a class-only interface",
+    span { loc = "attr:Modifier", message = "'anyValueSize' is not allowed on class-only interface '~decl:Decl': a value of its type is a reference to an object, whatever the size of the object" }
 )
 
 --
@@ -6976,6 +7011,13 @@ standalone_note(
     "class-requires-host-cpp",
     -1,
     "'~decl:Decl' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host C++ target (cpu_host_cpp), not on GPU targets",
+    span { loc = "decl:Decl" }
+)
+
+standalone_note(
+    "class-only-interface-requires-host-cpp",
+    -1,
+    "'~decl:Decl' is a class-only interface; a value of its type is a reference to an instance of a class, and classes are supported only on the host C++ target (cpu_host_cpp), not on GPU targets",
     span { loc = "decl:Decl" }
 )
 

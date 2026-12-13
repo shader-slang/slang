@@ -369,6 +369,13 @@ SlangResult CPPSourceEmitter::calcTypeName(IRType* type, CodeGenTarget target, S
             out << "*";
             return SLANG_OK;
         }
+    case kIROp_ObjectRefType:
+        {
+            // A reference to an instance of a class that is not known statically points at the
+            // header that every instance begins with.
+            out << "SlangObjectHeader*";
+            return SLANG_OK;
+        }
     case kIROp_TargetTupleType:
         {
             out << "std::tuple<";
@@ -1456,41 +1463,63 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
     switch (inst->getOp())
     {
     case kIROp_Retain:
+    case kIROp_Release:
     case kIROp_FreeObject:
         {
             // The prelude implements the reference-count operations that
-            // `insertExplicitOwnership` inserted for class instances.
-            m_writer->emit(
-                inst->getOp() == kIROp_Retain ? "slang_retainObject(" : "slang_freeObject(");
-            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
-            m_writer->emit(")");
-            return true;
-        }
-    case kIROp_Release:
-        {
-            // A class has no subclasses, so the class of the released reference is the class of
-            // the object, and its destroy function is the one to run when the last reference
-            // is dropped.
-            auto classType = getReferencedClassDataType(inst->getOperand(0)->getDataType());
-            SLANG_RELEASE_ASSERT(classType);
-            auto destroyDecoration = classType->findDecoration<IRObjectDestroyFunctionDecoration>();
-            SLANG_RELEASE_ASSERT(destroyDecoration);
-            m_writer->emit("slang_releaseObject<");
-            m_writer->emit(getName(classType));
-            m_writer->emit(", &");
-            m_writer->emit(getName(destroyDecoration->getDestroyFunc()));
-            m_writer->emit(">(");
+            // `insertExplicitOwnership` inserted for class instances. A release names no
+            // destroy function: the prelude takes it from the type information of the object,
+            // because the class of the object behind an `ObjectRef` is not known here.
+            switch (inst->getOp())
+            {
+            case kIROp_Retain:
+                m_writer->emit("slang_retainObject(");
+                break;
+            case kIROp_Release:
+                m_writer->emit("slang_releaseObject(");
+                break;
+            default:
+                m_writer->emit("slang_freeObject(");
+                break;
+            }
             emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
             m_writer->emit(")");
             return true;
         }
     case kIROp_AllocObj:
         {
+            // An object records the type information of its class: the destroy function that
+            // a release runs on the last reference, and the ID that `getObjectTypeID` reads.
             auto classType = getReferencedClassDataType(inst->getDataType());
             SLANG_RELEASE_ASSERT(classType);
+            auto destroyDecoration = classType->findDecoration<IRObjectDestroyFunctionDecoration>();
+            SLANG_RELEASE_ASSERT(destroyDecoration);
+            IRBuilder builder(inst->getModule());
             m_writer->emit("slang_allocObject<");
             m_writer->emit(getName(classType));
-            m_writer->emit(">()");
+            m_writer->emit(", &");
+            m_writer->emit(getName(destroyDecoration->getDestroyFunc()));
+            m_writer->emit(", ");
+            m_writer->emit(UInt(builder.getUniqueID(classType)));
+            m_writer->emit("U>()");
+            return true;
+        }
+    case kIROp_CastObjectRef:
+        {
+            // A generated class derives from `SlangObjectHeader`, so both directions of the
+            // conversion are a `static_cast` between the two pointer types.
+            m_writer->emit("static_cast<");
+            emitType(inst->getDataType());
+            m_writer->emit(">(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(")");
+            return true;
+        }
+    case kIROp_GetObjectTypeID:
+        {
+            m_writer->emit("slang_getObjectTypeID(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(")");
             return true;
         }
     case kIROp_BeginDeinit:
@@ -1949,7 +1978,18 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
     case kIROp_PtrLit:
         {
             auto ptrVal = as<IRPtrLit>(inst)->value.ptrVal;
-            if (ptrVal == nullptr)
+            if (ptrVal == nullptr && as<IRClassRefType>(inst->getDataType()))
+            {
+                // C++ gives `nullptr` a type of its own, which has no members, so we emit a null
+                // class reference with its type. Specialization can make such a reference the
+                // base of a field access: in a function that only ever receives a `Circle`,
+                // `shape as Rect` is the null reference, and code that the function never
+                // runs reads `width` through it.
+                m_writer->emit("static_cast<");
+                emitType(inst->getDataType());
+                m_writer->emit(">(nullptr)");
+            }
+            else if (ptrVal == nullptr)
             {
                 m_writer->emit("nullptr");
             }

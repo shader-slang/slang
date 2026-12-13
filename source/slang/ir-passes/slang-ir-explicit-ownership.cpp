@@ -67,6 +67,13 @@ enum class ProducerKind
     Borrowed,
 };
 
+/// Return whether `type` is a type whose values the pass counts: a `ClassRef`, which refers to
+/// an instance of a known class, or an `ObjectRef`, which refers to an instance of any class.
+bool isCountedReferenceType(IRInst* type)
+{
+    return as<IRClassRefType>(type) || as<IRObjectRefType>(type);
+}
+
 /// One position where a tracked value or variable stops being used on some path; see
 /// `computeDeathPoints`.
 struct DeathPoint
@@ -103,8 +110,8 @@ struct UserList
     }
 };
 
-/// Makes the null reference the value that `IRBuilder::emitDefaultConstruct` gives a class
-/// reference, so that every reference in a value it builds is null.
+/// Makes the null reference the value that `IRBuilder::emitDefaultConstruct` gives a reference
+/// to a class instance, so that every reference in a value it builds is null.
 struct NullReferencePolicy : DefaultConstructLeafPolicy
 {
     explicit NullReferencePolicy(ExplicitOwnershipContext& context)
@@ -114,7 +121,7 @@ struct NullReferencePolicy : DefaultConstructLeafPolicy
 
     IRInst* emitLeafValue(IRBuilder& builder, IRType* type) const override
     {
-        if (unwrapAttributedType(type)->getOp() == kIROp_ClassRefType)
+        if (isCountedReferenceType(unwrapAttributedType(type)))
             return builder.getNullPtrValue(type);
 
         // The builder also asks about every other type it has no default value for, such as
@@ -386,6 +393,7 @@ struct ExplicitOwnershipPass
         case kIROp_Select:
         case kIROp_MakeArrayFromElement:
         case kIROp_GetValueFromBoundInterface:
+        case kIROp_CastObjectRef:
             return ProducerKind::Borrowed;
 
         default:
@@ -396,8 +404,9 @@ struct ExplicitOwnershipPass
         }
     }
 
-    /// Return whether `inst` reads a part of an SSA aggregate, and every use of the result only
-    /// borrows it.
+    /// Return whether `inst` reads a part of an SSA aggregate, or converts a reference to
+    /// another type of reference to the same object, and every use of the result only borrows
+    /// it.
     static bool isBorrowedProjection(IRInst* inst)
     {
         // Consider `%node = get_field(%holder, node)` followed by `call sumChain(%node)`. An
@@ -406,11 +415,15 @@ struct ExplicitOwnershipPass
         // users of `%holder` instead (see `collectUsers`), which keeps `%holder` alive until
         // the call returns. A projection that some use acquires, such as one that is stored or
         // returned, needs a reference of its own and is retained like a `load`.
+        //
+        // The result of `castObjectRef(%circle)` is the reference `%circle` under another type,
+        // so it is valid for as long as `%circle` is, and we treat it in the same way.
         switch (inst->getOp())
         {
         case kIROp_FieldExtract:
         case kIROp_GetElement:
         case kIROp_GetTupleElement:
+        case kIROp_CastObjectRef:
             break;
         default:
             return false;
@@ -1139,7 +1152,7 @@ bool holdsCountedReferences(ExplicitOwnershipContext& context, IRType* type)
         {
             return doesTypeOrAnyNestedComponentSatisfyPredicate(
                 type,
-                [](IRType* candidate) { return candidate->getOp() == kIROp_ClassRefType; });
+                [](IRType* candidate) { return isCountedReferenceType(candidate); });
         });
 }
 
@@ -1200,6 +1213,11 @@ static bool mayRunDeinitializerOnRelease(
         type,
         [&](IRType* candidate)
         {
+            // An `ObjectRef` can refer to an object of any class, so its release can run the
+            // deinitializer of any class.
+            if (as<IRObjectRefType>(candidate))
+                return true;
+
             auto classType = getReferencedClassDataType(candidate);
             if (!classType)
                 return false;

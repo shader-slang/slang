@@ -762,6 +762,13 @@ class DefaultInitializableType : public BuiltinType
     FIDDLE(...)
 };
 
+// The type of the built-in `IClass` interface, to which every `class` conforms implicitly.
+FIDDLE()
+class ClassInterfaceType : public BuiltinType
+{
+    FIDDLE(...)
+};
+
 FIDDLE()
 class FunctionBaseType : public BuiltinType
 {

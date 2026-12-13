@@ -452,6 +452,17 @@ local insts = {
 				},
 			},
 			{
+				ObjectRef = {
+					-- An `ObjectRef` is a counted reference to an instance of a class that is
+					-- not known statically. It is what a value of a class-only interface type
+					-- becomes when dynamic dispatch is lowered: the value can refer to an
+					-- instance of any class that conforms to the interface, and the instance
+					-- itself records which class it is (see `getObjectTypeID`).
+					struct_name = "ObjectRefType",
+					hoistable = true,
+				},
+			},
+			{
 				NativePtr = {
 					-- A NativePtr<T> type represents a native pointer to a managed resource.
 					struct_name = "NativePtrType",
@@ -1153,6 +1164,18 @@ local insts = {
 	-- `endDeinit` reports it and does not return, so the object is never freed.
 	{ beginDeinit = { operands = { { "object" } } } },
 	{ endDeinit = { operands = { { "object" } } } },
+	-- `castObjectRef(reference)` converts between the two types of a reference to a class
+	-- instance: from the `ClassRef` of the instance's class to `ObjectRef`, which forgets the
+	-- class, and from `ObjectRef` back to the `ClassRef` of a class that the instance is known to
+	-- have. The result refers to the same instance, null included, and the instruction changes
+	-- no count. A conversion between the `ClassRef` types of two different classes appears only
+	-- in a branch that a failed type test guards, and never runs (see `lowerReinterpret`).
+	{ castObjectRef = { operands = { { "reference" } } } },
+	-- `getObjectTypeID(reference)` returns the number that identifies the class of the instance
+	-- that `reference`, a `ClassRef` or an `ObjectRef`, refers to, and zero for a null reference.
+	-- The number of a class is its `IRBuilder::getUniqueID`, which is never zero, and a back end
+	-- records it in every instance that `allocObj` creates.
+	{ getObjectTypeID = { operands = { { "reference" } } } },
 	-- `keepAliveUntilHere(value)` marks the earliest point at which the references that `value`
 	-- holds may be released. Lowering emits it where a local variable that can hold a class
 	-- reference goes out of scope or is assigned, because scopes are no longer known when the
@@ -2470,6 +2493,14 @@ local insts = {
 				COMInterface = {
 					-- Marks an interface as a COM interface declaration.
 					struct_name = "ComInterfaceDecoration",
+				},
+			},
+			{
+				ClassOnlyInterface = {
+					-- Marks an interface as class-only: `IClass`, or an interface that inherits
+					-- from it. Only a class conforms to such an interface, so a value of the
+					-- interface type is a counted reference to an instance of a class.
+					struct_name = "ClassOnlyInterfaceDecoration",
 				},
 			},
 			{

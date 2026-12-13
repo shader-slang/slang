@@ -575,9 +575,10 @@ bool SemanticsVisitor::isCStyleType(Type* type, HashSet<Type*>& isVisit)
         as<PtrType>(type))
         return cacheResult(true);
 
-    // A class type is a reference to an object that only a constructor called by `new` creates,
-    // so there is no class value to build from an initializer list or to default-initialize.
-    if (isDeclRefTypeOf<ClassDecl>(type))
+    // A value of a class type, or of a class-only interface type, is a reference to an object
+    // that only a constructor called by `new` creates, so there is no such value to build from an
+    // initializer list or to default-initialize.
+    if (isObjectReferenceType(type))
         return cacheResult(false);
 
     // Slang 2026 language fix: an interface type is not C-style.
@@ -1075,9 +1076,13 @@ bool SemanticsVisitor::_readAggregateValueFromInitializerList(
             // synthesizes as a default argument, which matters only if a call
             // omits that argument; we record the case on the list and leave the
             // warning to IR generation, which materializes each use.
-            if (outToExpr && isDeclRefTypeOf<InterfaceDecl>(toType))
+            //
+            // A value of a class-only interface type is a reference that cannot be null, so
+            // it has no default in any language version.
+            auto toInterfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(toType);
+            if (outToExpr && toInterfaceDeclRef)
             {
-                if (isSlang2026OrLater(this))
+                if (isSlang2026OrLater(this) || isClassOnlyInterface(toInterfaceDeclRef.getDecl()))
                     getSink()->diagnose(Diagnostics::InterfaceDefaultInitializerError{
                         .expr = fromInitializerListExpr});
                 else

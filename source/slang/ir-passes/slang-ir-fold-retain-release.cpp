@@ -66,6 +66,11 @@
 // drop a reference, and the two meet. A `release(x)` never cancels against a later `retain(x)`:
 // the release may destroy the object before the retain runs.
 //
+// `castObjectRef(x)` is the reference `x` under another type, so the rule treats the two as the
+// same value. For example, `IShape makeShape() { return new Circle(); }` returns the new object
+// as an `ObjectRef`, for which the ownership pass retains the converted reference and releases
+// the `ClassRef` that the constructor returned, and the two cancel.
+//
 // ## Calls and references held by a local variable
 //
 // A call can drop references, so in general a retain does not sink across it. Consider a node
@@ -210,6 +215,15 @@ struct FoldRetainReleaseContext
     explicit FoldRetainReleaseContext(ExplicitOwnershipContext& ownershipContext)
         : m_ownershipContext(ownershipContext)
     {
+    }
+
+    /// Return the reference that `value` converts to another type with `castObjectRef`, or
+    /// `value` itself if it is not such a conversion.
+    static IRInst* getConvertedReference(IRInst* value)
+    {
+        while (value->getOp() == kIROp_CastObjectRef)
+            value = value->getOperand(0);
+        return value;
     }
 
     // ## Local variables that a callee cannot reach
@@ -365,10 +379,13 @@ struct FoldRetainReleaseContext
             switch (inst->getOp())
             {
             case kIROp_Retain:
-                pendingRetains.getOrAddValue(inst->getOperand(0), List<IRInst*>()).add(inst);
+                pendingRetains
+                    .getOrAddValue(getConvertedReference(inst->getOperand(0)), List<IRInst*>())
+                    .add(inst);
                 continue;
             case kIROp_Release:
-                if (auto retains = pendingRetains.tryGetValue(inst->getOperand(0));
+                if (auto retains =
+                        pendingRetains.tryGetValue(getConvertedReference(inst->getOperand(0)));
                     retains && retains->getCount())
                 {
                     retains->getLast()->removeAndDeallocate();

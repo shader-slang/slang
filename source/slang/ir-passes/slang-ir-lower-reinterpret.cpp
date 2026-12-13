@@ -168,6 +168,27 @@ struct ReinterpretLoweringContext
             return;
         }
 
+        // A `reinterpret` between two types of a reference to an object converts the reference
+        // as it is, because an `AnyValue` cannot hold a reference. Two producers emit one.
+        //
+        // Typeflow specialization emits one between two payload sets of class references: for
+        // example, `UntaggedUnion({ClassRef(Circle), none})` is `ClassRef(Circle)` and
+        // `UntaggedUnion({ClassRef(Circle), ClassRef(Rect), none})` is `ObjectRef`.
+        //
+        // An `as` expression emits one in the branch that its type test guards. Consider
+        // `if (let rect = shape as Rect)`, where `shape` is of an interface type: the branch
+        // holds `reinterpret(shape) : ClassRef(Rect)`. In a copy of the function that is
+        // specialized for a `Circle` argument, the operand is a `ClassRef(Circle)` and the type
+        // test is false, but the branch is still in the function when this pass runs.
+        if (isObjectReferenceType(fromType) && isObjectReferenceType(toType))
+        {
+            IRBuilder builder(module);
+            builder.setInsertBefore(inst);
+            inst->replaceUsesWith(builder.emitCastObjectRef(toType, operand));
+            inst->removeAndDeallocate();
+            return;
+        }
+
         SlangInt fromTypeSize = getAnyValueSize(fromType, targetProgram->getTargetReq());
         SlangInt toTypeSize = getAnyValueSize(toType, targetProgram->getTargetReq());
 

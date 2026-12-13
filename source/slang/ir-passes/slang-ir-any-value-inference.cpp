@@ -190,6 +190,11 @@ private:
                 continue;
             if (isComInterfaceType((IRType*)interfaceType))
                 continue;
+            // A value of a class-only interface type is a reference to an object, so it has one
+            // size whatever the classes that implement the interface hold, and a class or a
+            // struct that holds such a value does not embed an implementation of the interface.
+            if (isClassOnlyInterfaceType(interfaceType))
+                continue;
             if (interfaceType->findDecoration<IRBuiltinDecoration>())
                 continue;
             if (!implementedInterfaces.contains(interfaceType))

@@ -41,6 +41,8 @@ public:
     Type* getNoneType();
     /// Get the `IDifferentiable` type
     Type* getDiffInterfaceType();
+    /// Get the `IClass` type
+    Type* getClassInterfaceType();
 
     // Three `[sealed]` marker interfaces over the builtin scalar types (`__BuiltinIntegerType`,
     // `__BuiltinFloatingPointType`, `__BuiltinLogicalType`; see core.meta.slang), used by
@@ -120,6 +122,7 @@ protected:
     Type* m_nullPtrType = nullptr;
     Type* m_noneType = nullptr;
     Type* m_diffInterfaceType = nullptr;
+    Type* m_classInterfaceType = nullptr;
     Type* m_forwardDiffFuncInterfaceType = nullptr;
     Type* m_builtinIntegerType = nullptr;
     Type* m_builtinFloatingPointType = nullptr;
@@ -656,6 +659,7 @@ public:
     Type* getNoneType() { return m_sharedASTBuilder->getNoneType(); }
     Type* getEnumTypeType() { return m_sharedASTBuilder->getEnumTypeType(); }
     Type* getDiffInterfaceType() { return m_sharedASTBuilder->getDiffInterfaceType(); }
+    Type* getClassInterfaceType() { return m_sharedASTBuilder->getClassInterfaceType(); }
 
     Type* getForwardDiffFuncInterfaceType(Type* baseType, Witness* typeInfoWitness);
     Type* getBackwardDiffFuncInterfaceType(Type* baseType, Witness* typeInfoWitness);

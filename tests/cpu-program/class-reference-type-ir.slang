@@ -98,7 +98,7 @@ RWStructuredBuffer<int> outputBuffer;
 // IR: : ClassRef(%Node){{.*}}= call %Node{{.*}}init
 // IR: : ClassRef(%Outer{{.*}}Box){{.*}}= call %Outer{{.*}}Box{{.*}}init
 //
-// CPP: Node{{[_0-9]*}}* {{.*}} = slang_allocObject<Node{{[_0-9]*}}>();
+// CPP: Node{{[_0-9]*}}* {{.*}} = slang_allocObject<Node{{[_0-9]*}}, &Node{{.*}}destroy{{[_0-9]*}}, {{[0-9]+}}U>();
 [numthreads(1, 1, 1)]
 void computeMain()
 {

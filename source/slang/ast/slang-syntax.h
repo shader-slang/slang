@@ -655,6 +655,14 @@ bool doesTypeHaveNoDiffModifier(Type* type);
 /// object.
 bool isClassHandleType(Type* type);
 
+/// Returns whether `type` is a class-only interface type: `IClass`, or an interface that inherits
+/// from it. Requires the interface declaration to have reached `ReadyForLookup`.
+bool isClassOnlyInterfaceType(Type* type);
+
+/// Returns whether a value of `type` is a reference to an object, that is, whether `type` is a
+/// class type or a class-only interface type.
+bool isObjectReferenceType(Type* type);
+
 inline Type* getTagType(ASTBuilder* astBuilder, DeclRef<EnumDecl> declRef)
 {
     return declRef.substitute(astBuilder, declRef.getDecl()->tagType);

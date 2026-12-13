@@ -164,6 +164,18 @@ bool isResourcePointer(IRInst* inst)
     return false;
 }
 
+/// Return the struct or class whose field `fieldAddress` addresses, or null when its base is
+/// neither a pointer to a struct nor a reference to an object.
+static IRType* getAggregateTypeOfFieldAddress(IRFieldAddress* fieldAddress)
+{
+    auto baseType = fieldAddress->getBase()->getDataType();
+    if (auto classType = getReferencedClassDataType(baseType))
+        return classType;
+    if (auto ptrType = as<IRPtrTypeBase>(baseType))
+        return as<IRStructType>(ptrType->getValueType());
+    return nullptr;
+}
+
 // Test if the callee represents an invalid call. This can arise from looking something up
 // on a 'none' witness (in the presence of optional witness tables)
 //
@@ -868,6 +880,14 @@ bool isOptionalExistentialType(IRInst* inst)
         if (auto interfaceType = as<IRInterfaceType>(optionalType->getValueType()))
             return !isComInterfaceType(interfaceType) && !isBuiltin(interfaceType);
     return false;
+}
+
+// Returns true if the inst is of the form OptionalType<InterfaceType>, where the interface is
+// class-only. A value of such a type is a reference to an object, or `none`.
+static bool isOptionalClassOnlyInterfaceType(IRInst* inst)
+{
+    auto optionalType = as<IROptionalType>(inst);
+    return optionalType && isClassOnlyInterfaceType(optionalType->getValueType());
 }
 
 bool isExistentialDifferentialPairType(IRInst* inst)
@@ -1646,6 +1666,8 @@ struct TypeFlowSpecializationContext
         }
     }
 
+    // Return whether code that the analysis does not follow can call `func`, so that the
+    // analysis has to start from it.
     bool isEntryPoint(IRFunc* func)
     {
         for (auto decoration : func->getDecorations())
@@ -1663,6 +1685,24 @@ struct TypeFlowSpecializationContext
                 return true;
             default:
                 break;
+            }
+        }
+
+        for (auto use = func->firstUse; use; use = use->nextUse)
+        {
+            auto user = use->getUser();
+
+            // The run-time calls the destroy function of a class when the last reference to an
+            // object is released, which runs the deinitializer of the class.
+            if (as<IRObjectDestroyFunctionDecoration>(user))
+                return true;
+
+            // A method of a COM interface is called through the virtual table of the object.
+            if (as<IRWitnessTableEntry>(user))
+            {
+                auto witnessTable = as<IRWitnessTable>(user->getParent());
+                if (witnessTable && isComInterfaceType((IRType*)witnessTable->getConformanceType()))
+                    return true;
             }
         }
         return false;
@@ -2574,6 +2614,12 @@ struct TypeFlowSpecializationContext
                 }
             }
 
+            // An `Optional` of a class-only interface in such a location holds a reference to
+            // an object of any conforming class or `none`, as in
+            // `static Optional<IShape> gShape;`.
+            if (isOptionalClassOnlyInterfaceType(loadInst->getDataType()))
+                return tryGetInfoOfUntrackedObjectReference(loadInst->getDataType());
+
             return none();
         }
         else if (as<IRRWStructuredBufferLoad>(inst) || as<IRStructuredBufferLoad>(inst))
@@ -2785,53 +2831,51 @@ struct TypeFlowSpecializationContext
         //
         IRBuilder builder(module);
         builder.setInsertAfter(fieldAddress);
-        auto basePtr = fieldAddress->getBase();
 
-        if (auto basePtrType = as<IRPtrTypeBase>(basePtr->getDataType()))
+        // The field of a class is addressed through a reference to an object, and the field of
+        // a struct through a pointer; the info of a field is recorded the same way for both.
+        if (auto structType = getAggregateTypeOfFieldAddress(fieldAddress))
         {
-            if (auto structType = as<IRStructType>(basePtrType->getValueType()))
+            auto structField =
+                findStructField(structType, as<IRStructKey>(fieldAddress->getField()));
+
+            // Register this as a user of the field so updates will invoke this function again.
+            this->fieldUseSites.addIfNotExists(structField, HashSet<InstWithContext>());
+            this->fieldUseSites[structField].add(InstWithContext(context, fieldAddress));
+
+            if (this->fieldInfo.containsKey(structField))
             {
-                auto structField =
-                    findStructField(structType, as<IRStructKey>(fieldAddress->getField()));
+                return builder.getPtrTypeWithAddressSpace(
+                    (IRType*)this->fieldInfo[structField],
+                    as<IRPtrTypeBase>(fieldAddress->getDataType()));
+            }
 
-                // Register this as a user of the field so updates will invoke this function again.
-                this->fieldUseSites.addIfNotExists(structField, HashSet<InstWithContext>());
-                this->fieldUseSites[structField].add(InstWithContext(context, fieldAddress));
-
-                if (this->fieldInfo.containsKey(structField))
+            // When accessing an interface-typed field and no fieldInfo has been
+            // propagated, fall back to enumerating global witness tables.
+            // See the analogous logic in analyzeLoad for direct interface
+            // loads from resource pointers.
+            if (auto interfaceType = as<IRInterfaceType>(structField->getFieldType()))
+            {
+                if (!isComInterfaceType(interfaceType))
                 {
-                    return builder.getPtrTypeWithAddressSpace(
-                        (IRType*)this->fieldInfo[structField],
-                        as<IRPtrTypeBase>(fieldAddress->getDataType()));
-                }
-
-                // When accessing an interface-typed field and no fieldInfo has been
-                // propagated, fall back to enumerating global witness tables.
-                // See the analogous logic in analyzeLoad for direct interface
-                // loads from resource pointers.
-                if (auto interfaceType = as<IRInterfaceType>(structField->getFieldType()))
-                {
-                    if (!isComInterfaceType(interfaceType))
+                    if (auto valueInfo = makeTaggedUnionOfAllConformances(interfaceType))
                     {
-                        if (auto valueInfo = makeTaggedUnionOfAllConformances(interfaceType))
-                        {
-                            return builder.getPtrTypeWithAddressSpace(
-                                valueInfo,
-                                as<IRPtrTypeBase>(fieldAddress->getDataType()));
-                        }
+                        return builder.getPtrTypeWithAddressSpace(
+                            valueInfo,
+                            as<IRPtrTypeBase>(fieldAddress->getDataType()));
                     }
                 }
-                else if (
-                    auto boundInterfaceType = as<IRBoundInterfaceType>(structField->getFieldType()))
-                {
-                    auto valueInfo =
-                        makeTaggedUnionType(cast<IRWitnessTableSet>(builder.getSingletonSet(
-                            kIROp_WitnessTableSet,
-                            boundInterfaceType->getWitnessTable())));
-                    return builder.getPtrTypeWithAddressSpace(
-                        (IRType*)valueInfo,
-                        as<IRPtrTypeBase>(fieldAddress->getDataType()));
-                }
+            }
+            else if (
+                auto boundInterfaceType = as<IRBoundInterfaceType>(structField->getFieldType()))
+            {
+                auto valueInfo =
+                    makeTaggedUnionType(cast<IRWitnessTableSet>(builder.getSingletonSet(
+                        kIROp_WitnessTableSet,
+                        boundInterfaceType->getWitnessTable())));
+                return builder.getPtrTypeWithAddressSpace(
+                    (IRType*)valueInfo,
+                    as<IRPtrTypeBase>(fieldAddress->getDataType()));
             }
         }
 
@@ -4497,6 +4541,9 @@ struct TypeFlowSpecializationContext
                     if (this->uniqueDefs.add(func))
                         expandPacksInFunc(func);
 
+                    if (isEntryPoint(func))
+                        initializeFirstBlockParameters(context, func, workQueue);
+
                     break;
                 }
             case kIROp_Specialize:
@@ -4914,8 +4961,7 @@ struct TypeFlowSpecializationContext
                 //
 
                 IRBuilder builder(module);
-                auto baseStructPtrType = as<IRPtrTypeBase>(fieldAddress->getBase()->getDataType());
-                auto baseStructType = as<IRStructType>(baseStructPtrType->getValueType());
+                auto baseStructType = getAggregateTypeOfFieldAddress(fieldAddress);
                 if (!baseStructType)
                     return; // Do nothing..
 
@@ -5164,36 +5210,53 @@ struct TypeFlowSpecializationContext
         return funcReturnInfo[context];
     }
 
-    // Set up initial information for parameters based on their types.
-    void initializeFirstBlockParameters(IRInst* context, IRFunc* func)
+    // Return the info of a value of a class-only interface type, or of an `Optional` of one,
+    // that comes from code or storage that the analysis does not follow, or null if `type` is
+    // any other type. Such a value can refer to an object of any class that conforms to the
+    // interface, and an `Optional` can also be `none`.
+    IRInst* tryGetInfoOfUntrackedObjectReference(IRType* type)
     {
-        // This method primarily just initializes known COM & Builtin interface
-        // types to 'unbounded', to avoid specializing any instructions derived from
-        // these parameters.
-        //
+        if (isClassOnlyInterfaceType(type))
+            return makeTaggedUnionOfAllConformances(cast<IRInterfaceType>(type));
 
+        if (!isOptionalClassOnlyInterfaceType(type))
+            return nullptr;
+
+        IRBuilder builder(module);
+        auto noneInfo = makeTaggedUnionType(
+            cast<IRWitnessTableSet>(builder.getSet(kIROp_WitnessTableSet, getNoneWitness())));
+        auto interfaceType = cast<IRInterfaceType>(cast<IROptionalType>(type)->getValueType());
+        if (auto taggedUnion = makeTaggedUnionOfAllConformances(interfaceType))
+            return unionPropagationInfo(type, taggedUnion, noneInfo);
+        return noneInfo;
+    }
+
+    // Set up initial information for the parameters of an entry point based on their types.
+    // The callers of an entry point are unknown, so a parameter that is a reference to an
+    // object of a class-only interface type can refer to an object of any conforming class.
+    void initializeFirstBlockParameters(
+        IRInst* context,
+        IRFunc* func,
+        WorkQueue<WorkItem>& workQueue)
+    {
         auto firstBlock = func->getFirstBlock();
         if (!firstBlock)
             return;
 
-        // Initialize parameters with COM/Builtin interface types to 'unbounded' and
-        // everything else to none.
-        //
         for (auto param : firstBlock->getParams())
         {
-            auto paramInfo = tryGetInfo(context, param);
-            if (paramInfo)
-                continue; // Already has some information
+            if (auto paramInfo = tryGetInfoOfUntrackedObjectReference(param->getDataType()))
+                updateInfoForMerge(context, param, paramInfo, param->getDataType(), workQueue);
         }
     }
 
-    // Specialize the fields of a struct type based on the recorded field info (if we
-    // have a non-trivial specilialization)
+    // Specialize the fields of a struct type or a class based on the recorded field info (if
+    // we have a non-trivial specilialization)
     //
-    bool specializeStructType(IRStructType* structType)
+    bool specializeStructType(IRType* structType)
     {
         bool hasChanges = false;
-        for (auto field : structType->getFields())
+        for (auto field : IRFilteredInstList<IRStructField>(structType->getChildren()))
         {
             IRInst* info = nullptr;
             this->fieldInfo.tryGetValue(field, info);
@@ -5450,6 +5513,10 @@ struct TypeFlowSpecializationContext
         builder.setInsertBefore(baseFunc);
         auto clonedFunc = cast<IRFunc>(cloneInst(&cloneEnv, &builder, baseFunc));
 
+        // The clone serves the call sites of this context only. The function that the program
+        // exports under the name of `baseFunc` is `baseFunc` itself, whose callers are unknown.
+        removeLinkageDecorations(clonedFunc);
+
         // Transfer propagation info from the SpecializeExistentialsInFunc context
         // to the cloned function (using the cloned func as the new context).
         //
@@ -5555,7 +5622,7 @@ struct TypeFlowSpecializationContext
     bool performDynamicInstLowering()
     {
         WorkQueue<IRInst*> globalWorkList;
-        List<IRStructType*> structsToProcess;
+        List<IRType*> structsToProcess;
 
         for (auto inst : module->getGlobalInsts())
         {
@@ -5563,8 +5630,8 @@ struct TypeFlowSpecializationContext
                 if (isEntryPoint(func))
                     globalWorkList.enqueue(func);
 
-            if (auto structType = as<IRStructType>(inst))
-                structsToProcess.add(structType);
+            if (as<IRStructType>(inst) || as<IRClassDataType>(inst))
+                structsToProcess.add((IRType*)inst);
         }
 
         bool hasChanges = false;
@@ -7687,8 +7754,11 @@ struct TypeFlowSpecializationContext
         IRType* specializedType = (IRType*)getLoweredType(valInfo);
         if (ptrValType != specializedType)
         {
-            if ((as<IRInterfaceType>(ptrValType)) && !isComInterfaceType(ptrValType) &&
-                !isBuiltin(ptrValType))
+            // An `Optional` of a class-only interface is a value of the interface type that
+            // can also be `none`, so a location of that type is bridged the same way.
+            if (((as<IRInterfaceType>(ptrValType)) && !isComInterfaceType(ptrValType) &&
+                 !isBuiltin(ptrValType)) ||
+                isOptionalClassOnlyInterfaceType(ptrValType))
             {
                 // If we're dealing with a loading a known tagged union value from
                 // an interface-typed pointer, we'll cast the pointer itself and
@@ -7891,7 +7961,8 @@ struct TypeFlowSpecializationContext
         IRBuilder builder(context);
         builder.setInsertBefore(inst);
 
-        if (as<IRInterfaceType>(ptrInfo) && as<IRTaggedUnionType>(inst->getVal()->getDataType()))
+        if ((as<IRInterfaceType>(ptrInfo) || isOptionalClassOnlyInterfaceType(ptrInfo)) &&
+            as<IRTaggedUnionType>(inst->getVal()->getDataType()))
         {
             // Cast the interface pointer to a tagged-union pointer, and then emit the store.
             auto taggedUnionType = cast<IRTaggedUnionType>(inst->getVal()->getDataType());

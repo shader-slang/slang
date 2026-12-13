@@ -94,6 +94,20 @@ interface IDefaultInitializable
 }
 
 
+/// The interface that every `class` conforms to implicitly, and that no other type can conform to.
+///
+/// An interface that inherits from `IClass`, directly or through another interface, is a
+/// class-only interface: only a `class` can implement it, and a value of the interface type is
+/// a reference to an object. A generic type parameter constrained with `T : IClass` accepts
+/// classes only.
+///
+/// `IClass` is a `dyn` interface, so that a `dyn` interface can inherit from it and a variable of
+/// type `dyn IClass` can refer to an object of any class.
+__magic_type(ClassInterfaceType)
+dyn interface IClass
+{
+}
+
 /// Represents types that can be compared.
 /// Implemented by all builtin integer and floating point scalar or vector types.
 interface IComparable

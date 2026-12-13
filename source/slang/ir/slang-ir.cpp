@@ -5650,6 +5650,16 @@ IRInst* IRBuilder::emitRelease(IRInst* value)
     return emitIntrinsicInst(getVoidType(), kIROp_Release, 1, &value);
 }
 
+IRInst* IRBuilder::emitCastObjectRef(IRType* type, IRInst* reference)
+{
+    return emitIntrinsicInst(type, kIROp_CastObjectRef, 1, &reference);
+}
+
+IRInst* IRBuilder::emitGetObjectTypeID(IRInst* reference)
+{
+    return emitIntrinsicInst(getUIntType(), kIROp_GetObjectTypeID, 1, &reference);
+}
+
 IRInst* IRBuilder::emitFreeObject(IRInst* value)
 {
     return emitIntrinsicInst(getVoidType(), kIROp_FreeObject, 1, &value);
@@ -9072,9 +9082,10 @@ bool isIntegralScalarOrCompositeType(IRType* t)
 
 IRStructField* findStructField(IRInst* type, IRStructKey* key)
 {
-    if (auto irStructType = as<IRStructType>(type))
+    // A struct and a class both hold their fields as `IRStructField` children.
+    if (as<IRStructType>(type) || as<IRClassDataType>(type))
     {
-        for (auto field : irStructType->getFields())
+        for (auto field : IRFilteredInstList<IRStructField>(type->getChildren()))
         {
             if (field->getKey() == key)
             {
@@ -9772,6 +9783,8 @@ bool IRInst::mightHaveSideEffects(
     case kIROp_Specialize:
     case kIROp_LookupWitnessMethod:
     case kIROp_GetSequentialID:
+    case kIROp_CastObjectRef:
+    case kIROp_GetObjectTypeID:
     case kIROp_GetAddress:
     case kIROp_SizedBufferToUnsizedBuffer:
     case kIROp_GetValueFromBoundInterface:

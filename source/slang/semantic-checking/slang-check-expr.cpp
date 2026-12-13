@@ -3844,12 +3844,12 @@ Expr* SemanticsExprVisitor::visitTupleExpr(TupleExpr* expr)
 
 void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
 {
-    // Consider `void use(MyClass c) { c = new MyClass(); }`. An input parameter of class type is
-    // an immutable reference to its object (see `getTypeForDeclRef`), so we explain why the
-    // parameter cannot be rebound.
+    // Consider `void use(MyClass c) { c = new MyClass(); }`. An input parameter of class type,
+    // or of a class-only interface type, is an immutable reference to its object (see
+    // `getTypeForDeclRef`), so we explain why the parameter cannot be rebound.
     if (auto varExpr = as<VarExpr>(expr))
     {
-        if (!expr->type.isLeftValue && isClassHandleType(expr->type.type) &&
+        if (!expr->type.isLeftValue && isObjectReferenceType(expr->type.type) &&
             varExpr->declRef.is<ParamDecl>())
         {
             getSink()->diagnose(Diagnostics::ClassHandleIsNotAssignable{
@@ -9016,6 +9016,32 @@ Expr* SemanticsExprVisitor::visitLambdaExpr(LambdaExpr* lambdaExpr)
     return checkedResultExpr;
 }
 
+// Report a call to `reinterpret` that converts a reference to an object to another type, or
+// another type to one. Such a call would give a reference a class that its object does not have.
+static void checkReinterpretInvocation(InvokeExpr* invokeExpr, DiagnosticSink* sink)
+{
+    if (invokeExpr->arguments.getCount() != 1)
+        return;
+    auto fromType = invokeExpr->arguments[0]->type.type;
+    auto toType = invokeExpr->type.type;
+
+    // A `reinterpret` to the class type that the value already has changes nothing.
+    if (fromType->equals(toType))
+        return;
+
+    // An argument of an interface type is opened for the call, and the type that the user sees
+    // is the interface type.
+    if (auto openedType = as<ExtractExistentialType>(fromType))
+        fromType = openedType->getOriginalInterfaceType();
+    if (!isObjectReferenceType(fromType) && !isObjectReferenceType(toType))
+        return;
+
+    sink->diagnose(Diagnostics::ReinterpretOfObjectReference{
+        .fromType = fromType,
+        .toType = toType,
+        .expr = invokeExpr});
+}
+
 void SemanticsExprVisitor::maybeCheckKnownBuiltinInvocation(Expr* invokeExpr)
 {
     auto checkedInvokeExpr = as<InvokeExpr>(invokeExpr);
@@ -9027,6 +9053,12 @@ void SemanticsExprVisitor::maybeCheckKnownBuiltinInvocation(Expr* invokeExpr)
     auto callee = declRefFuncExpr->declRef.getDecl();
     if (!callee)
         return;
+    if (auto intrinsicOp = callee->findModifier<IntrinsicOpModifier>();
+        intrinsicOp && intrinsicOp->op == kIROp_Reinterpret)
+    {
+        checkReinterpretInvocation(checkedInvokeExpr, getSink());
+        return;
+    }
     auto knownBuiltinAttr = callee->findModifier<KnownBuiltinAttribute>();
     if (!knownBuiltinAttr)
         return;

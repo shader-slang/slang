@@ -914,5 +914,9 @@ return {
 	["generateComposite"] = 938,
 	["mapComposite"] = 939,
 	["Decoration.loopIndependentIterations"] = 940,
-	["Type.ClassRef"] = 941
+	["Type.ClassRef"] = 941,
+	["Type.ObjectRef"] = 942,
+	["castObjectRef"] = 943,
+	["getObjectTypeID"] = 944,
+	["Decoration.ClassOnlyInterface"] = 945
 }

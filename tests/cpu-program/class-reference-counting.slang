@@ -16,8 +16,8 @@ int64_t referenceCountAtObjectStart<T>(T object)
     __intrinsic_asm "(*(int64_t*)(void*)($0))";
 }
 
-// Reads the pointer that follows the reference count, which is reserved for run-time type
-// information and is null for now.
+// Reads the pointer that follows the reference count, which refers to the run-time type
+// information of the object's class.
 bool isTypeInfoPointerNull<T>(T object)
 {
     __intrinsic_asm "(((void**)(void*)($0))[1] == nullptr)";
@@ -243,7 +243,7 @@ int testLongChain()
     return sumChain(head) == 704982704 ? 1 : 0;
 }
 
-// An object begins with its reference count, followed by a null type information pointer.
+// An object begins with its reference count, followed by its type information pointer.
 [noinline]
 void testObjectLayout()
 {

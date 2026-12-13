@@ -648,6 +648,26 @@ static IRType* tryGetSinglePayloadType(IRTypeSet* typeSet)
     return payloadType;
 }
 
+/// Returns whether every payload-bearing type in `typeSet` is a `ClassRef`, ignoring `none`.
+///
+/// A value that is a reference to an instance of one of several classes needs no `AnyValue`
+/// container: every such reference is a pointer to an object that records its own class, so
+/// untagged-union lowering stores it as an `ObjectRef`.
+static bool isSetOfClassRefs(IRTypeSet* typeSet)
+{
+    bool hasClassRef = false;
+    for (UInt i = 0; i < typeSet->getCount(); ++i)
+    {
+        auto element = typeSet->getElement(i);
+        if (as<IRNoneTypeElement>(element))
+            continue;
+        if (!as<IRClassRefType>(element))
+            return false;
+        hasClassRef = true;
+    }
+    return hasClassRef;
+}
+
 // This context lowers `TypeSet` instructions.
 struct UntaggedUnionLoweringContext : public InstPassBase
 {
@@ -824,6 +844,17 @@ struct UntaggedUnionLoweringContext : public InstPassBase
             return;
         }
 
+        // A union of references to instances of different classes is an `ObjectRef`. For
+        // example, `UntaggedUnion({ClassRef(Circle), ClassRef(Rect), none})` holds a `Circle`,
+        // a `Rect`, or the null reference that stands for `none`.
+        if (isSetOfClassRefs(cast<IRTypeSet>(untaggedUnionType->getSet())))
+        {
+            IRBuilder builder(module);
+            untaggedUnionType->replaceUsesWith(builder.getObjectRefType());
+            hasLoweredToObjectRef = true;
+            return;
+        }
+
         // Type collections are replaced with `AnyValueType` large enough to hold
         // any of the types in the collection.
         //
@@ -853,6 +884,51 @@ struct UntaggedUnionLoweringContext : public InstPassBase
         untaggedUnionType->replaceUsesWith(anyValueType);
     }
 
+    // Rewrite the `PackAnyValue` and `UnpackAnyValue` instructions that convert to and from a
+    // union that was lowered to `ObjectRef`. For example, `PackAnyValue<ObjectRef>(circle)`
+    // becomes `castObjectRef(circle)`, and `UnpackAnyValue<ClassRef(Circle)>(object)` becomes
+    // `castObjectRef(object)`. A pack of the placeholder payload of `none` becomes the null
+    // reference. We do this once all unions are lowered, so that every operand has its final
+    // type.
+    void lowerPacksOfObjectRefs()
+    {
+        processInstsOfType<IRPackAnyValue>(
+            kIROp_PackAnyValue,
+            [&](IRPackAnyValue* pack)
+            {
+                auto objectRefType = as<IRObjectRefType>(pack->getDataType());
+                if (!objectRefType)
+                    return;
+
+                IRBuilder builder(pack);
+                builder.setInsertBefore(pack);
+                auto value = pack->getValue();
+                IRInst* replacement = nullptr;
+                // Every payload of the union is a reference, except for the placeholder that
+                // stands for the payload of `none`, which holds nothing.
+                if (isObjectReferenceType(value->getDataType()))
+                    replacement = builder.emitCastObjectRef(objectRefType, value);
+                else
+                    replacement = builder.getNullPtrValue(objectRefType);
+                pack->replaceUsesWith(replacement);
+                pack->removeAndDeallocate();
+            });
+        processInstsOfType<IRUnpackAnyValue>(
+            kIROp_UnpackAnyValue,
+            [&](IRUnpackAnyValue* unpack)
+            {
+                auto value = unpack->getValue();
+                if (!as<IRObjectRefType>(value->getDataType()))
+                    return;
+
+                SLANG_RELEASE_ASSERT(isObjectReferenceType(unpack->getDataType()));
+                IRBuilder builder(unpack);
+                builder.setInsertBefore(unpack);
+                unpack->replaceUsesWith(builder.emitCastObjectRef(unpack->getDataType(), value));
+                unpack->removeAndDeallocate();
+            });
+    }
+
     // Replace any uses of `NoneTypeElement` with `VoidType`.
     void replaceNoneTypeElementWithVoidType()
     {
@@ -869,7 +945,7 @@ struct UntaggedUnionLoweringContext : public InstPassBase
     bool isReadyToLower(IRUntaggedUnionType* untaggedUnionType)
     {
         auto typeSet = cast<IRTypeSet>(untaggedUnionType->getSet());
-        if (tryGetSinglePayloadType(typeSet))
+        if (tryGetSinglePayloadType(typeSet) || isSetOfClassRefs(typeSet))
             return true;
 
         for (UInt i = 0; i < typeSet->getCount(); i++)
@@ -922,12 +998,18 @@ struct UntaggedUnionLoweringContext : public InstPassBase
                 lowerUntaggedUnionType(untaggedUnionType);
         }
 
+        if (hasLoweredToObjectRef)
+            lowerPacksOfObjectRefs();
+
         replaceNoneTypeElementWithVoidType();
     }
 
 private:
     DiagnosticSink* sink;
     TargetProgram* targetProgram;
+
+    // Whether some union was lowered to `ObjectRef`, which leaves packs and unpacks to rewrite.
+    bool hasLoweredToObjectRef = false;
 };
 
 // Lower `UntaggedUnionType(TypeSet(...))` instructions by replacing them with
@@ -1336,9 +1418,87 @@ bool isEffectivelyComPtrType(IRType* type)
 //
 struct TaggedUnionLoweringContext : public InstPassBase
 {
-    TaggedUnionLoweringContext(IRModule* module)
-        : InstPassBase(module)
+    TaggedUnionLoweringContext(IRModule* module, DiagnosticSink* sink)
+        : InstPassBase(module), sink(sink)
     {
+    }
+
+    DiagnosticSink* sink;
+
+    // The function that maps the type ID of an object to the tag of its witness table, for
+    // each set of witness tables of a class-only interface; see `emitGetTagOfObject`.
+    Dictionary<IRSetBase*, IRFunc*> objectTagFuncs;
+
+    // Return whether `tableSet` holds the witness tables of a class-only interface, so that a
+    // tagged union over it is a reference to an instance of a class. A set never mixes the
+    // tables of a class-only interface with those of another interface, because the two kinds of
+    // interface have different values.
+    bool isClassOnlyWitnessTableSet(IRSetBase* tableSet)
+    {
+        bool isClassOnly = false;
+        bool isOrdinary = false;
+        forEachInSet(
+            module,
+            tableSet,
+            [&](IRInst* element)
+            {
+                auto table = as<IRWitnessTable>(element);
+                if (!table)
+                    return;
+                if (isClassOnlyInterfaceType(table->getConformanceType()))
+                    isClassOnly = true;
+                else
+                    isOrdinary = true;
+            });
+        SLANG_RELEASE_ASSERT(!(isClassOnly && isOrdinary));
+        return isClassOnly;
+    }
+
+    // Emit code that computes the tag of type `tagType` for the object that `reference` refers
+    // to: the tag of the witness table of the object's class, or the tag of `none` for a null
+    // reference.
+    //
+    // A tagged union over the witness tables of a class-only interface stores no tag. Consider
+    // `IShape s = flag ? (IShape)circle : rect;`: `s` is lowered to a single reference, and
+    // each object records the type ID of its class, so we map that ID to the tag here.
+    IRInst* emitGetTagOfObject(IRBuilder* builder, IRInst* reference, IRSetTagType* tagType)
+    {
+        auto tableSet = tagType->getSet();
+        IRFunc* mappingFunc = nullptr;
+        if (!objectTagFuncs.tryGetValue(tableSet, mappingFunc))
+        {
+            Dictionary<UInt, UInt> mapping;
+            UInt defaultTag = 0;
+            forEachInSet(
+                module,
+                tableSet,
+                [&](IRInst* element)
+                {
+                    auto tag = builder->getUniqueID(element);
+                    defaultTag = tag;
+                    if (as<IRNoneWitnessTableElement>(element))
+                    {
+                        // The type ID of a null reference is zero.
+                        mapping[0] = tag;
+                        return;
+                    }
+                    auto classType = getReferencedClassDataType(
+                        cast<IRWitnessTable>(element)->getConcreteType());
+                    SLANG_RELEASE_ASSERT(classType);
+                    mapping[builder->getUniqueID(classType)] = tag;
+                });
+            mappingFunc = createIntegerMappingFunc(module, mapping, defaultTag);
+            objectTagFuncs.add(tableSet, mappingFunc);
+        }
+
+        auto typeID = builder->emitGetObjectTypeID(reference);
+        return builder->emitCallInst(tagType, mappingFunc, 1, &typeID);
+    }
+
+    // Return whether `tableSet` holds nothing but the witness table of `none`.
+    bool isNoneOnlyWitnessTableSet(IRWitnessTableSet* tableSet)
+    {
+        return tableSet->isSingleton() && as<IRNoneWitnessTableElement>(tableSet->getElement(0));
     }
 
     // Extract the required components from an interface-typed value
@@ -1348,9 +1508,20 @@ struct TaggedUnionLoweringContext : public InstPassBase
         IRBuilder* builder,
         IRInst* val,
         IRInst* interfaceType,
-        IRInst* targetType)
+        IRInst* targetType,
+        IRWitnessTableSet* witnessTableSet)
     {
         auto baseInterfaceValue = val;
+
+        // A value of a class-only interface type and a tagged union over the classes that
+        // implement the interface are both a single reference to the object. A tagged union that
+        // can only be `none` was lowered to an empty placeholder instead, which holds nothing.
+        if (isClassOnlyInterfaceType(interfaceType))
+        {
+            if (isNoneOnlyWitnessTableSet(witnessTableSet))
+                return builder->emitDefaultConstruct((IRType*)targetType);
+            return builder->emitCastObjectRef((IRType*)targetType, baseInterfaceValue);
+        }
 
         // Singleton case: the tagged union was lowered directly to the element type.
         if (!as<IRTupleType>(targetType))
@@ -1393,8 +1564,17 @@ struct TaggedUnionLoweringContext : public InstPassBase
         IRInst* val,
         IRInst* interfaceType,
         IRInst* taggedUnionType,
-        IRWitnessTableSet* witnessTableSet = nullptr)
+        IRWitnessTableSet* witnessTableSet)
     {
+        // The reverse of the class-only case of `convertToTaggedUnion`: `none` is the null
+        // reference.
+        if (isClassOnlyInterfaceType(interfaceType))
+        {
+            if (isNoneOnlyWitnessTableSet(witnessTableSet))
+                return builder->getNullPtrValue((IRType*)interfaceType);
+            return builder->emitCastObjectRef((IRType*)interfaceType, val);
+        }
+
         // Singleton case: the tagged union was lowered directly to the element type.
         if (!as<IRTupleType>(taggedUnionType))
         {
@@ -1501,7 +1681,8 @@ struct TaggedUnionLoweringContext : public InstPassBase
                             &builder,
                             user,
                             baseInterfaceType,
-                            as<IRPtrTypeBase>(inst->getDataType())->getValueType());
+                            as<IRPtrTypeBase>(inst->getDataType())->getValueType(),
+                            witnessTableSet);
                         for (auto oldUse : oldUses)
                         {
                             builder.replaceOperand(oldUse, newVal);
@@ -1559,7 +1740,8 @@ struct TaggedUnionLoweringContext : public InstPassBase
                             &builder,
                             user,
                             baseInterfaceType,
-                            as<IRPtrTypeBase>(inst->getDataType())->getValueType());
+                            as<IRPtrTypeBase>(inst->getDataType())->getValueType(),
+                            witnessTableSet);
                         for (auto oldUse : oldUses)
                         {
                             builder.replaceOperand(oldUse, newVal);
@@ -1599,6 +1781,35 @@ struct TaggedUnionLoweringContext : public InstPassBase
                 return emptyStructBuilder.createStructType();
             }
             return elementType;
+        }
+
+        // A tagged union over the classes that implement a class-only interface is a reference
+        // to an object and stores no tag, because the object records its class; see
+        // `emitGetTagOfObject`.
+        if (isClassOnlyWitnessTableSet(tableSet))
+            return typeSet;
+
+        // An ordinary interface holds a copy of a value in storage of a fixed size, which cannot
+        // hold an object. The size calculation of that storage reports a class, but a union of
+        // references to several classes alone gets no such storage: it becomes an `ObjectRef`,
+        // which is how the value of a class-only interface is stored. We report the classes of
+        // that union here instead.
+        if (isSetOfClassRefs(taggedUnion->getTypeSet()) &&
+            !tryGetSinglePayloadType(taggedUnion->getTypeSet()))
+        {
+            forEachInSet(
+                module,
+                taggedUnion->getTypeSet(),
+                [&](IRInst* element)
+                {
+                    if (as<IRClassRefType>(element))
+                    {
+                        sink->diagnose(Diagnostics::TypeCannotBePackedIntoAnyValue{
+                            .type = (IRType*)element,
+                            .location = element->sourceLoc,
+                        });
+                    }
+                });
         }
 
         return builder.getTupleType(
@@ -1648,10 +1859,20 @@ struct TaggedUnionLoweringContext : public InstPassBase
             return true;
         }
 
+        // A tagged union over the witness tables of a class-only interface was lowered to a
+        // reference to the object, which records its class.
+        auto tupleVal = inst->getOperand(0);
+        if (!as<IRTupleType>(tupleVal->getDataType()))
+        {
+            SLANG_RELEASE_ASSERT(isClassOnlyWitnessTableSet(tagType->getSet()));
+            inst->replaceUsesWith(emitGetTagOfObject(&builder, tupleVal, tagType));
+            inst->removeAndDeallocate();
+            return true;
+        }
+
         // We replace `GetTagFromTaggedUnion(taggedUnionVal)` with
         // `GetTupleElement(taggedUnionVal, 0)`
         //
-        auto tupleVal = inst->getOperand(0);
         inst->replaceUsesWith(builder.emitGetTupleElement(
             (IRType*)as<IRTupleType>(tupleVal->getDataType())->getOperand(0),
             tupleVal,
@@ -1775,9 +1996,7 @@ struct TaggedUnionLoweringContext : public InstPassBase
 
 bool lowerTaggedUnionTypes(IRModule* module, DiagnosticSink* sink)
 {
-    SLANG_UNUSED(sink);
-
-    TaggedUnionLoweringContext context(module);
+    TaggedUnionLoweringContext context(module, sink);
     return context.processModule();
 }
 
@@ -1907,6 +2126,12 @@ struct ExistentialLoweringContext : public InstPassBase
             return (IRType*)interfaceType;
 
         IRBuilder builder(module);
+
+        // A value of a class-only interface type is a reference to an object of a class that
+        // the object itself records, so it needs neither a witness table nor an "any value".
+        if (isClassOnlyInterfaceType(interfaceType))
+            return builder.getObjectRefType();
+
         if (isBuiltin(interfaceType))
             return (IRType*)builder.getIntValue(builder.getIntType(), 0);
 
@@ -2292,6 +2517,19 @@ struct ExistentialLoweringContext : public InstPassBase
                     lowerGetValueFromBoundInterface(cast<IRGetValueFromBoundInterface>(inst));
                     break;
                 }
+            });
+
+        // A class-only interface type is an `ObjectRef` now, so a `castObjectRef` between such a
+        // type and `ObjectRef` converts a type to itself.
+        processInstsOfType<IRCastObjectRef>(
+            kIROp_CastObjectRef,
+            [&](IRCastObjectRef* inst)
+            {
+                auto reference = inst->getReference();
+                if (inst->getDataType() != reference->getDataType())
+                    return;
+                inst->replaceUsesWith(reference);
+                inst->removeAndDeallocate();
             });
 
         lowerIsTypeInsts(module);

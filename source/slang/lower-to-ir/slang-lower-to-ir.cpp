@@ -12327,9 +12327,10 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
     ///
     /// The derivation path in `visitInterfaceDecl` additionally attaches a name
     /// hint, `IRAnyValueSizeDecoration`, `IRSpecializeDecoration`,
-    /// `IRBuiltinDecoration` and the target-intrinsic decorations. Those are
-    /// deliberately not reproduced: nothing reads them off an interface before
-    /// prelink, and the clone supplies them afterwards.
+    /// `IRBuiltinDecoration`, `IRClassOnlyInterfaceDecoration` and the
+    /// target-intrinsic decorations. Those are deliberately not reproduced:
+    /// nothing reads them off an interface before prelink, and the clone
+    /// supplies them afterwards.
     ///
     /// Note what this function cannot do. The invariant is about which passes
     /// *read* a decoration, so no check here or at the derivation site can detect
@@ -12785,6 +12786,10 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         if (const auto builtinAttr = decl->findModifier<BuiltinAttribute>(); builtinAttr)
         {
             subBuilder->addBuiltinDecoration(irInterface);
+        }
+        if (decl->hasModifier<ClassOnlyInterfaceModifier>())
+        {
+            subBuilder->addClassOnlyInterfaceDecoration(irInterface);
         }
 
         subBuilder->setInsertInto(irInterface);

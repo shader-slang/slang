@@ -125,6 +125,14 @@ bool isAnnotation(IRInst* inst);
 
 bool isPtrToClassRefType(IRInst* type);
 
+/// Returns whether `type` is a class-only interface: `IClass`, or an interface that inherits from
+/// it. A value of such a type is a counted reference to an instance of a class.
+bool isClassOnlyInterfaceType(IRInst* type);
+
+/// Returns whether a value of `type` is a counted reference to an instance of a class: a
+/// `ClassRef`, an `ObjectRef`, or a value of a class-only interface type.
+bool isObjectReferenceType(IRInst* type);
+
 /// Return the class that `type` refers to an instance of, or null if `type` is not a reference
 /// to a class instance or the class is still the `specialize` of a generic.
 IRClassDataType* getReferencedClassDataType(IRInst* type);

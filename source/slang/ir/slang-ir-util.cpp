@@ -363,6 +363,18 @@ bool isPtrToClassRefType(IRInst* type)
     return isPointerOfType(type, kIROp_ClassRefType);
 }
 
+bool isClassOnlyInterfaceType(IRInst* type)
+{
+    auto interfaceType = as<IRInterfaceType>(unwrapAttributedType(type));
+    return interfaceType && interfaceType->findDecoration<IRClassOnlyInterfaceDecoration>();
+}
+
+bool isObjectReferenceType(IRInst* type)
+{
+    type = unwrapAttributedType(type);
+    return as<IRClassRefType>(type) || as<IRObjectRefType>(type) || isClassOnlyInterfaceType(type);
+}
+
 IRClassDataType* getReferencedClassDataType(IRInst* type)
 {
     auto classRefType = as<IRClassRefType>(unwrapAttributedType(type));
@@ -1687,8 +1699,10 @@ bool isPtrLikeOrHandleType(IRInst* type)
     case kIROp_ByValueBorrowInParamType:
     case kIROp_GLSLShaderStorageBufferType:
     // A class reference refers to an object that any other reference to it can read and write,
-    // so it is a handle to mutable storage just like a pointer.
+    // so it is a handle to mutable storage just like a pointer. The same holds for a reference
+    // to an object of a class that is not known statically.
     case kIROp_ClassRefType:
+    case kIROp_ObjectRefType:
     // Work-graph output records are mutable handles, so treat them as pointer-like.
     case kIROp_ThreadNodeOutputRecordsType:
     case kIROp_GroupNodeOutputRecordsType:

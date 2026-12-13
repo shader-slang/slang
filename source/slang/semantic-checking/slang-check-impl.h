@@ -3103,6 +3103,10 @@ public:
     /// inheritance to be valid.
     bool checkConformance(Type* type, InheritanceDecl* inheritanceDecl, ContainerDecl* parentDecl);
 
+    /// Return whether `decl` is a class-only interface: `IClass`, or an interface that inherits
+    /// from a class-only interface. Checks the bases of `decl` first if that has not happened yet.
+    bool isClassOnlyInterface(InterfaceDecl* decl);
+
     void checkExtensionConformance(ExtensionDecl* decl);
 
     void calcOverridableCompletionCandidates(

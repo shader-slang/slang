@@ -307,6 +307,15 @@ class IgnoreForLookupModifier : public Modifier
     FIDDLE(...)
 };
 
+/// A modifier that marks an `InterfaceDecl` as a class-only interface: `IClass`, or an interface
+/// that inherits from a class-only interface. `SemanticsDeclBasesVisitor::visitInterfaceDecl`
+/// adds it, so it is present once the interface is `ReadyForLookup`.
+FIDDLE()
+class ClassOnlyInterfaceModifier : public Modifier
+{
+    FIDDLE(...)
+};
+
 /// A modifier that indicates an `TypeConstraintDecl` is optional.
 FIDDLE()
 class OptionalConstraintModifier : public Modifier

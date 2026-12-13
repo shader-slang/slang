@@ -62,7 +62,7 @@ void useCounter()
 [numthreads(1, 1, 1)]
 void useEitherTarget()
 {
-    // NARROWED: slang_allocObject<EitherTarget_0>
+    // NARROWED: slang_allocObject<EitherTarget_0,
     EitherTarget either = new EitherTarget(3);
     outputBuffer[0] = either.value;
 }

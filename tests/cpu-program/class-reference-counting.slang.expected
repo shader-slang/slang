@@ -4,16 +4,16 @@ standard error = {
 standard output = {
 count at the start of a new object: 1
 count after linking the object: 2
-type information pointer is null: 1
+type information pointer is null: 0
 owner: 2
 fields of new objects that are not zero: 0
 count with a COM reference: 2
-type information pointer is null: 1
+type information pointer is null: 0
 value through the COM reference: 5
 COM only reference: 7
 count with one COM interface: 2
 count with two COM interfaces: 3
-type information pointer is null: 1
+type information pointer is null: 0
 value through the first interface: 6
 value through the second interface: 42
 second COM interface only: 15
