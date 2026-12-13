@@ -4020,8 +4020,16 @@ public:
     // on any call that is not an error having a `FuncType`-typed callee.
     Expr* CompleteOverloadCandidate(OverloadResolveContext& context, OverloadCandidate& candidate);
 
-    /// Report a class-only interface type among the arguments that `candidate` gives to a generic
-    /// that the program declares, and return whether there is none.
+    /// Return whether `args` are valid arguments of `genericDecl`: a generic that the program
+    /// declares does not take a class-only interface type. A violation is reported to `sink`,
+    /// which can be null, at `loc`.
+    bool checkGenericArgs(
+        GenericDecl* genericDecl,
+        Val::OperandView<Val> args,
+        SourceLoc loc,
+        DiagnosticSink* sink);
+
+    /// Check the arguments that `candidate` gives to a generic with `checkGenericArgs`.
     bool checkGenericArgsOfOverloadCandidate(
         OverloadResolveContext& context,
         OverloadCandidate const& candidate);

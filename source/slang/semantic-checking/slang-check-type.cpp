@@ -258,6 +258,9 @@ Type* SemanticsVisitor::InstantiateGenericType(
     return DeclRefType::create(m_astBuilder, innerDeclRef);
 }
 
+// Return whether a value of `type` is a reference that the run-time manages: a class, a COM
+// interface or a class-only interface. The query checks the bases of an interface that is not
+// checked yet.
 bool isManagedType(SemanticsVisitor* visitor, Type* type)
 {
     if (auto declRefValueType = as<DeclRefType>(type))
@@ -446,9 +449,23 @@ bool SemanticsVisitor::CoerceToProperTypeImpl(
         // Combine args and witnessArgs
         args.addRange(witnessArgs);
 
-        result = DeclRefType::create(
-            getASTBuilder(),
-            getASTBuilder()->getGenericAppDeclRef(genericDeclRef, args.getArrayView()));
+        auto genericAppDeclRef =
+            getASTBuilder()->getGenericAppDeclRef(genericDeclRef, args.getArrayView());
+
+        // The defaults that a type named without arguments takes are checked like written
+        // arguments: for `struct Defaulted<T = IShape>`, `Defaulted` is `Defaulted<IShape>`.
+        if (!checkGenericArgs(
+                genericDeclRef.getDecl(),
+                as<GenericAppDeclRef>(genericAppDeclRef.declRefBase)->getArgs(),
+                typeExp.exp ? typeExp.exp->loc : SourceLoc(),
+                diagSink))
+        {
+            if (outProperType)
+                *outProperType = m_astBuilder->getErrorType();
+            return false;
+        }
+
+        result = DeclRefType::create(getASTBuilder(), genericAppDeclRef);
     }
 
     // default case: we expect this to already be a proper type

@@ -171,6 +171,21 @@ void written(IShape shape, IShape shapes[2])
 //CHECK:    ^^^^^^ specializing 'areaOf' with an existential type is not allowed
 }
 
+// The argument of a generic type is an alias of the interface type, and a generic type that is
+// named without arguments takes the default of its parameter.
+void aliasAndDefault(Box<ShapeAlias> box, Defaulted defaulted)
+//CHECK:             ^^^ cannot specialize generic with existential type
+//CHECK:             ^^^ specializing 'Box' with an existential type is not allowed
+//CHECK:                                  ^^^^^^^^^ cannot specialize generic with existential type
+//CHECK:                                  ^^^^^^^^^ specializing 'Defaulted' with an existential type is not allowed
+{
+    Defaulted local;
+/*CHECK:
+    ^^^^^^^^^ cannot specialize generic with existential type
+    ^^^^^^^^^ specializing 'Defaulted' with an existential type is not allowed
+*/
+}
+
 // The arguments of an array type and of an `Optional` give the interface type to `T`.
 void inferred(IShape shapes[2], Optional<IShape> maybeShape)
 {

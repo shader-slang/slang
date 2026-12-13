@@ -1513,9 +1513,11 @@ Expr* SemanticsVisitor::createGenericDeclRef(
         originalExpr);
 }
 
-bool SemanticsVisitor::checkGenericArgsOfOverloadCandidate(
-    OverloadResolveContext& context,
-    OverloadCandidate const& candidate)
+bool SemanticsVisitor::checkGenericArgs(
+    GenericDecl* genericDecl,
+    Val::OperandView<Val> args,
+    SourceLoc loc,
+    DiagnosticSink* sink)
 {
     // A generic is specialized for type arguments that are known when the program is compiled,
     // and a value of a class-only interface type refers to an object of a class that is known
@@ -1523,34 +1525,16 @@ bool SemanticsVisitor::checkGenericArgsOfOverloadCandidate(
     //
     //     interface IShape : IClass { float area(); }
     //     struct Box<T> { T value; }
+    //     struct Defaulted<T = IShape> { int tag; }
     //     T first<T>(T values[2]) { return values[0]; }
     //
-    //     Box<IShape> box;            // written: `candidate` is the generic `Box`
+    //     Box<IShape> box;            // written
+    //     Defaulted defaulted;        // the default of the parameter
     //     IShape shapes[2] = ...;
-    //     let shape = first(shapes);  // inferred: `candidate` is the function `first<IShape>`
+    //     let shape = first(shapes);  // inferred
     //
-    // Both uses give `IShape` to a generic that the program declares, and both are errors.
-    GenericDecl* genericDecl = nullptr;
-    Val::OperandView<Val> args;
-    switch (candidate.flavor)
-    {
-    case OverloadCandidate::Flavor::Generic:
-        genericDecl = candidate.item.declRef.as<GenericDecl>().getDecl();
-        args = tryGetGenericArguments(candidate.subst, genericDecl);
-        break;
-    case OverloadCandidate::Flavor::Func:
-        if (auto genericAppDeclRef = as<GenericAppDeclRef>(candidate.item.declRef.declRefBase))
-        {
-            genericDecl = genericAppDeclRef->getGenericDecl();
-            args = genericAppDeclRef->getArgs();
-        }
-        break;
-    default:
-        break;
-    }
-    if (!genericDecl)
-        return true;
-
+    // Each use gives `IShape` to a generic that the program declares, and each is an error.
+    //
     // The generics of the core module that take a class-only interface type are the types that
     // store a reference, such as `Optional<IShape>` and `NativeRef<IShape>`, and the operations
     // of those types, none of which depends on the class of the object.
@@ -1575,12 +1559,46 @@ bool SemanticsVisitor::checkGenericArgsOfOverloadCandidate(
         if (!isClassOnlyInterfaceType)
             continue;
 
-        getSink()->diagnose(Diagnostics::CannotSpecializeGenericWithExistential{
-            .generic = getText(genericDecl->inner->getName()),
-            .location = context.loc});
+        if (sink)
+        {
+            sink->diagnose(Diagnostics::CannotSpecializeGenericWithExistential{
+                .generic = getText(genericDecl->inner->getName()),
+                .location = loc});
+        }
         return false;
     }
     return true;
+}
+
+bool SemanticsVisitor::checkGenericArgsOfOverloadCandidate(
+    OverloadResolveContext& context,
+    OverloadCandidate const& candidate)
+{
+    // A candidate of flavor `Generic` applies the generic to written arguments, as in
+    // `Box<IShape>`. A function candidate refers to the function through the application of its
+    // generic, whether the arguments are written or inferred, as in `first<IShape>`.
+    GenericDecl* genericDecl = nullptr;
+    Val::OperandView<Val> args;
+    switch (candidate.flavor)
+    {
+    case OverloadCandidate::Flavor::Generic:
+        genericDecl = candidate.item.declRef.as<GenericDecl>().getDecl();
+        args = tryGetGenericArguments(candidate.subst, genericDecl);
+        break;
+    case OverloadCandidate::Flavor::Func:
+        if (auto genericAppDeclRef = as<GenericAppDeclRef>(candidate.item.declRef.declRefBase))
+        {
+            genericDecl = genericAppDeclRef->getGenericDecl();
+            args = genericAppDeclRef->getArgs();
+        }
+        break;
+    default:
+        break;
+    }
+    if (!genericDecl)
+        return true;
+
+    return checkGenericArgs(genericDecl, args, context.loc, getSink());
 }
 
 Expr* SemanticsVisitor::CompleteOverloadCandidate(

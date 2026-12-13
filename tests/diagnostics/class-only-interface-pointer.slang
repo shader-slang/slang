@@ -38,6 +38,7 @@ interface IPlainAlone : IWrapper<IPlainAlone*>
 {
 }
 
+// A type that conforms to the interface, so that the interface is used.
 struct PlainImpl : IPlainAlone
 {
 }
