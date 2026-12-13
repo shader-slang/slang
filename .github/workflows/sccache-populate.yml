@@ -9,7 +9,7 @@ on:
       - .github/workflows/sccache-populate.yml
       - .github/actions/setup-llvm-from-gcs/action.yml
   schedule:
-    - cron: "*/30 * * * *" # Every 30 minutes
+    - cron: "0 */4 * * *" # Every 4 hours
   workflow_dispatch: # Allow manual trigger
 
 concurrency:

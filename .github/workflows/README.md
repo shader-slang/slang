@@ -241,7 +241,7 @@ not compete for the same runners.
 | Workflow                           | Cadence                            | Purpose                                                              |
 | ---------------------------------- | ---------------------------------- | -------------------------------------------------------------------- |
 | `ci-health.yml`                    | sub-hourly                         | Samples runner-cap saturation and publishes a health signal.         |
-| `sccache-populate.yml`             | sub-hourly, recipe changes, manual | Populates missing LLVM prebuilts, then warms Slang's shared sccache. |
+| `sccache-populate.yml`             | 4-hourly, on recipe change, manual | Populates missing LLVM prebuilts, then warms Slang's shared sccache. |
 | `ci-retry-yielded-bot.yml`         | hourly                             | Reruns bot CI runs that yielded their runner slot.                   |
 | `nightly-slang-coverage-test.yml`  | nightly                            | Full coverage run; publishes the report.                             |
 | `nightly-slang-sanitizer-test.yml` | nightly                            | Sanitizer run over the full test suite.                              |
