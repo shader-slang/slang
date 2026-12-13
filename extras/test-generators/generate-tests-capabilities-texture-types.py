@@ -493,37 +493,21 @@ Texture2DArray<float4> feedbackSamplerInput2DArray;
     if testInfo.requiredRenderFeature is not None:
         computeTestOptions = f" -render-feature {testInfo.requiredRenderFeature}"
 
-    # The runtime test of the fragment shader draws one quad. The vertex shader only places the
-    # vertices, and the fragment shader does the work of the test. `render-test` looks for the
-    # entry points `vertexMain` and `fragmentMain`.
+    # The runtime test of the fragment shader draws one triangle with three vertices. The vertex
+    # shader outputs fixed positions, so that the triangle covers the whole viewport.
+    # `render-test` looks for the entry points `vertexMain` and `fragmentMain`. It also sets the
+    # global buffer `Uniforms` of every graphics test, and it fails when the shader has no such
+    # buffer. So the shader declares the buffer, although the vertex shader does not use it.
     vertexEntrySource = """cbuffer Uniforms
 {
     float4x4 modelViewProjection;
 }
 
-struct AssembledVertex
-{
-    float3 position;
-    float3 color;
-    float2 uv;
-};
-
-struct VertexStageInput
-{
-    AssembledVertex assembledVertex : A;
-};
-
-struct VertexStageOutput
-{
-    float4 sv_position : SV_Position;
-};
-
 [shader("vertex")]
-VertexStageOutput vertexMain(VertexStageInput input)
+float4 vertexMain(uint vertexID : SV_VertexID) : SV_Position
 {
-    VertexStageOutput output;
-    output.sv_position = mul(modelViewProjection, float4(input.assembledVertex.position, 1.0));
-    return output;
+    float2 positions[3] = { float2(-1, -1), float2(3, -1), float2(-1, 3) };
+    return float4(positions[vertexID], 0.5, 1);
 }
 """
 
@@ -590,13 +574,20 @@ RWStructuredBuffer<int> outputBuffer;
 {additionalTestInput}
 {vertexEntrySource}
 [shader(\"fragment\")]
-float4 fragmentMain() : SV_Target
+float4 fragmentMain(float4 position : SV_Position) : SV_Target
 {{
 // POSITIVE-NOT: {{{{(error|warning).*}}}}:
 // POSITIVE-LABEL: {labelName}
 // POSITIVE-NOT: {{{{(error|warning).*}}}}:
 
 //NEGATIVE: error
+
+    // The triangle covers the whole viewport. Only the fragment of the pixel (0, 0) does the
+    // work, so that no two fragments write to the same element of the output buffer.
+    if (uint(position.x) != 0)
+        discard;
+    if (uint(position.y) != 0)
+        discard;
 
     int ret = 0;
     {getStatementsForTestOp(testInfo.testOp)}

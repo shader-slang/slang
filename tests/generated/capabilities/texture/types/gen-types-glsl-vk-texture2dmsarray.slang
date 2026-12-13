@@ -26,39 +26,28 @@ cbuffer Uniforms
     float4x4 modelViewProjection;
 }
 
-struct AssembledVertex
-{
-    float3 position;
-    float3 color;
-    float2 uv;
-};
-
-struct VertexStageInput
-{
-    AssembledVertex assembledVertex : A;
-};
-
-struct VertexStageOutput
-{
-    float4 sv_position : SV_Position;
-};
-
 [shader("vertex")]
-VertexStageOutput vertexMain(VertexStageInput input)
+float4 vertexMain(uint vertexID : SV_VertexID) : SV_Position
 {
-    VertexStageOutput output;
-    output.sv_position = mul(modelViewProjection, float4(input.assembledVertex.position, 1.0));
-    return output;
+    float2 positions[3] = { float2(-1, -1), float2(3, -1), float2(-1, 3) };
+    return float4(positions[vertexID], 0.5, 1);
 }
 
 [shader("fragment")]
-float4 fragmentMain() : SV_Target
+float4 fragmentMain(float4 position : SV_Position) : SV_Target
 {
 // POSITIVE-NOT: {{(error|warning).*}}:
 // POSITIVE-LABEL: main
 // POSITIVE-NOT: {{(error|warning).*}}:
 
 //NEGATIVE: error
+
+    // The triangle covers the whole viewport. Only the fragment of the pixel (0, 0) does the
+    // work, so that no two fragments write to the same element of the output buffer.
+    if (uint(position.x) != 0)
+        discard;
+    if (uint(position.y) != 0)
+        discard;
 
     int ret = 0;
     ret = int((texHandle.Load(int4(0, 0, 0, 0))).x);
