@@ -81,16 +81,18 @@ using Slang_FuncType = TResult(SLANG_MCALL*)(Args...);
 // different threads, as the COM references that a program hands to its host can be.
 //
 // A class has no subclasses, so the class of a reference of class type is known wherever the
-// reference is used, and a release of it names the destroy function that the compiler generated
-// for that class. A value of a class-only interface type is a reference to an object whose
-// class is known only when the program runs. Generated code holds such a reference as a
-// `SlangObjectHeader*` and asks the type information of the object for what depends on the
-// class: the destroy function, and the ID by which a call through the interface picks the
+// reference is used. A value of a class-only interface type is a reference to an object whose
+// class is known only when the program runs, and generated code holds such a reference as a
+// `SlangObjectHeader*`. What depends on the class of an object comes from the type information
+// of the object, for a reference of either kind: the destroy function that a release runs when
+// it drops the last reference, and the ID by which a call through an interface picks the
 // implementation to run.
 struct SlangObjectHeader;
 
 typedef void (*SlangDestroyObjectFunc)(SlangObjectHeader* object);
 
+// The run-time type information of a class. `slang_allocObject` holds one constant record for
+// each class, and every object of the class points to that record for as long as it lives.
 struct SlangTypeInfo
 {
     // The destroy function of the class, adapted to take the object header.

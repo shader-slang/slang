@@ -63,8 +63,8 @@ class Tag : ILabel
 // IR-LABEL: nameHint("makeShape")
 // IR: func %makeShape{{.*}}: Func(ObjectRef, Int)
 // IR: [[CIRCLE:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Circle){{.*}}= call
-// IR-NEXT: : ObjectRef{{.*}}= castObjectRef([[CIRCLE]])
-// IR-NEXT: return_val(
+// IR-NEXT: [[RESULT:%[0-9a-zA-Z_]+]]{{.*}}: ObjectRef{{.*}}= castObjectRef([[CIRCLE]])
+// IR-NEXT: return_val([[RESULT]])
 //
 // CPP: slang_allocObject<Circle{{[_0-9]*}}, &Circle{{.*}}destroy{{[_0-9]*}}, {{[0-9]+}}U>()
 // CPP: static SlangObjectHeader* makeShape{{[_0-9]*}}(

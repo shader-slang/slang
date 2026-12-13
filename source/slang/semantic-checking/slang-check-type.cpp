@@ -258,17 +258,28 @@ Type* SemanticsVisitor::InstantiateGenericType(
     return DeclRefType::create(m_astBuilder, innerDeclRef);
 }
 
-bool isManagedType(Type* type)
+bool isManagedType(SemanticsVisitor* visitor, Type* type)
 {
     if (auto declRefValueType = as<DeclRefType>(type))
     {
         auto decl = declRefValueType->getDeclRef().getDecl();
         if (as<ClassDecl>(decl))
             return true;
-        if (as<InterfaceDecl>(decl) && decl->findModifier<ComInterfaceAttribute>())
-            return true;
-        if (decl->hasModifier<ClassOnlyInterfaceModifier>())
-            return true;
+        if (auto interfaceDecl = as<InterfaceDecl>(decl))
+        {
+            if (interfaceDecl->findModifier<ComInterfaceAttribute>())
+                return true;
+
+            // A pointer type can come before the interface, as in `void f(IShape* p)` followed by
+            // `interface IShape : IClass {}`, so `isClassOnlyInterface` checks the bases of the
+            // interface first. An interface whose bases are being checked names the pointer among
+            // those bases (`interface IFoo : IBar<IFoo*>`), and asking it would report a cycle.
+            const bool areBasesBeingChecked =
+                interfaceDecl->checkState.isBeingChecked() &&
+                !interfaceDecl->isChecked(DeclCheckState::ReadyForLookup);
+            if (!areBasesBeingChecked && visitor->isClassOnlyInterface(interfaceDecl))
+                return true;
+        }
     }
     return false;
 }
@@ -455,7 +466,7 @@ bool SemanticsVisitor::CoerceToProperTypeImpl(
     // We don't allow pointers to managed types.
     if (auto ptrType = as<PtrType>(result))
     {
-        if (isManagedType(ptrType->getValueType()))
+        if (isManagedType(this, ptrType->getValueType()))
         {
             getSink()->diagnose(
                 Diagnostics::CannotDefinePtrTypeToManagedResource{.typeExp = typeExp.exp});
