@@ -1,5 +1,22 @@
 // slang-ir-lower-defer.cpp
 
+// This pass replaces every `IRDefer` by copies of the deferred code.
+//
+// A `defer` statement is a `defer(body, merge, scopeEnd)` terminator: `body` is the first block
+// of the deferred code, `merge` is the block where the code behind the statement continues, and
+// `scopeEnd` is the end block of the enclosing scope. The deferred code has to run whenever
+// control leaves the region of the `defer`: the blocks that run while it is pending, which are
+// `merge` and the blocks that `merge` dominates, without the blocks behind `scopeEnd`. The pass
+// copies the body in front of every exit of the region (an `Abort`, a `return`, `discard` or
+// `throw`, or a branch to a block outside the region), replaces the `defer` by a branch to
+// `merge`, and removes the body.
+//
+// The pass lowers the `defer`s of a function in postorder of their blocks. A `defer` is then
+// lowered after the `defer`s behind it, whose copies end up in front of its own and run first,
+// and after the `defer`s inside its body. A function can have thousands of `defer`s, because
+// every local variable that may hold a class reference is one, so the pass reuses its control
+// flow analysis from one `defer` to the next (see `DeferLoweringContext`).
+
 #include "slang-ir-lower-defer.h"
 
 #include "slang-ir-dominators.h"
@@ -19,7 +36,7 @@ struct DeferLoweringContext : InstPassBase
     /// of the scope identifies.
     struct DeferScope : RefObject
     {
-        /// The blocks that control reaches from the end block of the scope.
+        /// The end block of the scope and the blocks that `findSuccessorBlocks` reaches from it.
         HashSet<IRBlock*> blocksAfterScope;
 
         /// The merge block of the `defer` of the scope that was lowered last, or null when the
@@ -177,6 +194,9 @@ struct DeferLoweringContext : InstPassBase
         scopes.clear();
     }
 
+    /// Return `block` and the blocks that control reaches from it without entering a block that
+    /// comes after `block` in postorder, so that the back edge of a loop around `block` does not
+    /// lead the search into the code in front of `block`.
     HashSet<IRBlock*> findSuccessorBlocks(IRBlock* block)
     {
         HashSet<IRBlock*> successorBlocksSet;

@@ -225,6 +225,8 @@ int switchCases(int which)
 
 // ## Local variables of a class type
 
+// Prints `+id` when it is created and `-id` when it is released, so that the output shows the
+// order in which the variables of a function are released.
 class Guard
 {
     int id;
@@ -319,6 +321,7 @@ int localsInDeferBody(int stop)
     return 1001;
 }
 
+// The error that `localsAndErrors` throws to leave its scopes.
 enum Failure
 {
     Bad
