@@ -935,6 +935,23 @@ static IRStructField* findAddressedField(IRFieldAddress* fieldAddress)
     return findStructField(aggregateType, as<IRStructKey>(fieldAddress->getField()));
 }
 
+// Return whether `func` is the destroy function of a class, which runs when the last reference
+// to an instance of the class is released.
+static bool isObjectDestroyFunc(IRFunc* func)
+{
+    // No instruction calls the destroy function; the class names it with a decoration:
+    //
+    //     [ObjectDestroyFunctionDecoration(%SomeClass_destroy)]
+    //     class %SomeClass { ... }
+    //
+    for (auto use = func->firstUse; use; use = use->nextUse)
+    {
+        if (as<IRObjectDestroyFunctionDecoration>(use->getUser()))
+            return true;
+    }
+    return false;
+}
+
 // Parent context for the full type-flow pass.
 struct TypeFlowSpecializationContext
 {
@@ -1686,7 +1703,10 @@ struct TypeFlowSpecializationContext
                 break;
             }
         }
-        return false;
+
+        // The destroy function of a class runs without a call in the module, so we analyze and
+        // lower it, and the deinitializer that it calls, the same way as an entry point.
+        return isObjectDestroyFunc(func);
     }
 
     // Seed propagation info for module-scope interface parameters. Their derived

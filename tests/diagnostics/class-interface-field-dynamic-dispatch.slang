@@ -28,6 +28,7 @@ struct Circle : IShape
     int area() { return r * r * 3; }
 }
 
+// Both a reference to a `Square` and a `Circle` value are stored into `shape`.
 class Holder
 {
     IShape shape;

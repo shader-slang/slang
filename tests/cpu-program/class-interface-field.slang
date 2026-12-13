@@ -17,6 +17,7 @@ interface IShape
     int area();
 }
 
+// `Circle` and `Rect` are structs, so a field of type `IShape` holds a copy of the value.
 struct Circle : IShape
 {
     int r;
@@ -30,6 +31,7 @@ struct Rect : IShape
     int area() { return w * h; }
 }
 
+// `Square` is a class, so a field of type `IShape` holds a reference to an instance of it.
 class Square : IShape
 {
     int side;
@@ -125,6 +127,53 @@ int totalArea(Gallery gallery)
     return total;
 }
 
+// Returns a `Rect` for a positive `s` and a `Circle` otherwise.
+[noinline]
+IShape makeShape(int s)
+{
+    if (s > 0)
+    {
+        Rect r;
+        r.w = s;
+        r.h = 3;
+        return r;
+    }
+    Circle c;
+    c.r = 2;
+    return c;
+}
+
+// The deinitializer of a class runs when the last reference to an instance is released, and no
+// call in the program names it. The calls through interface values in it are specialized like
+// the calls in any other function: the ones through the fields of the object see the types that
+// the program stores into the fields, and the one through a local value is dispatched on it.
+class Announcer
+{
+    int size;
+    IShape shape;
+    IShape square;
+
+    __init(int s)
+    {
+        size = s;
+        shape = makeShape(s);
+        square = new Square(s + 1);
+    }
+
+    __deinit
+    {
+        printf("deinit: %d %d %d\n", shape.area(), square.area(), makeShape(size - 1).area());
+    }
+}
+
+// Creates an `Announcer` and drops the only reference to it, which runs the deinitializer.
+[noinline]
+void announce(int s)
+{
+    let announcer = new Announcer(s);
+    printf("before deinit: %d\n", announcer.shape.area());
+}
+
 [noinline]
 void run()
 {
@@ -140,6 +189,9 @@ void run()
 
     let gallery = new Gallery(2);
     printf("gallery: %d\n", totalArea(gallery));
+
+    announce(2);
+    announce(0);
 }
 
 export __extern_cpp int main()

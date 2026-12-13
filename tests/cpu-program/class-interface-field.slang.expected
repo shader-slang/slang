@@ -7,5 +7,9 @@ circle: 12
 after store through parameter: 3
 square: 162
 gallery: 22
+before deinit: 6
+deinit: 6 9 3
+before deinit: 12
+deinit: 12 1 12
 live objects at the end: 0
 }
