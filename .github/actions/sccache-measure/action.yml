@@ -1,0 +1,134 @@
+name: Measure sccache size
+description: >-
+  Measurement only, not for merge. The "reset" mode makes a build start with an
+  empty sccache directory and no size limit. The build keeps its CI settings.
+  The "report" mode records how large the sccache data is after the build.
+
+inputs:
+  mode:
+    description: "reset or report"
+    required: true
+  name:
+    description: "Name of the build (report mode); used in the artifact name"
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Reset sccache (before the build)
+      if: inputs.mode == 'reset'
+      shell: bash
+      run: |
+        dir="${sccache_cache_dir:-${SCCACHE_DIR:-}}"
+        if [[ -z "$dir" ]]; then
+          echo "::error::The sccache directory is not set; run setup-sccache first"
+          exit 1
+        fi
+        if command -v cygpath &> /dev/null; then dir="$(cygpath -u "$dir")"; fi
+        # A self-hosted runner can keep an sccache server from an earlier job.
+        # That server has the old directory and the old size limit.
+        sccache --stop-server || true
+        echo "Removing the old content of $dir"
+        rm -rf "${dir:?}"/* || true
+        # A limit that no build can reach, so that sccache evicts nothing.
+        echo "SCCACHE_CACHE_SIZE=200G" >> "$GITHUB_ENV"
+
+    - name: Report the sccache size (after the build)
+      if: inputs.mode == 'report'
+      shell: bash
+      env:
+        INPUT_NAME: ${{ inputs.name }}
+      run: |
+        dir="${sccache_cache_dir:-${SCCACHE_DIR:-}}"
+        out="${RUNNER_TEMP:-/tmp}/sccache-size"
+        if command -v cygpath &> /dev/null; then
+          dir="$(cygpath -u "$dir")"
+          out="$(cygpath -u "$out")"
+        fi
+        mkdir -p "$out"
+        name="$INPUT_NAME"
+
+        sccache --show-stats --stats-format json > "$out/stats.json" || echo '{}' > "$out/stats.json"
+        sccache --show-stats > "$out/stats.txt" || true
+
+        have_zstd=false
+        if command -v zstd &> /dev/null; then have_zstd=true; fi
+
+        # Size of the tar stream of the given entries, as a byte count. The
+        # GitHub cache stores a zstd-compressed tar of the directory, so the
+        # zstd size is the size that counts against the 10 GB limit.
+        tar_bytes() { tar -cf - -C "$dir" "$@" 2> /dev/null | wc -c | tr -d ' '; }
+        zst_bytes() {
+          if [[ "$have_zstd" == true ]]; then
+            tar -cf - -C "$dir" "$@" 2> /dev/null | zstd -3 -T0 -q | wc -c | tr -d ' '
+          else
+            echo -1
+          fi
+        }
+
+        total_tar=$(tar_bytes .)
+        total_zst=$(zst_bytes .)
+
+        # One line for each top-level entry. Compiled objects live in the
+        # 16 one-letter directories; everything else is a cache of the
+        # preprocessor (direct mode) or a helper file.
+        entries="$out/entries.txt"
+        : > "$entries"
+        obj_tar=0
+        obj_zst=0
+        for entry in $(ls -A "$dir"); do
+          t=$(tar_bytes "$entry")
+          z=$(zst_bytes "$entry")
+          echo "$entry tar=$t zstd=$z" >> "$entries"
+          if [[ "$entry" =~ ^[0-9a-f]$ ]]; then
+            obj_tar=$((obj_tar + t))
+            if [[ "$z" -ge 0 ]]; then obj_zst=$((obj_zst + z)); fi
+          fi
+        done
+
+        files=$(find "$dir" -type f | wc -l | tr -d ' ')
+
+        report="$out/report.json"
+        {
+          printf '{\n'
+          printf '  "name": "%s",\n' "$name"
+          printf '  "runner_os": "%s",\n' "${RUNNER_OS:-}"
+          printf '  "runner_arch": "%s",\n' "${RUNNER_ARCH:-}"
+          printf '  "files": %s,\n' "$files"
+          printf '  "total_tar_bytes": %s,\n' "$total_tar"
+          printf '  "total_zstd_bytes": %s,\n' "$total_zst"
+          printf '  "objects_tar_bytes": %s,\n' "$obj_tar"
+          printf '  "objects_zstd_bytes": %s,\n' "$obj_zst"
+          printf '  "zstd_available": %s\n' "$have_zstd"
+          printf '}\n'
+        } > "$report"
+
+        echo "===== sccache size report: $name ====="
+        cat "$report"
+        echo "----- top-level entries -----"
+        cat "$entries"
+        echo "SCCACHE_SIZE_REPORT $(tr -d '\n ' < "$report")"
+
+        {
+          echo "### sccache size: $name"
+          echo ""
+          echo "| What | MiB |"
+          echo "|---|---|"
+          echo "| Whole directory, tar | $((total_tar / 1048576)) |"
+          echo "| Whole directory, tar + zstd (what the GitHub cache stores) | $((total_zst / 1048576)) |"
+          echo "| Compiled objects only, tar | $((obj_tar / 1048576)) |"
+          echo "| Compiled objects only, tar + zstd | $((obj_zst / 1048576)) |"
+          echo "| Files | $files |"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload the sccache size report
+      if: inputs.mode == 'report'
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      continue-on-error: true
+      with:
+        name: sccache-size-${{ inputs.name }}
+        path: ${{ runner.temp }}/sccache-size
+        overwrite: true
+        retention-days: 7
+        if-no-files-found: warn

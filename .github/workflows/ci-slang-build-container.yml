@@ -106,6 +106,12 @@ jobs:
         with:
           platform: linux
 
+      # Measurement only: start from an empty sccache directory with no size limit.
+      - name: Reset sccache for the size measurement
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: reset
+
       - name: Setup LLVM from GCS
         uses: ./.github/actions/setup-llvm-from-gcs
         with:
@@ -158,6 +164,14 @@ jobs:
             echo "⚠️ render-test-tool may not have CUDA linked"
             ldd build/${cmake_config}/lib/librender-test-tool.so 2>/dev/null || true
           fi
+
+      # Measurement only: record the size of the sccache data.
+      - name: Report the sccache size
+        if: always()
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: report
+          name: linux-gcc-x86_64-${{ inputs.config }}
 
       - name: Verify Vulkan-Headers was not fetched
         run: |

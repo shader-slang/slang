@@ -1,0 +1,180 @@
+# Measurement only. Do not merge.
+#
+# This workflow builds every configuration that CI saves in the GitHub Actions
+# cache, and records how much sccache data each build produces. Each build
+# starts with an empty sccache directory and an unlimited cache size. The
+# builds use the settings of the CI: the Slang sources are not cached on Linux
+# and macOS (SLANG_INTERNAL_CACHE_SLANG_SOURCES is OFF), and Windows keeps
+# /d1trimfile. The numbers are the size of a cold populate build.
+#
+# Run it from a draft pull request: the main CI workflow skips draft pull
+# requests, so only these builds run.
+name: Measure sccache size
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build ${{ matrix.os }}-${{ matrix.platform }}${{ matrix.sccache-key-suffix }}-${{ matrix.config }}
+    uses: ./.github/workflows/ci-slang-build.yml
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: linux, compiler: gcc, platform: aarch64, config: debug, runs-on: '["ubuntu-24.04-arm"]', build-llvm: true, osx-architectures: "", sccache-key-suffix: "", artifact-name-suffix: ""}
+          - {os: linux, compiler: gcc, platform: aarch64, config: release, runs-on: '["ubuntu-24.04-arm"]', build-llvm: true, osx-architectures: "", sccache-key-suffix: "", artifact-name-suffix: ""}
+          - {os: macos, compiler: clang, platform: aarch64, config: debug, runs-on: '["macos-latest"]', build-llvm: true, osx-architectures: "", sccache-key-suffix: "", artifact-name-suffix: ""}
+          - {os: macos, compiler: clang, platform: aarch64, config: release, runs-on: '["macos-latest"]', build-llvm: true, osx-architectures: "", sccache-key-suffix: "", artifact-name-suffix: ""}
+          - {os: macos, compiler: clang, platform: x86_64, config: debug, runs-on: '["macos-latest"]', build-llvm: false, osx-architectures: x86_64, sccache-key-suffix: "", artifact-name-suffix: ""}
+          - {os: macos, compiler: clang, platform: x86_64, config: release, runs-on: '["macos-latest"]', build-llvm: false, osx-architectures: x86_64, sccache-key-suffix: "", artifact-name-suffix: ""}
+          - {os: macos, compiler: clang, platform: aarch64, config: debug, runs-on: '["xcode-27"]', build-llvm: false, osx-architectures: "arm64;x86_64", sccache-key-suffix: -macos27-universal, artifact-name-suffix: -macos-27}
+          - {os: macos, compiler: clang, platform: aarch64, config: release, runs-on: '["xcode-27"]', build-llvm: false, osx-architectures: "arm64;x86_64", sccache-key-suffix: -macos27-universal, artifact-name-suffix: -macos-27}
+          - {os: windows, compiler: cl, platform: x86_64, config: debug, runs-on: '["Windows", "self-hosted", "build"]', build-llvm: true, osx-architectures: "", sccache-key-suffix: "", artifact-name-suffix: ""}
+          - {os: windows, compiler: cl, platform: x86_64, config: release, runs-on: '["Windows", "self-hosted", "build"]', build-llvm: true, osx-architectures: "", sccache-key-suffix: "", artifact-name-suffix: ""}
+          - {os: windows, compiler: cl, platform: aarch64, config: debug, runs-on: '["windows-11-vs2026-arm"]', build-llvm: true, osx-architectures: "", sccache-key-suffix: "", artifact-name-suffix: ""}
+          - {os: windows, compiler: cl, platform: aarch64, config: release, runs-on: '["windows-11-vs2026-arm"]', build-llvm: true, osx-architectures: "", sccache-key-suffix: "", artifact-name-suffix: ""}
+    with:
+      os: ${{ matrix.os }}
+      compiler: ${{ matrix.compiler }}
+      platform: ${{ matrix.platform }}
+      config: ${{ matrix.config }}
+      runs-on: ${{ matrix.runs-on }}
+      build-llvm: ${{ matrix.build-llvm }}
+      osx-architectures: ${{ matrix.osx-architectures }}
+      sccache-key-suffix: ${{ matrix.sccache-key-suffix }}
+      artifact-name-suffix: ${{ matrix.artifact-name-suffix }}
+
+  build-linux-x86_64:
+    name: build linux-x86_64-${{ matrix.config }}
+    uses: ./.github/workflows/ci-slang-build-container.yml
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [debug, release]
+    with:
+      config: ${{ matrix.config }}
+      runs-on: '["ubuntu-22.04"]'
+
+  static:
+    name: static ${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.config }}
+    uses: ./.github/workflows/ci-slang-static.yml
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: linux, compiler: gcc, platform: aarch64, config: debug, runs-on: '["ubuntu-24.04-arm"]'}
+          - {os: linux, compiler: gcc, platform: aarch64, config: release, runs-on: '["ubuntu-24.04-arm"]'}
+          - {os: macos, compiler: clang, platform: aarch64, config: debug, runs-on: '["macos-latest"]'}
+          - {os: macos, compiler: clang, platform: aarch64, config: release, runs-on: '["macos-latest"]'}
+          - {os: windows, compiler: cl, platform: x86_64, config: debug, runs-on: '["windows-2022"]'}
+          - {os: windows, compiler: cl, platform: x86_64, config: release, runs-on: '["windows-2022"]'}
+    with:
+      os: ${{ matrix.os }}
+      compiler: ${{ matrix.compiler }}
+      platform: ${{ matrix.platform }}
+      config: ${{ matrix.config }}
+      runs-on: ${{ matrix.runs-on }}
+
+  sanitizer:
+    uses: ./.github/workflows/ci-slang-sanitizer.yml
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    with:
+      runs-on: '["ubuntu-22.04"]'
+
+  summary:
+    name: Collect the sccache sizes
+    needs: [build, build-linux-x86_64, static, sanitizer]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the size reports
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: sccache-size-*
+          path: sizes
+
+      - name: Write the table
+        shell: python
+        run: |
+          import glob
+          import json
+          import os
+
+          MIB = 1024 * 1024
+          rows = []
+          for report_path in sorted(glob.glob("sizes/*/report.json")):
+              directory = os.path.dirname(report_path)
+              with open(report_path) as handle:
+                  report = json.load(handle)
+              try:
+                  with open(os.path.join(directory, "stats.json")) as handle:
+                      raw = json.load(handle)
+              except (OSError, ValueError):
+                  raw = {}
+              stats = raw.get("stats", raw)
+              rows.append({
+                  "name": report["name"],
+                  "objects_zstd": report["objects_zstd_bytes"],
+                  "total_zstd": report["total_zstd_bytes"],
+                  "total_tar": report["total_tar_bytes"],
+                  "files": report["files"],
+                  "requests": stats.get("compile_requests"),
+                  "executed": stats.get("requests_executed"),
+                  "writes": stats.get("cache_writes"),
+                  "not_cacheable": stats.get("non_cacheable_compilations"),
+                  "sccache_size": raw.get("cache_size"),
+              })
+
+          def mib(value):
+              return "n/a" if value is None else f"{value / MIB:,.0f}"
+
+          lines = [
+              "| Build | Stored (tar+zstd) MiB | Objects only MiB | Directory (tar) MiB | Files | Compile requests | Executed | Cache writes | Not cacheable |",
+              "|---|---|---|---|---|---|---|---|---|",
+          ]
+          for row in rows:
+              lines.append(
+                  f"| `{row['name']}` | {mib(row['total_zstd'])} | {mib(row['objects_zstd'])} | "
+                  f"{mib(row['total_tar'])} | {row['files']} | {row['requests']} | "
+                  f"{row['executed']} | {row['writes']} | {row['not_cacheable']} |"
+              )
+          total_zstd = sum(r["total_zstd"] for r in rows)
+          lines.append(f"| **Total ({len(rows)} builds)** | **{mib(total_zstd)}** | | | | | | | |")
+          text = "\n".join(lines)
+          print(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as handle:
+              handle.write("## sccache size of one cold build, CI settings\n\n")
+              handle.write(text + "\n")
+          with open("sccache-size-all.json", "w") as handle:
+              json.dump(rows, handle, indent=2)
+
+      - name: Upload the combined report
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: sccache-size-all-combined
+          path: sccache-size-all.json
+          retention-days: 14

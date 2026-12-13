@@ -99,6 +99,12 @@ jobs:
           restore-keys: |
             sccache-linux-clang-18-x86_64-asan-v2-
 
+      # Measurement only: start from an empty sccache directory with no size limit.
+      - name: Reset sccache for the size measurement
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: reset
+
       - name: Setup LLVM from GCS
         uses: ./.github/actions/setup-llvm-from-gcs
         with:
@@ -169,6 +175,14 @@ jobs:
             echo "sccache statistics (post-build):"
             sccache --show-stats || true
           fi
+
+      # Measurement only: record the size of the sccache data.
+      - name: Report the sccache size
+        if: always()
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: report
+          name: linux-clang-18-x86_64-asan
 
       - name: Save sccache cache
         if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)

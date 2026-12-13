@@ -124,6 +124,12 @@ jobs:
         with:
           platform: ${{ inputs.os }}
 
+      # Measurement only: start from an empty sccache directory with no size limit.
+      - name: Reset sccache for the size measurement
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: reset
+
       - name: Setup
         uses: ./.github/actions/common-setup
         with:
@@ -300,6 +306,14 @@ jobs:
             echo "📊 ccache statistics (post-build):"
             ccache --show-stats || true
           fi
+
+      # Measurement only: record the size of the sccache data.
+      - name: Report the sccache size
+        if: always()
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: report
+          name: ${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}${{ inputs.sccache-key-suffix }}-${{ inputs.config }}
 
       - name: Verify macOS binaries contain the requested architectures
         if: inputs.osx-architectures != ''
