@@ -24,7 +24,9 @@ interface IValue
     int get();
 }
 
-// `get` returns the size of `T`, which tells the specializations of `Wrapper` apart at run time.
+// `get` returns the size of `T`. The three tuples of three `int`s have the same size, so the output
+// does not show which of their specializations ran; two of them that share a linkage name show up
+// as the "duplicate type conformance sequential ID" error instead.
 struct Wrapper<T> : IValue
 {
     T value;
