@@ -1401,9 +1401,10 @@ struct ExplicitOwnershipPass
         List<IRGlobalVar*> globalVarsWithoutInitializer;
         for (auto inst : m_module->getGlobalInsts())
         {
-            // A module can hold COM references without declaring a class, when the objects
-            // behind them come from native code.
-            if (as<IRClassDataType>(inst) || as<IRComPtrType>(inst))
+            // A module can hold counted references without declaring a class: a COM reference
+            // to an object that native code implements, or an `ObjectRef` that an exported
+            // function receives from its caller.
+            if (as<IRClassDataType>(inst) || as<IRComPtrType>(inst) || as<IRObjectRefType>(inst))
                 hasCountedReferenceType = true;
             else if (auto func = as<IRFunc>(inst))
             {
