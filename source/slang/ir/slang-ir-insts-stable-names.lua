@@ -915,8 +915,12 @@ return {
 	["mapComposite"] = 939,
 	["Decoration.loopIndependentIterations"] = 940,
 	["Type.ClassRef"] = 941,
-	["Type.ObjectRef"] = 942,
-	["castObjectRef"] = 943,
-	["getObjectTypeID"] = 944,
-	["Decoration.ClassOnlyInterface"] = 945
+	["Type.TempScope"] = 942,
+	["beginTempScope"] = 943,
+	["holdLifetimeInTempScope"] = 944,
+	["endTempScope"] = 945,
+	["Type.ObjectRef"] = 946,
+	["castObjectRef"] = 947,
+	["getObjectTypeID"] = 948,
+	["Decoration.ClassOnlyInterface"] = 949
 }

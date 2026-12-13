@@ -359,6 +359,9 @@ int sumCounts(ICounter counters[3])
 [noinline]
 void testStorage()
 {
+    // A temporary keeps its object alive until the end of the full expression that creates it.
+    printf("temporary %d\n", makeCounter(1, 5).count);
+
     // Local variables and function results.
     ICounter a = makeCounter(0, 1);
     ICounter b = makeCounter(1, 1);

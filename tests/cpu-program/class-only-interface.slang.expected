@@ -22,6 +22,8 @@ size 2, top -1, first 7, name 2, popped 20
 capacity 4 8
 live objects: 0
 storage
+temporary 5
+  destroy DoubleCounter 5
 locals 2 10
 struct field 3 7
 tuple element 12

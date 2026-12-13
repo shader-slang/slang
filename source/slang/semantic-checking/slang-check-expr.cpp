@@ -50,6 +50,10 @@ void SemanticsContext::ExprLocalScope::addBinding(LetExpr* binding)
     {
         SLANG_ASSERT(m_outerMostBinding);
 
+        // The inner-most binding has no body until the scope wraps an expression, and the
+        // scope takes no binding after that.
+        SLANG_ASSERT(!m_innerMostBinding->body);
+
         // If we already have bindings, then `binding`
         // will become the new inner-most binding.
         //
@@ -63,6 +67,20 @@ void SemanticsContext::ExprLocalScope::addBinding(LetExpr* binding)
     while (auto letExpr = as<LetExpr>(expr))
         expr = letExpr->body;
     return expr;
+}
+
+Expr* SemanticsContext::ExprLocalScope::wrapWithBindings(Expr* expr)
+{
+    if (!m_outerMostBinding)
+        return expr;
+
+    // A scope wraps only one expression, so the inner-most binding has no body yet.
+    SLANG_ASSERT(!m_innerMostBinding->body);
+
+    for (auto binding = m_outerMostBinding; binding; binding = as<LetExpr>(binding->body))
+        binding->type = expr->type;
+    m_innerMostBinding->body = expr;
+    return m_outerMostBinding;
 }
 
 Expr* SemanticsContext::ExprLocalScope::hoistBindings(ASTBuilder* astBuilder, Expr* expr)
@@ -2399,32 +2417,7 @@ Expr* SemanticsVisitor::_CheckTerm(Expr* term)
     if (IsErrorExpr(checkedTerm))
         return checkedTerm;
 
-    LetExpr* outerMostBinding = exprLocalScope.getOuterMostBinding();
-    if (!outerMostBinding)
-    {
-        return checkedTerm;
-    }
-
-    LetExpr* binding = outerMostBinding;
-    auto type = checkedTerm->type;
-    while (binding)
-    {
-        binding->type = type;
-
-        if (const auto body = binding->body)
-        {
-            binding = as<LetExpr>(body);
-            SLANG_ASSERT(binding);
-            continue;
-        }
-        else
-        {
-            binding->body = checkedTerm;
-            break;
-        }
-    }
-
-    return outerMostBinding;
+    return exprLocalScope.wrapWithBindings(checkedTerm);
 }
 
 Expr* SemanticsVisitor::CreateErrorExpr(Expr* expr)

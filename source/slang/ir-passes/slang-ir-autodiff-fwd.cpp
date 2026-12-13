@@ -2814,9 +2814,14 @@ struct ForwardDiffTranslationContext
         case kIROp_CreateExistentialObject:
             return translateNonDiffInst(builder, origInst);
 
-            // A `keepAliveUntilHere` marks where a local variable goes out of scope and
-            // computes nothing, so the primal code keeps it and it has no derivative.
+            // A `keepAliveUntilHere` marks where a local variable goes out of scope, and the
+            // instructions of a temp scope say how long the temporaries of a full expression
+            // stay alive. They compute nothing, so the primal code keeps them and they have
+            // no derivative.
         case kIROp_KeepAliveUntilHere:
+        case kIROp_BeginTempScope:
+        case kIROp_HoldLifetimeInTempScope:
+        case kIROp_EndTempScope:
             return translateNonDiffInst(builder, origInst);
 
         case kIROp_StructKey:

@@ -5772,6 +5772,11 @@ ${
         const char* glslIntrinsicOffset = "$cimageLoad($0, ($1)+($2))$z";
         const char* glslIntrinsicMS = "$cimageLoad($0, $1, $2)$z";
         const char* glslIntrinsicMSOffset = "$cimageLoad($0, ($1)+($3), $2)$z";
+        // GLSL emits a rasterizer-ordered texture as a plain `image`, whose ordered access also
+        // needs the fragment shader interlock extension.
+        const char* glslImageRequirement = access == kCoreModule_ResourceAccessRasterizerOrdered
+            ? "[require(glsl, GL_ARB_shader_image_load_store, GL_ARB_fragment_shader_interlock)]"
+            : "[require(glsl, GL_ARB_shader_image_load_store)]";
 $}
 
 __generic<T:ITexelElement, Shape: __ITextureShape, let isArray:int, let sampleCount:int, let isShadow:int, let format:int>
@@ -5790,7 +5795,7 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
     [__readNone]
     [ForceInline]
     [require(cpp_cuda_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     T Load(vector<int, Shape.dimensions+isArray> location)
     {
         __target_switch
@@ -5921,7 +5926,7 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
     [__readNone]
     [ForceInline]
     [require(cpp_hlsl_spirv, texture_sm_4_1)]
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     T Load(vector<int, Shape.dimensions+isArray> location, vector<int, Shape.dimensions+isArray> offset)
     {
         __target_switch
@@ -5958,7 +5963,7 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
     ${
         } // if (access != kCoreModule_ResourceAccessWriteOnly)
     $}
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     void __glslImageStore(vector<int, Shape.dimensions+isArray> location, T value)
     {
         __intrinsic_asm "imageStore($0, $1, $V2)";
@@ -6075,7 +6080,7 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
         {
     $}
     [require(cpp_cuda_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     __subscript(vector<uint, Shape.dimensions+isArray> location) -> T
     {
         [__readNone]
@@ -6137,7 +6142,7 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
     [__readNone]
     [ForceInline]
     [require(cpp_hlsl_spirv_wgsl, texture_sm_4_1_compute_fragment)]
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex)
     {
         __target_switch
@@ -6163,7 +6168,7 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
     [__readNone]
     [ForceInline]
     [require(cpp_hlsl_spirv, texture_sm_4_1_compute_fragment)]
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex, vector<int, Shape.dimensions+isArray> offset)
     {
         __target_switch
@@ -6197,7 +6202,7 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
         }
     }
 
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     void __glslImageStore(vector<int, Shape.dimensions+isArray> location, int sampleIndex, T value)
     {
         __intrinsic_asm "imageStore($0, $1, $2, $V3)";
@@ -6206,7 +6211,7 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
     // Metal is in the target list so that a write to a multisampled texture reports error E41404
     // ("cannot write to multisampled texture") instead of a generic unavailable-feature error.
     [require(cpp_hlsl_metal_spirv_wgsl, texture_sm_4_1_compute_fragment)]
-    [require(glsl, GL_ARB_shader_image_load_store)]
+    $(glslImageRequirement)
     __subscript(vector<uint, Shape.dimensions+isArray> location, int sampleIndex) -> T
     {
         [__readNone]
