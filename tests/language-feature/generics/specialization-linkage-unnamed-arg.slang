@@ -8,10 +8,14 @@
 // the display names of the arguments is therefore the same for the specializations in each pair.
 // Their witness tables then share one sequential ID, and the compiler reports "duplicate type
 // conformance sequential ID" for the `createDynamicObject` call.
+//
+// `Tuple<Tuple<int, int>, int>` and `Tuple<Tuple<int, int, int>>` have the same element types in
+// the same order and differ only in how the elements are grouped, so the digest also has to cover
+// where each tuple ends.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
-//TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0], stride=4)
+//TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0], stride=4)
 RWStructuredBuffer<int> outputBuffer;
 
 [anyValueSize(16)]
@@ -48,6 +52,16 @@ IValue make(int kind)
         }
     case 2:
         {
+            Wrapper<Tuple<Tuple<int, int>, int>> pairAndOne = {};
+            return pairAndOne;
+        }
+    case 3:
+        {
+            Wrapper<Tuple<Tuple<int, int, int>>> nestedTriple = {};
+            return nestedTriple;
+        }
+    case 4:
+        {
             Pack<int> one = {};
             return one;
         }
@@ -66,19 +80,23 @@ void computeMain()
     outputBuffer[0] = make(0).get();
     // CHECK-NEXT: 12
     outputBuffer[1] = make(1).get();
-    // CHECK-NEXT: 100
+    // CHECK-NEXT: 12
     outputBuffer[2] = make(2).get();
-    // CHECK-NEXT: 200
+    // CHECK-NEXT: 12
     outputBuffer[3] = make(3).get();
+    // CHECK-NEXT: 100
+    outputBuffer[4] = make(4).get();
+    // CHECK-NEXT: 200
+    outputBuffer[5] = make(5).get();
 
-    // The compiler chooses the ID of each conformance, so we add up what the four IDs give. The
-    // total is 320 only when each ID selects a different conformance.
+    // The compiler chooses the ID of each conformance, so we add up what the six IDs give. The
+    // total is 344 when each ID selects a different conformance.
     int total = 0;
-    for (int id = 0; id < 4; id++)
+    for (int id = 0; id < 6; id++)
     {
         IValue value = createDynamicObject<IValue, int>(id, 0);
         total += value.get();
     }
-    // CHECK-NEXT: 320
-    outputBuffer[4] = total;
+    // CHECK-NEXT: 344
+    outputBuffer[6] = total;
 }
