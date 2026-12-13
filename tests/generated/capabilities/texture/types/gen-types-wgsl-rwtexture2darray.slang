@@ -10,15 +10,15 @@
 // - Target version for negative test:     None
 //
 
-// Compute test disabled, see https://github.com/shader-slang/slang/issues/8786
+// Compute test disabled, see https://github.com/shader-slang/slang-rhi/issues/1028
 //TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target wgsl
-//DISABLE_TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=POSITIVE_RESULT):
+//DISABLE_TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=POSITIVE_RESULT): -render-feature texture-formats-tier2
 //DISABLE_TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target None
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
-//TEST_INPUT: RWTexture2D(size=4, content = one, arrayLength=2):name texHandle
+//TEST_INPUT: RWTexture2D(mipMaps=1, size=4, content = one, arrayLength=2):name texHandle
 RWTexture2DArray<float4> texHandle;
 
 [shader("fragment")]
