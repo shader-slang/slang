@@ -10,9 +10,10 @@
 // - Target version for negative test:     None
 //
 
-//TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target metal -profile metallib_2_3
+//TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragmentMain -stage fragment -target metal -profile metallib_2_3
 //TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=POSITIVE_RESULT):
-//DISABLE_TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target None
+//TEST:COMPARE_RENDER_COMPUTE(targets=metal, filecheck-buffer=POSITIVE_RESULT):
+//DISABLE_TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragmentMain -stage fragment -target None
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
@@ -23,18 +24,38 @@ DepthTexture2DArray texHandle;
 //TEST_INPUT: Sampler(depthCompare):name samplerComparisonState
 SamplerComparisonState samplerComparisonState;
 
+cbuffer Uniforms
+{
+    float4x4 modelViewProjection;
+}
+
+[shader("vertex")]
+float4 vertexMain(uint vertexID : SV_VertexID) : SV_Position
+{
+    float2 positions[3] = { float2(-1, -1), float2(3, -1), float2(-1, 3) };
+    return float4(positions[vertexID], 0.5, 1);
+}
+
 [shader("fragment")]
-void fragMain()
+float4 fragmentMain(float4 position : SV_Position) : SV_Target
 {
 // POSITIVE-NOT: {{(error|warning).*}}:
-// POSITIVE-LABEL: fragMain
+// POSITIVE-LABEL: fragmentMain
 // POSITIVE-NOT: {{(error|warning).*}}:
 
 //NEGATIVE: error
 
+    // The triangle covers the whole viewport. Only the fragment of the pixel (0, 0) does the
+    // work, so that no two fragments write to the same element of the output buffer.
+    if (uint(position.x) != 0)
+        discard;
+    if (uint(position.y) != 0)
+        discard;
+
     int ret = 0;
     ret = int((texHandle.SampleCmpLevelZero(samplerComparisonState, float3(0, 0, 0), float(0))).x);
     outputBuffer[0] = 0x12345 + ret;
+    return float4(0, 0, 0, 1);
 }
 
 [numthreads(4, 1, 1)]

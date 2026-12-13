@@ -52,11 +52,11 @@ testInputForTestType = {
     "FeedbackTexture2D<SAMPLER_FEEDBACK_MIN_MIP>"      : "Texture2D(size=4, content = one)",
     "FeedbackTexture2DArray<SAMPLER_FEEDBACK_MIN_MIP>" : "Texture2D(size=4, content = one, arrayLength=2)",
 
-    "RasterizerOrderedTexture1D<float4>"        : "RWTexture1D(size=4, content = one)",
-    "RasterizerOrderedTexture1DArray<float4>"   : "RWTexture1D(size=4, content = one, arrayLength=2)",
-    "RasterizerOrderedTexture2D<float4>"        : "RWTexture2D(size=4, content = one)",
-    "RasterizerOrderedTexture2DArray<float4>"   : "RWTexture2D(size=4, content = one, arrayLength=2)",
-    "RasterizerOrderedTexture3D<float4>"        : "RWTexture3D(size=4, content = one)",
+    "RasterizerOrderedTexture1D<float4>"        : "RWTexture1D(mipMaps=1, size=4, content = one)",
+    "RasterizerOrderedTexture1DArray<float4>"   : "RWTexture1D(mipMaps=1, size=4, content = one, arrayLength=2)",
+    "RasterizerOrderedTexture2D<float4>"        : "RWTexture2D(mipMaps=1, size=4, content = one)",
+    "RasterizerOrderedTexture2DArray<float4>"   : "RWTexture2D(mipMaps=1, size=4, content = one, arrayLength=2)",
+    "RasterizerOrderedTexture3D<float4>"        : "RWTexture3D(mipMaps=1, size=4, content = one)",
 }
 
 
@@ -264,11 +264,11 @@ def getMetalTests():
         "FeedbackTexture2D<SAMPLER_FEEDBACK_MIN_MIP>"      : TestInfo(None,  32),
         "FeedbackTexture2DArray<SAMPLER_FEEDBACK_MIN_MIP>" : TestInfo(None,  33),
 
-        "RasterizerOrderedTexture1D<float4>"        : TestInfo("2.0", 21).disableComputeTest(8787),
-        "RasterizerOrderedTexture1DArray<float4>"   : TestInfo("2.0", 22).disableComputeTest(8787),
-        "RasterizerOrderedTexture2D<float4>"        : TestInfo("2.0", 22).disableComputeTest(8787),
-        "RasterizerOrderedTexture2DArray<float4>"   : TestInfo("2.0", 23).disableComputeTest(8787),
-        "RasterizerOrderedTexture3D<float4>"        : TestInfo("2.0", 23).disableComputeTest(8787),
+        "RasterizerOrderedTexture1D<float4>"        : TestInfo("2.0", 21),
+        "RasterizerOrderedTexture1DArray<float4>"   : TestInfo("2.0", 22),
+        "RasterizerOrderedTexture2D<float4>"        : TestInfo("2.0", 22),
+        "RasterizerOrderedTexture2DArray<float4>"   : TestInfo("2.0", 23),
+        "RasterizerOrderedTexture3D<float4>"        : TestInfo("2.0", 23),
     }
 
     return (backend, tests)
@@ -443,6 +443,7 @@ def generateSingleTest(filepath, backend, testType, testInfo):
     negativeSimpleTestTarget = "None"
     disablePositiveSimpleTestPrefix = ""
     disableComputeTestPrefix = ""
+    disableFragmentTestPrefix = ""
     disableNegativeSimpleTestPrefix = ""
 
     if positiveTestTarget is not None:
@@ -453,6 +454,7 @@ def generateSingleTest(filepath, backend, testType, testInfo):
     else:
         disablePositiveSimpleTestPrefix = "DISABLE_"
         disableComputeTestPrefix = "DISABLE_"
+        disableFragmentTestPrefix = "DISABLE_"
 
     if negativeTestTarget is not None:
         negativeSimpleTestTarget = negativeTestTarget[1]
@@ -491,7 +493,25 @@ Texture2DArray<float4> feedbackSamplerInput2DArray;
     if testInfo.requiredRenderFeature is not None:
         computeTestOptions = f" -render-feature {testInfo.requiredRenderFeature}"
 
-    labelName = "fragMain"
+    # The runtime test of the fragment shader draws one triangle with three vertices. The vertex
+    # shader outputs fixed positions, so that the triangle covers the whole viewport.
+    # `render-test` looks for the entry points `vertexMain` and `fragmentMain`. It also sets the
+    # global buffer `Uniforms` of every graphics test, and it fails when the shader has no such
+    # buffer. So the shader declares the buffer, although the vertex shader does not use it.
+    vertexEntrySource = """cbuffer Uniforms
+{
+    float4x4 modelViewProjection;
+}
+
+[shader("vertex")]
+float4 vertexMain(uint vertexID : SV_VertexID) : SV_Position
+{
+    float2 positions[3] = { float2(-1, -1), float2(3, -1), float2(-1, 3) };
+    return float4(positions[vertexID], 0.5, 1);
+}
+"""
+
+    labelName = "fragmentMain"
     if "positive-label" in backend:
         labelName = backend["positive-label"]
 
@@ -503,17 +523,27 @@ Texture2DArray<float4> feedbackSamplerInput2DArray;
         disablePositiveSimpleTestPrefix = "DISABLE_"
         disableNegativeSimpleTestPrefix = "DISABLE_"
         disableComputeTestPrefix = "DISABLE_"
+        disableFragmentTestPrefix = "DISABLE_"
         testDisabledComment = f"\n// Test disabled, see {getIssueUrl(testInfo.disableForIssue)}"
     else:
         if testInfo.disableComputeForIssue is not None:
-            # the compute test instance disabled
+            # the compute and the fragment runtime test instances disabled
             disableComputeTestPrefix = "DISABLE_"
-            testDisabledComment += f"\n// Compute test disabled, see {getIssueUrl(testInfo.disableComputeForIssue)}"
+            disableFragmentTestPrefix = "DISABLE_"
+            testDisabledComment += f"\n// Runtime tests disabled, see {getIssueUrl(testInfo.disableComputeForIssue)}"
 
         if disableNegativeSimpleTestPrefix == "" and testInfo.disableNegativeTestForIssue is not None:
             # the negative test instance disabled
             disableNegativeSimpleTestPrefix = "DISABLE_"
             testDisabledComment += f"\n// Negative test disabled, see {getIssueUrl(testInfo.disableNegativeTestForIssue)}"
+
+    # A rasterizer-ordered texture is valid only in a fragment shader. For example, Metal rejects
+    # the attribute raster_order_group in a kernel function. The compute test is not generated for
+    # these types, and the fragment runtime test covers them.
+    if testType.startswith("RasterizerOrdered"):
+        disableComputeTestPrefix = "DISABLE_"
+        if testInfo.disableForIssue is None:
+            testDisabledComment += "\n// Compute test disabled, because the type is valid only in the fragment stage"
 
     # The compute test line runs once for the target that `targets=` names. A test that has no
     # target is always disabled, and its line has `targets=none`.
@@ -531,9 +561,10 @@ Texture2DArray<float4> feedbackSamplerInput2DArray;
 // - Target version for negative test:     {negativeTestTargetVersion}
 //
 {testDisabledComment}
-//{disablePositiveSimpleTestPrefix}TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target {positiveSimpleTestTarget}
+//{disablePositiveSimpleTestPrefix}TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragmentMain -stage fragment -target {positiveSimpleTestTarget}
 //{disableComputeTestPrefix}TEST:COMPARE_COMPUTE(targets={computeTestTargets}, filecheck-buffer=POSITIVE_RESULT):{computeTestOptions}
-//{disableNegativeSimpleTestPrefix}TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target {negativeSimpleTestTarget}
+//{disableFragmentTestPrefix}TEST:COMPARE_RENDER_COMPUTE(targets={computeTestTargets}, filecheck-buffer=POSITIVE_RESULT):{computeTestOptions}
+//{disableNegativeSimpleTestPrefix}TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragmentMain -stage fragment -target {negativeSimpleTestTarget}
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
@@ -541,8 +572,9 @@ RWStructuredBuffer<int> outputBuffer;
 //TEST_INPUT: {testInputForTestType[testType]}:name texHandle
 {testType} texHandle;
 {additionalTestInput}
+{vertexEntrySource}
 [shader(\"fragment\")]
-void fragMain()
+float4 fragmentMain(float4 position : SV_Position) : SV_Target
 {{
 // POSITIVE-NOT: {{{{(error|warning).*}}}}:
 // POSITIVE-LABEL: {labelName}
@@ -550,9 +582,17 @@ void fragMain()
 
 //NEGATIVE: error
 
+    // The triangle covers the whole viewport. Only the fragment of the pixel (0, 0) does the
+    // work, so that no two fragments write to the same element of the output buffer.
+    if (uint(position.x) != 0)
+        discard;
+    if (uint(position.y) != 0)
+        discard;
+
     int ret = 0;
     {getStatementsForTestOp(testInfo.testOp)}
     outputBuffer[0] = 0x12345 + ret;
+    return float4(0, 0, 0, 1);
 }}
 
 [numthreads(4, 1, 1)]
