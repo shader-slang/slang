@@ -118,6 +118,7 @@ class TestInfo:
         self.disableNegativeTestForIssue = None
         self.requiredExtension = None
         self.negativeWithoutExtension = False
+        self.requiredRenderFeature = None
 
     # Add an extension to the profile of the positive and negative tests. Use it
     # when the type needs a GLSL extension that no GLSL version includes. The
@@ -131,6 +132,13 @@ class TestInfo:
     # is what the type needs. Call it after requireExtension().
     def negativeTestWithoutExtension(self):
         self.negativeWithoutExtension = True
+        return self
+
+    # Pass '-render-feature <name>' to the compute test, for example "texture-formats-tier2".
+    # Use it when the type works only on a device that has the feature. The test is skipped
+    # on a device without the feature.
+    def renderFeature(self, name):
+        self.requiredRenderFeature = name
         return self
 
     # Mark the test completely skipped due to a bug
@@ -179,13 +187,13 @@ def getWgslTests():
         "DepthTextureCube"         : TestInfo("1.0", 43).disableComputeTest("slang-rhi#1029"),
         "DepthTextureCubeArray"    : TestInfo("1.0", 44).disableComputeTest("slang-rhi#1029"),
 
-        "RWTexture1D<float4>"        : TestInfo("1.0", 11).disableComputeTest("slang-rhi#1028"),
+        "RWTexture1D<float4>"        : TestInfo("1.0", 11).renderFeature("texture-formats-tier2").disableComputeTest("slang-rhi#1028"),
         "RWTexture1DArray<float4>"   : TestInfo(None,  12),
-        "RWTexture2D<float4>"        : TestInfo("1.0", 12).disableComputeTest("slang-rhi#1028"),
-        "RWTexture2DArray<float4>"   : TestInfo("1.0", 13).disableComputeTest("slang-rhi#1028"),
+        "RWTexture2D<float4>"        : TestInfo("1.0", 12).renderFeature("texture-formats-tier2").disableComputeTest("slang-rhi#1028"),
+        "RWTexture2DArray<float4>"   : TestInfo("1.0", 13).renderFeature("texture-formats-tier2").disableComputeTest("slang-rhi#1028"),
         "RWTexture2DMS<float4>"      : TestInfo(None,  15),
         "RWTexture2DMSArray<float4>" : TestInfo(None,  16),
-        "RWTexture3D<float4>"        : TestInfo("1.0", 13).disableComputeTest("slang-rhi#1028"),
+        "RWTexture3D<float4>"        : TestInfo("1.0", 13).renderFeature("texture-formats-tier2").disableComputeTest("slang-rhi#1028"),
 
         "WTexture1D<float4>"        : TestInfo("1.0", 21),
         "WTexture1DArray<float4>"   : TestInfo(None,  22),
@@ -479,6 +487,10 @@ Texture2D<float4> feedbackSamplerInput2D;
 Texture2DArray<float4> feedbackSamplerInput2DArray;
 '''
 
+    computeTestOptions = ""
+    if testInfo.requiredRenderFeature is not None:
+        computeTestOptions = f" -render-feature {testInfo.requiredRenderFeature}"
+
     labelName = "fragMain"
     if "positive-label" in backend:
         labelName = backend["positive-label"]
@@ -520,7 +532,7 @@ Texture2DArray<float4> feedbackSamplerInput2DArray;
 //
 {testDisabledComment}
 //{disablePositiveSimpleTestPrefix}TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target {positiveSimpleTestTarget}
-//{disableComputeTestPrefix}TEST:COMPARE_COMPUTE(targets={computeTestTargets}, filecheck-buffer=POSITIVE_RESULT):
+//{disableComputeTestPrefix}TEST:COMPARE_COMPUTE(targets={computeTestTargets}, filecheck-buffer=POSITIVE_RESULT):{computeTestOptions}
 //{disableNegativeSimpleTestPrefix}TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target {negativeSimpleTestTarget}
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
