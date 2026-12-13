@@ -1,8 +1,14 @@
 // String is a variable-length reference type that cannot be packed into
 // the fixed-size AnyValue byte buffer used for dynamic dispatch.
+//
+// A `String` has a size on the LLVM target, where it is a pointer for now, and the compiler
+// still reports it there, because a `String` owns its characters on the targets that count
+// references to them.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
 //TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
+//TEST:SIMPLE(diag=CHECK): -target host-cpp -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
+//TEST:SIMPLE(diag=CHECK): -target llvm-shader-ir -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
 
 interface IFoo
 {
