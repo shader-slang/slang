@@ -52,11 +52,11 @@ testInputForTestType = {
     "FeedbackTexture2D<SAMPLER_FEEDBACK_MIN_MIP>"      : "Texture2D(size=4, content = one)",
     "FeedbackTexture2DArray<SAMPLER_FEEDBACK_MIN_MIP>" : "Texture2D(size=4, content = one, arrayLength=2)",
 
-    "RasterizerOrderedTexture1D<float4>"        : "Texture1D(size=4, content = one)",
-    "RasterizerOrderedTexture1DArray<float4>"   : "Texture1D(size=4, content = one, arrayLength=2)",
-    "RasterizerOrderedTexture2D<float4>"        : "Texture2D(size=4, content = one)",
-    "RasterizerOrderedTexture2DArray<float4>"   : "Texture2D(size=4, content = one, arrayLength=2)",
-    "RasterizerOrderedTexture3D<float4>"        : "Texture3D(size=4, content = one)",
+    "RasterizerOrderedTexture1D<float4>"        : "RWTexture1D(size=4, content = one)",
+    "RasterizerOrderedTexture1DArray<float4>"   : "RWTexture1D(size=4, content = one, arrayLength=2)",
+    "RasterizerOrderedTexture2D<float4>"        : "RWTexture2D(size=4, content = one)",
+    "RasterizerOrderedTexture2DArray<float4>"   : "RWTexture2D(size=4, content = one, arrayLength=2)",
+    "RasterizerOrderedTexture3D<float4>"        : "RWTexture3D(size=4, content = one)",
 }
 
 
@@ -318,11 +318,11 @@ def getGlslTests(nameSuffix, simpleTarget, computeTestTarget):
         "FeedbackTexture2D<SAMPLER_FEEDBACK_MIN_MIP>"      : TestInfo(None,  32),
         "FeedbackTexture2DArray<SAMPLER_FEEDBACK_MIN_MIP>" : TestInfo(None,  33),
 
-        "RasterizerOrderedTexture1D<float4>"        : TestInfo("450", 21).disableComputeTest(8787).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
-        "RasterizerOrderedTexture1DArray<float4>"   : TestInfo("450", 22).disableComputeTest(8787).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
-        "RasterizerOrderedTexture2D<float4>"        : TestInfo("450", 22).disableComputeTest(8787).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
-        "RasterizerOrderedTexture2DArray<float4>"   : TestInfo("450", 23).disableComputeTest(8787).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
-        "RasterizerOrderedTexture3D<float4>"        : TestInfo("450", 23).disableComputeTest(8787).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
+        "RasterizerOrderedTexture1D<float4>"        : TestInfo("450", 21).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
+        "RasterizerOrderedTexture1DArray<float4>"   : TestInfo("450", 22).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
+        "RasterizerOrderedTexture2D<float4>"        : TestInfo("450", 22).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
+        "RasterizerOrderedTexture2DArray<float4>"   : TestInfo("450", 23).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
+        "RasterizerOrderedTexture3D<float4>"        : TestInfo("450", 23).requireExtension("GL_ARB_fragment_shader_interlock").negativeTestWithoutExtension(),
     }
 
     return (backend, tests)
