@@ -732,9 +732,13 @@ jobs:
   # Each job below deletes the older sccache keys of one configuration as soon
   # as its build job has saved the key of this commit. See sccache-prune.yml.
   # The key prefixes are the ones in the "Check if all sccache caches exist" step.
+  # The jobs use "!cancelled()" because the default success() check also fails
+  # when a job further up the chain was skipped. The build jobs that wait for
+  # llvm-ready are such jobs when no LLVM prebuilt is missing.
 
   prune-build-linux-release-gcc-x86_64:
     needs: build-linux-release-gcc-x86_64
+    if: ${{ !cancelled() && needs.build-linux-release-gcc-x86_64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -744,6 +748,7 @@ jobs:
 
   prune-build-linux-debug-gcc-x86_64:
     needs: build-linux-debug-gcc-x86_64
+    if: ${{ !cancelled() && needs.build-linux-debug-gcc-x86_64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -753,6 +758,7 @@ jobs:
 
   prune-build-macos-release-clang-aarch64:
     needs: build-macos-release-clang-aarch64
+    if: ${{ !cancelled() && needs.build-macos-release-clang-aarch64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -762,6 +768,7 @@ jobs:
 
   prune-build-macos-debug-clang-aarch64:
     needs: build-macos-debug-clang-aarch64
+    if: ${{ !cancelled() && needs.build-macos-debug-clang-aarch64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -771,6 +778,7 @@ jobs:
 
   prune-build-macos-release-clang-x86_64:
     needs: build-macos-release-clang-x86_64
+    if: ${{ !cancelled() && needs.build-macos-release-clang-x86_64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -780,6 +788,7 @@ jobs:
 
   prune-build-macos-debug-clang-x86_64:
     needs: build-macos-debug-clang-x86_64
+    if: ${{ !cancelled() && needs.build-macos-debug-clang-x86_64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -789,6 +798,7 @@ jobs:
 
   prune-build-macos-27-release-clang-universal:
     needs: build-macos-27-release-clang-universal
+    if: ${{ !cancelled() && needs.build-macos-27-release-clang-universal.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -798,6 +808,7 @@ jobs:
 
   prune-build-macos-27-debug-clang-universal:
     needs: build-macos-27-debug-clang-universal
+    if: ${{ !cancelled() && needs.build-macos-27-debug-clang-universal.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -807,6 +818,7 @@ jobs:
 
   prune-build-linux-release-gcc-aarch64:
     needs: build-linux-release-gcc-aarch64
+    if: ${{ !cancelled() && needs.build-linux-release-gcc-aarch64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -816,6 +828,7 @@ jobs:
 
   prune-build-linux-debug-gcc-aarch64:
     needs: build-linux-debug-gcc-aarch64
+    if: ${{ !cancelled() && needs.build-linux-debug-gcc-aarch64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -825,6 +838,7 @@ jobs:
 
   prune-build-windows-release-cl-x86_64:
     needs: build-windows-release-cl-x86_64
+    if: ${{ !cancelled() && needs.build-windows-release-cl-x86_64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -834,6 +848,7 @@ jobs:
 
   prune-build-windows-debug-cl-x86_64:
     needs: build-windows-debug-cl-x86_64
+    if: ${{ !cancelled() && needs.build-windows-debug-cl-x86_64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -843,6 +858,7 @@ jobs:
 
   prune-static-linux-release-gcc-aarch64:
     needs: static-linux-release-gcc-aarch64
+    if: ${{ !cancelled() && needs.static-linux-release-gcc-aarch64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -852,6 +868,7 @@ jobs:
 
   prune-static-linux-debug-gcc-aarch64:
     needs: static-linux-debug-gcc-aarch64
+    if: ${{ !cancelled() && needs.static-linux-debug-gcc-aarch64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -861,6 +878,7 @@ jobs:
 
   prune-static-macos-release-clang-aarch64:
     needs: static-macos-release-clang-aarch64
+    if: ${{ !cancelled() && needs.static-macos-release-clang-aarch64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -870,6 +888,7 @@ jobs:
 
   prune-static-macos-debug-clang-aarch64:
     needs: static-macos-debug-clang-aarch64
+    if: ${{ !cancelled() && needs.static-macos-debug-clang-aarch64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -879,6 +898,7 @@ jobs:
 
   prune-static-windows-release-cl-x86_64:
     needs: static-windows-release-cl-x86_64
+    if: ${{ !cancelled() && needs.static-windows-release-cl-x86_64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
@@ -888,6 +908,7 @@ jobs:
 
   prune-static-windows-debug-cl-x86_64:
     needs: static-windows-debug-cl-x86_64
+    if: ${{ !cancelled() && needs.static-windows-debug-cl-x86_64.result == 'success' }}
     uses: ./.github/workflows/sccache-prune.yml
     permissions:
       actions: write
