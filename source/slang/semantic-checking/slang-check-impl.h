@@ -4832,6 +4832,10 @@ bool isUnsizedArrayType(Type* type);
 
 bool isInterfaceType(Type* type);
 
+/// Return an `ExtractExistentialType` that `type` refers to, or null if `type` refers to none.
+/// Such a type stands for the concrete type inside a value of an interface type.
+ExtractExistentialType* findOpenedExistentialType(Type* type);
+
 bool isImmutableBufferType(Type* type);
 
 // Check if `type` is nullable. An `Optional<T>` will occupy the same space as `T`, if `T`
