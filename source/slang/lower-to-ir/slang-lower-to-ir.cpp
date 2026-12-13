@@ -543,6 +543,10 @@ struct SharedIRGenContext
     // The local variables that hold by-value parameters whose type can hold a class reference.
     List<IRVar*> paramVarsThatCanHoldClassReference;
 
+    // The initial value of each local variable that the checker opened in place; see
+    // `ExistentialOpenedOnVarModifier`.
+    Dictionary<Decl*, IRInst*> mapOpenedVarToInitialVal;
+
     // The kinds of class reference that the types of this module hold; lowering asks for the
     // kind of the type of every local variable, assignment and parameter.
     HeldClassReferenceKindCache heldClassReferenceKindCache;
@@ -3073,23 +3077,39 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
 
     IRType* visitMeshOutputType(MeshOutputType* type) { return lowerSimpleIntrinsicType(type); }
 
+    /// Return the value of the interface-typed variable `declRef` that the concrete type and
+    /// the witness table of an opened existential are taken from.
+    IRInst* getOpenedExistentialVal(DeclRef<VarDeclBase> declRef)
+    {
+        // Consider:
+        //
+        //     IFoo d = makeFoo();
+        //     if (cond)
+        //         d.method();
+        //     d.method();
+        //     replace(d); // `out` parameter
+        //
+        // The checker opens `d` in place, so both calls use `ExtractExistentialType(d)`. We
+        // lower that type only once, so we must compute it where it is available to every
+        // use and before anything writes `d`: from the initial value of `d`.
+        if (auto initialVal =
+                context->shared->mapOpenedVarToInitialVal.tryGetValue(declRef.getDecl()))
+            return *initialVal;
+
+        auto existentialType = lowerType(context, getType(context->astBuilder, declRef));
+        return getSimpleVal(context, emitDeclRef(context, declRef, existentialType));
+    }
+
     IRType* visitExtractExistentialType(ExtractExistentialType* type)
     {
-        auto declRef = type->getDeclRef();
-        auto existentialType = lowerType(context, getType(context->astBuilder, declRef));
-        IRInst* existentialVal =
-            getSimpleVal(context, emitDeclRef(context, declRef, existentialType));
-        return getBuilder()->emitExtractExistentialType(existentialVal);
+        return getBuilder()->emitExtractExistentialType(
+            getOpenedExistentialVal(type->getDeclRef()));
     }
 
     LoweredValInfo visitExtractExistentialSubtypeWitness(ExtractExistentialSubtypeWitness* witness)
     {
-        auto declRef = witness->getDeclRef();
-        auto existentialType = lowerType(context, getType(context->astBuilder, declRef));
-        IRInst* existentialVal =
-            getSimpleVal(context, emitDeclRef(context, declRef, existentialType));
-        return LoweredValInfo::simple(
-            getBuilder()->emitExtractExistentialWitnessTable(existentialVal));
+        return LoweredValInfo::simple(getBuilder()->emitExtractExistentialWitnessTable(
+            getOpenedExistentialVal(witness->getDeclRef())));
     }
 
     LoweredValInfo visitExistentialSpecializedType(ExistentialSpecializedType* type)
@@ -8177,17 +8197,19 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         auto varDecl = stmt->varDecl;
         auto varType = lowerType(context, varDecl->type);
 
-        IRGenEnv subEnvStorage;
-        IRGenEnv* subEnv = &subEnvStorage;
-        subEnv->outer = context->env;
-
         IRGenContext subContextStorage = *context;
         IRGenContext* subContext = &subContextStorage;
-        subContext->env = subEnv;
-
 
         for (IntegerLiteralValue ii = rangeBeginVal; ii < rangeEndVal; ++ii)
         {
+            // Every iteration lowers the body again and binds the declarations in it to other
+            // IR values, so each iteration has an environment of its own: the types and
+            // witnesses that an iteration lowered and cached do not hold for the next one.
+            IRGenEnv subEnvStorage;
+            IRGenEnv* subEnv = &subEnvStorage;
+            subEnv->outer = context->env;
+            subContext->env = subEnv;
+
             auto constVal = getBuilder()->getIntValue(varType, ii);
 
             subEnv->mapDeclToValue[varDecl] = LoweredValInfo::simple(constVal);
@@ -12462,6 +12484,14 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         if (initExpr)
         {
             assignExpr(context, varVal, initExpr, decl->loc);
+
+            // The checker opens such a variable in place only while it holds its initial
+            // value, which is therefore the value that the opened type and witness table
+            // belong to.
+            if (decl->hasModifier<ExistentialOpenedOnVarModifier>())
+            {
+                context->shared->mapOpenedVarToInitialVal[decl] = getSimpleVal(context, varVal);
+            }
         }
         else
         {

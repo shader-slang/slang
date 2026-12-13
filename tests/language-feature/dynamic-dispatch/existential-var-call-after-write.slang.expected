@@ -1,0 +1,23 @@
+result code = 0
+standard error = {
+}
+standard output = {
+out: 1 2
+out after initializer: 1 2
+inout: 1 2
+parenthesized: 1 2
+loop: 1 1 2
+while condition: 1 step
+for condition and side effect: 1 2
+do-while: 1 1 2
+defer: 1 2
+compile-time loop: 1 1 2
+variable in compile-time loop: 1 2
+first use in branch: 1 2
+first use in branch: 2 2 1
+static variable: 1 1 2
+namespace variable: 1 2
+mutating call in loop: 6
+associated type after assignment: 7.0 2.5
+associated type in loop: 8.0 3.0
+}

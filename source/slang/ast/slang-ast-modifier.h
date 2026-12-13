@@ -263,17 +263,19 @@ class LocalTempVarModifier : public Modifier
     FIDDLE(...)
 };
 
-// Marks a `VarDecl` whose existential type has been opened directly
+// Marks a local `VarDecl` whose existential type has been opened directly
 // (i.e. `maybeMoveTemp` reused the variable instead of creating a temporary).
-// If the variable is later reassigned, the opened existential type identity
-// would become stale, so the assignment must be diagnosed.
+// The checker opens a variable in this way only where the variable still holds
+// its initial value, so the opened type is the concrete type of that value, and
+// lowering computes it from that value.
 FIDDLE()
 class ExistentialOpenedOnVarModifier : public Modifier
 {
     FIDDLE(...)
 };
 
-// Marks a `VarDecl` that has been reassigned after its initial declaration.
+// Marks a local `VarDecl` that has been written after its initial declaration:
+// it was assigned, or passed to a parameter that the callee can write.
 // A variable with this modifier will not be reused directly in `maybeMoveTemp`;
 // instead, a fresh temporary will be created for each existential opening.
 FIDDLE()
