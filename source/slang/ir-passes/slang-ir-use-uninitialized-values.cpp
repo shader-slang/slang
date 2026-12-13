@@ -495,9 +495,8 @@ static ModuleWideOperandUseClassification classifyModuleWideOperandUse(IRUse* us
         // choice omits the known read.
         return ModuleWideOperandUseClassification::PossibleWrite;
 
-    case kIROp_ManagedPtrAttach:
     case kIROp_Unmodified:
-        // These marker instructions preserve the tracked pointer for later uses that this
+        // This marker instruction preserves the tracked pointer for later uses that this
         // module-wide heuristic does not follow. We record `PossibleWrite` so that the no-write
         // proof becomes inconclusive and suppresses a warning. Because the heuristic stores only
         // one category, this choice may omit a simultaneous read.

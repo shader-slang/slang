@@ -15,10 +15,6 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
     {
     case kIROp_StringType:
         return builder.getNativeStringType();
-    case kIROp_InterfaceType:
-        return builder.getNativePtrType(type);
-    case kIROp_ComPtrType:
-        return builder.getNativePtrType((IRType*)as<IRComPtrType>(type)->getOperand(0));
     case kIROp_ArrayType:
     case kIROp_UnsizedArrayType:
         {
@@ -33,8 +29,18 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
     case kIROp_BorrowInOutParamType:
     case kIROp_RefParamType:
     case kIROp_BorrowInParamType:
-    case kIROp_OutParamType:
         return builder.getPtrType(getNativeType(builder, (IRType*)type->getOperand(0)));
+    case kIROp_OutParamType:
+        {
+            // An `out` parameter keeps its direction in a native signature, because the
+            // direction says that the callee gets memory without a value in it, which decides
+            // who releases a reference there (see slang-ir-explicit-ownership.h). The other
+            // directions pass the address of a value, which a pointer type describes fully.
+            auto outParamType = cast<IROutParamType>(type);
+            return builder.getPtrTypeWithAddressSpace(
+                getNativeType(builder, outParamType->getValueType()),
+                outParamType);
+        }
     default:
         return type;
     }
@@ -66,7 +72,8 @@ static bool isPlainOldDataForNativeCall(IRType* type, HashSet<IRType*>& visitedA
     case kIROp_NativePtrType:
         // `NativeRef<I>` is a raw `I*` that holds no reference, such as
         // `SlangDesc::slangGlobalSession` in `gfx.slang`. `lowerComInterfaces` also rewrites a
-        // `[COM]` interface to it for targets without `ComPtr`, such as `-target cpp`.
+        // `[COM]` interface to it for targets that do not count references, such as
+        // `-target cpp`.
         return isComInterfaceType(type);
     case kIROp_VectorType:
     case kIROp_MatrixType:
@@ -120,8 +127,8 @@ static bool isPlainOldDataForNativeCall(IRType* type)
 
 /// Returns whether a parameter or result of `type` can cross a native boundary as a whole
 /// value: either it is plain old data, or it is a `[COM]` interface, whose ownership COM
-/// reference counting defines. A `[COM]` interface is spelled as the interface itself in a
-/// `[COM]` method before `lowerComInterfaces`, and as `ComPtr<I>` or `NativeRef<I>` after it.
+/// reference counting defines. `lowerComInterfaces` has rewritten a `[COM]` interface to
+/// `ComPtr<I>` or `NativeRef<I>` by the time a signature is checked.
 /// `isComInterfaceType` accepts only interfaces with `IRComInterfaceDecoration`, so an ordinary
 /// interface such as `interface IValue { int getValue(); }` is rejected as the managed
 /// existential it is.
@@ -215,25 +222,6 @@ IRFuncType* NativeCallMarshallingContext::getNativeFuncType(
     return funcType;
 }
 
-void NativeCallMarshallingContext::marshalRefManagedValueToNativeValue(
-    IRBuilder& builder,
-    IRInst* originalArg,
-    List<IRInst*>& args)
-{
-    auto ptrTypeBase = as<IRPtrTypeBase>(originalArg->getDataType());
-    SLANG_RELEASE_ASSERT(ptrTypeBase);
-    switch (ptrTypeBase->getValueType()->getOp())
-    {
-    case kIROp_InterfaceType:
-    case kIROp_ComPtrType:
-        args.add(builder.emitGetManagedPtrWriteRef(originalArg));
-        break;
-    default:
-        args.add(originalArg);
-        break;
-    }
-}
-
 void NativeCallMarshallingContext::marshalManagedValueToNativeValue(
     IRBuilder& builder,
     IRType* originalParamType,
@@ -242,21 +230,10 @@ void NativeCallMarshallingContext::marshalManagedValueToNativeValue(
 {
     switch (originalParamType->getOp())
     {
-    case kIROp_BorrowInOutParamType:
-    case kIROp_RefParamType:
-    case kIROp_BorrowInParamType:
-    case kIROp_OutParamType:
-        return marshalRefManagedValueToNativeValue(builder, originalArg, args);
     case kIROp_StringType:
         {
             auto nativeStr = builder.emitGetNativeString(originalArg);
             args.add(nativeStr);
-        }
-        break;
-    case kIROp_InterfaceType:
-        {
-            auto nativePtr = builder.emitGetNativePtr(originalArg);
-            args.add(nativePtr);
         }
         break;
     default:
@@ -276,23 +253,6 @@ IRInst* NativeCallMarshallingContext::marshalNativeValueToManagedValue(
             return builder.emitMakeString(nativeVal);
         }
         break;
-    case kIROp_NativePtrType:
-        {
-            SLANG_RELEASE_ASSERT(
-                nativeVal->getDataType()->getOperand(0)->getOp() == kIROp_InterfaceType);
-            auto comPtrVar = builder.emitVar(
-                builder.getComPtrType((IRType*)nativeVal->getDataType()->getOperand(0)));
-            builder.emitManagedPtrAttach(comPtrVar, nativeVal);
-            return builder.emitLoad(comPtrVar);
-        }
-        break;
-    case kIROp_InterfaceType:
-        {
-            auto comPtrVar = builder.emitVar(nativeVal->getDataType());
-            builder.emitManagedPtrAttach(comPtrVar, nativeVal);
-            return builder.emitLoad(comPtrVar);
-        }
-        break;
     default:
         return nativeVal;
         break;
@@ -300,7 +260,6 @@ IRInst* NativeCallMarshallingContext::marshalNativeValueToManagedValue(
 }
 
 void NativeCallMarshallingContext::marshalManagedValueToNativeResultValue(
-    IRBuilder& builder,
     IRInst* originalArg,
     List<IRInst*>& args)
 {
@@ -316,23 +275,6 @@ void NativeCallMarshallingContext::marshalManagedValueToNativeResultValue(
         SLANG_UNREACHABLE(
             "isFunctionSignatureValidForNativeCall and isComMethodSignatureValidForNativeCall "
             "reject managed native results.");
-        break;
-    case kIROp_InterfaceType:
-        {
-            auto nativePtr = builder.emitManagedPtrDetach(
-                builder.getNativePtrType(originalArg->getDataType()),
-                originalArg);
-            args.add(nativePtr);
-        }
-        break;
-    case kIROp_ComPtrType:
-        {
-            auto nativePtr = builder.emitManagedPtrDetach(
-                builder.getNativePtrType(
-                    (IRType*)cast<IRComPtrType>(originalArg->getDataType())->getOperand(0)),
-                originalArg);
-            args.add(nativePtr);
-        }
         break;
     default:
         args.add(originalArg);
@@ -397,7 +339,7 @@ IRFunc* NativeCallMarshallingContext::generateDLLExportWrapperFunc(
         builder.setInsertInto(falseBlock);
         auto resultVal = builder.emitGetResultValue(callInst);
         List<IRInst*> nativeVals;
-        marshalManagedValueToNativeResultValue(builder, resultVal, nativeVals);
+        marshalManagedValueToNativeResultValue(resultVal, nativeVals);
         for (Index i = 0; i < nativeVals.getCount(); i++)
         {
             SLANG_RELEASE_ASSERT(nativeParamConsumeIndex < params.getCount());
@@ -410,7 +352,7 @@ IRFunc* NativeCallMarshallingContext::generateDLLExportWrapperFunc(
         builder.setInsertInto(trueBlock);
         nativeVals.clear();
         auto errorVal = builder.emitGetResultError(callInst);
-        marshalManagedValueToNativeResultValue(builder, errorVal, nativeVals);
+        marshalManagedValueToNativeResultValue(errorVal, nativeVals);
         for (Index i = 0; i < nativeVals.getCount(); i++)
         {
             SLANG_RELEASE_ASSERT(nativeParamConsumeIndex < params.getCount());
@@ -426,7 +368,7 @@ IRFunc* NativeCallMarshallingContext::generateDLLExportWrapperFunc(
     else
     {
         List<IRInst*> nativeVals;
-        marshalManagedValueToNativeResultValue(builder, callInst, nativeVals);
+        marshalManagedValueToNativeResultValue(callInst, nativeVals);
         for (Index i = 1; i < nativeVals.getCount(); i++)
         {
             SLANG_RELEASE_ASSERT(nativeParamConsumeIndex < params.getCount());
