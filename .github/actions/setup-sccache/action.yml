@@ -163,7 +163,8 @@ runs:
     # Each limit is the size of a cold build of the key, measured in #15095,
     # plus 5 percent. All keys together must stay below the 10 GB limit of
     # the GitHub Actions cache, so raise a value only after you check that
-    # total. A key that is not in the table gets 2G.
+    # total. A key that is not in the table, or a call without a key prefix,
+    # gets the minimum, 100M.
     - name: Set the size limit of sccache
       shell: bash
       env:
@@ -186,8 +187,10 @@ runs:
           sccache-static-linux-gcc-aarch64-release) size=300M ;;
           sccache-static-linux-gcc-aarch64-debug) size=250M ;;
           *)
-            size=2G
-            echo "::warning::No sccache size limit for key prefix '$KEY_PREFIX'; using $size"
+            size=100M
+            if [[ -n "$KEY_PREFIX" ]]; then
+              echo "::warning::No sccache size limit for key prefix '$KEY_PREFIX'; using $size"
+            fi
             ;;
         esac
         echo "SCCACHE_CACHE_SIZE=$size" >> "$GITHUB_ENV"
