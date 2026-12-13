@@ -402,6 +402,9 @@ struct DeferLoweringContext : InstPassBase
         return exits;
     }
 
+    /// Lower every `defer` in `func`: copy its body in front of each exit of its region and
+    /// replace the `defer` by a branch to its merge block. When `func` has a `defer`, the
+    /// analyses that the module holds for `func` are invalidated.
     void processFunc(IRGlobalValueWithCode* func)
     {
         // Iterating over `defer` instructions in postorder (effectively
@@ -504,6 +507,8 @@ struct DeferLoweringContext : InstPassBase
             if (--pendingDeferCounts[scopeBlock] == 0)
                 scopes.remove(scopeEndBlock);
 
+            // Computing the analysis again for the next `defer` also drops the records of the
+            // scopes, which name the blocks from before the split.
             if (didSplitBlock || didChangeReachability)
                 dom = nullptr;
         }
