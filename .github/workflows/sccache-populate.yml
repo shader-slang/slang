@@ -407,7 +407,7 @@ jobs:
                       print(f"Unavailable: {key}; skipping this platform's cache warming")
                   output.write(f"{name}={str(available).lower()}\n")
 
-  build-linux-release:
+  build-linux-release-gcc-x86_64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -422,7 +422,7 @@ jobs:
       config: release
       runs-on: '["ubuntu-22.04"]'
 
-  build-linux-debug:
+  build-linux-debug-gcc-x86_64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -437,7 +437,7 @@ jobs:
       config: debug
       runs-on: '["ubuntu-22.04"]'
 
-  build-macos-release:
+  build-macos-release-clang-aarch64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -457,7 +457,7 @@ jobs:
       build-llvm: true
       save-sccache: true
 
-  build-macos-debug:
+  build-macos-debug-clang-aarch64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -480,7 +480,7 @@ jobs:
   # The macOS variants below mirror the build-macos-* jobs in ci.yml that use
   # build-llvm: false. They have their own cache keys, so each needs its own
   # entry here; without one a pull request build starts with a cold cache.
-  build-macos-x86_64-release:
+  build-macos-release-clang-x86_64:
     needs: [check-changes]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -500,7 +500,7 @@ jobs:
       osx-architectures: "x86_64"
       save-sccache: true
 
-  build-macos-x86_64-debug:
+  build-macos-debug-clang-x86_64:
     needs: [check-changes]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -520,7 +520,7 @@ jobs:
       osx-architectures: "x86_64"
       save-sccache: true
 
-  build-macos-27-universal-release:
+  build-macos-27-release-clang-universal:
     needs: [check-changes]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -541,7 +541,7 @@ jobs:
       sccache-key-suffix: -macos27-universal
       save-sccache: true
 
-  build-macos-27-universal-debug:
+  build-macos-27-debug-clang-universal:
     needs: [check-changes]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -562,7 +562,7 @@ jobs:
       sccache-key-suffix: -macos27-universal
       save-sccache: true
 
-  build-linux-aarch64-release:
+  build-linux-release-gcc-aarch64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -582,7 +582,7 @@ jobs:
       build-llvm: true
       save-sccache: true
 
-  build-linux-aarch64-debug:
+  build-linux-debug-gcc-aarch64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -602,7 +602,7 @@ jobs:
       build-llvm: true
       save-sccache: true
 
-  build-windows-release:
+  build-windows-release-cl-x86_64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -622,7 +622,7 @@ jobs:
       build-llvm: true
       save-sccache: true
 
-  build-windows-debug:
+  build-windows-debug-cl-x86_64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -645,7 +645,7 @@ jobs:
   # Populate the separate cache namespace used by the statically linked unit tests. A
   # static build shares no objects with the shared builds above, so these need
   # their own entries.
-  populate-static-linux-debug-aarch64:
+  static-linux-debug-gcc-aarch64:
     needs: check-changes
     if: needs.check-changes.outputs.should-build == 'true'
     uses: ./.github/workflows/ci-slang-static.yml
@@ -659,7 +659,7 @@ jobs:
       runs-on: '["ubuntu-24.04-arm"]'
       save-sccache: true
 
-  populate-static-linux-release-aarch64:
+  static-linux-release-gcc-aarch64:
     needs: check-changes
     if: needs.check-changes.outputs.should-build == 'true'
     uses: ./.github/workflows/ci-slang-static.yml
@@ -673,7 +673,7 @@ jobs:
       runs-on: '["ubuntu-24.04-arm"]'
       save-sccache: true
 
-  populate-static-macos-debug:
+  static-macos-debug-clang-aarch64:
     needs: check-changes
     if: needs.check-changes.outputs.should-build == 'true'
     uses: ./.github/workflows/ci-slang-static.yml
@@ -687,7 +687,7 @@ jobs:
       runs-on: '["macos-latest"]'
       save-sccache: true
 
-  populate-static-windows-debug:
+  static-windows-debug-cl-x86_64:
     needs: check-changes
     if: needs.check-changes.outputs.should-build == 'true'
     uses: ./.github/workflows/ci-slang-static.yml
@@ -701,7 +701,7 @@ jobs:
       runs-on: '["windows-2022"]'
       save-sccache: true
 
-  populate-static-macos-release:
+  static-macos-release-clang-aarch64:
     needs: check-changes
     if: needs.check-changes.outputs.should-build == 'true'
     uses: ./.github/workflows/ci-slang-static.yml
@@ -715,7 +715,7 @@ jobs:
       runs-on: '["macos-latest"]'
       save-sccache: true
 
-  populate-static-windows-release:
+  static-windows-release-cl-x86_64:
     needs: check-changes
     if: needs.check-changes.outputs.should-build == 'true'
     uses: ./.github/workflows/ci-slang-static.yml
