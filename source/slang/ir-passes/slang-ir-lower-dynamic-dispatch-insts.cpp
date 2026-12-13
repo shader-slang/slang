@@ -1429,31 +1429,6 @@ struct TaggedUnionLoweringContext : public InstPassBase
     // each set of witness tables of a class-only interface; see `emitGetTagOfObject`.
     Dictionary<IRSetBase*, IRFunc*> objectTagFuncs;
 
-    // Return whether `tableSet` holds the witness tables of a class-only interface, so that a
-    // tagged union over it is a reference to an instance of a class. A set never mixes the
-    // tables of a class-only interface with those of another interface, because the two kinds of
-    // interface have different values.
-    bool isClassOnlyWitnessTableSet(IRSetBase* tableSet)
-    {
-        bool isClassOnly = false;
-        bool isOrdinary = false;
-        forEachInSet(
-            module,
-            tableSet,
-            [&](IRInst* element)
-            {
-                auto table = as<IRWitnessTable>(element);
-                if (!table)
-                    return;
-                if (isClassOnlyInterfaceType(table->getConformanceType()))
-                    isClassOnly = true;
-                else
-                    isOrdinary = true;
-            });
-        SLANG_RELEASE_ASSERT(!(isClassOnly && isOrdinary));
-        return isClassOnly;
-    }
-
     // Emit code that computes the tag of type `tagType` for the object that `reference` refers
     // to: the tag of the witness table of the object's class, or the tag of `none` for a null
     // reference.

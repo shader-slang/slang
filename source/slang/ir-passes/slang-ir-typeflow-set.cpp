@@ -289,4 +289,24 @@ IRInst* upcastSet(IRBuilder* builder, IRInst* arg, IRType* destInfo)
     return arg; // Can use as-is.
 }
 
+bool isClassOnlyWitnessTableSet(IRSetBase* tableSet)
+{
+    // A set never mixes the tables of a class-only interface with those of another interface,
+    // because the two kinds of interface have different values.
+    bool isClassOnly = false;
+    bool isOrdinary = false;
+    for (UInt i = 0; i < tableSet->getCount(); i++)
+    {
+        auto table = as<IRWitnessTable>(tableSet->getElement(i));
+        if (!table)
+            continue;
+        if (isClassOnlyInterfaceType(table->getConformanceType()))
+            isClassOnly = true;
+        else
+            isOrdinary = true;
+    }
+    SLANG_RELEASE_ASSERT(!(isClassOnly && isOrdinary));
+    return isClassOnly;
+}
+
 } // namespace Slang

@@ -271,13 +271,8 @@ bool isManagedType(SemanticsVisitor* visitor, Type* type)
                 return true;
 
             // A pointer type can come before the interface, as in `void f(IShape* p)` followed by
-            // `interface IShape : IClass {}`, so `isClassOnlyInterface` checks the bases of the
-            // interface first. An interface whose bases are being checked names the pointer among
-            // those bases (`interface IFoo : IBar<IFoo*>`), and asking it would report a cycle.
-            const bool areBasesBeingChecked =
-                interfaceDecl->checkState.isBeingChecked() &&
-                !interfaceDecl->isChecked(DeclCheckState::ReadyForLookup);
-            if (!areBasesBeingChecked && visitor->isClassOnlyInterface(interfaceDecl))
+            // `interface IShape : IClass {}`, so the query checks the bases of the interface first.
+            if (visitor->isClassOnlyInterface(interfaceDecl))
                 return true;
         }
     }

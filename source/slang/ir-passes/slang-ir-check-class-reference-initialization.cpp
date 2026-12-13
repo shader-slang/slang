@@ -41,6 +41,7 @@
 
 #include "slang-ir-check-class-reference-initialization.h"
 
+#include "slang-ir-typeflow-set.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
@@ -1083,6 +1084,23 @@ struct SpecializedTypeClassifier
         if (as<IRClassRefType>(type) || isClassOnlyInterfaceType(type))
         {
             kind = HeldReferenceKind::Required;
+        }
+        else if (auto taggedUnionType = as<IRTaggedUnionType>(type))
+        {
+            // Specialization replaces a class-only interface type with a tagged union over the
+            // classes whose objects can reach the value, as for the field of
+            // `struct Slot { IShape shape; }`. The tagged union of an `Optional<IShape>` that
+            // can be `none` has the witness table element of `none` as well.
+            auto tableSet = taggedUnionType->getWitnessTableSet();
+            if (isClassOnlyWitnessTableSet(tableSet))
+            {
+                kind = HeldReferenceKind::Required;
+                for (UInt i = 0; i < tableSet->getCount(); i++)
+                {
+                    if (as<IRNoneWitnessTableElement>(tableSet->getElement(i)))
+                        kind = HeldReferenceKind::Optional;
+                }
+            }
         }
         else if (auto optionalType = as<IROptionalType>(type))
         {

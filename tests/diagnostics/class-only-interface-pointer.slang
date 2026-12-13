@@ -31,3 +31,22 @@ interface IPlain : IWrapper<IPlain*>
 }
 
 void afterPlain(IPlain* plain) {}
+
+// Nothing refers to the interfaces below before their bases are checked, so the base that names
+// the pointer is the first to ask whether the interface is class-only.
+interface IPlainAlone : IWrapper<IPlainAlone*>
+{
+}
+
+struct PlainImpl : IPlainAlone
+{
+}
+
+// The type argument of a base is checked twice, so the error is reported twice.
+interface IShapeAlone : IWrapper<IShapeAlone*>, IClass
+//CHECK:                                    ^ pointer to managed resource invalid
+//CHECK:                                    ^ pointer to a managed resource is invalid, use `NativeRef<T>` instead
+//CHECK:                                    ^ pointer to managed resource invalid
+//CHECK:                                    ^ pointer to a managed resource is invalid, use `NativeRef<T>` instead
+{
+}

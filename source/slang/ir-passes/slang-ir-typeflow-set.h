@@ -29,4 +29,8 @@ void forEachInSet(IRModule* module, IRSetBase* info, F func)
 //
 IRInst* upcastSet(IRBuilder* builder, IRInst* arg, IRType* destInfo);
 
+// Return whether `tableSet` holds the witness tables of a class-only interface, so that a tagged
+// union over it is a reference to an instance of a class.
+bool isClassOnlyWitnessTableSet(IRSetBase* tableSet);
+
 } // namespace Slang

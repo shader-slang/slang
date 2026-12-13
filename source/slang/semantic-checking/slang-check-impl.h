@@ -3107,7 +3107,7 @@ public:
     bool checkConformance(Type* type, InheritanceDecl* inheritanceDecl, ContainerDecl* parentDecl);
 
     /// Return whether `decl` is a class-only interface: `IClass`, or an interface that inherits
-    /// from a class-only interface. Checks the bases of `decl` first if that has not happened yet.
+    /// from a class-only interface. A base that is being checked is left out.
     bool isClassOnlyInterface(InterfaceDecl* decl);
 
     void checkExtensionConformance(ExtensionDecl* decl);
@@ -4019,6 +4019,12 @@ public:
     // `ErrorType`, as in `ResolveInvoke`, so consumers such as `visitTryExpr` can rely
     // on any call that is not an error having a `FuncType`-typed callee.
     Expr* CompleteOverloadCandidate(OverloadResolveContext& context, OverloadCandidate& candidate);
+
+    /// Report a class-only interface type among the arguments that `candidate` gives to a generic
+    /// that the program declares, and return whether there is none.
+    bool checkGenericArgsOfOverloadCandidate(
+        OverloadResolveContext& context,
+        OverloadCandidate const& candidate);
 
     // Implement a comparison operation between overload candidates,
     // so that the better candidate compares as less-than the other

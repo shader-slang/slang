@@ -1513,6 +1513,76 @@ Expr* SemanticsVisitor::createGenericDeclRef(
         originalExpr);
 }
 
+bool SemanticsVisitor::checkGenericArgsOfOverloadCandidate(
+    OverloadResolveContext& context,
+    OverloadCandidate const& candidate)
+{
+    // A generic is specialized for type arguments that are known when the program is compiled,
+    // and a value of a class-only interface type refers to an object of a class that is known
+    // only when the program runs. Consider this example:
+    //
+    //     interface IShape : IClass { float area(); }
+    //     struct Box<T> { T value; }
+    //     T first<T>(T values[2]) { return values[0]; }
+    //
+    //     Box<IShape> box;            // written: `candidate` is the generic `Box`
+    //     IShape shapes[2] = ...;
+    //     let shape = first(shapes);  // inferred: `candidate` is the function `first<IShape>`
+    //
+    // Both uses give `IShape` to a generic that the program declares, and both are errors.
+    GenericDecl* genericDecl = nullptr;
+    Val::OperandView<Val> args;
+    switch (candidate.flavor)
+    {
+    case OverloadCandidate::Flavor::Generic:
+        genericDecl = candidate.item.declRef.as<GenericDecl>().getDecl();
+        args = tryGetGenericArguments(candidate.subst, genericDecl);
+        break;
+    case OverloadCandidate::Flavor::Func:
+        if (auto genericAppDeclRef = as<GenericAppDeclRef>(candidate.item.declRef.declRefBase))
+        {
+            genericDecl = genericAppDeclRef->getGenericDecl();
+            args = genericAppDeclRef->getArgs();
+        }
+        break;
+    default:
+        break;
+    }
+    if (!genericDecl)
+        return true;
+
+    // The generics of the core module that take a class-only interface type are the types that
+    // store a reference, such as `Optional<IShape>` and `NativeRef<IShape>`, and the operations
+    // of those types, none of which depends on the class of the object.
+    if (isFromCoreModule(genericDecl))
+        return true;
+
+    auto isClassOnlyInterfaceTypeArg = [&](Val* arg)
+    {
+        auto interfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(unwrapModifiedType(as<Type>(arg)));
+        return interfaceDeclRef && isClassOnlyInterface(interfaceDeclRef.getDecl());
+    };
+
+    for (auto arg : args)
+    {
+        bool isClassOnlyInterfaceType = isClassOnlyInterfaceTypeArg(arg);
+        if (auto typePack = as<ConcreteTypePack>(arg))
+        {
+            for (Index i = 0; i < typePack->getTypeCount(); i++)
+                isClassOnlyInterfaceType |=
+                    isClassOnlyInterfaceTypeArg(typePack->getElementType(i));
+        }
+        if (!isClassOnlyInterfaceType)
+            continue;
+
+        getSink()->diagnose(Diagnostics::CannotSpecializeGenericWithExistential{
+            .generic = getText(genericDecl->inner->getName()),
+            .location = context.loc});
+        return false;
+    }
+    return true;
+}
+
 Expr* SemanticsVisitor::CompleteOverloadCandidate(
     OverloadResolveContext& context,
     OverloadCandidate& candidate)
@@ -1665,6 +1735,9 @@ Expr* SemanticsVisitor::CompleteOverloadCandidate(
         goto error;
 
     if (!TryCheckOverloadCandidateVisibility(context, candidate))
+        goto error;
+
+    if (!checkGenericArgsOfOverloadCandidate(context, candidate))
         goto error;
 
     {

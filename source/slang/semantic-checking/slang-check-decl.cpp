@@ -13244,20 +13244,63 @@ void SemanticsDeclBasesVisitor::_validateCrossModuleInheritance(
     }
 }
 
+// Return whether `decl` is `IClass` or inherits from it, where `visited` holds the interfaces
+// that the walk has asked about already.
+static bool _isClassOnlyInterface(
+    SemanticsVisitor* visitor,
+    InterfaceDecl* decl,
+    HashSet<InterfaceDecl*>& visited)
+{
+    // `SemanticsDeclBasesVisitor::visitInterfaceDecl` records the answer for an interface once it
+    // has checked the bases.
+    if (decl->isChecked(DeclCheckState::ReadyForLookup))
+        return decl->hasModifier<ClassOnlyInterfaceModifier>();
+
+    // `IClass` is the root of the class-only interfaces; every other one inherits from it.
+    auto classInterfaceType = visitor->getASTBuilder()->getClassInterfaceType();
+    if (isDeclRefTypeOf<InterfaceDecl>(classInterfaceType).getDecl() == decl)
+        return true;
+
+    // An interface that the walk reaches again is on an inheritance cycle, which the
+    // linearization of the inheritance graph reports.
+    if (!visited.add(decl))
+        return false;
+
+    // The question can come up before `decl` is checked, as for `void f(IShape* p)` followed by
+    // `interface IShape : IClass {}`, so we check each base here. We do not check `decl` itself,
+    // because the question can also come up while one of its bases is being checked. Consider
+    // `interface IFoo : IBar<IFoo*>`: the pointer type asks about `IFoo` while the base
+    // `IBar<IFoo*>` is being checked, and checking that base again would be a cyclic reference.
+    // Such a base is left out, so `IFoo` counts as class-only there only if another base says so.
+    //
+    // Checking a base `IA & IB` adds a base for `IB` to `decl`, so we go by index.
+    for (Index i = 0; i < decl->getDirectMemberDeclCount(); i++)
+    {
+        auto inheritanceDecl = as<InheritanceDecl>(decl->getDirectMemberDecl(i));
+        if (!inheritanceDecl || inheritanceDecl->checkState.isBeingChecked())
+            continue;
+
+        visitor->ensureDecl(inheritanceDecl, DeclCheckState::CanUseBaseOfInheritanceDecl);
+        auto baseInterfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(inheritanceDecl->base.type);
+        if (baseInterfaceDeclRef &&
+            _isClassOnlyInterface(visitor, baseInterfaceDeclRef.getDecl(), visited))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool SemanticsVisitor::isClassOnlyInterface(InterfaceDecl* decl)
 {
-    ensureDecl(decl, DeclCheckState::ReadyForLookup);
-    return decl->hasModifier<ClassOnlyInterfaceModifier>();
+    HashSet<InterfaceDecl*> visited;
+    return _isClassOnlyInterface(this, decl, visited);
 }
 
 void SemanticsDeclBasesVisitor::visitInterfaceDecl(InterfaceDecl* decl)
 {
     SLANG_OUTER_SCOPE_CONTEXT_DECL_RAII(this, decl);
     checkVisibility(decl);
-
-    // `IClass` is the root of the class-only interfaces; every other one inherits from it.
-    bool isClassOnly =
-        isDeclRefTypeOf<InterfaceDecl>(m_astBuilder->getClassInterfaceType()).getDecl() == decl;
 
     for (auto inheritanceDecl : decl->getMembersOfType<InheritanceDecl>())
     {
@@ -13320,25 +13363,20 @@ void SemanticsDeclBasesVisitor::visitInterfaceDecl(InterfaceDecl* decl)
             }
         }
 
-        // A base that is being checked at this point is on an inheritance cycle through `decl`.
-        // We leave the cycle to the linearization of the inheritance graph, which reports it.
-        auto baseInterfaceDecl = baseInterfaceDeclRef.getDecl();
-        if (!baseInterfaceDecl->checkState.isBeingChecked() &&
-            isClassOnlyInterface(baseInterfaceDecl))
+        // An object behind a COM interface need not be an object of a Slang class, so a COM
+        // interface cannot also promise that only classes implement it.
+        if (decl->findModifier<ComInterfaceAttribute>() &&
+            isClassOnlyInterface(baseInterfaceDeclRef.getDecl()))
         {
-            // An object behind a COM interface need not be an object of a Slang class, so a COM
-            // interface cannot also promise that only classes implement it.
-            if (decl->findModifier<ComInterfaceAttribute>())
-            {
-                getSink()->diagnose(Diagnostics::ComInterfaceCannotInheritClassOnlyInterface{
-                    .baseType = baseType,
-                    .inheritanceDecl = inheritanceDecl});
-            }
-            isClassOnly = true;
+            getSink()->diagnose(Diagnostics::ComInterfaceCannotInheritClassOnlyInterface{
+                .baseType = baseType,
+                .inheritanceDecl = inheritanceDecl});
         }
     }
 
-    if (isClassOnly)
+    // The bases of `decl` are checked now, so we record whether it is class-only, which is what
+    // `isClassOnlyInterface` answers with from here on.
+    if (isClassOnlyInterface(decl))
     {
         addModifier(decl, m_astBuilder->create<ClassOnlyInterfaceModifier>());
 
