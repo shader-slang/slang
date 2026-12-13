@@ -628,6 +628,7 @@ struct AnyValueMarshallingContext
                                 anyValueVar,
                                 anyValInfo->fieldKeys[fieldOffset]);
                             builder->emitStore(dstAddr, dstVal);
+                            advanceOffset(4);
                         }
                         else
                             SLANG_UNIMPLEMENTED_X(
