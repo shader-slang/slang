@@ -35,13 +35,13 @@ testInputForTestType = {
     "DepthTextureCube"      : "TextureCube(format=D32Float, size=4, content = one)",
     "DepthTextureCubeArray" : "TextureCube(format=D32Float, size=4, content = one, arrayLength=2)",
 
-    "RWTexture1D<float4>"        : "RWTexture1D(size=4, content = one)",
-    "RWTexture1DArray<float4>"   : "RWTexture1D(size=4, content = one, arrayLength=2)",
-    "RWTexture2D<float4>"        : "RWTexture2D(size=4, content = one)",
-    "RWTexture2DArray<float4>"   : "RWTexture2D(size=4, content = one, arrayLength=2)",
-    "RWTexture2DMS<float4>"      : "RWTexture2D(size=4, content = one, sampleCount = four)",
-    "RWTexture2DMSArray<float4>" : "RWTexture2D(size=4, content = one, sampleCount = four, arrayLength=2)",
-    "RWTexture3D<float4>"        : "RWTexture3D(size=4, content = one)",
+    "RWTexture1D<float4>"        : "RWTexture1D(mipMaps=1, size=4, content = one)",
+    "RWTexture1DArray<float4>"   : "RWTexture1D(mipMaps=1, size=4, content = one, arrayLength=2)",
+    "RWTexture2D<float4>"        : "RWTexture2D(mipMaps=1, size=4, content = one)",
+    "RWTexture2DArray<float4>"   : "RWTexture2D(mipMaps=1, size=4, content = one, arrayLength=2)",
+    "RWTexture2DMS<float4>"      : "RWTexture2D(mipMaps=1, size=4, content = one, sampleCount = four)",
+    "RWTexture2DMSArray<float4>" : "RWTexture2D(mipMaps=1, size=4, content = one, sampleCount = four, arrayLength=2)",
+    "RWTexture3D<float4>"        : "RWTexture3D(mipMaps=1, size=4, content = one)",
 
     "WTexture1D<float4>"        : "RWTexture1D(format=RGBA32Float, mipMaps=1, size=4, content = one)",
     "WTexture1DArray<float4>"   : "RWTexture1D(format=RGBA32Float, mipMaps=1, size=4, content = one, arrayLength=2)",
@@ -92,6 +92,14 @@ testInputForTestType = {
 #  44  - sample with 4-dimensional coord
 #
 # Function getStatementsForTestOp() returns the respective code to access a texture with the specified op.
+
+# Returns the URL of an issue. A number is an issue of the Slang repository. A string such as
+# "slang-rhi#1028" is an issue of another repository of the shader-slang organization.
+def getIssueUrl(issue):
+    if isinstance(issue, str):
+        repo, number = issue.split("#")
+        return f"https://github.com/shader-slang/{repo}/issues/{number}"
+    return f"https://github.com/shader-slang/slang/issues/{issue}"
 
 # Test info for Target/Texture type combo
 class TestInfo:
@@ -163,21 +171,21 @@ def getWgslTests():
 
         "DepthTexture1D"           : TestInfo(None,  41),
         "DepthTexture1DArray"      : TestInfo(None,  42),
-        "DepthTexture2D"           : TestInfo("1.0", 42).disableComputeTest(8786),
-        "DepthTexture2DArray"      : TestInfo("1.0", 43).disableComputeTest(8786),
-        "DepthTexture2DMS"         : TestInfo("1.0", 15).disableComputeTest(8786),
+        "DepthTexture2D"           : TestInfo("1.0", 42).disableComputeTest("slang-rhi#1029"),
+        "DepthTexture2DArray"      : TestInfo("1.0", 43).disableComputeTest("slang-rhi#1029"),
+        "DepthTexture2DMS"         : TestInfo("1.0", 15).disableComputeTest("slang-rhi#1029"),
         "DepthTexture2DMSArray"    : TestInfo(None,  16),
         "DepthTexture3D"           : TestInfo(None,  43),
-        "DepthTextureCube"         : TestInfo("1.0", 43).disableComputeTest(8786),
-        "DepthTextureCubeArray"    : TestInfo("1.0", 44).disableComputeTest(8786),
+        "DepthTextureCube"         : TestInfo("1.0", 43).disableComputeTest("slang-rhi#1029"),
+        "DepthTextureCubeArray"    : TestInfo("1.0", 44).disableComputeTest("slang-rhi#1029"),
 
-        "RWTexture1D<float4>"        : TestInfo("1.0", 11).disableComputeTest(8786),
+        "RWTexture1D<float4>"        : TestInfo("1.0", 11).disableComputeTest("slang-rhi#1028"),
         "RWTexture1DArray<float4>"   : TestInfo(None,  12),
-        "RWTexture2D<float4>"        : TestInfo("1.0", 12).disableComputeTest(8786),
-        "RWTexture2DArray<float4>"   : TestInfo("1.0", 13).disableComputeTest(8786),
+        "RWTexture2D<float4>"        : TestInfo("1.0", 12).disableComputeTest("slang-rhi#1028"),
+        "RWTexture2DArray<float4>"   : TestInfo("1.0", 13).disableComputeTest("slang-rhi#1028"),
         "RWTexture2DMS<float4>"      : TestInfo(None,  15),
         "RWTexture2DMSArray<float4>" : TestInfo(None,  16),
-        "RWTexture3D<float4>"        : TestInfo("1.0", 13).disableComputeTest(8786),
+        "RWTexture3D<float4>"        : TestInfo("1.0", 13).disableComputeTest("slang-rhi#1028"),
 
         "WTexture1D<float4>"        : TestInfo("1.0", 21),
         "WTexture1DArray<float4>"   : TestInfo(None,  22),
@@ -483,17 +491,17 @@ Texture2DArray<float4> feedbackSamplerInput2DArray;
         disablePositiveSimpleTestPrefix = "DISABLE_"
         disableNegativeSimpleTestPrefix = "DISABLE_"
         disableComputeTestPrefix = "DISABLE_"
-        testDisabledComment = f"\n// Test disabled, see https://github.com/shader-slang/slang/issues/{testInfo.disableForIssue}"
+        testDisabledComment = f"\n// Test disabled, see {getIssueUrl(testInfo.disableForIssue)}"
     else:
         if testInfo.disableComputeForIssue is not None:
             # the compute test instance disabled
             disableComputeTestPrefix = "DISABLE_"
-            testDisabledComment += f"\n// Compute test disabled, see https://github.com/shader-slang/slang/issues/{testInfo.disableComputeForIssue}"
+            testDisabledComment += f"\n// Compute test disabled, see {getIssueUrl(testInfo.disableComputeForIssue)}"
 
         if disableNegativeSimpleTestPrefix == "" and testInfo.disableNegativeTestForIssue is not None:
             # the negative test instance disabled
             disableNegativeSimpleTestPrefix = "DISABLE_"
-            testDisabledComment += f"\n// Negative test disabled, see https://github.com/shader-slang/slang/issues/{testInfo.disableNegativeTestForIssue}"
+            testDisabledComment += f"\n// Negative test disabled, see {getIssueUrl(testInfo.disableNegativeTestForIssue)}"
 
     # The compute test line runs once for the target that `targets=` names. A test that has no
     # target is always disabled, and its line has `targets=none`.
