@@ -97,6 +97,9 @@ jobs:
             "sccache-linux-gcc-aarch64-debug-${CURRENT_COMMIT}"
             "sccache-windows-cl-x86_64-release-${CURRENT_COMMIT}"
             "sccache-windows-cl-x86_64-debug-${CURRENT_COMMIT}"
+            "sccache-windows-cl-aarch64-release-${CURRENT_COMMIT}"
+            "sccache-windows-cl-aarch64-debug-${CURRENT_COMMIT}"
+            "sccache-linux-clang-18-x86_64-asan-v2-${CURRENT_COMMIT}"
             "sccache-static-linux-gcc-aarch64-debug-${CURRENT_COMMIT}"
             "sccache-static-linux-gcc-aarch64-release-${CURRENT_COMMIT}"
             "sccache-static-macos-clang-aarch64-debug-${CURRENT_COMMIT}"
@@ -371,6 +374,7 @@ jobs:
       linux-aarch64: ${{ steps.ready.outputs.linux-aarch64 }}
       macos-aarch64: ${{ steps.ready.outputs.macos-aarch64 }}
       windows-x86_64: ${{ steps.ready.outputs.windows-x86_64 }}
+      windows-aarch64: ${{ steps.ready.outputs.windows-aarch64 }}
     steps:
       - name: Check the keys consumed by Slang cache warming
         id: ready
@@ -387,10 +391,13 @@ jobs:
               "linux-aarch64": "linux-gcc-aarch64",
               "macos-aarch64": "macos-clang-aarch64",
               "windows-x86_64": "windows-cl-x86_64",
+              "windows-aarch64": "windows-cl-aarch64",
           }
+          # The Windows ARM64 prebuilt key names the MSVC toolset that built it.
+          toolsets = {"windows-aarch64": "-msvc14.44"}
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               for name, platform in configurations.items():
-                  key = f"llvm-{platform}-{os.environ['LLVM_HASH']}"
+                  key = f"llvm-{platform}-{os.environ['LLVM_HASH']}{toolsets.get(name, '')}"
                   url = f"https://storage.googleapis.com/slang-ci-cache/llvm-prebuilts/{key}.tar.gz"
                   available = True
                   try:
@@ -552,6 +559,62 @@ jobs:
       warnings-as-errors: true
       build-llvm: true
       save-sccache: true
+
+  build-windows-release-cl-aarch64:
+    needs: [check-changes, llvm-ready]
+    if: >-
+      !cancelled() && needs.check-changes.result == 'success' &&
+      needs.llvm-ready.result == 'success' && needs.llvm-ready.outputs.windows-aarch64 == 'true' &&
+      needs.check-changes.outputs.should-build == 'true'
+    uses: ./.github/workflows/ci-slang-build.yml
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      os: windows
+      compiler: cl
+      platform: aarch64
+      config: release
+      runs-on: '["windows-11-vs2026-arm"]'
+      build-llvm: true
+      save-sccache: true
+
+  build-windows-debug-cl-aarch64:
+    needs: [check-changes, llvm-ready]
+    if: >-
+      !cancelled() && needs.check-changes.result == 'success' &&
+      needs.llvm-ready.result == 'success' && needs.llvm-ready.outputs.windows-aarch64 == 'true' &&
+      needs.check-changes.outputs.should-build == 'true'
+    uses: ./.github/workflows/ci-slang-build.yml
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      os: windows
+      compiler: cl
+      platform: aarch64
+      config: debug
+      runs-on: '["windows-11-vs2026-arm"]'
+      build-llvm: true
+      save-sccache: true
+
+  # The sanitizer build has its own cache key. The build-only input skips the
+  # sanitizer tests, because this workflow needs only the objects. The workflow
+  # saves the key itself on the default branch.
+  sanitizer-linux-clang-x86_64:
+    needs: [check-changes, llvm-ready]
+    if: >-
+      !cancelled() && needs.check-changes.result == 'success' &&
+      needs.llvm-ready.result == 'success' && needs.llvm-ready.outputs.linux-x86_64 == 'true' &&
+      needs.check-changes.outputs.should-build == 'true'
+    uses: ./.github/workflows/ci-slang-sanitizer.yml
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    with:
+      runs-on: '["ubuntu-22.04"]'
+      build-only: true
 
   # Populate the separate cache namespace used by the statically linked unit tests. A
   # static build shares no objects with the shared builds above, so these need
@@ -786,3 +849,33 @@ jobs:
       contents: read
     with:
       key-prefix: sccache-static-windows-cl-x86_64-debug
+
+  prune-build-windows-release-cl-aarch64:
+    needs: build-windows-release-cl-aarch64
+    if: ${{ !cancelled() && needs.build-windows-release-cl-aarch64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-windows-cl-aarch64-release
+
+  prune-build-windows-debug-cl-aarch64:
+    needs: build-windows-debug-cl-aarch64
+    if: ${{ !cancelled() && needs.build-windows-debug-cl-aarch64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-windows-cl-aarch64-debug
+
+  prune-sanitizer-linux-clang-x86_64:
+    needs: sanitizer-linux-clang-x86_64
+    if: ${{ !cancelled() && needs.sanitizer-linux-clang-x86_64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-linux-clang-18-x86_64-asan-v2
