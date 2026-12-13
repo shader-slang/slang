@@ -1,17 +1,15 @@
 #ifndef SLANG_CPP_HOST_PRELUDE_H
 #define SLANG_CPP_HOST_PRELUDE_H
 
+#include "../source/slang-rt/slang-rt.h"
+#include "slang-com-helper.h"
+#include "slang-cpp-types.h"
+
 #include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
-
-#define SLANG_COM_PTR_ENABLE_REF_OPERATOR 1
-
-#include "../source/slang-rt/slang-rt.h"
-#include "slang-com-ptr.h"
-#include "slang-cpp-types.h"
 
 #ifdef SLANG_LLVM
 #include "slang-llvm.h"
@@ -129,8 +127,7 @@ inline T* slang_allocObject()
     //
     // We allocate with `new` rather than `calloc` because parts of an object are C++ objects
     // that the implicit constructor has to set up: the header, whose constructor sets the count
-    // to one; the virtual table pointers of `comInterfaces`; and the fields of types such as
-    // `ComPtr` and `String`.
+    // to one; the virtual table pointers of `comInterfaces`; and the fields of type `String`.
     return new T();
 }
 
@@ -140,8 +137,8 @@ template<typename T>
 inline void slang_freeObject(T* object)
 {
     slang_getLiveObjectCounter().fetch_sub(1, std::memory_order_relaxed);
-    // `delete` runs the destructor of `T`, which releases what the IR does not count: the COM
-    // references and strings that fields of types such as `ComPtr` and `String` hold.
+    // `delete` runs the destructor of `T`, which releases what the IR does not count: the
+    // strings that fields of type `String` hold.
     delete object;
 }
 
@@ -289,6 +286,27 @@ inline int64_t slang_releaseObject(T* object)
     if (count == 0)
         slang_destroyObject(header, &slang_destroyObjectThunk<T, destroy>);
     return count;
+}
+
+// A reference to a COM interface is a raw pointer to the interface as well, and the compiler
+// inserts the same `retain` and `release` operations for it. The object behind the interface
+// counts its references itself, so the two functions below call its `addRef` and `release`,
+// whether a Slang class or code outside the program implements the interface.
+
+// Adds one reference to the object behind `comInterface`. A null reference is ignored.
+template<typename TInterface>
+inline void slang_retainComObject(TInterface* comInterface)
+{
+    if (comInterface)
+        comInterface->addRef();
+}
+
+// Drops one reference to the object behind `comInterface`. A null reference is ignored.
+template<typename TInterface>
+inline void slang_releaseComObject(TInterface* comInterface)
+{
+    if (comInterface)
+        comInterface->release();
 }
 
 // A class that implements COM interfaces keeps them in a `ComInterfaces` member named
