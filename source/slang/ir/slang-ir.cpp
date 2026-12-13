@@ -9023,9 +9023,11 @@ bool isIntegralScalarOrCompositeType(IRType* t)
 
 IRStructField* findStructField(IRInst* type, IRStructKey* key)
 {
-    if (auto irStructType = as<IRStructType>(type))
+    // A struct and a class both hold their fields as `IRStructField` children, so we look up the
+    // field the same way for either.
+    if (as<IRStructType>(type) || as<IRClassDataType>(type))
     {
-        for (auto field : irStructType->getFields())
+        for (auto field : IRFilteredInstList<IRStructField>(type->getChildren()))
         {
             if (field->getKey() == key)
             {

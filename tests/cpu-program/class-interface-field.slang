@@ -1,0 +1,150 @@
+//TEST:EXECUTABLE:
+
+// A class can have a field of an interface type. The address of the field is taken through the
+// class reference, `get_field_addr(obj, key)`, and the class reference is not a pointer. The pass
+// that specializes dynamic dispatch treats such a field like a field of a struct: it collects the
+// types of the values that the program stores into the field, and a read of the field sees only
+// those types.
+// `tests/diagnostics/class-interface-field-dynamic-dispatch.slang` covers the rejected form.
+
+int64_t liveObjectCount()
+{
+    __intrinsic_asm "slang_getLiveObjectCount()";
+}
+
+interface IShape
+{
+    int area();
+}
+
+struct Circle : IShape
+{
+    int r;
+    int area() { return r * r * 3; }
+}
+
+struct Rect : IShape
+{
+    int w;
+    int h;
+    int area() { return w * h; }
+}
+
+class Square : IShape
+{
+    int side;
+
+    __init(int s) { side = s; }
+
+    int area() { return side * side; }
+}
+
+// Two types are stored into `shape`, so a call through it is dispatched on the type of the value
+// that the object holds. A `Square` is never stored into this field, so it is not one of the
+// cases, although it implements `IShape`.
+class Holder
+{
+    IShape shape;
+
+    __init(int s)
+    {
+        if (s > 0)
+        {
+            Rect r;
+            r.w = s;
+            r.h = 2;
+            shape = r;
+        }
+        else
+        {
+            Circle c;
+            c.r = 2;
+            shape = c;
+        }
+    }
+}
+
+// A store through a parameter is a store into the object of the caller.
+[noinline]
+void setCircle(Holder holder, int r)
+{
+    Circle c;
+    c.r = r;
+    holder.shape = c;
+}
+
+[noinline]
+int areaOf(Holder holder)
+{
+    return holder.shape.area();
+}
+
+// Only instances of one class are stored into `shape`, so a call through it needs no dispatch,
+// and the field holds a reference that keeps the instance alive.
+class SquareHolder
+{
+    IShape shape;
+
+    __init(int s) { shape = new Square(s); }
+}
+
+// Returns the area of the square times ten, plus the number of objects that are alive because
+// of the holder, which is two: the holder and the square.
+[noinline]
+int areaOfSquare(int s)
+{
+    int before = int(liveObjectCount());
+    let holder = new SquareHolder(s);
+    int created = int(liveObjectCount()) - before;
+    return holder.shape.area() * 10 + created;
+}
+
+// The elements of an array field are addressed through the address of the field.
+class Gallery
+{
+    IShape shapes[2];
+
+    __init(int s)
+    {
+        Rect r;
+        r.w = s;
+        r.h = 5;
+        shapes[0] = r;
+        Circle c;
+        c.r = s;
+        shapes[1] = c;
+    }
+}
+
+[noinline]
+int totalArea(Gallery gallery)
+{
+    int total = 0;
+    for (int i = 0; i < 2; i++)
+        total += gallery.shapes[i].area();
+    return total;
+}
+
+[noinline]
+void run()
+{
+    let rect = new Holder(3);
+    let circle = new Holder(0);
+    printf("rect: %d\n", areaOf(rect));
+    printf("circle: %d\n", areaOf(circle));
+
+    setCircle(rect, 1);
+    printf("after store through parameter: %d\n", areaOf(rect));
+
+    printf("square: %d\n", areaOfSquare(4));
+
+    let gallery = new Gallery(2);
+    printf("gallery: %d\n", totalArea(gallery));
+}
+
+export __extern_cpp int main()
+{
+    run();
+    printf("live objects at the end: %d\n", int(liveObjectCount()));
+    return 0;
+}

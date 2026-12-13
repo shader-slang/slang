@@ -1,0 +1,11 @@
+result code = 0
+standard error = {
+}
+standard output = {
+rect: 6
+circle: 12
+after store through parameter: 3
+square: 162
+gallery: 22
+live objects at the end: 0
+}
