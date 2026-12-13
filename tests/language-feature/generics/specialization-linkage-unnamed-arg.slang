@@ -24,15 +24,17 @@ interface IValue
     int get();
 }
 
+// `get` returns the size of `T`, which tells the specializations of `Wrapper` apart at run time.
 struct Wrapper<T> : IValue
 {
     T value;
     int get() { return sizeof(T); }
 }
 
+// `get` depends on the number of types in the pack, which tells the specializations of `Pack`
+// apart at run time.
 struct Pack<each T> : IValue
 {
-    int unused;
     int get() { return 100 * countof(T); }
 }
 

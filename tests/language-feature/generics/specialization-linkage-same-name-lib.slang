@@ -1,6 +1,8 @@
 //TEST_IGNORE_FILE:
 
-// Library half of `specialization-linkage-same-name.slang`.
+// Library half of `specialization-linkage-same-name.slang`. It declares the interface and the
+// generic conformance, and it specializes the conformance with types that are built from its own
+// `struct S`.
 
 module "specialization-linkage-same-name-lib";
 
@@ -10,6 +12,7 @@ public interface IValue
     public int get();
 }
 
+// `get` returns the size of `T`, which tells the specializations of `Wrapper` apart at run time.
 public struct Wrapper<T> : IValue
 {
     public T value;

@@ -15,6 +15,8 @@ RWStructuredBuffer<int> inputBuffer;
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4)
 RWStructuredBuffer<int> outputBuffer;
 
+// `value` gives the struct its type argument. `tag` gives each specialization a result that the
+// test can check without a pointer to read through.
 struct Wrapper<T>
 {
     T value;

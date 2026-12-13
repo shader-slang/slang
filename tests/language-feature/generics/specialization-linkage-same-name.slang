@@ -17,6 +17,7 @@ RWStructuredBuffer<int> outputBuffer;
 
 import "specialization-linkage-same-name-lib";
 
+// The library declares a `struct S` as well, with one field.
 struct S
 {
     int x;

@@ -15,6 +15,7 @@ RWStructuredBuffer<int> inputBuffer;
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 RWStructuredBuffer<int> outputBuffer;
 
+// `get` returns the size of `T`, which tells the two specializations apart at run time.
 struct Wrapper<T>
 {
     T value;
