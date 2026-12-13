@@ -5883,32 +5883,16 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             }
             break;
         case kIROp_Printf:
-            {
-                List<IRInst*> operands;
-                operands.add(inst->getOperand(0));
-                if (inst->getOperandCount() == 2)
-                {
-                    auto operand = inst->getOperand(1);
-                    if (auto makeStruct = as<IRMakeStruct>(operand))
-                    {
-                        // Flatten the tuple resulting from the variadic pack.
-                        for (UInt bb = 0; bb < makeStruct->getOperandCount(); ++bb)
-                        {
-                            operands.add(makeStruct->getOperand(bb));
-                        }
-                    }
-                }
-                ensureExtensionDeclaration(toSlice("SPV_KHR_non_semantic_info"));
-                result = emitInst(
-                    parent,
-                    inst,
-                    SpvOpExtInst,
-                    inst->getFullType(),
-                    kResultID,
-                    getNonSemanticDebugPrintfExtInst(),
-                    SpvLiteralInteger::from32(1),
-                    operands.getArrayView());
-            }
+            ensureExtensionDeclaration(toSlice("SPV_KHR_non_semantic_info"));
+            result = emitInst(
+                parent,
+                inst,
+                SpvOpExtInst,
+                inst->getFullType(),
+                kResultID,
+                getNonSemanticDebugPrintfExtInst(),
+                SpvLiteralInteger::from32(1),
+                OperandsOf(inst));
             break;
         case kIROp_Abort:
             result = emitAbort(parent, inst);

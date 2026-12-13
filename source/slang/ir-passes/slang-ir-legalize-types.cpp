@@ -869,12 +869,10 @@ static bool validateAbortArgumentTypes(
     IRInst* abortInst,
     ArrayView<IRInst*> args)
 {
-    ShortList<IRInst*> payloadArgs;
-    collectFlattenedVariadicOperands(args, 1, payloadArgs);
-
-    for (auto arg : payloadArgs)
+    // The first operand is the format string, and the payload follows it.
+    for (Index i = 1; i < args.getCount(); i++)
     {
-        auto argType = arg->getDataType();
+        auto argType = args[i]->getDataType();
         auto elementType = argType;
         if (auto vectorType = as<IRVectorType>(argType))
             elementType = vectorType->getElementType();
