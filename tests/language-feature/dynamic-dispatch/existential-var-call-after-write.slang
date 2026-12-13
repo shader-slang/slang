@@ -2,8 +2,9 @@
 
 // Checks that a call through an interface-typed variable dispatches on the value that the
 // variable holds at the call, when the function writes the variable after it first used it:
-// through an `out` or `inout` argument, or through an assignment that a loop or a `defer`
-// statement runs before a use that comes earlier in the source.
+// through an `out` or `inout` argument, through a pointer to the variable, or through a write
+// that a loop, a `defer` statement or the pattern of an `expand` runs before a use that comes
+// earlier in the source.
 //
 // The compiler opens a `var` in place, without a temporary, while the variable is known to
 // hold the value that its declaration gave it, so that `obj.Element x = obj.get();
@@ -81,6 +82,16 @@ void testParenthesizedArgument()
     IShape shape = pick(1);
     printf("parenthesized: %d", shape.id());
     fill(2, (shape));
+    printf(" %d\n", shape.id());
+}
+
+// The assignment through the pointer changes `shape`.
+void testAddressTaken()
+{
+    IShape shape = pick(1);
+    printf("address taken: %d", shape.id());
+    IShape* pointer = __getAddress(shape);
+    *pointer = pick(2);
     printf(" %d\n", shape.id());
 }
 
@@ -170,6 +181,23 @@ void testVariableInCompileTimeLoop()
         let shape = pick(i);
         printf(" %d", shape.id());
     }
+    printf("\n");
+}
+
+[noinline]
+void printAndReplace<T>(T value, int id, inout IShape shape)
+{
+    printf(" %d", id);
+    shape = pick(2);
+}
+
+// The pattern runs once for each element of `values`, and the call for the first element
+// replaces `shape` before the second element evaluates `shape.id()`.
+void testExpand<each T>(expand each T values)
+{
+    IShape shape = pick(1);
+    printf("expand:");
+    expand printAndReplace(each values, shape.id(), shape);
     printf("\n");
 }
 
@@ -353,6 +381,7 @@ export __extern_cpp int main()
     testOutArgumentAfterInitializer();
     testInOutArgument();
     testParenthesizedArgument();
+    testAddressTaken();
     testAssignmentInLoop();
     testWhileCondition();
     testForConditionAndSideEffect();
@@ -360,6 +389,7 @@ export __extern_cpp int main()
     testDefer();
     testCompileTimeLoop();
     testVariableInCompileTimeLoop();
+    testExpand(1, 2.0f);
     testFirstUseInBranch(1);
     testFirstUseInBranch(2);
     testStaticVariable();

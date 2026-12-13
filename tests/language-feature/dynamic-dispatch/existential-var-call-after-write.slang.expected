@@ -6,6 +6,7 @@ out: 1 2
 out after initializer: 1 2
 inout: 1 2
 parenthesized: 1 2
+address taken: 1 2
 loop: 1 1 2
 while condition: 1 step
 for condition and side effect: 1 2
@@ -13,6 +14,7 @@ do-while: 1 1 2
 defer: 1 2
 compile-time loop: 1 1 2
 variable in compile-time loop: 1 2
+expand: 1 2
 first use in branch: 1 2
 first use in branch: 2 2 1
 static variable: 1 1 2

@@ -207,6 +207,11 @@ bool SemanticsVisitor::isVarKnownToHoldInitialValue(VarDecl* varDecl)
     if (varDecl->hasModifier<VarReassignedModifier>())
         return false;
 
+    // The pattern of an `expand` expression runs once for every element of the pack, so a use
+    // in the pattern runs again after a write in the pattern that follows it in the source.
+    if (m_parentExpandExpr)
+        return false;
+
     // Consider:
     //
     //     IFoo d = first();
@@ -3947,8 +3952,8 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
 }
 
 /// Record that the function writes the local variable that `expr` names, if it names one.
-/// `expr` is the left side of an assignment or an argument for a parameter that the callee
-/// can write.
+/// `expr` is the left side of an assignment, an argument for a parameter that the callee
+/// can write, or the operand of `__getAddress`.
 void SemanticsVisitor::markVarAsReassigned(Expr* expr)
 {
     while (auto parenExpr = as<ParenExpr>(expr))
@@ -8005,7 +8010,11 @@ Expr* SemanticsExprVisitor::visitAddressOfExpr(AddressOfExpr* expr)
     {
         getSink()->diagnose(Diagnostics::InvalidAddressOf{.location = expr->loc});
         expr->type = m_astBuilder->getErrorType();
+        return expr;
     }
+
+    // The program can write the variable through the pointer from here on.
+    markVarAsReassigned(expr->arg);
     return expr;
 }
 

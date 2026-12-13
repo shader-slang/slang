@@ -275,7 +275,8 @@ class ExistentialOpenedOnVarModifier : public Modifier
 };
 
 // Marks a local `VarDecl` that has been written after its initial declaration:
-// it was assigned, or passed to a parameter that the callee can write.
+// it was assigned, passed to a parameter that the callee can write, or had its
+// address taken with `__getAddress`.
 // A variable with this modifier will not be reused directly in `maybeMoveTemp`;
 // instead, a fresh temporary will be created for each existential opening.
 FIDDLE()
