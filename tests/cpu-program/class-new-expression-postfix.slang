@@ -72,6 +72,23 @@ class Empty
     int value = 31;
 }
 
+// A class with a method named `new`, whose other method starts a statement with a `new`
+// expression.
+class Factory
+{
+    int first;
+    __init(int f) { first = f; }
+    static Factory new(int f) { return new Factory(f); }
+    void run() { new Guard(first).hello(); }
+}
+
+// A lambda that initializes a global variable. The parser reads its body together with the
+// declaration, before any name can be looked up.
+static let greet = (int id) => {
+    new Guard(id).hello();
+    return new Guard(id + 1).getId();
+};
+
 export __extern_cpp int main()
 {
     // A statement that starts with `new`.
@@ -81,6 +98,7 @@ export __extern_cpp int main()
     new Pool<int>.Slot(5).hello();
     new Outer.Inner(6).hello();
     new shapes::Circle(7).hello();
+    new Empty();
 
     if (true)
         new Guard(8).hello();
@@ -88,6 +106,11 @@ export __extern_cpp int main()
     for (new Guard(9).hello(); false;)
     {
     }
+
+    // A method named `new` in scope, or a body that the parser reads before names can be
+    // looked up, does not change such a statement.
+    Factory.new(26).run();
+    printf("lambda=%d\n", greet(27));
 
     // The postfix operators after the argument list apply to the new object.
     let method = new Guard(10).getId();

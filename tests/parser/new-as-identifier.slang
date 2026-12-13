@@ -1,8 +1,8 @@
 //TEST:INTERPRET(filecheck=CHECK):
 
 // `new` is a contextual keyword. It remains usable as the name of a label, a field and a
-// method, and a statement that starts with `new` remains a declaration where a declaration
-// named `new` is in scope.
+// method, and a statement that starts with `new` remains a declaration when `new` names a
+// type, a generic type, a namespace or a variable.
 
 // A type named `new` as the type of a local variable.
 namespace plainType
@@ -82,6 +82,26 @@ namespace variableName
     }
 }
 
+// A type named `new` in the body of a lambda in a default argument. The parser reads such a
+// body together with the declaration, before any name can be looked up.
+namespace defaultArgument
+{
+    struct new
+    {
+        int value;
+    }
+
+    int test(int result = (() => {
+        new x;
+        x.value = 7;
+        new y = x;
+        return x.value + y.value;
+    })())
+    {
+        return result;
+    }
+}
+
 // A field named `new`.
 struct Counter
 {
@@ -127,6 +147,9 @@ void main()
     variableName.Maker maker;
     //CHECK: 6
     printf("%d\n", variableName.test(maker));
+
+    //CHECK: 14
+    printf("%d\n", defaultArgument.test());
 
     Counter counter;
     counter.new = 4;

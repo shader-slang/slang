@@ -426,8 +426,6 @@ static Expr* _parseGenericArg(Parser* parser);
 
 static Expr* parsePrefixExpr(Parser* parser);
 
-static bool isKeywordAvailable(Parser* parser, const char* keyword);
-
 static NodeBase* parseFirstExpr(Parser* parser, void* userData);
 static NodeBase* parseLastExpr(Parser* parser, void* userData);
 static NodeBase* parseTrimFirstExpr(Parser* parser, void* userData);
@@ -7347,12 +7345,20 @@ static bool peekTypeName(Parser* parser)
 }
 
 /// Return true if the statement at the next token is a `new` expression, such as
-/// `new Guard(1).run();`. Because `new` is a contextual keyword, `new:` remains a label, and a
-/// declaration named `new` in scope keeps the statement a declaration, as in `new<int> x;`.
+/// `new Guard(1).run();`, and not a declaration whose type is named `new`, such as `new x;`.
 static bool peekNewExprStmt(Parser* parser)
 {
-    return parser->LookAheadToken("new") && !parser->LookAheadToken(TokenType::Colon, 1) &&
-           isKeywordAvailable(parser, "new");
+    if (!parser->LookAheadToken("new") || !parser->LookAheadToken(TokenType::Identifier, 1))
+        return false;
+
+    // Because `new` is a contextual keyword, we tell the two forms apart by the token after
+    // the identifier. The callee of a `new` expression continues with `(`, `<`, `.` or `::`,
+    // and none of them can follow the name that a statement declares: `(` and `<` after a
+    // name declare a function, which a statement cannot do. `new Empty;` remains a
+    // declaration, because only the meaning of `new` could tell it from `new x;`.
+    return parser->LookAheadToken(TokenType::LParent, 2) ||
+           parser->LookAheadToken(TokenType::OpLess, 2) ||
+           parser->LookAheadToken(TokenType::Dot, 2) || parser->LookAheadToken(TokenType::Scope, 2);
 }
 
 Stmt* parseCompileTimeForStmt(Parser* parser)

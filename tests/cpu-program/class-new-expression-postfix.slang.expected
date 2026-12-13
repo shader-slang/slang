@@ -15,6 +15,12 @@ init 8
 hello 8
 init 9
 hello 9
+init 26
+hello 26
+init 27
+hello 27
+init 28
+lambda=28
 init 10
 method=10
 init 11
