@@ -728,3 +728,169 @@ jobs:
       config: release
       runs-on: '["windows-2022"]'
       save-sccache: true
+
+  # Each job below deletes the older sccache keys of one configuration as soon
+  # as its build job has saved the key of this commit. See sccache-prune.yml.
+  # The key prefixes are the ones in the "Check if all sccache caches exist" step.
+
+  prune-build-linux-release-gcc-x86_64:
+    needs: build-linux-release-gcc-x86_64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-linux-gcc-x86_64-release
+
+  prune-build-linux-debug-gcc-x86_64:
+    needs: build-linux-debug-gcc-x86_64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-linux-gcc-x86_64-debug
+
+  prune-build-macos-release-clang-aarch64:
+    needs: build-macos-release-clang-aarch64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-macos-clang-aarch64-release
+
+  prune-build-macos-debug-clang-aarch64:
+    needs: build-macos-debug-clang-aarch64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-macos-clang-aarch64-debug
+
+  prune-build-macos-release-clang-x86_64:
+    needs: build-macos-release-clang-x86_64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-macos-clang-x86_64-release
+
+  prune-build-macos-debug-clang-x86_64:
+    needs: build-macos-debug-clang-x86_64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-macos-clang-x86_64-debug
+
+  prune-build-macos-27-release-clang-universal:
+    needs: build-macos-27-release-clang-universal
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-macos-clang-aarch64-macos27-universal-release
+
+  prune-build-macos-27-debug-clang-universal:
+    needs: build-macos-27-debug-clang-universal
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-macos-clang-aarch64-macos27-universal-debug
+
+  prune-build-linux-release-gcc-aarch64:
+    needs: build-linux-release-gcc-aarch64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-linux-gcc-aarch64-release
+
+  prune-build-linux-debug-gcc-aarch64:
+    needs: build-linux-debug-gcc-aarch64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-linux-gcc-aarch64-debug
+
+  prune-build-windows-release-cl-x86_64:
+    needs: build-windows-release-cl-x86_64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-windows-cl-x86_64-release
+
+  prune-build-windows-debug-cl-x86_64:
+    needs: build-windows-debug-cl-x86_64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-windows-cl-x86_64-debug
+
+  prune-static-linux-release-gcc-aarch64:
+    needs: static-linux-release-gcc-aarch64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-static-linux-gcc-aarch64-release
+
+  prune-static-linux-debug-gcc-aarch64:
+    needs: static-linux-debug-gcc-aarch64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-static-linux-gcc-aarch64-debug
+
+  prune-static-macos-release-clang-aarch64:
+    needs: static-macos-release-clang-aarch64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-static-macos-clang-aarch64-release
+
+  prune-static-macos-debug-clang-aarch64:
+    needs: static-macos-debug-clang-aarch64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-static-macos-clang-aarch64-debug
+
+  prune-static-windows-release-cl-x86_64:
+    needs: static-windows-release-cl-x86_64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-static-windows-cl-x86_64-release
+
+  prune-static-windows-debug-cl-x86_64:
+    needs: static-windows-debug-cl-x86_64
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-static-windows-cl-x86_64-debug
