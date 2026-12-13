@@ -1575,30 +1575,28 @@ bool SemanticsVisitor::checkGenericArgsOfOverloadCandidate(
     OverloadCandidate const& candidate)
 {
     // A candidate of flavor `Generic` applies the generic to written arguments, as in
-    // `Box<IShape>`. A function candidate refers to the function through the application of its
-    // generic, whether the arguments are written or inferred, as in `first<IShape>`.
-    GenericDecl* genericDecl = nullptr;
-    Val::OperandView<Val> args;
-    switch (candidate.flavor)
+    // `Box<IShape>`. A candidate for a call refers to the callee through the application of its
+    // generic, whether the arguments are written or inferred: `first<IShape>` for the call
+    // `first(shapes)`, which has flavor `Func`, and for the higher-order call
+    // `fwd_diff(first)(shapes)`, which has flavor `Expr`.
+    if (candidate.flavor == OverloadCandidate::Flavor::Generic)
     {
-    case OverloadCandidate::Flavor::Generic:
-        genericDecl = candidate.item.declRef.as<GenericDecl>().getDecl();
-        args = tryGetGenericArguments(candidate.subst, genericDecl);
-        break;
-    case OverloadCandidate::Flavor::Func:
-        if (auto genericAppDeclRef = as<GenericAppDeclRef>(candidate.item.declRef.declRefBase))
-        {
-            genericDecl = genericAppDeclRef->getGenericDecl();
-            args = genericAppDeclRef->getArgs();
-        }
-        break;
-    default:
-        break;
+        auto genericDecl = candidate.item.declRef.as<GenericDecl>().getDecl();
+        return checkGenericArgs(
+            genericDecl,
+            tryGetGenericArguments(candidate.subst, genericDecl),
+            context.loc,
+            getSink());
     }
-    if (!genericDecl)
-        return true;
-
-    return checkGenericArgs(genericDecl, args, context.loc, getSink());
+    if (auto genericAppDeclRef = as<GenericAppDeclRef>(candidate.item.declRef.declRefBase))
+    {
+        return checkGenericArgs(
+            genericAppDeclRef->getGenericDecl(),
+            genericAppDeclRef->getArgs(),
+            context.loc,
+            getSink());
+    }
+    return true;
 }
 
 Expr* SemanticsVisitor::CompleteOverloadCandidate(

@@ -94,6 +94,12 @@ float areaOf<T : IShape>(T shape)
     return shape.area();
 }
 
+[Differentiable]
+float firstScaled<T>(no_diff T values[2], float x)
+{
+    return 2.0f * x;
+}
+
 // The type of a field, of a parameter and of a result.
 struct Scene
 {
@@ -195,10 +201,15 @@ void inferred(IShape shapes[2], Optional<IShape> maybeShape)
     let b = unwrap(maybeShape);
 //CHECK:          ^ cannot specialize generic with existential type
 //CHECK:          ^ specializing 'unwrap' with an existential type is not allowed
+
+    // A higher-order call infers the arguments of the function that it differentiates.
+    let c = fwd_diff(firstScaled)(shapes, diffPair(1.0f, 1.0f));
+//CHECK:                         ^ cannot specialize generic with existential type
+//CHECK:                         ^ specializing 'firstScaled' with an existential type is not allowed
 }
 
 // The uses in the function below are valid.
-void accepted(IShape shape, Circle circle, IShape shapes[2])
+void accepted(IShape shape, Circle circle, IShape shapes[2], Circle circles[2])
 {
     // Types of the core module.
     Optional<IShape> maybeShape = Optional<IShape>(shape);
@@ -216,4 +227,5 @@ void accepted(IShape shape, Circle circle, IShape shapes[2])
     Box<Circle> e = { circle, 3 };
     let f = pass(circle);
     let g = areaOf(circle);
+    let h = fwd_diff(firstScaled)(circles, diffPair(1.0f, 1.0f));
 }
