@@ -408,7 +408,7 @@ test("moving a file out of an always-reviewed path needs a review", () => {
 
 test("a pull request with files GitHub does not list needs a review", () => {
   const result = evaluate(input({ changedFiles: 3001 }));
-  assert.deepStrictEqual(failedRules(result), [`At most ${POLICY.maxAddedCodeLines} code lines are added`]);
+  assert.deepStrictEqual(failedRules(result), [`At most ${POLICY.maxAddedCodeLines} code lines are added, not counting comments, tests and docs`]);
   assert.match(renderComment(result), /GitHub lists only 2 of the 3001 changed files/);
 });
 
@@ -416,7 +416,7 @@ test("more added code lines than the limit needs a review", () => {
   const patch = "@@\n" + "+int x;\n".repeat(POLICY.maxAddedCodeLines + 1);
   const files = [{ filename: "source/slang/ir-passes/slang-ir-foo.cpp", status: "modified", patch }];
   const result = evaluate(input({ files }));
-  assert.deepStrictEqual(failedRules(result), [`At most ${POLICY.maxAddedCodeLines} code lines are added`]);
+  assert.deepStrictEqual(failedRules(result), [`At most ${POLICY.maxAddedCodeLines} code lines are added, not counting comments, tests and docs`]);
 
   const testFiles = [{ filename: "tests/big.slang", status: "modified", patch }];
   assert.strictEqual(evaluate(input({ files: testFiles })).exempt, true);

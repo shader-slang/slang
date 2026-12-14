@@ -591,7 +591,7 @@ function evaluate({
       reason: codeList(alwaysReviewed),
     },
     {
-      name: `At most ${POLICY.maxAddedCodeLines} code lines are added`,
+      name: `At most ${POLICY.maxAddedCodeLines} code lines are added, not counting comments, tests and docs`,
       ok: allFilesListed && addedCodeLines <= POLICY.maxAddedCodeLines,
       reason: allFilesListed
         ? `${addedCodeLines} added code lines`
