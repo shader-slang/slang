@@ -25,7 +25,9 @@
 // --approve-as needs the token of that account in REVIEW_POLICY_APPROVE_TOKEN.
 //
 // No deps. `gh` supplies the API, authenticated by GH_TOKEN, and `git` supplies
-// the history.
+// the history. The members of the committers team are read with the token in
+// REVIEW_POLICY_MEMBERS_TOKEN when it is set, because a workflow's own token
+// may not read the teams of an organization.
 "use strict";
 
 const { execFileSync } = require("node:child_process");
@@ -33,11 +35,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const POLICY = {
-  // The accounts with write access that a service operates, not a person.
-  // GitHub reports them as ordinary users, so the policy names them. They are
-  // not committers: a pull request of theirs always needs a review, and
-  // neither the qualified list nor the progress page has them.
-  serviceAccounts: ["KhronosWebservices", "nvrci", "slang-gitprotect-backups"],
+  // The committers are the members of this team, in the organization that owns
+  // the repository. Write access does not make a committer: every member of
+  // the organization has it.
+  committersTeam: "dev",
   // The page that shows each committer's progress toward more components, where
   // `#<login>` selects one committer. It renders the data that the weekly
   // workflow publishes.
@@ -489,11 +490,6 @@ function isAlwaysReviewed(filePath) {
   return POLICY.alwaysReviewed.some((entry) => filePath.startsWith(entry));
 }
 
-// Tells whether a login is one of the service accounts that the policy names.
-function isServiceAccount(login) {
-  return POLICY.serviceAccounts.some((name) => name.toLowerCase() === login.toLowerCase());
-}
-
 // Returns the reviewers whose approval of an earlier commit still stands. A
 // reviewer's last approval or change request is their standing opinion, and an
 // approval that a later push dismissed stands like one that was not dismissed.
@@ -501,15 +497,13 @@ function isServiceAccount(login) {
 //
 // `reviews` are the pull request's reviews in the order they were submitted,
 // `staleApprovalIds` holds the ids of the approvals that a push dismissed, and
-// `canApprove` tells whether a login has write access.
+// `canApprove` tells whether a login is a committer.
 function findStandingApprovers(reviews, staleApprovalIds, author, canApprove) {
   const standing = new Map();
   for (const review of reviews) {
     if (!["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(review.state)) continue;
-    // The review of a bot or of a service account is not a person's review.
     if (!review.user || review.user.type !== "User") continue;
     const login = String(review.user.login);
-    if (isServiceAccount(login)) continue;
     if (login.toLowerCase() === author.toLowerCase() || !canApprove(login)) continue;
     standing.set(login.toLowerCase(), review);
   }
@@ -538,7 +532,7 @@ function codeList(names) {
 // its pushes needs a reviewer.
 function evaluate({
   author,
-  hasWriteAccess,
+  isCommitter,
   files,
   changedFiles = files.length,
   qualified,
@@ -546,10 +540,6 @@ function evaluate({
 }) {
   const isQualified = (component) => isListed(qualified, component, author);
   const generalist = isGeneralist(qualified, author);
-  // A committer is a person with write access. A service account has write
-  // access too, and is not one.
-  const serviceAccount = isServiceAccount(author);
-  const isCommitter = hasWriteAccess && !serviceAccount;
 
   // A file the pull request adds has no earlier state to know. A renamed file
   // is judged by the component it comes from.
@@ -583,9 +573,7 @@ function evaluate({
     {
       name: "The author is a committer",
       ok: isCommitter,
-      reason: serviceAccount
-        ? `\`${author}\` is a service account`
-        : `\`${author}\` has no write access to this repository`,
+      reason: `\`${author}\` is not a member of the \`${POLICY.committersTeam}\` team`,
     },
     {
       name: "The author is qualified for every modified component",
@@ -694,22 +682,18 @@ function run(command, args, input, env) {
 }
 
 // Returns the lines that `jq` prints for every page of a GitHub API list.
-function ghLines(apiPath, jq) {
-  return run("gh", ["api", apiPath, "--paginate", "--jq", jq]).split("\n").filter(Boolean);
+function ghLines(apiPath, jq, env) {
+  return run("gh", ["api", apiPath, "--paginate", "--jq", jq], undefined, env).split("\n").filter(Boolean);
 }
 
-// Tells whether a user can push to the repository. A bot account or a user the
-// API does not know cannot.
-function readWriteAccess(repo, author, authorType) {
-  if (authorType !== "User") return false;
-  try {
-    return run("gh", [
-      "api", `repos/${repo}/collaborators/${author}/permission`, "--jq", ".user.permissions.push",
-    ]).trim() === "true";
-  } catch (error) {
-    if (String(error.stderr || "").includes("HTTP 404")) return false;
-    throw error;
-  }
+// Returns the logins of the committers, who are the members of the committers
+// team. A token that cannot read the team makes this fail, which is what we
+// want: the policy must not take a failed lookup for "nobody is a committer".
+function readCommitters(repo) {
+  const token = process.env.REVIEW_POLICY_MEMBERS_TOKEN;
+  const env = token ? { ...process.env, GH_TOKEN: token } : undefined;
+  const organization = repo.split("/")[0];
+  return ghLines(`orgs/${organization}/teams/${POLICY.committersTeam}/members?per_page=100`, ".[].login", env);
 }
 
 function readQualified() {
@@ -748,19 +732,18 @@ function loadInput(repo, number, pr) {
         ' | select(.state == "approved" and .dismissal_commit_id != null) | .review_id',
     ).map(Number),
   );
-  const writeAccess = new Map();
-  const canApprove = (login) => {
-    if (!writeAccess.has(login)) writeAccess.set(login, readWriteAccess(repo, login, "User"));
-    return writeAccess.get(login);
-  };
+  // GitHub logins are not case sensitive.
+  const committers = new Set(readCommitters(repo).map((login) => login.toLowerCase()));
+  const isCommitter = (login) => committers.has(login.toLowerCase());
   const latest = readPullRequest(repo, number);
   return {
     author: pr.author,
-    hasWriteAccess: readWriteAccess(repo, pr.author, pr.authorType),
+    // A bot account is not a committer, whatever team lists it.
+    isCommitter: pr.authorType === "User" && isCommitter(pr.author),
     files,
     changedFiles: pr.changedFiles,
     qualified: readQualified(),
-    standingApprovers: findStandingApprovers(reviews, staleApprovalIds, pr.author, canApprove),
+    standingApprovers: findStandingApprovers(reviews, staleApprovalIds, pr.author, isCommitter),
     reviews,
     headSha: pr.headSha,
     superseded: latest.headSha !== pr.headSha || latest.baseRef !== pr.baseRef,
@@ -867,13 +850,10 @@ function writeProgress(file, repo, branch, qualified, history, shasByLogin, exis
 function updateQualified(repo, progressFile) {
   const { history, existingComponents } = readHistory();
   const branch = readDefaultBranch(repo);
-  // Only a committer can be exempt from review, so only committers are listed.
+  // Only a committer can be exempt from review, so only committers are added
+  // to the list.
   const shasByLogin = new Map();
-  const committers = ghLines(
-    `repos/${repo}/collaborators?per_page=100`,
-    '.[] | select(.type == "User" and .permissions.push) | .login',
-  ).filter((login) => !isServiceAccount(login));
-  for (const login of committers) shasByLogin.set(login, readAuthorShas(repo, branch, login));
+  for (const login of readCommitters(repo)) shasByLogin.set(login, readAuthorShas(repo, branch, login));
   const file = path.join(REPO_ROOT, POLICY.qualifiedFile);
   const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
   if (progressFile)

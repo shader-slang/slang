@@ -19,6 +19,8 @@ name: Update Review Policy
 # are in the secrets SLANG_REVIEW_POLICY_APP_CLIENT_ID and
 # SLANG_REVIEW_POLICY_APP_PRIVATE_KEY, wherever its own token cannot act:
 #
+# - The workflow's own token may not read the teams of the organization, and
+#   the committers are the members of a team.
 # - GitHub starts no workflow for an event that a workflow's own token causes,
 #   so a pull request opened with that token would never get the checks it
 #   needs to merge.
@@ -57,10 +59,21 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The token can only read the members of the organization and its teams,
+      # whatever else the App is allowed to do.
+      - name: Create the token that reads the committers team
+        id: members-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          client-id: ${{ secrets.SLANG_REVIEW_POLICY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SLANG_REVIEW_POLICY_APP_PRIVATE_KEY }}
+          permission-members: read
+
       - name: Update the qualified list and the committers' progress
         id: update
         env:
           GH_TOKEN: ${{ github.token }}
+          REVIEW_POLICY_MEMBERS_TOKEN: ${{ steps.members-token.outputs.token }}
         run: |
           node .github/scripts/review-policy.js --repo "$GITHUB_REPOSITORY" --update-qualified \
             --progress "$RUNNER_TEMP/progress.json" > "$RUNNER_TEMP/review-policy-update.md"
