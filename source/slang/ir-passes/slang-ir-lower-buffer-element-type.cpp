@@ -1422,9 +1422,10 @@ struct LoweredElementTypeContext
                                     {
                                         tempVar = ptrVal;
                                     }
-                                    else if (isImmutableLocationForLoadDeferral(rootAddr) &&
-                                             !isOrContainsResourceType(user->getDataType()) &&
-                                             !isUnsizedType(user->getDataType()))
+                                    else if (
+                                        isImmutableLocationForLoadDeferral(rootAddr) &&
+                                        !isOrContainsResourceType(user->getDataType()) &&
+                                        !isUnsizedType(user->getDataType()))
                                     {
                                         builder.setInsertBefore(user);
                                         auto deref = builder.emitCastStorageToLogicalDeref(
@@ -1433,8 +1434,8 @@ struct LoweredElementTypeContext
                                             emitTypeLoweringConfigToIR(builder, config));
                                         user->replaceUsesWith(deref);
                                         user->removeAndDeallocate();
-                                        if (auto derefStorage = as<IRCastStorageToLogicalBase>(
-                                                deref))
+                                        if (auto derefStorage =
+                                                as<IRCastStorageToLogicalBase>(deref))
                                             castInstWorkList.add(derefStorage);
                                         break;
                                     }
