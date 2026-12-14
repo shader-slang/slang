@@ -2,7 +2,7 @@
 
 interface IAddressLike : IDifferentiablePtrType
 {
-    [ForwardDifferentiable]
+    [DifferentialPtrOperation]
     This getOffset(int elements);
 
     uint asIndex();
@@ -32,7 +32,7 @@ struct MyAddress : IAddressLike
         return uint(baseIndex);
     }
 
-    [ForwardDerivative(fwd_getOffset)]
+    [DifferentialPtrOperation(pair_getOffset)]
     This getOffset(int elements)
     {
         This addr = This(handle);
@@ -40,8 +40,7 @@ struct MyAddress : IAddressLike
         return addr;
     }
 
-    [Differentiable]
-    static DifferentialPtrPair<This> fwd_getOffset(DifferentialPtrPair<This> self, int elements)
+    static DifferentialPtrPair<This> pair_getOffset(DifferentialPtrPair<This> self, int elements)
     {
         return DifferentialPtrPair<This>(
             self.p.getOffset(elements),

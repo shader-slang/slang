@@ -610,6 +610,19 @@ Val* BwdCallableFuncType::_resolveImplOverride()
     }
 }
 
+/// Use the same pointer pair for an apply result and the next call's input.
+/// For example, in read(view(buffer)), read needs the gradient destination chosen by
+/// view before either backward context runs. A value result gets its adjoint later.
+Type* getApplyValueType(ASTBuilder* astBuilder, Type* type, SubtypeWitness* witness)
+{
+    if (!witness || witness->getSup() != astBuilder->getDifferentiableRefInterfaceType())
+        return type;
+
+    auto [valueType, mode] = getParamInfoFromTypeWithModeWrapper(type);
+    auto pair = getEffectiveDiffPairType(valueType, witness);
+    return getParamTypeWithModeWrapper(astBuilder, pair, mode);
+}
+
 Val* ApplyForBwdFuncType::_resolveImplOverride()
 {
     // Resolve all three operands.
@@ -629,9 +642,10 @@ Val* ApplyForBwdFuncType::_resolveImplOverride()
         auto baseFuncDeclRef = getCallableDeclRefFromFuncTypeBase(resolvedBase);
         auto funcType = getFuncType(astBuilder, baseFuncDeclRef);
 
-        // The result type is Tuple<FuncResultType, MinimalContextType> when non-void,
-        // or just MinimalContextType when the function returns void.
-        auto funcResultType = funcType->getResultType();
+        auto funcResultType = getApplyValueType(
+            astBuilder,
+            funcType->getResultType(),
+            diffTypeWitness->getReturnTypeDiffWitness());
         Type* resultType;
         if (funcResultType->equals(astBuilder->getVoidType()))
         {
@@ -644,39 +658,20 @@ Val* ApplyForBwdFuncType::_resolveImplOverride()
         }
         auto errorType = funcType->getErrorType();
 
-        // Get references to the differentiable interfaces to determine witness type.
-        auto differentiableRefInterface = astBuilder->getDifferentiableRefInterfaceType();
-
-        // Helper to check if witness is for IDifferentiablePtrType.
-        auto isPtrTypeWitness = [&](SubtypeWitness* witness) -> bool
+        // In __apply(Slot::view)(pair), the receiver carries both addresses. Keep the
+        // original passing mode because apply invokes the primal method.
+        if (auto thisType = diffTypeWitness->getThisParamType())
         {
-            if (!witness)
-                return false;
-            return witness->getSup() == differentiableRefInterface;
-        };
+            newParamTypes.add(
+                getApplyValueType(astBuilder, thisType, diffTypeWitness->getThisTypeDiffWitness()));
+        }
 
-        // Process each parameter.
-        // For ApplyForBwd, differentiable params get wrapped in DifferentialPtrPairType.
         for (Index i = 0; i < funcType->getParamCount(); ++i)
         {
-            auto paramInfo = funcType->getParamInfo(i);
-            auto diffWitness = diffTypeWitness->getParamTypeDiffWitness(i);
-
-            if (diffWitness && isPtrTypeWitness(diffWitness))
-            {
-                // This is an IDifferentiablePtrType param - use DifferentialPtrPairType.
-                auto ptrPairType =
-                    astBuilder->getDifferentialPtrPairType(paramInfo.type, diffWitness);
-
-                newParamTypes.add(
-                    getParamTypeWithModeWrapper(astBuilder, ptrPairType, paramInfo.mode));
-            }
-            else
-            {
-                // Non-ptr-differentiable param - add as-is.
-                // TODO: Probably need to wrap in no-diff
-                newParamTypes.add(funcType->getParamTypeWithModeWrapper(i));
-            }
+            newParamTypes.add(getApplyValueType(
+                astBuilder,
+                funcType->getParamTypeWithModeWrapper(i),
+                diffTypeWitness->getParamTypeDiffWitness(i)));
         }
 
         return astBuilder->getFuncType(newParamTypes.getArrayView(), resultType, errorType);
@@ -719,42 +714,19 @@ Val* RematFuncType::_resolveImplOverride()
             auto [thisParamValueType, thisParamMode] =
                 getParamInfoFromTypeWithModeWrapper(thisParamType);
             auto differentiatedThisMode = getDifferentiatedThisParamMode(thisParamMode);
-            newParamTypes.add(getParamTypeWithModeWrapper(
+            newParamTypes.add(getApplyValueType(
                 astBuilder,
-                thisParamValueType,
-                differentiatedThisMode));
+                getParamTypeWithModeWrapper(astBuilder, thisParamValueType, differentiatedThisMode),
+                diffTypeWitness->getThisTypeDiffWitness()));
         }
 
-        // Get references to the differentiable interfaces to determine witness type.
-        auto differentiableRefInterface = astBuilder->getDifferentiableRefInterfaceType();
-
-        // Helper to check if witness is for IDifferentiablePtrType.
-        auto isPtrTypeWitness = [&](SubtypeWitness* witness) -> bool
-        {
-            if (!witness)
-                return false;
-            return witness->getSup() == differentiableRefInterface;
-        };
-
-        // Remaining parameters match apply_bwd's parameters
-        // (DifferentialPtrPair-wrapped for differentiable params).
+        // Rematerialization receives the same arguments as apply_bwd.
         for (Index i = 0; i < funcType->getParamCount(); ++i)
         {
-            auto paramInfo = funcType->getParamInfo(i);
-            auto diffWitness = diffTypeWitness->getParamTypeDiffWitness(i);
-
-            if (diffWitness && isPtrTypeWitness(diffWitness))
-            {
-                auto ptrPairType =
-                    astBuilder->getDifferentialPtrPairType(paramInfo.type, diffWitness);
-
-                newParamTypes.add(
-                    getParamTypeWithModeWrapper(astBuilder, ptrPairType, paramInfo.mode));
-            }
-            else
-            {
-                newParamTypes.add(funcType->getParamTypeWithModeWrapper(i));
-            }
+            newParamTypes.add(getApplyValueType(
+                astBuilder,
+                funcType->getParamTypeWithModeWrapper(i),
+                diffTypeWitness->getParamTypeDiffWitness(i)));
         }
 
         // Return type is the FullCtxType (BwdCallable).

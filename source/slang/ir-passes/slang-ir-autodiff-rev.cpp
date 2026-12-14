@@ -1054,7 +1054,8 @@ IRInst* maybeTranslateTrivialBackwardDerivative(
         return translateInst;
 
     auto targetFunc = cast<IRFunc>(baseFunc);
-    if (diagnoseUnsupportedAbortForBackwardDiff(sink, targetFunc))
+    if (diagnoseUnsupportedAbortForBackwardDiff(sink, targetFunc) ||
+        translater.diffTypeContext.diagnoseTrivialPointerOutputs(sink, targetFunc))
         return emitPoisonBackwardDiffResult(
             &builder,
             translateInst,

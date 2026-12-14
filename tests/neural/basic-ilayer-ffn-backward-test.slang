@@ -1,6 +1,5 @@
 // Unit test for ILayer with multi-layer FFN (backward pass via autodiff).
-// Exercises getOffset inside the differentiable function so the custom
-// derivative of getOffset is used to propagate DifferentialPtrPair.
+// Check that each layer writes gradients at the same offset as its parameters.
 //
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUFFER):-xslang -experimental-feature -output-using-type
 //TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-output-using-type -xslang -experimental-feature
@@ -37,8 +36,7 @@ bool approxEqual(float a, float b, float eps = 0.001)
     return abs(a - b) < eps;
 }
 
-// All address arithmetic happens inside the differentiable function,
-// so getOffset's custom derivative propagates the DifferentialPtrPair.
+// Keep getOffset inside the differentiated function to exercise the paired operation.
 [Differentiable]
 V1 computeFFN(Address baseAddr, V2 input, Layer1 layer1, Layer2 layer2)
 {

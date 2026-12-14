@@ -761,6 +761,18 @@ __intrinsic_type($(kIROp_BackwardDiffFuncType))
 struct BwdDiffFuncType<FType> where __hasDiffTypeInfo(FType)
 { };
 
+/// A paired address operation supplies the same function for fwd_diff and ptr_pair.
+/// The ptr_pair requirement lets reverse mode call it during apply and omit propagation.
+/// The result already identifies the storage to which downstream adjoints are written.
+__magic_type(DifferentialPtrOperationInterfaceType)
+[KnownBuiltin($((int)KnownBuiltinDeclName::IDifferentialPtrOperation))]
+[__FunctionInterface]
+interface IDifferentialPtrOperation<FType> where __hasDiffTypeInfo(FType)
+{
+    __builtin_requirement($((int)BuiltinRequirementKind::DifferentialPtrOperationFunc))
+    static __associatedfunc FwdDiffFuncType<FType> ptr_pair;
+};
+
 __magic_type(ForwardDiffFuncInterfaceType)
 [KnownBuiltin($((int)KnownBuiltinDeclName::IForwardDifferentiable))]
 [__FunctionInterface]
@@ -792,7 +804,7 @@ interface IBackwardDifferentiable<FType> where __hasDiffTypeInfo(FType)
     associatedtype MinimalContext; // -> minimal_context_type
 
     __builtin_requirement($( (int)BuiltinRequirementKind::BwdApplyFunc))
-    __associatedfunc ApplyForBwdFuncType<FType, This.MinimalContext> apply_bwd; // -> apply_bwd
+    static __associatedfunc ApplyForBwdFuncType<FType, This.MinimalContext> apply_bwd; // -> apply_bwd
 
     __builtin_requirement($( (int)BuiltinRequirementKind::BwdCallableRematFunc))
     static __associatedfunc RematFuncType<FType, This.MinimalContext, This.BwdCallable> remat; // -> remat

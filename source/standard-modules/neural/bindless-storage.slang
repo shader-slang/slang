@@ -71,7 +71,7 @@ public struct BindlessAddress<T> : IPointerLikeAddress<T>
         }
     }
 
-    [ForwardDerivative(fwd_getOffset)]
+    [DifferentialPtrOperation(pair_getOffset)]
     public This getOffset(int elements)
     {
         uint newBaseIndex = baseIndex + elements;
@@ -81,7 +81,7 @@ public struct BindlessAddress<T> : IPointerLikeAddress<T>
         return address;
     }
 
-    static DifferentialPtrPair<This> fwd_getOffset(DifferentialPtrPair<This> self, int elements)
+    static DifferentialPtrPair<This> pair_getOffset(DifferentialPtrPair<This> self, int elements)
     {
         return DifferentialPtrPair<This>(
             self.p.getOffset(elements),
@@ -145,13 +145,13 @@ public struct PointerAddress<T> : IPointerLikeAddress<T>
         set { ptr[index] = newValue; }
     }
 
-    [ForwardDerivative(fwd_getOffset)]
+    [DifferentialPtrOperation(pair_getOffset)]
     public This getOffset(int elements)
     {
-        return no_diff(This(ptr + elements));
+        return This(ptr + elements);
     }
 
-    static DifferentialPtrPair<This> fwd_getOffset(DifferentialPtrPair<This> self, int elements)
+    static DifferentialPtrPair<This> pair_getOffset(DifferentialPtrPair<This> self, int elements)
     {
         return DifferentialPtrPair<This>(
             self.p.getOffset(elements),
@@ -266,7 +266,7 @@ public struct TorchTensorViewAddress<T> : IPointerLikeAddress<T>
     }
 
     [require(cuda)]
-    [ForwardDerivative(fwd_getOffset)]
+    [DifferentialPtrOperation(pair_getOffset)]
     public This getOffset(int elements)
     {
         This result;
@@ -274,7 +274,7 @@ public struct TorchTensorViewAddress<T> : IPointerLikeAddress<T>
         return result;
     }
 
-    static DifferentialPtrPair<This> fwd_getOffset(DifferentialPtrPair<This> self, int elements)
+    static DifferentialPtrPair<This> pair_getOffset(DifferentialPtrPair<This> self, int elements)
     {
         return DifferentialPtrPair<This>(
             self.p.getOffset(elements),
@@ -358,13 +358,13 @@ internal extension<T> Ptr<T, Access.ReadWrite, AddressSpace.Device> : IPointerLi
         set { this[index] = newValue; }
     }
 
-    [ForwardDerivative(fwd_getOffset)]
+    [DifferentialPtrOperation(pair_getOffset)]
     internal This getOffset(int elements)
     {
-        return no_diff(This(this + elements));
+        return This(this + elements);
     }
 
-    static DifferentialPtrPair<This> fwd_getOffset(DifferentialPtrPair<This> self, int elements)
+    static DifferentialPtrPair<This> pair_getOffset(DifferentialPtrPair<This> self, int elements)
     {
         return DifferentialPtrPair<This>(
             self.p + elements,

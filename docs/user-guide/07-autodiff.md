@@ -325,21 +325,18 @@ MyType.Differential new_d_obj = dp_obj.d;
 
 ### Differentiable Ptr types
 
-Pointer types are any type that represents a location or reference to a value rather than the value itself.
-Examples include resource types (`RWStructuredBuffer`, `Texture2D`), pointer types (`Ptr<float>`) and references.
+A pointer type identifies a location, such as an element in a buffer. Implement the
+experimental `IDifferentiablePtrType` interface to tell Slang how to represent the
+corresponding location in differential storage. Its only requirement is the
+associated type `Differential`.
 
-The `IDifferentiablePtrType` interface can be used to denote types that need to transform into pairs during auto-diff. However, unlike
-an `IDifferentiable` type whose derivative portion is an _output_ under `bwd_diff`, the derivative part of `IDifferentiablePtrType` remains an input. This is because only the value is returned as an output, while the location where it needs to be written to, is still effectively an input to the derivative methods.
+#### Pairs of differentiable pointers
 
-> #### Note
->
-> Support for `IDifferentiablePtrType` is still experimental. There are no built-in types conforming to this interface, though we plan to add stdlib support in the near future.
-
-`IDifferentiablePtrType` only requires a `Differential` associated type to be specified.
-
-#### DifferentialPtrPair<T>: Pairs of differentiable ptr types
-
-For types conforming to `IDifferentiablePtrType`, the corresponding pair to use for passing the derivative counterpart is `DifferentialPtrPair<T>`, which represents a pair of `T` and `T.Differential`. Objects of this type can be created using a constructor.
+A `DifferentialPtrPair<T>` holds a primal address (`.p`, of type `T`) and a
+differential address (`.d`, of type `T.Differential`). In forward mode, the
+differential address points to the tangent. In reverse mode, it points to the
+storage where the backward pass accumulates gradients. Both addresses are inputs
+to `bwd_diff`.
 
 #### Example of defining and using an `IDifferentiablePtrType` object.
 
@@ -410,6 +407,97 @@ void main()
         printf("%d: %f\n", i, load(deriv_ptr, i));
 }
 ```
+
+#### Porting pointer operations to `[DifferentialPtrOperation]`
+
+**Breaking change.** If you used a forward derivative to move a pair of addresses in
+reverse mode, declare that operation explicitly. A pointer return type alone no longer
+tells Slang to skip the backward pass.
+
+Use `[DifferentialPtrOperation]` when all you need is a pair of corresponding
+locations. For example, `getOffset(3)` advances the primal and gradient addresses by
+three elements each. A later `load` uses its backward derivative to accumulate the
+gradient at the new address. If you only use `fwd_diff`, you can keep your
+existing `[ForwardDerivative]` and `[ForwardDifferentiable]` declarations.
+
+To make an address operation available to reverse mode, follow these steps.
+
+1. On the interface requirement, replace `[ForwardDifferentiable]` with
+   `[DifferentialPtrOperation]`. Generic callers need to see the same contract.
+2. On the implementation, replace `[ForwardDerivative(fwd_getOffset)]` and any
+   `[Differentiable]` marker with `[DifferentialPtrOperation(pair_getOffset)]`.
+   Renaming the helper is optional. Use its name in the attribute.
+3. Keep the helper's paired receiver and result. Pass ordinary arguments such as
+   element counts through unchanged. If `T.Differential` uses a different layout,
+   compute the correct address for each layout.
+
+```csharp
+interface IAddress : IDifferentiablePtrType
+{
+    [DifferentialPtrOperation]
+    This getOffset(uint elements);
+}
+
+struct Address : IAddress
+{
+    typealias Differential = Address;
+    uint index;
+
+    [DifferentialPtrOperation(pair_getOffset)]
+    This getOffset(uint elements)
+    {
+        return Address(index + elements);
+    }
+
+    static DifferentialPtrPair<This> pair_getOffset(DifferentialPtrPair<This> self, uint elements)
+    {
+        return DifferentialPtrPair<This>(
+            self.p.getOffset(elements),
+            self.d.getOffset(elements));
+    }
+}
+
+void example()
+{
+    let addresses = DifferentialPtrPair<Address>(Address(7u), Address(50u));
+    let shifted = fwd_diff(Address::getOffset)(addresses, 3u);
+    // shifted.p.index is 10 and shifted.d.index is 53.
+}
+```
+
+In reverse mode, Slang calls the same helper during the forward pass of `bwd_diff`.
+There is no separate backward call for `getOffset`.
+
+If you use function extensions, replace `__func_extension fwd_diff` with
+`__func_extension ptr_pair` for these operations. For example, the following
+free function uses the same helper as the method above. Compile this form with
+`-experimental-feature`.
+
+```csharp
+Address advance(Address a, uint n) { return a.getOffset(n); }
+
+__func_extension ptr_pair(advance)(DifferentialPtrPair<Address> a, uint n)
+    -> DifferentialPtrPair<Address>
+{
+    return Address::pair_getOffset(a, n);
+}
+```
+
+**Keep ordinary differentiation for functions that propagate gradients.** A filter
+that creates an output buffer must propagate its gradients back to the input, even
+if its signature contains only buffer addresses. Use `[BackwardDifferentiable]`
+for a wrapper that calls the filter. If the filter chooses its own gradient storage,
+use `__func_extension __apply` with `-experimental-feature` to return
+`Tuple<DifferentialPtrPair<T>, Context>`. If callers also need `fwd_diff`, provide
+a separate forward derivative. Slang cannot infer the tangent address from `__apply`.
+
+The caller needs both addresses before propagation starts. A custom `[BackwardDerivative]`
+or `__func_extension bwd_diff` runs too late to supply a pointer result, an `out` or
+`inout` pointer, or the updated receiver of a `[mutating]` method.
+
+For a pointer operation that updates an `out` or `inout` pointer, keep the parameter
+direction on the paired helper. Mark inactive floating-point metadata `no_diff`.
+If a value needs a gradient, use ordinary differentiation instead.
 
 ## User-Defined Derivative Functions
 
@@ -914,11 +1002,13 @@ The `fwd_diff` operator can be used on a differentiable function to obtain the f
 A forward derivative propagation function computes the derivative of the result value with regard to a specific set of input parameters.
 Given an original function, the signature of its forward propagation function is determined using the following rules:
 
-- If the return type `R` implements `IDifferentiable` the forward propagation function will return a corresponding `DifferentialPair<R>` that consists of both the computed original result value and the (partial) derivative of the result value. Otherwise, the return type is kept unmodified as `R`.
+- If the return type `R` implements `IDifferentiable`, the forward propagation function returns
+  a `DifferentialPair<R>` containing the original result and its derivative. If `R` implements
+  `IDifferentiablePtrType`, it returns a `DifferentialPtrPair<R>`. Other return types stay unchanged.
 - If a parameter has type `T` that implements `IDifferentiable`, it will be translated into a `DifferentialPair<T>` parameter in the derivative function, where the differential component of the `DifferentialPair` holds the initial derivatives of each parameter with regard to their upstream parameters.
-- If a parameter has type `T` that implements `IDifferentiablePtrType`, it will be translated into a `DifferentialPtrPair<T>` parameter where the differential component references the differential component.
+- A parameter of type `T : IDifferentiablePtrType` becomes a `DifferentialPtrPair<T>`
+  containing the original address and its differential address.
 - All parameter directions are unchanged. For example, an `out` parameter in the original function will remain an `out` parameter in the derivative function.
-- Differentiable methods cannot have a type implementing `IDifferentiablePtrType` as an `out` or `inout` parameter, or a return type. Types implementing `IDifferentiablePtrType` can only be used for input parameters to a differentiable method. Marking such a method as `[Differentiable]` will result in a compile-time diagnostic error.
 
 For example, given original function:
 
@@ -947,12 +1037,15 @@ More specifically, the signature of its backward propagation function is determi
 - A differentiable `in` parameter of type `T : IDifferentiable` will become an `inout DifferentialPair<T>` parameter, where the original value part of the differential pair contains the original value of the parameter to pass into the back-prop function. The original value will not be overwritten by the backward propagation function. The propagated derivative will be written to the derivative part of the differential pair after the backward propagation function returns. The initial derivative value of the pair is ignored as input.
 - A differentiable `out` parameter of type `T : IDifferentiable` will become an `in T.Differential` parameter, carrying the partial derivative of some downstream term with regard to the return value.
 - A differentiable `inout` parameter of type `T : IDifferentiable` will become an `inout DifferentialPair<T>` parameter, where the original value of the argument, along with the downstream partial derivative with regard to the argument is passed as input to the backward propagation function as the original and derivative part of the pair. The propagated derivative with regard to this input parameter will be written back and replace the derivative part of the pair. The primal value part of the parameter will _not_ be updated.
-- A differentiable return value of type `R` will become an additional `in R.Differential` parameter at the end of the backward propagation function parameter list, carrying the result derivative of a downstream term with regard to the return value of the original function.
+- A return value of type `R : IDifferentiable` will become an additional `in R.Differential` parameter at the end of the backward propagation function parameter list, carrying the result derivative of a downstream term with regard to the return value of the original function.
 - A non-differentiable return value of type `NDR` will be dropped.
 - A non-differentiable `in` parameter of type `ND` will remain unchanged in the backward propagation function.
 - A non-differentiable `out` parameter of type `ND` will be removed from the parameter list of the backward propagation function.
 - A non-differentiable `inout` parameter of type `ND` will become an `in ND` parameter.
-- Types implementing `IDifferentiablePtrType` work the same way as the forward-mode case. They can only be used with `in` parameters, and are converted into `DifferentialPtrPair` types. Their directions are **not** affected.
+- An input of type `T : IDifferentiablePtrType` becomes an input of type
+  `DifferentialPtrPair<T>`. For a pointer result, the forward pass provides both
+  addresses to the caller. The backward pass uses the gradient storage at the
+  differential address and takes no additional result derivative parameter.
 
 For example consider the following original function:
 

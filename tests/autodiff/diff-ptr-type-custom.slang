@@ -19,8 +19,7 @@ struct MyAddress : IDifferentiablePtrType
         get { return handle[baseIndex + index]; }
     }
 
-    [Differentiable]
-    [ForwardDerivative(fwd_getOffset)]
+    [DifferentialPtrOperation(pair_getOffset)]
     This getOffset(int elements)
     {
         This addr = This(handle);
@@ -28,7 +27,7 @@ struct MyAddress : IDifferentiablePtrType
         return addr;
     }
 
-    static DifferentialPtrPair<This> fwd_getOffset(DifferentialPtrPair<This> self, int elements)
+    static DifferentialPtrPair<This> pair_getOffset(DifferentialPtrPair<This> self, int elements)
     {
         return DifferentialPtrPair<This>(
             self.p.getOffset(elements),

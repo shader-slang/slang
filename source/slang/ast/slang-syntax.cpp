@@ -979,13 +979,13 @@ std::optional<ParamInfo> findEffectiveThisParamInfo(ASTBuilder* astBuilder, Decl
     {
         if (auto callableDeclRef = isDeclRefTypeOf<CallableDecl>(lookupDeclRef->getLookupSource()))
         {
-            // Consider `apply_bwd`, an interface requirement looked up through a function-as-type.
-            // Its declaration's receiver is the interface `This`, but its callable ABI follows the
+            // An instance requirement looked up through a function-as-type declares the
+            // interface `This` as its receiver, but its callable ABI follows the
             // function used as the lookup source: a free function has no effective `this`
             // parameter, while a method has the same one as its primal declaration. Delegate to
             // that callable's checked information so this query preserves both possibilities. A
-            // receiverless requirement has no attribute and remains receiverless regardless of
-            // the callable used as its lookup source.
+            // static requirement such as `apply_bwd` has no attribute and supplies any
+            // receiver explicitly in its calculated signature.
             SLANG_RELEASE_ASSERT(
                 callableDeclRef.getDecl()->isChecked(DeclCheckState::SignatureChecked));
             if (attribute)

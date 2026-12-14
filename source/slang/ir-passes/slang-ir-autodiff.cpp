@@ -735,6 +735,28 @@ IRInst* DifferentiableTypeConformanceContext::emitDZeroOfDiffInstType(
 }
 
 
+// A temporary forward call to a backward-only function is valid until unzip
+// replaces it with apply and propagation. If we need an actual trivial derivative,
+// though, its body can only run the primal and supply zero tangents. For example,
+// fwd_diff(wrapper) cannot invent the second address in a call to a buffer allocator.
+bool DifferentiableTypeConformanceContext::diagnoseTrivialPointerOutputs(
+    DiagnosticSink* sink,
+    IRFunc* func)
+{
+    auto funcType = cast<IRFuncType>(func->getDataType());
+    bool hasPointerOutput = isDifferentiablePtrType(funcType->getResultType());
+    for (auto param : funcType->getParamTypes())
+    {
+        auto [direction, type] = splitParameterDirectionAndType(param);
+        if (direction.kind == ParameterDirectionInfo::Out ||
+            direction.kind == ParameterDirectionInfo::BorrowInOut)
+            hasPointerOutput |= isDifferentiablePtrType(type);
+    }
+    if (hasPointerOutput)
+        sink->diagnose(Diagnostics::MissingForwardPointerOperation{.location = func->sourceLoc});
+    return hasPointerOutput;
+}
+
 void DifferentiableTypeConformanceContext::markDiffTypeInst(
     IRBuilder* builder,
     IRInst* diffInst,
@@ -761,19 +783,19 @@ void DifferentiableTypeConformanceContext::markDiffTypeInst(
     SLANG_ASSERT(diffInst);
     SLANG_ASSERT(primalType);
 
-    if (isDifferentiableValueType(primalType))
-    {
-        builder->markInstAsDifferential(diffInst, primalType);
-    }
-    else if (isDifferentiablePtrType(primalType))
-    {
+    // Classify a variable by what it stores. For example, in
+    // void shift(inout Address a) { a = a.offset(1); }
+    // translateFuncParam creates a local copy of a's gradient address, just as
+    // translateVar does for an ordinary local Address. The witness is on Address,
+    // so testing Ptr<Address> would separate the variable from its stores in apply.
+    auto valueType = primalType;
+    if (as<IRVar>(diffInst))
+        valueType = cast<IRPtrTypeBase>(primalType)->getValueType();
+
+    if (isDifferentiablePtrType(valueType))
         builder->markInstAsPrimal(diffInst);
-    }
     else
-    {
-        // Stop-gap solution to go with differential inst for now.
         builder->markInstAsDifferential(diffInst, primalType);
-    }
 }
 
 void DifferentiableTypeConformanceContext::markDiffPairTypeInst(
@@ -1005,6 +1027,9 @@ bool canTypeBeStored(IRInst* type)
     case kIROp_ConditionalType:
     case kIROp_ArrayType:
     case kIROp_DifferentialPairType:
+    // A pointer pair is a value that holds two handles. For read(view(x)), saving
+    // the pair lets read's backward pass use the same handles without rerunning view.
+    case kIROp_DifferentialPtrPairType:
     case kIROp_InterfaceType:
     case kIROp_AssociatedType:
     case kIROp_AnyValueType:

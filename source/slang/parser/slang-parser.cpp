@@ -4567,9 +4567,16 @@ static NodeBase* parseFuncExtensionDecl(Parser* parser, void* /*userData*/)
             // Parse the target as a higher-order expression via keyword dispatch.
             // e.g. "fwd_diff(foo<T>)" dispatches to parseForwardDifferentiate,
             // "bwd_diff(foo)" dispatches to parseBackwardDifferentiate, etc.
-            // We use syntax-decl lookup to avoid hard-coding operator names.
             Expr* targetExpr = nullptr;
-            if (!tryParseUsingSyntaxDecl(parser, &targetExpr))
+
+            // A ptr_pair implementation has exactly the forward signature. Keep the keyword
+            // local to extension declarations so ordinary identifiers remain available.
+            if (AdvanceIf(parser, "ptr_pair"))
+            {
+                decl->isPtrPair = true;
+                targetExpr = parseForwardDifferentiate(parser);
+            }
+            else if (!tryParseUsingSyntaxDecl(parser, &targetExpr))
             {
                 parser->diagnose(Diagnostics::UnexpectedToken{
                     .tokenType = TokenTypeToString(peekTokenType(parser)),

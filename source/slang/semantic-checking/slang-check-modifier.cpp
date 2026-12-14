@@ -1523,7 +1523,7 @@ AttributeBase* SemanticsVisitor::checkAttribute(
     }
     UInt paramCount = paramCounter;
 
-    if (mismatch)
+    if (mismatch || (as<DifferentialPtrOperationAttribute>(attr) && argCount > paramCount))
     {
         getSink()->diagnose(Diagnostics::AttributeArgumentCountMismatch{
             .attrName = attrName,
@@ -1568,6 +1568,30 @@ AttributeBase* SemanticsVisitor::checkAttribute(
         return uncheckedAttr;
     }
 
+    // On an interface the attribute requires a witness from each implementation.
+    // There is no implementation expression to resolve on the requirement itself.
+    if (as<DifferentialPtrOperationAttribute>(attr))
+    {
+        if (isInterfaceRequirement(as<Decl>(effectiveAttrTarget)))
+        {
+            if (argCount == 0)
+                return attr;
+            getSink()->diagnose(Diagnostics::InvalidDifferentialPtrOperation{
+                .reason = "an interface requirement must leave the paired implementation "
+                          "to conforming types",
+                .location = attr->loc});
+            return uncheckedAttr;
+        }
+        if (argCount == 0)
+        {
+            getSink()->diagnose(Diagnostics::InvalidDifferentialPtrOperation{
+                .reason = "provide a paired implementation with "
+                          "[DifferentialPtrOperation(function)]",
+                .location = attr->loc});
+            return uncheckedAttr;
+        }
+    }
+
     // Now apply type-specific validation to the attribute.
     if (!validateAttribute(attr, attrDecl, effectiveAttrTarget))
     {
@@ -1592,6 +1616,11 @@ ASTNodeType getModifierConflictGroupKind(ASTNodeType modifierType)
     case ASTNodeType::BorrowModifier:
     case ASTNodeType::InOutModifier:
         return ASTNodeType::OutModifier;
+
+        // A paired implementation already provides the forward entry point.
+    case ASTNodeType::DifferentialPtrOperationAttribute:
+    case ASTNodeType::ForwardDerivativeAttribute:
+        return ASTNodeType::ForwardDerivativeAttribute;
 
         // Modifiers that are their own exclusive group.
     case ASTNodeType::GLSLInputAttachmentIndexLayoutAttribute:
