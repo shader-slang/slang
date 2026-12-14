@@ -18,6 +18,9 @@ on:
         required: false
         type: string
         default: "1001:1001"
+      cache-verification:
+        type: string
+        default: ""
 
 jobs:
   # Uses nvidia/cuda container for CUDA support.
@@ -43,7 +46,8 @@ jobs:
       # In 0.15.0, reopening the cache counts restored preprocessor data against
       # the object limit and evicts objects. Use the same path for save and restore
       # so the Release build switches to the object-only Actions cache version.
-      SCCACHE_ARCHIVE_PATH: ${{ inputs.config == 'release' && '/tmp/.cache/sccache/[0-9a-f]' || '/tmp/.cache/sccache' }}
+      SCCACHE_ARCHIVE_PATH: ${{ inputs.config == 'release' && inputs.cache-verification != 'warm-full' && '/tmp/.cache/sccache/[0-9a-f]' || '/tmp/.cache/sccache' }}
+      VERIFICATION_KEY: verify-linux-release-sccache-${{ github.run_id }}-${{ github.run_attempt }}
 
     defaults:
       run:
@@ -89,13 +93,32 @@ jobs:
       # or a transient cache-service error must degrade to a slower (cold)
       # build, never fail the job.
       - name: Restore sccache cache
+        id: restore-sccache
+        if: inputs.cache-verification != 'seed'
         continue-on-error: true
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ${{ env.SCCACHE_ARCHIVE_PATH }}
-          key: sccache-linux-gcc-x86_64-${{ inputs.config }}-${{ github.sha }}
-          restore-keys: |
-            sccache-linux-gcc-x86_64-${{ inputs.config }}-
+          key: ${{ inputs.cache-verification != '' && format('{0}-{1}', env.VERIFICATION_KEY, inputs.cache-verification == 'warm-full' && 'full' || 'objects') || format('sccache-linux-gcc-x86_64-{0}-{1}', inputs.config, github.sha) }}
+          restore-keys: ${{ inputs.cache-verification == '' && format('sccache-linux-gcc-x86_64-{0}-', inputs.config) || '' }}
+
+      - name: Verify the restored archive before building
+        if: startsWith(inputs.cache-verification, 'warm-')
+        env:
+          CACHE_HIT: ${{ steps.restore-sccache.outputs.cache-hit }}
+          VERIFICATION_PHASE: ${{ inputs.cache-verification }}
+        run: |
+          set -euo pipefail
+          test "$CACHE_HIT" = true
+          test ! -e build
+          if [[ "$VERIFICATION_PHASE" == warm-full ]]; then
+            test -d /tmp/.cache/sccache/preprocessor
+            printf 'Restored full archive with preprocessor entries\n'
+          else
+            test ! -e /tmp/.cache/sccache/preprocessor
+            printf 'Restored object-only archive without preprocessor entries\n'
+          fi
+          du -sb /tmp/.cache/sccache
 
       # Authenticate to Google Cloud for LLVM downloads (skip for fork PRs)
       - name: Authenticate to Google Cloud
@@ -246,13 +269,21 @@ jobs:
 
       # Save sccache cache (master only, for sccache-populate workflow)
       - name: Save sccache cache (master only)
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' || inputs.cache-verification == 'seed'
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ${{ env.SCCACHE_ARCHIVE_PATH }}
-          key: sccache-linux-gcc-x86_64-${{ inputs.config }}-${{ github.sha }}
+          key: ${{ inputs.cache-verification == 'seed' && format('{0}-objects', env.VERIFICATION_KEY) || format('sccache-linux-gcc-x86_64-{0}-{1}', inputs.config, github.sha) }}
+
+      - name: Save the full archive for comparison
+        if: inputs.cache-verification == 'seed'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: /tmp/.cache/sccache
+          key: ${{ env.VERIFICATION_KEY }}-full
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: inputs.cache-verification == ''
         with:
           name: slang-tests-linux-x86_64-gcc-${{ inputs.config }}
           path: artifacts-staging/

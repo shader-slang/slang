@@ -1,0 +1,34 @@
+name: Verify Linux Release object cache
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [master]
+
+permissions:
+  contents: read
+  id-token: write
+  packages: read
+
+jobs:
+  seed:
+    if: github.repository == 'shader-slang/slang' && github.event.pull_request.head.repo.full_name == 'jkiviluoto-nv/slang' && github.head_ref == 'ci/linux-release-sccache-objects'
+    uses: ./.github/workflows/ci-slang-build-container.yml
+    with:
+      config: release
+      runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
+      container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
+      cache-verification: seed
+
+  warm:
+    needs: seed
+    strategy:
+      fail-fast: false
+      matrix:
+        archive: [objects, full]
+    uses: ./.github/workflows/ci-slang-build-container.yml
+    with:
+      config: release
+      runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
+      container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
+      cache-verification: warm-${{ matrix.archive }}
