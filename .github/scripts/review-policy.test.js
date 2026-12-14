@@ -291,6 +291,26 @@ test("a generalist is qualified for every component except a specialist one", ()
   assert.strictEqual(evaluate(input({ files: tool, qualified: withoutRequired })).exempt, false);
 });
 
+test("only a generalist is qualified for a generalist-only component", () => {
+  const component = POLICY.generalistOnly[0];
+  const files = [{ filename: `${component}/slang-emit-glsl.cpp`, status: "modified", patch: "@@\n+int x;" }];
+  const listed = evaluate(input({ files, qualified: qualifiedFor("dev", [component]) }));
+  assert.deepStrictEqual(failedRules(listed), ["The author is qualified for every modified component"]);
+  assert.strictEqual(listed.rules[1].reason, `only a generalist is qualified for \`${component}\``);
+
+  // A generalist needs no listing for the component.
+  const others = Array.from({ length: POLICY.generalistComponents }, (_, i) => `source/slang/c${i}`);
+  const generalist = qualifiedFor("dev", [...POLICY.generalistRequired, ...others]);
+  assert.strictEqual(evaluate(input({ files, qualified: generalist })).exempt, true);
+
+  // The two reasons of the rule are reported side by side.
+  const mixed = [...files, { filename: "source/slang/ast/slang-ast-decl.h", status: "modified", patch: "@@\n+int x;" }];
+  assert.strictEqual(
+    evaluate(input({ files: mixed })).rules[1].reason,
+    `not listed for \`source/slang/ast\`; only a generalist is qualified for \`${component}\``,
+  );
+});
+
 test("an always-reviewed path needs a review, even when it is added", () => {
   const paths = ["include/slang.h", "external/foo/x.h", ".gitmodules", POLICY.qualifiedFile, ".github/scripts/review-policy.js"];
   for (const filename of paths) {

@@ -181,6 +181,11 @@ const POLICY = {
   generalistComponents: 8,
   generalistRequired: ["source/slang/semantic-checking"],
   specialistComponents: [".github"],
+  // Only a generalist is qualified for these components, whoever else is
+  // listed for them. The emitters are where a wrong result shows, so they are
+  // where a symptom gets patched while its cause sits in an earlier pass, and
+  // judging such a fix takes knowledge of those passes.
+  generalistOnly: ["source/slang/emission"],
   // A change to one of these paths always needs a review: the public API, the
   // pinned dependencies, and this policy itself.
   alwaysReviewed: [
@@ -411,6 +416,11 @@ function findStandingApprovers(reviews, staleApprovalIds, author, canApprove) {
     .sort();
 }
 
+// Formats names as a comma-separated list of Markdown code spans.
+function codeList(names) {
+  return names.map((name) => `\`${name}\``).join(", ");
+}
+
 // Applies the four rules to a pull request and returns one entry per rule, each
 // with `ok` and, when it fails, the `reason` a review is needed. `changedFiles`
 // is the number of files the pull request changes, which is larger than
@@ -441,8 +451,15 @@ function evaluate({
     if (file.status === "added" || file.status === "copied") continue;
     modified.add(componentOf(file.previous_filename || file.filename));
   }
-  const unqualified = [...modified]
-    .filter((c) => !isQualified(c) && !(generalist && !POLICY.specialistComponents.includes(c)))
+  // A generalist is qualified for every component but a specialist one. Anyone
+  // else is qualified for the components that list them, except the ones that
+  // only a generalist is qualified for.
+  const needsGeneralist = [...modified]
+    .filter((c) => !generalist && POLICY.generalistOnly.includes(c))
+    .sort();
+  const unlisted = [...modified]
+    .filter((c) => !isQualified(c) && !needsGeneralist.includes(c))
+    .filter((c) => !generalist || POLICY.specialistComponents.includes(c))
     .sort();
   // Moving a file out of an always-reviewed path changes that path too.
   const alwaysReviewed = [
@@ -463,13 +480,18 @@ function evaluate({
     },
     {
       name: "The author is qualified for every modified component",
-      ok: unqualified.length === 0,
-      reason: `not listed for ${unqualified.map((c) => `\`${c}\``).join(", ")}`,
+      ok: unlisted.length === 0 && needsGeneralist.length === 0,
+      reason: [
+        unlisted.length ? `not listed for ${codeList(unlisted)}` : "",
+        needsGeneralist.length ? `only a generalist is qualified for ${codeList(needsGeneralist)}` : "",
+      ]
+        .filter(Boolean)
+        .join("; "),
     },
     {
       name: "No always-reviewed path is changed",
       ok: alwaysReviewed.length === 0,
-      reason: alwaysReviewed.map((filePath) => `\`${filePath}\``).join(", "),
+      reason: codeList(alwaysReviewed),
     },
     {
       name: `At most ${POLICY.maxAddedCodeLines} code lines are added`,
@@ -501,7 +523,7 @@ function renderComment(result, approver) {
       ? `**This pull request needs no human review, and \`${approver}\` approves it.**`
       : "**This pull request could merge without a human review.**";
   } else if (!result.needsReview) {
-    const reviewers = result.carriedFrom.map((login) => `\`${login}\``).join(", ");
+    const reviewers = codeList(result.carriedFrom);
     verdict = approver
       ? `**${reviewers} approved an earlier commit, and \`${approver}\` carries that approval over to the new commits.**`
       : `**${reviewers} approved an earlier commit, so the new commits could merge without another review.**`;

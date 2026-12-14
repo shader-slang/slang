@@ -27,7 +27,10 @@ A pull request could merge without a review when all four hold.
 1. **The author has write access to the repository.** A pull request from anyone
    else, including a bot account, always needs a review.
 2. **The author is qualified for every component the pull request modifies.**
-   `qualified.txt` lists the qualified committers of each component.
+   `qualified.txt` lists the qualified committers of each component, and
+   [Components](#components) describes the generalists, who are qualified
+   beyond the list, and the backend emitters, which only they are qualified
+   for.
 3. **No always-reviewed path is changed.** These are `include/` (the public
    API), `external/` and `.gitmodules` (the pinned dependencies), and the files
    of this policy, `qualified.txt` among them. Adding, removing or moving a file
@@ -93,6 +96,14 @@ Two details keep rule 2 from asking for reviews that add nothing:
   the 8. Semantic checking is required because most of the language's rules live
   there. Without this rule, the people who know the compiler best would need a
   review for a small edit to a tool or an example.
+
+One component asks for more than being listed. Only a generalist is qualified
+for `source/slang/emission`, the code that emits each target's output. The
+emitters are where a wrong result shows, so they are where a symptom gets
+patched while its cause sits in an earlier pass. Such a patch is small and
+passes its test, and judging it takes knowledge of the passes before it, so a
+change to an emitter by anyone but a generalist gets a reviewer. Being listed
+for `source/slang/emission` still counts toward the 8 components.
 
 ### The qualified list
 
