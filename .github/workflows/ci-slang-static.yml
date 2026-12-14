@@ -116,6 +116,9 @@ jobs:
             # Precompiled headers are incompatible with sccache and cause
             # linker errors, matching what ci-slang-build.yml does.
             cmake_launcher_defines+=("-DSLANG_ENABLE_PCH=OFF")
+            # sccache cannot cache MSVC compiles that carry /d1trimfile, which
+            # would leave all of Slang's own sources uncached on Windows.
+            cmake_launcher_defines+=("-DSLANG_INTERNAL_ALLOW_MSVC_TRIMFILE=OFF")
             sccache --show-stats || true
           fi
 
