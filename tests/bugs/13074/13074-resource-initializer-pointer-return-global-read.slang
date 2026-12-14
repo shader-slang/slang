@@ -2,7 +2,8 @@
 // storage itself. The load through the returned pointer still makes this initializer depend on
 // when it executes.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -validate-ir
+// Use SPIR-V so taking the address is legal and the initializer reaches the IR check.
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute -validate-ir
 
 Texture2D<float4> textures[2];
 static uint textureIndex = 0;

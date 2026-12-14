@@ -3,6 +3,7 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=NAMED,non-exhaustive):-target spirv -entry namedMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=CANCELLED,non-exhaustive):-target spirv -entry cancelledMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=SIZE,non-exhaustive):-target spirv -entry sizeMain -stage compute
+//DIAGNOSTIC_TEST:SIMPLE(diag=NESTED_SIZE,non-exhaustive):-target spirv -entry nestedSizeMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=MEMBER,non-exhaustive):-target spirv -entry memberMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=PARTIAL,non-exhaustive):-target spirv -entry partialMain -stage compute
 //DIAGNOSTIC_TEST:SIMPLE(diag=OVERLOADED,non-exhaustive):-target spirv -entry overloadedMain -stage compute
@@ -34,6 +35,8 @@ struct Holder<let V : Mode>
     static int read() { return 9; }
     static int readGeneric<T>() { return 11; }
 }
+
+struct Wrapper<T> { T value; }
 
 struct Container
 {
@@ -72,6 +75,14 @@ void sizeMain()
 //SIZE: entrypoint 'sizeMain' uses features that are not available
 {
     outputBuffer[0] = readInt<sizeof(Holder<Mode.A>)>();
+}
+
+[numthreads(1, 1, 1)]
+void nestedSizeMain()
+//NESTED_SIZE: entrypoint 'nestedSizeMain' uses features that are not available
+{
+    // Even inside two type arguments, naming Mode.A still rules out SPIR-V.
+    outputBuffer[0] = sizeof(Wrapper<Holder<Mode.A>>);
 }
 
 [numthreads(1, 1, 1)]
@@ -145,6 +156,7 @@ void hlslMain()
     outputBuffer[8] = hlslConstant;
     outputBuffer[9] = Container.read<Mode.A>();
     outputBuffer[10] = Holder<Mode.A>.readGeneric<int>();
+    outputBuffer[11] = sizeof(Wrapper<Holder<Mode.A>>);
 }
 
 // SPIRV: OpEntryPoint GLCompute
@@ -156,4 +168,6 @@ void overloadMain()
     outputBuffer[1] = readValue<Mode.B>();
     // Retain the source generic argument without visiting the unselected float overload.
     outputBuffer[2] = readOverloaded<Mode.B>(1);
+    // The same layout with a numeric tag has no HLSL dependency.
+    outputBuffer[3] = sizeof(Wrapper<Holder<Mode(0)>>);
 }

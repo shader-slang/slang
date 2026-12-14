@@ -988,15 +988,12 @@ bool SemanticsVisitor::TryCheckOverloadCandidateTypes(
         }
         else
         {
-            auto arg = readArg();
-            if (!arg.type)
-            {
-                // If we run out of arguments, we can exit the loop now.
-                // Note that in this type we don't need to worry about
-                // default arguments, because we already checked that
-                // the number of arguments was correct in `TryCheckOverloadCandidateArity`.
+            // Only an omitted argument can select a default. During code completion
+            // a supplied argument may have no type yet. Let coercion reject it so we
+            // don't truncate the call and treat a required parameter as defaulted.
+            if (argIndex >= argCount)
                 break;
-            }
+            auto arg = readArg();
             auto coercedArg = coerceArgToParam(arg, paramType);
             if (!coercedArg.type)
             {

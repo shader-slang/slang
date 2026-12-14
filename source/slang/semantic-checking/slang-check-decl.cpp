@@ -1176,12 +1176,16 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
 
         if (auto genericAppExpr = as<GenericAppExpr>(expr))
         {
-            // The generic arguments are ordinary checked expressions even when the
-            // application appeared inside a type annotation.
+            // In a type like Buffer<Holder<Mode.A>>, the resolved type already accounts
+            // for Holder. Keep looking for source arguments through nested types, but
+            // visit the value Mode.A as an ordinary reference. At a call or an alias
+            // application the arguments themselves are dependencies of that use.
             auto oldVisitingTypeSource = visitingTypeSource;
-            visitingTypeSource = false;
             for (auto arg : genericAppExpr->arguments)
+            {
+                visitingTypeSource = oldVisitingTypeSource && arg && as<TypeType>(arg->type);
                 dispatchIfNotNull(arg);
+            }
             visitingTypeSource = oldVisitingTypeSource;
         }
     }
@@ -1299,8 +1303,14 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
 
     void visitSizeOfLikeExpr(SizeOfLikeExpr* expr)
     {
-        dispatchIfNotNull(expr->value);
-        dispatchIfNotNull(expr->dataLayout);
+        // A type operand follows the same rules as a type annotation. For example,
+        // sizeof(Atomic<T>) queries a layout, while sizeof(Box<Mode.A>) also names A.
+        if (expr->value && as<TypeType>(expr->value->type))
+            visitTypeExp(TypeExp(expr->value, expr->sizedType));
+        else
+            dispatchIfNotNull(expr->value);
+        if (expr->dataLayout)
+            visitTypeExp(TypeExp(expr->dataLayout, expr->dataLayoutType));
     }
 
     void visitDerefExpr(DerefExpr* expr) { dispatchIfNotNull(expr->base); }
@@ -1611,11 +1621,20 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
         }
     }
 
+    // A constructor's result is synthesized from its enclosing type. In an extension,
+    // the extension target check already accounts for that type. Only a written result
+    // type introduces an independent reference in the signature.
+    void visitFunctionResultTypes(FunctionDeclBase* decl)
+    {
+        if (decl->returnType.exp)
+            visitTypeExp(decl->returnType);
+        visitTypeExp(decl->errorType);
+    }
+
     void visitFunctionDeclBase(FunctionDeclBase* decl)
     {
         visitContainerDecl(decl);
-        visitTypeExp(decl->returnType);
-        visitTypeExp(decl->errorType);
+        visitFunctionResultTypes(decl);
         dispatchIfNotNull(decl->body);
     }
 
@@ -23687,8 +23706,7 @@ void SemanticsDeclCapabilityVisitor::visitFunctionDeclBase(FunctionDeclBase* fun
         *this);
     visitor.sourceLocStack.add(funcDecl->loc);
     visitor.visitCheckedAttributeArguments(funcDecl->findModifier<NumThreadsAttribute>());
-    visitor.visitTypeExp(funcDecl->returnType);
-    visitor.visitTypeExp(funcDecl->errorType);
+    visitor.visitFunctionResultTypes(funcDecl);
     visitor.dispatchIfNotNull(funcDecl->body);
 
     // A user-defined forward/backward derivative is invoked only when the primal is
