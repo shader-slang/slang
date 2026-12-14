@@ -272,7 +272,8 @@ test("a renamed file is judged by the component it comes from", () => {
 });
 
 test("a generalist is qualified for every component except a specialist one", () => {
-  const components = Array.from({ length: POLICY.generalistComponents }, (_, i) => `source/slang/c${i}`);
+  const others = Array.from({ length: POLICY.generalistComponents }, (_, i) => `source/slang/c${i}`);
+  const components = [...POLICY.generalistRequired, ...others].slice(0, POLICY.generalistComponents);
   const qualified = qualifiedFor("dev", components);
   const tool = [{ filename: "tools/slang-fiddle/main.cpp", status: "modified", patch: "@@\n+int x;" }];
   assert.strictEqual(evaluate(input({ files: tool, qualified })).exempt, true);
@@ -281,8 +282,11 @@ test("a generalist is qualified for every component except a specialist one", ()
   const result = evaluate(input({ files: workflow, qualified }));
   assert.deepStrictEqual(failedRules(result), ["The author is qualified for every modified component"]);
 
-  const fewer = qualifiedFor("dev", components.slice(1));
+  const fewer = qualifiedFor("dev", components.slice(0, -1));
   assert.strictEqual(evaluate(input({ files: tool, qualified: fewer })).exempt, false);
+
+  const withoutRequired = qualifiedFor("dev", others);
+  assert.strictEqual(evaluate(input({ files: tool, qualified: withoutRequired })).exempt, false);
 });
 
 test("an always-reviewed path needs a review, even when it is added", () => {

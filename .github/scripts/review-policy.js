@@ -169,11 +169,13 @@ const POLICY = {
   },
   // The components of the compiler itself are `source/slang` and the components
   // below it, other than the ones in `notCompiler`. Being qualified for
-  // `generalistComponents` of them makes an author a generalist, who counts as
-  // qualified for every component except the ones in `specialistComponents`.
+  // `generalistComponents` of them, with every one of `generalistRequired`
+  // among them, makes an author a generalist, who counts as qualified for
+  // every component except the ones in `specialistComponents`.
   compilerRoot: "source/slang",
   notCompiler: ["source/slang/language-server"],
   generalistComponents: 8,
+  generalistRequired: ["source/slang/semantic-checking"],
   specialistComponents: [".github"],
   // A change to one of these paths always needs a review: the public API, the
   // pinned dependencies, and this policy itself.
@@ -387,7 +389,8 @@ function isAlwaysReviewed(filePath) {
 function evaluate({ author, hasWriteAccess, files, changedFiles = files.length, qualified }) {
   const isQualified = (component) => isListed(qualified, component, author);
   const compilerComponents = [...qualified.keys()].filter(isCompilerComponent).filter(isQualified).length;
-  const generalist = compilerComponents >= POLICY.generalistComponents;
+  const generalist =
+    compilerComponents >= POLICY.generalistComponents && POLICY.generalistRequired.every(isQualified);
 
   // A file the pull request adds has no earlier state to know. A renamed file
   // is judged by the component it comes from.

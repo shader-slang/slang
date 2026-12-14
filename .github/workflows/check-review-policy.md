@@ -67,12 +67,14 @@ Two details keep rule 2 from asking for reviews that add nothing:
 
 - A file the pull request adds needs no qualification, because it has no earlier
   state to know.
-- An author qualified for 8 of the compiler's components counts as qualified for
-  every component except `.github`. The compiler's components are `source/slang`
-  and the components below it, without `source/slang/language-server`.
-  Supporting code such as `source/core`, the tools and the tests earns no credit
-  toward the 8. Without this rule, the people who know the compiler best would
-  need a review for a small edit to a tool or an example.
+- An author qualified for 8 of the compiler's components, with
+  `source/slang/semantic-checking` among them, counts as qualified for every
+  component except `.github`. The compiler's components are `source/slang` and
+  the components below it, without `source/slang/language-server`. Supporting
+  code such as `source/core`, the tools and the tests earns no credit toward
+  the 8. Semantic checking is required because most of the language's rules live
+  there. Without this rule, the people who know the compiler best would need a
+  review for a small edit to a tool or an example.
 
 ### The qualified list
 
