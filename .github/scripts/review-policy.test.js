@@ -25,6 +25,7 @@ const {
   findStandingApprovers,
   evaluate,
   renderComment,
+  renderNotApplicable,
   planApproval,
 } = require("./review-policy.js");
 
@@ -436,6 +437,12 @@ test("renderComment states the verdict and every failed rule's reason", () => {
   const needsReview = renderComment(evaluate(input({ hasWriteAccess: false })));
   assert.match(needsReview, /needs a human review/);
   assert.match(needsReview, /\| The author has write access \| no: `dev` has no write access/);
+});
+
+test("renderNotApplicable names the branch that the policy applies to", () => {
+  const body = renderNotApplicable("h-slang", "master");
+  assert.ok(body.startsWith(COMMENT_MARKER));
+  assert.match(body, /applies to pull requests against `master`\. This pull request is against `h-slang`/);
 });
 
 test("renderComment names the approver only when one is configured", () => {

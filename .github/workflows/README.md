@@ -80,8 +80,9 @@ flowchart LR
   end
 
   subgraph cmd["Slash commands"]
-    comment["/format · /regenerate-toc<br>/regenerate-cmdline-ref"] --> disp["slash-command-dispatch.yml"]
+    comment["/format · /regenerate-toc<br>/regenerate-cmdline-ref<br>/review-policy"] --> disp["slash-command-dispatch.yml"]
     disp -->|repository_dispatch| regen["regenerate-*.yml"]
+    disp -->|repository_dispatch| policy["check-review-policy.yml"]
   end
 
   subgraph after["After CI"]
@@ -300,6 +301,10 @@ instead.
 | `slash-regenerate-format.yml`      | `/format`                 | Formatting across the tree.        |
 | `slash-regenerate-toc.yml`         | `/regenerate-toc`         | The user-guide table of contents.  |
 | `slash-regenerate-cmdline-ref.yml` | `/regenerate-cmdline-ref` | The slangc command-line reference. |
+
+`/review-policy` is the one command that regenerates nothing. It makes
+`check-review-policy.yml` evaluate the pull request again and answer with a new
+comment.
 
 ## 6. Release, tag, and publishing
 

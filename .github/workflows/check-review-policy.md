@@ -200,18 +200,23 @@ request looks, not whether it can merge.
 The workflow runs when a pull request against `master` is opened, reopened,
 marked ready for review, or receives new commits. It skips a draft.
 
-It can also be run by hand for one pull request. In the Actions tab, choose
-"Check Review Policy" and "Run workflow", and enter the number of the pull
-request, or run:
+It also runs on request for one pull request, in two ways:
 
-```bash
-gh workflow run check-review-policy.yml -f pr_number=<number>
-```
+- The comment `/review-policy` on the pull request, from someone with write
+  access. The result is a new comment below the command.
+- In the Actions tab, "Check Review Policy" and "Run workflow" with the number
+  of the pull request, or:
 
-A run by hand does the same as an automatic one, the approval included when it
-is turned on. The workflow does not run when a review is submitted or dismissed,
-so a change request that arrives after the App approved takes effect at the next
-push or the next run by hand.
+  ```bash
+  gh workflow run check-review-policy.yml -f pr_number=<number>
+  ```
+
+A run on request does the same as an automatic one, the approval included when
+it is turned on, and it also evaluates a draft. The rules and the qualified list
+describe `master`, so a pull request against another branch is not evaluated,
+and the comment says so. The workflow does not run when a review is submitted or
+dismissed, so a change request that arrives after the App approved takes effect
+at the next push or the next run on request.
 
 ## Changing the rules
 

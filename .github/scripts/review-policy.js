@@ -9,12 +9,14 @@
 //
 // Usage:
 //   node .github/scripts/review-policy.js --repo <owner/name> --pr <number>
-//       [--approve-as <login>] [--dry-run]
+//       [--approve-as <login>] [--new-comment] [--dry-run]
 //   node .github/scripts/review-policy.js --repo <owner/name> --update-qualified
 //       [--progress <directory>]
 //
 // The first form evaluates a pull request against the checked-in list of who is
-// qualified for which component. The second form adds to that list everyone the
+// qualified for which component. It keeps one comment and updates it in place;
+// with --new-comment it replaces that comment with one at the end of the
+// conversation. The second form adds to that list everyone the
 // history of HEAD now qualifies, and prints the description of the pull request
 // that proposes the additions. With --progress it also writes, into the given
 // directory, one page per committer that says how far they are from qualifying
@@ -672,6 +674,19 @@ function renderComment(result, approver) {
   return lines.join("\n") + "\n";
 }
 
+// Renders the comment for a pull request against a branch other than the
+// default one, which the policy does not evaluate.
+function renderNotApplicable(baseRef, defaultBranch) {
+  return [
+    COMMENT_MARKER,
+    "### Review policy",
+    "",
+    `The review policy applies to pull requests against \`${defaultBranch}\`. This pull request is ` +
+      `against \`${baseRef}\`, so it is not evaluated.`,
+    "",
+  ].join("\n");
+}
+
 // Decides how the approver's reviews must change to match the decision: whether
 // to approve `headSha`, and which of its earlier approvals to dismiss.
 function planApproval(reviews, approver, headSha, needsReview) {
@@ -715,15 +730,17 @@ function readQualified() {
 function readPullRequest(repo, number) {
   return JSON.parse(run("gh", [
     "api", `repos/${repo}/pulls/${number}`,
-    "--jq", "{author: .user.login, authorType: .user.type, changedFiles: .changed_files, headSha: .head.sha}",
+    "--jq",
+    "{author: .user.login, authorType: .user.type, changedFiles: .changed_files, headSha: .head.sha," +
+      " baseRef: .base.ref, defaultBranch: .base.repo.default_branch}",
   ]));
 }
 
-// Gathers everything `evaluate` needs for one pull request. `superseded` is set
-// when a push arrived while the files were read, in which case the files may
-// not be the ones of `headSha` and the decision must be left to a newer run.
-function loadInput(repo, number) {
-  const pr = readPullRequest(repo, number);
+// Gathers everything `evaluate` needs for the pull request `pr`, as
+// `readPullRequest` gives it. `superseded` is set when a push arrived while the
+// files were read, in which case the files may not be the ones of `headSha` and
+// the decision must be left to a newer run.
+function loadInput(repo, number, pr) {
   const files = ghLines(
     `repos/${repo}/pulls/${number}/files?per_page=100`,
     ".[] | {filename, previous_filename, status, additions, patch}",
@@ -782,16 +799,21 @@ function syncApproval(repo, number, input, result, approver) {
   }
 }
 
-// Creates the policy comment, or updates the one an earlier run left.
-function postComment(repo, number, body) {
+// Creates the policy comment, or updates the one an earlier run left. With
+// `asNewComment`, the earlier comment is deleted and the new one goes to the
+// end of the conversation, where the person who asked for the run sees it.
+function postComment(repo, number, body, asNewComment) {
   const ids = ghLines(
     `repos/${repo}/issues/${number}/comments?per_page=100`,
     `.[] | select(.user.type == "Bot" and (.body | startswith("${COMMENT_MARKER}"))) | .id`,
   );
   const payload = JSON.stringify({ body });
-  if (ids.length)
+  if (ids.length && !asNewComment) {
     run("gh", ["api", "-X", "PATCH", `repos/${repo}/issues/comments/${ids[0]}`, "--input", "-"], payload);
-  else run("gh", ["api", "-X", "POST", `repos/${repo}/issues/${number}/comments`, "--input", "-"], payload);
+    return;
+  }
+  for (const id of ids) run("gh", ["api", "-X", "DELETE", `repos/${repo}/issues/comments/${id}`]);
+  run("gh", ["api", "-X", "POST", `repos/${repo}/issues/${number}/comments`, "--input", "-"], payload);
 }
 
 // Reads the history of HEAD in the form `parseHistory` gives it, and the
@@ -874,6 +896,7 @@ function main(argv) {
     if (argv[i] === "--repo") options.repo = argv[++i];
     else if (argv[i] === "--pr") options.pr = argv[++i];
     else if (argv[i] === "--dry-run") options.dryRun = true;
+    else if (argv[i] === "--new-comment") options.newComment = true;
     else if (argv[i] === "--update-qualified") options.update = true;
     else if (argv[i] === "--progress") options.progress = argv[++i];
     else if (argv[i] === "--approve-as") options.approver = argv[++i];
@@ -883,24 +906,29 @@ function main(argv) {
   if (!options.repo || !valid)
     throw new Error(
       "usage: review-policy.js --repo <owner/name> " +
-        "(--pr <number> [--approve-as <login>] [--dry-run] | --update-qualified [--progress <directory>])",
+        "(--pr <number> [--approve-as <login>] [--new-comment] [--dry-run] | " +
+        "--update-qualified [--progress <directory>])",
     );
   if (options.update) return updateQualified(options.repo, options.progress);
 
-  const input = loadInput(options.repo, options.pr);
-  if (input.superseded) {
+  const pr = readPullRequest(options.repo, options.pr);
+  // The rules and the qualified list describe the default branch. A run that
+  // someone asks for can name a pull request against another branch.
+  const applies = pr.baseRef === pr.defaultBranch;
+  const input = applies && loadInput(options.repo, options.pr, pr);
+  if (input && input.superseded) {
     console.log("The pull request changed while it was evaluated. A newer run decides.");
     return;
   }
-  const result = evaluate(input);
-  const body = renderComment(result, options.approver);
+  const result = input && evaluate(input);
+  const body = result ? renderComment(result, options.approver) : renderNotApplicable(pr.baseRef, pr.defaultBranch);
   process.stdout.write(body);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, body);
   if (options.dryRun) return;
   // The approval comes first, so that the comment never claims an approval
   // that failed.
-  if (options.approver) syncApproval(options.repo, options.pr, input, result, options.approver);
-  postComment(options.repo, options.pr, body);
+  if (result && options.approver) syncApproval(options.repo, options.pr, input, result, options.approver);
+  postComment(options.repo, options.pr, body, options.newComment);
 }
 
 module.exports = {
@@ -923,6 +951,7 @@ module.exports = {
   findStandingApprovers,
   evaluate,
   renderComment,
+  renderNotApplicable,
   planApproval,
 };
 
