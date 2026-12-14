@@ -737,9 +737,10 @@ function readPullRequest(repo, number) {
 }
 
 // Gathers everything `evaluate` needs for the pull request `pr`, as
-// `readPullRequest` gives it. `superseded` is set when a push arrived while the
-// files were read, in which case the files may not be the ones of `headSha` and
-// the decision must be left to a newer run.
+// `readPullRequest` gives it. `superseded` is set when the pull request got a
+// push or another base branch while its files and reviews were read. They may
+// then not be the ones of `headSha`, or the rules may no longer apply, and the
+// decision must be left to a newer run.
 function loadInput(repo, number, pr) {
   const files = ghLines(
     `repos/${repo}/pulls/${number}/files?per_page=100`,
@@ -763,6 +764,7 @@ function loadInput(repo, number, pr) {
     if (!writeAccess.has(login)) writeAccess.set(login, readWriteAccess(repo, login, "User"));
     return writeAccess.get(login);
   };
+  const latest = readPullRequest(repo, number);
   return {
     author: pr.author,
     hasWriteAccess: readWriteAccess(repo, pr.author, pr.authorType),
@@ -772,7 +774,7 @@ function loadInput(repo, number, pr) {
     standingApprovers: findStandingApprovers(reviews, staleApprovalIds, pr.author, canApprove),
     reviews,
     headSha: pr.headSha,
-    superseded: readPullRequest(repo, number).headSha !== pr.headSha,
+    superseded: latest.headSha !== pr.headSha || latest.baseRef !== pr.baseRef,
   };
 }
 
@@ -812,8 +814,10 @@ function postComment(repo, number, body, asNewComment) {
     run("gh", ["api", "-X", "PATCH", `repos/${repo}/issues/comments/${ids[0]}`, "--input", "-"], payload);
     return;
   }
-  for (const id of ids) run("gh", ["api", "-X", "DELETE", `repos/${repo}/issues/comments/${id}`]);
+  // The new comment is posted before the earlier ones are deleted, so that a
+  // failure leaves the pull request with a comment.
   run("gh", ["api", "-X", "POST", `repos/${repo}/issues/${number}/comments`, "--input", "-"], payload);
+  for (const id of ids) run("gh", ["api", "-X", "DELETE", `repos/${repo}/issues/comments/${id}`]);
 }
 
 // Reads the history of HEAD in the form `parseHistory` gives it, and the
