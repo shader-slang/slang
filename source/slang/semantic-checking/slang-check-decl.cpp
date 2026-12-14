@@ -1317,16 +1317,21 @@ struct SemanticsDeclReferenceVisitor : public SemanticsDeclVisitorBase,
         dispatchIfNotNull(expr->declRef.declRefBase);
     }
 
-    void visitDeclRefExpr(DeclRefExpr* expr)
+    void visitSelectedGenericArguments(DeclRefExpr* expr)
     {
-        if (visitingTypeSource && expr->declRef.is<TypeDefDecl>())
-            return;
         visitGenericArgumentExpressions(expr);
         // The solver records default selection before folding erases case references.
         // Only the selected reference carries this list, so unused overloads and
         // explicitly supplied or inferred arguments do not contribute their defaults.
         for (auto param : expr->defaultedGenericParams)
             static_cast<VisitorType*>(this)->visitDefaultArgument(param);
+    }
+
+    void visitDeclRefExpr(DeclRefExpr* expr)
+    {
+        if (visitingTypeSource && expr->declRef.is<TypeDefDecl>())
+            return;
+        visitSelectedGenericArguments(expr);
         if (visitingTypeSource && as<TypeType>(expr->type))
             return;
         dispatchIfNotNull(expr->type.type);
@@ -1645,6 +1650,12 @@ struct SemanticsDeclCapabilityVisitor : public SemanticsDeclVisitorBase,
     CapabilitySet getDeclaredCapabilitySet(Decl* decl);
 
     void checkDeclaredCapabilityRequirements(Decl* decl);
+    void checkTypeAliasApplication(DeclRef<TypeDefDecl> alias, DeclRefExpr* reference);
+    void checkTypeAliasRequirements(
+        TypeDefDecl* decl,
+        Type* expandedType,
+        const CapabilitySet& requirements,
+        SourceLoc useLoc = SourceLoc());
 
     void visitDecl(Decl*) {}
     void visitDeclGroup(DeclGroup*) {}
@@ -5980,6 +5991,12 @@ void SemanticsDeclVisitorBase::checkModule(ModuleDecl* moduleDecl)
         cacheDefaultArgumentCapabilities(this, moduleDecl);
         for (Index i = 0; i < getShared()->getSynthesizedDeclRootCount(); ++i)
             cacheDefaultArgumentCapabilities(this, getShared()->getSynthesizedDeclRoot(i));
+
+        // Alias expansion may have removed these applications from the checked bodies.
+        // The argument declarations and their default summaries are now ready to query.
+        SemanticsDeclCapabilityVisitor visitor(*this);
+        for (auto application : getShared()->m_typeAliasApplications)
+            visitor.checkTypeAliasApplication(application.specialization, application.reference);
     }
 
     // Once we have completed the above loop, all declarations not
@@ -22814,6 +22831,20 @@ struct CapabilityDeclReferenceVisitor
         if (decl)
             handleProcessFunc(decl, decl->inferredCapabilityRequirements, refLoc);
     }
+
+    // The parser puts local type aliases in the block's scope without emitting a
+    // declaration statement. Check their definitions even if the body never uses them.
+    void visitBlockStmt(BlockStmt* stmt)
+    {
+        if (stmt->scopeDecl)
+        {
+            for (auto member : stmt->scopeDecl->getDirectMemberDecls())
+                if (as<TypeDefDecl>(maybeGetInner(member)))
+                    this->ensureAllDeclsRec(member, DeclCheckState::CapabilityChecked);
+        }
+        Base::visitBlockStmt(stmt);
+    }
+
     // Module serialization keeps canonical types rather than their source expressions.
     // A selected default such as `T = Box<int(Mode.A) * 0>` therefore uses its saved
     // requirement summary after import. While the defining module is being checked,
@@ -23424,11 +23455,85 @@ void SemanticsDeclCapabilityVisitor::visitEnumCaseDecl(EnumCaseDecl* decl)
     checkDeclaredCapabilityRequirements(decl);
 }
 
+// A type alias can disappear completely during checking. For example, given
+// `typealias S<let V : Mode> = float`, the expression `S<Mode.A>(x)` can become x.
+// Reject a requirement that the expanded type cannot carry. A requirement already
+// imposed by the enclosing declaration or the resulting type is safe to repeat.
+void SemanticsDeclCapabilityVisitor::checkTypeAliasRequirements(
+    TypeDefDecl* decl,
+    Type* expandedType,
+    const CapabilitySet& requirements,
+    SourceLoc useLoc)
+{
+    if (requirements.isEmpty() || !expandedType)
+        return;
+
+    auto canonicalType = expandedType->getCanonicalType();
+    auto available = getDeclaredCapabilitySet(getParentDecl(decl));
+    HashSet<Decl*> referencedDecls;
+    collectReferencedDecls(this, canonicalType, referencedDecls);
+    for (auto referenced : referencedDecls)
+    {
+        // A specialization retains its generic declaration. The type's own [require]
+        // attributes live on its inner declaration, which may be declared after the alias.
+        auto typeDecl = maybeGetInner(referenced);
+        if (typeDecl->checkState.isBeingChecked())
+            continue;
+        ensureDecl(typeDecl, DeclCheckState::CapabilityChecked);
+        available.join(typeDecl->inferredCapabilityRequirements);
+    }
+
+    auto combined = available;
+    combined.join(requirements);
+    if (combined == available)
+        return;
+
+    StringBuilder caps;
+    auto target = combined.getCompileTarget();
+    if (target != CapabilityAtom::Invalid && requirements == CapabilitySet(CapabilityName(target)))
+        printDiagnosticArg(caps, target);
+    else
+        printDiagnosticArg(caps, requirements);
+    // A serialized module can omit source locations. In that case the application
+    // is the only available location for the diagnostic.
+    diagnoseOnce(Diagnostics::TypeAliasAddsCapability{
+        .decl = decl,
+        .caps = caps.produceString(),
+        .type = canonicalType,
+        .location = decl->loc.isValid() ? decl->loc : useLoc});
+    if (decl->loc.isValid() && useLoc.isValid())
+        getSink()->diagnose(Diagnostics::SeeUsingOf{.decl = decl, .location = useLoc});
+}
+
+// The definition alone cannot distinguish S<Mode.A> from S<Mode(0)>. Compare the
+// selected arguments with the result of this specialization before discarding them.
+void SemanticsDeclCapabilityVisitor::checkTypeAliasApplication(
+    DeclRef<TypeDefDecl> alias,
+    DeclRefExpr* reference)
+{
+    CapabilitySet requirements;
+    CapabilityDeclReferenceVisitor visitor(
+        [&](SyntaxNode*, const CapabilitySetVal* caps, SourceLoc) { requirements.join(caps); },
+        [](DiagnosticCategory) {},
+        nullptr,
+        *this);
+    visitor.visitSelectedGenericArguments(reference);
+    if (requirements.isEmpty())
+        return;
+
+    checkTypeAliasRequirements(
+        alias.getDecl(),
+        getType(getASTBuilder(), alias),
+        requirements,
+        reference->loc);
+}
+
 void SemanticsDeclCapabilityVisitor::visitTypeDefDecl(TypeDefDecl* decl)
 {
     // `typealias Selected = Box<int(Mode.hlslMode) * 0>` references Mode.hlslMode
     // even though the alias resolves to Box<0>. Check the alias declaration's own contract
     // against the requirements in its definition.
+    auto initialErrorCount = getSink()->getErrorCount();
     auto capabilities = getDeclaredCapabilitySet(decl);
     CapabilityDeclReferenceVisitor visitor(
         [this,
@@ -23443,6 +23548,9 @@ void SemanticsDeclCapabilityVisitor::visitTypeDefDecl(TypeDefDecl* decl)
     visitor.visitTypeExp(decl->type);
     decl->inferredCapabilityRequirements = capabilities.freeze(getASTBuilder());
     checkDeclaredCapabilityRequirements(decl);
+
+    if (getSink()->getErrorCount() == initialErrorCount)
+        checkTypeAliasRequirements(decl, decl->type.type, capabilities);
 }
 
 void SemanticsDeclCapabilityVisitor::visitExtensionDecl(ExtensionDecl* extensionDecl)

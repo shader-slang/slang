@@ -4316,7 +4316,11 @@ Expr* SemanticsVisitor::checkGenericAppWithCheckedArgs(GenericAppExpr* genericAp
         // applicable in the end.
         // We will report errors for this one candidate, then, to give
         // the user the most help we can.
-        return CompleteOverloadCandidate(context, *context.bestCandidate);
+        auto result = CompleteOverloadCandidate(context, *context.bestCandidate);
+        if (auto ref = as<DeclRefExpr>(result))
+            if (auto alias = ref->declRef.as<TypeDefDecl>())
+                getShared()->m_typeAliasApplications.add({alias, ref});
+        return result;
     }
     else
     {

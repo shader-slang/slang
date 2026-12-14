@@ -10455,13 +10455,13 @@ static const SubpassLoadEntriesType kSubpassLoadEntries[] =
 for (const auto& subpassLoadEntry : kSubpassLoadEntries)
 {
 $}
-    [require(glsl_spirv, subpass)]
+    [require(glsl_hlsl_metal_spirv, subpass)]
     public typealias $(subpassLoadEntry.prefix)subpassInput = __SubpassImpl<
         $(subpassLoadEntry.typeName),
         0 // isMS
     >;
 
-    [require(glsl_spirv, subpass)]
+    [require(glsl_hlsl_metal_spirv, subpass)]
     public typealias $(subpassLoadEntry.prefix)subpassInputMS = __SubpassImpl<
         $(subpassLoadEntry.typeName),
         1 // isMS

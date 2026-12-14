@@ -443,9 +443,9 @@ bool SemanticsVisitor::CoerceToProperTypeImpl(
         // Combine args and witnessArgs
         args.addRange(witnessArgs);
 
-        result = DeclRefType::create(
-            getASTBuilder(),
-            getASTBuilder()->getGenericAppDeclRef(genericDeclRef, args.getArrayView()));
+        auto specialization =
+            getASTBuilder()->getGenericAppDeclRef(genericDeclRef, args.getArrayView());
+        result = DeclRefType::create(getASTBuilder(), specialization);
 
         // A bare type name selects the same defaults as an empty argument list.
         // Keep their source requirements on this use after the defaults fold. Overload
@@ -456,7 +456,11 @@ bool SemanticsVisitor::CoerceToProperTypeImpl(
             while (auto paren = as<ParenExpr>(expr))
                 expr = paren->base;
             if (auto reference = as<DeclRefExpr>(expr))
+            {
                 reference->defaultedGenericParams = _Move(defaultedParams);
+                if (auto alias = specialization.as<TypeDefDecl>())
+                    getShared()->m_typeAliasApplications.add({alias, reference});
+            }
         }
     }
 

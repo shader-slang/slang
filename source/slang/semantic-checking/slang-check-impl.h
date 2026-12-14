@@ -1028,6 +1028,15 @@ struct SharedSemanticsContext : public RefObject
     List<Decl*> m_synthesizedDeclRoots;
     HashSet<Decl*> m_synthesizedDeclRootSet;
 
+    // Keep the selected applications until their arguments' capabilities are known.
+    // An identity conversion such as PickFloat<Mode.A>(x) can already be just x then.
+    struct TypeAliasApplication
+    {
+        DeclRef<TypeDefDecl> specialization;
+        DeclRefExpr* reference;
+    };
+    List<TypeAliasApplication> m_typeAliasApplications;
+
     GLSLBindingOffsetTracker m_glslBindingOffsetTracker;
 
     Dictionary<Decl*, bool> m_typeContainsRecursionCache;
