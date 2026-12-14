@@ -176,10 +176,19 @@ when the repository variable `REVIEW_POLICY_APPROVE` is `true`. The approval is
 a review by a GitHub App, whose credentials are the secrets
 `SLANG_REVIEW_POLICY_APP_CLIENT_ID` and `SLANG_REVIEW_POLICY_APP_PRIVATE_KEY`.
 They can be secrets of the repository, or secrets of the organization that this
-repository may read. The App needs the "Pull requests: Read and write"
-permission on this repository and nothing else. The workflow asks for a token
-that can only review pull requests of this repository, whatever else the App is
-allowed to do.
+repository may read.
+
+The App needs two permissions on this repository:
+
+- "Pull requests: Read and write" lets it submit the review.
+- "Contents: Read and write" makes GitHub treat it as a reviewer with write
+  access. A rule that requires approvals counts only the approvals of such
+  reviewers. Without this permission the pull request shows the App's approval
+  and still says that no reviewer with write access has approved.
+
+The workflow asks for a token that can only review pull requests of this
+repository, so the token that it uses cannot push, whatever the App is allowed
+to do.
 
 `update-review-policy.yml` opens its pull request as the same App, whether or
 not the approval is turned on, because GitHub starts no checks for a pull
