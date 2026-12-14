@@ -26,19 +26,19 @@ permissions:
 
 jobs:
   linux-debug:
-    uses: ./.github/workflows/cmake-options-build-container.yml
+    uses: ./.github/workflows/weekly-cmake-options-build-container.yml
     with:
       config: debug
       runs-on: '["ubuntu-22.04"]'
 
   linux-release:
-    uses: ./.github/workflows/cmake-options-build-container.yml
+    uses: ./.github/workflows/weekly-cmake-options-build-container.yml
     with:
       config: release
       runs-on: '["ubuntu-22.04"]'
 
   linux-aarch64-debug:
-    uses: ./.github/workflows/cmake-options-build.yml
+    uses: ./.github/workflows/weekly-cmake-options-build.yml
     with:
       os: linux
       compiler: gcc
@@ -47,7 +47,7 @@ jobs:
       runs-on: '["ubuntu-24.04-arm"]'
 
   linux-aarch64-release:
-    uses: ./.github/workflows/cmake-options-build.yml
+    uses: ./.github/workflows/weekly-cmake-options-build.yml
     with:
       os: linux
       compiler: gcc
@@ -56,7 +56,7 @@ jobs:
       runs-on: '["ubuntu-24.04-arm"]'
 
   macos-debug:
-    uses: ./.github/workflows/cmake-options-build.yml
+    uses: ./.github/workflows/weekly-cmake-options-build.yml
     with:
       os: macos
       compiler: clang
@@ -65,7 +65,7 @@ jobs:
       runs-on: '["macos-latest"]'
 
   macos-release:
-    uses: ./.github/workflows/cmake-options-build.yml
+    uses: ./.github/workflows/weekly-cmake-options-build.yml
     with:
       os: macos
       compiler: clang
@@ -79,7 +79,7 @@ jobs:
   # (actions/runner-images#15328). The x64 images ship 14.44 without its ARM64
   # target tools, so a cross-compile cannot use the pin.
   windows-aarch64-debug:
-    uses: ./.github/workflows/cmake-options-build.yml
+    uses: ./.github/workflows/weekly-cmake-options-build.yml
     with:
       os: windows
       compiler: cl
@@ -88,7 +88,7 @@ jobs:
       runs-on: '["windows-11-vs2026-arm"]'
 
   windows-aarch64-release:
-    uses: ./.github/workflows/cmake-options-build.yml
+    uses: ./.github/workflows/weekly-cmake-options-build.yml
     with:
       os: windows
       compiler: cl
@@ -100,7 +100,7 @@ jobs:
   # windows-vs2019-release: disabled — windows-2019 runner is being retired (June 2025)
 
   windows-vs2022-debug:
-    uses: ./.github/workflows/cmake-options-build.yml
+    uses: ./.github/workflows/weekly-cmake-options-build.yml
     with:
       os: windows
       compiler: cl
@@ -110,7 +110,7 @@ jobs:
       buildtool: "Visual Studio 17 2022"
 
   windows-vs2022-release:
-    uses: ./.github/workflows/cmake-options-build.yml
+    uses: ./.github/workflows/weekly-cmake-options-build.yml
     with:
       os: windows
       compiler: cl
@@ -120,7 +120,7 @@ jobs:
       buildtool: "Visual Studio 17 2022"
 
   windows-vs2026-debug:
-    uses: ./.github/workflows/cmake-options-build.yml
+    uses: ./.github/workflows/weekly-cmake-options-build.yml
     with:
       os: windows
       compiler: cl
@@ -130,7 +130,7 @@ jobs:
       buildtool: "Visual Studio 18 2026"
 
   windows-vs2026-release:
-    uses: ./.github/workflows/cmake-options-build.yml
+    uses: ./.github/workflows/weekly-cmake-options-build.yml
     with:
       os: windows
       compiler: cl
