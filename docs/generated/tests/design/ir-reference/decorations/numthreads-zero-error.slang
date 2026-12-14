@@ -15,7 +15,7 @@
 // the boundary between the accepted minimum (1) and the rejected 0 is
 // asserted from both sides across this test and `num-threads-min`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target spirv -stage compute -entry main
 uniform RWStructuredBuffer<int> buf;
 
 [numthreads(0, 1, 1)]

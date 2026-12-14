@@ -5,7 +5,6 @@
 #include "core/slang-secure-crt.h"
 #include "core/slang-string-util.h"
 #include "core/slang-string.h"
-#include "core/slang-test-tool-util.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -855,9 +854,6 @@ List<RefPtr<SourceFile>> gSourceFiles;
 
 int main(int argc, const char* const* argv)
 {
-    // Suppress modal dialogs in unattended/LLM-driven builds.
-    Slang::TestToolUtil::suppressDebugDialogs();
-
     // Parse command-line arguments.
     List<String> inputPaths;
     String outputDir;

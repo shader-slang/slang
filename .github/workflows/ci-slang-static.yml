@@ -95,6 +95,7 @@ jobs:
         uses: ./.github/actions/setup-sccache
         with:
           platform: ${{ inputs.os }}
+          key-prefix: sccache-static-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}
 
       - name: Setup
         uses: ./.github/actions/common-setup
@@ -248,6 +249,10 @@ jobs:
             echo "::error::the unmatched filter failed for some reason other than the filter"
             exit 1
           fi
+
+      - name: Report sccache size
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/sccache-report
 
       # Populate the cache from the default branch only, mirroring
       # ci-slang-build.yml. Pull-request runs restore but never save, so a PR

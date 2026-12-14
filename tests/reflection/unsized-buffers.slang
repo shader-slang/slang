@@ -1,5 +1,5 @@
-//TEST(64-bit):REFLECTION(filecheck=CHECK): -target cuda -entry computeMain -stage compute -no-codegen
-//TEST(64-bit):REFLECTION(filecheck=CHECK): -target host-callable -entry computeMain -stage compute -no-codegen
+//TEST:REFLECTION(filecheck=CHECK): -target cuda -entry computeMain -stage compute -no-codegen
+//TEST:REFLECTION(filecheck=CHECK): -target host-callable -entry computeMain -stage compute -no-codegen
 
 // Mixed fields and arrays expose both the size and alignment of each buffer representation.
 // In particular, an unsized buffer array has a pointer stride, while sized fields retain their ABI.

@@ -176,6 +176,10 @@ class TargetCaseStmt : public ChildStmt
     FIDDLE() int32_t capability;
     FIDDLE() Token capabilityToken;
     FIDDLE() Stmt* body = nullptr;
+
+    /// The `case` that the source spells, when semantic checking created this `case` by
+    /// expanding a `case` that names several whole targets, such as `case cpp:`; null otherwise.
+    FIDDLE() TargetCaseStmt* expandedFrom = nullptr;
 };
 
 FIDDLE()

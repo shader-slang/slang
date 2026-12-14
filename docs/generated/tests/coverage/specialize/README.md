@@ -20,7 +20,7 @@ dynamic-dispatch branches, not a spec.
 Strategy: the two passes funnel a family of distinct interface / existential /
 generic mistakes into late (IR-pass / target-codegen-stage) diagnostics that
 front-end checking does not catch. Each error path is pinned with a
-`DIAGNOSTIC_TEST` (which validates locally without FileCheck). Positive
+`TEST` (which validates locally without FileCheck). Positive
 specialization behaviour that resolves before back-end codegen
 (associated-type-constrained generics, generic value parameters) is pinned
 with `INTERPRET` (validates locally on `slangi`). The clean

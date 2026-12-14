@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=FUNCTION,non-exhaustive):-target hlsl -DTEST_FUNCTION=1
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONTRACT,non-exhaustive):-target hlsl -DTEST_FUNCTION=0
+//TEST:SIMPLE(diag=FUNCTION,non-exhaustive):-target hlsl -DTEST_FUNCTION=1
+//TEST:SIMPLE(diag=CONTRACT,non-exhaustive):-target hlsl -DTEST_FUNCTION=0
 // non-exhaustive: capability errors also include declaration/use notes.
 
 #if TEST_FUNCTION

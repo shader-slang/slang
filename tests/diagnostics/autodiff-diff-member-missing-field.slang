@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Test that error 30102 is emitted when a differentiable member does not
 // have a corresponding field in the custom Differential type.

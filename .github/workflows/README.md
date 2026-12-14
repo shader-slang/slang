@@ -132,7 +132,7 @@ is deleted right after — so check the workflow's own run list, not the PR.
 | `check-formatting.yml`            | yes    | yes         | Checks formatting; comment `/format` to auto-fix.                                                     |
 | `check-python-core.yml`           | yes    | yes         | Compile-checks the repo's Python scripts.                                                             |
 | `check-generated-tests.yml`       | yes    | yes         | Verifies the tests in `tests/generated` match their generators in `extras/test-generators`.           |
-| `check-workflow-scripts.yml`      | yes    | yes         | Unit-tests the JavaScript the board-sync workflows embed.                                             |
+| `check-workflow-scripts.yml`      | yes    | yes         | Unit-tests the JavaScript the workflows use.                                                          |
 | `ci-slangpy-trigger-test.yml`     | yes    | yes         | Runs SlangPy's CI against this change.                                                                |
 | `check-actionlint.yml`            | yes    | no          | Lints the workflow YAML in this directory.                                                            |
 | `check-submodules.yml`            | yes    | no          | Verifies `external/**` submodule pins are reachable.                                                  |
@@ -144,6 +144,7 @@ is deleted right after — so check the workflow's own run list, not the PR.
 | `check-container-consistency.yml` | yes    | no          | Verifies the container workflows pin the same image.                                                  |
 | `reuse-compliance.yml`            | yes    | no          | REUSE/SPDX license-header check.                                                                      |
 | `claude-pr-review.yml`            | yes    | no          | Automated review of the PR diff. Advisory.                                                            |
+| `check-review-policy.yml`         | yes    | no          | Reports whether the PR needs a human review, and can approve it if not; see `check-review-policy.md`. |
 
 Two gates live as jobs **inside** `ci.yml` rather than as their own files, so
 they can reuse an artifact CI already built: `check-cmdline-ref` and
@@ -241,7 +242,7 @@ not compete for the same runners.
 | Workflow                           | Cadence                            | Purpose                                                              |
 | ---------------------------------- | ---------------------------------- | -------------------------------------------------------------------- |
 | `ci-health.yml`                    | sub-hourly                         | Samples runner-cap saturation and publishes a health signal.         |
-| `sccache-populate.yml`             | sub-hourly, recipe changes, manual | Populates missing LLVM prebuilts, then warms Slang's shared sccache. |
+| `sccache-populate.yml`             | 4-hourly, on recipe change, manual | Populates missing LLVM prebuilts, then warms Slang's shared sccache. |
 | `ci-retry-yielded-bot.yml`         | hourly                             | Reruns bot CI runs that yielded their runner slot.                   |
 | `nightly-slang-coverage-test.yml`  | nightly                            | Full coverage run; publishes the report.                             |
 | `nightly-slang-sanitizer-test.yml` | nightly                            | Sanitizer run over the full test suite.                              |
@@ -254,6 +255,8 @@ not compete for the same runners.
 | `ci-analytics.yml`                 | daily                              | Collects CI run statistics and publishes them.                       |
 | `pr-sweep-nightly.yml`             | nightly                            | Board-sync backstop over every open PR.                              |
 | `cmake-options.yml`                | weekly                             | Builds the matrix of non-default CMake option combinations.          |
+| `weekly-slang-options.yml`         | weekly (Sunday)                    | Runs the slang-test jobs of ci.yml for advanced slangc options.      |
+| `update-review-policy.yml`         | weekly (Monday), manual            | Opens a PR for newly qualified committers; publishes progress pages. |
 
 ## 4. PR board sync and bots
 
@@ -321,16 +324,18 @@ instead.
 Shared step bundles in [`../actions/`](../actions/), used as
 `uses: ./.github/actions/<name>`. Not workflows; they cannot be triggered.
 
-| Action                | Purpose                                                    |
-| --------------------- | ---------------------------------------------------------- |
-| `common-setup`        | Setup shared by every build job.                           |
-| `common-test-setup`   | Setup shared by every test job.                            |
-| `setup-llvm-from-gcs` | Fetches prebuilt LLVM, building only on a cache miss.      |
-| `setup-sccache`       | Installs and configures sccache.                           |
-| `setup-vulkan-icd`    | Works around a driver-specific Vulkan ICD failure.         |
-| `format-setup`        | Installs the formatting tools.                             |
-| `check-disk-space`    | Fails a job early when free disk space is low.             |
-| `claude-code-runner`  | Auth, setup, and result handling for the Claude workflows. |
+| Action                 | Purpose                                                    |
+| ---------------------- | ---------------------------------------------------------- |
+| `common-setup`         | Setup shared by every build job.                           |
+| `common-test-setup`    | Setup shared by every test job.                            |
+| `check-supported-apis` | Fails a test job early when a backend or API is missing.   |
+| `setup-llvm-from-gcs`  | Fetches prebuilt LLVM, building only on a cache miss.      |
+| `setup-sccache`        | Installs sccache and sets its size limit per key.          |
+| `sccache-report`       | Prints the sccache size and hit rate of a build.           |
+| `setup-vulkan-icd`     | Works around a driver-specific Vulkan ICD failure.         |
+| `format-setup`         | Installs the formatting tools.                             |
+| `check-disk-space`     | Fails a job early when free disk space is low.             |
+| `claude-code-runner`   | Auth, setup, and result handling for the Claude workflows. |
 
 ## 9. Other files here
 

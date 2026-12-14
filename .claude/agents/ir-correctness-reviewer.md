@@ -43,7 +43,7 @@ Read `tmp/pr-diff.patch` and `tmp/pr-files.txt`. Then read each changed file in 
 
 - Changes to type checking or coercion in `slang-check-*.cpp`
 - Type legalization in `slang-ir-spirv-legalize.cpp`, `slang-legalize-types.h`, `slang-ir-lower-buffer-element-type.cpp`
-- Generic specialization: `lowerGenerics()`, `specializeIRForEntryPoint()` — witness tables correctly synthesized
+- Generic specialization: `specializeModule()`, `specializeIRForEntryPoint()` — witness tables correctly synthesized
 
 ### 4. Check New IR Instructions
 

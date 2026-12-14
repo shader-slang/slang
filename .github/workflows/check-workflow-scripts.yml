@@ -11,13 +11,15 @@ name: Check Workflow Scripts
 # change to any workflow (a test may extract inlined JS from one) or any script
 # re-runs the tests. The job is a ~1s no-setup Node run, so running it on
 # unrelated workflow edits is cheap and avoids the footgun of having to remember
-# to list each tested workflow here.
+# to list each tested workflow here. `paths` also covers .github/review-policy,
+# because a test checks the form of the list in it.
 
 on:
   pull_request:
     branches: [master]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
+      - ".github/review-policy/**"
       - ".github/scripts/**"
       - ".github/workflows/**"
   merge_group:

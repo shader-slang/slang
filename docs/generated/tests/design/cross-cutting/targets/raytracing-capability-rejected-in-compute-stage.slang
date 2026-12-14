@@ -18,7 +18,7 @@
 // signature, which is where the join of required-against-promised
 // capabilities is reported.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -profile cs_6_5
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -profile cs_6_5
 
 struct Payload { float v; };
 

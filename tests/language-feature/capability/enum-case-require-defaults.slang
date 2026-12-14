@@ -2,17 +2,17 @@
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry parameterOverrideMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry genericOverrideMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry unusedDefaultsMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=PARAMETER_DEFAULT,non-exhaustive):-target spirv -entry parameterDefaultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=GENERIC_DEFAULT,non-exhaustive):-target spirv -entry genericDefaultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=TYPE_DEFAULT,non-exhaustive):-target spirv -entry typeDefaultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=HOLDER_DEFAULT,non-exhaustive):-target spirv -entry holderDefaultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=BARE_HOLDER_DEFAULT,non-exhaustive):-target spirv -entry bareHolderDefaultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=PARTIAL_PARAMETER,non-exhaustive):-target spirv -entry partialParameterMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=PARTIAL_GENERIC,non-exhaustive):-target spirv -entry partialGenericMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=FOLDED_PARAMETER,non-exhaustive):-target spirv -entry foldedParameterMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=FOLDED_GENERIC,non-exhaustive):-target spirv -entry foldedGenericMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=FORWARDED_DEFAULT,non-exhaustive):-target spirv -entry forwardedDefaultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=BODY_OVERRIDE,non-exhaustive):-target spirv -entry bodyOverrideMain -stage compute
+//TEST:SIMPLE(diag=PARAMETER_DEFAULT,non-exhaustive):-target spirv -entry parameterDefaultMain -stage compute
+//TEST:SIMPLE(diag=GENERIC_DEFAULT,non-exhaustive):-target spirv -entry genericDefaultMain -stage compute
+//TEST:SIMPLE(diag=TYPE_DEFAULT,non-exhaustive):-target spirv -entry typeDefaultMain -stage compute
+//TEST:SIMPLE(diag=HOLDER_DEFAULT,non-exhaustive):-target spirv -entry holderDefaultMain -stage compute
+//TEST:SIMPLE(diag=BARE_HOLDER_DEFAULT,non-exhaustive):-target spirv -entry bareHolderDefaultMain -stage compute
+//TEST:SIMPLE(diag=PARTIAL_PARAMETER,non-exhaustive):-target spirv -entry partialParameterMain -stage compute
+//TEST:SIMPLE(diag=PARTIAL_GENERIC,non-exhaustive):-target spirv -entry partialGenericMain -stage compute
+//TEST:SIMPLE(diag=FOLDED_PARAMETER,non-exhaustive):-target spirv -entry foldedParameterMain -stage compute
+//TEST:SIMPLE(diag=FOLDED_GENERIC,non-exhaustive):-target spirv -entry foldedGenericMain -stage compute
+//TEST:SIMPLE(diag=FORWARDED_DEFAULT,non-exhaustive):-target spirv -entry forwardedDefaultMain -stage compute
+//TEST:SIMPLE(diag=BODY_OVERRIDE,non-exhaustive):-target spirv -entry bodyOverrideMain -stage compute
 // non-exhaustive: capability errors also include declaration/use notes.
 
 enum Mode

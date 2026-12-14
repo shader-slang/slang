@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // Companion to overload-generic-constraint-note for a non-conformance constraint (issue #12965):
 // a generic candidate rejected by a `where T == ...` equality constraint is listed with the

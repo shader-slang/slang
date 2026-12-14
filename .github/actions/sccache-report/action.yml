@@ -1,0 +1,77 @@
+name: Report sccache size
+description: >-
+  Print how full the sccache data is, and the hit rate of the build, to help
+  decide whether to change the size limit that setup-sccache sets.
+
+runs:
+  using: composite
+  steps:
+    - name: Report sccache size
+      shell: bash
+      # A report problem must never fail a build.
+      continue-on-error: true
+      run: |
+        if ! command -v sccache &> /dev/null; then
+          echo "sccache is not installed; no report."
+          exit 0
+        fi
+        json="$(sccache --show-stats --stats-format json 2>/dev/null || true)"
+        if [[ -z "$json" ]]; then
+          echo "sccache returned no statistics; no report."
+          exit 0
+        fi
+
+        number() { printf '%s' "$json" | grep -o "\"$1\":[0-9]*" | head -n 1 | grep -o '[0-9]*$'; }
+        # Sum of the per-language counters, for example {"C/C++":1390}.
+        counter_sum() {
+          printf '%s' "$json" | grep -o "\"$1\":{\"counts\":{[^}]*}" | grep -o ':[0-9]*' |
+            tr -d ':' | awk '{ s += $1 } END { print s + 0 }'
+        }
+
+        used="$(number cache_size)"
+        limit="$(number max_cache_size)"
+        writes="$(number cache_writes)"
+        hits="$(counter_sum cache_hits)"
+        misses="$(counter_sum cache_misses)"
+        used="${used:-0}"
+        limit="${limit:-0}"
+        writes="${writes:-0}"
+
+        read -r used_mib limit_mib full hit_rate verdict < <(awk \
+          -v used="$used" -v limit="$limit" -v hits="$hits" -v misses="$misses" 'BEGIN {
+            full = (limit > 0) ? 100 * used / limit : 0
+            total = hits + misses
+            rate = (total > 0) ? 100 * hits / total : 0
+            if (full >= 95)      v = "FULL"
+            else if (full >= 80) v = "NEAR"
+            else if (full >= 50) v = "OK"
+            else                 v = "ROOM"
+            printf "%.0f %.0f %.0f %.1f %s\n", used / 1048576, limit / 1048576, full, rate, v
+          }')
+
+        case "$verdict" in
+          FULL) advice="The data is at the limit, so sccache removes the least recently used objects. If the hit rate is low, raise the limit. If the hit rate is high, the limit is right." ;;
+          NEAR) advice="The data is close to the limit. The next commits can make sccache remove objects. Watch the hit rate." ;;
+          OK) advice="The limit has room. No change is needed." ;;
+          *) advice="The data uses less than half of the limit. The limit can be lower, but the total of all keys must stay below the 10 GB limit of the GitHub Actions cache." ;;
+        esac
+
+        echo "sccache size report: ${used_mib} MiB used of ${limit_mib} MiB (${full}%), ${verdict}"
+        echo "  cache hits: ${hits}, misses: ${misses}, hit rate: ${hit_rate}%, writes: ${writes}"
+        echo "  ${advice}"
+
+        if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+          {
+            echo "### sccache size report"
+            echo
+            echo "| Item | Value |"
+            echo "| --- | --- |"
+            echo "| Size limit | ${limit_mib} MiB |"
+            echo "| Size used | ${used_mib} MiB (${full}%) |"
+            echo "| Cache hits / misses | ${hits} / ${misses} |"
+            echo "| Hit rate | ${hit_rate}% |"
+            echo "| Objects written | ${writes} |"
+            echo "| Verdict | **${verdict}**. ${advice} |"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi

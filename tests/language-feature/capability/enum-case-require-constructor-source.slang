@@ -1,6 +1,6 @@
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry hlslMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONSTRUCTOR,non-exhaustive):-target spirv -entry constructorMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=ENUM_IDENTITY,non-exhaustive):-target spirv -entry enumIdentityMain -stage compute
+//TEST:SIMPLE(diag=CONSTRUCTOR,non-exhaustive):-target spirv -entry constructorMain -stage compute
+//TEST:SIMPLE(diag=ENUM_IDENTITY,non-exhaustive):-target spirv -entry enumIdentityMain -stage compute
 // non-exhaustive: capability errors also include declaration/use notes.
 
 enum Mode

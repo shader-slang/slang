@@ -16,7 +16,7 @@
 // E30435 fires on that call, proving the in-scope constraint is not read
 // backwards to discharge the callee's requirement.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 void callee<each A, each B>() where countof(A) == countof(B) {}
 

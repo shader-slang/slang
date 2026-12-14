@@ -17,7 +17,7 @@
 // same shape, keeps its normal precedence, and is annotated with nothing, so
 // exhaustive mode asserts the restriction is one-sided.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 struct A<let N : int> { int v; }
 

@@ -9,6 +9,7 @@
 #include "slang-ir-float-non-uniform-resource-index.h"
 #include "slang-ir-glsl-legalize.h"
 #include "slang-ir-inline.h"
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-legalize-composite-select.h"
 #include "slang-ir-legalize-global-values.h"
 #include "slang-ir-legalize-mesh-outputs.h"
@@ -1030,6 +1031,39 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         return;
     }
 
+    /// Return true if `rootAddr`, the root of an access chain, is known to point into
+    /// StorageBuffer or Workgroup memory, the two storage classes for which the
+    /// VariablePointers capabilities lift the memory-object restriction on `OpFunctionCall`
+    /// pointer operands.
+    ///
+    /// Address-space specialization runs after `processCall`, so most pointers do not carry a
+    /// concrete address space yet. A root qualifies only if it is a structured-buffer element
+    /// pointer, has the `groupshared` rate (a call may be processed before
+    /// `processGlobalVar` gives the variable its GroupShared pointer type), or already has an
+    /// explicit StorageBuffer or GroupShared address space. Every other root, including a local
+    /// variable or a parameter whose address space is still generic, is treated as Function
+    /// memory.
+    static bool isVariablePointerStorageAddress(IRInst* rootAddr)
+    {
+        if (!rootAddr)
+            return false;
+        if (rootAddr->getOp() == kIROp_RWStructuredBufferGetElementPtr)
+            return true;
+        if (as<IRGroupSharedRate>(rootAddr->getRate()))
+            return true;
+        auto ptrType = as<IRPtrTypeBase>(rootAddr->getDataType());
+        if (!ptrType || !ptrType->hasAddressSpace())
+            return false;
+        switch (ptrType->getAddressSpace())
+        {
+        case AddressSpace::StorageBuffer:
+        case AddressSpace::GroupShared:
+            return true;
+        default:
+            return false;
+        }
+    }
+
     void processCall(IRCall* inst)
     {
         auto funcValue = inst->getOperand(0);
@@ -1147,8 +1181,11 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
                 }
             }
 
-            // If the user is requesting variable pointers, we don't need to do any transform.
-            if (m_sharedContext->m_needVariablePointer)
+            // Variable pointers lift the memory-object restriction only for StorageBuffer and
+            // Workgroup pointers, so a module that enables them still needs a temp var for any
+            // other argument, such as the address of a field of a local struct or of a `this`
+            // parameter.
+            if (m_sharedContext->m_needVariablePointer && isVariablePointerStorageAddress(root))
             {
                 newArgs.add(arg);
                 continue;
@@ -3447,6 +3484,24 @@ static void widenNarrowAccessChainIndices(IRModule* module, TargetRequest* targe
     }
 }
 
+/// Returns true if SPIR-V can express `debugDeclare` as an OpDebugDeclare, whose variable operand
+/// must be an OpVariable or an OpFunctionParameter that holds the whole debug variable. An
+/// OpDebugDeclare cannot name a part of that storage: its Indexes operand selects a part of the
+/// debug variable, not a part of the storage. Consider `bump(s.b)` with
+/// `void bump(inout float4 q)` inlined: the declaration of `q` names the `b` field of `s`, so it
+/// is not expressible, and neither is one that names a storage-buffer element.
+static bool isDebugDeclareExpressibleInSPIRV(IRDebugDeclare* debugDeclare)
+{
+    auto address = debugDeclare->getAddress();
+    if (auto param = as<IRParam>(address))
+    {
+        auto func = getParentFunc(debugDeclare);
+        return func && param->getParent() == func->getFirstBlock() &&
+               as<IRPtrTypeBase>(param->getDataType());
+    }
+    return as<IRVar>(address) != nullptr;
+}
+
 /// Return true if `globalParam` was legalized into a `PushConstant` variable, which is how the
 /// SPIR-V emitter decides its storage class.
 static bool isPushConstantGlobalForSPIRV(IRInst* globalParam)
@@ -3476,6 +3531,11 @@ void legalizeIRForSPIRV(
     // after it in the same block. This only applies when targeting SPIRV < 1.6
     // without the SPV_EXT_demote_to_helper_invocation extension.
     removeUnreachableCodeAfterDiscardForOpKill(context, module);
+
+    // The emitter translates each remaining `DebugDeclare` into an OpDebugDeclare and gives a
+    // declared variable no backing variable. No later step removes a local variable or a
+    // parameter, so a declaration that is expressible here is expressible at emission.
+    resolveDebugDeclares(module, isDebugDeclareExpressibleInSPIRV);
 
     // Run DCE to clean up any values that became unused after removing unreachable code
     eliminateDeadCode(module);

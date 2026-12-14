@@ -11,7 +11,7 @@
 // CUDA source emission exercises the pre-emit `checkUnsupportedInst` diagnostic
 // without requiring the `nvrtc` downstream compiler on CPU CI runners.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target cuda -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target cuda -entry main -stage compute
 //TEST:SIMPLE(filecheck=CPP): -target cpp -entry main -stage compute
 
 Texture2DMS<float> directTexture;

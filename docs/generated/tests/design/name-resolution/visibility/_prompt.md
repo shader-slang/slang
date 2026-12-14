@@ -30,12 +30,12 @@ matching one.
      whose `printf` echoes the resolved value (because access was
      permitted);
    - **a `private`/`internal` decl is _not_ accessible from outside
-     its container** — `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` (or
+     its container** — `//TEST:SIMPLE(diag=CHECK):` (or
      `non-exhaustive` if cascading errors fire) matching the
      `declaration not accessible` (`30600`) diagnostic at the use
      site;
    - **a visibility modifier is rejected at the declaration site
-     itself** — `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` matching
+     itself** — `//TEST:SIMPLE(diag=CHECK):` matching
      `visibility higher than parent` (`30601`),
      `invalid private visibility` (`30603`),
      `references less visible type` (`30604`), or
@@ -104,11 +104,11 @@ specific lowering. Pick the lightest-weight runner per claim:
 
 - Positive access permitted → `//TEST:INTERPRET(filecheck=CHECK):`.
 - Access rejected at the use site →
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`. The runner emits two
+  `//TEST:SIMPLE(diag=CHECK):`. The runner emits two
   diagnostics for a single `not accessible` error (a short form and
   a full form); annotate both in exhaustive mode.
 - Declaration-site rejection (less-visible-type, higher-than-parent,
-  invalid-private) → `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` at the
+  invalid-private) → `//TEST:SIMPLE(diag=CHECK):` at the
   declaration line.
 
 Do **not** add gratuitous multi-backend directives. Visibility is
@@ -126,7 +126,7 @@ scope versus a member function inside the struct, record it as a
 doc-gap-like note in `README.md` under
 `## Untested claims`.
 
-## DIAGNOSTIC_TEST gotchas (from earlier bundles)
+## TEST gotchas (from earlier bundles)
 
 These apply here:
 
@@ -139,7 +139,7 @@ These apply here:
   twice (short form + full form with the decl name interpolated);
   both must be annotated in exhaustive mode.
 - `non-exhaustive` is an argument inside the parens:
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):`. Use it
+  `//TEST:SIMPLE(diag=CHECK,non-exhaustive):`. Use it
   only when cascading diagnostics surface that you do not want to
   pin.
 - Some diagnostics (e.g. `references less visible type`) attach
@@ -162,6 +162,6 @@ These apply here:
       diagnostic: `30601` (higher-than-parent), `30603` (invalid
       private), `30604` (less-visible-type).
 - [ ] No test depends on a GPU. `//TEST:INTERPRET` and
-      `//DIAGNOSTIC_TEST` are the only directives used.
+      `//TEST` are the only directives used.
 - [ ] No test was written by inspecting an uncovered source line.
 - [ ] README.md `## Doc gaps observed` is honest.

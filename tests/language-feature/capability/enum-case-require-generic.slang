@@ -1,17 +1,17 @@
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry hlslMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry overloadMain -stage compute -emit-spirv-directly
-//DIAGNOSTIC_TEST:SIMPLE(diag=NAMED,non-exhaustive):-target spirv -entry namedMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CANCELLED,non-exhaustive):-target spirv -entry cancelledMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=SIZE,non-exhaustive):-target spirv -entry sizeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=NESTED_SIZE,non-exhaustive):-target spirv -entry nestedSizeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=MEMBER,non-exhaustive):-target spirv -entry memberMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=PARTIAL,non-exhaustive):-target spirv -entry partialMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=OVERLOADED,non-exhaustive):-target spirv -entry overloadedMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=PARAMETER,non-exhaustive):-target spirv -entry parameterMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=RESULT,non-exhaustive):-target spirv -entry resultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=GLOBAL,non-exhaustive):-target spirv -entry globalMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=GENERIC_MEMBER,non-exhaustive):-target spirv -entry genericMemberMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=PARENT_MEMBER,non-exhaustive):-target spirv -entry parentMemberMain -stage compute
+//TEST:SIMPLE(diag=NAMED,non-exhaustive):-target spirv -entry namedMain -stage compute
+//TEST:SIMPLE(diag=CANCELLED,non-exhaustive):-target spirv -entry cancelledMain -stage compute
+//TEST:SIMPLE(diag=SIZE,non-exhaustive):-target spirv -entry sizeMain -stage compute
+//TEST:SIMPLE(diag=NESTED_SIZE,non-exhaustive):-target spirv -entry nestedSizeMain -stage compute
+//TEST:SIMPLE(diag=MEMBER,non-exhaustive):-target spirv -entry memberMain -stage compute
+//TEST:SIMPLE(diag=PARTIAL,non-exhaustive):-target spirv -entry partialMain -stage compute
+//TEST:SIMPLE(diag=OVERLOADED,non-exhaustive):-target spirv -entry overloadedMain -stage compute
+//TEST:SIMPLE(diag=PARAMETER,non-exhaustive):-target spirv -entry parameterMain -stage compute
+//TEST:SIMPLE(diag=RESULT,non-exhaustive):-target spirv -entry resultMain -stage compute
+//TEST:SIMPLE(diag=GLOBAL,non-exhaustive):-target spirv -entry globalMain -stage compute
+//TEST:SIMPLE(diag=GENERIC_MEMBER,non-exhaustive):-target spirv -entry genericMemberMain -stage compute
+//TEST:SIMPLE(diag=PARENT_MEMBER,non-exhaustive):-target spirv -entry parentMemberMain -stage compute
 // non-exhaustive: capability errors also include declaration/use notes.
 
 enum Mode

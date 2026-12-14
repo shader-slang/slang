@@ -14,7 +14,7 @@
 // method, so its conformance must fail; the CHECK pins the
 // requirement-not-satisfied error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IShape { int area(); }
 

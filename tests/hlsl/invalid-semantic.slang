@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv
 
 struct Test_t
 {

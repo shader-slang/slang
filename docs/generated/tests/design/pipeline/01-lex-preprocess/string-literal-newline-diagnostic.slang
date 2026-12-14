@@ -15,7 +15,7 @@
 // pinned to code E10005. The literal still becomes a token ending
 // at the newline, so no cascading diagnostics follow.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // CHECK: E10005
 // CHECK: newline in literal

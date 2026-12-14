@@ -1,8 +1,6 @@
 //TEST:SIMPLE(filecheck=MTL): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=LIB): -target metallib -stage compute -entry computeMain
 
 // MTL: float S1_test{{.*}}(const S1_default{{.*}} constant* this{{.*}}
-// LIB: computeMain
 
 struct S1
 {

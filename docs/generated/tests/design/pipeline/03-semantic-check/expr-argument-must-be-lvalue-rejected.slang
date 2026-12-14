@@ -13,7 +13,7 @@
 // just at `=`. An `out` parameter needs storage to write back into, and a
 // literal has none; CHECK pins E30047 on the offending argument.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void take(out int o)
 {

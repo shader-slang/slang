@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry useFormats -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=REJECTED,non-exhaustive):-target spirv -entry useFormats -stage compute
+//TEST:SIMPLE(diag=REJECTED,non-exhaustive):-target spirv -entry useFormats -stage compute
 
 enum Format
 {

@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=EMPTY): -target hlsl -whole-program
-//DIAGNOSTIC_TEST:SIMPLE(diag=NONEMPTY,non-exhaustive): -target hlsl -whole-program -DNONEMPTY_PACK=1
+//TEST:SIMPLE(diag=NONEMPTY,non-exhaustive): -target hlsl -whole-program -DNONEMPTY_PACK=1
 
 // An empty element-wise constraint carries no target requirement. A nonempty pack must
 // still propagate the capability required by its element's conformance.

@@ -7,6 +7,9 @@
 // CHECK609: ByteAddressBuffer bias_0 : register
 // CHECK609-COUNT-4: __slang_linalg_Mul
 
+// DXC 1.10.2611 resolves only the angle-bracket form to its built-in header.
+// CHECK610-NOT: #include "dx/linalg.h"
+// CHECK610: #include <dx/linalg.h>
 // CHECK610: dx::linalg::MultiplyAdd<
 
 RWStructuredBuffer<int32_t> outputBuffer;

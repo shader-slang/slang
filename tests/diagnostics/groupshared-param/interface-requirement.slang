@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=diag):-target hlsl -entry computeMain -stage compute
 
 // A method's reference parameter must have the same access (read-write or read-only) as the
 // interface requirement's (E38108). It satisfies the requirement directly only if it also refers

@@ -14,7 +14,7 @@
 // `bit_cast` between types of different sizes (int64 -> int) is
 // rejected with a size-mismatch error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 RWStructuredBuffer<int> o;
 

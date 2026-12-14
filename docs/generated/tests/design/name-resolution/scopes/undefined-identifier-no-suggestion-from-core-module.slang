@@ -15,7 +15,7 @@
 // runs exhaustively: a spurious suggestion sourced from the core module
 // would surface as an unannotated diagnostic and fail.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void skipCore()
 {

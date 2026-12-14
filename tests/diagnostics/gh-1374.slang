@@ -2,7 +2,7 @@
 
 // Test a `static` variable wwith a definition that refers to itself
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):-stage compute -entry main -target hlsl
+//TEST:SIMPLE(diag=diag):-stage compute -entry main -target hlsl
 
 struct S
 {

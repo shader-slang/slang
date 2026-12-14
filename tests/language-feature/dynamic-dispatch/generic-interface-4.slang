@@ -3,7 +3,7 @@
 // ICalculator<float> with a factory function returning the interface type.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
-//DIAGNOSTIC_TEST:SIMPLE(diag=REPORT,exit-code=0):-target hlsl -stage compute -entry computeMain -report-dynamic-dispatch-sites
+//TEST:SIMPLE(diag=REPORT,exit-code=0):-target hlsl -stage compute -entry computeMain -report-dynamic-dispatch-sites
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;

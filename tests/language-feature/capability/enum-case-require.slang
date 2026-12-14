@@ -1,11 +1,11 @@
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry useCaseA -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=SPIRV_REJECTS_CASE_A,non-exhaustive):-target spirv -entry useCaseA -stage compute
+//TEST:SIMPLE(diag=SPIRV_REJECTS_CASE_A,non-exhaustive):-target spirv -entry useCaseA -stage compute
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry useCaseBAndSameValueAsA -stage compute -emit-spirv-directly
-//DIAGNOSTIC_TEST:SIMPLE(diag=HLSL_REJECTS_CASE_B,non-exhaustive):-target hlsl -entry useCaseBAndSameValueAsA -stage compute
+//TEST:SIMPLE(diag=HLSL_REJECTS_CASE_B,non-exhaustive):-target hlsl -entry useCaseBAndSameValueAsA -stage compute
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry inferredMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=INFERRED,non-exhaustive):-target spirv -entry inferredMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=GROUPED,non-exhaustive):-target spirv -entry groupedMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=IS_TYPE,non-exhaustive):-target spirv -entry isTypeMain -stage compute
+//TEST:SIMPLE(diag=INFERRED,non-exhaustive):-target spirv -entry inferredMain -stage compute
+//TEST:SIMPLE(diag=GROUPED,non-exhaustive):-target spirv -entry groupedMain -stage compute
+//TEST:SIMPLE(diag=IS_TYPE,non-exhaustive):-target spirv -entry isTypeMain -stage compute
 // non-exhaustive: capability errors also include declaration/use notes.
 
 enum Mode

@@ -1,6 +1,6 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=DEFINITION,non-exhaustive):-target hlsl -DTEST_DEFINITION
-//DIAGNOSTIC_TEST:SIMPLE(diag=ARGUMENT,non-exhaustive):-target hlsl -DTEST_ARGUMENT
-//DIAGNOSTIC_TEST:SIMPLE(diag=DEFAULT,non-exhaustive):-target hlsl -DTEST_DEFAULT
+//TEST:SIMPLE(diag=DEFINITION,non-exhaustive):-target hlsl -DTEST_DEFINITION
+//TEST:SIMPLE(diag=ARGUMENT,non-exhaustive):-target hlsl -DTEST_ARGUMENT
+//TEST:SIMPLE(diag=DEFAULT,non-exhaustive):-target hlsl -DTEST_DEFAULT
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry main -stage compute -emit-spirv-directly -warnings-as-errors all
 
 enum Mode

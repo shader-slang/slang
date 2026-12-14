@@ -8,8 +8,8 @@
 //DISABLE_TEST:SIMPLE_EX(filecheck=CHECK_CPP): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-quad.slang -stage compute -entry computeMain -target cpp -DTARGET_CPP
 
 //TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-entry computeMain -source-language glsl
-//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl -xslang -DWGPU -render-feature half
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):-entry computeMain -source-language glsl -xslang -DMETAL
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl -render-feature half
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):-entry computeMain -source-language glsl
 
 #version 430
 
@@ -28,7 +28,7 @@ bool test1QuadX() {
         & subgroupQuadSwapVertical(T(2)) == T(2)
         & subgroupQuadSwapDiagonal(T(3)) == T(3)
         // subgroupQuadBroadcast is not implemented for WGSL and Metal as their intrinsics only accepts const integers expressions.
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
         & subgroupQuadBroadcast(T(1), 1) == T(1)
 #endif
         ;
@@ -42,7 +42,7 @@ bool testVQuadX() {
         & subgroupQuadSwapVertical(gvec(T(2))) == gvec(T(2))
         & subgroupQuadSwapDiagonal(gvec(T(3))) == gvec(T(3))
         // subgroupQuadBroadcast is not implemented for WGSL and Metal as their intrinsics only accepts const integers expressions.
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
         & subgroupQuadBroadcast(gvec(T(1)), 1) == gvec(T(1))
 #endif
         ;
@@ -55,7 +55,7 @@ bool test1QuadX() {
         & subgroupQuadSwapVertical(T(2)) == T(2)
         & subgroupQuadSwapDiagonal(T(3)) == T(3)
         // subgroupQuadBroadcast is not implemented for WGSL and Metal as their intrinsics only accepts const integers expressions.
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
         & subgroupQuadBroadcast(T(1), 1) == T(1)
 #endif
         ;
@@ -69,7 +69,7 @@ bool testVQuadX() {
         & subgroupQuadSwapVertical(gvec(T(2))) == gvec(T(2))
         & subgroupQuadSwapDiagonal(gvec(T(3))) == gvec(T(3))
         // subgroupQuadBroadcast is not implemented for WGSL and Metal as their intrinsics only accepts const integers expressions.
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
         & subgroupQuadBroadcast(gvec(T(1)), 1) == gvec(T(1))
 #endif
         ;
@@ -94,7 +94,7 @@ bool testQuadSwapX() {
         & testVQuadX<uint, 4>()
 
         // Disabled on WGSL and Metal as these built-in types are not supported.
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(TARGETS_METAL)
         & test1QuadX<double>() // WARNING: intel GPU's lack FP64 support
         & testVQuadX<double, 2>()
         & testVQuadX<double, 3>()
@@ -124,7 +124,7 @@ bool testQuadSwapX() {
 #endif
 
 
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
         & test1QuadX<int16_t>()
         & testVQuadX<int16_t, 2>()
         & testVQuadX<int16_t, 3>()

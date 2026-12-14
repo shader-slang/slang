@@ -1680,9 +1680,7 @@ struct LoweredElementTypeContext
 
         // If a parameter is being translated to storage type,
         // insert a cast to convert it to logical type.
-        List<IRParam*> params;
-        for (auto param : clonedFunc->getParams())
-            params.add(param);
+        auto params = collectParams(clonedFunc);
         for (UInt i = 0; i < (UInt)params.getCount(); i++)
         {
             auto param = params[i];

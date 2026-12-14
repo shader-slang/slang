@@ -15,7 +15,7 @@
 // about, so a shadowed definition is not silent. The CHECK pins the
 // macro-redefinition warning.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 #define DUP_MACRO 1
 #define DUP_MACRO 2
 void main() {}

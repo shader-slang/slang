@@ -62,16 +62,42 @@ jobs:
             --output /tmp/pr_merges.json \
             --verbose
 
+      - name: Generate status page
+        run: |
+          python3 extras/ci/analytics/ci_status.py \
+            --output ci_analytics_repo
+
+      - name: Checkout initial slang-test results
+        if: ${{ hashFiles('ci_analytics_repo/slang-tests-ci/data/history/index.json') == '' }}
+        continue-on-error: true
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          repository: shader-slang/slang-ci-analytics
+          ref: 36aacab75104ab98b3377b7325a325d53a9c0119
+          sparse-checkout: /slang-tests-ci/data/
+          sparse-checkout-cone-mode: false
+          path: ci_analytics_test_seed
+          token: ${{ secrets.CI_ANALYTICS_PAT }}
+          persist-credentials: false
+
+      - name: Refresh slang-test execution tracker
+        id: slang_test_tracker
+        # Publish the other analytics before reporting a tracker failure.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tracker=ci_analytics_repo/slang-tests-ci
+          python3 extras/ci/analytics/slang_tests_ci/refresh.py \
+            --source "$GITHUB_WORKSPACE" \
+            --destination "$tracker" \
+            --seed ci_analytics_test_seed/slang-tests-ci/data
+
       - name: Generate visualizations
         run: |
           python3 extras/ci/analytics/ci_visualization.py \
             --input-dir /tmp/ci_data \
             --pr-input /tmp/pr_merges.json \
-            --output ci_analytics_repo
-
-      - name: Generate status page
-        run: |
-          python3 extras/ci/analytics/ci_status.py \
             --output ci_analytics_repo
 
       - name: Push to analytics repo
@@ -108,3 +134,10 @@ jobs:
             echo "Failed to push CI analytics after retries" >&2
             exit 1
           fi
+
+      - name: Report slang-test tracker failure
+        if: always() && steps.slang_test_tracker.outcome == 'failure'
+        run: |
+          echo "::error title=slang-test tracker refresh failed::See the Refresh slang-test execution tracker step."
+          echo "The slang-test tracker refresh failed. See the refresh step for the error." >> "$GITHUB_STEP_SUMMARY"
+          exit 1

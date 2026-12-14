@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=RECURSIVE):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=RECURSIVE):-target hlsl -entry main -stage compute
 
 enum Mode
 {

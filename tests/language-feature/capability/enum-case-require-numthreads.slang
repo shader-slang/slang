@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry namedWidth
-//DIAGNOSTIC_TEST:SIMPLE(diag=NAMED,non-exhaustive):-target spirv -stage compute -entry namedWidth
+//TEST:SIMPLE(diag=NAMED,non-exhaustive):-target spirv -stage compute -entry namedWidth
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -stage compute -entry convertedWidth -emit-spirv-directly -warnings-as-errors all
 
 enum Mode

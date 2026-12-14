@@ -17,7 +17,7 @@
 // 65504 — a clamping parser would have produced a finite value and a different
 // message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 static const half tooLarge = 65520.h;
 //CHECK:                     ^^^^^^^ warning E40009

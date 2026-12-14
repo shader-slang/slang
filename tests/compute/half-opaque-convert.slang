@@ -1,7 +1,7 @@
 //TEST:COMPARE_COMPUTE(targets=cuda):-render-features half
 //TEST:COMPARE_COMPUTE(targets=llvm):
 
-//DISABLE_TEST(compute):SIMPLE:-target ptx -stage compute -entry computeMain
+//DISABLE_TEST:SIMPLE:-target ptx -stage compute -entry computeMain
 
 // The following test shows if half can be processed as an opaque type. This means
 // it can be copied, and converted to and from float types, but nothing else.

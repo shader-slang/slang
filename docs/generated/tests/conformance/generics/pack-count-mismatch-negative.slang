@@ -15,7 +15,7 @@
 // asserts E30433 fires at the call, naming the expected and actual element
 // counts, so the mismatch is rejected rather than silently accepted.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 void addHelper(inout int acc, int v)
 {

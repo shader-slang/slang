@@ -3,14 +3,14 @@
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry defaultsMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry castMain -stage compute -emit-spirv-directly -warnings-as-errors all
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry overridesMain -stage compute -emit-spirv-directly -warnings-as-errors all
-//DIAGNOSTIC_TEST:SIMPLE(diag=NAMED,non-exhaustive):-target spirv -entry namedMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=PARAMETER_DEFAULT,non-exhaustive):-target spirv -entry parameterDefaultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=GENERIC_DEFAULT,non-exhaustive):-target spirv -entry genericDefaultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=FOLDED_DEFAULT,non-exhaustive):-target spirv -entry foldedDefaultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=TYPE_DEFAULT,non-exhaustive):-target spirv -entry typeDefaultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=BARE_TYPE_DEFAULT,non-exhaustive):-target spirv -entry bareTypeDefaultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=NESTED_DEFAULT,non-exhaustive):-target spirv -entry nestedDefaultMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=EXPLICIT_GENERIC_DEFAULT,non-exhaustive):-target spirv -entry explicitGenericDefaultMain -stage compute
+//TEST:SIMPLE(diag=NAMED,non-exhaustive):-target spirv -entry namedMain -stage compute
+//TEST:SIMPLE(diag=PARAMETER_DEFAULT,non-exhaustive):-target spirv -entry parameterDefaultMain -stage compute
+//TEST:SIMPLE(diag=GENERIC_DEFAULT,non-exhaustive):-target spirv -entry genericDefaultMain -stage compute
+//TEST:SIMPLE(diag=FOLDED_DEFAULT,non-exhaustive):-target spirv -entry foldedDefaultMain -stage compute
+//TEST:SIMPLE(diag=TYPE_DEFAULT,non-exhaustive):-target spirv -entry typeDefaultMain -stage compute
+//TEST:SIMPLE(diag=BARE_TYPE_DEFAULT,non-exhaustive):-target spirv -entry bareTypeDefaultMain -stage compute
+//TEST:SIMPLE(diag=NESTED_DEFAULT,non-exhaustive):-target spirv -entry nestedDefaultMain -stage compute
+//TEST:SIMPLE(diag=EXPLICIT_GENERIC_DEFAULT,non-exhaustive):-target spirv -entry explicitGenericDefaultMain -stage compute
 // non-exhaustive: capability errors also include declaration/use notes.
 
 // There is no source file with this module name, so these tests require deserialization.

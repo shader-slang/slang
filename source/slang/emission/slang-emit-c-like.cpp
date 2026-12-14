@@ -539,7 +539,8 @@ void CLikeSourceEmitter::emitWitnessTable(IRWitnessTable* witnessTable)
 
 void CLikeSourceEmitter::emitComWitnessTable(IRWitnessTable* witnessTable)
 {
-    auto classType = witnessTable->getConcreteType();
+    auto classType = getReferencedClassDataType(witnessTable->getConcreteType());
+    SLANG_RELEASE_ASSERT(classType);
     for (auto ent : witnessTable->getEntries())
     {
         auto req = ent->getRequirementKey();
@@ -549,7 +550,9 @@ void CLikeSourceEmitter::emitComWitnessTable(IRWitnessTable* witnessTable)
 
         auto resultType = func->getResultType();
 
-        auto name = getName(classType) + "::" + getName(req);
+        // The method is a member of the `ComInterfaces` member of the class; see
+        // `emitComInterfacesOfClass`.
+        auto name = getName(classType) + "::ComInterfaces::" + getName(req);
 
         emitFuncDecorations(func);
 
@@ -568,10 +571,10 @@ void CLikeSourceEmitter::emitComWitnessTable(IRWitnessTable* witnessTable)
         m_writer->emit("\n{\n");
         m_writer->indent();
 
-        // emit definition for `this` param.
+        // The `this` parameter of the Slang method is the object that the interfaces belong to.
         m_writer->emit("auto ");
         m_writer->emit(getName(func->getFirstParam()));
-        m_writer->emit(" = this;\n");
+        m_writer->emit(" = getObject();\n");
 
         // Need to emit the operations in the blocks of the function
         emitFunctionBody(func);
@@ -1457,6 +1460,8 @@ void CLikeSourceEmitter::emitSimpleValueImpl(IRInst* inst)
     }
 }
 
+bool _isFoldableValue(IRInst* val);
+
 // Return true when `inst` is a module-scope aggregate literal (`MakeArray`/`MakeStruct`/
 // `MakeArrayFromElement`) that is only ever used inside another such aggregate. Under that
 // condition the inst is only ever emitted inside an outer aggregate's brace initializer list — a
@@ -1466,6 +1471,12 @@ void CLikeSourceEmitter::emitSimpleValueImpl(IRInst* inst)
 // outer aggregate's initializer reference it by name, which is an illegal cross-declaration
 // reference in a static initializer on some targets (a dynamic `__device__` initializer NVRTC
 // rejects on CUDA, an inter-`var<private>` reference on WGSL).
+//
+// A constant aggregate in the initializer of a global variable is treated the same way.
+// Consider `static Optional<Inner> g = none;`, where `Inner` is a struct of two integers. The
+// initializer of `g` returns `makeStruct(makeStruct(0, 0), false)`, and `emitGlobalVar` emits a
+// constant initializer as one expression, so the inner `makeStruct` has no declaration that the
+// outer one could refer to by name. Folding it emits `g = { { 0, 0 }, false }`.
 static bool isInnerGlobalAggregate(IRInst* inst)
 {
     switch (inst->getOp())
@@ -1478,7 +1489,13 @@ static bool isInnerGlobalAggregate(IRInst* inst)
         return false;
     }
 
-    if (!inst->getParent() || inst->getParent()->getOp() != kIROp_ModuleInst)
+    auto parent = inst->getParent();
+    if (!parent)
+        return false;
+    bool isAtModuleScope = parent->getOp() == kIROp_ModuleInst;
+    bool isConstantInGlobalVarInitializer =
+        as<IRGlobalVar>(parent->getParent()) && _isFoldableValue(inst);
+    if (!isAtModuleScope && !isConstantInGlobalVarInitializer)
         return false;
 
     // A use-less module-scope aggregate has no constituent context to fold into, so keep it as a
@@ -2014,11 +2031,7 @@ void CLikeSourceEmitter::emitDereferenceOperand(IRInst* inst, EmitOpInfo const& 
                 auto innerPrec = getInfo(EmitOp::Postfix);
                 bool innerNeedClose = maybeEmitParens(newOuterPrec, innerPrec);
                 auto ii = as<IRFieldAddress>(inst);
-                auto base = ii->getBase();
-                if (isPtrToClassType(base->getDataType()))
-                    emitDereferenceOperand(base, leftSide(newOuterPrec, innerPrec));
-                else
-                    emitOperand(base, leftSide(newOuterPrec, innerPrec));
+                emitOperand(ii->getBase(), leftSide(newOuterPrec, innerPrec));
                 m_writer->emit("->");
                 m_writer->emit(getName(ii->getField()));
                 maybeCloseParens(innerNeedClose);
@@ -2386,7 +2399,10 @@ void CLikeSourceEmitter::_emitCallArgList(IRCall* inst, int startingOperandIndex
 void CLikeSourceEmitter::emitComInterfaceCallExpr(IRCall* inst, EmitOpInfo const& inOuterPrec)
 {
     auto funcValue = inst->getOperand(0);
-    auto object = funcValue->getOperand(0);
+    // We call the method through the reference that the call passes as `this`, which refers to
+    // the object that the method was looked up on. The caller keeps that reference for the
+    // duration of the call, which it does not have to do for the operand of the lookup.
+    auto object = inst->getArg(0);
     auto methodKey = funcValue->getOperand(1);
     auto prec = getInfo(EmitOp::Postfix);
 
@@ -2605,11 +2621,6 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
             m_writer->emit(")");
         }
         break;
-    case kIROp_AllocObj:
-        m_writer->emit("new ");
-        m_writer->emit(getName(inst->getDataType()));
-        m_writer->emit("()");
-        break;
     case kIROp_MakeUInt64:
         m_writer->emit("((");
         emitType(inst->getDataType());
@@ -2644,12 +2655,8 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
             auto prec = getInfo(EmitOp::Postfix);
             needClose = maybeEmitParens(outerPrec, prec);
 
-            auto base = fieldExtract->getBase();
-            emitOperand(base, leftSide(outerPrec, prec));
-            if (base->getDataType()->getOp() == kIROp_ClassType)
-                m_writer->emit("->");
-            else
-                m_writer->emit(".");
+            emitOperand(fieldExtract->getBase(), leftSide(outerPrec, prec));
+            m_writer->emit(".");
             m_writer->emit(getName(fieldExtract->getField()));
             break;
         }
@@ -2667,11 +2674,7 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
                 outerPrec = rightSide(outerPrec, prec);
                 auto innerPrec = getInfo(EmitOp::Postfix);
                 bool innerNeedClose = maybeEmitParens(outerPrec, innerPrec);
-                auto base = ii->getBase();
-                if (isPtrToClassType(base->getDataType()))
-                    emitDereferenceOperand(base, leftSide(outerPrec, innerPrec));
-                else
-                    emitOperand(base, leftSide(outerPrec, innerPrec));
+                emitOperand(ii->getBase(), leftSide(outerPrec, innerPrec));
                 m_writer->emit("->");
                 m_writer->emit(getName(ii->getField()));
                 maybeCloseParens(innerNeedClose);
@@ -2918,40 +2921,6 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
             m_writer->emit("String(");
             emitOperand(inst->getOperand(0), EmitOpInfo());
             m_writer->emit(")");
-            break;
-        }
-    case kIROp_GetNativePtr:
-        {
-            auto prec = getInfo(EmitOp::Postfix);
-            needClose = maybeEmitParens(outerPrec, prec);
-            emitOperand(inst->getOperand(0), leftSide(outerPrec, prec));
-            m_writer->emit(".get()");
-            break;
-        }
-    case kIROp_GetManagedPtrWriteRef:
-        {
-            auto prec = getInfo(EmitOp::Postfix);
-            needClose = maybeEmitParens(outerPrec, prec);
-            emitDereferenceOperand(inst->getOperand(0), leftSide(outerPrec, prec));
-            m_writer->emit(".writeRef()");
-            break;
-        }
-    case kIROp_ManagedPtrAttach:
-        {
-            auto prec = getInfo(EmitOp::Postfix);
-            needClose = maybeEmitParens(outerPrec, prec);
-            emitDereferenceOperand(inst->getOperand(0), leftSide(outerPrec, prec));
-            m_writer->emit(".attach(");
-            emitOperand(inst->getOperand(1), EmitOpInfo());
-            m_writer->emit(")");
-            break;
-        }
-    case kIROp_ManagedPtrDetach:
-        {
-            auto prec = getInfo(EmitOp::Postfix);
-            needClose = maybeEmitParens(outerPrec, prec);
-            emitOperand(inst->getOperand(0), leftSide(outerPrec, prec));
-            m_writer->emit(".detach()");
             break;
         }
     case kIROp_GetOffsetPtr:
@@ -3385,6 +3354,7 @@ void CLikeSourceEmitter::_emitInst(IRInst* inst)
     case kIROp_DebugLine:
     case kIROp_DebugVar:
     case kIROp_DebugValue:
+    case kIROp_DebugDeclare:
     case kIROp_DebugInlinedAt:
     case kIROp_DebugScope:
     case kIROp_DebugNoScope:
@@ -4721,7 +4691,7 @@ void CLikeSourceEmitter::emitStructDeclarationsBlock(
     m_writer->emit("}");
 }
 
-void CLikeSourceEmitter::emitClass(IRClassType* classType)
+void CLikeSourceEmitter::emitClass(IRClassDataType* classType)
 {
     ensureTypePrelude(classType);
 
@@ -4739,51 +4709,20 @@ void CLikeSourceEmitter::emitClass(IRClassType* classType)
             comWitnessTables.add(cast<IRWitnessTable>(decoration->getWitnessTable()));
         }
     }
-    m_writer->emit("class ");
+    // An instance of a class begins with the object header that the reference-count functions
+    // of the host C++ prelude operate on; see `SlangObjectHeader` in `slang-cpp-host-prelude.h`.
+    // We declare no constructor in the struct, because `slang_allocObject` relies on the
+    // zero-initialization that C++ performs for a class without one.
+    m_writer->emit("struct ");
 
     emitPostKeywordTypeAttributes(classType);
 
     m_writer->emit(getName(classType));
-    if (comWitnessTables.getCount() == 0)
-    {
-        m_writer->emit(" : public RefObject");
-    }
-    else
-    {
-        m_writer->emit(" : public ComObject");
-        for (auto wt : comWitnessTables)
-        {
-            m_writer->emit(", public ");
-            m_writer->emit(getName(wt->getConformanceType()));
-        }
-    }
-    m_writer->emit("\n{\n");
-    m_writer->emit("public:\n");
+    m_writer->emit(" : SlangObjectHeader\n{\n");
     m_writer->indent();
 
     if (comWitnessTables.getCount())
-    {
-        m_writer->emit("SLANG_COM_OBJECT_IUNKNOWN_ALL\n");
-        m_writer->emit("void* getInterface(const Guid & uuid)\n{\n");
-        m_writer->indent();
-        m_writer->emit("if (uuid == ISlangUnknown::getTypeGuid()) return "
-                       "static_cast<ISlangUnknown*>(this);\n");
-        for (auto wt : comWitnessTables)
-        {
-            auto interfaceName = getName(wt->getConformanceType());
-            m_writer->emit("if (uuid == ");
-            m_writer->emit(interfaceName);
-            m_writer->emit("::getTypeGuid())\n");
-            m_writer->indent();
-            m_writer->emit("return static_cast<");
-            m_writer->emit(interfaceName);
-            m_writer->emit("*>(this);\n");
-            m_writer->dedent();
-        }
-        m_writer->emit("return nullptr;\n");
-        m_writer->dedent();
-        m_writer->emit("}\n");
-    }
+        emitComInterfacesOfClass(classType, comWitnessTables);
 
     for (auto ff : classType->getFields())
     {
@@ -4803,7 +4742,62 @@ void CLikeSourceEmitter::emitClass(IRClassType* classType)
         m_writer->emit(";\n");
     }
 
-    // Emit COM method declarations.
+    m_writer->dedent();
+    m_writer->emit("};\n\n");
+}
+
+void CLikeSourceEmitter::emitComInterfacesOfClass(
+    IRClassDataType* classType,
+    List<IRWitnessTable*> const& comWitnessTables)
+{
+    // The interfaces live in a member that follows the object header, rather than in base
+    // classes of the class itself. A base class with virtual functions would put its virtual
+    // table pointer at the start of the object, where the reference count has to be.
+    m_writer->emit("struct ComInterfaces");
+    bool isFirstInterface = true;
+    for (auto wt : comWitnessTables)
+    {
+        m_writer->emit(isFirstInterface ? " : public " : ", public ");
+        m_writer->emit(getName(wt->getConformanceType()));
+        isFirstInterface = false;
+    }
+    m_writer->emit("\n{\n");
+    m_writer->indent();
+
+    auto destroyDecoration = classType->findDecoration<IRObjectDestroyFunctionDecoration>();
+    SLANG_RELEASE_ASSERT(destroyDecoration);
+    m_writer->emit("SLANG_OBJECT_COM_INTERFACES(");
+    m_writer->emit(getName(classType));
+    m_writer->emit(", ");
+    m_writer->emit(getName(destroyDecoration->getDestroyFunc()));
+    m_writer->emit(")\n");
+    m_writer->emit("void* getInterface(const Guid & uuid)\n{\n");
+    m_writer->indent();
+    // Every COM interface derives from `ISlangUnknown`, so a class with several interfaces has
+    // several `ISlangUnknown` bases. COM requires a query for `ISlangUnknown` to return the same
+    // pointer every time, and we return the base of the first interface.
+    SLANG_RELEASE_ASSERT(comWitnessTables.getCount() != 0);
+    m_writer->emit("if (uuid == ISlangUnknown::getTypeGuid()) return "
+                   "static_cast<ISlangUnknown*>(static_cast<");
+    m_writer->emit(getName(comWitnessTables[0]->getConformanceType()));
+    m_writer->emit("*>(this));\n");
+    for (auto wt : comWitnessTables)
+    {
+        auto interfaceName = getName(wt->getConformanceType());
+        m_writer->emit("if (uuid == ");
+        m_writer->emit(interfaceName);
+        m_writer->emit("::getTypeGuid())\n");
+        m_writer->indent();
+        m_writer->emit("return static_cast<");
+        m_writer->emit(interfaceName);
+        m_writer->emit("*>(this);\n");
+        m_writer->dedent();
+    }
+    m_writer->emit("return nullptr;\n");
+    m_writer->dedent();
+    m_writer->emit("}\n");
+
+    // The methods are defined after the class, by `emitComWitnessTable`.
     for (auto wt : comWitnessTables)
     {
         for (auto wtEntry : wt->getChildren())
@@ -4817,10 +4811,12 @@ void CLikeSourceEmitter::emitClass(IRClassType* classType)
             m_writer->emit("virtual SLANG_NO_THROW ");
             emitType(func->getResultType(), "SLANG_MCALL " + getName(req->getRequirementKey()));
             m_writer->emit("(");
-            auto param = func->getFirstParam();
-            param = param->getNextParam();
-            for (; param; param = param->getNextParam())
+            // The `this` parameter is the object that the interfaces belong to.
+            auto firstParam = func->getFirstParam()->getNextParam();
+            for (auto param = firstParam; param; param = param->getNextParam())
             {
+                if (param != firstParam)
+                    m_writer->emit(", ");
                 emitParamType(param->getFullType(), getName(param));
             }
             m_writer->emit(") override;\n");
@@ -4828,7 +4824,8 @@ void CLikeSourceEmitter::emitClass(IRClassType* classType)
     }
 
     m_writer->dedent();
-    m_writer->emit("};\n\n");
+    m_writer->emit("};\n");
+    m_writer->emit("ComInterfaces comInterfaces;\n");
 }
 
 void CLikeSourceEmitter::emitInterpolationModifiers(
@@ -5323,8 +5320,8 @@ void CLikeSourceEmitter::emitGlobalInstImpl(IRInst* inst)
     case kIROp_StructType:
         emitStruct(cast<IRStructType>(inst));
         break;
-    case kIROp_ClassType:
-        emitClass(cast<IRClassType>(inst));
+    case kIROp_ClassDataType:
+        emitClass(cast<IRClassDataType>(inst));
         break;
     case kIROp_InterfaceType:
         emitInterface(cast<IRInterfaceType>(inst));
@@ -5388,21 +5385,38 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
             break;
         }
     case kIROp_NativePtrType:
+    case kIROp_ComPtrType:
+        // Both are emitted as a pointer to the interface, which only has to be declared.
         requiredLevel = EmitAction::ForwardDeclaration;
         break;
     case kIROp_LookupWitnessMethod:
     case kIROp_FieldExtract:
     case kIROp_FieldAddress:
+    case kIROp_Retain:
+    case kIROp_Release:
         {
+            // These instructions reach through a pointer to an interface, to call a method of
+            // it or to count a reference to it, so the interface has to be defined.
             auto opType = inst->getOperand(0)->getDataType();
-            if (auto nativePtrType = as<IRNativePtrType>(opType))
+            if (as<IRNativePtrType>(opType) || as<IRComPtrType>(opType))
             {
-                ensureInstOperand(ctx, nativePtrType->getValueType(), requiredLevel);
+                ensureInstOperand(ctx, opType->getOperand(0), requiredLevel);
             }
             break;
         }
     default:
         break;
+    }
+
+    if (auto destroyDecoration = as<IRObjectDestroyFunctionDecoration>(inst))
+    {
+        // Code that releases a reference to a class names the destroy function of the class, so
+        // we declare that function wherever the class is defined. The declaration takes a
+        // pointer to the class, which needs only a declaration of the class; the function is
+        // defined later, once the class it destroys is complete.
+        ensureInstOperand(ctx, inst->getParent(), EmitAction::ForwardDeclaration);
+        ensureInstOperand(ctx, destroyDecoration->getDestroyFunc(), EmitAction::ForwardDeclaration);
+        return;
     }
 
     if (auto comWitnessDecoration = as<IRCOMWitnessDecoration>(inst))
@@ -5428,7 +5442,20 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
         // Similarly, a `call` instruction only needs the callee
         // to be forward-declared, etc.
 
-        ensureInstOperand(ctx, inst->getOperand(ii), requiredLevel);
+        // A field that holds a class reference holds a pointer, so its class only needs a
+        // forward declaration. This lets a class refer to itself, as in
+        // `class Node { Node next; }`.
+        auto operand = inst->getOperand(ii);
+        auto classRefType = as<IRClassRefType>(operand);
+        if (classRefType && as<IRStructField>(inst))
+        {
+            ensureInstOperand(
+                ctx,
+                classRefType->getClassDataType(),
+                EmitAction::ForwardDeclaration);
+            continue;
+        }
+        ensureInstOperand(ctx, operand, requiredLevel);
     }
 
     for (auto child : inst->getDecorationsAndChildren())
@@ -5464,6 +5491,7 @@ void CLikeSourceEmitter::ensureGlobalInst(
     case kIROp_DebugLine:
     case kIROp_DebugSource:
     case kIROp_DebugValue:
+    case kIROp_DebugDeclare:
     case kIROp_DebugInlinedVariable:
     case kIROp_DebugBuildIdentifier:
     case kIROp_DebugCompilationUnit:
@@ -5479,6 +5507,7 @@ void CLikeSourceEmitter::ensureGlobalInst(
     switch (inst->getOp())
     {
     case kIROp_NativePtrType:
+    case kIROp_ComPtrType:
         // Pointer type will have their value type emited as forward declaration,
         // but the pointer type itself should be considered emitted as definition.
         requiredLevel = EmitAction::Level::Definition;
@@ -5505,6 +5534,23 @@ void CLikeSourceEmitter::ensureGlobalInst(
     {
         if (ctx->openInsts.contains(inst))
         {
+            // An open pointer type is reached again only through the definition of its pointee.
+            // Consider `struct A { int value; B* b; }` and `struct B { int value; A* a; }`
+            // reached first through `A*`: defining `A*` opens `A`, `A`'s field opens `B*` and
+            // then `B`, and `B`'s field reaches `A*` again. `B`'s definition needs only the name
+            // `A`, so we forward-declare the still-open pointee, and `A`'s definition follows
+            // once `A` is closed. A self-referential `struct Node { Node* next; }` takes the same
+            // path with a single struct.
+            if (auto ptrType = as<IRPtrType>(inst))
+            {
+                auto valueType = ptrType->getValueType();
+                SLANG_ASSERT(ctx->openInsts.contains(valueType));
+                if (as<IRStructType>(valueType))
+                {
+                    ensureGlobalInst(ctx, valueType, EmitAction::Level::ForwardDeclaration);
+                    return;
+                }
+            }
             SLANG_UNEXPECTED("circularity during codegen");
             return;
         }
@@ -5623,6 +5669,7 @@ void CLikeSourceEmitter::emitForwardDeclaration(IRInst* inst)
         emitFuncDecl(cast<IRFunc>(inst));
         break;
     case kIROp_StructType:
+    case kIROp_ClassDataType:
         m_writer->emit("struct ");
         m_writer->emit(getName(inst));
         m_writer->emit(";\n");

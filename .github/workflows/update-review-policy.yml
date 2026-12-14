@@ -1,0 +1,136 @@
+name: Update Review Policy
+
+# Does two things every week, both from the commits on master.
+# check-review-policy.md describes them.
+#
+# It publishes one page per committer on the branch review-policy-progress,
+# which says how far the committer is from qualifying for more components.
+#
+# It adds to .github/review-policy/qualified.txt the committers who have come
+# to qualify for a component, and opens a pull request with the result. The
+# list decides who merges without a review, so the workflow does not write it
+# to master. Its pull request has a bot as the author and changes an
+# always-reviewed path, so the review policy asks for a human review of it, as
+# of any other change to the list.
+#
+# The branches are pushed with the workflow's own token, and the pull request
+# is opened as the GitHub App of the review policy, whose credentials are in
+# the secrets SLANG_REVIEW_POLICY_APP_CLIENT_ID and
+# SLANG_REVIEW_POLICY_APP_PRIVATE_KEY. GitHub starts no workflow for an event
+# that a workflow's own token causes, so a pull request opened with that token
+# would never get the checks it needs to merge.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Mondays at 06:00 UTC.
+    - cron: "0 6 * * 1"
+
+permissions: {}
+
+jobs:
+  update-qualified:
+    # The script, the list and the history are the ones on master, so that the
+    # update applies the reviewed rules.
+    if: github.repository == 'shader-slang/slang' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: read
+    concurrency:
+      group: update-review-policy
+    env:
+      UPDATE_BRANCH: review-policy/update-qualified
+      PROGRESS_BRANCH: review-policy-progress
+    steps:
+      # Qualification counts the commits of the whole history.
+      - name: Checkout master with its history
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          fetch-depth: 0
+
+      - name: Update the qualified list and the progress pages
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node .github/scripts/review-policy.js --repo "$GITHUB_REPOSITORY" --update-qualified \
+            --progress "$RUNNER_TEMP/progress" > "$RUNNER_TEMP/review-policy-update.md"
+          if git diff --quiet -- .github/review-policy/qualified.txt; then
+            echo "Nobody has newly qualified for a component." >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/review-policy-update.md" >> "$GITHUB_STEP_SUMMARY"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The branch holds the pages of this run and nothing else: each run
+      # replaces it with one commit that has no parent.
+      - name: Publish the progress pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/progress"
+          git init --quiet --initial-branch="$PROGRESS_BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          git commit --quiet -m "Update the review policy progress pages"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$PROGRESS_BRANCH"
+
+      # An update that is still open is the reviewers' to merge or close. A
+      # second one would compete with it, and replacing it would drop the edits
+      # a reviewer made to it.
+      - name: Look for an open update
+        id: open
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number=$(gh pr list --head "$UPDATE_BRANCH" --state open \
+            --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not) | .number] | first // empty')
+          if [ -n "$number" ]; then
+            echo "The update #$number is still open, so this run opens no other." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "none=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The token can only write to pull requests of this repository, whatever
+      # else the App is allowed to do. It is created before the branch is
+      # pushed, so that missing credentials leave no branch without a pull
+      # request.
+      - name: Create the token that opens the pull request
+        id: app-token
+        if: steps.open.outputs.none == 'true'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          client-id: ${{ secrets.SLANG_REVIEW_POLICY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SLANG_REVIEW_POLICY_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      # A branch that an earlier, merged or closed update left behind is
+      # overwritten.
+      - name: Push the update to its branch
+        if: steps.open.outputs.none == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$UPDATE_BRANCH"
+          git commit -m "Update the review policy's qualified list" -- .github/review-policy/qualified.txt
+          git push --force origin "$UPDATE_BRANCH"
+
+      # The label is added as the App too, so that the label check runs again.
+      - name: Open the pull request
+        if: steps.open.outputs.none == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          number=$(gh api "repos/$GITHUB_REPOSITORY/pulls" \
+            -f title="Update the review policy's qualified list" \
+            -f head="$UPDATE_BRANCH" \
+            -f base="$GITHUB_REF_NAME" \
+            -F body=@"$RUNNER_TEMP/review-policy-update.md" \
+            --jq .number)
+          gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" -f "labels[]=pr: non-breaking" --silent
+          echo "Opened #$number." >> "$GITHUB_STEP_SUMMARY"

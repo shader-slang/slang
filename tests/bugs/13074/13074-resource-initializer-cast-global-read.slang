@@ -2,7 +2,7 @@
 // on when `textureIndex` is read, so moving it into the entry point is unsupported.
 //
 // Use SPIR-V so taking the address is legal and the initializer reaches the IR check.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute -validate-ir
 
 Texture2D<float4> textures[2];
 static uint textureIndex = 0;

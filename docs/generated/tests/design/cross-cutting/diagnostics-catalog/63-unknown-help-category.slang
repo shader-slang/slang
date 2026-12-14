@@ -15,7 +15,7 @@
 // category is diagnosed rather than silently printing general help; the CHECK
 // pins that code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-h bogusHelpCategory
+//TEST:SIMPLE(diag=CHECK):-h bogusHelpCategory
 [numthreads(1,1,1)]
 void main() {}
 

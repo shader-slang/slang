@@ -1,11 +1,11 @@
 // Integer `mad` computes `mvalue * avalue + bvalue` in the operand type for scalar, vector, and
 // matrix operands, so unsigned results wrap modulo the type's width.
 
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-cuda -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -render-feature int64,int16 -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -emit-spirv-via-glsl -render-feature int64,int16 -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-llvm -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature int64,int16 -output-using-type
+//TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=CHECK):-render-feature int64,int16 -output-using-type
+//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK):-output-using-type
 
 // `GLSL.std.450 Fma` is only defined for floating-point result types, so integer `mad` lowers to
 // `OpIMul` and `OpIAdd` while float `mad` keeps `Fma`. The `OpEntryPoint` anchor fails the `SPV`

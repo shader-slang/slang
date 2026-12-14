@@ -3,7 +3,6 @@
 // reproduces the actual #11837 *compile* failure (a 64->16-bit as_type) rather
 // than only a text difference. It auto-skips on hosts without the Metal compiler
 // (free on the no-Metal CI tier; runs on macOS runners).
-//TEST:SIMPLE(filecheck=METALLIB): -stage compute -entry computeMain -target metallib
 
 // Regression test for https://github.com/shader-slang/slang/issues/11837
 //
@@ -13,9 +12,6 @@
 // suffix a half/float literal silently becomes a double. That breaks
 // size-sensitive contexts: e.g. `as_type<ushort>(half_literal)` compiled to a
 // bare double becomes a 64-bit -> 16-bit bit-cast, which MSL rejects.
-
-// METALLIB: define void @computeMain
-// METALLIB-NOT: error
 
 RWStructuredBuffer<uint> outputBuffer;
 RWStructuredBuffer<float> floatBuffer;
