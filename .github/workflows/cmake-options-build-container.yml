@@ -2,7 +2,7 @@ name: CMake Options Build - Container (reusable)
 
 # Container-based variant of cmake-options-build.yml for Linux x86_64.
 # Uses the same GPU CI container as the main CI to keep tooling versions
-# (GCC, CMake, Ninja) consistent. Called from cmake-options.yml for the
+# (GCC, CMake, Ninja) consistent. Called from weekly-cmake-options.yml for the
 # linux-debug and linux-release jobs.
 #
 # The option list lives in .github/cmake-options-matrix.json (single source of

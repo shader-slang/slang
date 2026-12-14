@@ -41,7 +41,7 @@ name: PR Board Sync (reusable)
 # is Snagged for both, since a human assignee always resolves that.
 #
 # This is the event-driven half of the PR maintenance state machine; sweep mode
-# (pr-sweep-nightly.yml) runs the same per-PR engine over every open PR. Full
+# (nightly-pr-sweep.yml) runs the same per-PR engine over every open PR. Full
 # architecture, state machine, assignment rules, and caller map:
 #   .github/workflows/pr-board-sync.md
 #

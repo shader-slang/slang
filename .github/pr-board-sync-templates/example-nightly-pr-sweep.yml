@@ -1,7 +1,7 @@
 name: PR Board Sweep (nightly)
 
 # Scheduled cadence caller for the reusable board-sync workflow in "sweep" mode.
-# Copy to `.github/workflows/pr-sweep-nightly.yml`.
+# Copy to `.github/workflows/nightly-pr-sweep.yml`.
 #
 # Reconciles every open PR in THIS repo onto the shared "Slang PR Tracking"
 # board. It is the periodic backstop for what the per-event path

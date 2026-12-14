@@ -241,7 +241,7 @@ jobs:
 
             # The configure calls below pass -DSLANG_DXC_BUILD_FROM_SOURCE=OFF, so no
             # CI build compiles DXC from source. The weekly CMake Options workflow
-            # (cmake-options.yml) tests the DXC build, not the per-PR builds.
+            # (weekly-cmake-options.yml) tests the DXC build, not the per-PR builds.
             if [[ "$INPUT_OS" =~ "windows" && "$INPUT_CONFIG" == "debug" && "$INPUT_BUILD_LLVM" != "false" ]]; then
               # A debug build would try to link against a release-built llvm,
               # which is a problem on Windows, so when llvm is wanted, build

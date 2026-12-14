@@ -279,7 +279,7 @@ the material.
 
 ### CI
 
-[check-doc-gaps.yml](../../../../.github/workflows/check-doc-gaps.yml)
+[nightly-check-doc-gaps.yml](../../../../.github/workflows/nightly-check-doc-gaps.yml)
 runs nightly (an hour after the agentic-tests nightly) and on PRs that
 touch the generated trees. It **hard-gates** `lint` for both trees — a
 lint failure is a broken structural contract, always the author's
