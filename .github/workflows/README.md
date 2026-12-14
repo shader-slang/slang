@@ -80,9 +80,8 @@ flowchart LR
   end
 
   subgraph cmd["Slash commands"]
-    comment["/format · /regenerate-toc<br>/regenerate-cmdline-ref<br>/review-policy"] --> disp["slash-command-dispatch.yml"]
+    comment["/format · /regenerate-toc<br>/regenerate-cmdline-ref"] --> disp["slash-command-dispatch.yml"]
     disp -->|repository_dispatch| regen["regenerate-*.yml"]
-    disp -->|repository_dispatch| policy["check-review-policy.yml"]
   end
 
   subgraph after["After CI"]
@@ -133,7 +132,7 @@ is deleted right after — so check the workflow's own run list, not the PR.
 | `check-formatting.yml`            | yes    | yes         | Checks formatting; comment `/format` to auto-fix.                                                     |
 | `check-python-core.yml`           | yes    | yes         | Compile-checks the repo's Python scripts.                                                             |
 | `check-generated-tests.yml`       | yes    | yes         | Verifies the tests in `tests/generated` match their generators in `extras/test-generators`.           |
-| `check-workflow-scripts.yml`      | yes    | yes         | Unit-tests the JavaScript the workflows use.                                                          |
+| `check-workflow-scripts.yml`      | yes    | yes         | Unit-tests the JavaScript the board-sync workflows embed.                                             |
 | `ci-slangpy-trigger-test.yml`     | yes    | yes         | Runs SlangPy's CI against this change.                                                                |
 | `check-actionlint.yml`            | yes    | no          | Lints the workflow YAML in this directory.                                                            |
 | `check-submodules.yml`            | yes    | no          | Verifies `external/**` submodule pins are reachable.                                                  |
@@ -145,7 +144,6 @@ is deleted right after — so check the workflow's own run list, not the PR.
 | `check-container-consistency.yml` | yes    | no          | Verifies the container workflows pin the same image.                                                  |
 | `reuse-compliance.yml`            | yes    | no          | REUSE/SPDX license-header check.                                                                      |
 | `claude-pr-review.yml`            | yes    | no          | Automated review of the PR diff. Advisory.                                                            |
-| `check-review-policy.yml`         | yes    | no          | Reports whether the PR needs a human review, and can approve it if not; see `check-review-policy.md`. |
 
 Two gates live as jobs **inside** `ci.yml` rather than as their own files, so
 they can reuse an artifact CI already built: `check-cmdline-ref` and
@@ -257,7 +255,6 @@ not compete for the same runners.
 | `pr-sweep-nightly.yml`             | nightly                            | Board-sync backstop over every open PR.                              |
 | `cmake-options.yml`                | weekly                             | Builds the matrix of non-default CMake option combinations.          |
 | `weekly-slang-options.yml`         | weekly (Sunday)                    | Runs the slang-test jobs of ci.yml for advanced slangc options.      |
-| `update-review-policy.yml`         | weekly (Monday), manual            | Opens a PR for newly qualified committers; publishes their progress. |
 
 ## 4. PR board sync and bots
 
@@ -301,10 +298,6 @@ instead.
 | `slash-regenerate-format.yml`      | `/format`                 | Formatting across the tree.        |
 | `slash-regenerate-toc.yml`         | `/regenerate-toc`         | The user-guide table of contents.  |
 | `slash-regenerate-cmdline-ref.yml` | `/regenerate-cmdline-ref` | The slangc command-line reference. |
-
-`/review-policy` is the one command that regenerates nothing. It makes
-`check-review-policy.yml` evaluate the pull request again and answer with a new
-comment.
 
 ## 6. Release, tag, and publishing
 
