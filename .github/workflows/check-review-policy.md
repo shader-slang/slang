@@ -5,7 +5,8 @@ request could merge without a human review, and why not when it could not.
 `.github/scripts/review-policy.js` implements the rules,
 `.github/review-policy/qualified.txt` records who is qualified for which
 component, and `update-review-policy.yml` proposes additions to that list every
-week and publishes each committer's [progress](#progress) toward it.
+week and publishes each committer's [progress](#progress) toward it, together
+with [how long pull requests wait](#review-times) for an approval.
 
 By default the workflow only reports. It does not approve a pull request, and it
 is not a required check, so it changes nothing about how a pull request merges.
@@ -179,6 +180,44 @@ The update works as follows:
 - The update only adds lines. The list can be edited by hand, for example to
   list someone whose early commits GitHub no longer attributes to them, and the
   edit stays.
+
+### Review times
+
+The policy takes reviews away so that the ones that remain come promptly, and
+the same page shows whether they do. For the pull requests that committers
+merged into `master` in each of the last 52 weeks, it charts:
+
+- The average time from ready for review to the first approval by another
+  committer. This is the number we want to see fall. It is an average and not a
+  median, so that a pull request that waited very long shows in it. One week
+  has few pull requests, so the line is the average over each week and the 3
+  before it, and each week's own average is a dot.
+- How many pull requests another committer approved, how many only the policy
+  approved, and how many merged without an approval.
+
+The page of one committer has the same charts for the pull requests of that
+committer. The first page also compares the authors over the 52 weeks, and
+lists the open pull requests of committers that are ready for review and that
+nobody has reviewed yet, the longest wait first.
+
+The numbers are defined as follows:
+
+- A pull request is ready from its creation, or from the last time it left the
+  draft state before its first review.
+- A review counts when a committer other than the author submitted it before
+  the merge. An approval that a later push dismissed is still the first
+  approval.
+- The policy's approval is not a committer's approval. A pull request that
+  merged with the policy's approval and no committer's counts as approved by
+  the policy only.
+- A week starts on Monday at 00:00 UTC, and a pull request belongs to the week
+  it merged in. The times are hours on the clock, nights and weekends included.
+- The committers are the members of the `dev` team at the time of the update,
+  also for the earlier weeks.
+
+The weekly update computes the numbers anew from GitHub's record of the pull
+requests, as part of `--progress <file>`. `--approver <login>` names the account
+that approves for the policy.
 
 ## The GitHub App
 
