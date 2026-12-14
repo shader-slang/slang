@@ -532,25 +532,30 @@ private:
     }
     void maybeRehash()
     {
-        if (m_bucketCountMinusOne == -1 || m_count / (float)m_bucketCountMinusOne >= kMaxLoadFactor)
+        // Many dictionaries stay small. For example, a witness table for an
+        // interface with one requirement may only ever hold a single entry.
+        int newSize = 8;
+        if (m_bucketCountMinusOne != -1)
         {
-            int newSize = (m_bucketCountMinusOne + 1) * 2;
-            if (newSize == 0)
-            {
-                newSize = 128;
-            }
-            OrderedDictionary<TKey, TValue> newDict;
-            newDict.m_bucketCountMinusOne = newSize - 1;
-            newDict.m_hashMap = new LinkedNode<KeyValuePair<TKey, TValue>>*[newSize];
-            newDict.m_marks.resizeAndUnsetAll(newSize * 2);
-            if (m_hashMap)
-            {
-                for (auto& kvPair : *this)
-                {
-                    newDict.add(_Move(kvPair));
-                }
-            }
-            *this = _Move(newDict);
+            if (m_count / (float)m_bucketCountMinusOne < kMaxLoadFactor)
+                return;
+            newSize = (m_bucketCountMinusOne + 1) * 2;
+        }
+
+        // Growing the index doesn't change the order of the entries. Keep
+        // the list nodes in place so we don't have to allocate and move them
+        // every time the table grows.
+        auto buckets = new LinkedNode<KeyValuePair<TKey, TValue>>*[newSize];
+        delete[] m_hashMap;
+        m_hashMap = buckets;
+        m_bucketCountMinusOne = newSize - 1;
+        m_marks.resizeAndUnsetAll(newSize * 2);
+        for (auto node = m_kvPairs.getFirstNode(); node; node = node->getNext())
+        {
+            auto pos = findPosition(node->value.key);
+            SLANG_ASSERT(pos.insertionPosition != -1);
+            m_hashMap[pos.insertionPosition] = node;
+            setEmpty(pos.insertionPosition, false);
         }
     }
 
