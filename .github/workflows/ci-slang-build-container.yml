@@ -39,6 +39,11 @@ jobs:
 
     env:
       IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true }}
+      # sccache stores compiled objects under hexadecimal shard directories.
+      # In 0.15.0, reopening the cache counts restored preprocessor data against
+      # the object limit and evicts objects. Use the same path for save and restore
+      # so the Release build switches to the object-only Actions cache version.
+      SCCACHE_ARCHIVE_PATH: ${{ inputs.config == 'release' && '/tmp/.cache/sccache/[0-9a-f]' || '/tmp/.cache/sccache' }}
 
     defaults:
       run:
@@ -87,7 +92,7 @@ jobs:
         continue-on-error: true
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: /tmp/.cache/sccache
+          path: ${{ env.SCCACHE_ARCHIVE_PATH }}
           key: sccache-linux-gcc-x86_64-${{ inputs.config }}-${{ github.sha }}
           restore-keys: |
             sccache-linux-gcc-x86_64-${{ inputs.config }}-
@@ -244,7 +249,7 @@ jobs:
         if: github.ref == 'refs/heads/master'
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: /tmp/.cache/sccache
+          path: ${{ env.SCCACHE_ARCHIVE_PATH }}
           key: sccache-linux-gcc-x86_64-${{ inputs.config }}-${{ github.sha }}
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
