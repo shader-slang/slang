@@ -183,6 +183,10 @@ jobs:
           cmake --preset default --fresh \
             -DSLANG_GENERATORS_PATH=build-platform-generators/bin \
             -DSLANG_ENABLE_EXAMPLES=OFF \
+            -DSLANG_ENABLE_TESTS=OFF \
+            -DSLANG_ENABLE_REPLAYER=OFF \
+            -DSLANG_ENABLE_SLANG_RHI=OFF \
+            -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
             -DSLANG_INSTALL_USER_SKILLS=ON \
             -DSLANG_ENABLE_RELEASE_LTO=ON \
             -DSLANG_STANDARD_MODULE_DEVELOP_BUILD=OFF \
