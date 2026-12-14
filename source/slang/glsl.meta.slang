@@ -5719,6 +5719,11 @@ public mat4x3 rayQueryGetIntersectionWorldToObjectEXT(rayQueryEXT q, bool commit
 }
 
 /// GL_NV_shader_invocation_reorder
+///
+/// These declarations also enable GL_EXT_buffer_reference_uvec2: the hit-object
+/// SBT handle accessors return the 64-bit shader record buffer address as a
+/// uvec2, the form that extension defines, so any shader touching a hit object
+/// needs both extensions present.
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
@@ -6406,6 +6411,11 @@ public void reorderThreadNV(hitObjectNV hitObject, uint hint, uint bits)
 
 //
 // GL_EXT_shader_invocation_reorder - Cross-vendor standard SER functions
+//
+// These declarations also enable GL_EXT_buffer_reference_uvec2: the hit-object
+// SBT handle accessors return the 64-bit shader record buffer address as a
+// uvec2, the form that extension defines, so any shader touching a hit object
+// needs both extensions present.
 //
 
 __glsl_extension(GL_EXT_ray_tracing)
