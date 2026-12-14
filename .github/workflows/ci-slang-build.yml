@@ -107,6 +107,12 @@ jobs:
           platform: ${{ inputs.os }}
           key-prefix: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}
 
+      # Measurement only: start from an empty sccache directory with no size limit.
+      - name: Reset sccache for the size measurement
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: reset
+
       - name: Setup
         uses: ./.github/actions/common-setup
         with:
@@ -276,6 +282,14 @@ jobs:
             echo "📊 ccache statistics (post-build):"
             ccache --show-stats || true
           fi
+
+      # Measurement only: record the size of the sccache data.
+      - name: Report the sccache size
+        if: always()
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: report
+          name: ${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}
 
       - name: Verify third-party notices ship in the metadata component
         if: inputs.platform != 'wasm' && runner.os == 'Linux'

@@ -97,6 +97,12 @@ jobs:
           platform: ${{ inputs.os }}
           key-prefix: sccache-static-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}
 
+      # Measurement only: start from an empty sccache directory with no size limit.
+      - name: Reset sccache for the size measurement
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: reset
+
       - name: Setup
         uses: ./.github/actions/common-setup
         with:
@@ -133,6 +139,14 @@ jobs:
           if [[ -n "${sccache_path:-}" ]]; then
             sccache --show-stats || true
           fi
+
+      # Measurement only: record the size of the sccache data.
+      - name: Report the sccache size
+        if: always()
+        uses: ./.github/actions/sccache-measure
+        with:
+          mode: report
+          name: static-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}
 
       - name: Run slang-static-unit-test
         run: |
