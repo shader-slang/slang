@@ -18,6 +18,11 @@ on:
         required: false
         type: string
         default: "1001:1001"
+      save-sccache:
+        description: "Save sccache to GitHub Actions cache (for sccache-populate on master)"
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   # Uses nvidia/cuda container for CUDA support.
@@ -239,9 +244,9 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/sccache-report
 
-      # Save sccache cache (master only, for sccache-populate workflow)
-      - name: Save sccache cache (master only)
-        if: github.ref == 'refs/heads/master'
+      # Save sccache cache (only when explicitly requested, e.g. from sccache-populate on master)
+      - name: Save sccache cache
+        if: inputs.save-sccache && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: /tmp/.cache/sccache
