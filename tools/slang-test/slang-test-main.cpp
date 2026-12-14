@@ -7451,6 +7451,23 @@ static SlangResult _runTestsOnFile(
         return state;
     };
 
+    // The state of the last test that this file scheduled for each device key. A test that has no
+    // `id=` waits for the state of its key, so the tests of one file and one device key keep the
+    // order of the file by default, and a later test can read the artifact that an earlier test
+    // of the same file writes without an `id=`/`wait=` pair:
+    //
+    //     //TEST:COMPILE: a.slang -o a.slang-module
+    //     //TEST:SIMPLE: -dump-module a.slang-module
+    //
+    // The wait stays inside one device key, so the test that is waited for sits earlier in the
+    // sorted order of the scheduler: the sort orders by the device key first, and inside a key by
+    // the position of the file and then by the position of the test in the file. The threads take
+    // the tests in this order, so the test that is waited for is already running when the waiting
+    // test starts, and no thread waits for ever. A test that has `id=` does not wait, because the
+    // scheduler puts the tests that have `id=` before all the other tests, so the earlier test of
+    // its key can sit after it in the order.
+    Dictionary<String, std::shared_ptr<TestIdState>> lastStateOfDeviceKey;
+
     // We have found a test to run!
     for (Index orderIdx = 0; orderIdx < testOrder.getCount(); orderIdx++)
     {
@@ -7635,13 +7652,24 @@ static SlangResult _runTestsOnFile(
             List<std::shared_ptr<TestIdState>> waitStates;
             for (const auto& id : testDetails.options.getWaitIds())
                 waitStates.add(getIdState(id));
-            std::shared_ptr<TestIdState> ownState;
             const String id = testDetails.options.getId();
+            std::shared_ptr<TestIdState> ownState;
             if (id.getLength())
             {
                 ownState = getIdState(id);
-                ownState->addTest();
             }
+            else
+            {
+                // A test that has no `id=` waits for the previous test of the same file and the
+                // same device key, in addition to the ids of `wait=`. See lastStateOfDeviceKey.
+                std::shared_ptr<TestIdState> previousState;
+                lastStateOfDeviceKey.tryGetValue(deviceKey, previousState);
+                if (previousState)
+                    waitStates.add(previousState);
+                ownState = std::make_shared<TestIdState>();
+            }
+            ownState->addTest();
+            lastStateOfDeviceKey[deviceKey] = ownState;
 
             ScheduledTest scheduledTest;
             scheduledTest.hasId = id.getLength() != 0;
