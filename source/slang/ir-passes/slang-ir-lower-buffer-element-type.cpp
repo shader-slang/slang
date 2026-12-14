@@ -232,7 +232,9 @@ namespace Slang
 // resources. A load of such a composite keeps its temp materialization below: resources
 // lower to descriptor handles inside the storage type, and deferring the load would expose
 // those handles at the callee boundary, changing the emitted signature rather than just
-// removing a copy.
+// removing a copy. Loads of unsized composites are excluded for the same reason:
+// their by-value materialization is what carries the array through to the diagnostics that
+// reject it, so deferring would let an invalid program compile silently.
 static bool isOrContainsResourceType(IRType* type)
 {
     if (isResourceType(type))
@@ -1421,7 +1423,8 @@ struct LoweredElementTypeContext
                                         tempVar = ptrVal;
                                     }
                                     else if (isImmutableLocationForLoadDeferral(rootAddr) &&
-                                             !isOrContainsResourceType(user->getDataType()))
+                                             !isOrContainsResourceType(user->getDataType()) &&
+                                             !isUnsizedType(user->getDataType()))
                                     {
                                         builder.setInsertBefore(user);
                                         auto deref = builder.emitCastStorageToLogicalDeref(
