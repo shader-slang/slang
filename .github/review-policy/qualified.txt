@@ -38,12 +38,14 @@ tangent-vector
 
 [examples]
 csyonghe
+tangent-vector
 
 [external]
 csyonghe
 expipiplus1
 jkwak-work
 skallweitNV
+tangent-vector
 
 [extras]
 jkiviluoto-nv
@@ -70,18 +72,11 @@ jkwak-work
 tangent-vector
 
 [source/slang]
-aidanfnv
 csyonghe
 expipiplus1
-fairywreath
-jhelferty-nv
 jkwak-work
-juliusikkala
-jvepsalainen-nv
 kaizhangNV
 saipraveenb25
-skiminki-nv
-szihs
 tangent-vector
 
 [source/slang/ast]
@@ -96,6 +91,7 @@ expipiplus1
 fairywreath
 jkwak-work
 kaizhangNV
+tangent-vector
 
 [source/slang/ir]
 csyonghe
@@ -108,10 +104,33 @@ tangent-vector
 csyonghe
 expipiplus1
 jkwak-work
-juliusikkala
-jvepsalainen-nv
-kaizhangNV
 saipraveenb25
+tangent-vector
+
+[source/slang/ir-passes/autodiff]
+csyonghe
+saipraveenb25
+
+[source/slang/ir-passes/backend-legalization]
+csyonghe
+expipiplus1
+jkwak-work
+tangent-vector
+
+[source/slang/ir-passes/dynamic-dispatch]
+csyonghe
+
+[source/slang/ir-passes/optimization]
+csyonghe
+saipraveenb25
+tangent-vector
+
+[source/slang/ir-passes/specialization]
+csyonghe
+tangent-vector
+
+[source/slang/ir-passes/type-legalization]
+csyonghe
 tangent-vector
 
 [source/slang/language-server]
@@ -131,17 +150,18 @@ tangent-vector
 csyonghe
 tangent-vector
 
+[source/slang/preprocessor]
+tangent-vector
+
 [source/slang/semantic-checking]
 csyonghe
 expipiplus1
-jkwak-work
-juliusikkala
-kaizhangNV
 saipraveenb25
 tangent-vector
 
 [source/slang/serialization]
 csyonghe
+tangent-vector
 
 [tests]
 aidanfnv
@@ -170,6 +190,7 @@ jvepsalainen-nv
 csyonghe
 expipiplus1
 skallweitNV
+tangent-vector
 
 [tools/gfx-unit-test]
 csyonghe
@@ -180,11 +201,13 @@ csyonghe
 [tools/render-test]
 csyonghe
 jkwak-work
+tangent-vector
 
 [tools/slang-test]
 csyonghe
 expipiplus1
 jkwak-work
+tangent-vector
 
 [tools/slang-unit-test]
 csyonghe

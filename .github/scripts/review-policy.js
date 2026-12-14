@@ -25,18 +25,144 @@ const POLICY = {
   // Who is qualified for which component, relative to the repository root.
   qualifiedFile: ".github/review-policy/qualified.txt",
   // A committer qualifies for a component once this many of their own commits
-  // on the default branch have touched it.
+  // on the default branch have touched it. The components named in
+  // `qualifyingCommitsFor` hold more than 50,000 lines, where 20 commits cover
+  // too little, so they ask for more.
   qualifyingCommits: 20,
+  qualifyingCommitsFor: {
+    "source/slang": 50,
+    "source/slang/semantic-checking": 50,
+  },
   // A commit that touches more files than this is a mechanical change, such as
   // a mass rename, and does not count toward qualification.
   mechanicalCommitFiles: 150,
   // Directories whose children are components of their own. Any other path
   // belongs to the component named by its first directory.
   componentParents: ["source/slang", "source", "tools"],
-  // The components that make up the compiler.
-  compilerRoots: ["source/slang", "source/core", "source/compiler-core"],
-  // An author qualified for this many compiler components counts as qualified
-  // for every component, except the ones in `specialistComponents`.
+  // `source/slang/ir-passes` holds too much unrelated code to know as a whole,
+  // so its files are divided into groups by what they do, and each group is a
+  // component of its own, such as `source/slang/ir-passes/autodiff`. An entry
+  // names a file without its extension, and an entry ending in `*` names every
+  // file that starts with it. The longest matching entry decides, and a file
+  // that no entry matches stays in the component of its directory.
+  groups: {
+    "source/slang/ir-passes": {
+      autodiff: [
+        "slang-ir-autodiff*",
+        "slang-ir-addr-inst-elimination",
+        "slang-ir-check-differentiability",
+        "slang-ir-expand-autodiff-parameter-contexts",
+        "slang-ir-translate",
+      ],
+      "dynamic-dispatch": [
+        "slang-ir-any-value*",
+        "slang-ir-bind-existentials",
+        "slang-ir-check-specialize-generic-with-existential",
+        "slang-ir-lower-dynamic-dispatch-insts",
+        "slang-ir-typeflow*",
+      ],
+      specialization: [
+        "slang-ir-specialize*",
+        "slang-ir-deduplicate-generic-children",
+        "slang-ir-defunctionalization",
+        "slang-ir-lower-expand-type",
+        "slang-ir-remove-unused-generic-param",
+      ],
+      "type-legalization": [
+        "slang-ir-legalize-types",
+        "slang-legalize-types",
+        "slang-ir-byte-address-legalize",
+        "slang-ir-cleanup-void",
+        "slang-ir-legalize-array-return-type",
+        "slang-ir-legalize-empty-array",
+        "slang-ir-legalize-local-resource-arrays",
+        "slang-ir-legalize-matrix-types",
+        "slang-ir-legalize-resource-globals",
+        "slang-ir-legalize-vector-types",
+        "slang-ir-lower-bit-cast",
+        "slang-ir-lower-buffer-element-type",
+        "slang-ir-lower-conditional-type",
+        "slang-ir-lower-enum-type",
+        "slang-ir-lower-optional-type",
+        "slang-ir-lower-reinterpret",
+        "slang-ir-lower-result-type",
+        "slang-ir-lower-tuple-types",
+        "slang-ir-extract-value-from-type",
+        "slang-ir-strip-legalization-insts",
+        "slang-ir-wrap-cbuffer-element",
+        "slang-ir-wrap-structured-buffers",
+      ],
+      optimization: [
+        "slang-ir-call-graph",
+        "slang-ir-dce",
+        "slang-ir-defer-buffer-load",
+        "slang-ir-dominators",
+        "slang-ir-fold-fieldwise-initialization",
+        "slang-ir-inline",
+        "slang-ir-liveness",
+        "slang-ir-loop-inversion",
+        "slang-ir-loop-unroll",
+        "slang-ir-peephole",
+        "slang-ir-propagate-func-properties",
+        "slang-ir-reachability",
+        "slang-ir-redundancy-removal",
+        "slang-ir-sccp",
+        "slang-ir-simplify-cfg",
+        "slang-ir-ssa",
+        "slang-ir-ssa-simplification",
+        "slang-ir-thread-switch-on-constant-phi",
+      ],
+      "backend-legalization": [
+        "slang-ir-collect-global-uniforms",
+        "slang-ir-cuda-immutable-load",
+        "slang-ir-early-raytracing-intrinsic-simplification",
+        "slang-ir-entry-point*",
+        "slang-ir-explicit-global-context",
+        "slang-ir-explicit-global-init",
+        "slang-ir-fix-entrypoint-callsite",
+        "slang-ir-float-non-uniform-resource-index",
+        "slang-ir-glsl-legalize",
+        "slang-ir-glsl-liveness",
+        "slang-ir-hlsl-legalize",
+        "slang-ir-legalize-binary-operator",
+        "slang-ir-legalize-composite-select",
+        "slang-ir-legalize-global-values",
+        "slang-ir-legalize-image-subscript",
+        "slang-ir-legalize-mesh-outputs",
+        "slang-ir-legalize-uniform-buffer-load",
+        "slang-ir-legalize-varying-params",
+        "slang-ir-lower-append-consume-structured-buffer",
+        "slang-ir-lower-combined-texture-sampler",
+        "slang-ir-lower-coopvec",
+        "slang-ir-lower-cpu-resource-types",
+        "slang-ir-lower-cuda-builtin-types",
+        "slang-ir-lower-dynamic-resource-heap",
+        "slang-ir-lower-glsl-ssbo-types",
+        "slang-ir-lower-out-parameters",
+        "slang-ir-mesh-output-reads",
+        "slang-ir-metal-legalize",
+        "slang-ir-optix-entry-point-uniforms",
+        "slang-ir-pytorch-cpp-binding",
+        "slang-ir-ray-tracing-legalize",
+        "slang-ir-resolve-texture-format",
+        "slang-ir-resolve-varying-input-ref",
+        "slang-ir-resource-selection-diagnostics",
+        "slang-ir-specialize-resource-selections",
+        "slang-ir-spirv-legalize",
+        "slang-ir-translate-global-varying-var",
+        "slang-ir-undo-param-copy",
+        "slang-ir-util-hlsl",
+        "slang-ir-vk-invert-y",
+        "slang-ir-wgsl-legalize",
+      ],
+    },
+  },
+  // The components of the compiler itself are `source/slang` and the components
+  // below it, other than the ones in `notCompiler`. Being qualified for
+  // `generalistComponents` of them makes an author a generalist, who counts as
+  // qualified for every component except the ones in `specialistComponents`.
+  compilerRoot: "source/slang",
+  notCompiler: ["source/slang/language-server"],
   generalistComponents: 8,
   specialistComponents: [".github"],
   // A change to one of these paths always needs a review: the public API, the
@@ -78,18 +204,35 @@ const HASH_COMMENTS = [".py", ".sh", ".yml", ".yaml", ".cmake", ".toml", ".ps1"]
 // Returns the component a path belongs to, for example `source/slang/ir-passes`
 // for a file below that directory and `tests` for any test.
 function componentOf(filePath) {
-  const dirs = filePath.split("/").slice(0, -1);
+  const parts = filePath.split("/");
+  const dirs = parts.slice(0, -1);
   if (dirs.length === 0) return "(root)";
   let depth = 1;
   for (const parent of POLICY.componentParents) {
     const parentDepth = parent.split("/").length;
     if (dirs.slice(0, parentDepth).join("/") === parent) depth = Math.max(depth, parentDepth + 1);
   }
-  return dirs.slice(0, depth).join("/");
+  const directory = dirs.slice(0, depth).join("/");
+  const group = groupOf(POLICY.groups[directory], parts[parts.length - 1].split(".")[0]);
+  return group ? `${directory}/${group}` : directory;
+}
+
+// Returns the group whose longest entry matches the file name `stem`, if any.
+function groupOf(groups, stem) {
+  let best = null;
+  let bestLength = 0;
+  for (const [group, entries] of Object.entries(groups || {})) {
+    for (const entry of entries) {
+      const matches = entry.endsWith("*") ? stem.startsWith(entry.slice(0, -1)) : stem === entry;
+      if (matches && entry.length > bestLength) [best, bestLength] = [group, entry.length];
+    }
+  }
+  return best;
 }
 
 function isCompilerComponent(component) {
-  return POLICY.compilerRoots.some((root) => component === root || component.startsWith(root + "/"));
+  const root = POLICY.compilerRoot;
+  return (component === root || component.startsWith(root + "/")) && !POLICY.notCompiler.includes(component);
 }
 
 // Parses the qualified list into a map from each component to its logins.
@@ -169,7 +312,8 @@ function countCommitsPerComponent(history, authorShas) {
 function addQualified(qualified, history, shasByLogin, existingComponents) {
   for (const [login, shas] of shasByLogin) {
     for (const [component, count] of countCommitsPerComponent(history, shas)) {
-      if (count < POLICY.qualifyingCommits || !existingComponents.has(component)) continue;
+      const needed = POLICY.qualifyingCommitsFor[component] || POLICY.qualifyingCommits;
+      if (count < needed || !existingComponents.has(component)) continue;
       if (isListed(qualified, component, login)) continue;
       if (!qualified.has(component)) qualified.set(component, new Set());
       qualified.get(component).add(login);

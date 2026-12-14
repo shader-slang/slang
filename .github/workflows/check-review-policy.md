@@ -45,14 +45,33 @@ component named by its first directory, such as `tests`, `docs` or `.github`.
 Files directly in `source/slang` form the component `source/slang`, and files in
 the repository root form `(root)`.
 
+`source/slang/ir-passes` holds too much unrelated code to know as a whole, so
+its files are divided into groups by what they do, and each group is a component
+of its own:
+
+| Component                                     | Files                                                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `source/slang/ir-passes/autodiff`             | `slang-ir-autodiff*` and the passes that only automatic differentiation uses                     |
+| `source/slang/ir-passes/dynamic-dispatch`     | The typeflow and any-value passes, and the binding and checking of existential types             |
+| `source/slang/ir-passes/specialization`       | `slang-ir-specialize*`, defunctionalization, and the clean-up of generics                        |
+| `source/slang/ir-passes/type-legalization`    | `slang-ir-legalize-types`, buffer element types, and the lowering of optional, tuple, enum types |
+| `source/slang/ir-passes/optimization`         | SSA construction, DCE, SCCP, inlining, peephole, CFG simplification and the loop passes          |
+| `source/slang/ir-passes/backend-legalization` | The per-target legalization passes, entry-point and varying-parameter handling                   |
+| `source/slang/ir-passes`                      | Every other pass                                                                                 |
+
+The files of each group are listed in `POLICY.groups` in `review-policy.js`. A
+new pass belongs to `source/slang/ir-passes` until a group lists it.
+
 Two details keep rule 2 from asking for reviews that add nothing:
 
 - A file the pull request adds needs no qualification, because it has no earlier
   state to know.
-- An author qualified for 8 of the compiler's components (`source/slang`,
-  `source/slang/*`, `source/core`, `source/compiler-core`) counts as qualified
-  for every component except `.github`. Without this, the people who know the
-  compiler best would need a review for a small edit to a tool or an example.
+- An author qualified for 8 of the compiler's components counts as qualified for
+  every component except `.github`. The compiler's components are `source/slang`
+  and the components below it, without `source/slang/language-server`.
+  Supporting code such as `source/core`, the tools and the tests earns no credit
+  toward the 8. Without this rule, the people who know the compiler best would
+  need a review for a small edit to a tool or an example.
 
 ### The qualified list
 
@@ -62,8 +81,10 @@ request that changes the file always needs a review, so nobody can add
 themselves unseen.
 
 A committer qualifies for a component once 20 of their own commits on `master`
-have touched it. Run this from a full clone of `master` to add everyone who has
-qualified since the last update, then open a pull request with the result:
+have touched it. `source/slang` and `source/slang/semantic-checking` hold more
+than 50,000 lines each, where 20 commits cover too little, so they ask for 50.
+Run this from a full clone of `master` to add everyone who has qualified since
+the last update, then open a pull request with the result:
 
 ```bash
 node .github/scripts/review-policy.js --repo shader-slang/slang --update-qualified

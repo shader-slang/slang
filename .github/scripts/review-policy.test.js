@@ -59,10 +59,36 @@ test("componentOf names a component by its leading directories", () => {
   assert.strictEqual(componentOf("CMakeLists.txt"), "(root)");
 });
 
-test("isCompilerComponent covers the compiler roots and their children", () => {
-  for (const component of ["source/slang", "source/slang/ir", "source/core", "source/compiler-core"])
+test("componentOf puts a grouped file into the group with the longest matching entry", () => {
+  const inPasses = (name) => componentOf(`source/slang/ir-passes/${name}`);
+  assert.strictEqual(inPasses("slang-ir-autodiff.h"), "source/slang/ir-passes/autodiff");
+  assert.strictEqual(inPasses("slang-ir-autodiff-fwd.cpp"), "source/slang/ir-passes/autodiff");
+  assert.strictEqual(inPasses("slang-ir-translate.cpp"), "source/slang/ir-passes/autodiff");
+  assert.strictEqual(
+    inPasses("slang-ir-translate-global-varying-var.cpp"),
+    "source/slang/ir-passes/backend-legalization",
+  );
+  assert.strictEqual(inPasses("slang-ir-specialize-arrays.cpp"), "source/slang/ir-passes/specialization");
+  assert.strictEqual(
+    inPasses("slang-ir-specialize-resource-selections.cpp"),
+    "source/slang/ir-passes/backend-legalization",
+  );
+  assert.strictEqual(inPasses("slang-ir-ssa.cpp"), "source/slang/ir-passes/optimization");
+  assert.strictEqual(inPasses("slang-ir-ssa-register-allocate.cpp"), "source/slang/ir-passes");
+  assert.strictEqual(inPasses("slang-ir-link.cpp"), "source/slang/ir-passes");
+});
+
+test("isCompilerComponent covers source/slang and the components below it", () => {
+  for (const component of ["source/slang", "source/slang/ir", "source/slang/ir-passes/autodiff"])
     assert.ok(isCompilerComponent(component), component);
-  for (const component of ["source/slang-rt", "tools/slang-test", "tests"])
+  for (const component of [
+    "source/slang/language-server",
+    "source/core",
+    "source/compiler-core",
+    "source/slang-rt",
+    "tools/slang-test",
+    "tests",
+  ])
     assert.ok(!isCompilerComponent(component), component);
 });
 
@@ -143,6 +169,18 @@ test("addQualified lists a login once its commits reach the threshold", () => {
   const qualified = addQualified(new Map(), history, shas, existing);
   assert.deepStrictEqual([...qualified.keys()], ["source/slang/ir"]);
   assert.deepStrictEqual([...qualified.get("source/slang/ir")], ["dev"]);
+});
+
+test("addQualified asks a large component for more commits", () => {
+  const component = "source/slang/semantic-checking";
+  const needed = POLICY.qualifyingCommitsFor[component];
+  assert.ok(needed > POLICY.qualifyingCommits);
+  const history = Array.from({ length: needed }, (_, i) => ({ sha: `s${i}`, paths: [`${component}/x.cpp`] }));
+  const allShas = history.map((commit) => commit.sha);
+  const listed = (shas) =>
+    addQualified(new Map(), history, new Map([["dev", new Set(shas)]]), new Set([component])).has(component);
+  assert.strictEqual(listed(allShas.slice(1)), false);
+  assert.strictEqual(listed(allShas), true);
 });
 
 test("addQualified keeps the entries that are already listed", () => {
