@@ -11,11 +11,14 @@
 //   node .github/scripts/review-policy.js --repo <owner/name> --pr <number>
 //       [--approve-as <login>] [--dry-run]
 //   node .github/scripts/review-policy.js --repo <owner/name> --update-qualified
+//       [--progress <directory>]
 //
 // The first form evaluates a pull request against the checked-in list of who is
 // qualified for which component. The second form adds to that list everyone the
 // history of HEAD now qualifies, and prints the description of the pull request
-// that proposes the additions. It needs a full clone of the default branch.
+// that proposes the additions. With --progress it also writes, into the given
+// directory, one page per committer that says how far they are from qualifying
+// for more components. It needs a full clone of the default branch.
 // --approve-as needs the token of that account in REVIEW_POLICY_APPROVE_TOKEN.
 //
 // No deps. `gh` supplies the API, authenticated by GH_TOKEN, and `git` supplies
@@ -365,14 +368,104 @@ function countCommitsPerComponent(history, authorShas) {
 function addQualified(qualified, history, shasByLogin, existingComponents) {
   for (const [login, shas] of shasByLogin) {
     for (const [component, count] of countCommitsPerComponent(history, shas)) {
-      const needed = POLICY.qualifyingCommitsFor[component] || POLICY.qualifyingCommits;
-      if (count < needed || !existingComponents.has(component)) continue;
+      if (count < commitsNeeded(component) || !existingComponents.has(component)) continue;
       if (isListed(qualified, component, login) || isListed(qualified, component, `!${login}`)) continue;
       if (!qualified.has(component)) qualified.set(component, new Set());
       qualified.get(component).add(login);
     }
   }
   return qualified;
+}
+
+// Returns the number of an author's commits that qualifies them for `component`.
+function commitsNeeded(component) {
+  return POLICY.qualifyingCommitsFor[component] || POLICY.qualifyingCommits;
+}
+
+// Lists the components that `login` has commits in and that neither list nor
+// exclude the login, nearest to qualifying first. `counts` maps a component to
+// the number of the login's commits that touched it.
+function listProgress(qualified, login, counts) {
+  return [...counts]
+    .filter(([component]) => !isListed(qualified, component, login) && !isListed(qualified, component, `!${login}`))
+    .map(([component, commits]) => ({ component, commits, needed: commitsNeeded(component) }))
+    .sort((a, b) => b.commits / b.needed - a.commits / a.needed || (a.component < b.component ? -1 : 1));
+}
+
+// Renders the progress page of one committer: the components that list the
+// login, and how many commits the login has in each of the others. `counts`
+// maps a component to the number of the login's commits that touched it.
+function renderProgressPage(qualified, login, counts, footer) {
+  const listed = [...qualified.keys()].filter((component) => isListed(qualified, component, login)).sort();
+  const generalist = isGeneralist(qualified, login);
+  const exceptions = codeList(POLICY.specialistComponents);
+  const lines = [
+    `# Review policy: progress of \`${login}\``,
+    "",
+    listed.length
+      ? `\`${login}\` is listed for ${listed.length} components, ` +
+        `${countCompilerComponents(qualified, login)} of them compiler components: ${codeList(listed)}.`
+      : `\`${login}\` is not listed for a component yet.`,
+    "",
+    generalist
+      ? `\`${login}\` is a generalist, and so is qualified for every component but ${exceptions}.`
+      : `A generalist is listed for ${POLICY.generalistComponents} compiler components, with ` +
+        `${codeList(POLICY.generalistRequired)} among them. A generalist is qualified for every ` +
+        `component but ${exceptions}, and only a generalist is qualified for ` +
+        `${codeList(POLICY.generalistOnly)}.`,
+    "",
+  ];
+  // A generalist has nothing left to qualify for but the specialist components.
+  const progress = listProgress(qualified, login, counts).filter(
+    ({ component }) => !generalist || POLICY.specialistComponents.includes(component),
+  );
+  if (progress.length)
+    lines.push(
+      "## Components that do not list the account",
+      "",
+      "| Component | Compiler component | Commits on the default branch | Commits needed |",
+      "| --- | --- | --- | --- |",
+      ...progress.map(
+        ({ component, commits, needed }) =>
+          `| \`${component}\` | ${isCompilerComponent(component) ? "yes" : "no"} | ${commits} | ${needed} |`,
+      ),
+      "",
+      "The weekly update of the list proposes a component once its commits are enough.",
+      "",
+    );
+  lines.push(footer, "");
+  return lines.join("\n");
+}
+
+// Renders the index of the progress pages, with one link per login.
+function renderProgressIndex(logins, footer) {
+  return [
+    "# Review policy: progress",
+    "",
+    "Each committer has a page that says which components list them, and how many commits they " +
+      "have in each of the others:",
+    "",
+    ...[...logins].sort(byName).map((login) => `- [\`${login}\`](${login}.md)`),
+    "",
+    footer,
+    "",
+  ].join("\n");
+}
+
+// Counts the compiler components that list `login`.
+function countCompilerComponents(qualified, login) {
+  return [...qualified.keys()]
+    .filter(isCompilerComponent)
+    .filter((component) => isListed(qualified, component, login)).length;
+}
+
+// Tells whether `login` is a generalist: listed for enough compiler components,
+// with every required one among them.
+function isGeneralist(qualified, login) {
+  return (
+    countCompilerComponents(qualified, login) >= POLICY.generalistComponents &&
+    POLICY.generalistRequired.every((component) => isListed(qualified, component, login))
+  );
 }
 
 // Returns "test", "doc" or "code" for a changed path.
@@ -472,9 +565,7 @@ function evaluate({
   standingApprovers = [],
 }) {
   const isQualified = (component) => isListed(qualified, component, author);
-  const compilerComponents = [...qualified.keys()].filter(isCompilerComponent).filter(isQualified).length;
-  const generalist =
-    compilerComponents >= POLICY.generalistComponents && POLICY.generalistRequired.every(isQualified);
+  const generalist = isGeneralist(qualified, author);
 
   // A file the pull request adds has no earlier state to know. A renamed file
   // is judged by the component it comes from.
@@ -542,7 +633,7 @@ function evaluate({
     needsReview: !exempt && carriedFrom.length === 0,
     rules,
     addedCodeLines,
-    compilerComponents,
+    compilerComponents: countCompilerComponents(qualified, author),
   };
 }
 
@@ -703,8 +794,9 @@ function postComment(repo, number, body) {
   else run("gh", ["api", "-X", "POST", `repos/${repo}/issues/${number}/comments`, "--input", "-"], payload);
 }
 
-// Rewrites the qualified list with everyone the history of HEAD now qualifies.
-function updateQualified(repo) {
+// Reads the history of HEAD in the form `parseHistory` gives it, and the
+// components that exist in HEAD.
+function readHistory() {
   const history = parseHistory(run("git", [
     "-c", "core.quotePath=false", "log", "--no-merges", "-M", "--name-status", "--format=@%H", "HEAD",
   ]));
@@ -714,22 +806,62 @@ function updateQualified(repo) {
       .filter(Boolean)
       .map(componentOf),
   );
-  const branch = run("gh", ["api", `repos/${repo}`, "--jq", ".default_branch"]).trim();
+  return { history, existingComponents };
+}
+
+function readDefaultBranch(repo) {
+  return run("gh", ["api", `repos/${repo}`, "--jq", ".default_branch"]).trim();
+}
+
+// Returns the commits on `branch` that GitHub attributes to the account
+// `login`, which it does by the e-mail addresses registered on the account.
+function readAuthorShas(repo, branch, login) {
+  return new Set(ghLines(`repos/${repo}/commits?author=${login}&sha=${branch}&per_page=100`, ".[].sha"));
+}
+
+// Writes into `directory` one progress page per committer, named after the
+// login, and an index of them. The pages describe `qualified`, the list as it
+// is checked in, so a component that the update is about to propose still
+// shows as not listed.
+function writeProgressPages(directory, repo, branch, qualified, history, shasByLogin, existingComponents) {
+  const commit = run("git", ["rev-parse", "--short", "HEAD"]).trim();
+  const footer =
+    `Updated on ${new Date().toISOString().slice(0, 10)} from commit \`${commit}\`. The rules are in ` +
+    `[${path.basename(POLICY_DOC)}](https://github.com/${repo}/blob/${branch}/${POLICY_DOC}).`;
+  fs.mkdirSync(directory, { recursive: true });
+  for (const [login, shas] of shasByLogin) {
+    const counts = [...countCommitsPerComponent(history, shas)].filter(([component]) =>
+      existingComponents.has(component),
+    );
+    fs.writeFileSync(
+      path.join(directory, `${login}.md`),
+      renderProgressPage(qualified, login, new Map(counts), footer),
+    );
+  }
+  fs.writeFileSync(path.join(directory, "README.md"), renderProgressIndex([...shasByLogin.keys()], footer));
+}
+
+// Rewrites the qualified list with everyone the history of HEAD now qualifies,
+// and prints the description of the pull request that proposes the additions.
+// With `progressDirectory`, it also writes the committers' progress pages
+// there.
+function updateQualified(repo, progressDirectory) {
+  const { history, existingComponents } = readHistory();
+  const branch = readDefaultBranch(repo);
   // Only an account with write access can be exempt from review, so only those
-  // accounts are listed. GitHub attributes a commit to an account by the e-mail
-  // addresses registered on it.
+  // accounts are listed.
   const shasByLogin = new Map();
   const committers = ghLines(
     `repos/${repo}/collaborators?per_page=100`,
     '.[] | select(.type == "User" and .permissions.push) | .login',
   );
-  for (const login of committers)
-    shasByLogin.set(
-      login,
-      new Set(ghLines(`repos/${repo}/commits?author=${login}&sha=${branch}&per_page=100`, ".[].sha")),
-    );
+  for (const login of committers) shasByLogin.set(login, readAuthorShas(repo, branch, login));
   const file = path.join(REPO_ROOT, POLICY.qualifiedFile);
   const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  if (progressDirectory)
+    writeProgressPages(
+      progressDirectory, repo, branch, parseQualified(text), history, shasByLogin, existingComponents,
+    );
   const qualified = addQualified(parseQualified(text), history, shasByLogin, existingComponents);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, renderQualified(qualified));
@@ -743,15 +875,17 @@ function main(argv) {
     else if (argv[i] === "--pr") options.pr = argv[++i];
     else if (argv[i] === "--dry-run") options.dryRun = true;
     else if (argv[i] === "--update-qualified") options.update = true;
+    else if (argv[i] === "--progress") options.progress = argv[++i];
     else if (argv[i] === "--approve-as") options.approver = argv[++i];
     else throw new Error(`unknown argument: ${argv[i]}`);
   }
-  if (!options.repo || (!options.update && !/^\d+$/.test(options.pr || "")))
+  const valid = options.update ? !options.pr : /^\d+$/.test(options.pr || "") && !options.progress;
+  if (!options.repo || !valid)
     throw new Error(
       "usage: review-policy.js --repo <owner/name> " +
-        "(--pr <number> [--approve-as <login>] [--dry-run] | --update-qualified)",
+        "(--pr <number> [--approve-as <login>] [--dry-run] | --update-qualified [--progress <directory>])",
     );
-  if (options.update) return updateQualified(options.repo);
+  if (options.update) return updateQualified(options.repo, options.progress);
 
   const input = loadInput(options.repo, options.pr);
   if (input.superseded) {
@@ -779,6 +913,9 @@ module.exports = {
   parseHistory,
   countCommitsPerComponent,
   addQualified,
+  listProgress,
+  renderProgressPage,
+  renderProgressIndex,
   renderUpdate,
   classifyFile,
   isCommentLine,

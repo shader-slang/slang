@@ -15,6 +15,9 @@ const {
   parseHistory,
   countCommitsPerComponent,
   addQualified,
+  listProgress,
+  renderProgressPage,
+  renderProgressIndex,
   renderUpdate,
   classifyFile,
   isCommentLine,
@@ -212,6 +215,51 @@ test("addQualified leaves out a login that the component excludes", () => {
   // The excluding line does not list the login either.
   const files = [{ filename: `${component}/x.cpp`, status: "modified", patch: "@@\n+int x;" }];
   assert.strictEqual(evaluate(input({ files, qualified })).rules[1].reason, `not listed for \`${component}\``);
+});
+
+test("listProgress orders the components that do not list the login by how near they are", () => {
+  const qualified = new Map([
+    ["tests", new Set(["Dev"])],
+    ["docs", new Set(["!dev"])],
+  ]);
+  const large = "source/slang/semantic-checking";
+  const counts = new Map([
+    ["tests", 40],
+    ["docs", 40],
+    ["source/slang/ir", 5],
+    [large, POLICY.qualifyingCommitsFor[large] / 2],
+  ]);
+  assert.deepStrictEqual(listProgress(qualified, "dev", counts), [
+    { component: large, commits: POLICY.qualifyingCommitsFor[large] / 2, needed: POLICY.qualifyingCommitsFor[large] },
+    { component: "source/slang/ir", commits: 5, needed: POLICY.qualifyingCommits },
+  ]);
+});
+
+test("renderProgressPage shows what lists the login and the commits toward the rest", () => {
+  const qualified = qualifiedFor("dev", ["source/slang/ir", "tests"]);
+  const page = renderProgressPage(qualified, "dev", new Map([["source/slang/ast", 12], ["docs", 3]]), "Updated.");
+  assert.match(page, /^# Review policy: progress of `dev`\n/);
+  assert.match(page, /listed for 2 components, 1 of them compiler components: `source\/slang\/ir`, `tests`\./);
+  assert.match(page, /A generalist is listed for 8 compiler components, with `source\/slang\/semantic-checking`/);
+  assert.match(page, /only a generalist is qualified for `source\/slang\/emission`\./);
+  assert.match(page, /\n\| `source\/slang\/ast` \| yes \| 12 \| 20 \|\n\| `docs` \| no \| 3 \| 20 \|\n/);
+  assert.match(page, /\nUpdated\.\n$/);
+  assert.match(renderProgressPage(new Map(), "new", new Map(), "Updated."), /`new` is not listed for a component yet\./);
+});
+
+test("renderProgressPage shows a generalist only the specialist components left", () => {
+  const others = Array.from({ length: POLICY.generalistComponents }, (_, i) => `source/slang/c${i}`);
+  const qualified = qualifiedFor("dev", [...POLICY.generalistRequired, ...others]);
+  const counts = new Map([[".github", 4], ["docs", 3]]);
+  const page = renderProgressPage(qualified, "dev", counts, "Updated.");
+  assert.match(page, /`dev` is a generalist, and so is qualified for every component but `\.github`\./);
+  assert.match(page, /\n\| `\.github` \| no \| 4 \| 20 \|\n/);
+  assert.doesNotMatch(page, /`docs`/);
+});
+
+test("renderProgressIndex links the page of every login", () => {
+  const index = renderProgressIndex(["zed", "Amy"], "Updated.");
+  assert.match(index, /\n- \[`Amy`\]\(Amy\.md\)\n- \[`zed`\]\(zed\.md\)\n/);
 });
 
 test("renderUpdate names the logins that an update adds to each component", () => {

@@ -5,7 +5,7 @@ request could merge without a human review, and why not when it could not.
 `.github/scripts/review-policy.js` implements the rules,
 `.github/review-policy/qualified.txt` records who is qualified for which
 component, and `update-review-policy.yml` proposes additions to that list every
-week.
+week and publishes each committer's [progress](#progress) toward it.
 
 By default the workflow only reports. It does not approve a pull request, and it
 is not a required check, so it changes nothing about how a pull request merges.
@@ -125,7 +125,8 @@ open, the workflow opens no other, so the reviewers decide when the list
 changes. `gh workflow run update-review-policy.yml` runs the update at once.
 
 The same update can be made by hand from a full clone of `master`. This command
-rewrites `qualified.txt` and prints the description of the pull request:
+rewrites `qualified.txt` and prints the description of the pull request. With
+`--progress <directory>` it also writes the [progress](#progress) pages there:
 
 ```bash
 node .github/scripts/review-policy.js --repo shader-slang/slang --update-qualified
@@ -134,6 +135,22 @@ node .github/scripts/review-policy.js --repo shader-slang/slang --update-qualifi
 To keep a committer off a component that their commits qualify them for, give
 the component the line `!login`. The update then leaves that login out. The
 reviewer of an update can make this edit in the pull request itself.
+
+### Progress
+
+Every committer has a page that says which components list them, and how many
+commits they have in each component that does not, next to the number it asks
+for. The same workflow rewrites the pages every Monday, on the branch
+`review-policy-progress`:
+
+- `https://github.com/shader-slang/slang/blob/review-policy-progress/<login>.md`
+  is the page of one committer.
+- `https://github.com/shader-slang/slang/tree/review-policy-progress` lists the
+  pages.
+
+The pages are computed from the same history as the update, so a component whose
+commits are enough is in the next update. The comment on a pull request does
+not repeat them.
 
 The update works as follows:
 
