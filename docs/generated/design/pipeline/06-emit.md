@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-02T20:05:51Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 6d61a0c555cb971c2572a94ab5ecb069df4bd3740e86f2deefeb31ffb4f076aa
+generated_at: 2026-12-14T23:14:05Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: efe3d0257766dce0c6e426b2ff880511b64acb60f63e25d5ec7e2da4021c5891
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -19,7 +19,7 @@ modifying a target backend.
 
 - **Input**: a linked, specialized, and target-lowered `IRModule`
   produced by `linkAndOptimizeIR`
-  ([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 1015)
+  ([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 1112)
   for one `TargetRequest`. Note that direct SPIR-V is not fully
   legalized at this boundary: `linkAndOptimizeIR` returns first, and
   `emitSPIRVFromIR` then runs `legalizeIRForSPIRV` itself immediately
@@ -44,8 +44,9 @@ The **outer** level picks the emit path for a `CodeGenTarget`. It lives
 in [slang-code-gen.cpp](../../../../source/slang/slang-code-gen.cpp).
 `CodeGenContext::emitEntryPoints` splits the targets into the textual
 ones (`HLSL`, `GLSL`, `Metal`, `WGSL`, the C/C++/CUDA source and header
-variants, `PyTorchCppBinding`), which go to `emitEntryPointsSource`, and
-the binary / host ones, which go to `CodeGenContext::_emitEntryPoints`.
+variants including `HostCPPSource`, `PyTorchCppBinding`), which go to
+`emitEntryPointsSource`, and the binary / host ones, which go to
+`CodeGenContext::_emitEntryPoints`.
 That second switch routes SPIR-V to `emitSPIRVForEntryPointsDirectly`
 when `shouldEmitSPIRVDirectly()` is set, the CPU targets to
 `emitLLVMForEntryPoints` when `isCPUTargetViaLLVM`,
@@ -55,14 +56,25 @@ downstream disassembly, and everything else to
 `emitWithDownstreamForEntryPoints` — which itself emits source first,
 via `emitEntryPointsSource`, and then hands it to DXC / FXC / glslang /
 the Metal toolchain. The three direct entry points are defined in
-[slang-emit.cpp](../../../../source/slang/slang-emit.cpp) at lines 3774,
-3862, and 3819 respectively; each calls `linkAndOptimizeIR` itself.
+[slang-emit.cpp](../../../../source/slang/slang-emit.cpp) at lines 4009,
+4097, and 4054 respectively; each calls `linkAndOptimizeIR` itself.
+
+With `-validate-with-downstream-compiler`, the textual arm of
+`CodeGenContext::emitEntryPoints` also hands the emitted source to
+`validateEmittedSourceWithDownstream`, which compiles it with the
+downstream compiler that matches the target (for example Metal source
+to `metallib`) and fails the compile on its errors. It reuses the source
+the user gets rather than emitting again, so IR-pass diagnostics are not
+reported twice. The binary / host arm instead rejects the option for the
+targets that Slang itself produces (`HostVM`, the LLVM IR targets and
+CPU binaries emitted through LLVM), because no downstream tool checks
+them.
 
 The **inner** level picks the source emitter for textual output.
 `emitEntryPointsSource` either passes user source straight through (for
 pass-through compilation) or calls
 `CodeGenContext::emitEntryPointsSourceFromIR`
-([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 2968 at
+([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 3197 at
 `source_commit`). That function:
 
 1. Resolves `LineDirectiveMode` (GLSL targets default to
@@ -98,7 +110,7 @@ The `#include`s at the top of
 [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) pull in the
 header-backed emit helpers used by this file (C-like subclasses, LLVM,
 VM, Torch, Slang round-trip). Direct SPIR-V is not header-included here;
-it is wired via the `emitSPIRVFromIR` forward declaration (line 3218)
+it is wired via the `emitSPIRVFromIR` forward declaration (line 3449)
 and implemented in
 [slang-emit-spirv.cpp](../../../../source/slang/emission/slang-emit-spirv.cpp).
 
@@ -165,7 +177,7 @@ and
 
 The natively emitted blob is already a complete module, so
 `createArtifactFromIR`
-([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 3528)
+([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 3763)
 decides up front whether any downstream (`slang-glslang` /
 SPIRV-Tools) work is needed at all, and only loads that compiler when
 it is. The three conditions are: an optimization level above
@@ -184,8 +196,9 @@ preset.
 [slang-emit-metal.h](../../../../source/slang/emission/slang-emit-metal.h) /
 [slang-emit-metal.cpp](../../../../source/slang/emission/slang-emit-metal.cpp).
 Emits Metal Shading Language. The inline builtin snippets it injects
-through `ensurePrelude` (matrix `fmod`, matrix / vector reshape,
-`simdgroup_matrix` ops, logging) are the
+through `ensurePrelude` (matrix `fmod` and component-wise multiply,
+matrix / vector reshape, `simdgroup_matrix` ops, logging, and the
+`_slang_textureFence` helper behind `kIROp_MetalTextureFence`) are the
 `kMetalBuiltinPrelude*` strings in
 [slang-emit-metal-prelude.cpp](../../../../source/slang/emission/slang-emit-metal-prelude.cpp).
 `MetalSourceEmitter` does not create its `MetalExtensionTracker`; it
@@ -195,6 +208,11 @@ records — the minimum Metal language version via
 `requireMetalLanguageVersion`, and `requireLogging` for the `os_log`
 path used by `kIROp_Printf` — survive past emission for the
 downstream Metal compile.
+
+A read-only structured or byte-address buffer is emitted as a pointer to
+`const` (`const T device*`), so Metal knows the shader never writes it;
+`emitTempModifiers` adds `const` to a temporary that holds an address
+into such a buffer.
 
 ### WGSL
 
@@ -221,13 +239,29 @@ and
 The runtime support that emitted C++ links against lives in
 [source/slang-rt/](../../../../source/slang-rt).
 
+This backend is also the one that can hold class instances. After
+`insertExplicitOwnership` (see [05-ir-passes.md](05-ir-passes.md)),
+`tryEmitInstExprImpl` turns the reference-count instructions into
+prelude calls: `Retain` and `Release` become `slang_retainObject` /
+`slang_releaseObject<Class, &destroyFunc>` (or the `...ComObject`
+variants when the operand is a COM interface reference), `AllocObj`
+becomes `slang_allocObject<Class>`, and `FreeObject`, `BeginDeinit` and
+`EndDeinit` map to `slang_freeObject`, `slang_beginDeinit` and
+`slang_endDeinit`. A class reference is emitted as a raw pointer to the
+instance (`ClassRefType`). Because `emitModuleImpl` emits global
+variables before function definitions,
+`_emitForwardDeclarationsOfGlobalVarInitializerCallees` forward-declares
+every function that a global initializer calls, and
+`emitFunctionPreambleImpl` gives a defined, non-exported function
+`static` linkage on both the declaration and the definition.
+
 A compute entry point is not emitted as one function. The `IRFunc`
 itself becomes an internal workhorse emitted under a `_`-prefixed name
 (`_main_N`), because its signature cannot service a general-purpose
 call
 ([slang-emit-cpp.cpp](../../../../source/slang/emission/slang-emit-cpp.cpp)
-line 1003). After the module body, three `SLANG_PRELUDE_EXPORT` shims
-are emitted around it (gated on `Stage::Compute` at line 2417), all sharing the signature
+line 1028). After the module body, three `SLANG_PRELUDE_EXPORT` shims
+are emitted around it (gated on `Stage::Compute` at line 2589), all sharing the signature
 `(varyingInput, void* entryPointParams, void* globalParams)`:
 `main_N_Thread` runs one thread, `main_N_Group` runs one thread group,
 and `main_N` runs a whole dispatch range. That triple is the surface a
@@ -245,7 +279,7 @@ Emits CUDA source. Prelude:
 Module-scope shader parameters do not survive as CUDA globals. On the
 targets that pack ordinary uniforms — CPU and CUDA — they are
 collected into a single `GlobalParams` struct before emission
-([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 1368;
+([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 1477;
 the pass is `collectGlobalUniformParameters`, see
 [05-ir-passes.md](05-ir-passes.md)), and
 `CUDASourceEmitter::emitParameterGroupImpl` writes that struct out as
@@ -253,13 +287,16 @@ the pass is `collectGlobalUniformParameters`, see
 by a `#define` redirecting the original parameter name to
 `(&SLANG_globalParams)`
 ([slang-emit-cuda.cpp](../../../../source/slang/emission/slang-emit-cuda.cpp)
-line 421). A `RWStructuredBuffer` global therefore appears in the
+lines 423-434). A `RWStructuredBuffer` global therefore appears in the
 emitted CUDA as a field of `SLANG_globalParams`, not as a variable of
-its own. `emitFunctionPreambleImpl` (line 467) qualifies an entry
+its own. `emitFunctionPreambleImpl` (line 478) qualifies an entry
 point `extern "C" __global__` (or `extern "C" __device__` for a
-`Callable` entry point, line 479); a non-entry-point function carrying a
+`Callable` entry point, line 492); a non-entry-point function carrying a
 CUDA kernel or host decoration gets `__global__` or `__host__`
-(lines 491-497), and every other function `__device__`.
+(lines 502-508), and every other function `__device__`. A type with an
+`IRAlignmentDecoration` gets `__align__(N)` after its keyword
+(`emitPostKeywordTypeAttributesImpl`), and the cooperative-vector paths
+mark the extension tracker with `requireOptiX`.
 
 ### Torch
 
@@ -301,13 +338,13 @@ Both command-line surfaces reach that check the same way:
 `-target slangvm` maps to `CodeGenTarget::HostVM`, whose arm of
 `CodeGenContext::_emitEntryPoints` calls `emitHostVMCode`
 ([slang-code-gen.cpp](../../../../source/slang/slang-code-gen.cpp)
-line 1201), and `slangi` compiles through that same target. What
+line 1258), and `slangi` compiles through that same target. What
 differs is the entry point reaching the emitter:
 `ByteCodeEmitter::emitEntryPoints` emits only entry points whose stage
 is `Stage::Dispatch` — the host stage `slangi` asks for — and skips
 every other stage
 ([slang-emit-vm.cpp](../../../../source/slang/emission/slang-emit-vm.cpp) line
-1353). A shader-stage entry point compiled with `-target slangvm`
+1354). A shader-stage entry point compiled with `-target slangvm`
 therefore contributes no functions, nothing references the global
 parameter, and the diagnostic never fires.
 
@@ -378,7 +415,7 @@ into. Its features (visible in the header):
   file-name form of the directive. `None` and `SourceMap` emit no
   directive at all
   ([slang-emit-source-writer.cpp](../../../../source/slang/emission/slang-emit-source-writer.cpp)
-  lines 419 and 474).
+  lines 429 and 474).
 - A `SourceMap` companion for source-mapping debug information.
 
 ## Operator precedence and parenthesization
@@ -397,7 +434,7 @@ binary or unary operator.
 
 The forcing looks at both sides of the pair
 ([slang-emit-c-like.cpp](../../../../source/slang/emission/slang-emit-c-like.cpp)
-line 760): an operand whose own operator is in that set is
+line 763): an operand whose own operator is in that set is
 parenthesized whenever the outer context binds tighter than
 assignment, and *every* operand of an outer operator in that set is
 parenthesized whatever its own precedence. Combinations outside the
@@ -455,7 +492,7 @@ prelude arrives as text, and that text is only an
 `#pragma pack_matrix(...)` a reader sees at the top of it comes from
 `HLSLSourceEmitter::emitFrontMatterImpl`
 ([slang-emit-hlsl.cpp](../../../../source/slang/emission/slang-emit-hlsl.cpp)
-line 2534), not from the prelude.
+lines 2639-2642), not from the prelude.
 
 GLSL, Metal, WGSL, and SPIR-V have no `prelude/` header; the built-in
 vocabulary they rely on is emitted from their own backend files, as with
@@ -478,7 +515,7 @@ build systems to track header / module dependencies.
 ## Adding a new backend
 
 1. Add `slang-emit-<target>.{h,cpp}` under
-   [source/slang/](../../../../source/slang). For a textual target,
+   [source/slang/emission/](../../../../source/slang/emission). For a textual target,
    subclass `CLikeSourceEmitter`.
 2. Register the new backend in both dispatchers. For a textual target,
    add the arm in `emitEntryPointsSourceFromIR`
@@ -517,15 +554,20 @@ build systems to track header / module dependencies.
 ## Paths outside the watched set
 
 This page's manifest entry watches `source/slang/slang-emit.cpp`,
-`source/slang/slang-emit-*.{h,cpp}`,
+`source/slang/**/slang-emit-*.{h,cpp}` (the emitters live in
+[source/slang/emission/](../../../../source/slang/emission)),
 `source/slang/slang-code-gen.cpp`,
 `source/slang/slang-global-session.cpp`, the HLSL prelude header
 `prelude/slang-hlsl-prelude.h`, and the `#include`-swap helpers
 `source/core/slang-test-tool-util.cpp` and `source/slangc/main.cpp`.
-One kind of fact above still comes from outside that set, so drift in
-it will not mark this page stale: the contents of the other prelude
+Two kinds of fact above still come from outside that set, so drift in
+them will not mark this page stale: the contents of the other prelude
 headers (CUDA, C++, Torch, LLVM) live under
-[prelude/](../../../../prelude); only their registration on the global
-session is watched. The `collectGlobalUniformParameters` pass that
+[prelude/](../../../../prelude), where only their registration on the
+global session is watched; and the helper files in the emission
+directory that no pattern here matches (`slang-extension-tracker.*`,
+`slang-intrinsic-expand.*`, `slang-ir-spirv-snippet.*`), which provide
+target-extension tracking, intrinsic expansion, and the SPIR-V snippet
+templates that the emitters use. The `collectGlobalUniformParameters` pass that
 builds `GlobalParams` is documented in
 [05-ir-passes.md](05-ir-passes.md).
