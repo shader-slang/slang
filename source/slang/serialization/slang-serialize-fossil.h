@@ -9,6 +9,7 @@
 //
 
 #include "core/slang-blob-builder.h"
+#include "core/slang-chunked-list.h"
 #include "core/slang-internally-linked-list.h"
 #include "core/slang-io.h"
 #include "core/slang-memory-arena.h"
@@ -748,18 +749,10 @@ private:
     // `SerialReader` itself.
     //
 
-    enum class ObjectState
+    struct ObjectInfo
     {
-        Unread,
-        ReadingInProgress,
-        ReadingComplete,
-    };
-    struct ObjectInfo : public RefObject
-    {
-        ObjectState state = ObjectState::Unread;
-
         void* resurrectedObjectPtr = nullptr;
-        Fossil::AnyValPtr fossilizedObjectPtr;
+        bool isReading = true;
     };
 
     //
@@ -835,10 +828,18 @@ public:
     public:
         ReadContext() = default;
 
+        // The dictionary points into this context's own storage.
+        ReadContext(ReadContext const&) = delete;
+        ReadContext& operator=(ReadContext const&) = delete;
+
     private:
         friend struct SerialReader;
 
-        Dictionary<void*, RefPtr<ObjectInfo>> mapFossilizedObjectPtrToObjectInfo;
+        // A callback can read another object and grow the dictionary while it
+        // still holds a pointer to the first object's slot. Keep the slots at
+        // stable addresses for the lifetime of this deserialization context.
+        ChunkedList<ObjectInfo> objects;
+        Dictionary<void*, ObjectInfo*> mapFossilizedObjectPtrToObjectInfo;
         List<DeferredAction> _deferredActions;
 
         Count _readerCount = 0;

@@ -1270,71 +1270,20 @@ void SerialReader::handleSharedPtr(void*& value, SerializerCallback callback, vo
     //
     if (auto found = _context.mapFossilizedObjectPtrToObjectInfo.tryGetValue(targetValPtr.get()))
     {
+        // A callback can publish an object before it reads the object's fields.
+        // For example, a declaration and its parent may refer to each other.
+        // A cycle is only an error if we need the object before it exists.
         auto objectInfo = *found;
-
-        // We've seen this object before, although it
-        // is still possible that we are in the middle
-        // of reading it as part of an invocation
-        // of `handleSharedPtr()` further up the call
-        // stack.
-        //
-        // If a non-nullpointer value has already been
-        // written into the `objectInfo`, then that means
-        // the callback that was run for the prior (or
-        // in-flight) read operation has already allocated
-        // or found an object and written it out.
-        // In that case we will trust the value.
-        //
-        if (objectInfo->resurrectedObjectPtr == nullptr)
-        {
-            // It is possible that the pointer is null because
-            // the callback that was invoked explicitly *chose*
-            // to yield a null pointer (perhaps the application
-            // is choosing not to deserialize some optional
-            // piece of state).
-            //
-            // However, if there is still a callback in-flight
-            // to read this object, and the pointer is null,
-            // then we have reached a circular reference,
-            // and need to signal an error.
-            //
-            if (objectInfo->state == ObjectState::ReadingInProgress)
-            {
-                SLANG_UNEXPECTED("circularity detected in fossil deserialization");
-            }
-        }
+        if (!objectInfo->resurrectedObjectPtr && objectInfo->isReading)
+            SLANG_UNEXPECTED("circularity detected in fossil deserialization");
         value = objectInfo->resurrectedObjectPtr;
         return;
     }
 
-    // At this point we are reading a reference to an
-    // object index that has not yet been read at all.
-    //
-    auto objectInfo = RefPtr(new ObjectInfo());
+    // Register the slot before invoking the callback. If the callback reads
+    // the same object recursively, it needs to find the slot we just created.
+    auto objectInfo = _context.objects.add(ObjectInfo());
     _context.mapFossilizedObjectPtrToObjectInfo.add(targetValPtr.get(), objectInfo);
-
-    objectInfo->fossilizedObjectPtr = targetValPtr;
-
-    // We cannot return from this function until we have
-    // stored a pointer into `value`, to represent the
-    // deserialized object.
-    //
-    // Thus we will set ourselves up to start reading
-    // from the relevant object definition, and invoke
-    // the callback that was passed in.
-    //
-    // Calling into user-defined serialization logic from
-    // within this function creates the possibility of
-    // unbounded/infinite recursion, so it is vital that
-    // the user is properly using `deferSerializeObjectContents()`
-    // to delay reading data that isn't immediately
-    // necessary.
-    //
-    // We will still set the `objectInfo.state` to reflect
-    // this in-flight operation so that we can detect
-    // a cirularity if one occurs at runtime.
-    //
-    objectInfo->state = ObjectState::ReadingInProgress;
 
     // We save/restore the current cursor around
     // the callback, because we need to be able
@@ -1349,25 +1298,14 @@ void SerialReader::handleSharedPtr(void*& value, SerializerCallback callback, vo
     _state.layoutCursor = targetValPtr.getLayout();
     _state.remainingValueCount = 1;
 
-    // Note that we are passing the address of `objectInfo.ptr`,
-    // and `objectInfo` is a reference to an element of the
-    // `_objects` array. Thus whenever the `callback` stores
-    // a pointer into that output parameter, the value it writes
-    // will automatically be visible to any subsequent calls
-    // to `handleSharedPtr()`, even if they occur before
-    // `callback` returns.
-    //
-    // Thus a "true" circularity can only occur if the callback
-    // recursively reads a reference to the same object again
-    // *before* it allocates the in-memory representation of
-    // that objects and stores a pointer to it into the output
-    // parameter.
-    //
+    // Pass the slot itself so a recursive read sees the pointer as soon as
+    // the callback writes it.
     callback(&objectInfo->resurrectedObjectPtr, this, context);
 
     _popState(callbackScope);
 
-    objectInfo->state = ObjectState::ReadingComplete;
+    // A completed callback may deliberately return null.
+    objectInfo->isReading = false;
 
     value = objectInfo->resurrectedObjectPtr;
 }

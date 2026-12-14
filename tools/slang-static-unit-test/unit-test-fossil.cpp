@@ -1,0 +1,62 @@
+// unit-test-fossil.cpp
+#include "slang/serialization/slang-serialize-fossil.h"
+#include "unit-test/slang-unit-test.h"
+
+using namespace Slang;
+
+namespace
+{
+struct Node
+{
+    Node* next = nullptr;
+};
+
+template<typename S>
+void serializeObject(S const& serializer, Node*& node, Node*)
+{
+    // Use the same variant encoding as an AST node, but follow the link
+    // immediately so the recursive read reaches the first node before we return.
+    SLANG_SCOPED_SERIALIZER_VARIANT(serializer);
+    if (isReading(serializer))
+        node = serializer.getContext()->add(Node());
+    serialize(serializer, node->next);
+}
+} // namespace
+
+SLANG_UNIT_TEST(fossilSharedPointerCycle, NoRenderApi)
+{
+    // Reading this ring grows the object table while the first callback is
+    // still active. The final link must find the node that callback published.
+    constexpr Index count = 64;
+    Node ring[count];
+    for (Index i = 0; i < count; ++i)
+        ring[i].next = &ring[(i + 1) % count];
+
+    BlobBuilder builder;
+    {
+        Fossil::SerialWriter writer(builder);
+        Serializer<Fossil::SerialWriter, ChunkedList<Node>> serializer(&writer);
+        auto first = &ring[0];
+        serialize(serializer, first);
+    }
+    ComPtr<ISlangBlob> blob;
+    builder.writeToBlob(blob.writeRef());
+    SLANG_CHECK_ABORT(blob);
+
+    ChunkedList<Node> nodes;
+    Fossil::ReadContext context;
+    Fossil::SerialReader reader(context, Fossil::getRootValue(blob));
+    Serializer<Fossil::SerialReader, ChunkedList<Node>> serializer(&reader, &nodes);
+    Node* first = nullptr;
+    serialize(serializer, first);
+    SLANG_CHECK_ABORT(nodes.getCount() == count);
+    auto current = first;
+    for (Index i = 0; i < count; ++i)
+    {
+        SLANG_CHECK_ABORT(current);
+        current = current->next;
+        if (i + 1 < count)
+            SLANG_CHECK_ABORT(current != first);
+    }
+    SLANG_CHECK(current == first);
+}
