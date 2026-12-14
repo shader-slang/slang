@@ -3,6 +3,9 @@ name: Update Review Policy
 # Does two things every week, both from the commits on master.
 # check-review-policy.md describes them.
 #
+# It publishes one page per committer on the branch review-policy-progress,
+# which says how far the committer is from qualifying for more components.
+#
 # It adds to .github/review-policy/qualified.txt the committers who have come
 # to qualify for a component, and opens a pull request with the result. The
 # list decides who merges without a review, so the workflow does not write it
@@ -10,21 +13,12 @@ name: Update Review Policy
 # always-reviewed path, so the review policy asks for a human review of it, as
 # of any other change to the list.
 #
-# It publishes how far each committer is from qualifying for more components,
-# as one JSON file. The file goes to a branch of another repository of the
-# organization, where a page served by GitHub Pages shows it, so that the
-# history of this repository holds nothing that is not part of Slang.
-#
-# The workflow acts as the GitHub App of the review policy, whose credentials
-# are in the secrets SLANG_REVIEW_POLICY_APP_CLIENT_ID and
-# SLANG_REVIEW_POLICY_APP_PRIVATE_KEY, wherever its own token cannot act:
-#
-# - The workflow's own token may not read the teams of the organization, and
-#   the committers are the members of a team.
-# - GitHub starts no workflow for an event that a workflow's own token causes,
-#   so a pull request opened with that token would never get the checks it
-#   needs to merge.
-# - The workflow's own token cannot write to another repository.
+# The branches are pushed with the workflow's own token, and the pull request
+# is opened as the GitHub App of the review policy, whose credentials are in
+# the secrets SLANG_REVIEW_POLICY_APP_CLIENT_ID and
+# SLANG_REVIEW_POLICY_APP_PRIVATE_KEY. GitHub starts no workflow for an event
+# that a workflow's own token causes, so a pull request opened with that token
+# would never get the checks it needs to merge.
 
 on:
   workflow_dispatch:
@@ -48,9 +42,6 @@ jobs:
       group: update-review-policy
     env:
       UPDATE_BRANCH: review-policy/update-qualified
-      # The repository of this organization that the progress goes to, and the
-      # branch of it that GitHub Pages serves.
-      PROGRESS_REPOSITORY: approval-bot-sandbox
       PROGRESS_BRANCH: review-policy-progress
     steps:
       # Qualification counts the commits of the whole history.
@@ -59,30 +50,33 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The token can only read the members of the organization and its teams,
-      # whatever else the App is allowed to do.
-      - name: Create the token that reads the committers team
-        id: members-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
-        with:
-          client-id: ${{ secrets.SLANG_REVIEW_POLICY_APP_CLIENT_ID }}
-          private-key: ${{ secrets.SLANG_REVIEW_POLICY_APP_PRIVATE_KEY }}
-          permission-members: read
-
-      - name: Update the qualified list and the committers' progress
+      - name: Update the qualified list and the progress pages
         id: update
         env:
           GH_TOKEN: ${{ github.token }}
-          REVIEW_POLICY_MEMBERS_TOKEN: ${{ steps.members-token.outputs.token }}
         run: |
           node .github/scripts/review-policy.js --repo "$GITHUB_REPOSITORY" --update-qualified \
-            --progress "$RUNNER_TEMP/progress.json" > "$RUNNER_TEMP/review-policy-update.md"
+            --progress "$RUNNER_TEMP/progress" > "$RUNNER_TEMP/review-policy-update.md"
           if git diff --quiet -- .github/review-policy/qualified.txt; then
             echo "Nobody has newly qualified for a component." >> "$GITHUB_STEP_SUMMARY"
           else
             cat "$RUNNER_TEMP/review-policy-update.md" >> "$GITHUB_STEP_SUMMARY"
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # The branch holds the pages of this run and nothing else: each run
+      # replaces it with one commit that has no parent.
+      - name: Publish the progress pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/progress"
+          git init --quiet --initial-branch="$PROGRESS_BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          git commit --quiet -m "Update the review policy progress pages"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$PROGRESS_BRANCH"
 
       # An update that is still open is the reviewers' to merge or close. A
       # second one would compete with it, and replacing it would drop the edits
@@ -140,38 +134,3 @@ jobs:
             --jq .number)
           gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" -f "labels[]=pr: non-breaking" --silent
           echo "Opened #$number." >> "$GITHUB_STEP_SUMMARY"
-
-      # The progress is published last, so that a failure to reach the other
-      # repository does not hold back the update of the list. The token can
-      # only write to that repository, whatever else the App is allowed to do.
-      - name: Create the token that publishes the progress
-        id: progress-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
-        with:
-          client-id: ${{ secrets.SLANG_REVIEW_POLICY_APP_CLIENT_ID }}
-          private-key: ${{ secrets.SLANG_REVIEW_POLICY_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ env.PROGRESS_REPOSITORY }}
-          permission-contents: write
-
-      # The page that shows the progress is on the same branch and reads this
-      # one file, so the workflow replaces the file and nothing else.
-      - name: Publish the progress
-        env:
-          GH_TOKEN: ${{ steps.progress-token.outputs.token }}
-        run: |
-          site="$RUNNER_TEMP/progress-site"
-          git clone --quiet --depth 1 --branch "$PROGRESS_BRANCH" \
-            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY_OWNER}/${PROGRESS_REPOSITORY}.git" \
-            "$site"
-          cp "$RUNNER_TEMP/progress.json" "$site/progress.json"
-          cd "$site"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add progress.json
-          if git diff --cached --quiet; then
-            echo "The published progress is already up to date." >> "$GITHUB_STEP_SUMMARY"
-          else
-            git commit --quiet -m "Update the review policy progress"
-            git push --quiet origin "HEAD:$PROGRESS_BRANCH"
-          fi

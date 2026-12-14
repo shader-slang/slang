@@ -80,9 +80,8 @@ flowchart LR
   end
 
   subgraph cmd["Slash commands"]
-    comment["/format · /regenerate-toc<br>/regenerate-cmdline-ref<br>/review-policy"] --> disp["slash-command-dispatch.yml"]
+    comment["/format · /regenerate-toc<br>/regenerate-cmdline-ref"] --> disp["slash-command-dispatch.yml"]
     disp -->|repository_dispatch| regen["regenerate-*.yml"]
-    disp -->|repository_dispatch| policy["check-review-policy.yml"]
   end
 
   subgraph after["After CI"]
@@ -257,7 +256,7 @@ not compete for the same runners.
 | `pr-sweep-nightly.yml`             | nightly                            | Board-sync backstop over every open PR.                              |
 | `cmake-options.yml`                | weekly                             | Builds the matrix of non-default CMake option combinations.          |
 | `weekly-slang-options.yml`         | weekly (Sunday)                    | Runs the slang-test jobs of ci.yml for advanced slangc options.      |
-| `update-review-policy.yml`         | weekly (Monday), manual            | Opens a PR for newly qualified committers; publishes their progress. |
+| `update-review-policy.yml`         | weekly (Monday), manual            | Opens a PR for newly qualified committers; publishes progress pages. |
 
 ## 4. PR board sync and bots
 
@@ -301,10 +300,6 @@ instead.
 | `slash-regenerate-format.yml`      | `/format`                 | Formatting across the tree.        |
 | `slash-regenerate-toc.yml`         | `/regenerate-toc`         | The user-guide table of contents.  |
 | `slash-regenerate-cmdline-ref.yml` | `/regenerate-cmdline-ref` | The slangc command-line reference. |
-
-`/review-policy` is the one command that regenerates nothing. It makes
-`check-review-policy.yml` evaluate the pull request again and answer with a new
-comment.
 
 ## 6. Release, tag, and publishing
 
