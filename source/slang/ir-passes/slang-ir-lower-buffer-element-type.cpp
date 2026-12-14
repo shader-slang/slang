@@ -228,6 +228,30 @@
 namespace Slang
 {
 
+// True if `type` is a resource type or a composite whose fields (at any depth) are
+// resources. A load of such a composite keeps its temp materialization below: resources
+// lower to descriptor handles inside the storage type, and deferring the load would expose
+// those handles at the callee boundary, changing the emitted signature rather than just
+// removing a copy.
+static bool isOrContainsResourceType(IRType* type)
+{
+    if (isResourceType(type))
+        return true;
+    if (auto structType = as<IRStructType>(type))
+    {
+        for (auto field : structType->getFields())
+        {
+            if (isOrContainsResourceType(field->getFieldType()))
+                return true;
+        }
+    }
+    else if (auto arrayType = as<IRArrayTypeBase>(type))
+    {
+        return isOrContainsResourceType(arrayType->getElementType());
+    }
+    return false;
+}
+
 enum ConversionMethodKind
 {
     Func,
@@ -1362,13 +1386,18 @@ struct LoweredElementTypeContext
                                 // - If `storageAddr` is already a tempVar that we introduced to
                                 //   hold the value of a buffer resource load, we can simply
                                 //   convert this into `CastStorageToLogicalDeref(storageAddr)`.
-                                // - Otherwise, if `storageAddr` is a buffer location, we will
-                                //   create a temp var to hold the result of the memory load,
-                                //   Then we create a `CastStorageToLogicalDeref(tempVar)`
+                                // - Otherwise, if `storageAddr` is an immutable location, the
+                                //   load can be deferred to its use sites without changing
+                                //   what the program observes, so we convert it into
+                                //   `CastStorageToLogicalDeref(storageAddr)` as well, and the
+                                //   callee-specialization step further below hands a call
+                                //   argument the buffer address itself.
+                                // - Otherwise, we create a temp var to hold the result of the
+                                //   memory load, then create a `CastStorageToLogicalDeref(tempVar)`
                                 //   structure and use it to replace `user`.
-                                // Note that it is important to introduce a temp var and preserve
-                                // the buffer load operation, so we are not changing the memory
-                                // semantics of the original program.
+                                // Note that it is important in the last case to introduce a
+                                // temp var and preserve the buffer load operation, so we are
+                                // not changing the memory semantics of the original program.
                                 if (!isUseBaseAddrOperand(use, user))
                                     break;
                                 // If loaded value is itself a pointer or buffer,
@@ -1388,7 +1417,24 @@ struct LoweredElementTypeContext
                                     auto rootAddr = getRootAddr(ptrVal);
                                     if (rootAddr->findDecorationImpl(
                                             kIROp_TempCallArgImmutableVarDecoration))
+                                    {
                                         tempVar = ptrVal;
+                                    }
+                                    else if (isImmutableLocationForLoadDeferral(rootAddr) &&
+                                             !isOrContainsResourceType(user->getDataType()))
+                                    {
+                                        builder.setInsertBefore(user);
+                                        auto deref = builder.emitCastStorageToLogicalDeref(
+                                            user->getFullType(),
+                                            ptrVal,
+                                            emitTypeLoweringConfigToIR(builder, config));
+                                        user->replaceUsesWith(deref);
+                                        user->removeAndDeallocate();
+                                        if (auto derefStorage = as<IRCastStorageToLogicalBase>(
+                                                deref))
+                                            castInstWorkList.add(derefStorage);
+                                        break;
+                                    }
                                 }
                                 TypeLoweringConfig newLoweringConfig = config;
                                 builder.setInsertBefore(user);
