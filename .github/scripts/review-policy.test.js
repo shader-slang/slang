@@ -15,9 +15,7 @@ const {
   parseHistory,
   countCommitsPerComponent,
   addQualified,
-  listProgress,
-  renderProgressPage,
-  renderProgressIndex,
+  describeProgress,
   renderUpdate,
   classifyFile,
   isCommentLine,
@@ -218,61 +216,44 @@ test("addQualified leaves out a login that the component excludes", () => {
   assert.strictEqual(evaluate(input({ files, qualified })).rules[1].reason, `not listed for \`${component}\``);
 });
 
-test("listProgress orders the components that do not list the login by how near they are", () => {
+test("describeProgress gives the commits in the components that list the login and in the rest", () => {
   const qualified = new Map([
-    ["tests", new Set(["Dev"])],
+    ["source/slang/ir", new Set(["Dev"])],
+    ["tests", new Set(["dev"])],
     ["docs", new Set(["!dev"])],
   ]);
-  const large = "source/slang/semantic-checking";
-  const counts = new Map([
-    ["tests", 40],
-    ["docs", 40],
-    ["source/slang/ir", 5],
-    [large, POLICY.qualifyingCommitsFor[large] / 2],
-  ]);
-  assert.deepStrictEqual(listProgress(qualified, "dev", counts), [
-    { component: large, commits: POLICY.qualifyingCommitsFor[large] / 2, needed: POLICY.qualifyingCommitsFor[large] },
-    { component: "source/slang/ir", commits: 5, needed: POLICY.qualifyingCommits },
-  ]);
+  const counts = new Map([["source/slang/ir", 25], ["source/slang/ast", 12], ["docs", 40]]);
+  assert.deepStrictEqual(describeProgress(qualified, "dev", counts), {
+    login: "dev",
+    generalist: false,
+    compilerComponents: 1,
+    requiredComponents: [{ name: "source/slang/semantic-checking", listed: false }],
+    // `tests` lists the login without a commit of theirs, and `docs` excludes
+    // the login.
+    components: [
+      { name: "source/slang/ast", compiler: true, commits: 12, needed: 20, listed: false },
+      { name: "source/slang/ir", compiler: true, commits: 25, needed: 20, listed: true },
+      { name: "tests", compiler: false, commits: 0, needed: 20, listed: true },
+    ],
+  });
 });
 
-test("renderProgressPage shows the commits in the components that list the login and in the rest", () => {
-  const qualified = qualifiedFor("dev", ["source/slang/ir", "tests"]);
-  const counts = new Map([["source/slang/ir", 25], ["tests", 20], ["source/slang/ast", 12], ["docs", 3]]);
-  const page = renderProgressPage(qualified, "dev", counts, "Updated.");
-  assert.match(page, /^# Review policy: progress of `dev`\n/);
-  assert.match(page, /only a generalist is qualified for `source\/slang\/emission`\./);
-  assert.match(page, /\n\| Listed for at least 8 compiler components \| listed for 1 \| not met \|\n/);
-  assert.match(page, /\n\| Listed for `source\/slang\/semantic-checking` \| not listed \| not met \|\n/);
-  assert.match(page, /\n`dev` is not a generalist\.\n/);
-  assert.match(page, /list the account\n\n(\|.*\n){2}\| `source\/slang\/ir` \| yes \| 25 \| 20 \|\n\| `tests` \| no \| 20 \| 20 \|\n/);
-  assert.match(page, /\n\| `source\/slang\/ast` \| yes \| 12 \| 20 \|\n\| `docs` \| no \| 3 \| 20 \|\n/);
-  assert.doesNotMatch(page, /edited by hand/);
-  assert.match(page, /\nUpdated\.\n$/);
-  assert.doesNotMatch(renderProgressPage(new Map(), "new", new Map(), "Updated."), /Components that list/);
-});
-
-test("renderProgressPage gives a generalist the same tables and the requirements it meets", () => {
+test("describeProgress gives a generalist the requirements it meets and the same components", () => {
   const others = Array.from({ length: POLICY.generalistComponents }, (_, i) => `source/slang/c${i}`);
   const [required] = POLICY.generalistRequired;
   const qualified = qualifiedFor("dev", [...POLICY.generalistRequired, ...others]);
-  const counts = new Map([[required, 60], [".github", 4], ["docs", 3]]);
-  const page = renderProgressPage(qualified, "dev", counts, "Updated.");
-  assert.match(page, /\n\| Listed for at least 8 compiler components \| listed for 9 \| met \|\n/);
-  assert.match(page, /\n\| Listed for `source\/slang\/semantic-checking` \| listed \| met \|\n/);
-  assert.match(page, /\n`dev` is a generalist\.\n/);
-  assert.match(page, /\n\| `source\/slang\/semantic-checking` \| yes \| 60 \| 50 \|\n/);
-  assert.match(page, /\n\| `\.github` \| no \| 4 \| 20 \|\n\| `docs` \| no \| 3 \| 20 \|\n/);
-});
-
-test("renderProgressPage explains a listed component that has fewer commits than it needs", () => {
-  const page = renderProgressPage(qualifiedFor("dev", ["tests"]), "dev", new Map([["tests", 3]]), "Updated.");
-  assert.match(page, /\n\| `tests` \| no \| 3 \| 20 \|\n\nA component can list an account that has fewer commits/);
-});
-
-test("renderProgressIndex links the page of every login", () => {
-  const index = renderProgressIndex(["zed", "Amy"], "Updated.");
-  assert.match(index, /\n- \[`Amy`\]\(Amy\.md\)\n- \[`zed`\]\(zed\.md\)\n/);
+  const progress = describeProgress(qualified, "dev", new Map([[required, 60], ["docs", 3]]));
+  assert.strictEqual(progress.generalist, true);
+  assert.strictEqual(progress.compilerComponents, POLICY.generalistComponents + 1);
+  assert.deepStrictEqual(progress.requiredComponents, [{ name: required, listed: true }]);
+  assert.deepStrictEqual(
+    progress.components.find((component) => component.name === required),
+    { name: required, compiler: true, commits: 60, needed: POLICY.qualifyingCommitsFor[required], listed: true },
+  );
+  assert.deepStrictEqual(
+    progress.components.find((component) => component.name === "docs"),
+    { name: "docs", compiler: false, commits: 3, needed: POLICY.qualifyingCommits, listed: false },
+  );
 });
 
 test("renderUpdate names the logins that an update adds to each component", () => {
@@ -449,6 +430,12 @@ test("renderComment states the verdict and every failed rule's reason", () => {
   const needsReview = renderComment(evaluate(input({ isCommitter: false })));
   assert.match(needsReview, /needs a human review/);
   assert.match(needsReview, /\| The author is a committer \| no: `dev` is not a member of the `dev` team/);
+});
+
+test("renderComment links the progress page of an author who is a committer", () => {
+  const link = `[The author's progress page](${POLICY.progressPage}#dev)`;
+  assert.ok(renderComment(evaluate(input())).includes(link));
+  assert.doesNotMatch(renderComment(evaluate(input({ isCommitter: false }))), /progress page/);
 });
 
 test("renderNotApplicable names the branch that the policy applies to", () => {

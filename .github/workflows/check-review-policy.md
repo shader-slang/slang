@@ -128,7 +128,7 @@ changes. `gh workflow run update-review-policy.yml` runs the update at once.
 
 The same update can be made by hand from a full clone of `master`. This command
 rewrites `qualified.txt` and prints the description of the pull request. With
-`--progress <directory>` it also writes the [progress](#progress) pages there:
+`--progress <file>` it also writes the data of the [progress](#progress) page:
 
 ```bash
 node .github/scripts/review-policy.js --repo shader-slang/slang --update-qualified
@@ -140,7 +140,10 @@ reviewer of an update can make this edit in the pull request itself.
 
 ### Progress
 
-Every committer has a page with the same three parts:
+<https://shader-slang.org/approval-bot-sandbox/> lists the committers, and how
+each of them stands against the requirements of a generalist. Adding
+`#<login>` to that address gives the page of one committer, which has the same
+three parts for everyone:
 
 - The requirements of a generalist, and which of them the committer meets.
 - The components that list the committer, each with the committer's commits
@@ -148,18 +151,16 @@ Every committer has a page with the same three parts:
 - The components that do not list the committer, in the same form.
 
 The page of a generalist therefore shows why the account is one, and with which
-commits. The same workflow rewrites the pages every Monday. They are on the
-branch `review-policy-progress` of the repository `approval-bot-sandbox`, so
-that the history of this repository holds nothing that is not part of Slang:
+commits. The comment on a pull request links the page of its author.
 
-- `https://github.com/shader-slang/approval-bot-sandbox/blob/review-policy-progress/<login>.md`
-  is the page of one committer.
-- `https://github.com/shader-slang/approval-bot-sandbox/tree/review-policy-progress`
-  lists the pages.
+The same workflow writes the data of the page every Monday, as the file
+`progress.json` on the branch `review-policy-progress` of the repository
+`approval-bot-sandbox`. The page that shows the data, `index.html`, is on that
+branch too, and GitHub Pages serves the branch. Neither file is in this
+repository, so that its history holds nothing that is not part of Slang.
 
-The pages are computed from the same history as the update, so a component whose
-commits are enough is in the next update. The comment on a pull request does
-not repeat them.
+The data is computed from the same history as the update, so a component whose
+commits are enough is in the next update.
 
 The update works as follows:
 
@@ -195,7 +196,7 @@ needs three permissions:
 - "Pull requests: Read and write" lets it submit the approval, and open the pull
   request of the weekly update. GitHub starts no checks for a pull request that
   a workflow opens with its own token.
-- "Contents: Read and write" lets it push the progress pages to
+- "Contents: Read and write" lets it update the progress file in
   `approval-bot-sandbox`. On this repository the same permission makes GitHub
   treat the App as a reviewer with write access. A rule that requires approvals
   counts only the approvals of such reviewers. Without this permission the pull
@@ -210,8 +211,10 @@ pull requests of this repository, so it cannot push.
 
 The workflow approves a pull request that needs no review, or no new review,
 when the repository variable `REVIEW_POLICY_APPROVE` is `true`. The approval is
-a review by the [App](#the-github-app). The App cannot approve the pull request
-of the weekly update, because it opened that pull request itself.
+a review by the [App](#the-github-app). It has no text of its own, because the
+comment already says why the pull request is approved. The App cannot approve
+the pull request of the weekly update, because it opened that pull request
+itself.
 
 The approval names the commit that was evaluated. A push to the pull request
 makes the workflow evaluate it again, and the branch rule that dismisses stale

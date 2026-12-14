@@ -257,7 +257,7 @@ not compete for the same runners.
 | `pr-sweep-nightly.yml`             | nightly                            | Board-sync backstop over every open PR.                              |
 | `cmake-options.yml`                | weekly                             | Builds the matrix of non-default CMake option combinations.          |
 | `weekly-slang-options.yml`         | weekly (Sunday)                    | Runs the slang-test jobs of ci.yml for advanced slangc options.      |
-| `update-review-policy.yml`         | weekly (Monday), manual            | Opens a PR for newly qualified committers; publishes progress pages. |
+| `update-review-policy.yml`         | weekly (Monday), manual            | Opens a PR for newly qualified committers; publishes their progress. |
 
 ## 4. PR board sync and bots
 
