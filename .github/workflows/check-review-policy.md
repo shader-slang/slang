@@ -1,0 +1,239 @@
+# Review policy
+
+`check-review-policy.yml` comments on each pull request, saying whether the pull
+request could merge without a human review, and why not when it could not.
+`.github/scripts/review-policy.js` implements the rules,
+`.github/review-policy/qualified.txt` records who is qualified for which
+component, and `update-review-policy.yml` proposes additions to that list every
+week and publishes each committer's [progress](#progress) toward it.
+
+By default the workflow only reports. It does not approve a pull request, and it
+is not a required check, so it changes nothing about how a pull request merges.
+We run it this way first to see how the rules decide on real pull requests. The
+workflow can also approve the pull requests that need no review; see
+[Approving](#approving).
+
+## Why
+
+Pull requests arrive faster than committers can review them, and a review that
+is only a stamp protects nothing. The policy spends review time where it matters:
+a committer who knows the code they are changing, and who changes a modest
+amount of it, does not need a second pair of eyes, while a newcomer or a change
+to unfamiliar code does.
+
+## The rules
+
+A pull request could merge without a review when all four hold.
+
+1. **The author has write access to the repository.** A pull request from anyone
+   else, including a bot account, always needs a review.
+2. **The author is qualified for every component the pull request modifies.**
+   `qualified.txt` lists the qualified committers of each component, and
+   [Components](#components) describes the generalists, who are qualified
+   beyond the list, and the backend emitters, which only they are qualified
+   for.
+3. **No always-reviewed path is changed.** These are `include/` (the public
+   API), `external/` and `.gitmodules` (the pinned dependencies), and the files
+   of this policy, `qualified.txt` among them. Adding, removing or moving a file
+   under one of these paths counts as a change.
+4. **At most 1000 code lines are added.** Tests, docs, comments and blank lines
+   do not count, and neither do removed lines. A larger change can be split into
+   pull requests that each pass CI on their own. A pull request with more files
+   than GitHub lists (3000) also needs a review, because the rules cannot be
+   applied to a file that is not listed.
+
+### A review carries over to later commits
+
+When a reviewer with write access has approved a pull request by a committer,
+the approval also covers the commits that the author pushes afterwards. Such a
+pull request needs no new review, even where it fails rule 2 or rule 4. The
+branch rule of `master` dismisses an approval when new commits are pushed, and
+without the carry-over a committer would have to ask for the same review again
+after every fix.
+
+Three things stop the carry-over:
+
+- The pull request changes an always-reviewed path. Each push to such a pull
+  request needs a reviewer.
+- A reviewer requests changes.
+- A person dismissed the approval. An approval that a push dismissed still
+  stands.
+
+### Components
+
+A component is a directory: `source/slang/<dir>`, `source/<dir>` and
+`tools/<dir>` are components of their own, and every other path belongs to the
+component named by its first directory, such as `tests`, `docs` or `.github`.
+Files directly in `source/slang` form the component `source/slang`, and files in
+the repository root form `(root)`.
+
+`source/slang/ir-passes` holds too much unrelated code to know as a whole, so
+its files are divided into groups by what they do, and each group is a component
+of its own:
+
+| Component                                     | Files                                                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `source/slang/ir-passes/autodiff`             | `slang-ir-autodiff*` and the passes that only automatic differentiation uses                     |
+| `source/slang/ir-passes/dynamic-dispatch`     | The typeflow and any-value passes, and the binding and checking of existential types             |
+| `source/slang/ir-passes/specialization`       | `slang-ir-specialize*`, defunctionalization, and the clean-up of generics                        |
+| `source/slang/ir-passes/type-legalization`    | `slang-ir-legalize-types`, buffer element types, and the lowering of optional, tuple, enum types |
+| `source/slang/ir-passes/optimization`         | SSA construction, DCE, SCCP, inlining, peephole, CFG simplification and the loop passes          |
+| `source/slang/ir-passes/backend-legalization` | The per-target legalization passes, entry-point and varying-parameter handling                   |
+| `source/slang/ir-passes/cpu`                  | The passes for host code: COM interfaces, classes and their ownership, `DllImport`/`DllExport`   |
+| `source/slang/ir-passes`                      | Every other pass                                                                                 |
+
+The files of each group are listed in `POLICY.groups` in `review-policy.js`. A
+new pass belongs to `source/slang/ir-passes` until a group lists it.
+
+Two details keep rule 2 from asking for reviews that add nothing:
+
+- A file the pull request adds needs no qualification, because it has no earlier
+  state to know.
+- An author qualified for 8 of the compiler's components, with
+  `source/slang/semantic-checking` among them, counts as qualified for every
+  component except `.github`. The compiler's components are `source/slang` and
+  the components below it, without `source/slang/language-server`. Supporting
+  code such as `source/core`, the tools and the tests earns no credit toward
+  the 8. Semantic checking is required because most of the language's rules live
+  there. Without this rule, the people who know the compiler best would need a
+  review for a small edit to a tool or an example.
+
+One component asks for more than being listed. Only a generalist is qualified
+for `source/slang/emission`, the code that emits each target's output. The
+emitters are where a wrong result shows, so they are where a symptom gets
+patched while its cause sits in an earlier pass. Such a patch is small and
+passes its test, and judging it takes knowledge of the passes before it, so a
+change to an emitter by anyone but a generalist gets a reviewer. Being listed
+for `source/slang/emission` still counts toward the 8 components.
+
+### The qualified list
+
+`qualified.txt` has one `[component]` section per component, followed by the
+GitHub logins qualified for it. The check reads the copy on `master`, and a pull
+request that changes the file always needs a review, so nobody can add
+themselves unseen.
+
+A committer qualifies for a component once 20 of their own commits on `master`
+have touched it. `source/slang` and `source/slang/semantic-checking` hold more
+than 50,000 lines each, where 20 commits cover too little, so they ask for 50.
+
+`update-review-policy.yml` runs every Monday and opens a pull request that adds
+everyone who has qualified since the last update. The workflow does not write
+to `master`: its pull request needs a review like every other change to the
+list, and its description names each added login. While such a pull request is
+open, the workflow opens no other, so the reviewers decide when the list
+changes. `gh workflow run update-review-policy.yml` runs the update at once.
+
+The same update can be made by hand from a full clone of `master`. This command
+rewrites `qualified.txt` and prints the description of the pull request. With
+`--progress <directory>` it also writes the [progress](#progress) pages there:
+
+```bash
+node .github/scripts/review-policy.js --repo shader-slang/slang --update-qualified
+```
+
+To keep a committer off a component that their commits qualify them for, give
+the component the line `!login`. The update then leaves that login out. The
+reviewer of an update can make this edit in the pull request itself.
+
+### Progress
+
+Every committer has a page that says which components list them, and how many
+commits they have in each component that does not, next to the number it asks
+for. The same workflow rewrites the pages every Monday, on the branch
+`review-policy-progress`:
+
+- `https://github.com/shader-slang/slang/blob/review-policy-progress/<login>.md`
+  is the page of one committer.
+- `https://github.com/shader-slang/slang/tree/review-policy-progress` lists the
+  pages.
+
+The pages are computed from the same history as the update, so a component whose
+commits are enough is in the next update. The comment on a pull request does
+not repeat them.
+
+The update works as follows:
+
+- A commit counts toward the component its file is in today. Renames are
+  followed through the history, so work on `source/slang/slang-ir.cpp` from
+  before the compiler was split into directories counts toward
+  `source/slang/ir`.
+- A commit that touches more than 150 files, such as a mass rename, does not
+  count.
+- Only accounts with write access are listed.
+- The commits of an account are the ones GitHub attributes to it, which it does
+  by the e-mail addresses registered on the account. We do not match by author
+  name, because the name on a commit is free text that anyone can set. A commit
+  made under an address that is no longer registered therefore does not count.
+- The update only adds lines. The list can be edited by hand, for example to
+  list someone whose early commits GitHub no longer attributes to them, and the
+  edit stays.
+
+## Approving
+
+The workflow approves a pull request that needs no review, or no new review,
+when the repository variable `REVIEW_POLICY_APPROVE` is `true`. The approval is
+a review by a GitHub App, whose credentials are the secrets
+`SLANG_REVIEW_POLICY_APP_CLIENT_ID` and `SLANG_REVIEW_POLICY_APP_PRIVATE_KEY`.
+They can be secrets of the repository, or secrets of the organization that this
+repository may read. The App needs the "Pull requests: Read and write"
+permission on this repository and nothing else. The workflow asks for a token
+that can only review pull requests of this repository, whatever else the App is
+allowed to do.
+
+`update-review-policy.yml` opens its pull request as the same App, whether or
+not the approval is turned on, because GitHub starts no checks for a pull
+request that a workflow opens with its own token. The App cannot approve a pull
+request that it opened.
+
+The approval names the commit that was evaluated. A push to the pull request
+makes the workflow evaluate it again, and the branch rule that dismisses stale
+approvals removes the approval of the older commit. When a pull request that the
+App approved comes to need a review, the workflow dismisses the App's approval.
+
+An approval only gates a merge when the rules of `master` require one. Turning
+`REVIEW_POLICY_APPROVE` on while `master` requires no approval changes how a pull
+request looks, not whether it can merge.
+
+## When it runs
+
+The workflow runs when a pull request against `master` is opened, reopened,
+marked ready for review, or receives new commits. It skips a draft.
+
+It can also be run by hand for one pull request. In the Actions tab, choose
+"Check Review Policy" and "Run workflow", and enter the number of the pull
+request, or run:
+
+```bash
+gh workflow run check-review-policy.yml -f pr_number=<number>
+```
+
+A run by hand does the same as an automatic one, the approval included when it
+is turned on. The workflow does not run when a review is submitted or dismissed,
+so a change request that arrives after the App approved takes effect at the next
+push or the next run by hand.
+
+## Changing the rules
+
+The thresholds and path lists are the `POLICY` object at the top of
+`review-policy.js`. The policy's own files are always-reviewed paths, so a pull
+request cannot relax the rules for itself.
+
+## Running it locally
+
+```bash
+node .github/scripts/review-policy.js --repo shader-slang/slang --pr <number> --dry-run
+```
+
+`--dry-run` prints the comment instead of posting it. The script reads
+`qualified.txt` from the checkout it is in. The unit tests run with
+`node .github/scripts/review-policy.test.js`.
+
+## Not done yet
+
+- **Enforcement.** The App's approval gates nothing until `master` requires an
+  approval, and that requirement is a repository setting, not part of this
+  workflow.
+- **Who may review.** When a review is needed, the policy does not yet say who
+  is a suitable reviewer. The qualified list is the natural source.
+- **Re-evaluation on review events.** See [When it runs](#when-it-runs).
