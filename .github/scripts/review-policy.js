@@ -2,16 +2,20 @@
 // review, and reports the decision as one comment on the pull request.
 //
 // The rules and the reasons for them are in
-// .github/workflows/check-review-policy.md. This script only reports. It never
-// approves, blocks or changes a pull request.
+// .github/workflows/check-review-policy.md. By default the script only
+// reports. With --approve-as it also approves a pull request that needs no
+// review, as the given account, and dismisses that account's approval of a
+// pull request that needs one. It never blocks a pull request.
 //
 // Usage:
-//   node .github/scripts/review-policy.js --repo <owner/name> --pr <number> [--dry-run]
+//   node .github/scripts/review-policy.js --repo <owner/name> --pr <number>
+//       [--approve-as <login>] [--dry-run]
 //   node .github/scripts/review-policy.js --repo <owner/name> --update-qualified
 //
 // The first form evaluates a pull request against the checked-in list of who is
 // qualified for which component. The second form adds to that list everyone the
 // history of HEAD now qualifies. It needs a full clone of the default branch.
+// --approve-as needs the token of that account in REVIEW_POLICY_APPROVE_TOKEN.
 //
 // No deps. `gh` supplies the API, authenticated by GH_TOKEN, and `git` supplies
 // the history.
@@ -382,11 +386,49 @@ function isAlwaysReviewed(filePath) {
   return POLICY.alwaysReviewed.some((entry) => filePath.startsWith(entry));
 }
 
+// Returns the reviewers whose approval of an earlier commit still stands. A
+// reviewer's last approval or change request is their standing opinion, and an
+// approval that a later push dismissed stands like one that was not dismissed.
+// Nobody's approval stands while a reviewer requests changes.
+//
+// `reviews` are the pull request's reviews in the order they were submitted,
+// `staleApprovalIds` holds the ids of the approvals that a push dismissed, and
+// `canApprove` tells whether a login has write access.
+function findStandingApprovers(reviews, staleApprovalIds, author, canApprove) {
+  const standing = new Map();
+  for (const review of reviews) {
+    if (!["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(review.state)) continue;
+    if (!review.user || review.user.type !== "User") continue;
+    const login = String(review.user.login);
+    if (login.toLowerCase() === author.toLowerCase() || !canApprove(login)) continue;
+    standing.set(login.toLowerCase(), review);
+  }
+  const opinions = [...standing.values()];
+  if (opinions.some((review) => review.state === "CHANGES_REQUESTED")) return [];
+  return opinions
+    .filter((review) => review.state === "APPROVED" || staleApprovalIds.has(review.id))
+    .map((review) => review.user.login)
+    .sort();
+}
+
 // Applies the four rules to a pull request and returns one entry per rule, each
 // with `ok` and, when it fails, the `reason` a review is needed. `changedFiles`
 // is the number of files the pull request changes, which is larger than
 // `files.length` when GitHub does not list them all.
-function evaluate({ author, hasWriteAccess, files, changedFiles = files.length, qualified }) {
+//
+// `standingApprovers` are the reviewers who approved an earlier commit. Their
+// review carries over to the later commits of a committer, so `carriedFrom`
+// names them when the pull request fails a rule but needs no new review. A pull
+// request that changes an always-reviewed path gets no such carry-over: each of
+// its pushes needs a reviewer.
+function evaluate({
+  author,
+  hasWriteAccess,
+  files,
+  changedFiles = files.length,
+  qualified,
+  standingApprovers = [],
+}) {
   const isQualified = (component) => isListed(qualified, component, author);
   const compilerComponents = [...qualified.keys()].filter(isCompilerComponent).filter(isQualified).length;
   const generalist =
@@ -437,18 +479,38 @@ function evaluate({ author, hasWriteAccess, files, changedFiles = files.length, 
         : `GitHub lists only ${files.length} of the ${changedFiles} changed files`,
     },
   ];
-  return { exempt: rules.every((rule) => rule.ok), rules, addedCodeLines, compilerComponents };
+  const exempt = rules.every((rule) => rule.ok);
+  const carries = !exempt && hasWriteAccess && allFilesListed && alwaysReviewed.length === 0;
+  const carriedFrom = carries ? standingApprovers : [];
+  return {
+    exempt,
+    carriedFrom,
+    needsReview: !exempt && carriedFrom.length === 0,
+    rules,
+    addedCodeLines,
+    compilerComponents,
+  };
 }
 
-// Renders the decision as the body of the pull request comment.
-function renderComment(result) {
+// Renders the decision as the body of the pull request comment. `approver` is
+// the account that approves an exempt pull request, when one is configured.
+function renderComment(result, approver) {
+  let verdict = "**This pull request needs a human review.**";
+  if (result.exempt) {
+    verdict = approver
+      ? `**This pull request needs no human review, and \`${approver}\` approves it.**`
+      : "**This pull request could merge without a human review.**";
+  } else if (!result.needsReview) {
+    const reviewers = result.carriedFrom.map((login) => `\`${login}\``).join(", ");
+    verdict = approver
+      ? `**${reviewers} approved an earlier commit, and \`${approver}\` carries that approval over to the new commits.**`
+      : `**${reviewers} approved an earlier commit, so the new commits could merge without another review.**`;
+  }
   const lines = [
     COMMENT_MARKER,
-    "### Review policy (report only)",
+    approver ? "### Review policy" : "### Review policy (report only)",
     "",
-    result.exempt
-      ? "**This pull request could merge without a human review.**"
-      : "**This pull request needs a human review.**",
+    verdict,
     "",
     "| Rule | Result |",
     "| --- | --- |",
@@ -459,13 +521,27 @@ function renderComment(result) {
     `The author is listed for ${result.compilerComponents} compiler components in ` +
       `\`${POLICY.qualifiedFile}\`, and the pull request adds ${result.addedCodeLines} code lines.`,
     "",
-    `This check only reports. It does not approve or block the pull request. The rules are in \`${POLICY_DOC}\`.`,
+    (approver ? "" : "This check only reports. It does not approve or block the pull request. ") +
+      `The rules are in \`${POLICY_DOC}\`.`,
   );
   return lines.join("\n") + "\n";
 }
 
-function run(command, args, input) {
-  return execFileSync(command, args, { cwd: REPO_ROOT, input, encoding: "utf8", maxBuffer: 1 << 30 });
+// Decides how the approver's reviews must change to match the decision: whether
+// to approve `headSha`, and which of its earlier approvals to dismiss.
+function planApproval(reviews, approver, headSha, needsReview) {
+  const own = reviews.filter(
+    (review) =>
+      review.state === "APPROVED" &&
+      review.user &&
+      String(review.user.login).toLowerCase() === approver.toLowerCase(),
+  );
+  if (needsReview) return { approve: false, dismiss: own.map((review) => review.id) };
+  return { approve: !own.some((review) => review.commit_id === headSha), dismiss: [] };
+}
+
+function run(command, args, input, env) {
+  return execFileSync(command, args, { cwd: REPO_ROOT, input, env, encoding: "utf8", maxBuffer: 1 << 30 });
 }
 
 // Returns the lines that `jq` prints for every page of a GitHub API list.
@@ -491,23 +567,74 @@ function readQualified() {
   return parseQualified(fs.readFileSync(path.join(REPO_ROOT, POLICY.qualifiedFile), "utf8"));
 }
 
-// Gathers everything `evaluate` needs for one pull request.
-function loadInput(repo, number) {
-  const pr = JSON.parse(run("gh", [
+function readPullRequest(repo, number) {
+  return JSON.parse(run("gh", [
     "api", `repos/${repo}/pulls/${number}`,
-    "--jq", "{author: .user.login, authorType: .user.type, changedFiles: .changed_files}",
+    "--jq", "{author: .user.login, authorType: .user.type, changedFiles: .changed_files, headSha: .head.sha}",
   ]));
+}
+
+// Gathers everything `evaluate` needs for one pull request. `superseded` is set
+// when a push arrived while the files were read, in which case the files may
+// not be the ones of `headSha` and the decision must be left to a newer run.
+function loadInput(repo, number) {
+  const pr = readPullRequest(repo, number);
   const files = ghLines(
     `repos/${repo}/pulls/${number}/files?per_page=100`,
     ".[] | {filename, previous_filename, status, additions, patch}",
   ).map((line) => JSON.parse(line));
+  const reviews = ghLines(
+    `repos/${repo}/pulls/${number}/reviews?per_page=100`,
+    ".[] | {id, state, commit_id, user: {login: .user.login, type: .user.type}}",
+  ).map((line) => JSON.parse(line));
+  // A push that dismisses an approval records the commit that caused it. A
+  // dismissal by a person has no such commit, and is a withdrawn approval.
+  const staleApprovalIds = new Set(
+    ghLines(
+      `repos/${repo}/issues/${number}/events?per_page=100`,
+      '.[] | select(.event == "review_dismissed") | .dismissed_review' +
+        ' | select(.state == "approved" and .dismissal_commit_id != null) | .review_id',
+    ).map(Number),
+  );
+  const writeAccess = new Map();
+  const canApprove = (login) => {
+    if (!writeAccess.has(login)) writeAccess.set(login, readWriteAccess(repo, login, "User"));
+    return writeAccess.get(login);
+  };
   return {
     author: pr.author,
     hasWriteAccess: readWriteAccess(repo, pr.author, pr.authorType),
     files,
     changedFiles: pr.changedFiles,
     qualified: readQualified(),
+    standingApprovers: findStandingApprovers(reviews, staleApprovalIds, pr.author, canApprove),
+    reviews,
+    headSha: pr.headSha,
+    superseded: readPullRequest(repo, number).headSha !== pr.headSha,
   };
+}
+
+// Makes the approver's reviews of the pull request match the decision. The
+// approver acts through its own token, REVIEW_POLICY_APPROVE_TOKEN.
+function syncApproval(repo, number, input, result, approver) {
+  const token = process.env.REVIEW_POLICY_APPROVE_TOKEN;
+  if (!token) throw new Error("--approve-as needs REVIEW_POLICY_APPROVE_TOKEN");
+  const env = { ...process.env, GH_TOKEN: token };
+  const plan = planApproval(input.reviews, approver, input.headSha, result.needsReview);
+  const reviewsPath = `repos/${repo}/pulls/${number}/reviews`;
+  if (plan.approve) {
+    const reason = result.exempt
+      ? "The review policy finds that this pull request needs no human review."
+      : `The review policy carries over the approval of ${result.carriedFrom.join(", ")} to the new commits.`;
+    const body = `${reason} The rules are in \`${POLICY_DOC}\`.`;
+    const payload = JSON.stringify({ commit_id: input.headSha, event: "APPROVE", body });
+    run("gh", ["api", "-X", "POST", reviewsPath, "--input", "-"], payload, env);
+  }
+  for (const id of plan.dismiss) {
+    const message = "The review policy now finds that this pull request needs a human review.";
+    const payload = JSON.stringify({ message, event: "DISMISS" });
+    run("gh", ["api", "-X", "PUT", `${reviewsPath}/${id}/dismissals`, "--input", "-"], payload, env);
+  }
 }
 
 // Creates the policy comment, or updates the one an earlier run left.
@@ -560,16 +687,30 @@ function main(argv) {
     else if (argv[i] === "--pr") options.pr = argv[++i];
     else if (argv[i] === "--dry-run") options.dryRun = true;
     else if (argv[i] === "--update-qualified") options.update = true;
+    else if (argv[i] === "--approve-as") options.approver = argv[++i];
     else throw new Error(`unknown argument: ${argv[i]}`);
   }
   if (!options.repo || (!options.update && !/^\d+$/.test(options.pr || "")))
-    throw new Error("usage: review-policy.js --repo <owner/name> (--pr <number> [--dry-run] | --update-qualified)");
+    throw new Error(
+      "usage: review-policy.js --repo <owner/name> " +
+        "(--pr <number> [--approve-as <login>] [--dry-run] | --update-qualified)",
+    );
   if (options.update) return updateQualified(options.repo);
 
-  const body = renderComment(evaluate(loadInput(options.repo, options.pr)));
+  const input = loadInput(options.repo, options.pr);
+  if (input.superseded) {
+    console.log("The pull request changed while it was evaluated. A newer run decides.");
+    return;
+  }
+  const result = evaluate(input);
+  const body = renderComment(result, options.approver);
   process.stdout.write(body);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, body);
-  if (!options.dryRun) postComment(options.repo, options.pr, body);
+  if (options.dryRun) return;
+  // The approval comes first, so that the comment never claims an approval
+  // that failed.
+  if (options.approver) syncApproval(options.repo, options.pr, input, result, options.approver);
+  postComment(options.repo, options.pr, body);
 }
 
 module.exports = {
@@ -585,8 +726,10 @@ module.exports = {
   classifyFile,
   isCommentLine,
   countAddedCodeLines,
+  findStandingApprovers,
   evaluate,
   renderComment,
+  planApproval,
 };
 
 if (require.main === module) main(process.argv.slice(2));

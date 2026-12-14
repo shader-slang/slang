@@ -6,10 +6,11 @@ request could merge without a human review, and why not when it could not.
 `.github/review-policy/qualified.txt` records who is qualified for which
 component.
 
-The workflow only reports. It does not approve a pull request, and it is not a
-required check, so it changes nothing about how a pull request merges. We run it
-this way first to see how the rules decide on real pull requests before any of
-them is enforced.
+By default the workflow only reports. It does not approve a pull request, and it
+is not a required check, so it changes nothing about how a pull request merges.
+We run it this way first to see how the rules decide on real pull requests. The
+workflow can also approve the pull requests that need no review; see
+[Approving](#approving).
 
 ## Why
 
@@ -36,6 +37,23 @@ A pull request could merge without a review when all four hold.
    pull requests that each pass CI on their own. A pull request with more files
    than GitHub lists (3000) also needs a review, because the rules cannot be
    applied to a file that is not listed.
+
+### A review carries over to later commits
+
+When a reviewer with write access has approved a pull request by a committer,
+the approval also covers the commits that the author pushes afterwards. Such a
+pull request needs no new review, even where it fails rule 2 or rule 4. The
+branch rule of `master` dismisses an approval when new commits are pushed, and
+without the carry-over a committer would have to ask for the same review again
+after every fix.
+
+Three things stop the carry-over:
+
+- The pull request changes an always-reviewed path. Each push to such a pull
+  request needs a reviewer.
+- A reviewer requests changes.
+- A person dismissed the approval. An approval that a push dismissed still
+  stands.
 
 ### Components
 
@@ -110,6 +128,44 @@ The update works as follows:
   list someone whose early commits GitHub no longer attributes to them, and the
   edit stays.
 
+## Approving
+
+The workflow approves a pull request that needs no review, or no new review,
+when the repository variable `REVIEW_POLICY_APPROVE` is `true`. The approval is
+a review by a GitHub
+App, whose credentials are the repository secrets
+`SLANG_REVIEW_POLICY_APP_CLIENT_ID` and `SLANG_REVIEW_POLICY_APP_PRIVATE_KEY`.
+The App needs the "Pull requests: Read and write" permission on this repository
+and nothing else. The workflow asks for a token that can only review pull
+requests of this repository, whatever else the App is allowed to do.
+
+The approval names the commit that was evaluated. A push to the pull request
+makes the workflow evaluate it again, and the branch rule that dismisses stale
+approvals removes the approval of the older commit. When a pull request that the
+App approved comes to need a review, the workflow dismisses the App's approval.
+
+An approval only gates a merge when the rules of `master` require one. Turning
+`REVIEW_POLICY_APPROVE` on while `master` requires no approval changes how a pull
+request looks, not whether it can merge.
+
+## When it runs
+
+The workflow runs when a pull request against `master` is opened, reopened,
+marked ready for review, or receives new commits. It skips a draft.
+
+It can also be run by hand for one pull request. In the Actions tab, choose
+"Check Review Policy" and "Run workflow", and enter the number of the pull
+request, or run:
+
+```bash
+gh workflow run check-review-policy.yml -f pr_number=<number>
+```
+
+A run by hand does the same as an automatic one, the approval included when it
+is turned on. The workflow does not run when a review is submitted or dismissed,
+so a change request that arrives after the App approved takes effect at the next
+push or the next run by hand.
+
 ## Changing the rules
 
 The thresholds and path lists are the `POLICY` object at the top of
@@ -128,10 +184,10 @@ node .github/scripts/review-policy.js --repo shader-slang/slang --pr <number> --
 
 ## Not done yet
 
-- **Enforcement.** Nothing is approved or blocked. A later change can turn the
-  decision into an approval from a GitHub App, or into a required status.
+- **Enforcement.** The App's approval gates nothing until `master` requires an
+  approval, and that requirement is a repository setting, not part of this
+  workflow.
 - **Who may review.** When a review is needed, the policy does not yet say who
   is a suitable reviewer. The qualified list is the natural source.
-- **Re-evaluation on review events.** The workflow runs when a pull request is
-  opened or updated, not when a review is submitted.
+- **Re-evaluation on review events.** See [When it runs](#when-it-runs).
 - **Scheduled updates.** The qualified list is updated by hand.

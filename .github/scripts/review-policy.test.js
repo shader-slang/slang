@@ -18,8 +18,10 @@ const {
   classifyFile,
   isCommentLine,
   countAddedCodeLines,
+  findStandingApprovers,
   evaluate,
   renderComment,
+  planApproval,
 } = require("./review-policy.js");
 
 const tests = [];
@@ -330,6 +332,113 @@ test("renderComment states the verdict and every failed rule's reason", () => {
   const needsReview = renderComment(evaluate(input({ hasWriteAccess: false })));
   assert.match(needsReview, /needs a human review/);
   assert.match(needsReview, /\| The author has write access \| no: `dev` has no write access/);
+});
+
+test("renderComment names the approver only when one is configured", () => {
+  const reportOnly = renderComment(evaluate(input()));
+  assert.match(reportOnly, /report only/);
+  assert.match(reportOnly, /does not approve or block/);
+
+  const approving = renderComment(evaluate(input()), "policy[bot]");
+  assert.match(approving, /needs no human review, and `policy\[bot\]` approves it/);
+  assert.doesNotMatch(approving, /report only|does not approve/);
+
+  const needsReview = renderComment(evaluate(input({ hasWriteAccess: false })), "policy[bot]");
+  assert.match(needsReview, /needs a human review/);
+  assert.doesNotMatch(needsReview, /approves it/);
+});
+
+test("planApproval approves the head commit of an exempt pull request once", () => {
+  const review = (id, login, state, commit) => ({ id, state, commit_id: commit, user: { login } });
+  const reviews = [
+    review(1, "someone", "APPROVED", "head"),
+    review(2, "Policy[bot]", "COMMENTED", "head"),
+    review(3, "policy[bot]", "APPROVED", "old"),
+    { id: 4, state: "APPROVED", commit_id: "head", user: { login: null } },
+  ];
+  assert.deepStrictEqual(planApproval(reviews, "policy[bot]", "head", false), { approve: true, dismiss: [] });
+
+  const approved = [...reviews, review(5, "Policy[bot]", "APPROVED", "head")];
+  assert.deepStrictEqual(planApproval(approved, "policy[bot]", "head", false), { approve: false, dismiss: [] });
+});
+
+test("planApproval dismisses the approver's approvals when a review is needed", () => {
+  const reviews = [
+    { id: 1, state: "APPROVED", commit_id: "head", user: { login: "someone" } },
+    { id: 2, state: "APPROVED", commit_id: "old", user: { login: "policy[bot]" } },
+    { id: 3, state: "APPROVED", commit_id: "head", user: { login: "policy[bot]" } },
+    { id: 4, state: "DISMISSED", commit_id: "head", user: { login: "policy[bot]" } },
+  ];
+  assert.deepStrictEqual(planApproval(reviews, "policy[bot]", "head", true), { approve: false, dismiss: [2, 3] });
+});
+
+// Reviews of a pull request by `dev`, in the order they were submitted.
+function reviewBy(id, login, state, type = "User") {
+  return { id, state, commit_id: "old", user: { login, type } };
+}
+
+test("findStandingApprovers keeps an approval that a push dismissed", () => {
+  const reviews = [
+    reviewBy(1, "alice", "DISMISSED"),
+    reviewBy(2, "bob", "DISMISSED"),
+    reviewBy(3, "carol", "APPROVED"),
+    reviewBy(4, "alice", "COMMENTED"),
+  ];
+  // Review 1 was dismissed by a push. Review 2 was dismissed by a person, or
+  // was a change request, so `bob` has no standing opinion.
+  const approvers = findStandingApprovers(reviews, new Set([1]), "dev", () => true);
+  assert.deepStrictEqual(approvers, ["alice", "carol"]);
+});
+
+test("findStandingApprovers ignores reviewers who cannot approve", () => {
+  const reviews = [
+    reviewBy(1, "outsider", "APPROVED"),
+    reviewBy(2, "policy[bot]", "APPROVED", "Bot"),
+    reviewBy(3, "DEV", "APPROVED"),
+    { id: 4, state: "APPROVED", commit_id: "old", user: null },
+  ];
+  const canApprove = (login) => login !== "outsider";
+  assert.deepStrictEqual(findStandingApprovers(reviews, new Set(), "dev", canApprove), []);
+});
+
+test("findStandingApprovers goes by each reviewer's last opinion", () => {
+  const withdrawn = [reviewBy(1, "alice", "APPROVED"), reviewBy(2, "alice", "CHANGES_REQUESTED")];
+  assert.deepStrictEqual(findStandingApprovers(withdrawn, new Set(), "dev", () => true), []);
+
+  const resolved = [reviewBy(1, "alice", "CHANGES_REQUESTED"), reviewBy(2, "alice", "APPROVED")];
+  assert.deepStrictEqual(findStandingApprovers(resolved, new Set(), "dev", () => true), ["alice"]);
+
+  // Nobody's approval stands while another reviewer requests changes.
+  const blocked = [reviewBy(1, "alice", "APPROVED"), reviewBy(2, "bob", "CHANGES_REQUESTED")];
+  assert.deepStrictEqual(findStandingApprovers(blocked, new Set(), "dev", () => true), []);
+});
+
+test("an earlier approval carries over to a committer's later commits", () => {
+  const files = [{ filename: "source/slang/ast/slang-ast-decl.h", status: "modified", patch: "@@\n+int x;" }];
+  const result = evaluate(input({ files, standingApprovers: ["alice"] }));
+  assert.strictEqual(result.exempt, false);
+  assert.deepStrictEqual(result.carriedFrom, ["alice"]);
+  assert.strictEqual(result.needsReview, false);
+  assert.match(renderComment(result), /`alice` approved an earlier commit, so the new commits could merge/);
+  assert.match(renderComment(result, "policy[bot]"), /`policy\[bot\]` carries that approval over/);
+
+  assert.strictEqual(evaluate(input({ files })).needsReview, true);
+  assert.strictEqual(evaluate(input({ standingApprovers: ["alice"] })).carriedFrom.length, 0, "exempt already");
+});
+
+test("an earlier approval does not carry over without write access or to an always-reviewed path", () => {
+  const outsider = evaluate(input({ hasWriteAccess: false, standingApprovers: ["alice"] }));
+  assert.strictEqual(outsider.needsReview, true);
+
+  const files = [{ filename: "include/slang.h", status: "modified", patch: "@@\n+int x;" }];
+  const publicApi = evaluate(
+    input({ files, qualified: qualifiedFor("dev", ["include"]), standingApprovers: ["alice"] }),
+  );
+  assert.strictEqual(publicApi.needsReview, true);
+  assert.deepStrictEqual(publicApi.carriedFrom, []);
+
+  const unlisted = evaluate(input({ changedFiles: 3001, standingApprovers: ["alice"] }));
+  assert.strictEqual(unlisted.needsReview, true);
 });
 
 (async () => {
