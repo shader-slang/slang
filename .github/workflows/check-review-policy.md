@@ -5,8 +5,7 @@ request could merge without a human review, and why not when it could not.
 `.github/scripts/review-policy.js` implements the rules,
 `.github/review-policy/qualified.txt` records who is qualified for which
 component, and `update-review-policy.yml` proposes additions to that list every
-week and publishes each committer's [progress](#progress) toward it, together
-with [how long pull requests wait](#review-times) for an approval.
+week and publishes each committer's [progress](#progress) toward it.
 
 By default the workflow only reports. It does not approve a pull request, and it
 is not a required check, so it changes nothing about how a pull request merges.
@@ -144,19 +143,12 @@ reviewer of an update can make this edit in the pull request itself.
 <https://shader-slang.org/approval-bot-sandbox/> lists the committers, and how
 each of them stands against the requirements of a generalist. Adding
 `#<login>` to that address gives the page of one committer, which has the same
-parts for everyone:
+three parts for everyone:
 
-- **Generalist Status** says whether the committer has earned the status, with
-  the requirements and which of them the committer meets.
-- **Trusted Components** has the components in which a pull request of the
-  committer is eligible for auto-approval, each with the committer's commits
-  next to the number the component needs. They are the components that list the
-  committer, without `source/slang/emission` for a committer who is not a
-  generalist. For a generalist they are all components but `.github`, which
-  counts only when it lists the committer.
-- **Review Times** has the [review times](#review-times) of the committer's
-  pull requests.
-- **Components Not Yet Trusted** has the other components, in the same form.
+- The requirements of a generalist, and which of them the committer meets.
+- The components that list the committer, each with the committer's commits
+  next to the number the component needs.
+- The components that do not list the committer, in the same form.
 
 The page of a generalist therefore shows why the account is one, and with which
 commits. The comment on a pull request links the page of its author.
@@ -187,44 +179,6 @@ The update works as follows:
 - The update only adds lines. The list can be edited by hand, for example to
   list someone whose early commits GitHub no longer attributes to them, and the
   edit stays.
-
-### Review times
-
-The policy takes reviews away so that the ones that remain come promptly, and
-the same page shows whether they do. For the pull requests that committers
-merged into `master` in each of the last 52 weeks, it charts:
-
-- The average time from ready for review to the first approval by another
-  committer. This is the number we want to see fall. It is an average and not a
-  median, so that a pull request that waited very long shows in it. One week
-  has few pull requests, so the line is the average over each week and the 3
-  before it, and each week's own average is a dot.
-- How many pull requests another committer approved, how many only the policy
-  approved, and how many merged without an approval.
-
-The page of one committer has the same charts for the pull requests of that
-committer. The first page also compares the authors over the 52 weeks, and
-lists the open pull requests of committers that are ready for review and that
-nobody has reviewed yet, the longest wait first.
-
-The numbers are defined as follows:
-
-- A pull request is ready from its creation, or from the last time it left the
-  draft state before its first review.
-- A review counts when a committer other than the author submitted it before
-  the merge. An approval that a later push dismissed is still the first
-  approval.
-- The policy's approval is not a committer's approval. A pull request that
-  merged with the policy's approval and no committer's counts as approved by
-  the policy only.
-- A week starts on Monday at 00:00 UTC, and a pull request belongs to the week
-  it merged in. The times are hours on the clock, nights and weekends included.
-- The committers are the members of the `dev` team at the time of the update,
-  also for the earlier weeks.
-
-The weekly update computes the numbers anew from GitHub's record of the pull
-requests, as part of `--progress <file>`. `--approver <login>` names the account
-that approves for the policy.
 
 ## The GitHub App
 
@@ -261,11 +215,6 @@ a review by the [App](#the-github-app). It has no text of its own, because the
 comment already says why the pull request is approved. The App cannot approve
 the pull request of the weekly update, because it opened that pull request
 itself.
-
-The comment then says that the pull request is auto-approved based on the review
-policy. It does not say that the pull request needs no review: the policy's
-approval lets a pull request merge without waiting for a reviewer, and it is no
-reason for anyone not to review it.
 
 The approval names the commit that was evaluated. A push to the pull request
 makes the workflow evaluate it again, and the branch rule that dismisses stale

@@ -11,7 +11,7 @@
 //   node .github/scripts/review-policy.js --repo <owner/name> --pr <number>
 //       [--approve-as <login>] [--new-comment] [--dry-run]
 //   node .github/scripts/review-policy.js --repo <owner/name> --update-qualified
-//       [--progress <file> [--approver <login>]]
+//       [--progress <file>]
 //
 // The first form evaluates a pull request against the checked-in list of who is
 // qualified for which component. It keeps one comment and updates it in place;
@@ -19,11 +19,9 @@
 // conversation. The second form adds to that list everyone the
 // history of HEAD now qualifies, and prints the description of the pull request
 // that proposes the additions. With --progress it also writes, to the given
-// file, the JSON that the progress page shows: how far each committer is from
-// qualifying for more components, and how long the committers' pull requests
-// wait for a review and for an approval. --approver names the account that
-// approves for the policy, so that its approvals are told apart from a
-// committer's. The second form needs a full clone of the default branch.
+// file, how far each committer is from qualifying for more components, as the
+// JSON that the progress page shows. It needs a full clone of the default
+// branch.
 // --approve-as needs the token of that account in REVIEW_POLICY_APPROVE_TOKEN.
 //
 // No deps. `gh` supplies the API, authenticated by GH_TOKEN, and `git` supplies
@@ -45,15 +43,6 @@ const POLICY = {
   // `#<login>` selects one committer. It renders the data that the weekly
   // workflow publishes.
   progressPage: "https://shader-slang.org/approval-bot-sandbox/",
-  // The progress page reports how the committers' pull requests were reviewed
-  // in each of the last `reviewWeeks` whole weeks, and compares the latest
-  // `reviewTrendWeeks` of them with the ones before. It lists the open pull
-  // requests that have waited for a review for at most `reviewQueueDays` days
-  // and only counts the ones that have waited longer, because most of those
-  // are abandoned.
-  reviewWeeks: 52,
-  reviewTrendWeeks: 4,
-  reviewQueueDays: 30,
   // Who is qualified for which component, relative to the repository root.
   qualifiedFile: ".github/review-policy/qualified.txt",
   // A committer qualifies for a component once this many of their own commits
@@ -437,167 +426,6 @@ function describeProgress(qualified, login, counts) {
   };
 }
 
-const HOUR = 3600 * 1000;
-const DAY = 24 * HOUR;
-
-// Tells whether two logins name the same account. An App's login ends in
-// `[bot]` in some of GitHub's APIs and not in others.
-function isSameLogin(a, b) {
-  const plain = (login) => String(login).toLowerCase().replace(/\[bot\]$/, "");
-  return plain(a) === plain(b);
-}
-
-// Describes how a pull request was reviewed: the hours from ready for review
-// to the first review and the first approval by a committer other than the
-// author, and to the merge. The hours are null for what did not happen.
-function describeReview(pr, isCommitter, approver) {
-  const author = pr.author ? pr.author.login : "";
-  const events = pr.timelineItems.nodes;
-  // A push dismisses the approvals of a pull request, and GitHub then reports
-  // those reviews as `DISMISSED`. The dismissal records what the review was.
-  const dismissedApprovals = new Set(
-    events.filter((event) => event.previousReviewState === "APPROVED" && event.review).map((event) => event.review.id),
-  );
-  // A review after the merge did not hold the pull request up.
-  const reviews = pr.reviews.nodes
-    .filter((review) => review.author && review.submittedAt && !(pr.mergedAt && review.submittedAt > pr.mergedAt))
-    .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
-  const byCommitters = reviews.filter(
-    (review) => isCommitter(review.author.login) && !isSameLogin(review.author.login, author),
-  );
-  const first = byCommitters[0];
-  const approval = byCommitters.find((review) => review.state === "APPROVED" || dismissedApprovals.has(review.id));
-  // A pull request is ready from its creation, or from the last time it left
-  // the draft state before its first review.
-  const leftDraft = events
-    .map((event) => event.createdAt)
-    .filter((time) => time && (!first || time <= first.submittedAt));
-  const ready = [pr.createdAt, ...leftDraft].sort().pop();
-  const hoursAfterReady = (time) => (time ? (new Date(time) - new Date(ready)) / HOUR : null);
-  return {
-    ready,
-    firstReviewHours: hoursAfterReady(first && first.submittedAt),
-    firstApprovalHours: hoursAfterReady(approval && approval.submittedAt),
-    mergeHours: hoursAfterReady(pr.mergedAt),
-    // The approval of `approver`, the account that approves for the policy,
-    // counts only while it stands. The policy dismisses it when the pull
-    // request comes to need a human review.
-    approvedByPolicy:
-      !!approver && reviews.some((review) => review.state === "APPROVED" && isSameLogin(review.author.login, approver)),
-  };
-}
-
-// Returns the Mondays, at 00:00 UTC, that start the whole weeks the review
-// statistics cover, followed by the Monday of the week that `now` is in.
-function listReviewWeeks(now) {
-  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
-  const weeks = [];
-  for (let i = POLICY.reviewWeeks; i >= 0; i--) weeks.push(new Date(monday.getTime() - i * 7 * DAY));
-  return weeks;
-}
-
-// Returns the average of `values` rounded to one decimal, or null when there
-// are none.
-function average(values) {
-  if (values.length === 0) return null;
-  return Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10;
-}
-
-// Summarizes `reviews`, the `describeReview` results of the pull requests that
-// merged in one period: who approved them, and the average waits for the first
-// review and for the first approval by a committer.
-function summarizePeriod(reviews) {
-  const approved = reviews.filter((review) => review.firstApprovalHours !== null);
-  const exempt = reviews.filter((review) => review.firstApprovalHours === null && review.approvedByPolicy);
-  const waits = approved.map((review) => review.firstApprovalHours);
-  // We report averages and not medians, so that a pull request that waited
-  // very long shows in the number of its period.
-  return {
-    merged: reviews.length,
-    approved: approved.length,
-    exempt: exempt.length,
-    unapproved: reviews.length - approved.length - exempt.length,
-    firstReviewAverageHours: average(reviews.map((review) => review.firstReviewHours).filter((wait) => wait !== null)),
-    firstApprovalAverageHours: average(waits),
-    approvedWithin1Day: waits.filter((wait) => wait <= 24).length,
-    approvedAfter3Days: waits.filter((wait) => wait > 72).length,
-    readyToMergeAverageHours: average(approved.map((review) => review.mergeHours)),
-  };
-}
-
-// Summarizes, as data for the progress page, how the committers' pull requests
-// are reviewed: week by week over the whole weeks before `now`, for the team
-// and for each author, and the open pull requests that wait for a first review.
-function summarizeReviews(merged, open, isCommitter, approver, now) {
-  const byCommitter = (pr) => pr.author && isCommitter(pr.author.login);
-  const starts = listReviewWeeks(now);
-  const end = starts.length - 1;
-  const span = POLICY.reviewTrendWeeks;
-  const described = merged
-    .filter(byCommitter)
-    .map((pr) => {
-      const review = describeReview(pr, isCommitter, approver);
-      return { ...review, author: pr.author.login, merged: new Date(pr.mergedAt) };
-    })
-    .filter((review) => review.merged >= starts[0] && review.merged < starts[end]);
-  // Summarizes `reviews`, which are all of them or the ones of one author.
-  const summarizeAll = (reviews) => {
-    const between = (from, to) =>
-      summarizePeriod(reviews.filter((review) => review.merged >= starts[from] && review.merged < starts[to]));
-    const weeks = starts.slice(0, -1).map((_, index) => between(index, index + 1));
-    // One week has too few pull requests for a steady average, so each week
-    // also gets the average over itself and the weeks before it, as many of
-    // `span - 1` as there are.
-    const trailing = weeks.map((_, index) => between(Math.max(0, index + 1 - span), index + 1));
-    return {
-      // Each number of `summarizePeriod` as the list of its weekly values,
-      // which is far shorter in the file than a record per week.
-      weekly: {
-        ...Object.fromEntries(Object.keys(weeks[0]).map((key) => [key, weeks.map((week) => week[key])])),
-        trailingFirstApprovalAverageHours: trailing.map((period) => period.firstApprovalAverageHours),
-      },
-      latest: between(end - span, end),
-      previous: between(end - 2 * span, end - span),
-      total: between(0, end),
-    };
-  };
-  const authors = [...new Set(described.map((review) => review.author))].sort(byName);
-
-  // The pull requests that wait are open and ready, and neither has a
-  // committer reviewed them nor has the policy approved them.
-  const queue = open
-    .filter((pr) => byCommitter(pr) && !pr.isDraft)
-    .map((pr) => ({ pr, review: describeReview(pr, isCommitter, approver) }))
-    .filter(({ review }) => review.firstReviewHours === null && !review.approvedByPolicy)
-    .map(({ pr, review }) => ({
-      number: pr.number,
-      title: pr.title,
-      author: pr.author.login,
-      days: Math.round(((now - new Date(review.ready)) / DAY) * 10) / 10,
-    }))
-    .sort((a, b) => b.days - a.days || a.number - b.number);
-  const recent = queue.filter((entry) => entry.days <= POLICY.reviewQueueDays);
-  return {
-    weeks: starts.slice(0, -1).map((start) => start.toISOString().slice(0, 10)),
-    trendWeeks: span,
-    team: summarizeAll(described),
-    authors: Object.fromEntries(
-      authors.map((login) => [login, summarizeAll(described.filter((review) => review.author === login))]),
-    ),
-    waiting: { queueDays: POLICY.reviewQueueDays, pullRequests: recent, older: queue.length - recent.length },
-  };
-}
-
-// Formats `value` as indented JSON in which a list of numbers takes one line.
-// The progress data has a list of 52 weekly values for each number it tracks,
-// and one value per line would make the file many times longer.
-function formatJson(value) {
-  const number = String.raw`(?:-?\d[\d.e+-]*|null)`;
-  const list = new RegExp(String.raw`\[\n\s*(${number}(?:,\n\s*${number})*)\n\s*\]`, "g");
-  return JSON.stringify(value, null, 2).replace(list, (_, items) => `[${items.replace(/\s+/g, " ")}]`);
-}
-
 // Counts the compiler components that list `login`.
 function countCompilerComponents(qualified, login) {
   return [...qualified.keys()]
@@ -786,21 +614,18 @@ function evaluate({
 }
 
 // Renders the decision as the body of the pull request comment. `approver` is
-// the account that approves for the policy, when one is configured.
+// the account that approves an exempt pull request, when one is configured.
 function renderComment(result, approver) {
-  // The comment says that the policy approves the pull request, and not that
-  // the pull request needs no review, which would tell people not to look at
-  // it. The policy's approval lets a pull request merge without waiting for a
-  // reviewer; a review of it is as welcome as of any other.
-  const approval = approver
-    ? "Auto-approved based on the review policy"
-    : "Eligible for auto-approval based on the review policy";
   let verdict = "**This pull request needs a human review.**";
   if (result.exempt) {
-    verdict = `**${approval}.**`;
+    verdict = approver
+      ? `**This pull request needs no human review, and \`${approver}\` approves it.**`
+      : "**This pull request could merge without a human review.**";
   } else if (!result.needsReview) {
     const reviewers = codeList(result.carriedFrom);
-    verdict = `**${approval}: ${reviewers} approved an earlier commit, and the approval carries over to the new commits.**`;
+    verdict = approver
+      ? `**${reviewers} approved an earlier commit, and \`${approver}\` carries that approval over to the new commits.**`
+      : `**${reviewers} approved an earlier commit, so the new commits could merge without another review.**`;
   }
   const lines = [
     COMMENT_MARKER,
@@ -991,82 +816,13 @@ function readAuthorShas(repo, branch, login) {
   return new Set(ghLines(`repos/${repo}/commits?author=${login}&sha=${branch}&per_page=100`, ".[].sha"));
 }
 
-const PULL_REQUESTS_QUERY = `
-  query ($owner: String!, $name: String!, $branch: String!, $state: PullRequestState!, $cursor: String) {
-    repository(owner: $owner, name: $name) {
-      pullRequests(
-        first: 50, after: $cursor, states: [$state], baseRefName: $branch,
-        orderBy: { field: UPDATED_AT, direction: DESC }
-      ) {
-        pageInfo { hasNextPage endCursor }
-        nodes {
-          number title isDraft createdAt updatedAt mergedAt
-          author { login }
-          timelineItems(first: 100, itemTypes: [READY_FOR_REVIEW_EVENT, REVIEW_DISMISSED_EVENT]) {
-            nodes {
-              ... on ReadyForReviewEvent { createdAt }
-              ... on ReviewDismissedEvent { previousReviewState review { id } }
-            }
-          }
-          reviews(first: 100) { nodes { id author { login } state submittedAt } }
-        }
-      }
-    }
-  }`.replace(/\s+/g, " ");
-
-// Runs `gh` like `run`, and tries again after a pause when it fails. GitHub's
-// GraphQL endpoint now and then fails a query that succeeds seconds later, and
-// the weekly update makes a few dozen of them.
-function runWithRetries(args) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return run("gh", args);
-    } catch (error) {
-      if (attempt === 3) throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000 * attempt);
-    }
-  }
-}
-
-// Reads the pull requests against `branch` that are in `state`, which is
-// `OPEN` or `MERGED`, with what `describeReview` needs. GitHub gives them most
-// recently updated first, so with `since` the reading stops at the first page
-// that reaches a pull request last updated before that time.
-function readPullRequests(repo, branch, state, since) {
-  const [owner, name] = repo.split("/");
-  const fields = { query: PULL_REQUESTS_QUERY, owner, name, branch, state };
-  // A pull request that is updated while the pages are read shows up twice.
-  const pullRequests = new Map();
-  for (;;) {
-    const args = ["api", "graphql"];
-    for (const [key, value] of Object.entries(fields)) args.push("-f", `${key}=${value}`);
-    const page = JSON.parse(runWithRetries(args)).data.repository.pullRequests;
-    for (const pr of page.nodes) pullRequests.set(pr.number, pr);
-    const last = page.nodes[page.nodes.length - 1];
-    if (!page.pageInfo.hasNextPage || (since && new Date(last.updatedAt) < since)) break;
-    fields.cursor = page.pageInfo.endCursor;
-  }
-  return [...pullRequests.values()];
-}
-
-// Reads and summarizes how the committers' pull requests against `branch` are
-// reviewed, as `summarizeReviews` describes it.
-function readReviews(repo, branch, committers, approver) {
-  const now = new Date();
-  const logins = new Set(committers.map((login) => login.toLowerCase()));
-  const merged = readPullRequests(repo, branch, "MERGED", listReviewWeeks(now)[0]);
-  const open = readPullRequests(repo, branch, "OPEN");
-  return summarizeReviews(merged, open, (login) => logins.has(login.toLowerCase()), approver, now);
-}
-
-// Writes to `file`, as JSON, the progress of every committer, the numbers of
-// the policy that the progress page needs to explain it, and `reviews`, the
-// summary of how the committers' pull requests are reviewed. The page itself
-// is in the repository that the weekly workflow publishes this file to, so
-// this script holds no HTML. The file describes `qualified`, the list as it is
+// Writes to `file`, as JSON, the progress of every committer and the numbers
+// of the policy that the progress page needs to explain it. The page itself is
+// in the repository that the weekly workflow publishes this file to, so this
+// script holds no HTML. The file describes `qualified`, the list as it is
 // checked in, so a component that the update is about to propose still shows
 // as not listing the committer.
-function writeProgress(file, repo, branch, qualified, history, shasByLogin, existingComponents, reviews) {
+function writeProgress(file, repo, branch, qualified, history, shasByLogin, existingComponents) {
   const committers = [...shasByLogin.keys()].sort(byName).map((login) => {
     const counts = [...countCommitsPerComponent(history, shasByLogin.get(login))].filter(([component]) =>
       existingComponents.has(component),
@@ -1076,7 +832,6 @@ function writeProgress(file, repo, branch, qualified, history, shasByLogin, exis
   const progress = {
     updated: new Date().toISOString().slice(0, 10),
     commit: run("git", ["rev-parse", "--short", "HEAD"]).trim(),
-    repository: `https://github.com/${repo}`,
     rules: `https://github.com/${repo}/blob/${branch}/${POLICY_DOC}`,
     generalist: {
       compilerComponents: POLICY.generalistComponents,
@@ -1084,18 +839,15 @@ function writeProgress(file, repo, branch, qualified, history, shasByLogin, exis
       onlyGeneralists: POLICY.generalistOnly,
     },
     committers,
-    reviews,
   };
   fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
-  fs.writeFileSync(file, formatJson(progress) + "\n");
+  fs.writeFileSync(file, JSON.stringify(progress, null, 2) + "\n");
 }
 
 // Rewrites the qualified list with everyone the history of HEAD now qualifies,
 // and prints the description of the pull request that proposes the additions.
-// With `progressFile`, it also writes there the committers' progress and how
-// their pull requests are reviewed, where `approver` is the account that
-// approves for the policy.
-function updateQualified(repo, progressFile, approver) {
+// With `progressFile`, it also writes the committers' progress there.
+function updateQualified(repo, progressFile) {
   const { history, existingComponents } = readHistory();
   const branch = readDefaultBranch(repo);
   // Only a committer can be exempt from review, so only committers are added
@@ -1104,10 +856,8 @@ function updateQualified(repo, progressFile, approver) {
   for (const login of readCommitters(repo)) shasByLogin.set(login, readAuthorShas(repo, branch, login));
   const file = path.join(REPO_ROOT, POLICY.qualifiedFile);
   const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
-  if (progressFile) {
-    const reviews = readReviews(repo, branch, [...shasByLogin.keys()], approver);
-    writeProgress(progressFile, repo, branch, parseQualified(text), history, shasByLogin, existingComponents, reviews);
-  }
+  if (progressFile)
+    writeProgress(progressFile, repo, branch, parseQualified(text), history, shasByLogin, existingComponents);
   const qualified = addQualified(parseQualified(text), history, shasByLogin, existingComponents);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, renderQualified(qualified));
@@ -1124,19 +874,16 @@ function main(argv) {
     else if (argv[i] === "--update-qualified") options.update = true;
     else if (argv[i] === "--progress") options.progress = argv[++i];
     else if (argv[i] === "--approve-as") options.approver = argv[++i];
-    else if (argv[i] === "--approver") options.policyApprover = argv[++i];
     else throw new Error(`unknown argument: ${argv[i]}`);
   }
-  const valid = options.update
-    ? !options.pr && (options.progress || !options.policyApprover)
-    : /^\d+$/.test(options.pr || "") && !options.progress && !options.policyApprover;
+  const valid = options.update ? !options.pr : /^\d+$/.test(options.pr || "") && !options.progress;
   if (!options.repo || !valid)
     throw new Error(
       "usage: review-policy.js --repo <owner/name> " +
         "(--pr <number> [--approve-as <login>] [--new-comment] [--dry-run] | " +
-        "--update-qualified [--progress <file> [--approver <login>]])",
+        "--update-qualified [--progress <file>])",
     );
-  if (options.update) return updateQualified(options.repo, options.progress, options.policyApprover);
+  if (options.update) return updateQualified(options.repo, options.progress);
 
   const pr = readPullRequest(options.repo, options.pr);
   // The rules and the qualified list describe the default branch. A run that
@@ -1169,9 +916,6 @@ module.exports = {
   countCommitsPerComponent,
   addQualified,
   describeProgress,
-  describeReview,
-  summarizeReviews,
-  formatJson,
   renderUpdate,
   classifyFile,
   isCommentLine,

@@ -16,9 +16,6 @@ const {
   countCommitsPerComponent,
   addQualified,
   describeProgress,
-  describeReview,
-  summarizeReviews,
-  formatJson,
   renderUpdate,
   classifyFile,
   isCommentLine,
@@ -259,210 +256,6 @@ test("describeProgress gives a generalist the requirements it meets and the same
   );
 });
 
-// Returns the time `hours` after `start`, in the form GitHub gives times in.
-function hoursAfter(start, hours) {
-  return new Date(Date.parse(start) + hours * 3600 * 1000).toISOString().replace(".000Z", "Z");
-}
-
-// A pull request by the committer `dev` as the script reads it from GitHub,
-// created on a Monday. Tests override single fields.
-const CREATED = "2026-03-02T00:00:00Z";
-function pullRequest(overrides) {
-  return {
-    number: 1,
-    title: "Change",
-    isDraft: false,
-    author: { login: "dev" },
-    createdAt: CREATED,
-    mergedAt: null,
-    timelineItems: { nodes: [] },
-    reviews: { nodes: [] },
-    ...overrides,
-  };
-}
-
-// A review that `login` submitted `hours` after the pull request was created.
-function reviewAfter(hours, login, state, id = `${login}-${hours}`) {
-  return { id, author: { login }, state, submittedAt: hoursAfter(CREATED, hours) };
-}
-
-const isTeamMember = (login) => ["dev", "amy", "bob"].includes(login.toLowerCase());
-
-test("describeReview measures the wait for another committer's first review and first approval", () => {
-  const pr = pullRequest({
-    mergedAt: hoursAfter(CREATED, 36),
-    reviews: {
-      nodes: [
-        reviewAfter(30, "bob", "APPROVED"),
-        reviewAfter(1, "some-bot", "COMMENTED"),
-        reviewAfter(2, "dev", "COMMENTED"),
-        reviewAfter(3, "policy-app", "APPROVED"),
-        reviewAfter(6, "Amy", "COMMENTED"),
-      ],
-    },
-  });
-  assert.deepStrictEqual(describeReview(pr, isTeamMember, "policy-app[bot]"), {
-    ready: CREATED,
-    firstReviewHours: 6,
-    firstApprovalHours: 30,
-    mergeHours: 36,
-    approvedByPolicy: true,
-  });
-});
-
-test("describeReview counts from the last time the pull request left the draft state before its review", () => {
-  const pr = pullRequest({
-    timelineItems: { nodes: [{ createdAt: hoursAfter(CREATED, 10) }, { createdAt: hoursAfter(CREATED, 20) }] },
-    reviews: { nodes: [reviewAfter(12, "amy", "CHANGES_REQUESTED")] },
-  });
-  const review = describeReview(pr, isTeamMember, undefined);
-  assert.strictEqual(review.ready, hoursAfter(CREATED, 10));
-  assert.strictEqual(review.firstReviewHours, 2);
-  assert.strictEqual(review.firstApprovalHours, null);
-  assert.strictEqual(review.mergeHours, null);
-});
-
-test("describeReview takes an approval that a push dismissed for an approval", () => {
-  const pr = pullRequest({
-    timelineItems: {
-      nodes: [
-        { previousReviewState: "CHANGES_REQUESTED", review: { id: "withdrawn" } },
-        { previousReviewState: "APPROVED", review: { id: "stale" } },
-      ],
-    },
-    reviews: {
-      nodes: [
-        reviewAfter(4, "amy", "DISMISSED", "withdrawn"),
-        reviewAfter(8, "bob", "DISMISSED", "stale"),
-        reviewAfter(50, "bob", "APPROVED"),
-      ],
-    },
-  });
-  const review = describeReview(pr, isTeamMember, undefined);
-  assert.strictEqual(review.firstReviewHours, 4);
-  assert.strictEqual(review.firstApprovalHours, 8);
-});
-
-test("describeReview ignores a review after the merge and a policy approval that was dismissed", () => {
-  const pr = pullRequest({
-    mergedAt: hoursAfter(CREATED, 5),
-    reviews: { nodes: [reviewAfter(1, "policy-app", "DISMISSED"), reviewAfter(9, "amy", "APPROVED")] },
-  });
-  assert.deepStrictEqual(describeReview(pr, isTeamMember, "policy-app"), {
-    ready: CREATED,
-    firstReviewHours: null,
-    firstApprovalHours: null,
-    mergeHours: 5,
-    approvedByPolicy: false,
-  });
-});
-
-// A pull request that merged `hours` after it was created at `created`, which
-// `approver`, when there is one, approved `approvalHours` after its creation.
-function mergedPullRequest(author, created, hours, approver, approvalHours) {
-  const approval = () => ({
-    id: "r",
-    author: { login: approver },
-    state: "APPROVED",
-    submittedAt: hoursAfter(created, approvalHours),
-  });
-  return pullRequest({
-    author: { login: author },
-    createdAt: created,
-    mergedAt: hoursAfter(created, hours),
-    reviews: { nodes: approver ? [approval()] : [] },
-  });
-}
-
-test("summarizeReviews summarizes the committers' merged pull requests by week and by author", () => {
-  // The Wednesday of the week that starts on 2026-03-16, so the last whole
-  // week starts on 2026-03-09.
-  const now = new Date("2026-03-18T12:00:00Z");
-  const merged = [
-    mergedPullRequest("dev", "2026-03-09T00:00:00Z", 20, "amy", 10),
-    mergedPullRequest("dev", "2026-03-09T06:00:00Z", 120, "amy", 100),
-    mergedPullRequest("amy", "2026-03-12T00:00:00Z", 2, "policy-app", 1),
-    mergedPullRequest("amy", "2026-03-13T00:00:00Z", 3),
-    mergedPullRequest("outsider", "2026-03-12T00:00:00Z", 4, "amy", 1),
-    mergedPullRequest("dev", "2026-03-16T00:00:00Z", 5, "amy", 1),
-    mergedPullRequest("bob", "2026-02-10T00:00:00Z", 30, "dev", 24),
-  ];
-  const reviews = summarizeReviews(merged, [], isTeamMember, "policy-app[bot]", now);
-
-  assert.strictEqual(reviews.weeks.length, POLICY.reviewWeeks);
-  assert.strictEqual(reviews.weeks[reviews.weeks.length - 1], "2026-03-09");
-  assert.strictEqual(reviews.trendWeeks, POLICY.reviewTrendWeeks);
-  const lastWeek = (all) =>
-    Object.fromEntries(Object.entries(all.weekly).map(([key, values]) => [key, values[values.length - 1]]));
-  const week = {
-    merged: 4,
-    approved: 2,
-    exempt: 1,
-    unapproved: 1,
-    firstReviewAverageHours: 55,
-    firstApprovalAverageHours: 55,
-    approvedWithin1Day: 1,
-    approvedAfter3Days: 1,
-    readyToMergeAverageHours: 70,
-  };
-  assert.deepStrictEqual(reviews.team.latest, week);
-  assert.deepStrictEqual(lastWeek(reviews.team), { ...week, trailingFirstApprovalAverageHours: 55 });
-  // The pull request of five weeks ago stays in the trailing average for the
-  // four weeks that its week is part of.
-  assert.deepStrictEqual(reviews.team.weekly.trailingFirstApprovalAverageHours.slice(-6), [null, 24, 24, 24, 24, 55]);
-  assert.strictEqual(reviews.team.previous.merged, 1);
-  assert.strictEqual(reviews.team.previous.firstApprovalAverageHours, 24);
-  assert.strictEqual(reviews.team.total.merged, 5);
-  assert.strictEqual(reviews.team.total.firstApprovalAverageHours, 44.7);
-
-  assert.deepStrictEqual(Object.keys(reviews.authors), ["amy", "bob", "dev"]);
-  assert.deepStrictEqual(reviews.authors.dev.total, {
-    ...week,
-    merged: 2,
-    exempt: 0,
-    unapproved: 0,
-  });
-  assert.deepStrictEqual(
-    { merged: reviews.authors.amy.latest.merged, average: reviews.authors.amy.latest.firstApprovalAverageHours },
-    { merged: 2, average: null },
-  );
-});
-
-test("summarizeReviews lists the open pull requests that wait for a first review", () => {
-  const now = new Date("2026-03-18T12:00:00Z");
-  const openSince = (number, days, overrides) =>
-    pullRequest({ number, createdAt: hoursAfter(now.toISOString(), -24 * days), ...overrides });
-  const reviewedBy = (login, state) => ({
-    reviews: { nodes: [{ id: "r", author: { login }, state, submittedAt: now.toISOString() }] },
-  });
-  const open = [
-    openSince(1, 2),
-    openSince(2, 5, reviewedBy("some-bot", "COMMENTED")),
-    openSince(3, 3, { isDraft: true }),
-    openSince(4, 3, reviewedBy("amy", "COMMENTED")),
-    openSince(5, 3, reviewedBy("policy-app", "APPROVED")),
-    openSince(6, 3, { author: { login: "outsider" } }),
-    openSince(7, POLICY.reviewQueueDays + 10),
-  ];
-  const { waiting } = summarizeReviews([], open, isTeamMember, "policy-app[bot]", now);
-  assert.deepStrictEqual(waiting, {
-    queueDays: POLICY.reviewQueueDays,
-    pullRequests: [
-      { number: 2, title: "Change", author: "dev", days: 5 },
-      { number: 1, title: "Change", author: "dev", days: 2 },
-    ],
-    older: 1,
-  });
-});
-
-test("formatJson puts a list of numbers on one line and changes nothing else", () => {
-  const value = { weekly: { merged: [1, null, 2.5], empty: [] }, names: ["a", "b"], title: "Fix [\n1\n]" };
-  const text = formatJson(value);
-  assert.deepStrictEqual(JSON.parse(text), value);
-  assert.ok(text.includes('"merged": [1, null, 2.5]'), text);
-  assert.ok(text.includes('"names": [\n    "a",\n    "b"\n  ]'), text);
-});
-
 test("renderUpdate names the logins that an update adds to each component", () => {
   const before = new Map([["tests", new Set(["amy"])]]);
   const after = new Map([
@@ -632,7 +425,7 @@ test("more added code lines than the limit needs a review", () => {
 test("renderComment states the verdict and every failed rule's reason", () => {
   const exempt = renderComment(evaluate(input()));
   assert.ok(exempt.startsWith(COMMENT_MARKER));
-  assert.match(exempt, /\*\*Eligible for auto-approval based on the review policy\.\*\*/);
+  assert.match(exempt, /could merge without a human review/);
 
   const needsReview = renderComment(evaluate(input({ isCommitter: false })));
   assert.match(needsReview, /needs a human review/);
@@ -651,27 +444,18 @@ test("renderNotApplicable names the branch that the policy applies to", () => {
   assert.match(body, /applies to pull requests against `master`\. This pull request is against `h-slang`/);
 });
 
-test("renderComment says that the policy approves only when an approver is configured", () => {
+test("renderComment names the approver only when one is configured", () => {
   const reportOnly = renderComment(evaluate(input()));
   assert.match(reportOnly, /report only/);
   assert.match(reportOnly, /does not approve or block/);
-  assert.doesNotMatch(reportOnly, /Auto-approved/);
 
   const approving = renderComment(evaluate(input()), "policy[bot]");
-  assert.match(approving, /\*\*Auto-approved based on the review policy\.\*\*/);
+  assert.match(approving, /needs no human review, and `policy\[bot\]` approves it/);
   assert.doesNotMatch(approving, /report only|does not approve/);
 
   const needsReview = renderComment(evaluate(input({ isCommitter: false })), "policy[bot]");
   assert.match(needsReview, /needs a human review/);
-  assert.doesNotMatch(needsReview, /auto-approv/i);
-});
-
-test("renderComment does not tell people that an approved pull request needs no review", () => {
-  const files = [{ filename: "source/slang/ast/slang-ast-decl.h", status: "modified", patch: "@@\n+int x;" }];
-  const results = [evaluate(input()), evaluate(input({ files, standingApprovers: ["alice"] }))];
-  for (const result of results)
-    for (const approver of [undefined, "policy[bot]"])
-      assert.doesNotMatch(renderComment(result, approver), /no human review|without a(nother)? (human )?review/);
+  assert.doesNotMatch(needsReview, /approves it/);
 });
 
 test("planApproval approves the head commit of an exempt pull request once", () => {
@@ -745,9 +529,8 @@ test("an earlier approval carries over to a committer's later commits", () => {
   assert.strictEqual(result.exempt, false);
   assert.deepStrictEqual(result.carriedFrom, ["alice"]);
   assert.strictEqual(result.needsReview, false);
-  const carried = /: `alice` approved an earlier commit, and the approval carries over to the new commits/;
-  assert.match(renderComment(result), new RegExp("Eligible for auto-approval based on the review policy" + carried.source));
-  assert.match(renderComment(result, "policy[bot]"), new RegExp("Auto-approved based on the review policy" + carried.source));
+  assert.match(renderComment(result), /`alice` approved an earlier commit, so the new commits could merge/);
+  assert.match(renderComment(result, "policy[bot]"), /`policy\[bot\]` carries that approval over/);
 
   assert.strictEqual(evaluate(input({ files })).needsReview, true);
   assert.strictEqual(evaluate(input({ standingApprovers: ["alice"] })).carriedFrom.length, 0, "exempt already");
