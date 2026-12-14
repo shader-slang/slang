@@ -2,6 +2,7 @@
 //TEST:SIMPLE(filecheck=CHECK): -dump-module tests/serialization/test-14951-implicit-subtest-order.slang-module
 //TEST:COMPILE(id=unrelated): tests/serialization/test-14951-implicit-subtest-order.slang -o tests/serialization/test-14951-implicit-subtest-order-unrelated.slang-module
 //TEST:SIMPLE(filecheck=CHECK): -dump-module tests/serialization/test-14951-implicit-subtest-order.slang-module
+//TEST:SIMPLE(filecheck=CHECK): -dump-module tests/serialization/test-14951-implicit-subtest-order-unrelated.slang-module
 
 // The second line reads the module that the first line writes, so the
 // subtests of this file are dependent: when slang-test keeps the default
@@ -9,13 +10,25 @@
 // finds the module. The third line has an 'id=' but no 'wait=' on the
 // fourth line: the fourth line still has to wait for the first line
 // through the default order, so an 'id=' line cannot split the chain.
+// The fourth line deliberately reads the module of the FIRST line, not
+// the one the third line writes - the fourth line must keep both waits,
+// and reading the first line's module is what proves it - and the fifth
+// line reads the module of the third line, so both halves of the wait
+// are covered. Do not "simplify" the fourth line to read the third
+// line's module: the scheduler already runs an 'id=' line before every
+// line without one, so that would quietly stop testing the chain.
 //
 // The missing order this file guards against only shows in a run with
-// more than one test server: with one server, slang-test runs the
-// subtests in order, so a broken build still passes this file. The
+// more than one test server: with one server, slang-test runs one
+// subtest at a time, so a broken build still passes this file. The
 // stage-2 dump also opens whatever module file is in the tree, and
 // slang-test does not delete the artifact between runs, so delete the
-// module before re-checking a failure on a used checkout.
+// modules before re-checking a failure on a used checkout. A default
+// run also retries a failed subtest after the other subtests finished -
+// the retry then finds the module the failed attempt's stage-1 wrote -
+// so on a broken build this file still shows green, and only the
+// 'Retrying failed tests' line of the log carries the signal. Run with
+// -disable-retries to see the failure.
 //
 // The module below is generated padding - the same small struct and
 // function group repeated 400 times - kept in one piece so the file can

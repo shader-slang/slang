@@ -7472,8 +7472,8 @@ static SlangResult _runTestsOnFile(
     // other tests, so the earlier test of its key can sit after it in the order. The next test
     // that has no `id=` waits for it all the same, together with the last test that has no `id=`,
     // so an `id=` line cannot split the chain.
-    Dictionary<String, std::shared_ptr<TestIdState>> lastStateOfKeyWithoutId;
-    Dictionary<String, List<std::shared_ptr<TestIdState>>> idStatesOfKeySinceLastWithoutId;
+    Dictionary<String, std::shared_ptr<TestIdState>> lastNoIdTestStateOfDeviceKey;
+    Dictionary<String, List<std::shared_ptr<TestIdState>>> idTestStatesSinceLastNoIdTestOfDeviceKey;
 
     // We have found a test to run!
     for (Index orderIdx = 0; orderIdx < testOrder.getCount(); orderIdx++)
@@ -7664,27 +7664,27 @@ static SlangResult _runTestsOnFile(
             if (id.getLength())
             {
                 ownState = getIdState(id);
-                idStatesOfKeySinceLastWithoutId.getOrAddValue(deviceKey, List<std::shared_ptr<TestIdState>>())
+                idTestStatesSinceLastNoIdTestOfDeviceKey.getOrAddValue(deviceKey, List<std::shared_ptr<TestIdState>>())
                     .add(ownState);
             }
             else
             {
                 // A test that has no `id=` waits, in addition to the ids of `wait=`, for the tests
                 // of the same file and the same device key that come before it in the gathered
-                // list: the tests that have an `id=` since the last test without one, and that
-                // test. See the states above lastStateOfKeyWithoutId.
+                // list: for the tests that have an `id=` since the last test that has no `id=`,
+                // and for that last test. See lastNoIdTestStateOfDeviceKey above.
                 List<std::shared_ptr<TestIdState>>& idStates =
-                    idStatesOfKeySinceLastWithoutId.getOrAddValue(
+                    idTestStatesSinceLastNoIdTestOfDeviceKey.getOrAddValue(
                         deviceKey,
                         List<std::shared_ptr<TestIdState>>());
                 waitStates.addRange(idStates);
                 idStates.clear();
                 std::shared_ptr<TestIdState> previousState;
-                lastStateOfKeyWithoutId.tryGetValue(deviceKey, previousState);
+                lastNoIdTestStateOfDeviceKey.tryGetValue(deviceKey, previousState);
                 if (previousState)
                     waitStates.add(previousState);
                 ownState = std::make_shared<TestIdState>();
-                lastStateOfKeyWithoutId[deviceKey] = ownState;
+                lastNoIdTestStateOfDeviceKey[deviceKey] = ownState;
             }
             ownState->addTest();
 
