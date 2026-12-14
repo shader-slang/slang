@@ -417,6 +417,7 @@ jobs:
     with:
       config: release
       runs-on: '["ubuntu-22.04"]'
+      save-sccache: true
 
   build-linux-debug-gcc-x86_64:
     needs: [check-changes, llvm-ready]
@@ -432,6 +433,7 @@ jobs:
     with:
       config: debug
       runs-on: '["ubuntu-22.04"]'
+      save-sccache: true
 
   build-macos-release-clang-aarch64:
     needs: [check-changes, llvm-ready]
