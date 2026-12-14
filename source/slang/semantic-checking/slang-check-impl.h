@@ -1263,28 +1263,19 @@ public:
     DeclRef<GenericDecl> getDependentGenericParent(DeclRef<Decl> declRef);
 
 private:
-    /// Mapping from type declarations to the known extensions that apply to them
-    Dictionary<Decl*, RefPtr<CandidateExtensionList>> m_mapDeclToCandidateExtensions;
-
-    /// Is the `m_mapTypeDeclToCandidateExtensions` dictionary valid and up to date?
-    bool m_candidateExtensionListsBuilt = false;
-
-    /// The count of loadedModulesList when the candidate extension cache was last built.
-    /// Used to detect when loadedModulesList has changed and the cache needs updating.
-    Index m_candidateExtensionListsBuiltForModuleCount = 0;
-
-    /// Add candidate extensions declared in `moduleDecl` to `m_mapTypeDeclToCandidateExtensions`.
-    void _addCandidateExtensionsFromModule(ModuleDecl* moduleDecl);
+    /// Each type can be queried for the first time at a different point in
+    /// the lifetime of a reflection session.
+    struct CachedExtensions : CandidateExtensionList
+    {
+        // A negative count means we still need the builtin and imported extensions.
+        Index processedModuleCount = -1;
+    };
+    Dictionary<Decl*, RefPtr<CachedExtensions>> m_mapDeclToCandidateExtensions;
+    bool m_hasStartedExtensionLookup = false;
 
     /// Mapping from a decl to additional declarations of the same decl.
     /// The additional declarations provide a location to hold extra decorations.
     OrderedDictionary<Decl*, RefPtr<DeclAssociationList>> m_mapDeclToAssociatedDecls;
-
-    /// Is the `m_mapDeclToAssociatedDecls` dictionary valid and up to date?
-    bool m_associatedDeclListsBuilt = false;
-
-    /// Add associated decls declared in `moduleDecl` to `m_mapDeclToAssociatedDecls`
-    void _addDeclAssociationsFromModule(ModuleDecl* moduleDecl);
 
     ASTBuilder* _getASTBuilder() { return m_linkage->getASTBuilder(); }
 

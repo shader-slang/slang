@@ -855,7 +855,8 @@ SlangResult Session::_readBuiltinModule(
         fileContents,
         astChunk,
         sourceLocReader,
-        SourceLoc());
+        SourceLoc(),
+        shared != nullptr);
     if (!moduleDecl)
     {
         return SLANG_FAIL;

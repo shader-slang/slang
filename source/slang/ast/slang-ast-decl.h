@@ -916,6 +916,13 @@ class ModuleDecl : public NamespaceDeclBase
     ///
     FIDDLE() Dictionary<Decl*, RefPtr<CandidateExtensionList>> mapDeclToCandidateExtensions;
 
+    /// Find the extensions and associated declarations contributed by this module.
+    CandidateExtensionList* findCandidateExtensions(Decl* decl);
+    DeclAssociationList* findDeclAssociations(Decl* decl);
+
+    /// Read any remaining lookup entries before serializing this module again.
+    void ensureLookupTablesLoaded();
+
     /// Is this module using on-demand deserialization for its exports?
     ///
     bool isUsingOnDemandDeserializationForExports();

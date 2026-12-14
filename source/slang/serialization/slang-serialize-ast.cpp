@@ -709,7 +709,41 @@ public:
     ///
     Decl* findExportedDeclByMangledName(UnownedStringSlice const& mangledName);
 
+    // Consider a shader that uses float3. To look up its extensions, we need
+    // the entry for vector, but reading the entire dictionary would also pull
+    // in the declarations for hundreds of unrelated types and their members.
+    //
+    // The embedded core has no imports. Each key therefore points at a
+    // declaration in this blob, and we can index the values by that address
+    // without having to deserialize even the keys.
+    struct LookupTable
+    {
+        Fossil::AnyValPtr dictionary;
+        Dictionary<void*, Fossil::AnyValPtr> values;
+
+        // We may have read a declaration before reaching this dictionary.
+        // Until we have indexed its keys, any declaration could be one of them.
+        bool mayContainKey(void* address) const
+        {
+            return !dictionary || values.containsKey(address);
+        }
+    };
+    bool deferCoreLookups = false;
+    LookupTable extensions;
+    LookupTable associations;
+
+    void indexLookupTable(ASTSerializer const& serializer, LookupTable& table);
+
+    template<typename T, typename M>
+    T* readLookupEntry(LookupTable& table, M& map, Decl* decl);
+
+    void loadRemainingLookupTables(ModuleDecl* module);
+
 private:
+    template<typename M>
+    void readLookupTable(LookupTable& table, M& map);
+
+    Dictionary<Decl*, void*> _serializedKeys;
     Linkage* _linkage = nullptr;
     ASTBuilder* _astBuilder = nullptr;
     DiagnosticSink* _sink = nullptr;
@@ -1071,6 +1105,29 @@ void serialize(S const& serializer, DeclAssociationList& value)
     serialize(serializer, value.associations);
 }
 
+// Only the read direction needs special handling. Keep the existing
+// dictionary encoding so that a module can be read in either mode.
+//
+void serialize(
+    ASTSerialReadContext::ASTSerializer const& serializer,
+    Dictionary<Decl*, RefPtr<CandidateExtensionList>>& value)
+{
+    auto context = serializer.getContext();
+    if (context->deferCoreLookups)
+        return context->indexLookupTable(serializer, context->extensions);
+    serialize<ASTSerialReadContext::ASTSerializer>(serializer, value);
+}
+
+void serialize(
+    ASTSerialReadContext::ASTSerializer const& serializer,
+    OrderedDictionary<Decl*, RefPtr<DeclAssociationList>>& value)
+{
+    auto context = serializer.getContext();
+    if (context->deferCoreLookups)
+        return context->indexLookupTable(serializer, context->associations);
+    serialize<ASTSerialReadContext::ASTSerializer>(serializer, value);
+}
+
 //
 // The `RequirementWitness` type is a variant, where the `m_flavor`
 // field determines what data can follow.
@@ -1391,6 +1448,9 @@ void ASTSerialReadContext::handleASTNode(ASTSerializer const& serializer, NodeBa
     // we will dispatch differently based on what
     // value we see there.
     //
+    // The type tag is the first field of the serialized node. Remember the
+    // address so we can recognize a lookup key when we allocate its declaration.
+    auto address = serializer.getImpl()->getDataCursor();
     ASTNodeType typeTag = ASTNodeType::NodeBase;
     serialize(serializer, typeTag);
 
@@ -1449,6 +1509,14 @@ void ASTSerialReadContext::handleASTNode(ASTSerializer const& serializer, NodeBa
 
         auto node = syntaxClass.createInstance(_astBuilder);
         outNode = node;
+        if (deferCoreLookups)
+        {
+            if (auto decl = as<Decl>(node))
+            {
+                if (extensions.mayContainKey(address) || associations.mayContainKey(address))
+                    _serializedKeys.add(decl, address);
+            }
+        }
 
         deferSerializeObjectContents(serializer, node);
     }
@@ -1857,6 +1925,7 @@ void writeSerializedModuleAST(
     // would not naturally "fall out" of serializing the module more
     // directly.
 
+    moduleDecl->ensureLookupTablesLoaded();
     ASTModuleInfo moduleInfo;
     _collectASTModuleInfo(moduleDecl, moduleInfo);
 
@@ -1946,7 +2015,8 @@ ModuleDecl* readSerializedModuleAST(
     ISlangBlob* blobHoldingSerializedData,
     RIFF::Chunk const* chunk,
     SerialSourceLocReader* sourceLocReader,
-    SourceLoc requestingSourceLoc)
+    SourceLoc requestingSourceLoc,
+    bool deferCoreLookups)
 {
     SLANG_PROFILE;
 
@@ -1999,6 +2069,7 @@ ModuleDecl* readSerializedModuleAST(
         requestingSourceLoc,
         fossilizedModuleInfo,
         blobHoldingSerializedData));
+    sharedDecodingContext->deferCoreLookups = deferCoreLookups;
 
     // The `sharedDecodingContext` will allow us to deserialize individual
     // `Decl`s from the AST one-by-one. One declaration that we *know*
@@ -2046,6 +2117,116 @@ ModuleDecl* readSerializedModuleAST(
     //
 
     return moduleDecl;
+}
+
+void ASTSerialReadContext::indexLookupTable(ASTSerializer const& serializer, LookupTable& table)
+{
+    // The dictionary field is a relative pointer. A reader starting at the
+    // root of an object expects the dictionary itself.
+    auto pointer = cast<FossilizedPtr<void>>(serializer->readValPtr());
+    table.dictionary = pointer->getTargetValPtr();
+    Fossil::SerialReader reader(_readContext, table.dictionary);
+    ASTSerializer entries(&reader, this);
+    SLANG_SCOPED_SERIALIZER_DICTIONARY(entries);
+    while (hasElements(entries))
+    {
+        SLANG_SCOPED_SERIALIZER_TUPLE(entries);
+        auto key = cast<FossilizedPtr<void>>(reader.readValPtr());
+        table.values.add(key->getTargetValPtr().get(), reader.readValPtr());
+    }
+}
+
+template<typename T, typename M>
+T* ASTSerialReadContext::readLookupEntry(LookupTable& table, M& map, Decl* decl)
+{
+    auto key = _serializedKeys.tryGetValue(decl);
+    if (!key)
+        return nullptr;
+    auto value = table.values.tryGetValue(*key);
+    if (!value)
+        return nullptr;
+
+    // Use the same reader context as ordinary member lookup. An extension
+    // reached by both paths must be represented by the same declaration.
+    Fossil::SerialReader reader(_readContext, *value);
+    ASTSerializer serializer(&reader, this);
+    RefPtr<T> list;
+    serialize(serializer, list);
+    map.add(decl, list);
+    return list;
+}
+
+template<typename M>
+void ASTSerialReadContext::readLookupTable(LookupTable& table, M& map)
+{
+    Fossil::SerialReader reader(_readContext, table.dictionary);
+    ASTSerializer serializer(&reader, this);
+    // The reader remembers raw pointers to lists we have already read.
+    // Deserializing directly into map would clear it and release those lists
+    // just before the reader tries to reuse them.
+    M complete;
+    serialize(serializer, complete);
+    map = _Move(complete);
+}
+
+/// Saving a module keeps its on-demand reader alive even after loading
+/// both lookup tables. Only consult the index while entries remain deferred.
+static ASTSerialReadContext* _getDeferredLookupContext(RefObject* context)
+{
+    auto reader = as<ASTSerialReadContext>(context);
+    if (!reader)
+        return nullptr;
+    return reader->deferCoreLookups ? reader : nullptr;
+}
+
+void ModuleDecl::ensureLookupTablesLoaded()
+{
+    auto context = _getDeferredLookupContext(_directMemberDecls.onDemandDeserialization.context);
+    if (!context)
+        return;
+
+    context->loadRemainingLookupTables(this);
+}
+
+void ASTSerialReadContext::loadRemainingLookupTables(ModuleDecl* module)
+{
+    // Saving a previously loaded core must also include entries that no
+    // shader has queried. Read them in their original order.
+    deferCoreLookups = false;
+    readLookupTable(extensions, module->mapDeclToCandidateExtensions);
+    readLookupTable(associations, module->mapDeclToAssociatedDecls);
+
+    // Other declarations still need this reader, but all subsequent lookups
+    // can go directly to the module's maps.
+    _serializedKeys.clearAndDeallocate();
+    extensions.values.clearAndDeallocate();
+    associations.values.clearAndDeallocate();
+}
+
+CandidateExtensionList* ModuleDecl::findCandidateExtensions(Decl* decl)
+{
+    if (auto entry = mapDeclToCandidateExtensions.tryGetValue(decl))
+        return *entry;
+    auto context = _getDeferredLookupContext(_directMemberDecls.onDemandDeserialization.context);
+    if (!context)
+        return nullptr;
+    return context->readLookupEntry<CandidateExtensionList>(
+        context->extensions,
+        mapDeclToCandidateExtensions,
+        decl);
+}
+
+DeclAssociationList* ModuleDecl::findDeclAssociations(Decl* decl)
+{
+    if (auto entry = mapDeclToAssociatedDecls.tryGetValue(decl))
+        return *entry;
+    auto context = _getDeferredLookupContext(_directMemberDecls.onDemandDeserialization.context);
+    if (!context)
+        return nullptr;
+    return context->readLookupEntry<DeclAssociationList>(
+        context->associations,
+        mapDeclToAssociatedDecls,
+        decl);
 }
 
 //

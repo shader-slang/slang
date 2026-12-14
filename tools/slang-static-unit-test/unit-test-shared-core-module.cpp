@@ -36,6 +36,10 @@ SLANG_UNIT_TEST(sharedCoreModuleIdentity, NoRenderApi)
     SLANG_CHECK_ABORT(a->getIRModule());
     SLANG_CHECK(a->getIRModule() == b->getIRModule());
 
+    // A fresh session has no reason to read all the extension declarations.
+    SLANG_CHECK(a->getModuleDecl()->mapDeclToCandidateExtensions.getCount() == 0);
+    SLANG_CHECK(a->getModuleDecl()->mapDeclToAssociatedDecls.getCount() == 0);
+
     // Precompilation needs a private copy before it can decorate instructions.
     auto sharedIR = b->getIRModule();
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(a->ensurePrivateIRModule()));

@@ -645,6 +645,9 @@ public:
     ///
     Fossil::AnyValPtr readValPtr();
 
+    /// Get the address of the next value without advancing the reader.
+    void* getDataCursor() const { return _state.dataCursor; }
+
     void flush();
 
 private:

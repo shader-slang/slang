@@ -156,6 +156,28 @@ SLANG_UNIT_TEST(sharedBuiltinExtension, NoRenderApi)
     SLANG_CHECK(!_compileWithBuiltins(second, source));
 }
 
+SLANG_UNIT_TEST(sharedBuiltinSaveAfterLookup, NoRenderApi)
+{
+    ComPtr<slang::IGlobalSession> global;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(slang::createGlobalSession(global.writeRef())));
+
+    // Looking up one extension leaves most of the core's lookup tables unread.
+    // Saving the core must preserve the entry we used and the ones we skipped.
+    const char* source = "float f() { return float.dzero(); }";
+    SLANG_CHECK_ABORT(_compileWithBuiltins(global, source));
+    ComPtr<slang::IBlob> archive;
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(global->saveCoreModule(SLANG_ARCHIVE_TYPE_RIFF, archive.writeRef())));
+
+    ComPtr<slang::IGlobalSession> restored;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
+        slang_createGlobalSessionWithoutCoreModule(SLANG_API_VERSION, restored.writeRef())));
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
+        restored->loadCoreModule(archive->getBufferPointer(), archive->getBufferSize())));
+    SLANG_CHECK(_compileWithBuiltins(restored, source));
+    SLANG_CHECK(_linkWithCoreModule(restored));
+}
+
 SLANG_UNIT_TEST(sharedBuiltinParentLifetime, NoRenderApi)
 {
     ComPtr<slang::IGlobalSession> global;
