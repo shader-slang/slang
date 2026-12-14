@@ -199,15 +199,15 @@ jobs:
             # sccache caches both parts of the wasm build. The generators are
             # native programs, so SLANG_USE_SCCACHE makes sccache their CMake
             # compiler launcher and turns precompiled headers off. The wasm
-            # compiles go through emcc, which runs sccache in front of its clang
-            # when EM_COMPILER_WRAPPER is set. That also caches the system
-            # libraries that emcc builds at the first link.
+            # compiles go through emcc, which runs EM_COMPILER_WRAPPER in front
+            # of its clang. The wrapper script runs sccache after it removes the
+            # -Xclang prefix that sccache cannot cache.
             generators_env=()
             wasm_cache_defines=()
             if [[ -n "${sccache_path:-}" ]]; then
               echo "🔧 Using sccache: ${sccache_path}"
               generators_env=(SLANG_USE_SCCACHE=1)
-              export EM_COMPILER_WRAPPER="${sccache_path}"
+              export EM_COMPILER_WRAPPER="$PWD/.github/scripts/em-compiler-wrapper.sh"
               wasm_cache_defines=(-DSLANG_ENABLE_PCH=OFF)
             fi
 
