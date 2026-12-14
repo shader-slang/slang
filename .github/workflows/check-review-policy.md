@@ -144,12 +144,19 @@ reviewer of an update can make this edit in the pull request itself.
 <https://shader-slang.org/approval-bot-sandbox/> lists the committers, and how
 each of them stands against the requirements of a generalist. Adding
 `#<login>` to that address gives the page of one committer, which has the same
-three parts for everyone:
+parts for everyone:
 
-- The requirements of a generalist, and which of them the committer meets.
-- The components that list the committer, each with the committer's commits
-  next to the number the component needs.
-- The components that do not list the committer, in the same form.
+- **Generalist Status** says whether the committer has earned the status, with
+  the requirements and which of them the committer meets.
+- **Trusted Components** has the components in which a pull request of the
+  committer is eligible for auto-approval, each with the committer's commits
+  next to the number the component needs. They are the components that list the
+  committer, without `source/slang/emission` for a committer who is not a
+  generalist. For a generalist they are all components but `.github`, which
+  counts only when it lists the committer.
+- **Review Times** has the [review times](#review-times) of the committer's
+  pull requests.
+- **Components Not Yet Trusted** has the other components, in the same form.
 
 The page of a generalist therefore shows why the account is one, and with which
 commits. The comment on a pull request links the page of its author.
@@ -254,6 +261,11 @@ a review by the [App](#the-github-app). It has no text of its own, because the
 comment already says why the pull request is approved. The App cannot approve
 the pull request of the weekly update, because it opened that pull request
 itself.
+
+The comment then says that the pull request is auto-approved based on the review
+policy. It does not say that the pull request needs no review: the policy's
+approval lets a pull request merge without waiting for a reviewer, and it is no
+reason for anyone not to review it.
 
 The approval names the commit that was evaluated. A push to the pull request
 makes the workflow evaluate it again, and the branch rule that dismisses stale

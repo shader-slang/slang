@@ -632,7 +632,7 @@ test("more added code lines than the limit needs a review", () => {
 test("renderComment states the verdict and every failed rule's reason", () => {
   const exempt = renderComment(evaluate(input()));
   assert.ok(exempt.startsWith(COMMENT_MARKER));
-  assert.match(exempt, /could merge without a human review/);
+  assert.match(exempt, /\*\*Eligible for auto-approval based on the review policy\.\*\*/);
 
   const needsReview = renderComment(evaluate(input({ isCommitter: false })));
   assert.match(needsReview, /needs a human review/);
@@ -651,18 +651,27 @@ test("renderNotApplicable names the branch that the policy applies to", () => {
   assert.match(body, /applies to pull requests against `master`\. This pull request is against `h-slang`/);
 });
 
-test("renderComment names the approver only when one is configured", () => {
+test("renderComment says that the policy approves only when an approver is configured", () => {
   const reportOnly = renderComment(evaluate(input()));
   assert.match(reportOnly, /report only/);
   assert.match(reportOnly, /does not approve or block/);
+  assert.doesNotMatch(reportOnly, /Auto-approved/);
 
   const approving = renderComment(evaluate(input()), "policy[bot]");
-  assert.match(approving, /needs no human review, and `policy\[bot\]` approves it/);
+  assert.match(approving, /\*\*Auto-approved based on the review policy\.\*\*/);
   assert.doesNotMatch(approving, /report only|does not approve/);
 
   const needsReview = renderComment(evaluate(input({ isCommitter: false })), "policy[bot]");
   assert.match(needsReview, /needs a human review/);
-  assert.doesNotMatch(needsReview, /approves it/);
+  assert.doesNotMatch(needsReview, /auto-approv/i);
+});
+
+test("renderComment does not tell people that an approved pull request needs no review", () => {
+  const files = [{ filename: "source/slang/ast/slang-ast-decl.h", status: "modified", patch: "@@\n+int x;" }];
+  const results = [evaluate(input()), evaluate(input({ files, standingApprovers: ["alice"] }))];
+  for (const result of results)
+    for (const approver of [undefined, "policy[bot]"])
+      assert.doesNotMatch(renderComment(result, approver), /no human review|without a(nother)? (human )?review/);
 });
 
 test("planApproval approves the head commit of an exempt pull request once", () => {
@@ -736,8 +745,9 @@ test("an earlier approval carries over to a committer's later commits", () => {
   assert.strictEqual(result.exempt, false);
   assert.deepStrictEqual(result.carriedFrom, ["alice"]);
   assert.strictEqual(result.needsReview, false);
-  assert.match(renderComment(result), /`alice` approved an earlier commit, so the new commits could merge/);
-  assert.match(renderComment(result, "policy[bot]"), /`policy\[bot\]` carries that approval over/);
+  const carried = /: `alice` approved an earlier commit, and the approval carries over to the new commits/;
+  assert.match(renderComment(result), new RegExp("Eligible for auto-approval based on the review policy" + carried.source));
+  assert.match(renderComment(result, "policy[bot]"), new RegExp("Auto-approved based on the review policy" + carried.source));
 
   assert.strictEqual(evaluate(input({ files })).needsReview, true);
   assert.strictEqual(evaluate(input({ standingApprovers: ["alice"] })).carriedFrom.length, 0, "exempt already");

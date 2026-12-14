@@ -786,18 +786,21 @@ function evaluate({
 }
 
 // Renders the decision as the body of the pull request comment. `approver` is
-// the account that approves an exempt pull request, when one is configured.
+// the account that approves for the policy, when one is configured.
 function renderComment(result, approver) {
+  // The comment says that the policy approves the pull request, and not that
+  // the pull request needs no review, which would tell people not to look at
+  // it. The policy's approval lets a pull request merge without waiting for a
+  // reviewer; a review of it is as welcome as of any other.
+  const approval = approver
+    ? "Auto-approved based on the review policy"
+    : "Eligible for auto-approval based on the review policy";
   let verdict = "**This pull request needs a human review.**";
   if (result.exempt) {
-    verdict = approver
-      ? `**This pull request needs no human review, and \`${approver}\` approves it.**`
-      : "**This pull request could merge without a human review.**";
+    verdict = `**${approval}.**`;
   } else if (!result.needsReview) {
     const reviewers = codeList(result.carriedFrom);
-    verdict = approver
-      ? `**${reviewers} approved an earlier commit, and \`${approver}\` carries that approval over to the new commits.**`
-      : `**${reviewers} approved an earlier commit, so the new commits could merge without another review.**`;
+    verdict = `**${approval}: ${reviewers} approved an earlier commit, and the approval carries over to the new commits.**`;
   }
   const lines = [
     COMMENT_MARKER,
