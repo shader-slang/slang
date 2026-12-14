@@ -39,7 +39,7 @@ function qualifiedFor(login, components) {
 function input(overrides) {
   return {
     author: "dev",
-    isCommitter: true,
+    hasWriteAccess: true,
     files: [
       { filename: "source/slang/ir-passes/slang-ir-foo.cpp", status: "modified", patch: "@@\n+int x;" },
       { filename: "tests/foo.slang", status: "modified", patch: "@@\n+int y;" },
@@ -314,10 +314,10 @@ test("a login is matched without regard to case", () => {
   assert.strictEqual(evaluate(input({ author: "DEV" })).exempt, true);
 });
 
-test("an author who is not a committer needs a review", () => {
-  const result = evaluate(input({ isCommitter: false }));
+test("an author without write access needs a review", () => {
+  const result = evaluate(input({ hasWriteAccess: false }));
   assert.strictEqual(result.exempt, false);
-  assert.deepStrictEqual(failedRules(result), ["The author is a committer"]);
+  assert.deepStrictEqual(failedRules(result), ["The author has write access"]);
 });
 
 test("a modified component the author is not listed for needs a review", () => {
@@ -427,15 +427,15 @@ test("renderComment states the verdict and every failed rule's reason", () => {
   assert.ok(exempt.startsWith(COMMENT_MARKER));
   assert.match(exempt, /could merge without a human review/);
 
-  const needsReview = renderComment(evaluate(input({ isCommitter: false })));
+  const needsReview = renderComment(evaluate(input({ hasWriteAccess: false })));
   assert.match(needsReview, /needs a human review/);
-  assert.match(needsReview, /\| The author is a committer \| no: `dev` is not a member of the `dev` team/);
+  assert.match(needsReview, /\| The author has write access \| no: `dev` has no write access/);
 });
 
-test("renderComment links the progress page of an author who is a committer", () => {
+test("renderComment links the progress page of an author with write access", () => {
   const link = `[The author's progress page](${POLICY.progressPage}#dev)`;
   assert.ok(renderComment(evaluate(input())).includes(link));
-  assert.doesNotMatch(renderComment(evaluate(input({ isCommitter: false }))), /progress page/);
+  assert.doesNotMatch(renderComment(evaluate(input({ hasWriteAccess: false }))), /progress page/);
 });
 
 test("renderNotApplicable names the branch that the policy applies to", () => {
@@ -453,7 +453,7 @@ test("renderComment names the approver only when one is configured", () => {
   assert.match(approving, /needs no human review, and `policy\[bot\]` approves it/);
   assert.doesNotMatch(approving, /report only|does not approve/);
 
-  const needsReview = renderComment(evaluate(input({ isCommitter: false })), "policy[bot]");
+  const needsReview = renderComment(evaluate(input({ hasWriteAccess: false })), "policy[bot]");
   assert.match(needsReview, /needs a human review/);
   assert.doesNotMatch(needsReview, /approves it/);
 });
@@ -536,8 +536,8 @@ test("an earlier approval carries over to a committer's later commits", () => {
   assert.strictEqual(evaluate(input({ standingApprovers: ["alice"] })).carriedFrom.length, 0, "exempt already");
 });
 
-test("an earlier approval does not carry over to a non-committer or to an always-reviewed path", () => {
-  const outsider = evaluate(input({ isCommitter: false, standingApprovers: ["alice"] }));
+test("an earlier approval does not carry over without write access or to an always-reviewed path", () => {
+  const outsider = evaluate(input({ hasWriteAccess: false, standingApprovers: ["alice"] }));
   assert.strictEqual(outsider.needsReview, true);
 
   const files = [{ filename: "include/slang.h", status: "modified", patch: "@@\n+int x;" }];

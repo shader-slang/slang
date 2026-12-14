@@ -25,9 +25,7 @@
 // --approve-as needs the token of that account in REVIEW_POLICY_APPROVE_TOKEN.
 //
 // No deps. `gh` supplies the API, authenticated by GH_TOKEN, and `git` supplies
-// the history. The members of the committers team are read with the token in
-// REVIEW_POLICY_MEMBERS_TOKEN when it is set, because a workflow's own token
-// may not read the teams of an organization.
+// the history.
 "use strict";
 
 const { execFileSync } = require("node:child_process");
@@ -35,10 +33,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const POLICY = {
-  // The committers are the members of this team, in the organization that owns
-  // the repository. Write access does not make a committer: every member of
-  // the organization has it.
-  committersTeam: "dev",
   // The page that shows each committer's progress toward more components, where
   // `#<login>` selects one committer. It renders the data that the weekly
   // workflow publishes.
@@ -497,7 +491,7 @@ function isAlwaysReviewed(filePath) {
 //
 // `reviews` are the pull request's reviews in the order they were submitted,
 // `staleApprovalIds` holds the ids of the approvals that a push dismissed, and
-// `canApprove` tells whether a login is a committer.
+// `canApprove` tells whether a login has write access.
 function findStandingApprovers(reviews, staleApprovalIds, author, canApprove) {
   const standing = new Map();
   for (const review of reviews) {
@@ -532,7 +526,7 @@ function codeList(names) {
 // its pushes needs a reviewer.
 function evaluate({
   author,
-  isCommitter,
+  hasWriteAccess,
   files,
   changedFiles = files.length,
   qualified,
@@ -571,9 +565,9 @@ function evaluate({
 
   const rules = [
     {
-      name: "The author is a committer",
-      ok: isCommitter,
-      reason: `\`${author}\` is not a member of the \`${POLICY.committersTeam}\` team`,
+      name: "The author has write access",
+      ok: hasWriteAccess,
+      reason: `\`${author}\` has no write access to this repository`,
     },
     {
       name: "The author is qualified for every modified component",
@@ -599,7 +593,7 @@ function evaluate({
     },
   ];
   const exempt = rules.every((rule) => rule.ok);
-  const carries = !exempt && isCommitter && allFilesListed && alwaysReviewed.length === 0;
+  const carries = !exempt && hasWriteAccess && allFilesListed && alwaysReviewed.length === 0;
   const carriedFrom = carries ? standingApprovers : [];
   return {
     exempt,
@@ -608,8 +602,8 @@ function evaluate({
     rules,
     addedCodeLines,
     compilerComponents: countCompilerComponents(qualified, author),
-    // Only a committer has a progress page.
-    progressPage: isCommitter ? `${POLICY.progressPage}#${author}` : "",
+    // Only an account with write access has a progress page.
+    progressPage: hasWriteAccess ? `${POLICY.progressPage}#${author}` : "",
   };
 }
 
@@ -682,18 +676,22 @@ function run(command, args, input, env) {
 }
 
 // Returns the lines that `jq` prints for every page of a GitHub API list.
-function ghLines(apiPath, jq, env) {
-  return run("gh", ["api", apiPath, "--paginate", "--jq", jq], undefined, env).split("\n").filter(Boolean);
+function ghLines(apiPath, jq) {
+  return run("gh", ["api", apiPath, "--paginate", "--jq", jq]).split("\n").filter(Boolean);
 }
 
-// Returns the logins of the committers, who are the members of the committers
-// team. A token that cannot read the team makes this fail, which is what we
-// want: the policy must not take a failed lookup for "nobody is a committer".
-function readCommitters(repo) {
-  const token = process.env.REVIEW_POLICY_MEMBERS_TOKEN;
-  const env = token ? { ...process.env, GH_TOKEN: token } : undefined;
-  const organization = repo.split("/")[0];
-  return ghLines(`orgs/${organization}/teams/${POLICY.committersTeam}/members?per_page=100`, ".[].login", env);
+// Tells whether a user can push to the repository. A bot account or a user the
+// API does not know cannot.
+function readWriteAccess(repo, author, authorType) {
+  if (authorType !== "User") return false;
+  try {
+    return run("gh", [
+      "api", `repos/${repo}/collaborators/${author}/permission`, "--jq", ".user.permissions.push",
+    ]).trim() === "true";
+  } catch (error) {
+    if (String(error.stderr || "").includes("HTTP 404")) return false;
+    throw error;
+  }
 }
 
 function readQualified() {
@@ -732,18 +730,19 @@ function loadInput(repo, number, pr) {
         ' | select(.state == "approved" and .dismissal_commit_id != null) | .review_id',
     ).map(Number),
   );
-  // GitHub logins are not case sensitive.
-  const committers = new Set(readCommitters(repo).map((login) => login.toLowerCase()));
-  const isCommitter = (login) => committers.has(login.toLowerCase());
+  const writeAccess = new Map();
+  const canApprove = (login) => {
+    if (!writeAccess.has(login)) writeAccess.set(login, readWriteAccess(repo, login, "User"));
+    return writeAccess.get(login);
+  };
   const latest = readPullRequest(repo, number);
   return {
     author: pr.author,
-    // A bot account is not a committer, whatever team lists it.
-    isCommitter: pr.authorType === "User" && isCommitter(pr.author),
+    hasWriteAccess: readWriteAccess(repo, pr.author, pr.authorType),
     files,
     changedFiles: pr.changedFiles,
     qualified: readQualified(),
-    standingApprovers: findStandingApprovers(reviews, staleApprovalIds, pr.author, isCommitter),
+    standingApprovers: findStandingApprovers(reviews, staleApprovalIds, pr.author, canApprove),
     reviews,
     headSha: pr.headSha,
     superseded: latest.headSha !== pr.headSha || latest.baseRef !== pr.baseRef,
@@ -850,10 +849,14 @@ function writeProgress(file, repo, branch, qualified, history, shasByLogin, exis
 function updateQualified(repo, progressFile) {
   const { history, existingComponents } = readHistory();
   const branch = readDefaultBranch(repo);
-  // Only a committer can be exempt from review, so only committers are added
-  // to the list.
+  // Only an account with write access can be exempt from review, so only those
+  // accounts are listed.
   const shasByLogin = new Map();
-  for (const login of readCommitters(repo)) shasByLogin.set(login, readAuthorShas(repo, branch, login));
+  const committers = ghLines(
+    `repos/${repo}/collaborators?per_page=100`,
+    '.[] | select(.type == "User" and .permissions.push) | .login',
+  );
+  for (const login of committers) shasByLogin.set(login, readAuthorShas(repo, branch, login));
   const file = path.join(REPO_ROOT, POLICY.qualifiedFile);
   const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
   if (progressFile)
