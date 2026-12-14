@@ -2,7 +2,7 @@
 // Gives a pull request into master the approvals that no person has to give.
 //
 //   node .github/scripts/approve-pull-requests.js --repo <owner/name>
-//     --first-approver <login> --carried-approver <login> [--pr <number>]
+//     --first-approver <login> --sticky-approver <login> [--pr <number>]
 //     [--dry-run]
 //
 // master requires two approvals, and the rule they serve is that somebody
@@ -14,7 +14,7 @@
 //     That leaves the pull request one approval short, and GitHub does not let
 //     its author give it. A pull request that a bot opened gets no approval
 //     here and needs two people.
-//   - The carried approver approves a committer's pull request again after a
+//   - The sticky approver approves a committer's pull request again after a
 //     push, when another committer approved an earlier commit. GitHub dismisses
 //     the approvals of a pull request at every push, so that nobody can change
 //     a pull request after its review and merge it on that review. We carry
@@ -25,7 +25,7 @@
 //
 // No deps. `gh` supplies the API. GH_TOKEN is the token of the first approver:
 // it reads the pull requests and gives the first approval. The token in
-// CARRIED_APPROVAL_TOKEN gives the carried approval, as the other account.
+// STICKY_APPROVAL_TOKEN gives the sticky approval, as the other account.
 // MEMBERS_TOKEN, when set, reads the committers team, which a token that is
 // limited to pull requests may not do.
 "use strict";
@@ -67,7 +67,7 @@ function hasApproved(reviews, login, headSha) {
 // `reviews` are the pull request's reviews in the order they were submitted,
 // `pushDismissedIds` holds the ids of the approvals that a push dismissed, and
 // `isCommitter` tells whether a login is a committer.
-function findCarriedApprovers(reviews, pushDismissedIds, author, headSha, isCommitter) {
+function findStickyApprovers(reviews, pushDismissedIds, author, headSha, isCommitter) {
   // A reviewer's last approval or change request is their opinion of the pull
   // request. A comment does not change it.
   const opinions = new Map();
@@ -106,17 +106,17 @@ function findSkipReason(pr) {
 
 // Decides which of the two automatic approvals the pull request `pr` is due.
 //
-// `first` and `carried` tell whether to give each approval now, and
-// `carriedFrom` holds the committers whose approval carries over.
+// `first` and `sticky` tell whether to give each approval now, and
+// `stickyFrom` holds the committers whose approval carries over.
 function planApprovals(pr, reviews, pushDismissedIds, isCommitter, approvers) {
-  if (findSkipReason(pr)) return { first: false, carried: false, carriedFrom: [] };
-  const carriedFrom = isCommitter(pr.author)
-    ? findCarriedApprovers(reviews, pushDismissedIds, pr.author, pr.headSha, isCommitter)
+  if (findSkipReason(pr)) return { first: false, sticky: false, stickyFrom: [] };
+  const stickyFrom = isCommitter(pr.author)
+    ? findStickyApprovers(reviews, pushDismissedIds, pr.author, pr.headSha, isCommitter)
     : [];
   return {
     first: !hasApproved(reviews, approvers.first, pr.headSha),
-    carried: carriedFrom.length > 0 && !hasApproved(reviews, approvers.carried, pr.headSha),
-    carriedFrom,
+    sticky: stickyFrom.length > 0 && !hasApproved(reviews, approvers.sticky, pr.headSha),
+    stickyFrom,
   };
 }
 
@@ -126,10 +126,10 @@ function codeList(logins) {
   return logins.map((login) => `\`${login}\``).join(", ");
 }
 
-function describeCarriedApproval(carriedFrom) {
+function describeStickyApproval(stickyFrom) {
   return (
-    `${codeList(carriedFrom)} approved an earlier commit of this pull request.` +
-    " The approval carries over to the new commits, because the author is a committer."
+    `Sticky approval: ${codeList(stickyFrom)} approved an earlier commit of this pull request.` +
+    " The approval stays through the new commits, because the author is a committer."
   );
 }
 
@@ -209,7 +209,7 @@ function handlePullRequest(repo, pr, options, isCommitter) {
     console.log(`#${pr.number}: no approval, ${skipReason}`);
     return;
   }
-  const approvers = { first: options.firstApprover, carried: options.carriedApprover };
+  const approvers = { first: options.firstApprover, sticky: options.stickyApprover };
   const plan = planApprovals(
     pr,
     readReviews(repo, pr.number),
@@ -222,15 +222,15 @@ function handlePullRequest(repo, pr, options, isCommitter) {
     if (!options.dryRun) approve(repo, pr.number, pr.headSha, FIRST_APPROVAL_TEXT);
     console.log(`#${pr.number}: ${approvers.first} ${gives} the first approval`);
   }
-  if (plan.carried) {
+  if (plan.sticky) {
     if (!options.dryRun) {
-      const text = describeCarriedApproval(plan.carriedFrom);
-      approve(repo, pr.number, pr.headSha, text, process.env.CARRIED_APPROVAL_TOKEN);
+      const text = describeStickyApproval(plan.stickyFrom);
+      approve(repo, pr.number, pr.headSha, text, process.env.STICKY_APPROVAL_TOKEN);
     }
-    const from = plan.carriedFrom.join(", ");
-    console.log(`#${pr.number}: ${approvers.carried} ${gives} the carried approval, for the one of ${from}`);
+    const from = plan.stickyFrom.join(", ");
+    console.log(`#${pr.number}: ${approvers.sticky} ${gives} the sticky approval, for the one of ${from}`);
   }
-  if (!plan.first && !plan.carried) console.log(`#${pr.number}: nothing to do`);
+  if (!plan.first && !plan.sticky) console.log(`#${pr.number}: nothing to do`);
 }
 
 function main(argv) {
@@ -239,18 +239,18 @@ function main(argv) {
     "--repo": "repo",
     "--pr": "pr",
     "--first-approver": "firstApprover",
-    "--carried-approver": "carriedApprover",
+    "--sticky-approver": "stickyApprover",
   };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--dry-run") options.dryRun = true;
     else if (names[argv[i]] && i + 1 < argv.length) options[names[argv[i]]] = argv[++i];
     else throw new Error(`unknown or incomplete argument ${argv[i]}`);
   }
-  for (const name of ["repo", "firstApprover", "carriedApprover"]) {
-    if (!options[name]) throw new Error("--repo, --first-approver and --carried-approver are required");
+  for (const name of ["repo", "firstApprover", "stickyApprover"]) {
+    if (!options[name]) throw new Error("--repo, --first-approver and --sticky-approver are required");
   }
-  if (!options.dryRun && !process.env.CARRIED_APPROVAL_TOKEN) {
-    throw new Error("approving needs the token of the carried approver in CARRIED_APPROVAL_TOKEN");
+  if (!options.dryRun && !process.env.STICKY_APPROVAL_TOKEN) {
+    throw new Error("approving needs the token of the sticky approver in STICKY_APPROVAL_TOKEN");
   }
 
   const isCommitter = readCommitters(options.repo);
@@ -261,10 +261,10 @@ function main(argv) {
 module.exports = {
   POLICY,
   hasApproved,
-  findCarriedApprovers,
+  findStickyApprovers,
   findSkipReason,
   planApprovals,
-  describeCarriedApproval,
+  describeStickyApproval,
 };
 
 if (require.main === module) {

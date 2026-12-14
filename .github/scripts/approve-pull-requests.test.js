@@ -11,7 +11,7 @@ const test = (name, fn) => tests.push([name, fn]);
 
 const HEAD = "head000";
 const EARLIER = "earlier0";
-const APPROVERS = { first: "first-app[bot]", carried: "carried-app[bot]" };
+const APPROVERS = { first: "first-app[bot]", sticky: "sticky-app[bot]" };
 const COMMITTERS = ["alice", "bob", "carol"];
 const isCommitter = (login) => COMMITTERS.includes(String(login).toLowerCase());
 
@@ -41,7 +41,7 @@ function plan(pr, reviews, pushDismissed) {
 
 // --- which pull requests get an approval -----------------------------------
 test("a pull request that a person opened gets the first approval only", () => {
-  assert.deepStrictEqual(plan(pullRequest(), []), { first: true, carried: false, carriedFrom: [] });
+  assert.deepStrictEqual(plan(pullRequest(), []), { first: true, sticky: false, stickyFrom: [] });
 });
 
 test("an outside contributor's pull request gets the first approval", () => {
@@ -53,7 +53,7 @@ test("a pull request that a bot opened gets no approval", () => {
   assert.strictEqual(s.findSkipReason(pr), "its author nv-slang-bot[bot] is not a person");
   // A committer approved an earlier commit, and that does not carry over.
   const earlier = review("bob", "DISMISSED");
-  assert.deepStrictEqual(plan(pr, [earlier], [earlier]), { first: false, carried: false, carriedFrom: [] });
+  assert.deepStrictEqual(plan(pr, [earlier], [earlier]), { first: false, sticky: false, stickyFrom: [] });
 });
 
 test("a draft, a closed pull request and one into another branch get no approval", () => {
@@ -78,37 +78,37 @@ test("the first approval is given again after a push", () => {
   }
 });
 
-// --- the carried approval --------------------------------------------------
+// --- the sticky approval --------------------------------------------------
 test("a committer's approval that a push dismissed carries over", () => {
   const earlier = review("bob", "DISMISSED");
   assert.deepStrictEqual(plan(pullRequest(), [earlier], [earlier]), {
     first: true,
-    carried: true,
-    carriedFrom: ["bob"],
+    sticky: true,
+    stickyFrom: ["bob"],
   });
 });
 
 test("nothing carries over on an outside contributor's pull request", () => {
   const earlier = review("bob", "DISMISSED");
   const result = plan(pullRequest({ author: "mallory" }), [earlier], [earlier]);
-  assert.deepStrictEqual(result, { first: true, carried: false, carriedFrom: [] });
+  assert.deepStrictEqual(result, { first: true, sticky: false, stickyFrom: [] });
 });
 
 test("an approval that a person dismissed does not carry over", () => {
   const withdrawn = review("bob", "DISMISSED");
-  assert.deepStrictEqual(plan(pullRequest(), [withdrawn], []).carriedFrom, []);
+  assert.deepStrictEqual(plan(pullRequest(), [withdrawn], []).stickyFrom, []);
 });
 
-test("a later change request ends the carried approval", () => {
+test("a later change request ends the sticky approval", () => {
   const earlier = review("bob", "DISMISSED");
   const changes = review("bob", "CHANGES_REQUESTED", HEAD);
-  assert.deepStrictEqual(plan(pullRequest(), [earlier, changes], [earlier]).carriedFrom, []);
+  assert.deepStrictEqual(plan(pullRequest(), [earlier, changes], [earlier]).stickyFrom, []);
 });
 
-test("a comment after the approval leaves it carried", () => {
+test("a comment after the approval leaves it sticky", () => {
   const earlier = review("bob", "DISMISSED");
   const comment = review("bob", "COMMENTED", HEAD);
-  assert.deepStrictEqual(plan(pullRequest(), [earlier, comment], [earlier]).carriedFrom, ["bob"]);
+  assert.deepStrictEqual(plan(pullRequest(), [earlier, comment], [earlier]).stickyFrom, ["bob"]);
 });
 
 test("only another committer's approval carries over", () => {
@@ -116,41 +116,41 @@ test("only another committer's approval carries over", () => {
   const byOutsider = review("mallory", "DISMISSED");
   const byBot = review("bob", "DISMISSED", EARLIER, "Bot");
   const all = [byAuthor, byOutsider, byBot];
-  assert.deepStrictEqual(plan(pullRequest(), all, all).carriedFrom, []);
+  assert.deepStrictEqual(plan(pullRequest(), all, all).stickyFrom, []);
 });
 
 test("an approval of an earlier commit carries over before GitHub dismisses it", () => {
   const earlier = review("bob", "APPROVED", EARLIER);
-  assert.deepStrictEqual(plan(pullRequest(), [earlier], []).carriedFrom, ["bob"]);
+  assert.deepStrictEqual(plan(pullRequest(), [earlier], []).stickyFrom, ["bob"]);
 });
 
 test("an approval of the head commit needs no carrying", () => {
   const current = review("bob", "APPROVED", HEAD);
-  assert.deepStrictEqual(plan(pullRequest(), [current], []), { first: true, carried: false, carriedFrom: [] });
+  assert.deepStrictEqual(plan(pullRequest(), [current], []), { first: true, sticky: false, stickyFrom: [] });
 });
 
-test("a new approval of the head replaces a carried one", () => {
+test("a new approval of the head replaces a sticky one", () => {
   const earlier = review("bob", "DISMISSED");
   const current = review("bob", "APPROVED", HEAD);
-  assert.deepStrictEqual(plan(pullRequest(), [earlier, current], [earlier]).carriedFrom, []);
+  assert.deepStrictEqual(plan(pullRequest(), [earlier, current], [earlier]).stickyFrom, []);
 });
 
-test("the carried approval is not given twice for one commit", () => {
+test("the sticky approval is not given twice for one commit", () => {
   const earlier = review("bob", "DISMISSED");
-  const own = review(APPROVERS.carried, "APPROVED", HEAD, "Bot");
+  const own = review(APPROVERS.sticky, "APPROVED", HEAD, "Bot");
   const result = plan(pullRequest(), [earlier, own], [earlier]);
-  assert.deepStrictEqual(result, { first: true, carried: false, carriedFrom: ["bob"] });
+  assert.deepStrictEqual(result, { first: true, sticky: false, stickyFrom: ["bob"] });
 });
 
 test("the approvals of several committers carry over, sorted", () => {
   const byCarol = review("carol", "DISMISSED");
   const byBob = review("bob", "DISMISSED");
   const all = [byCarol, byBob];
-  assert.deepStrictEqual(plan(pullRequest(), all, all).carriedFrom, ["bob", "carol"]);
+  assert.deepStrictEqual(plan(pullRequest(), all, all).stickyFrom, ["bob", "carol"]);
   assert.strictEqual(
-    s.describeCarriedApproval(["bob", "carol"]),
-    "`bob`, `carol` approved an earlier commit of this pull request." +
-      " The approval carries over to the new commits, because the author is a committer.",
+    s.describeStickyApproval(["bob", "carol"]),
+    "Sticky approval: `bob`, `carol` approved an earlier commit of this pull request." +
+      " The approval stays through the new commits, because the author is a committer.",
   );
 });
 
@@ -158,7 +158,7 @@ test("logins compare without regard to case", () => {
   const earlier = review("Bob", "DISMISSED");
   const own = review("First-App[bot]", "APPROVED", HEAD, "Bot");
   const result = plan(pullRequest({ author: "Alice" }), [earlier, own], [earlier]);
-  assert.deepStrictEqual(result, { first: false, carried: true, carriedFrom: ["Bob"] });
+  assert.deepStrictEqual(result, { first: false, sticky: true, stickyFrom: ["Bob"] });
 });
 
 (async () => {

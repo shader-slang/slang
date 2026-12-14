@@ -16,15 +16,15 @@ name: Approve Human Pull Requests
 # master also dismisses the approvals of a pull request at every push, so that
 # nobody can change a pull request after its review and merge it on that
 # review. For an author who is a committer, the approval that another committer
-# gave to an earlier commit is given again here, as the carried approval. A
+# gave to an earlier commit is given again here, as the sticky approval. A
 # pull request of anybody else needs a person to approve the new commits.
 #
 # Two GitHub Apps approve, because GitHub counts the approvals of one account
 # on a pull request once. The secrets SLANG_REVIEW_POLICY_APP_CLIENT_ID and
 # SLANG_REVIEW_POLICY_APP_PRIVATE_KEY hold the credentials of the App that
-# gives the first approval, and SLANG_CARRIED_APPROVAL_APP_CLIENT_ID and
-# SLANG_CARRIED_APPROVAL_APP_PRIVATE_KEY those of the App that gives the
-# carried one. Neither approval is a review, and neither has an effect unless
+# gives the first approval, and SLANG_STICKY_APPROVAL_APP_CLIENT_ID and
+# SLANG_STICKY_APPROVAL_APP_PRIVATE_KEY those of the App that gives the
+# sticky one. The first approval is not a review, and it has no effect unless
 # master requires two approvals.
 #
 # pull_request_target runs in the base repository's context, which gives the
@@ -88,12 +88,12 @@ jobs:
           private-key: ${{ secrets.SLANG_REVIEW_POLICY_APP_PRIVATE_KEY }}
           permission-pull-requests: write
 
-      - name: Create the token of the carried approval
-        id: carried-token
+      - name: Create the token of the sticky approval
+        id: sticky-token
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
         with:
-          client-id: ${{ secrets.SLANG_CARRIED_APPROVAL_APP_CLIENT_ID }}
-          private-key: ${{ secrets.SLANG_CARRIED_APPROVAL_APP_PRIVATE_KEY }}
+          client-id: ${{ secrets.SLANG_STICKY_APPROVAL_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SLANG_STICKY_APPROVAL_APP_PRIVATE_KEY }}
           permission-pull-requests: write
 
       # The first approver's token also reads the pull requests, so that the
@@ -101,14 +101,14 @@ jobs:
       - name: Approve
         env:
           GH_TOKEN: ${{ steps.first-token.outputs.token }}
-          CARRIED_APPROVAL_TOKEN: ${{ steps.carried-token.outputs.token }}
+          STICKY_APPROVAL_TOKEN: ${{ steps.sticky-token.outputs.token }}
           MEMBERS_TOKEN: ${{ steps.members-token.outputs.token }}
           FIRST_APPROVER: ${{ steps.first-token.outputs.app-slug }}[bot]
-          CARRIED_APPROVER: ${{ steps.carried-token.outputs.app-slug }}[bot]
+          STICKY_APPROVER: ${{ steps.sticky-token.outputs.app-slug }}[bot]
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr_number }}
         run: |
           args=(--repo "$GITHUB_REPOSITORY")
-          args+=(--first-approver "$FIRST_APPROVER" --carried-approver "$CARRIED_APPROVER")
+          args+=(--first-approver "$FIRST_APPROVER" --sticky-approver "$STICKY_APPROVER")
           if [ -n "$PR_NUMBER" ]; then
             args+=(--pr "$PR_NUMBER")
           fi

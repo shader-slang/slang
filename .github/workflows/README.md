@@ -144,7 +144,7 @@ is deleted right after — so check the workflow's own run list, not the PR.
 | `check-container-consistency.yml` | yes    | no          | Verifies the container workflows pin the same image.                                                  |
 | `reuse-compliance.yml`            | yes    | no          | REUSE/SPDX license-header check.                                                                      |
 | `claude-pr-review.yml`            | yes    | no          | Automated review of the PR diff. Advisory.                                                            |
-| `approve-human-pull-requests.yml` | yes    | no          | Approves a PR a person opened: the first of two approvals, and a committer's carried-over one.        |
+| `approve-human-pull-requests.yml` | yes    | no          | Approves a PR a person opened: the first of two approvals, and a committer's sticky approval.         |
 
 Two gates live as jobs **inside** `ci.yml` rather than as their own files, so
 they can reuse an artifact CI already built: `check-cmdline-ref` and
