@@ -5,8 +5,8 @@
 layout(binding = 0) uniform accelerationStructureEXT topLevel;
 layout(location = 0) rayPayloadEXT vec4 payload;
 
-// CHECK_GLSL: GL_EXT_shader_invocation_reorder
 // CHECK_GLSL: #extension GL_EXT_buffer_reference_uvec2 : require
+// CHECK_GLSL: GL_EXT_shader_invocation_reorder
 
 void main()
 {
