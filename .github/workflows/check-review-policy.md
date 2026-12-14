@@ -57,6 +57,7 @@ of its own:
 | `source/slang/ir-passes/type-legalization`    | `slang-ir-legalize-types`, buffer element types, and the lowering of optional, tuple, enum types |
 | `source/slang/ir-passes/optimization`         | SSA construction, DCE, SCCP, inlining, peephole, CFG simplification and the loop passes          |
 | `source/slang/ir-passes/backend-legalization` | The per-target legalization passes, entry-point and varying-parameter handling                   |
+| `source/slang/ir-passes/cpu`                  | The passes for host code: COM interfaces, classes and their ownership, `DllImport`/`DllExport`   |
 | `source/slang/ir-passes`                      | Every other pass                                                                                 |
 
 The files of each group are listed in `POLICY.groups` in `review-policy.js`. A

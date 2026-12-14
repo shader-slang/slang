@@ -117,6 +117,9 @@ expipiplus1
 jkwak-work
 tangent-vector
 
+[source/slang/ir-passes/cpu]
+csyonghe
+
 [source/slang/ir-passes/dynamic-dispatch]
 csyonghe
 

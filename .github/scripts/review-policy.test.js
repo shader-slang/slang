@@ -73,6 +73,7 @@ test("componentOf puts a grouped file into the group with the longest matching e
     inPasses("slang-ir-specialize-resource-selections.cpp"),
     "source/slang/ir-passes/backend-legalization",
   );
+  assert.strictEqual(inPasses("slang-ir-lower-com-methods.cpp"), "source/slang/ir-passes/cpu");
   assert.strictEqual(inPasses("slang-ir-ssa.cpp"), "source/slang/ir-passes/optimization");
   assert.strictEqual(inPasses("slang-ir-ssa-register-allocate.cpp"), "source/slang/ir-passes");
   assert.strictEqual(inPasses("slang-ir-link.cpp"), "source/slang/ir-passes");
