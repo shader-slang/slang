@@ -912,6 +912,17 @@ bool doesOpProduceResourceContentAddress(IROp op);
 // so this function returns false in that case.
 bool isPointerToImmutableLocation(IRInst* ptrInst);
 
+// Returns true if a callee can borrow `addr` in place of a copy of the value at `addr`.
+// That is the case when the root of `addr` is a location that no code writes to while the
+// current invocation runs: a `ConstantBuffer`, a `ParameterBlock`, or a borrowed-in parameter.
+// For example, `distanceToPlanes(gParams)` with `ConstantBuffer<Params> gParams` can pass
+// `gParams` itself to a callee that takes `Params` by value.
+//
+// The set is smaller than for `isPointerToImmutableLocation`. A read-only `StructuredBuffer` can
+// alias a `RWStructuredBuffer` that the callee writes to, so the callee could see a value that is
+// different from the value at the call.
+bool isBorrowableImmutableAddress(IRInst* addr);
+
 // Check if `use` is the `baseAddr` operand of a GetElement/FieldExtract inst.
 // This is true if `use` is the first operand of the user inst.
 inline bool isUseBaseAddrOperand(IRUse* use, IRInst* user)

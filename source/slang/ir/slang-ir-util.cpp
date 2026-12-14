@@ -3961,6 +3961,23 @@ bool isPointerToImmutableLocation(IRInst* loc)
     return false;
 }
 
+bool isBorrowableImmutableAddress(IRInst* addr)
+{
+    auto root = getRootAddr(addr);
+    if (!root || !root->getDataType())
+        return false;
+    switch (root->getDataType()->getOp())
+    {
+    case kIROp_ConstantBufferType:
+    case kIROp_ParameterBlockType:
+    case kIROp_BorrowInParamType:
+    case kIROp_ByValueBorrowInParamType:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool isGenericParameter(IRInst* inst)
 {
     // The generic parameter must be in the first block
