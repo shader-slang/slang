@@ -9,8 +9,9 @@ name: Check Review Policy
 #
 # pull_request_target runs in the base repository's context, which lets the job
 # comment on a pull request from a fork. Only the default branch is checked
-# out, so the policy script that runs is the reviewed one on master. The pull
-# request is read through the API and is never checked out or executed.
+# out, so the policy script and the list of qualified committers that it reads
+# are the reviewed ones on master. The pull request is read through the API and
+# is never checked out or executed.
 
 on:
   workflow_dispatch:
@@ -37,13 +38,10 @@ jobs:
       group: check-review-policy-${{ github.event.inputs.pr_number || github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
-      # The policy counts the author's earlier commits per component and follows
-      # renames, so it needs the whole history, file contents included.
-      - name: Checkout the default branch with its history
+      - name: Checkout the default branch
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
           ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Evaluate the review policy

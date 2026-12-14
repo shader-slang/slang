@@ -6,29 +6,37 @@
 // approves, blocks or changes a pull request.
 //
 // Usage:
-//   node .github/scripts/review-policy.js --repo <owner/name> --pr <number> [--ref <ref>] [--dry-run]
+//   node .github/scripts/review-policy.js --repo <owner/name> --pr <number> [--dry-run]
+//   node .github/scripts/review-policy.js --repo <owner/name> --update-qualified
+//
+// The first form evaluates a pull request against the checked-in list of who is
+// qualified for which component. The second form adds to that list everyone the
+// history of HEAD now qualifies. It needs a full clone of the default branch.
 //
 // No deps. `gh` supplies the API, authenticated by GH_TOKEN, and `git` supplies
-// the history of <ref>, which defaults to HEAD and must be the default branch.
+// the history.
 "use strict";
 
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
+const path = require("node:path");
 
 const POLICY = {
-  // An author is familiar with a component once this many of their own commits
+  // Who is qualified for which component, relative to the repository root.
+  qualifiedFile: ".github/review-policy/qualified.txt",
+  // A committer qualifies for a component once this many of their own commits
   // on the default branch have touched it.
-  familiarCommits: 20,
+  qualifyingCommits: 20,
   // A commit that touches more files than this is a mechanical change, such as
-  // a mass rename, and earns no familiarity.
+  // a mass rename, and does not count toward qualification.
   mechanicalCommitFiles: 150,
   // Directories whose children are components of their own. Any other path
   // belongs to the component named by its first directory.
   componentParents: ["source/slang", "source", "tools"],
   // The components that make up the compiler.
   compilerRoots: ["source/slang", "source/core", "source/compiler-core"],
-  // An author familiar with this many compiler components counts as familiar
-  // with every component, except the ones in `specialistComponents`.
+  // An author qualified for this many compiler components counts as qualified
+  // for every component, except the ones in `specialistComponents`.
   generalistComponents: 8,
   specialistComponents: [".github"],
   // A change to one of these paths always needs a review: the public API, the
@@ -37,6 +45,7 @@ const POLICY = {
     "include/",
     "external/",
     ".gitmodules",
+    ".github/review-policy/",
     ".github/scripts/review-policy",
     ".github/workflows/check-review-policy",
   ],
@@ -47,6 +56,18 @@ const POLICY = {
 
 const COMMENT_MARKER = "<!-- review-policy -->";
 const POLICY_DOC = ".github/workflows/check-review-policy.md";
+const REPO_ROOT = path.join(__dirname, "..", "..");
+
+const QUALIFIED_HEADER = `# Who is qualified to change each component without a review.
+#
+# Each [component] is followed by the GitHub logins qualified for it, one per
+# line. .github/workflows/check-review-policy.md explains how the list is used
+# and how a committer qualifies.
+#
+# \`node .github/scripts/review-policy.js --repo <owner/name> --update-qualified\`
+# adds the logins that the history now qualifies. It never removes a line, so
+# the list can also be edited by hand. Every change to this file needs a review.
+`;
 
 const C_STYLE_COMMENTS = [
   ".c", ".cc", ".cpp", ".h", ".hpp", ".inl", ".slang", ".hlsl", ".glsl", ".metal", ".wgsl",
@@ -56,8 +77,8 @@ const HASH_COMMENTS = [".py", ".sh", ".yml", ".yaml", ".cmake", ".toml", ".ps1"]
 
 // Returns the component a path belongs to, for example `source/slang/ir-passes`
 // for a file below that directory and `tests` for any test.
-function componentOf(path) {
-  const dirs = path.split("/").slice(0, -1);
+function componentOf(filePath) {
+  const dirs = filePath.split("/").slice(0, -1);
   if (dirs.length === 0) return "(root)";
   let depth = 1;
   for (const parent of POLICY.componentParents) {
@@ -67,15 +88,47 @@ function componentOf(path) {
   return dirs.slice(0, depth).join("/");
 }
 
-// Returns the compiler components that exist in the tree.
-function compilerComponentsOf(treePaths) {
-  const result = new Set();
-  for (const path of treePaths) {
-    const component = componentOf(path);
-    if (POLICY.compilerRoots.some((root) => component === root || component.startsWith(root + "/")))
-      result.add(component);
+function isCompilerComponent(component) {
+  return POLICY.compilerRoots.some((root) => component === root || component.startsWith(root + "/"));
+}
+
+// Parses the qualified list into a map from each component to its logins.
+function parseQualified(text) {
+  const qualified = new Map();
+  let logins = null;
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const section = /^\[(.+)\]$/.exec(line);
+    if (section) {
+      if (!qualified.has(section[1])) qualified.set(section[1], new Set());
+      logins = qualified.get(section[1]);
+    } else if (logins) {
+      logins.add(line);
+    } else {
+      throw new Error(`qualified list: "${line}" comes before any [component]`);
+    }
   }
-  return result;
+  return qualified;
+}
+
+// Renders the qualified list with components and logins in a stable order, so
+// that an update changes only the lines it adds.
+function renderQualified(qualified) {
+  const byName = (a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0);
+  let text = QUALIFIED_HEADER;
+  for (const component of [...qualified.keys()].sort()) {
+    const logins = [...qualified.get(component)].sort(byName);
+    if (logins.length) text += `\n[${component}]\n${logins.join("\n")}\n`;
+  }
+  return text;
+}
+
+// Tells whether `login` is listed for `component`. GitHub logins are not case
+// sensitive.
+function isListed(qualified, component, login) {
+  const logins = qualified.get(component);
+  return !!logins && [...logins].some((entry) => entry.toLowerCase() === login.toLowerCase());
 }
 
 // Parses `git log -M --name-status --format=@%H`, newest commit first, into a
@@ -92,16 +145,16 @@ function parseHistory(log) {
     }
     if (!line || !history.length) continue;
     const fields = line.split("\t");
-    const path = fields[fields.length - 1];
-    const current = currentPath.get(path) || path;
+    const touched = fields[fields.length - 1];
+    const current = currentPath.get(touched) || touched;
     if (fields[0].startsWith("R")) currentPath.set(fields[1], current);
     history[history.length - 1].paths.push(current);
   }
   return history;
 }
 
-// Counts, per component, the author's commits that touched it.
-function countFamiliarity(history, authorShas) {
+// Counts, per component, the commits of one author that touched it.
+function countCommitsPerComponent(history, authorShas) {
   const counts = new Map();
   for (const { sha, paths } of history) {
     if (!authorShas.has(sha) || paths.length > POLICY.mechanicalCommitFiles) continue;
@@ -111,18 +164,32 @@ function countFamiliarity(history, authorShas) {
   return counts;
 }
 
+// Adds to `qualified` every login whose commits now qualify it for a component
+// that still exists. Nothing is removed, so an entry made by hand stays.
+function addQualified(qualified, history, shasByLogin, existingComponents) {
+  for (const [login, shas] of shasByLogin) {
+    for (const [component, count] of countCommitsPerComponent(history, shas)) {
+      if (count < POLICY.qualifyingCommits || !existingComponents.has(component)) continue;
+      if (isListed(qualified, component, login)) continue;
+      if (!qualified.has(component)) qualified.set(component, new Set());
+      qualified.get(component).add(login);
+    }
+  }
+  return qualified;
+}
+
 // Returns "test", "doc" or "code" for a changed path.
-function classifyFile(path) {
-  if (path.startsWith("tests/") || path.includes("unit-test") || path.endsWith(".expected"))
+function classifyFile(filePath) {
+  if (filePath.startsWith("tests/") || filePath.includes("unit-test") || filePath.endsWith(".expected"))
     return "test";
-  if (path.startsWith("docs/") || path.endsWith(".md")) return "doc";
+  if (filePath.startsWith("docs/") || filePath.endsWith(".md")) return "doc";
   return "code";
 }
 
 // Tells whether a non-blank line is a comment, judged from the line alone. A
 // line inside a block comment that has no leading `*` therefore counts as code.
-function isCommentLine(path, text) {
-  const name = path.slice(path.lastIndexOf("/") + 1);
+function isCommentLine(filePath, text) {
+  const name = filePath.slice(filePath.lastIndexOf("/") + 1);
   if (C_STYLE_COMMENTS.some((ext) => name.endsWith(ext)))
     return text.startsWith("//") || text.startsWith("/*") || text.startsWith("*/") ||
       text === "*" || text.startsWith("* ");
@@ -152,29 +219,39 @@ function countAddedCodeLines(files) {
   return total;
 }
 
-function isAlwaysReviewed(path) {
-  return POLICY.alwaysReviewed.some((entry) => path === entry || path.startsWith(entry));
+function isAlwaysReviewed(filePath) {
+  return POLICY.alwaysReviewed.some((entry) => filePath.startsWith(entry));
 }
 
 // Applies the four rules to a pull request and returns one entry per rule, each
-// with `ok` and, when it fails, the `reason` a review is needed.
-function evaluate({ author, hasWriteAccess, files, familiarity, compilerComponents }) {
-  const isFamiliar = (component) => (familiarity.get(component) || 0) >= POLICY.familiarCommits;
-  const familiarCompilerComponents = [...compilerComponents].filter(isFamiliar).length;
-  const generalist = familiarCompilerComponents >= POLICY.generalistComponents;
+// with `ok` and, when it fails, the `reason` a review is needed. `changedFiles`
+// is the number of files the pull request changes, which is larger than
+// `files.length` when GitHub does not list them all.
+function evaluate({ author, hasWriteAccess, files, changedFiles = files.length, qualified }) {
+  const isQualified = (component) => isListed(qualified, component, author);
+  const compilerComponents = [...qualified.keys()].filter(isCompilerComponent).filter(isQualified).length;
+  const generalist = compilerComponents >= POLICY.generalistComponents;
 
-  // A file the pull request adds has no earlier state to be familiar with. A
-  // renamed file is judged by the component it comes from.
+  // A file the pull request adds has no earlier state to know. A renamed file
+  // is judged by the component it comes from.
   const modified = new Set();
   for (const file of files) {
     if (file.status === "added" || file.status === "copied") continue;
     modified.add(componentOf(file.previous_filename || file.filename));
   }
-  const unfamiliar = [...modified]
-    .filter((c) => !isFamiliar(c) && !(generalist && !POLICY.specialistComponents.includes(c)))
+  const unqualified = [...modified]
+    .filter((c) => !isQualified(c) && !(generalist && !POLICY.specialistComponents.includes(c)))
     .sort();
-  const alwaysReviewed = files.map((file) => file.filename).filter(isAlwaysReviewed).sort();
+  // Moving a file out of an always-reviewed path changes that path too.
+  const alwaysReviewed = [
+    ...new Set(files.flatMap((file) => [file.previous_filename, file.filename])),
+  ]
+    .filter((filePath) => filePath && isAlwaysReviewed(filePath))
+    .sort();
   const addedCodeLines = countAddedCodeLines(files);
+  // The rules cannot be applied to a file that GitHub does not list, so a pull
+  // request with such files needs a review.
+  const allFilesListed = files.length >= changedFiles;
 
   const rules = [
     {
@@ -183,30 +260,24 @@ function evaluate({ author, hasWriteAccess, files, familiarity, compilerComponen
       reason: `\`${author}\` has no write access to this repository`,
     },
     {
-      name: "The author is familiar with every modified component",
-      ok: unfamiliar.length === 0,
-      reason: unfamiliar
-        .map((c) => `\`${c}\` (${familiarity.get(c) || 0} of ${POLICY.familiarCommits} commits)`)
-        .join(", "),
+      name: "The author is qualified for every modified component",
+      ok: unqualified.length === 0,
+      reason: `not listed for ${unqualified.map((c) => `\`${c}\``).join(", ")}`,
     },
     {
       name: "No always-reviewed path is changed",
       ok: alwaysReviewed.length === 0,
-      reason: alwaysReviewed.map((path) => `\`${path}\``).join(", "),
+      reason: alwaysReviewed.map((filePath) => `\`${filePath}\``).join(", "),
     },
     {
       name: `At most ${POLICY.maxAddedCodeLines} code lines are added`,
-      ok: addedCodeLines <= POLICY.maxAddedCodeLines,
-      reason: `${addedCodeLines} added code lines`,
+      ok: allFilesListed && addedCodeLines <= POLICY.maxAddedCodeLines,
+      reason: allFilesListed
+        ? `${addedCodeLines} added code lines`
+        : `GitHub lists only ${files.length} of the ${changedFiles} changed files`,
     },
   ];
-  return {
-    exempt: rules.every((rule) => rule.ok),
-    rules,
-    addedCodeLines,
-    familiarCompilerComponents,
-    compilerComponentCount: compilerComponents.size,
-  };
+  return { exempt: rules.every((rule) => rule.ok), rules, addedCodeLines, compilerComponents };
 }
 
 // Renders the decision as the body of the pull request comment.
@@ -225,9 +296,8 @@ function renderComment(result) {
   for (const rule of result.rules) lines.push(`| ${rule.name} | ${rule.ok ? "yes" : "no: " + rule.reason} |`);
   lines.push(
     "",
-    `The author is familiar with ${result.familiarCompilerComponents} of ` +
-      `${result.compilerComponentCount} compiler components, and the pull request adds ` +
-      `${result.addedCodeLines} code lines.`,
+    `The author is listed for ${result.compilerComponents} compiler components in ` +
+      `\`${POLICY.qualifiedFile}\`, and the pull request adds ${result.addedCodeLines} code lines.`,
     "",
     `This check only reports. It does not approve or block the pull request. The rules are in \`${POLICY_DOC}\`.`,
   );
@@ -235,19 +305,12 @@ function renderComment(result) {
 }
 
 function run(command, args, input) {
-  return execFileSync(command, args, { input, encoding: "utf8", maxBuffer: 1 << 30 });
+  return execFileSync(command, args, { cwd: REPO_ROOT, input, encoding: "utf8", maxBuffer: 1 << 30 });
 }
 
 // Returns the lines that `jq` prints for every page of a GitHub API list.
-function ghLines(path, jq) {
-  return run("gh", ["api", path, "--paginate", "--jq", jq]).split("\n").filter(Boolean);
-}
-
-function readHistory(ref) {
-  return parseHistory(run("git", [
-    "-c", "core.quotePath=false",
-    "log", "--no-merges", "-M", "--name-status", "--format=@%H", ref,
-  ]));
+function ghLines(apiPath, jq) {
+  return run("gh", ["api", apiPath, "--paginate", "--jq", jq]).split("\n").filter(Boolean);
 }
 
 // Tells whether a user can push to the repository. A bot account or a user the
@@ -264,33 +327,26 @@ function readWriteAccess(repo, author, authorType) {
   }
 }
 
+function readQualified() {
+  return parseQualified(fs.readFileSync(path.join(REPO_ROOT, POLICY.qualifiedFile), "utf8"));
+}
+
 // Gathers everything `evaluate` needs for one pull request.
-function loadInput(repo, number, ref) {
+function loadInput(repo, number) {
   const pr = JSON.parse(run("gh", [
     "api", `repos/${repo}/pulls/${number}`,
-    "--jq", "{author: .user.login, authorType: .user.type, base: .base.ref}",
+    "--jq", "{author: .user.login, authorType: .user.type, changedFiles: .changed_files}",
   ]));
   const files = ghLines(
     `repos/${repo}/pulls/${number}/files?per_page=100`,
     ".[] | {filename, previous_filename, status, additions, patch}",
   ).map((line) => JSON.parse(line));
-  const hasWriteAccess = readWriteAccess(repo, pr.author, pr.authorType);
-  // GitHub attributes commits to an account by its registered e-mail addresses,
-  // so this list also covers commits made under an older name or address.
-  const authorShas = new Set(
-    pr.authorType === "User"
-      ? ghLines(`repos/${repo}/commits?author=${pr.author}&sha=${pr.base}&per_page=100`, ".[].sha")
-      : [],
-  );
-  const treePaths = run("git", ["ls-tree", "-r", "--name-only", ref, "--", ...POLICY.compilerRoots])
-    .split("\n")
-    .filter(Boolean);
   return {
     author: pr.author,
-    hasWriteAccess,
+    hasWriteAccess: readWriteAccess(repo, pr.author, pr.authorType),
     files,
-    familiarity: countFamiliarity(readHistory(ref), authorShas),
-    compilerComponents: compilerComponentsOf(treePaths),
+    changedFiles: pr.changedFiles,
+    qualified: readQualified(),
   };
 }
 
@@ -306,19 +362,51 @@ function postComment(repo, number, body) {
   else run("gh", ["api", "-X", "POST", `repos/${repo}/issues/${number}/comments`, "--input", "-"], payload);
 }
 
+// Rewrites the qualified list with everyone the history of HEAD now qualifies.
+function updateQualified(repo) {
+  const history = parseHistory(run("git", [
+    "-c", "core.quotePath=false", "log", "--no-merges", "-M", "--name-status", "--format=@%H", "HEAD",
+  ]));
+  const existingComponents = new Set(
+    run("git", ["-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD"])
+      .split("\n")
+      .filter(Boolean)
+      .map(componentOf),
+  );
+  const branch = run("gh", ["api", `repos/${repo}`, "--jq", ".default_branch"]).trim();
+  // Only an account with write access can be exempt from review, so only those
+  // accounts are listed. GitHub attributes a commit to an account by the e-mail
+  // addresses registered on it.
+  const shasByLogin = new Map();
+  const committers = ghLines(
+    `repos/${repo}/collaborators?per_page=100`,
+    '.[] | select(.type == "User" and .permissions.push) | .login',
+  );
+  for (const login of committers)
+    shasByLogin.set(
+      login,
+      new Set(ghLines(`repos/${repo}/commits?author=${login}&sha=${branch}&per_page=100`, ".[].sha")),
+    );
+  const file = path.join(REPO_ROOT, POLICY.qualifiedFile);
+  const qualified = fs.existsSync(file) ? parseQualified(fs.readFileSync(file, "utf8")) : new Map();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, renderQualified(addQualified(qualified, history, shasByLogin, existingComponents)));
+}
+
 function main(argv) {
-  const options = { ref: "HEAD", dryRun: false };
+  const options = { dryRun: false, update: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--repo") options.repo = argv[++i];
     else if (argv[i] === "--pr") options.pr = argv[++i];
-    else if (argv[i] === "--ref") options.ref = argv[++i];
     else if (argv[i] === "--dry-run") options.dryRun = true;
+    else if (argv[i] === "--update-qualified") options.update = true;
     else throw new Error(`unknown argument: ${argv[i]}`);
   }
-  if (!options.repo || !/^\d+$/.test(options.pr || ""))
-    throw new Error("usage: review-policy.js --repo <owner/name> --pr <number> [--ref <ref>] [--dry-run]");
+  if (!options.repo || (!options.update && !/^\d+$/.test(options.pr || "")))
+    throw new Error("usage: review-policy.js --repo <owner/name> (--pr <number> [--dry-run] | --update-qualified)");
+  if (options.update) return updateQualified(options.repo);
 
-  const body = renderComment(evaluate(loadInput(options.repo, options.pr, options.ref)));
+  const body = renderComment(evaluate(loadInput(options.repo, options.pr)));
   process.stdout.write(body);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, body);
   if (!options.dryRun) postComment(options.repo, options.pr, body);
@@ -328,9 +416,12 @@ module.exports = {
   POLICY,
   COMMENT_MARKER,
   componentOf,
-  compilerComponentsOf,
+  isCompilerComponent,
+  parseQualified,
+  renderQualified,
   parseHistory,
-  countFamiliarity,
+  countCommitsPerComponent,
+  addQualified,
   classifyFile,
   isCommentLine,
   countAddedCodeLines,

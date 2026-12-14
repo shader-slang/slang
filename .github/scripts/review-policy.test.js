@@ -3,13 +3,18 @@
 "use strict";
 
 const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
 const {
   POLICY,
   COMMENT_MARKER,
   componentOf,
-  compilerComponentsOf,
+  isCompilerComponent,
+  parseQualified,
+  renderQualified,
   parseHistory,
-  countFamiliarity,
+  countCommitsPerComponent,
+  addQualified,
   classifyFile,
   isCommentLine,
   countAddedCodeLines,
@@ -20,7 +25,11 @@ const {
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
-// A pull request by a committer who is familiar with `source/slang/ir-passes`
+function qualifiedFor(login, components) {
+  return new Map(components.map((component) => [component, new Set([login])]));
+}
+
+// A pull request by a committer who is qualified for `source/slang/ir-passes`
 // and `tests` only, changing one file in each. Tests override single fields.
 function input(overrides) {
   return {
@@ -30,11 +39,7 @@ function input(overrides) {
       { filename: "source/slang/ir-passes/slang-ir-foo.cpp", status: "modified", patch: "@@\n+int x;" },
       { filename: "tests/foo.slang", status: "modified", patch: "@@\n+int y;" },
     ],
-    familiarity: new Map([
-      ["source/slang/ir-passes", POLICY.familiarCommits],
-      ["tests", POLICY.familiarCommits],
-    ]),
-    compilerComponents: new Set(["source/slang/ir-passes", "source/slang/ast", "source/core"]),
+    qualified: qualifiedFor("dev", ["source/slang/ir-passes", "tests"]),
     ...overrides,
   };
 }
@@ -54,15 +59,36 @@ test("componentOf names a component by its leading directories", () => {
   assert.strictEqual(componentOf("CMakeLists.txt"), "(root)");
 });
 
-test("compilerComponentsOf keeps only the compiler's components", () => {
-  const components = compilerComponentsOf([
-    "source/slang/ir/slang-ir.cpp",
-    "source/slang/slang.cpp",
-    "source/core/slang-string.cpp",
-    "source/slang-rt/slang-rt.cpp",
-    "tools/slang-test/main.cpp",
+test("isCompilerComponent covers the compiler roots and their children", () => {
+  for (const component of ["source/slang", "source/slang/ir", "source/core", "source/compiler-core"])
+    assert.ok(isCompilerComponent(component), component);
+  for (const component of ["source/slang-rt", "tools/slang-test", "tests"])
+    assert.ok(!isCompilerComponent(component), component);
+});
+
+test("the qualified list survives a render and parse round trip", () => {
+  const qualified = new Map([
+    ["tests", new Set(["zed", "Amy"])],
+    ["source/slang/ir", new Set(["bob"])],
+    ["docs", new Set()],
   ]);
-  assert.deepStrictEqual([...components].sort(), ["source/core", "source/slang", "source/slang/ir"]);
+  const text = renderQualified(qualified);
+  assert.ok(text.indexOf("[source/slang/ir]") < text.indexOf("[tests]"), "components are sorted");
+  assert.ok(text.indexOf("Amy") < text.indexOf("zed"), "logins are sorted without regard to case");
+  assert.ok(!text.includes("[docs]"), "a component nobody is qualified for is left out");
+  const parsed = parseQualified(text);
+  assert.deepStrictEqual([...parsed.keys()], ["source/slang/ir", "tests"]);
+  assert.deepStrictEqual([...parsed.get("tests")], ["Amy", "zed"]);
+  assert.strictEqual(renderQualified(parsed), text);
+});
+
+test("parseQualified rejects a login outside any component", () => {
+  assert.throws(() => parseQualified("# header\ndev\n[tests]\n"), /before any \[component\]/);
+});
+
+test("the checked-in qualified list is in the form the script writes", () => {
+  const text = fs.readFileSync(path.join(__dirname, "..", "..", POLICY.qualifiedFile), "utf8");
+  assert.strictEqual(renderQualified(parseQualified(text)), text.replace(/\r\n/g, "\n"));
 });
 
 test("parseHistory gives an older commit the path its file has today", () => {
@@ -88,20 +114,46 @@ test("parseHistory keeps a path that a newer file reuses after a rename", () => 
   assert.deepStrictEqual(history.map((commit) => commit.paths[0]), ["a/x.cpp", "b/x.cpp", "b/x.cpp"]);
 });
 
-test("countFamiliarity counts each of the author's commits once per component", () => {
+test("countCommitsPerComponent counts each of the author's commits once per component", () => {
   const history = [
     { sha: "a", paths: ["source/slang/ir/x.cpp", "source/slang/ir/y.cpp", "tests/t.slang"] },
     { sha: "b", paths: ["source/slang/ir/x.cpp"] },
     { sha: "other", paths: ["source/slang/ir/x.cpp"] },
   ];
-  const counts = countFamiliarity(history, new Set(["a", "b"]));
+  const counts = countCommitsPerComponent(history, new Set(["a", "b"]));
   assert.strictEqual(counts.get("source/slang/ir"), 2);
   assert.strictEqual(counts.get("tests"), 1);
 });
 
-test("countFamiliarity gives no credit for a mechanical commit", () => {
+test("countCommitsPerComponent ignores a mechanical commit", () => {
   const paths = Array.from({ length: POLICY.mechanicalCommitFiles + 1 }, (_, i) => `source/core/f${i}.cpp`);
-  assert.strictEqual(countFamiliarity([{ sha: "a", paths }], new Set(["a"])).size, 0);
+  assert.strictEqual(countCommitsPerComponent([{ sha: "a", paths }], new Set(["a"])).size, 0);
+});
+
+test("addQualified lists a login once its commits reach the threshold", () => {
+  const commits = (prefix, count, file) =>
+    Array.from({ length: count }, (_, i) => ({ sha: `${prefix}${i}`, paths: [file] }));
+  const history = [
+    ...commits("ir", POLICY.qualifyingCommits, "source/slang/ir/x.cpp"),
+    ...commits("ast", POLICY.qualifyingCommits - 1, "source/slang/ast/x.h"),
+    ...commits("gone", POLICY.qualifyingCommits, "tools/removed/x.cpp"),
+  ];
+  const shas = new Map([["dev", new Set(history.map((commit) => commit.sha))]]);
+  const existing = new Set(["source/slang/ir", "source/slang/ast"]);
+  const qualified = addQualified(new Map(), history, shas, existing);
+  assert.deepStrictEqual([...qualified.keys()], ["source/slang/ir"]);
+  assert.deepStrictEqual([...qualified.get("source/slang/ir")], ["dev"]);
+});
+
+test("addQualified keeps the entries that are already listed", () => {
+  const qualified = new Map([["source/slang/ir", new Set(["Byhand"])]]);
+  const history = Array.from({ length: POLICY.qualifyingCommits }, (_, i) => ({
+    sha: `s${i}`,
+    paths: ["source/slang/ir/x.cpp"],
+  }));
+  const shas = new Map([["byhand", new Set(history.map((commit) => commit.sha))]]);
+  addQualified(qualified, history, shas, new Set(["source/slang/ir"]));
+  assert.deepStrictEqual([...qualified.get("source/slang/ir")], ["Byhand"]);
 });
 
 test("classifyFile separates tests and docs from code", () => {
@@ -140,10 +192,14 @@ test("countAddedCodeLines counts every added line of a file without a patch", ()
   assert.strictEqual(countAddedCodeLines([{ filename: "source/a.cpp", status: "modified", additions: 5000 }]), 5000);
 });
 
-test("a familiar committer's small change is exempt", () => {
+test("a qualified committer's small change is exempt", () => {
   const result = evaluate(input());
   assert.strictEqual(result.exempt, true);
   assert.deepStrictEqual(failedRules(result), []);
+});
+
+test("a login is matched without regard to case", () => {
+  assert.strictEqual(evaluate(input({ author: "DEV" })).exempt, true);
 });
 
 test("an author without write access needs a review", () => {
@@ -152,14 +208,14 @@ test("an author without write access needs a review", () => {
   assert.deepStrictEqual(failedRules(result), ["The author has write access"]);
 });
 
-test("a modified component the author does not know needs a review", () => {
+test("a modified component the author is not listed for needs a review", () => {
   const files = [{ filename: "source/slang/ast/slang-ast-decl.h", status: "modified", patch: "@@\n+int x;" }];
-  const result = evaluate(input({ files, familiarity: new Map([["source/slang/ast", 3]]) }));
-  assert.deepStrictEqual(failedRules(result), ["The author is familiar with every modified component"]);
-  assert.match(result.rules[1].reason, /`source\/slang\/ast` \(3 of 20 commits\)/);
+  const result = evaluate(input({ files }));
+  assert.deepStrictEqual(failedRules(result), ["The author is qualified for every modified component"]);
+  assert.strictEqual(result.rules[1].reason, "not listed for `source/slang/ast`");
 });
 
-test("a file the pull request adds needs no familiarity", () => {
+test("a file the pull request adds needs no qualification", () => {
   const files = [{ filename: "source/slang/ast/slang-ast-new.h", status: "added", patch: "@@\n+int x;" }];
   assert.strictEqual(evaluate(input({ files })).exempt, true);
 });
@@ -175,27 +231,41 @@ test("a renamed file is judged by the component it comes from", () => {
   assert.match(evaluate(input({ files })).rules[1].reason, /source\/slang\/ast/);
 });
 
-test("a generalist is familiar with every component except a specialist one", () => {
-  const compilerComponents = new Set();
-  const familiarity = new Map();
-  for (let i = 0; i < POLICY.generalistComponents; i++) {
-    compilerComponents.add(`source/slang/c${i}`);
-    familiarity.set(`source/slang/c${i}`, POLICY.familiarCommits);
-  }
+test("a generalist is qualified for every component except a specialist one", () => {
+  const components = Array.from({ length: POLICY.generalistComponents }, (_, i) => `source/slang/c${i}`);
+  const qualified = qualifiedFor("dev", components);
   const tool = [{ filename: "tools/slang-fiddle/main.cpp", status: "modified", patch: "@@\n+int x;" }];
-  assert.strictEqual(evaluate(input({ files: tool, familiarity, compilerComponents })).exempt, true);
+  assert.strictEqual(evaluate(input({ files: tool, qualified })).exempt, true);
 
   const workflow = [{ filename: ".github/workflows/ci.yml", status: "modified", patch: "@@\n+x: 1" }];
-  const result = evaluate(input({ files: workflow, familiarity, compilerComponents }));
-  assert.deepStrictEqual(failedRules(result), ["The author is familiar with every modified component"]);
+  const result = evaluate(input({ files: workflow, qualified }));
+  assert.deepStrictEqual(failedRules(result), ["The author is qualified for every modified component"]);
+
+  const fewer = qualifiedFor("dev", components.slice(1));
+  assert.strictEqual(evaluate(input({ files: tool, qualified: fewer })).exempt, false);
 });
 
 test("an always-reviewed path needs a review, even when it is added", () => {
-  for (const filename of ["include/slang.h", "external/foo/x.h", ".gitmodules", ".github/scripts/review-policy.js"]) {
-    const familiarity = new Map([[componentOf(filename), POLICY.familiarCommits]]);
-    const result = evaluate(input({ files: [{ filename, status: "added", patch: "@@\n+x" }], familiarity }));
+  const paths = ["include/slang.h", "external/foo/x.h", ".gitmodules", POLICY.qualifiedFile, ".github/scripts/review-policy.js"];
+  for (const filename of paths) {
+    const result = evaluate(input({ files: [{ filename, status: "added", patch: "@@\n+x" }] }));
     assert.deepStrictEqual(failedRules(result), ["No always-reviewed path is changed"], filename);
   }
+});
+
+test("moving a file out of an always-reviewed path needs a review", () => {
+  const files = [
+    { filename: "source/core/slang.h", previous_filename: "include/slang.h", status: "renamed", patch: "" },
+  ];
+  const result = evaluate(input({ files, qualified: qualifiedFor("dev", ["include"]) }));
+  assert.deepStrictEqual(failedRules(result), ["No always-reviewed path is changed"]);
+  assert.match(renderComment(result), /no: `include\/slang.h` \|/);
+});
+
+test("a pull request with files GitHub does not list needs a review", () => {
+  const result = evaluate(input({ changedFiles: 3001 }));
+  assert.deepStrictEqual(failedRules(result), [`At most ${POLICY.maxAddedCodeLines} code lines are added`]);
+  assert.match(renderComment(result), /GitHub lists only 2 of the 3001 changed files/);
 });
 
 test("more added code lines than the limit needs a review", () => {
