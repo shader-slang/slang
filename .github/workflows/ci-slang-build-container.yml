@@ -18,12 +18,6 @@ on:
         required: false
         type: string
         default: "1001:1001"
-      benchmark-phase:
-        type: string
-        default: ""
-      benchmark-version:
-        type: string
-        default: ""
 
 jobs:
   # Uses nvidia/cuda container for CUDA support.
@@ -45,7 +39,6 @@ jobs:
 
     env:
       IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true }}
-      BENCHMARK_CACHE_KEY: verify-sccache-version-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.benchmark-version }}
 
     defaults:
       run:
@@ -91,7 +84,6 @@ jobs:
       # or a transient cache-service error must degrade to a slower (cold)
       # build, never fail the job.
       - name: Restore sccache cache
-        if: inputs.benchmark-phase == ''
         continue-on-error: true
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
@@ -99,14 +91,6 @@ jobs:
           key: sccache-linux-gcc-x86_64-${{ inputs.config }}-${{ github.sha }}
           restore-keys: |
             sccache-linux-gcc-x86_64-${{ inputs.config }}-
-
-      - name: Restore the benchmark object cache
-        id: restore-benchmark
-        if: inputs.benchmark-phase == 'warm'
-        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
-        with:
-          path: /tmp/.cache/sccache/[0-9a-f]
-          key: ${{ env.BENCHMARK_CACHE_KEY }}
 
       # Authenticate to Google Cloud for LLVM downloads (skip for fork PRs)
       - name: Authenticate to Google Cloud
@@ -122,27 +106,6 @@ jobs:
         with:
           platform: linux
           key-prefix: sccache-linux-gcc-x86_64-${{ inputs.config }}
-          benchmark-baseline: ${{ inputs.benchmark-version == '0.15.0' }}
-
-      - name: Verify the benchmark setup
-        if: inputs.benchmark-phase != ''
-        env:
-          BENCHMARK_PHASE: ${{ inputs.benchmark-phase }}
-          EXPECTED_SCCACHE_VERSION: ${{ inputs.benchmark-version }}
-          CACHE_HIT: ${{ steps.restore-benchmark.outputs.cache-hit }}
-        run: |
-          set -euo pipefail
-          test "$(sccache --version)" = "sccache $EXPECTED_SCCACHE_VERSION"
-          test "$SCCACHE_CACHE_SIZE" = 400M
-          test ! -e build
-          test ! -e "$SCCACHE_DIR/preprocessor"
-          if [[ "$BENCHMARK_PHASE" == warm ]]; then
-            test "$CACHE_HIT" = true
-            du -sb "$SCCACHE_DIR"
-          else
-            test -z "$(ls -A "$SCCACHE_DIR")"
-          fi
-          printf 'sccache %s, %s cap, %s CPUs\n' "$EXPECTED_SCCACHE_VERSION" "$SCCACHE_CACHE_SIZE" "$(nproc)"
 
       - name: Setup LLVM from GCS
         uses: ./.github/actions/setup-llvm-from-gcs
@@ -278,21 +241,13 @@ jobs:
 
       # Save sccache cache (master only, for sccache-populate workflow)
       - name: Save sccache cache (master only)
-        if: github.ref == 'refs/heads/master' && inputs.benchmark-phase == ''
+        if: github.ref == 'refs/heads/master'
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: /tmp/.cache/sccache
           key: sccache-linux-gcc-x86_64-${{ inputs.config }}-${{ github.sha }}
 
-      - name: Save the benchmark object cache
-        if: inputs.benchmark-phase == 'seed'
-        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
-        with:
-          path: /tmp/.cache/sccache/[0-9a-f]
-          key: ${{ env.BENCHMARK_CACHE_KEY }}
-
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: inputs.benchmark-phase == ''
         with:
           name: slang-tests-linux-x86_64-gcc-${{ inputs.config }}
           path: artifacts-staging/

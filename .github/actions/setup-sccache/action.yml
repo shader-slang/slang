@@ -5,9 +5,6 @@ inputs:
   platform:
     description: "Platform: linux, macos, or windows"
     required: true
-  benchmark-baseline:
-    description: Use the previous pinned Linux x86_64 sccache for the temporary CI comparison
-    default: "false"
   key-prefix:
     description: "GitHub Actions cache key of the sccache data, without the commit hash. It selects the size limit."
     required: false
@@ -20,8 +17,6 @@ runs:
     - name: Install sccache (Linux)
       if: inputs.platform == 'linux'
       shell: bash
-      env:
-        BENCHMARK_BASELINE: ${{ inputs.benchmark-baseline }}
       run: |
         sccache_version=0.21.0
 
@@ -30,10 +25,6 @@ runs:
         if [[ "$ARCH" == "x86_64" ]]; then
           SCCACHE_ARCH="x86_64-unknown-linux-musl"
           SCCACHE_SHA256="178e37c0b0d48f8f95f72b6ea9e1f2c1327be93822dc98de36d25c851dc65c80"
-          if [[ "$BENCHMARK_BASELINE" == true ]]; then
-            sccache_version=0.15.0
-            SCCACHE_SHA256="782d2b5dd7ae0a55ebe368ab258114d0928d019ac2d949ab85d5d02f3926709e"
-          fi
         elif [[ "$ARCH" == "aarch64" ]]; then
           SCCACHE_ARCH="aarch64-unknown-linux-musl"
           SCCACHE_SHA256="3665b29aa28a6bf40eb13cbc559a0597822d3cf6c868015de1dacd8372266918"
