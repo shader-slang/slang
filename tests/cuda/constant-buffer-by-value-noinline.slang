@@ -14,10 +14,12 @@
 // `ConstantBuffer<Params> gParams;` global gets forwarded by the compiler and would not
 // exercise this path (see the `cuda-forward-uniform-*` family for the forwardable side).
 //
-// Buffer lowering materializes the whole-struct immutable load into a temp var that the
-// by-value-to-borrow pass no longer recognizes as a load from an immutable address, and
-// `undoParameterCopy` has already run by the time the temp exists. The callee then receives
-// `&temp` — an NVRTC local-memory copy of the struct — instead of the buffer pointer.
+// Buffer lowering's cast propagation used to materialize the whole-struct load into a local
+// temp for every whole-composite load through a storage-to-logical cast, so the callee
+// received `&temp` — an NVRTC local-memory copy of the struct — instead of the buffer
+// pointer. Loads from immutable locations are now deferred to their use sites instead: the
+// propagation emits `CastStorageToLogicalDeref` on the buffer address itself, and the
+// callee-specialization step hands that address to the call.
 //
 // Three shapes from the report, each pinned to pass the buffer pointer (or a field address
 // inside it) directly:
@@ -28,25 +30,23 @@
 // makes the `NOCOPY-NOT` directives cover anchor-to-end even under FileCheck builds that
 // treat a NOT-only prefix differently.
 //
-// The `CPP` arm pins the same three shapes for the CPU target, which shares the re-run's
-// gate. The CPU pipeline routes buffer access through bit-casts and kernel-context
-// specialization rather than storage casts, so it does not reproduce the copy; the arm
-// guards the CPU side against regressing to one. It is GPU-free like the CUDA arms.
+// The `CPP` arm pins the same three shapes for the CPU target. The CPU pipeline routes
+// buffer access through bit-casts and kernel-context specialization rather than storage
+// casts, so it does not reproduce the copy; the arm guards the CPU side against regressing
+// to one. It is GPU-free like the CUDA arms.
 //
-// The `METAL` arm pins the same three shapes for the Metal target, which shares the re-run's
-// gate and materializes the same temps for these shapes; like the CUDA arms it is a
-// compile-only filecheck, GPU-free.
+// The `METAL` arm pins the same three shapes for the Metal target, which materializes the
+// same whole-composite loads through storage casts for these shapes; like the CUDA arms it
+// is a compile-only filecheck, GPU-free.
 //
 // The `PTX` arm pins the PTX target, whose codegen is the direct surface the reporter
 // measured (the copy shows up as `st.local` spilling): the callee must take the buffer
 // pointer and no struct may spill to local memory.
 //
-// The `SNAPSHOT` arm pins the other side of the re-run's placement: a local struct is not an
-// immutable location, so the by-value-to-borrow pass must keep passing a snapshot copy of it.
-// The re-run dissolves load-initialized temp call-arg vars (both the `[TempCallArgImmutableVar]`
-// and `[TempCallArgVar]` decorations match; only the former still exists at this point in the
-// pipeline), so if it ever moves after the borrow pass, this arm's snapshot temp is dissolved
-// too and the check fails.
+// The `SNAPSHOT` arm pins the mutable side of the deferral: a local struct is not an
+// immutable location, so the by-value-to-borrow pass must keep passing a snapshot copy of
+// it rather than its address. The deferral predicate must not widen to treat locals or other
+// writable memory as immutable, or this arm fails.
 
 struct LaunchParams
 {
