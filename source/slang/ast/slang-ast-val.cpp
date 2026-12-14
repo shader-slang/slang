@@ -1289,9 +1289,12 @@ Val* HigherOrderDiffTypeTranslationWitness::_resolveImplOverride()
             UNREACHABLE_RETURN(baseType);
         };
 
-        auto makeDiffPairWitness = [&](Type* baseType,
-                                       SubtypeWitness* baseWitness) -> SubtypeWitness*
+        auto makeDiffPairWitness = [&](SubtypeWitness* baseWitness) -> SubtypeWitness*
         {
+            if (!baseWitness)
+                return nullptr;
+
+            auto baseType = baseWitness->getSub();
             GenericDecl* pairGenericDecl = nullptr;
             InheritanceDecl* pairInheritanceDecl = nullptr;
             Type* pairInterfaceType = nullptr;
@@ -1327,46 +1330,22 @@ Val* HigherOrderDiffTypeTranslationWitness::_resolveImplOverride()
                 inheritanceDeclRef);
         };
 
-        Type* thisParamType = diffTypeInfoWitness->getThisParamType();
-        auto thisDiffWitness = diffTypeInfoWitness->getThisTypeDiffWitness();
+        // FwdDiffFuncType turns the receiver into the first parameter of a static function.
+        // For example, [NoDiffThis] float eval(float x) has derivative parameters
+        // (no_diff C, DifferentialPair<float>). Keep the null witness for C in slot zero so
+        // this signature agrees with the one computed directly from the synthesized function.
+        List<SubtypeWitness*> paramWitnesses;
+        if (diffTypeInfoWitness->getThisParamType())
+            paramWitnesses.add(makeDiffPairWitness(diffTypeInfoWitness->getThisTypeDiffWitness()));
+        for (UIndex i = 0; i < diffTypeInfoWitness->getParamTypeCount(); ++i)
+            paramWitnesses.add(
+                makeDiffPairWitness(diffTypeInfoWitness->getParamTypeDiffWitness(i)));
 
-        if (thisParamType)
-        {
-            auto [thisParamValueType, thisParamMode] =
-                getParamInfoFromTypeWithModeWrapper(thisParamType);
-            auto differentiatedThisMode = getDifferentiatedThisParamMode(thisParamMode);
-            if (thisDiffWitness)
-            {
-                auto originalThisParamValueType = thisParamValueType;
-                auto originalThisDiffWitness = thisDiffWitness;
-                thisParamValueType =
-                    makeDiffPairType(originalThisParamValueType, originalThisDiffWitness);
-                thisDiffWitness =
-                    makeDiffPairWitness(originalThisParamValueType, originalThisDiffWitness);
-            }
-            thisParamType =
-                getParamTypeWithModeWrapper(astBuilder, thisParamValueType, differentiatedThisMode);
-        }
-
-        SubtypeWitness* resultDiffWitness = diffTypeInfoWitness->getReturnTypeDiffWitness();
-        if (resultDiffWitness)
-            resultDiffWitness = makeDiffPairWitness(resultDiffWitness->getSub(), resultDiffWitness);
-
-        List<SubtypeWitness*> pairDiffWitnesses;
-        for (UIndex ii = 0; ii < diffTypeInfoWitness->getParamTypeCount(); ii++)
-        {
-            auto diffWitness = diffTypeInfoWitness->getParamTypeDiffWitness(ii);
-            if (diffWitness)
-                pairDiffWitnesses.add(makeDiffPairWitness(diffWitness->getSub(), diffWitness));
-            else
-                pairDiffWitnesses.add(diffWitness);
-        }
-
-        return getCurrentASTBuilder()->getOrCreate<DiffTypeInfoWitness>(
-            thisParamType,
-            thisDiffWitness,
-            resultDiffWitness,
-            pairDiffWitnesses);
+        return astBuilder->getOrCreate<DiffTypeInfoWitness>(
+            (Type*)nullptr,
+            (SubtypeWitness*)nullptr,
+            makeDiffPairWitness(diffTypeInfoWitness->getReturnTypeDiffWitness()),
+            paramWitnesses);
     }
 
     return getCurrentASTBuilder()->getOrCreate<HigherOrderDiffTypeTranslationWitness>(
