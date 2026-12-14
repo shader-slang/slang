@@ -160,6 +160,7 @@ test("classifyFile separates tests and docs from code", () => {
   assert.strictEqual(classifyFile("tests/bugs/x.slang"), "test");
   assert.strictEqual(classifyFile("tools/slang-unit-test/unit-test-foo.cpp"), "test");
   assert.strictEqual(classifyFile("source/x.slang.expected"), "test");
+  assert.strictEqual(classifyFile(".github/scripts/foo.test.js"), "test");
   assert.strictEqual(classifyFile("docs/user-guide/01.md"), "doc");
   assert.strictEqual(classifyFile("README.md"), "doc");
   assert.strictEqual(classifyFile("source/slang/slang.cpp"), "code");

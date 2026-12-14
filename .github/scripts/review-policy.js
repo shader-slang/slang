@@ -180,7 +180,10 @@ function addQualified(qualified, history, shasByLogin, existingComponents) {
 
 // Returns "test", "doc" or "code" for a changed path.
 function classifyFile(filePath) {
-  if (filePath.startsWith("tests/") || filePath.includes("unit-test") || filePath.endsWith(".expected"))
+  if (
+    filePath.startsWith("tests/") || filePath.includes("unit-test") ||
+    filePath.endsWith(".expected") || filePath.endsWith(".test.js")
+  )
     return "test";
   if (filePath.startsWith("docs/") || filePath.endsWith(".md")) return "doc";
   return "code";
