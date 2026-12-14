@@ -132,12 +132,13 @@ The update works as follows:
 
 The workflow approves a pull request that needs no review, or no new review,
 when the repository variable `REVIEW_POLICY_APPROVE` is `true`. The approval is
-a review by a GitHub
-App, whose credentials are the repository secrets
+a review by a GitHub App, whose credentials are the secrets
 `SLANG_REVIEW_POLICY_APP_CLIENT_ID` and `SLANG_REVIEW_POLICY_APP_PRIVATE_KEY`.
-The App needs the "Pull requests: Read and write" permission on this repository
-and nothing else. The workflow asks for a token that can only review pull
-requests of this repository, whatever else the App is allowed to do.
+They can be secrets of the repository, or secrets of the organization that this
+repository may read. The App needs the "Pull requests: Read and write"
+permission on this repository and nothing else. The workflow asks for a token
+that can only review pull requests of this repository, whatever else the App is
+allowed to do.
 
 The approval names the commit that was evaluated. A push to the pull request
 makes the workflow evaluate it again, and the branch rule that dismisses stale
