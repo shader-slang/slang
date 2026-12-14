@@ -132,7 +132,7 @@ is deleted right after — so check the workflow's own run list, not the PR.
 | `check-formatting.yml`            | yes    | yes         | Checks formatting; comment `/format` to auto-fix.                                                     |
 | `check-python-core.yml`           | yes    | yes         | Compile-checks the repo's Python scripts.                                                             |
 | `check-generated-tests.yml`       | yes    | yes         | Verifies the tests in `tests/generated` match their generators in `extras/test-generators`.           |
-| `check-workflow-scripts.yml`      | yes    | yes         | Unit-tests the JavaScript the board-sync workflows embed.                                             |
+| `check-workflow-scripts.yml`      | yes    | yes         | Unit-tests the JavaScript the workflows use.                                                          |
 | `ci-slangpy-trigger-test.yml`     | yes    | yes         | Runs SlangPy's CI against this change.                                                                |
 | `check-actionlint.yml`            | yes    | no          | Lints the workflow YAML in this directory.                                                            |
 | `check-submodules.yml`            | yes    | no          | Verifies `external/**` submodule pins are reachable.                                                  |
@@ -144,7 +144,7 @@ is deleted right after — so check the workflow's own run list, not the PR.
 | `check-container-consistency.yml` | yes    | no          | Verifies the container workflows pin the same image.                                                  |
 | `reuse-compliance.yml`            | yes    | no          | REUSE/SPDX license-header check.                                                                      |
 | `claude-pr-review.yml`            | yes    | no          | Automated review of the PR diff. Advisory.                                                            |
-| `approve-human-pull-requests.yml` | yes    | no          | Approves a PR that a person opened, as the first of the two approvals master requires.                |
+| `approve-human-pull-requests.yml` | yes    | no          | Approves a PR a person opened: the first of two approvals, and a committer's carried-over one.        |
 
 Two gates live as jobs **inside** `ci.yml` rather than as their own files, so
 they can reuse an artifact CI already built: `check-cmdline-ref` and
