@@ -6892,7 +6892,7 @@ public void reorderThreadEXT(uint coherenceHint, uint numCoherenceHintBitsFromLS
     __target_switch
     {
     case _GL_EXT_shader_invocation_reorder:
-        __intrinsic_asm "reorderThreadWithHintEXT($0, $1)";
+        __intrinsic_asm "reorderThreadEXT($0, $1)";
     case spirv:
         HitObject::__spirvReorderThreadWithHintEXT(coherenceHint, numCoherenceHintBitsFromLSB);
     }
@@ -6909,7 +6909,7 @@ public void reorderThreadEXT(hitObjectEXT hitObject)
     __target_switch
     {
     case _GL_EXT_shader_invocation_reorder:
-        __intrinsic_asm "reorderThreadWithHitObjectEXT($0)";
+        __intrinsic_asm "reorderThreadEXT($0)";
     case spirv:
         HitObject::__spirvReorderThreadWithHitObjectEXT(hitObject);
     }
@@ -6926,7 +6926,7 @@ public void reorderThreadEXT(hitObjectEXT hitObject, uint coherenceHint, uint nu
     __target_switch
     {
     case _GL_EXT_shader_invocation_reorder:
-        __intrinsic_asm "reorderThreadWithHitObjectAndHintEXT($0, $1, $2)";
+        __intrinsic_asm "reorderThreadEXT($0, $1, $2)";
     case spirv:
         HitObject::__spirvReorderThreadWithHitObjectAndHintEXT(hitObject, coherenceHint, numCoherenceHintBitsFromLSB);
     }

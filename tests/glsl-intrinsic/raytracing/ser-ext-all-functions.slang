@@ -85,13 +85,13 @@ void main()
     vec3 triVerts[3];
     hitObjectGetIntersectionTriangleVertexPositionsEXT(ho, triVerts);
 
-    // CHECK_GLSL: reorderThreadWithHintEXT
+    // CHECK_GLSL: reorderThreadEXT
     reorderThreadEXT(1u, 4u);
 
-    // CHECK_GLSL: reorderThreadWithHitObjectEXT
+    // CHECK_GLSL: reorderThreadEXT
     reorderThreadEXT(ho);
 
-    // CHECK_GLSL: reorderThreadWithHitObjectAndHintEXT
+    // CHECK_GLSL: reorderThreadEXT
     reorderThreadEXT(ho, 2u, 8u);
 
     // CHECK_GLSL: hitObjectReorderExecuteEXT
