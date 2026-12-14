@@ -95,6 +95,7 @@ jobs:
             "sccache-macos-clang-aarch64-debug-${CURRENT_COMMIT}"
             "sccache-linux-gcc-aarch64-release-${CURRENT_COMMIT}"
             "sccache-linux-gcc-aarch64-debug-${CURRENT_COMMIT}"
+            "sccache-linux-gcc-wasm-release-${CURRENT_COMMIT}"
             "sccache-windows-cl-x86_64-release-${CURRENT_COMMIT}"
             "sccache-windows-cl-x86_64-debug-${CURRENT_COMMIT}"
             "sccache-windows-cl-aarch64-release-${CURRENT_COMMIT}"
@@ -522,6 +523,26 @@ jobs:
       build-llvm: true
       save-sccache: true
 
+  # The wasm build needs no LLVM prebuilt, so it does not wait for llvm-ready.
+  build-linux-release-gcc-wasm:
+    needs: [check-changes]
+    if: >-
+      !cancelled() && needs.check-changes.result == 'success' &&
+      needs.check-changes.outputs.should-build == 'true'
+    uses: ./.github/workflows/ci-slang-build.yml
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    with:
+      os: linux
+      compiler: gcc
+      platform: wasm
+      build-llvm: false
+      config: release
+      runs-on: '["ubuntu-22.04"]'
+      save-sccache: true
+
   build-windows-release-cl-x86_64:
     needs: [check-changes, llvm-ready]
     if: >-
@@ -771,6 +792,16 @@ jobs:
       contents: read
     with:
       key-prefix: sccache-linux-gcc-aarch64-debug
+
+  prune-build-linux-release-gcc-wasm:
+    needs: build-linux-release-gcc-wasm
+    if: ${{ !cancelled() && needs.build-linux-release-gcc-wasm.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-linux-gcc-wasm-release
 
   prune-build-windows-release-cl-x86_64:
     needs: build-windows-release-cl-x86_64

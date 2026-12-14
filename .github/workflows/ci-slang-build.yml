@@ -178,6 +178,12 @@ jobs:
             echo "ℹ️  No cache available"
           fi
 
+          # When save-sccache is requested, sccache must be available
+          if [[ "$INPUT_SAVE_SCCACHE" == "true" && -z "${sccache_path:-}" ]]; then
+            echo "::error::save-sccache is true but sccache is not available"
+            exit 1
+          fi
+
           if [[ "$INPUT_PLATFORM" == "wasm" ]]; then
             git clone https://github.com/emscripten-core/emsdk.git
             pushd emsdk
@@ -189,7 +195,19 @@ jobs:
               ./emsdk activate 6.0.0
               source ./emsdk_env.sh
             popd
-            cmake --workflow --preset generators --fresh
+
+            # sccache caches the native generators only. SLANG_USE_SCCACHE makes
+            # sccache their CMake compiler launcher and turns precompiled headers
+            # off. The wasm compiles stay uncached: emcc passes -Xclang arguments
+            # that sccache does not cache, and a wrapper around emcc would add
+            # complexity for little gain.
+            generators_env=()
+            if [[ -n "${sccache_path:-}" ]]; then
+              echo "🔧 Using sccache for the generators: ${sccache_path}"
+              generators_env=(SLANG_USE_SCCACHE=1)
+            fi
+
+            env "${generators_env[@]}" cmake --workflow --preset generators --fresh
             mkdir generators
             cmake --install build --config Release --component generators --prefix generators
             emcmake cmake -DSLANG_GENERATORS_PATH=generators/bin --preset emscripten -DSLANG_SLANG_LLVM_FLAVOR=DISABLE
@@ -216,12 +234,6 @@ jobs:
               cmake_launcher_defines+=("-DCMAKE_CXX_COMPILER_LAUNCHER=${ccache_symlinks_path}")
             else
               echo "ℹ️  No cache compiler launcher available"
-            fi
-
-            # When save-sccache is requested, sccache must be available
-            if [[ "$INPUT_SAVE_SCCACHE" == "true" && -z "${sccache_path:-}" ]]; then
-              echo "::error::save-sccache is true but sccache is not available"
-              exit 1
             fi
 
             # The configure calls below pass -DSLANG_DXC_BUILD_FROM_SOURCE=OFF, so no
