@@ -4,12 +4,16 @@ name: Check Review Policy
 # merge without a human review. The rules are in check-review-policy.md, and
 # .github/scripts/review-policy.js implements them.
 #
+# The workflow acts as the GitHub App whose credentials are in the secrets
+# SLANG_REVIEW_POLICY_APP_CLIENT_ID and SLANG_REVIEW_POLICY_APP_PRIVATE_KEY. It
+# reads the committers team as the App, because the workflow's own token may
+# not read the teams of the organization.
+#
 # By default the workflow only reports. When the repository variable
 # REVIEW_POLICY_APPROVE is `true`, it also approves a pull request that needs
-# no review, as the GitHub App whose credentials are in the secrets
-# SLANG_REVIEW_POLICY_APP_CLIENT_ID and SLANG_REVIEW_POLICY_APP_PRIVATE_KEY,
-# and dismisses that approval when the pull request comes to need a review. It
-# is not a required check, so it cannot block a merge.
+# no review, as the same App, and dismisses that approval when the pull request
+# comes to need a review. It is not a required check, so it cannot block a
+# merge.
 #
 # pull_request_target runs in the base repository's context, which lets the job
 # comment on a pull request from a fork. Only the default branch is checked
@@ -39,7 +43,10 @@ permissions: {}
 
 jobs:
   check-review-policy:
-    if: github.event_name != 'pull_request_target' || github.event.pull_request.draft == false
+    # A fork has neither the App nor the committers team.
+    if: >-
+      github.repository == 'shader-slang/slang' &&
+      (github.event_name != 'pull_request_target' || github.event.pull_request.draft == false)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -54,6 +61,16 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+
+      # The token can only read the members of the organization and its teams,
+      # whatever else the App is allowed to do.
+      - name: Create the token that reads the committers team
+        id: members-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          client-id: ${{ secrets.SLANG_REVIEW_POLICY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SLANG_REVIEW_POLICY_APP_PRIVATE_KEY }}
+          permission-members: read
 
       # The token can only review pull requests of this repository, whatever
       # else the App is allowed to do.
@@ -72,6 +89,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.inputs.pr_number || github.event.client_payload.pull_request.number || github.event.pull_request.number }}
+          REVIEW_POLICY_MEMBERS_TOKEN: ${{ steps.members-token.outputs.token }}
           REVIEW_POLICY_APPROVE_TOKEN: ${{ steps.approval-token.outputs.token }}
           APPROVER_SLUG: ${{ steps.approval-token.outputs.app-slug }}
         run: |

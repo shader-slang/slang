@@ -25,8 +25,10 @@ to unfamiliar code does.
 
 A pull request could merge without a review when all four hold.
 
-1. **The author has write access to the repository.** A pull request from anyone
-   else, including a bot account, always needs a review.
+1. **The author is a committer.** The committers are the members of the `dev`
+   team of the organization. Write access does not make a committer, because
+   every member of the organization has it. A pull request from anyone else,
+   including a bot account, always needs a review.
 2. **The author is qualified for every component the pull request modifies.**
    `qualified.txt` lists the qualified committers of each component, and
    [Components](#components) describes the generalists, who are qualified
@@ -44,8 +46,8 @@ A pull request could merge without a review when all four hold.
 
 ### A review carries over to later commits
 
-When a reviewer with write access has approved a pull request by a committer,
-the approval also covers the commits that the author pushes afterwards. Such a
+When a committer has approved a pull request by another committer, the
+approval also covers the commits that the author pushes afterwards. Such a
 pull request needs no new review, even where it fails rule 2 or rule 4. The
 branch rule of `master` dismisses an approval when new commits are pushed, and
 without the carry-over a committer would have to ask for the same review again
@@ -138,15 +140,22 @@ reviewer of an update can make this edit in the pull request itself.
 
 ### Progress
 
-Every committer has a page that says which components list them, and how many
-commits they have in each component that does not, next to the number it asks
-for. The same workflow rewrites the pages every Monday, on the branch
-`review-policy-progress`:
+Every committer has a page with the same three parts:
 
-- `https://github.com/shader-slang/slang/blob/review-policy-progress/<login>.md`
+- The requirements of a generalist, and which of them the committer meets.
+- The components that list the committer, each with the committer's commits
+  next to the number the component needs.
+- The components that do not list the committer, in the same form.
+
+The page of a generalist therefore shows why the account is one, and with which
+commits. The same workflow rewrites the pages every Monday. They are on the
+branch `review-policy-progress` of the repository `approval-bot-sandbox`, so
+that the history of this repository holds nothing that is not part of Slang:
+
+- `https://github.com/shader-slang/approval-bot-sandbox/blob/review-policy-progress/<login>.md`
   is the page of one committer.
-- `https://github.com/shader-slang/slang/tree/review-policy-progress` lists the
-  pages.
+- `https://github.com/shader-slang/approval-bot-sandbox/tree/review-policy-progress`
+  lists the pages.
 
 The pages are computed from the same history as the update, so a component whose
 commits are enough is in the next update. The comment on a pull request does
@@ -160,7 +169,8 @@ The update works as follows:
   `source/slang/ir`.
 - A commit that touches more than 150 files, such as a mass rename, does not
   count.
-- Only accounts with write access are listed.
+- Only committers are added. The list can name an account that is not a
+  committer, for example one that left the team; rule 1 decides about it.
 - The commits of an account are the ones GitHub attributes to it, which it does
   by the e-mail addresses registered on the account. We do not match by author
   name, because the name on a commit is free text that anyone can set. A commit
@@ -169,31 +179,39 @@ The update works as follows:
   list someone whose early commits GitHub no longer attributes to them, and the
   edit stays.
 
+## The GitHub App
+
+The two workflows act as a GitHub App wherever their own token cannot act. The
+App's credentials are the secrets `SLANG_REVIEW_POLICY_APP_CLIENT_ID` and
+`SLANG_REVIEW_POLICY_APP_PRIVATE_KEY`. They can be secrets of the repository, or
+secrets of the organization that this repository may read.
+
+The App is installed on this repository and on `approval-bot-sandbox`, and it
+needs three permissions:
+
+- The organization permission "Members: Read-only" lets it read the members of
+  the `dev` team, which every run does. The workflow's own token may not read
+  the teams of the organization.
+- "Pull requests: Read and write" lets it submit the approval, and open the pull
+  request of the weekly update. GitHub starts no checks for a pull request that
+  a workflow opens with its own token.
+- "Contents: Read and write" lets it push the progress pages to
+  `approval-bot-sandbox`. On this repository the same permission makes GitHub
+  treat the App as a reviewer with write access. A rule that requires approvals
+  counts only the approvals of such reviewers. Without this permission the pull
+  request shows the App's approval and still says that no reviewer with write
+  access has approved.
+
+Each step asks for a token that can do only what the step needs, whatever else
+the App is allowed to do. The token that approves, for example, can only review
+pull requests of this repository, so it cannot push.
+
 ## Approving
 
 The workflow approves a pull request that needs no review, or no new review,
 when the repository variable `REVIEW_POLICY_APPROVE` is `true`. The approval is
-a review by a GitHub App, whose credentials are the secrets
-`SLANG_REVIEW_POLICY_APP_CLIENT_ID` and `SLANG_REVIEW_POLICY_APP_PRIVATE_KEY`.
-They can be secrets of the repository, or secrets of the organization that this
-repository may read.
-
-The App needs two permissions on this repository:
-
-- "Pull requests: Read and write" lets it submit the review.
-- "Contents: Read and write" makes GitHub treat it as a reviewer with write
-  access. A rule that requires approvals counts only the approvals of such
-  reviewers. Without this permission the pull request shows the App's approval
-  and still says that no reviewer with write access has approved.
-
-The workflow asks for a token that can only review pull requests of this
-repository, so the token that it uses cannot push, whatever the App is allowed
-to do.
-
-`update-review-policy.yml` opens its pull request as the same App, whether or
-not the approval is turned on, because GitHub starts no checks for a pull
-request that a workflow opens with its own token. The App cannot approve a pull
-request that it opened.
+a review by the [App](#the-github-app). The App cannot approve the pull request
+of the weekly update, because it opened that pull request itself.
 
 The approval names the commit that was evaluated. A push to the pull request
 makes the workflow evaluate it again, and the branch rule that dismisses stale
@@ -240,7 +258,9 @@ node .github/scripts/review-policy.js --repo shader-slang/slang --pr <number> --
 ```
 
 `--dry-run` prints the comment instead of posting it. The script reads
-`qualified.txt` from the checkout it is in. The unit tests run with
+`qualified.txt` from the checkout it is in, and the members of the `dev` team
+with the `gh` login, which a member of the organization can do. The unit tests
+run with
 `node .github/scripts/review-policy.test.js`.
 
 ## Not done yet

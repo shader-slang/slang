@@ -41,7 +41,7 @@ function qualifiedFor(login, components) {
 function input(overrides) {
   return {
     author: "dev",
-    hasWriteAccess: true,
+    isCommitter: true,
     files: [
       { filename: "source/slang/ir-passes/slang-ir-foo.cpp", status: "modified", patch: "@@\n+int x;" },
       { filename: "tests/foo.slang", status: "modified", patch: "@@\n+int y;" },
@@ -236,26 +236,38 @@ test("listProgress orders the components that do not list the login by how near 
   ]);
 });
 
-test("renderProgressPage shows what lists the login and the commits toward the rest", () => {
+test("renderProgressPage shows the commits in the components that list the login and in the rest", () => {
   const qualified = qualifiedFor("dev", ["source/slang/ir", "tests"]);
-  const page = renderProgressPage(qualified, "dev", new Map([["source/slang/ast", 12], ["docs", 3]]), "Updated.");
+  const counts = new Map([["source/slang/ir", 25], ["tests", 20], ["source/slang/ast", 12], ["docs", 3]]);
+  const page = renderProgressPage(qualified, "dev", counts, "Updated.");
   assert.match(page, /^# Review policy: progress of `dev`\n/);
-  assert.match(page, /listed for 2 components, 1 of them compiler components: `source\/slang\/ir`, `tests`\./);
-  assert.match(page, /A generalist is listed for 8 compiler components, with `source\/slang\/semantic-checking`/);
   assert.match(page, /only a generalist is qualified for `source\/slang\/emission`\./);
+  assert.match(page, /\n\| Listed for at least 8 compiler components \| listed for 1 \| not met \|\n/);
+  assert.match(page, /\n\| Listed for `source\/slang\/semantic-checking` \| not listed \| not met \|\n/);
+  assert.match(page, /\n`dev` is not a generalist\.\n/);
+  assert.match(page, /list the account\n\n(\|.*\n){2}\| `source\/slang\/ir` \| yes \| 25 \| 20 \|\n\| `tests` \| no \| 20 \| 20 \|\n/);
   assert.match(page, /\n\| `source\/slang\/ast` \| yes \| 12 \| 20 \|\n\| `docs` \| no \| 3 \| 20 \|\n/);
+  assert.doesNotMatch(page, /edited by hand/);
   assert.match(page, /\nUpdated\.\n$/);
-  assert.match(renderProgressPage(new Map(), "new", new Map(), "Updated."), /`new` is not listed for a component yet\./);
+  assert.doesNotMatch(renderProgressPage(new Map(), "new", new Map(), "Updated."), /Components that list/);
 });
 
-test("renderProgressPage shows a generalist only the specialist components left", () => {
+test("renderProgressPage gives a generalist the same tables and the requirements it meets", () => {
   const others = Array.from({ length: POLICY.generalistComponents }, (_, i) => `source/slang/c${i}`);
+  const [required] = POLICY.generalistRequired;
   const qualified = qualifiedFor("dev", [...POLICY.generalistRequired, ...others]);
-  const counts = new Map([[".github", 4], ["docs", 3]]);
+  const counts = new Map([[required, 60], [".github", 4], ["docs", 3]]);
   const page = renderProgressPage(qualified, "dev", counts, "Updated.");
-  assert.match(page, /`dev` is a generalist, and so is qualified for every component but `\.github`\./);
-  assert.match(page, /\n\| `\.github` \| no \| 4 \| 20 \|\n/);
-  assert.doesNotMatch(page, /`docs`/);
+  assert.match(page, /\n\| Listed for at least 8 compiler components \| listed for 9 \| met \|\n/);
+  assert.match(page, /\n\| Listed for `source\/slang\/semantic-checking` \| listed \| met \|\n/);
+  assert.match(page, /\n`dev` is a generalist\.\n/);
+  assert.match(page, /\n\| `source\/slang\/semantic-checking` \| yes \| 60 \| 50 \|\n/);
+  assert.match(page, /\n\| `\.github` \| no \| 4 \| 20 \|\n\| `docs` \| no \| 3 \| 20 \|\n/);
+});
+
+test("renderProgressPage explains a listed component that has fewer commits than it needs", () => {
+  const page = renderProgressPage(qualifiedFor("dev", ["tests"]), "dev", new Map([["tests", 3]]), "Updated.");
+  assert.match(page, /\n\| `tests` \| no \| 3 \| 20 \|\n\nA component can list an account that has fewer commits/);
 });
 
 test("renderProgressIndex links the page of every login", () => {
@@ -321,10 +333,10 @@ test("a login is matched without regard to case", () => {
   assert.strictEqual(evaluate(input({ author: "DEV" })).exempt, true);
 });
 
-test("an author without write access needs a review", () => {
-  const result = evaluate(input({ hasWriteAccess: false }));
+test("an author who is not a committer needs a review", () => {
+  const result = evaluate(input({ isCommitter: false }));
   assert.strictEqual(result.exempt, false);
-  assert.deepStrictEqual(failedRules(result), ["The author has write access"]);
+  assert.deepStrictEqual(failedRules(result), ["The author is a committer"]);
 });
 
 test("a modified component the author is not listed for needs a review", () => {
@@ -434,9 +446,9 @@ test("renderComment states the verdict and every failed rule's reason", () => {
   assert.ok(exempt.startsWith(COMMENT_MARKER));
   assert.match(exempt, /could merge without a human review/);
 
-  const needsReview = renderComment(evaluate(input({ hasWriteAccess: false })));
+  const needsReview = renderComment(evaluate(input({ isCommitter: false })));
   assert.match(needsReview, /needs a human review/);
-  assert.match(needsReview, /\| The author has write access \| no: `dev` has no write access/);
+  assert.match(needsReview, /\| The author is a committer \| no: `dev` is not a member of the `dev` team/);
 });
 
 test("renderNotApplicable names the branch that the policy applies to", () => {
@@ -454,7 +466,7 @@ test("renderComment names the approver only when one is configured", () => {
   assert.match(approving, /needs no human review, and `policy\[bot\]` approves it/);
   assert.doesNotMatch(approving, /report only|does not approve/);
 
-  const needsReview = renderComment(evaluate(input({ hasWriteAccess: false })), "policy[bot]");
+  const needsReview = renderComment(evaluate(input({ isCommitter: false })), "policy[bot]");
   assert.match(needsReview, /needs a human review/);
   assert.doesNotMatch(needsReview, /approves it/);
 });
@@ -537,8 +549,8 @@ test("an earlier approval carries over to a committer's later commits", () => {
   assert.strictEqual(evaluate(input({ standingApprovers: ["alice"] })).carriedFrom.length, 0, "exempt already");
 });
 
-test("an earlier approval does not carry over without write access or to an always-reviewed path", () => {
-  const outsider = evaluate(input({ hasWriteAccess: false, standingApprovers: ["alice"] }));
+test("an earlier approval does not carry over to a non-committer or to an always-reviewed path", () => {
+  const outsider = evaluate(input({ isCommitter: false, standingApprovers: ["alice"] }));
   assert.strictEqual(outsider.needsReview, true);
 
   const files = [{ filename: "include/slang.h", status: "modified", patch: "@@\n+int x;" }];

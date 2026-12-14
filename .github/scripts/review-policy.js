@@ -24,7 +24,9 @@
 // --approve-as needs the token of that account in REVIEW_POLICY_APPROVE_TOKEN.
 //
 // No deps. `gh` supplies the API, authenticated by GH_TOKEN, and `git` supplies
-// the history.
+// the history. The members of the committers team are read with the token in
+// REVIEW_POLICY_MEMBERS_TOKEN when it is set, because a workflow's own token
+// may not read the teams of an organization.
 "use strict";
 
 const { execFileSync } = require("node:child_process");
@@ -32,6 +34,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const POLICY = {
+  // The committers are the members of this team, in the organization that owns
+  // the repository. Write access does not make a committer: every member of
+  // the organization has it.
+  committersTeam: "dev",
   // Who is qualified for which component, relative to the repository root.
   qualifiedFile: ".github/review-policy/qualified.txt",
   // A committer qualifies for a component once this many of their own commits
@@ -394,44 +400,69 @@ function listProgress(qualified, login, counts) {
     .sort((a, b) => b.commits / b.needed - a.commits / a.needed || (a.component < b.component ? -1 : 1));
 }
 
-// Renders the progress page of one committer: the components that list the
-// login, and how many commits the login has in each of the others. `counts`
-// maps a component to the number of the login's commits that touched it.
+// Renders the table of a progress page that has one row per component in
+// `rows`, each with the login's commits next to the number the component needs.
+function renderProgressTable(rows) {
+  return [
+    "| Component | Compiler component | Commits on the default branch | Commits needed |",
+    "| --- | --- | --- | --- |",
+    ...rows.map(
+      ({ component, commits, needed }) =>
+        `| \`${component}\` | ${isCompilerComponent(component) ? "yes" : "no"} | ${commits} | ${needed} |`,
+    ),
+    "",
+  ];
+}
+
+// Renders the progress page of one committer. It has the same parts for every
+// login: how the login stands against each requirement of a generalist, then
+// the login's commits in the components that list it and in the ones that do
+// not. `counts` maps a component to the number of the login's commits that
+// touched it.
 function renderProgressPage(qualified, login, counts, footer) {
-  const listed = [...qualified.keys()].filter((component) => isListed(qualified, component, login)).sort();
-  const generalist = isGeneralist(qualified, login);
-  const exceptions = codeList(POLICY.specialistComponents);
+  const listed = [...qualified.keys()]
+    .filter((component) => isListed(qualified, component, login))
+    .sort()
+    .map((component) => ({ component, commits: counts.get(component) || 0, needed: commitsNeeded(component) }));
+  const compilerComponents = countCompilerComponents(qualified, login);
+  const met = (holds) => (holds ? "met" : "not met");
   const lines = [
     `# Review policy: progress of \`${login}\``,
     "",
-    listed.length
-      ? `\`${login}\` is listed for ${listed.length} components, ` +
-        `${countCompilerComponents(qualified, login)} of them compiler components: ${codeList(listed)}.`
-      : `\`${login}\` is not listed for a component yet.`,
+    "## Generalist",
     "",
-    generalist
-      ? `\`${login}\` is a generalist, and so is qualified for every component but ${exceptions}.`
-      : `A generalist is listed for ${POLICY.generalistComponents} compiler components, with ` +
-        `${codeList(POLICY.generalistRequired)} among them. A generalist is qualified for every ` +
-        `component but ${exceptions}, and only a generalist is qualified for ` +
-        `${codeList(POLICY.generalistOnly)}.`,
+    `A generalist is qualified for every component but ${codeList(POLICY.specialistComponents)}, and only a ` +
+      `generalist is qualified for ${codeList(POLICY.generalistOnly)}. An account is a generalist when it ` +
+      "meets every requirement in this table:",
+    "",
+    `| Requirement | \`${login}\` | |`,
+    "| --- | --- | --- |",
+    `| Listed for at least ${POLICY.generalistComponents} compiler components | ` +
+      `listed for ${compilerComponents} | ${met(compilerComponents >= POLICY.generalistComponents)} |`,
+    ...POLICY.generalistRequired.map((component) => {
+      const holds = isListed(qualified, component, login);
+      return `| Listed for \`${component}\` | ${holds ? "listed" : "not listed"} | ${met(holds)} |`;
+    }),
+    "",
+    `\`${login}\` is ${isGeneralist(qualified, login) ? "" : "not "}a generalist.`,
     "",
   ];
-  // A generalist has nothing left to qualify for but the specialist components.
-  const progress = listProgress(qualified, login, counts).filter(
-    ({ component }) => !generalist || POLICY.specialistComponents.includes(component),
-  );
+  if (listed.length) {
+    lines.push("## Components that list the account", "", ...renderProgressTable(listed));
+    if (listed.some(({ commits, needed }) => commits < needed))
+      lines.push(
+        "A component can list an account that has fewer commits than the component needs, because the " +
+          "list is also edited by hand, for example for commits that GitHub no longer attributes to the " +
+          "account. Such an edit is a pull request that is reviewed.",
+        "",
+      );
+  }
+  const progress = listProgress(qualified, login, counts);
   if (progress.length)
     lines.push(
       "## Components that do not list the account",
       "",
-      "| Component | Compiler component | Commits on the default branch | Commits needed |",
-      "| --- | --- | --- | --- |",
-      ...progress.map(
-        ({ component, commits, needed }) =>
-          `| \`${component}\` | ${isCompilerComponent(component) ? "yes" : "no"} | ${commits} | ${needed} |`,
-      ),
-      "",
+      ...renderProgressTable(progress),
       "The weekly update of the list proposes a component once its commits are enough.",
       "",
     );
@@ -444,8 +475,8 @@ function renderProgressIndex(logins, footer) {
   return [
     "# Review policy: progress",
     "",
-    "Each committer has a page that says which components list them, and how many commits they " +
-      "have in each of the others:",
+    "Each committer has a page that says which requirements of a generalist they meet, and how many " +
+      "commits they have in each component, next to the number that the component needs:",
     "",
     ...[...logins].sort(byName).map((login) => `- [\`${login}\`](${login}.md)`),
     "",
@@ -525,7 +556,7 @@ function isAlwaysReviewed(filePath) {
 //
 // `reviews` are the pull request's reviews in the order they were submitted,
 // `staleApprovalIds` holds the ids of the approvals that a push dismissed, and
-// `canApprove` tells whether a login has write access.
+// `canApprove` tells whether a login is a committer.
 function findStandingApprovers(reviews, staleApprovalIds, author, canApprove) {
   const standing = new Map();
   for (const review of reviews) {
@@ -560,7 +591,7 @@ function codeList(names) {
 // its pushes needs a reviewer.
 function evaluate({
   author,
-  hasWriteAccess,
+  isCommitter,
   files,
   changedFiles = files.length,
   qualified,
@@ -599,9 +630,9 @@ function evaluate({
 
   const rules = [
     {
-      name: "The author has write access",
-      ok: hasWriteAccess,
-      reason: `\`${author}\` has no write access to this repository`,
+      name: "The author is a committer",
+      ok: isCommitter,
+      reason: `\`${author}\` is not a member of the \`${POLICY.committersTeam}\` team`,
     },
     {
       name: "The author is qualified for every modified component",
@@ -627,7 +658,7 @@ function evaluate({
     },
   ];
   const exempt = rules.every((rule) => rule.ok);
-  const carries = !exempt && hasWriteAccess && allFilesListed && alwaysReviewed.length === 0;
+  const carries = !exempt && isCommitter && allFilesListed && alwaysReviewed.length === 0;
   const carriedFrom = carries ? standingApprovers : [];
   return {
     exempt,
@@ -705,22 +736,18 @@ function run(command, args, input, env) {
 }
 
 // Returns the lines that `jq` prints for every page of a GitHub API list.
-function ghLines(apiPath, jq) {
-  return run("gh", ["api", apiPath, "--paginate", "--jq", jq]).split("\n").filter(Boolean);
+function ghLines(apiPath, jq, env) {
+  return run("gh", ["api", apiPath, "--paginate", "--jq", jq], undefined, env).split("\n").filter(Boolean);
 }
 
-// Tells whether a user can push to the repository. A bot account or a user the
-// API does not know cannot.
-function readWriteAccess(repo, author, authorType) {
-  if (authorType !== "User") return false;
-  try {
-    return run("gh", [
-      "api", `repos/${repo}/collaborators/${author}/permission`, "--jq", ".user.permissions.push",
-    ]).trim() === "true";
-  } catch (error) {
-    if (String(error.stderr || "").includes("HTTP 404")) return false;
-    throw error;
-  }
+// Returns the logins of the committers, who are the members of the committers
+// team. A token that cannot read the team makes this fail, which is what we
+// want: the policy must not take a failed lookup for "nobody is a committer".
+function readCommitters(repo) {
+  const token = process.env.REVIEW_POLICY_MEMBERS_TOKEN;
+  const env = token ? { ...process.env, GH_TOKEN: token } : undefined;
+  const organization = repo.split("/")[0];
+  return ghLines(`orgs/${organization}/teams/${POLICY.committersTeam}/members?per_page=100`, ".[].login", env);
 }
 
 function readQualified() {
@@ -759,19 +786,18 @@ function loadInput(repo, number, pr) {
         ' | select(.state == "approved" and .dismissal_commit_id != null) | .review_id',
     ).map(Number),
   );
-  const writeAccess = new Map();
-  const canApprove = (login) => {
-    if (!writeAccess.has(login)) writeAccess.set(login, readWriteAccess(repo, login, "User"));
-    return writeAccess.get(login);
-  };
+  // GitHub logins are not case sensitive.
+  const committers = new Set(readCommitters(repo).map((login) => login.toLowerCase()));
+  const isCommitter = (login) => committers.has(login.toLowerCase());
   const latest = readPullRequest(repo, number);
   return {
     author: pr.author,
-    hasWriteAccess: readWriteAccess(repo, pr.author, pr.authorType),
+    // A bot account is not a committer, whatever team lists it.
+    isCommitter: pr.authorType === "User" && isCommitter(pr.author),
     files,
     changedFiles: pr.changedFiles,
     qualified: readQualified(),
-    standingApprovers: findStandingApprovers(reviews, staleApprovalIds, pr.author, canApprove),
+    standingApprovers: findStandingApprovers(reviews, staleApprovalIds, pr.author, isCommitter),
     reviews,
     headSha: pr.headSha,
     superseded: latest.headSha !== pr.headSha || latest.baseRef !== pr.baseRef,
@@ -874,14 +900,10 @@ function writeProgressPages(directory, repo, branch, qualified, history, shasByL
 function updateQualified(repo, progressDirectory) {
   const { history, existingComponents } = readHistory();
   const branch = readDefaultBranch(repo);
-  // Only an account with write access can be exempt from review, so only those
-  // accounts are listed.
+  // Only a committer can be exempt from review, so only committers are added
+  // to the list.
   const shasByLogin = new Map();
-  const committers = ghLines(
-    `repos/${repo}/collaborators?per_page=100`,
-    '.[] | select(.type == "User" and .permissions.push) | .login',
-  );
-  for (const login of committers) shasByLogin.set(login, readAuthorShas(repo, branch, login));
+  for (const login of readCommitters(repo)) shasByLogin.set(login, readAuthorShas(repo, branch, login));
   const file = path.join(REPO_ROOT, POLICY.qualifiedFile);
   const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
   if (progressDirectory)
