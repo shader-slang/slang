@@ -7664,15 +7664,16 @@ static SlangResult _runTestsOnFile(
             if (id.getLength())
             {
                 ownState = getIdState(id);
-                idTestStatesSinceLastNoIdTestOfDeviceKey.getOrAddValue(deviceKey, List<std::shared_ptr<TestIdState>>())
+                idTestStatesSinceLastNoIdTestOfDeviceKey
+                    .getOrAddValue(deviceKey, List<std::shared_ptr<TestIdState>>())
                     .add(ownState);
             }
             else
             {
                 // A test that has no `id=` waits, in addition to the ids of `wait=`, for the tests
                 // of the same file and the same device key that come before it in the gathered
-                // list: for the tests that have an `id=` since the last test that has no `id=`,
-                // and for that last test. See lastNoIdTestStateOfDeviceKey above.
+                // list: the tests that have an `id=` since the last test that has no `id=`, and
+                // that last test. See lastNoIdTestStateOfDeviceKey above.
                 List<std::shared_ptr<TestIdState>>& idStates =
                     idTestStatesSinceLastNoIdTestOfDeviceKey.getOrAddValue(
                         deviceKey,
