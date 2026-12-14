@@ -317,7 +317,19 @@ test("a login is matched without regard to case", () => {
 test("an author without write access needs a review", () => {
   const result = evaluate(input({ hasWriteAccess: false }));
   assert.strictEqual(result.exempt, false);
-  assert.deepStrictEqual(failedRules(result), ["The author has write access"]);
+  assert.deepStrictEqual(failedRules(result), ["The author is a committer"]);
+});
+
+test("a service account needs a review, whatever it is listed for", () => {
+  const author = POLICY.serviceAccounts[0].toUpperCase();
+  const qualified = qualifiedFor(POLICY.serviceAccounts[0], ["source/slang/ir-passes", "tests"]);
+  const result = evaluate(input({ author, qualified, standingApprovers: ["alice"] }));
+  assert.deepStrictEqual(failedRules(result), ["The author is a committer"]);
+  assert.strictEqual(result.rules[0].reason, `\`${author}\` is a service account`);
+  // It is not a committer, so no earlier approval carries over and it has no
+  // progress page.
+  assert.strictEqual(result.needsReview, true);
+  assert.strictEqual(result.progressPage, "");
 });
 
 test("a modified component the author is not listed for needs a review", () => {
@@ -429,7 +441,7 @@ test("renderComment states the verdict and every failed rule's reason", () => {
 
   const needsReview = renderComment(evaluate(input({ hasWriteAccess: false })));
   assert.match(needsReview, /needs a human review/);
-  assert.match(needsReview, /\| The author has write access \| no: `dev` has no write access/);
+  assert.match(needsReview, /\| The author is a committer \| no: `dev` has no write access/);
 });
 
 test("renderComment links the progress page of an author with write access", () => {
@@ -506,6 +518,7 @@ test("findStandingApprovers ignores reviewers who cannot approve", () => {
     reviewBy(2, "policy[bot]", "APPROVED", "Bot"),
     reviewBy(3, "DEV", "APPROVED"),
     { id: 4, state: "APPROVED", commit_id: "old", user: null },
+    reviewBy(5, POLICY.serviceAccounts[0], "APPROVED"),
   ];
   const canApprove = (login) => login !== "outsider";
   assert.deepStrictEqual(findStandingApprovers(reviews, new Set(), "dev", canApprove), []);

@@ -25,10 +25,12 @@ to unfamiliar code does.
 
 A pull request could merge without a review when all four hold.
 
-1. **The author has write access to the repository.** This document calls such
-   an author a committer. The members of the `dev` team are committers, because
-   the team has the write role on the repository. A pull request from anyone
-   else, including a bot account, always needs a review.
+1. **The author is a committer: a person with write access to the
+   repository.** The members of the `dev` team are committers, because the team
+   has the write role on the repository. A pull request from anyone else always
+   needs a review. That includes a bot account, and a service account with
+   write access. GitHub reports a service account as an ordinary user, so
+   `POLICY.serviceAccounts` in `review-policy.js` names them.
 2. **The author is qualified for every component the pull request modifies.**
    `qualified.txt` lists the qualified committers of each component, and
    [Components](#components) describes the generalists, who are qualified
@@ -46,8 +48,8 @@ A pull request could merge without a review when all four hold.
 
 ### A review carries over to later commits
 
-When a reviewer with write access has approved a pull request by a committer,
-the approval also covers the commits that the author pushes afterwards. Such a
+When a committer has approved a pull request by another committer, the
+approval also covers the commits that the author pushes afterwards. Such a
 pull request needs no new review, even where it fails rule 2 or rule 4. The
 branch rule of `master` dismisses an approval when new commits are pushed, and
 without the carry-over a committer would have to ask for the same review again
@@ -170,7 +172,7 @@ The update works as follows:
   `source/slang/ir`.
 - A commit that touches more than 150 files, such as a mass rename, does not
   count.
-- Only accounts with write access are listed.
+- Only committers are listed.
 - The commits of an account are the ones GitHub attributes to it, which it does
   by the e-mail addresses registered on the account. We do not match by author
   name, because the name on a commit is free text that anyone can set. A commit
@@ -246,8 +248,8 @@ at the next push or the next run on request.
 
 ## Changing the rules
 
-The thresholds and path lists are the `POLICY` object at the top of
-`review-policy.js`. The policy's own files are always-reviewed paths, so a pull
+The thresholds, the path lists and the service accounts are the `POLICY` object
+at the top of `review-policy.js`. The policy's own files are always-reviewed paths, so a pull
 request cannot relax the rules for itself.
 
 ## Running it locally
