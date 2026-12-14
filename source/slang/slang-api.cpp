@@ -10,7 +10,6 @@
 #include "compiler-core/slang-artifact-associated-impl.h"
 #include "core/slang-builtin-module-cache.h"
 #include "core/slang-performance-profiler.h"
-#include "core/slang-platform.h"
 #include "core/slang-rtti-info.h"
 #include "core/slang-shared-library.h"
 #include "core/slang-signal.h"
@@ -186,13 +185,22 @@ SLANG_API SlangResult slang_createGlobalSessionImpl(
     SLANG_RETURN_ON_FAIL(
         slang_createGlobalSessionWithoutCoreModule(desc->apiVersion, globalSession.writeRef()));
 
-    // If we have the embedded core module, load from that, else compile it
+    // Only fresh sessions loading the compiler's embedded core can share it.
+    // Bootstrapping may be building the very module we would otherwise reuse.
     ISlangBlob* coreModuleBlob = slang_getEmbeddedCoreModule();
     if (coreModuleBlob)
     {
-        SLANG_RETURN_ON_FAIL(globalSession->loadCoreModule(
-            coreModuleBlob->getBufferPointer(),
-            coreModuleBlob->getBufferSize()));
+        if (internalDesc->isBootstrap)
+        {
+            SLANG_RETURN_ON_FAIL(globalSession->loadCoreModule(
+                coreModuleBlob->getBufferPointer(),
+                coreModuleBlob->getBufferSize()));
+        }
+        else
+        {
+            auto session = static_cast<Slang::Session*>(globalSession.get());
+            SLANG_RETURN_ON_FAIL(session->loadSharedCoreModule(coreModuleBlob));
+        }
     }
     else
     {

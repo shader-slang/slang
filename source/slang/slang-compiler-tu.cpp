@@ -7,6 +7,8 @@
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/semantic-checking/slang-check-impl.h"
+#include "slang/serialization/slang-serialize-container.h"
+#include "slang/serialization/slang-serialize-ir.h"
 
 namespace Slang
 {
@@ -49,6 +51,28 @@ static bool attemptPrecompiledExport(IRInst* inst)
     }
 
     return true;
+}
+
+SlangResult Module::ensurePrivateIRModule()
+{
+    if (!m_sharedIRChunk)
+        return SLANG_OK;
+
+    // Precompilation adds export decorations and embeds the target code in the
+    // module. Read a fresh copy from the original file before the first write
+    // so that another session can keep linking against the shared instructions.
+    RefPtr<IRModule> privateIR;
+    SLANG_RETURN_ON_FAIL(readSerializedModuleIR(
+        m_sharedIRChunk,
+        getLinkage()->getSessionImpl(),
+        m_sharedIRSourceLocReader,
+        privateIR));
+    if (m_irModule->getName())
+        privateIR->setName(getNameObj());
+    m_irModule = privateIR;
+    m_sharedIRChunk = nullptr;
+    m_sharedIRSourceLocReader = nullptr;
+    return SLANG_OK;
 }
 
 // Precompile the module for the given target.
@@ -104,6 +128,7 @@ Module::precompileForTarget(SlangCompileTarget target, slang::IBlob** outDiagnos
         }
     }
 
+    SLANG_RETURN_ON_FAIL(ensurePrivateIRModule());
     auto module = getIRModule();
     auto linkage = getLinkage();
     auto builder = IRBuilder(module);

@@ -20,11 +20,15 @@
 #include "slang-pass-through.h"
 #include "slang-target.h"
 
+#include <memory>
 #include <mutex>
 
 namespace Slang
 {
 
+
+struct IRModuleChunk;
+class SerialSourceLocReader;
 
 class CodeGenTransitionMap
 {
@@ -209,6 +213,13 @@ public:
     /// Get the downstream compiler for a transition
     IDownstreamCompiler* getDownstreamCompiler(CodeGenTarget source, CodeGenTarget target);
 
+private:
+    // The shared IR refers to its owning session. Release that owner after all the
+    // modules and linkages in this session have dropped their references to the IR.
+    struct SharedModuleCache;
+    std::shared_ptr<SharedModuleCache> m_sharedModuleCache;
+
+public:
     // This needs to be atomic not because of contention between threads as `Session` is
     // *not* multithreaded, but can be used exclusively on one thread at a time.
     // The need for atomic is purely for visibility. If the session is used on a different
@@ -307,6 +318,21 @@ public:
 
     void init();
 
+    /// Load the embedded core into a fresh session, reusing the archive contents
+    /// and IR of other sessions using the same embedded core.
+    SlangResult loadSharedCoreModule(ISlangBlob* archive);
+
+    /// Reuse an identical standard module file after normal import resolution.
+    /// The blob must be immutable and owned by the compiler.
+    void shareStandardModuleFile(String const& name, ComPtr<ISlangBlob>& file);
+
+    /// Load a binary module's IR, reusing it for a shared standard module when possible.
+    SlangResult loadModuleIR(
+        Module* module,
+        ISlangBlob* file,
+        IRModuleChunk const* chunk,
+        SerialSourceLocReader* sourceLocReader);
+
     void addBuiltinSource(
         Scope* scope,
         String const& path,
@@ -368,9 +394,9 @@ private:
     void _initCodeGenTransitionMap();
 
     SlangResult _readBuiltinModule(
-        ISlangFileSystem* fileSystem,
-        Scope* scope,
-        String moduleName,
+        ISlangBlob* fileContents,
+        BuiltinModuleInfo const& info,
+        SharedModuleCache* shared,
         Module*& outModule);
 
     SlangResult _loadRequest(EndToEndCompileRequest* request, const void* data, size_t size);

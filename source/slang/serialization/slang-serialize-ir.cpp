@@ -474,13 +474,11 @@ static void serializeAsFlatModule(const IRWriteSerializer& serializer, IRModuleI
             });
             flat.childCounts.add(0);
             flat.sourceLocs.add(inst->sourceLoc);
-            inst->scratchData = thisInstIndex; // Store index for child counting
 
-            // Update parent's child count
+            // Two sessions can serialize the same core IR concurrently. Keep the
+            // parent index in this writer's map so neither writes to the instructions.
             if (inst->parent)
-            {
-                flat.childCounts[inst->parent->scratchData]++;
-            }
+                flat.childCounts[Index(instMap.getValue(inst->parent))]++;
         });
 
     for (const auto inst : insts)

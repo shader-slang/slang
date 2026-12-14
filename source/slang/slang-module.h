@@ -14,6 +14,9 @@
 namespace Slang
 {
 
+struct IRModuleChunk;
+class SerialSourceLocReader;
+
 /// A module of code that has been compiled through the front-end
 ///
 /// A module comprises all the code from one translation unit (which
@@ -318,7 +321,9 @@ public:
     /// Get the AST for the module (if it has been parsed)
     ModuleDecl* getModuleDecl() { return m_moduleDecl; }
 
-    /// The the IR for the module (if it has been generated)
+    /// Get the IR for this module, if available. Other sessions may share it.
+    /// Before modifying the IR, call ensurePrivateIRModule() and check for
+    /// success, then get the IR again because the pointer may have changed.
     IRModule* getIRModule() { return m_irModule; }
 
     /// Get the list of other modules this module depends on
@@ -354,6 +359,20 @@ public:
     /// This should only be called once, during creation of the module.
     ///
     void setIRModule(IRModule* irModule) { m_irModule = irModule; }
+
+    /// Remember how to make a private copy if a client later modifies this IR.
+    void setSharedIRModule(
+        IRModule* irModule,
+        IRModuleChunk const* chunk,
+        SerialSourceLocReader* sourceLocReader)
+    {
+        setIRModule(irModule);
+        m_sharedIRChunk = chunk;
+        m_sharedIRSourceLocReader = sourceLocReader;
+    }
+
+    /// Replace shared IR with a private copy before the first write.
+    SlangResult ensurePrivateIRModule();
 
     Index getEntryPointCount() SLANG_OVERRIDE { return 0; }
     RefPtr<EntryPoint> getEntryPoint(Index index) SLANG_OVERRIDE
@@ -478,6 +497,10 @@ private:
 
     // The IR for the module
     RefPtr<IRModule> m_irModule = nullptr;
+
+    // The module's AST read context retains both the file and the location reader.
+    IRModuleChunk const* m_sharedIRChunk = nullptr;
+    SerialSourceLocReader* m_sharedIRSourceLocReader = nullptr;
 
     List<ShaderParamInfo> m_shaderParams;
     SpecializationParams m_specializationParams;

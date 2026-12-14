@@ -30,6 +30,9 @@
 namespace Slang
 {
 
+/// Return the path of a loose standard module, or an empty string if it isn't installed.
+String findStandardModulePath(String const& moduleName);
+
 /// A dictionary of modules to be considered when resolving `import`s,
 /// beyond those that would normally be found through a `Linkage`.
 ///
@@ -90,6 +93,13 @@ struct ContainerTypeKey
 /// A context for loading and re-using code modules.
 class Linkage : public RefObject, public slang::ISession
 {
+private:
+    // A client can release its global session before releasing this linkage.
+    // The AST builder still increments the global session's epoch when it is
+    // destroyed. Declare the parent reference first so it is released last.
+    Session* m_session = nullptr;
+    RefPtr<Session> m_retainedSession;
+
 public:
     SLANG_COM_INTERFACE(
         0xa3f29c15,
@@ -449,11 +459,6 @@ public:
     RefPtr<SharedSemanticsContext> getSemanticsForReflection();
 
 private:
-    /// The global Slang library session that this linkage is a child of
-    Session* m_session = nullptr;
-
-    RefPtr<Session> m_retainedSession;
-
     /// Tracks state of modules currently being loaded.
     ///
     /// This information is used to diagnose cases where
