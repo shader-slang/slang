@@ -2,7 +2,7 @@
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 RWStructuredBuffer<float> outputBuffer;
 
-interface ICurve
+interface ICurve : IDifferentiable
 {
     [Differentiable]
     float eval(float x);
@@ -10,9 +10,10 @@ interface ICurve
 
 struct Cubic<let K : int> : ICurve
 {
+    float scale;
+
     [Differentiable]
-    [NoDiffThis]
-    float eval(float x) { return K * x * x * x; }
+    float eval(float x) { return scale * K * x * x * x; }
 }
 
 struct SubstitutedCurve : ICurve
@@ -52,8 +53,8 @@ float2 secondDerivatives<C : ICurve>(C curve, float x)
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    // The second derivative is 6*K*x. The backward seed doubles the result.
-    Cubic<2> scaled;
+    // The second derivatives are 6*scale*K*x and 6*x. The reverse seed doubles each.
+    Cubic<2> scaled = { 2.0 };
     SubstitutedCurve substituted;
     float2 a = secondDerivatives(scaled, 3.0);
     float2 b = secondDerivatives(substituted, 5.0);
@@ -61,8 +62,8 @@ void computeMain()
     outputBuffer[1] = a.y;
     outputBuffer[2] = b.x;
     outputBuffer[3] = b.y;
-    // CHECK: {{^}}36.000000{{$}}
-    // CHECK-NEXT: {{^}}72.000000{{$}}
+    // CHECK: {{^}}72.000000{{$}}
+    // CHECK-NEXT: {{^}}144.000000{{$}}
     // CHECK-NEXT: {{^}}30.000000{{$}}
     // CHECK-NEXT: {{^}}60.000000{{$}}
 }

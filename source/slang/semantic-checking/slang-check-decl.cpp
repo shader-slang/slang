@@ -10142,14 +10142,15 @@ static void registerHigherOrderDerivativeConformances(
     SynthesizedFuncDecl* derivative)
 {
     SLANG_ASSERT(derivative->irOp == kIROp_ForwardDifferentiate);
-    auto derivativeType =
-        DeclRefType::create(getCurrentASTBuilder(), derivative->getDefaultDeclRef());
+    auto astBuilder = getCurrentASTBuilder();
+    auto derivativeType = DeclRefType::create(astBuilder, derivative->getDefaultDeclRef());
+    auto diffTypeInfo = visitor->getDiffTypeInfoWitness(derivativeType);
     auto visibility = getSynthesizedExtensionVisibility(getDeclVisibility(derivative->parentDecl));
     SubstitutionSet substSet;
     auto forwardExtension = extendContainerDecl(
         visitor,
         derivative,
-        visitor->getForwardDiffFuncInterfaceType(derivativeType),
+        astBuilder->getForwardDiffFuncInterfaceType(derivativeType, diffTypeInfo),
         substSet,
         visibility.extensionVisibility,
         SourceLoc(),
@@ -10159,7 +10160,7 @@ static void registerHigherOrderDerivativeConformances(
     auto backwardExtension = extendContainerDecl(
         visitor,
         derivative,
-        visitor->getBackwardDiffFuncInterfaceType(derivativeType),
+        astBuilder->getBackwardDiffFuncInterfaceType(derivativeType, diffTypeInfo),
         substSet,
         visibility.extensionVisibility,
         SourceLoc(),

@@ -408,20 +408,16 @@ Val* ExpandSubtypeWitness::_substituteImplOverride(
         return this;
     if (auto subTypePack = as<ConcreteTypePack>(newSub))
     {
-        // If sub is substituted into a concrete type pack, we should return a
-        // TypePackSubtypeWitness.
+        // Substituting the pattern at an index already gives the witness for that element.
+        // For example, with "where T == float", every element uses float's conformance.
+        // Wrapping it in another expansion would leave an expansion with no pack to iterate.
         ShortList<SubtypeWitness*> newWitnesses;
         for (int i = 0; i < (int)subTypePack->getTypeCount(); i++)
         {
-            auto elementType = subTypePack->getElementType(i);
             subst.packExpansionIndex = i;
             auto elementWitness = as<SubtypeWitness>(
                 getPatternTypeWitness()->substituteImpl(astBuilder, subst, &diff));
-            auto newWitness = getCurrentASTBuilder()->getExpandSubtypeWitness(
-                elementType,
-                newSup,
-                elementWitness);
-            newWitnesses.add(as<SubtypeWitness>(newWitness));
+            newWitnesses.add(elementWitness);
         }
         (*ioDiff)++;
         return getCurrentASTBuilder()->getSubtypeWitnessPack(
@@ -1199,135 +1195,49 @@ Val* HigherOrderDiffTypeTranslationWitness::_substituteImplOverride(
     }
 }
 
+// Build the conformance of the pair type already selected for the derivative signature.
+// For example, a variadic parameter expands to a pack of pairs. Its witness must expand
+// the same way so substituting an empty pack also produces an empty witness pack.
+static SubtypeWitness* getDiffPairConformance(Type* pairType, Type* interfaceType)
+{
+    auto astBuilder = getCurrentASTBuilder();
+    if (auto expansion = as<ExpandType>(pairType))
+    {
+        auto pattern = getDiffPairConformance(expansion->getPatternType(), interfaceType);
+        return astBuilder->getExpandSubtypeWitness(pairType, interfaceType, pattern);
+    }
+    if (auto pack = as<ConcreteTypePack>(pairType))
+    {
+        List<SubtypeWitness*> elements;
+        for (Index i = 0; i < pack->getTypeCount(); ++i)
+            elements.add(getDiffPairConformance(pack->getElementType(i), interfaceType));
+        return astBuilder->getSubtypeWitnessPack(pairType, interfaceType, elements.getArrayView());
+    }
+
+    // The specialized pair declaration already carries the primal type and its witness.
+    auto pairDecl = isDeclRefTypeOf<ContainerDecl>(pairType);
+    SLANG_RELEASE_ASSERT(pairDecl);
+    for (auto inheritance : getMembersOfType<InheritanceDecl>(astBuilder, pairDecl))
+    {
+        if (getBaseType(astBuilder, inheritance) == interfaceType)
+            return astBuilder->getDeclaredSubtypeWitness(pairType, interfaceType, inheritance);
+    }
+    SLANG_UNEXPECTED("differential pair is missing its differentiability conformance");
+}
+
 Val* HigherOrderDiffTypeTranslationWitness::_resolveImplOverride()
 {
     auto resolvedWitness = getBaseWitness()->resolve();
 
     if (auto diffTypeInfoWitness = as<DiffTypeInfoWitness>(resolvedWitness))
     {
-        // Generate higher order diff-type-info witness.
-        //
-        // This is a little bit of a hack for the fact that diff-type-info witness
-        // only gets the witness for ParamType : IDifferentiable/IDifferentiablePtrType, but
-        // during higher-order autodiff, we may also need the witness for
-        // DifferentialPair<ParamType> : IDifferentiable or
-        // DifferentialPtrPair<ParamType> : IDifferentiablePtrType.
-        //
-        // Unfortunately, there could be arbitrary number of nesting levels, so it's not tractable
-        // to store all of them on the DiffTypeInfoWitness.
-        //
-        // Technically, this requires storing a higher-rank witness (i.e.
-        // a witness of the form: forall T : IDifferentiable . DifferentialPair<T> :
-        // IDifferentiable, and the corresponding pointer-pair form) but our type (and decl-ref)
-        // system does not support this at the moment.
-        //
-        // Fortunately, in practice these pair conformances are the only higher-rank witnesses we
-        // need to handle, so we'll manually construct the pair witness here by looking up the
-        // matching InheritanceDecl in the pair declaration, and forming a specialized
-        // member-decl-ref to it.
-        //
-
-        auto astBuilder = getCurrentASTBuilder();
-        auto diffPairGenericDecl = as<GenericDecl>(
-            astBuilder->getSharedASTBuilder()->findMagicDecl("DifferentialPairType"));
-        SLANG_ASSERT(diffPairGenericDecl);
-        GenericDecl* diffPtrPairGenericDecl = nullptr;
-
-        auto differentiableInterfaceType = astBuilder->getDifferentiableInterfaceType();
-        auto differentiablePtrInterfaceType = astBuilder->getDifferentiableRefInterfaceType();
-
-        auto findInheritanceDecl = [&](GenericDecl* pairGenericDecl,
-                                       Type* interfaceType) -> InheritanceDecl*
-        {
-            for (auto inheritanceDecl : getMembersOfType<InheritanceDecl>(
-                     astBuilder,
-                     as<ContainerDecl>(pairGenericDecl->inner)->getDefaultDeclRef()))
-            {
-                if (inheritanceDecl.getDecl()->base.type == interfaceType)
-                    return inheritanceDecl.getDecl();
-            }
-            return nullptr;
-        };
-
-        InheritanceDecl* diffInheritanceDecl =
-            findInheritanceDecl(diffPairGenericDecl, differentiableInterfaceType);
-        SLANG_ASSERT(diffInheritanceDecl);
-        InheritanceDecl* diffPtrInheritanceDecl = nullptr;
-
-        auto ensureDiffPtrPairDecls = [&]()
-        {
-            // Higher-order witnesses for value types can resolve while the core module is still
-            // being compiled. Only require the pointer-pair declaration when the base witness
-            // actually targets IDifferentiablePtrType.
-            if (!diffPtrPairGenericDecl)
-            {
-                diffPtrPairGenericDecl = as<GenericDecl>(
-                    astBuilder->getSharedASTBuilder()->findMagicDecl("DifferentialPtrPairType"));
-                SLANG_ASSERT(diffPtrPairGenericDecl);
-            }
-            if (!diffPtrInheritanceDecl)
-            {
-                diffPtrInheritanceDecl =
-                    findInheritanceDecl(diffPtrPairGenericDecl, differentiablePtrInterfaceType);
-                SLANG_ASSERT(diffPtrInheritanceDecl);
-            }
-        };
-
-        // The base witness determines the pair flavor. For pointer-differentiable `this`, reusing
-        // `DifferentialPairType` would form
-        // DiffPair(DifferentialPtrPair<T>, T:IDifferentiablePtrType), and IR lowering would later
-        // query an IDifferentiablePtrType witness table with IDifferentiable's value-pair
-        // requirement keys.
-        auto makeDiffPairType = [&](Type* baseType, SubtypeWitness* baseWitness) -> Type*
-        {
-            if (baseWitness->getSup() == differentiableInterfaceType)
-                return astBuilder->getDifferentialPairType(baseType, baseWitness);
-            if (baseWitness->getSup() == differentiablePtrInterfaceType)
-                return astBuilder->getDifferentialPtrPairType(baseType, baseWitness);
-
-            SLANG_UNEXPECTED("unsupported diff witness for higher-order diff pair type");
-            UNREACHABLE_RETURN(baseType);
-        };
-
-        auto makeDiffPairWitness = [&](SubtypeWitness* baseWitness) -> SubtypeWitness*
+        auto makeDiffPairWitness = [](SubtypeWitness* baseWitness) -> SubtypeWitness*
         {
             if (!baseWitness)
                 return nullptr;
 
-            auto baseType = baseWitness->getSub();
-            GenericDecl* pairGenericDecl = nullptr;
-            InheritanceDecl* pairInheritanceDecl = nullptr;
-            Type* pairInterfaceType = nullptr;
-            if (baseWitness->getSup() == differentiableInterfaceType)
-            {
-                pairGenericDecl = diffPairGenericDecl;
-                pairInheritanceDecl = diffInheritanceDecl;
-                pairInterfaceType = differentiableInterfaceType;
-            }
-            else if (baseWitness->getSup() == differentiablePtrInterfaceType)
-            {
-                ensureDiffPtrPairDecls();
-                pairGenericDecl = diffPtrPairGenericDecl;
-                pairInheritanceDecl = diffPtrInheritanceDecl;
-                pairInterfaceType = differentiablePtrInterfaceType;
-            }
-            else
-            {
-                SLANG_UNEXPECTED("unsupported diff witness for higher-order diff pair witness");
-                UNREACHABLE_RETURN(baseWitness);
-            }
-
-            Val* args[] = {baseType, baseWitness};
-            auto diffPairDeclRef =
-                astBuilder->getGenericAppDeclRef(pairGenericDecl, makeArrayView(args));
-
-            auto inheritanceDeclRef =
-                astBuilder->getMemberDeclRef(diffPairDeclRef, pairInheritanceDecl);
-
-            return astBuilder->getDeclaredSubtypeWitness(
-                makeDiffPairType(baseType, baseWitness),
-                pairInterfaceType,
-                inheritanceDeclRef);
+            auto pairType = getEffectiveDiffPairType(baseWitness->getSub(), baseWitness);
+            return getDiffPairConformance(pairType, baseWitness->getSup());
         };
 
         // FwdDiffFuncType turns the receiver into the first parameter of a static function.
@@ -1341,7 +1251,7 @@ Val* HigherOrderDiffTypeTranslationWitness::_resolveImplOverride()
             paramWitnesses.add(
                 makeDiffPairWitness(diffTypeInfoWitness->getParamTypeDiffWitness(i)));
 
-        return astBuilder->getOrCreate<DiffTypeInfoWitness>(
+        return getCurrentASTBuilder()->getOrCreate<DiffTypeInfoWitness>(
             (Type*)nullptr,
             (SubtypeWitness*)nullptr,
             makeDiffPairWitness(diffTypeInfoWitness->getReturnTypeDiffWitness()),
