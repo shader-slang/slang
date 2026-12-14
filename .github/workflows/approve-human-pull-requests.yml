@@ -1,0 +1,130 @@
+name: Approve Human Pull Requests
+
+# Approves every pull request into master that a person opened, as the GitHub
+# App whose credentials are in the secrets SLANG_REVIEW_POLICY_APP_CLIENT_ID
+# and SLANG_REVIEW_POLICY_APP_PRIVATE_KEY.
+#
+# The rule this serves is that somebody other than the person who started a
+# pull request approves it before it merges. master requires two approvals, and
+# GitHub does not let the author of a pull request approve it:
+#
+#   - A pull request that a person opened has the App's approval, so it needs
+#     the approval of one other person.
+#   - A pull request that a bot opened, such as nv-slang-bot, gets no approval
+#     from the App, so it needs two people. The person who asked the bot for
+#     the change can be one of them, because the bot is the author.
+#
+# The App's approval is therefore not a review, and it has no effect unless
+# master requires two approvals. We approve only pull requests into master,
+# because on a branch that requires one approval the App's approval alone
+# would let a pull request merge.
+#
+# pull_request_target runs in the base repository's context, which gives the
+# job the App's credentials for a pull request from a fork. The job checks out
+# nothing and runs no code of the pull request; it reads the pull request
+# through the API.
+#
+# A push runs the workflow again, so that a pull request that lost the App's
+# approval, or that was open before this workflow existed, gets it at its next
+# push. A manual run approves one pull request, or every open one when no
+# number is given.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to approve; empty for every open PR into master"
+        required: false
+        type: number
+  pull_request_target:
+    branches: [master]
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions: {}
+
+jobs:
+  approve:
+    # A fork has no App.
+    if: github.repository == 'shader-slang/slang'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: approve-human-pull-requests-${{ github.event.pull_request.number || github.event.inputs.pr_number || 'all' }}
+      cancel-in-progress: true
+    steps:
+      # The token can only review pull requests of this repository, whatever
+      # else the App is allowed to do.
+      - name: Create the approval token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          client-id: ${{ secrets.SLANG_REVIEW_POLICY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SLANG_REVIEW_POLICY_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      - name: Approve
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APPROVER: ${{ steps.app-token.outputs.app-slug }}[bot]
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr_number }}
+        run: |
+          set -euo pipefail
+
+          # The approval says what it is, so that nobody takes it for a review.
+          body="Automatic first approval for a pull request that a person opened."
+          body+=" It is not a review: the pull request still needs the approval of a reviewer."
+
+          # Approves pull request $1 when a person opened it, it is ready to
+          # merge into master, and the approval of the App does not stand yet.
+          approve() {
+            local number=$1
+            local fields state draft base author_type author head
+            fields=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" \
+              --jq '[.state, .draft, .base.ref, .user.type, .user.login, .head.sha] | @tsv')
+            IFS=$'\t' read -r state draft base author_type author head <<<"$fields"
+
+            if [ "$state" != "open" ]; then
+              echo "#$number: skipped, it is $state"
+              return
+            fi
+            if [ "$base" != "master" ]; then
+              echo "#$number: skipped, it merges into $base"
+              return
+            fi
+            if [ "$draft" = "true" ]; then
+              echo "#$number: skipped, it is a draft"
+              return
+            fi
+            # Only an account of type User is a person. Any other author, such
+            # as a GitHub App, gets no approval and so needs two people.
+            if [ "$author_type" != "User" ]; then
+              echo "#$number: skipped, its author $author is not a person"
+              return
+            fi
+
+            # The reviews come oldest first, so the last one of the App tells
+            # whether its approval stands or was dismissed.
+            local latest
+            latest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/reviews?per_page=100" \
+              --jq ".[] | select(.user.login == \"$APPROVER\") | .state" | tail -n 1)
+            if [ "$latest" = "APPROVED" ]; then
+              echo "#$number: skipped, the approval of $APPROVER stands"
+              return
+            fi
+
+            gh api -X POST "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" \
+              -f event=APPROVE -f commit_id="$head" -f body="$body" --silent
+            echo "#$number: approved for $author"
+            # GitHub asks for a pause between requests that create content.
+            sleep 1
+          }
+
+          if [ -n "$PR_NUMBER" ]; then
+            approve "$PR_NUMBER"
+          else
+            numbers=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=master&per_page=100" \
+              --jq '.[].number')
+            for number in $numbers; do
+              approve "$number"
+            done
+          fi
