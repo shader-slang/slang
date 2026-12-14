@@ -7451,22 +7451,29 @@ static SlangResult _runTestsOnFile(
         return state;
     };
 
-    // The state of the last test that this file scheduled for each device key. A test that has no
-    // `id=` waits for the state of its key, so the tests of one file and one device key keep the
-    // order of the file by default, and a later test can read the artifact that an earlier test
-    // of the same file writes without an `id=`/`wait=` pair:
+    // The states that order the tests of one file and one device key. A test that has no `id=`
+    // waits for the state of the last test without `id=` of its key and for the states of the
+    // tests that have an `id=` since then, so the tests of one file and one device key keep the
+    // order of the gathered test list by default, and a later test can read the artifact that an
+    // earlier test of the same file writes without an `id=`/`wait=` pair:
     //
     //     //TEST:COMPILE: a.slang -o a.slang-module
     //     //TEST:SIMPLE: -dump-module a.slang-module
     //
-    // The wait stays inside one device key, so the test that is waited for sits earlier in the
-    // sorted order of the scheduler: the sort orders by the device key first, and inside a key by
-    // the position of the file and then by the position of the test in the file. The threads take
-    // the tests in this order, so the test that is waited for is already running when the waiting
-    // test starts, and no thread waits for ever. A test that has `id=` does not wait, because the
-    // scheduler puts the tests that have `id=` before all the other tests, so the earlier test of
-    // its key can sit after it in the order.
-    Dictionary<String, std::shared_ptr<TestIdState>> lastStateOfDeviceKey;
+    // The order that the chain keeps is the order of the gathered test list, not the order of the
+    // lines: gathering appends the target tests of a `targets=` line after the plain lines, so a
+    // plain line that comes after a `targets=` line in the file comes before its tests in the
+    // chain. The wait stays inside one device key, so a test that is waited for sits earlier in
+    // the sorted order of the scheduler: the sort puts the tests that have `id=` first, then
+    // orders by the device key, by the position of the file and by the position of the test in
+    // the file. The threads take the tests in this order, so a test that is waited for is claimed
+    // before the waiting test is claimed, and a claimed test always runs, so no thread waits for
+    // ever. A test that has `id=` does not wait, because the scheduler puts it before all the
+    // other tests, so the earlier test of its key can sit after it in the order. The next test
+    // that has no `id=` waits for it all the same, together with the last test that has no `id=`,
+    // so an `id=` line cannot split the chain.
+    Dictionary<String, std::shared_ptr<TestIdState>> lastStateOfKeyWithoutId;
+    Dictionary<String, List<std::shared_ptr<TestIdState>>> idStatesOfKeySinceLastWithoutId;
 
     // We have found a test to run!
     for (Index orderIdx = 0; orderIdx < testOrder.getCount(); orderIdx++)
@@ -7657,19 +7664,29 @@ static SlangResult _runTestsOnFile(
             if (id.getLength())
             {
                 ownState = getIdState(id);
+                idStatesOfKeySinceLastWithoutId.getOrAddValue(deviceKey, List<std::shared_ptr<TestIdState>>())
+                    .add(ownState);
             }
             else
             {
-                // A test that has no `id=` waits for the previous test of the same file and the
-                // same device key, in addition to the ids of `wait=`. See lastStateOfDeviceKey.
+                // A test that has no `id=` waits, in addition to the ids of `wait=`, for the tests
+                // of the same file and the same device key that come before it in the gathered
+                // list: the tests that have an `id=` since the last test without one, and that
+                // test. See the states above lastStateOfKeyWithoutId.
+                List<std::shared_ptr<TestIdState>>& idStates =
+                    idStatesOfKeySinceLastWithoutId.getOrAddValue(
+                        deviceKey,
+                        List<std::shared_ptr<TestIdState>>());
+                waitStates.addRange(idStates);
+                idStates.clear();
                 std::shared_ptr<TestIdState> previousState;
-                lastStateOfDeviceKey.tryGetValue(deviceKey, previousState);
+                lastStateOfKeyWithoutId.tryGetValue(deviceKey, previousState);
                 if (previousState)
                     waitStates.add(previousState);
                 ownState = std::make_shared<TestIdState>();
+                lastStateOfKeyWithoutId[deviceKey] = ownState;
             }
             ownState->addTest();
-            lastStateOfDeviceKey[deviceKey] = ownState;
 
             ScheduledTest scheduledTest;
             scheduledTest.hasId = id.getLength() != 0;
@@ -7684,8 +7701,7 @@ static SlangResult _runTestsOnFile(
                 TestReporter::TestScope scope(context->getTestReporter(), testNameString);
                 _runTestAndRecordResult(context, filePath, outputStem, testNameString, options);
 
-                if (ownState)
-                    ownState->finishTest();
+                ownState->finishTest();
             };
 
             std::lock_guard<std::mutex> lock(scheduledTests.mutex);

@@ -248,7 +248,7 @@ The only value of the option is `false`. Another value is an error.
 
 #### The options `id=` and `wait=`
 
-`slang-test` runs the tests of one file in parallel, on different threads. By default, the tests of one file that need the same device keep the order of the file: each test starts after the previous test of the same file and the same device finishes, so a later line can read a file that an earlier line writes without any option. The options below are for the cases outside that rule, for example a test that must run before the tests of other devices. Give the first line an `id=` and add `wait=` with that id to the line that needs the file. The second test then starts after the first test finishes:
+`slang-test` runs the tests of one file in parallel when they have different device keys. The device key of a test is the render API and the device options of its test line; it is empty for every test that needs no GPU device, and for every test when `-order-by-device` is off. The tests of one file that have the same device key keep the order of the gathered test list — the plain lines first, then the target tests of each `targets=` line — so a later line can read a file that an earlier line writes without any option. The options below are for the cases outside that rule, for example a test that must run before the tests of other device keys. Give the first line an `id=` and add `wait=` with that id to the line that needs the file. The second test then starts after the first test finishes:
 
 ```
 //TEST:COMPILE(id=compile): tests/serialization/serialized-module.slang -o tests/serialization/serialized-module.slang-module
@@ -260,7 +260,7 @@ The only value of the option is `false`. Another value is an error.
 - Use `+` between the names to wait for more than one id, for example `wait=compile1+compile2`.
 - `slang-test` runs the tests that have an id before the other tests, so the line with `wait=` can be anywhere in the file. A line cannot have both `id=` and `wait=`, and the line with the id must not need a device that runs later. `slang-test` reports an error for these mistakes and for a name that no line has. A wrong name does not make the run hang.
 - A line that does not run, for example because of `-api` or `DISABLE_TEST`, does not stop the lines that wait for it.
-- A test that has no `id=` starts after the previous test of the same file and the same device, even without `wait=`. A line with `id=` leaves this default order: it runs before the tests that have no id, so it cannot wait for them. A line with `id=` also re-anchors the default order: the next test of the same device waits for it, not for the test before it.
+- A test that has no `id=` starts after the tests of the same file and the same device key that come before it in the gathered list are finished — the tests that run, that is; a line that does not run never enters the order. A line with `id=` runs before the tests that have no id, so it cannot wait for them. The next test that has no `id=` then waits for it and for the last test that has no `id=`, so a line with `id=` cannot split the default order.
 
 #### Predefined macros
 

@@ -1,14 +1,28 @@
 //TEST:COMPILE: tests/serialization/test-14951-implicit-subtest-order.slang -o tests/serialization/test-14951-implicit-subtest-order.slang-module
 //TEST:SIMPLE(filecheck=CHECK): -dump-module tests/serialization/test-14951-implicit-subtest-order.slang-module
+//TEST:COMPILE(id=unrelated): tests/serialization/test-14951-implicit-subtest-order.slang -o tests/serialization/test-14951-implicit-subtest-order-unrelated.slang-module
+//TEST:SIMPLE(filecheck=CHECK): -dump-module tests/serialization/test-14951-implicit-subtest-order.slang-module
 
 // The second line reads the module that the first line writes, so the
-// subtests of this file are dependent: when slang-test runs the subtests
-// of one file in their file order, stage-2 always finds the module. The
-// module below is deliberately large and mechanical - many small structs
-// and functions - so that stage-1 stays slower than the startup of
-// stage-2. That makes a missing file-local ordering observable as a
-// deterministic E00001 failure instead of a timing coin flip, without
-// needing any 'id='/'wait=' annotation on the lines above.
+// subtests of this file are dependent: when slang-test keeps the default
+// order of the subtests of one file and one device key, stage-2 always
+// finds the module. The third line has an 'id=' but no 'wait=' on the
+// fourth line: the fourth line still has to wait for the first line
+// through the default order, so an 'id=' line cannot split the chain.
+//
+// The missing order this file guards against only shows in a run with
+// more than one test server: with one server, slang-test runs the
+// subtests in order, so a broken build still passes this file. The
+// stage-2 dump also opens whatever module file is in the tree, and
+// slang-test does not delete the artifact between runs, so delete the
+// module before re-checking a failure on a used checkout.
+//
+// The module below is generated padding - the same small struct and
+// function group repeated 400 times - kept in one piece so the file can
+// be regenerated mechanically. Only the margin matters: stage-1 has to
+// outlast the process start and file open of stage-2, so a much smaller
+// module gives the same guarantee, and this file keeps the margin wide.
+// The FileCheck rules that stage-2 consumes sit at the end of the file.
 
 module test_14951_implicit_subtest_order;
 
