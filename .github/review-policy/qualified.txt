@@ -6,7 +6,8 @@
 #
 # `node .github/scripts/review-policy.js --repo <owner/name> --update-qualified`
 # adds the logins that the history now qualifies. It never removes a line, so
-# the list can also be edited by hand. Every change to this file needs a review.
+# the list can also be edited by hand. A line `!login` keeps the update from
+# adding that login to the component. Every change to this file needs a review.
 
 [(root)]
 csyonghe

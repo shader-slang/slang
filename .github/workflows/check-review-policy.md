@@ -2,9 +2,10 @@
 
 `check-review-policy.yml` comments on each pull request, saying whether the pull
 request could merge without a human review, and why not when it could not.
-`.github/scripts/review-policy.js` implements the rules, and
+`.github/scripts/review-policy.js` implements the rules,
 `.github/review-policy/qualified.txt` records who is qualified for which
-component.
+component, and `update-review-policy.yml` proposes additions to that list every
+week.
 
 By default the workflow only reports. It does not approve a pull request, and it
 is not a required check, so it changes nothing about how a pull request merges.
@@ -115,12 +116,24 @@ themselves unseen.
 A committer qualifies for a component once 20 of their own commits on `master`
 have touched it. `source/slang` and `source/slang/semantic-checking` hold more
 than 50,000 lines each, where 20 commits cover too little, so they ask for 50.
-Run this from a full clone of `master` to add everyone who has qualified since
-the last update, then open a pull request with the result:
+
+`update-review-policy.yml` runs every Monday and opens a pull request that adds
+everyone who has qualified since the last update. The workflow does not write
+to `master`: its pull request needs a review like every other change to the
+list, and its description names each added login. While such a pull request is
+open, the workflow opens no other, so the reviewers decide when the list
+changes. `gh workflow run update-review-policy.yml` runs the update at once.
+
+The same update can be made by hand from a full clone of `master`. This command
+rewrites `qualified.txt` and prints the description of the pull request:
 
 ```bash
 node .github/scripts/review-policy.js --repo shader-slang/slang --update-qualified
 ```
+
+To keep a committer off a component that their commits qualify them for, give
+the component the line `!login`. The update then leaves that login out. The
+reviewer of an update can make this edit in the pull request itself.
 
 The update works as follows:
 
@@ -150,6 +163,11 @@ repository may read. The App needs the "Pull requests: Read and write"
 permission on this repository and nothing else. The workflow asks for a token
 that can only review pull requests of this repository, whatever else the App is
 allowed to do.
+
+`update-review-policy.yml` opens its pull request as the same App, whether or
+not the approval is turned on, because GitHub starts no checks for a pull
+request that a workflow opens with its own token. The App cannot approve a pull
+request that it opened.
 
 The approval names the commit that was evaluated. A push to the pull request
 makes the workflow evaluate it again, and the branch rule that dismisses stale
@@ -202,4 +220,3 @@ node .github/scripts/review-policy.js --repo shader-slang/slang --pr <number> --
 - **Who may review.** When a review is needed, the policy does not yet say who
   is a suitable reviewer. The qualified list is the natural source.
 - **Re-evaluation on review events.** See [When it runs](#when-it-runs).
-- **Scheduled updates.** The qualified list is updated by hand.

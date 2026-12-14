@@ -14,7 +14,8 @@
 //
 // The first form evaluates a pull request against the checked-in list of who is
 // qualified for which component. The second form adds to that list everyone the
-// history of HEAD now qualifies. It needs a full clone of the default branch.
+// history of HEAD now qualifies, and prints the description of the pull request
+// that proposes the additions. It needs a full clone of the default branch.
 // --approve-as needs the token of that account in REVIEW_POLICY_APPROVE_TOKEN.
 //
 // No deps. `gh` supplies the API, authenticated by GH_TOKEN, and `git` supplies
@@ -195,6 +196,7 @@ const POLICY = {
     ".github/review-policy/",
     ".github/scripts/review-policy",
     ".github/workflows/check-review-policy",
+    ".github/workflows/update-review-policy",
   ],
   // The largest number of added code lines a pull request may have. Tests,
   // docs, comments and blank lines do not count, and neither do removed lines.
@@ -213,7 +215,8 @@ const QUALIFIED_HEADER = `# Who is qualified to change each component without a 
 #
 # \`node .github/scripts/review-policy.js --repo <owner/name> --update-qualified\`
 # adds the logins that the history now qualifies. It never removes a line, so
-# the list can also be edited by hand. Every change to this file needs a review.
+# the list can also be edited by hand. A line \`!login\` keeps the update from
+# adding that login to the component. Every change to this file needs a review.
 `;
 
 const C_STYLE_COMMENTS = [
@@ -276,10 +279,14 @@ function parseQualified(text) {
   return qualified;
 }
 
+// Orders logins without regard to case, as GitHub compares them.
+function byName(a, b) {
+  return a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0;
+}
+
 // Renders the qualified list with components and logins in a stable order, so
 // that an update changes only the lines it adds.
 function renderQualified(qualified) {
-  const byName = (a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0);
   let text = QUALIFIED_HEADER;
   for (const component of [...qualified.keys()].sort()) {
     const logins = [...qualified.get(component)].sort(byName);
@@ -293,6 +300,30 @@ function renderQualified(qualified) {
 function isListed(qualified, component, login) {
   const logins = qualified.get(component);
   return !!logins && [...logins].some((entry) => entry.toLowerCase() === login.toLowerCase());
+}
+
+// Renders the description of the pull request that updates the qualified list
+// from `before` to `after`. It names the added logins of each component, and
+// is empty when nothing was added.
+function renderUpdate(before, after) {
+  const additions = [];
+  for (const component of [...after.keys()].sort()) {
+    const added = [...after.get(component)].filter((login) => !isListed(before, component, login));
+    if (added.length) additions.push(`- \`${component}\`: ${codeList(added.sort(byName))}`);
+  }
+  if (!additions.length) return "";
+  return [
+    `This update of \`${POLICY.qualifiedFile}\` adds the committers whose commits on the ` +
+      "default branch have come to qualify them for a component:",
+    "",
+    ...additions,
+    "",
+    "Merging this lets each of them change those components without a review, so this pull " +
+      "request needs a review itself. To keep someone off a component, replace their line with " +
+      `\`!<login>\` in this pull request, and later updates leave that login out. \`${POLICY_DOC}\` ` +
+      "describes how a committer qualifies.",
+    "",
+  ].join("\n");
 }
 
 // Parses `git log -M --name-status --format=@%H`, newest commit first, into a
@@ -329,13 +360,14 @@ function countCommitsPerComponent(history, authorShas) {
 }
 
 // Adds to `qualified` every login whose commits now qualify it for a component
-// that still exists. Nothing is removed, so an entry made by hand stays.
+// that still exists. Nothing is removed, so an entry made by hand stays, and a
+// login that a component excludes with `!login` is not added to it.
 function addQualified(qualified, history, shasByLogin, existingComponents) {
   for (const [login, shas] of shasByLogin) {
     for (const [component, count] of countCommitsPerComponent(history, shas)) {
       const needed = POLICY.qualifyingCommitsFor[component] || POLICY.qualifyingCommits;
       if (count < needed || !existingComponents.has(component)) continue;
-      if (isListed(qualified, component, login)) continue;
+      if (isListed(qualified, component, login) || isListed(qualified, component, `!${login}`)) continue;
       if (!qualified.has(component)) qualified.set(component, new Set());
       qualified.get(component).add(login);
     }
@@ -697,9 +729,11 @@ function updateQualified(repo) {
       new Set(ghLines(`repos/${repo}/commits?author=${login}&sha=${branch}&per_page=100`, ".[].sha")),
     );
   const file = path.join(REPO_ROOT, POLICY.qualifiedFile);
-  const qualified = fs.existsSync(file) ? parseQualified(fs.readFileSync(file, "utf8")) : new Map();
+  const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  const qualified = addQualified(parseQualified(text), history, shasByLogin, existingComponents);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, renderQualified(addQualified(qualified, history, shasByLogin, existingComponents)));
+  fs.writeFileSync(file, renderQualified(qualified));
+  process.stdout.write(renderUpdate(parseQualified(text), qualified));
 }
 
 function main(argv) {
@@ -745,6 +779,7 @@ module.exports = {
   parseHistory,
   countCommitsPerComponent,
   addQualified,
+  renderUpdate,
   classifyFile,
   isCommentLine,
   countAddedCodeLines,

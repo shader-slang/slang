@@ -15,6 +15,7 @@ const {
   parseHistory,
   countCommitsPerComponent,
   addQualified,
+  renderUpdate,
   classifyFile,
   isCommentLine,
   countAddedCodeLines,
@@ -197,6 +198,33 @@ test("addQualified keeps the entries that are already listed", () => {
   assert.deepStrictEqual([...qualified.get("source/slang/ir")], ["Byhand"]);
 });
 
+test("addQualified leaves out a login that the component excludes", () => {
+  const component = "source/slang/ir";
+  const qualified = new Map([[component, new Set(["!Dev"])]]);
+  const history = Array.from({ length: POLICY.qualifyingCommits }, (_, i) => ({
+    sha: `s${i}`,
+    paths: [`${component}/x.cpp`],
+  }));
+  const shas = new Map([["dev", new Set(history.map((commit) => commit.sha))]]);
+  addQualified(qualified, history, shas, new Set([component]));
+  assert.deepStrictEqual([...qualified.get(component)], ["!Dev"]);
+
+  // The excluding line does not list the login either.
+  const files = [{ filename: `${component}/x.cpp`, status: "modified", patch: "@@\n+int x;" }];
+  assert.strictEqual(evaluate(input({ files, qualified })).rules[1].reason, `not listed for \`${component}\``);
+});
+
+test("renderUpdate names the logins that an update adds to each component", () => {
+  const before = new Map([["tests", new Set(["amy"])]]);
+  const after = new Map([
+    ["tests", new Set(["amy", "zed", "Bob"])],
+    ["source/slang/ir", new Set(["amy"])],
+  ]);
+  const body = renderUpdate(before, after);
+  assert.match(body, /\n- `source\/slang\/ir`: `amy`\n- `tests`: `Bob`, `zed`\n/);
+  assert.strictEqual(renderUpdate(after, after), "");
+});
+
 test("classifyFile separates tests and docs from code", () => {
   assert.strictEqual(classifyFile("tests/bugs/x.slang"), "test");
   assert.strictEqual(classifyFile("tools/slang-unit-test/unit-test-foo.cpp"), "test");
@@ -312,7 +340,15 @@ test("only a generalist is qualified for a generalist-only component", () => {
 });
 
 test("an always-reviewed path needs a review, even when it is added", () => {
-  const paths = ["include/slang.h", "external/foo/x.h", ".gitmodules", POLICY.qualifiedFile, ".github/scripts/review-policy.js"];
+  const paths = [
+    "include/slang.h",
+    "external/foo/x.h",
+    ".gitmodules",
+    POLICY.qualifiedFile,
+    ".github/scripts/review-policy.js",
+    ".github/workflows/check-review-policy.yml",
+    ".github/workflows/update-review-policy.yml",
+  ];
   for (const filename of paths) {
     const result = evaluate(input({ files: [{ filename, status: "added", patch: "@@\n+x" }] }));
     assert.deepStrictEqual(failedRules(result), ["No always-reviewed path is changed"], filename);
