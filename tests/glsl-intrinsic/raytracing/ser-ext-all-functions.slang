@@ -5,8 +5,8 @@
 layout(binding = 0) uniform accelerationStructureEXT topLevel;
 layout(location = 0) rayPayloadEXT vec4 payload;
 
-// CHECK_GLSL: #extension GL_EXT_buffer_reference_uvec2 : require
-// CHECK_GLSL: GL_EXT_shader_invocation_reorder
+// CHECK_GLSL-DAG: #extension GL_EXT_buffer_reference_uvec2 : require
+// CHECK_GLSL-DAG: GL_EXT_shader_invocation_reorder
 
 void main()
 {
@@ -85,13 +85,13 @@ void main()
     vec3 triVerts[3];
     hitObjectGetIntersectionTriangleVertexPositionsEXT(ho, triVerts);
 
-    // CHECK_GLSL: reorderThreadEXT
+    // CHECK_GLSL: reorderThreadEXT((1U), (4U));
     reorderThreadEXT(1u, 4u);
 
-    // CHECK_GLSL: reorderThreadEXT
+    // CHECK_GLSL: reorderThreadEXT((ho_0));
     reorderThreadEXT(ho);
 
-    // CHECK_GLSL: reorderThreadEXT
+    // CHECK_GLSL: reorderThreadEXT((ho_0), (2U), (8U));
     reorderThreadEXT(ho, 2u, 8u);
 
     // CHECK_GLSL: hitObjectReorderExecuteEXT
