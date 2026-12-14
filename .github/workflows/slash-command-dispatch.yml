@@ -36,6 +36,11 @@ jobs:
                 "command": "regenerate-cmdline-ref",
                 "permission": "write",
                 "issue_type": "pull-request"
+              },
+              {
+                "command": "review-policy",
+                "permission": "write",
+                "issue_type": "pull-request"
               }
             ]
 

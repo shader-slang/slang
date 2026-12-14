@@ -25,8 +25,10 @@ to unfamiliar code does.
 
 A pull request could merge without a review when all four hold.
 
-1. **The author has write access to the repository.** A pull request from anyone
-   else, including a bot account, always needs a review.
+1. **The author is a committer.** The committers are the members of the `dev`
+   team of the organization. Write access does not make a committer, because
+   every member of the organization has it. A pull request from anyone else,
+   including a bot account, always needs a review.
 2. **The author is qualified for every component the pull request modifies.**
    `qualified.txt` lists the qualified committers of each component, and
    [Components](#components) describes the generalists, who are qualified
@@ -44,8 +46,8 @@ A pull request could merge without a review when all four hold.
 
 ### A review carries over to later commits
 
-When a reviewer with write access has approved a pull request by a committer,
-the approval also covers the commits that the author pushes afterwards. Such a
+When a committer has approved a pull request by another committer, the
+approval also covers the commits that the author pushes afterwards. Such a
 pull request needs no new review, even where it fails rule 2 or rule 4. The
 branch rule of `master` dismisses an approval when new commits are pushed, and
 without the carry-over a committer would have to ask for the same review again
@@ -126,7 +128,7 @@ changes. `gh workflow run update-review-policy.yml` runs the update at once.
 
 The same update can be made by hand from a full clone of `master`. This command
 rewrites `qualified.txt` and prints the description of the pull request. With
-`--progress <directory>` it also writes the [progress](#progress) pages there:
+`--progress <file>` it also writes the data of the [progress](#progress) page:
 
 ```bash
 node .github/scripts/review-policy.js --repo shader-slang/slang --update-qualified
@@ -138,19 +140,27 @@ reviewer of an update can make this edit in the pull request itself.
 
 ### Progress
 
-Every committer has a page that says which components list them, and how many
-commits they have in each component that does not, next to the number it asks
-for. The same workflow rewrites the pages every Monday, on the branch
-`review-policy-progress`:
+<https://shader-slang.org/approval-bot-sandbox/> lists the committers, and how
+each of them stands against the requirements of a generalist. Adding
+`#<login>` to that address gives the page of one committer, which has the same
+three parts for everyone:
 
-- `https://github.com/shader-slang/slang/blob/review-policy-progress/<login>.md`
-  is the page of one committer.
-- `https://github.com/shader-slang/slang/tree/review-policy-progress` lists the
-  pages.
+- The requirements of a generalist, and which of them the committer meets.
+- The components that list the committer, each with the committer's commits
+  next to the number the component needs.
+- The components that do not list the committer, in the same form.
 
-The pages are computed from the same history as the update, so a component whose
-commits are enough is in the next update. The comment on a pull request does
-not repeat them.
+The page of a generalist therefore shows why the account is one, and with which
+commits. The comment on a pull request links the page of its author.
+
+The same workflow writes the data of the page every Monday, as the file
+`progress.json` on the branch `review-policy-progress` of the repository
+`approval-bot-sandbox`. The page that shows the data, `index.html`, is on that
+branch too, and GitHub Pages serves the branch. Neither file is in this
+repository, so that its history holds nothing that is not part of Slang.
+
+The data is computed from the same history as the update, so a component whose
+commits are enough is in the next update.
 
 The update works as follows:
 
@@ -160,7 +170,8 @@ The update works as follows:
   `source/slang/ir`.
 - A commit that touches more than 150 files, such as a mass rename, does not
   count.
-- Only accounts with write access are listed.
+- Only committers are added. The list can name an account that is not a
+  committer, for example one that left the team; rule 1 decides about it.
 - The commits of an account are the ones GitHub attributes to it, which it does
   by the e-mail addresses registered on the account. We do not match by author
   name, because the name on a commit is free text that anyone can set. A commit
@@ -169,22 +180,41 @@ The update works as follows:
   list someone whose early commits GitHub no longer attributes to them, and the
   edit stays.
 
+## The GitHub App
+
+The two workflows act as a GitHub App wherever their own token cannot act. The
+App's credentials are the secrets `SLANG_REVIEW_POLICY_APP_CLIENT_ID` and
+`SLANG_REVIEW_POLICY_APP_PRIVATE_KEY`. They can be secrets of the repository, or
+secrets of the organization that this repository may read.
+
+The App is installed on this repository and on `approval-bot-sandbox`, and it
+needs three permissions:
+
+- The organization permission "Members: Read-only" lets it read the members of
+  the `dev` team, which every run does. The workflow's own token may not read
+  the teams of the organization.
+- "Pull requests: Read and write" lets it submit the approval, and open the pull
+  request of the weekly update. GitHub starts no checks for a pull request that
+  a workflow opens with its own token.
+- "Contents: Read and write" lets it update the progress file in
+  `approval-bot-sandbox`. On this repository the same permission makes GitHub
+  treat the App as a reviewer with write access. A rule that requires approvals
+  counts only the approvals of such reviewers. Without this permission the pull
+  request shows the App's approval and still says that no reviewer with write
+  access has approved.
+
+Each step asks for a token that can do only what the step needs, whatever else
+the App is allowed to do. The token that approves, for example, can only review
+pull requests of this repository, so it cannot push.
+
 ## Approving
 
 The workflow approves a pull request that needs no review, or no new review,
 when the repository variable `REVIEW_POLICY_APPROVE` is `true`. The approval is
-a review by a GitHub App, whose credentials are the secrets
-`SLANG_REVIEW_POLICY_APP_CLIENT_ID` and `SLANG_REVIEW_POLICY_APP_PRIVATE_KEY`.
-They can be secrets of the repository, or secrets of the organization that this
-repository may read. The App needs the "Pull requests: Read and write"
-permission on this repository and nothing else. The workflow asks for a token
-that can only review pull requests of this repository, whatever else the App is
-allowed to do.
-
-`update-review-policy.yml` opens its pull request as the same App, whether or
-not the approval is turned on, because GitHub starts no checks for a pull
-request that a workflow opens with its own token. The App cannot approve a pull
-request that it opened.
+a review by the [App](#the-github-app). It has no text of its own, because the
+comment already says why the pull request is approved. The App cannot approve
+the pull request of the weekly update, because it opened that pull request
+itself.
 
 The approval names the commit that was evaluated. A push to the pull request
 makes the workflow evaluate it again, and the branch rule that dismisses stale
@@ -200,18 +230,23 @@ request looks, not whether it can merge.
 The workflow runs when a pull request against `master` is opened, reopened,
 marked ready for review, or receives new commits. It skips a draft.
 
-It can also be run by hand for one pull request. In the Actions tab, choose
-"Check Review Policy" and "Run workflow", and enter the number of the pull
-request, or run:
+It also runs on request for one pull request, in two ways:
 
-```bash
-gh workflow run check-review-policy.yml -f pr_number=<number>
-```
+- The comment `/review-policy` on the pull request, from someone with write
+  access. The result is a new comment below the command.
+- In the Actions tab, "Check Review Policy" and "Run workflow" with the number
+  of the pull request, or:
 
-A run by hand does the same as an automatic one, the approval included when it
-is turned on. The workflow does not run when a review is submitted or dismissed,
-so a change request that arrives after the App approved takes effect at the next
-push or the next run by hand.
+  ```bash
+  gh workflow run check-review-policy.yml -f pr_number=<number>
+  ```
+
+A run on request does the same as an automatic one, the approval included when
+it is turned on, and it also evaluates a draft. The rules and the qualified list
+describe `master`, so a pull request against another branch is not evaluated,
+and the comment says so. The workflow does not run when a review is submitted or
+dismissed, so a change request that arrives after the App approved takes effect
+at the next push or the next run on request.
 
 ## Changing the rules
 
@@ -226,7 +261,9 @@ node .github/scripts/review-policy.js --repo shader-slang/slang --pr <number> --
 ```
 
 `--dry-run` prints the comment instead of posting it. The script reads
-`qualified.txt` from the checkout it is in. The unit tests run with
+`qualified.txt` from the checkout it is in, and the members of the `dev` team
+with the `gh` login, which a member of the organization can do. The unit tests
+run with
 `node .github/scripts/review-policy.test.js`.
 
 ## Not done yet
