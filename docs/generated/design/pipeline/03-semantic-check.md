@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-02T21:22:45Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: cd6860f053b52ab46cc0816a230dc20093e248da0db8a4bb4c551e2dee5c5a14
+generated_at: 2026-12-14T23:50:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 11eae86222be8501964456daf15e046384d209455d3bb3887d9da98a360310eb
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -70,7 +70,9 @@ collected the decls.
 ### Files and responsibilities
 
 The `slang-check-*.cpp` family in
-[source/slang/](../../../../source/slang) splits the work by concern.
+[source/slang/semantic-checking/](../../../../source/slang/semantic-checking)
+splits the work by concern; `slang-check.cpp` stays in
+[source/slang/](../../../../source/slang).
 
 The *Example rejection* column names one diagnostic the file itself
 emits, so each row is a claim a test can be written against. Three rows
@@ -121,7 +123,7 @@ The parser left function and method bodies as `UnparsedStmt` nodes
 (see [02-parse-ast.md](02-parse-ast.md)). When the checker reaches
 one, `SemanticsVisitor::maybeParseStmt`
 ([slang-check-decl.cpp](../../../../source/slang/semantic-checking/slang-check-decl.cpp),
-line 15606) calls `parseUnparsedStmt`
+line 16199) calls `parseUnparsedStmt`
 ([slang-parser.h](../../../../source/slang/parser/slang-parser.h)) with a
 `SemanticsVisitor*` so that the parser can call back into the
 checker to disambiguate `<` tokens at parse time. Once the body is
@@ -203,7 +205,7 @@ non-empty after subtracting itself is partial, is not cached, and is
 recomputed by a later root-level query. A bare-`This` subject on an
 interface `__constraint` is rejected in `visitGenericTypeConstraintDecl`
 ([slang-check-decl.cpp](../../../../source/slang/semantic-checking/slang-check-decl.cpp),
-line 4755) as `ConstraintSubjectCannotBeThisType`.
+line 5132) as `ConstraintSubjectCannotBeThisType`.
 
 When a generic cannot be specialized for a call, the failure reason is
 captured eagerly but reported lazily. The constraint solver records a
@@ -252,9 +254,10 @@ the `attribute_syntax` declarations in
 in [slang-ast-modifier.h](../../../../source/slang/ast/slang-ast-modifier.h)).
 `SemanticsDeclHeaderVisitor::synthesizeDifferentiabilityRequirements`
 ([slang-check-decl.cpp](../../../../source/slang/semantic-checking/slang-check-decl.cpp),
-line 16160) runs for each non-synthesized `FunctionDeclBase` in the
+line 16759) runs for each non-synthesized `FunctionDeclBase` in the
 `DeclCheckState::ReadyForReference` arm of the decl-check dispatch, after
-`SignatureChecked` has recorded the effective `this` parameter. On seeing
+`SignatureChecked` has recorded the effective `this` parameter. A function with a reference parameter (`hasReferenceParameter`) returns
+early, so it gets no derivative signature and no conformance. On seeing
 `ForwardDifferentiableAttribute` or `BackwardDifferentiableAttribute` it
 calls `extendContainerDecl` to synthesize
 `extension __func_as_type(f) : IForwardDifferentiable<__func_as_type(f)>`
@@ -276,7 +279,7 @@ that attribute supplies it. The guard sees only attributes on the decl,
 so `[ForwardDerivativeOf]` can still produce both.
 
 The interface types are built by `getForwardDiffFuncInterfaceType` and
-`getBackwardDiffFuncInterfaceType` (lines 10414 and 10420), which pair
+`getBackwardDiffFuncInterfaceType` (lines 10897 and 10903), which pair
 the base function type with the `__hasDiffTypeInfo` witness that
 `IForwardDifferentiable<FType>` / `IBackwardDifferentiable<FType>`
 demand. Those interfaces are declared in
@@ -287,7 +290,7 @@ and 786; their requirements (`fwd_diff`; `BwdCallable`, `MinimalContext`,
 Because the fact now lives in a witness table, asking "is this callee
 differentiable?" is a subtype query instead of a modifier lookup:
 `isFuncForwardDifferentiable` and `isFuncBackwardDifferentiable` (lines
-5806 and 5815) return the `SubtypeWitness*` that `tryGetSubtypeWitness`
+6302 and 6311) return the `SubtypeWitness*` that `tryGetSubtypeWitness`
 produced. The caller needs the witness to build the derivative call.
 
 A differentiability annotation (`[ForwardDifferentiable]`,
@@ -298,14 +301,14 @@ rather than something nested under the member. The same function creates a
 `FuncConstraintDecl` (a `GenericTypeConstraintDecl`; marked
 `OptionalConstraintModifier` for `[MaybeDifferentiable]`) whose subject is
 the requirement viewed as a type, and
-`_moveInterfaceDifferentiabilityRequirementToInterface` (line 16036)
+`_moveInterfaceDifferentiabilityRequirementToInterface` (line 16609)
 starts it under the callable that owns the generic environment its type
 mentions, then uses `liftDeclFromGenericContainers` to hoist it into a
 standalone generic requirement directly under the interface. The explicit
 `__func_extension fwd_diff(foo)(...)` spelling arrives at the same
-representation through `_funcExtensionForwardDiff` (line 17207), which rewrites it
+representation through `_funcExtensionForwardDiff` (line 17848), which rewrites it
 into `extension foo : IForwardDifferentiable<foo>` with the user's body
-as the `fwd_diff` member. `_funcExtensionBackwardDiff` (line 17240)
+as the `fwd_diff` member. `_funcExtensionBackwardDiff` (line 17881)
 instead builds an `IBackwardDifferentiable` conformance whose `bwd_diff`
 is a synthesized `kIROp_FunctionCopy` of the user's function, plus
 synthesized backward-context members.
@@ -341,7 +344,7 @@ Slang and GLSL input. Modifier nodes themselves are defined in
 [slang-ast-modifier.h](../../../../source/slang/ast/slang-ast-modifier.h).
 
 *Mutually exclusive* is decided by `getModifierConflictGroupKind`
-(line 1564), which maps a modifier's `ASTNodeType` to the group it
+(line 1581), which maps a modifier's `ASTNodeType` to the group it
 competes in; a second modifier landing in a group already claimed on
 the same decl produces `E31202`. Most modifiers are their own group,
 so a plain repeat (`static static int g;`) is the common case, but the
@@ -353,12 +356,12 @@ share a group; `static` and `uniform` share one; `nointerpolation`,
 a sampling location (`noperspective centroid`).
 
 The dialect axis here is GLSL rather than HLSL. `checkModifier` (line
-1946) computes `isGLSLInput` from
+1963) computes `isGLSLInput` from
 `SharedSemanticsContext::isGLSLSourceLanguage`
 ([slang-check-impl.h](../../../../source/slang/semantic-checking/slang-check-impl.h), line
-1056), which is true when the translation unit's source language is GLSL
+1066), which is true when the translation unit's source language is GLSL
 (false for a context with no translation unit), and passes it to
-`isModifierAllowedOnDecl` (line 1681); a
+`isModifierAllowedOnDecl` (line 1698); a
 modifier used in a position that predicate rejects is reported as
 `E31201` (*modifier '<name>' is not allowed here*).
 
@@ -370,11 +373,11 @@ void f(globallycoherent int x) { }
 ```
 
 Without GLSL input the arm for `GloballyCoherentModifier` and
-`HLSLVolatileModifier` (line 1741) requires `as<VarDecl>(decl)`, and a
+`HLSLVolatileModifier` (line 1758) requires `as<VarDecl>(decl)`, and a
 parameter is a `ParamDecl`, which derives from `VarDeclBase` as a
 *sibling* of `VarDecl`
 ([slang-ast-decl.h](../../../../source/slang/ast/slang-ast-decl.h) lines
-321, 339, 648), so the modifier is rejected. Many other combinations are
+330, 348, 657), so the modifier is rejected. Many other combinations are
 settled earlier, by the parser or by plain acceptance, and never reach
 `E31201`.
 
@@ -391,7 +394,7 @@ branch on the flag at all.
 modifier, but the scope each one names is not the source file.
 `isDeclVisibleFromScope`
 ([slang-check-expr.cpp](../../../../source/slang/semantic-checking/slang-check-expr.cpp),
-line 1181) decides the question:
+line 1277) decides the question:
 
 | Modifier | Visible from |
 | --- | --- |
@@ -409,9 +412,9 @@ interface requirement — is rejected up front with `E30603`.
 `validateDynInterfaceUsage` and
 `validateDynInterfaceUseWithInheritanceDecl`
 ([slang-check-decl.cpp](../../../../source/slang/semantic-checking/slang-check-decl.cpp),
-lines 383 and 453) constrain what a `dyn interface` may declare and
+lines 384 and 454) constrain what a `dyn interface` may declare and
 what may conform to one. `validateDynInterfaceUsage` is gated on
-`allowExperimentalDynamicDispatch` (line 375) and is a no-op unless
+`allowExperimentalDynamicDispatch` (line 376) and is a no-op unless
 the module's language version is 2026 or later (`-std 2026`) *and*
 `-enable-experimental-dynamic-dispatch` was **not** passed — so the
 same source compiles differently under the default `-std`. In
@@ -460,7 +463,7 @@ inference walk:
   in a SPIR-V entry point's signature — is reported against the entry
   point as `E36107`, followed by `see using of 'Foo'`, `see definition
   of` and `see declaration of` modifier notes
-  (`validateEntryPointCapabilities`, line 1813).
+  (`validateEntryPointCapabilities`, line 1885).
 - **Unspecialized generic entry points.** A generic entry point such as
   `void main<T>(...)` left genuinely unspecialized lowers to an
   `IRGeneric` rather than an `IRFunc` and used to crash at link time.
@@ -468,7 +471,7 @@ inference walk:
   ([slang-check-shader.cpp](../../../../source/slang/semantic-checking/slang-check-shader.cpp))
   uses `Linkage::isSpecialized` together with the presence of
   specialization-argument strings to decide, and calls
-  `diagnoseGenericEntryPoint` (line 4269) — which emits `E38014`
+  `diagnoseGenericEntryPoint` (line 4425) — which emits `E38014`
   against the entry-point name — only for the truly-unspecialized
   case. The check runs only when the `SkipCodeGen` option is unset,
   since checking alone needs no concrete entry points.
@@ -477,14 +480,14 @@ inference walk:
   looks at each semantic in isolation, the conflict is detected
   separately: `collectDepthOutputSemantics`
   ([slang-check-shader.cpp](../../../../source/slang/semantic-checking/slang-check-shader.cpp),
-  line 649 at `source_commit`) walks every `out` / `inout` parameter and
+  line 650 at `source_commit`) walks every `out` / `inout` parameter and
   the return type — unwrapping `Conditional<T>` and array wrappers and
   recursing into struct fields, so a semantic on a field of an
   `out DepthOut a[1]` is still reached — and a collected count above one
   produces `Diagnostics::MultipleDepthOutputSemantics` (`E30705`),
   naming the second contributor as conflicting with the first.
 - **System-value semantic type compatibility.** `isSemanticTypeCompatible`
-  (line 175) decides whether a declared type may carry a given
+  (line 176) decides whether a declared type may carry a given
   system-value semantic. Two types match when they have the same
   element count (a scalar counts as one, so `float` matches `float1`) and their scalar
   element types fall in the same category — integer, floating-point, or
@@ -501,9 +504,9 @@ inference walk:
   message names the modifier and the parameter and says the modifier
   will be ignored) for each such
   modifier. Only the `[[vk::binding(...)]]` case is gated — by
-  `_allTargetsSupportVkBindingOnEntryPointParameters` (line 1693) over
+  `_allTargetsSupportVkBindingOnEntryPointParameters` (line 1765) over
   all of the linkage's targets and by
-  `isVkBindingCompatibleEntryPointParameterType` (line 1033) for the
+  `isVkBindingCompatibleEntryPointParameterType` (line 1043) for the
   parameter's own type — so that it fires only where the attribute
   really would be dropped. `[[vk::push_constant]]`, `register()`, and
   `packoffset()` are diagnosed unconditionally when found on an
@@ -541,12 +544,19 @@ Several diagnostics point the user at the likely fix:
   `foo<float>` and `foo<int>`); at most ten
   unique candidates are printed and the remainder are summarized by an
   `E40015` "N more overload candidates" note.
+- **Compound-assignment rewrite note.** When a call spelled `x op= y` finds
+  no applicable overload, or the best candidate fails before the visibility
+  check, `findBinaryOperatorForCompoundAssignment`
+  ([slang-check-overload.cpp](../../../../source/slang/semantic-checking/slang-check-overload.cpp))
+  checks `x op y` on a scratch sink. When that call resolves to the type of
+  `x`, the checker adds `Diagnostics::CompoundAssignmentBinaryOperatorApplies`,
+  a note that `x = x op y` would compile.
 - **"Did you mean ...?" on undefined identifiers.** When a name fails to
   resolve, `slang-check-expr.cpp` walks the in-scope candidates and, via
   `StringUtil::calcLevenshteinDistanceCaseInsensitive`, attaches a
   conservative similar-name suggestion to the existing
   `Diagnostics::UndefinedIdentifier` (`E30015`) rather than emitting a
-  detached note. `findClosestInScopeName` (line 5455) fixes the budget
+  detached note. `findClosestInScopeName` (line 5567) fixes the budget
   concretely: nothing is suggested for a name under 3 or over 256
   characters, the allowed distance is
   `min(3, max(1, length / 3))` — roughly one edit per three characters,
@@ -558,7 +568,7 @@ Several diagnostics point the user at the likely fix:
   `sqrt`.
 - **Discarded `[NoDiscard]` results.** `maybeDiagnoseDiscardedNoDiscardResult`
   ([slang-check-stmt.cpp](../../../../source/slang/semantic-checking/slang-check-stmt.cpp),
-  line 742) fires with `E30059` when the result of a call to a
+  line 827) fires with `E30059` when the result of a call to a
   `[NoDiscard]`-marked function is thrown away — `f();` written as a
   bare expression statement, or in a `for` side-effect expression —
   peeling parentheses and recursing through comma, ternary-select, and
