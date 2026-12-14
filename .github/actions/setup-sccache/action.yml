@@ -5,6 +5,9 @@ inputs:
   platform:
     description: "Platform: linux, macos, or windows"
     required: true
+  benchmark-baseline:
+    description: Select the older checksummed binary for the temporary macOS and Windows benchmark
+    default: "false"
   key-prefix:
     description: "GitHub Actions cache key of the sccache data, without the commit hash. It selects the size limit."
     required: false
@@ -69,6 +72,8 @@ runs:
     - name: Install sccache (macOS)
       if: inputs.platform == 'macos'
       shell: bash
+      env:
+        BENCHMARK_BASELINE: ${{ inputs.benchmark-baseline }}
       run: |
         # Pin sccache to a known version with checksum verification rather
         # than the rolling `brew install sccache`, matching the Linux and
@@ -84,6 +89,15 @@ runs:
         else
           echo "Unsupported architecture: $ARCH"
           exit 1
+        fi
+
+        if [[ "$BENCHMARK_BASELINE" == true ]]; then
+          sccache_version=0.15.0
+          if [[ "$ARCH" == arm64 ]]; then
+            SCCACHE_SHA256="430ef7b5f54256d3ed5bfe77e8b0afc51aa209aeebe4f95b69c3a52ce3acc6e9"
+          else
+            SCCACHE_SHA256="f8da93e0689122268f720ddb48c8357f3da18be8c88aff23a8e75a7a219367db"
+          fi
         fi
 
         echo "Installing sccache for $ARCH ($SCCACHE_ARCH)"
@@ -107,8 +121,13 @@ runs:
     - name: Install sccache (Windows)
       if: inputs.platform == 'windows'
       shell: pwsh
+      env:
+        BENCHMARK_BASELINE: ${{ inputs.benchmark-baseline }}
       run: |
         $sccacheVersion = "0.21.0"
+        if ($env:BENCHMARK_BASELINE -eq "true") {
+          $sccacheVersion = "0.15.0"
+        }
         if ((Get-Command sccache -ErrorAction SilentlyContinue) -and
             (sccache --version) -eq "sccache $sccacheVersion") {
           Write-Host "✅ sccache $sccacheVersion already installed"
@@ -122,6 +141,14 @@ runs:
           } else {
             Write-Host "Unsupported Windows architecture: $env:PROCESSOR_ARCHITECTURE"
             exit 1
+          }
+
+          if ($env:BENCHMARK_BASELINE -eq "true") {
+            if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") {
+              $expectedHash = "7b35b34422f13b02dcf09d7d75b90a26212bf2beb86197d8d381fe46249684b6"
+            } else {
+              $expectedHash = "dcf489090aa5ef4c7d145e8b29f759124c803d636c3107f397bd50d425b5f341"
+            }
           }
 
           Write-Host "Installing sccache for Windows ($sccacheArch)..."

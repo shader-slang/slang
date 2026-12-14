@@ -31,6 +31,15 @@ on:
         required: false
         type: boolean
         default: false
+      benchmark-phase:
+        type: string
+        default: ""
+      benchmark-version:
+        type: string
+        default: ""
+      benchmark-cap:
+        type: string
+        default: ""
       artifact-name-suffix:
         description: >-
           Optional suffix appended to the build/tests artifact names, so a
@@ -51,6 +60,8 @@ jobs:
 
     env:
       IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true }}
+      BENCHMARK_CACHE_DIR: ${{ format('{0}/slang-sccache-benchmark-{1}-{2}-{3}-{4}', inputs.os == 'windows' && 'C:' || '/tmp', github.run_id, github.run_attempt, inputs.platform, inputs.benchmark-version) }}
+      BENCHMARK_CACHE_KEY: verify-sccache-platform-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.os }}-${{ inputs.platform }}-${{ inputs.benchmark-version }}
 
     defaults:
       run:
@@ -84,6 +95,7 @@ jobs:
       # the job. Without continue-on-error a 5xx/timeout from the cache backend
       # fails the build step, which in the merge queue evicts the whole batch.
       - name: Restore sccache cache
+        if: inputs.benchmark-phase == ''
         continue-on-error: true
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
@@ -91,6 +103,18 @@ jobs:
           key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
           restore-keys: |
             sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-
+
+      - name: Check that the isolated cache directory is new
+        if: inputs.benchmark-phase != ''
+        run: test ! -e "$BENCHMARK_CACHE_DIR"
+
+      - name: Restore the benchmark object cache
+        id: restore-benchmark
+        if: inputs.benchmark-phase == 'warm'
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: ${{ env.BENCHMARK_CACHE_DIR }}/[0-9a-f]
+          key: ${{ env.BENCHMARK_CACHE_KEY }}
 
       # Authenticate to Google Cloud for LLVM downloads (skip for fork PRs)
       - name: Authenticate to Google Cloud
@@ -106,6 +130,31 @@ jobs:
         with:
           platform: ${{ inputs.os }}
           key-prefix: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}
+          benchmark-baseline: ${{ inputs.benchmark-version == '0.15.0' }}
+
+      - name: Verify the benchmark setup
+        if: inputs.benchmark-phase != ''
+        env:
+          PHASE: ${{ inputs.benchmark-phase }}
+          EXPECTED_VERSION: ${{ inputs.benchmark-version }}
+          EXPECTED_CAP: ${{ inputs.benchmark-cap }}
+          CACHE_HIT: ${{ steps.restore-benchmark.outputs.cache-hit }}
+          BENCHMARK_PORT: ${{ inputs.benchmark-phase == 'seed' && '4425' || '4426' }}
+        run: |
+          set -euo pipefail
+          test "$(sccache --version | tr -d '\r')" = "sccache $EXPECTED_VERSION"
+          test "$SCCACHE_CACHE_SIZE" = "$EXPECTED_CAP"
+          test ! -e build
+          test ! -e "$BENCHMARK_CACHE_DIR/preprocessor"
+          if [[ "$PHASE" == warm ]]; then
+            test "$CACHE_HIT" = true
+            du -sk "$BENCHMARK_CACHE_DIR"
+          else
+            mkdir -p "$BENCHMARK_CACHE_DIR"
+          fi
+          printf 'sccache %s, %s cap\n' "$EXPECTED_VERSION" "$EXPECTED_CAP"
+          printf 'SCCACHE_DIR=%s\nsccache_cache_dir=%s\nSCCACHE_SERVER_PORT=%s\n' \
+            "$BENCHMARK_CACHE_DIR" "$BENCHMARK_CACHE_DIR" "$BENCHMARK_PORT" >> "$GITHUB_ENV"
 
       - name: Setup
         uses: ./.github/actions/common-setup
@@ -323,6 +372,7 @@ jobs:
         run: bash extras/verify-documented-compiler-version.sh
 
       - name: Prepare artifacts for upload
+        if: inputs.benchmark-phase == ''
         # Same reasoning as the "Build Slang" step: read the input as a shell
         # variable so its value can never be parsed as script.
         env:
@@ -389,6 +439,7 @@ jobs:
           fi
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: inputs.benchmark-phase == ''
         with:
           name: slang-build-${{ inputs.os }}-${{ inputs.platform }}-${{ inputs.compiler }}-${{ inputs.config }}${{ inputs.artifact-name-suffix }}
           path: |
@@ -396,6 +447,7 @@ jobs:
             build.em/Release
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: inputs.benchmark-phase == ''
         with:
           name: slang-tests-${{ inputs.os }}-${{ inputs.platform }}-${{ inputs.compiler }}-${{ inputs.config }}${{ inputs.artifact-name-suffix }}
           path: artifacts-staging/
@@ -412,3 +464,18 @@ jobs:
         with:
           path: ${{ inputs.os == 'windows' && 'C:/sccache' || '/tmp/.cache/sccache' }}
           key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
+
+      - name: Stop the benchmark daemon
+        if: ${{ always() && inputs.benchmark-phase != '' && env.SCCACHE_SERVER_PORT != '' }}
+        run: sccache --stop-server
+
+      - name: Save the benchmark object cache
+        if: inputs.benchmark-phase == 'seed'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: ${{ env.BENCHMARK_CACHE_DIR }}/[0-9a-f]
+          key: ${{ env.BENCHMARK_CACHE_KEY }}
+
+      - name: Clean up the benchmark cache directory
+        if: ${{ always() && inputs.benchmark-phase != '' }}
+        run: rm -rf -- "$BENCHMARK_CACHE_DIR"

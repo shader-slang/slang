@@ -1,0 +1,80 @@
+name: Compare sccache versions on macOS and Windows Release
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [master]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  seed:
+    name: Seed ${{ matrix.target.os }} ${{ matrix.target.platform }} sccache ${{ matrix.version }}
+    if: github.repository == 'shader-slang/slang' && github.event.pull_request.head.repo.full_name == 'jkiviluoto-nv/slang' && github.head_ref == 'ci/sccache-0.21.0'
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["0.15.0", "0.21.0"]
+        target:
+          - os: macos
+            platform: aarch64
+            compiler: clang
+            cap: 375M
+            runs-on: '["macos-latest"]'
+          - os: windows
+            platform: x86_64
+            compiler: cl
+            cap: 500M
+            runs-on: '["Windows", "self-hosted", "build"]'
+          - os: windows
+            platform: aarch64
+            compiler: cl
+            cap: 500M
+            runs-on: '["windows-11-vs2026-arm"]'
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: ${{ matrix.target.os }}
+      compiler: ${{ matrix.target.compiler }}
+      platform: ${{ matrix.target.platform }}
+      config: release
+      runs-on: ${{ matrix.target.runs-on }}
+      benchmark-version: ${{ matrix.version }}
+      benchmark-cap: ${{ matrix.target.cap }}
+      benchmark-phase: seed
+
+  warm:
+    name: Warm ${{ matrix.target.os }} ${{ matrix.target.platform }} sccache ${{ matrix.version }}
+    needs: seed
+    if: ${{ !cancelled() && needs.seed.result != 'skipped' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["0.15.0", "0.21.0"]
+        target:
+          - os: macos
+            platform: aarch64
+            compiler: clang
+            cap: 375M
+            runs-on: '["macos-latest"]'
+          - os: windows
+            platform: x86_64
+            compiler: cl
+            cap: 500M
+            runs-on: '["Windows", "self-hosted", "build"]'
+          - os: windows
+            platform: aarch64
+            compiler: cl
+            cap: 500M
+            runs-on: '["windows-11-vs2026-arm"]'
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: ${{ matrix.target.os }}
+      compiler: ${{ matrix.target.compiler }}
+      platform: ${{ matrix.target.platform }}
+      config: release
+      runs-on: ${{ matrix.target.runs-on }}
+      benchmark-version: ${{ matrix.version }}
+      benchmark-cap: ${{ matrix.target.cap }}
+      benchmark-phase: warm
