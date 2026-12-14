@@ -196,25 +196,21 @@ jobs:
               source ./emsdk_env.sh
             popd
 
-            # sccache caches both parts of the wasm build. The generators are
-            # native programs, so SLANG_USE_SCCACHE makes sccache their CMake
-            # compiler launcher and turns precompiled headers off. The wasm
-            # compiles go through emcc, which runs EM_COMPILER_WRAPPER in front
-            # of its clang. The wrapper script runs sccache after it removes the
-            # -Xclang prefix that sccache cannot cache.
+            # sccache caches the native generators only. SLANG_USE_SCCACHE makes
+            # sccache their CMake compiler launcher and turns precompiled headers
+            # off. The wasm compiles stay uncached: emcc passes -Xclang arguments
+            # that sccache does not cache, and a wrapper around emcc would add
+            # complexity for little gain.
             generators_env=()
-            wasm_cache_defines=()
             if [[ -n "${sccache_path:-}" ]]; then
-              echo "🔧 Using sccache: ${sccache_path}"
+              echo "🔧 Using sccache for the generators: ${sccache_path}"
               generators_env=(SLANG_USE_SCCACHE=1)
-              export EM_COMPILER_WRAPPER="$PWD/.github/scripts/em-compiler-wrapper.sh"
-              wasm_cache_defines=(-DSLANG_ENABLE_PCH=OFF)
             fi
 
             env "${generators_env[@]}" cmake --workflow --preset generators --fresh
             mkdir generators
             cmake --install build --config Release --component generators --prefix generators
-            emcmake cmake -DSLANG_GENERATORS_PATH=generators/bin --preset emscripten -DSLANG_SLANG_LLVM_FLAVOR=DISABLE "${wasm_cache_defines[@]}"
+            emcmake cmake -DSLANG_GENERATORS_PATH=generators/bin --preset emscripten -DSLANG_SLANG_LLVM_FLAVOR=DISABLE
             cmake --build --preset emscripten --config "$cmake_config" --target slang-wasm
             mkdir "build.em/$cmake_config/bin/smoke"
             cp tests/wasm/smoke/* "build.em/$cmake_config/bin/smoke/"
