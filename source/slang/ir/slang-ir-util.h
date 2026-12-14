@@ -810,6 +810,16 @@ bool doesOpProduceResourceContentAddress(IROp op);
 // so this function returns false in that case.
 bool isPointerToImmutableLocation(IRInst* ptrInst);
 
+// Returns true if a load from `rootAddr` may be deferred to its use sites because the
+// location cannot be written for the duration of the shader. Constant buffers, parameter
+// blocks and borrow parameters qualify. A read-only `StructuredBuffer` does not: the Vulkan
+// memory model allows it to alias a writable buffer, so deferring its loads could observe
+// a later value than the original load position saw. This is the single definition shared
+// by the passes that decide whether a call site forwards an address or makes a copy: the
+// cast propagation in `lowerBufferElementTypeToStorageType` and
+// `transformByValueParamsToBorrows`.
+bool isImmutableLocationForLoadDeferral(IRInst* rootAddr);
+
 // Check if `use` is the `baseAddr` operand of a GetElement/FieldExtract inst.
 // This is true if `use` is the first operand of the user inst.
 inline bool isUseBaseAddrOperand(IRUse* use, IRInst* user)

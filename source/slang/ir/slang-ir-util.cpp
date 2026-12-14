@@ -3791,6 +3791,23 @@ static bool isAddressIntoOptiXShaderBindingTable(IRInst* addr)
     return peelAddressForwardingOps(addr)->getOp() == kIROp_GetOptiXSbtDataPtr;
 }
 
+bool isImmutableLocationForLoadDeferral(IRInst* rootAddr)
+{
+    auto type = rootAddr->getDataType();
+    if (!type)
+        return false;
+    switch (type->getOp())
+    {
+    case kIROp_ConstantBufferType:
+    case kIROp_ParameterBlockType:
+    case kIROp_BorrowInParamType:
+    case kIROp_ByValueBorrowInParamType:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool isPointerToImmutableLocation(IRInst* loc)
 {
     // The OptiX SBT (`GetOptiXSbtDataPtr`) is typed as a `ConstantBuffer<>` but is mutated

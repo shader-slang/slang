@@ -203,23 +203,9 @@ struct TransformParamsToConstRefContext
         auto root = getRootAddr(addr);
         if (!root)
             return nullptr;
-        if (!root->getDataType())
+        if (!isImmutableLocationForLoadDeferral(root))
             return nullptr;
-        switch (root->getDataType()->getOp())
-        {
-        case kIROp_ConstantBufferType:
-        case kIROp_BorrowInParamType:
-        case kIROp_ByValueBorrowInParamType:
-        case kIROp_ParameterBlockType:
-            return addr;
-        default:
-            // Note that we should in general not assume a read-only StructuredBuffer or
-            // a pointer with read-only access as an immutable location due to potential aliasing.
-            // We could introduce a compiler flag to turn on optimizations on these buffer types
-            // assuming there is no aliasing.
-            break;
-        }
-        return nullptr;
+        return addr;
     }
 
     // Update call sites to pass an address instead of value for each updated-param
