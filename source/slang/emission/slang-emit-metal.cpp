@@ -395,6 +395,25 @@ void MetalSourceEmitter::emitAtomicDestOperand(IRInst* inst)
         emitOperand(inst, getInfo(EmitOp::General));
         return;
     }
+    // Metal does not allow taking the address of a vector element, so for an
+    // atomic operation on one we cast the pointer to the vector instead and
+    // step to the element.
+    if (auto elementPtr = as<IRGetElementPtr>(inst))
+    {
+        auto basePtrType = as<IRPtrTypeBase>(elementPtr->getBase()->getDataType());
+        if (basePtrType && (as<IRVectorType>(basePtrType->getValueType()) ||
+                            as<IRMetalPackedVectorType>(basePtrType->getValueType())))
+        {
+            m_writer->emit("(((atomic_");
+            emitType(inst->getDataType());
+            m_writer->emit(")(");
+            emitOperand(elementPtr->getBase(), getInfo(EmitOp::General));
+            m_writer->emit(")) + (");
+            emitOperand(elementPtr->getIndex(), getInfo(EmitOp::General));
+            m_writer->emit("))");
+            return;
+        }
+    }
     // Otherwise, we need to emit a cast.
     m_writer->emit("((atomic_");
     emitType(inst->getDataType());
