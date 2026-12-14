@@ -10,10 +10,12 @@ name: Update Review Policy
 # always-reviewed path, so the review policy asks for a human review of it, as
 # of any other change to the list.
 #
-# It publishes how far each committer is from qualifying for more components,
-# as one JSON file. The file goes to a branch of another repository of the
-# organization, where a page served by GitHub Pages shows it, so that the
-# history of this repository holds nothing that is not part of Slang.
+# It publishes, as one JSON file, how far each committer is from qualifying for
+# more components, and how long the committers' pull requests of the last year
+# waited for a review and for an approval. The file goes to a branch of another
+# repository of the organization, where a page served by GitHub Pages shows it,
+# so that the history of this repository holds nothing that is not part of
+# Slang.
 #
 # The workflow acts as the GitHub App of the review policy, whose credentials
 # are in the secrets SLANG_REVIEW_POLICY_APP_CLIENT_ID and
@@ -69,14 +71,18 @@ jobs:
           private-key: ${{ secrets.SLANG_REVIEW_POLICY_APP_PRIVATE_KEY }}
           permission-members: read
 
+      # The App is the account that approves for the policy, so its name tells
+      # the script which approvals are the policy's and not a committer's.
       - name: Update the qualified list and the committers' progress
         id: update
         env:
           GH_TOKEN: ${{ github.token }}
           REVIEW_POLICY_MEMBERS_TOKEN: ${{ steps.members-token.outputs.token }}
+          APPROVER_SLUG: ${{ steps.members-token.outputs.app-slug }}
         run: |
           node .github/scripts/review-policy.js --repo "$GITHUB_REPOSITORY" --update-qualified \
-            --progress "$RUNNER_TEMP/progress.json" > "$RUNNER_TEMP/review-policy-update.md"
+            --progress "$RUNNER_TEMP/progress.json" --approver "${APPROVER_SLUG}[bot]" \
+            > "$RUNNER_TEMP/review-policy-update.md"
           if git diff --quiet -- .github/review-policy/qualified.txt; then
             echo "Nobody has newly qualified for a component." >> "$GITHUB_STEP_SUMMARY"
           else
