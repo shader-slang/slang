@@ -246,6 +246,9 @@ struct SpvInst : SpvInstParent
 
     void removeFromParent()
     {
+        static bool tmp = false;
+        if (tmp) return;
+
         auto oldParent = parent;
 
         // If we don't currently have a parent, then
