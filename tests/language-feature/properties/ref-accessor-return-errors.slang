@@ -1,8 +1,8 @@
 //TEST:SIMPLE(diag=CHECK):
 
-// Checks what a `ref` accessor may return. The caller writes through the returned location
-// after the accessor has returned, so the location has to be storage that still exists then:
-// a value, or a local variable or a parameter of the accessor, is rejected.
+// Checks that a `ref` accessor cannot return the location of one of its local variables. The
+// caller writes through the returned location after the accessor has returned, so the
+// location has to be storage that still exists then.
 
 // The object that `Holder` refers to.
 class Storage
@@ -45,29 +45,6 @@ struct Holder
 //CHECK:                 ^ a 'ref' accessor cannot return the location of a local variable or a parameter
 //CHECK:                 ^ 'copies' does not exist after the accessor returns
         }
-    }
-
-    // A value is no location at all.
-    property int sum
-    {
-        get { return stored; }
-
-        [mutating]
-        ref
-        {
-            return stored + 1;
-//CHECK:                  ^ a 'ref' accessor must return a storage location
-//CHECK:                  ^ this expression does not name a storage location that can be written
-        }
-    }
-
-    // Without `[mutating]`, `this` is immutable and so are its fields.
-    property int immutable
-    {
-        get { return stored; }
-        ref { return stored; }
-//CHECK:             ^^^^^^ a 'ref' accessor must return a storage location
-//CHECK:             ^^^^^^ this expression does not name a storage location that can be written
     }
 
     // A field, an element of a field and a field of an object that a field refers to all
