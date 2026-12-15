@@ -6,7 +6,8 @@ its own elements, and a change to either leaves the other alone. A copy takes co
 because the copies share one array on the heap until one of them is changed.
 
 @remarks Importers must enable experimental features. The containers keep their elements on the
-heap, so they exist only on the targets that have one, which today is host C++ code.
+heap, which only host C++ code has today, so every container requires the capability
+`cpu_host_cpp`.
 */
 [ExperimentalModule]
 module collections;
@@ -15,6 +16,7 @@ module collections;
 ///
 /// An index is valid when it is at least zero and below `getCount()`. An operation that takes
 /// an index does not check it.
+[require(cpu_host_cpp)]
 public struct ArrayList<T> : IRWArray<T>
 {
     /// The array that holds the elements, or `none` as long as the list never held one.
