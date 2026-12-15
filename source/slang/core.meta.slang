@@ -2301,6 +2301,11 @@ class RuntimeArrayObject
         __intrinsic_op($(kIROp_GetRuntimeArrayObjectElementPtr))
         ref;
     }
+
+    /// Move the element at `index` out of the array: return its value and leave the element
+    /// as all zero bits, so that the element holds no reference afterwards.
+    __intrinsic_op($(kIROp_TakeRuntimeArrayObjectElement))
+    T take(int index);
 }
 
 /// Return whether the variable or field `array` holds the only reference to its array, in

@@ -1,0 +1,157 @@
+//TEST:EXECUTABLE:
+//TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
+//TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
+
+// Checks `RuntimeArrayObject<T>.take`, which moves an element out of an array: the result holds
+// what the element held, the element holds nothing afterwards, and no reference count changes.
+// A container removes an element this way and moves its elements to a larger array this way.
+
+int64_t liveObjectCount()
+{
+    __intrinsic_asm "slang_getLiveObjectCount()";
+}
+
+class Node
+{
+    int value;
+    __init(int v) { value = v; }
+}
+
+// Prints when it is created and destroyed, so that the output shows when it is released.
+class Guard
+{
+    int id;
+    __init(int i)
+    {
+        id = i;
+        printf("  create %d\n", id);
+    }
+    __deinit { printf("  destroy %d\n", id); }
+}
+
+struct Entry
+{
+    Node node;
+    int weight;
+}
+
+// Moving an element to another array changes no count: the element gives its reference to the
+// result, and the store gives it to the new element, whose old value is all that is released.
+//
+// IR-LABEL: nameHint("moveElement")
+// IR-NOT: retain(
+// IR: [[MOVED:%[0-9a-zA-Z_]+]]{{.*}}= takeRuntimeArrayObjectElement(
+// IR-NOT: retain(
+// IR-NOT: release([[MOVED]])
+// IR: return_val(
+//
+// CPP-LABEL: moveElement_0(
+// CPP: slang_takeRuntimeArrayObjectElement(
+[noinline]
+void moveElement(RuntimeArrayObject<Node> from, RuntimeArrayObject<Node> to, int index)
+{
+    to[index] = from.take(index);
+}
+
+// The result of a `take` that nothing uses is released, which is how a container drops an
+// element.
+//
+// IR-LABEL: nameHint("dropElement")
+// IR: [[DROPPED:%[0-9a-zA-Z_]+]]{{.*}}= takeRuntimeArrayObjectElement(
+// IR-NEXT: release([[DROPPED]])
+[noinline]
+void dropElement(RuntimeArrayObject<Node> array, int index)
+{
+    array.take(index);
+}
+
+// Taking an element lowers no count, so the folding pass removes the retain of an array that is
+// read from a variable together with its release.
+//
+// IR-LABEL: nameHint("takeFromVariable")
+// IR-NOT: retain(
+// IR-NOT: release(
+// IR: return_val(
+[noinline]
+Node takeFromVariable(inout RuntimeArrayObject<Node> array, int index)
+{
+    return array.take(index);
+}
+
+[noinline]
+int testInts()
+{
+    let array = new RuntimeArrayObject<int>(3);
+    for (int i = 0; i < 3; i++)
+        array[i] = i + 5;
+    let taken = array.take(1);
+    return taken + array[0] * 10 + array[1] * 100 + array[2] * 1000;
+}
+
+// The taken node stays alive through the result, and the array releases only the nodes that
+// its elements still hold.
+[noinline]
+int testNodes()
+{
+    let array = new RuntimeArrayObject<Node>(3);
+    for (int i = 0; i < 3; i++)
+        array[i] = new Node(i + 1);
+    var source = array;
+    let taken = takeFromVariable(source, 2);
+    let other = new RuntimeArrayObject<Node>(3);
+    moveElement(array, other, 0);
+    dropElement(array, 1);
+    array[2] = new Node(7);
+    return taken.value + other[0].value * 10 + array[2].value * 100;
+}
+
+[noinline]
+int testStructElements()
+{
+    let array = new RuntimeArrayObject<Entry>(2);
+    array[0].node = new Node(4);
+    array[0].weight = 3;
+    let taken = array.take(0);
+    return taken.node.value * taken.weight + array[0].weight * 100;
+}
+
+// An element is released when its taken value goes away, and not when the array does.
+[noinline]
+void testGuards()
+{
+    let array = new RuntimeArrayObject<Guard>(3);
+    for (int i = 0; i < 3; i++)
+        array[i] = new Guard(i);
+    printf("  drop 1\n");
+    array.take(1);
+    {
+        printf("  take 0\n");
+        let taken = array.take(0);
+        printf("  end of the scope of %d\n", taken.id);
+    }
+    printf("  end of the scope of the array\n");
+}
+
+void computeMain()
+{
+    var nodes = new RuntimeArrayObject<Node>(2);
+    nodes[0] = new Node(1);
+    nodes[1] = new Node(2);
+    moveElement(nodes, nodes, 0);
+    dropElement(nodes, 1);
+    let taken = takeFromVariable(nodes, 0);
+}
+
+export __extern_cpp int main()
+{
+    printf("ints: %d, live objects: %d\n", testInts(), int(liveObjectCount()));
+    printf("nodes: %d, live objects: %d\n", testNodes(), int(liveObjectCount()));
+    printf(
+        "struct elements: %d, live objects: %d\n",
+        testStructElements(),
+        int(liveObjectCount()));
+    printf("guards:\n");
+    testGuards();
+    printf("live objects: %d\n", int(liveObjectCount()));
+    return 0;
+}

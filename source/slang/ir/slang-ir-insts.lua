@@ -1162,6 +1162,11 @@ local insts = {
 	-- `index`, which is valid for as long as the object is alive. The behavior is undefined when
 	-- `index` is negative or not below the element count.
 	{ getRuntimeArrayObjectElementPtr = { operands = { { "array" }, { "index" } } } },
+	-- `takeRuntimeArrayObjectElement(array, index)` moves the element at `index` out of the array
+	-- object: it returns the value of the element and leaves the element as all zero bits. The
+	-- references that the element held belong to the result afterwards, and the element holds
+	-- none, so no count changes. A container removes an element this way.
+	{ takeRuntimeArrayObjectElement = { operands = { { "array" }, { "index" } } } },
 	-- `isUniquelyReferenced(address)` returns whether the reference in the memory at `address`
 	-- is the only reference to its object, in which case code that owns that memory may change
 	-- the object in place without any other code seeing the change. The result is false for a

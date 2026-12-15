@@ -782,6 +782,7 @@ struct ExplicitOwnershipPass
         {
         case kIROp_AllocObj:
         case kIROp_AllocRuntimeArrayObject:
+        case kIROp_TakeRuntimeArrayObjectElement:
         case kIROp_Call:
         case kIROp_MakeStruct:
         case kIROp_MakeArray:

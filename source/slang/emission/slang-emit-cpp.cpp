@@ -1587,6 +1587,15 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
             m_writer->emit(")");
             return true;
         }
+    case kIROp_TakeRuntimeArrayObjectElement:
+        {
+            m_writer->emit("slang_takeRuntimeArrayObjectElement(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(", ");
+            emitOperand(inst->getOperand(1), getInfo(EmitOp::General));
+            m_writer->emit(")");
+            return true;
+        }
     case kIROp_GetRuntimeArrayObjectElementPtr:
         {
             m_writer->emit("slang_getRuntimeArrayObjectElementPtr(");

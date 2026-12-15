@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <utility>
 
 #ifdef SLANG_LLVM
 #include "slang-llvm.h"
@@ -391,6 +392,17 @@ template<typename T, typename TIndex>
 inline T* slang_getRuntimeArrayObjectElementPtr(SlangRuntimeArrayObject<T>* object, TIndex index)
 {
     return object->getElements() + index;
+}
+
+// Moves the element at `index` out of an array object: returns its value and leaves the element
+// as it was when the object was allocated, so that it holds no reference.
+template<typename T, typename TIndex>
+inline T slang_takeRuntimeArrayObjectElement(SlangRuntimeArrayObject<T>* object, TIndex index)
+{
+    T* element = object->getElements() + index;
+    T value = std::move(*element);
+    *element = T();
+    return value;
 }
 
 // A reference to a COM interface is a raw pointer to the interface as well, and the compiler
