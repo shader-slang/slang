@@ -3137,6 +3137,12 @@ local insts = {
 	{ IsSignedInt = { operands = { { "value" } } } },
 	{ IsVector = { operands = { { "value" } } } },
 	{ IsBindlessTextureNVEncodable = { operands = { { "value" } } } },
+	-- `IsDebugInfoEnabled()` returns whether the program is being compiled with debug
+	-- information (`-g`). Library code guards the run-time checks that only a debug build
+	-- performs with it. The answer belongs to the target that the code is generated for, so the
+	-- instruction stays in a compiled module and is replaced by a constant once the module is
+	-- linked for a target; a back end never sees it.
+	{ IsDebugInfoEnabled = {} },
 	{ GetDynamicResourceHeap = { hoistable = true } },
 	{ TranslateBase = {
 		hoistable = true,

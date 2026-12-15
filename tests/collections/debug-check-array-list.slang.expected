@@ -1,0 +1,11 @@
+result code = 1
+standard error = {
+error: `ArrayList` was read at index 1, which is out of range for count 1
+}
+standard output = {
+11 20 31
+31
+11
+20
+count 0
+}

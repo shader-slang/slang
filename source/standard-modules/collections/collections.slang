@@ -8,14 +8,38 @@ because the copies share their arrays on the heap until one of them is changed.
 @remarks Importers must enable experimental features. The containers keep their elements on the
 heap, which only host C++ code has today, so every container requires the capability
 `cpu_host_cpp`.
+
+@remarks An operation states what it requires of its arguments, such as an index being in range.
+A program that is compiled with debug information (`-g`) checks these requirements and ends with
+an error message when one does not hold. A program without debug information does not check
+them, and its behavior is undefined when one does not hold.
 */
 [ExperimentalModule]
 module collections;
 
+/// End the program with an error message, which `format`, `first` and `second` give like the
+/// arguments of `printf`.
+[require(cpu_host_cpp)]
+internal void _fail(NativeString format, int first, int second)
+{
+    __intrinsic_asm "slang_endProgramWithError($0, $1, $2)";
+}
+
+/// End the program with an error when `condition` is false and the program is compiled with
+/// debug information. `format` is the message, in which `%d` stands for `first` and then for
+/// `second`.
+[ForceInline]
+internal void _debugCheck(bool condition, NativeString format, int first = 0, int second = 0)
+{
+    // We inline the check so that the compiler removes it from a program without debug
+    // information, together with the code that computes `condition`.
+    if (__isDebugInfoEnabled() && !condition)
+        _fail(format, first, second);
+}
+
 /// A list of `T` that grows as elements are added.
 ///
-/// An index is valid when it is at least zero and below `getCount()`. An operation that takes
-/// an index does not check it.
+/// An index is valid when it is at least zero and below `getCount()`.
 [require(cpu_host_cpp)]
 public struct ArrayList<T> : IRWArray<T>
 {
@@ -40,12 +64,21 @@ public struct ArrayList<T> : IRWArray<T>
         return 0;
     }
 
-    /// The element at `index`.
+    /// The element at `index`, which must be valid.
     public __subscript(int index) -> T
     {
-        get { return _buffer.value[index]; }
+        get
+        {
+            _checkIndex(
+                index,
+                "`ArrayList` was read at index %d, which is out of range for count %d");
+            return _buffer.value[index];
+        }
         set
         {
+            _checkIndex(
+                index,
+                "`ArrayList` was written at index %d, which is out of range for count %d");
             _makeUniqueWithCapacity(_count);
             _buffer.value[index] = newValue;
         }
@@ -61,10 +94,15 @@ public struct ArrayList<T> : IRWArray<T>
     }
 
     /// Insert `value` before the element at `index`, or after the last element when `index`
-    /// is `getCount()`.
+    /// is `getCount()`. `index` must be valid or `getCount()`.
     [mutating]
     public void insert(int index, T value)
     {
+        _debugCheck(
+            index >= 0 && index <= _count,
+            "`ArrayList.insert` was called with index %d, which is out of range for count %d",
+            index,
+            _count);
         _makeUniqueWithCapacity(_count + 1);
         let buffer = _buffer.value;
         for (int i = _count; i > index; i--)
@@ -77,15 +115,20 @@ public struct ArrayList<T> : IRWArray<T>
     [mutating]
     public T removeLast()
     {
+        _debugCheck(_count > 0, "`ArrayList.removeLast` was called on an empty list");
         _makeUniqueWithCapacity(_count);
         _count--;
         return _buffer.value.take(_count);
     }
 
-    /// Remove the element at `index` and return it. The elements after it move down by one.
+    /// Remove the element at `index`, which must be valid, and return it. The elements after
+    /// it move down by one.
     [mutating]
     public T removeAt(int index)
     {
+        _checkIndex(
+            index,
+            "`ArrayList.removeAt` was called with index %d, which is out of range for count %d");
         _makeUniqueWithCapacity(_count);
         let buffer = _buffer.value;
         let removed = buffer.take(index);
@@ -122,6 +165,14 @@ public struct ArrayList<T> : IRWArray<T>
     {
         if (capacity > _count)
             _makeUniqueWithCapacity(capacity);
+    }
+
+    /// Check that `index` is valid, in a program that is compiled with debug information.
+    /// `format` is the message of the operation, as `_debugCheck` takes it.
+    [ForceInline]
+    private void _checkIndex(int index, NativeString format)
+    {
+        _debugCheck(index >= 0 && index < _count, format, index, _count);
     }
 
     /// Give the list an array that no other list shares and that has room for at least
@@ -260,11 +311,23 @@ public struct Dictionary<K : IHashable, V>
     /// Return the number of entries.
     public int getCount() { return _keys.getCount(); }
 
-    /// Return the key of entry `index`.
-    public K getKey(int index) { return _keys[index]; }
+    /// Return the key of entry `index`, which must be at least zero and below `getCount()`.
+    public K getKey(int index)
+    {
+        _checkEntryNumber(
+            index,
+            "`Dictionary.getKey` was called with entry %d, which is out of range for count %d");
+        return _keys[index];
+    }
 
-    /// Return the value of entry `index`.
-    public V getValue(int index) { return _values[index]; }
+    /// Return the value of entry `index`, which must be at least zero and below `getCount()`.
+    public V getValue(int index)
+    {
+        _checkEntryNumber(
+            index,
+            "`Dictionary.getValue` was called with entry %d, which is out of range for count %d");
+        return _values[index];
+    }
 
     /// Return whether the dictionary has an entry for `key`.
     public bool containsKey(K key) { return _findEntry(key, key.getHashCode()) >= 0; }
@@ -282,7 +345,12 @@ public struct Dictionary<K : IHashable, V>
     /// writing it adds an entry when there is none.
     public __subscript(K key) -> V
     {
-        get { return _values[_findEntry(key, key.getHashCode())]; }
+        get
+        {
+            let entry = _findEntry(key, key.getHashCode());
+            _debugCheck(entry >= 0, "`Dictionary` was read at a key that it has no entry for");
+            return _values[entry];
+        }
         set
         {
             let hash = key.getHashCode();
@@ -345,6 +413,14 @@ public struct Dictionary<K : IHashable, V>
         _values.clear();
         _hashes.clear();
         _slots.clear();
+    }
+
+    /// Check that `index` is the number of an entry, in a program that is compiled with debug
+    /// information. `format` is the message of the operation, as `_debugCheck` takes it.
+    [ForceInline]
+    private void _checkEntryNumber(int index, NativeString format)
+    {
+        _debugCheck(index >= 0 && index < getCount(), format, index, getCount());
     }
 
     /// Return the number of the entry of `key`, whose hash code is `hash`, or -1 when there is

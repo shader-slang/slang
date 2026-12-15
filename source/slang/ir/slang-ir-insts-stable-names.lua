@@ -921,5 +921,6 @@ return {
 	["getRuntimeArrayObjectCount"] = 949,
 	["getRuntimeArrayObjectElementPtr"] = 950,
 	["isUniquelyReferenced"] = 951,
-	["takeRuntimeArrayObjectElement"] = 952
+	["takeRuntimeArrayObjectElement"] = 952,
+	["IsDebugInfoEnabled"] = 953
 }

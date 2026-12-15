@@ -2322,6 +2322,12 @@ __generic<T>
 __intrinsic_op($(kIROp_IsUniquelyReferenced))
 bool __isUniquelyReferenced(__ref Optional<RuntimeArrayObject<T>> array);
 
+/// Return whether the program is being compiled with debug information (`-g`). Library code
+/// guards the run-time checks that only a debug build performs with it, and a build without
+/// debug information contains no code for a check that is guarded this way.
+__intrinsic_op($(kIROp_IsDebugInfoEnabled))
+bool __isDebugInfoEnabled();
+
 //@public:
 
 extension half : IRangedValue
