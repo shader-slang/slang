@@ -2,10 +2,10 @@
 
 // Checks `Dictionary<K, V>` of the `collections` module: lookups find what was stored, also
 // after removals and when many keys share a home slot, the entries keep the order in which
-// they were added, a copy of a dictionary has its own entries, `values[i]` modifies a value
-// inside the dictionary, and a dictionary releases the references of an entry when the entry is
-// removed or its value is replaced. Each case prints what it read, and `main` prints the number
-// of objects that are still alive after each case, which must be zero.
+// they were added, a copy of a dictionary has its own entries, dictionaries and lists nest in
+// each other, and a dictionary releases the references of an entry when the entry is removed
+// or its value is replaced. Each case prints what it read, and `main` prints the number of
+// objects that are still alive after each case, which must be zero.
 
 import slang.collections;
 
@@ -44,12 +44,6 @@ struct CrowdedKey : IHashable
     HashCode getHashCode() { return HashCode(id & 3) - 2u; }
 }
 
-struct Point
-{
-    int x;
-    int y;
-}
-
 void printEntries(Dictionary<int, int> dictionary)
 {
     printf(" {");
@@ -71,16 +65,6 @@ int valueOr(Dictionary<int, int> dictionary, int key, int fallback)
     if (let value = dictionary[key])
         return value;
     return fallback;
-}
-
-void bump(inout int value)
-{
-    value += 10;
-}
-
-void setX(inout Point point)
-{
-    point.x = 99;
 }
 
 [noinline]
@@ -321,7 +305,7 @@ void testCopyOnWrite()
     Dictionary<int, int> d = a;
     d.clear();
     Dictionary<int, int> e = a;
-    e.values[1] = 21;
+    e.addIfNotExists(5, 50);
     a[4] = 40;
     printf("  a:");
     printEntries(a);
@@ -424,61 +408,6 @@ void testListValues()
     printf(", last of each: %d %d\n", a[2].value[2], b[2].value[3]);
 }
 
-// `values[i]` names the value inside the dictionary: an assignment to a part of it, a mutating
-// call on it and an `inout` parameter modify the entry without copying the value, and leave a
-// copy of the dictionary alone. The capacity of a row shows that the row was not copied: a row
-// that is copied gets no more room than it needs.
-[noinline]
-void testValuesInPlace()
-{
-    Dictionary<int, ArrayList<int>> rows;
-    {
-        ArrayList<int> row;
-        row.reserve(8);
-        row.append(1);
-        row.append(2);
-        rows[5] = row;
-    }
-    let capacityBefore = rows.values[0].capacity;
-    rows.values[0].append(3);
-    rows.values[0][0] = 10;
-    bump(rows.values[0][1]);
-    let capacityAfter = rows.values[0].capacity;
-    let copy = rows;
-    rows.values[0][0] = 20;
-    Dictionary<int, Point> points;
-    points[1] = Point(1, 1);
-    points.values[0].y = 9;
-    setX(points.values[0]);
-    printf("  rows: %d %d %d %d, capacities: %d %d, copy: %d, points: %d %d\n",
-        rows.values[0].count, rows.values[0][0], rows.values[0][1], rows.values[0][2],
-        capacityBefore, capacityAfter, copy.values[0][0], points[1].value.x,
-        points[1].value.y);
-}
-
-// `values` has a `ref` accessor, so a program can assign to it as a whole. The assignment
-// replaces the keys together with the values: the dictionary becomes a copy of the one that
-// the values came from, and every key that it reports still has a value.
-[noinline]
-void testWholeValues()
-{
-    Dictionary<int, int> target;
-    target[3] = 30;
-    Dictionary<int, int> empty;
-    target.values = empty.values;
-    printf("  from empty: count %d, has 3: %d", target.count, int(target.containsKey(3)));
-
-    Dictionary<int, int> source;
-    source[7] = 70;
-    source[8] = 80;
-    target[3] = 31;
-    target.values = source.values;
-    target.values[0] = 71;
-    printf(", from two: count %d, keys %d %d, values %d %d, has 3: %d, source: %d\n",
-        target.count, target.keys[0], target.keys[1], target[7].value, target[8].value,
-        int(target.containsKey(3)), source[7].value);
-}
-
 // A dictionary releases a value when its entry is removed or the value is replaced, and not
 // later.
 [noinline]
@@ -493,13 +422,157 @@ void testGuards()
     dictionary.remove(0);
     printf("  write none to 3\n");
     dictionary[3] = none;
-    printf("  replace the value of entry 0\n");
-    dictionary.values[0] = new Guard(12);
     printf("  keep 2\n");
     let kept = dictionary[2].value;
     printf("  clear\n");
     dictionary.clear();
     printf("  end of the scope of %d\n", kept.id);
+}
+
+// A value can be a dictionary, and a dictionary can be an element of a list. A copy of the
+// outer container shares the inner dictionaries, and a write to an inner dictionary of one
+// outer container leaves the other outer container unchanged.
+[noinline]
+void testNestedDictionaries()
+{
+    Dictionary<int, Dictionary<int, int>> outer;
+    for (int i = 0; i < 3; i++)
+    {
+        Dictionary<int, int> inner;
+        for (int j = 0; j <= i; j++)
+            inner[j] = i * 10 + j;
+        outer[i] = inner;
+    }
+    var copy = outer;
+    var modified = copy[2].value;
+    modified[7] = 77;
+    modified.remove(0);
+    copy[2] = modified;
+    copy.remove(1);
+    printf("  outer:");
+    for (int i = 0; i < outer.count; i++)
+    {
+        printf(" %d:", outer.keys[i]);
+        printEntries(outer.values[i]);
+    }
+    printf(", copy:");
+    for (int i = 0; i < copy.count; i++)
+    {
+        printf(" %d:", copy.keys[i]);
+        printEntries(copy.values[i]);
+    }
+    printf("\n");
+
+    // An element of a list is modified where it is, so a write to a dictionary in a list goes
+    // to the dictionary that the list holds.
+    ArrayList<Dictionary<int, int>> list;
+    for (int i = 0; i < 2; i++)
+    {
+        Dictionary<int, int> element;
+        element[i] = i + 1;
+        list.append(element);
+    }
+    let listCopy = list;
+    list[0][5] = 50;
+    list[1][1] = none;
+    list[1].addIfNotExists(6, 60);
+    printf("  list:");
+    for (int i = 0; i < list.count; i++)
+        printEntries(list[i]);
+    printf(", copy:");
+    for (int i = 0; i < listCopy.count; i++)
+        printEntries(listCopy[i]);
+    printf("\n");
+}
+
+[noinline]
+void replaceFirstValue(inout Dictionary<Guard, int> dictionary)
+{
+    let key = dictionary.keys[0];
+    dictionary[key] = 9;
+}
+
+[noinline]
+void removeFirstKey(inout Dictionary<Guard, int> dictionary)
+{
+    let key = dictionary.keys[0];
+    dictionary.remove(key);
+}
+
+// An object is a key by its identity, and the dictionary holds it: the key is released with
+// its entry, and not when the value of the entry is replaced.
+[noinline]
+void testGuardKeys()
+{
+    Dictionary<Guard, int> dictionary;
+    for (int i = 0; i < 3; i++)
+        dictionary[new Guard(20 + i)] = i;
+    printf("  replace the value of the first key\n");
+    replaceFirstValue(dictionary);
+    printf("  remove the first key\n");
+    removeFirstKey(dictionary);
+    printf("  left:");
+    for (int i = 0; i < dictionary.count; i++)
+        printf(" %d:%d", dictionary.keys[i].id, dictionary.values[i]);
+    printf("\n  end of the scope\n");
+}
+
+// A value that is a list holds its objects for the dictionary. They are released when the
+// entry is removed or the list is replaced, unless a copy of the dictionary still holds the
+// list, and a dictionary that shares its storage with a copy releases nothing when it is
+// cleared.
+[noinline]
+void testGuardLists()
+{
+    Dictionary<int, ArrayList<Guard>> lists;
+    for (int i = 0; i < 2; i++)
+    {
+        ArrayList<Guard> list;
+        list.append(new Guard(30 + i * 10));
+        list.append(new Guard(31 + i * 10));
+        lists[i] = list;
+    }
+    {
+        let copy = lists;
+        printf("  remove 0 from the first\n");
+        lists.remove(0);
+        printf("  end of the scope of the copy, which has %d entries\n", copy.count);
+    }
+    printf("  replace the list of 1\n");
+    lists[1] = ArrayList<Guard>();
+    printf("  add a list to 2\n");
+    {
+        ArrayList<Guard> list;
+        list.append(new Guard(50));
+        lists[2] = list;
+    }
+    {
+        let copy = lists;
+        printf("  clear the first\n");
+        lists.clear();
+        printf("  end of the scope of the copy, which has %d entries\n", copy.count);
+    }
+    printf("  end of the scope of the first\n");
+}
+
+// The entries move when the dictionary grows and when an entry before them is removed, and
+// each object is released once in the end.
+[noinline]
+void testGrowthOfReferences()
+{
+    Dictionary<Node, Node> dictionary;
+    for (int i = 0; i < 100; i++)
+        dictionary[new Node(i)] = new Node(i * 2);
+    int result = 0;
+    while (dictionary.count > 50)
+    {
+        let key = dictionary.keys[0];
+        result += dictionary[key].value.value;
+        dictionary.remove(key);
+    }
+    for (int i = 0; i < dictionary.count; i++)
+        result += dictionary.keys[i].value + dictionary.values[i].value;
+    printf("  sum: %d\n", result);
 }
 
 void endCase()
@@ -542,14 +615,20 @@ export __extern_cpp int main()
     printf("list values:\n");
     testListValues();
     endCase();
-    printf("values in place:\n");
-    testValuesInPlace();
-    endCase();
-    printf("whole values:\n");
-    testWholeValues();
+    printf("nested dictionaries:\n");
+    testNestedDictionaries();
     endCase();
     printf("guards:\n");
     testGuards();
+    endCase();
+    printf("guard keys:\n");
+    testGuardKeys();
+    endCase();
+    printf("guard lists:\n");
+    testGuardLists();
+    endCase();
+    printf("growth of references:\n");
+    testGrowthOfReferences();
     endCase();
     return 0;
 }

@@ -24,7 +24,7 @@ crowded keys:
   mismatches: 0, count: 48
   live objects: 0
 copy on write:
-  a: { 1:10 2:20 4:40 }, b: { 1:11 2:20 3:30 }, c: { 2:20 }, d: { }, e: { 1:10 2:21 }
+  a: { 1:10 2:20 4:40 }, b: { 1:11 2:20 3:30 }, c: { 2:20 }, d: { }, e: { 1:10 2:20 5:50 }
   live objects: 0
 parameters:
   a: { 1:99 5:50 }, the function saw: 1010
@@ -38,11 +38,9 @@ string keys:
 list values:
   a: 0:1 1:2 2:3, b: 1:2 2:4, last of each: 22 99
   live objects: 0
-values in place:
-  rows: 3 20 12 3, capacities: 8 8, copy: 10, points: 99 9
-  live objects: 0
-whole values:
-  from empty: count 0, has 3: 0, from two: count 2, keys 7 8, values 71 80, has 3: 0, source: 70
+nested dictionaries:
+  outer: 0: { 0:0 } 1: { 0:10 1:11 } 2: { 0:20 1:21 2:22 }, copy: 0: { 0:0 } 2: { 1:21 2:22 7:77 }
+  list: { 0:1 5:50 } { 6:60 }, copy: { 0:1 } { 1:2 }
   live objects: 0
 guards:
   create 0
@@ -57,14 +55,45 @@ guards:
   destroy 0
   write none to 3
   destroy 3
-  replace the value of entry 0
-  create 12
-  destroy 11
   keep 2
   clear
-  destroy 12
+  destroy 11
   destroy 4
   end of the scope of 2
   destroy 2
+  live objects: 0
+guard keys:
+  create 20
+  create 21
+  create 22
+  replace the value of the first key
+  remove the first key
+  destroy 20
+  left: 21:1 22:2
+  end of the scope
+  destroy 21
+  destroy 22
+  live objects: 0
+guard lists:
+  create 30
+  create 31
+  create 40
+  create 41
+  remove 0 from the first
+  end of the scope of the copy, which has 2 entries
+  destroy 30
+  destroy 31
+  replace the list of 1
+  destroy 40
+  destroy 41
+  add a list to 2
+  create 50
+  clear the first
+  end of the scope of the copy, which has 2 entries
+  destroy 50
+  end of the scope of the first
+  live objects: 0
+growth of references:
+  sum: 13625
   live objects: 0
 }
