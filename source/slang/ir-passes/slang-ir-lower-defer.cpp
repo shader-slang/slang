@@ -339,9 +339,13 @@ struct DeferLoweringContext : InstPassBase
 
             // The scope of the `defer` ends at the position where it began, which is this one
             // for the first `defer` of a scope. The code behind the `defer` has one more
-            // pending `defer`. The original body stays behind as unreachable code.
+            // pending `defer`.
             nameBlock(defer->getScopeBlock(), pendingDefer);
             pendingDeferOfBlock.set(mergeBlock, pendingDefers.getCount() - 1);
+
+            // The original body stays behind as unreachable code. We leave it to dead code
+            // elimination, because code of the body that control never reaches, such as the
+            // statements behind a `break`, can still branch to the blocks that we would remove.
             defer->removeAndDeallocate();
             builder.setInsertInto(block);
             builder.emitBranch(mergeBlock);
