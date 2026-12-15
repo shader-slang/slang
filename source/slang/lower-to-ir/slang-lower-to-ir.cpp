@@ -3334,6 +3334,10 @@ void addVarDecorations(IRGenContext* context, IRInst* inst, Decl* decl)
         {
             builder->addSimpleDecoration<IRPreciseDecoration>(inst);
         }
+        else if (as<VkInvariantAttribute>(mod))
+        {
+            builder->addSimpleDecoration<IRVkInvariantDecoration>(inst);
+        }
         else if (auto formatAttr = as<FormatAttribute>(mod))
         {
             builder->addFormatDecoration(inst, formatAttr->format);

@@ -4548,6 +4548,11 @@ attribute_syntax[vk_constant_id(location: int)] : VkConstantIdAttribute;
 __attributeTarget(VarDeclBase)
 attribute_syntax [vk_location(location : int)] : GLSLLocationAttribute;
 
+/// Mark a shader output, such as `SV_Position`, as invariant. Emits the SPIR-V `Invariant`
+/// decoration, like GLSL's `invariant gl_Position;`.
+__attributeTarget(VarDeclBase)
+attribute_syntax [vk_invariant] : VkInvariantAttribute;
+
 /// Declare the Vulkan binding index of a global variable.
 __attributeTarget(VarDeclBase)
 attribute_syntax [vk_index(index : int)] : GLSLIndexAttribute;

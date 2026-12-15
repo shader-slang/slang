@@ -1467,6 +1467,15 @@ class VulkanCallablePayloadInAttribute : public Attribute
     FIDDLE() int location;
 };
 
+// `[vk::invariant]` attribute: requests the SPIR-V `Invariant` decoration on an output
+// variable such as a vertex shader's `SV_Position`, so that identical inputs and code
+// produce bit-identical results across pipelines.
+FIDDLE()
+class VkInvariantAttribute : public Attribute
+{
+    FIDDLE(...)
+};
+
 // A `[__vulkanHitAttributes]` attribute, which is used in the
 // core module implementation to indicate that a variable
 // actually represents the output interface for a Vulkan
