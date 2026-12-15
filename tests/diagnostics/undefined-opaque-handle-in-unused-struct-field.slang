@@ -1,6 +1,7 @@
 // An unread texture field must not turn the warning about the unwritten argument into an error.
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target spirv -entry main -stage compute
 
+// Mix a texture with ordinary data; the texture must remain unread in this test.
 struct SampleArgs
 {
     Texture2D<float4> texture;

@@ -18,6 +18,7 @@
 Texture2D<float4> gTexture;
 RWStructuredBuffer<float4> outputBuffer;
 
+// Exercise a direct texture field alongside ordinary data passed to a callee.
 struct SampleArgs
 {
     Texture2D<float4> texture;
@@ -41,6 +42,8 @@ void passStruct()
 //CHECK:                      ^ use of uninitialized variable 'args'
 }
 
+// Leave the parameter group unused while the callee replaces the ordinary weight.
+// Its element type contains a texture, so recursive resource containment is exercised too.
 struct ArgsWithConstantBuffer
 {
     ConstantBuffer<SampleArgs> constants;

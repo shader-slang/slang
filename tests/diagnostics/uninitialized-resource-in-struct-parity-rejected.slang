@@ -60,6 +60,7 @@ cbuffer Settings
     uint textureIndex;
 };
 
+// Supply one undefined texture to an array that also contains a bound texture.
 struct TextureArgs
 {
     Texture2D<float4> texture;
@@ -106,6 +107,7 @@ void copyStruct()
     outputBuffer[0] = textures[textureIndex].Load(int3(0));
 }
 
+// Pass an undefined texture array through an aggregate with an ordinary data field.
 struct ArrayArgs
 {
     Texture2D<float4> textures[2];

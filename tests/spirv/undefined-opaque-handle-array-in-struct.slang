@@ -32,6 +32,7 @@ cbuffer Settings
     uint useArgs;
 };
 
+// Sample the undefined local array when useArgs != 0; otherwise sample gTexture.
 [numthreads(1, 1, 1)]
 void sampleArrayOnTakenPath()
 {
@@ -42,12 +43,14 @@ void sampleArrayOnTakenPath()
     outputBuffer[0] = r;
 }
 
+// Separate the texture array from ordinary data when legalizing an undefined aggregate.
 struct ArrayArgs
 {
     Texture2D<float4> textures[2];
     float4 scale;
 };
 
+// Sample the undefined array field when useArgs != 0; otherwise sample gTexture.
 [numthreads(1, 1, 1)]
 void sampleArrayFieldOnTakenPath()
 {

@@ -102,12 +102,14 @@ cbuffer Settings
     uint useArgs;
 };
 
+// Pair a texture with ordinary data to exercise resource splitting.
 struct TextureArgs
 {
     Texture2D<float4> texture;
     float4 scale;
 };
 
+// Pair a structured buffer with ordinary data to exercise buffer splitting.
 struct BufferArgs
 {
     StructuredBuffer<float4> values;
@@ -200,17 +202,20 @@ void readBufferStruct()
 //CHECK:                        ^ use of uninitialized variable 'args'
 }
 
+// Provide the ordinary element data read through either kind of parameter group.
 struct Scale
 {
     float4 value;
 };
 
+// Keep the constant-buffer field separate from the aggregate's ordinary weight.
 struct ConstantBufferArgs
 {
     ConstantBuffer<Scale> constants;
     float4 weight;
 };
 
+// Keep the parameter-block field separate from the aggregate's ordinary weight.
 struct ParameterBlockArgs
 {
     ParameterBlock<Scale> block;

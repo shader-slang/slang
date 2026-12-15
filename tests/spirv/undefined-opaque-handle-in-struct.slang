@@ -33,6 +33,7 @@ cbuffer Settings
     uint useArgs;
 };
 
+// Separate the sampling handles from their ordinary scale when legalizing an undefined aggregate.
 struct SampleArgs
 {
     Texture2D<float4> texture;
@@ -68,6 +69,7 @@ void passToCalleeThatReplacesHandles()
     outputBuffer[0] = sampleWithArgs(gTexture, gSampler, args);
 }
 
+// Sample the undefined texture field when useArgs != 0; otherwise sample gTexture.
 [numthreads(1, 1, 1)]
 void sampleFieldOnTakenPath()
 {
@@ -85,6 +87,8 @@ struct OuterArgs
     float2 uv;
 };
 
+// Sample the nested handles at outer.uv when useArgs != 0; otherwise sample gTexture at zero.
+// The conditional branch exercises undefined arguments in this compile-only test.
 [noinline]
 float4 sampleNested(OuterArgs outer)
 {
@@ -100,13 +104,14 @@ void passNestedToCallee()
     outputBuffer[0] = sampleNested(outer);
 }
 
-// A struct whose `ConstantBuffer` field has an element type that holds a texture.
+// Provide the texture-containing element type stored in a constant buffer.
 struct TextureAndScale
 {
     Texture2D<float4> texture;
     float4 scale;
 };
 
+// Pair a constant buffer whose element contains a texture with an ordinary weight.
 struct ArgsWithConstantBuffer
 {
     ConstantBuffer<TextureAndScale> constants;
@@ -125,6 +130,7 @@ void readFieldBesideConstantBuffer()
     outputBuffer[0] = getWeight(args) + gTexture.SampleLevel(gSampler, float2(0), 0);
 }
 
+// Sample through the undefined constant-buffer field when useArgs != 0; otherwise use gTexture.
 [numthreads(1, 1, 1)]
 void sampleThroughConstantBufferOnTakenPath()
 {
@@ -140,6 +146,8 @@ cbuffer Indices
     uint argsIndex;
 };
 
+// Access a poison element of the zero-length array when useArgs != 0; otherwise use gTexture.
+// This compile-only case checks cleanup of the undefined resource access.
 [numthreads(1, 1, 1)]
 void sampleZeroLengthArrayElementOnTakenPath()
 {
@@ -150,6 +158,7 @@ void sampleZeroLengthArrayElementOnTakenPath()
     outputBuffer[0] = r;
 }
 
+// Return the bound texture and sampler with scale float4(2).
 SampleArgs makeArgs()
 {
     SampleArgs args;
@@ -159,11 +168,14 @@ SampleArgs makeArgs()
     return args;
 }
 
+// Sample the supplied texture and sampler at zero and multiply by args.scale.
 float4 sampleArgs(SampleArgs args)
 {
     return args.texture.SampleLevel(args.samplerState, float2(0), 0) * args.scale;
 }
 
+// Initialize args with the bound handles only when useArgs != 0, then pass it to the sampler.
+// The uninitialized branch exercises the compiler; this entry point is not executed.
 [numthreads(1, 1, 1)]
 void passStructWrittenOnOnePath()
 {

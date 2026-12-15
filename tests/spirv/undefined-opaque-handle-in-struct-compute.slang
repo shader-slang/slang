@@ -17,6 +17,7 @@ SamplerState gSampler;
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float4> outputBuffer;
 
+// Leave these sampling arguments uninitialized while keeping their resource-access path untaken.
 struct SampleArgs
 {
     Texture2D<float4> texture;
@@ -24,6 +25,8 @@ struct SampleArgs
     float4 scale;
 };
 
+// Sample the supplied handles with scale (1, 2, 3, 4) when flags[0] == 0.
+// The other path reads args, whose undefined handles must not be accessed by this runtime test.
 float4 sampleIfFlagged(Texture2D<float4> t, SamplerState s, SampleArgs args)
 {
     float4 r = t.SampleLevel(s, float2(0), 0) * float4(1, 2, 3, 4);
@@ -32,6 +35,8 @@ float4 sampleIfFlagged(Texture2D<float4> t, SamplerState s, SampleArgs args)
     return r;
 }
 
+// With the initialized test inputs (flags[0] == 0 and a unit texture), write (1, 2, 3, 4)
+// and (1, 1, 1, 1) to the two output elements without reading the undefined sampling arguments.
 [numthreads(1, 1, 1)]
 void computeMain()
 {
