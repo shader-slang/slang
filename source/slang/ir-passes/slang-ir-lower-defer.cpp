@@ -136,6 +136,9 @@ struct DeferLoweringContext : InstPassBase
         // The reverse of the order in which a depth-first search finishes the blocks has that
         // property. The search keeps its path in a list because the blocks of a function with
         // thousands of `defer`s form a chain of that length.
+
+        /// A block on the path of the search, and the operand of its terminator that the search
+        /// looks at next when it comes back to the block.
         struct PathEntry
         {
             IRBlock* block;

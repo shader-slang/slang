@@ -46,6 +46,8 @@ int loopThatAlwaysLeaves(int how)
     return 201;
 }
 
+// Prints `test<i>` and returns whether `i` is below `count`. As the condition of a loop, it
+// shows in the output when the loop evaluates its condition.
 bool below(int i, int count)
 {
     printf(" test%d", i);
@@ -183,11 +185,13 @@ int switchExits(int which)
 
 // ## Errors
 
+// The error that the cases below throw and catch.
 enum Failure
 {
     Bad
 }
 
+// Throws `Failure.Bad` when `doFail` is true.
 void fail(bool doFail) throws Failure
 {
     if (doFail)
@@ -215,7 +219,8 @@ int doCatch(bool doFail)
 }
 
 // A handler without a parameter takes every error, so the call that fails branches to the
-// handler on one side of a conditional branch, and the deferred code runs on that side only.
+// handler on one side of a conditional branch. The deferred code of that exit runs on that
+// side only, before the handler; without an error it runs at the end of the body.
 int doCatchAll(bool doFail, int count)
 {
     do

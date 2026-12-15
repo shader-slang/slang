@@ -9140,9 +9140,11 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         catchHandler.prev = context->catchHandler;
         context->catchHandler = &catchHandler;
 
-        // The tryBody does not need a scope of its own here. A `defer` in it runs
-        // when control leaves the body, at the end of the body or in front of the
-        // handler, because both places branch to a label of one of the two loops.
+        // We add no scope for the tryBody here, because the body of a `do` is a block
+        // statement and has a scope of its own. A `defer` in it runs at the end of
+        // that block, or in front of the handler when an error leaves the block: the
+        // handler starts at `bodyBreakLabel`, which `bodyLoop` names from outside the
+        // block.
         lowerStmt(context, stmt->tryBody);
 
         // Put break; at the end of the body if there's nothing else there yet.

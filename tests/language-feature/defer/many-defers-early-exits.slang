@@ -6,11 +6,11 @@
 // order of the events.
 //
 // The pass that lowers `defer` copies the body of each `defer` in front of every exit of its
-// scope that lies behind the statement, and a local variable of a class type is a `defer` to
-// it. An exit gets the bodies of all `defer`s that are pending there, so the cases have many
-// `defer`s in one scope with exits between them, bodies with control flow between bodies of
-// one statement, nested scopes, loops, `switch`, errors, and `defer`s inside the body of a
-// `defer`.
+// scope that lies behind the statement. A local variable of a class type reaches the pass as
+// a `defer` too, whose body marks the end of the scope of the variable. An exit gets the
+// bodies of all `defer`s that are pending there, so the cases have many `defer`s in one scope
+// with exits between them, bodies with control flow next to bodies that are one statement,
+// nested scopes, loops, `switch`, errors, and `defer`s inside the body of a `defer`.
 
 // ## `defer` statements
 
