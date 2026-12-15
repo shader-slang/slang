@@ -1,14 +1,14 @@
 // `ref` accessors are a core-module mechanism: a definition desugars into a
 // function that returns a reference, which most targets cannot express, so
 // user code that defines one can produce invalid SPIR-V/HLSL (issue #9636).
-// They are gated behind '-experimental-feature' the same way the `ref` keyword
-// itself is. Accessors without a body (the intrinsic form used by the core and
-// standard modules) are unaffected.
+// They are gated behind '-experimental-feature'. Accessors without a body (the
+// intrinsic form used by the core and standard modules) are unaffected.
 //
 //TEST:SIMPLE(diag=CHECK):
 
 RWStructuredBuffer<int> outputBuffer;
 
+// A body-bearing property `ref` accessor: exercises the feature gate.
 struct Test
 {
     int val;
