@@ -77,8 +77,13 @@ Expr* SemanticsContext::ExprLocalScope::wrapWithBindings(Expr* expr)
     // A scope wraps only one expression, so the inner-most binding has no body yet.
     SLANG_ASSERT(!m_innerMostBinding->body);
 
+    // The bindings evaluate to `expr`, so they have its type, and a diagnostic about the
+    // wrapped expression, such as a type mismatch, is reported at the location of `expr`.
     for (auto binding = m_outerMostBinding; binding; binding = as<LetExpr>(binding->body))
+    {
         binding->type = expr->type;
+        binding->loc = expr->loc;
+    }
     m_innerMostBinding->body = expr;
     return m_outerMostBinding;
 }
@@ -177,97 +182,29 @@ Expr* SemanticsVisitor::moveTemp(Expr* const& expr, F const& func)
     return result;
 }
 
-/// Return the body of `stmt` if `stmt` is a loop, which runs its body repeatedly, or a `defer`
-/// statement, which runs its body later than where it appears. Return null otherwise.
-static Stmt* getRepeatedOrDeferredBody(Stmt* stmt)
-{
-    if (auto forStmt = as<ForStmt>(stmt))
-        return forStmt->statement;
-    if (auto whileStmt = as<WhileStmt>(stmt))
-        return whileStmt->statement;
-    if (auto doWhileStmt = as<DoWhileStmt>(stmt))
-        return doWhileStmt->statement;
-    if (auto compileTimeForStmt = as<CompileTimeForStmt>(stmt))
-        return compileTimeForStmt->body;
-    if (auto deferStmt = as<DeferStmt>(stmt))
-        return deferStmt->statement;
-    return nullptr;
-}
-
-/// Return whether `varDecl` is known to still hold the value that its declaration gave it
-/// whenever the code that is being checked runs.
-bool SemanticsVisitor::isVarKnownToHoldInitialValue(VarDecl* varDecl)
-{
-    // A global or `static` variable keeps what any function, or an earlier call of this
-    // function, assigned to it, so only a local variable of this call qualifies.
-    if (!isLocalVar(varDecl) || varDecl->hasModifier<HLSLStaticModifier>())
-        return false;
-
-    // The function wrote the variable earlier in its body.
-    if (varDecl->hasModifier<VarReassignedModifier>())
-        return false;
-
-    // The pattern of an `expand` expression runs once for every element of the pack, so a use
-    // in the pattern runs again after a write in the pattern that follows it in the source.
-    if (m_parentExpandExpr)
-        return false;
-
-    // Consider:
-    //
-    //     IFoo d = first();
-    //     while (d.hasNext())
-    //         d = d.next();
-    //
-    // We check `d.hasNext()` before the assignment, but from the second iteration on it runs
-    // after the assignment. Likewise, the body of a `defer` statement runs after the code that
-    // follows the statement. Code inside a loop or a `defer` body can therefore only rely on a
-    // variable that the body declares, which nothing has written yet whenever the body runs.
-    for (auto outerStmtInfo = m_outerStmts; outerStmtInfo; outerStmtInfo = outerStmtInfo->next)
-    {
-        if (auto body = getRepeatedOrDeferredBody(outerStmtInfo->stmt))
-        {
-            // The parser gives such a body a block of its own (see `parseControlFlowBody`),
-            // and a body that is not a block declares no variable.
-            auto bodyBlock = as<BlockStmt>(body);
-            return bodyBlock && varDecl->isChildOf(bodyBlock->scopeDecl);
-        }
-    }
-    return true;
-}
-
 /// Execute `func` on a variable with the value of `expr`.
 ///
-/// If `expr` is just a reference to a variable that holds one value for as long as it is
-/// used, then this will use the existing variable. Otherwise it will create a new variable
-/// to hold `expr`, using `moveTemp()`.
-///
-/// A `let` variable always qualifies. A `var` variable qualifies while it is known to hold
-/// its initial value; see `isVarKnownToHoldInitialValue`. All the accesses that use the
-/// variable itself open the same `ExtractExistentialType`, so that an associated type such
-/// as `obj.Element` is one type across them, as in `obj.Element e = obj.get(); obj.set(e);`.
-/// See https://github.com/shader-slang/slang/issues/10004.
-///
-/// We mark a `var` variable that we use in this way with `ExistentialOpenedOnVarModifier`,
-/// which tells lowering to compute that type from the initial value of the variable.
+/// If `expr` is just a reference to an immutable (e.g., `let`) variable
+/// then this might use the existing variable. Otherwise it will create
+/// a new variable to hold `expr`, using `moveTemp()`.
 ///
 template<typename F>
 Expr* SemanticsVisitor::maybeMoveTemp(Expr* const& expr, F const& func)
 {
+    // We do not use a mutable variable directly, because it can hold a value of another
+    // concrete type each time the program reads it: `obj.get()` and `obj.set(x)` on a
+    // `var obj` each open the value that `obj` holds at that point.
+    //
+    // TODO: Eventually this operation could consider any case where the
+    // input `expr` names an immutable "path": one that starts at an
+    // immutable binding and follows a (possibly empty) chain of accesses
+    // to immutable members.
+
     if (auto varExpr = as<VarExpr>(expr))
     {
         auto declRef = varExpr->declRef;
-        if (auto letDeclRef = declRef.as<LetDecl>())
-            return func(letDeclRef);
-        if (auto varDeclRef = declRef.as<VarDecl>())
-        {
-            auto varDecl = varDeclRef.getDecl();
-            if (isVarKnownToHoldInitialValue(varDecl))
-            {
-                if (!varDecl->hasModifier<ExistentialOpenedOnVarModifier>())
-                    addModifier(varDecl, m_astBuilder->create<ExistentialOpenedOnVarModifier>());
-                return func(varDeclRef);
-            }
-        }
+        if (auto varDeclRef = declRef.as<LetDecl>())
+            return func(varDeclRef);
     }
 
     return moveTemp(expr, func);
@@ -3951,28 +3888,6 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
         getSink()->diagnose(Diagnostics::AttemptingToAssignToConstVariable{.expr = expr});
 }
 
-/// Record that the function writes the local variable that `expr` names, if it names one.
-/// `expr` is the left side of an assignment, an argument for a parameter that the callee
-/// can write, or the operand of `__getAddress`.
-void SemanticsVisitor::markVarAsReassigned(Expr* expr)
-{
-    while (auto parenExpr = as<ParenExpr>(expr))
-        expr = parenExpr->base;
-    auto varExpr = as<VarExpr>(expr);
-    if (!varExpr)
-        return;
-
-    // Only a local variable is opened in place (see `isVarKnownToHoldInitialValue`), so no
-    // other variable needs the mark. A global variable can also belong to a module that
-    // outlives this compile (e.g. `gl_Position` in the GLSL module), which must not refer to
-    // a modifier that this compile allocated.
-    auto varDecl = varExpr->declRef.getDecl();
-    if (!isLocalVar(varDecl))
-        return;
-    if (!varDecl->hasModifier<VarReassignedModifier>())
-        addModifier(varDecl, m_astBuilder->create<VarReassignedModifier>());
-}
-
 Expr* SemanticsVisitor::checkAssignWithCheckedOperands(AssignExpr* expr)
 {
     if (expr->right->type.isWriteOnly)
@@ -3986,8 +3901,6 @@ Expr* SemanticsVisitor::checkAssignWithCheckedOperands(AssignExpr* expr)
     }
     auto right = maybeOpenRef(expr->right);
     expr->right = coerce(CoercionSite::Assignment, type, right, getSink());
-
-    markVarAsReassigned(expr->left);
 
     if (!expr->left->type.isLeftValue)
     {
@@ -4575,11 +4488,6 @@ Expr* SemanticsVisitor::CheckInvokeExprWithCheckedOperands(InvokeExpr* expr)
                         as<RefReadOnlyParamType>(paramType) != nullptr;
                     if (argExpr)
                     {
-                        // The callee can write its argument, as an assignment would.
-                        if (doesParamPassingModeIndicateWritableStorage(
-                                funcType->getParamPassingMode(pp)))
-                            markVarAsReassigned(argExpr);
-
                         if (!argExpr->type.isLeftValue && !(acceptsReadOnlyMemoryLocation &&
                                                             argExpr->type.isReadOnlyMemoryLocation))
                         {
@@ -8010,11 +7918,7 @@ Expr* SemanticsExprVisitor::visitAddressOfExpr(AddressOfExpr* expr)
     {
         getSink()->diagnose(Diagnostics::InvalidAddressOf{.location = expr->loc});
         expr->type = m_astBuilder->getErrorType();
-        return expr;
     }
-
-    // The program can write the variable through the pointer from here on.
-    markVarAsReassigned(expr->arg);
     return expr;
 }
 

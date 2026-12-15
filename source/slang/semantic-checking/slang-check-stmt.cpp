@@ -316,8 +316,7 @@ void SemanticsStmtVisitor::visitDoWhileStmt(DoWhileStmt* stmt)
     checkModifiers(stmt);
     WithOuterStmt subContext(this, stmt);
 
-    // The loop evaluates its condition on every iteration, so the condition is inside the loop.
-    subContext.checkConditionClause(stmt->condition);
+    checkConditionClause(stmt->condition);
     subContext.checkStmt(stmt->statement);
     checkLoopInDifferentiableFunc(stmt);
 }
@@ -329,16 +328,14 @@ void SemanticsStmtVisitor::visitForStmt(ForStmt* stmt)
     checkModifiers(stmt);
     checkStmt(stmt->initialStatement);
 
-    // The loop evaluates its predicate and its side-effect expression on every iteration, so
-    // they are inside the loop, unlike the initial statement.
     if (stmt->predicateExpression)
     {
-        stmt->predicateExpression = subContext.checkPredicateExpr(stmt->predicateExpression);
+        stmt->predicateExpression = checkPredicateExpr(stmt->predicateExpression);
     }
     if (stmt->sideEffectExpression)
     {
         // Use special context for for-loop side effect to allow comma operators without warning
-        SemanticsContext sideEffectContext = subContext.withInForLoopSideEffect();
+        SemanticsContext sideEffectContext = withInForLoopSideEffect();
         SemanticsExprVisitor subExprVisitor(sideEffectContext);
         stmt->sideEffectExpression = subExprVisitor.CheckExpr(stmt->sideEffectExpression);
 
@@ -746,8 +743,7 @@ void SemanticsStmtVisitor::visitWhileStmt(WhileStmt* stmt)
     generateUniqueIDForStmt(stmt);
     checkModifiers(stmt);
     WithOuterStmt subContext(this, stmt);
-    // The loop evaluates its condition on every iteration, so the condition is inside the loop.
-    subContext.checkConditionClause(stmt->condition);
+    checkConditionClause(stmt->condition);
     subContext.checkStmt(stmt->statement);
     checkLoopInDifferentiableFunc(stmt);
 }

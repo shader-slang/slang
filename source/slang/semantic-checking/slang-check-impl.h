@@ -1978,15 +1978,10 @@ public:
     template<typename F>
     Expr* moveTemp(Expr* const& expr, F const& func);
 
-    /// Return whether `varDecl` is known to still hold the value that its declaration gave it
-    /// whenever the code that is being checked runs.
-    bool isVarKnownToHoldInitialValue(VarDecl* varDecl);
-
     /// Execute `func` on a variable with the value of `expr`.
     ///
-    /// If `expr` is just a reference to a variable that holds one value for as long as it is
-    /// used (a `let` variable, or a `var` variable that is known to hold its initial value)
-    /// then this uses the existing variable. Otherwise it will create
+    /// If `expr` is just a reference to an immutable (e.g., `let`) variable
+    /// then this might use the existing variable. Otherwise it will create
     /// a new variable to hold `expr`, using `moveTemp()`.
     ///
     template<typename F>
@@ -4359,9 +4354,6 @@ public:
     // Check a member expr as a general member lookup.
     // This is the default/fallback behavior if the base type isn't swizzlable.
     Expr* checkGeneralMemberLookupExpr(MemberExpr* expr, Type* baseType);
-
-    /// Record that the function writes the local variable that `expr` names, if it names one.
-    void markVarAsReassigned(Expr* expr);
 
     /// Perform semantic checking of an assignment where the operands have already been checked.
     Expr* checkAssignWithCheckedOperands(AssignExpr* expr);

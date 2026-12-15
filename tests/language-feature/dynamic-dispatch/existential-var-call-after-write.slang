@@ -1,16 +1,13 @@
 //TEST:EXECUTABLE:
 
-// Checks that a call through an interface-typed variable dispatches on the value that the
-// variable holds at the call, when the function writes the variable after it first used it:
+// Checks that a call through an interface-typed `var` dispatches on the value that the
+// variable holds at the call, when the function writes the variable between two uses:
 // through an `out` or `inout` argument, through a pointer to the variable, or through a write
 // that a loop, a `defer` statement or the pattern of an `expand` runs before a use that comes
 // earlier in the source.
 //
-// The compiler opens a `var` in place, without a temporary, while the variable is known to
-// hold the value that its declaration gave it, so that `obj.Element x = obj.get();
-// obj.set(x);` agree on one type `obj.Element` (#10004). The last tests check that the type
-// stays the one of that first value, and that a variable that a loop body declares is still
-// opened in place.
+// Every access to a `var` opens the value that the variable holds at that point. The last
+// test checks that a value of an associated type keeps the type of the value it came from.
 
 interface IShape
 {
@@ -307,8 +304,6 @@ interface IContainer
 {
     associatedtype Element : IValue;
     Element get();
-    [mutating]
-    void set(Element element);
 }
 
 struct IntContainer : IContainer
@@ -316,8 +311,6 @@ struct IntContainer : IContainer
     typealias Element = IntValue;
     IntValue stored;
     IntValue get() { return stored; }
-    [mutating]
-    void set(IntValue element) { stored.value = element.value + 1; }
 }
 
 struct FloatContainer : IContainer
@@ -325,8 +318,6 @@ struct FloatContainer : IContainer
     typealias Element = FloatValue;
     FloatValue stored;
     FloatValue get() { return stored; }
-    [mutating]
-    void set(FloatValue element) { stored.value = element.value + 0.5; }
 }
 
 [noinline]
@@ -361,20 +352,6 @@ void testAssociatedTypeAfterAssignment()
     printf("associated type after assignment: %.1f %.1f\n", show(x), show(y));
 }
 
-// A variable that the body of a loop declares holds its first value until the body assigns it.
-void testAssociatedTypeInLoop()
-{
-    printf("associated type in loop:");
-    for (int k = 1; k <= 2; k++)
-    {
-        IContainer container = makeContainer(k);
-        container.Element x = container.get();
-        container.set(x);
-        printf(" %.1f", show(container.get()));
-    }
-    printf("\n");
-}
-
 export __extern_cpp int main()
 {
     testOutArgument();
@@ -397,6 +374,5 @@ export __extern_cpp int main()
     Registry.test();
     testMutatingCallInLoop();
     testAssociatedTypeAfterAssignment();
-    testAssociatedTypeInLoop();
     return 0;
 }
