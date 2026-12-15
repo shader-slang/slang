@@ -10986,6 +10986,83 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         return nullptr;
     }
 
+    // Check whether a function-like witness-table target (`FunctionDeclBase`) belongs to a
+    // member-level `GenericDecl` that has not been applied in `funcDeclRef`.
+    //
+    // A generic method or generic subscript accessor requirement is stored in the witness table
+    // via its inner `FunctionDeclBase` without applying its own member-level `GenericDecl`.
+    // Specializing only the enclosing type or extension generic still yields an unspecialized
+    // `IRGeneric`, whose IR type is `GenericKind` rather than `IRFuncType`.
+    //
+    // An `AccessorDecl` (`get`/`set`/`ref`) lives inside its owning `SubscriptDecl` or
+    // `PropertyDecl` (enforced by `validateDeclNesting`), so we step up once from an accessor to
+    // its owning member declaration before checking whether its immediate parent is an unapplied
+    // `GenericDecl`. Non-generic methods inside a generic container (`struct S<T> : I`) have the
+    // container (`StructDecl`) as their immediate parent, and non-generic interface default
+    // methods have an already-applied `InterfaceDefaultImplDecl`, so both return `false`.
+    static bool hasUnappliedMemberGeneric(DeclRef<FunctionDeclBase> funcDeclRef)
+    {
+        Decl* memberDecl = funcDeclRef.getDecl();
+        if (as<AccessorDecl>(memberDecl))
+            memberDecl = memberDecl->parentDecl;
+
+        if (auto genericParent = memberDecl ? as<GenericDecl>(memberDecl->parentDecl) : nullptr)
+            return !SubstitutionSet(funcDeclRef).findGenericAppDeclRef(genericParent);
+
+        return false;
+    }
+
+    // Lower the IR result type of a declaration referenced by a witness-table entry
+    // (`RequirementWitness::Flavor::declRef`).
+    //
+    // `emitDeclRef` attaches this type to any `IRSpecialize` or `IRLookupWitnessMethod` it
+    // creates when the satisfying declaration lives in a generic container, generic extension,
+    // or interface lookup. Consider this example:
+    //
+    //     enum MaskEnum : uint { None = 0, A = 1 }
+    //     interface IMasked { static const MaskEnum Mask; }
+    //     interface IHasA {}
+    //     extension<T : IMasked> T where optional T : IHasA
+    //     {
+    //         static const MaskEnum Mask = (T is IHasA) ? MaskEnum.A : MaskEnum.None;
+    //     }
+    //     struct MyStruct : IMasked, IHasA {}
+    //     void csMain(RWStructuredBuffer<uint> outBuf) { outBuf[0] = uint(MyStruct.Mask); }
+    //
+    // Because `Mask`'s initializer cannot be folded by the front end, conformance checking
+    // records `MyStruct : IMasked`'s `Mask` witness as a `declRef` to the specialized
+    // extension member rather than a folded `Val`. Pre-linking `peepholeOptimize` then
+    // replaces `lookupWitness` at `MyStruct.Mask` with that witness-table entry value
+    // (`IRSpecialize`), and `lowerEnumType` (which runs before `specializeModule`) inspects
+    // `value->getDataType()` on `CastEnumToInt`. Computing the concrete IR type here keeps
+    // every specialized witness-table entry properly typed.
+    IRType* lowerWitnessDeclRefType(IRGenContext* witnessContext, DeclRef<Decl> satisfyingDeclRef)
+    {
+        auto witnessBuilder = witnessContext->irBuilder;
+        auto astBuilder = witnessContext->astBuilder;
+
+        if (auto varDeclRef = satisfyingDeclRef.as<VarDeclBase>())
+            return lowerType(witnessContext, getType(astBuilder, varDeclRef));
+
+        if (auto funcDeclRef = satisfyingDeclRef.as<FunctionDeclBase>())
+        {
+            if (hasUnappliedMemberGeneric(funcDeclRef))
+                return witnessBuilder->getGenericKind();
+
+            FuncDeclBaseTypeInfo funcTypeInfo;
+            _lowerFuncDeclBaseTypeInfo(witnessContext, funcDeclRef, funcTypeInfo);
+            return funcTypeInfo.type;
+        }
+
+        // Synthesized context structs (e.g., `SynthesizedStructDecl` for autodiff) can appear as
+        // `declRef` witness entries and lower to IR type values.
+        if (as<AggTypeDecl>(satisfyingDeclRef.getDecl()))
+            return witnessBuilder->getTypeKind();
+
+        SLANG_UNEXPECTED("unhandled declaration kind in witness table entry");
+        UNREACHABLE_RETURN(nullptr);
+    }
+
     // Lower one AST witness-table entry value. A `RequirementWitness` is not always a `Val`:
     // method requirements store decl-refs, constraint requirements store witness values, and
     // associated interface bounds can store nested AST witness tables that must be materialized
@@ -11001,13 +11078,10 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         case RequirementWitness::Flavor::declRef:
             {
                 auto satisfyingDeclRef = witness.getDeclRef();
+                auto irType = lowerWitnessDeclRefType(witnessContext, satisfyingDeclRef);
                 return getSimpleVal(
                     witnessContext,
-                    emitDeclRef(
-                        witnessContext,
-                        satisfyingDeclRef,
-                        // TODO: we need to know what type to plug in here...
-                        nullptr));
+                    emitDeclRef(witnessContext, satisfyingDeclRef, irType));
             }
 
         case RequirementWitness::Flavor::val:
@@ -15546,6 +15620,7 @@ LoweredValInfo emitDeclRef(IRGenContext* context, Decl* decl, DeclRefBase* subst
         // Once we have both the generic and its arguments,
         // we can emit a `specialize` instruction and use
         // its value as the result.
+        SLANG_RELEASE_ASSERT(type);
         if (genericVal.flavor == LoweredValInfo::Flavor::Ptr)
             type = context->irBuilder->getPtrType(type);
         auto irSpecializedVal = context->irBuilder->emitSpecializeInst(
@@ -15605,6 +15680,7 @@ LoweredValInfo emitDeclRef(IRGenContext* context, Decl* decl, DeclRefBase* subst
                     thisTypeSubst->getLookupSource());
             }
 
+            SLANG_RELEASE_ASSERT(type);
             auto irRequirementKey = getInterfaceRequirementKey(context, decl);
             auto irLookupWitness = context->irBuilder->emitLookupInterfaceMethodInst(
                 type,
@@ -15635,6 +15711,7 @@ LoweredValInfo emitDeclRef(IRGenContext* context, Decl* decl, DeclRefBase* subst
             IRInst* irSubType = lowerType(context, thisTypeSubst->getWitness()->getSub());
             IRInst* irSubTypeWitness = lowerSimpleVal(context, thisTypeSubst->getWitness());
 
+            SLANG_RELEASE_ASSERT(type);
             IRInst* irSpecializeArgs[] = {irSubType, irSubTypeWitness};
             auto irSpecializedVal =
                 context->irBuilder->emitSpecializeInst(type, irGenericVal, 2, irSpecializeArgs);
