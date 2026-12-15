@@ -93,6 +93,8 @@ TokenReader::TokenReader(
         // of its own excluded token.
         SLANG_RELEASE_ASSERT(excludedToken);
         SLANG_RELEASE_ASSERT(sharedEndOfFile);
+        // Moving a pooled marker changes only its location.
+        SLANG_ASSERT(!sharedEndOfFile.hasSourceRanges());
         const auto pool = sharedEndOfFile.getPool();
         SLANG_RELEASE_ASSERT(pool && pool == excludedToken.getPool());
         SLANG_ASSERT(!sharedEndOfFile.getNameOrNull());
@@ -151,13 +153,19 @@ void Lexer::initialize(
     m_tokenPool = tokenPool;
     m_leadingTrivia.clear();
     m_trailingTrivia.clear();
-    m_pendingNewline = {};
 
     auto content = sourceView->getContent();
 
     m_begin = content.begin();
     m_cursor = content.begin();
     m_end = content.end();
+
+    m_sourceLeadingStart = m_begin;
+    m_pendingSourceNewline = {};
+    m_retainedSource = false;
+    m_sourceCursorAtRawToken = false;
+    m_sourceBlock = nullptr;
+    m_nextSourceSlot = SourceTokenBlock::kCapacity;
 
     // Set the start location
     m_startLoc = sourceView->getRange().begin;
@@ -728,11 +736,11 @@ static TokenType _lexNumber(Lexer* lexer, int base)
     return tokenType;
 }
 
-static int _maybeReadDigit(char const** ioCursor, int base)
+static int _maybeReadDigit(char const** ioCursor, char const* end, int base)
 {
     auto& cursor = *ioCursor;
 
-    for (;;)
+    while (cursor != end)
     {
         int c = *cursor;
         switch (c)
@@ -785,14 +793,18 @@ static int _maybeReadDigit(char const** ioCursor, int base)
             return -1;
         }
     }
+    return -1;
 }
 
-static int _readOptionalBase(char const** ioCursor)
+static int _readOptionalBase(char const** ioCursor, char const* end)
 {
     auto& cursor = *ioCursor;
-    if (*cursor == '0')
+    if (cursor != end && *cursor == '0')
     {
-        cursor++;
+        ++cursor;
+        if (cursor == end)
+            return 10;
+
         switch (*cursor)
         {
         case 'x':
@@ -840,12 +852,13 @@ IntegerLiteralValue getIntegerLiteralValue(
     char const* cursor = content.begin();
     char const* end = content.end();
 
-    int base = _readOptionalBase(&cursor);
+    // A token can borrow an unterminated spelling from the input view.
+    int base = _readOptionalBase(&cursor, end);
     bool hasOverflowed = false;
 
     for (;;)
     {
-        int digit = _maybeReadDigit(&cursor, base);
+        int digit = _maybeReadDigit(&cursor, end, base);
         if (digit < 0)
             break;
 
@@ -2593,6 +2606,22 @@ Lexeme Lexer::_readLexeme(LexemeReadMode mode)
     }
 
     const auto flags = m_tokenFlags;
+    _updateWhitespaceFlags(kind);
+
+    const UnownedStringSlice physical(start, m_cursor);
+    UnownedStringSlice logical = physical;
+    if (m_hasLineSplice)
+        logical = _getLogicalSpelling(physical);
+
+    Name* name = nullptr;
+    if (m_namePool && (kind == TokenType::Identifier || kind == TokenType::CompletionRequest))
+        name = m_namePool->getName(logical);
+    return m_tokenPool
+        ->createLexeme(kind, physical, logical, _getSourceLoc(*this, start), flags, name);
+}
+
+void Lexer::_updateWhitespaceFlags(TokenType kind)
+{
     switch (kind)
     {
     case TokenType::NewLine:
@@ -2607,17 +2636,6 @@ Lexeme Lexer::_readLexeme(LexemeReadMode mode)
         m_tokenFlags = 0;
         break;
     }
-
-    const UnownedStringSlice physical(start, m_cursor);
-    UnownedStringSlice logical = physical;
-    if (m_hasLineSplice)
-        logical = _getLogicalSpelling(physical);
-
-    Name* name = nullptr;
-    if (m_namePool && (kind == TokenType::Identifier || kind == TokenType::CompletionRequest))
-        name = m_namePool->getName(logical);
-    return m_tokenPool
-        ->createLexeme(kind, physical, logical, _getSourceLoc(*this, start), flags, name);
 }
 
 UnownedStringSlice Lexer::_getLogicalSpelling(UnownedStringSlice physical)
@@ -2640,47 +2658,15 @@ UnownedStringSlice Lexer::_getLogicalSpelling(UnownedStringSlice physical)
 
 Token Lexer::readToken()
 {
-    return _readToken(false);
-}
-
-Token Lexer::readTokenWithNewlines()
-{
-    return _readToken(true);
-}
-
-Token Lexer::_readToken(bool shouldReturnNewlines)
-{
-    // In `x\n\ny`, the first newline trails `x` and the second leads `y`.
-    // We return the first delimiter before scanning for the second.
-    if (m_pendingNewline)
-    {
-        auto newline = m_pendingNewline;
-        m_pendingNewline = {};
-        return m_tokenPool->createEndOfDirective(newline.getLoc(), newline.getFlags());
-    }
-
-    // When we return a delimiter from the leading trivia, the accumulated
-    // trivia stays in the list for the next raw token.
     while (auto trivia = _readLexeme(LexemeReadMode::Trivia))
-    {
         m_leadingTrivia.add(trivia.getObject());
-        if (shouldReturnNewlines && trivia.is<NewLineTrivia>())
-            return m_tokenPool->createEndOfDirective(trivia.getLoc(), trivia.getFlags());
-    }
 
     auto raw = _readLexeme(LexemeReadMode::RawToken).as<RawToken>();
-
-    // An EOF read leaves the cursor where the leading-trivia scan stopped,
-    // so the first trivia probe also finds nothing.
     while (auto trivia = _readLexeme(LexemeReadMode::Trivia))
     {
         m_trailingTrivia.add(trivia.getObject());
         if (trivia.is<NewLineTrivia>())
-        {
-            if (shouldReturnNewlines)
-                m_pendingNewline = trivia.as<NewLineTrivia>();
             break;
-        }
     }
 
     auto token = m_tokenPool->createToken(
@@ -2690,6 +2676,137 @@ Token Lexer::_readToken(bool shouldReturnNewlines)
     m_leadingTrivia.clear();
     m_trailingTrivia.clear();
     return token;
+}
+
+Token Lexer::readTokenWithNewlines()
+{
+    if (!m_retainedSource)
+    {
+        m_tokenPool->retainSource(m_sourceView->getSourceFile()->getContentBlob(), m_namePool);
+        m_retainedSource = true;
+    }
+
+    if (m_pendingSourceNewline)
+    {
+        auto delimiter = m_pendingSourceNewline;
+        m_pendingSourceNewline = {};
+        return delimiter;
+    }
+
+    // In `x\n\ny`, we return the delimiter for the newline trailing `x`
+    // before scanning the newline that leads `y`. Returning a leading
+    // delimiter leaves the start of the leading range unchanged.
+    if (!m_sourceCursorAtRawToken)
+    {
+        for (;;)
+        {
+            const auto start = m_cursor;
+            const auto flags = m_tokenFlags;
+            const auto kind = _scanSourceTrivia();
+            if (kind == TokenType::Unknown)
+                break;
+            if (kind == TokenType::NewLine)
+                return _makeSourceDirectiveEnd(start, flags);
+        }
+    }
+
+    const auto rawStart = m_cursor;
+    const auto rawFlags = m_tokenFlags;
+    m_hasLineSplice = false;
+    const auto rawKind = _lexTokenImpl(this);
+    _updateWhitespaceFlags(rawKind);
+    const UnownedStringSlice physical(rawStart, m_cursor);
+    const auto logical = m_hasLineSplice
+                             ? m_tokenPool->storeScrubbedSpelling(_getLogicalSpelling(physical))
+                             : physical;
+    Name* name = nullptr;
+    if (m_namePool && (rawKind == TokenType::Identifier || rawKind == TokenType::CompletionRequest))
+        name = m_namePool->getName(logical);
+
+    // The first newline belongs to this token's trailing trivia and is
+    // returned as a delimiter on the next call. If we stopped at a raw
+    // token instead, the next call can start there without probing again.
+    for (;;)
+    {
+        const auto start = m_cursor;
+        const auto flags = m_tokenFlags;
+        const auto kind = _scanSourceTrivia();
+        if (kind == TokenType::Unknown)
+        {
+            m_sourceCursorAtRawToken = true;
+            break;
+        }
+        if (kind == TokenType::NewLine)
+        {
+            m_sourceCursorAtRawToken = false;
+            m_pendingSourceNewline = _makeSourceDirectiveEnd(start, flags);
+            break;
+        }
+    }
+    if (m_nextSourceSlot == SourceTokenBlock::kCapacity)
+    {
+        // The previous block, if any, is already referenced by returned
+        // tokens. Resume the split sequence in a newly allocated block.
+        m_sourceBlock =
+            m_tokenPool->createSourceTokenBlock(m_begin, m_startLoc, m_sourceLeadingStart);
+        m_nextSourceSlot = 0;
+    }
+    auto token = m_tokenPool->createIndexedSourceToken(
+        *m_sourceBlock,
+        m_nextSourceSlot,
+        rawKind,
+        _getSourceLoc(*this, rawStart),
+        rawFlags,
+        physical,
+        logical,
+        name,
+        m_cursor);
+    ++m_nextSourceSlot;
+    m_sourceLeadingStart = m_cursor;
+    return token;
+}
+
+TokenType Lexer::_scanSourceTrivia()
+{
+    m_hasLineSplice = false;
+    const auto kind = _tryLexTrivia(this);
+    if (kind != TokenType::Unknown)
+        _updateWhitespaceFlags(kind);
+    return kind;
+}
+
+Token Lexer::_makeSourceDirectiveEnd(const char* start, TokenFlags flags)
+{
+    return m_tokenPool->createEndOfDirective(_getSourceLoc(*this, start), flags);
+}
+
+List<const LexemeObj*> Lexer::readTriviaRange(
+    TokenPool* pool,
+    UnownedStringSlice spelling,
+    SourceLoc loc)
+{
+    Lexer lexer;
+    lexer.m_begin = spelling.begin();
+    lexer.m_cursor = spelling.begin();
+    lexer.m_end = spelling.end();
+    lexer.m_startLoc = loc;
+    lexer.m_tokenPool = pool;
+    lexer.m_namePool = nullptr;
+    lexer.m_sink = nullptr;
+    lexer.m_lexerFlags = kLexerFlag_SuppressDiagnostics;
+    lexer.m_tokenFlags = 0;
+
+    // Each range ends after a complete trivia lexeme. The lexer can
+    // recognize that lexeme without consuming any of the following raw token.
+    // We suppress diagnostics because the original scan already reported them.
+    List<const LexemeObj*> trivia;
+    while (lexer.m_cursor != lexer.m_end)
+    {
+        auto lexeme = lexer._readLexeme(LexemeReadMode::Trivia);
+        SLANG_RELEASE_ASSERT(lexeme);
+        trivia.add(lexeme.getObject());
+    }
+    return trivia;
 }
 
 TokenList Lexer::readAllTokens()

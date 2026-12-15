@@ -270,6 +270,8 @@ private:
 class RawBlob : public BlobBase
 {
 public:
+    SLANG_CLASS_GUID(0x5f1ba4f6, 0x2a21, 0x4695, {0x84, 0x87, 0xf9, 0x4d, 0xa9, 0xa8, 0x30, 0xf7});
+
     // ICastable
     virtual SLANG_NO_THROW void* SLANG_MCALL castAs(const SlangUUID& guid) SLANG_OVERRIDE;
     // ISlangBlob

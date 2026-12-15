@@ -28,14 +28,27 @@ The documentation extractor reads lexemes directly because it searches comments 
 
 ## Sharing and Ownership
 
-Two occurrences share a `LexemeObj` when the kind, both spellings, and name pointer match.
-The spliced identifier in the example can have the same interned name as an unbroken `value`, but the two physical spellings require separate lexeme objects.
-Two token occurrences share a `TokenObj` when their raw lexeme object and both ordered lists of trivia objects match.
-The `Lexeme` and `Token` values keep the shared object's pointer with the location and logical whitespace flags of each occurrence.
-During macro expansion, the preprocessor can change the flags while retaining the spelling and trivia from the macro definition.
+The preprocessor reads the compiler's input through `Lexer::readTokenWithNewlines`.
+That reader records ordinary tokens as ranges of bytes from the input view.
+A block of consecutive tokens shares one pointer into that input.
+Each token keeps its source location, and the block records the length of its physical spelling and the boundaries around its trivia.
+In the example, the token for `value` covers the bytes from `val` through `ue`.
+The bytes between the end of `ue` and the next token's boundary contain the space, comment, and following space.
+
+When a caller needs the raw lexeme or individual trivia, it uses the owning `TokenPool` to materialize them.
+The pool scans only the requested trivia range and owns the resulting list.
+The token itself can still return its kind, name, spellings, and source location without allocating.
+A token with an escaped newline points to a scrubbed logical spelling owned by the pool.
+
+When lexemes are requested individually or tokens are synthesized, occurrences can share a `LexemeObj` if the kind, both spellings, and name pointer match.
+The spliced identifier in the example can have the same interned name as an unbroken `value`, but their physical spellings differ.
+Tokens stored this way share a `TokenObj` when their raw lexeme object and both ordered trivia lists match.
+During macro expansion, the preprocessor can change a token's flags while retaining the spelling and trivia from the macro definition.
 
 The builder that owns the AST also owns the token pool.
-Lexing, preprocessing, and any subsequent token construction can share that pool.
+Lexing, preprocessing, and subsequent token construction can share that pool.
+The pool retains the decoded input buffer and the dictionary that owns the interned names used by range-backed tokens.
+`SourceFile` takes a copy when the input blob's ownership is unknown, so retaining the compiler's blob keeps the source bytes alive.
 Standalone tools own a pool for as long as they use the lexemes they read.
 Copying an occurrence does not extend the lifetime of its pool.
 
@@ -51,6 +64,9 @@ The lexer reports a newline in stream order so the preprocessor can apply direct
 Each line delimiter is an `EndOfDirective` token, which the lexer returns for a `NewLine` trivia lexeme.
 A line delimiter has an empty spelling, because the bytes of its `NewLine` trivia lexeme are in the trivia of an adjacent raw token.
 All of the line delimiters that the lexer creates in one token pool share one `TokenObj`, and each of them has the location of its `NewLine` trivia lexeme and flags that describe what precedes that lexeme.
+
+In `x\n\ny`, the first newline trails `x` and appears in the stream after it.
+The second leads `y` and appears in the stream before it.
 
 Compiled modules store a token's kind, location, flags, and logical spelling.
 A loaded token uses that spelling for both forms and has empty trivia.
