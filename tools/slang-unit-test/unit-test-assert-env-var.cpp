@@ -70,7 +70,7 @@ SLANG_UNIT_TEST(assertEnvVarDefaultThrows, NoRenderApi)
 #if SLANG_HAS_EXCEPTIONS
     // An empty value matches no mode, so the assert keeps the default path and
     // throws. (On Windows `_putenv_s(key, "")` also deletes the variable; on
-    // POSIX it stays set but empty — both spellings behave identically here.)
+    // POSIX it stays set but empty — both platform states behave identically here.)
     SlangUnitTest::ScopedEnvVar cleared("SLANG_ASSERT", "");
     SLANG_CHECK(_tripAssert("default-mode marker", false) != "");
     SLANG_CHECK(_tripAssert("default-mode release marker", true) != "");
