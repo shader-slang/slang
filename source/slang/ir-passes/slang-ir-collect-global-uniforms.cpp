@@ -223,6 +223,26 @@ struct CollectGlobalUniformParametersContext
                 orderedFields.add(field);
         }
 
+        // A specialization constant that the target represents as an ordinary uniform takes its
+        // value from the buffer, so its default value has no use from here on. We remove the
+        // default values before we replace the uses of any parameter, because the default value
+        // of one constant can use another, as in `const int b = a ? 5 : 6;`, and the field that
+        // stands in for `b` cannot refer to a value loaded from the field that stands in for `a`.
+        for (auto fieldLayoutAttr : orderedFields)
+        {
+            auto typeLayout = fieldLayoutAttr->getLayout()->getTypeLayout();
+            if (!typeLayout->findSizeAttr(LayoutResourceKind::Uniform))
+                continue;
+
+            auto globalParam = _getGlobalParamFromLayoutFieldKey(fieldLayoutAttr->getFieldKey());
+            SLANG_ASSERT(globalParam);
+            if (auto defaultValueDecoration =
+                    globalParam->findDecoration<IRDefaultValueDecoration>())
+            {
+                defaultValueDecoration->removeAndDeallocate();
+            }
+        }
+
         for (auto fieldLayoutAttr : orderedFields)
         {
             // We expect the IR layout pass to have encoded field per-field
