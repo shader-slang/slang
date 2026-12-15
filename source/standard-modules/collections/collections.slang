@@ -8,6 +8,11 @@ because the copies share their arrays on the heap until one of them is modified.
 @remarks Importers must enable experimental features. The containers keep their elements on the
 heap, which only host C++ code has today, so every container requires the capability
 `cpu_host_cpp`.
+
+@remarks A *precondition* of an operation is a condition that has to be true when the operation
+begins. No operation checks its preconditions, and the behavior of a program that performs an
+operation whose precondition is false is undefined. An operation whose comment states no
+precondition has none.
 */
 [ExperimentalModule]
 module collections;
@@ -16,13 +21,8 @@ module collections;
 ///
 /// An *index* of a list is at least zero and less than `count`.
 ///
-/// @remarks A *precondition* of an operation is a condition that has to be true when the
-/// operation begins. No operation checks its preconditions, and the behavior of a program that
-/// performs an operation whose precondition is false is undefined. An operation whose comment
-/// states no precondition has none.
-///
-/// A list is not safe to use from more than one thread, and neither are a list and a copy of
-/// it, because the two can share one array.
+/// @remarks A list is not safe to use from more than one thread, and neither are a list and a
+/// copy of it, because the two can share one array.
 [require(cpu_host_cpp)]
 public struct ArrayList<T> : IRWArray<T>
 {
@@ -550,14 +550,9 @@ public extension<T : IHashable> ArrayList<T> : IHashable
 /// that order: a new entry is the last one, and removing an entry moves the entries after it
 /// down by one. `keys[i]` and `values[i]` are the key and the value of entry `i`.
 ///
-/// @remarks A *precondition* of an operation is a condition that has to be true when the
-/// operation begins. No operation checks its preconditions, and the behavior of a program that
-/// performs an operation whose precondition is false is undefined. An operation whose comment
-/// states no precondition has none.
-///
-/// The conformance of `K` has to meet the requirements that `IHashable` states. A dictionary
-/// is not safe to use from more than one thread, and neither are a dictionary and a copy of
-/// it, because the two can share their arrays.
+/// @remarks The conformance of `K` has to meet the requirements that `IHashable` states. A
+/// dictionary is not safe to use from more than one thread, and neither are a dictionary and a
+/// copy of it, because the two can share their arrays.
 [require(cpu_host_cpp)]
 public struct Dictionary<K : IHashable, V>
 {
