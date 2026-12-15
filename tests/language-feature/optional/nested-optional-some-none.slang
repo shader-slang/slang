@@ -46,7 +46,28 @@ void printShape(Optional<Optional<IShape>> outer)
     }
 }
 
-// Converting an `Optional<int>` to an `Optional<Optional<int>>` wraps it.
+// A value type that converts from an `int` and also from an `Optional<int>`.
+struct Boxed
+{
+    int value;
+
+    __implicit_conversion(100)
+    __init(int x) { value = x; }
+
+    __implicit_conversion(100)
+    __init(Optional<int> x) { value = -1; }
+}
+
+void printBoxed(Optional<Boxed> boxed)
+{
+    if (let b = boxed)
+        printf("some(%d)\n", b.value);
+    else
+        printf("none\n");
+}
+
+// Returns `none`, `some(none)` or `some(some(7))` for a `kind` of 0, 1 or 2. Returning `inner`
+// converts an `Optional<int>` to an `Optional<Optional<int>>`, which wraps it.
 [noinline]
 Optional<Optional<int>> makeInt(int kind)
 {
@@ -58,6 +79,8 @@ Optional<Optional<int>> makeInt(int kind)
     return inner;
 }
 
+// Returns `none`, `some(none)` or `some(some(shape))` for a `kind` of 0, 1 or 2, where the area
+// of `shape` is 9.
 [noinline]
 Optional<Optional<IShape>> makeShape(int kind)
 {
@@ -79,8 +102,8 @@ Optional<T> wrap<T>(T value)
     return value;
 }
 
-// The branch on `N` folds when the function is specialized, which leaves the
-// `hasValue` of an optional that was just made from `value`.
+// Returns whether `N > 0`, whatever `value` is. The branch on `N` folds when the function is
+// specialized, which leaves the `hasValue` of an optional that was just made from `value`.
 [noinline]
 bool wrappedHasValue<T, let N : int>(T value)
 {
@@ -119,10 +142,13 @@ void main()
     // CHECK-NEXT: some(none)
     printShape(wrap(noShape));
 
-    // An explicit conversion that also converts the value type wraps the optional as well.
-    let widened = Optional<Optional<float>>(noInt);
-    // CHECK-NEXT: widened: 1
-    printf("widened: %d\n", int(widened.hasValue));
+    // An `Optional<int>` is not a value of type `Boxed`, so it converts to an `Optional<Boxed>`
+    // by converting the `int` that it holds, although `Boxed` converts from an `Optional<int>`
+    // as well.
+    // CHECK-NEXT: some(5)
+    printBoxed(someInt);
+    // CHECK-NEXT: none
+    printBoxed(noInt);
 
     // CHECK-NEXT: folded: 1 1 0
     printf(

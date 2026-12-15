@@ -61,7 +61,9 @@ void printPointer(Optional<Optional<Ptr<int>>> outer)
     }
 }
 
-// Converting an `Optional<Node>` to an `Optional<Optional<Node>>` wraps it.
+// Returns `none`, `some(none)` or `some(some(node))` for a `kind` of 0, 1 or 2, where the value
+// of `node` is 5. Returning `inner` converts an `Optional<Node>` to an
+// `Optional<Optional<Node>>`, which wraps it.
 [noinline]
 Optional<Optional<Node>> makeNode(int kind)
 {
@@ -73,6 +75,7 @@ Optional<Optional<Node>> makeNode(int kind)
     return inner;
 }
 
+// Returns `none`, `some(none)` or `some(some(pointer))` for a `kind` of 0, 1 or 2.
 [noinline]
 Optional<Optional<Ptr<int>>> makePointer(int kind, Ptr<int> pointer)
 {

@@ -335,7 +335,7 @@ struct OptionalTypeLoweringContext
         // itself. Replacing `Optional<Node>` first would turn the outer type into a second
         // `Optional<Node>`, which the IR merges with the type that is being replaced, so that
         // the outer type would become the reference as well.
-        for (Index i = loweredOptionalTypeInfos.getCount(); i-- > 0;)
+        for (Index i = loweredOptionalTypeInfos.getCount() - 1; i >= 0; i--)
         {
             auto info = loweredOptionalTypeInfos[i];
             info->optionalType->replaceUsesWith(info->loweredType);

@@ -2230,12 +2230,12 @@ bool SemanticsVisitor::_coerce(
             Type* fromInner = fromOptType->getValueType();
             Type* toInner = toOptType->getValueType();
 
-            // When the whole `Optional<T>` converts to `U`, the conversion is from a value of
-            // `U` to `Optional<U>`, which `Optional<U>.__init(U)` provides further below. An
-            // `Optional<int>` converts to an `Optional<Optional<int>>` by wrapping it, so that
-            // `none` becomes `some(none)`, as it does in generic code that converts a `T` to an
-            // `Optional<T>`.
-            if (!fromInner->equals(toInner) && !canCoerce(toInner, fromType, fromExpr))
+            // When `U` is `Optional<T>` itself, the source is a value of the value type of the
+            // target, and the conversion is the one from `U` to `Optional<U>` that
+            // `Optional<U>.__init(U)` provides further below. An `Optional<int>` converts to an
+            // `Optional<Optional<int>>` by wrapping it, so that `none` becomes `some(none)`, as
+            // it does in generic code that converts a `T` to an `Optional<T>`.
+            if (!fromInner->equals(toInner) && !fromType->equals(toInner))
             {
                 // Create a synthetic VarDecl of type fromInner as a placeholder for the
                 // extracted inner value. We build innerVarExpr here (even in cost-probe mode)
