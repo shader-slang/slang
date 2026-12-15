@@ -132,6 +132,20 @@ int testFixedArrayElements()
            nodes[1][0].value * 10000;
 }
 
+typedef snorm float2 SignedPair;
+typedef SignedPair SignedPairs[2];
+
+// A `snorm` or `unorm` modifier on the element type does not change how an element is stored.
+[noinline]
+int testAttributedElements()
+{
+    let pairs = new RuntimeArrayObject<SignedPair>(2);
+    pairs[1] = float2(0.5, -0.25);
+    let blocks = new RuntimeArrayObject<SignedPairs>(1);
+    blocks[0][1] = pairs[1];
+    return int(pairs[1].x * 8) + int(blocks[0][1].y * -40) + int(pairs[0].x) * 100;
+}
+
 // Two references to one array see the same elements.
 [noinline]
 void fill(RuntimeArrayObject<int> array, int value)
@@ -336,6 +350,10 @@ export __extern_cpp int main()
     printf(
         "fixed array elements: %d, live objects: %d\n",
         testFixedArrayElements(),
+        int(liveObjectCount()));
+    printf(
+        "attributed elements: %d, live objects: %d\n",
+        testAttributedElements(),
         int(liveObjectCount()));
     printf("sharing: %d, live objects: %d\n", testSharing(), int(liveObjectCount()));
     printf("distinct: %d, live objects: %d\n", testDistinct(), int(liveObjectCount()));
