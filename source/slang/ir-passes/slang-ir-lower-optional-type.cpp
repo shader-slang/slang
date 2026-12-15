@@ -79,6 +79,7 @@ struct OptionalTypeLoweringContext
         case kIROp_NativeStringType:
         case kIROp_PtrType:
         case kIROp_ClassRefType:
+        case kIROp_RuntimeArrayObjectType:
             outKind = LoweredOptionalTypeKind::PtrValue;
             return true;
         case kIROp_InterfaceType:

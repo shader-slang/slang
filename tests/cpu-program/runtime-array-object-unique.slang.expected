@@ -1,0 +1,12 @@
+result code = 0
+standard error = {
+}
+standard output = {
+variable: 21010, live objects: 0
+required reference: 201, live objects: 0
+copy on write: 16050721, live objects: 0
+copy on write of references: 130121, live objects: 0
+aliased arguments: 194, live objects: 0
+saved value: 185, live objects: 0
+nested field: 143
+}

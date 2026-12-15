@@ -748,7 +748,9 @@ void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, Diagnos
 
     for (auto globalInst : module->getGlobalInsts())
     {
-        if (!as<IRClassDataType>(globalInst))
+        // `RuntimeArrayObject<T>` is a class without a `class` instruction: its values have a
+        // type of their own.
+        if (!as<IRClassDataType>(globalInst) && !as<IRRuntimeArrayObjectType>(globalInst))
             continue;
         auto loc =
             globalInst->sourceLoc.isValid() ? globalInst->sourceLoc : findFirstUseLoc(globalInst);

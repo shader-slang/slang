@@ -4243,6 +4243,18 @@ $(type_info.return_type) $(type_info.method_name)(
 
     IRInst* emitAllocObj(IRType* type);
 
+    /// Emit `allocRuntimeArrayObject(count, destroyFunc)`, which allocates an array object with
+    /// `count` zeroed elements. `type` is the `RuntimeArrayObject` type of the result.
+    IRInst* emitAllocRuntimeArrayObject(IRType* type, IRInst* count, IRInst* destroyFunc);
+
+    /// Emit `getRuntimeArrayObjectCount(array)`, the element count of an array object, as a
+    /// value of the integer type `type`.
+    IRInst* emitGetRuntimeArrayObjectCount(IRType* type, IRInst* array);
+
+    /// Emit `getRuntimeArrayObjectElementPtr(array, index)`, the address of an element of an
+    /// array object.
+    IRInst* emitGetRuntimeArrayObjectElementPtr(IRInst* array, IRInst* index);
+
     /// Emit `retain(value)`, which adds one reference to every object that `value` refers to.
     /// `value` is a class reference or an aggregate that holds class references.
     IRInst* emitRetain(IRInst* value);

@@ -455,6 +455,17 @@ local insts = {
 				},
 			},
 			{
+				RuntimeArrayObject = {
+					-- A `RuntimeArrayObject<T>` is a counted reference to an array object on the
+					-- heap, whose number of elements of type `T` is fixed when the object is
+					-- allocated. It is the type of every value of the core module class
+					-- `RuntimeArrayObject<T>`, which library containers use as their storage.
+					struct_name = "RuntimeArrayObjectType",
+					operands = { { "elementType", "IRType" } },
+					hoistable = true,
+				},
+			},
+			{
 				TempScope = {
 					-- The type of the value of `beginTempScope`, which stands for one temp scope
 					-- in the instructions that hold a value in the scope and that end it.
@@ -1132,14 +1143,43 @@ local insts = {
 	-- fields: the first store to a field releases the null it overwrites, and the destroy
 	-- function of the class releases a field that was never assigned.
 	{ allocObj = {} },
+	-- `allocRuntimeArrayObject(count)` allocates an array object with `count` elements and returns
+	-- a reference to it, so its type is a `RuntimeArrayObject`. Like `allocObj`, it gives the new
+	-- object a reference count of one, which the result owns, and elements that are all zero, so
+	-- every reference in them is null.
+	--
+	-- An array object has no class that could name its destroy function, so the instruction names
+	-- it: the ownership pass adds `destroyFunc`, the function to run when the last reference to
+	-- the object is released. It releases the references in the elements and then frees the
+	-- object with `freeObject`. A back end sees only the form with both operands, and makes the
+	-- object remember the function, so that a `release` of a `RuntimeArrayObject` needs no
+	-- operand besides the reference.
+	{ allocRuntimeArrayObject = { operands = { { "count" }, { "destroyFunc", optional = true } } } },
+	-- `getRuntimeArrayObjectCount(array)` returns the number of elements that the array object
+	-- was allocated with.
+	{ getRuntimeArrayObjectCount = { operands = { { "array" } } } },
+	-- `getRuntimeArrayObjectElementPtr(array, index)` returns the address of the element at
+	-- `index`, which is valid for as long as the object is alive. The behavior is undefined when
+	-- `index` is not below the element count.
+	{ getRuntimeArrayObjectElementPtr = { operands = { { "array" }, { "index" } } } },
+	-- `isUniquelyReferenced(address)` returns whether the reference in the memory at `address`
+	-- is the only reference to its object, in which case code that owns that memory may change
+	-- the object in place without any other code seeing the change. The result is false for a
+	-- null reference. The reference is a `RuntimeArrayObject`.
+	--
+	-- The operand is the address of the reference rather than its value, because the answer
+	-- depends on the count of the object: a value that is loaded from the memory holds a
+	-- reference of its own while it is in use, which would make the count two.
+	{ isUniquelyReferenced = { operands = { { "address" } } } },
 	-- Explicit reference counting of class instances and COM objects. The ownership pass
 	-- (slang-ir-explicit-ownership.cpp) inserts these instructions, so every back end executes the
 	-- same reference-count operations instead of deriving its own.
 	--
 	-- The operand of `retain` and `release` is a counted reference, which is a class reference
-	-- (`ClassRef`) or a reference to a COM interface (`ComPtr`), or an aggregate (a struct, an
-	-- array or a tuple) that holds counted references, in which case the instruction applies to
-	-- every reference in the aggregate. `expandAggregateOps` rewrites the aggregate form into
+	-- (`ClassRef`), a reference to an array object (`RuntimeArrayObject`) or a reference to a COM
+	-- interface (`ComPtr`), or an aggregate (a struct, an array or a tuple) that holds counted
+	-- references, in which case the instruction applies to every reference in the aggregate.
+	-- `expandAggregateOps` rewrites the aggregate form into
 	-- instructions on single references, so a back end implements only that form. A null
 	-- reference is ignored. Every reference in the operand has a defined value: the ownership
 	-- pass replaces each undefined value (`Poison` or `LoadFromUninitializedMemory`) and each
@@ -1150,12 +1190,15 @@ local insts = {
 	{ retain = { operands = { { "value" } } } },
 	-- `release(value)` drops one reference to each object that `value` refers to. When that was
 	-- the last reference to an instance of a class, it runs the destroy function that
-	-- `ObjectDestroyFunctionDecoration` names on the object's class. For a reference to a COM
-	-- interface it calls `release` of the interface, and the object decides what that does.
+	-- `ObjectDestroyFunctionDecoration` names on the object's class, and when it was the last
+	-- reference to an array object, the destroy function that `allocRuntimeArrayObject` named.
+	-- For a reference to a COM interface it calls `release` of the interface, and the object
+	-- decides what that does.
 	{ release = { operands = { { "value" } } } },
 	-- `freeObject(value)` returns the storage of an object whose last reference was released to
-	-- the allocator. It appears only in the destroy function that the front end generates for a
-	-- class. The ownership pass inserts the releases of the object's fields in front of it.
+	-- the allocator. It appears only in a destroy function: the one that the front end generates
+	-- for a class, where the ownership pass inserts the releases of the object's fields in front
+	-- of it, and the one that the ownership pass generates for an array object.
 	{ freeObject = { operands = { { "value" } } } },
 	-- `beginDeinit(object)` and `endDeinit(object)` enclose the call of the deinitializer in the
 	-- destroy function that the front end generates for a class that declares `__deinit`; the

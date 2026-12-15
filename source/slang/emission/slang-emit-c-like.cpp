@@ -5376,6 +5376,16 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
             }
             break;
         }
+    case kIROp_RuntimeArrayObjectType:
+        {
+            // A reference to an array object is emitted as a pointer, so an element type that
+            // is still being defined only has to be declared. This lets a struct hold an array
+            // of itself, as in `struct Tree { Optional<RuntimeArrayObject<Tree>> children; }`.
+            auto elementType = static_cast<IRRuntimeArrayObjectType*>(inst)->getElementType();
+            if (ctx->openInsts.contains(elementType))
+                requiredLevel = EmitAction::ForwardDeclaration;
+            break;
+        }
     case kIROp_NativePtrType:
     case kIROp_ComPtrType:
         // Both are emitted as a pointer to the interface, which only has to be declared.

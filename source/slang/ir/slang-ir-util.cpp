@@ -1083,6 +1083,11 @@ void getTypeNameHint(StringBuilder& sb, IRInst* type)
         // User code names the type of a reference to an instance by the class itself.
         getTypeNameHint(sb, as<IRClassRefType>(type)->getClassDataType());
         break;
+    case kIROp_RuntimeArrayObjectType:
+        sb << "RuntimeArrayObject<";
+        getTypeNameHint(sb, as<IRRuntimeArrayObjectType>(type)->getElementType());
+        sb << ">";
+        break;
     case kIROp_ParameterBlockType:
         sb << "ParameterBlock<";
         getTypeNameHint(sb, as<IRParameterBlockType>(type)->getElementType());
@@ -1689,6 +1694,9 @@ bool isPtrLikeOrHandleType(IRInst* type)
     // A class reference refers to an object that any other reference to it can read and write,
     // so it is a handle to mutable storage just like a pointer.
     case kIROp_ClassRefType:
+    // A reference to an array object is such a handle as well: any other reference to the object
+    // can read and write its elements.
+    case kIROp_RuntimeArrayObjectType:
     // Work-graph output records are mutable handles, so treat them as pointer-like.
     case kIROp_ThreadNodeOutputRecordsType:
     case kIROp_GroupNodeOutputRecordsType:

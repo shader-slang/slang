@@ -1073,8 +1073,9 @@ struct SpecializedTypeClassifier
                 kind = memberKind;
         };
 
-        if (as<IRClassRefType>(type))
+        if (as<IRClassRefType>(type) || as<IRRuntimeArrayObjectType>(type))
         {
+            // `RuntimeArrayObject<T>` is a class, so a value of it is a class reference as well.
             kind = HeldReferenceKind::Required;
         }
         else if (auto optionalType = as<IROptionalType>(type))

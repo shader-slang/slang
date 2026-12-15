@@ -1,0 +1,335 @@
+//TEST:EXECUTABLE:
+
+// Checks `RuntimeArrayObject<T>`, the array on the heap that library containers use as their
+// storage: its elements start out as zero, a write to an element releases the reference that
+// the element held, and destroying the array releases the references in every element. Each
+// case returns a value that depends on what it read, and `main` prints the number of objects
+// that are still alive after each case, which must be zero.
+//
+// `runtime-array-object-ir.slang` checks the instructions that the compiler generates, and
+// `runtime-array-object-unique.slang` checks `__isUniquelyReferenced`.
+
+int64_t liveObjectCount()
+{
+    __intrinsic_asm "slang_getLiveObjectCount()";
+}
+
+class Node
+{
+    int value;
+    __init(int v) { value = v; }
+}
+
+// Prints when it is created and destroyed, so that the output shows when an array releases it.
+class Guard
+{
+    int id;
+    __init(int i)
+    {
+        id = i;
+        printf("  create %d\n", id);
+    }
+    __deinit { printf("  destroy %d\n", id); }
+}
+
+struct Entry
+{
+    Node node;
+    int weight;
+}
+
+// A struct can hold an array of itself, because the array is a reference.
+struct Tree
+{
+    int value;
+    Optional<RuntimeArrayObject<Tree>> children;
+}
+
+struct Row
+{
+    RuntimeArrayObject<int> cells;
+    int width;
+}
+
+class Owner
+{
+    RuntimeArrayObject<Node> nodes;
+    __init(int count)
+    {
+        nodes = new RuntimeArrayObject<Node>(count);
+        for (int i = 0; i < count; i++)
+            nodes[i] = new Node(i);
+    }
+}
+
+// The elements of a new array are zero, and the count is the one it was allocated with.
+[noinline]
+int testInts()
+{
+    let array = new RuntimeArrayObject<int>(5);
+    int sum = array.getCount() * 1000;
+    for (int i = 0; i < array.getCount(); i++)
+        sum += array[i];
+    for (int i = 0; i < array.getCount(); i++)
+        array[i] = i + 1;
+    array[2] += 10;
+    for (int i = 0; i < array.getCount(); i++)
+        sum += array[i];
+    return sum;
+}
+
+[noinline]
+int testEmpty()
+{
+    let array = new RuntimeArrayObject<Node>(0);
+    return array.getCount();
+}
+
+// Storing into an element releases the node that the element held, and the array releases the
+// nodes that are left when it is destroyed.
+[noinline]
+int testNodes()
+{
+    let array = new RuntimeArrayObject<Node>(4);
+    for (int i = 0; i < 3; i++)
+        array[i] = new Node(i + 1);
+    array[1] = new Node(20);
+    let kept = array[2];
+    array[2] = new Node(30);
+    return array[0].value + array[1].value + array[2].value + kept.value * 100;
+}
+
+// An element that is a struct is read and written as a whole or one field at a time.
+[noinline]
+int testStructElements()
+{
+    let array = new RuntimeArrayObject<Entry>(3);
+    Entry entry;
+    entry.node = new Node(7);
+    entry.weight = 2;
+    array[0] = entry;
+    array[1].node = new Node(5);
+    array[1].weight = 3;
+    array[0].node = new Node(8);
+    return array[0].node.value * array[0].weight + array[1].node.value * array[1].weight +
+           array[2].weight;
+}
+
+// Two references to one array see the same elements.
+[noinline]
+void fill(RuntimeArrayObject<int> array, int value)
+{
+    for (int i = 0; i < array.getCount(); i++)
+        array[i] = value;
+}
+
+[noinline]
+RuntimeArrayObject<Node> makeNodes(int count)
+{
+    let array = new RuntimeArrayObject<Node>(count);
+    for (int i = 0; i < count; i++)
+        array[i] = new Node(i + 1);
+    return array;
+}
+
+[noinline]
+int testSharing()
+{
+    let array = new RuntimeArrayObject<int>(3);
+    let alias = array;
+    fill(alias, 4);
+    array[1] = 5;
+    return alias[0] + alias[1] + alias[2];
+}
+
+[noinline]
+RuntimeArrayObject<int> makeInts(int count)
+{
+    return new RuntimeArrayObject<int>(count);
+}
+
+// Two calls with the same arguments give two arrays, because a function that allocates an array
+// is not a pure function of its arguments.
+[noinline]
+int testDistinct()
+{
+    let first = makeInts(2);
+    let second = makeInts(2);
+    first[0] = 1;
+    second[0] = 2;
+    return first[0] * 10 + second[0];
+}
+
+// A write through an array that no variable holds keeps the array alive until the write is done.
+[noinline]
+int testTemporary()
+{
+    makeNodes(2)[0] = new Node(9);
+    return makeNodes(3)[2].value;
+}
+
+// An array of arrays releases the inner arrays, and each of those releases its nodes.
+[noinline]
+int testNested()
+{
+    let rows = new RuntimeArrayObject<RuntimeArrayObject<Node>>(3);
+    for (int i = 0; i < 2; i++)
+        rows[i] = makeNodes(i + 2);
+    rows[0] = makeNodes(4);
+    return rows[0].getCount() * 10 + rows[1][2].value;
+}
+
+[noinline]
+int testOptional()
+{
+    Optional<RuntimeArrayObject<Node>> array = none;
+    int result = 0;
+    if (let a = array)
+        result += 100;
+    array = makeNodes(2);
+    if (let a = array)
+        result += a[1].value;
+    array = none;
+    if (let a = array)
+        result += 1000;
+    return result;
+}
+
+[noinline]
+void makeRow(int width, out Row row)
+{
+    row.cells = new RuntimeArrayObject<int>(width);
+    row.width = width;
+}
+
+// A variable that holds an array can be declared first and assigned on every path afterwards,
+// and so can an `out` parameter. The first assignment finds no array to release.
+[noinline]
+int testAssignedLater(int count)
+{
+    RuntimeArrayObject<int> array;
+    if (count > 2)
+        array = new RuntimeArrayObject<int>(count);
+    else
+        array = new RuntimeArrayObject<int>(2);
+    Row row;
+    makeRow(array.getCount() + 1, row);
+    row.cells[0] = 7;
+    return array.getCount() * 100 + row.width * 10 + row.cells[0];
+}
+
+// A field of a class holds the array, and destroying the object releases it.
+[noinline]
+int testClassField()
+{
+    let owner = new Owner(3);
+    owner.nodes[1] = new Node(40);
+    let replaced = owner.nodes;
+    owner.nodes = makeNodes(1);
+    return replaced[1].value + owner.nodes[0].value;
+}
+
+[noinline]
+int testStrings()
+{
+    let array = new RuntimeArrayObject<String>(3);
+    array[0] = "one";
+    array[2] = "three";
+    array[0] = "four";
+    return int(array[0].getLength() * 100 + array[1].getLength() * 10 + array[2].getLength());
+}
+
+// Destroying a long chain of arrays, each of which holds the next one, must not overflow the
+// stack.
+[noinline]
+int testLongChain(int length)
+{
+    Tree root;
+    root.value = 0;
+    root.children = none;
+    for (int i = 1; i <= length; i++)
+    {
+        let children = new RuntimeArrayObject<Tree>(1);
+        children[0] = root;
+        Tree parent;
+        parent.value = i;
+        parent.children = children;
+        root = parent;
+    }
+    int depth = 0;
+    Tree current = root;
+    for (;;)
+    {
+        if (let children = current.children)
+        {
+            current = children[0];
+            depth++;
+        }
+        else
+        {
+            break;
+        }
+    }
+    return depth + root.value;
+}
+
+// The array releases its elements in the order of their indices, and a variable that holds an
+// array whose release runs a deinitializer keeps it alive until the end of its scope.
+[noinline]
+void testGuards()
+{
+    let array = new RuntimeArrayObject<Guard>(3);
+    array[2] = new Guard(3);
+    array[0] = new Guard(1);
+    printf("  replace\n");
+    array[2] = new Guard(4);
+    printf("  end of scope\n");
+}
+
+[noinline]
+RuntimeArrayObject<Guard> makeGuards(int firstId)
+{
+    let array = new RuntimeArrayObject<Guard>(2);
+    array[0] = new Guard(firstId);
+    array[1] = new Guard(firstId + 1);
+    return array;
+}
+
+[noinline]
+void useId(int id)
+{
+    printf("  use %d\n", id);
+}
+
+// An array that no variable holds, and whose release runs a deinitializer, lives until the end
+// of the statement that creates it.
+[noinline]
+void testTemporaryGuards()
+{
+    useId(makeGuards(5)[1].id);
+    printf("  end of statement\n");
+}
+
+export __extern_cpp int main()
+{
+    printf("ints: %d, live objects: %d\n", testInts(), int(liveObjectCount()));
+    printf("empty: %d, live objects: %d\n", testEmpty(), int(liveObjectCount()));
+    printf("nodes: %d, live objects: %d\n", testNodes(), int(liveObjectCount()));
+    printf("struct elements: %d, live objects: %d\n", testStructElements(), int(liveObjectCount()));
+    printf("sharing: %d, live objects: %d\n", testSharing(), int(liveObjectCount()));
+    printf("distinct: %d, live objects: %d\n", testDistinct(), int(liveObjectCount()));
+    printf("temporary: %d, live objects: %d\n", testTemporary(), int(liveObjectCount()));
+    printf("nested: %d, live objects: %d\n", testNested(), int(liveObjectCount()));
+    printf("optional: %d, live objects: %d\n", testOptional(), int(liveObjectCount()));
+    printf("assigned later: %d, live objects: %d\n", testAssignedLater(3), int(liveObjectCount()));
+    printf("class field: %d, live objects: %d\n", testClassField(), int(liveObjectCount()));
+    printf("strings: %d, live objects: %d\n", testStrings(), int(liveObjectCount()));
+    printf("long chain: %d, live objects: %d\n", testLongChain(200000), int(liveObjectCount()));
+    printf("guards:\n");
+    testGuards();
+    printf("live objects: %d\n", int(liveObjectCount()));
+    printf("temporary guards:\n");
+    testTemporaryGuards();
+    printf("live objects: %d\n", int(liveObjectCount()));
+    return 0;
+}

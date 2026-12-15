@@ -369,6 +369,15 @@ SlangResult CPPSourceEmitter::calcTypeName(IRType* type, CodeGenTarget target, S
             out << "*";
             return SLANG_OK;
         }
+    case kIROp_RuntimeArrayObjectType:
+        {
+            // A reference to an array object is a raw pointer to the object as well.
+            out << "SlangRuntimeArrayObject<";
+            SLANG_RETURN_ON_FAIL(
+                calcTypeName(cast<IRRuntimeArrayObjectType>(type)->getElementType(), target, out));
+            out << ">*";
+            return SLANG_OK;
+        }
     case kIROp_TargetTupleType:
         {
             out << "std::tuple<";
@@ -1457,6 +1466,12 @@ static bool isComReference(IRInst* value)
     return as<IRComPtrType>(unwrapAttributedType(value->getDataType())) != nullptr;
 }
 
+/// Return whether `value` is a reference to an array object rather than a class reference.
+static bool isRuntimeArrayObjectReference(IRInst* value)
+{
+    return as<IRRuntimeArrayObjectType>(unwrapAttributedType(value->getDataType())) != nullptr;
+}
+
 bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOuterPrec)
 {
     switch (inst->getOp())
@@ -1466,9 +1481,15 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
         {
             // The prelude implements the reference-count operations that
             // `insertExplicitOwnership` inserted. A reference to a COM interface is counted by
-            // the object behind the interface, and a class reference by the object header.
+            // the object behind the interface, and a class reference or a reference to an
+            // array object by the object header.
             if (inst->getOp() == kIROp_FreeObject)
-                m_writer->emit("slang_freeObject(");
+            {
+                if (isRuntimeArrayObjectReference(inst->getOperand(0)))
+                    m_writer->emit("slang_freeRuntimeArrayObject(");
+                else
+                    m_writer->emit("slang_freeObject(");
+            }
             else if (isComReference(inst->getOperand(0)))
                 m_writer->emit("slang_retainComObject(");
             else
@@ -1482,6 +1503,15 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
             if (isComReference(inst->getOperand(0)))
             {
                 m_writer->emit("slang_releaseComObject(");
+                emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+                m_writer->emit(")");
+                return true;
+            }
+
+            // An array object remembers the destroy function that it was allocated with.
+            if (isRuntimeArrayObjectReference(inst->getOperand(0)))
+            {
+                m_writer->emit("slang_releaseRuntimeArrayObject(");
                 emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
                 m_writer->emit(")");
                 return true;
@@ -1510,6 +1540,49 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
             m_writer->emit("slang_allocObject<");
             m_writer->emit(getName(classType));
             m_writer->emit(">()");
+            return true;
+        }
+    case kIROp_AllocRuntimeArrayObject:
+        {
+            auto allocation = cast<IRAllocRuntimeArrayObject>(inst);
+            auto arrayType =
+                cast<IRRuntimeArrayObjectType>(unwrapAttributedType(inst->getDataType()));
+            // `insertExplicitOwnership` names the destroy function of every array object.
+            SLANG_RELEASE_ASSERT(allocation->getDestroyFunc());
+            m_writer->emit("slang_allocRuntimeArrayObject<");
+            emitType(arrayType->getElementType());
+            m_writer->emit(", &");
+            m_writer->emit(getName(allocation->getDestroyFunc()));
+            m_writer->emit(">(");
+            emitOperand(allocation->getCount(), getInfo(EmitOp::General));
+            m_writer->emit(")");
+            return true;
+        }
+    case kIROp_GetRuntimeArrayObjectCount:
+        {
+            // The prelude stores the count as a 64-bit integer and converts it to the type that
+            // the instruction asks for.
+            m_writer->emit("slang_getRuntimeArrayObjectCount<");
+            emitType(inst->getDataType());
+            m_writer->emit(">(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(")");
+            return true;
+        }
+    case kIROp_IsUniquelyReferenced:
+        {
+            m_writer->emit("slang_isUniquelyReferenced(");
+            emitDereferenceOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(")");
+            return true;
+        }
+    case kIROp_GetRuntimeArrayObjectElementPtr:
+        {
+            m_writer->emit("slang_getRuntimeArrayObjectElementPtr(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(", ");
+            emitOperand(inst->getOperand(1), getInfo(EmitOp::General));
+            m_writer->emit(")");
             return true;
         }
     case kIROp_BeginDeinit:

@@ -692,6 +692,7 @@ void calcRequiredLoweringPassSet(
         result.lateRequireCapability = true;
         break;
     case kIROp_ClassDataType:
+    case kIROp_RuntimeArrayObjectType:
     case kIROp_DeferredClassReferenceCheck:
         result.classReferenceCheck = true;
         break;
