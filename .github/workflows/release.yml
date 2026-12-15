@@ -134,18 +134,11 @@ jobs:
           cmake --install build --config Release --component generators --prefix build-platform-generators
 
       # A native ARM64 runner already has the target toolchain from common-setup.
-      # Running msvc-dev-cmd again would replace the pinned MSVC toolset with the
+      # Running setup-msvc again would replace the pinned MSVC toolset with the
       # default one.
       - name: Setup Windows dev tools for target architecture
         if: matrix.os == 'windows' && runner.arch != 'ARM64'
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
-        # msvc-dev-cmd has no Node 24 release yet (upstream ilammy/msvc-dev-cmd#105);
-        # run its node20 bundle on the node24 runtime. This restates the
-        # deprecation annotation ("forced to run on Node.js 24") rather than
-        # silencing it — the point is to exercise the runtime that survives the
-        # retirement, so a break surfaces now instead of when Node 20 is removed.
-        env:
-          FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+        uses: ./.github/actions/setup-msvc
         with:
           arch: ${{ matrix.arch }}
 
