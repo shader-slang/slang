@@ -106,12 +106,12 @@ protected:
         const List<EmitAction>& actions,
         HashSet<IRInst*>& ioDeclaredFuncs);
 
-    /// Emit a forward declaration of the function that `call` calls, unless `ioDeclaredFuncs`
-    /// has that function already.
-    void _emitForwardDeclarationOfCallee(IRCall* call, HashSet<IRInst*>& ioDeclaredFuncs);
+    /// Emit a forward declaration of every function that is an operand of `inst`, unless
+    /// `ioDeclaredFuncs` has that function already.
+    void _emitForwardDeclarationsOfOperandFuncs(IRInst* inst, HashSet<IRInst*>& ioDeclaredFuncs);
 
     /// Emit a forward declaration of every function that the initializer of a global variable
-    /// calls, because global variables are emitted before function definitions.
+    /// names, because global variables are emitted before function definitions.
     void _emitForwardDeclarationsOfGlobalVarInitializerCallees(
         const List<EmitAction>& actions,
         HashSet<IRInst*>& ioDeclaredFuncs);

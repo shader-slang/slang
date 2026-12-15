@@ -8,5 +8,5 @@ copy on write: 16050721, live objects: 0
 copy on write of references: 130121, live objects: 0
 aliased arguments: 194, live objects: 0
 saved value: 185, live objects: 0
-nested field: 143
+nested field: 143, live objects: 0
 }
