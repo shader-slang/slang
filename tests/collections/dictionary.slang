@@ -43,6 +43,40 @@ struct CrowdedKey : IHashable
     uint getHashCode() { return uint(id & 3) - 2u; }
 }
 
+struct Point
+{
+    int x;
+    int y;
+}
+
+// A program makes a builtin type that the module leaves out a key type by declaring the
+// conformance. A floating-point type already has an `equals`.
+extension float : IHashable
+{
+    uint getHashCode() { return uint(int(this * 16.0)); }
+}
+
+extension bool : IHashable
+{
+    bool equals(bool other) { return this == other; }
+    uint getHashCode() { return this ? 1u : 0u; }
+}
+
+enum Color
+{
+    Red,
+    Green,
+}
+
+// A struct of the program that wraps a value of an enum type is a key type as well.
+struct ColorKey : IHashable
+{
+    Color color;
+    __init(Color c) { color = c; }
+    bool equals(ColorKey other) { return color == other.color; }
+    uint getHashCode() { return uint(int(color)); }
+}
+
 void printEntries(Dictionary<int, int> dictionary)
 {
     printf(" {");
@@ -330,6 +364,42 @@ void testListValues()
     printf(", last of each: %d %d\n", a[2][2], b[2][3]);
 }
 
+// An assignment to a part of a value and a mutating call on a value change the entry, and
+// leave a copy of the dictionary alone.
+[noinline]
+void testValuesInPlace()
+{
+    Dictionary<int, ArrayList<int>> lists;
+    lists[5] = ArrayList<int>();
+    lists[5].add(1);
+    lists[5].add(2);
+    let copy = lists;
+    lists[5][0] = 10;
+    Dictionary<int, Point> points;
+    points[1] = Point(1, 1);
+    points[1].y = 9;
+    printf("  lists: %d %d %d, copy: %d %d, points: %d %d\n", lists[5].getCount(), lists[5][0],
+        lists[5][1], copy[5][0], copy[5][1], points[1].x, points[1].y);
+}
+
+// The key types that this file declares work like the ones of the module.
+[noinline]
+void testProgramKeys()
+{
+    Dictionary<float, int> byFloat;
+    byFloat[1.5] = 15;
+    byFloat[2.5] = 25;
+    Dictionary<bool, int> byBool;
+    byBool[true] = 1;
+    byBool[false] = 0;
+    byBool[true] = 2;
+    Dictionary<ColorKey, int> byColor;
+    byColor[ColorKey(Color.Green)] = 3;
+    printf("  float: %d %d, bool: %d %d (%d), color: %d, contains: %d\n", byFloat[1.5],
+        byFloat[2.5], byBool[true], byBool[false], byBool.getCount(),
+        byColor[ColorKey(Color.Green)], int(byColor.containsKey(ColorKey(Color.Red))));
+}
+
 // A dictionary releases a value when its entry is removed or the value is replaced, and not
 // later.
 [noinline]
@@ -387,6 +457,12 @@ export __extern_cpp int main()
     endCase();
     printf("list values:\n");
     testListValues();
+    endCase();
+    printf("values in place:\n");
+    testValuesInPlace();
+    endCase();
+    printf("program keys:\n");
+    testProgramKeys();
     endCase();
     printf("guards:\n");
     testGuards();

@@ -34,6 +34,12 @@ string keys:
 list values:
   a: 0:1 1:2 2:3, b: 2:4 1:2, last of each: 22 99
   live objects: 0
+values in place:
+  lists: 2 10 2, copy: 1 2, points: 1 9
+  live objects: 0
+program keys:
+  float: 15 25, bool: 2 0 (2), color: 3, contains: 0
+  live objects: 0
 guards:
   create 0
   create 1
