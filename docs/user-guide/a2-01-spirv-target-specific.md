@@ -122,6 +122,21 @@ void myVertexShader(
 }
 ```
 
+### SPIR-V destined for WebGPU translation
+
+The `VertexIndex - BaseVertex` / `InstanceIndex - BaseInstance` lowering requires the
+SPIR-V `DrawParameters` capability, which WebGPU consumers (Tint, naga) cannot translate:
+WebGPU has no base-vertex/base-instance builtins. If your SPIR-V module is destined for a
+WebGPU consumer, declare `-capability spv_webgpu` and use `SV_VulkanVertexID` /
+`SV_VulkanInstanceID` for the un-rebased index; a module that still requires `DrawParameters`
+(for example through `SV_VertexID`/`SV_InstanceID`, `SV_DrawID`, or
+`SV_StartVertexLocation`/`SV_StartInstanceLocation`) is rejected with an error instead of
+failing downstream in the translator:
+
+```
+slangc.exe test.slang -target spirv -profile spirv_1_3 -capability spv_webgpu   # errors if the module needs DrawParameters
+```
+
 ## Behavior of `discard` after SPIR-V 1.6
 
 `discard` is translated to OpKill in SPIR-V 1.5 and earlier. But it is translated to OpDemoteToHelperInvocation in SPIR-V 1.6.

@@ -2884,6 +2884,12 @@ err(
     span { loc = "location", message = "the capability for case '~caseName' is '~caseCaps', which conflicts with previous case which requires '~prevCaps'. In target_switch, if two cases are belong to the same target, then one capability set has to be a subset of the other." }
 )
 
+err(
+    "webgpu-spirv-draw-parameters-unsupported",
+    36121,
+    "the module requires the SPIR-V 'DrawParameters' capability (used by the BaseVertex/BaseInstance/DrawIndex builtins, which 'SV_VertexID'/'SV_InstanceID', 'SV_DrawID' and 'SV_StartVertexLocation'/'SV_StartInstanceLocation' lower to), but WebGPU consumers cannot translate it when capability 'spv_webgpu' is declared; use 'SV_VulkanVertexID'/'SV_VulkanInstanceID' for the un-rebased vertex/instance index"
+)
+
 
 -- Load semantic checking diagnostics (part 4) - Attributes
 -- (inlined from slang-diagnostics-semantic-checking-4.lua)

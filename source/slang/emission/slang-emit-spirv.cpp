@@ -12213,6 +12213,18 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                 ensureExtensionDeclarationBeforeSpv15(
                     UnownedStringSlice("SPV_KHR_physical_storage_buffer"));
             }
+
+            // `spv_webgpu` declares that a WebGPU consumer (Tint, naga) translates the
+            // module, and WebGPU has no base-vertex/base-instance builtins, so a module
+            // requiring DrawParameters is rejected downstream with a capability error
+            // better reported here, at the single funnel every SPIR-V capability
+            // requirement passes through.
+            if (capability == SpvCapabilityDrawParameters &&
+                m_targetProgram->getTargetReq()->getTargetCaps().implies(
+                    CapabilityAtom::spv_webgpu))
+            {
+                m_sink->diagnose(Diagnostics::WebgpuSpirvDrawParametersUnsupported{});
+            }
         }
     }
 
