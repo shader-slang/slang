@@ -3701,6 +3701,18 @@ static Expr* parseHLSLTraditionalIntegerTypeSpecifier(Parser* parser)
     return errorExpr;
 }
 
+/// Return true when the lookahead is a keyword for an expression that can be a type, such as
+/// `expand` or `__first`, so that a type specifier can start with it.
+static bool peekTypeExprKeyword(Parser* parser)
+{
+    return parser->LookAheadToken("expand") || parser->LookAheadToken("each") ||
+           parser->LookAheadToken("__first") || parser->LookAheadToken("__last") ||
+           parser->LookAheadToken("__trimFirst") || parser->LookAheadToken("__trimLast") ||
+           parser->LookAheadToken("__shapeConcat") || parser->LookAheadToken("__shapePermute") ||
+           parser->LookAheadToken("__shapeSwap") || parser->LookAheadToken("__shapeReduce") ||
+           parser->LookAheadToken("__packBranch") || parser->LookAheadToken("__func_as_type");
+}
+
 /// Parse a type specifier, without dealing with modifiers.
 static TypeSpec _parseSimpleTypeSpec(Parser* parser)
 {
@@ -3757,16 +3769,6 @@ static TypeSpec _parseSimpleTypeSpec(Parser* parser)
         typeSpec.expr = createDeclRefType(parser, decl);
         return typeSpec;
     }
-    else if (
-        parser->LookAheadToken("expand") || parser->LookAheadToken("each") ||
-        parser->LookAheadToken("__first") || parser->LookAheadToken("__last") ||
-        parser->LookAheadToken("__trimFirst") || parser->LookAheadToken("__trimLast") ||
-        parser->LookAheadToken("__shapeConcat") || parser->LookAheadToken("__shapePermute") ||
-        parser->LookAheadToken("__shapeSwap") || parser->LookAheadToken("__shapeReduce") ||
-        parser->LookAheadToken("__packBranch"))
-    {
-        typeExpr = parsePrefixExpr(parser);
-    }
     // Uncomment should we decide to enable (a,b,c) tuple types
     // else if(parser->LookAheadToken(TokenType::LParent))
     // {
@@ -3782,6 +3784,10 @@ static TypeSpec _parseSimpleTypeSpec(Parser* parser)
     {
         typeSpec.expr = parseFuncAsTypeExpr(parser);
         return typeSpec;
+    }
+    else if (peekTypeExprKeyword(parser))
+    {
+        typeExpr = parsePrefixExpr(parser);
     }
     else
     {
@@ -7449,10 +7455,12 @@ Stmt* Parser::ParseStatement(Stmt* parentStmt, AllowCaseDefaultStatements allowC
         // An identifier followed by an ":" is a label.
         return parseLabelStatement();
     }
-    else if (syntaxDecl && syntaxDecl->syntaxClass.isSubClassOf<Expr>())
+    else if (
+        syntaxDecl && syntaxDecl->syntaxClass.isSubClassOf<Expr>() && !peekTypeExprKeyword(this))
     {
-        // A keyword that starts an expression, such as `try` or `new`, starts an
-        // expression statement.
+        // A keyword that starts an expression, such as `try` or `new`, starts an expression
+        // statement. A keyword whose expression can be a type is left to the case below,
+        // because it can also start a declaration, as in `__first(T) x = ...;`.
         statement = ParseExpressionStatement();
     }
     else if (LookAheadToken(TokenType::Identifier) || LookAheadToken(TokenType::Scope))
@@ -11460,6 +11468,9 @@ static NodeBase* parseAttributeTargetModifier(Parser* parser, void* /*userData*/
 
     return modifier;
 }
+
+// The callbacks below parse a statement whose keyword has already been consumed. The parser
+// keeps the location of that keyword in `Parser::syntaxKeywordLoc`.
 
 static NodeBase* parseIfStmt(Parser* parser, void* /*userData*/)
 {
