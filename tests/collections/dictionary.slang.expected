@@ -41,6 +41,9 @@ list values:
 values in place:
   rows: 3 20 12 3, capacities: 8 8, copy: 10, points: 99 9
   live objects: 0
+whole values:
+  from empty: count 0, has 3: 0, from two: count 2, keys 7 8, values 71 80, has 3: 0, source: 70
+  live objects: 0
 guards:
   create 0
   create 1

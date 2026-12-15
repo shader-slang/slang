@@ -240,8 +240,8 @@ void testCrowdedKeys()
         let choice = (state >> 24) & 7;
         if (choice < 5)
         {
-            // Half of the new entries are added with `addIfNotExists`, which leaves the value
-            // of an entry that exists alone.
+            // One insertion in five uses `addIfNotExists`, which leaves the value of an entry
+            // that exists alone.
             if (choice == 0)
             {
                 let added = dictionary.addIfNotExists(key, step);
@@ -264,7 +264,7 @@ void testCrowdedKeys()
         }
         else
         {
-            // Half of the removals write `none`.
+            // One removal in three calls `remove`, and the others write `none`.
             bool removed = present[id];
             if (choice == 5)
                 removed = dictionary.remove(key);
@@ -456,6 +456,29 @@ void testValuesInPlace()
         points[1].value.y);
 }
 
+// `values` has a `ref` accessor, so a program can assign to it as a whole. The assignment
+// replaces the keys together with the values: the dictionary becomes a copy of the one that
+// the values came from, and every key that it reports still has a value.
+[noinline]
+void testWholeValues()
+{
+    Dictionary<int, int> target;
+    target[3] = 30;
+    Dictionary<int, int> empty;
+    target.values = empty.values;
+    printf("  from empty: count %d, has 3: %d", target.count, int(target.containsKey(3)));
+
+    Dictionary<int, int> source;
+    source[7] = 70;
+    source[8] = 80;
+    target[3] = 31;
+    target.values = source.values;
+    target.values[0] = 71;
+    printf(", from two: count %d, keys %d %d, values %d %d, has 3: %d, source: %d\n",
+        target.count, target.keys[0], target.keys[1], target[7].value, target[8].value,
+        int(target.containsKey(3)), source[7].value);
+}
+
 // A dictionary releases a value when its entry is removed or the value is replaced, and not
 // later.
 [noinline]
@@ -521,6 +544,9 @@ export __extern_cpp int main()
     endCase();
     printf("values in place:\n");
     testValuesInPlace();
+    endCase();
+    printf("whole values:\n");
+    testWholeValues();
     endCase();
     printf("guards:\n");
     testGuards();
