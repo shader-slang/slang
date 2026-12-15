@@ -1,0 +1,231 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Compare Windows coverage with and without test servers
+on:
+  push:
+    branches: [codex/win-coverage-ab-787eaa362]
+permissions:
+  contents: read
+jobs:
+  coverage:
+    name: Windows coverage (${{ matrix.trial }}, ${{ matrix.mode }})
+    runs-on: windows-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [1, 2, 3]
+        mode: [in-process, four-servers]
+    env:
+      SLANG_DISABLE_AVX512: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          ref: 787eaa362878a62142a2506bdad03e59d9039c8d
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Record benchmark environment
+        shell: pwsh
+        run: |
+          git rev-parse HEAD
+          Get-CimInstance Win32_Processor | Format-List Name, NumberOfLogicalProcessors
+          Write-Host "Runner image $env:ImageVersion"
+
+      - name: Check disk space
+        uses: ./.github/actions/check-disk-space
+        with:
+          min-disk-gb: "10"
+
+      - name: Install OpenCppCoverage and ReportGenerator (Windows)
+        shell: pwsh
+        run: |
+          # OpenCppCoverage via Chocolatey (preinstalled on windows-latest).
+          # Pin the version so failures are obvious (not an upstream regression).
+          choco install opencppcoverage --version 0.9.9.0 -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "choco install exited $LASTEXITCODE" }
+          Add-Content -Path $env:GITHUB_PATH -Value "C:\Program Files\OpenCppCoverage"
+          $occ = "C:\Program Files\OpenCppCoverage\OpenCppCoverage.exe"
+          if (-not (Test-Path $occ)) { throw "OpenCppCoverage.exe missing at $occ" }
+          Write-Host "OpenCppCoverage installed: $occ"
+
+          # ReportGenerator via dotnet tool -- used by run-coverage-windows.ps1
+          # to render the Cobertura XML as HTML (full + slangc-only variants).
+          # OCC's own HTML is line-level only and markedly less polished than
+          # llvm-cov's HTML on Linux/macOS; ReportGenerator's output is close
+          # to parity.
+          #
+          # Pin the version to match local testing (parallel to the OCC pin
+          # above). Without --version, `dotnet tool install` grabs the latest
+          # NuGet release at workflow execution time, so a breaking change in
+          # ReportGenerator could fail the nightly with no diff in this repo.
+          dotnet tool install -g dotnet-reportgenerator-globaltool --version 5.5.6
+          if ($LASTEXITCODE -ne 0) { throw "dotnet tool install reportgenerator exited $LASTEXITCODE" }
+          $toolsDir = Join-Path $env:USERPROFILE '.dotnet\tools'
+          Add-Content -Path $env:GITHUB_PATH -Value $toolsDir
+          $rg = Join-Path $toolsDir 'reportgenerator.exe'
+          if (-not (Test-Path $rg)) { throw "reportgenerator.exe missing at $rg" }
+          Write-Host "ReportGenerator installed: $rg"
+
+      - name: Setup LLVM from GCS
+        uses: ./.github/actions/setup-llvm-from-gcs
+        with:
+          os: windows
+          compiler: cl
+          platform: x86_64
+          llvm-hash: ${{ hashFiles('external/build-llvm.sh', 'external/llvm-*.patch') }}
+          build-if-missing: "true"
+          github-token: ${{ github.token }}
+
+      - name: Setup
+        uses: ./.github/actions/common-setup
+        with:
+          os: windows
+          compiler: cl
+          platform: x86_64
+          config: relwithdebinfo
+          build-llvm: true
+          use-cached-llvm: false
+
+      - name: Build Slang with coverage
+        run: |
+          cmake --preset coverage --fresh -DSLANG_SLANG_LLVM_FLAVOR=USE_SYSTEM_LLVM
+          cmake --build --preset coverage
+
+      - name: Run Tests with Coverage (Windows)
+        shell: pwsh
+        env:
+          COVERAGE_LCOV: "1"
+          COVERAGE_HTML: "1"
+          # Use repo-root paths so the artifact upload step (OS-agnostic) finds
+          # the expected layout.
+          COVERAGE_LCOV_FILE: "coverage.lcov"
+          COVERAGE_HTML_DIR: "coverage-html"
+          # Match regular CI's SPIRV settings.
+          SLANG_USE_SPV_SOURCE_LANGUAGE_UNKNOWN: "1"
+          CONFIG: "RelWithDebInfo"
+          # Ninja preset writes to build\; override the script's default
+          # vs2022-dev probe.
+          BUILD_DIR: "build"
+        run: |
+          $testArgs = @(
+            '-expected-failure-list', 'tests/expected-failure-github.txt'
+            '-expected-failure-list', 'tests/expected-failure-nogpu.txt'
+            '-skip-reference-image-generation'
+            '-show-adapter-info'
+            '-enable-debug-layers', 'true'
+            # RecordReplayApiTypeOperations.internal crashes with
+            # EXCEPTION_ILLEGAL_INSTRUCTION on windows-latest runners
+            # under OpenCppCoverage instrumentation. The crash leaves a
+            # dead child process that slang-test / OCC wait on, hanging
+            # the whole job until the GHA 6-hour limit kills it. Skip
+            # the test entirely until we understand the root cause
+            # (tracked in issue #10810).
+            '-exclude-prefix', 'slang-unit-test-tool/RecordReplayApiTypeOperations'
+            # tests/autodiff/global-param-hoisting.slang.* intermittently
+            # crashes slang-test with the same EXCEPTION_ILLEGAL_INSTRUCTION
+            # on windows-latest, ~50% of master nightlies, always after
+            # `global-param-hoisting.slang.1 (vk)` at exactly 610 test
+            # results in. With server-count=1 there is no test-server
+            # subprocess isolation, so the crash kills the runner and Pass 1
+            # ends early -- collapses Windows full coverage from ~55% to
+            # ~31% on the affected runs. Skip until the underlying crash
+            # is root-caused or until the workflow moves to test-server
+            # isolation. Coverage skiplist also documented in
+            # tests/expected-failure-coverage.txt.
+            '-exclude-prefix', 'tests/autodiff/global-param-hoisting'
+          )
+          if ('${{ matrix.mode }}' -eq 'four-servers') {
+            $testArgs += @('-use-test-server', '-server-count', '4')
+          } else {
+            $testArgs += @('-server-count', '1')
+          }
+          & 'tools/coverage/run-coverage-windows.ps1' @testArgs
+
+      - name: Generate Coverage Summary (Windows)
+        id: coverage-summary-windows
+        shell: pwsh
+        run: |
+          # OpenCppCoverage has already produced the Cobertura XML via
+          # run-coverage-windows.ps1. Parse it for the JSON summary used by
+          # nightly-slang-coverage-test.yml's merge step. Only line-level metrics are
+          # available from Cobertura (no region/function/branch -- those are
+          # llvm-cov-only), so those fields are omitted on Windows.
+          $covDir = "build\coverage-data"
+          $xmlPath = Join-Path $covDir 'full.cobertura.xml'
+          $slangcLcov = 'coverage-slangc.lcov'
+          if (-not (Test-Path $xmlPath)) {
+              throw "Missing $xmlPath -- Pass 1 must have failed to produce coverage."
+          }
+
+          [xml]$cob = Get-Content -LiteralPath $xmlPath
+          $c = $cob.coverage
+          $line_pct = [math]::Round([double]$c.'line-rate' * 100, 2)
+          $lines_hit = [int]$c.'lines-covered'
+          $lines_total = [int]$c.'lines-valid'
+
+          # Slangc-only totals: sum LF/LH from the filtered LCOV.
+          $slangc_hit = 0
+          $slangc_total = 0
+          if (Test-Path $slangcLcov) {
+              foreach ($line in Get-Content $slangcLcov) {
+                  if ($line.StartsWith('LF:')) { $slangc_total += [int]$line.Substring(3) }
+                  elseif ($line.StartsWith('LH:')) { $slangc_hit += [int]$line.Substring(3) }
+              }
+          }
+          $slangc_pct = if ($slangc_total -gt 0) { [math]::Round($slangc_hit / $slangc_total * 100, 2) } else { 0 }
+
+          "coverage=$line_pct" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding ascii
+
+          # Step summary. Built line-by-line to avoid here-string indentation
+          # leaking into markdown (leading spaces render as code blocks).
+          $summary = @(
+              "# Coverage Report (Windows)"
+              ""
+              "## Full Library"
+              "- **Line Coverage:** $line_pct% ($lines_hit / $lines_total)"
+              ""
+              "## slangc Compiler Pipeline"
+              "- **Line Coverage:** $slangc_pct% ($slangc_hit / $slangc_total)"
+              ""
+              "> Note: region/function/branch coverage is not available on Windows"
+              "> (OpenCppCoverage produces line-level data only)."
+          ) -join "`n"
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+          # coverage-summary.json for historical tracking. Schema mirrors the
+          # Linux/macOS output but omits region/function/branch fields.
+          $commitShort = (git rev-parse --short HEAD).Trim()
+          $reportDate = (Get-Date -AsUTC).ToString('yyyy-MM-dd')
+          $json = [ordered]@{
+              date = $reportDate
+              commit = $commitShort
+              platform = 'windows'
+              platform_detail = "windows-x86_64"
+              line_coverage = "$line_pct"
+              lines_hit = $lines_hit
+              lines_found = $lines_total
+              slangc_line_coverage = "$slangc_pct"
+              slangc_lines_hit = $slangc_hit
+              slangc_lines_found = $slangc_total
+              _version = 2
+          }
+          $json | ConvertTo-Json -Depth 2 | Set-Content -LiteralPath 'coverage-summary.json' -Encoding ascii
+          Write-Host "Saved coverage-summary.json:"
+          Get-Content 'coverage-summary.json' | Write-Host
+
+      - name: Upload coverage results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: windows-coverage-${{ matrix.trial }}-${{ matrix.mode }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            coverage.lcov
+            coverage-slangc.lcov
+            coverage-summary.json
+            build/coverage-data/full.cobertura.xml
