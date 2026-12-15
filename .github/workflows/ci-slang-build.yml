@@ -61,15 +61,16 @@ jobs:
       # inside the workspace has the same archive path on every runner.
       # Windows keeps C:/sccache: its runners are the same in both workflows.
       SCCACHE_STORE_DIR: ${{ inputs.os == 'windows' && 'C:/sccache' || format('{0}/.sccache', github.workspace) }}
-      # On macOS the Actions cache holds only the hexadecimal shard directories
-      # of the sccache data, which contain the compiled objects, and not the
-      # preprocessor directory that sccache keeps in the same root. In 0.15.0,
-      # the size limit counts the restored preprocessor data against the
+      # On Linux and macOS the Actions cache holds only the hexadecimal shard
+      # directories of the sccache data, which contain the compiled objects, and
+      # not the preprocessor directory that sccache keeps in the same root. In
+      # 0.15.0, the size limit counts the restored preprocessor data against the
       # object limit, so sccache removes restored objects that the build has
-      # not used yet. This gave a hit rate of 7 to 10 percent (#15204). The
-      # suffix changes the Actions cache version, so the first master populate
-      # build after a change of it starts from an empty cache.
-      SCCACHE_ARCHIVE_SUFFIX: ${{ inputs.os == 'macos' && '/[0-9a-f]' || '' }}
+      # not used yet and the hit rate falls (#15204). Windows has no
+      # preprocessor directory, because MSVC compiles do not use that cache.
+      # The suffix changes the Actions cache version, so the first master
+      # populate build after a change of it starts from an empty cache.
+      SCCACHE_ARCHIVE_SUFFIX: ${{ inputs.os != 'windows' && '/[0-9a-f]' || '' }}
 
     defaults:
       run:
