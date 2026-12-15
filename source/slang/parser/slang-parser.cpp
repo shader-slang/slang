@@ -6931,11 +6931,11 @@ static void addClassTypeConformance(Parser* parser, ClassDecl* decl)
     //
     // The name is looked up from the scope outside the module, as the names of the other
     // types that the parser adds are, so that a declaration named `__ClassType` in the module
-    // is not taken for the interface of the core module. The core module declares the
-    // interface itself, so a class of the core module finds the name in its own scope.
+    // is not taken for the interface of the core module. The core module declares no class,
+    // so every class is parsed with the core module in the scope outside its module.
     auto classTypeExpr = parser->astBuilder->create<VarExpr>();
     classTypeExpr->name = getName(parser, "__ClassType");
-    classTypeExpr->scope = parser->options.isCoreModule ? parser->currentScope : parser->outerScope;
+    classTypeExpr->scope = parser->outerScope;
 
     auto inheritanceDecl = parser->astBuilder->create<InheritanceDecl>();
     inheritanceDecl->loc = decl->loc;

@@ -5,9 +5,9 @@
 // type requires the capability `cpu_host_cpp`. Capability checking rejects an entry point of
 // any other target that declares a list, also when it calls no operation that uses the array.
 // Code generation reports a list that capability checking lets through, because the program
-// only holds it in a field that no code names. The array type is declared in the core module
-// and the list in a precompiled module, so neither has a location, and code generation points
-// at the nearest use in this file.
+// only holds it in a field that no code names. The array type and the list are declared in a
+// precompiled module, so neither has a location, and code generation points at the nearest use
+// in this file.
 
 import slang.collections;
 
