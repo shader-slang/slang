@@ -840,6 +840,8 @@ void serialize(S const& serializer, List<T>& value)
     else
     {
         value.clear();
+        if constexpr (requires { serializer->getArraySizeHint(sizeof(T)); })
+            value.reserve(serializer->getArraySizeHint(sizeof(T)));
         while (hasElements(serializer))
         {
             T element;

@@ -833,6 +833,11 @@ public:
     struct ReadContext
     {
     public:
+        /// The payload bounds let array readers check counts before reserving storage.
+        ReadContext(const void* data, Size size)
+            : _dataStart(uintptr_t(data)), _dataSize(size)
+        {
+        }
         ReadContext() = default;
 
     private:
@@ -842,6 +847,8 @@ public:
         List<DeferredAction> _deferredActions;
 
         Count _readerCount = 0;
+        uintptr_t _dataStart = 0;
+        Size _dataSize = 0;
     };
 
 
@@ -877,6 +884,24 @@ public:
     void endDictionary(Scope& scope);
 
     bool hasElements();
+
+    /// Return the array length if both the encoded elements and the requested
+    /// storage fit within the remaining payload. Otherwise let the list grow
+    /// incrementally, as it does when the reader has no payload bounds.
+    Index getArraySizeHint(Size elementSize) const
+    {
+        SLANG_ASSERT(_state.type == State::Type::Container);
+        if (!_state.remainingValueCount)
+            return 0;
+        const auto offset = uintptr_t(_state.dataCursor) - _context._dataStart;
+        const auto stride = Math::Max(elementSize, Size(_state.dataStride));
+        if (offset >= _context._dataSize)
+            return 0;
+        const auto available = Math::Min(_context._dataSize - offset, Size(kMaxIndex));
+        if (_state.remainingValueCount > available / stride)
+            return 0;
+        return Index(_state.remainingValueCount);
+    }
 
     void beginStruct(Scope& scope);
     void endStruct(Scope& scope);
