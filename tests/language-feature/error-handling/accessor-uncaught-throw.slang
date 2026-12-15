@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK): -experimental-feature
 
 // Accessors cannot be declared `throws`, so an error escaping a `get`, `set` or `ref` accessor
 // body is diagnosed the same way as in any other non-throwing function (#13489).

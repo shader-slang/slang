@@ -18906,8 +18906,9 @@ void SemanticsDeclHeaderVisitor::visitAccessorDecl(AccessorDecl* decl)
     // that is not valid on those targets. Accessors without a body (the
     // `__intrinsic_op ... ref;` form used by the core and standard modules) are
     // lowered by the backend that owns the intrinsic, so they are unaffected.
-    // User code opts in to a definition with '-experimental-feature', the same
-    // way it opts in to the `ref` keyword on parameters.
+    // User code opts in to a definition with '-experimental-feature', matching
+    // the '__ref_readonly' / '__ref_writeonly' parameter keywords; the legacy
+    // 'const __ref' spelling stays available without it.
     if (as<RefAccessorDecl>(decl) && decl->body &&
         !getOptionSet().getBoolOption(CompilerOptionName::ExperimentalFeature) &&
         !isFromCoreModule(decl))
