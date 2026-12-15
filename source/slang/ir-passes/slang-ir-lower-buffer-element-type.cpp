@@ -3431,9 +3431,14 @@ struct MetalParameterBlockElementTypeLoweringPolicy : DefaultBufferElementTypeLo
     // `readData` by address, the specialized `readData` would get the logical parameter type
     // `BorrowInParam<MaterialSystem>`. That parameter has a resource field, so
     // `legalizeResourceTypes` splits it in two. The argument is an argument buffer, which it does
-    // not split, and the call is left with one argument too few. So this pass passes a local
-    // copy. The passes that run after `legalizeResourceTypes` pass the address, so the generated
-    // Metal code still passes a pointer.
+    // not split, and the call is left with one argument too few.
+    //
+    // So this pass loads `material` into a local var and passes the address of that var to a
+    // `readData` that borrows `MaterialSystem_default`. The copy does not reach the output.
+    // `deferBufferLoad` later runs `removeRedundancyInFunc`. Its step
+    // `eliminateRedundantTemporaryCopyInFunc` replaces a local var that is filled once from an
+    // immutable location, such as a `ParameterBlock`, with that location. The call then passes
+    // the address of the argument buffer.
     bool canForwardBorrowableAddressToCallee() override { return false; }
 
     virtual bool shouldLowerMatrixType(IRMatrixType* matrixType, TypeLoweringConfig config) override
