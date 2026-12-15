@@ -35,13 +35,13 @@ testInputForTestType = {
     "DepthTextureCube"      : "TextureCube(format=D32Float, size=4, content = one)",
     "DepthTextureCubeArray" : "TextureCube(format=D32Float, size=4, content = one, arrayLength=2)",
 
-    "RWTexture1D<float4>"        : "RWTexture1D(size=4, content = one)",
-    "RWTexture1DArray<float4>"   : "RWTexture1D(size=4, content = one, arrayLength=2)",
-    "RWTexture2D<float4>"        : "RWTexture2D(size=4, content = one)",
-    "RWTexture2DArray<float4>"   : "RWTexture2D(size=4, content = one, arrayLength=2)",
-    "RWTexture2DMS<float4>"      : "RWTexture2D(size=4, content = one, sampleCount = four)",
-    "RWTexture2DMSArray<float4>" : "RWTexture2D(size=4, content = one, sampleCount = four, arrayLength=2)",
-    "RWTexture3D<float4>"        : "RWTexture3D(size=4, content = one)",
+    "RWTexture1D<float4>"        : "RWTexture1D(mipMaps=1, size=4, content = one)",
+    "RWTexture1DArray<float4>"   : "RWTexture1D(mipMaps=1, size=4, content = one, arrayLength=2)",
+    "RWTexture2D<float4>"        : "RWTexture2D(mipMaps=1, size=4, content = one)",
+    "RWTexture2DArray<float4>"   : "RWTexture2D(mipMaps=1, size=4, content = one, arrayLength=2)",
+    "RWTexture2DMS<float4>"      : "RWTexture2D(mipMaps=1, size=4, content = one, sampleCount = four)",
+    "RWTexture2DMSArray<float4>" : "RWTexture2D(mipMaps=1, size=4, content = one, sampleCount = four, arrayLength=2)",
+    "RWTexture3D<float4>"        : "RWTexture3D(mipMaps=1, size=4, content = one)",
 
     "WTexture1D<float4>"        : "RWTexture1D(format=RGBA32Float, mipMaps=1, size=4, content = one)",
     "WTexture1DArray<float4>"   : "RWTexture1D(format=RGBA32Float, mipMaps=1, size=4, content = one, arrayLength=2)",
@@ -52,11 +52,11 @@ testInputForTestType = {
     "FeedbackTexture2D<SAMPLER_FEEDBACK_MIN_MIP>"      : "Texture2D(size=4, content = one)",
     "FeedbackTexture2DArray<SAMPLER_FEEDBACK_MIN_MIP>" : "Texture2D(size=4, content = one, arrayLength=2)",
 
-    "RasterizerOrderedTexture1D<float4>"        : "RWTexture1D(size=4, content = one)",
-    "RasterizerOrderedTexture1DArray<float4>"   : "RWTexture1D(size=4, content = one, arrayLength=2)",
-    "RasterizerOrderedTexture2D<float4>"        : "RWTexture2D(size=4, content = one)",
-    "RasterizerOrderedTexture2DArray<float4>"   : "RWTexture2D(size=4, content = one, arrayLength=2)",
-    "RasterizerOrderedTexture3D<float4>"        : "RWTexture3D(size=4, content = one)",
+    "RasterizerOrderedTexture1D<float4>"        : "RWTexture1D(mipMaps=1, size=4, content = one)",
+    "RasterizerOrderedTexture1DArray<float4>"   : "RWTexture1D(mipMaps=1, size=4, content = one, arrayLength=2)",
+    "RasterizerOrderedTexture2D<float4>"        : "RWTexture2D(mipMaps=1, size=4, content = one)",
+    "RasterizerOrderedTexture2DArray<float4>"   : "RWTexture2D(mipMaps=1, size=4, content = one, arrayLength=2)",
+    "RasterizerOrderedTexture3D<float4>"        : "RWTexture3D(mipMaps=1, size=4, content = one)",
 }
 
 
@@ -93,6 +93,14 @@ testInputForTestType = {
 #
 # Function getStatementsForTestOp() returns the respective code to access a texture with the specified op.
 
+# Returns the URL of an issue. A number is an issue of the Slang repository. A string such as
+# "slang-rhi#1028" is an issue of another repository of the shader-slang organization.
+def getIssueUrl(issue):
+    if isinstance(issue, str):
+        repo, number = issue.split("#")
+        return f"https://github.com/shader-slang/{repo}/issues/{number}"
+    return f"https://github.com/shader-slang/slang/issues/{issue}"
+
 # Test info for Target/Texture type combo
 class TestInfo:
 
@@ -110,6 +118,7 @@ class TestInfo:
         self.disableNegativeTestForIssue = None
         self.requiredExtension = None
         self.negativeWithoutExtension = False
+        self.requiredRenderFeature = None
 
     # Add an extension to the profile of the positive and negative tests. Use it
     # when the type needs a GLSL extension that no GLSL version includes. The
@@ -123,6 +132,13 @@ class TestInfo:
     # is what the type needs. Call it after requireExtension().
     def negativeTestWithoutExtension(self):
         self.negativeWithoutExtension = True
+        return self
+
+    # Pass '-render-feature <name>' to the compute test, for example "texture-formats-tier2".
+    # Use it when the type works only on a device that has the feature. The test is skipped
+    # on a device without the feature.
+    def renderFeature(self, name):
+        self.requiredRenderFeature = name
         return self
 
     # Mark the test completely skipped due to a bug
@@ -163,21 +179,21 @@ def getWgslTests():
 
         "DepthTexture1D"           : TestInfo(None,  41),
         "DepthTexture1DArray"      : TestInfo(None,  42),
-        "DepthTexture2D"           : TestInfo("1.0", 42).disableComputeTest(8786),
-        "DepthTexture2DArray"      : TestInfo("1.0", 43).disableComputeTest(8786),
-        "DepthTexture2DMS"         : TestInfo("1.0", 15).disableComputeTest(8786),
+        "DepthTexture2D"           : TestInfo("1.0", 42).disableComputeTest("slang-rhi#1029"),
+        "DepthTexture2DArray"      : TestInfo("1.0", 43).disableComputeTest("slang-rhi#1029"),
+        "DepthTexture2DMS"         : TestInfo("1.0", 15).disableComputeTest("slang-rhi#1029"),
         "DepthTexture2DMSArray"    : TestInfo(None,  16),
         "DepthTexture3D"           : TestInfo(None,  43),
-        "DepthTextureCube"         : TestInfo("1.0", 43).disableComputeTest(8786),
-        "DepthTextureCubeArray"    : TestInfo("1.0", 44).disableComputeTest(8786),
+        "DepthTextureCube"         : TestInfo("1.0", 43).disableComputeTest("slang-rhi#1029"),
+        "DepthTextureCubeArray"    : TestInfo("1.0", 44).disableComputeTest("slang-rhi#1029"),
 
-        "RWTexture1D<float4>"        : TestInfo("1.0", 11).disableComputeTest(8786),
+        "RWTexture1D<float4>"        : TestInfo("1.0", 11).renderFeature("texture-formats-tier2").disableComputeTest("slang-rhi#1028"),
         "RWTexture1DArray<float4>"   : TestInfo(None,  12),
-        "RWTexture2D<float4>"        : TestInfo("1.0", 12).disableComputeTest(8786),
-        "RWTexture2DArray<float4>"   : TestInfo("1.0", 13).disableComputeTest(8786),
+        "RWTexture2D<float4>"        : TestInfo("1.0", 12).renderFeature("texture-formats-tier2").disableComputeTest("slang-rhi#1028"),
+        "RWTexture2DArray<float4>"   : TestInfo("1.0", 13).renderFeature("texture-formats-tier2").disableComputeTest("slang-rhi#1028"),
         "RWTexture2DMS<float4>"      : TestInfo(None,  15),
         "RWTexture2DMSArray<float4>" : TestInfo(None,  16),
-        "RWTexture3D<float4>"        : TestInfo("1.0", 13).disableComputeTest(8786),
+        "RWTexture3D<float4>"        : TestInfo("1.0", 13).renderFeature("texture-formats-tier2").disableComputeTest("slang-rhi#1028"),
 
         "WTexture1D<float4>"        : TestInfo("1.0", 21),
         "WTexture1DArray<float4>"   : TestInfo(None,  22),
@@ -248,11 +264,11 @@ def getMetalTests():
         "FeedbackTexture2D<SAMPLER_FEEDBACK_MIN_MIP>"      : TestInfo(None,  32),
         "FeedbackTexture2DArray<SAMPLER_FEEDBACK_MIN_MIP>" : TestInfo(None,  33),
 
-        "RasterizerOrderedTexture1D<float4>"        : TestInfo("2.0", 21).disableComputeTest(8787),
-        "RasterizerOrderedTexture1DArray<float4>"   : TestInfo("2.0", 22).disableComputeTest(8787),
-        "RasterizerOrderedTexture2D<float4>"        : TestInfo("2.0", 22).disableComputeTest(8787),
-        "RasterizerOrderedTexture2DArray<float4>"   : TestInfo("2.0", 23).disableComputeTest(8787),
-        "RasterizerOrderedTexture3D<float4>"        : TestInfo("2.0", 23).disableComputeTest(8787),
+        "RasterizerOrderedTexture1D<float4>"        : TestInfo("2.0", 21),
+        "RasterizerOrderedTexture1DArray<float4>"   : TestInfo("2.0", 22),
+        "RasterizerOrderedTexture2D<float4>"        : TestInfo("2.0", 22),
+        "RasterizerOrderedTexture2DArray<float4>"   : TestInfo("2.0", 23),
+        "RasterizerOrderedTexture3D<float4>"        : TestInfo("2.0", 23),
     }
 
     return (backend, tests)
@@ -427,6 +443,7 @@ def generateSingleTest(filepath, backend, testType, testInfo):
     negativeSimpleTestTarget = "None"
     disablePositiveSimpleTestPrefix = ""
     disableComputeTestPrefix = ""
+    disableFragmentTestPrefix = ""
     disableNegativeSimpleTestPrefix = ""
 
     if positiveTestTarget is not None:
@@ -437,6 +454,7 @@ def generateSingleTest(filepath, backend, testType, testInfo):
     else:
         disablePositiveSimpleTestPrefix = "DISABLE_"
         disableComputeTestPrefix = "DISABLE_"
+        disableFragmentTestPrefix = "DISABLE_"
 
     if negativeTestTarget is not None:
         negativeSimpleTestTarget = negativeTestTarget[1]
@@ -471,7 +489,29 @@ Texture2D<float4> feedbackSamplerInput2D;
 Texture2DArray<float4> feedbackSamplerInput2DArray;
 '''
 
-    labelName = "fragMain"
+    computeTestOptions = ""
+    if testInfo.requiredRenderFeature is not None:
+        computeTestOptions = f" -render-feature {testInfo.requiredRenderFeature}"
+
+    # The runtime test of the fragment shader draws one triangle with three vertices. The vertex
+    # shader outputs fixed positions, so that the triangle covers the whole viewport.
+    # `render-test` looks for the entry points `vertexMain` and `fragmentMain`. It also sets the
+    # global buffer `Uniforms` of every graphics test, and it fails when the shader has no such
+    # buffer. So the shader declares the buffer, although the vertex shader does not use it.
+    vertexEntrySource = """cbuffer Uniforms
+{
+    float4x4 modelViewProjection;
+}
+
+[shader("vertex")]
+float4 vertexMain(uint vertexID : SV_VertexID) : SV_Position
+{
+    float2 positions[3] = { float2(-1, -1), float2(3, -1), float2(-1, 3) };
+    return float4(positions[vertexID], 0.5, 1);
+}
+"""
+
+    labelName = "fragmentMain"
     if "positive-label" in backend:
         labelName = backend["positive-label"]
 
@@ -483,17 +523,27 @@ Texture2DArray<float4> feedbackSamplerInput2DArray;
         disablePositiveSimpleTestPrefix = "DISABLE_"
         disableNegativeSimpleTestPrefix = "DISABLE_"
         disableComputeTestPrefix = "DISABLE_"
-        testDisabledComment = f"\n// Test disabled, see https://github.com/shader-slang/slang/issues/{testInfo.disableForIssue}"
+        disableFragmentTestPrefix = "DISABLE_"
+        testDisabledComment = f"\n// Test disabled, see {getIssueUrl(testInfo.disableForIssue)}"
     else:
         if testInfo.disableComputeForIssue is not None:
-            # the compute test instance disabled
+            # the compute and the fragment runtime test instances disabled
             disableComputeTestPrefix = "DISABLE_"
-            testDisabledComment += f"\n// Compute test disabled, see https://github.com/shader-slang/slang/issues/{testInfo.disableComputeForIssue}"
+            disableFragmentTestPrefix = "DISABLE_"
+            testDisabledComment += f"\n// Runtime tests disabled, see {getIssueUrl(testInfo.disableComputeForIssue)}"
 
         if disableNegativeSimpleTestPrefix == "" and testInfo.disableNegativeTestForIssue is not None:
             # the negative test instance disabled
             disableNegativeSimpleTestPrefix = "DISABLE_"
-            testDisabledComment += f"\n// Negative test disabled, see https://github.com/shader-slang/slang/issues/{testInfo.disableNegativeTestForIssue}"
+            testDisabledComment += f"\n// Negative test disabled, see {getIssueUrl(testInfo.disableNegativeTestForIssue)}"
+
+    # A rasterizer-ordered texture is valid only in a fragment shader. For example, Metal rejects
+    # the attribute raster_order_group in a kernel function. The compute test is not generated for
+    # these types, and the fragment runtime test covers them.
+    if testType.startswith("RasterizerOrdered"):
+        disableComputeTestPrefix = "DISABLE_"
+        if testInfo.disableForIssue is None:
+            testDisabledComment += "\n// Compute test disabled, because the type is valid only in the fragment stage"
 
     # The compute test line runs once for the target that `targets=` names. A test that has no
     # target is always disabled, and its line has `targets=none`.
@@ -511,9 +561,10 @@ Texture2DArray<float4> feedbackSamplerInput2DArray;
 // - Target version for negative test:     {negativeTestTargetVersion}
 //
 {testDisabledComment}
-//{disablePositiveSimpleTestPrefix}TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target {positiveSimpleTestTarget}
-//{disableComputeTestPrefix}TEST:COMPARE_COMPUTE(targets={computeTestTargets}, filecheck-buffer=POSITIVE_RESULT):
-//{disableNegativeSimpleTestPrefix}TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target {negativeSimpleTestTarget}
+//{disablePositiveSimpleTestPrefix}TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragmentMain -stage fragment -target {positiveSimpleTestTarget}
+//{disableComputeTestPrefix}TEST:COMPARE_COMPUTE(targets={computeTestTargets}, filecheck-buffer=POSITIVE_RESULT):{computeTestOptions}
+//{disableFragmentTestPrefix}TEST:COMPARE_RENDER_COMPUTE(targets={computeTestTargets}, filecheck-buffer=POSITIVE_RESULT):{computeTestOptions}
+//{disableNegativeSimpleTestPrefix}TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragmentMain -stage fragment -target {negativeSimpleTestTarget}
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
@@ -521,8 +572,9 @@ RWStructuredBuffer<int> outputBuffer;
 //TEST_INPUT: {testInputForTestType[testType]}:name texHandle
 {testType} texHandle;
 {additionalTestInput}
+{vertexEntrySource}
 [shader(\"fragment\")]
-void fragMain()
+float4 fragmentMain(float4 position : SV_Position) : SV_Target
 {{
 // POSITIVE-NOT: {{{{(error|warning).*}}}}:
 // POSITIVE-LABEL: {labelName}
@@ -530,9 +582,17 @@ void fragMain()
 
 //NEGATIVE: error
 
+    // The triangle covers the whole viewport. Only the fragment of the pixel (0, 0) does the
+    // work, so that no two fragments write to the same element of the output buffer.
+    if (uint(position.x) != 0)
+        discard;
+    if (uint(position.y) != 0)
+        discard;
+
     int ret = 0;
     {getStatementsForTestOp(testInfo.testOp)}
     outputBuffer[0] = 0x12345 + ret;
+    return float4(0, 0, 0, 1);
 }}
 
 [numthreads(4, 1, 1)]

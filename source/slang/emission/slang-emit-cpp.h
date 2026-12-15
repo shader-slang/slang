@@ -99,11 +99,22 @@ protected:
 
     const UnownedStringSlice* getVectorElementNames(IRVectorType* vectorType);
 
-    void _emitForwardDeclarations(const List<EmitAction>& actions);
+    /// Emit the forward declarations that `actions` ask for, and the definition of every global
+    /// that is neither a variable nor a function. `ioDeclaredFuncs` receives each function that
+    /// gets a forward declaration.
+    void _emitForwardDeclarations(
+        const List<EmitAction>& actions,
+        HashSet<IRInst*>& ioDeclaredFuncs);
+
+    /// Emit a forward declaration of the function that `call` calls, unless `ioDeclaredFuncs`
+    /// has that function already.
+    void _emitForwardDeclarationOfCallee(IRCall* call, HashSet<IRInst*>& ioDeclaredFuncs);
 
     /// Emit a forward declaration of every function that the initializer of a global variable
     /// calls, because global variables are emitted before function definitions.
-    void _emitForwardDeclarationsOfGlobalVarInitializerCallees(const List<EmitAction>& actions);
+    void _emitForwardDeclarationsOfGlobalVarInitializerCallees(
+        const List<EmitAction>& actions,
+        HashSet<IRInst*>& ioDeclaredFuncs);
 
     void _emitInOutParamType(IRType* type, String const& name, IRType* valueType);
 

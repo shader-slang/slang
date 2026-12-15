@@ -107,7 +107,9 @@ documents:
       - source/compiler-core/slang-lexer.cpp
       - source/compiler-core/slang-token.h
       - source/compiler-core/slang-token.cpp
-      - source/compiler-core/slang-token-defs.h
+      - source/compiler-core/lexeme-defs.lua
+      - source/compiler-core/slang-lexeme-defs.h
+      - source/compiler-core/slang-token-types.h
       - source/compiler-core/slang-source-loc.h
       - source/compiler-core/slang-source-loc.cpp
       - source/slang/preprocessor/slang-preprocessor.h
@@ -339,7 +341,9 @@ documents:
       - source/compiler-core/slang-lexer.cpp
       - source/compiler-core/slang-token.h
       - source/compiler-core/slang-token.cpp
-      - source/compiler-core/slang-token-defs.h
+      - source/compiler-core/lexeme-defs.lua
+      - source/compiler-core/slang-lexeme-defs.h
+      - source/compiler-core/slang-token-types.h
       - source/slang/core.meta.slang
       - source/slang/hlsl.meta.slang
       - source/compiler-core/slang-lexer-diagnostic-defs.h
@@ -1237,7 +1241,9 @@ documents:
       - source/slang/slang-code-gen.h
       - source/slang/serialization/slang-fossil.h
       - source/compiler-core/slang-token.h
-      - source/compiler-core/slang-token-defs.h
+      - source/compiler-core/lexeme-defs.lua
+      - source/compiler-core/slang-lexeme-defs.h
+      - source/compiler-core/slang-token-types.h
       - source/compiler-core/slang-source-loc.h
     depends_on:
       - architecture/overview.md

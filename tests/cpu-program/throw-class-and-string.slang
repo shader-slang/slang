@@ -16,13 +16,6 @@ enum MakeError
     Missing,
 }
 
-// `printf` currently drops an argument that a `catch` block computes from the caught error
-// without a call, so the handlers below read the error through this function.
-int codeOf(MakeError error)
-{
-    return int(error);
-}
-
 class Node
 {
     int value;
@@ -155,7 +148,7 @@ void testNode(int value)
     }
     catch (error: MakeError)
     {
-        printf("node: error %d\n", codeOf(error));
+        printf("node: error %d\n", int(error));
     }
 }
 
@@ -170,7 +163,7 @@ void testOptionalNode(int value)
     }
     catch (error: MakeError)
     {
-        printf("optional node: error %d\n", codeOf(error));
+        printf("optional node: error %d\n", int(error));
     }
 }
 
@@ -183,7 +176,7 @@ void testHolder(int value)
     }
     catch (error: MakeError)
     {
-        printf("holder: error %d\n", codeOf(error));
+        printf("holder: error %d\n", int(error));
     }
 }
 
@@ -196,7 +189,7 @@ void testComReference(int value)
     }
     catch (error: MakeError)
     {
-        printf("COM reference: error %d\n", codeOf(error));
+        printf("COM reference: error %d\n", int(error));
     }
 }
 
@@ -209,7 +202,7 @@ void testName(int value)
     }
     catch (error: MakeError)
     {
-        printf("name: error %d\n", codeOf(error));
+        printf("name: error %d\n", int(error));
     }
 }
 
@@ -222,7 +215,7 @@ void testNativeName(int value)
     }
     catch (error: MakeError)
     {
-        printf("native name: error %d\n", codeOf(error));
+        printf("native name: error %d\n", int(error));
     }
 }
 
@@ -235,7 +228,7 @@ void testNullPointer(int value)
     }
     catch (error: MakeError)
     {
-        printf("null pointer: error %d\n", codeOf(error));
+        printf("null pointer: error %d\n", int(error));
     }
 }
 
@@ -274,7 +267,7 @@ void testPropagation(int first, int second)
     }
     catch (error: MakeError)
     {
-        printf("propagation: error %d\n", codeOf(error));
+        printf("propagation: error %d\n", int(error));
     }
 }
 

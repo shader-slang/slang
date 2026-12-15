@@ -3825,6 +3825,7 @@ static bool _shouldAddDownstreamValidationOption(
     case SLANG_METAL:
     case SLANG_GLSL:
     case SLANG_WGSL:
+    case SLANG_HLSL:
         break;
     default:
         return false;

@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 54044eb3a9d484849c1128c33d7651a3aea9a35572b9f63732a574fb1e3db24d
+generated_at: 2026-12-14T23:59:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: e15ae2e33f0c1311daa66c0bf15d706c375dc9bcba221a165bb1c31b57874eaf
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -105,9 +105,9 @@ Where each root is documented:
 | [declarations.md](declarations.md) | `Decl`, `DeclBase` | [slang-ast-decl.h](../../../../source/slang/ast/slang-ast-decl.h) | ~65 |
 | [expressions.md](expressions.md) | `Expr` | [slang-ast-expr.h](../../../../source/slang/ast/slang-ast-expr.h) | ~95 |
 | [statements.md](statements.md) | `Stmt` | [slang-ast-stmt.h](../../../../source/slang/ast/slang-ast-stmt.h) | ~30 |
-| [types.md](types.md) | `Type` (itself a `Val`) | [slang-ast-type.h](../../../../source/slang/ast/slang-ast-type.h) | ~125 |
+| [types.md](types.md) | `Type` (itself a `Val`) | [slang-ast-type.h](../../../../source/slang/ast/slang-ast-type.h) | ~135 |
 | [values.md](values.md) | `Val` (non-`Type`) | [slang-ast-val.h](../../../../source/slang/ast/slang-ast-val.h) | ~60 |
-| [modifiers.md](modifiers.md) | `Modifier` (incl. `AttributeBase`) | [slang-ast-modifier.h](../../../../source/slang/ast/slang-ast-modifier.h) | ~270 |
+| [modifiers.md](modifiers.md) | `Modifier` (incl. `AttributeBase`) | [slang-ast-modifier.h](../../../../source/slang/ast/slang-ast-modifier.h) | ~275 |
 
 Each count is the number of `FIDDLE()`-declared concrete classes in that
 owning header at the `source_commit` in this file's front-matter, rounded
@@ -125,7 +125,7 @@ table is the authoritative list.
 Two scope boundaries explain most "why is my node not on the page I
 expected?" surprises:
 
-- A Slang type declared in the core module with `__intrinsic_type` alone
+- A Slang type declared with `__intrinsic_type` alone
   has **no** C++ `Type` subclass — it is an ordinary `DeclRefType` — so it
   does not appear in [types.md](types.md). Only a `__magic_type`
   declaration binds a dedicated C++ class. The work-graph record types
@@ -134,7 +134,9 @@ expected?" surprises:
   [../ir-reference/types.md](../ir-reference/types.md) instead.
 - The *surface spelling* of an attribute or modifier is not in the C++
   header either: it comes from `attribute_syntax` declarations in
-  [core.meta.slang](../../../../source/slang/core.meta.slang) and, for the
+  [core.meta.slang](../../../../source/slang/core.meta.slang) and its
+  siblings [diff.meta.slang](../../../../source/slang/diff.meta.slang) and
+  [hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) and, for the
   work-graph attributes, in
   [workgraph.slang](../../../../source/standard-modules/experimental/workgraph.slang).
   [modifiers.md](modifiers.md) quotes those spellings, and they do not

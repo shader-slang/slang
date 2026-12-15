@@ -2,7 +2,8 @@
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry fragmentMain -stage fragment
 //DISABLE_TEST:SIMPLE(filecheck=SPIRV):-target spirv-assembly -entry fragmentMain -stage fragment -DENABLE_CLAMP -emit-spirv-directly
 //DISABLE_TEST:SIMPLE(filecheck=DXIL):-target dxil-assembly -entry fragmentMain -stage fragment
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry fragmentMain -stage fragment
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X1507: failed to open source file: 'nvHLSLExtns.h'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -entry fragmentMain -stage fragment
 
 // TODO: The SPIRV test is fine locally, but seems to lead to an impossible to debug hang in CI
 

@@ -914,5 +914,6 @@ return {
 	["Type.TempScope"] = 942,
 	["beginTempScope"] = 943,
 	["holdLifetimeInTempScope"] = 944,
-	["endTempScope"] = 945
+	["endTempScope"] = 945,
+	["CastTaggedUnionToInterface"] = 946
 }

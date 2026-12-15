@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 06367290cedb9969bf17dfd68997c182e530e14c2cf4a25816d819c1b11385bb
+generated_at: 2026-12-14T23:13:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: b53680ffe5846fc944ee71ac5b844fd3fb5bc3cc4fdc15784caa04370e9f0d68
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -25,19 +25,19 @@ break encoding of a Slang `loop` or `ifElse`.
 
 The control-flow opcodes live in three places in
 [slang-ir-insts.lua](../../../../source/slang/ir/slang-ir-insts.lua):
-`block` is declared at line 944 alongside the other module-level
-parent opcodes, `param` at line 1170, and `TerminatorInst` plus its
-children occupy lines 1455-1539. `discard` follows immediately at
-line 1540, the backend-hint group (`RequirePrelude`,
+`block` is declared at line 1011 alongside the other module-level
+parent opcodes, `param` at line 1319, and `TerminatorInst` plus its
+children occupy lines 1599-1683. `discard` follows immediately at
+line 1684, the backend-hint group (`RequirePrelude`,
 `RequireTargetExtension`, `RequireComputeDerivative`,
 `StaticAssert`, `Printf`, `Abort`, `RequireMaximallyReconverges`,
-`RequireQuadDerivatives`) at lines 1541-1551, and `gpuForeach` at
-line 1646.
+`RequireQuadDerivatives`) at lines 1685-1695, and `gpuForeach` at
+line 1790.
 
 The C++ wrappers for the terminators are hand-written in
 [slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h)
-(`IRReturn` line 2059 through `IRDefer` line 2220, plus
-`IRGenericAsm` line 2954 and the `IRRequire*` / `IRStaticAssert`
+(`IRReturn` line 2047 through `IRDefer` line 2208, plus
+`IRGenericAsm` line 2993 and the `IRRequire*` / `IRStaticAssert`
 wrappers that follow it), because they need `IRUse` members and
 index arithmetic the generator cannot derive. Wrappers that are not
 written out there — `IRUnreachableBase`, `IRMissingReturn`,
@@ -52,32 +52,32 @@ for how that generation works.
 [slang-ir.h](../../../../source/slang/ir/slang-ir.h); `IRBuilder`
 itself is only forward-declared there and is declared in
 [slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) at
-line 3201. `emitBlock` is defined in
-[slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) at line 5488;
+line 3249. `emitBlock` is defined in
+[slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) at line 5605;
 the return and branch emitters (`emitReturn`, `emitBranch`,
 `emitLoop`, `emitIfElse`, `emitSwitch`, ...) are in the same file at
-lines 6372-6609.
+lines 6573-6810.
 
 Lowering from the AST is driven by the statement-level visitors in
 [slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp):
-`lowerStmt` (line 9717) dispatches to `visitBlockStmt` (8397),
-`visitIfStmt` (7846), `visitForStmt` (7980), `visitWhileStmt`
-(8116), `visitDoWhileStmt` (8203), `visitSwitchStmt` (9123),
-`visitStageSwitchStmt` (8948), `visitTargetSwitchStmt` (9048),
-`visitReturnStmt` (8407), `visitBreakStmt` (8637),
-`visitContinueStmt` (8655), `visitDiscardStmt` (8631),
-`visitDeferStmt` (8495), `visitThrowStmt` (8520),
-`visitCatchStmt` (8545), `visitGpuForeachStmt` (8315), and
-`visitIntrinsicAsmStmt` (9098). Expression lowering also creates
-control flow: `visitSelectExpr` (6587),
-`visitLogicOperatorShortCircuitExpr` (6641), `visitTryExpr` (6727,
-which reaches `emitCallToVal` at 872), and `visitExpandExpr` (6022).
+`lowerStmt` (line 10248) dispatches to `visitBlockStmt` (8924),
+`visitIfStmt` (8384), `visitForStmt` (8519), `visitWhileStmt`
+(8662), `visitDoWhileStmt` (8747), `visitSwitchStmt` (9664),
+`visitStageSwitchStmt` (9489), `visitTargetSwitchStmt` (9589),
+`visitReturnStmt` (8934), `visitBreakStmt` (9178),
+`visitContinueStmt` (9196), `visitDiscardStmt` (9172),
+`visitDeferStmt` (9034), `visitThrowStmt` (9059),
+`visitCatchStmt` (9086), `visitGpuForeachStmt` (8841), and
+`visitIntrinsicAsmStmt` (9639). Expression lowering also creates
+control flow: `visitSelectExpr` (7054),
+`visitLogicOperatorShortCircuitExpr` (7108), `visitTryExpr` (7194,
+which reaches `emitCallToVal` at 900), and `visitExpandExpr` (6506).
 
 Several things this page has to cite are outside its manifest
 `watched_paths`, so changing them will not mark the page stale.
 `IREdge::isCritical` is *declared* in `slang-ir.h` but *defined* in
 [slang-ir-ssa.cpp](../../../../source/slang/ir-passes/slang-ir-ssa.cpp) at
-line 1312; `checkForMissingReturns` is defined in
+line 1347; `checkForMissingReturns` is defined in
 [slang-ir-missing-return.cpp](../../../../source/slang/ir-passes/slang-ir-missing-return.cpp);
 `hlsl.meta.slang` declares the `Printf` and `Abort` intrinsics
 ([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang)); and the
@@ -136,43 +136,43 @@ Twenty of the 26 wrappers are hand-written in `slang-ir-insts.h` / `slang-ir.h` 
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `block` | `IRBlock`‡ | — | P | No single AST origin; built by `IRBuilder::createBlock` / `emitBlock` (`slang-ir.cpp` lines 5457, 5488) inside the statement visitors | Basic block; its *children*, not its operands, are the instructions it owns. |
-| `param` | `IRParam`‡ | — | | `ParamDecl` via `lowerFuncDeclInContext` (line 14047), plus the result parameters that `visitSelectExpr` (line 6587), `visitLogicOperatorShortCircuitExpr` (6641), and `emitCallToVal` (872, for `TryExpr`) emit on blocks they create with `createBlock` | Block-level parameter; always the first N children of its parent block. Slang IR's replacement for SSA `phi` nodes. |
+| `block` | `IRBlock`‡ | — | P | No single AST origin; built by `IRBuilder::createBlock` / `emitBlock` (`slang-ir.cpp` lines 5574, 5605) inside the statement visitors | Basic block; its *children*, not its operands, are the instructions it owns. |
+| `param` | `IRParam`‡ | — | | `ParamDecl` via `lowerFuncDeclInContext` (line 14718), plus the result parameters that `visitSelectExpr` (line 7054), `visitLogicOperatorShortCircuitExpr` (7108), and `emitCallToVal` (900, for `TryExpr`) emit on blocks they create with `createBlock` | Block-level parameter; always the first N children of its parent block. Slang IR's replacement for SSA `phi` nodes. |
 
 ### Terminators: returns and yields
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `return_val` | `IRReturn`‡ | `val` | | `ReturnStmt` via `visitReturnStmt` (line 8407) | Function return; always carries exactly one operand, the void value for a `void` return. |
-| `yield` | `IRYield`‡ | `val` | | `ExpandExpr` via `visitExpandExpr` (line 6022) | Terminates the single block inside an `expand` instruction with that iteration's pattern value. |
+| `return_val` | `IRReturn`‡ | `val` | | `ReturnStmt` via `visitReturnStmt` (line 8934) | Function return; always carries exactly one operand, the void value for a `void` return. |
+| `yield` | `IRYield`‡ | `val` | | `ExpandExpr` via `visitExpandExpr` (line 6506) | Terminates the single block inside an `expand` instruction with that iteration's pattern value. |
 
 ### Terminators: unconditional branches
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `unconditionalBranch` | `IRUnconditionalBranch`‡ | `target†, args...` (variadic) | | `BreakStmt`, `ContinueStmt` via `visitBreakStmt` (line 8637) and `visitContinueStmt` (8655), plus fall-through between lowered statements | Jumps to a target block; operands after the first are bound to the target's `param`s. |
-| `loop` | `IRLoop`‡ | `target†, breakBlock†, continueBlock†, args...` (variadic) | | `ForStmt`, `WhileStmt`, `DoWhileStmt`, `CatchStmt` via `visitForStmt` (line 7980), `visitWhileStmt` (8116), `visitDoWhileStmt` (8203), `visitCatchStmt` (8545) | Loop entry; the break and continue labels are explicit operands, and any further operands are target-block arguments. |
+| `unconditionalBranch` | `IRUnconditionalBranch`‡ | `target†, args...` (variadic) | | `BreakStmt`, `ContinueStmt` via `visitBreakStmt` (line 9178) and `visitContinueStmt` (9196), plus fall-through between lowered statements | Jumps to a target block; operands after the first are bound to the target's `param`s. |
+| `loop` | `IRLoop`‡ | `target†, breakBlock†, continueBlock†, args...` (variadic) | | `ForStmt`, `WhileStmt`, `DoWhileStmt`, `CatchStmt` via `visitForStmt` (line 8519), `visitWhileStmt` (8662), `visitDoWhileStmt` (8747), `visitCatchStmt` (9086) | Loop entry; the break and continue labels are explicit operands, and any further operands are target-block arguments. |
 
 ### Terminators: conditional branches
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `conditionalBranch` | `IRConditionalBranch`‡ | `condition†, trueBlock†, falseBlock†` | | `IRBuilder::emitBranch` (three-argument overload, `slang-ir.cpp` line 6521); no AST visitor | Two-way branch with no structured join operand and no target arguments. |
-| `ifElse` | `IRIfElse`‡ | `condition†, trueBlock†, falseBlock†, afterBlock†` | | `IfStmt` via `visitIfStmt` (line 7846), plus `SelectExpr`, `LogicOperatorShortCircuitExpr`, and every loop condition test | Structured two-way branch whose fourth operand records the reconvergence point. |
+| `conditionalBranch` | `IRConditionalBranch`‡ | `condition†, trueBlock†, falseBlock†` | | `IRBuilder::emitBranch` (three-argument overload, `slang-ir.cpp` line 6722); no AST visitor | Two-way branch with no structured join operand and no target arguments. |
+| `ifElse` | `IRIfElse`‡ | `condition†, trueBlock†, falseBlock†, afterBlock†` | | `IfStmt` via `visitIfStmt` (line 8384), plus `SelectExpr`, `LogicOperatorShortCircuitExpr`, and every loop condition test | Structured two-way branch whose fourth operand records the reconvergence point. |
 
 ### Terminators: switches
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `switch` | `IRSwitch`‡ | `condition†, breakLabel†, defaultLabel†, caseValue†/caseLabel† pairs...` (variadic) | | `SwitchStmt` (`switch`), `StageSwitchStmt` (`__stage_switch`) via `visitSwitchStmt` (line 9123) and `visitStageSwitchStmt` (8948) | Multi-way switch; the case list is a set of (value, label) pairs reached through `getCaseValue` / `getCaseLabel`. |
-| `targetSwitch` | `IRTargetSwitch`‡ | `breakBlock†, caseValue†/caseBlock† pairs...` (variadic) | | `TargetSwitchStmt` (`__target_switch`) via `visitTargetSwitchStmt` (line 9048) | Compile-time switch on the code-generation target; case values are `CapabilityName` integers, not runtime values. |
+| `switch` | `IRSwitch`‡ | `condition†, breakLabel†, defaultLabel†, caseValue†/caseLabel† pairs...` (variadic) | | `SwitchStmt` (`switch`), `StageSwitchStmt` (`__stage_switch`) via `visitSwitchStmt` (line 9664) and `visitStageSwitchStmt` (9489) | Multi-way switch; the case list is a set of (value, label) pairs reached through `getCaseValue` / `getCaseLabel`. |
+| `targetSwitch` | `IRTargetSwitch`‡ | `breakBlock†, caseValue†/caseBlock† pairs...` (variadic) | | `TargetSwitchStmt` (`__target_switch`) via `visitTargetSwitchStmt` (line 9589) | Compile-time switch on the code-generation target; case values are `CapabilityName` integers, not runtime values. |
 
 ### Terminators: error flow
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `throw` | `IRThrow`‡ | `value` | | `ThrowStmt` via `visitThrowStmt` (line 8520) | Throws the operand as an error value, terminating the current block. |
-| `tryCall` | `IRTryCall`‡ | `successBlock, failureBlock, callee, args...` (variadic) | | `TryExpr` via `visitTryExpr` (line 6727) | Calls `callee` and branches to `successBlock` on a normal return or `failureBlock` on a throw. |
+| `throw` | `IRThrow`‡ | `value` | | `ThrowStmt` via `visitThrowStmt` (line 9059) | Throws the operand as an error value, terminating the current block. |
+| `tryCall` | `IRTryCall`‡ | `successBlock, failureBlock, callee, args...` (variadic) | | `TryExpr` via `visitTryExpr` (line 7194) | Calls `callee` and branches to `successBlock` on a normal return or `failureBlock` on a throw. |
 
 ### Terminators: no-continuation
 
@@ -185,8 +185,8 @@ Twenty of the 26 wrappers are hand-written in `slang-ir-insts.h` / `slang-ir.h` 
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `defer` | `IRDefer`‡ | `deferBlock, mergeBlock, scopeBlock` | | `DeferStmt` via `visitDeferStmt` (line 8495) | Records a deferred-action block whose body must run before the surrounding scope exits. |
-| `GenericAsm` | `IRGenericAsm`‡ | `asm†, args...` (variadic) | | `IntrinsicAsmStmt`, written as the statement `__intrinsic_asm "<text>";`, via `visitIntrinsicAsmStmt` (line 9098) | Inline target-specific text whose semantics include terminating control flow; `getAsm()` reads operand 0 as a string literal. |
+| `defer` | `IRDefer`‡ | `deferBlock, mergeBlock, scopeBlock` | | `DeferStmt` via `visitDeferStmt` (line 9034) | Records a deferred-action block whose body must run before the surrounding scope exits. |
+| `GenericAsm` | `IRGenericAsm`‡ | `asm†, args...` (variadic) | | `IntrinsicAsmStmt`, written as the statement `__intrinsic_asm "<text>";`, via `visitIntrinsicAsmStmt` (line 9639) | Inline target-specific text whose semantics include terminating control flow; `getAsm()` reads operand 0 as a string literal. |
 
 ### Other control-flow opcodes
 
@@ -196,8 +196,8 @@ appear as ordinary instructions inside a block.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `discard` | `IRDiscard` (generated) | — | | `DiscardStmt` via `visitDiscardStmt` (line 8631) | HLSL `discard` for fragment shaders; ends pixel processing. |
-| `gpuForeach` | `IRGpuForeach` (generated) | (3 unnamed), args... (variadic) | | `GpuForeachStmt` via `visitGpuForeachStmt` (line 8315) | Host-side GPU dispatch loop; pairs with a backend-specific kernel launch. |
+| `discard` | `IRDiscard` (generated) | — | | `DiscardStmt` via `visitDiscardStmt` (line 9172) | HLSL `discard` for fragment shaders; ends pixel processing. |
+| `gpuForeach` | `IRGpuForeach` (generated) | (3 unnamed), args... (variadic) | | `GpuForeachStmt` via `visitGpuForeachStmt` (line 8841) | Host-side GPU dispatch loop; pairs with a backend-specific kernel launch. |
 | `RequirePrelude` | `IRRequirePrelude`‡ | `prelude†` | | Call to `__requirePrelude` (`core.meta.slang`) | Requires that a target-specific prelude snippet be emitted. |
 | `RequireTargetExtension` | `IRRequireTargetExtension`‡ | `extension` | | Call to `__requireTargetExtension` (`core.meta.slang`, `hlsl.meta.slang`) | Requires that a named target extension be enabled. |
 | `RequireComputeDerivative` | `IRRequireComputeDerivative`‡ | — | | Call to `__requireComputeDerivative` (`core.meta.slang`) | Marks an entry point as needing compute-shader derivative support. |
@@ -215,14 +215,14 @@ appear as ordinary instructions inside a block.
 but that snapshot is not the raw output of the statement visitors.
 `generateIRForTranslationUnit` runs a sequence of passes
 between the last visitor and the dump — `lowerErrorHandling` (line
-15611), `lowerDefer` (15614), `constructSSA` (15638),
-`applySparseConditionalConstantPropagation` (15639), `simplifyCFG`
-(15644), `eliminateDeadCode` (15657) and mandatory early inlining
-(15697) — and dumps only afterwards, at line 15853 of
+16365), `lowerDefer` (16368), `constructSSA` (16405),
+`applySparseConditionalConstantPropagation` (16406), `simplifyCFG`
+(16411), `eliminateDeadCode` (16424) and mandatory early inlining
+(16464) — and dumps only afterwards, at line 16620 of
 [slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp).
 `simplifyCFG` is not unconditional: it sits inside `if
-(!minimumOptimizations)` (lines 15641-15647), as does the
-simplification in the early-inlining loop (line 15701).
+(!minimumOptimizations)` (lines 16408-16414), as does the
+simplification in the early-inlining loop (line 16468).
 Three of the callouts below turn on that ordering: `throw`,
 `tryCall`, and `defer` are emitted by lowering but are already gone
 by the first dump; `unreachable` is never emitted by lowering but is
@@ -244,7 +244,7 @@ ordering. This is Slang IR's encoding of SSA: instead of a `phi`
 opcode that gathers values from predecessor blocks, the
 predecessor's `unconditionalBranch` carries one argument operand
 per `param`, and `IRUnconditionalBranch::getArgs` (defined in
-[slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) at line 768)
+[slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) at line 769)
 skips the leading label operands to find them: one for
 `unconditionalBranch`, three for `loop`.
 
@@ -273,15 +273,15 @@ statement's `uniqueID`, which is how `visitBreakStmt` and
 `visitContinueStmt` find the right label without walking the CFG.
 
 The three loop statements fill those operands differently.
-`visitForStmt` creates a dedicated continue block (line 7999), so
+`visitForStmt` creates a dedicated continue block (line 8543), so
 target, `continueBlock`, and `breakBlock` are three distinct blocks.
 `visitWhileStmt` uses the loop head itself as the continue label
-(line 8134) and passes it as both the target and the continue
+(line 8679) and passes it as both the target and the continue
 operand, so *every* `while` has `target == continueBlock`.
-`visitDoWhileStmt` uses the trailing test block instead (line 8221)
-and inverts the predicate — `emitNot` at line 8257, then
-`emitIfElse(not(cond), breakBlock, merge, merge)` at line 8304 (when
-branch coverage is traced, line 8282 exits through an intermediate
+`visitDoWhileStmt` uses the trailing test block instead (line 8765)
+and inverts the predicate — `emitNot` at line 8796, then
+`emitIfElse(not(cond), breakBlock, merge, merge)` at line 8830 (when
+branch coverage is traced, line 8808 exits through an intermediate
 block instead) — so a `do`-`while` leaves the loop when the *negated*
 test is true. A
 `while (true)` keeps the shared head-and-continue block and leaves
@@ -309,7 +309,7 @@ assumes the four operands are four distinct blocks will be wrong on
 both.
 
 A third collapsed shape is not the emitters' doing. `visitIfStmt`
-gives an `if`/`else` three fresh blocks (lines 7865-7867) however
+gives an `if`/`else` three fresh blocks (lines 8406-8408) however
 empty its arms are, but when minimum optimizations are off,
 `simplifyCFG` can fold away an arm that does nothing except branch to
 the merge block. An `if` whose *then* arm is empty and whose `else`
@@ -348,12 +348,12 @@ place needs the `IRUse` slot so that `IRUse::set` can unregister
 the old operand from its use list and register the new one;
 `legalizeBoolSwitch` in
 [slang-ir-glsl-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-glsl-legalize.cpp)
-(line 5220) is the motivating consumer.
+(line 5248) is the motivating consumer.
 
 The condition may be a `bool` as far as the IR is concerned, but
 some targets require an integer switch. The pass
 `legalizeBoolSwitchForTargetsRequiringIntSwitch` (same file, line
-5241) walks every block's terminator, and for each `IRSwitch` whose
+5269) walks every block's terminator, and for each `IRSwitch` whose
 condition has `IRBoolType` it inserts a bool-to-int cast, points
 `switchInst->condition` at the cast, and rewrites each case key to
 the matching `IRIntLit` (`true` to 1, `false` to 0). It release-
@@ -365,8 +365,8 @@ labels `lowerEnumType` canonicalizes to `IRBoolLit`.
 Which targets run it is decided by a `switch (target)` in
 [slang-emit.cpp](../../../../source/slang/slang-emit.cpp), and only
 two of its arms call the pass. The `GLSL` / `SPIRV` /
-`SPIRVAssembly` arm does (line 2413) and so does the `WGSL` /
-`WGSLSPIRV` / `WGSLSPIRVAssembly` arm (line 2451); the comments at
+`SPIRVAssembly` arm does (line 2587) and so does the `WGSL` /
+`WGSLSPIRV` / `WGSLSPIRVAssembly` arm (line 2625); the comments at
 both sites give the same reason, that these targets require an
 integer `switch` selector. Every other target — HLSL, Metal, CUDA and
 the C++ family among them — falls through without the pass, so a
@@ -387,7 +387,7 @@ case value is the integer `CapabilityName` recorded by
 one of two successor blocks depending on whether the callee returns
 or throws, and `IRTryCall::getArgs()` skips the three leading
 operands to reach the call arguments. Lowering emits it from
-`emitCallToVal` (line 872 of
+`emitCallToVal` (line 900 of
 [slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp))
 when the call has `TryClauseType::Standard`, then puts a `param` at
 the top of the success block to receive the result value and, if
@@ -398,7 +398,7 @@ one is, it emits an `unconditionalBranch` to the handler block
 carrying the error value as a block argument.
 
 Both opcodes are short-lived. `lowerErrorHandling`, called from
-`generateIRForTranslationUnit` at line 15611 — before the first
+`generateIRForTranslationUnit` at line 16365 — before the first
 `-dump-ir` snapshot — rewrites a throwing function into one that
 returns a `Result<T, E>` value and turns each `tryCall` into an
 ordinary `call` plus an `ifElse`. A surface program's error flow
@@ -406,7 +406,7 @@ therefore reaches every later reader as the `Result` opcodes
 (`makeResultValue`, `makeResultError`, `isResultError`,
 `getResultError`, `getResultValue`, declared at
 [slang-ir-insts.lua](../../../../source/slang/ir/slang-ir-insts.lua)
-lines 1135-1139) rather than as `throw` and `tryCall`.
+lines 1284-1288) rather than as `throw` and `tryCall`.
 
 ### `defer`
 
@@ -419,7 +419,7 @@ statement into `deferBlock`, and terminates it with a branch to
 was, which is how the deferred body learns which enclosing scope it
 belongs to. `lowerDefer` then rewrites the construct so that later
 passes need not be aware of it; it runs inside
-`generateIRForTranslationUnit` at line 15614, ahead of the first
+`generateIRForTranslationUnit` at line 16368, ahead of the first
 `-dump-ir` snapshot, so `defer` is not visible even there.
 
 ### `missingReturn` and `unreachable`
@@ -429,16 +429,16 @@ difference is which one the compiler is allowed to complain about.
 When `lowerFuncDeclInContext` finishes a function body and the
 final block is still unterminated, a `void`-returning function gets
 an implicit `return_val` of the void value, but a value-returning
-function gets `missingReturn` (line 14432) precisely so a later
+function gets `missingReturn` (line 15125) precisely so a later
 dataflow check can report the missing `return` if that block turns
 out to be reachable. That check is `checkForMissingReturns`, run from
-`generateIRForTranslationUnit` at line 15739 with the target left as
+`generateIRForTranslationUnit` at line 16506 with the target left as
 `CodeGenTarget::None` and warnings enabled, and run again per target
-during emit (`slang-emit.cpp` line 1701). It reports at the `missingReturn`'s own source location,
+during emit (`slang-emit.cpp` line 1853). It reports at the `missingReturn`'s own source location,
 which lands on the function signature rather than on the body
 (`lowerDecl` sets the builder's source location to the declaration at
-line 14834; the statement-local scope in `lowerStmt`, line 9719, has
-already restored it when `emitMissingReturn` runs at line 14432). Which diagnostic fires
+line 15532; the statement-local scope in `lowerStmt`, line 10254, has
+already restored it when `emitMissingReturn` runs at line 15125). Which diagnostic fires
 depends on the language version and target: error 40025
 (`missing-return-not-allowed-in-slang-202c`) for Slang 202c and later,
 otherwise warning 41010 (`missing-return`, "non-void function does
@@ -452,7 +452,7 @@ emits it —
 never calls `emitUnreachable`. It reaches a lowering dump only
 through the mandatory passes: SCCP gives a block that still has uses
 but has lost all its predecessors a body of exactly one
-`unreachable` (`slang-ir-sccp.cpp` line 1900), which is what terminates the synthesized break block
+`unreachable` (`slang-ir-sccp.cpp` line 2165), which is what terminates the synthesized break block
 of a `switch`, a `__target_switch`, an `if`/`else` whose arms all
 return, or a `while (true)` with no `break`.
 
@@ -484,7 +484,7 @@ pixel's *runtime* processing, it is *not* an IR terminator: its
 opcode is one past `kIROp_LastTerminatorInst`, so `as<IRTerminatorInst>`
 rejects it, and it sits as an ordinary instruction inside a block
 that ends with whatever real terminator follows. `visitDiscardStmt`
-(line 8631) emits nothing but the `discard`, so in the common
+(line 9172) emits nothing but the `discard`, so in the common
 `if (...) discard;` shape the hosting block reads `discard` followed
 by the `unconditionalBranch` to the post-`if` merge block.
 
@@ -492,7 +492,7 @@ Reaching `discard` from a non-fragment entry point is not diagnosed
 by IR lowering: `visitDiscardStmt` has no stage check. The rejection
 is a capability error, 36107 (`entry-point-uses-unavailable-capability`,
 "unavailable features in entry point"), whose span is the
-entry-point declaration (`slang-diagnostics.lua` line 2706). The
+entry-point declaration (`slang-diagnostics.lua` line 2811). The
 capability check that raises it is outside this page's watched
 paths.
 
@@ -513,7 +513,7 @@ Whether a pass may delete or relocate one of these instructions is
 governed by `IRInst::mightHaveSideEffects`, declared in
 [slang-ir.h](../../../../source/slang/ir/slang-ir.h) at line 778 and
 defined in
-[slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) at line 9488.
+[slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) at line 9622.
 
 Neither the terminators nor `discard`, `Printf`, or `Abort` has a
 case in that function's `switch`, so they land in the conservative
@@ -529,7 +529,7 @@ is a pass-level detail; see [05-ir-passes.md](../pipeline/05-ir-passes.md).
 - [structure.md](structure.md) — the `func` parent that owns the
   blocks, and `generic`, whose body is a single block terminated by
   `return_val` (`findGenericReturnVal` in
-  [slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 9985
+  [slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 10123
   looks for exactly that).
 - [misc.md](misc.md) — `expand` / `Each`, whose single block is the
   one place `yield` terminates.

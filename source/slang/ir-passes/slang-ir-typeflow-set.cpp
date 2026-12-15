@@ -331,6 +331,18 @@ IRInst* upcastSet(IRBuilder* builder, IRInst* arg, IRType* destInfo)
                 { return (IRInst*)upcastSet(b, extractedValue, destValueType); });
         }
     }
+    else if (as<IRTaggedUnionType>(argInfo) && as<IRInterfaceType>(destInfo))
+    {
+        // If the arg is a tagged union, but the dest is an interface type, then the dest is
+        // storage whose contents the typeflow pass does not track, such as a global variable,
+        // and that keeps its interface type. We convert the tagged union to a value of that
+        // interface type.
+        //
+        auto argTUType = as<IRTaggedUnionType>(argInfo);
+        IRInst* castArgs[] = {arg, argTUType->getWitnessTableSet()};
+        return builder
+            ->emitIntrinsicInst((IRType*)destInfo, kIROp_CastTaggedUnionToInterface, 2, castArgs);
+    }
     else if (as<IROptionalNoneType>(argInfo) && as<IROptionalType>(destInfo))
     {
         // Special case: upcasting from `none_t` to `optional<T>` means

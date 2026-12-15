@@ -653,6 +653,7 @@ void calcRequiredLoweringPassSet(
     case kIROp_GetTypeTagFromTaggedUnion:
     case kIROp_GetValueFromTaggedUnion:
     case kIROp_CastInterfaceToTaggedUnionPtr:
+    case kIROp_CastTaggedUnionToInterface:
         result.taggedUnion = true;
         result.untaggedUnion = true;
         result.tagOps = true;

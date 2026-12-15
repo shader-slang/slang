@@ -1,6 +1,7 @@
 //TEST:SIMPLE: -experimental-feature -target metal -no-codegen
 //TEST:SIMPLE(diag=METAL): -experimental-feature -target metal -whole-program
-//TEST:SIMPLE(filecheck=HLSL): -experimental-feature -target hlsl -whole-program
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: downstream compiler 'fxc' doesn't support whole program compilation
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -experimental-feature -target hlsl -whole-program
 //TEST:SIMPLE(diag=CUDA): -experimental-feature -target cuda -whole-program -DTEST_CUDA_PENDING_INPUTS=1
 
 import slang.raytracing.portable;

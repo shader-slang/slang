@@ -2447,7 +2447,9 @@ void CPPSourceEmitter::_emitInitAxisValues(
     m_writer->emit("};\n");
 }
 
-void CPPSourceEmitter::_emitForwardDeclarations(const List<EmitAction>& actions)
+void CPPSourceEmitter::_emitForwardDeclarations(
+    const List<EmitAction>& actions,
+    HashSet<IRInst*>& ioDeclaredFuncs)
 {
     // Emit forward declarations. Don't emit variables that need to be grouped or function
     // definitions (which will ref those types)
@@ -2460,6 +2462,9 @@ void CPPSourceEmitter::_emitForwardDeclarations(const List<EmitAction>& actions)
                 switch (action.inst->getOp())
                 {
                 case kIROp_Func:
+                    if (ioDeclaredFuncs.add(action.inst))
+                        emitForwardDeclaration(action.inst);
+                    break;
                 case kIROp_StructType:
                 case kIROp_ClassDataType:
                 case kIROp_InterfaceType:
@@ -2478,6 +2483,12 @@ void CPPSourceEmitter::_emitForwardDeclarations(const List<EmitAction>& actions)
             }
             else
             {
+                // A call at module scope computes the value of a constant, and the constant is
+                // emitted here, ahead of every function definition. Consider
+                // `static const int k = makeValue(14);`: `k` is a global of the C++ program whose
+                // initializer calls `makeValue`, so `makeValue` is declared first.
+                if (auto call = as<IRCall>(action.inst))
+                    _emitForwardDeclarationOfCallee(call, ioDeclaredFuncs);
                 emitGlobalInst(action.inst);
             }
             break;
@@ -2485,21 +2496,33 @@ void CPPSourceEmitter::_emitForwardDeclarations(const List<EmitAction>& actions)
     }
 }
 
+void CPPSourceEmitter::_emitForwardDeclarationOfCallee(
+    IRCall* call,
+    HashSet<IRInst*>& ioDeclaredFuncs)
+{
+    auto callee = as<IRFunc>(call->getCallee());
+    if (!callee || isTargetIntrinsic(callee) || !ioDeclaredFuncs.add(callee))
+        return;
+
+    // `emitFunctionPreambleImpl` gives the declaration the storage class of the definition,
+    // because C++ rejects a function that is first declared with external linkage and then
+    // defined `static`.
+    const bool isExternC = shouldWrapInExternCBlock(callee);
+    if (isExternC)
+        m_writer->emit("extern \"C\" {\n");
+    emitForwardDeclaration(callee);
+    if (isExternC)
+        m_writer->emit("}\n");
+}
+
 void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerCallees(
-    const List<EmitAction>& actions)
+    const List<EmitAction>& actions,
+    HashSet<IRInst*>& ioDeclaredFuncs)
 {
     // `emitModuleImpl` emits every global variable before every function definition, so a
     // function that the initializer of a global variable calls is declared up front. Consider
     // `static S g = makeS(4);`: the initializer of `g` calls `makeS`, whose definition follows
     // the definition of `g`.
-    HashSet<IRInst*> declaredFuncs;
-    for (auto action : actions)
-    {
-        if (action.level == EmitAction::Level::ForwardDeclaration &&
-            action.inst->getOp() == kIROp_Func)
-            declaredFuncs.add(action.inst);
-    }
-
     for (auto action : actions)
     {
         auto globalVar = as<IRGlobalVar>(action.inst);
@@ -2509,22 +2532,8 @@ void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerCallees(
         {
             for (auto inst : block->getChildren())
             {
-                auto call = as<IRCall>(inst);
-                if (!call)
-                    continue;
-                auto callee = as<IRFunc>(call->getCallee());
-                if (!callee || isTargetIntrinsic(callee) || !declaredFuncs.add(callee))
-                    continue;
-
-                // `emitFunctionPreambleImpl` gives the declaration the storage class of the
-                // definition, because C++ rejects a function that is first declared with
-                // external linkage and then defined `static`.
-                const bool isExternC = shouldWrapInExternCBlock(callee);
-                if (isExternC)
-                    m_writer->emit("extern \"C\" {\n");
-                emitForwardDeclaration(callee);
-                if (isExternC)
-                    m_writer->emit("}\n");
+                if (auto call = as<IRCall>(inst))
+                    _emitForwardDeclarationOfCallee(call, ioDeclaredFuncs);
             }
         }
     }
@@ -2537,8 +2546,10 @@ void CPPSourceEmitter::emitModuleImpl(IRModule* module, DiagnosticSink* sink)
     List<EmitAction> actions;
     computeEmitActions(module, actions);
 
-    _emitForwardDeclarations(actions);
-    _emitForwardDeclarationsOfGlobalVarInitializerCallees(actions);
+    // The functions that have a forward declaration so far.
+    HashSet<IRInst*> declaredFuncs;
+    _emitForwardDeclarations(actions, declaredFuncs);
+    _emitForwardDeclarationsOfGlobalVarInitializerCallees(actions, declaredFuncs);
 
     {
         // Output all the thread locals
