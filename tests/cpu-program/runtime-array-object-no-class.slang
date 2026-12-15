@@ -1,7 +1,9 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE:-experimental-feature
 
 // Checks that the references to a `RuntimeArrayObject` are counted in a program that declares no
 // class and uses no COM interface, so that the array is the only reference-counted type in it.
+
+import slang.collections;
 
 int64_t liveObjectCount()
 {

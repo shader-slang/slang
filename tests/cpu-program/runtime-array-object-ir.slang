@@ -1,13 +1,15 @@
-//TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir
-//TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
-//TEST:SIMPLE(filecheck=IR_INT):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
-//TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
+//TEST:SIMPLE(filecheck=LOWER):-no-codegen -dump-ir -experimental-feature
+//TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease -experimental-feature
+//TEST:SIMPLE(filecheck=IR_INT):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease -experimental-feature
+//TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain -experimental-feature
 
 // Checks the instructions that the compiler generates for `RuntimeArrayObject<T>`: what lowering
 // emits for its members, the destroy function that the ownership pass generates for each element
 // type and names in the allocation, and that the folding pass keeps a retain in front of an
 // `isUniquelyReferenced`. `runtime-array-object.slang` and `runtime-array-object-unique.slang`
 // check that the counts balance when the code runs.
+
+import slang.collections;
 
 class Node
 {

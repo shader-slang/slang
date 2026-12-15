@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE:-experimental-feature
 
 // Checks `RuntimeArrayObject<T>`, the array on the heap that library containers use as their
 // storage: its elements start out as zero, a write to an element releases the reference that
@@ -8,6 +8,8 @@
 //
 // `runtime-array-object-ir.slang` checks the instructions that the compiler generates, and
 // `runtime-array-object-unique.slang` checks `__isUniquelyReferenced`.
+
+import slang.collections;
 
 int64_t liveObjectCount()
 {
