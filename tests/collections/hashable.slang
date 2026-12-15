@@ -274,6 +274,56 @@ void testStructs()
         OnlyIdentical.comparisonCount);
 }
 
+// A class that declares methods with the names of the two methods of `IHashable`. They are not
+// its conformance, which is the identity of the object.
+class Named
+{
+    int id = 0;
+    HashCode getHashCode() { return HashCode(id); }
+    bool isIdenticalTo(Named other) { return false; }
+}
+
+// A struct whose field is of such a class.
+struct NamedHolder : IHashable
+{
+    Named named;
+}
+
+// A struct of bit fields, which hold the value of the struct like fields.
+struct Flags : IHashable
+{
+    uint visible : 1;
+    uint layer : 7;
+}
+
+Flags makeFlags(uint visible, uint layer)
+{
+    Flags flags = {};
+    flags.visible = visible;
+    flags.layer = layer;
+    return flags;
+}
+
+// The methods that the compiler provides for a struct compare and hash each field by the
+// conformance of its type, and not by a method of the same name that the type declares: the
+// holder of an object stays identical to itself, and keeps its hash code when the state of
+// the object changes. They compare and hash bit fields as well.
+[noinline]
+void testFields()
+{
+    NamedHolder holder;
+    holder.named = new Named();
+    let hashBefore = holder.getHashCode();
+    holder.named.id = 5;
+    printf("  same-named methods:");
+    report(holder, holder);
+    printf(" %d, bit fields:", int(hashBefore == holder.getHashCode()));
+    report(makeFlags(0, 3), makeFlags(0, 3));
+    report(makeFlags(0, 3), makeFlags(1, 3));
+    report(makeFlags(1, 3), makeFlags(1, 4));
+    printf("\n");
+}
+
 // A container is identical to another one with identical contents in the same order, whatever
 // their capacities are and whether they share.
 [noinline]
@@ -402,6 +452,9 @@ export __extern_cpp int main()
     endCase();
     printf("structs:\n");
     testStructs();
+    endCase();
+    printf("fields:\n");
+    testFields();
     endCase();
     printf("containers:\n");
     testContainers();

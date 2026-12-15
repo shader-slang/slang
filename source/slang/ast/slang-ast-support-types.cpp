@@ -63,6 +63,8 @@ KnownBuiltinDeclName getKnownBuiltinDeclNameFromString(UnownedStringSlice name)
     SLANG_KNOWN_BUILTIN_DECL(IHashableIsIdenticalTo)
     SLANG_KNOWN_BUILTIN_DECL(IHashableGetHashCode)
     SLANG_KNOWN_BUILTIN_DECL(CombineHash)
+    SLANG_KNOWN_BUILTIN_DECL(IsIdenticalByConformance)
+    SLANG_KNOWN_BUILTIN_DECL(HashCodeByConformance)
 #undef SLANG_KNOWN_BUILTIN_DECL
     return KnownBuiltinDeclName::COUNT;
 }

@@ -90,6 +90,20 @@ extension Other : IHashable
 {
 }
 
+// An interface that inherits from `IHashable` would give a class the same second conformance.
+interface IKey : IHashable
+{
+}
+
+class Indirect : IKey
+//CHECK:         ^^^^ a class type cannot declare a conformance to 'IHashable'
+//CHECK:         ^^^^ every class type conforms to 'IHashable' already, by the identity of the object, and cannot be given another conformance
+{
+    int value;
+    HashCode getHashCode() { return HashCode(value); }
+    bool isIdenticalTo(Indirect other) { return value == other.value; }
+}
+
 // A class is a key type without any declaration.
 int accepted(Dictionary<Other, int> dictionary, Other key, Manual manual)
 {

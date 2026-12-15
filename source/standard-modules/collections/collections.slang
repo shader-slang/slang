@@ -67,8 +67,9 @@ public struct ArrayList<T> : IRWArray<T>
     /// code for arrays accepts a list.
     public int getCount() { return _count; }
 
-    /// The number of elements that the list holds before `append` or `insert` allocates a
-    /// larger array. It is at least `count`.
+    /// The number of elements that the array of the list has room for. It is at least `count`.
+    /// A list that shares its array with a copy gets an array of its own when it is modified,
+    /// and that array can have another capacity.
     public property int capacity
     {
         get
@@ -265,8 +266,10 @@ public typealias HashCode = uint;
 ///
 /// A struct type conforms when its declaration, or an extension of it, lists `IHashable`. The
 /// compiler provides each of the two methods that the struct does not declare: they compare
-/// and combine the fields, so the type of every field has to conform. Every class type
-/// conforms already, by the identity of the object, and cannot be given another conformance.
+/// and combine the fields, so the type of every field has to conform. A struct that inherits
+/// from another struct declares both methods itself, because the fields of the base are not
+/// among its fields. Every class type conforms already, by the identity of the object, and
+/// cannot be given another conformance.
 ///
 /// @remarks A conformance that declares the methods itself has to meet three requirements, and
 /// the behavior of a dictionary whose key type does not meet them is undefined:
@@ -308,6 +311,25 @@ internal HashCode _hashBits(uint64_t value)
 public HashCode combineHash(HashCode first, HashCode second)
 {
     return _hashBits((uint64_t(first) << 32) | uint64_t(second));
+}
+
+/// Return whether `first` and `second` are identical by the conformance of `T` to `IHashable`.
+/// The `isIdenticalTo` that the compiler provides for a struct compares each field with this
+/// function, so that a method of the same name that the type of a field declares apart from
+/// its conformance is not called. The function is public because that method is a part of the
+/// module that declares the struct.
+[KnownBuiltin("IsIdenticalByConformance")]
+public bool __isIdenticalByConformance<T : IHashable>(T first, T second)
+{
+    return first.isIdenticalTo(second);
+}
+
+/// Return the hash code of `value` by the conformance of `T` to `IHashable`. The `getHashCode`
+/// that the compiler provides for a struct hashes each field with this function.
+[KnownBuiltin("HashCodeByConformance")]
+public HashCode __hashCodeByConformance<T : IHashable>(T value)
+{
+    return value.getHashCode();
 }
 
 /// Two integers are identical when they are equal.
@@ -638,7 +660,24 @@ public struct Dictionary<K : IHashable, V>
     /// only as the operand of a subscript, as in `dictionary.values[i]`.
     public struct Values
     {
+        // We keep the whole state of the dictionary in this struct, and not the values alone,
+        // because `values` has a `ref` accessor and a program can therefore assign to it as a
+        // whole. Consider `a.values = b.values;`. The assignment replaces the keys and the
+        // hash table of `a` together with its values, so `a` becomes a copy of `b`. If this
+        // struct held the values alone, `a` would keep its keys and have no values for them.
+
+        /// The entries: element `i` of the three lists is the key, the value and the hash code
+        /// of the key of entry `i`. The dictionary is copied on write because these lists are.
+        internal Keys _keys = Keys();
         internal ArrayList<V> _list = ArrayList<V>();
+        internal ArrayList<HashCode> _hashes = ArrayList<HashCode>();
+
+        /// The hash table, whose number of slots is zero or a power of two. A slot holds zero
+        /// when it is free, and otherwise the number of an entry plus one. The slot of an
+        /// entry is the first free one that `_insertSlot` found when it walked the slots from
+        /// the home slot of the key, which is `hash & (slot count - 1)`, wrapping around at
+        /// the end. At least a quarter of the slots are free, so every such walk ends.
+        internal ArrayList<int> _slots = ArrayList<int>();
 
         internal __init() {}
 
@@ -678,18 +717,8 @@ public struct Dictionary<K : IHashable, V>
         }
     }
 
-    /// The entries: element `i` of the three lists is the key, the value and the hash code of
-    /// the key of entry `i`. The dictionary is copied on write because these lists are.
-    private Keys _keys = Keys();
-    private Values _values = Values();
-    private ArrayList<HashCode> _hashes = ArrayList<HashCode>();
-
-    /// The hash table, whose number of slots is zero or a power of two. A slot holds zero when
-    /// it is free, and otherwise the number of an entry plus one. The slot of an entry is the
-    /// first free one that `_insertSlot` found when it walked the slots from the home slot of
-    /// the key, which is `hash & (slot count - 1)`, wrapping around at the end. At least a
-    /// quarter of the slots are free, so every such walk ends.
-    private ArrayList<int> _slots = ArrayList<int>();
+    /// The state of the dictionary, which `Values` holds as a whole.
+    private Values _state = Values();
 
     /// Create an empty dictionary.
     public __init() {}
@@ -697,7 +726,7 @@ public struct Dictionary<K : IHashable, V>
     /// The number of entries.
     public property int count
     {
-        get { return _hashes.count; }
+        get { return _state._hashes.count; }
     }
 
     /// Return whether the dictionary has an entry whose key is identical to `key`.
@@ -716,7 +745,7 @@ public struct Dictionary<K : IHashable, V>
             let entry = _findEntry(key, key.getHashCode());
             if (entry < 0)
                 return none;
-            return _values._list[entry];
+            return _state._list[entry];
         }
 
         set
@@ -726,7 +755,7 @@ public struct Dictionary<K : IHashable, V>
                 let hash = key.getHashCode();
                 let entry = _findEntry(key, hash);
                 if (entry >= 0)
-                    _values._list[entry] = value;
+                    _state._list[entry] = value;
                 else
                     _appendEntry(key, value, hash);
             }
@@ -760,22 +789,22 @@ public struct Dictionary<K : IHashable, V>
         if (entry < 0)
             return false;
         _freeSlot(hash, entry);
-        _keys._list.removeAt(entry);
-        _values._list.removeAt(entry);
-        _hashes.removeAt(entry);
+        _state._keys._list.removeAt(entry);
+        _state._list.removeAt(entry);
+        _state._hashes.removeAt(entry);
 
         // Every entry after the removed one now has a number that is one less, and its slot
         // still holds the old number. We visit these entries in the order of their numbers, so
         // the number that a walk looks for is higher than every number that is already
         // corrected, and the walk stops at the slot of its own entry.
-        let mask = _slots.count - 1;
-        let entryCount = _hashes.count;
+        let mask = _state._slots.count - 1;
+        let entryCount = _state._hashes.count;
         for (int moved = entry; moved < entryCount; moved++)
         {
-            int slot = int(_hashes[moved] & HashCode(mask));
-            while (_slots[slot] != moved + 2)
+            int slot = int(_state._hashes[moved] & HashCode(mask));
+            while (_state._slots[slot] != moved + 2)
                 slot = (slot + 1) & mask;
-            _slots[slot] = moved + 1;
+            _state._slots[slot] = moved + 1;
         }
         return true;
     }
@@ -784,28 +813,28 @@ public struct Dictionary<K : IHashable, V>
     [mutating]
     public void clear()
     {
-        _keys._list.clear();
-        _values._list.clear();
-        _hashes.clear();
-        _slots.clear();
+        _state._keys._list.clear();
+        _state._list.clear();
+        _state._hashes.clear();
+        _state._slots.clear();
     }
 
     /// The keys of the entries: `keys[i]` is the key of entry `i`.
     public property Keys keys
     {
-        get { return _keys; }
+        get { return _state._keys; }
     }
 
     /// The values of the entries: `values[i]` is the value of entry `i`, and it can be
     /// assigned and modified inside the dictionary.
     public property Values values
     {
-        get { return _values; }
+        get { return _state; }
 
         [mutating]
         ref
         {
-            return _values;
+            return _state;
         }
     }
 
@@ -813,17 +842,17 @@ public struct Dictionary<K : IHashable, V>
     /// none.
     private int _findEntry(K key, HashCode hash)
     {
-        let slotCount = _slots.count;
+        let slotCount = _state._slots.count;
         if (slotCount == 0)
             return -1;
         let mask = slotCount - 1;
         int slot = int(hash & HashCode(mask));
         for (;;)
         {
-            let entry = _slots[slot] - 1;
+            let entry = _state._slots[slot] - 1;
             if (entry < 0)
                 return -1;
-            if (_hashes[entry] == hash && _keys._list[entry].isIdenticalTo(key))
+            if (_state._hashes[entry] == hash && _state._keys._list[entry].isIdenticalTo(key))
                 return entry;
             slot = (slot + 1) & mask;
         }
@@ -835,15 +864,21 @@ public struct Dictionary<K : IHashable, V>
     private void _appendEntry(K key, V value, HashCode hash)
     {
         // The table doubles when the new entry would leave less than a quarter of the slots
-        // free.
-        let entryCount = _hashes.count;
-        let slotCount = _slots.count;
-        if ((entryCount + 1) * 4 > slotCount * 3)
+        // free. The number of slots is zero or a multiple of four, so three quarters of it is
+        // `slotCount - slotCount / 4`, which does not overflow as `slotCount * 3` would.
+        let entryCount = _state._hashes.count;
+        let slotCount = _state._slots.count;
+        if (entryCount >= slotCount - slotCount / 4)
+        {
+            // Twice 2^30 slots is not a number that `int` holds.
+            if (slotCount > (1 << 29))
+                _fail("a `Dictionary` cannot hold more than %d entries", entryCount, 0);
             _rebuildSlots(slotCount == 0 ? 8 : slotCount * 2);
+        }
         _insertSlot(hash, entryCount);
-        _keys._list.append(key);
-        _values._list.append(value);
-        _hashes.append(hash);
+        _state._keys._list.append(key);
+        _state._list.append(value);
+        _state._hashes.append(hash);
     }
 
     /// Put entry `entry`, whose key has the hash code `hash`, into the first free slot at or
@@ -851,11 +886,11 @@ public struct Dictionary<K : IHashable, V>
     [mutating]
     private void _insertSlot(HashCode hash, int entry)
     {
-        let mask = _slots.count - 1;
+        let mask = _state._slots.count - 1;
         int slot = int(hash & HashCode(mask));
-        while (_slots[slot] != 0)
+        while (_state._slots[slot] != 0)
             slot = (slot + 1) & mask;
-        _slots[slot] = entry + 1;
+        _state._slots[slot] = entry + 1;
     }
 
     /// Replace the table with one of `slotCount` slots that holds every entry.
@@ -866,19 +901,19 @@ public struct Dictionary<K : IHashable, V>
         slots.reserve(slotCount);
         for (int i = 0; i < slotCount; i++)
             slots.append(0);
-        _slots = slots;
-        let entryCount = _hashes.count;
+        _state._slots = slots;
+        let entryCount = _state._hashes.count;
         for (int entry = 0; entry < entryCount; entry++)
-            _insertSlot(_hashes[entry], entry);
+            _insertSlot(_state._hashes[entry], entry);
     }
 
     /// Free the slot of entry `entry`, whose key has the hash code `hash`.
     [mutating]
     private void _freeSlot(HashCode hash, int entry)
     {
-        let mask = _slots.count - 1;
+        let mask = _state._slots.count - 1;
         int free = int(hash & HashCode(mask));
-        while (_slots[free] != entry + 1)
+        while (_state._slots[free] != entry + 1)
             free = (free + 1) & mask;
 
         // A lookup walks from the home slot of its key to the first free slot, so a free slot
@@ -890,18 +925,18 @@ public struct Dictionary<K : IHashable, V>
         for (;;)
         {
             slot = (slot + 1) & mask;
-            let occupant = _slots[slot];
+            let occupant = _state._slots[slot];
             if (occupant == 0)
                 break;
-            let home = int(_hashes[occupant - 1] & HashCode(mask));
+            let home = int(_state._hashes[occupant - 1] & HashCode(mask));
             let isHomeAfterGap =
                 free <= slot ? (free < home && home <= slot) : (free < home || home <= slot);
             if (isHomeAfterGap)
                 continue;
-            _slots[free] = occupant;
+            _state._slots[free] = occupant;
             free = slot;
         }
-        _slots[free] = 0;
+        _state._slots[free] = 0;
     }
 }
 

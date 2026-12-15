@@ -18,6 +18,9 @@ structs:
   cell: 1 0 0 0, size: 1 0, pair: 1 0 1, unit: 1
   shape: 1 0 0 0 0, own methods: 1 0 1 0 1 0, hash code: 7, comparisons: 4
   live objects: 0
+fields:
+  same-named methods: 1 1, bit fields: 1 0 0
+  live objects: 0
 containers:
   list: 1 0 0 1, dictionary: 1 0 0, index of: 0 1 2 2, last: 3, absent: 0 0
   live objects: 0

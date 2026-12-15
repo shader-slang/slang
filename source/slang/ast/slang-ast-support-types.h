@@ -254,6 +254,8 @@ FIDDLE() namespace Slang
         IHashableIsIdenticalTo,
         IHashableGetHashCode,
         CombineHash = 28,
+        IsIdenticalByConformance,
+        HashCodeByConformance,
         COUNT
     };
 

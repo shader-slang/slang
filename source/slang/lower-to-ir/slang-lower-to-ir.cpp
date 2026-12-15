@@ -8970,13 +8970,13 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
                 return;
             }
 
-            if (as<RefAccessorDecl>(context->funcDecl) && expr->type.isLeftValue)
+            if (as<RefAccessorDecl>(context->funcDecl))
             {
                 // The IR function of a `ref` accessor returns a pointer, so `return list[i];`
                 // in its body returns the address of the storage that `list[i]` names, and
-                // not a copy of the value that is stored there. A returned expression that
-                // names no storage, such as a field of an immutable `this`, has no address
-                // to return, and semantic checking does not reject it yet.
+                // not a copy of the value that is stored there. Semantic checking has
+                // rejected a returned expression that names no storage.
+                SLANG_ASSERT(expr->type.isLeftValue);
                 auto address = getAddress(context, lowerLValueExpr(context, expr), expr->loc);
                 tempScope.end();
                 if (address)

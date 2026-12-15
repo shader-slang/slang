@@ -683,6 +683,60 @@ void SemanticsStmtVisitor::visitDiscardStmt(DiscardStmt*)
     // Nothing to do
 }
 
+/// Return the local variable or parameter whose storage `expr` names a part of. The result
+/// is null when `expr` names other storage, or storage that the expression does not show.
+static Decl* findLocalStorageOfLocation(Expr* expr)
+{
+    // We unwrap `(e)`, `e.name` and `e[index]` down to the variable at the base. Storage that
+    // is reached through a class reference or a pointer is not a part of the variable that
+    // holds the reference, so the walk ends there. A subscript that a type declares decides
+    // itself where its storage is, so the walk does not look through a call of one.
+    Expr* e = expr;
+    for (;;)
+    {
+        if (auto parenExpr = as<ParenExpr>(e))
+            e = parenExpr->base;
+        else if (auto memberExpr = as<MemberExpr>(e))
+            e = memberExpr->baseExpression;
+        else if (auto indexExpr = as<IndexExpr>(e))
+            e = indexExpr->baseExpression;
+        else
+            break;
+
+        if (isClassHandleType(e->type.type) || as<PtrTypeBase>(e->type.type))
+            return nullptr;
+    }
+
+    auto varExpr = as<VarExpr>(e);
+    if (!varExpr)
+        return nullptr;
+    auto decl = varExpr->declRef.getDecl();
+    if (as<ParamDecl>(decl) || isLocalVar(decl))
+        return decl;
+    return nullptr;
+}
+
+void SemanticsStmtVisitor::checkLocationReturnedFromRefAccessor(Expr* expr)
+{
+    // The caller of a `ref` accessor reads and writes the returned location after the
+    // accessor has returned. Consider:
+    //
+    //     ref { int local = 1; return local; }
+    //
+    // The location of `local` ends with the call, so a write through it would land in
+    // storage that is no longer the variable's.
+    if (!expr->type.isLeftValue)
+    {
+        getSink()->diagnose(Diagnostics::RefAccessorMustReturnLocation{.expr = expr});
+        return;
+    }
+    if (auto localDecl = findLocalStorageOfLocation(expr))
+    {
+        getSink()->diagnose(
+            Diagnostics::RefAccessorReturnsLocalLocation{.decl = localDecl, .expr = expr});
+    }
+}
+
 void SemanticsStmtVisitor::visitReturnStmt(ReturnStmt* stmt)
 {
     auto function = getParentFunc();
@@ -714,6 +768,11 @@ void SemanticsStmtVisitor::visitReturnStmt(ReturnStmt* stmt)
             {
                 stmt->expression =
                     coerce(CoercionSite::Return, expectedReturnType, stmt->expression, getSink());
+            }
+            if (!m_parentLambdaDecl && as<RefAccessorDecl>(function) &&
+                !as<ErrorType>(stmt->expression->type.type))
+            {
+                checkLocationReturnedFromRefAccessor(stmt->expression);
             }
         }
     }

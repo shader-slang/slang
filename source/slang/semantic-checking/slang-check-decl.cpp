@@ -10859,16 +10859,55 @@ bool SemanticsVisitor::installSynthesizedMethodWitness(
     return true;
 }
 
-/// Return the function that `[KnownBuiltin("CombineHash")]` marks next to the interface
-/// `hashableInterfaceDecl`. The synthesized `getHashCode` of a struct calls this function.
-static FuncDecl* findCombineHashDecl(InterfaceDecl* hashableInterfaceDecl)
+/// Return the function that `[KnownBuiltin(name)]` marks next to the interface
+/// `hashableInterfaceDecl`, or the generic that declares it. The synthesized methods of a
+/// struct call these functions.
+static Decl* findHashableHelperDecl(InterfaceDecl* hashableInterfaceDecl, KnownBuiltinDeclName name)
 {
-    for (auto funcDecl : hashableInterfaceDecl->parentDecl->getDirectMemberDeclsOfType<FuncDecl>())
+    for (auto memberDecl : hashableInterfaceDecl->parentDecl->getDirectMemberDecls())
     {
-        if (isKnownBuiltinDecl(funcDecl, KnownBuiltinDeclName::CombineHash))
-            return funcDecl;
+        if (isKnownBuiltinDecl(maybeGetInner(memberDecl), name))
+            return memberDecl;
     }
     return nullptr;
+}
+
+/// Return the members of the struct `structDeclRef` whose values make up a value of the
+/// struct, in the order of their declarations: its fields and its bit fields.
+static List<DeclRef<Decl>> getMembersThatHoldValue(
+    ASTBuilder* astBuilder,
+    DeclRef<StructDecl> structDeclRef)
+{
+    // Consider `struct Flags { uint visible : 1; uint layer : 7; }`. Each bit field is a
+    // property, and its accessors read and write a part of a backing field that we add to
+    // the struct. The bit fields are what the program declared, so they are the members that
+    // we compare and hash, and the backing field, which holds the same bits, is left out.
+    HashSet<Decl*> backingDecls;
+    auto members = getMembersOfType<Decl>(astBuilder, structDeclRef, MemberFilterStyle::Instance);
+    for (auto memberDeclRef : members)
+    {
+        if (auto bitFieldModifier = memberDeclRef.getDecl()->findModifier<BitFieldModifier>())
+            backingDecls.add(bitFieldModifier->backingDeclRef.getDecl());
+    }
+
+    List<DeclRef<Decl>> result;
+    for (auto memberDeclRef : members)
+    {
+        auto memberDecl = memberDeclRef.getDecl();
+        if (as<VarDecl>(memberDecl) && !backingDecls.contains(memberDecl))
+            result.add(memberDeclRef);
+        else if (as<PropertyDecl>(memberDecl) && memberDecl->hasModifier<BitFieldModifier>())
+            result.add(memberDeclRef);
+    }
+    return result;
+}
+
+/// Return the type of `memberDeclRef`, which `getMembersThatHoldValue` returned.
+static Type* getTypeOfMemberThatHoldsValue(ASTBuilder* astBuilder, DeclRef<Decl> memberDeclRef)
+{
+    if (auto propertyDeclRef = memberDeclRef.as<PropertyDecl>())
+        return getType(astBuilder, propertyDeclRef);
+    return getType(astBuilder, memberDeclRef.as<VarDecl>());
 }
 
 bool SemanticsVisitor::trySynthesizeHashableMethodRequirementWitness(
@@ -10884,17 +10923,21 @@ bool SemanticsVisitor::trySynthesizeHashableMethodRequirementWitness(
     //
     //     bool isIdenticalTo(Cell other)
     //     {
-    //         return this.column.isIdenticalTo(other.column)
-    //             && this.name.isIdenticalTo(other.name);
+    //         return identical(this.column, other.column) && identical(this.name, other.name);
     //     }
     //     HashCode getHashCode()
     //     {
-    //         return combineHash(this.column.getHashCode(), this.name.getHashCode());
+    //         return combineHash(hashCodeOf(this.column), hashCodeOf(this.name));
     //     }
     //
-    // The bodies are unchecked syntax, and the checking of the members of `Cell` resolves each
-    // call through the conformance of the type of the field, as it would in a method that the
-    // user wrote.
+    // `identical` and `hashCodeOf` stand for `__isIdenticalByConformance` and
+    // `__hashCodeByConformance`, generic functions next to `IHashable` that call the method of
+    // the interface on a value of a conforming type. A direct `this.name.getHashCode()` would
+    // be looked up by name in the type of the field, and a class that declares a method
+    // `getHashCode` of its own would have that method called in place of its conformance.
+    //
+    // The bodies are unchecked syntax, and the checking of the members of `Cell` infers the
+    // type argument of each call from the type of the field.
     auto structDeclRef = isDeclRefTypeOf<StructDecl>(context->conformingType);
     if (!structDeclRef)
         return false;
@@ -10945,18 +10988,25 @@ bool SemanticsVisitor::trySynthesizeHashableMethodRequirementWitness(
     synFunc->body = blockStmt;
     blockStmt->body = synth.pushSeqStmtScope();
 
-    FuncDecl* combineHashDecl = nullptr;
+    auto fieldHelperDecl = findHashableHelperDecl(
+        interfaceDecl,
+        isHashCode ? KnownBuiltinDeclName::HashCodeByConformance
+                   : KnownBuiltinDeclName::IsIdenticalByConformance);
+    SLANG_RELEASE_ASSERT(fieldHelperDecl);
+
+    Decl* combineHashDecl = nullptr;
     if (isHashCode)
     {
-        combineHashDecl = findCombineHashDecl(interfaceDecl);
+        combineHashDecl = findHashableHelperDecl(interfaceDecl, KnownBuiltinDeclName::CombineHash);
         SLANG_RELEASE_ASSERT(combineHashDecl);
     }
 
     Expr* resultExpr = nullptr;
-    for (auto fieldDeclRef : getFields(m_astBuilder, structDeclRef, MemberFilterStyle::Instance))
+    for (auto fieldDeclRef : getMembersThatHoldValue(m_astBuilder, structDeclRef))
     {
         auto fieldDecl = fieldDeclRef.getDecl();
-        auto fieldType = getType(m_astBuilder, fieldDeclRef);
+        ensureDecl(fieldDecl, DeclCheckState::CanUseTypeOfValueDecl);
+        auto fieldType = getTypeOfMemberThatHoldsValue(m_astBuilder, fieldDeclRef);
         if (!isSubtype(fieldType, interfaceType, IsSubTypeOptions::None))
         {
             getSink()->diagnose(Diagnostics::CannotSynthesizeHashableMethodForField{
@@ -10968,20 +11018,23 @@ bool SemanticsVisitor::trySynthesizeHashableMethodRequirementWitness(
             continue;
         }
 
-        // The call for a field is `this.field.method(...)`, with the same field of each
-        // parameter as an argument.
+        // The call for a field is `helper(this.field, ...)`, with the same field of each
+        // parameter as a further argument.
         List<Expr*> fieldArgs;
+        auto thisField = synth.emitMemberExpr(synThis, fieldDecl->getName());
+        thisField->loc = fieldDecl->loc;
+        fieldArgs.add(thisField);
         for (auto arg : synArgs)
         {
             auto argField = synth.emitMemberExpr(arg, fieldDecl->getName());
             argField->loc = fieldDecl->loc;
             fieldArgs.add(argField);
         }
-        auto thisField = synth.emitMemberExpr(synThis, fieldDecl->getName());
-        thisField->loc = fieldDecl->loc;
-        auto fieldMethod = synth.emitMemberExpr(thisField, methodName);
-        fieldMethod->loc = fieldDecl->loc;
-        auto fieldResult = synth.emitInvokeExpr(fieldMethod, _Move(fieldArgs));
+        auto fieldHelperExpr = m_astBuilder->create<VarExpr>();
+        fieldHelperExpr->declRef = makeDeclRef<Decl>(fieldHelperDecl);
+        fieldHelperExpr->name = fieldHelperDecl->getName();
+        fieldHelperExpr->loc = fieldDecl->loc;
+        auto fieldResult = synth.emitInvokeExpr(fieldHelperExpr, _Move(fieldArgs));
         fieldResult->loc = fieldDecl->loc;
 
         if (!resultExpr)
@@ -13709,23 +13762,33 @@ void SemanticsDeclBasesVisitor::visitStructDecl(StructDecl* decl)
 }
 
 /// Diagnose `inheritanceDecl`, which a class or an extension of a class type lists, when its
-/// base is `IHashable`.
+/// base is `IHashable` or an interface that inherits from `IHashable`.
 ///
 /// Every class conforms to `IHashable` through one extension in the module that declares the
 /// interface, which compares the identity of two objects. A second conformance would leave it
 /// open which of the two a dictionary uses for its keys.
 static void diagnoseHashableConformanceOfClass(
-    DiagnosticSink* sink,
+    SemanticsVisitor* visitor,
     InheritanceDecl* inheritanceDecl)
 {
     auto baseType = inheritanceDecl->base.type;
-    auto baseInterfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(baseType);
-    if (!baseInterfaceDeclRef ||
-        !isKnownBuiltinDecl(baseInterfaceDeclRef.getDecl(), KnownBuiltinDeclName::IHashable))
+    if (!isDeclRefTypeOf<InterfaceDecl>(baseType))
         return;
-    sink->diagnose(Diagnostics::ClassCannotDeclareHashableConformance{
-        .interfaceType = baseType,
-        .inheritanceDecl = inheritanceDecl});
+
+    // The facets of the base interface are the interface itself and every interface that it
+    // inherits from, so `interface IKey : IHashable {}` is found as well as `IHashable`.
+    auto inheritanceInfo = visitor->getShared()->getInheritanceInfo(baseType);
+    for (auto facet : inheritanceInfo.facets)
+    {
+        auto interfaceDeclRef = facet->getDeclRef().as<InterfaceDecl>();
+        if (!interfaceDeclRef ||
+            !isKnownBuiltinDecl(interfaceDeclRef.getDecl(), KnownBuiltinDeclName::IHashable))
+            continue;
+        visitor->getSink()->diagnose(Diagnostics::ClassCannotDeclareHashableConformance{
+            .interfaceType = facet->getType(),
+            .inheritanceDecl = inheritanceDecl});
+        return;
+    }
 }
 
 void SemanticsDeclBasesVisitor::visitClassDecl(ClassDecl* decl)
@@ -13766,7 +13829,7 @@ void SemanticsDeclBasesVisitor::visitClassDecl(ClassDecl* decl)
         auto baseDeclRef = baseDeclRefType->getDeclRef();
         if (auto baseInterfaceDeclRef = baseDeclRef.as<InterfaceDecl>())
         {
-            diagnoseHashableConformanceOfClass(getSink(), inheritanceDecl);
+            diagnoseHashableConformanceOfClass(this, inheritanceDecl);
         }
         else if (auto baseStructDeclRef = baseDeclRef.as<ClassDecl>())
         {
@@ -18631,7 +18694,7 @@ void SemanticsDeclBasesVisitor::visitExtensionDecl(ExtensionDecl* decl)
         }
 
         if (isDeclRefTypeOf<ClassDecl>(decl->targetType.type))
-            diagnoseHashableConformanceOfClass(getSink(), inheritanceDecl);
+            diagnoseHashableConformanceOfClass(this, inheritanceDecl);
 
         // TODO: At this point we have the `baseInterfaceDeclRef`
         // and could use it to perform further validity checks,
