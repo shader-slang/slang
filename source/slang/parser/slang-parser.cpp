@@ -7346,23 +7346,6 @@ static bool peekTypeName(Parser* parser)
     return isTypeName(parser, name);
 }
 
-/// Return true if the statement at the next token is a `new` expression, such as
-/// `new Guard(1).run();`, and not a declaration whose type is named `new`, such as `new x;`.
-static bool peekNewExprStmt(Parser* parser)
-{
-    if (!parser->LookAheadToken("new") || !parser->LookAheadToken(TokenType::Identifier, 1))
-        return false;
-
-    // Because `new` is a contextual keyword, we tell the two forms apart by the token after
-    // the identifier. The callee of a `new` expression continues with `(`, `<`, `.` or `::`,
-    // and none of them can follow the name that a statement declares: `(` and `<` after a
-    // name declare a function, which a statement cannot do. `new Empty;` remains a
-    // declaration, because only the meaning of `new` could tell it from `new x;`.
-    return parser->LookAheadToken(TokenType::LParent, 2) ||
-           parser->LookAheadToken(TokenType::OpLess, 2) ||
-           parser->LookAheadToken(TokenType::Dot, 2) || parser->LookAheadToken(TokenType::Scope, 2);
-}
-
 Stmt* parseCompileTimeForStmt(Parser* parser)
 {
     ScopeDecl* scopeDecl = parser->astBuilder->create<ScopeDecl>();
@@ -7439,10 +7422,10 @@ Stmt* Parser::ParseStatement(Stmt* parentStmt, AllowCaseDefaultStatements allowC
 {
     auto modifiers = ParseModifiers(this);
 
-    // When the statement starts with an identifier, we look up the statement keyword that the
-    // identifier names. The lookup considers `SyntaxDecl`s alone, because a statement keyword
-    // is reserved: a declaration of the user's with the same name does not hide it.
-    SyntaxDecl* syntaxDecl = peekSyntaxDecl(this, LookupMask::SyntaxDecl);
+    // When the statement starts with an identifier, we look up the `SyntaxDecl` that the
+    // identifier is bound to, so that a declaration of the user's with the same name hides
+    // the keyword.
+    SyntaxDecl* syntaxDecl = peekSyntaxDecl(this);
 
     Stmt* statement = nullptr;
     if (LookAheadToken(TokenType::LBrace))
@@ -7461,18 +7444,19 @@ Stmt* Parser::ParseStatement(Stmt* parentStmt, AllowCaseDefaultStatements allowC
                 sink->diagnose(Diagnostics::DefaultOutsideSwitch{.stmt = statement});
         }
     }
-    else if (LookAheadToken("try") || peekNewExprStmt(this))
+    else if (LookAheadToken(TokenType::Identifier) && LookAheadToken(TokenType::Colon, 1))
     {
+        // An identifier followed by an ":" is a label.
+        return parseLabelStatement();
+    }
+    else if (syntaxDecl && syntaxDecl->syntaxClass.isSubClassOf<Expr>())
+    {
+        // A keyword that starts an expression, such as `try` or `new`, starts an
+        // expression statement.
         statement = ParseExpressionStatement();
     }
     else if (LookAheadToken(TokenType::Identifier) || LookAheadToken(TokenType::Scope))
     {
-        if (LookAheadToken(TokenType::Identifier) && LookAheadToken(TokenType::Colon, 1))
-        {
-            // An identifier followed by an ":" is a label.
-            return parseLabelStatement();
-        }
-
         // We might be looking at a local declaration, or an
         // expression statement, and we need to figure out which.
         //
@@ -10492,27 +10476,27 @@ static NodeBase* parseSPIRVAsmExpr(Parser* parser, void* /*userData*/)
     return asmExpr;
 }
 
-static Expr* parseExpandExpr(Parser* parser, SourceLoc loc)
+static NodeBase* parseExpandExpr(Parser* parser, void* /*userData*/)
 {
     ExpandExpr* expandExpr = parser->astBuilder->create<ExpandExpr>();
-    expandExpr->loc = loc;
+    expandExpr->loc = parser->syntaxKeywordLoc;
     expandExpr->baseExpr = parser->ParseArgExpr();
     return expandExpr;
 }
 
-static Expr* parseEachExpr(Parser* parser, SourceLoc loc)
+static NodeBase* parseEachExpr(Parser* parser, void* /*userData*/)
 {
     EachExpr* eachExpr = parser->astBuilder->create<EachExpr>();
-    eachExpr->loc = loc;
+    eachExpr->loc = parser->syntaxKeywordLoc;
     eachExpr->baseExpr = parsePostfixExpr(parser);
     return eachExpr;
 }
 
-/// Parse a `new` expression whose `new` keyword, at `loc`, has already been consumed.
-static Expr* parseNewExpr(Parser* parser, SourceLoc loc)
+/// Parse a `new` expression whose `new` keyword has already been consumed.
+static NodeBase* parseNewExpr(Parser* parser, void* /*userData*/)
 {
     NewExpr* newExpr = parser->astBuilder->create<NewExpr>();
-    newExpr->loc = loc;
+    newExpr->loc = parser->syntaxKeywordLoc;
 
     // The callee ends before the first argument list, which holds the constructor arguments.
     // In `new Guard(4).getId()`, the callee is `Guard`, and the caller applies `.getId()` to
@@ -10530,32 +10514,6 @@ static Expr* parseNewExpr(Parser* parser, SourceLoc loc)
     return newExpr;
 }
 
-// Check if a specific contextual keyword is available and not shadowed by user-defined decls.
-static bool isKeywordAvailable(Parser* parser, const char* keyword)
-{
-    if (!parser->semanticsVisitor || !parser->currentLookupScope)
-        return true;
-    if (lookUp(
-            parser->astBuilder,
-            parser->semanticsVisitor,
-            parser->semanticsVisitor->getName(keyword),
-            parser->currentLookupScope)
-            .isValid())
-        return false;
-    return true;
-}
-
-// Advance the token reader if the next token is a keyword and the keyword is not shadowed.
-static bool advanceIfAvailableKeyword(Parser* parser, const char* keyword)
-{
-    if (parser->LookAheadToken(keyword) && isKeywordAvailable(parser, keyword))
-    {
-        parser->ReadToken();
-        return true;
-    }
-    return false;
-}
-
 static Expr* parsePrefixExpr(Parser* parser)
 {
     auto tokenType = peekTokenType(parser);
@@ -10564,19 +10522,7 @@ static Expr* parsePrefixExpr(Parser* parser)
     case TokenType::Identifier:
         {
             auto tokenLoc = peekToken(parser).getLoc();
-            if (AdvanceIf(parser, "new"))
-            {
-                return parsePostfixExprSuffix(parser, parseNewExpr(parser, tokenLoc), false);
-            }
-            else if (advanceIfAvailableKeyword(parser, "expand"))
-            {
-                return parseExpandExpr(parser, tokenLoc);
-            }
-            else if (advanceIfAvailableKeyword(parser, "each"))
-            {
-                return parseEachExpr(parser, tokenLoc);
-            }
-            else if (AdvanceIf(parser, "__first"))
+            if (AdvanceIf(parser, "__first"))
             {
                 auto expr = as<Expr>(parseFirstExpr(parser, nullptr));
                 if (expr && !expr->loc.isValid())
@@ -11792,7 +11738,10 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     _makeParseExpr("__packBranch", parsePackBranchTypeExpr),
     _makeParseExpr("__getAddress", parseAddressOfExpr),
     _makeParseExpr("__floatAsInt", parseFloatAsIntExpr),
+    _makeParseExpr("new", parseNewExpr),
     _makeParseExpr("spirv_asm", parseSPIRVAsmExpr),
+    _makeParseExpr("expand", parseExpandExpr),
+    _makeParseExpr("each", parseEachExpr),
 
     // !!!!!!!!!!!!!!!!!!!!!!! Stmt !!!!!!!!!!!!!!!!!!!!!!!!!!!
 
