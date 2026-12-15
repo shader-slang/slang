@@ -240,7 +240,10 @@ struct TransformParamsToConstRefContext
                     // If existing argument is a load from an immutable buffer address,
                     // we can pass in the address as is, without making a temporary copy.
                     newArgs.add(addr);
-                    forwardedLoads.add(arg);
+                    // The same load can feed two parameters (`foo(p, p)`); record it once
+                    // so the removal below cannot visit a deallocated instruction twice.
+                    if (forwardedLoads.indexOf(arg) < 0)
+                        forwardedLoads.add(arg);
                 }
                 else
                 {
