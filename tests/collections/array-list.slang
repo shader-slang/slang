@@ -37,6 +37,13 @@ struct Entry
     int weight;
 }
 
+// An element that holds an object in a field.
+struct Slot
+{
+    Guard guard;
+    int tag;
+}
+
 void printInts(ArrayList<int> list)
 {
     printf(" [");
@@ -513,6 +520,73 @@ void testGrowthOfReferences()
     printf("  sum: %d\n", result);
 }
 
+// An object in a list of lists is released by the last inner list that holds it. A copy of the
+// outer list shares the inner lists, and a write to an inner list through one outer list gives
+// that inner list an array of its own, which holds the objects once more.
+[noinline]
+void testNestedGuards()
+{
+    ArrayList<ArrayList<Guard>> rows;
+    for (int i = 0; i < 2; i++)
+    {
+        ArrayList<Guard> row;
+        row.append(new Guard(30 + i * 10));
+        row.append(new Guard(31 + i * 10));
+        rows.append(row);
+    }
+    {
+        var copy = rows;
+        printf("  replace 30 in the copy\n");
+        copy[0][0] = new Guard(35);
+        printf("  remove row 1 from the first\n");
+        rows.removeAt(1);
+        printf("  replace 31 in the first\n");
+        rows[0][1] = new Guard(36);
+        printf("  end of the scope of the copy\n");
+    }
+    printf("  end of the scope of the first\n");
+}
+
+// An element that is a struct releases the object that a field of it holds when the field is
+// assigned, when the element is replaced or removed, and when the list goes away. Inserting an
+// element and growing the list move the elements and release nothing.
+[noinline]
+void testStructGuards()
+{
+    ArrayList<Slot> list;
+    for (int i = 0; i < 3; i++)
+    {
+        Slot slot;
+        slot.guard = new Guard(50 + i);
+        slot.tag = i;
+        list.append(slot);
+    }
+    printf("  assign the field of element 0\n");
+    list[0].guard = new Guard(60);
+    printf("  insert at 0\n");
+    {
+        Slot first;
+        first.guard = new Guard(61);
+        first.tag = 9;
+        list.insert(0, first);
+    }
+    printf("  grow\n");
+    list.reserve(64);
+    printf("  replace element 1\n");
+    {
+        Slot replacement;
+        replacement.guard = new Guard(62);
+        replacement.tag = 8;
+        list[1] = replacement;
+    }
+    printf("  remove element 2\n");
+    list.removeAt(2);
+    printf("  left:");
+    for (int i = 0; i < list.count; i++)
+        printf(" %d %d", list[i].guard.id, list[i].tag);
+    printf("\n  end of the scope\n");
+}
+
 void endCase()
 {
     printf("  live objects: %d\n", int(liveObjectCount()));
@@ -579,6 +653,12 @@ export __extern_cpp int main()
     endCase();
     printf("growth of references:\n");
     testGrowthOfReferences();
+    endCase();
+    printf("nested guards:\n");
+    testNestedGuards();
+    endCase();
+    printf("struct guards:\n");
+    testStructGuards();
     endCase();
     return 0;
 }
