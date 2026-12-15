@@ -1390,14 +1390,8 @@ struct LoweredElementTypeContext
                                 // value then gets the address of the buffer in place of the
                                 // address of a local copy.
                                 IRInst* immutableAddr = nullptr;
-                                if (as<IRLoad>(user))
-                                {
-                                    auto rootAddr = getRootAddr(ptrVal);
-                                    if (rootAddr->findDecorationImpl(
-                                            kIROp_TempCallArgImmutableVarDecoration) ||
-                                        isBorrowableImmutableAddress(ptrVal))
-                                        immutableAddr = ptrVal;
-                                }
+                                if (as<IRLoad>(user) && isBorrowableImmutableAddress(ptrVal))
+                                    immutableAddr = ptrVal;
                                 TypeLoweringConfig newLoweringConfig = config;
                                 builder.setInsertBefore(user);
                                 if (!immutableAddr)

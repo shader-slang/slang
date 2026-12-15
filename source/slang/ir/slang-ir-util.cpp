@@ -3964,7 +3964,11 @@ bool isPointerToImmutableLocation(IRInst* loc)
 bool isBorrowableImmutableAddress(IRInst* addr)
 {
     auto root = getRootAddr(addr);
-    if (!root || !root->getDataType())
+    if (!root)
+        return false;
+    if (root->findDecorationImpl(kIROp_TempCallArgImmutableVarDecoration))
+        return true;
+    if (!root->getDataType())
         return false;
     switch (root->getDataType()->getOp())
     {

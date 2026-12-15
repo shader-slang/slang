@@ -914,7 +914,8 @@ bool isPointerToImmutableLocation(IRInst* ptrInst);
 
 // Returns true if a callee can borrow `addr` in place of a copy of the value at `addr`.
 // That is the case when the root of `addr` is a location that no code writes to while the
-// current invocation runs: a `ConstantBuffer`, a `ParameterBlock`, or a borrowed-in parameter.
+// current invocation runs: a `ConstantBuffer`, a `ParameterBlock`, a borrowed-in parameter, or a
+// write-once temp var that has `TempCallArgImmutableVarDecoration`.
 // For example, `distanceToPlanes(gParams)` with `ConstantBuffer<Params> gParams` can pass
 // `gParams` itself to a callee that takes `Params` by value.
 //
