@@ -302,8 +302,10 @@ private:
     // any newlines in its leading trivia.
     const char* m_sourceLeadingStart = nullptr;
 
-    // A trailing newline follows its raw token in the delimiter stream.
-    Token m_pendingSourceNewline;
+    // To report a trailing newline after its raw token, we remember where
+    // the newline began and the flags from before it was consumed.
+    const char* m_pendingTrailingNewline = nullptr;
+    TokenFlags m_pendingTrailingNewlineFlags = 0;
     bool m_retainedSource = false;
     bool m_sourceCursorAtRawToken = false;
     SourceTokenBlock* m_sourceBlock = nullptr;

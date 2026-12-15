@@ -161,7 +161,7 @@ void Lexer::initialize(
     m_end = content.end();
 
     m_sourceLeadingStart = m_begin;
-    m_pendingSourceNewline = {};
+    m_pendingTrailingNewline = nullptr;
     m_retainedSource = false;
     m_sourceCursorAtRawToken = false;
     m_sourceBlock = nullptr;
@@ -2684,11 +2684,12 @@ Token Lexer::readTokenWithNewlines()
         m_retainedSource = true;
     }
 
-    if (m_pendingSourceNewline)
+    if (auto start = m_pendingTrailingNewline)
     {
-        auto delimiter = m_pendingSourceNewline;
-        m_pendingSourceNewline = {};
-        return delimiter;
+        // The preceding read stopped after this newline. Its cursor and splice
+        // flag are still available, so we can form its delimiter now.
+        m_pendingTrailingNewline = nullptr;
+        return _makeSourceDirectiveEnd(start, m_pendingTrailingNewlineFlags);
     }
 
     // In `x\n\ny`, we return the delimiter for the newline trailing `x`
@@ -2737,7 +2738,8 @@ Token Lexer::readTokenWithNewlines()
         if (kind == TokenType::NewLine)
         {
             m_sourceCursorAtRawToken = false;
-            m_pendingSourceNewline = _makeSourceDirectiveEnd(start, flags);
+            m_pendingTrailingNewline = start;
+            m_pendingTrailingNewlineFlags = flags;
             break;
         }
     }
