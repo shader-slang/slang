@@ -115,8 +115,8 @@ public struct ArrayList<T> : IRWArray<T>
         _count = 0;
     }
 
-    /// Make room for at least `capacity` elements, so that the list allocates no further array
-    /// until it holds more elements than that, as long as it is not copied in between.
+    /// Make room for at least `capacity` elements. Adding elements until the list holds
+    /// `capacity` of them then allocates no array, as long as the list is not copied in between.
     [mutating]
     public void reserve(int capacity)
     {
