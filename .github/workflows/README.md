@@ -247,6 +247,7 @@ alone.
 | `nightly-slang-coverage-test.yml`  | nightly                            | Full coverage run; publishes the report.                             |
 | `nightly-slang-sanitizer-test.yml` | nightly                            | Sanitizer run over the full test suite.                              |
 | `nightly-slang-static.yml`         | nightly                            | Static-library unit tests on the ci.yml platforms.                   |
+| `nightly-slang-build.yml`          | nightly                            | Builds with CMake options or platforms that ci.yml does not cover.   |
 | `nightly-remix-test.yml`           | nightly                            | Compiles all RTX Remix shaders.                                      |
 | `nightly-slang-test.yml`           | nightly                            | Runs the generated, doc-anchored suite under `docs/`.                |
 | `nightly-slang-sascha-test.yml`    | nightly                            | Compiles the Sascha Willems Vulkan sample shaders.                   |

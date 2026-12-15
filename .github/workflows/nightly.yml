@@ -86,9 +86,18 @@ jobs:
     uses: ./.github/workflows/nightly-release-linux-glibc-2-28.yml
     secrets: inherit
 
-  # 5.
-  remix:
+  # 5. The universal macOS builds, right after the Linux release builds.
+  macos-build:
     needs: [release-linux-glibc-2-28]
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/nightly-slang-build.yml
+    secrets: inherit
+
+  # 6.
+  remix:
+    needs: [macos-build]
     if: ${{ !cancelled() }}
     permissions:
       contents: read
@@ -96,7 +105,7 @@ jobs:
     uses: ./.github/workflows/nightly-remix-test.yml
     secrets: inherit
 
-  # 6.
+  # 7.
   static:
     needs: [remix]
     if: ${{ !cancelled() }}
@@ -105,7 +114,7 @@ jobs:
     uses: ./.github/workflows/nightly-slang-static.yml
     secrets: inherit
 
-  # 7. The suite whose result nightly-check-doc-gaps.yml reports on.
+  # 8. The suite whose result nightly-check-doc-gaps.yml reports on.
   slang-test:
     needs: [static]
     if: ${{ !cancelled() }}
@@ -116,7 +125,7 @@ jobs:
     uses: ./.github/workflows/nightly-slang-test.yml
     secrets: inherit
 
-  # 8.
+  # 9.
   sascha:
     needs: [slang-test]
     if: ${{ !cancelled() }}
@@ -126,7 +135,7 @@ jobs:
     uses: ./.github/workflows/nightly-slang-sascha-test.yml
     secrets: inherit
 
-  # 9. After slang-test, so that the gap queue it reports reflects the suite
+  # 10. After slang-test, so that the gap queue it reports reflects the suite
   # that just ran.
   check-doc-gaps:
     needs: [sascha]
@@ -136,7 +145,7 @@ jobs:
     uses: ./.github/workflows/nightly-check-doc-gaps.yml
     secrets: inherit
 
-  # 10.
+  # 11.
   falcor:
     needs: [check-doc-gaps]
     if: ${{ !cancelled() }}
@@ -147,7 +156,7 @@ jobs:
     uses: ./.github/workflows/nightly-falcor-test.yml
     secrets: inherit
 
-  # 11.
+  # 12.
   vkglcts:
     needs: [falcor]
     if: ${{ !cancelled() }}
@@ -157,7 +166,7 @@ jobs:
     uses: ./.github/workflows/nightly-slang-vkglcts-test.yml
     secrets: inherit
 
-  # 12. The two bookkeeping workflows are short and last, so that they never
+  # 13. The two bookkeeping workflows are short and last, so that they never
   # delay a test suite.
   ci-analytics:
     needs: [vkglcts]
@@ -168,7 +177,7 @@ jobs:
     uses: ./.github/workflows/nightly-ci-analytics.yml
     secrets: inherit
 
-  # 13.
+  # 14.
   pr-sweep:
     needs: [ci-analytics]
     if: ${{ !cancelled() }}
