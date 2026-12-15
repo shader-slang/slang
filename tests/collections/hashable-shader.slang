@@ -38,6 +38,6 @@ void computeMain()
     result += int(sameKey(3, outputBuffer[2]));
     result += int(sameKey(makeTuple(1, 2.0f), makeTuple(outputBuffer[3], 2.0f)));
     result += int(sameKey(float3(1, 2, 3), float3(1, 2, float(outputBuffer[4]))));
-    result += int(combineHash(uint(outputBuffer[5]), 2));
+    result += int(combineHash(HashCode(outputBuffer[5]), 2));
     outputBuffer[0] = result;
 }

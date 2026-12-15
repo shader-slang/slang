@@ -205,6 +205,10 @@ public struct ArrayList<T> : IRWArray<T>
     }
 }
 
+/// The type of a hash code, which `getHashCode` of `IHashable` returns and `combineHash`
+/// combines.
+public typealias HashCode = uint;
+
 /// A type whose values can be the keys of a `Dictionary` and can be searched for in an
 /// `ArrayList`.
 ///
@@ -228,14 +232,15 @@ public interface IHashable
     [KnownBuiltin("IHashableIsIdenticalTo")]
     bool isIdenticalTo(This other);
 
-    /// Return a number that is the same for any two identical values. Which number it is, is
-    /// unspecified: it can differ between targets and between versions of this module.
+    /// Return a hash code that is the same for any two identical values. Which hash code it
+    /// is, is unspecified: it can differ between targets and between versions of this
+    /// module.
     [KnownBuiltin("IHashableGetHashCode")]
-    uint getHashCode();
+    HashCode getHashCode();
 }
 
 /// Return a hash code for the bits of `value`.
-internal uint _hashBits(uint64_t value)
+internal HashCode _hashBits(uint64_t value)
 {
     // The table of a dictionary uses the low bits of a hash code, so values that differ only
     // in their high bits, or only by a multiple of the table size, need hash codes that differ
@@ -246,14 +251,14 @@ internal uint _hashBits(uint64_t value)
     bits ^= bits >> 33;
     bits *= 0xc4ceb9fe1a85ec53ULL;
     bits ^= bits >> 33;
-    return uint(bits);
+    return HashCode(bits);
 }
 
 /// Return a hash code that is computed from two hash codes and that depends on their order.
 /// The `getHashCode` that the compiler provides for a struct combines the hash codes of the
 /// fields with this function, and a struct that declares `getHashCode` itself can do the same.
 [KnownBuiltin("CombineHash")]
-public uint combineHash(uint first, uint second)
+public HashCode combineHash(HashCode first, HashCode second)
 {
     return _hashBits((uint64_t(first) << 32) | uint64_t(second));
 }
@@ -262,14 +267,14 @@ public uint combineHash(uint first, uint second)
 public extension<T : __BuiltinIntegerType> T : IHashable
 {
     public bool isIdenticalTo(T other) { return this == other; }
-    public uint getHashCode() { return _hashBits(this.toUInt64()); }
+    public HashCode getHashCode() { return _hashBits(this.toUInt64()); }
 }
 
 /// Two `bool` values are identical when they are equal.
 public extension bool : IHashable
 {
     public bool isIdenticalTo(bool other) { return this == other; }
-    public uint getHashCode() { return _hashBits(this ? 1 : 0); }
+    public HashCode getHashCode() { return _hashBits(this ? 1 : 0); }
 }
 
 /// Two floating-point values are identical when they have the same bits: `0.0` and `-0.0` are
@@ -278,7 +283,7 @@ public extension bool : IHashable
 public extension float : IHashable
 {
     public bool isIdenticalTo(float other) { return bit_cast<uint>(this) == bit_cast<uint>(other); }
-    public uint getHashCode() { return _hashBits(bit_cast<uint>(this)); }
+    public HashCode getHashCode() { return _hashBits(bit_cast<uint>(this)); }
 }
 
 /// Two `double` values are identical when they have the same bits, as two `float` values are.
@@ -288,7 +293,7 @@ public extension double : IHashable
     {
         return bit_cast<uint64_t>(this) == bit_cast<uint64_t>(other);
     }
-    public uint getHashCode() { return _hashBits(bit_cast<uint64_t>(this)); }
+    public HashCode getHashCode() { return _hashBits(bit_cast<uint64_t>(this)); }
 }
 
 /// Two `half` values are identical when they have the same bits, as two `float` values are.
@@ -298,14 +303,14 @@ public extension half : IHashable
     {
         return bit_cast<uint16_t>(this) == bit_cast<uint16_t>(other);
     }
-    public uint getHashCode() { return _hashBits(bit_cast<uint16_t>(this)); }
+    public HashCode getHashCode() { return _hashBits(bit_cast<uint16_t>(this)); }
 }
 
 /// Two values of an enum type are identical when their underlying integer values are equal.
 public extension<T : __EnumType> T : IHashable
 {
     public bool isIdenticalTo(T other) { return uint64_t(this) == uint64_t(other); }
-    public uint getHashCode() { return _hashBits(uint64_t(this)); }
+    public HashCode getHashCode() { return _hashBits(uint64_t(this)); }
 }
 
 /// Two vectors are identical when their elements at each index are identical.
@@ -321,9 +326,9 @@ public extension<T : IHashable, let N : int> vector<T, N> : IHashable
         return true;
     }
 
-    public uint getHashCode()
+    public HashCode getHashCode()
     {
-        uint hash = uint(N);
+        HashCode hash = HashCode(N);
         for (int i = 0; i < N; i++)
             hash = combineHash(hash, this[i].getHashCode());
         return hash;
@@ -344,9 +349,9 @@ public extension<T : IHashable, let R : int, let C : int, let L : MatrixLayoutMo
         return true;
     }
 
-    public uint getHashCode()
+    public HashCode getHashCode()
     {
-        uint hash = uint(R);
+        HashCode hash = HashCode(R);
         for (int i = 0; i < R; i++)
             hash = combineHash(hash, this[i].getHashCode());
         return hash;
@@ -366,9 +371,9 @@ public extension<T : IHashable, let N : int> Array<T, N> : IHashable
         return true;
     }
 
-    public uint getHashCode()
+    public HashCode getHashCode()
     {
-        uint hash = uint(N);
+        HashCode hash = HashCode(N);
         for (int i = 0; i < N; i++)
             hash = combineHash(hash, this[i].getHashCode());
         return hash;
@@ -385,7 +390,7 @@ internal void _accumulateIdentical<T : IHashable>(inout bool result, T first, T 
 
 /// Combine the hash code of `value` into `hash`. The conformance of a tuple calls this
 /// function once for each element.
-internal void _accumulateHash<T : IHashable>(inout uint hash, T value)
+internal void _accumulateHash<T : IHashable>(inout HashCode hash, T value)
 {
     hash = combineHash(hash, value.getHashCode());
 }
@@ -400,9 +405,9 @@ public extension<each T : IHashable> Tuple<T> : IHashable
         return result;
     }
 
-    public uint getHashCode()
+    public HashCode getHashCode()
     {
-        uint hash = 0;
+        HashCode hash = 0;
         expand _accumulateHash(hash, each this);
         return hash;
     }
@@ -423,7 +428,7 @@ public extension<T : IHashable> Optional<T> : IHashable
         return !other.hasValue;
     }
 
-    public uint getHashCode()
+    public HashCode getHashCode()
     {
         if (let value = this)
             return combineHash(1, value.getHashCode());
@@ -437,7 +442,7 @@ public extension<T, let access : Access, let addrSpace : AddressSpace, L : IBuff
     Ptr<T, access, addrSpace, L> : IHashable
 {
     public bool isIdenticalTo(Ptr<T, access, addrSpace, L> other) { return this == other; }
-    public uint getHashCode() { return _hashBits(uint64_t(this)); }
+    public HashCode getHashCode() { return _hashBits(uint64_t(this)); }
 }
 
 /// Two strings are identical when they hold the same bytes.
@@ -459,15 +464,15 @@ public extension String : IHashable
         return true;
     }
 
-    public uint getHashCode()
+    public HashCode getHashCode()
     {
         // The hash code is the FNV-1a hash of the bytes.
         let length = getLength();
         let bytes = (uint8_t*)NativeString(this).getBuffer();
-        uint hash = 2166136261u;
+        HashCode hash = 2166136261u;
         for (int64_t i = 0; i < length; i++)
         {
-            hash ^= uint(bytes[i]);
+            hash ^= HashCode(bytes[i]);
             hash *= 16777619u;
         }
         return hash;
@@ -487,7 +492,7 @@ public extension<T : __ClassType> T : IHashable
     {
         return _getObjectAddress(this) == _getObjectAddress(other);
     }
-    public uint getHashCode() { return _hashBits(_getObjectAddress(this)); }
+    public HashCode getHashCode() { return _hashBits(_getObjectAddress(this)); }
 }
 
 /// Two lists are identical when they have the same number of elements and their elements at
@@ -533,10 +538,10 @@ public extension<T : IHashable> ArrayList<T> : IHashable
         return true;
     }
 
-    public uint getHashCode()
+    public HashCode getHashCode()
     {
         let elementCount = count;
-        uint hash = uint(elementCount);
+        HashCode hash = HashCode(elementCount);
         for (int i = 0; i < elementCount; i++)
             hash = combineHash(hash, this[i].getHashCode());
         return hash;
@@ -609,7 +614,7 @@ public struct Dictionary<K : IHashable, V>
     /// the key of entry `i`. The dictionary is copied on write because these lists are.
     private Keys _keys = Keys();
     private Values _values = Values();
-    private ArrayList<uint> _hashes = ArrayList<uint>();
+    private ArrayList<HashCode> _hashes = ArrayList<HashCode>();
 
     /// The hash table, whose number of slots is zero or a power of two. A slot holds zero when
     /// it is free, and otherwise the number of an entry plus one. The slot of an entry is the
@@ -699,7 +704,7 @@ public struct Dictionary<K : IHashable, V>
         let entryCount = _hashes.count;
         for (int moved = entry; moved < entryCount; moved++)
         {
-            int slot = int(_hashes[moved] & uint(mask));
+            int slot = int(_hashes[moved] & HashCode(mask));
             while (_slots[slot] != moved + 2)
                 slot = (slot + 1) & mask;
             _slots[slot] = moved + 1;
@@ -738,13 +743,13 @@ public struct Dictionary<K : IHashable, V>
 
     /// Return the number of the entry of `key`, whose hash code is `hash`, or -1 when there is
     /// none.
-    private int _findEntry(K key, uint hash)
+    private int _findEntry(K key, HashCode hash)
     {
         let slotCount = _slots.count;
         if (slotCount == 0)
             return -1;
         let mask = slotCount - 1;
-        int slot = int(hash & uint(mask));
+        int slot = int(hash & HashCode(mask));
         for (;;)
         {
             let entry = _slots[slot] - 1;
@@ -759,7 +764,7 @@ public struct Dictionary<K : IHashable, V>
     /// Add an entry of `key`, whose hash code is `hash`, and `value` as the last entry. The
     /// caller makes sure that the dictionary has no entry of `key`.
     [mutating]
-    private void _appendEntry(K key, V value, uint hash)
+    private void _appendEntry(K key, V value, HashCode hash)
     {
         // The table doubles when the new entry would leave less than a quarter of the slots
         // free.
@@ -776,10 +781,10 @@ public struct Dictionary<K : IHashable, V>
     /// Put entry `entry`, whose key has the hash code `hash`, into the first free slot at or
     /// after the home slot of the key.
     [mutating]
-    private void _insertSlot(uint hash, int entry)
+    private void _insertSlot(HashCode hash, int entry)
     {
         let mask = _slots.count - 1;
-        int slot = int(hash & uint(mask));
+        int slot = int(hash & HashCode(mask));
         while (_slots[slot] != 0)
             slot = (slot + 1) & mask;
         _slots[slot] = entry + 1;
@@ -801,10 +806,10 @@ public struct Dictionary<K : IHashable, V>
 
     /// Free the slot of entry `entry`, whose key has the hash code `hash`.
     [mutating]
-    private void _freeSlot(uint hash, int entry)
+    private void _freeSlot(HashCode hash, int entry)
     {
         let mask = _slots.count - 1;
-        int free = int(hash & uint(mask));
+        int free = int(hash & HashCode(mask));
         while (_slots[free] != entry + 1)
             free = (free + 1) & mask;
 
@@ -820,7 +825,7 @@ public struct Dictionary<K : IHashable, V>
             let occupant = _slots[slot];
             if (occupant == 0)
                 break;
-            let home = int(_hashes[occupant - 1] & uint(mask));
+            let home = int(_hashes[occupant - 1] & HashCode(mask));
             let isHomeAfterGap =
                 free <= slot ? (free < home && home <= slot) : (free < home || home <= slot);
             if (isHomeAfterGap)
@@ -857,12 +862,12 @@ public extension<K : IHashable, V : IHashable> Dictionary<K, V> : IHashable
         return true;
     }
 
-    public uint getHashCode()
+    public HashCode getHashCode()
     {
         let entryCount = count;
         let thisKeys = keys;
         let thisValues = values;
-        uint hash = uint(entryCount);
+        HashCode hash = HashCode(entryCount);
         for (int i = 0; i < entryCount; i++)
         {
             hash = combineHash(hash, thisKeys[i].getHashCode());

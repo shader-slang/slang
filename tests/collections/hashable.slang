@@ -95,7 +95,7 @@ struct Tagged : IHashable
 {
     int id;
     int note;
-    uint getHashCode() { return id.getHashCode(); }
+    HashCode getHashCode() { return id.getHashCode(); }
     bool isIdenticalTo(Tagged other) { return id == other.id; }
 }
 
@@ -103,7 +103,7 @@ struct Tagged : IHashable
 struct OnlyHash : IHashable
 {
     int id;
-    uint getHashCode() { return 7; }
+    HashCode getHashCode() { return 7; }
 }
 
 struct OnlyIdentical : IHashable

@@ -10887,7 +10887,7 @@ bool SemanticsVisitor::trySynthesizeHashableMethodRequirementWitness(
     //         return this.column.isIdenticalTo(other.column)
     //             && this.name.isIdenticalTo(other.name);
     //     }
-    //     uint getHashCode()
+    //     HashCode getHashCode()
     //     {
     //         return combineHash(this.column.getHashCode(), this.name.getHashCode());
     //     }

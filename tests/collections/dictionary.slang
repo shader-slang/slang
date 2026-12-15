@@ -41,7 +41,7 @@ struct CrowdedKey : IHashable
     int id;
     __init(int i) { id = i; }
     bool isIdenticalTo(CrowdedKey other) { return id == other.id; }
-    uint getHashCode() { return uint(id & 3) - 2u; }
+    HashCode getHashCode() { return HashCode(id & 3) - 2u; }
 }
 
 struct Point
