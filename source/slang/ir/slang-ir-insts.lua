@@ -1160,7 +1160,7 @@ local insts = {
 	{ getRuntimeArrayObjectCount = { operands = { { "array" } } } },
 	-- `getRuntimeArrayObjectElementPtr(array, index)` returns the address of the element at
 	-- `index`, which is valid for as long as the object is alive. The behavior is undefined when
-	-- `index` is not below the element count.
+	-- `index` is negative or not below the element count.
 	{ getRuntimeArrayObjectElementPtr = { operands = { { "array" }, { "index" } } } },
 	-- `isUniquelyReferenced(address)` returns whether the reference in the memory at `address`
 	-- is the only reference to its object, in which case code that owns that memory may change

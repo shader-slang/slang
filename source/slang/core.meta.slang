@@ -2295,7 +2295,7 @@ class RuntimeArrayObject
     __intrinsic_op($(kIROp_GetRuntimeArrayObjectCount))
     int getCount();
 
-    /// The element at `index`, which has to be below the number of elements.
+    /// The element at `index`, which has to be at least zero and below the number of elements.
     __subscript(int index) -> T
     {
         __intrinsic_op($(kIROp_GetRuntimeArrayObjectElementPtr))

@@ -115,6 +115,23 @@ int testStructElements()
            array[2].weight;
 }
 
+// An element can be an array of a fixed size, and the array object releases the nodes that such
+// an element holds.
+[noinline]
+int testFixedArrayElements()
+{
+    let pairs = new RuntimeArrayObject<int[2]>(3);
+    pairs[1][0] = 4;
+    pairs[1][1] = 5;
+    int[2] pair = pairs[1];
+    let nodes = new RuntimeArrayObject<Node[2]>(2);
+    nodes[0][1] = new Node(7);
+    nodes[1][0] = new Node(8);
+    nodes[1][0] = new Node(9);
+    return pair[0] + pair[1] * 10 + pairs[2][1] * 100 + nodes[0][1].value * 1000 +
+           nodes[1][0].value * 10000;
+}
+
 // Two references to one array see the same elements.
 [noinline]
 void fill(RuntimeArrayObject<int> array, int value)
@@ -316,6 +333,10 @@ export __extern_cpp int main()
     printf("empty: %d, live objects: %d\n", testEmpty(), int(liveObjectCount()));
     printf("nodes: %d, live objects: %d\n", testNodes(), int(liveObjectCount()));
     printf("struct elements: %d, live objects: %d\n", testStructElements(), int(liveObjectCount()));
+    printf(
+        "fixed array elements: %d, live objects: %d\n",
+        testFixedArrayElements(),
+        int(liveObjectCount()));
     printf("sharing: %d, live objects: %d\n", testSharing(), int(liveObjectCount()));
     printf("distinct: %d, live objects: %d\n", testDistinct(), int(liveObjectCount()));
     printf("temporary: %d, live objects: %d\n", testTemporary(), int(liveObjectCount()));

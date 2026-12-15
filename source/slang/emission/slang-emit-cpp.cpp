@@ -266,6 +266,17 @@ SlangResult CPPSourceEmitter::calcTypeName(IRType* type, CodeGenTarget target, S
 
             return SLANG_OK;
         }
+    case kIROp_ArrayType:
+        {
+            // An array can be a part of the name of another type, such as an array object whose
+            // elements are arrays. The name is the one that `_emitType` writes for an array
+            // that stands on its own.
+            auto arrayType = static_cast<IRArrayType*>(type);
+            out << "FixedArray<";
+            SLANG_RETURN_ON_FAIL(calcTypeName(arrayType->getElementType(), target, out));
+            out << ", " << int(getIntVal(arrayType->getElementCount())) << ">";
+            return SLANG_OK;
+        }
     case kIROp_WitnessTableType:
     case kIROp_WitnessTableIDType:
         {
