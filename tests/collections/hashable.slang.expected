@@ -1,0 +1,31 @@
+result code = 0
+standard error = {
+}
+standard output = {
+builtin types:
+  int: 1 0, uint8: 1 0, int64: 1 0, bool: 1 0
+  float: 1 0, zeros: 1 0, nan: 1 0, double: 1 0, half: 1 0
+  enum: 1 0 1 0, string: 1 0 1 0
+  live objects: 0
+composite types:
+  vector: 1 0 0 1, matrix: 1 0, array: 1 0, tuple: 1 0
+  optional: 1 1 0 0, pointer: 1 0
+  live objects: 0
+objects:
+  references: 1 0, dictionary: count 2, a 3, b 2, contains: 0, index of a: 1, of b: 0 2, of another: 0
+  live objects: 0
+structs:
+  cell: 1 0 0 0, size: 1 0, pair: 1 0 1, unit: 1
+  shape: 1 0 0 0 0, own methods: 1 0 1 0 1 0, hash code: 7, comparisons: 4
+  live objects: 0
+containers:
+  list: 1 0 0 1, dictionary: 1 0 0, index of: 0 1 2 2, last: 3, absent: 0 0
+  live objects: 0
+keys:
+  float: count 3, 1 2 4, color: count 2, 7 6, vector: 8 9 0
+  cell: count 2, 12 11, pair: 13 0, tuple: 14 0, optional: 15 16 0, list: count 2, 17 18
+  live objects: 0
+combineHash:
+  order matters: 1, repeatable: 1
+  live objects: 0
+}

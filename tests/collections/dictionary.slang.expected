@@ -4,23 +4,27 @@ standard error = {
 standard output = {
 basics:
   empty: count 0, contains 0, value -1
-  entries: { 1:11 -2:20 300:35 }, lookups: 11 20 35, contains: 1 0, missing: -1
+  entries: { 1:11 -2:20 300:35 }, lookups: 11 20 35, contains: 1 0, missing: -1 0
   live objects: 0
 integer keys:
   wide: 1 2 3, contains: 0 0, narrow: 4, contains: 0
   live objects: 0
 remove:
-  removed: 1, { 1:10 5:50 3:30 4:40 }, then: 1 0, { 1:10 5:50 3:30 }, contains: 0 1 0
+  removed: 1, { 1:10 3:30 4:40 5:50 }, then: 1 0, { 1:10 3:30 4:40 }, after none: { 1:10 4:40 }, contains: 0 1 0
   after clear: { 7:70 }
   live objects: 0
+order:
+  entries: { 10:4 20:3 30:5 40:6 }, added: 1 0
+  after growth: count 104, first: 10 20 30 40, then: 1000 999, last: 901:99
+  live objects: 0
 many keys:
-  found: 1000, after removals: count 500, odd 500, even 0, absent 0
+  found: 1000, after removals: count 500, odd 500, even 0, absent 0, in order 500
   live objects: 0
 crowded keys:
   mismatches: 0, count: 48
   live objects: 0
 copy on write:
-  a: { 1:10 2:20 4:40 }, b: { 1:11 2:20 3:30 }, c: { 2:20 }, d: { }
+  a: { 1:10 2:20 4:40 }, b: { 1:11 2:20 3:30 }, c: { 2:20 }, d: { }, e: { 1:10 2:21 }
   live objects: 0
 parameters:
   a: { 1:99 5:50 }, the function saw: 1010
@@ -32,13 +36,10 @@ string keys:
   count: 3, two: 22, three: 3, built: 12, contains: 0 0 0, removed: 1
   live objects: 0
 list values:
-  a: 0:1 1:2 2:3, b: 2:4 1:2, last of each: 22 99
+  a: 0:1 1:2 2:3, b: 1:2 2:4, last of each: 22 99
   live objects: 0
 values in place:
-  lists: 2 10 2, copy: 1 2, points: 1 9
-  live objects: 0
-program keys:
-  float: 15 25, bool: 2 0 (2), color: 3, contains: 0
+  rows: 3 20 12 3, capacities: 8 8, copy: 10, points: 99 9
   live objects: 0
 guards:
   create 0
@@ -51,12 +52,15 @@ guards:
   destroy 1
   remove 0
   destroy 0
-  remove 3
+  write none to 3
   destroy 3
+  replace the value of entry 0
+  create 12
+  destroy 11
   keep 2
   clear
+  destroy 12
   destroy 4
-  destroy 11
   end of the scope of 2
   destroy 2
   live objects: 0

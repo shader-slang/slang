@@ -1,10 +1,11 @@
 //TEST:EXECUTABLE:-experimental-feature
 
 // Checks `Dictionary<K, V>` of the `collections` module: lookups find what was stored, also
-// after removals and when many keys share a home slot, a copy of a dictionary has its own
-// entries, and a dictionary releases the references of an entry when the entry is removed or
-// its value is replaced. Each case prints what it read, and `main` prints the number of objects
-// that are still alive after each case, which must be zero.
+// after removals and when many keys share a home slot, the entries keep the order in which
+// they were added, a copy of a dictionary has its own entries, `values[i]` modifies a value
+// inside the dictionary, and a dictionary releases the references of an entry when the entry is
+// removed or its value is replaced. Each case prints what it read, and `main` prints the number
+// of objects that are still alive after each case, which must be zero.
 
 import slang.collections;
 
@@ -39,7 +40,7 @@ struct CrowdedKey : IHashable
 {
     int id;
     __init(int i) { id = i; }
-    bool equals(CrowdedKey other) { return id == other.id; }
+    bool isIdenticalTo(CrowdedKey other) { return id == other.id; }
     uint getHashCode() { return uint(id & 3) - 2u; }
 }
 
@@ -49,73 +50,56 @@ struct Point
     int y;
 }
 
-// A program makes a builtin type that the module leaves out a key type by declaring the
-// conformance. A floating-point type already has an `equals`.
-extension float : IHashable
-{
-    uint getHashCode() { return uint(int(this * 16.0)); }
-}
-
-extension bool : IHashable
-{
-    bool equals(bool other) { return this == other; }
-    uint getHashCode() { return this ? 1u : 0u; }
-}
-
-enum Color
-{
-    Red,
-    Green,
-}
-
-// A struct of the program that wraps a value of an enum type is a key type as well.
-struct ColorKey : IHashable
-{
-    Color color;
-    __init(Color c) { color = c; }
-    bool equals(ColorKey other) { return color == other.color; }
-    uint getHashCode() { return uint(int(color)); }
-}
-
 void printEntries(Dictionary<int, int> dictionary)
 {
     printf(" {");
-    for (int i = 0; i < dictionary.getCount(); i++)
-        printf(" %d:%d", dictionary.getKey(i), dictionary.getValue(i));
+    for (int i = 0; i < dictionary.count; i++)
+        printf(" %d:%d", dictionary.keys[i], dictionary.values[i]);
     printf(" }");
 }
 
 void printNodes(Dictionary<int, Node> dictionary)
 {
     printf(" {");
-    for (int i = 0; i < dictionary.getCount(); i++)
-        printf(" %d:%d", dictionary.getKey(i), dictionary.getValue(i).value);
+    for (int i = 0; i < dictionary.count; i++)
+        printf(" %d:%d", dictionary.keys[i], dictionary.values[i].value);
     printf(" }");
 }
 
 int valueOr(Dictionary<int, int> dictionary, int key, int fallback)
 {
-    if (let value = dictionary.tryGetValue(key))
+    if (let value = dictionary[key])
         return value;
     return fallback;
+}
+
+void bump(inout int value)
+{
+    value += 10;
+}
+
+void setX(inout Point point)
+{
+    point.x = 99;
 }
 
 [noinline]
 void testBasics()
 {
     Dictionary<int, int> dictionary;
-    printf("  empty: count %d, contains %d, value %d\n", dictionary.getCount(),
+    printf("  empty: count %d, contains %d, value %d\n", dictionary.count,
         int(dictionary.containsKey(1)), valueOr(dictionary, 1, -1));
     dictionary[1] = 10;
     dictionary[-2] = 20;
     dictionary[300] = 30;
     dictionary[1] = 11;
-    dictionary[300] += 5;
+    dictionary[300] = valueOr(dictionary, 300, 0) + 5;
     printf("  entries:");
     printEntries(dictionary);
-    printf(", lookups: %d %d %d, contains: %d %d, missing: %d\n", dictionary[1], dictionary[-2],
-        dictionary[300], int(dictionary.containsKey(-2)), int(dictionary.containsKey(2)),
-        valueOr(dictionary, 2, -1));
+    printf(", lookups: %d %d %d, contains: %d %d, missing: %d %d\n", dictionary[1].value,
+        dictionary[-2].value, dictionary[300].value, int(dictionary.containsKey(-2)),
+        int(dictionary.containsKey(2)), valueOr(dictionary, 2, -1),
+        int(dictionary[2].hasValue));
 }
 
 // Every builtin integer type is a key, and keys that differ only in their high bits are
@@ -130,12 +114,13 @@ void testIntegerKeys()
     wide[high + 1] = 3;
     Dictionary<uint8_t, int> narrow;
     narrow[200] = 4;
-    printf("  wide: %d %d %d, contains: %d %d, narrow: %d, contains: %d\n", wide[-5], wide[high],
-        wide[high + 1], int(wide.containsKey(0)), int(wide.containsKey(high * 2)), narrow[200],
-        int(narrow.containsKey(100)));
+    printf("  wide: %d %d %d, contains: %d %d, narrow: %d, contains: %d\n", wide[-5].value,
+        wide[high].value, wide[high + 1].value, int(wide.containsKey(0)),
+        int(wide.containsKey(high * 2)), narrow[200].value, int(narrow.containsKey(100)));
 }
 
-// Removing an entry gives its number to the entry that had the last one.
+// Removing an entry, with `remove` or by writing `none`, leaves the other entries in their
+// order.
 [noinline]
 void testRemove()
 {
@@ -145,12 +130,16 @@ void testRemove()
     let removed = dictionary.remove(2);
     printf("  removed: %d,", int(removed));
     printEntries(dictionary);
-    let removedLast = dictionary.remove(4);
-    let removedAgain = dictionary.remove(4);
+    let removedLast = dictionary.remove(5);
+    let removedAgain = dictionary.remove(5);
     printf(", then: %d %d,", int(removedLast), int(removedAgain));
     printEntries(dictionary);
+    dictionary[3] = none;
+    dictionary[9] = none;
+    printf(", after none:");
+    printEntries(dictionary);
     printf(", contains: %d %d %d\n", int(dictionary.containsKey(2)),
-        int(dictionary.containsKey(5)), int(dictionary.containsKey(4)));
+        int(dictionary.containsKey(4)), int(dictionary.containsKey(3)));
     dictionary.clear();
     dictionary[7] = 70;
     printf("  after clear:");
@@ -158,7 +147,34 @@ void testRemove()
     printf("\n");
 }
 
-// The table grows with the dictionary, and every key is found before and after removals.
+// The entries are in the order in which they were added: replacing a value does not move its
+// entry, a key that is added again after it was removed is the last entry, and the table
+// growing changes nothing. `addIfNotExists` adds an entry only for a key that has none.
+[noinline]
+void testOrder()
+{
+    Dictionary<int, int> dictionary;
+    dictionary[30] = 1;
+    dictionary[10] = 2;
+    dictionary[20] = 3;
+    dictionary[10] = 4;
+    dictionary.remove(30);
+    dictionary[30] = 5;
+    let addedNew = dictionary.addIfNotExists(40, 6);
+    let addedOld = dictionary.addIfNotExists(10, 7);
+    printf("  entries:");
+    printEntries(dictionary);
+    printf(", added: %d %d\n", int(addedNew), int(addedOld));
+    for (int i = 0; i < 100; i++)
+        dictionary[1000 - i] = i;
+    printf("  after growth: count %d, first: %d %d %d %d, then: %d %d, last: %d:%d\n",
+        dictionary.count, dictionary.keys[0], dictionary.keys[1], dictionary.keys[2],
+        dictionary.keys[3], dictionary.keys[4], dictionary.keys[5], dictionary.keys[103],
+        dictionary.values[103]);
+}
+
+// The table grows with the dictionary, and every key is found before and after removals. The
+// entries that are left are in the order in which they were added.
 [noinline]
 void testManyKeys()
 {
@@ -185,22 +201,33 @@ void testManyKeys()
                 foundEven++;
         }
     }
-    printf("  found: %d, after removals: count %d, odd %d, even %d, absent %d\n", found,
-        dictionary.getCount(), foundOdd, foundEven, int(dictionary.containsKey(7918)));
+    int inOrder = 0;
+    for (int i = 0; i < dictionary.count; i++)
+    {
+        let odd = 2 * i + 1;
+        if (dictionary.keys[i] == odd * 7919 && dictionary.values[i] == odd)
+            inOrder++;
+    }
+    printf("  found: %d, after removals: count %d, odd %d, even %d, absent %d, in order %d\n",
+        found, dictionary.count, foundOdd, foundEven, int(dictionary.containsKey(7918)),
+        inOrder);
 }
 
 // A sequence of writes and removals with keys that crowd into four home slots gives the same
-// contents as two arrays that are indexed by the key.
+// contents, in the same order, as arrays that are indexed by the key and a list of the keys in
+// the order in which they were added.
 [noinline]
 void testCrowdedKeys()
 {
     Dictionary<CrowdedKey, int> dictionary;
     bool present[64];
     int values[64];
+    int order[64];
     for (int i = 0; i < 64; i++)
     {
         present[i] = false;
         values[i] = 0;
+        order[i] = 0;
     }
     int count = 0;
     int mismatches = 0;
@@ -210,24 +237,53 @@ void testCrowdedKeys()
         state = state * 1664525u + 1013904223u;
         let id = int((state >> 16) & 63);
         let key = CrowdedKey(id);
-        if (((state >> 24) & 7) < 5)
+        let choice = (state >> 24) & 7;
+        if (choice < 5)
         {
-            dictionary[key] = step;
+            // Half of the new entries are added with `addIfNotExists`, which leaves the value
+            // of an entry that exists alone.
+            if (choice == 0)
+            {
+                let added = dictionary.addIfNotExists(key, step);
+                if (added == present[id])
+                    mismatches++;
+                if (!present[id])
+                    values[id] = step;
+            }
+            else
+            {
+                dictionary[key] = step;
+                values[id] = step;
+            }
             if (!present[id])
+            {
+                order[count] = id;
                 count++;
+            }
             present[id] = true;
-            values[id] = step;
         }
         else
         {
-            let removed = dictionary.remove(key);
+            // Half of the removals write `none`.
+            bool removed = present[id];
+            if (choice == 5)
+                removed = dictionary.remove(key);
+            else
+                dictionary[key] = none;
             if (removed != present[id])
                 mismatches++;
             if (present[id])
+            {
+                int position = 0;
+                while (order[position] != id)
+                    position++;
                 count--;
+                for (int i = position; i < count; i++)
+                    order[i] = order[i + 1];
+            }
             present[id] = false;
         }
-        if (dictionary.getCount() != count)
+        if (dictionary.count != count)
             mismatches++;
 
         // Every key is checked after every tenth step.
@@ -235,20 +291,19 @@ void testCrowdedKeys()
             continue;
         for (int i = 0; i < 64; i++)
         {
-            let value = dictionary.tryGetValue(CrowdedKey(i));
+            let value = dictionary[CrowdedKey(i)];
             if (value.hasValue != present[i])
                 mismatches++;
             else if (present[i] && value.value != values[i])
                 mismatches++;
         }
+        for (int i = 0; i < count; i++)
+        {
+            if (dictionary.keys[i].id != order[i] || dictionary.values[i] != values[order[i]])
+                mismatches++;
+        }
     }
-    for (int i = 0; i < dictionary.getCount(); i++)
-    {
-        let id = dictionary.getKey(i).id;
-        if (!present[id] || dictionary.getValue(i) != values[id])
-            mismatches++;
-    }
-    printf("  mismatches: %d, count: %d\n", mismatches, dictionary.getCount());
+    printf("  mismatches: %d, count: %d\n", mismatches, dictionary.count);
 }
 
 // A write to a dictionary that shares its storage with a copy leaves the copy unchanged.
@@ -265,6 +320,8 @@ void testCopyOnWrite()
     c.remove(1);
     Dictionary<int, int> d = a;
     d.clear();
+    Dictionary<int, int> e = a;
+    e.values[1] = 21;
     a[4] = 40;
     printf("  a:");
     printEntries(a);
@@ -274,6 +331,8 @@ void testCopyOnWrite()
     printEntries(c);
     printf(", d:");
     printEntries(d);
+    printf(", e:");
+    printEntries(e);
     printf("\n");
 }
 
@@ -282,10 +341,10 @@ int readAndWrite(Dictionary<int, int> source, inout Dictionary<int, int> target)
 {
     target[1] = 99;
     target[5] = 50;
-    return source[1] + source.getCount() * 1000;
+    return source[1].value + source.count * 1000;
 }
 
-// A function changes the dictionary of its caller only through an `inout` parameter, and a
+// A function modifies the dictionary of its caller only through an `inout` parameter, and a
 // parameter that it reads is a value of its own, also when the caller passes the same
 // dictionary for both.
 [noinline]
@@ -306,7 +365,7 @@ void testNodes()
     Dictionary<int, Node> a;
     for (int i = 1; i <= 4; i++)
         a[i] = new Node(i * 10);
-    let kept = a[2];
+    let kept = a[2].value;
     a[2] = new Node(25);
     Dictionary<int, Node> b = a;
     b[1] = new Node(15);
@@ -333,12 +392,13 @@ void testStringKeys()
     let built = String(12);
     let removed = dictionary.remove("one");
     printf("  count: %d, two: %d, three: %d, built: %d, contains: %d %d %d, removed: %d\n",
-        dictionary.getCount(), dictionary["two"], dictionary["three"], dictionary[built],
-        int(dictionary.containsKey("one")), int(dictionary.containsKey("")),
-        int(dictionary.containsKey("thre")), int(removed));
+        dictionary.count, dictionary["two"].value, dictionary["three"].value,
+        dictionary[built].value, int(dictionary.containsKey("one")),
+        int(dictionary.containsKey("")), int(dictionary.containsKey("thre")), int(removed));
 }
 
-// A value can be a list, which is copied when a copy of the dictionary changes it.
+// A value can be a list. Reading it gives a copy, which is copied on write, and writing the
+// copy back replaces the value.
 [noinline]
 void testListValues()
 {
@@ -347,57 +407,53 @@ void testListValues()
     {
         ArrayList<int> list;
         for (int j = 0; j <= i; j++)
-            list.add(i * 10 + j);
+            list.append(i * 10 + j);
         a[i] = list;
     }
     var b = a;
-    var changed = b[2];
-    changed.add(99);
-    b[2] = changed;
+    var modified = b[2].value;
+    modified.append(99);
+    b[2] = modified;
     b.remove(0);
     printf("  a:");
-    for (int i = 0; i < a.getCount(); i++)
-        printf(" %d:%d", a.getKey(i), a.getValue(i).getCount());
+    for (int i = 0; i < a.count; i++)
+        printf(" %d:%d", a.keys[i], a.values[i].count);
     printf(", b:");
-    for (int i = 0; i < b.getCount(); i++)
-        printf(" %d:%d", b.getKey(i), b.getValue(i).getCount());
-    printf(", last of each: %d %d\n", a[2][2], b[2][3]);
+    for (int i = 0; i < b.count; i++)
+        printf(" %d:%d", b.keys[i], b.values[i].count);
+    printf(", last of each: %d %d\n", a[2].value[2], b[2].value[3]);
 }
 
-// An assignment to a part of a value and a mutating call on a value change the entry, and
-// leave a copy of the dictionary alone.
+// `values[i]` names the value inside the dictionary: an assignment to a part of it, a mutating
+// call on it and an `inout` parameter modify the entry without copying the value, and leave a
+// copy of the dictionary alone. The capacity of a row shows that the row was not copied: a row
+// that is copied gets no more room than it needs.
 [noinline]
 void testValuesInPlace()
 {
-    Dictionary<int, ArrayList<int>> lists;
-    lists[5] = ArrayList<int>();
-    lists[5].add(1);
-    lists[5].add(2);
-    let copy = lists;
-    lists[5][0] = 10;
+    Dictionary<int, ArrayList<int>> rows;
+    {
+        ArrayList<int> row;
+        row.reserve(8);
+        row.append(1);
+        row.append(2);
+        rows[5] = row;
+    }
+    let capacityBefore = rows.values[0].capacity;
+    rows.values[0].append(3);
+    rows.values[0][0] = 10;
+    bump(rows.values[0][1]);
+    let capacityAfter = rows.values[0].capacity;
+    let copy = rows;
+    rows.values[0][0] = 20;
     Dictionary<int, Point> points;
     points[1] = Point(1, 1);
-    points[1].y = 9;
-    printf("  lists: %d %d %d, copy: %d %d, points: %d %d\n", lists[5].getCount(), lists[5][0],
-        lists[5][1], copy[5][0], copy[5][1], points[1].x, points[1].y);
-}
-
-// The key types that this file declares work like the ones of the module.
-[noinline]
-void testProgramKeys()
-{
-    Dictionary<float, int> byFloat;
-    byFloat[1.5] = 15;
-    byFloat[2.5] = 25;
-    Dictionary<bool, int> byBool;
-    byBool[true] = 1;
-    byBool[false] = 0;
-    byBool[true] = 2;
-    Dictionary<ColorKey, int> byColor;
-    byColor[ColorKey(Color.Green)] = 3;
-    printf("  float: %d %d, bool: %d %d (%d), color: %d, contains: %d\n", byFloat[1.5],
-        byFloat[2.5], byBool[true], byBool[false], byBool.getCount(),
-        byColor[ColorKey(Color.Green)], int(byColor.containsKey(ColorKey(Color.Red))));
+    points.values[0].y = 9;
+    setX(points.values[0]);
+    printf("  rows: %d %d %d %d, capacities: %d %d, copy: %d, points: %d %d\n",
+        rows.values[0].count, rows.values[0][0], rows.values[0][1], rows.values[0][2],
+        capacityBefore, capacityAfter, copy.values[0][0], points[1].value.x,
+        points[1].value.y);
 }
 
 // A dictionary releases a value when its entry is removed or the value is replaced, and not
@@ -412,10 +468,12 @@ void testGuards()
     dictionary[1] = new Guard(11);
     printf("  remove 0\n");
     dictionary.remove(0);
-    printf("  remove 3\n");
-    dictionary.remove(3);
+    printf("  write none to 3\n");
+    dictionary[3] = none;
+    printf("  replace the value of entry 0\n");
+    dictionary.values[0] = new Guard(12);
     printf("  keep 2\n");
-    let kept = dictionary[2];
+    let kept = dictionary[2].value;
     printf("  clear\n");
     dictionary.clear();
     printf("  end of the scope of %d\n", kept.id);
@@ -436,6 +494,9 @@ export __extern_cpp int main()
     endCase();
     printf("remove:\n");
     testRemove();
+    endCase();
+    printf("order:\n");
+    testOrder();
     endCase();
     printf("many keys:\n");
     testManyKeys();
@@ -460,9 +521,6 @@ export __extern_cpp int main()
     endCase();
     printf("values in place:\n");
     testValuesInPlace();
-    endCase();
-    printf("program keys:\n");
-    testProgramKeys();
     endCase();
     printf("guards:\n");
     testGuards();

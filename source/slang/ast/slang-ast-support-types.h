@@ -250,6 +250,10 @@ FIDDLE() namespace Slang
         RayTracingProgramHitGroups,
         RayTracingProgramMissShaders,
         RayTracingProgramCallableShaders = 24,
+        IHashable,
+        IHashableIsIdenticalTo,
+        IHashableGetHashCode,
+        CombineHash = 28,
         COUNT
     };
 
