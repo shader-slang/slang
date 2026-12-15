@@ -1,10 +1,12 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE:-experimental-feature
 
 // Checks `__isUniquelyReferenced`, which a container with value semantics uses to decide whether
 // it has to copy its array before a write. `Values` is such a container in miniature: a copy
 // of it shares the array, and the first write to either copy gives that copy an array of its
 // own. Each case returns a value that shows which arrays a write changed, and `main` prints the
 // number of objects that are still alive after each case, which must be zero.
+
+import slang.collections;
 
 int64_t liveObjectCount()
 {

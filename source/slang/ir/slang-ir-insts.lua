@@ -458,8 +458,9 @@ local insts = {
 				RuntimeArrayObject = {
 					-- A `RuntimeArrayObject<T>` is a counted reference to an array object on the
 					-- heap, whose number of elements of type `T` is fixed when the object is
-					-- allocated. It is the type of every value of the core module class
-					-- `RuntimeArrayObject<T>`, which library containers use as their storage.
+					-- allocated. It is the type of every value of the class
+					-- `RuntimeArrayObject<T>` of the `collections` standard module, which
+					-- library containers use as their storage.
 					struct_name = "RuntimeArrayObjectType",
 					operands = { { "elementType", "IRType" } },
 					hoistable = true,

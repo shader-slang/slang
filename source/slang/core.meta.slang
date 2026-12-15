@@ -2279,44 +2279,6 @@ __intrinsic_type($(kIROp_DynamicType))
 struct __Dynamic
 {};
 
-/// An array on the heap whose number of elements is fixed when it is allocated. Library
-/// containers, such as a list that grows, use it as their storage. A value of this type is a
-/// counted reference to the array, like a value of any other class.
-__generic<T>
-__intrinsic_type($(kIROp_RuntimeArrayObjectType))
-class RuntimeArrayObject
-{
-    /// Allocate an array with `count` elements, which is not negative. Every element starts
-    /// out as all zero bits, so a reference in an element is null.
-    __intrinsic_op($(kIROp_AllocRuntimeArrayObject))
-    __init(int count);
-
-    /// Return the number of elements.
-    __intrinsic_op($(kIROp_GetRuntimeArrayObjectCount))
-    int getCount();
-
-    /// The element at `index`, which has to be at least zero and below the number of elements.
-    __subscript(int index) -> T
-    {
-        __intrinsic_op($(kIROp_GetRuntimeArrayObjectElementPtr))
-        ref;
-    }
-}
-
-/// Return whether the variable or field `array` holds the only reference to its array, in
-/// which case the code that owns `array` may change the elements in place without any other
-/// code seeing the change. A container with value semantics copies its array before a write
-/// when the result is false.
-__generic<T>
-__intrinsic_op($(kIROp_IsUniquelyReferenced))
-bool __isUniquelyReferenced(__ref RuntimeArrayObject<T> array);
-
-/// Return whether `array` holds the only reference to its array. The result is false when
-/// `array` is `none`.
-__generic<T>
-__intrinsic_op($(kIROp_IsUniquelyReferenced))
-bool __isUniquelyReferenced(__ref Optional<RuntimeArrayObject<T>> array);
-
 //@public:
 
 extension half : IRangedValue
