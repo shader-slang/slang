@@ -1,10 +1,10 @@
-//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature cooperative-vector -output-using-type
+
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-render-feature cooperative-vector -output-using-type -profile cs_6_9 -Xdxc -Vd
 // The cpu leg is omitted: the CPU backend's generated C++ for this autodiff-transformed
 // float-to-half CoopVec conversion is rejected by clang, the compiler slang-test uses —
 // a pre-existing gap unrelated to this change.
-//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-output-using-type
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -profile sm_6_10 -entry computeMain -stage compute
+//TEST:COMPARE_COMPUTE(targets=cuda+vk, filecheck-buffer=CHECK):-render-feature cooperative-vector -output-using-type
+//TEST:SIMPLE(filecheck=HLSL):-target hlsl -profile sm_6_9 -entry computeMain -stage compute
 
 // CHECK: type: float
 // CHECK-NEXT: 1.000000
