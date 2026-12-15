@@ -3792,6 +3792,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         if (auto defaultValDecor = param->findDecoration<IRDefaultValueDecoration>())
         {
             defaultVal = defaultValDecor->getOperand(0);
+            diagnoseNonLiteralSpecializationConstantDefault(param, defaultVal, m_sink);
         }
         else
         {

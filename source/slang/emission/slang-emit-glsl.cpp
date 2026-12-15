@@ -530,8 +530,11 @@ void GLSLSourceEmitter::emitGlobalParamDefaultVal(IRGlobalParam* param)
 {
     if (auto defaultValDecor = param->findDecoration<IRDefaultValueDecoration>())
     {
+        auto defaultVal = defaultValDecor->getOperand(0);
+        diagnoseNonLiteralSpecializationConstantDefault(param, defaultVal, getSink());
+
         m_writer->emit(" = ");
-        emitInstExpr(defaultValDecor->getOperand(0), EmitOpInfo());
+        emitOperand(defaultVal, getInfo(EmitOp::General));
     }
 }
 

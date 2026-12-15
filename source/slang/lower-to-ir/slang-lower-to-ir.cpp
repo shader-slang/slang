@@ -7111,6 +7111,22 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     LoweredValInfo visitLogicOperatorShortCircuitExpr(LogicOperatorShortCircuitExpr* expr)
     {
         auto builder = context->irBuilder;
+
+        // The default value of a specialization constant, as in
+        // `[SpecializationConstant] const bool c = a && b;`, is emitted at the scope of the module,
+        // where there are no blocks to branch between, so the operator becomes an `and` or `or`
+        // inst over both operands.
+        if (!isEmittingCodeThatRuns(context))
+        {
+            auto left = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[0]));
+            auto right = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[1]));
+            auto type = lowerType(context, expr->type.type);
+            auto result = expr->flavor == LogicOperatorShortCircuitExpr::Flavor::And
+                              ? builder->emitAnd(type, left, right)
+                              : builder->emitOr(type, left, right);
+            return LoweredValInfo::simple(result);
+        }
+
         auto thenBlock = builder->createBlock();
         auto elseBlock = builder->createBlock();
         auto afterBlock = builder->createBlock();

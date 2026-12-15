@@ -24,6 +24,14 @@ public:
     static IRVarLayout* getVarLayout(IRInst* var);
 
     static BaseType extractBaseType(IRType* inType);
+
+    /// Report an error if `defaultVal`, the default value of the specialization constant `param`,
+    /// is not a literal. The emitters that produce a SPIR-V specialization constant call this
+    /// function: SPIR-V, and GLSL through `constant_id`.
+    static void diagnoseNonLiteralSpecializationConstantDefault(
+        IRGlobalParam* param,
+        IRInst* defaultVal,
+        DiagnosticSink* sink);
 };
 
 } // namespace Slang

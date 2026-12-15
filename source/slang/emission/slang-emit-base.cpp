@@ -1,6 +1,7 @@
 #include "slang-emit-base.h"
 
 #include "slang/ir/slang-ir-util.h"
+#include "slang/slang-rich-diagnostics.h"
 
 namespace Slang
 {
@@ -48,6 +49,21 @@ void SourceEmitterBase::handleRequiredCapabilities(IRInst* inst)
 IRVarLayout* SourceEmitterBase::getVarLayout(IRInst* var)
 {
     return findVarLayout(var);
+}
+
+void SourceEmitterBase::diagnoseNonLiteralSpecializationConstantDefault(
+    IRGlobalParam* param,
+    IRInst* defaultVal,
+    DiagnosticSink* sink)
+{
+    // `OpSpecConstant` holds its default value as a literal. A default value that did not fold to
+    // a constant, such as `a ? 5 : 6` where `a` is another specialization constant, has no
+    // encoding: an `OpSpecConstantOp` can compute it, but `SpecId` cannot decorate one.
+    if (!as<IRConstant>(defaultVal))
+    {
+        sink->diagnose(
+            Diagnostics::SpirvSpecializationConstantDefaultValueNotConstant{.param = param});
+    }
 }
 
 BaseType SourceEmitterBase::extractBaseType(IRType* inType)
