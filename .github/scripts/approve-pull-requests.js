@@ -18,7 +18,9 @@
 //     push, when another committer approved an earlier commit. GitHub dismisses
 //     the approvals of a pull request at every push, so that nobody can change
 //     a pull request after its review and merge it on that review. We carry
-//     the approval over only for an author who is a committer.
+//     the approval over only for an author who is a committer. A person who
+//     dismisses the reviewer's approval, or the sticky approval that stands
+//     for it, withdraws it until the reviewer approves again.
 //
 // Without --pr, every open pull request into master is handled. --dry-run
 // prints the approvals and gives none.
@@ -39,6 +41,10 @@ const POLICY = {
   // The members of this team of the repository's organization are the
   // committers.
   committersTeam: "dev",
+  // Accounts of type User that automation operates. GitHub cannot tell them
+  // from a person's account, so we name them: a pull request that one of them
+  // opens needs two people, like one that a GitHub App opens.
+  machineAccounts: ["nv-slang-bot", "slangbot"],
 };
 
 const FIRST_APPROVAL_TEXT =
@@ -57,7 +63,10 @@ function hasApproved(reviews, login, headSha) {
   // GitHub is about to dismiss it, or did so already.
   return reviews.some(
     (review) =>
-      review.state === "APPROVED" && review.commit_id === headSha && review.user && isSameLogin(review.user.login, login),
+      review.state === "APPROVED" &&
+      review.commit_id === headSha &&
+      review.user &&
+      isSameLogin(review.user.login, login),
   );
 }
 
@@ -65,16 +74,25 @@ function hasApproved(reviews, login, headSha) {
 // `headSha`, sorted by login.
 //
 // `reviews` are the pull request's reviews in the order they were submitted,
-// `pushDismissedIds` holds the ids of the approvals that a push dismissed, and
-// `isCommitter` tells whether a login is a committer.
-function findStickyApprovers(reviews, pushDismissedIds, author, headSha, isCommitter) {
+// `pushDismissedIds` holds the ids of the approvals that a push dismissed,
+// `isCommitter` tells whether a login is a committer, and `stickyApprover` is
+// the account that gives the sticky approval.
+function findStickyApprovers(reviews, pushDismissedIds, author, headSha, isCommitter, stickyApprover) {
   // A reviewer's last approval or change request is their opinion of the pull
   // request. A comment does not change it.
   const opinions = new Map();
   for (const review of reviews) {
-    if (!["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(review.state)) continue;
-    if (!review.user || review.user.type !== "User") continue;
+    if (!review.user) continue;
     const login = String(review.user.login);
+    if (isSameLogin(login, stickyApprover)) {
+      // A sticky approval stands for the approvals given before it. A person
+      // who dismisses it withdraws them, so a reviewer has to approve again
+      // before their approval carries over.
+      if (review.state === "DISMISSED" && !pushDismissedIds.has(review.id)) opinions.clear();
+      continue;
+    }
+    if (!["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(review.state)) continue;
+    if (review.user.type !== "User") continue;
     if (isSameLogin(login, author) || !isCommitter(login)) continue;
     opinions.set(login.toLowerCase(), review);
   }
@@ -98,9 +116,11 @@ function findSkipReason(pr) {
   if (pr.state !== "open") return `it is ${pr.state}`;
   if (pr.baseRef !== POLICY.branch) return `it merges into ${pr.baseRef}`;
   if (pr.draft) return "it is a draft";
-  // Only an account of type User is a person. Any other author, such as a
-  // GitHub App, gets no approval, and the pull request needs two people.
-  if (pr.authorType !== "User") return `its author ${pr.author} is not a person`;
+  // Only an account of type User that no automation operates is a person. Any
+  // other author, such as a GitHub App, gets no approval, and the pull request
+  // needs two people.
+  const isMachine = POLICY.machineAccounts.some((login) => isSameLogin(login, pr.author));
+  if (pr.authorType !== "User" || isMachine) return `its author ${pr.author} is not a person`;
   return null;
 }
 
@@ -111,7 +131,7 @@ function findSkipReason(pr) {
 function planApprovals(pr, reviews, pushDismissedIds, isCommitter, approvers) {
   if (findSkipReason(pr)) return { first: false, sticky: false, stickyFrom: [] };
   const stickyFrom = isCommitter(pr.author)
-    ? findStickyApprovers(reviews, pushDismissedIds, pr.author, pr.headSha, isCommitter)
+    ? findStickyApprovers(reviews, pushDismissedIds, pr.author, pr.headSha, isCommitter, approvers.sticky)
     : [];
   return {
     first: !hasApproved(reviews, approvers.first, pr.headSha),
@@ -133,6 +153,9 @@ function describeStickyApproval(stickyFrom) {
   );
 }
 
+// Runs `gh` with `args` and returns what it prints. `input` goes to its
+// standard input, and `token` replaces GH_TOKEN when given. A command that
+// fails throws.
 function run(args, input, token) {
   const env = token ? { ...process.env, GH_TOKEN: token } : process.env;
   return execFileSync("gh", args, { input, env, encoding: "utf8", maxBuffer: 1 << 28 });
@@ -161,6 +184,7 @@ function readCommitters(repo) {
 const PULL_REQUEST_FIELDS =
   "{number, state, draft, baseRef: .base.ref, author: .user.login, authorType: .user.type, headSha: .head.sha}";
 
+// Returns the fields of the pull request `number` that the decision reads.
 function readPullRequest(repo, number) {
   return JSON.parse(run(["api", `repos/${repo}/pulls/${number}`, "--jq", PULL_REQUEST_FIELDS]));
 }
@@ -173,6 +197,8 @@ function listOpenPullRequests(repo) {
   ).map((line) => JSON.parse(line));
 }
 
+// Returns the reviews of a pull request in the order they were submitted,
+// which is the order GitHub lists them in. The decision relies on that order.
 function readReviews(repo, number) {
   return ghLines(
     `repos/${repo}/pulls/${number}/reviews?per_page=100`,
@@ -233,6 +259,8 @@ function handlePullRequest(repo, pr, options, isCommitter) {
   if (!plan.first && !plan.sticky) console.log(`#${pr.number}: nothing to do`);
 }
 
+// Parses the arguments and handles the pull requests one after another. The
+// first error ends the run, and the approvals given before it stay.
 function main(argv) {
   const options = { dryRun: false };
   const names = {

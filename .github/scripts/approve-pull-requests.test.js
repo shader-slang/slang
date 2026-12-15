@@ -56,6 +56,15 @@ test("a pull request that a bot opened gets no approval", () => {
   assert.deepStrictEqual(plan(pr, [earlier], [earlier]), { first: false, sticky: false, stickyFrom: [] });
 });
 
+test("a pull request that a machine account opened gets no approval", () => {
+  // The account is of type User, so only its login tells that it is no person.
+  for (const author of ["nv-slang-bot", "slangbot", "NV-Slang-Bot"]) {
+    const pr = pullRequest({ author });
+    assert.strictEqual(s.findSkipReason(pr), `its author ${author} is not a person`);
+    assert.deepStrictEqual(plan(pr, []), { first: false, sticky: false, stickyFrom: [] });
+  }
+});
+
 test("a draft, a closed pull request and one into another branch get no approval", () => {
   assert.strictEqual(s.findSkipReason(pullRequest({ draft: true })), "it is a draft");
   assert.strictEqual(s.findSkipReason(pullRequest({ state: "closed" })), "it is closed");
@@ -97,6 +106,34 @@ test("nothing carries over on an outside contributor's pull request", () => {
 test("an approval that a person dismissed does not carry over", () => {
   const withdrawn = review("bob", "DISMISSED");
   assert.deepStrictEqual(plan(pullRequest(), [withdrawn], []).stickyFrom, []);
+});
+
+test("a person who dismisses the sticky approval withdraws it", () => {
+  const earlier = review("bob", "DISMISSED");
+  // Whether the sticky approval was given to the head or to an earlier commit
+  // makes no difference.
+  for (const commit of [HEAD, EARLIER]) {
+    const withdrawn = review(APPROVERS.sticky, "DISMISSED", commit, "Bot");
+    const result = plan(pullRequest(), [earlier, withdrawn], [earlier]);
+    assert.deepStrictEqual(result, { first: true, sticky: false, stickyFrom: [] }, commit);
+  }
+});
+
+test("a sticky approval that a push dismissed is given again", () => {
+  const earlier = review("bob", "DISMISSED");
+  const previous = review(APPROVERS.sticky, "DISMISSED", EARLIER, "Bot");
+  const result = plan(pullRequest(), [earlier, previous], [earlier, previous]);
+  assert.deepStrictEqual(result, { first: true, sticky: true, stickyFrom: ["bob"] });
+});
+
+test("only an approval given after the withdrawal carries over", () => {
+  const byBob = review("bob", "DISMISSED");
+  const byCarol = review("carol", "DISMISSED");
+  const withdrawn = review(APPROVERS.sticky, "DISMISSED", EARLIER, "Bot");
+  // `bob` approved again after the withdrawal, and `carol` did not.
+  const again = review("bob", "DISMISSED");
+  const all = [byBob, byCarol, withdrawn, again];
+  assert.deepStrictEqual(plan(pullRequest(), all, [byBob, byCarol, again]).stickyFrom, ["bob"]);
 });
 
 test("a later change request ends the sticky approval", () => {

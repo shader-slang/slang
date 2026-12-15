@@ -33,9 +33,10 @@ name: Approve Human Pull Requests
 # The pull request is read through the API and is never checked out or
 # executed.
 #
-# The workflow runs when a pull request is opened, pushed to, reopened or made
-# ready for review. A manual run handles one pull request, or every open one
-# when no number is given.
+# The workflow runs when a pull request is opened, pushed to, reopened, made
+# ready for review or edited. An edit matters when it changes the base branch
+# to master; after any other edit the run finds nothing to do. A manual run
+# handles one pull request, or every open one when no number is given.
 
 on:
   workflow_dispatch:
@@ -46,7 +47,7 @@ on:
         type: number
   pull_request_target:
     branches: [master]
-    types: [opened, synchronize, ready_for_review, reopened]
+    types: [opened, synchronize, ready_for_review, reopened, edited]
 
 permissions: {}
 
