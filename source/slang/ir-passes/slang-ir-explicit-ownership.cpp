@@ -883,6 +883,14 @@ struct ExplicitOwnershipPass
         }
     }
 
+    /// Return whether `inst` is a call that returns an address, as a call of a `ref` accessor
+    /// does. The address can lie inside the storage of any argument, or inside an object that
+    /// an argument holds, so uses of the address keep the arguments alive.
+    static bool isCallReturningAddress(IRInst* inst)
+    {
+        return inst->getOp() == kIROp_Call && as<IRPtrTypeBase>(inst->getDataType());
+    }
+
     /// Collect the instructions that use `value` directly, through addresses derived from it, or
     /// through borrowed projections of it.
     void collectUsers(IRInst* value, UserList& users)
@@ -894,6 +902,18 @@ struct ExplicitOwnershipPass
                 continue;
             if (!users.add(user))
                 continue;
+
+            // Consider `handle.next = new Storage();` as the last use of `handle`, where the
+            // `ref` accessor of `next` returns the address of a field of the object that
+            // `handle` refers to. The call of the accessor is the last instruction that names
+            // `handle`, and the `store` to the address that it returns comes after it, so the
+            // users of that address count as users of `handle`.
+            if (isCallReturningAddress(user))
+            {
+                collectUsers(user, users);
+                continue;
+            }
+
             if (user->getOperand(0) != value)
                 continue;
             if (isAddressProjection(user) || m_borrowedProjections.contains(user))
