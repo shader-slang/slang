@@ -530,7 +530,8 @@ On Windows, assertion failures normally open a modal dialog that blocks executio
 | `system`              | Use the system `assert()`, which shows a modal dialog and allows the developers to attach the debugger                         |
 | `debugbreak`          | When a debugger is already attached, it will hit a debug-break; fall back to `system` behavior when a debugger is not attached |
 | `release-assert-only` | Skip debug-only assertions (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`) and continue; `SLANG_RELEASE_ASSERT` still fires           |
-| _(unset)_             | Throws an exception                                                                                                            |
+| `throw-exception`     | Throw a catchable `InternalError` for every assert that fires (explicit, documented form of the default)                       |
+| _(unset)_             | Throws an exception; in a build compiled with `SLANG_DISABLE_EXCEPTIONS`, every assert instead prints, breakpoints and exits   |
 
 On Windows, the CMake option `SLANG_IGNORE_ABORT_MSG`, which is ON by default, links an initializer into every
 executable and DLL that `slang_add_target` builds. It makes CRT assertions (`_ASSERTE`, STL debug checks,

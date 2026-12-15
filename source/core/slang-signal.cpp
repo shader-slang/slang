@@ -110,6 +110,19 @@ void handleAssert(char const* message, char const* file, int line, bool isReleas
                 return;
             }
         }
+        else if (_caseInsensitiveEquals(envValue, "throw-exception"))
+        {
+#if !SLANG_HAS_EXCEPTIONS
+            // The mode cannot be honored when exceptions are compiled out, so state that on the
+            // way to the same terminating path as every other assert in this build.
+            fprintf(
+                stderr,
+                "SLANG_ASSERT=throw-exception is unsupported in this build: it is compiled without "
+                "exception support\n");
+#endif
+            // The mode exists to select the throw explicitly; falling through to handleSignal is
+            // that selection, not a no-op.
+        }
 #if _WIN32 && defined(_MSC_VER)
         else if (_caseInsensitiveEquals(envValue, "system"))
         {
