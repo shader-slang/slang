@@ -20,13 +20,15 @@ void main()
 {
     //CHECK-NOT: error[E99999]
     //CHECK-NOT: error[E99997]
-    // Two E52014 diagnostics fire, order-independent: one for the runtime `string`
-    // value (the ternary result), one for the synthesized varargs `Tuple` that
-    // contains it, so the aggregate-containing-an-unrepresentable-type path cannot
-    // silently regress.
+    //CHECK-NOT: 'Tuple'
+    // An E52014 diagnostic fires for the runtime `string` value (the ternary result).
+    // The value is an operand of the `printf` itself, so no diagnostic, before or after,
+    // names a `Tuple` that the program does not mention.
+    // interpreter-runtime-string-struct.slang covers an aggregate that contains an
+    // unrepresentable type.
     //CHECK-DAG: error[E52014]
     //CHECK-DAG: 'string' has no HostVM layout
-    //CHECK-DAG: 'Tuple' has no HostVM layout
+    //CHECK-NOT: 'Tuple'
     // No internal-error/abort path may follow the diagnostics either.
     //CHECK-NOT: error[E99999]
     //CHECK-NOT: error[E99997]

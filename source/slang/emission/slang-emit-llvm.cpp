@@ -2172,11 +2172,8 @@ struct LLVMEmitter
             {
                 List<LLVMInst*> args;
                 List<bool> argIsSigned;
-                if (inst->getOperandCount() == 2)
-                {
-                    auto operand = inst->getOperand(1);
-                    emitDecomposedStructValues(operand, args, argIsSigned);
-                }
+                for (UInt i = 1; i < inst->getOperandCount(); i++)
+                    emitDecomposedStructValues(inst->getOperand(i), args, argIsSigned);
 
                 llvmInst = builder->emitPrintf(
                     findValue(inst->getOperand(0)),
