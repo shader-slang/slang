@@ -3407,9 +3407,12 @@ struct MetalParameterBlockElementTypeLoweringPolicy : DefaultBufferElementTypeLo
     {
     }
 
-    // On Metal, a `ParameterBlock` is bindless, unlike on the other targets. This early pass
-    // does not forward the address of a `ParameterBlock` to a callee: forwarding here would make
-    // ill-typed IR, and a later pass removes the local copy anyway, as the example below shows.
+    // On Metal, `lowerBufferElementTypeToStorageType` runs more than once. Its first run uses
+    // this policy and runs before `legalizeResourceTypes`. Below we call it the parameter-block
+    // run. On Metal, a `ParameterBlock` is bindless, unlike on the other targets. The
+    // parameter-block run does not forward the address of a `ParameterBlock` to a callee:
+    // forwarding there would make ill-typed IR, and a later pass removes the local copy anyway,
+    // as the example below shows.
     //
     // A Metal `ParameterBlock` becomes an argument buffer: one struct in memory that holds its
     // resources inline. A Metal `ConstantBuffer`, and a buffer on SPIR-V, HLSL or WGSL, is
@@ -3418,21 +3421,21 @@ struct MetalParameterBlockElementTypeLoweringPolicy : DefaultBufferElementTypeLo
     // into a separate parameter or global, and it splits a function parameter of such a struct
     // type into one parameter per part.
     //
-    // This early pass keeps the resources of a `ParameterBlock` in the argument buffer. It wraps
-    // each of them in `DescriptorHandle`, which is plain data, so `legalizeResourceTypes` does
-    // not move it. Code that reads the field converts the handle back to the resource with
-    // `CastDescriptorHandleToResource`.
+    // The parameter-block run keeps the resources of a `ParameterBlock` in the argument buffer.
+    // It wraps each of them in `DescriptorHandle`, which is plain data, so
+    // `legalizeResourceTypes` does not move it. Code that reads the field converts the handle
+    // back to the resource with `CastDescriptorHandleToResource`.
     //
-    // This pass does not forward a borrowable address to a callee, because some of the values
-    // it makes have only partly lowered types until the pass ends. Consider this example:
+    // Some values that the parameter-block run makes have only partly lowered types until the
+    // run ends. Consider this example:
     //
     //     struct MaterialSystem { CB cb; RWStructuredBuffer<uint4> data; uint4 readData(); }
     //     struct Scene { ParameterBlock<MaterialSystem> material;
     //                    uint4 readMaterialData() { return material.readData(); } }
     //
-    // `material` is a resource field of `Scene`, so this pass reads it back from a
+    // `material` is a resource field of `Scene`, so the parameter-block run reads it back from a
     // `DescriptorHandle` with `CastDescriptorHandleToResource`. The resulting value keeps the
-    // logical type `ParameterBlock<MaterialSystem>` until the pass ends, and only then gets the
+    // logical type `ParameterBlock<MaterialSystem>` until the run ends, and only then gets the
     // storage type `ParameterBlock<MaterialSystem_default>`. A specialized callee takes its
     // parameter type from the type of the address that it gets. If the call passed `material` to
     // `readData` by address, `readData` would borrow the logical `MaterialSystem`, and the
@@ -3441,9 +3444,9 @@ struct MetalParameterBlockElementTypeLoweringPolicy : DefaultBufferElementTypeLo
     // `MaterialSystem` has a resource field, but it does not split the argument buffer, so the
     // call has one argument too few.
     //
-    // So this pass loads `material` into a local var and passes the address of that var to a
-    // `readData` that borrows `MaterialSystem_default`. The copy does not reach the output.
-    // `deferBufferLoad` later runs `removeRedundancyInFunc`. Its step
+    // So the parameter-block run loads `material` into a local var and passes the address of
+    // that var to a `readData` that borrows `MaterialSystem_default`. The copy does not reach the
+    // output. `deferBufferLoad` later runs `removeRedundancyInFunc`. Its step
     // `eliminateRedundantTemporaryCopyInFunc` replaces a local var that is filled once from an
     // immutable location, such as a `ParameterBlock`, with that location. The call then passes
     // the address of the argument buffer.
