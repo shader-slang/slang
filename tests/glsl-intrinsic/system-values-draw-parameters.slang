@@ -1,6 +1,7 @@
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -entry main -stage vertex -target spirv
 //TEST:SIMPLE(filecheck=CHECK_GLSL): -entry main -stage vertex -target glsl
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -entry main -stage vertex -target hlsl
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4502: invalid vs_5_1 input semantic 'SV_StartVertexLocation'
+//TEST:SIMPLE(filecheck=CHECK_HLSL,no-downstream-validation): -entry main -stage vertex -target hlsl
 //TEST:SIMPLE(filecheck=CHECK_METAL): -entry main -stage vertex -target metal
 
 #version 460

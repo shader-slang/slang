@@ -95,6 +95,7 @@ jobs:
         uses: ./.github/actions/setup-sccache
         with:
           platform: ${{ inputs.os }}
+          key-prefix: sccache-static-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}
 
       - name: Setup
         uses: ./.github/actions/common-setup
@@ -115,9 +116,9 @@ jobs:
             # Precompiled headers are incompatible with sccache and cause
             # linker errors, matching what ci-slang-build.yml does.
             cmake_launcher_defines+=("-DSLANG_ENABLE_PCH=OFF")
-            # Keep only third-party code in the sccache data, to stay under
-            # the 10 GB limit of the GitHub Actions cache.
-            cmake_launcher_defines+=("-DSLANG_INTERNAL_CACHE_SLANG_SOURCES=OFF")
+            # sccache cannot cache MSVC compiles that carry /d1trimfile, which
+            # would leave all of Slang's own sources uncached on Windows.
+            cmake_launcher_defines+=("-DSLANG_INTERNAL_ALLOW_MSVC_TRIMFILE=OFF")
             sccache --show-stats || true
           fi
 
@@ -251,6 +252,10 @@ jobs:
             echo "::error::the unmatched filter failed for some reason other than the filter"
             exit 1
           fi
+
+      - name: Report sccache size
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/sccache-report
 
       # Populate the cache from the default branch only, mirroring
       # ci-slang-build.yml. Pull-request runs restore but never save, so a PR

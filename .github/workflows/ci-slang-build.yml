@@ -26,29 +26,11 @@ on:
         required: false
         type: boolean
         default: true
-      osx-architectures:
-        description: >-
-          Optional value for CMAKE_OSX_ARCHITECTURES, for example
-          "arm64;x86_64" to build a universal macOS binary. When empty,
-          CMake uses the host architecture.
-        required: false
-        type: string
-        default: ""
       save-sccache:
         description: "Save sccache to GitHub Actions cache (for sccache-populate on master)"
         required: false
         type: boolean
         default: false
-      sccache-key-suffix:
-        description: >-
-          Optional text inserted after the platform in the sccache cache key,
-          for example "-macos27-universal". Builds whose compiler or
-          architecture list differs from the plain os/compiler/platform/config
-          build need their own key, because sccache entries from the other
-          build can never hit, and a shared key prefix would restore them.
-        required: false
-        type: string
-        default: ""
       artifact-name-suffix:
         description: >-
           Optional suffix appended to the build/tests artifact names, so a
@@ -106,9 +88,9 @@ jobs:
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ${{ inputs.os == 'windows' && 'C:/sccache' || '/tmp/.cache/sccache' }}
-          key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}${{ inputs.sccache-key-suffix }}-${{ inputs.config }}-${{ github.sha }}
+          key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
           restore-keys: |
-            sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}${{ inputs.sccache-key-suffix }}-${{ inputs.config }}-
+            sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-
 
       # Authenticate to Google Cloud for LLVM downloads (skip for fork PRs)
       - name: Authenticate to Google Cloud
@@ -123,6 +105,7 @@ jobs:
         uses: ./.github/actions/setup-sccache
         with:
           platform: ${{ inputs.os }}
+          key-prefix: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}
 
       - name: Setup
         uses: ./.github/actions/common-setup
@@ -177,7 +160,6 @@ jobs:
           INPUT_PLATFORM: ${{ inputs.platform }}
           INPUT_CONFIG: ${{ inputs.config }}
           INPUT_BUILD_LLVM: ${{ inputs.build-llvm }}
-          INPUT_OSX_ARCHITECTURES: ${{ inputs.osx-architectures }}
           INPUT_SAVE_SCCACHE: ${{ inputs.save-sccache }}
           INPUT_WARNINGS_AS_ERRORS: ${{ inputs.warnings-as-errors }}
         run: |
@@ -196,6 +178,12 @@ jobs:
             echo "ℹ️  No cache available"
           fi
 
+          # When save-sccache is requested, sccache must be available
+          if [[ "$INPUT_SAVE_SCCACHE" == "true" && -z "${sccache_path:-}" ]]; then
+            echo "::error::save-sccache is true but sccache is not available"
+            exit 1
+          fi
+
           if [[ "$INPUT_PLATFORM" == "wasm" ]]; then
             git clone https://github.com/emscripten-core/emsdk.git
             pushd emsdk
@@ -207,7 +195,19 @@ jobs:
               ./emsdk activate 6.0.0
               source ./emsdk_env.sh
             popd
-            cmake --workflow --preset generators --fresh
+
+            # sccache caches the native generators only. SLANG_USE_SCCACHE makes
+            # sccache their CMake compiler launcher and turns precompiled headers
+            # off. The wasm compiles stay uncached: emcc passes -Xclang arguments
+            # that sccache does not cache, and a wrapper around emcc would add
+            # complexity for little gain.
+            generators_env=()
+            if [[ -n "${sccache_path:-}" ]]; then
+              echo "🔧 Using sccache for the generators: ${sccache_path}"
+              generators_env=(SLANG_USE_SCCACHE=1)
+            fi
+
+            env "${generators_env[@]}" cmake --workflow --preset generators --fresh
             mkdir generators
             cmake --install build --config Release --component generators --prefix generators
             emcmake cmake -DSLANG_GENERATORS_PATH=generators/bin --preset emscripten -DSLANG_SLANG_LLVM_FLAVOR=DISABLE
@@ -227,9 +227,9 @@ jobs:
               cmake_launcher_defines+=("-DCMAKE_CXX_COMPILER_LAUNCHER=${sccache_path}")
               # Disable PCH when using sccache (known incompatibility causes linker errors)
               cmake_launcher_defines+=("-DSLANG_ENABLE_PCH=OFF")
-              # Keep only third-party code in the sccache data, to stay under
-              # the 10 GB limit of the GitHub Actions cache.
-              cmake_launcher_defines+=("-DSLANG_INTERNAL_CACHE_SLANG_SOURCES=OFF")
+              # sccache cannot cache MSVC compiles that carry /d1trimfile, which
+              # would leave all of Slang's own sources uncached on Windows.
+              cmake_launcher_defines+=("-DSLANG_INTERNAL_ALLOW_MSVC_TRIMFILE=OFF")
             elif [[ -n "${ccache_symlinks_path:-}" ]]; then
               echo "🔧 Using ccache (local): ${ccache_symlinks_path}"
               echo "🔧 CCACHE_DIR is set to: ${CCACHE_DIR:-'not set'}"
@@ -239,18 +239,9 @@ jobs:
               echo "ℹ️  No cache compiler launcher available"
             fi
 
-            # Optional macOS architecture list (for example "arm64;x86_64").
-            cmake_arch_defines=()
-            if [[ -n "$INPUT_OSX_ARCHITECTURES" ]]; then
-              cmake_arch_defines+=("-DCMAKE_OSX_ARCHITECTURES=$INPUT_OSX_ARCHITECTURES")
-            fi
-
-            # When save-sccache is requested, sccache must be available
-            if [[ "$INPUT_SAVE_SCCACHE" == "true" && -z "${sccache_path:-}" ]]; then
-              echo "::error::save-sccache is true but sccache is not available"
-              exit 1
-            fi
-
+            # The configure calls below pass -DSLANG_DXC_BUILD_FROM_SOURCE=OFF, so no
+            # CI build compiles DXC from source. The weekly CMake Options workflow
+            # (cmake-options.yml) tests the DXC build, not the per-PR builds.
             if [[ "$INPUT_OS" =~ "windows" && "$INPUT_CONFIG" == "debug" && "$INPUT_BUILD_LLVM" != "false" ]]; then
               # A debug build would try to link against a release-built llvm,
               # which is a problem on Windows, so when llvm is wanted, build
@@ -260,12 +251,12 @@ jobs:
 
               # Configure, pointing to our just-generated slang-llvm archive
               cmake --preset default --fresh \
+                -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
                 -DSLANG_SLANG_LLVM_FLAVOR=FETCH_BINARY \
                 "-DSLANG_SLANG_LLVM_BINARY_URL=$(pwd)/build/dist-release/slang-llvm.zip" \
                 "-DCMAKE_COMPILE_WARNING_AS_ERROR=$INPUT_WARNINGS_AS_ERRORS" \
                 -DSLANG_IGNORE_ABORT_MSG=ON \
-                "${cmake_launcher_defines[@]}" \
-                "${cmake_arch_defines[@]}"
+                "${cmake_launcher_defines[@]}"
               cmake --workflow --preset "$INPUT_CONFIG"
             elif [[ "$INPUT_BUILD_LLVM" = "false" ]]; then
               # LLVM was explicitly not requested for this platform/config
@@ -273,21 +264,21 @@ jobs:
               # may opt out for other reasons — see build-llvm's call sites
               # in ci.yml).
               cmake --preset default --fresh \
+                -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
                 -DSLANG_SLANG_LLVM_FLAVOR=DISABLE \
                 "-DCMAKE_COMPILE_WARNING_AS_ERROR=$INPUT_WARNINGS_AS_ERRORS" \
                 -DSLANG_IGNORE_ABORT_MSG=ON \
-                "${cmake_launcher_defines[@]}" \
-                "${cmake_arch_defines[@]}"
+                "${cmake_launcher_defines[@]}"
               cmake --workflow --preset "$INPUT_CONFIG"
             else
               # Otherwise, use the "system" llvm we have just build or got from the
               # cache in the setup phase
               cmake --preset default --fresh \
+                -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
                 -DSLANG_SLANG_LLVM_FLAVOR=USE_SYSTEM_LLVM \
                 "-DCMAKE_COMPILE_WARNING_AS_ERROR=$INPUT_WARNINGS_AS_ERRORS" \
                 -DSLANG_IGNORE_ABORT_MSG=ON \
-                "${cmake_launcher_defines[@]}" \
-                "${cmake_arch_defines[@]}"
+                "${cmake_launcher_defines[@]}"
               cmake --workflow --preset "$INPUT_CONFIG"
             fi
           fi
@@ -299,28 +290,6 @@ jobs:
           elif command -v ccache &> /dev/null; then
             echo "📊 ccache statistics (post-build):"
             ccache --show-stats || true
-          fi
-
-      - name: Verify macOS binaries contain the requested architectures
-        if: inputs.osx-architectures != ''
-        env:
-          INPUT_OSX_ARCHITECTURES: ${{ inputs.osx-architectures }}
-        run: |
-          # Each requested architecture must be a slice of the key binaries.
-          # The x86_64 slice cannot run on macOS 27 (no Rosetta 2), so we
-          # check its presence with lipo and run only the arm64 slice.
-          IFS=';' read -ra archs <<< "$INPUT_OSX_ARCHITECTURES"
-          for f in "build/${cmake_config}/bin/slangc" "build/${cmake_config}/lib/libslang-compiler.dylib"; do
-            test -f "$f" || { echo "::error::missing $f"; exit 1; }
-            have="$(lipo -archs "$f")"
-            echo "$f: $have"
-            for a in "${archs[@]}"; do
-              [[ " $have " == *" $a "* ]] || { echo "::error::$f lacks slice $a"; exit 1; }
-            done
-          done
-          # Run only the arm64 slice; the runner may have no Rosetta 2.
-          if [[ " ${archs[*]} " == *" arm64 "* ]]; then
-            arch -arm64 "build/${cmake_config}/bin/slangc" -version
           fi
 
       - name: Verify third-party notices ship in the metadata component
@@ -447,10 +416,14 @@ jobs:
           path: artifacts-staging/
           retention-days: 1
 
+      - name: Report sccache size
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/sccache-report
+
       # Save sccache cache (only when explicitly requested, e.g. from sccache-populate on master)
       - name: Save sccache cache
         if: inputs.save-sccache && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ${{ inputs.os == 'windows' && 'C:/sccache' || '/tmp/.cache/sccache' }}
-          key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}${{ inputs.sccache-key-suffix }}-${{ inputs.config }}-${{ github.sha }}
+          key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}

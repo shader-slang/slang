@@ -10,18 +10,31 @@
 // - Target version for negative test:     410
 //
 
-//TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_420
+//TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragmentMain -stage fragment -target glsl -profile glsl_420
 //TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
-//TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_410
+//TEST:COMPARE_RENDER_COMPUTE(targets=glsl, filecheck-buffer=POSITIVE_RESULT):
+//TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragmentMain -stage fragment -target glsl -profile glsl_410
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
-//TEST_INPUT: RWTexture1D(size=4, content = one, arrayLength=2):name texHandle
+//TEST_INPUT: RWTexture1D(mipMaps=1, size=4, content = one, arrayLength=2):name texHandle
 RWTexture1DArray<float4> texHandle;
 
+cbuffer Uniforms
+{
+    float4x4 modelViewProjection;
+}
+
+[shader("vertex")]
+float4 vertexMain(uint vertexID : SV_VertexID) : SV_Position
+{
+    float2 positions[3] = { float2(-1, -1), float2(3, -1), float2(-1, 3) };
+    return float4(positions[vertexID], 0.5, 1);
+}
+
 [shader("fragment")]
-void fragMain()
+float4 fragmentMain(float4 position : SV_Position) : SV_Target
 {
 // POSITIVE-NOT: {{(error|warning).*}}:
 // POSITIVE-LABEL: main
@@ -29,9 +42,17 @@ void fragMain()
 
 //NEGATIVE: error
 
+    // The triangle covers the whole viewport. Only the fragment of the pixel (0, 0) does the
+    // work, so that no two fragments write to the same element of the output buffer.
+    if (uint(position.x) != 0)
+        discard;
+    if (uint(position.y) != 0)
+        discard;
+
     int ret = 0;
     ret = int((texHandle.Load(int2(0, 0))).x);
     outputBuffer[0] = 0x12345 + ret;
+    return float4(0, 0, 0, 1);
 }
 
 [numthreads(4, 1, 1)]

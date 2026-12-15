@@ -5,7 +5,8 @@
 //TEST:SIMPLE(filecheck=SPV):-target spirv -entry main -stage compute -matrix-layout-row-major
 //TEST:SIMPLE(filecheck=SPV):-target spirv -entry main -stage compute -matrix-layout-column-major
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry main -stage compute -matrix-layout-row-major
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry main -stage compute -matrix-layout-column-major
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3512: sampler array index must be a literal expression
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -entry main -stage compute -matrix-layout-column-major
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -entry main -stage compute -matrix-layout-row-major
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -entry main -stage compute -matrix-layout-column-major
 
