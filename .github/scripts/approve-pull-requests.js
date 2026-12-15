@@ -85,10 +85,16 @@ function findStickyApprovers(reviews, pushDismissedIds, author, headSha, isCommi
     if (!review.user) continue;
     const login = String(review.user.login);
     if (isSameLogin(login, stickyApprover)) {
-      // A sticky approval stands for the approvals given before it. A person
-      // who dismisses it withdraws them, so a reviewer has to approve again
-      // before their approval carries over.
-      if (review.state === "DISMISSED" && !pushDismissedIds.has(review.id)) opinions.clear();
+      // A sticky approval of a commit stands for the approvals of earlier
+      // commits. A person who dismisses it withdraws those, so a reviewer has
+      // to approve again before their approval carries over. An approval of
+      // the same commit stands by itself and stays.
+      if (review.state === "DISMISSED" && !pushDismissedIds.has(review.id)) {
+        for (const [reviewer, opinion] of opinions) {
+          // A review has no commit id once its commit no longer exists.
+          if (!review.commit_id || opinion.commit_id !== review.commit_id) opinions.delete(reviewer);
+        }
+      }
       continue;
     }
     if (!["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(review.state)) continue;
