@@ -40,7 +40,7 @@ struct Manual : IHashable
 {
     Plain plain;
     bool isIdenticalTo(Manual other) { return plain.x == other.plain.x; }
-    uint getHashCode() { return plain.x.getHashCode(); }
+    HashCode getHashCode() { return plain.x.getHashCode(); }
 }
 
 struct Base
