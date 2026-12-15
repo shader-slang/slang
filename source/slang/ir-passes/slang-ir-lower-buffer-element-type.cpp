@@ -3410,13 +3410,27 @@ struct MetalParameterBlockElementTypeLoweringPolicy : DefaultBufferElementTypeLo
     // This policy is for the first Metal run of `lowerBufferElementTypeToStorageType`, which
     // runs before `legalizeResourceTypes`. That run does not forward a `ParameterBlock` address
     // to a callee, because it gives some values their storage types only at its end. Consider
-    // `material.readData()`, where `material` is a `ParameterBlock<MaterialSystem>` field of
-    // another parameter block. The run rebuilds `material` from a `DescriptorHandle` with the
-    // logical type, so a forwarded call would get a `readData` that borrows the logical
-    // `MaterialSystem`. `legalizeResourceTypes` then splits the resource field out of that
-    // parameter but not out of the argument buffer, and the call has too few arguments. The run
-    // passes a local copy instead. `eliminateRedundantTemporaryCopyInFunc` removes the copy
-    // later, so the output still passes the `ParameterBlock` address.
+    // this example:
+    //
+    //     struct MaterialSystem
+    //     {
+    //         RWStructuredBuffer<uint4> data;
+    //         uint4 readData() { return data[0]; }
+    //     }
+    //     struct Scene
+    //     {
+    //         ParameterBlock<MaterialSystem> material;
+    //         uint4 readMaterialData() { return material.readData(); }
+    //     }
+    //     ParameterBlock<Scene> scene;
+    //
+    // The run rebuilds `material` from a `DescriptorHandle`, and the result keeps the logical
+    // type `ParameterBlock<MaterialSystem>` until the run ends. If the call passed `material`
+    // by address, `readData` would borrow the logical `MaterialSystem`. `legalizeResourceTypes`
+    // then splits `data` out of that parameter but not out of the argument buffer, and the call
+    // has too few arguments. So the run passes a local copy instead.
+    // `eliminateRedundantTemporaryCopyInFunc` removes the copy later, and the output still
+    // passes the `ParameterBlock` address.
     bool canForwardBorrowableAddressToCallee() override { return false; }
 
     virtual bool shouldLowerMatrixType(IRMatrixType* matrixType, TypeLoweringConfig config) override
