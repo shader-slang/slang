@@ -5,13 +5,12 @@
 // different places. Every case prints what it does on one line, so the expected output is the
 // order of the events.
 //
-// The pass that lowers `defer` looks for the exits of the code behind each `defer` of a
-// function, and a local variable of a class type is a `defer` to it. For a `defer` that is not
-// the last one of its scope, the pass starts from the exits that it found for the `defer` behind
-// it, and it keeps its control flow analysis for as long as the bodies it copies are single
-// blocks. The cases cover the shapes for which that matters: many `defer`s in one scope with
-// exits between them, bodies with control flow between bodies of one statement, nested scopes,
-// loops, `switch`, errors, and `defer`s inside the body of a `defer`.
+// The pass that lowers `defer` copies the body of each `defer` in front of every exit of its
+// scope that lies behind the statement, and a local variable of a class type is a `defer` to
+// it. An exit gets the bodies of all `defer`s that are pending there, so the cases have many
+// `defer`s in one scope with exits between them, bodies with control flow between bodies of
+// one statement, nested scopes, loops, `switch`, errors, and `defer`s inside the body of a
+// `defer`.
 
 // ## `defer` statements
 

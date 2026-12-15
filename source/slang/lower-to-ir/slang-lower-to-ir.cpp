@@ -9140,9 +9140,9 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         catchHandler.prev = context->catchHandler;
         context->catchHandler = &catchHandler;
 
-        // Note that the tryBody doesn't actually have to have it's own scope or
-        // block. If there's a `defer` in the tryBody, it can run after the
-        // catch statement.
+        // The tryBody does not need a scope of its own here. A `defer` in it runs
+        // when control leaves the body, at the end of the body or in front of the
+        // handler, because both places branch to a label of one of the two loops.
         lowerStmt(context, stmt->tryBody);
 
         // Put break; at the end of the body if there's nothing else there yet.

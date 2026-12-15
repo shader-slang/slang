@@ -4,22 +4,49 @@
 //
 // A `defer` statement is a `defer(body, merge, scopeEnd)` terminator: `body` is the first block
 // of the deferred code, `merge` is the block where the code behind the statement continues, and
-// `scopeEnd` is the end block of the enclosing scope. The deferred code has to run whenever
-// control leaves the region of the `defer`: the blocks that run while it is pending, which are
-// `merge` and the blocks that `merge` dominates, without the blocks behind `scopeEnd`. The pass
-// copies the body in front of every exit of the region (an `Abort`, a `return`, `discard` or
-// `throw`, or a branch to a block outside the region), replaces the `defer` by a branch to
-// `merge`, and removes the body.
+// `scopeEnd` is the block at the end of the enclosing scope. The deferred code runs when control
+// leaves that scope from a place behind the statement. The pass copies the body in front of
+// every such exit and replaces the `defer` by a branch to `merge`.
 //
-// The pass lowers the `defer`s of a function in postorder of their blocks. A `defer` is then
-// lowered after the `defer`s behind it, whose copies end up in front of its own and run first,
-// and after the `defer`s inside its body. A function can have thousands of `defer`s, because
-// every local variable that may hold a class reference is one, so the pass reuses its control
-// flow analysis from one `defer` to the next (see `DeferLoweringContext`).
+// We find the exits from the lexical structure of the function, which the IR keeps in its
+// structured control flow. Consider:
+//
+//     for (int i = 0; i < n; i++)
+//     {
+//         defer a();
+//         if (skip(i))
+//             continue;
+//         {
+//             defer b();
+//             if (done(i))
+//                 break;
+//             work(i);
+//         }
+//         more(i);
+//     }
+//
+// The `loop` instruction names the blocks that `break` and `continue` branch to, the `ifElse`
+// of an `if` names the block behind the statement, and a `defer` names the block at the closing
+// brace of its scope. A block that an instruction names is at the lexical position of that
+// instruction, so the `defer`s that are pending in the block are the ones that are pending at
+// the instruction. A branch that leaves scopes names its target from inside them, so a block
+// that instructions name from several positions is at the outermost one. A branch to a block
+// where fewer `defer`s are pending leaves the scopes of the other ones: `continue` gets a copy
+// of `a()`, `break` gets `b()` and then `a()`, the branch at the inner closing brace gets `b()`,
+// and the branch at the outer closing brace gets `a()`. A `return` gets the bodies of all
+// pending `defer`s.
+//
+// Only control flow leaves a scope. An instruction that ends the execution of the program, such
+// as `abort` or `discard`, is not an exit, and no deferred code runs in front of it.
+//
+// Every exit gets its own copy of the deferred code, which has two costs. A function grows by
+// one copy of each pending body per exit. The copies also do not preserve control convergence:
+// threads that leave a scope through different exits run the deferred code at their own exit,
+// and not together behind the point where their paths meet again. Running one shared copy of the
+// deferred code of a scope behind its exits would avoid both, and is left for later.
 
 #include "slang-ir-lower-defer.h"
 
-#include "slang-ir-dominators.h"
 #include "slang-ir-inst-pass-base.h"
 #include "slang/ir/slang-ir-clone.h"
 #include "slang/ir/slang-ir-insts.h"
@@ -32,489 +59,334 @@ struct DeferLoweringContext : InstPassBase
 {
     DiagnosticSink* diagnosticSink;
 
-    /// What we know about a scope that `defer`s of the function belong to, which the end block
-    /// of the scope identifies.
-    struct DeferScope : RefObject
+    /// The value that stands for no `defer` where an index into `pendingDefers` is expected.
+    static constexpr Index kNoDefer = -1;
+
+    /// The value of `pendingDeferOfBlock` for a block that no instruction has named yet.
+    static constexpr Index kUnknownPosition = -2;
+
+    /// A `defer` whose body runs at the exits of the code that the pass is lowering.
+    struct PendingDefer
     {
-        /// The end block of the scope and the blocks that `findSuccessorBlocks` reaches from it.
-        HashSet<IRBlock*> blocksAfterScope;
+        /// The blocks of the body: the entry block, and each other block behind the blocks
+        /// that dominate it.
+        List<IRBlock*> bodyBlocks;
 
-        /// The merge block of the `defer` of the scope that was lowered last, or null when the
-        /// exits of that `defer` cannot be reused.
-        IRBlock* lastMergeBlock = nullptr;
+        /// The block that the body branches to at its end.
+        IRBlock* mergeBlock = nullptr;
 
-        /// The blocks that the body of the `defer` with `lastMergeBlock` was copied into.
-        List<IRBlock*> lastExitBlocks;
+        /// The `defer` that was pending when this one was registered, or `kNoDefer`. Its body
+        /// runs behind the body of this one.
+        Index outer = kNoDefer;
+
+        /// The number of `defer`s that are pending where this one is the innermost one.
+        Index pendingCount = 1;
     };
 
-    // We compute the dominator tree and the postorder of a function once, and keep them while we
-    // lower its `defer`s, because lowering a `defer` whose body is a single block removes that
-    // block and nothing else: the body is copied into existing blocks, and the block of the
-    // `defer` branches to the merge block that the body branched to. The blocks that remain
-    // dominate each other and follow each other in postorder as before. We compute both again
-    // only after a block was split to hold a body of several blocks, or after an unreachable
-    // merge block became reachable.
+    /// The `defer`s of the current function that were lowered so far.
+    List<PendingDefer> pendingDefers;
 
-    /// The dominator tree of the function, or null when it has to be computed again.
-    RefPtr<IRDominatorTree> dom;
-
-    /// The position of each block in the postorder that `dom` was computed for.
-    Dictionary<IRBlock*, Index> postorderIndices;
-
-    /// The blocks that were removed since `dom` was computed, which `dom` still lists.
-    HashSet<IRBlock*> removedBlocks;
-
-    /// The scopes of the `defer`s that are not lowered yet, by their end block.
-    Dictionary<IRBlock*, RefPtr<DeferScope>> scopes;
-
-    /// The number of `defer`s that are not lowered yet, by the scope block they name.
-    Dictionary<IRBlock*, Index> pendingDeferCounts;
-
-    /// The blocks that contain an `Abort`.
-    HashSet<IRBlock*> blocksWithAbort;
-
-    /// Whether a block that had no `Abort` received one while the current `defer` was inlined.
-    bool didAddAbortToBlock = false;
+    /// The lexical position of each block that the pass has found: the innermost `defer` that
+    /// is pending in the block, as an index into `pendingDefers`, or `kNoDefer`. That `defer`
+    /// and the ones that follow it through `outer` are the `defer`s that are pending in the
+    /// block.
+    Dictionary<IRBlock*, Index> pendingDeferOfBlock;
 
     DeferLoweringContext(IRModule* inModule)
         : InstPassBase(inModule)
     {
     }
 
-    void inlineSingleBlockDefer(IRInst* beforeInst, IRBlock* deferBlock, IRBuilder* builder)
+    /// Return the number of `defer`s that are pending where `pendingDefer` is the innermost one.
+    Index getPendingDeferCount(Index pendingDefer)
     {
-        builder->setInsertBefore(beforeInst);
-        IRCloneEnv env;
-        for (IRInst* inst : deferBlock->getChildren())
-        {
-            // Copy everything except the terminator; the terminator should only
-            // be a jump to mergeBlock, which isn't needed after inlining.
-            if (!as<IRTerminatorInst>(inst))
-                cloneInst(&env, builder, inst);
-        }
+        return pendingDefer == kNoDefer ? 0 : pendingDefers[pendingDefer].pendingCount;
+    }
 
-        // The copy of an `Abort` makes the block that receives it one that contains an `Abort`.
-        if (blocksWithAbort.contains(deferBlock) &&
-            blocksWithAbort.add(as<IRBlock>(beforeInst->getParent())))
+    /// Return the block that operand `index` of `terminator` names in the code around the
+    /// terminator, or null. The body of a `defer` is code of its own and not such a block.
+    IRBlock* getNamedBlock(IRTerminatorInst* terminator, UInt index)
+    {
+        auto block = as<IRBlock>(terminator->getOperand(index));
+        if (auto defer = as<IRDefer>(terminator); defer && block == defer->getDeferBlock())
+            return nullptr;
+        return block;
+    }
+
+    /// Record that an instruction names `block` from a position where `pendingDefer` is the
+    /// innermost pending `defer`.
+    void nameBlock(IRBlock* block, Index pendingDefer)
+    {
+        // An instruction names a block from the position of the block, or from inside a scope
+        // that it leaves by branching to the block. The block is therefore at the outermost
+        // of the positions that name it, which is the one with the fewest pending `defer`s.
+        Index& position = pendingDeferOfBlock.getValue(block);
+        if (position == kUnknownPosition ||
+            getPendingDeferCount(pendingDefer) < getPendingDeferCount(position))
         {
-            didAddAbortToBlock = true;
+            position = pendingDefer;
         }
     }
 
-    // Inline the blocks for a `defer` before `beforeInst`, preserving the remaining
-    // instructions in `targetBlock` after the inlined cleanup. If the cleanup has
-    // multiple blocks, this splices cloned defer blocks after `targetBlock`, branches
-    // from `targetBlock` to the first clone, moves `beforeInst` and following
-    // instructions to the cloned block that originally branched to `mergeBlock`, and
-    // returns that new last block so callers can keep mapping the old scope exit.
-    IRBlock* inlineDefer(
-        IRInst* beforeInst,
-        IRBlock* targetBlock,
-        const List<IRBlock*>& deferBlocks,
-        IRBlock* mergeBlock,
-        IRBuilder* builder)
+    /// Return the blocks of the code that starts at `firstBlock`, without the bodies of its
+    /// `defer`s. A block comes behind the blocks whose terminators name it, except for the
+    /// terminators that go back to the block from inside a loop.
+    List<IRBlock*> getBlocksInLexicalOrder(IRBlock* firstBlock)
     {
-        // The single-block inlining case is simple, we can just dump the
-        // instructions at the target position, in the existing block.
-        if (deferBlocks.getCount() == 1)
+        // The reverse of the order in which a depth-first search finishes the blocks has that
+        // property. The search keeps its path in a list because the blocks of a function with
+        // thousands of `defer`s form a chain of that length.
+        struct PathEntry
         {
-            inlineSingleBlockDefer(beforeInst, deferBlocks.getFirst(), builder);
-            return targetBlock;
+            IRBlock* block;
+            UInt nextOperand;
+        };
+        List<PathEntry> path;
+        List<IRBlock*> blocks;
+
+        pendingDeferOfBlock.add(firstBlock, kUnknownPosition);
+        path.add(PathEntry{firstBlock, 0});
+        while (path.getCount() != 0)
+        {
+            PathEntry& entry = path.getLast();
+            auto terminator = entry.block->getTerminator();
+            SLANG_ASSERT(terminator);
+
+            IRBlock* nextBlock = nullptr;
+            while (!nextBlock && entry.nextOperand < terminator->getOperandCount())
+            {
+                IRBlock* namedBlock = getNamedBlock(terminator, entry.nextOperand++);
+                if (namedBlock && pendingDeferOfBlock.addIfNotExists(namedBlock, kUnknownPosition))
+                    nextBlock = namedBlock;
+            }
+
+            if (nextBlock)
+            {
+                path.add(PathEntry{nextBlock, 0});
+            }
+            else
+            {
+                blocks.add(entry.block);
+                path.removeLast();
+            }
+        }
+        blocks.reverse();
+        return blocks;
+    }
+
+    /// Return the blocks of the body of a `defer` that starts at `firstBlock`: the blocks that
+    /// control reaches from there before it reaches `mergeBlock`.
+    List<IRBlock*> getBodyBlocks(IRBlock* firstBlock, IRBlock* mergeBlock)
+    {
+        // A breadth-first search finds a block only through the blocks that dominate it, so the
+        // list has every block behind its dominators, which `copyDeferBody` relies on.
+        List<IRBlock*> bodyBlocks;
+        HashSet<IRBlock*> bodyBlockSet;
+        bodyBlocks.add(firstBlock);
+        bodyBlockSet.add(firstBlock);
+        for (Index i = 0; i < bodyBlocks.getCount(); i++)
+        {
+            for (IRBlock* successor : bodyBlocks[i]->getSuccessors())
+            {
+                if (successor != mergeBlock && bodyBlockSet.add(successor))
+                    bodyBlocks.add(successor);
+            }
+        }
+        return bodyBlocks;
+    }
+
+    /// Insert a copy of the body of `pendingDefer` in front of the terminator `exit`.
+    void copyDeferBody(const PendingDefer& pendingDefer, IRTerminatorInst* exit)
+    {
+        IRBuilder builder(module);
+        IRCloneEnv env;
+
+        // Most bodies are a single block that branches to the merge block, such as the marker
+        // for a local variable or one call. Their instructions go into the block of the exit.
+        IRBlock* firstBlock = pendingDefer.bodyBlocks[0];
+        auto bodyEnd = firstBlock->getTerminator();
+        if (pendingDefer.bodyBlocks.getCount() == 1 &&
+            bodyEnd->getOp() == kIROp_UnconditionalBranch &&
+            bodyEnd->getOperand(0) == pendingDefer.mergeBlock)
+        {
+            builder.setInsertBefore(exit);
+            for (IRInst* inst : firstBlock->getChildren())
+            {
+                if (inst != bodyEnd)
+                    cloneInst(&env, &builder, inst);
+            }
+            return;
         }
 
-        // Otherwise, we'll have to splice the blocks in.
-        IRCloneEnv env;
-        builder->setInsertAfter(targetBlock);
-        auto lastBlock = targetBlock;
+        // Any other body goes between the block of the exit and a new block that holds the exit
+        // itself, which is where the copies of the branches to the merge block lead.
+        IRBlock* exitBlock = cast<IRBlock>(exit->getParent());
+        IRBlock* continuationBlock = builder.createBlock();
+        env.mapOldValToNew[pendingDefer.mergeBlock] = continuationBlock;
 
-        // Clone blocks first
-        for (auto block : deferBlocks)
+        IRBlock* lastBlock = exitBlock;
+        for (IRBlock* block : pendingDefer.bodyBlocks)
         {
-            auto clonedBlock = builder->createBlock();
-            builder->addInst(clonedBlock);
+            IRBlock* clonedBlock = builder.createBlock();
+            clonedBlock->insertAfter(lastBlock);
             env.mapOldValToNew[block] = clonedBlock;
-            if (blocksWithAbort.contains(block))
-                blocksWithAbort.add(clonedBlock);
+            lastBlock = clonedBlock;
         }
+        continuationBlock->insertAfter(lastBlock);
 
-        // Then, clone instructions, but mapping old blocks to new blocks.
-        for (auto block : deferBlocks)
+        for (IRBlock* block : pendingDefer.bodyBlocks)
         {
-            auto clonedBlock = as<IRBlock>(env.mapOldValToNew.getValue(block));
-            builder->setInsertInto(clonedBlock);
-            for (auto inst : block->getChildren())
-            {
-                auto endBranch = as<IRUnconditionalBranch>(inst);
-                if (endBranch && endBranch->getTargetBlock() == mergeBlock)
-                {
-                    lastBlock = clonedBlock;
-                }
-                else
-                    cloneInst(&env, builder, inst);
-            }
-        }
-
-        // Move old instructions to the last block's end. The last defer block
-        // shouldn't have a terminator at this point yet.
-        while (beforeInst)
-        {
-            auto nextInst = beforeInst->getNextInst();
-            beforeInst->insertAtEnd(lastBlock);
-            beforeInst = nextInst;
-        }
-
-        // `beforeInst` is the exit of `targetBlock`, which is the first `Abort` of a block that
-        // contains one, so the instructions that stay in `targetBlock` contain no `Abort`.
-        if (blocksWithAbort.contains(targetBlock))
-        {
-            blocksWithAbort.remove(targetBlock);
-            blocksWithAbort.add(lastBlock);
-        }
-
-        // Make target block jump to the cloned blocks.
-        builder->setInsertInto(targetBlock);
-        auto mainBlock = as<IRBlock>(env.mapOldValToNew.getValue(deferBlocks[0]));
-        builder->emitBranch(mainBlock);
-
-        return lastBlock;
-    }
-
-    /// Compute the dominator tree and the postorder of `func`, and drop what was derived from
-    /// the previous ones.
-    void analyzeControlFlow(IRGlobalValueWithCode* func)
-    {
-        dom = computeDominatorTree(func);
-
-        postorderIndices.clear();
-        Index postorderIndex = 0;
-        for (IRBlock* block : getPostorder(func))
-            postorderIndices.add(block, postorderIndex++);
-
-        removedBlocks.clear();
-        scopes.clear();
-    }
-
-    /// Return `block` and the blocks that control reaches from it without entering a block that
-    /// comes after `block` in postorder, so that the back edge of a loop around `block` does not
-    /// lead the search into the code in front of `block`.
-    HashSet<IRBlock*> findSuccessorBlocks(IRBlock* block)
-    {
-        HashSet<IRBlock*> successorBlocksSet;
-        List<IRBlock*> successorWorkList;
-        successorWorkList.add(block);
-
-        Index limitIndex = -1;
-        postorderIndices.tryGetValue(block, limitIndex);
-        while (successorWorkList.getCount() > 0)
-        {
-            IRBlock* predecessor = successorWorkList.getLast();
-            successorWorkList.removeLast();
-            if (successorBlocksSet.contains(predecessor))
-                continue;
-
-            Index predecessorIndex = -1;
-            postorderIndices.tryGetValue(predecessor, predecessorIndex);
-            // Does not succeed if it is after the given block in postorder.
-            if (predecessorIndex > limitIndex)
-                continue;
-
-            successorBlocksSet.add(predecessor);
-            for (IRBlock* successor : predecessor->getSuccessors())
-                successorWorkList.add(successor);
-        }
-        return successorBlocksSet;
-    }
-
-    /// Return the scope that ends at `scopeEndBlock`.
-    DeferScope* getDeferScope(IRBlock* scopeEndBlock)
-    {
-        RefPtr<DeferScope> scope;
-        if (!scopes.tryGetValue(scopeEndBlock, scope))
-        {
-            scope = new DeferScope();
-            scope->blocksAfterScope = findSuccessorBlocks(scopeEndBlock);
-            scopes.add(scopeEndBlock, scope);
-        }
-        return scope;
-    }
-
-    /// Return the blocks of the body of a `defer`: all blocks that `firstDeferBlock` dominates
-    /// and `mergeBlock` does not.
-    List<IRBlock*> getDeferBlocks(IRBlock* firstDeferBlock, IRBlock* mergeBlock)
-    {
-        List<IRBlock*> deferBlocks;
-        deferBlocks.add(firstDeferBlock);
-
-        // A block that only branches to `mergeBlock` dominates nothing that `mergeBlock` does not
-        // dominate. Most `defer`s have such a body, and `firstDeferBlock` dominates all the code
-        // behind the `defer`, so we do not walk the blocks it dominates for them.
-        auto terminator = firstDeferBlock->getTerminator();
-        if (terminator->getOp() == kIROp_UnconditionalBranch &&
-            terminator->getOperand(0) == mergeBlock)
-        {
-            return deferBlocks;
-        }
-
-        for (IRBlock* block : dom->getProperlyDominatedBlocks(firstDeferBlock))
-        {
-            if (removedBlocks.contains(block))
-                continue;
-            if (!dom->properlyDominates(mergeBlock, block) && block != mergeBlock)
-                deferBlocks.add(block);
-        }
-        return deferBlocks;
-    }
-
-    /// Return whether `block` is in the region of the `defer` with `mergeBlock`: the blocks that
-    /// run while the `defer` is pending, which are `mergeBlock` and the blocks that it dominates
-    /// and that are not behind the end of `scope`.
-    bool isInDeferRegion(IRBlock* block, IRBlock* mergeBlock, DeferScope* scope)
-    {
-        if (block == mergeBlock)
-            return true;
-
-        // `properlyDominates` holds for every unreachable `block`, but no code runs in one.
-        if (dom->isUnreachable(block))
-            return false;
-        return dom->properlyDominates(mergeBlock, block) &&
-               !scope->blocksAfterScope.contains(block);
-    }
-
-    /// Return the instruction of `block` at which control leaves the region of the `defer` with
-    /// `mergeBlock`, or null if `block` does not leave the region.
-    IRInst* findExitOfDeferRegion(IRBlock* block, IRBlock* mergeBlock, DeferScope* scope)
-    {
-        // `Abort` is represented as a normal intrinsic until target-specific
-        // legalization, but it exits shader execution. Inline deferred work
-        // before the abort itself so SPIR-V legalization does not strip it
-        // together with the unreachable instructions after the abort.
-        if (blocksWithAbort.contains(block))
-        {
+            builder.setInsertInto(cast<IRBlock>(env.mapOldValToNew.getValue(block)));
             for (IRInst* inst : block->getChildren())
-            {
-                if (inst->getOp() == kIROp_Abort)
-                    return inst;
-            }
+                cloneInst(&env, &builder, inst);
         }
 
+        exit->insertAtEnd(continuationBlock);
+        builder.setInsertInto(exitBlock);
+        builder.emitBranch(cast<IRBlock>(env.mapOldValToNew.getValue(firstBlock)));
+    }
+
+    /// Insert copies of the bodies of the pending `defer`s from `innermostDefer` outwards, up
+    /// to and without `endDefer`, in front of the terminator `exit`.
+    void copyDeferBodies(IRTerminatorInst* exit, Index innermostDefer, Index endDefer)
+    {
+        for (Index i = innermostDefer; i != endDefer; i = pendingDefers[i].outer)
+        {
+            // Control only leaves scopes, so the `defer`s that are pending at the target of an
+            // exit are pending at the exit as well.
+            SLANG_RELEASE_ASSERT(i != kNoDefer);
+            copyDeferBody(pendingDefers[i], exit);
+        }
+    }
+
+    /// Insert copies of the bodies of the pending `defer`s in front of the places where the
+    /// terminator of `block` leaves their scopes.
+    void copyDeferBodiesToExits(IRBlock* block)
+    {
+        Index pendingDefer = pendingDeferOfBlock.getValue(block);
         auto terminator = block->getTerminator();
-        SLANG_ASSERT(terminator);
-        switch (terminator->getOp())
+        if (terminator->getOp() == kIROp_Return || terminator->getOp() == kIROp_Throw)
         {
-        case kIROp_Return:
-        case kIROp_Discard:
-        case kIROp_Throw:
-            return terminator;
-        case kIROp_UnconditionalBranch:
-            {
-                auto targetBlock = as<IRBlock>(terminator->getOperand(0));
-                if (!isInDeferRegion(targetBlock, mergeBlock, scope))
-                    return terminator;
-            }
-            break;
-        case kIROp_ConditionalBranch:
-            {
-                auto trueBlock = as<IRBlock>(terminator->getOperand(1));
-                auto falseBlock = as<IRBlock>(terminator->getOperand(2));
-                if (!isInDeferRegion(trueBlock, mergeBlock, scope) ||
-                    !isInDeferRegion(falseBlock, mergeBlock, scope))
-                {
-                    return terminator;
-                }
-            }
-            break;
-        default:
-            break;
-        }
-        return nullptr;
-    }
-
-    /// Return whether the region of the `defer` with `mergeBlock` contains the region of the
-    /// `defer` of `scope` that was lowered last.
-    bool doesDeferRegionContainLastRegion(IRBlock* mergeBlock, DeferScope* scope)
-    {
-        auto lastMergeBlock = scope->lastMergeBlock;
-        if (!lastMergeBlock)
-            return false;
-
-        // The `defer`s of a scope inside the body of a `defer` are lowered before that body is
-        // removed, so a scope that has a `defer` left does not refer to a removed block.
-        SLANG_ASSERT(!removedBlocks.contains(lastMergeBlock));
-        return isInDeferRegion(lastMergeBlock, mergeBlock, scope);
-    }
-
-    /// Return the exits of the region of the `defer` with `mergeBlock`, which is registered in
-    /// `scope`: the instructions in front of which the body of the `defer` has to run.
-    List<IRInst*> findExitsOfDeferRegion(IRBlock* mergeBlock, DeferScope* scope)
-    {
-        // Consider:
-        //
-        //     {
-        //         defer { a(); }
-        //         if (x) return;
-        //         defer { b(); }
-        //         if (y) return;
-        //     }
-        //
-        // We lower `defer { b(); }` first. Its region is the code behind it, which control leaves
-        // at the second `return` and at the end of the scope. The region of `defer { a(); }` is
-        // larger and contains that region. A block of the smaller region that does not leave it
-        // does not leave the larger region either, and a block that leaves the smaller region
-        // leaves the larger one unless it branches to a block that only the larger one contains.
-        // So we check the exits of the previous `defer` again, and look for more exits only in
-        // the blocks that the previous region does not contain: here the blocks of
-        // `if (x) return;`. We would otherwise visit the blocks behind each `defer` of a scope,
-        // which makes the work for N `defer`s grow with N times the size of the scope.
-        List<IRInst*> exits;
-        IRBlock* lastMergeBlock = nullptr;
-        if (doesDeferRegionContainLastRegion(mergeBlock, scope))
-        {
-            lastMergeBlock = scope->lastMergeBlock;
-            for (IRBlock* block : scope->lastExitBlocks)
-            {
-                if (auto exit = findExitOfDeferRegion(block, mergeBlock, scope))
-                    exits.add(exit);
-            }
+            copyDeferBodies(terminator, pendingDefer, kNoDefer);
+            return;
         }
 
-        // The blocks that `mergeBlock` dominates are its descendants in the dominator tree.
-        // The tree still lists the bodies of the `defer`s that were lowered since it was
-        // computed, and the blocks that such a body dominated hang below it.
-        List<IRBlock*> dominatedBlocks;
-        dominatedBlocks.add(mergeBlock);
-        while (dominatedBlocks.getCount() != 0)
+        auto successors = block->getSuccessors();
+        for (auto it = successors.begin(); it != successors.end(); ++it)
         {
-            IRBlock* block = dominatedBlocks.getLast();
-            dominatedBlocks.removeLast();
-            if (block == lastMergeBlock)
+            Index targetDefer = pendingDeferOfBlock.getValue(*it);
+            if (targetDefer == pendingDefer)
                 continue;
 
-            if (block == mergeBlock ||
-                (!removedBlocks.contains(block) && !scope->blocksAfterScope.contains(block)))
+            // The deferred code of a conditional terminator runs only on the edge that leaves,
+            // so it goes into a block of its own on that edge.
+            IRTerminatorInst* exit = terminator;
+            if (!as<IRUnconditionalBranch>(terminator))
             {
-                if (auto exit = findExitOfDeferRegion(block, mergeBlock, scope))
-                    exits.add(exit);
+                IRBuilder::insertBlockAlongEdge(module, it.getEdge());
+                exit = (*it)->getTerminator();
             }
-
-            for (IRBlock* dominatedBlock : dom->getImmediatelyDominatedBlocks(block))
-                dominatedBlocks.add(dominatedBlock);
+            copyDeferBodies(exit, pendingDefer, targetDefer);
         }
-        return exits;
     }
 
-    /// Lower every `defer` in `func`: copy its body in front of each exit of its region and
-    /// replace the `defer` by a branch to its merge block. When `func` has a `defer`, the
-    /// analyses that the module holds for `func` are invalidated.
+    /// Lower the `defer`s in the code that starts at `firstBlock`, which is the body of a
+    /// function or of a `defer`, where `pendingDefer` is the innermost pending `defer`.
+    void lowerDefersFrom(IRBlock* firstBlock, Index pendingDefer)
+    {
+        List<IRBlock*> blocks = getBlocksInLexicalOrder(firstBlock);
+        pendingDeferOfBlock.set(firstBlock, pendingDefer);
+
+        // We first find the position of every block and lower the `defer`s. The order of the
+        // blocks puts a block behind the instructions that name it from its own position, so
+        // its position is known when its turn comes. The instructions that name it later are
+        // inside a loop that the block is the head of.
+        IRBuilder builder(module);
+        List<IRBlock*> blocksWithExits;
+        for (IRBlock* block : blocks)
+        {
+            pendingDefer = pendingDeferOfBlock.getValue(block);
+            SLANG_ASSERT(pendingDefer != kUnknownPosition);
+
+            auto terminator = block->getTerminator();
+            auto defer = as<IRDefer>(terminator);
+            if (!defer)
+            {
+                for (UInt i = 0; i < terminator->getOperandCount(); i++)
+                {
+                    if (auto namedBlock = getNamedBlock(terminator, i))
+                        nameBlock(namedBlock, pendingDefer);
+                }
+                blocksWithExits.add(block);
+                continue;
+            }
+
+            IRBlock* bodyBlock = defer->getDeferBlock();
+            IRBlock* mergeBlock = defer->getMergeBlock();
+
+            // The body is code at the position of the `defer`, and its end, the branch to
+            // `mergeBlock`, leaves the scopes inside the body. We lower the `defer`s of the
+            // body first, so that the body we copy has none.
+            pendingDeferOfBlock.set(mergeBlock, pendingDefer);
+            lowerDefersFrom(bodyBlock, pendingDefer);
+
+            PendingDefer newDefer;
+            newDefer.bodyBlocks = getBodyBlocks(bodyBlock, mergeBlock);
+            newDefer.mergeBlock = mergeBlock;
+            newDefer.outer = pendingDefer;
+            newDefer.pendingCount = getPendingDeferCount(pendingDefer) + 1;
+            pendingDefers.add(_Move(newDefer));
+
+            // The scope of the `defer` ends at the position where it began, which is this one
+            // for the first `defer` of a scope. The code behind the `defer` has one more
+            // pending `defer`. The original body stays behind as unreachable code.
+            nameBlock(defer->getScopeBlock(), pendingDefer);
+            pendingDeferOfBlock.set(mergeBlock, pendingDefers.getCount() - 1);
+            defer->removeAndDeallocate();
+            builder.setInsertInto(block);
+            builder.emitBranch(mergeBlock);
+        }
+
+        // Every position is known now, so a terminator that goes to a block with other pending
+        // `defer`s is an exit.
+        for (IRBlock* block : blocksWithExits)
+            copyDeferBodiesToExits(block);
+    }
+
+    /// Lower every `defer` in `func`. When `func` has a `defer`, the analyses that the module
+    /// holds for `func` are invalidated.
     void processFunc(IRGlobalValueWithCode* func)
     {
-        // Iterating over `defer` instructions in postorder (effectively
-        // reverse, as successors occur before predecessors) allows us to
-        // expand them in the correct order, including nested `defer`s.
-        List<IRBlock*> postorderBlocks = getPostorder(func);
-        List<IRDefer*> unhandledDefers;
-
-        dom = nullptr;
-        pendingDeferCounts.clear();
-        blocksWithAbort.clear();
-        for (IRBlock* block : postorderBlocks)
+        bool hasDefer = false;
+        for (IRBlock* block : func->getBlocks())
         {
-            for (auto child = block->getLastChild(); child; child = child->getPrevInst())
+            if (as<IRDefer>(block->getTerminator()))
             {
-                if (auto defer = as<IRDefer>(child))
-                {
-                    unhandledDefers.add(defer);
-                    pendingDeferCounts[defer->getScopeBlock()]++;
-                }
-                else if (child->getOp() == kIROp_Abort)
-                {
-                    blocksWithAbort.add(block);
-                }
+                hasDefer = true;
+                break;
             }
         }
-        if (unhandledDefers.getCount() == 0)
+        if (!hasDefer)
             return;
 
+        pendingDefers.clear();
+        pendingDeferOfBlock.clear();
+        lowerDefersFrom(func->getFirstBlock(), kNoDefer);
+
+        // A `defer` that is left is in code that control never reaches and that no instruction
+        // names, such as the statements behind a `return`. Its body never runs.
         IRBuilder builder(module);
-        Dictionary<IRBlock*, IRBlock*> mapOldScopeToNew;
-        for (IRDefer* defer : unhandledDefers)
+        for (IRBlock* block : func->getBlocks())
         {
-            IRBlock* firstDeferBlock = defer->getDeferBlock();
-            IRBlock* mergeBlock = defer->getMergeBlock();
-            IRBlock* scopeBlock = defer->getScopeBlock();
-            IRBlock* scopeEndBlock = scopeBlock;
-            mapOldScopeToNew.tryGetValue(scopeBlock, scopeEndBlock);
-            IRBlock* parentBlock = as<IRBlock>(defer->getParent());
-
-            if (!dom)
-                analyzeControlFlow(func);
-
-            // Enumerate defer block range. That is, all blocks dominated by
-            // parentBlock and not dominated by mergeBlock.
-            List<IRBlock*> deferBlocks = getDeferBlocks(firstDeferBlock, mergeBlock);
-
-            // All jumps from blocks in scope to blocks out of scope are to be
-            // preceded by a copy of the deferBlocks.
-            DeferScope* scope = getDeferScope(scopeEndBlock);
-            List<IRInst*> exits = findExitsOfDeferRegion(mergeBlock, scope);
-
-            List<IRBlock*> exitBlocks;
-            bool didSplitBlock = false;
-            didAddAbortToBlock = false;
-            for (IRInst* exit : exits)
+            if (auto defer = as<IRDefer>(block->getTerminator()))
             {
-                auto block = as<IRBlock>(exit->getParent());
-                exitBlocks.add(block);
-
-                auto newEnd = inlineDefer(exit, block, deferBlocks, mergeBlock, &builder);
-                if (newEnd != block)
-                {
-                    mapOldScopeToNew[block] = newEnd;
-                    didSplitBlock = true;
-                }
+                IRBlock* mergeBlock = defer->getMergeBlock();
+                defer->removeAndDeallocate();
+                builder.setInsertInto(block);
+                builder.emitBranch(mergeBlock);
             }
-
-            // When the body of the `defer` does not reach `mergeBlock`, the branch that replaces
-            // the `defer` makes `mergeBlock` reachable.
-            bool didChangeReachability =
-                dom->isUnreachable(mergeBlock) != dom->isUnreachable(parentBlock);
-
-            // Replace defer with unconditional branch to mergeBlock. Defer
-            // blocks should now be orphaned, and we can remove them too.
-            defer->removeAndDeallocate();
-            builder.setInsertInto(parentBlock);
-            builder.emitBranch(mergeBlock);
-
-            for (IRBlock* deferBlock : deferBlocks)
-            {
-                deferBlock->removeAndDeallocate();
-                removedBlocks.add(deferBlock);
-                blocksWithAbort.remove(deferBlock);
-            }
-
-            // A block that received an `Abort` leaves every region that contains it, also a
-            // region that it did not leave when we recorded the exits of that region, so the
-            // exits that the scopes recorded are not complete any more.
-            if (didAddAbortToBlock)
-            {
-                for (auto& [_, otherScope] : scopes)
-                    otherScope->lastMergeBlock = nullptr;
-            }
-            scope->lastMergeBlock = mergeBlock;
-            scope->lastExitBlocks = _Move(exitBlocks);
-
-            // The blocks behind the end of a scope can be most of the function, so we keep
-            // them only while a `defer` of the scope is left.
-            if (--pendingDeferCounts[scopeBlock] == 0)
-                scopes.remove(scopeEndBlock);
-
-            // Computing the analysis again for the next `defer` also drops the records of the
-            // scopes, which name the blocks from before the split.
-            if (didSplitBlock || didChangeReachability)
-                dom = nullptr;
         }
 
-        // Some blocks got removed and added, so mark analysis of the
-        // function with defer as outdated.
         module->invalidateAnalysisForInst(func);
     }
 
