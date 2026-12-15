@@ -645,11 +645,36 @@ ComPtr<ISlangBlob> SourceFile::decodeContentBlob(ISlangBlob* rawBlob)
     return RawBlob::moveCreate(temp);
 }
 
+/// Checks whether the blob is one of the compiler's known owning buffer types.
+static bool _isKnownOwningBlob(ISlangBlob* blob)
+{
+    ComPtr<ICastable> castable;
+    if (SLANG_FAILED(blob->queryInterface(SLANG_IID_PPV_ARGS(castable.writeRef()))))
+        return false;
+    // A wrapper can forward a cast to another object. Borrow bytes only
+    // when the recognized owner is the blob supplying them.
+    auto raw = static_cast<RawBlob*>(castable->castAs(RawBlob::getTypeGuid()));
+    if (raw && static_cast<ISlangBlob*>(raw) == blob)
+        return true;
+    auto string = static_cast<StringBlob*>(castable->castAs(StringBlob::getTypeGuid()));
+    return static_cast<ISlangBlob*>(string) == blob;
+}
+
 void SourceFile::setContents(ISlangBlob* blob)
 {
     SLANG_ASSERT(blob->getBufferSize() == m_contentSize);
 
     m_contentBlob = decodeContentBlob(blob);
+    // Decoding can return the caller's UTF-8 blob unchanged. Keep it only
+    // when retaining the blob also keeps its bytes alive. Tokens may keep
+    // those bytes after their source view and the caller's buffer go away.
+    if (m_contentBlob.get() == blob && !_isKnownOwningBlob(blob))
+    {
+        const UnownedStringSlice contents(
+            static_cast<const char*>(blob->getBufferPointer()),
+            blob->getBufferSize());
+        m_contentBlob = StringBlob::create(contents);
+    }
 
     char const* decodedContentBegin = (char const*)m_contentBlob->getBufferPointer();
     const UInt decodedContentSize = m_contentBlob->getBufferSize();

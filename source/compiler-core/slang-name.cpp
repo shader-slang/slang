@@ -26,6 +26,7 @@ Name* NamePool::getName(UnownedStringSlice text)
     // We may see the same identifier many times while lexing a file.
     // We look up the borrowed slice first and allocate a `Name` and its
     // spelling only when the spelling first appears in this pool.
+    auto& names = m_storage->names;
     RefPtr<Name> name;
     if (names.tryGetValue(text, name))
         return name;
@@ -44,7 +45,7 @@ Name* NamePool::getName(String const& text)
 Name* NamePool::tryGetName(String const& text)
 {
     RefPtr<Name> name;
-    if (names.tryGetValue(text, name))
+    if (m_storage->names.tryGetValue(text, name))
         return name;
     return nullptr;
 }

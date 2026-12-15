@@ -166,8 +166,9 @@ struct Lexer
     /// Begins scanning `sourceView`.
     ///
     /// The view and token pool must remain alive during scanning. Returned
-    /// lexemes and tokens borrow their storage from the pool. When supplied,
-    /// `namePool` provides interned names for identifiers and completion requests.
+    /// lexemes and tokens borrow their storage from the token pool. A supplied
+    /// `namePool` must remain alive during the scan. It provides interned names
+    /// for identifiers and completion requests.
     void initialize(
         SourceView* sourceView,
         DiagnosticSink* sink,
@@ -237,6 +238,8 @@ struct Lexer
     bool m_hasLineSplice = false;
 
 private:
+    friend class TokenPool;
+
     /// Determines how `_readLexeme` handles trivia at the cursor.
     enum class LexemeReadMode
     {
@@ -249,7 +252,25 @@ private:
     };
 
     Lexeme _readLexeme(LexemeReadMode mode);
-    Token _readToken(bool shouldReturnNewlines);
+    /// Materializes a previously scanned trivia range for the token pool.
+    ///
+    /// `spelling` begins and ends on trivia boundaries. The original scan
+    /// already reported diagnostics for any invalid bytes in the range.
+    static List<const LexemeObj*> readTriviaRange(
+        TokenPool* pool,
+        UnownedStringSlice spelling,
+        SourceLoc loc);
+
+    /// Sets the whitespace flags that apply after consuming a lexeme of `kind`.
+    void _updateWhitespaceFlags(TokenType kind);
+
+    /// Consumes one item of trivia and updates the flags without constructing a lexeme.
+    ///
+    /// Returns `TokenType::Unknown` if the cursor is already at a raw token or EOF.
+    TokenType _scanSourceTrivia();
+
+    /// Returns the delimiter for the newline just consumed from `start`.
+    Token _makeSourceDirectiveEnd(const char* start, TokenFlags flags);
 
     /// Removes escaped newlines from `physical`.
     ///
@@ -260,8 +281,18 @@ private:
     TokenPool* m_tokenPool = nullptr;
     List<const LexemeObj*> m_leadingTrivia;
     List<const LexemeObj*> m_trailingTrivia;
-    NewLineTrivia m_pendingNewline;
     List<char> m_logicalSpellingScratch;
+
+    // The beginning of the next cluster stays fixed while the lexer reports
+    // any newlines in its leading trivia.
+    const char* m_sourceLeadingStart = nullptr;
+
+    // A trailing newline follows its raw token in the delimiter stream.
+    Token m_pendingSourceNewline;
+    bool m_retainedSource = false;
+    bool m_sourceCursorAtRawToken = false;
+    SourceTokenBlock* m_sourceBlock = nullptr;
+    UInt m_nextSourceSlot = SourceTokenBlock::kCapacity;
 };
 
 

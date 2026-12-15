@@ -310,7 +310,10 @@ public:
     /// Get path info
     const PathInfo& getPathInfo() const { return m_pathInfo; }
 
-    /// Set the content as a blob
+    /// Stores the decoded source bytes.
+    ///
+    /// The stored blob owns the bytes. If the input blob borrows its memory,
+    /// the caller can reuse that memory after this call.
     void setContents(ISlangBlob* blob);
     /// Set the content as a string
     void setContents(const String& content);

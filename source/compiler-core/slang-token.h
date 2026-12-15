@@ -173,45 +173,99 @@ private:
     Index m_leadingLength;
 };
 
+/// Stores the logical spelling and optional name for a token that contains a line splice.
+struct IndexedScrubbedSpelling
+{
+    UnownedStringSlice logical;
+    Name* name;
+};
+
+/// Holds the byte ranges of consecutive tokens from one input view.
+///
+/// All offsets are relative to the start of the input view. For slot `i`,
+/// `splits[i]` and `splits[i + 1]` bound the token and all of its trivia.
+/// The token's location gives the start of its physical spelling, and
+/// `spellingLengths[i]` gives the number of bytes in that spelling.
+/// The bytes on either side hold the leading and trailing trivia.
+///
+/// The lexer fills slots in input order. It writes a slot and its closing
+/// split before returning the occurrence that refers to them. Later appends
+/// leave both splits of every returned occurrence unchanged.
+struct SourceTokenBlock
+{
+    using SlotIndex = uint8_t;
+    static constexpr UInt kCapacity = UInt(UINT8_MAX) + 1;
+
+    TokenPool* pool;
+    const char* begin;
+    SourceLoc startLoc;
+    uint32_t splits[kCapacity + 1];
+    uint32_t spellingLengths[kCapacity];
+    union Payload
+    {
+        Name* name;
+        const IndexedScrubbedSpelling* scrubbed;
+    };
+    Payload payloads[kCapacity];
+};
+
 /// A raw token occurrence with its leading and trailing trivia.
 ///
 /// The default value is empty and tests as false. EOF is a non-empty token and
 /// can have leading trivia. The location and spellings refer to the raw token.
 /// The flags describe logical whitespace, which may change during preprocessing
 /// independently of the physical trivia.
-/// The token keeps its own location and flags. A pool normally owns the shared record.
-/// A reader without a token array uses a static EOF record with no pool.
+/// The token pool owns the backing storage. A reader without a token array
+/// uses a static EOF record with no pool. Tokens read directly from an input
+/// view can keep trivia as byte ranges that the pool can materialize on demand.
 struct Token
 {
     static constexpr LexemeType type = LexemeTypes::Token;
 
-    explicit operator bool() const { return m_object != nullptr; }
-    /// Returns the shared record for the raw token and its attached trivia.
-    ///
-    /// For an empty token, the result is `nullptr`. A `TokenReader` with
-    /// no token array returns a static EOF record with no owning pool.
-    const TokenObj* tryGetPooledObject() const { return m_object; }
+    explicit operator bool() const { return m_kind != TokenType::Unknown; }
+
+    /// Returns the shared record, or `nullptr` for an empty or source-backed token.
+    /// A `TokenReader` with no token array returns a static EOF record with no owning pool.
+    const TokenObj* tryGetPooledObject() const { return hasSourceRanges() ? nullptr : m_object; }
     SourceLoc getLoc() const { return m_loc; }
     TokenFlags getFlags() const { return m_flags; }
-    TokenPool* getPool() const { return m_object ? m_object->m_raw->m_pool : nullptr; }
-    TokenType getTypeTag() const
+    TokenPool* getPool() const
     {
-        return m_object ? m_object->m_raw->getTypeTag() : TokenType::Unknown;
+        if (hasSourceRanges())
+            return m_sourceBlock->pool;
+        return m_object ? m_object->m_raw->m_pool : nullptr;
     }
+    TokenType getTypeTag() const { return m_kind; }
+    /// Returns the physical spelling, which may be an unterminated slice of the input.
     UnownedStringSlice getPhysicalSpelling() const
     {
+        if (hasSourceRanges())
+            return UnownedStringSlice(getSourceSpellingStart(), getSourceSpellingLength());
         return m_object ? m_object->m_raw->getPhysicalSpelling() : UnownedStringSlice();
     }
+    /// Returns the spelling after removing escaped newlines. The slice may be unterminated.
     UnownedStringSlice getLogicalSpelling() const
     {
-        return m_object ? m_object->m_raw->getLogicalSpelling() : UnownedStringSlice();
+        if (m_storage == Storage::Pooled)
+            return m_object ? m_object->m_raw->getLogicalSpelling() : UnownedStringSlice();
+        if (m_storage == Storage::IndexedScrubbedSource)
+            return m_sourceBlock->payloads[m_sourceSlot].scrubbed->logical;
+        return getPhysicalSpelling();
     }
+
     Index getPhysicalSpellingLength() const { return getPhysicalSpelling().getLength(); }
     Index getLogicalSpellingLength() const { return getLogicalSpelling().getLength(); }
     bool hasLogicalSpelling() const { return getLogicalSpellingLength() != 0; }
 
     /// Returns the raw lexeme's name if one was supplied, or `nullptr`.
-    Name* getNameOrNull() const { return m_object ? m_object->m_raw->getNameOrNull() : nullptr; }
+    Name* getNameOrNull() const
+    {
+        if (m_storage == Storage::IndexedSource)
+            return m_sourceBlock->payloads[m_sourceSlot].name;
+        if (m_storage == Storage::IndexedScrubbedSource)
+            return m_sourceBlock->payloads[m_sourceSlot].scrubbed->name;
+        return m_object ? m_object->m_raw->getNameOrNull() : nullptr;
+    }
 
     /// Returns the same nullable name as `getNameOrNull()`.
     Name* getName() const { return getNameOrNull(); }
@@ -225,7 +279,7 @@ struct Token
                                : SourceRange();
     }
 
-    /// Returns a token with the same location and shared record and with the supplied flags.
+    /// Returns the same occurrence with new logical whitespace flags.
     Token withFlags(TokenFlags flags) const
     {
         auto token = *this;
@@ -254,10 +308,41 @@ private:
     friend class TokenPool;
     friend struct TokenReader;
 
+    enum class Storage : uint8_t
+    {
+        Pooled,
+        IndexedSource,
+        IndexedScrubbedSource,
+    };
+
+    bool hasSourceRanges() const { return m_storage != Storage::Pooled; }
+    // Subtracting the view's starting location gives the spelling's byte
+    // offset. Macro replay can change the flags without changing that offset.
+    uint32_t getSourceOffset() const { return m_loc.getRaw() - m_sourceBlock->startLoc.getRaw(); }
+    const char* getSourceSpellingStart() const { return m_sourceBlock->begin + getSourceOffset(); }
+    Index getSourceSpellingLength() const { return m_sourceBlock->spellingLengths[m_sourceSlot]; }
+    Index getSourceLeadingLength() const
+    {
+        return getSourceOffset() - m_sourceBlock->splits[m_sourceSlot];
+    }
+    Index getSourceTrailingLength() const
+    {
+        const auto spellingEnd = getSourceOffset() + m_sourceBlock->spellingLengths[m_sourceSlot];
+        return m_sourceBlock->splits[m_sourceSlot + 1] - spellingEnd;
+    }
+
     static Token getUnbackedEndOfFile();
-    const TokenObj* m_object = nullptr;
+    union
+    {
+        const TokenObj* m_object = nullptr;
+        const SourceTokenBlock* m_sourceBlock;
+    };
     SourceLoc m_loc;
     TokenFlags m_flags = 0;
+    Storage m_storage = Storage::Pooled;
+    // Lookahead can test the kind without reading either form of backing storage.
+    TokenType m_kind = TokenType::Unknown;
+    SourceTokenBlock::SlotIndex m_sourceSlot = 0;
 };
 
 #include "slang-token-types.h"
@@ -357,15 +442,16 @@ public:
 
     /// Returns the raw lexeme with the location and flags from `token`.
     ///
-    /// A token with an owner must belong to this pool. For a nonempty token,
-    /// the result shares the raw lexeme record. For an empty token, the result is empty.
+    /// Requires a token owned by this pool, or an occurrence with no pool.
+    /// For a token backed by source ranges, this call interns the raw lexeme.
     RawToken materializeRawToken(Token token);
 
     /// Returns the trivia attached before the raw lexeme of `token`.
     ///
-    /// A token with an owner must belong to this pool. The result is a view
-    /// into storage that remains valid for the life of the pool. An empty
-    /// token or an EOF without a pool has no trivia.
+    /// A token with an owner must belong to this pool. A token without a pool
+    /// has no trivia. For a token backed by byte ranges, each nonempty result
+    /// scans the trivia and allocates an array of interned lexemes in this pool.
+    /// The array remains valid for the life of the pool.
     TriviaList materializeLeadingTrivia(Token token);
 
     /// Returns the trivia attached after the raw lexeme of `token`.
@@ -414,9 +500,93 @@ public:
     Token splitRightShift(OpRshToken token);
 
 private:
+    friend struct Lexer;
+
+    /// Retains the input bytes and interned names used by tokens from one scan.
+    ///
+    /// `blob` holds the decoded bytes used by the lexer. If supplied, `namePool`
+    /// can continue adding names to its dictionary after this call.
+    void retainSource(ISlangBlob* blob, const NamePool* namePool);
+
+    /// Copies a spelling with escaped newlines removed into the token pool.
+    UnownedStringSlice storeScrubbedSpelling(UnownedStringSlice spelling);
+
+    /// Allocates a block with its first split at `leadingStart`.
+    ///
+    /// `begin` and `startLoc` identify byte zero of the input view.
+    SourceTokenBlock* createSourceTokenBlock(
+        const char* begin,
+        SourceLoc startLoc,
+        const char* leadingStart);
+
+    /// Stores a token in `slot` and records the end of its trailing trivia.
+    ///
+    /// The pool wrote this slot's first split when it opened the block or
+    /// finished the preceding slot. `clusterEnd`
+    /// becomes the first split of the following slot if the block has room.
+    /// The physical spelling must be within these splits. The pool must own
+    /// any scrubbed spelling because the lexer reuses its scratch buffer.
+    Token createIndexedSourceToken(
+        SourceTokenBlock& block,
+        UInt slot,
+        TokenType kind,
+        SourceLoc loc,
+        TokenFlags flags,
+        UnownedStringSlice physical,
+        UnownedStringSlice logical,
+        Name* name,
+        const char* clusterEnd);
+
+    const IndexedScrubbedSpelling* createIndexedScrubbedSpelling(
+        UnownedStringSlice logical,
+        Name* name);
+
+    /// Reconstructs trivia from source when a client requests its individual lexemes.
+    TriviaList readSourceTrivia(UnownedStringSlice spelling, SourceLoc loc);
+
     struct Impl;
     Impl* m_impl;
 };
+
+SLANG_FORCE_INLINE Token TokenPool::createIndexedSourceToken(
+    SourceTokenBlock& block,
+    UInt slot,
+    TokenType kind,
+    SourceLoc loc,
+    TokenFlags flags,
+    UnownedStringSlice physical,
+    UnownedStringSlice logical,
+    Name* name,
+    const char* clusterEnd)
+{
+    SLANG_ASSERT(block.pool == this);
+    SLANG_ASSERT(slot < SourceTokenBlock::kCapacity);
+    SLANG_ASSERT(physical.begin() == block.begin + (loc.getRaw() - block.startLoc.getRaw()));
+    SLANG_ASSERT(block.begin + block.splits[slot] <= physical.begin());
+    SLANG_ASSERT(physical.end() <= clusterEnd);
+    block.splits[slot + 1] = uint32_t(clusterEnd - block.begin);
+    block.spellingLengths[slot] = uint32_t(physical.getLength());
+
+    Token token;
+    token.m_sourceBlock = &block;
+    token.m_sourceSlot = SourceTokenBlock::SlotIndex(slot);
+    token.m_loc = loc;
+    token.m_flags = flags;
+    token.m_kind = kind;
+    // The lexer uses the physical slice itself when no splice was removed.
+    // A scrubbed spelling has separate storage in the arena.
+    if (physical.begin() == logical.begin())
+    {
+        block.payloads[slot].name = name;
+        token.m_storage = Token::Storage::IndexedSource;
+    }
+    else
+    {
+        block.payloads[slot].scrubbed = createIndexedScrubbedSpelling(logical, name);
+        token.m_storage = Token::Storage::IndexedScrubbedSource;
+    }
+    return token;
+}
 
 } // namespace Slang
 
