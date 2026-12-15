@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=diag): -target spirv -skip-spirv-validation
+//TEST:SIMPLE(diag=diag): -target spirv
 
 // Regression test for #9435: only `uint` (points), `uint2` (lines)
 // and `uint3` (triangles) are valid `OutputIndices` element shapes.

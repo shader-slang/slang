@@ -78,12 +78,11 @@ List<TextRange> extractFormattingExclusionRanges(UnownedStringSlice text)
     auto sourceView = manager.createSourceView(sourceFile, nullptr, SourceLoc());
     DiagnosticSink sink;
     NamePool namePool;
-    MemoryArena memory;
-    memory.init(1 << 16);
-    lexer.initialize(sourceView, &sink, &namePool, &memory);
+    TokenPool tokenPool;
+    lexer.initialize(sourceView, &sink, &namePool, &tokenPool);
     for (;;)
     {
-        auto headerToken = lexer.lexToken();
+        auto headerToken = lexer.readLexeme();
         if (headerToken.getTypeTag() == TokenType::EndOfFile)
             break;
         if (headerToken.getTypeTag() != TokenType::Identifier ||
@@ -94,11 +93,11 @@ List<TextRange> extractFormattingExclusionRanges(UnownedStringSlice text)
 
         // We have found a spirv-asm block, now find the end of it.
         int braceCounter = 0;
-        Token endToken;
-        Token startToken;
+        Lexeme endToken;
+        Lexeme startToken;
         for (;;)
         {
-            auto token = lexer.lexToken();
+            auto token = lexer.readLexeme();
             if (token.getTypeTag() == TokenType::EndOfFile)
                 break;
             switch (token.getTypeTag())

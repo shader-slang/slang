@@ -1,0 +1,670 @@
+result code = 0
+standard error = {
+}
+standard output = {
+  init 70
+  made 70
+  use id 70
+  deinit 70
+  init 71
+  made 71
+  use id 71
+  deinit 71
+  init 72
+  made 72
+scope end
+  init 1
+  init 2
+  work
+  deinit 2
+  deinit 1
+defer
+  init 1
+  init 2
+  work
+  defer B
+  deinit 2
+  defer A
+  deinit 1
+return operand
+  init 1
+  deinit 1
+  deinitializers before the return: 0, after: 1
+returned variable
+  init 1
+  made 1
+  work
+  deinit 1
+assignment
+  init 1
+  before assignment
+  init 2
+  deinit 1
+  after assignment
+  init 3
+  deinit 2
+  after parenthesized assignment
+  deinit 3
+assignment from variable
+  init 1
+  init 2
+  before assignment
+  deinit 1
+  after assignment
+  after self assignment
+  deinit 2
+partial assignment
+  init 1
+  init 2
+  init 3
+  init 4
+  before assignment
+  init 5
+  deinit 2
+  init 6
+  deinit 3
+  after assignment
+  deinit 6
+  deinit 4
+  deinit 1
+  deinit 5
+optional
+  work
+  after none
+  init 1
+  init 2
+  work
+  deinit 1
+  after none
+  deinit 2
+assignment in branches
+  init 1
+  init 2
+  deinit 1
+  deinit 2
+  deinitializers before the read: 1
+  init 1
+  init 3
+  deinit 1
+  deinit 3
+  deinitializers before the read: 1
+copies
+  init 1
+  inner work
+  outer work
+  deinit 1
+stored value
+  deinit watcher 1, global 2, field 0
+  after global assignment
+  deinit watcher 2, global 0, field 0
+  after global none
+  deinit watcher 3, global 0, field 4
+  after field assignment
+  deinit watcher 4, global 0, field 0
+  after field none
+nested scopes
+  init 1
+  init 2
+  inner work
+  deinit 2
+  outer work
+  init 10
+  deinit 10
+  init 11
+  iteration 1
+  deinit 11
+  init 12
+  iteration 2
+  deinit 12
+  after loop
+  deinit 1
+early return
+  init 1
+  init 2
+  init 3
+  deinit 3
+  deinit 2
+  deinit 1
+  init 1
+  init 2
+  not early
+  deinit 2
+  init 4
+  deinit 4
+  deinit 1
+for initializer
+  init 5
+  body 5
+  init 6
+  deinit 5
+  body 6
+  init 7
+  deinit 6
+  deinit 7
+  after loop
+if let
+  init 1
+  has 1
+  deinit 1
+  after if
+  none
+  after if
+while and switch
+  init 20
+  deinit 20
+  init 21
+  deinit 21
+  after while
+  init 30
+  case 0
+  deinit 30
+  after switch
+  init 20
+  deinit 20
+  init 21
+  deinit 21
+  after while
+  init 31
+  default
+  deinit 31
+  after switch
+inlined callee
+  init 40
+  callee work
+  deinit 40
+  caller work
+throw
+  init 1
+  init 2
+  not thrown
+  deinit 2
+  defer
+  deinit 1
+  init 1
+  init 2
+  deinit 2
+  defer
+  deinit 1
+  caught
+do catch
+  init 3
+  not thrown
+  deinit 3
+  after do
+  init 3
+  init 4
+  caught
+  deinit 4
+  deinit 3
+  after do
+temporaries
+  init 1
+  use 1
+  deinit 1
+  after call
+  init 5
+  made 5
+  use 5
+  deinit 5
+  after call with the result of a call
+  init 2
+  made 2
+  deinit 2
+  after ignored result
+  init 3
+  made 3
+  deinit 3
+  after method call 3
+  init 4
+  made 4
+  deinit 4
+  in body
+temporaries until the end of the full expression
+  init 1
+  made 1
+  use id 1
+  deinit 1
+  after field of a temporary
+  init 7
+  use id 7
+  deinit 7
+  after field of a new object
+  init 8
+  init 9
+  use id 9
+  deinit 9
+  deinit 8
+  after field of a new struct
+  init 2
+  made 2
+  init 3
+  made 3
+  use id 5
+  deinit 3
+  deinit 2
+  after two temporaries
+  init 4
+  init 5
+  use id 9
+  deinit 5
+  deinit 4
+  after property and subscript
+  init 6
+  made 6
+  in callee
+  use id 6
+  deinit 6
+  after default argument
+temporaries of initializers and assignments
+  init 1
+  made 1
+  init 2
+  made 2
+  deinit 1
+  declared 2
+  init 3
+  made 3
+  init 4
+  made 4
+  deinit 3
+  declared 4
+  init 5
+  made 5
+  init 6
+  made 6
+  deinit 4
+  deinit 5
+  assigned 6
+  init 7
+  made 7
+  use id 7
+  deinit 7
+  static 7
+  deinit 6
+  deinit 2
+temporaries of return and throw
+  init 1
+  init 2
+  made 2
+  use id 2
+  deinit 2
+  init 5
+  made 5
+  use id 5
+  deinit 5
+  deferred
+  deinit 1
+  returned 2
+  init 3
+  init 4
+  made 4
+  error for 4
+  deinit 4
+  deinit 3
+  caught
+  error of 7
+  caught
+temporaries of conditions
+  init 1
+  made 1
+  use id 1
+  deinit 1
+  if body
+  init 10
+  made 10
+  use id 10
+  deinit 10
+  while body
+  init 11
+  made 11
+  use id 11
+  deinit 11
+  do body
+  init 20
+  made 20
+  use id 20
+  deinit 20
+  init 30
+  made 30
+  use id 30
+  deinit 30
+  for body
+  init 1
+  made 1
+  use id 1
+  deinit 1
+  init 31
+  made 31
+  use id 31
+  deinit 31
+  init 40
+  made 40
+  use id 40
+  deinit 40
+  case
+temporaries of conditional operands
+  init 1
+  made 1
+  use id 1
+  deinit 1
+  after ?:
+  init 2
+  made 2
+  use id 2
+  use id 3
+  deinit 2
+  in body
+  after &&
+  in body
+  after ||
+  init 5
+  made 5
+  use id 5
+  deinit 5
+  after nested ?:
+  init 7
+  use id 1
+  deinit 7
+  after optional
+  use id 0
+  init 8
+  made 8
+  use id 8
+  deinit 8
+  use id 2
+  after loop
+  use id 0
+  after ?:
+  after &&
+  init 4
+  made 4
+  use id 4
+  deinit 4
+  in body
+  after ||
+  init 6
+  made 6
+  use id 6
+  use id 6
+  deinit 6
+  after nested ?:
+  use id 0
+  after optional
+  use id 0
+  use id 1
+  use id 2
+  after loop
+  init 9
+  init 1
+  made 1
+  use id 1
+  deinit 1
+  after ?:
+  init 2
+  made 2
+  picked 2
+  use id 9
+  after ?:
+  picked 9
+  deinit 2
+  deinit 9
+temporaries and errors
+  init 3
+  made 3
+  use id 3
+  deinit 3
+  after try
+  init 1
+  made 1
+  use id 3
+  deinit 1
+  no error
+  init 3
+  made 3
+  use id 3
+  deinit 3
+  after try
+  init 1
+  made 1
+  deinit 1
+  caught
+temporaries of expand
+  init 1
+  made 1
+  init 2
+  made 2
+  init 3
+  made 3
+  use id 3
+  deinit 3
+  deinit 2
+  deinit 1
+  after ids of temporaries
+  init 1
+  made 1
+  init 2
+  made 2
+  init 3
+  made 3
+  use id 3
+  deinit 3
+  deinit 2
+  deinit 1
+  after temporaries as elements
+  use id 0
+  after ids of temporaries
+  use id 0
+  after temporaries as elements
+temporaries of aggregate types
+  init 1
+  init 2
+  use id 1
+  deinit 1
+  deinit 2
+  after struct
+  init 3
+  use id 3
+  deinit 3
+  after tuple
+  init 4
+  init 5
+  use id 5
+  deinit 4
+  deinit 5
+  after array
+  init 6
+  use id 6
+  deinit 6
+  after optional
+  init 7
+  init 8
+  use id 2
+  deinit 7
+  deinit 8
+  after nested struct
+temporaries in generic code
+  use id 4
+  use id 9
+  deinit square 3
+  deinit square 2
+  area 13
+parameters
+  init 8
+  use 8
+  after borrow
+  deinit 8
+  init 9
+  after out 9
+  replacing 9
+  init 10
+  deinit 9
+  replaced
+  after inout 10
+  deinit 10
+arguments
+  init 1
+  init 2
+  still 1
+  deinit 1
+  after call
+  deinit 2
+assigned parameters
+  init 51
+  init 52
+  init 60
+  init 61
+  init 62
+  init 63
+  end of body
+  deinit 60
+  deinit 62
+  deinit 63
+  deinit 61
+  after call
+  init 64
+  deinit 64
+  returned 64
+  init 64
+  init 65
+  deinit 65
+  deinit 64
+  returned 129
+  init 66
+  deinit 66
+  caught
+  deinit 51
+  deinit 52
+generic variables
+  area 1
+  deinit square 1
+  after assignment
+  end of body
+  deinit square 2
+  deinit square 3
+  deinit square 4
+  deinit square 9
+  after call
+  init 70
+  init 71
+  end of body
+  deinit 70
+  after replace 71
+  lock
+  critical section
+  unlock
+  after locked
+  critical section
+  after unlocked
+  deinit 71
+unassigned generic variable
+  init 72
+  init 73
+  assigned
+  chose 72
+  not assigned
+  chose 73
+  deinit 73
+  deinit 72
+interface variables
+  area 25
+  deinit square 5
+  after assignment
+  end of scope
+  deinit square 6
+  deinit square 7
+call through an interface
+  made a shape
+  deinit square 8
+  area 64
+fields
+  init 1
+  init 2
+  init 3
+  work
+  deinit owner of 1 2 3
+  deinit 1
+  deinit 2
+  deinit 3
+nested owners
+  init 10
+  init 20
+  work
+  deinit tree
+  deinit branch 1
+  deinit 10
+  deinit branch 2
+  deinit 20
+aggregate fields
+  init 1
+  init 2
+  init 3
+  init 4
+  init 5
+  init 6
+  init 7
+  init 8
+  work
+  deinit 1
+  deinit 2
+  deinit 3
+  deinit 4
+  deinit 5
+  deinit 6
+  deinit 7
+  deinit 8
+aggregate variables
+  init 1
+  init 2
+  init 3
+  init 4
+  init 5
+  init 6
+  init 7
+  work
+  deinit 6
+  deinit 7
+  deinit 3
+  deinit 4
+  deinit 5
+  deinit 1
+  deinit 2
+this in deinit
+  work
+  deinit tracked 21 42 21
+release in deinit
+  init 1
+  work
+  deinit parent of 1
+  init 101
+  deinit 1
+  deinit parent done
+  deinit 101
+chain
+  built
+  deinit link 0
+  deinit link 1
+  deinit link 2
+  deinitializers: 3
+  built
+  deinit link 0
+  deinit link 1
+  deinit link 2
+  deinitializers: 200000
+COM reference
+  value 7
+  deinit counter 7
+COM field
+  work
+  deinit counter 8
+global variables
+  id of the temporary: 70
+  conditional operand: 1
+  the second variable keeps the object alive
+  deinit 72
+live objects: 0
+cycle
+live objects: 2
+global
+  init 99
+live objects: 3
+}

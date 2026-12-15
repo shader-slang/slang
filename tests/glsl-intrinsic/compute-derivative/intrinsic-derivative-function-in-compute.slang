@@ -39,7 +39,8 @@
 // CHECK_GLSL_QUAD_F-NOT: GL_NV_compute_shader_derivatives
 // CHECK_GLSL_QUAD_F-NOT: layout(derivative_group_quadsNV)
 
-//TEST:SIMPLE_EX(filecheck=CHECK_HLSL_F): -lang glsl tests/glsl-intrinsic/compute-derivative/intrinsic-derivative-function-in-compute.slang -stage fragment -entry computeMain -target hlsl
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3013: 'GetDimensions': no matching 4 parameter intrinsic method
+//TEST:SIMPLE_EX(filecheck=CHECK_HLSL_F,no-downstream-validation): -lang glsl tests/glsl-intrinsic/compute-derivative/intrinsic-derivative-function-in-compute.slang -stage fragment -entry computeMain -target hlsl
 // CHECK_HLSL_F: computeMain(
 
 buffer MyBlockName

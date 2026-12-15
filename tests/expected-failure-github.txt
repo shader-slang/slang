@@ -19,3 +19,7 @@ tests/bugs/array-size-groupshared.slang (wgpu)
 tests/bugs/generic-groupshared.slang (wgpu)
 tests/compute/groupshared.slang (wgpu)
 tests/metal/groupshared-threadlocal-same-parameter.slang (wgpu)
+# TODO(#15097): Remove the next two entries after the Vulkan SDK of the Windows
+# runners is upgraded to 1.4.335.0 or newer.
+tests/bugs/14321-struct-static-const-force-inline-uniform-arg.slang.4 (glsl)
+tests/llvm/jit-teardown-debug-info.slang (glsl)

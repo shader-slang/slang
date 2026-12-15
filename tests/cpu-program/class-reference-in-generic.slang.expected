@@ -1,0 +1,18 @@
+result code = 0
+standard error = {
+}
+standard output = {
+variable: 1 2
+loop: 3
+out parameter: 2
+struct by field: 2 1
+struct constructor: 1 2
+class constructor: 2 2 0
+array: 1 2
+variable in loop: 9
+mutating method: 2
+optional: 1
+tuple: 4
+associated type: 5
+required constructor: 12
+}

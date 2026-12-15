@@ -1008,7 +1008,7 @@ bool canTypeBeStored(IRInst* type)
     case kIROp_InterfaceType:
     case kIROp_AssociatedType:
     case kIROp_AnyValueType:
-    case kIROp_ClassType:
+    case kIROp_ClassRefType:
     case kIROp_FloatType:
     case kIROp_VectorType:
     case kIROp_CoopVectorType:

@@ -1,6 +1,6 @@
 # slang-test CI analytics
 
-The [daily CI analytics workflow](../../../../.github/workflows/ci-analytics.yml)
+The [daily CI analytics workflow](../../../../.github/workflows/nightly-ci-analytics.yml)
 collects per-case slang-test results from the latest successful merge-queue
 run with test jobs on Linux, Windows, and macOS. The workflow uses its own
 GITHUB_TOKEN to read Slang runs and the existing CI_ANALYTICS_PAT checkout

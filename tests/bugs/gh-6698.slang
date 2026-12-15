@@ -12,10 +12,12 @@ int f(int b[]) { return b.getCount(); }
 int g(int b[]) { return f(b); }
 
 uniform int unsizedParam[];
+RWStructuredBuffer<int> outputBuffer;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    g(unsizedParam); // Not OK: unsized param reaches getCount
+    // The result is used, so that dead code elimination does not remove the call to `g`.
+    outputBuffer[0] = g(unsizedParam); // Not OK: unsized param reaches getCount
 }

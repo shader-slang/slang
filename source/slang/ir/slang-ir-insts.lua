@@ -434,9 +434,31 @@ local insts = {
 			},
 			{
 				ComPtr = {
-					-- A ComPtr<T> type is treated as a opaque type that represents a reference-counted handle to a COM object.
+					-- A `ComPtr<I>` is a counted reference to an object through its COM interface
+					-- `I`. `lowerComInterfaces` makes it the type of every value of a COM
+					-- interface type on a target that counts references, and the ownership pass
+					-- inserts the `retain` and `release` of such a value.
 					struct_name = "ComPtrType",
 					operands = { { "valueType", "IRType" } },
+					hoistable = true,
+				},
+			},
+			{
+				ClassRef = {
+					-- A `ClassRef<C>` is a counted reference to an instance of the class whose
+					-- data type is `C`, and is the type of every value of that class in user
+					-- code. `C` is a `class` instruction, or the `specialize` of a generic
+					-- class before specialization.
+					struct_name = "ClassRefType",
+					operands = { { "classDataType", "IRType" } },
+					hoistable = true,
+				},
+			},
+			{
+				TempScope = {
+					-- The type of the value of `beginTempScope`, which stands for one temp scope
+					-- in the instructions that hold a value in the scope and that end it.
+					struct_name = "TempScopeType",
 					hoistable = true,
 				},
 			},
@@ -786,7 +808,15 @@ local insts = {
 				},
 			},
 			{
-				class = { struct_name = "ClassType", parent = true },
+				class = {
+					-- The declaration of a class, which holds the `field` instructions that
+					-- lay out the data of one instance. The type of a value that refers to
+					-- an instance is `ClassRef` of this instruction, never the instruction
+					-- itself, because an instance lives on the heap and is not a value that
+					-- code can hold or copy.
+					struct_name = "ClassDataType",
+					parent = true,
+				},
 			},
 			{ interface = { struct_name = "InterfaceType", global = true } },
 			{
@@ -1095,35 +1125,77 @@ local insts = {
 			operands = { { "param", "IRGlobalGenericParam" }, { "val", "IRInst" } },
 		},
 	},
-	-- `allocObj` allocates an instance of the class that is its type and returns a reference to
-	-- it. The new object has a reference count of one, which the result owns, and all of its
-	-- fields are zero, so every reference in it is null. A back end has to allocate the object in
-	-- that state, because the ownership pass does not initialize the fields: the first store to a
-	-- field releases the null it overwrites, and the destroy function of the class releases a
-	-- field that was never assigned.
+	-- `allocObj` allocates an instance of a class and returns a reference to it, so its type is
+	-- the `ClassRef` of that class. The new object has a reference count of one, which the result
+	-- owns, and all of its fields are zero, so every reference in it is null. A back end has to
+	-- allocate the object in that state, because the ownership pass does not initialize the
+	-- fields: the first store to a field releases the null it overwrites, and the destroy
+	-- function of the class releases a field that was never assigned.
 	{ allocObj = {} },
-	-- Explicit reference counting of class instances. The ownership pass
+	-- Explicit reference counting of class instances and COM objects. The ownership pass
 	-- (slang-ir-explicit-ownership.cpp) inserts these instructions, so every back end executes the
 	-- same reference-count operations instead of deriving its own.
 	--
-	-- The operand of `retain` and `release` is a class reference, or an aggregate (a struct, an
-	-- array or a tuple) that holds class references, in which case the instruction applies to
+	-- The operand of `retain` and `release` is a counted reference, which is a class reference
+	-- (`ClassRef`) or a reference to a COM interface (`ComPtr`), or an aggregate (a struct, an
+	-- array or a tuple) that holds counted references, in which case the instruction applies to
 	-- every reference in the aggregate. `expandAggregateOps` rewrites the aggregate form into
 	-- instructions on single references, so a back end implements only that form. A null
-	-- reference is ignored. An undefined value of such a type (`Poison` or
-	-- `LoadFromUninitializedMemory`) is the all-zero value by convention, so every reference in
-	-- it is null.
+	-- reference is ignored. Every reference in the operand has a defined value: the ownership
+	-- pass replaces each undefined value (`Poison` or `LoadFromUninitializedMemory`) and each
+	-- `DefaultConstruct` of such a type with a value whose references are null.
 	--
-	-- `retain(value)` adds one reference to each object that `value` refers to.
+	-- `retain(value)` adds one reference to each object that `value` refers to. For a reference
+	-- to a COM interface it calls `addRef` of the interface.
 	{ retain = { operands = { { "value" } } } },
 	-- `release(value)` drops one reference to each object that `value` refers to. When that was
-	-- the last reference to an object, it runs the destroy function that
-	-- `ObjectDestroyFunctionDecoration` names on the object's class.
+	-- the last reference to an instance of a class, it runs the destroy function that
+	-- `ObjectDestroyFunctionDecoration` names on the object's class. For a reference to a COM
+	-- interface it calls `release` of the interface, and the object decides what that does.
 	{ release = { operands = { { "value" } } } },
 	-- `freeObject(value)` returns the storage of an object whose last reference was released to
 	-- the allocator. It appears only in the destroy function that the front end generates for a
 	-- class. The ownership pass inserts the releases of the object's fields in front of it.
 	{ freeObject = { operands = { { "value" } } } },
+	-- `beginDeinit(object)` and `endDeinit(object)` enclose the call of the deinitializer in the
+	-- destroy function that the front end generates for a class that declares `__deinit`; the
+	-- destroy function of any other class has neither. The destroy function runs when the
+	-- count of `object` has dropped to zero. `beginDeinit` sets the count to one, so that the
+	-- deinitializer can retain and release `this` without destroying the object a second time.
+	-- `endDeinit` checks that the count is one again. Any other count means that the deinitializer
+	-- stored a reference to `this` somewhere that outlives it, which is a run-time error:
+	-- `endDeinit` reports it and does not return, so the object is never freed.
+	{ beginDeinit = { operands = { { "object" } } } },
+	{ endDeinit = { operands = { { "object" } } } },
+	-- `keepAliveUntilHere(value)` marks the earliest point at which the references that `value`
+	-- holds may be released. Lowering emits it where a local variable that can hold a class
+	-- reference goes out of scope or is assigned, because scopes are no longer known when the
+	-- ownership pass decides where each value is released. A variable whose type is a generic
+	-- parameter or an interface can hold one after specialization, so `value` need not hold a
+	-- reference. The instruction changes no count and generates no code: the ownership pass
+	-- treats it as a use of `value` and then removes it. A target that cannot represent class
+	-- instances removes the instruction right after linking (`removeLifetimeMarkers`), so no
+	-- back end sees it.
+	{ keepAliveUntilHere = { operands = { { "value" } } } },
+	-- A temp scope keeps the temporaries of one full expression alive until the expression has
+	-- been evaluated: in `useHandle(makeFile().handle)` the file is closed after `useHandle` has
+	-- returned. Lowering emits `beginTempScope` where a full expression begins,
+	-- `holdLifetimeInTempScope(scope, value)` right after each `value` that the expression
+	-- creates and that no variable holds, such as the result of a call, and `endTempScope(scope)`
+	-- where the expression has been evaluated. `value` may have any type, and a hold may sit in
+	-- a block that runs only on some paths, or in the pattern of an `expand`, which
+	-- specialization copies once for each element of the pack.
+	--
+	-- A scope keeps the references that each held `value` has at its hold alive until
+	-- `endTempScope`, which releases them, the ones of the last hold first. A path that leaves
+	-- the expression without reaching `endTempScope`, as a call that throws does, releases them
+	-- where it leaves. Once the types are specialized, `materializeTempScopes` gives every such
+	-- reference a variable of its own that starts out null, and removes the three instructions.
+	-- A target that cannot represent class instances removes them right after linking
+	-- (`removeLifetimeMarkers`). No back end sees them either way.
+	{ beginTempScope = {} },
+	{ holdLifetimeInTempScope = { operands = { { "scope" }, { "value" } } } },
+	{ endTempScope = { operands = { { "scope" } } } },
 	{ globalValueRef = { operands = { { "value" } } } },
 	{ makeUInt64 = { operands = { { "low" }, { "high" } } } },
 	{ makeVector = {} },
@@ -1141,6 +1213,18 @@ local insts = {
 	},
 	{ makeArray = {} },
 	{ makeArrayFromElement = { operands = { { "element" } } } },
+	-- `generateComposite(elementFunc[, funcThis])` produces the composite value whose element at
+	-- index `i` is `elementFunc(funcThis, i)`, or `elementFunc(i)` when there is no `funcThis`.
+	-- The calls are made in index order. The result is an array for now; vectors and matrices
+	-- still build their result with a loop in the `slang.functional` module.
+	-- `lowerGenerateAndMapComposite` turns the instruction into a loop before specialization.
+	{ generateComposite = { min_operands = 1 } },
+	-- `mapComposite(composite, elementFunc[, funcThis])` produces the composite value whose
+	-- element at index `i` is `elementFunc(funcThis, composite[i])`, or `elementFunc(composite[i])`
+	-- when there is no `funcThis`. The calls are made in index order, and the result has as many
+	-- elements as `composite`. Both are arrays for now, as for `generateComposite`.
+	-- `lowerGenerateAndMapComposite` turns the instruction into a loop before specialization.
+	{ mapComposite = { min_operands = 2 } },
 	{ makeCoopVector = {} },
 	{ makeCoopVectorFromValuePack = { operands = { { "valuePack" } } } },
 	{ makeCoopMatrixFromScalar = {} },
@@ -1352,14 +1436,6 @@ local insts = {
 	{ getNativeStr = { operands = { { "stringValue" } } } },
 	-- Make String from a NativeString.
 	{ makeString = { operands = { { "nativeStringValue" } } } },
-	-- Get a native ptr from a ComPtr or RefPtr
-	{ getNativePtr = { operands = { { "elementType" } } } },
-	-- Get a write reference to a managed ptr var (operand must be Ptr<ComPtr<T>> or Ptr<RefPtr<T>>).
-	{ getManagedPtrWriteRef = { operands = { { "ptrToManagedPtr" } } } },
-	-- Attach a managedPtr var to a NativePtr without changing its ref count.
-	{ ManagedPtrAttach = { operands = { { "ptrValue" } } } },
-	-- Attach a managedPtr var to a NativePtr without changing its ref count.
-	{ ManagedPtrDetach = { operands = { { "ptrValue" } } } },
 	-- "Subscript" an image at a pixel coordinate to get pointer
 	{ imageSubscript = { operands = { { "image" }, { "coord" }, { "sampleCoord", optional = true } } } },
 	-- Load from an Image.
@@ -1879,6 +1955,13 @@ local insts = {
 			},
 			{ loopControl = { struct_name = "LoopControlDecoration", operands = { { "modeOperand", "IRConstant" } } } },
 			{ loopMaxIters = { struct_name = "LoopMaxItersDecoration", min_operands = 1 } },
+			-- A `loopIndependentIterations` decoration on a `loop` states that no iteration uses a value
+			-- that another iteration computes: the loop carries only its induction variable from one
+			-- iteration to the next, and each iteration stores only to memory that no other iteration
+			-- accesses. A function that the loop body calls can still have side effects of its own.
+			-- The loop unrolling pass unrolls such a loop when it runs a constant number of at most 8
+			-- iterations.
+			{ loopIndependentIterations = { struct_name = "LoopIndependentIterationsDecoration" } },
 			{
 				loopExitPrimalValue = {
 					struct_name = "LoopExitPrimalValueDecoration",
@@ -2527,12 +2610,25 @@ local insts = {
 			},
 			{
 				HoldsClassReference = {
-					-- Marks a struct field key, or an `out` parameter, whose type holds a class
-					-- reference, optional or required (`getHeldClassReferenceKind`).
-					-- Uninitialized storage is neither `none` nor a reference to an object, so
-					-- `checkClassReferenceInitialization` requires every constructor to
-					-- initialize such a field and every function to assign such a parameter.
+					-- States that a part of a struct field, an `out` parameter or a local
+					-- variable holds a class reference, whether or not the reference is
+					-- wrapped in `Optional<>`. The operands are the keys of the fields that
+					-- lead from the decorated field, parameter or variable to the part, and
+					-- there are none when the part is all of it: a variable
+					-- `Pair<Counter> pair;` has one decoration for `first` and one for
+					-- `second`. `checkClassReferenceInitialization` uses the decorations to
+					-- require that each such part is assigned before it is read.
 					struct_name = "HoldsClassReferenceDecoration",
+				},
+			},
+			{
+				MayHoldClassReference = {
+					-- States the same as `HoldsClassReference` about a part whose type holds a
+					-- class reference only for some type arguments, such as `T` or
+					-- `Optional<T>`. A read of such a part before it is assigned is an error
+					-- only in the specializations in which the part does hold a class
+					-- reference.
+					struct_name = "MayHoldClassReferenceDecoration",
 				},
 			},
 			{
@@ -2774,7 +2870,8 @@ local insts = {
 			},
 			{
 				ObjectDestroyFunctionDecoration = {
-					-- Names the function that releases the fields of an instance of the decorated class
+					-- Names the function that destroys an instance of the decorated class: it runs the
+					-- deinitializer of the class, if there is one, releases the fields of the instance
 					-- and frees its storage. `release` calls it when an object's last reference is
 					-- dropped. The function is a member that semantic checking adds to the class, so a
 					-- module that imports the class links to the function of the module that defines
@@ -3362,6 +3459,14 @@ local insts = {
 		-- even after the TaggedUnionType itself has been replaced.
 		operands = { { "ptr" }, { "witnessTableSet" }, { "typeSet" } }
 	} }, 
+	{ CastTaggedUnionToInterface = {
+		-- Convert a tagged-union value with a known set to a value of an interface type.
+		-- Operands: (val, witnessTableSet)
+		-- The type of the instruction is the interface type. The witness table set is
+		-- carried here so that it is available during lowering, even after the
+		-- TaggedUnionType of the value has been replaced.
+		operands = { { "val" }, { "witnessTableSet" } }
+	} },
 	{ GetTagForSuperSet = {
 		-- Translate a tag from a set to its equivalent in a super-set
 		--
@@ -3598,6 +3703,25 @@ local insts = {
 		--
 		-- Parameters: IRCapabilitySet
 		operands = { { "capabilitySet", "IRCapabilitySet" } },
+	} },
+	{ DeferredClassReferenceCheck = {
+		-- Stands in front of an instruction that uses a part of some storage on a path that does
+		-- not assign it, which is an error only where that part holds a class reference.
+		-- `checkClassReferenceInitialization` emits it for storage whose type depends on a type
+		-- parameter, and `checkSpecializedClassReferenceInitialization` reports and removes it
+		-- after specialization. It is an instruction in the body, as `StaticAssert` is, so that
+		-- specialization and inlining clone it with the code it is about, and so that it goes
+		-- away with a block that specialization makes unreachable.
+		--
+		-- `storageType` is the type of the value that the storage holds, and the operands after
+		-- `typeNameOperand` are the keys of the fields that lead from such a value to the part.
+		-- The other operands say which diagnostic is reported, at the location of the instruction.
+		operands = {
+			{ "storageType", "IRType" },
+			{ "violationKindOperand", "IRIntLit" },
+			{ "nameOperand", "IRStringLit" },
+			{ "typeNameOperand", "IRStringLit" },
+		},
 	} },
 
 	-- Constexpr arithmetic ops. These are hoistable variants of the regular

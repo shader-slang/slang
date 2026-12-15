@@ -2,20 +2,22 @@
 //TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=IR_VARIABLE):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=IR_FIELD):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
+//TEST:SIMPLE(filecheck=IR_ARRAY):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
+//TEST:SIMPLE(filecheck=IR_FOLD):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
 //TEST:SIMPLE(filecheck=EXPAND):-target host-cpp -stage compute -entry computeMain -dump-ir-after expandAggregateOps
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
 
 // Checks the shape of the reference counting that the compiler produces, namely where the
 // destroy function of a class comes from, which retains and releases the ownership pass and
-// the folding pass leave out, how the ones on aggregates are expanded, and that the generated
-// C++ gives an undefined reference the value null.
+// the folding pass leave out, how the ones on aggregates are expanded, and that a reference
+// without a defined value is an explicit null in the IR and in the generated C++.
 // `class-reference-counting.slang` checks that the counts balance when the code runs.
 //
-// A variable whose type holds a class reference needs an initializer, so the cases about a
-// variable without a value are generic functions: a variable of a type parameter needs none,
-// because the type argument may hold no reference. Where the specialization of a generic
-// function lands among the other functions of the dump is incidental, so each of those cases
-// is checked with a prefix of its own (`IR_VARIABLE`, `IR_FIELD`).
+// A variable may be declared without an initializer, and the function only has to assign it
+// before it reads it. The cases about such a variable are generic functions, and where the
+// specialization of a generic function lands among the other functions of the dump is
+// incidental, so each of those cases is checked with a prefix of its own (`IR_VARIABLE`,
+// `IR_FIELD`, `IR_ARRAY`, `IR_FOLD`).
 
 class Node
 {
@@ -63,7 +65,7 @@ struct Holder
 //
 // EXPAND-LABEL: nameHint("makeHolder")
 // EXPAND: [[RESULT:%[0-9a-zA-Z_]+]]{{.*}}: %Holder{{.*}}= load(
-// EXPAND-NEXT: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: %Node{{.*}}= get_field([[RESULT]], %node)
+// EXPAND-NEXT: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= get_field([[RESULT]], %node)
 // EXPAND-NEXT: retain([[NODE]])
 [noinline]
 Holder makeHolder(int value)
@@ -131,11 +133,11 @@ void replaceValue<T>(inout T value, T replacement)
 // and nothing is loaded or released for that store.
 //
 // IR_VARIABLE-LABEL: nameHint("assignVariable")
-// IR_VARIABLE-NOT: LoadFromUninitializedMemory
 // IR_VARIABLE: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
+// IR_VARIABLE-NOT: <ptr>
 // IR_VARIABLE-NOT: load(
 // IR_VARIABLE-NOT: release(
-// IR_VARIABLE: store([[VARIABLE]],
+// IR_VARIABLE: store([[VARIABLE]], %first)
 // IR_VARIABLE-NEXT: call %replaceValue
 [noinline]
 T assignVariable<T>(T first, T second)
@@ -172,25 +174,88 @@ struct Carrier<T>
     int count;
 }
 
-// A variable that is written field by field is read before any store to the whole variable.
-// It starts out with an undefined value, which holds no references by convention, so the store
-// to its field releases a null.
+// A variable whose fields are all assigned before anything reads it is initialized by one
+// store of the whole value (`foldFieldwiseInitialization`), so it needs no initial value, and
+// nothing is loaded or released for the assignments.
 //
-// IR_FIELD-LABEL: nameHint("assignField")
-// IR_FIELD: [[UNDEFINED:%[0-9a-zA-Z_]+]]{{.*}}: %Carrier{{.*}}= LoadFromUninitializedMemory
-// IR_FIELD: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
-// IR_FIELD-NEXT: store([[VARIABLE]], [[UNDEFINED]])
-// IR_FIELD: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: %Node{{.*}}= load(
-// IR_FIELD-NEXT: store(
-// IR_FIELD-NEXT: release([[OLD]])
+// IR_FOLD-LABEL: nameHint("initializeByField")
+// IR_FOLD: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
+// IR_FOLD-NOT: <ptr>
+// IR_FOLD-NOT: load(
+// IR_FOLD: [[VALUE:%[0-9a-zA-Z_]+]]{{.*}}: %Carrier{{.*}}= makeStruct(%item{{[0-9]*}}, 2 : Int)
+// IR_FOLD-NEXT: store([[VARIABLE]], [[VALUE]])
+// IR_FOLD-NOT: release(
+// IR_FOLD: call %replaceValue
 [noinline]
-int assignField<T>(T item, T replacement)
+int initializeByField<T>(T item, T replacement)
 {
     Carrier<T> carrier;
     carrier.item = item;
     carrier.count = 2;
     replaceValue(carrier, Carrier<T>(replacement, 7));
     return carrier.count;
+}
+
+// A variable whose fields are assigned on different paths stays a variable that is written
+// field by field. It starts out with the default value of its type, whose reference is null,
+// so the store to its field releases a null.
+//
+// IR_FIELD-LABEL: nameHint("assignField")
+// IR_FIELD: [[DEFAULT:%[0-9a-zA-Z_]+]]{{.*}}: %Carrier{{.*}}= makeStruct(<ptr>, 0 : Int)
+// IR_FIELD: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
+// IR_FIELD-NEXT: store([[VARIABLE]], [[DEFAULT]])
+// IR_FIELD: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= load(
+// IR_FIELD-NEXT: store(
+// IR_FIELD-NEXT: release([[OLD]])
+[noinline]
+int assignField<T>(T item, T replacement, bool flag)
+{
+    Carrier<T> carrier;
+    carrier.count = 2;
+    if (flag)
+        carrier.item = item;
+    else
+        carrier.item = replacement;
+    replaceValue(carrier, Carrier<T>(replacement, 7));
+    return carrier.count;
+}
+
+// A struct with an array that is too long for its default value to list every element. Like
+// `Carrier`, it holds class references only for some type arguments.
+struct Table<T>
+{
+    T slots[40];
+    int count;
+}
+
+// The fields of the variable are assigned on different paths, so it starts out with the default
+// value of its type, like `carrier` in `assignField`, and the store to `slots` releases the
+// forty nulls of that value. The null references of a long array come from a generated function,
+// whose loop stores a null into each element, so the variable gets them with one call instead of
+// a `makeArray` that lists forty nulls.
+//
+// IR_ARRAY-LABEL: nameHint("assignSlots")
+// IR_ARRAY: [[SLOTS:%[0-9a-zA-Z_]+]]{{.*}}: Array(ClassRef(%Node), 40 : Int){{.*}}= call %{{.*}}defaultConstructArray
+// IR_ARRAY-NEXT: [[DEFAULT:%[0-9a-zA-Z_]+]]{{.*}}: %Table{{.*}}= makeStruct([[SLOTS]], 0 : Int)
+// IR_ARRAY: [[VARIABLE:%[0-9a-zA-Z_]+]]{{.*}}= var
+// IR_ARRAY-NEXT: store([[VARIABLE]], [[DEFAULT]])
+//
+// IR_ARRAY-LABEL: nameHint("_defaultConstructArray")
+// IR_ARRAY: [[ARRAY:%[0-9a-zA-Z_]+]]{{.*}}: Ptr(Array(ClassRef(%Node), 40 : Int)){{.*}}= var
+// IR_ARRAY-NEXT: loop(
+// IR_ARRAY: cmpLT({{.*}}, 40 : Int)
+// IR_ARRAY: [[SLOT:%[0-9a-zA-Z_]+]]{{.*}}= getElementPtr([[ARRAY]],
+// IR_ARRAY-NEXT: store([[SLOT]], <ptr>)
+// IR_ARRAY: [[RESULT:%[0-9a-zA-Z_]+]]{{.*}}= load([[ARRAY]])
+// IR_ARRAY-NEXT: return_val([[RESULT]])
+[noinline]
+int assignSlots<T>(T slots[40], bool flag)
+{
+    Table<T> table;
+    table.count = 2;
+    if (flag)
+        table.slots = slots;
+    return table.count;
 }
 
 // The variable `holder` holds the node while `bumpNode` runs, and `bumpNode` cannot reach the
@@ -217,7 +282,7 @@ int readHeldNode()
 //
 // IR-LABEL: nameHint("readReplacedNode")
 // IR: call %replaceNode
-// IR: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: %Node{{.*}}= load(
+// IR: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= load(
 // IR-NEXT: retain([[NODE]])
 // IR-NOT: release(
 // IR: call %bumpAndReplaceNode
@@ -272,16 +337,25 @@ class Owner : IOwner
     }
 }
 
-// The generated C++ holds a COM reference in a `ComPtr`, whose assignment releases the reference
-// it overwrites. The store to `slot` can therefore destroy the owner and release its node, so
-// the node stays retained across the store.
+// A reference to a COM interface is counted like a class reference: the store to `slot` retains
+// `replacement` and releases the reference that `slot` held, and the generated C++ holds each
+// of them in a pointer to the interface. That release can destroy the owner and release its
+// node, so the node stays retained across it.
 //
 // IR-LABEL: nameHint("readAcrossComStore")
-// IR: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: %Node{{.*}}= load(
+// IR: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= load(
 // IR-NEXT: retain([[NODE]])
-// IR-NEXT: store(
+// IR-NEXT: retain([[REPLACEMENT:%[0-9a-zA-Z_]+]])
+// IR-NEXT: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: ComPtr(%IOwner){{.*}}= load(
+// IR-NEXT: store({{.*}}, [[REPLACEMENT]])
+// IR-NEXT: release([[OLD]])
 // IR: release([[NODE]])
 // IR-NEXT: return_val(
+//
+// CPP-DAG: static int32_t readAcrossComStore_0(Owner_0* owner_0, IOwner_0* * slot_0, IOwner_0* replacement_{{[0-9]+}})
+// CPP-DAG: slang_retainComObject(replacement_{{[0-9]+}});
+// CPP-DAG: IOwner_0* [[OLD:_S[0-9]+]] = *slot_0;
+// CPP-DAG: slang_releaseComObject([[OLD]]);
 [noinline]
 int readAcrossComStore(Owner owner, inout IOwner slot, IOwner replacement)
 {
@@ -290,34 +364,108 @@ int readAcrossComStore(Owner owner, inout IOwner slot, IOwner replacement)
     return node.value;
 }
 
+// A global variable without an initializer gets one in which every reference is null, so that
+// the first store to the variable releases a null. `rememberValue` has one such variable for
+// each type argument, and only the ones that hold a reference get an initializer.
+//
+// CPP-DAG: int32_t last_{{[0-9]+}};
+// CPP-DAG: Node_0* last_{{[0-9]+}} = nullptr;
+// CPP-DAG: _slang_Optional_Holder_0 last_{{[0-9]+}} = { { nullptr, int(0) }, false };
 [noinline]
-int countValue<T>(T value)
+void rememberValue<T>(T value)
 {
-    return 1;
+    static T last;
+    last = value;
 }
 
-// The loop reads `last` before the first iteration assigns it, which the compiler warns about,
-// so the block parameter that stands for `last` in the loop receives an undefined value on
-// entry. An undefined reference is null by convention, and the first iteration releases it when
-// it assigns the first value. The generated code therefore initializes the variable that
-// replaces the block parameter, instead of declaring it without a value.
+// The payload of an empty `Optional<Holder>` is a `Holder` that nothing reads. The reference
+// in it has no value until the ownership pass makes it the null reference, both in a function
+// and in the initializer of a global variable.
 //
-// CPP: countEarlierValues_0(
-// CPP: Node_0* [[UNDEFINED:[a-zA-Z0-9_]+]] = {};
-// CPP: Node_0* [[LAST:[a-zA-Z0-9_]+]] = [[UNDEFINED]];
-// CPP: slang_releaseObject<{{.*}}>([[LAST]]);
+// IR-LABEL: nameHint("findHolder")
+// IR-NOT: defaultConstruct
+// IR: makeStruct(<ptr>, 0 : Int)
+//
+// CPP-DAG: lastFound_{{[0-9]+}} = { { nullptr, int(0) }, false };
+static Optional<Holder> lastFound = none;
+
 [noinline]
-int countEarlierValues<T>(T values[3])
+Optional<Holder> findHolder(bool found)
 {
-    T last;
-    int sum = 0;
-    for (int i = 0; i < 3; i++)
-    {
-        if (i > 0)
-            sum += countValue(last);
-        last = values[i];
-    }
-    return sum;
+    if (found)
+        return makeHolder(16);
+    return none;
+}
+
+// A struct with more references than the default value of an array ever lists.
+struct Archive
+{
+    Node entries[5000];
+}
+
+// `lowerOptionalType` gives up on the payload of an empty `Optional<Archive>` and leaves the
+// whole array to one `DefaultConstruct`. The ownership pass gives every element a value: it
+// replaces the instruction with a call to a function that stores a null into each element.
+//
+// IR-LABEL: nameHint("findArchive")
+// IR-NOT: defaultConstruct
+// IR: [[ENTRIES:%[0-9a-zA-Z_]+]]{{.*}}: Array(ClassRef(%Node), 5000 : Int){{.*}}= call %{{.*}}defaultConstructArray
+// IR-NEXT: makeStruct([[ENTRIES]])
+[noinline]
+Optional<Archive> findArchive()
+{
+    return none;
+}
+
+// The memory of an `out` parameter has no value when the function starts, so the store of the
+// new object releases nothing.
+//
+// IR-LABEL: nameHint("produceNode")
+// IR: [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= call
+// IR-NEXT: store({{.*}}, [[NODE]])
+// IR-NEXT: return_val(
+[noinline]
+void produceNode(out Node node, int value)
+{
+    node = new Node(value);
+}
+
+// The caller gives up the object that the argument of an `out` parameter holds: it stores a
+// null reference into the argument before the call, which releases the object.
+//
+// IR-LABEL: nameHint("replaceThroughOut")
+// IR: [[VAR:%[0-9a-zA-Z_]+]]{{.*}}: Ptr(ClassRef(%Node)){{.*}}= var
+// IR: store([[VAR]],
+// IR-NEXT: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= load([[VAR]])
+// IR-NEXT: store([[VAR]],
+// IR-NEXT: release([[OLD]])
+// IR-NEXT: call %produceNode([[VAR]],
+[noinline]
+int replaceThroughOut()
+{
+    Node node = new Node(1);
+    produceNode(node, 2);
+    return node.value;
+}
+
+// No store in the first block gives the parameter its first value when the function writes it
+// on two paths, so the parameter starts out with a null reference, and each store releases
+// the value it overwrites, as a store to a variable does.
+//
+// IR-LABEL: nameHint("produceEither")
+// IR: param [[NODE:%[0-9a-zA-Z_]+]]{{.*}}: OutParam(ClassRef(%Node))
+// IR: store([[NODE]],
+// IR-NEXT: ifElse(
+// IR: [[OLD:%[0-9a-zA-Z_]+]]{{.*}}: ClassRef(%Node){{.*}}= load([[NODE]])
+// IR-NEXT: store([[NODE]],
+// IR-NEXT: release([[OLD]])
+[noinline]
+void produceEither(out Node node, bool first)
+{
+    if (first)
+        node = new Node(1);
+    else
+        node = new Node(2);
 }
 
 RWStructuredBuffer<int> outputBuffer;
@@ -329,9 +477,22 @@ void computeMain()
     Owner owner = new Owner(14);
     IOwner slot = owner;
     IOwner replacement = new Owner(15);
-    Node nodes[3] = { new Node(0), new Node(1), new Node(2) };
+    Node slots[40] = {
+        node, node, node, node, node, node, node, node, node, node,
+        node, node, node, node, node, node, node, node, node, node,
+        node, node, node, node, node, node, node, node, node, node,
+        node, node, node, node, node, node, node, node, node, node
+    };
+    rememberValue(node);
+    rememberValue(1);
     outputBuffer[0] = borrowField() + assignVariable(new Node(2), new Node(3)).value +
-                      readThroughVariable() + assignField(node, new Node(7)) + readHeldNode() +
-                      readReplacedNode() + releaseAtJoin(true) +
-                      readAcrossComStore(owner, slot, replacement) + countEarlierValues(nodes);
+                      readThroughVariable() + assignField(node, new Node(7), true) +
+                      initializeByField(node, new Node(7)) +
+                      assignSlots(slots, true) + readHeldNode() + readReplacedNode() +
+                      releaseAtJoin(true) + readAcrossComStore(owner, slot, replacement) +
+                      (findHolder(false).hasValue ? 1 : 0) + (findArchive().hasValue ? 1 : 0) +
+                      replaceThroughOut();
+    produceEither(node, true);
+    rememberValue(findHolder(false));
+    lastFound = findHolder(true);
 }

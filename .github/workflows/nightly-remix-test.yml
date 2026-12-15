@@ -2,9 +2,8 @@ name: Nightly Remix Test
 
 on:
   workflow_dispatch:
-  schedule:
-    # Run daily at 3 AM UTC (after coverage runs)
-    - cron: "0 3 * * *"
+  # Called by nightly.yml, after the coverage run.
+  workflow_call:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

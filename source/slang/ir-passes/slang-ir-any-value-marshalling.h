@@ -19,4 +19,8 @@ void generateAnyValueMarshallingFunctions(IRModule* module, TargetProgram* targe
 
 /// Get the AnyValue size required to hold a value of `type`.
 SlangInt getAnyValueSize(IRType* type, TargetRequest* targetReq);
+
+/// Return whether a value of `type` can be packed into an `AnyValue` on the target. A pass
+/// reports a type that cannot be packed before it creates a pack or an unpack of that type.
+bool canTypeBePackedIntoAnyValue(IRType* type, TargetRequest* targetReq);
 } // namespace Slang

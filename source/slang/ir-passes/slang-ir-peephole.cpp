@@ -2,7 +2,6 @@
 
 #include "core/slang-math.h"
 #include "slang-ir-dominators.h"
-#include "slang-ir-explicit-ownership.h"
 #include "slang-ir-inst-pass-base.h"
 #include "slang-ir-sccp.h"
 #include "slang/ir/slang-ir-layout.h"
@@ -375,6 +374,20 @@ struct PeepholeContext : InstPassBase
 
         switch (inst->getOp())
         {
+        case kIROp_Retain:
+        case kIROp_Release:
+            // A null reference refers to no object, so counting it does nothing. The operand
+            // becomes the null reference when `none` is stored into a variable and the next
+            // store releases the value that it loads from the variable first. The instruction
+            // has no result that a simplified value could replace, so it is removed or left
+            // alone.
+            if (auto ptrLit = as<IRPtrLit>(inst->getOperand(0));
+                ptrLit && !ptrLit->getValue() && removeOldInst)
+            {
+                inst->removeAndDeallocate();
+                changed = true;
+            }
+            break;
         case kIROp_AlignOf:
         case kIROp_SizeOf:
             {
@@ -1529,16 +1542,6 @@ struct PeepholeContext : InstPassBase
                 }
             }
             break;
-        case kIROp_GetNativePtr:
-            {
-                if (inst->getOperand(0)->getOp() == kIROp_PtrLit)
-                {
-                    inst->replaceUsesWith(inst->getOperand(0));
-                    maybeRemoveOldInst(inst);
-                    changed = true;
-                }
-            }
-            break;
         case kIROp_MakeExistential:
             {
                 if (inst->getOperand(0)->getOp() == kIROp_ExtractExistentialValue)
@@ -2200,13 +2203,8 @@ struct PeepholeContext : InstPassBase
                 // program genuinely copied an undefined value, so emitting an
                 // undefined store faithfully preserves that meaning -- it is the
                 // same value any later load of the destination would observe.
-                //
-                // An undefined value of a type that holds counted references is all-zero by
-                // convention, so a store of one does write something meaningful and stays as
-                // well; see `isUndefinedValueWithArbitraryContents`.
                 auto storedVal = as<IRStore>(inst)->getVal();
-                if (isUndefinedValueWithArbitraryContents(storedVal) &&
-                    !as<IRLoadFromUninitializedMemory>(storedVal))
+                if (as<IRUndefined>(storedVal) && !as<IRLoadFromUninitializedMemory>(storedVal))
                 {
                     maybeRemoveOldInst(inst);
                     changed = true;

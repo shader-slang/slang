@@ -375,12 +375,12 @@ void testMultipleComInterfaces()
 // `target` holds. The query adds a reference to the object, which is released before returning.
 bool queryYieldsSamePointer(ICounter source, IScale target)
 {
-    __intrinsic_asm "([](auto const& source, auto const& target) { using Target = typename std::decay_t<decltype(target)>::Type; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target.get()); })($0, $1)";
+    __intrinsic_asm "([](auto* source, auto* target) { using Target = std::remove_pointer_t<decltype(target)>; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target); })($0, $1)";
 }
 
 bool queryYieldsSamePointer(IScale source, ICounter target)
 {
-    __intrinsic_asm "([](auto const& source, auto const& target) { using Target = typename std::decay_t<decltype(target)>::Type; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target.get()); })($0, $1)";
+    __intrinsic_asm "([](auto* source, auto* target) { using Target = std::remove_pointer_t<decltype(target)>; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target); })($0, $1)";
 }
 
 // Returns whether COM queries for `ISlangUnknown` on `first` and on `second` yield the same
@@ -541,12 +541,63 @@ int testClassInGenericStruct()
     return cell.payload.value * 10 + plain.payload;
 }
 
+// A struct with an array that is too long for its default value to list every element, so the
+// compiler fills the array with a loop. It holds class references only for some type
+// arguments, so a variable of this type needs no initializer.
+struct Table<T>
+{
+    T slots[40];
+    int count;
+}
+
+// Every slot of `table` starts out as a null reference. An array that holds a class reference
+// is assigned as a whole, so the store to `slots` releases the forty nulls, the store to the
+// first slot releases the node it overwrites, and the table releases all forty slots when it
+// dies.
+[noinline]
+int fillTable<T>(T slots[40], T last)
+{
+    Table<T> table;
+    table.slots = slots;
+    table.slots[0] = last;
+    table.count = 2;
+    return table.count;
+}
+
+// The table is gone when `fillTable` returns and `nodes` is not used after the call, so each
+// node is back to the one reference that its variable holds.
+[noinline]
+int testLongArrayInGenericStruct()
+{
+    Node first = new Node(1);
+    Node last = new Node(2);
+    Node nodes[40] = {
+        first, first, first, first, first, first, first, first, first, first,
+        first, first, first, first, first, first, first, first, first, first,
+        first, first, first, first, first, first, first, first, first, first,
+        first, first, first, first, first, first, first, first, first, first
+    };
+    int numbers[40];
+    for (int i = 0; i < 40; i++)
+        numbers[i] = i;
+    int count = fillTable(nodes, last) + fillTable(numbers, 4);
+    return count * 100 + int(referenceCountAtObjectStart(first)) * 10 +
+           int(referenceCountAtObjectStart(last));
+}
+
 // The parameter tests below print the number of objects that are alive, counted from the start
 // of the test, inside the callee before and after it stores to its parameter, and in the caller
-// after the call. An `out`, `inout` or `__ref` parameter refers to the caller's memory, which
-// holds an owned reference, so the store in the callee releases the object that the memory held
-// before. A test that prints the same count before and after a store therefore shows that the
-// old object was released when the callee replaced it, not before the call and not never.
+// after the call.
+//
+// An `inout` or `__ref` parameter refers to memory of the caller that holds an owned reference,
+// so the store in the callee releases the object that the memory held before. Such a test
+// prints the same count before and after the store, which shows that the old object was
+// released when the callee replaced it, not before the call and not never.
+//
+// The memory of an `out` parameter has no value for the callee, so the caller releases the
+// object that the argument holds before the call, and the callee stores its result without
+// releasing anything. Such a test prints a count before the store that does not include the
+// old object, and a count after the store that is higher by one.
 static int64_t gLiveObjectBaseline;
 
 int liveObjectsInTest()
@@ -596,8 +647,8 @@ void addToNodes(inout Node nodes[2], int value)
     nodes[1] = new Node(nodes[0].value + value);
 }
 
-// The variable holds an object before the call, and the callee releases it when it stores the
-// new one.
+// The variable holds an object before the call, and the caller releases it before the callee
+// runs.
 [noinline]
 int testOutParameter()
 {
@@ -655,7 +706,8 @@ int testArrayArguments()
 }
 
 // A field of a local struct and a field of a class instance as `out` and `inout` arguments. The
-// callee writes the field itself, so it releases the old object at its store.
+// callee writes the field itself: it releases the old object at its store to an `inout`
+// parameter, and the caller has released the old object of an `out` argument before the call.
 [noinline]
 int testFieldArguments()
 {
@@ -674,9 +726,9 @@ int testFieldArguments()
     return holder.node.value * 10 + box.item.value;
 }
 
-// A subscript and a property as `inout` and `out` arguments. The callee writes a temporary,
-// which holds its own reference to the old object, so the old object stays alive until the
-// setter writes the temporary back after the call and releases it.
+// A subscript and a property as `inout` and `out` arguments. The callee writes a temporary, so
+// the object that the subscript or the property holds stays alive until the setter writes the
+// temporary back after the call and releases it.
 [noinline]
 int testWriteBackArguments()
 {
@@ -689,6 +741,73 @@ int testWriteBackArguments()
     produceNode(pair.firstProperty, 30);
     printf("  after the call: %d live\n", liveObjectsInTest());
     return pair.first.value * 100 + pair.second.value;
+}
+
+// The callee writes its `out` parameter on two paths, so no single store gives the parameter
+// its first value.
+[noinline]
+void produceEither(out Node node, bool first)
+{
+    if (first)
+        node = new Node(1);
+    else
+        node = new Node(2);
+}
+
+// The callee stores to its `out` parameter twice, and the second store releases the object of
+// the first one.
+[noinline]
+void produceTwice(out Node node, int value)
+{
+    node = new Node(value);
+    printf("  after the first store: %d live\n", liveObjectsInTest());
+    node = new Node(node.value + 1);
+    printf("  after the second store: %d live\n", liveObjectsInTest());
+}
+
+// The callee passes its `out` parameter on to another function.
+[noinline]
+void produceThroughCall(out Node node, int value)
+{
+    produceNode(node, value);
+}
+
+// What a callee does with its `out` parameter does not change what the caller sees: one object
+// is alive after every call.
+[noinline]
+int testOutParameterInCallee()
+{
+    gLiveObjectBaseline = liveObjectCount();
+    Node node = new Node(4);
+    int result = node.value;
+    produceEither(node, true);
+    result = result * 10 + node.value;
+    produceEither(node, false);
+    result = result * 10 + node.value;
+    printf("out parameter written on two paths: %d live\n", liveObjectsInTest());
+    printf("out parameter written twice\n");
+    produceTwice(node, 6);
+    result = result * 10 + node.value;
+    printf("out parameter passed on\n");
+    produceThroughCall(node, 8);
+    printf("  after the call: %d live\n", liveObjectsInTest());
+    return result * 10 + node.value;
+}
+
+// Every call in the loop releases the object that the call before it stored.
+[noinline]
+int testOutParameterInLoop()
+{
+    gLiveObjectBaseline = liveObjectCount();
+    Node node = new Node(0);
+    int sum = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        produceEither(node, i % 2 == 0);
+        sum = sum * 10 + node.value;
+    }
+    printf("out parameter in a loop: %d live\n", liveObjectsInTest());
+    return sum * 10 + node.value;
 }
 
 export __extern_cpp int main()
@@ -714,12 +833,15 @@ export __extern_cpp int main()
     printf("held across call: %d\n", testHeldAcrossCall());
     printf("release at join: %d %d\n", testReleaseAtJoin(true), testReleaseAtJoin(false));
     printf("class in generic struct: %d\n", testClassInGenericStruct());
+    printf("long array in generic struct: %d\n", testLongArrayInGenericStruct());
     printf("out parameter: %d\n", testOutParameter());
     printf("inout parameter: %d\n", testInoutParameter());
     printf("__ref parameter: %d\n", testReferenceParameter());
     printf("array arguments: %d\n", testArrayArguments());
     printf("field arguments: %d\n", testFieldArguments());
     printf("write-back arguments: %d\n", testWriteBackArguments());
+    printf("out parameter in callee: %d\n", testOutParameterInCallee());
+    printf("out parameter in loop: %d\n", testOutParameterInLoop());
     printf("live objects: %d\n", int(liveObjectCount()));
     return 0;
 }

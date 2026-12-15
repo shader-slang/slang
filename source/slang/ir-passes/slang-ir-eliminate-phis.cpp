@@ -53,7 +53,6 @@
 // With that out of the way, let's dive into the pass itself.
 
 #include "slang-ir-dominators.h"
-#include "slang-ir-explicit-ownership.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir.h"
 
@@ -1043,11 +1042,7 @@ struct PhiEliminationContext
             // so that any logic that might have moved another parameter
             // into a temporary will influence our result.
             //
-            // An argument that is undefined needs no store, because the parameter may then have
-            // any value. An undefined value of a type that holds counted references is the
-            // exception: it is all-zero by convention, and the store makes the temporary so.
-            //
-            if (!isUndefinedValueWithArbitraryContents(*srcArg.currentValPtr))
+            if (!as<IRUndefined>(*srcArg.currentValPtr))
             {
                 // If we are trying to emit a store directly after a load from the same var,
                 // skip the store.

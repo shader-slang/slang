@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK): -stage compute -entry computeMain -target hlsl
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3696: infinite loop detected - loop never exits
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -stage compute -entry computeMain -target hlsl
 
 // Annoyingly, the reproducer for this doesn't terminate, so just check that we
 // succeeded compilation.

@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 70e71f05715d4cfb8c9d7012181f6823a6a06933c58c0925647a008f9c72bb91
+generated_at: 2026-12-14T23:04:43Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 652ae25a989474829f17ed806d0d77448822fe1ad0e7b7880b8da39a528de139
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -50,7 +50,7 @@ This document does not duplicate it.
   `instInfoEntries()` template likewise fills the `kIROps` table in
   [slang-ir-insts-info.cpp](../../../../source/slang/ir/slang-ir-insts-info.cpp)
   with the `IROpInfo` record (mnemonic, fixed operand count, op flags)
-  that `getIROpInfo` returns. At `source_commit` the enum holds 865
+  that `getIROpInfo` returns. At `source_commit` the enum holds 897
   concrete opcodes; `kIROpCount` is the sentinel that counts them and
   `kIROp_Invalid` aliases it.
 - [slang-ir.h](../../../../source/slang/ir/slang-ir.h) /
@@ -177,9 +177,11 @@ declarations live in
 | `Array` | `ArrayType` | `elementType, elementCount` | Fixed-size array; hoistable. |
 | `Ptr` | `PtrType` | `valueType, accessQualifierOperand?, addressSpaceOperand?, dataLayout?` | Pointer type; hoistable. |
 | `TextureType` | — | `elementType, shape, isArray, isMS, sampleCount, accessOperand, isShadow, isCombined, format` | Texture types; hoistable. |
-| `struct` / `class` / `interface` | `StructType` / `ClassType` / `InterfaceType` | parent of `field` / `key` / `interface_req_entry` | Parent containers; also documented in [../ir-reference/structure.md](../ir-reference/structure.md). |
+| `struct` / `class` / `interface` | `StructType` / `ClassDataType` / `InterfaceType` | parent of `field` / `key` / `interface_req_entry` | Parent containers; also documented in [../ir-reference/structure.md](../ir-reference/structure.md). The `class` instruction only lays out the fields of one instance: a value that refers to an instance has the type `ClassRef` of it (see below). |
+| `ClassRef`, `ComPtr` | `ClassRefType`, `ComPtrType` | `classDataType` / `valueType` | Counted references: `ClassRef<C>` is the type of every value of class `C` in user code, and `ComPtr<I>` is a counted reference to a COM interface `I`; both hoistable. |
+| `BorrowInParam`, `ByValueBorrowInParam` | `BorrowInParamType`, `ByValueBorrowInParamType` | `valueType, accessQualifierOperand?, addressSpaceOperand?, dataLayout?` | Read-only `borrow in` parameter types under the `BorrowInParamBase` parent, so `as<IRBorrowInParamType>` matches both; the by-value form is declared as a by-value parameter by the C-like emitters. |
 | `DispatchNodeInputRecord`, `NodeOutput`, `EmptyNodeOutput`, ... | `DispatchNodeInputRecordType`, `NodeOutputType`, ... | `elementType` (nullary for the `Empty*` cases) | The ten-opcode `WorkGraphRecordTypeBase` subfamily for work-graph node input / output records; hoistable. |
-| (...the `Type` family holds 170 opcodes at `source_commit`; see [../ir-reference/types.md](../ir-reference/types.md) for all of them) | | | |
+| (...the `Type` family holds 178 opcodes at `source_commit`; see [../ir-reference/types.md](../ir-reference/types.md) for all of them) | | | |
 
 What selects `MetalPackedVec` is the *buffer element type*, not the
 source spelling of the vector: the elements of a `StructuredBuffer<float3>`
@@ -205,7 +207,8 @@ accepts every vector with more than one element.
 | `add`, `sub`, `mul`, `div` | `Add`, `Sub`, `Mul`, `Div` | `left, right` | Arithmetic. |
 | `cmpEQ`, `cmpLT`, ... | `Eql`, `Less`, ... | `left, right` | Comparisons. |
 | `bitCast`, `intCast`, `floatCast`, ... | — | `val` | Conversion ops (see below). |
-| `constexprAdd` ... `constexprEnumCast` | — | 1-3 fixed operands; see Lua entries | Compile-time-folded arithmetic / cast variants; hoistable (see below). |
+| `constexprAdd` ... `constexprEnumCast` | — | 1-3 fixed operands; see Lua entries | Compile-time-folded arithmetic / cast variants; hoistable (see below). The `constexpr*TargetDefined` ops (`constexprShlTargetDefined`, `constexprDivTargetDefined`, ...) replace them when folding failed because the result is target-defined, such as `INT_MIN / -1`, so that the failure is reported once. |
+| `generateComposite`, `mapComposite` | — | `elementFunc[, funcThis]` / `composite, elementFunc[, funcThis]` | Build an array whose element `i` is `elementFunc(i)` or `elementFunc(composite[i])`, calling in index order; the `slang.functional` array operations use them. |
 | `makeVector`, `makeArray`, `makeStruct` | — | (variadic; one operand per element / field) | Aggregate constructors (see below). |
 | (...see [../ir-reference/values.md](../ir-reference/values.md) for the full list) | | | |
 
@@ -221,9 +224,9 @@ so `float3(a, b, c)` lowers to `makeVector`. An array initializer list
 such as `int a[3] = { 1, 2, 3 }` lowers to `makeArray`
 (`visitInitializerListExpr`,
 [slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
-line 6314), with a short list padded by default values up to the element
+line 6734), with a short list padded by default values up to the element
 count; `IRBuilder::emitDefaultConstruct`
-([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 4291)
+([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 4273)
 likewise builds `makeArray` and `makeStruct` from per-element and
 per-field defaults.
 
@@ -241,9 +244,35 @@ per-field defaults.
 No Slang construct reaches `alloca`: every local declaration — scalar,
 struct, or fixed-size array — lowers to `var` instead. Its only producer
 is `IRBuilder::emitAlloca`
-([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 4078), whose
+([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 4103), whose
 size argument is an RTTI object pointer rather than an integer, and
 nothing in the tree calls it at `source_commit`.
+
+#### Class instances and reference counting
+
+Slang `class` instances are counted, and the counting is explicit in the
+IR. A `class` instruction is only the parent of the `field`s of one
+instance; the type of a value that refers to an instance is
+`ClassRef` of it, because an instance lives on the heap and code cannot
+hold or copy it. `allocObj` allocates an instance, with a count of one
+and all fields zero, and returns that reference. The ownership pass
+(`slang-ir-explicit-ownership.cpp`, which the Lua comments name) then
+inserts `retain` and `release` on a counted reference — a `ClassRef`, a
+`ComPtr`, or an aggregate that holds them — so every back end runs the
+same count operations. `release` of the last reference runs the destroy
+function that `ObjectDestroyFunctionDecoration` names on the class, and
+`freeObject` appears only in that generated function. `beginDeinit` and
+`endDeinit` bracket a `__deinit` call inside it. `keepAliveUntilHere`
+and the three temp-scope opcodes (`beginTempScope`,
+`holdLifetimeInTempScope`, `endTempScope`) are lowering markers that the
+ownership pass or `materializeTempScopes` consume, and a target that
+cannot represent class instances removes them with
+`removeLifetimeMarkers`, so no back end sees them. The
+`HoldsClassReference` and `MayHoldClassReference` decorations and the
+`DeferredClassReferenceCheck` instruction support
+`checkClassReferenceInitialization`, which requires a class-reference
+part to be assigned before it is read. The CPU prelude's side of this
+object model is in [core-module.md](core-module.md).
 
 ### Control-flow instructions
 
@@ -269,14 +298,14 @@ nothing in the tree calls it at `source_commit`.
 | (...see [../ir-reference/structure.md](../ir-reference/structure.md) for the full list) | | | |
 
 A `generic` body ends in `return_val`, not `yield`: `findGenericReturnVal`
-([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 9985) reads
+([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 10123) reads
 the last block's terminator as an `IRReturn`. A `yield` terminator does
 exist as a sibling of `return_val`
 ([slang-ir-insts.lua](../../../../source/slang/ir/slang-ir-insts.lua) line
-1457), but it closes an `expand` body, not a generic — its only producers
+1601), but it closes an `expand` body, not a generic — its only producers
 are `visitExpandExpr`
 ([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
-line 6049) and
+line 6506) and
 [slang-ir-lower-expand-type.cpp](../../../../source/slang/ir-passes/slang-ir-lower-expand-type.cpp)
 line 107. See
 [../ir-reference/control-flow.md](../ir-reference/control-flow.md).
@@ -303,7 +332,7 @@ line 107. See
 | `BuiltinRequirementDecoration` | `IRBuiltinRequirementDecoration` | `kindOperand` | Tags an interface requirement key with its `BuiltinRequirementKind`, so consumers find the requirement by role rather than by entry order. |
 | `glslFragDepthGreater` / `glslFragDepthLess` | `GLSLFragDepthGreaterDecoration` / `GLSLFragDepthLessDecoration` | — | Mark a fragment entry point whose `gl_FragDepth` is constrained to only increase / decrease (HLSL `SV_DepthGreaterEqual` / `SV_DepthLessEqual`); drives the GLSL `layout(depth_greater)` / `layout(depth_less)` redeclaration. |
 | `nodeLaunch`, `nodeID`, `nodeDispatchGrid`, `maxRecords`, ... | `NodeLaunchDecoration`, `NodeIDDecoration`, ... | `mode` (an `IRStringLit`), `name, arrayIndex`, `x, y, z`, `count` | Work-graph node attributes; the launch mode is carried as a string literal so emission can re-spell it as a quoted HLSL attribute string rather than an integer. |
-| (...the `Decoration` family holds 201 opcodes at `source_commit`; see [../ir-reference/decorations.md](../ir-reference/decorations.md) for all of them) | | | |
+| (...the `Decoration` family holds 209 opcodes at `source_commit`; see [../ir-reference/decorations.md](../ir-reference/decorations.md) for all of them) | | | |
 
 ### Resource and shader-IO opcodes
 
@@ -351,7 +380,7 @@ enum : IROpFlags
 
 The opcode field is therefore ten bits wide: `kIROpMask_OpMask` is
 `0x3ff`, and `getIROpInfo` masks with it before indexing the info
-table, so the enum has room for 1024 opcodes against the 865 declared
+table, so the enum has room for 1024 opcodes against the 897 declared
 at `source_commit`.
 
 The semantics of these flags and the consequences for IR transformation
@@ -382,7 +411,7 @@ as written, so an opcode whose operands are conceptually an unordered
 order. That is what `IRBuilder::getSet` is for: it takes a `HashSet`,
 sorts by `getUniqueID`, and builds the inst from the sorted list.
 `getSetFromSortedElements`
-([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 7605) is the
+([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 7739) is the
 same thing for a caller that already holds a canonical list, skipping
 the intermediate hash set and the sort. Its precondition — strictly
 increasing by `getUniqueID`, duplicate-free, and all global — is the
@@ -437,8 +466,8 @@ in
 under the entry's dotted path (`Type.BasicType.Int`,
 `Attr.TypeAlignment`, ...) — and the serializer converts through
 `getOpcodeStableName` / `getStableNameOpcode`. At `source_commit` that
-table holds 882 assignments with a maximum of 909; the difference from
-the 865 live opcodes is retired instructions, whose identities stay in
+table holds 914 assignments with a maximum of 945; the difference from
+the 897 live opcodes is retired instructions, whose identities stay in
 the file so they can never be handed out again. See
 [serialization.md](serialization.md) for the read/write path and how a
 stable name the running compiler does not know becomes `Unrecognized`.
@@ -451,13 +480,19 @@ range, and adding an instruction requires a new writer version while
 earlier modules can remain supported when their AST and IR
 representations are compatible with the reader. `IRModule` holds the
 range as `k_minSupportedModuleVersion` and
-`k_maxSupportedModuleVersion`, both 37 at `source_commit`, and a
+`k_maxSupportedModuleVersion`, both 55 at `source_commit`, and a
 freshly built module records `m_version = k_maxSupportedModuleVersion`.
-The minimum was raised to 37 because adding `RefReadOnlyModifier`,
-`RefWriteOnlyModifier` and the reference parameter type classes shifted
-the sequential `ASTNodeType` values, so a version-36 module's later AST
-nodes would decode as different classes; that is an AST change, not an
-IR-opcode one.
+The comment on the range gives the reasons to raise the minimum: a
+change to the sequential `ASTNodeType` values (adding or removing AST
+classes), a change to the numeric tags of serialized AST tokens, content
+that every module of the new version has and older modules lack (the
+destroy function that semantic checking adds to each class, the
+`DeferredClassReferenceCheck` that a generic carries), an existing
+instruction that changes meaning (an older module gives a value of a
+class the `class` instruction itself as its type, where the compiler now
+expects `ClassRef` of it), and the removal of an instruction, because an
+older module can still contain it. Several of these are AST changes, not
+IR-opcode ones.
 
 Growing an *existing* instruction is a separate case from adding one.
 The mechanism is an optional trailing operand read through a
@@ -465,7 +500,7 @@ count-checking accessor. `IRDebugFunction` is the worked example: it
 has a sixth operand for the function's lexical parent scope, and
 `getParentScope`
 ([slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) line
-2861) is written as `getOperandCount() > 5 ? getOperand(5) : nullptr`,
+2900) is written as `getOperandCount() > 5 ? getOperand(5) : nullptr`,
 so a `DebugFunction` stored without the operand simply reads as having
 no parent scope. The emitter cooperates by never
 storing a null in the slot — `IRBuilder::emitDebugFunction` builds the

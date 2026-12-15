@@ -9,7 +9,7 @@ on:
       - .github/workflows/sccache-populate.yml
       - .github/actions/setup-llvm-from-gcs/action.yml
   schedule:
-    - cron: "*/30 * * * *" # Every 30 minutes
+    - cron: "0 */4 * * *" # Every 4 hours
   workflow_dispatch: # Allow manual trigger
 
 concurrency:
@@ -95,14 +95,12 @@ jobs:
             "sccache-macos-clang-aarch64-debug-${CURRENT_COMMIT}"
             "sccache-linux-gcc-aarch64-release-${CURRENT_COMMIT}"
             "sccache-linux-gcc-aarch64-debug-${CURRENT_COMMIT}"
+            "sccache-linux-gcc-wasm-release-${CURRENT_COMMIT}"
             "sccache-windows-cl-x86_64-release-${CURRENT_COMMIT}"
             "sccache-windows-cl-x86_64-debug-${CURRENT_COMMIT}"
-            "sccache-static-linux-gcc-aarch64-debug-${CURRENT_COMMIT}"
-            "sccache-static-linux-gcc-aarch64-release-${CURRENT_COMMIT}"
-            "sccache-static-macos-clang-aarch64-debug-${CURRENT_COMMIT}"
-            "sccache-static-macos-clang-aarch64-release-${CURRENT_COMMIT}"
-            "sccache-static-windows-cl-x86_64-debug-${CURRENT_COMMIT}"
-            "sccache-static-windows-cl-x86_64-release-${CURRENT_COMMIT}"
+            "sccache-windows-cl-aarch64-release-${CURRENT_COMMIT}"
+            "sccache-windows-cl-aarch64-debug-${CURRENT_COMMIT}"
+            "sccache-linux-clang-18-x86_64-asan-v2-${CURRENT_COMMIT}"
           )
 
           MISSING=0
@@ -371,6 +369,7 @@ jobs:
       linux-aarch64: ${{ steps.ready.outputs.linux-aarch64 }}
       macos-aarch64: ${{ steps.ready.outputs.macos-aarch64 }}
       windows-x86_64: ${{ steps.ready.outputs.windows-x86_64 }}
+      windows-aarch64: ${{ steps.ready.outputs.windows-aarch64 }}
     steps:
       - name: Check the keys consumed by Slang cache warming
         id: ready
@@ -387,10 +386,13 @@ jobs:
               "linux-aarch64": "linux-gcc-aarch64",
               "macos-aarch64": "macos-clang-aarch64",
               "windows-x86_64": "windows-cl-x86_64",
+              "windows-aarch64": "windows-cl-aarch64",
           }
+          # The Windows ARM64 prebuilt key names the MSVC toolset that built it.
+          toolsets = {"windows-aarch64": "-msvc14.44"}
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               for name, platform in configurations.items():
-                  key = f"llvm-{platform}-{os.environ['LLVM_HASH']}"
+                  key = f"llvm-{platform}-{os.environ['LLVM_HASH']}{toolsets.get(name, '')}"
                   url = f"https://storage.googleapis.com/slang-ci-cache/llvm-prebuilts/{key}.tar.gz"
                   available = True
                   try:
@@ -403,7 +405,7 @@ jobs:
                       print(f"Unavailable: {key}; skipping this platform's cache warming")
                   output.write(f"{name}={str(available).lower()}\n")
 
-  build-linux-release:
+  build-linux-release-gcc-x86_64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -417,8 +419,9 @@ jobs:
     with:
       config: release
       runs-on: '["ubuntu-22.04"]'
+      save-sccache: true
 
-  build-linux-debug:
+  build-linux-debug-gcc-x86_64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -432,8 +435,9 @@ jobs:
     with:
       config: debug
       runs-on: '["ubuntu-22.04"]'
+      save-sccache: true
 
-  build-macos-release:
+  build-macos-release-clang-aarch64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -453,7 +457,7 @@ jobs:
       build-llvm: true
       save-sccache: true
 
-  build-macos-debug:
+  build-macos-debug-clang-aarch64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -473,7 +477,7 @@ jobs:
       build-llvm: true
       save-sccache: true
 
-  build-linux-aarch64-release:
+  build-linux-release-gcc-aarch64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -493,7 +497,7 @@ jobs:
       build-llvm: true
       save-sccache: true
 
-  build-linux-aarch64-debug:
+  build-linux-debug-gcc-aarch64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -513,7 +517,31 @@ jobs:
       build-llvm: true
       save-sccache: true
 
-  build-windows-release:
+  # The wasm build needs no LLVM prebuilt, so it does not wait for llvm-ready.
+  # It runs directly on the host, not in a container, so sccache keys include the
+  # host g++ of the runner image. It uses the same runner as the wasm job in ci.yml
+  # (the LINUX_BUILD_RUNS_ON repository variable), so that CI finds the objects
+  # that this job saves.
+  build-linux-release-gcc-wasm:
+    needs: [check-changes]
+    if: >-
+      !cancelled() && needs.check-changes.result == 'success' &&
+      needs.check-changes.outputs.should-build == 'true'
+    uses: ./.github/workflows/ci-slang-build.yml
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    with:
+      os: linux
+      compiler: gcc
+      platform: wasm
+      build-llvm: false
+      config: release
+      runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
+      save-sccache: true
+
+  build-windows-release-cl-x86_64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -533,7 +561,7 @@ jobs:
       build-llvm: true
       save-sccache: true
 
-  build-windows-debug:
+  build-windows-debug-cl-x86_64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
@@ -553,89 +581,185 @@ jobs:
       build-llvm: true
       save-sccache: true
 
-  # Populate the separate cache namespace used by the statically linked unit tests. A
-  # static build shares no objects with the shared builds above, so these need
-  # their own entries.
-  populate-static-linux-debug-aarch64:
-    needs: check-changes
-    if: needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-static.yml
+  build-windows-release-cl-aarch64:
+    needs: [check-changes, llvm-ready]
+    if: >-
+      !cancelled() && needs.check-changes.result == 'success' &&
+      needs.llvm-ready.result == 'success' && needs.llvm-ready.outputs.windows-aarch64 == 'true' &&
+      needs.check-changes.outputs.should-build == 'true'
+    uses: ./.github/workflows/ci-slang-build.yml
     permissions:
-      contents: read
-    with:
-      os: linux
-      compiler: gcc
-      platform: aarch64
-      config: debug
-      runs-on: '["ubuntu-24.04-arm"]'
-      save-sccache: true
-
-  populate-static-linux-release-aarch64:
-    needs: check-changes
-    if: needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-static.yml
-    permissions:
-      contents: read
-    with:
-      os: linux
-      compiler: gcc
-      platform: aarch64
-      config: release
-      runs-on: '["ubuntu-24.04-arm"]'
-      save-sccache: true
-
-  populate-static-macos-debug:
-    needs: check-changes
-    if: needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-static.yml
-    permissions:
-      contents: read
-    with:
-      os: macos
-      compiler: clang
-      platform: aarch64
-      config: debug
-      runs-on: '["macos-latest"]'
-      save-sccache: true
-
-  populate-static-windows-debug:
-    needs: check-changes
-    if: needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-static.yml
-    permissions:
+      id-token: write
       contents: read
     with:
       os: windows
       compiler: cl
-      platform: x86_64
-      config: debug
-      runs-on: '["windows-2022"]'
-      save-sccache: true
-
-  populate-static-macos-release:
-    needs: check-changes
-    if: needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-static.yml
-    permissions:
-      contents: read
-    with:
-      os: macos
-      compiler: clang
       platform: aarch64
       config: release
-      runs-on: '["macos-latest"]'
+      runs-on: '["windows-11-vs2026-arm"]'
+      build-llvm: true
       save-sccache: true
 
-  populate-static-windows-release:
-    needs: check-changes
-    if: needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-static.yml
+  build-windows-debug-cl-aarch64:
+    needs: [check-changes, llvm-ready]
+    if: >-
+      !cancelled() && needs.check-changes.result == 'success' &&
+      needs.llvm-ready.result == 'success' && needs.llvm-ready.outputs.windows-aarch64 == 'true' &&
+      needs.check-changes.outputs.should-build == 'true'
+    uses: ./.github/workflows/ci-slang-build.yml
     permissions:
+      id-token: write
       contents: read
     with:
       os: windows
       compiler: cl
-      platform: x86_64
-      config: release
-      runs-on: '["windows-2022"]'
+      platform: aarch64
+      config: debug
+      runs-on: '["windows-11-vs2026-arm"]'
+      build-llvm: true
       save-sccache: true
+
+  # The sanitizer build has its own cache key. The build-only input skips the
+  # sanitizer tests, because this workflow needs only the objects. The workflow
+  # saves the key itself on the default branch.
+  sanitizer-linux-clang-x86_64:
+    needs: [check-changes, llvm-ready]
+    if: >-
+      !cancelled() && needs.check-changes.result == 'success' &&
+      needs.llvm-ready.result == 'success' && needs.llvm-ready.outputs.linux-x86_64 == 'true' &&
+      needs.check-changes.outputs.should-build == 'true'
+    uses: ./.github/workflows/ci-slang-sanitizer.yml
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    with:
+      runs-on: '["ubuntu-22.04"]'
+      build-only: true
+
+  # Each job below deletes the older sccache keys of one configuration as soon
+  # as its build job has saved the key of this commit. See sccache-prune.yml.
+  # The key prefixes are the ones in the "Check if all sccache caches exist" step.
+  # The jobs use "!cancelled()" because the default success() check also fails
+  # when a job further up the chain was skipped. The build jobs that wait for
+  # llvm-ready are such jobs when no LLVM prebuilt is missing.
+
+  prune-build-linux-release-gcc-x86_64:
+    needs: build-linux-release-gcc-x86_64
+    if: ${{ !cancelled() && needs.build-linux-release-gcc-x86_64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-linux-gcc-x86_64-release
+
+  prune-build-linux-debug-gcc-x86_64:
+    needs: build-linux-debug-gcc-x86_64
+    if: ${{ !cancelled() && needs.build-linux-debug-gcc-x86_64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-linux-gcc-x86_64-debug
+
+  prune-build-macos-release-clang-aarch64:
+    needs: build-macos-release-clang-aarch64
+    if: ${{ !cancelled() && needs.build-macos-release-clang-aarch64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-macos-clang-aarch64-release
+
+  prune-build-macos-debug-clang-aarch64:
+    needs: build-macos-debug-clang-aarch64
+    if: ${{ !cancelled() && needs.build-macos-debug-clang-aarch64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-macos-clang-aarch64-debug
+
+  prune-build-linux-release-gcc-aarch64:
+    needs: build-linux-release-gcc-aarch64
+    if: ${{ !cancelled() && needs.build-linux-release-gcc-aarch64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-linux-gcc-aarch64-release
+
+  prune-build-linux-debug-gcc-aarch64:
+    needs: build-linux-debug-gcc-aarch64
+    if: ${{ !cancelled() && needs.build-linux-debug-gcc-aarch64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-linux-gcc-aarch64-debug
+
+  prune-build-linux-release-gcc-wasm:
+    needs: build-linux-release-gcc-wasm
+    if: ${{ !cancelled() && needs.build-linux-release-gcc-wasm.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-linux-gcc-wasm-release
+
+  prune-build-windows-release-cl-x86_64:
+    needs: build-windows-release-cl-x86_64
+    if: ${{ !cancelled() && needs.build-windows-release-cl-x86_64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-windows-cl-x86_64-release
+
+  prune-build-windows-debug-cl-x86_64:
+    needs: build-windows-debug-cl-x86_64
+    if: ${{ !cancelled() && needs.build-windows-debug-cl-x86_64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-windows-cl-x86_64-debug
+
+  prune-build-windows-release-cl-aarch64:
+    needs: build-windows-release-cl-aarch64
+    if: ${{ !cancelled() && needs.build-windows-release-cl-aarch64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-windows-cl-aarch64-release
+
+  prune-build-windows-debug-cl-aarch64:
+    needs: build-windows-debug-cl-aarch64
+    if: ${{ !cancelled() && needs.build-windows-debug-cl-aarch64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-windows-cl-aarch64-debug
+
+  prune-sanitizer-linux-clang-x86_64:
+    needs: sanitizer-linux-clang-x86_64
+    if: ${{ !cancelled() && needs.sanitizer-linux-clang-x86_64.result == 'success' }}
+    uses: ./.github/workflows/sccache-prune.yml
+    permissions:
+      actions: write
+      contents: read
+    with:
+      key-prefix: sccache-linux-clang-18-x86_64-asan-v2

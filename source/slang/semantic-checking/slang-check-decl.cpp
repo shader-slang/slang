@@ -694,6 +694,11 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     void checkMeshOutputDecl(VarDeclBase* varDecl);
     void maybeApplyLayoutModifier(VarDeclBase* varDecl);
     void deriveVarTypeFromInitExpr(VarDeclBase* varDecl);
+
+    /// Return `type`, the type that `decl` declares, or the error type after a diagnostic if
+    /// `type` depends on the concrete type of a value of an interface type.
+    Type* checkDeclTypeForInterfaceValueDependence(Decl* decl, Type* type);
+
     void checkVarDeclCommon(VarDeclBase* varDecl);
     void checkPushConstantBufferType(VarDeclBase* varDecl);
 
@@ -766,6 +771,7 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     void checkCallableErrorType(CallableDecl* decl);
     void maybeInferPrefixModifierForOperator(CallableDecl* decl);
     void maybeDiagnoseOperatorDeclaredAsMember(FuncDecl* decl);
+    void checkDeinitDecl(DeinitDecl* deinitDecl);
     void checkPublicCallableOperandVisibility(CallableDecl* decl);
 
     void checkCallableConstraints(CallableDecl* decl);
@@ -775,6 +781,7 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     void visitFunctionDeclBase(FunctionDeclBase* decl);
 
     void visitFuncDecl(FuncDecl* funcDecl);
+    void visitDeinitDecl(DeinitDecl* deinitDecl);
 
     void visitParamDecl(ParamDecl* paramDecl);
 
@@ -2742,6 +2749,60 @@ void SemanticsDeclHeaderVisitor::checkPushConstantBufferType(VarDeclBase* varDec
     }
 }
 
+/// Return an `ExtractExistentialType` that `val` refers to, or null if `val` refers to none.
+/// Such a type stands for the concrete type inside a value of an interface type.
+static ExtractExistentialType* findOpenedExistentialType(Val* val, HashSet<Val*>& ioVisitedVals)
+{
+    // A `Val` can refer to another one through many operands, as `Pair<T, T>` refers to `T`
+    // twice, so we search each `Val` only once.
+    if (!val || !ioVisitedVals.add(val))
+        return nullptr;
+    if (auto openedType = as<ExtractExistentialType>(val))
+        return openedType;
+    for (Index i = 0; i < val->getOperandCount(); i++)
+    {
+        if (val->m_operands[i].kind != ValNodeOperandKind::ValNode)
+            continue;
+        if (auto openedType = findOpenedExistentialType(val->getOperand(i), ioVisitedVals))
+            return openedType;
+    }
+    return nullptr;
+}
+
+ExtractExistentialType* findOpenedExistentialType(Type* type)
+{
+    HashSet<Val*> visitedVals;
+    return findOpenedExistentialType(type, visitedVals);
+}
+
+Type* SemanticsDeclHeaderVisitor::checkDeclTypeForInterfaceValueDependence(Decl* decl, Type* type)
+{
+    // Consider this example, where `getMaker()` returns a value of the interface type `IMaker`,
+    // which has an associated type `Product`:
+    //
+    //      let maker = getMaker();
+    //      static maker.Product sProduct = maker.make(1);
+    //
+    // The type `maker.Product` is the `Product` of the concrete type inside `maker`, and
+    // lowering computes that concrete type from the value of `maker`, at the place that uses
+    // the type. A non-static local variable can have such a type, because its function computes
+    // the value of `maker` before it declares the variable. The type of every other declaration
+    // is used outside the code that computes the value: the type of the global variable that
+    // holds `sProduct`, the type of a field in the declaration of its struct, and the type of a
+    // parameter or of a result in the type of its function.
+    auto openedType = findOpenedExistentialType(type);
+    if (!openedType)
+        return type;
+    getSink()->diagnose(Diagnostics::DeclTypeDependsOnInterfaceValue{
+        .interfaceType = openedType->getOriginalInterfaceType(),
+        .decl = decl});
+
+    // The declarations that take their type from `decl`, such as the parameter that the
+    // synthesized constructor of a struct has for a field, get the error type and no diagnostic
+    // of their own.
+    return m_astBuilder->getErrorType();
+}
+
 void SemanticsDeclHeaderVisitor::deriveVarTypeFromInitExpr(VarDeclBase* varDecl)
 {
     SemanticsContext contextToUse = withDeclToExcludeFromLookup(varDecl);
@@ -2759,9 +2820,25 @@ void SemanticsDeclHeaderVisitor::deriveVarTypeFromInitExpr(VarDeclBase* varDecl)
     if (parentFunc != m_parentFunc)
         contextToUse = contextToUse.withParentFunc(parentFunc);
 
-    SemanticsVisitor subVisitor(contextToUse);
+    // Consider `let product = getMaker().shared();`, where `getMaker()` returns a value of an
+    // interface type and `shared` returns a `Ref<Product>` of the associated type `Product`.
+    // Checking the call moves the result of `getMaker()` into a temporary `tmp`, and the type
+    // of `product` is the `Product` of the concrete type inside `tmp`.
+    //
+    // We check the initial value in an `ExprLocalScope` of its own, `initExprScope`, which
+    // records the binding `LetExpr(tmp = getMaker(), ...)` of the temporary.
+    ExprLocalScope initExprScope;
+    SemanticsVisitor subVisitor(contextToUse.withExprLocalScope(&initExprScope));
     initExpr = subVisitor.CheckExpr(initExpr);
+
+    // Opening the reference gives `OpenRefExpr(tmp.shared())`, which no `LetExpr` wraps yet.
     initExpr = maybeOpenRef(initExpr);
+
+    // Wrapping that expression in the bindings of the scope gives
+    // `LetExpr(tmp = getMaker(), OpenRefExpr(tmp.shared()))`. The `LetExpr`s are still the
+    // outermost expressions, which is where lowering finds the temporaries that it lowers
+    // before the type of the variable.
+    initExpr = initExprScope.wrapWithBindings(initExpr);
 
     // TODO: We might need some additional steps here to ensure
     // that the type of the expression is one we are okay with
@@ -3153,6 +3230,14 @@ void SemanticsDeclHeaderVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
         //
         validateArraySizeForVariable(varDecl);
     }
+
+    // The type of `varDecl` is now known, whether it was written or inferred from the initial
+    // value. Only a non-static local variable can have a type that depends on the concrete
+    // type of a value of an interface type.
+    const bool isNonStaticLocalVar =
+        isLocalVar(varDecl) && !varDecl->hasModifier<HLSLStaticModifier>();
+    if (!isNonStaticLocalVar)
+        varDecl->type.type = checkDeclTypeForInterfaceValueDependence(varDecl, varDecl->type.type);
 
     // Inferred variables and initialized unsized arrays finish here and skip body checking.
     // Therefore, the body visitor will not check them for invalid RT builtin type use.
@@ -4005,15 +4090,18 @@ static bool _initExprIsRuntimeValue(ASTBuilder* astBuilder, Expr* expr)
 
 /// Return whether `varDecl`, whose type holds class references of kind `heldKind`, is left
 /// without the initializer it requires (E30044 and E30045). A required class reference is never
-/// null, so a variable such as `Counter c;`, `Counter counters[2];` or the member
-/// `static Counter shared;` would refer to no object. An optional reference is `none` or refers
-/// to an object, so `Optional<Counter> counters[2];` would hold neither.
+/// null, so a global such as `static Counter shared;` would refer to no object. An optional
+/// reference is `none` or refers to an object, so `static Optional<Counter> counters[2];` would
+/// hold neither.
 static bool isMissingRequiredClassReferenceInitializer(
     VarDeclBase* varDecl,
     HeldClassReferenceKind heldKind)
 {
-    // A variable that holds no class reference may stay uninitialized.
-    if (heldKind == HeldClassReferenceKind::None)
+    // A variable that is not known to hold a class reference may stay uninitialized. If its
+    // type holds a class reference only for some type arguments, as in `T value;`, the
+    // specializations in which it does are checked after lowering
+    // (`checkSpecializedClassReferenceInitialization`).
+    if (!isKnownToHoldClassReference(heldKind))
         return false;
 
     // The initializer is either written in the source or the implicit default construction that
@@ -4038,6 +4126,14 @@ static bool isMissingRequiredClassReferenceInitializer(
     // A global shader parameter gets its value from the application, and type layout reports
     // that a class cannot be a shader parameter.
     if (isGlobalShaderParameter(varDecl))
+        return false;
+
+    // A local variable may be declared first and assigned later, as in
+    // `Counter c; if (flag) c = a; else c = b;`. `checkClassReferenceInitialization` follows the
+    // paths of the function after lowering and reports each read that an assignment does not
+    // precede. A global or a `static` variable has no single path of assignments to follow, so
+    // it needs its initializer.
+    if (isLocalVar(varDecl) && !varDecl->hasModifier<HLSLStaticModifier>())
         return false;
 
     return true;
@@ -4225,9 +4321,9 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
 
     // The check comes after implicit default construction, because a default constructor is a
     // valid way to initialize a class reference: the explicit one of a struct assigns its
-    // class-typed fields, and the one of `Optional` yields `none`. A variable that implicit
-    // default construction does not reach, such as `Optional<Counter> counters[2];`, has no
-    // initializer here and is reported.
+    // class-typed fields, and the one of `Optional` yields `none`. A global that implicit
+    // default construction does not reach, such as `static Optional<Counter> counters[2];`, has
+    // no initializer here and is reported.
     if (isMissingRequiredClassReferenceInitializer(varDecl, heldClassReferenceKind))
     {
         if (heldClassReferenceKind == HeldClassReferenceKind::Required)
@@ -5700,6 +5796,14 @@ Type* unwrapModifiedType(Type* type)
     }
 }
 
+DeclRef<StructDecl> getActualCompositeStructDecl(Type* type)
+{
+    type = unwrapModifiedType(type);
+    if (as<OptionalType>(type) || as<ArrayExpressionType>(type) || as<TupleType>(type))
+        return DeclRef<StructDecl>();
+    return isDeclRefTypeOf<StructDecl>(type);
+}
+
 static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     ASTBuilder* astBuilder,
     Type* type,
@@ -5741,12 +5845,29 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     {
         kind = HeldClassReferenceKind::Required;
     }
+    else if (
+        isDeclRefTypeOf<GenericTypeParamDeclBase>(type) || isDeclRefTypeOf<AssocTypeDecl>(type) ||
+        as<ThisType>(type))
+    {
+        // The type argument, or the conforming type, decides what a value of the type holds.
+        kind = HeldClassReferenceKind::Dependent;
+    }
+    else if (auto eachType = as<EachType>(type))
+    {
+        addMember(eachType->getElementType());
+    }
+    else if (auto expandType = as<ExpandType>(type))
+    {
+        addMember(expandType->getPatternType());
+    }
     else if (auto optionalType = as<OptionalType>(type))
     {
         // `none` is a value of `Optional<Counter>`, so every reference that the value type holds
-        // is optional here, including the required one of `Optional<Holder>`.
+        // is optional here, including the required one of `Optional<Holder>`. `Optional<T>`
+        // stays dependent and `Optional<IShape>` stays unknown: each holds an optional reference
+        // when its value type holds a reference.
         addMember(optionalType->getValueType());
-        if (kind != HeldClassReferenceKind::None)
+        if (kind > HeldClassReferenceKind::Dependent)
             kind = HeldClassReferenceKind::Optional;
     }
     else if (auto arrayType = as<ArrayExpressionType>(type))
@@ -5755,25 +5876,60 @@ static HeldClassReferenceKind getHeldClassReferenceKindImpl(
     }
     else if (auto tupleType = as<TupleType>(type))
     {
+        // The type `Tuple<each T>` does not list its members, so what such a tuple holds is
+        // unknown here.
+        if (!as<ConcreteTypePack>(tupleType->getTypePack()))
+            kind = HeldClassReferenceKind::Unknown;
         for (Index i = 0; i < tupleType->getMemberCount(); i++)
             addMember(tupleType->getMember(i));
     }
-    else if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
+    else if (auto structDeclRef = getActualCompositeStructDecl(type))
     {
-        // A struct that inherits from another struct holds the fields of its base as well.
+        // A struct that inherits from another struct holds the fields of its base as well. A
+        // builtin type such as `int`, `float3` or `Texture2D` is a struct without fields.
         if (auto baseStructType = findBaseStructType(astBuilder, structDeclRef))
             addMember(baseStructType);
         for (auto fieldDeclRef : getFields(astBuilder, structDeclRef, MemberFilterStyle::Instance))
             addMember(getType(astBuilder, fieldDeclRef));
     }
+    else if (!isDeclRefTypeOf<EnumDecl>(type))
+    {
+        // The types above and `enum` types are the ones whose values we know in full, or whose
+        // values a type argument decides. What a value of any other type holds is unknown. The
+        // main case is an interface type such as `IShape`: a value of it wraps an object of
+        // some type that implements `IShape`, and a class can be that type.
+        //
+        // A COM interface type such as `IUnknown` is classified here as well. Its value is
+        // always a reference, which a host target counts and a kernel target passes as a plain
+        // pointer, but to an object that need not be an instance of a class, and a variable of
+        // the type may be declared without one, as in `IFoo foo; createFoo(foo);`. So the type
+        // is not known to hold a class reference, and like any other interface type, its value
+        // can refer to an object of a class that implements the interface.
+        kind = HeldClassReferenceKind::Unknown;
+    }
     knownKinds[type] = kind;
     return kind;
 }
 
-HeldClassReferenceKind getHeldClassReferenceKind(ASTBuilder* astBuilder, Type* type)
+HeldClassReferenceKind getHeldClassReferenceKind(
+    ASTBuilder* astBuilder,
+    Type* type,
+    HeldClassReferenceKindCache* cache)
 {
+    if (cache)
+    {
+        if (auto cachedKind = cache->kinds.tryGetValue(type))
+            return *cachedKind;
+    }
+
+    // We record only the kind of `type` itself in `cache`. A kind in `knownKinds` is what a
+    // member contributes to this walk, which the nesting limit can cut short, so it is not
+    // always the kind that the member has on its own.
     Dictionary<Type*, HeldClassReferenceKind> knownKinds;
-    return getHeldClassReferenceKindImpl(astBuilder, type, knownKinds, 0);
+    auto kind = getHeldClassReferenceKindImpl(astBuilder, type, knownKinds, 0);
+    if (cache)
+        cache->kinds[type] = kind;
+    return kind;
 }
 
 void discoverExtensionDecls(List<ExtensionDecl*>& decls, Decl* parent)
@@ -14987,6 +15143,17 @@ Result SemanticsVisitor::checkFuncRedeclaration(FuncDecl* newDecl, FuncDecl* old
     //   one can have a body (in which case the other is a forward declaration),
     //   or else we have a redefinition error.
 
+    // A class has one deinitializer. The rules below let two functions of the same name
+    // coexist when their modifiers or targets differ, and none of those differences gives a
+    // second `__deinit` a meaning, so two deinitializers conflict before the rules apply. The
+    // message does not print the name of the function, which is `$deinit` and not a name that
+    // a program can write.
+    if (as<DeinitDecl>(newDecl) && as<DeinitDecl>(oldDecl))
+    {
+        getSink()->diagnose(Diagnostics::MultipleDeinits{.decl = newDecl, .firstDecl = oldDecl});
+        return SLANG_FAIL;
+    }
+
     auto newGenericDecl = as<GenericDecl>(newDecl->parentDecl);
     auto oldGenericDecl = as<GenericDecl>(oldDecl->parentDecl);
 
@@ -15477,6 +15644,11 @@ void SemanticsDeclHeaderVisitor::visitParamDecl(ParamDecl* paramDecl)
     {
         getSink()->diagnose(Diagnostics::ParamWithoutTypeMustHaveInitializer{.decl = paramDecl});
     }
+
+    // The type of a parameter is part of the type of its function, so it cannot depend on the
+    // concrete type of a value of an interface type.
+    paramDecl->type.type =
+        checkDeclTypeForInterfaceValueDependence(paramDecl, paramDecl->type.type);
 
     if (paramDecl->type.type)
     {
@@ -17274,6 +17446,10 @@ void SemanticsDeclHeaderVisitor::checkCallableDeclCommon(CallableDecl* decl)
         PortableRT::diagnoseInvalidVariableType(getSink(), paramDecl);
     }
 
+    // The result type is part of the type of the function, as the types of the parameters are,
+    // so it cannot depend on the concrete type of a value of an interface type either.
+    decl->returnType.type = checkDeclTypeForInterfaceValueDependence(decl, decl->returnType.type);
+
     PortableRT::diagnoseInvalidReturnType(getSink(), decl);
 
     maybeInferPrefixModifierForOperator(decl);
@@ -17380,6 +17556,39 @@ void SemanticsDeclHeaderVisitor::visitFuncDecl(FuncDecl* funcDecl)
 
     checkCallableDeclCommon(funcDecl);
     maybeDiagnoseOperatorDeclaredAsMember(funcDecl);
+}
+
+void SemanticsDeclHeaderVisitor::visitDeinitDecl(DeinitDecl* deinitDecl)
+{
+    visitFuncDecl(deinitDecl);
+    checkDeinitDecl(deinitDecl);
+}
+
+/// Report a `__deinit` declaration that cannot be the deinitializer of a class.
+void SemanticsDeclHeaderVisitor::checkDeinitDecl(DeinitDecl* deinitDecl)
+{
+    // The deinitializer is the first step of destroying an object of a class, and only an
+    // object of a class is destroyed: a value of any other type is not reference counted. The
+    // step belongs to the declaration of the class, so an extension cannot add one.
+    if (!as<ClassDecl>(deinitDecl->parentDecl))
+    {
+        // The parser makes two declarations of a member function with a body that an interface
+        // declares: the requirement, and its default implementation inside an
+        // `InterfaceDefaultImplDecl`. We report a `__deinit` in an interface once, at the
+        // requirement.
+        if (!as<InterfaceDefaultImplDecl>(deinitDecl->parentDecl))
+            getSink()->diagnose(Diagnostics::DeinitOutsideClass{.decl = deinitDecl});
+        return;
+    }
+
+    if (auto staticModifier = deinitDecl->findModifier<HLSLStaticModifier>())
+        getSink()->diagnose(Diagnostics::StaticDeinit{.modifier = staticModifier});
+
+    // A visibility modifier restricts which code may refer to a declaration, and no code can
+    // refer to a deinitializer. We reject the modifier rather than ignore it, so that
+    // `private __deinit` does not read as a limit on which code may destroy an object.
+    if (auto visibilityModifier = deinitDecl->findModifier<VisibilityModifier>())
+        getSink()->diagnose(Diagnostics::DeinitWithVisibility{.modifier = visibilityModifier});
 }
 
 IntegerLiteralValue SemanticsVisitor::GetMinBound(IntVal* val)
@@ -18758,6 +18967,11 @@ void SemanticsDeclHeaderVisitor::visitPropertyDecl(PropertyDecl* decl)
 {
     SemanticsVisitor subVisitor(withDeclToExcludeFromLookup(decl));
     decl->type = subVisitor.CheckUsableType(decl->type, decl);
+
+    // The type of a property is the result type of its accessors, so it cannot depend on the
+    // concrete type of a value of an interface type.
+    decl->type.type = checkDeclTypeForInterfaceValueDependence(decl, decl->type.type);
+
     PortableRT::diagnoseInvalidPropertyType(getSink(), decl);
     visitAbstractStorageDeclCommon(decl);
     checkVisibility(decl);

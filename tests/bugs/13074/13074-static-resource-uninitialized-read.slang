@@ -1,4 +1,5 @@
-//TEST:SIMPLE(diag=CHECK,exit-code=0): -target hlsl -entry main -stage fragment
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4575: reading uninitialized value
+//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation): -target hlsl -entry main -stage fragment
 
 // The module-wide analysis can prove this read uninitialized because no possible write to the
 // global exists anywhere in the module. The post-link check sees the same no-write fact and must
