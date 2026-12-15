@@ -5425,12 +5425,10 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
     {
         // A COMWitnessDecoration marks the interface inheritance of a class.
         // We need to make sure the implemented interface is emited before the class.
-        // The witness table itself doesn't matter.
         if (auto witnessTable = as<IRWitnessTable>(comWitnessDecoration->getWitnessTable()))
         {
             ensureInstOperand(ctx, witnessTable->getConformanceType(), requiredLevel);
         }
-        requiredLevel = EmitAction::ForwardDeclaration;
     }
 
     for (UInt ii = 0; ii < operandCount; ++ii)
@@ -5457,6 +5455,15 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
                 EmitAction::ForwardDeclaration);
             continue;
         }
+
+        // A COM witness table has no entity of its own in the generated code: the definition of
+        // the class declares the interface and its methods, and `emitComWitnessTable` defines
+        // the methods after every function. A reference to the table therefore requires nothing
+        // to be emitted first, which lets a method convert an object of its own class to the
+        // interface, as in `class C : IFoo { IFoo clone() { return new C(); } }`.
+        if (as<IRWitnessTable>(operand) && isComInterfaceType(operand->getDataType()))
+            continue;
+
         ensureInstOperand(ctx, operand, requiredLevel);
     }
 

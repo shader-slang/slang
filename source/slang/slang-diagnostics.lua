@@ -4086,10 +4086,24 @@ err(
 )
 
 err(
-    "inferred-var-type-depends-on-interface-value",
+    "decl-type-depends-on-interface-value",
     30626,
-    "the inferred type of '~decl:Decl' depends on a value of an interface type",
+    "the type of '~decl:Decl' depends on a value of an interface type",
     span { loc = "decl:Decl", message = "the type depends on the concrete type of a value of type '~interfaceType:Type'; only a non-static local variable can have such a type" }
+)
+
+err(
+    "lambda-capture-type-depends-on-interface-value",
+    30627,
+    "cannot capture '~decl:Decl' in a lambda expression because its type depends on a value of an interface type",
+    span { loc = "expr:Expr", message = "the type of '~decl' depends on the concrete type of a value of type '~interfaceType:Type'; a lambda expression cannot capture a variable of such a type" }
+)
+
+err(
+    "lambda-result-type-depends-on-interface-value",
+    30628,
+    "the result type of a lambda expression depends on a value of an interface type",
+    span { loc = "expr:Expr", message = "the result type depends on the concrete type of a value of type '~interfaceType:Type'; a lambda expression cannot have such a result type" }
 )
 
 --
