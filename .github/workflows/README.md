@@ -233,14 +233,16 @@ No trigger of their own; see the first diagram for who calls them. The
 ## 3. Scheduled
 
 Work too slow, too noisy, or too repetitive to gate a PR. Cadences are in each
-file's `schedule:` block; the nightly hours are staggered so the heavy suites do
-not compete for the same runners.
+file's `schedule:` block, except for the nightly workflows that `nightly.yml`
+calls one after another from a single cron. Each of those still has
+`workflow_dispatch`, so it can run alone.
 
 | Workflow                           | Cadence                            | Purpose                                                              |
 | ---------------------------------- | ---------------------------------- | -------------------------------------------------------------------- |
 | `ci-health.yml`                    | sub-hourly                         | Samples runner-cap saturation and publishes a health signal.         |
 | `sccache-populate.yml`             | 4-hourly, on recipe change, manual | Populates missing LLVM prebuilts, then warms Slang's shared sccache. |
 | `ci-retry-yielded-bot.yml`         | hourly                             | Reruns bot CI runs that yielded their runner slot.                   |
+| `nightly.yml`                      | nightly                            | Calls the nightly workflows below, one after another.                |
 | `nightly-slang-coverage-test.yml`  | nightly                            | Full coverage run; publishes the report.                             |
 | `nightly-slang-sanitizer-test.yml` | nightly                            | Sanitizer run over the full test suite.                              |
 | `nightly-slang-static.yml`         | nightly                            | Static-library unit tests on the ci.yml platforms.                   |
