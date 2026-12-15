@@ -3419,19 +3419,23 @@ struct MetalParameterBlockElementTypeLoweringPolicy : DefaultBufferElementTypeLo
     // not move it. Code that reads the field converts the handle back to the resource with
     // `CastDescriptorHandleToResource`.
     //
-    // The bindless layout prevents a by-address argument in this pass. Consider this example:
+    // This pass does not forward a borrowable address to a callee, because some of the values
+    // it makes have only partly lowered types until the pass ends. Consider this example:
     //
     //     struct MaterialSystem { CB cb; RWStructuredBuffer<uint4> data; uint4 readData(); }
     //     struct Scene { ParameterBlock<MaterialSystem> material;
     //                    uint4 readMaterialData() { return material.readData(); } }
     //
     // `material` is a resource field of `Scene`, so this pass reads it back from a
-    // `DescriptorHandle`. The resulting value keeps the logical type
-    // `ParameterBlock<MaterialSystem>` until this pass ends. If the call passed that value to
-    // `readData` by address, the specialized `readData` would get the logical parameter type
-    // `BorrowInParam<MaterialSystem>`. That parameter has a resource field, so
-    // `legalizeResourceTypes` splits it in two. The argument is an argument buffer, which it does
-    // not split, and the call is left with one argument too few.
+    // `DescriptorHandle` with `CastDescriptorHandleToResource`. The resulting value keeps the
+    // logical type `ParameterBlock<MaterialSystem>` until the pass ends, and only then gets the
+    // storage type `ParameterBlock<MaterialSystem_default>`. A specialized callee takes its
+    // parameter type from the type of the address that it gets. If the call passed `material` to
+    // `readData` by address, `readData` would borrow the logical `MaterialSystem`, and the
+    // argument would point at `MaterialSystem_default`. The IR would then be ill-typed.
+    // `legalizeResourceTypes` later shows the error: it splits the parameter, because
+    // `MaterialSystem` has a resource field, but it does not split the argument buffer, so the
+    // call has one argument too few.
     //
     // So this pass loads `material` into a local var and passes the address of that var to a
     // `readData` that borrows `MaterialSystem_default`. The copy does not reach the output.
