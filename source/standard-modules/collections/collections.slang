@@ -46,8 +46,9 @@ public struct ArrayList<T> : IRWArray<T>
     /// code for arrays accepts a list.
     public int getCount() { return _count; }
 
-    /// The number of elements that the list holds before `append` or `insert` allocates a
-    /// larger array. It is at least `count`.
+    /// The number of elements that the array of the list has room for. It is at least `count`.
+    /// A list that shares its array with a copy gets an array of its own when it is modified,
+    /// and that array can have another capacity.
     public property int capacity
     {
         get
