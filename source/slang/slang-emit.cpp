@@ -2243,6 +2243,11 @@ Result linkAndOptimizeIR(
         //
         SLANG_PASS(legalizeResourceTypes, targetProgram, sink);
 
+        // Resource legalization exposes undefined buffer and pointer values that were part of
+        // an undefined aggregate. Fold accesses through them just as we did for standalone
+        // undefined values before legalization.
+        SLANG_PASS(legalizeEmptyArray, sink);
+
         // We also need to legalize empty types for Metal targets.
         switch (target)
         {

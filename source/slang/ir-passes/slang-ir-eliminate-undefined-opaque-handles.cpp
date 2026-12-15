@@ -329,6 +329,8 @@ struct UndefinedOpaqueHandleEliminationContext
     }
 };
 
+// TODO: Extend undefined-handle elimination to cover the remaining uses
+// that currently require a target-specific diagnostic.
 void eliminateUndefinedOpaqueHandles(IRModule* module, CodeGenContext* codeGenContext)
 {
     // A module without an undefined opaque handle has no call to specialize and no access to

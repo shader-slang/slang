@@ -2031,95 +2031,109 @@ static LegalVal legalizeMakeArray(
     }
 }
 
-static LegalVal legalizeDefaultConstruct(IRTypeLegalizationContext* context, LegalType legalType)
+/// Return a value of the shape of `legalType` whose leaves are built by `emitLeaf`, which is
+/// called with the `IRType` of each simple leaf and returns the value for that leaf.
+///
+/// A value that is built from nothing but its type, such as a default-constructed or an
+/// undefined value, legalizes this way: its legalized form is the same value at each leaf of
+/// the legalized type. The walk depends only on the shape of the legalized type, so it serves
+/// each context that `legalizeInst` runs in, whether that context splits out resources,
+/// existential boxes or empty types. An `implicitDeref` represents an eliminated indirection;
+/// for example, the resource fields moved out of a `ConstantBuffer<S>` are represented by their
+/// legalized value, so we decompose it the same way. A `wrappedBuffer` represents storage for
+/// a parameter group with statically bound existential payloads. Binding wraps uses back to the
+/// original unbound type, so those storage values go through declaration legalization instead
+/// of this type-only construction path.
+template<typename EmitLeaf>
+static LegalVal buildLegalValFromLeaves(LegalType const& legalType, EmitLeaf const& emitLeaf)
 {
-    auto builder = context->builder;
-
     switch (legalType.flavor)
     {
     case LegalType::Flavor::none:
         return LegalVal();
 
     case LegalType::Flavor::simple:
-        {
-            return LegalVal::simple(builder->emitDefaultConstruct(legalType.getSimple()));
-        }
+        return LegalVal::simple(emitLeaf(legalType.getSimple()));
+
+    case LegalType::Flavor::implicitDeref:
+        return LegalVal::implicitDeref(
+            buildLegalValFromLeaves(legalType.getImplicitDeref()->valueType, emitLeaf));
 
     case LegalType::Flavor::pair:
         {
             auto pairType = legalType.getPair();
-            auto pairInfo = pairType->pairInfo;
-            LegalType ordinaryType = pairType->ordinaryType;
-            LegalType specialType = pairType->specialType;
-
-            LegalVal ordinaryVal = legalizeDefaultConstruct(context, ordinaryType);
-
-            LegalVal specialVal = legalizeDefaultConstruct(context, specialType);
-
-            return LegalVal::pair(ordinaryVal, specialVal, pairInfo);
+            LegalVal ordinaryVal = buildLegalValFromLeaves(pairType->ordinaryType, emitLeaf);
+            LegalVal specialVal = buildLegalValFromLeaves(pairType->specialType, emitLeaf);
+            return LegalVal::pair(ordinaryVal, specialVal, pairType->pairInfo);
         }
-        break;
 
     case LegalType::Flavor::tuple:
         {
-            auto tupleType = legalType.getTuple();
-
-            RefPtr<TuplePseudoVal> resTupleInfo = new TuplePseudoVal();
-            for (auto typeElem : tupleType->elements)
+            RefPtr<TuplePseudoVal> tupleVal = new TuplePseudoVal();
+            for (auto typeElem : legalType.getTuple()->elements)
             {
-                auto elemKey = typeElem.key;
-                TuplePseudoVal::Element resElem;
-                resElem.key = elemKey;
-                resElem.val = legalizeDefaultConstruct(context, typeElem.type);
-                resTupleInfo->elements.add(resElem);
+                TuplePseudoVal::Element valElem;
+                valElem.key = typeElem.key;
+                valElem.val = buildLegalValFromLeaves(typeElem.type, emitLeaf);
+                tupleVal->elements.add(valElem);
             }
-            return LegalVal::tuple(resTupleInfo);
+            return LegalVal::tuple(tupleVal);
         }
 
     default:
-        SLANG_UNEXPECTED("unhandled");
+        SLANG_UNEXPECTED("unhandled legal type flavor for a value built from its type");
         UNREACHABLE_RETURN(LegalVal());
     }
 }
 
-static LegalVal legalizeUndefined(IRTypeLegalizationContext* context, IRInst* inst)
+static LegalVal legalizeDefaultConstruct(IRTypeLegalizationContext* context, LegalType legalType)
 {
-    // HACK: We check here if an undefined value we are trying to legalize is
-    // of an opaque type (such as a texture, buffer, or sampler), and issue
-    // a diagnostic (since there is really no way to make such code compile
-    // correctly for may of our downstream compilers).
-    //
-    // TODO(tfoley): This is emphatically *not* the right place for a diagnostic
-    // like this to be issued. We need rigorous checking for use of undefined
-    // values in the front-end. Once the front-end's checking can be trusted,
-    // the back-end should be able to remove any code that appears to use
-    // an uninitialized value of opaque type, since such code would have undefined
-    // behavior anyway.
-    //
-    IRType* opaqueType = nullptr;
-    if (isOpaqueType(inst->getFullType(), &opaqueType))
-    {
-        SourceLoc loc = findBestSourceLocFromUses(inst);
+    auto builder = context->builder;
+    return buildLegalValFromLeaves(
+        legalType,
+        [&](IRType* leafType) { return builder->emitDefaultConstruct(leafType); });
+}
 
-        if (!loc.isValid())
-            loc = getDiagnosticPos(opaqueType);
-
-        context->m_sink->diagnose(
-            Diagnostics::UseOfUninitializedOpaqueHandle{.handleType = opaqueType, .location = loc});
-    }
-
-    // It is not ideal, but this pass legalizes an undefined value to... nothing.
-    //
-    // As a result, in any context that tries to consume a `LegalVal` based on its type,
-    // we need to be prepared not only for a value that matches the structure of that type,
-    // but also the possibility of an empty value like this.
-    //
-    // TODO(tfoley): We should *either* have a distinct case of `LegalVal` to represent
-    // undefined-ness, or this code should follow the same flow as the other cases by
-    // recursively decomposing the structure of the instruction's type and building up
-    // a `LegalVal` that just happens to have undefined values at its leaves.
-    //
-    return LegalVal();
+/// Return the legalization of `undefined`, a `LoadFromUninitializedMemory` or `Poison` whose
+/// type legalizes to `legalType`: a value of the shape of `legalType` with an undefined value of
+/// the same kind at each leaf. We keep the kind because a `LoadFromUninitializedMemory` is one
+/// fixed value that must not be weakened to `Poison`, and because a `Poison`, such as the element
+/// of a zero-length array, lives at module scope, where its leaves are emitted too.
+///
+/// Consider this example:
+///
+///     struct Args { Texture2D t; float4 d; }
+///     float4 getD(Args args) { return args.d; }
+///     Args args;
+///     output[0] = getD(args);
+///
+/// `args` is never written, so SSA formation turns it into a `LoadFromUninitializedMemory<Args>`.
+/// This pass moves resource fields out of structs, so `Args` legalizes to a pair of an ordinary
+/// part `{ float4 d; }` and a special part `(Texture2D t)`. We build the same pair from an
+/// undefined ordinary struct and an undefined `Texture2D`, and the call passes each part as its
+/// own argument. An undefined handle that is a field of an undefined struct is thus the same
+/// value as an uninitialized `Texture2D` local, and later passes treat the two alike.
+static LegalVal legalizeUndefined(
+    IRTypeLegalizationContext* context,
+    IRUndefined* undefined,
+    LegalType const& legalType)
+{
+    auto builder = context->builder;
+    return buildLegalValFromLeaves(
+        legalType,
+        [&](IRType* leafType) -> IRInst*
+        {
+            switch (undefined->getOp())
+            {
+            case kIROp_LoadFromUninitializedMemory:
+                return builder->emitLoadFromUninitializedMemory(leafType);
+            case kIROp_Poison:
+                return builder->getPoison(leafType);
+            default:
+                SLANG_UNEXPECTED("unhandled kind of undefined value");
+                UNREACHABLE_RETURN(nullptr);
+            }
+        });
 }
 
 static LegalVal legalizeInst(
@@ -2215,7 +2229,7 @@ static LegalVal legalizeInst(
         break;
     case kIROp_LoadFromUninitializedMemory:
     case kIROp_Poison:
-        return legalizeUndefined(context, inst);
+        return legalizeUndefined(context, cast<IRUndefined>(inst), type);
     case kIROp_GpuForeach:
         // This case should only happen when compiling for a target that does not support
         // GpuForeach
