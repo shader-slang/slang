@@ -694,6 +694,11 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     void checkMeshOutputDecl(VarDeclBase* varDecl);
     void maybeApplyLayoutModifier(VarDeclBase* varDecl);
     void deriveVarTypeFromInitExpr(VarDeclBase* varDecl);
+
+    /// Return `type`, the type that `decl` declares, or the error type after a diagnostic if
+    /// `type` depends on the concrete type of a value of an interface type.
+    Type* checkDeclTypeForInterfaceValueDependence(Decl* decl, Type* type);
+
     void checkVarDeclCommon(VarDeclBase* varDecl);
     void checkPushConstantBufferType(VarDeclBase* varDecl);
 
@@ -2764,6 +2769,40 @@ static ExtractExistentialType* findOpenedExistentialType(Val* val, HashSet<Val*>
     return nullptr;
 }
 
+ExtractExistentialType* findOpenedExistentialType(Type* type)
+{
+    HashSet<Val*> visitedVals;
+    return findOpenedExistentialType(type, visitedVals);
+}
+
+Type* SemanticsDeclHeaderVisitor::checkDeclTypeForInterfaceValueDependence(Decl* decl, Type* type)
+{
+    // Consider this example, where `getMaker()` returns a value of the interface type `IMaker`,
+    // which has an associated type `Product`:
+    //
+    //      let maker = getMaker();
+    //      static maker.Product sProduct = maker.make(1);
+    //
+    // The type `maker.Product` is the `Product` of the concrete type inside `maker`, and
+    // lowering computes that concrete type from the value of `maker`, at the place that uses
+    // the type. A non-static local variable can have such a type, because its function computes
+    // the value of `maker` before it declares the variable. The type of every other declaration
+    // is used outside the code that computes the value: the type of the global variable that
+    // holds `sProduct`, the type of a field in the declaration of its struct, and the type of a
+    // parameter or of a result in the type of its function.
+    auto openedType = findOpenedExistentialType(type);
+    if (!openedType)
+        return type;
+    getSink()->diagnose(Diagnostics::DeclTypeDependsOnInterfaceValue{
+        .interfaceType = openedType->getOriginalInterfaceType(),
+        .decl = decl});
+
+    // The declarations that take their type from `decl`, such as the parameter that the
+    // synthesized constructor of a struct has for a field, get the error type and no diagnostic
+    // of their own.
+    return m_astBuilder->getErrorType();
+}
+
 void SemanticsDeclHeaderVisitor::deriveVarTypeFromInitExpr(VarDeclBase* varDecl)
 {
     SemanticsContext contextToUse = withDeclToExcludeFromLookup(varDecl);
@@ -2809,25 +2848,6 @@ void SemanticsDeclHeaderVisitor::deriveVarTypeFromInitExpr(VarDeclBase* varDecl)
 
     varDecl->initExpr = initExpr;
     varDecl->type.type = initExpr->type;
-
-    // The inferred type can depend on the concrete type of a value of an interface type, as
-    // the type of `product` does above. A non-static local variable can have such a type,
-    // because its function computes that value before it declares the variable. The type of
-    // a global variable, a `static` variable or a field is used outside the code that
-    // evaluates the initial value, where that value does not exist, so we diagnose a
-    // declaration like `static let gProduct = getMaker().make(1);`.
-    const bool isNonStaticLocalVar =
-        isLocalVar(varDecl) && !varDecl->hasModifier<HLSLStaticModifier>();
-    if (!isNonStaticLocalVar)
-    {
-        HashSet<Val*> visitedVals;
-        if (auto openedType = findOpenedExistentialType(varDecl->type.type, visitedVals))
-        {
-            getSink()->diagnose(Diagnostics::InferredVarTypeDependsOnInterfaceValue{
-                .interfaceType = openedType->getOriginalInterfaceType(),
-                .decl = varDecl});
-        }
-    }
 
     varDecl->setCheckState(DeclCheckState::DefinitionChecked);
     _validateCircularVarDefinition(varDecl);
@@ -3210,6 +3230,14 @@ void SemanticsDeclHeaderVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
         //
         validateArraySizeForVariable(varDecl);
     }
+
+    // The type of `varDecl` is now known, whether it was written or inferred from the initial
+    // value. Only a non-static local variable can have a type that depends on the concrete
+    // type of a value of an interface type.
+    const bool isNonStaticLocalVar =
+        isLocalVar(varDecl) && !varDecl->hasModifier<HLSLStaticModifier>();
+    if (!isNonStaticLocalVar)
+        varDecl->type.type = checkDeclTypeForInterfaceValueDependence(varDecl, varDecl->type.type);
 
     // Inferred variables and initialized unsized arrays finish here and skip body checking.
     // Therefore, the body visitor will not check them for invalid RT builtin type use.
@@ -15617,6 +15645,11 @@ void SemanticsDeclHeaderVisitor::visitParamDecl(ParamDecl* paramDecl)
         getSink()->diagnose(Diagnostics::ParamWithoutTypeMustHaveInitializer{.decl = paramDecl});
     }
 
+    // The type of a parameter is part of the type of its function, so it cannot depend on the
+    // concrete type of a value of an interface type.
+    paramDecl->type.type =
+        checkDeclTypeForInterfaceValueDependence(paramDecl, paramDecl->type.type);
+
     if (paramDecl->type.type)
     {
         auto hadNoDiffModifier = paramDecl->findModifier<NoDiffModifier>() != nullptr;
@@ -17413,6 +17446,10 @@ void SemanticsDeclHeaderVisitor::checkCallableDeclCommon(CallableDecl* decl)
         PortableRT::diagnoseInvalidVariableType(getSink(), paramDecl);
     }
 
+    // The result type is part of the type of the function, as the types of the parameters are,
+    // so it cannot depend on the concrete type of a value of an interface type either.
+    decl->returnType.type = checkDeclTypeForInterfaceValueDependence(decl, decl->returnType.type);
+
     PortableRT::diagnoseInvalidReturnType(getSink(), decl);
 
     maybeInferPrefixModifierForOperator(decl);
@@ -18930,6 +18967,11 @@ void SemanticsDeclHeaderVisitor::visitPropertyDecl(PropertyDecl* decl)
 {
     SemanticsVisitor subVisitor(withDeclToExcludeFromLookup(decl));
     decl->type = subVisitor.CheckUsableType(decl->type, decl);
+
+    // The type of a property is the result type of its accessors, so it cannot depend on the
+    // concrete type of a value of an interface type.
+    decl->type.type = checkDeclTypeForInterfaceValueDependence(decl, decl->type.type);
+
     PortableRT::diagnoseInvalidPropertyType(getSink(), decl);
     visitAbstractStorageDeclCommon(decl);
     checkVisibility(decl);
