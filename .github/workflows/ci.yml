@@ -855,6 +855,42 @@ jobs:
       actions: read
     uses: ./.github/workflows/ci-mdl-benchmark-test.yml
 
+  # One table in the run summary with the sccache size and hit rate of every
+  # build job. The build jobs return their numbers as the `sccache-row` output
+  # of their reusable workflow, so the run summary does not get one section for
+  # each job. The Falcor build is not in the list: it waits for a manual
+  # approval, and this job must not wait for it. This job is not in the needs
+  # list of check-ci, because a report problem must never block a merge.
+  sccache-summary:
+    needs:
+      [
+        filter,
+        build-linux-debug-gcc-aarch64,
+        build-linux-debug-gcc-x86_64,
+        build-linux-release-gcc-aarch64,
+        build-linux-release-gcc-wasm,
+        build-linux-release-gcc-x86_64,
+        build-macos-debug-clang-aarch64,
+        build-macos-release-clang-aarch64,
+        build-windows-debug-cl-aarch64,
+        build-windows-debug-cl-x86_64,
+        build-windows-release-cl-aarch64,
+        build-windows-release-cl-x86_64,
+        sanitizer-linux-clang-x86_64,
+      ]
+    if: ${{ !cancelled() && needs.filter.outputs.should-run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sccache-summary
+        with:
+          needs-json: ${{ toJSON(needs) }}
+
   # Aggregate gate required by branch protection / the merge queue.
   #
   # The build jobs must be listed in `needs` even though every test job

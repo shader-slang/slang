@@ -29,8 +29,15 @@ on:
         type: boolean
         default: false
 
+    outputs:
+      sccache-row:
+        description: The numbers of the sccache-report action, as one-line JSON.
+        value: ${{ jobs.sanitizer.outputs.sccache-row }}
+
 jobs:
   sanitizer:
+    outputs:
+      sccache-row: ${{ steps.sccache-report.outputs.row }}
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:
@@ -191,6 +198,7 @@ jobs:
           fi
 
       - name: Report sccache size
+        id: sccache-report
         if: ${{ !cancelled() }}
         uses: ./.github/actions/sccache-report
 
