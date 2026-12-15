@@ -3,7 +3,7 @@
 // Checks a `Dictionary` in a program that is compiled with debug information. A dictionary
 // keeps its table in lists, whose elements it reads and writes when entries are added, found
 // and removed, and all of that passes the checks of the lists. A key without an entry reads
-// as `none`, which is no error. Writing the value of an entry that the dictionary does not
+// as `none`, which is no error. Reading the value of an entry that the dictionary does not
 // have ends the program with an error, after the output that the program has produced so far.
 
 import slang.collections;
@@ -25,11 +25,10 @@ export __extern_cpp int main()
     printf("%d %d\n", table[16].value, table[99 * 16].value);
     printf("has 32: %d\n", int(table[32].hasValue));
 
-    // The last entry is the highest that a write through `values` allows.
-    table.values[table.count - 1] += 1;
+    // The last entry is the highest that `values` allows.
     printf("%d\n", table.values[table.count - 1]);
 
-    table.values[table.count] = 1;
-    printf("not reached: the program ended at the write\n");
+    printf("%d\n", table.values[table.count]);
+    printf("not reached: the program ended at the read\n");
     return 0;
 }

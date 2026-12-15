@@ -43,11 +43,6 @@ int readEntryValue(Dictionary<int, int> table, int index)
     return table.values[index];
 }
 
-void writeEntryValue(inout Dictionary<int, int> table, int index)
-{
-    table.values[index] = 7;
-}
-
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain()
@@ -62,7 +57,6 @@ void computeMain()
 
     var table = Dictionary<int, int>();
     table[3] = 30;
-    writeEntryValue(table, 0);
     printf("%d %d\n", readEntryKey(table, 0), readEntryValue(table, 0));
 }
 
@@ -76,7 +70,6 @@ void computeMain()
 // DEBUG-DAG: slang_endProgramWithError({{.*}}"`ArrayList.removeAt` was called with index %d, which is out of range for count %d"
 // DEBUG-DAG: slang_endProgramWithError({{.*}}"`Dictionary.keys` was read at index %d, which is out of range for count %d"
 // DEBUG-DAG: slang_endProgramWithError({{.*}}"`Dictionary.values` was read at index %d, which is out of range for count %d"
-// DEBUG-DAG: slang_endProgramWithError({{.*}}"`Dictionary.values` was written at index %d, which is out of range for count %d"
 
 // The messages share these two endings. The first directive that is not a `-NOT` splits the
 // generated code in two parts, and each part is searched.
