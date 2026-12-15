@@ -61,6 +61,15 @@ jobs:
       # inside the workspace has the same archive path on every runner.
       # Windows keeps C:/sccache: its runners are the same in both workflows.
       SCCACHE_STORE_DIR: ${{ inputs.os == 'windows' && 'C:/sccache' || format('{0}/.sccache', github.workspace) }}
+      # On macOS the Actions cache holds only the hexadecimal shard directories
+      # of the sccache data, which contain the compiled objects, and not the
+      # preprocessor directory that sccache keeps in the same root. In 0.15.0,
+      # the size limit counts the restored preprocessor data against the
+      # object limit, so sccache removes restored objects that the build has
+      # not used yet. This gave a hit rate of 7 to 10 percent (#15204). The
+      # suffix changes the Actions cache version, so the first master populate
+      # build after a change of it starts from an empty cache.
+      SCCACHE_ARCHIVE_SUFFIX: ${{ inputs.os == 'macos' && '/[0-9a-f]' || '' }}
 
     defaults:
       run:
@@ -98,7 +107,7 @@ jobs:
         continue-on-error: true
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: ${{ env.SCCACHE_STORE_DIR }}
+          path: ${{ env.SCCACHE_STORE_DIR }}${{ env.SCCACHE_ARCHIVE_SUFFIX }}
           key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
           restore-keys: |
             sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-
@@ -450,5 +459,5 @@ jobs:
         if: inputs.save-sccache && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: ${{ env.SCCACHE_STORE_DIR }}
+          path: ${{ env.SCCACHE_STORE_DIR }}${{ env.SCCACHE_ARCHIVE_SUFFIX }}
           key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
