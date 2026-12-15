@@ -1395,11 +1395,10 @@ SlangResult CodeGenContext::emitEntryPoints(ComPtr<IArtifact>& outArtifact)
     case CodeGenTarget::ShaderLLVMIR:
         {
             // Most of these targets come out of a downstream compiler already, so emitting them
-            // validates them. Slang itself produces the VM and LLVM IR targets, and with the LLVM
-            // backend it produces the CPU binary targets too, so no downstream tool checks them.
-            if (shouldValidateWithDownstreamCompiler() &&
-                (target == CodeGenTarget::HostVM || target == CodeGenTarget::HostLLVMIR ||
-                 target == CodeGenTarget::ShaderLLVMIR || isCPUTargetViaLLVM(getTargetReq())))
+            // validates them. The LLVM backend runs the LLVM verifier on its module, so it
+            // validates the LLVM targets and the CPU binary targets that it produces. Slang itself
+            // produces the VM target, and no downstream tool checks it.
+            if (shouldValidateWithDownstreamCompiler() && target == CodeGenTarget::HostVM)
             {
                 getSink()->diagnose(Diagnostics::ValidateWithDownstreamCompilerUnsupportedTarget{
                     .target = TypeTextUtil::getCompileTargetName(SlangCompileTarget(target))});

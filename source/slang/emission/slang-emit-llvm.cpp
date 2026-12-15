@@ -765,6 +765,8 @@ struct LLVMEmitter
         for (const auto& arg : downstreamArgs)
             llvmArguments.add(TerminatedCharSlice(arg.getBuffer()));
         builderOpt.llvmArguments = Slice(llvmArguments.begin(), llvmArguments.getCount());
+        builderOpt.verifyModule =
+            getOptions().getBoolOption(CompilerOptionName::ValidateWithDownstreamCompiler);
 
         ComPtr<IArtifact> errorArtifact;
         SLANG_RETURN_ON_FAIL(builderFunc(
@@ -775,12 +777,7 @@ struct LLVMEmitter
 
         if (errorArtifact)
         {
-            auto diagnostics = findAssociatedRepresentation<IArtifactDiagnostics>(errorArtifact);
-            for (Int i = 0; i < diagnostics->getCount(); ++i)
-            {
-                auto diag = diagnostics->getAt(i);
-                getSink()->diagnoseRaw(Severity(diag->severity), diag->text);
-            }
+            diagnoseBuilderError(errorArtifact);
             return SLANG_FAIL;
         }
 
@@ -795,6 +792,32 @@ struct LLVMEmitter
     }
 
     DiagnosticSink* getSink() { return codeGenContext->getSink(); }
+
+    // Reports the diagnostics of an error artifact that the LLVM builder returned.
+    void diagnoseBuilderError(IArtifact* errorArtifact)
+    {
+        auto diagnostics = findAssociatedRepresentation<IArtifactDiagnostics>(errorArtifact);
+        if (!diagnostics)
+            return;
+        for (Int i = 0; i < diagnostics->getCount(); ++i)
+        {
+            auto diag = diagnostics->getAt(i);
+            getSink()->diagnoseRaw(Severity(diag->severity), diag->text);
+        }
+    }
+
+    // Reports the error that the LLVM builder returned when it generated the output. A failed
+    // builder call, for example one that the LLVM verifier makes fail with
+    // `-validate-with-downstream-compiler`, returns an artifact that has the diagnostics instead
+    // of the output.
+    SlangResult checkBuilderResult(SlangResult result, IArtifact* artifact)
+    {
+        if (SLANG_SUCCEEDED(result))
+            return result;
+        if (artifact)
+            diagnoseBuilderError(artifact);
+        return result;
+    }
 
     CompilerOptionSet& getOptions() { return codeGenContext->getTargetProgram()->getOptionSet(); }
 
@@ -2985,7 +3008,11 @@ SlangResult emitLLVMAssemblyFromIR(
     LLVMEmitter emitter;
     SLANG_RETURN_ON_FAIL(emitter.init(codeGenContext));
     emitter.processModule(irModule);
-    return emitter.builder->generateAssembly(outArtifact);
+    ComPtr<IArtifact> artifact;
+    SlangResult result = emitter.builder->generateAssembly(artifact.writeRef());
+    SLANG_RETURN_ON_FAIL(emitter.checkBuilderResult(result, artifact));
+    *outArtifact = artifact.detach();
+    return SLANG_OK;
 }
 
 SlangResult emitLLVMObjectFromIR(
@@ -2996,7 +3023,11 @@ SlangResult emitLLVMObjectFromIR(
     LLVMEmitter emitter;
     SLANG_RETURN_ON_FAIL(emitter.init(codeGenContext));
     emitter.processModule(irModule);
-    return emitter.builder->generateObjectCode(outArtifact);
+    ComPtr<IArtifact> artifact;
+    SlangResult result = emitter.builder->generateObjectCode(artifact.writeRef());
+    SLANG_RETURN_ON_FAIL(emitter.checkBuilderResult(result, artifact));
+    *outArtifact = artifact.detach();
+    return SLANG_OK;
 }
 
 SlangResult emitLLVMJITFromIR(
@@ -3007,7 +3038,11 @@ SlangResult emitLLVMJITFromIR(
     LLVMEmitter emitter;
     SLANG_RETURN_ON_FAIL(emitter.init(codeGenContext, true));
     emitter.processModule(irModule);
-    return emitter.builder->generateJITLibrary(outArtifact);
+    ComPtr<IArtifact> artifact;
+    SlangResult result = emitter.builder->generateJITLibrary(artifact.writeRef());
+    SLANG_RETURN_ON_FAIL(emitter.checkBuilderResult(result, artifact));
+    *outArtifact = artifact.detach();
+    return SLANG_OK;
 }
 
 } // namespace Slang
