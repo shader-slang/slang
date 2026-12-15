@@ -103,8 +103,8 @@ void handleAssert(char const* message, char const* file, int line, bool isReleas
         if (_caseInsensitiveEquals(envValue, "release-asserts-only") ||
             _caseInsensitiveEquals(envValue, "release-assert-only"))
         {
-            // Ignore the assert and continue execution.
-            // This is to mimic the behavior of Release build with Debug build.
+            // Ignore the assert and continue execution, letting a Debug build run on with its
+            // debug-flagged checks quieted.
             if (!isReleaseAssert)
             {
                 return;
@@ -113,15 +113,18 @@ void handleAssert(char const* message, char const* file, int line, bool isReleas
         else if (_caseInsensitiveEquals(envValue, "throw-exception"))
         {
 #if !SLANG_HAS_EXCEPTIONS
-            // The mode cannot be honored when exceptions are compiled out, so state that on the
-            // way to the same terminating path as every other assert in this build.
+            // In this build nothing can be thrown, so report that the mode cannot be honored
+            // before the same print-breakpoint-exit path as every other assert reaching
+            // handleSignal.
             fprintf(
                 stderr,
                 "SLANG_ASSERT=throw-exception is unsupported in this build: it is compiled without "
                 "exception support\n");
+#else
+            // With exceptions enabled this branch is deliberately empty: the throw happens in
+            // handleSignal below, and recognizing the name is what makes the mode's selection
+            // contractual — an unrecognized value takes the same throw path only incidentally.
 #endif
-            // The mode exists to select the throw explicitly; falling through to handleSignal is
-            // that selection, not a no-op.
         }
 #if _WIN32 && defined(_MSC_VER)
         else if (_caseInsensitiveEquals(envValue, "system"))

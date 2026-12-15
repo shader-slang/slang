@@ -20,8 +20,9 @@ enum class SignalType
 // Note that message can be passed as nullptr for no message.
 [[noreturn]] void handleSignal(SignalType type, char const* message);
 
-// Special handler for assertions that can optionally return based on environment variable.
-// Pass isReleaseAssert=true for assertions that should fire even in release-assert-only mode.
+// Special handler for assertions that consults the `SLANG_ASSERT` environment variable; the
+// recognized modes are documented in docs/debugging.md. Pass isReleaseAssert=true for
+// assertions that should fire even in release-asserts-only mode.
 void handleAssert(char const* message, char const* file, int line, bool isReleaseAssert);
 
 #define SLANG_UNEXPECTED(reason) ::Slang::handleSignal(::Slang::SignalType::Unexpected, reason)
