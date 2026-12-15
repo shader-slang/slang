@@ -241,7 +241,7 @@ not compete for the same runners.
 | Workflow                           | Cadence                            | Purpose                                                              |
 | ---------------------------------- | ---------------------------------- | -------------------------------------------------------------------- |
 | `ci-health.yml`                    | sub-hourly                         | Samples runner-cap saturation and publishes a health signal.         |
-| `sccache-populate.yml`             | sub-hourly, recipe changes, manual | Populates missing LLVM prebuilts, then warms Slang's shared sccache. |
+| `sccache-populate.yml`             | 4-hourly, on recipe change, manual | Populates missing LLVM prebuilts, then warms Slang's shared sccache. |
 | `ci-retry-yielded-bot.yml`         | hourly                             | Reruns bot CI runs that yielded their runner slot.                   |
 | `nightly-slang-coverage-test.yml`  | nightly                            | Full coverage run; publishes the report.                             |
 | `nightly-slang-sanitizer-test.yml` | nightly                            | Sanitizer run over the full test suite.                              |
@@ -328,7 +328,8 @@ Shared step bundles in [`../actions/`](../actions/), used as
 | `common-test-setup`    | Setup shared by every test job.                            |
 | `check-supported-apis` | Fails a test job early when a backend or API is missing.   |
 | `setup-llvm-from-gcs`  | Fetches prebuilt LLVM, building only on a cache miss.      |
-| `setup-sccache`        | Installs and configures sccache.                           |
+| `setup-sccache`        | Installs sccache and sets its size limit per key.          |
+| `sccache-report`       | Prints the sccache size and hit rate of a build.           |
 | `setup-vulkan-icd`     | Works around a driver-specific Vulkan ICD failure.         |
 | `format-setup`         | Installs the formatting tools.                             |
 | `check-disk-space`     | Fails a job early when free disk space is low.             |

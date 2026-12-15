@@ -52,6 +52,9 @@ IRFunc* getFuncDefinitionForContext(IRInst* context)
 //    Used to track propagation info for global interface parameters and their derived hoistable
 //    instructions, following the SCCP pattern of processing global scope first and sharing info
 //    with function-scope analysis.
+// 5. an IRGlobalVar that has an initializer. 'inst' must be inside the initializer, which is
+//    the body of a function without parameters whose `return` gives the variable its initial
+//    value.
 //
 // All other possibilites for 'context' are illegal.
 // `InstWithContext::validateInstWithContext` enforces these rules.
@@ -80,6 +83,7 @@ struct InstWithContext
         switch (context->getOp())
         {
         case kIROp_Func:
+        case kIROp_GlobalVar:
             {
                 if (as<IRDecoration>(inst))
                     SLANG_ASSERT(inst->getParent()->getParent()->getParent() == context);
@@ -1655,6 +1659,11 @@ struct TypeFlowSpecializationContext
     // Helper method to update function's return info and propagate back to call sites
     void updateFuncReturnInfo(IRInst* callable, IRInst* returnInfo, WorkQueue<WorkItem>& workQueue)
     {
+        // The initializer of a global variable is never called, so no call site waits for
+        // the value that it returns.
+        if (as<IRGlobalVar>(callable))
+            return;
+
         // Don't update info if the callee has a concrete return type.
         auto declaredResultType = getDeclaredFuncType(callable)->getResultType();
         if (isConcreteType(declaredResultType))
@@ -1707,6 +1716,30 @@ struct TypeFlowSpecializationContext
         // The destroy function of a class runs without a call in the module, so we analyze and
         // lower it, and the deinitializer that it calls, the same way as an entry point.
         return isObjectDestroyFunc(func);
+    }
+
+    // Returns the code that the program runs without a call from other code: the entry points,
+    // and the initializers of the global variables. The initializer of a global variable is the
+    // body of a function without parameters that runs before the variable is first used, so the
+    // analysis and the specialization start from it as they start from an entry point.
+    //
+    List<IRGlobalValueWithCode*> collectEntryPoints()
+    {
+        List<IRGlobalValueWithCode*> entryPoints;
+        for (auto inst : module->getGlobalInsts())
+        {
+            if (auto func = as<IRFunc>(inst))
+            {
+                if (isEntryPoint(func))
+                    entryPoints.add(func);
+            }
+            else if (auto globalVar = as<IRGlobalVar>(inst))
+            {
+                if (globalVar->getFirstBlock())
+                    entryPoints.add(globalVar);
+            }
+        }
+        return entryPoints;
     }
 
     // Seed propagation info for module-scope interface parameters. Their derived
@@ -1789,10 +1822,9 @@ struct TypeFlowSpecializationContext
         // emitted when discoverContext encounters the corresponding IRSpecialize
         // context or when propagateToCallSite/specializeCall resolves the callee.
         //
-        for (auto inst : module->getGlobalInsts())
-            if (auto func = as<IRFunc>(inst))
-                if (isEntryPoint(func) && !isInvalidExistentialSpecialization(func))
-                    discoverContext(func, workQueue);
+        for (auto func : collectEntryPoints())
+            if (!isInvalidExistentialSpecialization(func))
+                discoverContext(func, workQueue);
 
         drainWorkQueue(workQueue);
     }
@@ -1998,6 +2030,12 @@ struct TypeFlowSpecializationContext
                 continue;
             processInstForPropagation(context, inst, workQueue);
         }
+
+        // A `return` hands its value to the call sites of the function. The initializer of a
+        // global variable has no call site: its `return` gives the variable its initial value,
+        // and the analysis does not track what a global variable holds.
+        if (as<IRGlobalVar>(context))
+            return;
 
         if (auto returnInfo = as<IRReturn>(block->getTerminator()))
         {
@@ -3519,7 +3557,7 @@ struct TypeFlowSpecializationContext
     }
 
     // Collect functions reachable from an entry point by following `IRCall`
-    // callees. Seeds from `isEntryPoint` so the seed set matches the lowering
+    // callees. Seeds from `collectEntryPoints` so the seed set matches the lowering
     // pass's work-list seed.
     //
     // Two things about what the walk follows are load-bearing for callers:
@@ -3540,13 +3578,12 @@ struct TypeFlowSpecializationContext
     // dispatch) is not in the set. That is a deliberate, bounded limitation of
     // the consuming diagnostic, documented at its call site — not a claim that
     // every emitted body is covered.
-    void collectFuncsReachableFromEntryPoints(HashSet<IRFunc*>& outReachable)
+    void collectFuncsReachableFromEntryPoints(HashSet<IRGlobalValueWithCode*>& outReachable)
     {
-        List<IRFunc*> workList;
-        for (auto globalInst : module->getGlobalInsts())
+        List<IRGlobalValueWithCode*> workList;
+        for (auto func : collectEntryPoints())
         {
-            auto func = as<IRFunc>(globalInst);
-            if (func && isEntryPoint(func) && outReachable.add(func))
+            if (outReachable.add(func))
                 workList.add(func);
         }
         while (workList.getCount())
@@ -3590,11 +3627,11 @@ struct TypeFlowSpecializationContext
     // against pre-PR behaviour where DCE simply removed them.
     void diagnoseUnresolvedLookupWitnesses()
     {
-        HashSet<IRFunc*> reachableFromEntryPoint;
+        HashSet<IRGlobalValueWithCode*> reachableFromEntryPoint;
         collectFuncsReachableFromEntryPoints(reachableFromEntryPoint);
         for (auto globalInst : module->getGlobalInsts())
         {
-            auto func = as<IRFunc>(globalInst);
+            auto func = as<IRGlobalValueWithCode>(globalInst);
             if (!func)
                 continue;
             // Diagnose lookups in an entry point or a helper reachable from one
@@ -3618,7 +3655,7 @@ struct TypeFlowSpecializationContext
             // previous entry-point-only behaviour and covers the reported case
             // (#12486, a directly-reachable helper), but it does not claim to
             // catch every unresolved dispatch that reaches emit.
-            if (!isEntryPoint(func) && !reachableFromEntryPoint.contains(func))
+            if (!reachableFromEntryPoint.contains(func))
                 continue;
             for (auto block : func->getBlocks())
             {
@@ -4533,6 +4570,15 @@ struct TypeFlowSpecializationContext
 
                     break;
                 }
+            case kIROp_GlobalVar:
+                {
+                    // The initializer of a global variable has no parameters, so its blocks
+                    // are all that there is to set up.
+                    for (auto block : cast<IRGlobalVar>(context)->getBlocks())
+                        workQueue.enqueue(WorkItem(context, block));
+
+                    break;
+                }
             case kIROp_Specialize:
                 {
                     auto specialize = cast<IRSpecialize>(context);
@@ -5261,7 +5307,7 @@ struct TypeFlowSpecializationContext
         return hasChanges;
     }
 
-    bool removeAnnotations(IRFunc* func)
+    bool removeAnnotations(IRGlobalValueWithCode* func)
     {
         bool hasChanges = false;
 
@@ -5283,7 +5329,21 @@ struct TypeFlowSpecializationContext
         return hasChanges;
     }
 
-    bool specializeFunc(IRFunc* func, WorkQueue<IRInst*>& globalsWorkList)
+    // Returns the type that the value of a `return` in `func` must have, or null when the
+    // value keeps its type.
+    //
+    IRType* getReturnValueType(IRGlobalValueWithCode* func)
+    {
+        // The initializer of a global variable returns the initial value of the variable. This
+        // pass does not track what a global variable holds, so the variable keeps the type
+        // that it was declared with.
+        if (auto globalVar = as<IRGlobalVar>(func))
+            return globalVar->getDataType()->getValueType();
+
+        return getLoweredType(getFuncReturnInfo(func));
+    }
+
+    bool specializeFunc(IRGlobalValueWithCode* func, WorkQueue<IRInst*>& globalsWorkList)
     {
         // When specializing a func, we
         // (i) rewrite the types and insts by calling `specializeInstsInBlock` and
@@ -5374,7 +5434,7 @@ struct TypeFlowSpecializationContext
             {
                 if (!as<IRVoidType>(returnInst->getVal()->getDataType()))
                 {
-                    if (auto specializedType = getLoweredType(getFuncReturnInfo(func)))
+                    if (auto specializedType = getReturnValueType(func))
                     {
                         IRBuilder builder(module);
                         builder.setInsertBefore(returnInst);
@@ -5391,18 +5451,23 @@ struct TypeFlowSpecializationContext
             }
         }
 
-        // Update the func type for this func accordingly.
-        auto effectiveFuncType = getEffectiveFuncType(func);
-        if (effectiveFuncType != func->getFullType())
+        // Update the func type for this func accordingly. The initializer of a global variable
+        // has no function type: the type of the variable is the type of its storage, which
+        // this pass leaves as it is.
+        if (as<IRFunc>(func))
         {
-            hasChanges = true;
-            func->setFullType(effectiveFuncType);
+            auto effectiveFuncType = getEffectiveFuncType(func);
+            if (effectiveFuncType != func->getFullType())
+            {
+                hasChanges = true;
+                func->setFullType(effectiveFuncType);
+            }
         }
 
         return hasChanges;
     }
 
-    bool resolveTypesInFunc(IRFunc* func /*, HashSet<IRType*>& aggTypesToResolve*/)
+    bool resolveTypesInFunc(IRGlobalValueWithCode* func /*, HashSet<IRType*>& aggTypesToResolve*/)
     {
         bool hasChanges = false;
         for (auto block : func->getBlocks())
@@ -5589,12 +5654,11 @@ struct TypeFlowSpecializationContext
         WorkQueue<IRInst*> globalWorkList;
         List<IRType*> structsToProcess;
 
+        for (auto func : collectEntryPoints())
+            globalWorkList.enqueue(func);
+
         for (auto inst : module->getGlobalInsts())
         {
-            if (auto func = as<IRFunc>(inst))
-                if (isEntryPoint(func))
-                    globalWorkList.enqueue(func);
-
             // The fields of a class are specialized the same way as the fields of a struct.
             if (as<IRStructType>(inst) || as<IRClassDataType>(inst))
                 structsToProcess.add((IRType*)inst);
@@ -5626,8 +5690,9 @@ struct TypeFlowSpecializationContext
             switch (globalInst->getOp())
             {
             case kIROp_Func:
+            case kIROp_GlobalVar:
                 {
-                    auto func = as<IRFunc>(globalInst);
+                    auto func = cast<IRGlobalValueWithCode>(globalInst);
                     if (processedSet.contains(globalInst))
                         continue;
 

@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 0b13514236df58d535ec2ed36e2311b6d01cb5c18433dcafd2320abf4f924a3f
+generated_at: 2026-12-14T23:01:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 8ef117d433eedd12c8b53e6793aa69252e73df06098dc46d4793ae03d93f32ea
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -47,7 +47,7 @@ each peer subdirectory under [source/](../../../../source) has its own
 `CMakeLists.txt`. Paths there are written relative to `slang_BINARY_DIR`
 rather than `CMAKE_BINARY_DIR`: the `copy_slang_headers` target stages
 [include/](../../../../include) plus the generated `slang-tag-version.h`
-into `${slang_BINARY_DIR}/$<CONFIG>/include` (lines 257-269), so a parent
+into `${slang_BINARY_DIR}/$<CONFIG>/include` (lines 270-283), so a parent
 project embedding Slang with `add_subdirectory` collects the headers
 under Slang's own build directory.
 
@@ -70,6 +70,12 @@ and the public API in [include/](../../../../include) is the boundary.
   ([CMakeLists.txt](../../../../source/compiler-core/CMakeLists.txt)):
   lexer
   ([slang-lexer.cpp](../../../../source/compiler-core/slang-lexer.cpp)),
+  the lexeme and token definitions (declared in
+  [lexeme-defs.lua](../../../../source/compiler-core/lexeme-defs.lua) and
+  expanded into
+  [slang-lexeme-defs.h](../../../../source/compiler-core/slang-lexeme-defs.h),
+  [slang-token-types.h](../../../../source/compiler-core/slang-token-types.h),
+  and [slang-token.h](../../../../source/compiler-core/slang-token.h)),
   diagnostic sink
   ([slang-diagnostic-sink.h](../../../../source/compiler-core/slang-diagnostic-sink.h)),
   source-location encoding, downstream-compiler glue (DXC, FXC, GCC,
@@ -79,13 +85,15 @@ and the public API in [include/](../../../../include) is the boundary.
 
 - [source/slang/](../../../../source/slang) — the Slang frontend, AST,
   intermediate representation, IR passes, and emit backends; the bulk of
-  the compiler. Subgroups by file-name prefix: `slang-ast-*` (AST),
-  `slang-parser*` and `slang-preprocessor*` (frontend), `slang-check*`
-  (semantic checking), `slang-lower-to-ir*` (AST to IR lowering),
-  `slang-ir.*` and `slang-ir-insts.*` (IR core), `slang-ir-*.cpp` (IR
-  passes), `slang-emit*` (code emission), `slang-serialize*`
-  (serialization), `slang-capability*` (capability lattice),
-  `slang-diagnostics*` (diagnostic catalog). See
+  the compiler. Subgroups by subdirectory: `ast/` (AST),
+  `parser/` and `preprocessor/` (frontend), `semantic-checking/`
+  (semantic checking), `lower-to-ir/` (AST to IR lowering), `ir/` (IR
+  core), `ir-passes/` (IR passes), `emission/` (code emission),
+  `serialization/` (serialization), `layout-and-binding/` (type layout
+  and parameter binding), `language-server/` (language server), and
+  `diagnostics/` (diagnostic catalog tables); top-level files cover the
+  session and request objects, `slang-capability*` (capability lattice),
+  and `slang-diagnostics*`. See
   [module-map.md](module-map.md) for the file-level inventory.
 - [prelude/](../../../../prelude) — per-target prelude headers shipped
   with emitted text targets so the downstream toolchain can compile the
@@ -110,7 +118,8 @@ and the public API in [include/](../../../../include) is the boundary.
   ([CMakeLists.txt](../../../../source/standard-modules/CMakeLists.txt))
   — standard-module sources that are shipped but not embedded. The
   subdirectories `neural`, `experimental` (currently the work-graph
-  module), `numerics`
+  module), `raytracing` (the portable ray-tracing modules),
+  `numerics`
   ([CMakeLists.txt](../../../../source/standard-modules/numerics/CMakeLists.txt)),
   and `functional`
   ([CMakeLists.txt](../../../../source/standard-modules/functional/CMakeLists.txt))
@@ -137,7 +146,7 @@ A downstream compiler is reached through `IDownstreamCompiler`, declared
 in
 [slang-downstream-compiler.h](../../../../source/compiler-core/slang-downstream-compiler.h).
 Capabilities only some compilers have are separate interfaces: for
-instance `IDownstreamCompilerPathProvider` (line 403), whose `getPath`
+instance `IDownstreamCompilerPathProvider` (line 405), whose `getPath`
 returns the on-disk path of the loaded compiler library. It is reached
 through `castAs` / `getObject`, not `getInterface`, which backs the
 ref-counting `queryInterface`. `DownstreamCompilerBase` defaults
@@ -268,8 +277,8 @@ compatibility, so new API is added by appending:
   has (e.g. `IBindlessResourceMetadata`), obtained via `castAs`.
 - **Appending an enumerator.** New `CompilerOptionName` values take an
   explicit integer before the `CountOf` sentinel; the latest are
-  `DiagnosticFormat = 162` and
-  `EnableExtendedHLSLBackwardsCompatibility = 163`. A superseded option
+  `HLSLMethodsMutatingByDefault = 164` and
+  `ValidateWithDownstreamCompiler = 165`. A superseded option
   stays, deprecated: `UseMSVCStyleBitfieldPacking = 128`, replaced by
   `BitfieldPackingRules = 160`.
 - **Tail-extending a struct behind `structSize`.** Trailing members are

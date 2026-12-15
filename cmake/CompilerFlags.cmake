@@ -287,40 +287,24 @@ function(set_default_compile_options target)
     # once their PDB records become relative. Coverage builds are CI-only and
     # never shipped, so leaking dev paths into __FILE__ there is harmless --
     # skip the flag entirely when SLANG_ENABLE_COVERAGE is on.
+    #
+    # sccache accepts -fmacro-prefix-map but rejects /d1trimfile as "multiple
+    # input files" and does not cache those compiles. CI builds that use sccache
+    # set SLANG_INTERNAL_ALLOW_MSVC_TRIMFILE to OFF to leave /d1trimfile out.
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(
             ${target}
             PRIVATE "-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/="
         )
-    elseif(CMAKE_CXX_COMPILER_ID MATCHES "MSVC" AND NOT SLANG_ENABLE_COVERAGE)
+    elseif(
+        CMAKE_CXX_COMPILER_ID MATCHES "MSVC"
+        AND NOT SLANG_ENABLE_COVERAGE
+        AND SLANG_INTERNAL_ALLOW_MSVC_TRIMFILE
+    )
         target_compile_options(
             ${target}
             PRIVATE "/d1trimfile:${CMAKE_SOURCE_DIR}\\"
         )
-    endif()
-
-    # When SLANG_INTERNAL_CACHE_SLANG_SOURCES is OFF, a compiler cache such as
-    # sccache must skip the Slang sources. We add a flag that does nothing for
-    # the compiler but that sccache lists as uncacheable, so sccache runs the
-    # compiler and stores no result. For example, sccache 0.15.0 refuses to
-    # cache a GCC compile that has -fno-profile-use, and a Clang compile that
-    # has -fno-profile-instr-generate. MSVC needs no such flag: sccache already
-    # refuses every compile that has /d1trimfile above, and reports it as
-    # "multiple input files". Coverage builds are excluded because
-    # -fno-profile-instr-generate would turn off their instrumentation.
-    if(NOT SLANG_INTERNAL_CACHE_SLANG_SOURCES AND NOT SLANG_ENABLE_COVERAGE)
-        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-            target_compile_options(
-                ${target}
-                PRIVATE "$<$<COMPILE_LANGUAGE:C,CXX>:-fno-profile-use>"
-            )
-        elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-            target_compile_options(
-                ${target}
-                PRIVATE
-                    "$<$<COMPILE_LANGUAGE:C,CXX>:-fno-profile-instr-generate>"
-            )
-        endif()
     endif()
 
     if(NOT WIN32)

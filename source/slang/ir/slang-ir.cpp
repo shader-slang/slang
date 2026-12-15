@@ -9909,6 +9909,7 @@ bool IRInst::mightHaveSideEffects(
     case kIROp_GetTagFromSequentialID:
     case kIROp_GetSequentialIDFromTag:
     case kIROp_CastInterfaceToTaggedUnionPtr:
+    case kIROp_CastTaggedUnionToInterface:
     case kIROp_GetElementFromTag:
     case kIROp_GetTagFromTaggedUnion:
     case kIROp_GetTypeTagFromTaggedUnion:
