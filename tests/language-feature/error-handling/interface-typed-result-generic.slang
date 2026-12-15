@@ -10,6 +10,8 @@
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
+// There is one error type and there are two shapes. The shapes differ in size and in how they
+// compute their area, so that a wrong tag or a wrong payload shows in the output.
 interface IError
 {
     int code();
@@ -106,22 +108,25 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 {
     int base = int(dispatchThreadID.x);
 
-    // CHECK: 9
+    // `areaOrError` reports an error as the negated area, so each check matches a whole line:
+    // `9` alone would also match `-9`.
+
+    // CHECK: {{^}}9{{$}}
     outputBuffer[0] = areaOrError(base, 9);
-    // CHECK-NEXT: -9
+    // CHECK-NEXT: {{^}}-9{{$}}
     outputBuffer[1] = areaOrError(base, 8);
-    // CHECK-NEXT: 10
+    // CHECK-NEXT: {{^}}10{{$}}
     outputBuffer[2] = areaOrError(base + 1, 10);
-    // CHECK-NEXT: -10
+    // CHECK-NEXT: {{^}}-10{{$}}
     outputBuffer[3] = areaOrError(base + 1, 9);
-    // CHECK-NEXT: 16
+    // CHECK-NEXT: {{^}}16{{$}}
     outputBuffer[4] = squareAreaOrError(base + 20);
-    // CHECK-NEXT: -16
+    // CHECK-NEXT: {{^}}-16{{$}}
     outputBuffer[5] = squareAreaOrError(base + 2);
-    // CHECK-NEXT: 9
+    // CHECK-NEXT: {{^}}9{{$}}
     outputBuffer[6] = areaOrMinusOne(base, 9);
-    // CHECK-NEXT: -1
+    // CHECK-NEXT: {{^}}-1{{$}}
     outputBuffer[7] = areaOrMinusOne(base + 1, 9);
-    // CHECK-NEXT: 10
+    // CHECK-NEXT: {{^}}10{{$}}
     outputBuffer[8] = areaOrMinusOne(base + 1, 10);
 }
