@@ -4,19 +4,23 @@ name: Nightly Slang Static
 # `source/slang` entry points directly, once per host toolchain and build
 # configuration. The tests require SLANG_LIB_TYPE=STATIC, a configuration that no
 # other CI job builds, and they cover entry points that change rarely. We run
-# them nightly instead of on every pull request so that these six builds do not
-# add to the load of each CI run.
+# them nightly instead of on every pull request so that these builds do not add
+# to the load of each CI run.
 #
 # It builds only the `slang-static-unit-test` target rather than everything, which
 # is roughly a third of the compile work of a full build.
 #
-# The matrix has one entry per host toolchain -- gcc on Linux, clang on macOS, cl
-# on Windows -- and per configuration. A release build compiles out SLANG_ASSERT
-# and enables optimizations, which a debug build cannot check.
+# The matrix has the same platforms as the build jobs of ci.yml, in debug and
+# release: gcc on Linux, clang on macOS and cl on Windows, each for x86_64 and
+# aarch64 where ci.yml builds both. A release build compiles out SLANG_ASSERT and
+# enables optimizations, which a debug build cannot check. The wasm build of
+# ci.yml is not part of the matrix, because it builds the `slang-wasm` target with
+# Emscripten and not a static library, and it has no native test executable.
 #
-# These tests do not touch a GPU, so they run on GitHub-hosted runners. That
-# keeps them off the self-hosted Windows pool, which the GPU build/test jobs of
-# the pull-request CI use.
+# These tests do not touch a GPU, so they run on GitHub-hosted runners, and the
+# Linux x86_64 jobs run on the host and not in the GPU container that ci.yml
+# uses. That keeps them off the self-hosted Windows pool, which the GPU build/test
+# jobs of the pull-request CI use.
 
 on:
   workflow_dispatch:
@@ -37,11 +41,19 @@ jobs:
         include:
           - os: linux
             compiler: gcc
+            platform: x86_64
+            config: debug
+            runs-on: ubuntu-22.04
+          - os: linux
+            compiler: gcc
+            platform: x86_64
+            config: release
+            runs-on: ubuntu-22.04
+          - os: linux
+            compiler: gcc
             platform: aarch64
             config: debug
             runs-on: ubuntu-24.04-arm
-          # A release build compiles out SLANG_ASSERT and enables optimizations,
-          # which a debug build cannot check.
           - os: linux
             compiler: gcc
             platform: aarch64
@@ -67,6 +79,16 @@ jobs:
             platform: x86_64
             config: release
             runs-on: windows-2022
+          - os: windows
+            compiler: cl
+            platform: aarch64
+            config: debug
+            runs-on: windows-11-vs2026-arm
+          - os: windows
+            compiler: cl
+            platform: aarch64
+            config: release
+            runs-on: windows-11-vs2026-arm
     permissions:
       contents: read
 

@@ -243,7 +243,7 @@ not compete for the same runners.
 | `ci-retry-yielded-bot.yml`         | hourly                             | Reruns bot CI runs that yielded their runner slot.                   |
 | `nightly-slang-coverage-test.yml`  | nightly                            | Full coverage run; publishes the report.                             |
 | `nightly-slang-sanitizer-test.yml` | nightly                            | Sanitizer run over the full test suite.                              |
-| `nightly-slang-static.yml`         | nightly                            | Static-library unit tests on all three hosts.                        |
+| `nightly-slang-static.yml`         | nightly                            | Static-library unit tests on the ci.yml platforms.                   |
 | `nightly-remix-test.yml`           | nightly                            | Compiles all RTX Remix shaders.                                      |
 | `nightly-slang-test.yml`           | nightly                            | Runs the generated, doc-anchored suite under `docs/`.                |
 | `nightly-slang-sascha-test.yml`    | nightly                            | Compiles the Sascha Willems Vulkan sample shaders.                   |
