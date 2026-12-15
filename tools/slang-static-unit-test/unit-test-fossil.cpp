@@ -1,4 +1,9 @@
 // unit-test-fossil.cpp
+//
+// Test that Fossil preserves shared object identity during recursive reads.
+// Reading a ring grows the object table while the first callback is still
+// active. The last link must find the node that callback published.
+
 #include "slang/serialization/slang-serialize-fossil.h"
 #include "unit-test/slang-unit-test.h"
 
@@ -6,16 +11,19 @@ using namespace Slang;
 
 namespace
 {
+// Each node holds a non-owning link to the next node in the ring.
 struct Node
 {
     Node* next = nullptr;
 };
 
+// Use the same variant encoding as an AST node and follow next immediately.
+// On read, the caller supplies a ChunkedList<Node> as the serializer context.
+// Store the new node in the shared pointer slot before following next so the
+// last link can refer back to the first node.
 template<typename S>
 void serializeObject(S const& serializer, Node*& node, Node*)
 {
-    // Use the same variant encoding as an AST node, but follow the link
-    // immediately so the recursive read reaches the first node before we return.
     SLANG_SCOPED_SERIALIZER_VARIANT(serializer);
     if (isReading(serializer))
         node = serializer.getContext()->add(Node());
@@ -25,8 +33,6 @@ void serializeObject(S const& serializer, Node*& node, Node*)
 
 SLANG_UNIT_TEST(fossilSharedPointerCycle, NoRenderApi)
 {
-    // Reading this ring grows the object table while the first callback is
-    // still active. The final link must find the node that callback published.
     constexpr Index count = 64;
     Node ring[count];
     for (Index i = 0; i < count; ++i)
