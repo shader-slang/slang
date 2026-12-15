@@ -1,10 +1,12 @@
-//TEST:EXECUTABLE:
-//TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease
-//TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain
+//TEST:EXECUTABLE:-experimental-feature
+//TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease -experimental-feature
+//TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain -experimental-feature
 
 // Checks `RuntimeArrayObject<T>.take`, which moves an element out of an array: the result holds
 // what the element held, the element holds nothing afterwards, and no reference count changes.
 // A container removes an element this way and moves its elements to a larger array this way.
+
+import slang.collections;
 
 int64_t liveObjectCount()
 {

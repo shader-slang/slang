@@ -1,5 +1,5 @@
-//TEST:SIMPLE(diag=ASSIGN):-target host-cpp -stage compute -entry computeMain -DREAD_BEFORE_ASSIGNMENT
-//TEST:SIMPLE(diag=DEFAULT):-target host-cpp -stage compute -entry computeMain -DDEFAULT_VALUE
+//TEST:SIMPLE(diag=ASSIGN):-target host-cpp -stage compute -entry computeMain -DREAD_BEFORE_ASSIGNMENT -experimental-feature
+//TEST:SIMPLE(diag=DEFAULT):-target host-cpp -stage compute -entry computeMain -DDEFAULT_VALUE -experimental-feature
 
 // `RuntimeArrayObject<T>` is a class, so the rules for class references apply to it: a variable
 // of the type has to be assigned before it is read, and a value of the type has no default
@@ -7,6 +7,8 @@
 // compilation before the later checks run.
 // `tests/cpu-program/runtime-array-object.slang` covers the accepted forms, and
 // `runtime-array-object-unsupported-target.slang` the targets that cannot use the type.
+
+import slang.collections;
 
 #ifdef READ_BEFORE_ASSIGNMENT
 int readBeforeAssignment()
