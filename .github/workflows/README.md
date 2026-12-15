@@ -234,8 +234,9 @@ No trigger of their own; see the first diagram for who calls them. The
 
 Work too slow, too noisy, or too repetitive to gate a PR. Cadences are in each
 file's `schedule:` block, except for the nightly workflows that `nightly.yml`
-calls one after another from a single cron. Each of those still has
-`workflow_dispatch`, so it can run alone.
+calls and the weekly workflows that `weekly.yml` calls, one after another from a
+single cron each. Each of those still has `workflow_dispatch`, so it can run
+alone.
 
 | Workflow                           | Cadence                            | Purpose                                                              |
 | ---------------------------------- | ---------------------------------- | -------------------------------------------------------------------- |
@@ -254,8 +255,9 @@ calls one after another from a single cron. Each of those still has
 | `claude-perf-bisect.yml`           | after a red perf nightly           | Shadow bisect of a confirmed compile-perf change.                    |
 | `nightly-ci-analytics.yml`         | daily                              | Collects CI run statistics and publishes them.                       |
 | `nightly-pr-sweep.yml`             | nightly                            | Board-sync backstop over every open PR.                              |
+| `weekly.yml`                       | weekly (Saturday)                  | Calls the weekly workflows below, one after another.                 |
 | `weekly-cmake-options.yml`         | weekly                             | Builds the matrix of non-default CMake option combinations.          |
-| `weekly-slang-options.yml`         | weekly (Sunday)                    | Runs the slang-test jobs of ci.yml for advanced slangc options.      |
+| `weekly-slang-options.yml`         | weekly                             | Runs the slang-test jobs of ci.yml for advanced slangc options.      |
 
 ## 4. PR board sync and bots
 
