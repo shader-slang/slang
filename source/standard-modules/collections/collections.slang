@@ -8,6 +8,11 @@ because the copies share one array on the heap until one of them is modified.
 @remarks Importers must enable experimental features. The containers keep their elements on the
 heap, which only host C++ code has today, so every container requires the capability
 `cpu_host_cpp`.
+
+@remarks A *precondition* of an operation is a condition that has to be true when the operation
+begins. No operation checks its preconditions, and the behavior of a program that performs an
+operation whose precondition is false is undefined. An operation whose comment states no
+precondition has none.
 */
 [ExperimentalModule]
 module collections;
@@ -16,13 +21,8 @@ module collections;
 ///
 /// An *index* of a list is at least zero and less than `count`.
 ///
-/// @remarks A *precondition* of an operation is a condition that has to be true when the
-/// operation begins. No operation checks its preconditions, and the behavior of a program that
-/// performs an operation whose precondition is false is undefined. An operation whose comment
-/// states no precondition has none.
-///
-/// A list is not safe to use from more than one thread, and neither are a list and a copy of
-/// it, because the two can share one array.
+/// @remarks A list is not safe to use from more than one thread, and neither are a list and a
+/// copy of it, because the two can share one array.
 [require(cpu_host_cpp)]
 public struct ArrayList<T> : IRWArray<T>
 {
