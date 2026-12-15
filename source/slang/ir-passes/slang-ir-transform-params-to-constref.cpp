@@ -215,6 +215,10 @@ struct TransformParamsToConstRefContext
         List<IRCall*> callsToUpdate;
         traverseUsers<IRCall>(func, [&](IRCall* call) { callsToUpdate.add(call); });
 
+        // Loads whose value the new call no longer reads, collected per call and
+        // removed once the call rewrite took their last use.
+        List<IRInst*> forwardedLoads;
+
         // Update each call site
         for (auto call : callsToUpdate)
         {
@@ -236,6 +240,7 @@ struct TransformParamsToConstRefContext
                     // If existing argument is a load from an immutable buffer address,
                     // we can pass in the address as is, without making a temporary copy.
                     newArgs.add(addr);
+                    forwardedLoads.add(arg);
                 }
                 else
                 {
@@ -250,6 +255,16 @@ struct TransformParamsToConstRefContext
             auto newCall = builder.emitCallInst(call->getFullType(), func, newArgs);
             call->replaceUsesWith(newCall);
             call->removeAndDeallocate();
+
+            // A forwarded load that nothing else reads is now dead. Removing it here keeps
+            // CUDA emit from materializing the whole load as a `__ldg` call that dead code
+            // elimination then keeps around.
+            for (auto load : forwardedLoads)
+            {
+                if (!load->hasUses())
+                    load->removeAndDeallocate();
+            }
+            forwardedLoads.clear();
         }
     }
 
