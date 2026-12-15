@@ -243,7 +243,8 @@ SLANG_UNIT_TEST(fatalDiagnosticOutputBeforeCrash, NoRenderApi)
         // and performs the fatal action instead of recursively launching another test runner.
         SlangUnitTest::ScopedEnvVar childEnvironment(kChildMode, childMode);
         // The assert-mode child reads SLANG_ASSERT=throw-exception from its environment; every
-        // other scenario leaves the variable alone.
+        // other scenario gets the variable set empty, which selects the default assert path and
+        // overrides any host-set value.
         SlangUnitTest::ScopedEnvVar assertModeEnvironment(
             "SLANG_ASSERT",
             strcmp(childMode, "assert-throw-exception") == 0 ? "throw-exception" : "");
