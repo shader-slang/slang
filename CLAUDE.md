@@ -523,7 +523,7 @@ python3 ./extras/insttrace.py <debugUID> ./build/Debug/bin/slangc tests/my-test.
 
 #### Assertion Behavior (`SLANG_ASSERT`)
 
-On Windows, assertion failures normally open a modal dialog that blocks execution. Set the `SLANG_ASSERT` environment variable to control this:
+Set the `SLANG_ASSERT` environment variable — read each time an assert fires, on every platform — to control how a tripped assert behaves. On Windows, assertion failures normally open a modal dialog that blocks execution:
 
 | Value                                  | Behavior (fuller table in [docs/debugging.md](docs/debugging.md))                                                                                                                               |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
