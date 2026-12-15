@@ -335,6 +335,11 @@ struct BufferElementTypeLoweringPolicy : public RefObject
     /// SPIRV.
     virtual bool canUseStorageTypeInLocalVar() { return true; }
 
+    /// Returns true if a load from a location that a callee can borrow, such as a
+    /// `ConstantBuffer`, can pass the address of that location to the callee in place of the
+    /// address of a local copy. See `isBorrowableImmutableAddress`.
+    virtual bool canForwardBorrowableAddressToCallee() { return true; }
+
     /// Discovery filter: returns true if the given buffer element type
     /// may contain fields that this policy wants to lower.
     ///
@@ -1382,17 +1387,21 @@ struct LoweredElementTypeContext
                                 // a simple type.
                                 if (!isCompositeType(user->getDataType()))
                                     break;
-                                IRInst* tempVar = nullptr;
-                                if (as<IRLoad>(user))
-                                {
-                                    auto rootAddr = getRootAddr(ptrVal);
-                                    if (rootAddr->findDecorationImpl(
-                                            kIROp_TempCallArgImmutableVarDecoration))
-                                        tempVar = ptrVal;
-                                }
+                                // A load from an immutable location can be deferred without a
+                                // copy, because no write can happen between the load and a
+                                // later use. Such a location is a temp var that this pass made,
+                                // or a location that a callee can borrow, such as a
+                                // `ConstantBuffer`. A callee that takes the loaded value by
+                                // value then gets the address of the buffer in place of the
+                                // address of a local copy.
+                                IRInst* immutableAddr = nullptr;
+                                if (as<IRLoad>(user) &&
+                                    leafTypeLoweringPolicy->canForwardBorrowableAddressToCallee() &&
+                                    isBorrowableImmutableAddress(ptrVal))
+                                    immutableAddr = ptrVal;
                                 TypeLoweringConfig newLoweringConfig = config;
                                 builder.setInsertBefore(user);
-                                if (!tempVar)
+                                if (!immutableAddr)
                                 {
                                     // If the load is not from an immutable location, we
                                     // must preserve the load and keep the result in a local
@@ -1430,21 +1439,24 @@ struct LoweredElementTypeContext
                                         // than translate the loaded value to logical type now.
                                         if (!srcPtr)
                                             break;
-                                        tempVar =
+                                        immutableAddr =
                                             builder.emitVar(logicalStorageTypeInfo.loweredType);
 
-                                        // `newLoad` currently has storage type, but `tempVar` has
-                                        // the "logical storage" type, so we need to convert the
+                                        // `newLoad` currently has storage type, but `immutableAddr`
+                                        // has the "logical storage" type, so we need to convert the
                                         // loaded value into the "logical storage" type using a
-                                        // `CopyLogical` inst, before storing it into `tempVar`.
+                                        // `CopyLogical` inst, before storing it into
+                                        // `immutableAddr`.
                                         if (logicalStorageTypeInfo.loweredType !=
                                             elementStorageType)
                                         {
-                                            builder.emitCopyLogical(tempVar, srcPtr, user);
+                                            builder.emitCopyLogical(immutableAddr, srcPtr, user);
                                         }
                                         else
                                         {
-                                            builder.emitStore(tempVar, builder.emitLoad(srcPtr));
+                                            builder.emitStore(
+                                                immutableAddr,
+                                                builder.emitLoad(srcPtr));
                                         }
                                     }
                                     else
@@ -1452,9 +1464,9 @@ struct LoweredElementTypeContext
                                         // The normal case is easy, we simply need to declare a
                                         // local var directly using the lowered storage type, and
                                         // write `newLoad` into it.
-                                        tempVar = builder.emitVar(elementStorageType);
+                                        immutableAddr = builder.emitVar(elementStorageType);
                                         builder.addDecoration(
-                                            tempVar,
+                                            immutableAddr,
                                             kIROp_TempCallArgImmutableVarDecoration);
 
                                         // Emit `load_op(ptrVal, ...)`, where first operand is
@@ -1465,12 +1477,12 @@ struct LoweredElementTypeContext
                                         auto newLoad = cloneInst(&cloneEnv, &builder, user);
                                         newLoad->setFullType(elementStorageType);
 
-                                        builder.emitStore(tempVar, newLoad);
+                                        builder.emitStore(immutableAddr, newLoad);
                                     }
                                 }
                                 auto newCast = builder.emitCastStorageToLogicalDeref(
                                     user->getFullType(),
-                                    tempVar,
+                                    immutableAddr,
                                     emitTypeLoweringConfigToIR(builder, newLoweringConfig));
                                 user->replaceUsesWith(newCast);
                                 user->removeAndDeallocate();
@@ -1505,7 +1517,10 @@ struct LoweredElementTypeContext
                         case kIROp_Store:
                             {
                                 // If we see `store(tempVar, castStorageToLogicalDeref(addr))`,
-                                // replace `tempVar` with `castStorageToLogical(addr)`.
+                                // replace `tempVar` with `castStorageToLogical(addr)` and remove
+                                // the store. `tempVar` is write-once, so the store is its only
+                                // write. If we kept the store, it would become a store to `addr`,
+                                // which can be a `ConstantBuffer` that the target cannot write.
                                 if (castInst->getOp() != kIROp_CastStorageToLogicalDeref)
                                     break;
                                 auto store = as<IRStore>(user);
@@ -1520,6 +1535,7 @@ struct LoweredElementTypeContext
                                     builder.getPtrType(castInst->getDataType()),
                                     ptrVal,
                                     castInst->getLayoutConfig());
+                                store->removeAndDeallocate();
                                 dest->replaceUsesWith(castAddr);
                                 dest->removeAndDeallocate();
                                 if (auto castStorage = as<IRCastStorageToLogical>(castAddr))
@@ -3390,6 +3406,32 @@ struct MetalParameterBlockElementTypeLoweringPolicy : DefaultBufferElementTypeLo
         : DefaultBufferElementTypeLoweringPolicy(inTarget, inOptions)
     {
     }
+
+    // This policy is for the first Metal run of `lowerBufferElementTypeToStorageType`, which
+    // runs before `legalizeResourceTypes`. That run does not forward a `ParameterBlock` address
+    // to a callee, because it gives some values their storage types only at its end. Consider
+    // this example:
+    //
+    //     struct MaterialSystem
+    //     {
+    //         RWStructuredBuffer<uint4> data;
+    //         uint4 readData() { return data[0]; }
+    //     }
+    //     struct Scene
+    //     {
+    //         ParameterBlock<MaterialSystem> material;
+    //         uint4 readMaterialData() { return material.readData(); }
+    //     }
+    //     ParameterBlock<Scene> scene;
+    //
+    // The run rebuilds `material` from a `DescriptorHandle`, and the result keeps the logical
+    // type `ParameterBlock<MaterialSystem>` until the run ends. If the call passed `material`
+    // by address, `readData` would borrow the logical `MaterialSystem`. `legalizeResourceTypes`
+    // then splits `data` out of that parameter but not out of the argument buffer, and the call
+    // has too few arguments. So the run passes a local copy instead.
+    // `eliminateRedundantTemporaryCopyInFunc` removes the copy later, and the output still
+    // passes the `ParameterBlock` address.
+    bool canForwardBorrowableAddressToCallee() override { return false; }
 
     virtual bool shouldLowerMatrixType(IRMatrixType* matrixType, TypeLoweringConfig config) override
     {
