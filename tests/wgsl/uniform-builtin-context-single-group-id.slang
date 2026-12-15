@@ -1,6 +1,6 @@
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-wgpu -compute -shaderobj -output-using-type -compute-dispatch 2,1,1
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -shaderobj -output-using-type -compute-dispatch 2,1,1
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-output-using-type -compute-dispatch 2,1,1
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type -compute-dispatch 2,1,1
 
 // When `SV_GroupID` is the only workgroup-uniform built-in a compute shader reads, its `vec3`
 // value is passed by value to the functions that read it, and a workgroup barrier in a loop
