@@ -551,6 +551,9 @@ bool isConcreteType(IRInst* inst)
                isGlobalInst(cast<IRArrayType>(inst)->getElementCount());
     case kIROp_OptionalType:
         return isConcreteType(cast<IROptionalType>(inst)->getValueType());
+    case kIROp_ResultType:
+        return isConcreteType(cast<IRResultType>(inst)->getValueType()) &&
+               isConcreteType(cast<IRResultType>(inst)->getErrorType());
     case kIROp_ConditionalType:
         {
             auto conditionalType = cast<IRConditionalType>(inst);
@@ -745,6 +748,22 @@ IRInst* makeInfoForConcreteType(IRModule* module, IRInst* type, IRInst* paramTyp
                 module,
                 optionalType->getValueType(),
                 paramOptionalType->getValueType()));
+        }
+    }
+
+    if (auto resultType = as<IRResultType>(type))
+    {
+        if (auto paramResultType = as<IRResultType>(paramType))
+        {
+            return builder.getResultType(
+                (IRType*)makeInfoForConcreteType(
+                    module,
+                    resultType->getValueType(),
+                    paramResultType->getValueType()),
+                (IRType*)makeInfoForConcreteType(
+                    module,
+                    resultType->getErrorType(),
+                    paramResultType->getErrorType()));
         }
     }
 
@@ -1347,8 +1366,9 @@ struct TypeFlowSpecializationContext
     // `typeUnionMask` is the declared type of the merge point (e.g., parameter type, field type,
     // return type). It determines how much structural decomposition to perform during union:
     //
-    // - If typeUnionMask is structural (Tuple, Array, Ptr, Optional, Attributed), and both infos
-    //   match that structure, recurse element-wise using typeUnionMask's sub-types as sub-masks.
+    // - If typeUnionMask is structural (Tuple, Array, Ptr, Optional, Result, Attributed), and both
+    //   infos match that structure, recurse element-wise using typeUnionMask's sub-types as
+    //   sub-masks.
     //
     // - If typeUnionMask is concrete, both infos should represent the same thing; return info1.
     //
@@ -1449,6 +1469,26 @@ struct TypeFlowSpecializationContext
                     optUnionMask->getValueType(),
                     opt1->getOperand(0),
                     opt2->getOperand(0)));
+            }
+        }
+
+        // Result
+        if (auto resultUnionMask = as<IRResultType>(typeUnionMask))
+        {
+            auto result1 = as<IRResultType>(info1);
+            auto result2 = as<IRResultType>(info2);
+            if (result1 && result2)
+            {
+                IRBuilder builder(module);
+                return builder.getResultType(
+                    (IRType*)unionPropagationInfo(
+                        resultUnionMask->getValueType(),
+                        result1->getValueType(),
+                        result2->getValueType()),
+                    (IRType*)unionPropagationInfo(
+                        resultUnionMask->getErrorType(),
+                        result1->getErrorType(),
+                        result2->getErrorType()));
             }
         }
 
@@ -1991,6 +2031,18 @@ struct TypeFlowSpecializationContext
             break;
         case kIROp_GetOptionalValue:
             info = analyzeGetOptionalValue(context, as<IRGetOptionalValue>(inst));
+            break;
+        case kIROp_MakeResultValue:
+            info = analyzeMakeResultValue(context, as<IRMakeResultValue>(inst));
+            break;
+        case kIROp_MakeResultError:
+            info = analyzeMakeResultError(context, as<IRMakeResultError>(inst));
+            break;
+        case kIROp_GetResultValue:
+            info = analyzeGetResultValue(context, as<IRGetResultValue>(inst));
+            break;
+        case kIROp_GetResultError:
+            info = analyzeGetResultError(context, as<IRGetResultError>(inst));
             break;
         case kIROp_MakeDifferentialPair:
             info = analyzeMakeDifferentialPair(context, as<IRMakeDifferentialPair>(inst));
@@ -3472,6 +3524,101 @@ struct TypeFlowSpecializationContext
         return none();
     }
 
+    // Returns the info of a value of `type` that is never produced, or `none()` when we cannot
+    // describe such a value.
+    IRInst* makeInfoForAbsentValue(IRType* type)
+    {
+        // A concrete type is its own info, as for the concrete elements of a `MakeTuple`.
+        if (isConcreteType(type))
+            return type;
+
+        // The info of an interface value is the set of the types that the value can hold, and a
+        // value that is never produced holds none of them.
+        if (as<IRInterfaceType>(type) || isOptionalExistentialType(type))
+        {
+            IRBuilder builder(module);
+            return makeTaggedUnionType(
+                cast<IRWitnessTableSet>(builder.getSet(kIROp_WitnessTableSet, HashSet<IRInst*>())));
+        }
+
+        return none();
+    }
+
+    // Returns the info of a `Result` that holds neither a value nor an error, or null when we
+    // cannot describe one of the two.
+    IRResultType* makeInfoForEmptyResult(IRResultType* resultType)
+    {
+        // We describe both halves or neither, so that a `Result` type gets info from all of the
+        // instructions that make it or from none of them. Consider `Tuple<IShape, int> f() throws
+        // IError`: we cannot describe an absent tuple, so a `throw` in `f` gets no info. If a
+        // `return` in `f` got info, whose error half is empty, the union over the returns of `f`
+        // would say that `f` never throws.
+        //
+        auto valueInfo = makeInfoForAbsentValue(resultType->getValueType());
+        auto errorInfo = makeInfoForAbsentValue(resultType->getErrorType());
+        if (!valueInfo || !errorInfo)
+            return nullptr;
+
+        IRBuilder builder(module);
+        return builder.getResultType((IRType*)valueInfo, (IRType*)errorInfo);
+    }
+
+    // Returns the info of a result that holds a value, or `none()` when the result type is
+    // concrete or one half of the info is not known.
+    IRInst* analyzeMakeResultValue(IRInst* context, IRMakeResultValue* inst)
+    {
+        // The info of a `Result<T, E>` is a `Result` of the infos of its value and its error,
+        // in the same way as the info of a tuple is a tuple of the infos of its elements.
+        //
+        // A `makeResultValue` says nothing about the error, so the error half of its info is
+        // that of the empty result. The union with the results that a `throw` makes fills it in.
+        //
+        auto resultType = cast<IRResultType>(inst->getDataType());
+        if (isConcreteType(resultType))
+            return none();
+
+        auto emptyInfo = makeInfoForEmptyResult(resultType);
+        auto valueInfo = tryGetArgInfo(context, inst->getValue(), resultType->getValueType());
+        if (!emptyInfo || !valueInfo)
+            return none();
+
+        IRBuilder builder(module);
+        return builder.getResultType((IRType*)valueInfo, emptyInfo->getErrorType());
+    }
+
+    // Returns the info of a result that holds an error, or `none()` when the result type is
+    // concrete or one half of the info is not known.
+    IRInst* analyzeMakeResultError(IRInst* context, IRMakeResultError* inst)
+    {
+        // The value half of the info is that of the empty result, as the error half is for a
+        // `makeResultValue`.
+        auto resultType = cast<IRResultType>(inst->getDataType());
+        if (isConcreteType(resultType))
+            return none();
+
+        auto emptyInfo = makeInfoForEmptyResult(resultType);
+        auto errorInfo = tryGetArgInfo(context, inst->getErrorValue(), resultType->getErrorType());
+        if (!emptyInfo || !errorInfo)
+            return none();
+
+        IRBuilder builder(module);
+        return builder.getResultType(emptyInfo->getValueType(), (IRType*)errorInfo);
+    }
+
+    IRInst* analyzeGetResultValue(IRInst* context, IRGetResultValue* inst)
+    {
+        if (auto resultInfo = as<IRResultType>(tryGetInfo(context, inst->getResultOperand())))
+            return resultInfo->getValueType();
+        return none();
+    }
+
+    IRInst* analyzeGetResultError(IRInst* context, IRGetResultError* inst)
+    {
+        if (auto resultInfo = as<IRResultType>(tryGetInfo(context, inst->getResultOperand())))
+            return resultInfo->getErrorType();
+        return none();
+    }
+
     IRInst* analyzeLookupWitnessMethod(IRInst* context, IRLookupWitnessMethod* inst)
     {
         // A LookupWitnessMethod is assumed to by dynamic, so we
@@ -3987,6 +4134,14 @@ struct TypeFlowSpecializationContext
             IRBuilder builder(module);
             return builder.getOptionalType(
                 (IRType*)substituteSets(context, optionalType->getValueType()));
+        }
+
+        if (auto resultType = as<IRResultType>(type))
+        {
+            IRBuilder builder(module);
+            return builder.getResultType(
+                (IRType*)substituteSets(context, resultType->getValueType()),
+                (IRType*)substituteSets(context, resultType->getErrorType()));
         }
 
         if (auto diffPairType = as<IRDifferentialPairType>(type))
