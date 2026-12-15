@@ -725,11 +725,6 @@ void SemanticsStmtVisitor::checkLocationReturnedFromRefAccessor(Expr* expr)
     //
     // The location of `local` ends with the call, so a write through it would land in
     // storage that is no longer the variable's.
-    if (!expr->type.isLeftValue)
-    {
-        getSink()->diagnose(Diagnostics::RefAccessorMustReturnLocation{.expr = expr});
-        return;
-    }
     if (auto localDecl = findLocalStorageOfLocation(expr))
     {
         getSink()->diagnose(
