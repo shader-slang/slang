@@ -90,4 +90,44 @@ shared guards:
 growth of references:
   sum: 4950
   live objects: 0
+nested guards:
+  create 30
+  create 31
+  create 40
+  create 41
+  replace 30 in the copy
+  create 35
+  remove row 1 from the first
+  replace 31 in the first
+  create 36
+  end of the scope of the copy
+  destroy 35
+  destroy 31
+  destroy 40
+  destroy 41
+  end of the scope of the first
+  destroy 30
+  destroy 36
+  live objects: 0
+struct guards:
+  create 50
+  create 51
+  create 52
+  assign the field of element 0
+  create 60
+  destroy 50
+  insert at 0
+  create 61
+  grow
+  replace element 1
+  create 62
+  destroy 60
+  remove element 2
+  destroy 51
+  left: 61 9 62 8 52 2
+  end of the scope
+  destroy 61
+  destroy 62
+  destroy 52
+  live objects: 0
 }
