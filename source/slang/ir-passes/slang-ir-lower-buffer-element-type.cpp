@@ -335,6 +335,11 @@ struct BufferElementTypeLoweringPolicy : public RefObject
     /// SPIRV.
     virtual bool canUseStorageTypeInLocalVar() { return true; }
 
+    /// Returns true if a load from a location that a callee can borrow, such as a
+    /// `ConstantBuffer`, can pass the address of that location to the callee in place of the
+    /// address of a local copy. See `isBorrowableImmutableAddress`.
+    virtual bool canForwardBorrowableAddressToCallee() { return true; }
+
     /// Discovery filter: returns true if the given buffer element type
     /// may contain fields that this policy wants to lower.
     ///
@@ -1390,7 +1395,9 @@ struct LoweredElementTypeContext
                                 // value then gets the address of the buffer in place of the
                                 // address of a local copy.
                                 IRInst* immutableAddr = nullptr;
-                                if (as<IRLoad>(user) && isBorrowableImmutableAddress(ptrVal))
+                                if (as<IRLoad>(user) &&
+                                    leafTypeLoweringPolicy->canForwardBorrowableAddressToCallee() &&
+                                    isBorrowableImmutableAddress(ptrVal))
                                     immutableAddr = ptrVal;
                                 TypeLoweringConfig newLoweringConfig = config;
                                 builder.setInsertBefore(user);
@@ -3399,6 +3406,20 @@ struct MetalParameterBlockElementTypeLoweringPolicy : DefaultBufferElementTypeLo
         : DefaultBufferElementTypeLoweringPolicy(inTarget, inOptions)
     {
     }
+
+    // This early pass runs before `legalizeResourceTypes`, and it changes the type of a
+    // `ParameterBlock` value only at its end. Consider this example:
+    //
+    //     struct MaterialSystem { CB cb; RWStructuredBuffer<uint4> data; uint4 readData(); }
+    //     struct Scene { ParameterBlock<MaterialSystem> material;
+    //                    uint4 readMaterialData() { return material.readData(); } }
+    //
+    // If `readMaterialData` passed `material` itself to `readData`, the pass would later
+    // specialize `readMaterialData` to borrow `Scene_default`. It then rebuilds `material` from a
+    // `DescriptorHandle` with the logical type `ParameterBlock<MaterialSystem>`, and the call gets
+    // a callee whose parameter type does not match the argument. So this pass keeps the local
+    // copy. The main pass, which runs later, forwards `ConstantBuffer` addresses on Metal.
+    bool canForwardBorrowableAddressToCallee() override { return false; }
 
     virtual bool shouldLowerMatrixType(IRMatrixType* matrixType, TypeLoweringConfig config) override
     {
