@@ -49,7 +49,6 @@ changes every caller at once.
 flowchart LR
   ci["ci.yml"] --> build & test & suites & san
   sccache["sccache-populate.yml"] --> build
-  ncov["nightly-slang-coverage-test.yml"] --> cov
   nsan["nightly-slang-sanitizer-test.yml"] --> san
   copts["weekly-cmake-options.yml"] --> coptbuild
 
@@ -57,7 +56,6 @@ flowchart LR
   test["ci-slang-test.yml / -container<br>ci-rhi-test.yml / -container"]
   suites["ci-falcor-test.yml<br>ci-falcor-perf-test.yml<br>ci-slang-regression-test.yml<br>ci-mdl-benchmark-test.yml<br>ci-materialx-regression-test.yml"]
   san["ci-slang-sanitizer.yml"]
-  cov["ci-slang-coverage-test.yml"]
   coptbuild["weekly-cmake-options-build.yml / -container"]
 ```
 
@@ -215,21 +213,20 @@ the community before merging the change.
 No trigger of their own; see the first diagram for who calls them. The
 `*-container` variants run inside the Linux CI container images.
 
-| Workflow                                                                     | Purpose                                  |
-| ---------------------------------------------------------------------------- | ---------------------------------------- |
-| `ci-slang-build.yml`, `ci-slang-build-container.yml`                         | Build Slang for one matrix entry.        |
-| `ci-slang-test.yml`, `ci-slang-test-container.yml`                           | Run `slang-test` for one platform.       |
-| `ci-rhi-test.yml`, `ci-rhi-test-container.yml`                               | Run the slang-rhi test suite.            |
-| `ci-slang-sanitizer.yml`                                                     | Sanitizer-instrumented build and test.   |
-| `ci-slang-coverage-test.yml`                                                 | Instrumented build plus coverage report. |
-| `ci-falcor-test.yml`                                                         | Compile Falcor's shaders.                |
-| `ci-falcor-perf-test.yml`                                                    | Falcor compiler perf test.               |
-| `ci-slang-regression-test.yml`                                               | Compile-regression suite.                |
-| `ci-mdl-benchmark-test.yml`                                                  | MDL benchmark run.                       |
-| `ci-materialx-regression-test.yml`                                           | MaterialX integration test.              |
-| `weekly-cmake-options-build.yml`, `weekly-cmake-options-build-container.yml` | Build one CMake-option combination.      |
-| `pr-board-sync.yml`                                                          | The PR-board reconciliation engine.      |
-| `issue-board-onboard.yml`                                                    | Onboard a new issue onto Slang-All.      |
+| Workflow                                                                     | Purpose                                |
+| ---------------------------------------------------------------------------- | -------------------------------------- |
+| `ci-slang-build.yml`, `ci-slang-build-container.yml`                         | Build Slang for one matrix entry.      |
+| `ci-slang-test.yml`, `ci-slang-test-container.yml`                           | Run `slang-test` for one platform.     |
+| `ci-rhi-test.yml`, `ci-rhi-test-container.yml`                               | Run the slang-rhi test suite.          |
+| `ci-slang-sanitizer.yml`                                                     | Sanitizer-instrumented build and test. |
+| `ci-falcor-test.yml`                                                         | Compile Falcor's shaders.              |
+| `ci-falcor-perf-test.yml`                                                    | Falcor compiler perf test.             |
+| `ci-slang-regression-test.yml`                                               | Compile-regression suite.              |
+| `ci-mdl-benchmark-test.yml`                                                  | MDL benchmark run.                     |
+| `ci-materialx-regression-test.yml`                                           | MaterialX integration test.            |
+| `weekly-cmake-options-build.yml`, `weekly-cmake-options-build-container.yml` | Build one CMake-option combination.    |
+| `pr-board-sync.yml`                                                          | The PR-board reconciliation engine.    |
+| `issue-board-onboard.yml`                                                    | Onboard a new issue onto Slang-All.    |
 
 ## 3. Scheduled
 
