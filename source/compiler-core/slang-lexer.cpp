@@ -66,6 +66,38 @@ TokenReader::TokenReader(Token const* begin, Token const* end)
     _updateLookaheadToken();
 }
 
+TokenReader::TokenReader(Token const* begin, Token const* end, const EndOfFileToken& rangeEnd)
+    : m_cursor(begin), m_end(end)
+{
+    SLANG_RELEASE_ASSERT(begin);
+    SLANG_RELEASE_ASSERT(end);
+    const Token& excludedToken = *end;
+
+    // A replacement list's EOF can carry the spelling of the directive's final
+    // newline. We keep the complete occurrence when the range reaches that EOF.
+    if (excludedToken.is<EndOfFileToken>())
+    {
+        m_endOfFile = excludedToken;
+    }
+    else
+    {
+        // A comma that ends an argument belongs to the enclosing token stream.
+        // We use the shared EOF record and copy the comma's location and flags onto the occurrence.
+        SLANG_RELEASE_ASSERT(excludedToken);
+        SLANG_RELEASE_ASSERT(rangeEnd);
+        SLANG_ASSERT(rangeEnd.getPool() == excludedToken.getPool());
+        SLANG_ASSERT(!rangeEnd.getNameOrNull());
+        SLANG_ASSERT(rangeEnd.getPhysicalSpellingLength() == 0);
+        SLANG_ASSERT(rangeEnd.getLogicalSpellingLength() == 0);
+        SLANG_ASSERT(rangeEnd.getLeadingTrivia().getCount() == 0);
+        SLANG_ASSERT(rangeEnd.getTrailingTrivia().getCount() == 0);
+        m_endOfFile = rangeEnd;
+        m_endOfFile.m_loc = excludedToken.getLoc();
+        m_endOfFile.m_flags = excludedToken.getFlags();
+    }
+    _updateLookaheadToken();
+}
+
 const Token& TokenReader::peekToken() const
 {
     return m_nextToken;

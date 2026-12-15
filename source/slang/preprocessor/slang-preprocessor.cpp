@@ -1234,6 +1234,12 @@ struct Preprocessor
     /// A pre-allocated token that can be returned to represent end-of-input situations.
     Token endOfFileToken;
 
+    /// A spelling-free EOF for macro readers that stop before a token other than EOF.
+    ///
+    /// Each reader copies this occurrence and supplies the location and flags of its
+    /// own excluded token.
+    EndOfFileToken macroRangeEnd;
+
     /// Callback handlers
     PreprocessorHandler* handler = nullptr;
 
@@ -2302,25 +2308,21 @@ TokenReader MacroInvocation::_getArgTokens(Index paramIndex)
     // depends on whether or not it is a variadic parameter.
     //
     auto& param = m_macro->params[paramIndex];
+    // Argument parsing also records the comma, closing parenthesis, or EOF
+    // after the included tokens, so the reader can locate the end of the range.
     auto argTokens = m_argTokens.getBuffer();
+    const auto& rangeEnd = m_preprocessor->macroRangeEnd;
     if (!param.isVariadic)
     {
-        // The non-variadic case is, as expected, the simpler one.
-        //
-        // We expect that there must be an argument at the index corresponding
-        // to the parameter, and we construct a `TokenReader` that will play
-        // back the tokens of that argument.
-        //
-        // Special case: If we have no arguments but the macro expects one parameter,
-        // return an empty token range
-        if (m_args.getCount() == 0 && m_macro->params.getCount() == 1)
-        {
-            return TokenReader(argTokens, argTokens);
-        }
-
+        // Expansion starts only after checking the number of arguments.
+        // Even `M()` supplies one empty argument when `M` has a single
+        // non-variadic parameter, as recorded by `_parseMacroArgs`.
         SLANG_ASSERT(paramIndex < m_args.getCount());
         auto arg = m_args[paramIndex];
-        return TokenReader(argTokens + arg.beginTokenIndex, argTokens + arg.endTokenIndex);
+        return TokenReader(
+            argTokens + arg.beginTokenIndex,
+            argTokens + arg.endTokenIndex,
+            rangeEnd);
     }
     else
     {
@@ -2347,11 +2349,15 @@ TokenReader MacroInvocation::_getArgTokens(Index paramIndex)
             if (lastArgIndex >= 0)
             {
                 auto arg = m_args[lastArgIndex];
-                return TokenReader(argTokens + arg.endTokenIndex, argTokens + arg.endTokenIndex);
+                auto argumentEnd = argTokens + arg.endTokenIndex;
+                return TokenReader(argumentEnd, argumentEnd, rangeEnd);
             }
             else
             {
-                return TokenReader(argTokens, argTokens);
+                // For `#define M(...) __VA_ARGS__` followed by `M()`,
+                // `_parseMacroArgs` still stores the closing `)` as
+                // the first token so the empty range has an end.
+                return TokenReader(argTokens, argTokens, rangeEnd);
             }
         }
 
@@ -2362,7 +2368,10 @@ TokenReader MacroInvocation::_getArgTokens(Index paramIndex)
         //
         auto firstArg = m_args[firstArgIndex];
         auto lastArg = m_args[lastArgIndex];
-        return TokenReader(argTokens + firstArg.beginTokenIndex, argTokens + lastArg.endTokenIndex);
+        return TokenReader(
+            argTokens + firstArg.beginTokenIndex,
+            argTokens + lastArg.endTokenIndex,
+            rangeEnd);
     }
 }
 
@@ -2391,13 +2400,14 @@ void MacroInvocation::_initCurrentOpStream()
             Index beginTokenIndex = op.index0;
             Index endTokenIndex = op.index1;
 
-            // Because the macro definition stores its definition tokens directly, we
-            // can simply construct a token reader for reading from the tokens in
-            // the chosen range, and push a matching input stream.
-            //
+            // In `#define INC(x) 1 + x`, the reader for `1 +` reports EOF at
+            // `x`. Expansion then moves to the operation that substitutes the
+            // argument for `x`.
             auto tokenBuffer = m_macro->tokens.begin();
-            auto tokenReader =
-                TokenReader(tokenBuffer + beginTokenIndex, tokenBuffer + endTokenIndex);
+            TokenReader tokenReader(
+                tokenBuffer + beginTokenIndex,
+                tokenBuffer + endTokenIndex,
+                m_preprocessor->macroRangeEnd);
             PretokenizedInputStream* stream =
                 new PretokenizedInputStream(m_preprocessor, tokenReader);
             m_currentOpStreams.push(stream);
@@ -5064,8 +5074,8 @@ TokenList preprocessSource(
     preprocessor.namePool = desc.namePool;
 
     preprocessor.tokenPool = desc.tokenPool;
-    preprocessor.endOfFileToken =
-        desc.tokenPool->createEndOfFile(SourceLoc(), TokenFlag::AtStartOfLine);
+    preprocessor.macroRangeEnd = desc.tokenPool->createEndOfFile();
+    preprocessor.endOfFileToken = preprocessor.macroRangeEnd.withFlags(TokenFlag::AtStartOfLine);
     preprocessor.contentAssistInfo = desc.contentAssistInfo;
 
     preprocessor.warningStateTracker =

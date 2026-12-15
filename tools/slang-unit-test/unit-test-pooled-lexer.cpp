@@ -114,6 +114,47 @@ SLANG_UNIT_TEST(lexerPooledValues, NoRenderApi)
     SLANG_CHECK(reader.isAtEnd());
 }
 
+SLANG_UNIT_TEST(lexerBoundedReaderUsesSharedEndOfFile, NoRenderApi)
+{
+    TokenPool pool;
+    const auto rangeEnd = pool.createEndOfFile();
+    const auto comma = pool.createToken(
+        TokenType::Comma,
+        toSlice(","),
+        SourceLoc::fromRaw(10),
+        TokenFlag::AfterWhitespace);
+    const auto definitionEnd = pool.createToken(
+        TokenType::EndOfFile,
+        toSlice("\n"),
+        SourceLoc::fromRaw(11),
+        TokenFlag::AtStartOfLine);
+    const Token tokens[] = {comma, definitionEnd};
+
+    // An empty argument at a comma borrows the comma's location and flags.
+    // Its EOF uses the shared record, so it has no spelling of its own.
+    TokenReader argument(tokens, tokens, rangeEnd);
+    const auto argumentEnd = argument.advanceIf<EndOfFileToken>();
+    SLANG_CHECK_ABORT(bool(argumentEnd));
+    SLANG_CHECK(argumentEnd.getObject() == rangeEnd.getObject());
+    SLANG_CHECK(argumentEnd.getLoc() == comma.getLoc());
+    SLANG_CHECK(argumentEnd.getFlags() == comma.getFlags());
+    SLANG_CHECK(argumentEnd.getLogicalSpellingLength() == 0);
+    SLANG_CHECK(argument.peekToken().getObject() == rangeEnd.getObject());
+
+    // A reader that needs spelling uses the two-argument overload.
+    TokenReader spellingReader(tokens, tokens);
+    SLANG_CHECK(spellingReader.peekToken().getLogicalSpelling() == ",");
+
+    // A replacement span that reaches the definition's EOF keeps that
+    // occurrence, including its spelling and flags.
+    TokenReader replacement(tokens, tokens + 1, rangeEnd);
+    SLANG_CHECK(bool(replacement.advanceIf<CommaToken>()));
+    SLANG_CHECK(replacement.peekToken().getObject() == definitionEnd.getObject());
+    SLANG_CHECK(replacement.peekToken().getLoc() == definitionEnd.getLoc());
+    SLANG_CHECK(replacement.peekToken().getFlags() == definitionEnd.getFlags());
+    SLANG_CHECK(replacement.peekToken().getLogicalSpelling() == "\n");
+}
+
 SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
 {
     TokenPool pool;

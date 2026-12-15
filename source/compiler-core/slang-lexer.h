@@ -65,6 +65,16 @@ struct TokenReader
     /// entries in the same array, and the reader reports EOF with the spelling, location,
     /// and flags of the entry at `end`.
     TokenReader(Token const* begin, Token const* end);
+
+    /// Reads tokens up to the excluded entry at `end`, then repeats EOF.
+    ///
+    /// `begin` and `end` are entries in the same array and may be equal. If
+    /// `*end` is already EOF, the reader repeats that occurrence. Otherwise the
+    /// reader repeats a copy of `rangeEnd` with the location and flags of
+    /// `*end`. In that case, `rangeEnd` must be an EOF from
+    /// `TokenPool::createEndOfFile` in the same pool as `*end`.
+    TokenReader(Token const* begin, Token const* end, const EndOfFileToken& rangeEnd);
+
     struct ParsingCursor
     {
         bool operator==(const ParsingCursor& rhs) const
