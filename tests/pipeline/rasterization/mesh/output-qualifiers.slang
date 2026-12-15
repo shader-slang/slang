@@ -8,8 +8,10 @@
 //   * the HLSL-style spelling used to emit a doubled `out` (e.g. `out indices out`),
 //     which DXC rejects.
 
-//TEST:SIMPLE(filecheck=GENERIC):-target hlsl -stage mesh -entry meshGeneric
-//TEST:SIMPLE(filecheck=HLSLSTYLE):-target hlsl -stage mesh -entry meshHlslStyle
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: : error : error X3506: unrecognized compiler target 'ms_5_1'
+//TEST:SIMPLE(filecheck=GENERIC,no-downstream-validation):-target hlsl -stage mesh -entry meshGeneric
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: : error : error X3506: unrecognized compiler target 'ms_5_1'
+//TEST:SIMPLE(filecheck=HLSLSTYLE,no-downstream-validation):-target hlsl -stage mesh -entry meshHlslStyle
 // Compile the emitted HLSL through DXC for both spellings: a doubled `out`
 // (the pre-fix bug) is invalid HLSL and is rejected by DXC, so a successful
 // dxil compile is itself the regression check.
