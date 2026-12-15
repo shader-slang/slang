@@ -984,6 +984,17 @@ Extensions
 `spvVulkanMemoryModelKHR`
 > Represents the SPIR-V capability for vulkan memory model.
 
+`spv_webgpu`
+> Declares that the SPIR-V module is destined for a WebGPU consumer (such as
+> Tint or naga translating to WGSL), so it must stay within the WebGPU-consumable
+> SPIR-V subset. WebGPU has no base-vertex/base-instance builtins, so the
+> `DrawParameters` SPIR-V capability — pulled in by `SV_VertexID`/`SV_InstanceID`
+> (lowered to `VertexIndex - BaseVertex` / `InstanceIndex - BaseInstance`),
+> `SV_DrawID`, and `SV_StartVertexLocation`/`SV_StartInstanceLocation` — is
+> rejected. Use `SV_VulkanVertexID`/`SV_VulkanInstanceID` for the un-rebased
+> vertex/instance index. This atom carries no SPIR-V version; combine it with
+> the version pin from `-profile`.
+
 Compound Capabilities
 ----------------------
 *Capabilities to specify capabilities created by other capabilities (`raytracing`, `meshshading`...)*
