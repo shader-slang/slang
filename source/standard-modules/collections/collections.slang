@@ -200,6 +200,7 @@ public extension<T : __BuiltinIntegerType> T : IHashable
 }
 
 /// A string can be a key. Two strings are the same key when they hold the same bytes.
+[require(cpu_host_cpp)]
 public extension String : IHashable
 {
     public bool equals(String other)
@@ -237,6 +238,7 @@ public extension String : IHashable
 /// The entries are numbered from zero to `getCount() - 1`, which is how code visits all of
 /// them. A new entry gets the next number, and removing an entry gives its number to the
 /// entry that had the last one.
+[require(cpu_host_cpp)]
 public struct Dictionary<K : IHashable, V>
 {
     /// The entries: element `i` of the three lists is the key, the value and the hash code of
