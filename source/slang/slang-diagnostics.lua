@@ -4400,6 +4400,20 @@ err(
     span { loc = "accessorDecl:Decl", message = "an accessor declaration does not satisfy type constraint requirements for ~requirementDecl:Decl" }
 )
 
+err(
+    "ref-accessor-must-return-location",
+    31167,
+    "a 'ref' accessor must return a storage location",
+    span { loc = "expr:Expr", message = "this expression does not name a storage location that can be written; a 'ref' accessor returns the location of a part of 'this' or of a global variable" }
+)
+
+err(
+    "ref-accessor-returns-local-location",
+    31168,
+    "a 'ref' accessor cannot return the location of a local variable or a parameter",
+    span { loc = "expr:Expr", message = "'~decl:Decl' does not exist after the accessor returns" }
+)
+
 --
 -- 313xx: bit fields
 --
