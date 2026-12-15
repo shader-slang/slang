@@ -256,7 +256,7 @@ Token TokenPool::splitRightShift(OpRshToken token)
     const auto spelling = toSlice(">");
     auto second = createLexeme(TokenType::OpGreater, spelling, spelling, loc, token.getFlags())
                       .as<RawOpGreater>();
-    return createToken(second, {}, token.getTrailingTrivia().getObjects());
+    return createToken(second, {}, materializeTrailingTrivia(token).getObjects());
 }
 
 Token Token::getUnbackedEndOfFile()
@@ -268,19 +268,39 @@ Token Token::getUnbackedEndOfFile()
     return token;
 }
 
-TriviaList Token::getLeadingTrivia() const
+RawToken TokenPool::materializeRawToken(Token token)
 {
-    if (!m_object)
-        return {};
-    const SourceLoc first = m_loc.isValid() ? m_loc + -m_object->m_leadingLength : m_loc;
-    return TriviaList(m_object->m_leading, first);
+    const auto owner = token.getPool();
+    SLANG_RELEASE_ASSERT(!owner || owner == this);
+    RawToken raw;
+    if (token.m_object)
+    {
+        raw.m_object = token.m_object->m_raw;
+        raw.m_loc = token.m_loc;
+        raw.m_flags = token.m_flags;
+    }
+    return raw;
 }
 
-TriviaList Token::getTrailingTrivia() const
+TriviaList TokenPool::materializeLeadingTrivia(Token token)
 {
-    if (!m_object)
+    const auto owner = token.getPool();
+    SLANG_RELEASE_ASSERT(!owner || owner == this);
+    if (!token.m_object)
         return {};
-    return TriviaList(m_object->m_trailing, getSpellingRange().end);
+    const auto tokenLoc = token.getLoc();
+    const auto firstTriviaLoc =
+        tokenLoc.isValid() ? tokenLoc + -token.m_object->m_leadingLength : tokenLoc;
+    return TriviaList(token.m_object->m_leading, firstTriviaLoc);
+}
+
+TriviaList TokenPool::materializeTrailingTrivia(Token token)
+{
+    const auto owner = token.getPool();
+    SLANG_RELEASE_ASSERT(!owner || owner == this);
+    if (!token.m_object)
+        return {};
+    return TriviaList(token.m_object->m_trailing, token.getSpellingRange().end);
 }
 
 } // namespace Slang
