@@ -2067,11 +2067,13 @@ static TokenType _tryLexTrivia(Lexer* lexer)
     {
     case '\r':
     case '\n':
+        lexer->m_hasLineSplice = false;
         _handleNewLine(lexer);
         return TokenType::NewLine;
 
     case ' ':
     case '\t':
+        lexer->m_hasLineSplice = false;
         _lexHorizontalSpace(lexer);
         return TokenType::WhiteSpace;
 
@@ -2079,11 +2081,13 @@ static TokenType _tryLexTrivia(Lexer* lexer)
         switch (_peek(lexer, 1))
         {
         case '/':
+            lexer->m_hasLineSplice = false;
             _advance(lexer);
             _advance(lexer);
             _lexLineComment(lexer);
             return TokenType::LineComment;
         case '*':
+            lexer->m_hasLineSplice = false;
             _advance(lexer);
             _advance(lexer);
             _lexBlockComment(lexer);
@@ -2591,10 +2595,10 @@ Lexeme Lexer::readLexeme()
 Lexeme Lexer::_readLexeme(LexemeReadMode mode)
 {
     const char* start = m_cursor;
-    m_hasLineSplice = false;
 
     // The token reader can stop between a run of trivia and the next raw
     // token without diagnosing or consuming any bytes from that token.
+    const auto flags = m_tokenFlags;
     auto kind = TokenType::Unknown;
     if (mode != LexemeReadMode::RawToken)
         kind = _tryLexTrivia(this);
@@ -2602,11 +2606,14 @@ Lexeme Lexer::_readLexeme(LexemeReadMode mode)
     {
         if (mode == LexemeReadMode::Trivia)
             return {};
+        m_hasLineSplice = false;
         kind = _lexTokenImpl(this);
+        m_tokenFlags = 0;
     }
-
-    const auto flags = m_tokenFlags;
-    _updateWhitespaceFlags(kind);
+    else
+    {
+        _updateTriviaFlags(kind);
+    }
 
     const UnownedStringSlice physical(start, m_cursor);
     UnownedStringSlice logical = physical;
@@ -2620,22 +2627,13 @@ Lexeme Lexer::_readLexeme(LexemeReadMode mode)
         ->createLexeme(kind, physical, logical, _getSourceLoc(*this, start), flags, name);
 }
 
-void Lexer::_updateWhitespaceFlags(TokenType kind)
+SLANG_FORCE_INLINE void Lexer::_updateTriviaFlags(TokenType kind)
 {
-    switch (kind)
-    {
-    case TokenType::NewLine:
+    SLANG_ASSERT(LexemeTypes::Trivia.contains(kind));
+    if (kind == TokenType::NewLine)
         m_tokenFlags = TokenFlag::AtStartOfLine | TokenFlag::AfterWhitespace;
-        break;
-    case TokenType::WhiteSpace:
-    case TokenType::BlockComment:
-    case TokenType::LineComment:
+    else
         m_tokenFlags |= TokenFlag::AfterWhitespace;
-        break;
-    default:
-        m_tokenFlags = 0;
-        break;
-    }
 }
 
 UnownedStringSlice Lexer::_getLogicalSpelling(UnownedStringSlice physical)
@@ -2714,7 +2712,7 @@ Token Lexer::readTokenWithNewlines()
     const auto rawFlags = m_tokenFlags;
     m_hasLineSplice = false;
     const auto rawKind = _lexTokenImpl(this);
-    _updateWhitespaceFlags(rawKind);
+    m_tokenFlags = 0;
     const UnownedStringSlice physical(rawStart, m_cursor);
     const auto logical = m_hasLineSplice
                              ? m_tokenPool->storeScrubbedSpelling(_getLogicalSpelling(physical))
@@ -2766,12 +2764,11 @@ Token Lexer::readTokenWithNewlines()
     return token;
 }
 
-TokenType Lexer::_scanSourceTrivia()
+SLANG_FORCE_INLINE TokenType Lexer::_scanSourceTrivia()
 {
-    m_hasLineSplice = false;
     const auto kind = _tryLexTrivia(this);
     if (kind != TokenType::Unknown)
-        _updateWhitespaceFlags(kind);
+        _updateTriviaFlags(kind);
     return kind;
 }
 
