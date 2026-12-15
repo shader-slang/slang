@@ -38,7 +38,7 @@ on:
     paths:
       - "docs/generated/**"
       - "docs/language-reference/**"
-      - ".github/workflows/check-doc-gaps.yml"
+      - ".github/workflows/nightly-check-doc-gaps.yml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
