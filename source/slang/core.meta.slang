@@ -991,6 +991,15 @@ interface __EnumType : ILogical
     __init(__Tag value);
 };
 
+// A type resulting from a `class` declaration.
+//
+// The parser makes every `class` declaration conform to this interface, so an
+// `extension<T : __ClassType> T` applies to all class types and to no other type.
+[builtin]
+interface __ClassType
+{
+};
+
 
 //@public:
 

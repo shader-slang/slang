@@ -6918,6 +6918,27 @@ Decl* Parser::ParseStruct(StructDecl* decl)
         });
 }
 
+/// Make `decl` conform to the interface `__ClassType` of the core module.
+///
+/// Every class conforms to that interface, so that an `extension<T : __ClassType> T` applies to
+/// all class types and to no other type.
+static void addClassTypeConformance(Parser* parser, ClassDecl* decl)
+{
+    // We add the conformance when the class is parsed, and not when it is checked, so that
+    // every query for the bases of the class sees it, however early the query is made. The
+    // conformance comes after the bases that the declaration lists, because a base class has
+    // to be the first base.
+    auto classTypeExpr = parser->astBuilder->create<VarExpr>();
+    classTypeExpr->name = getName(parser, "__ClassType");
+    classTypeExpr->scope = parser->currentScope;
+
+    auto inheritanceDecl = parser->astBuilder->create<InheritanceDecl>();
+    inheritanceDecl->loc = decl->loc;
+    inheritanceDecl->nameAndLoc.name = getName(parser, "$inheritance");
+    inheritanceDecl->base.exp = classTypeExpr;
+    AddMember(decl, inheritanceDecl);
+}
+
 ClassDecl* Parser::ParseClass()
 {
     ClassDecl* rs = astBuilder->create<ClassDecl>();
@@ -6929,6 +6950,7 @@ ClassDecl* Parser::ParseClass()
     rs->nameAndLoc = expectIdentifier(this);
 
     parseOptionalInheritanceClause(this, rs);
+    addClassTypeConformance(this, rs);
 
     parseDeclBody(this, rs);
     return rs;
