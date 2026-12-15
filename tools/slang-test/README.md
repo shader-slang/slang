@@ -321,15 +321,16 @@ A `SIMPLE` test with a text target, such as `-target metal`, checks only the tex
 
 With this option, `slangc` runs the downstream compiler or validator for the target on the emitted code, and returns an exit code other than 0 when there is a problem. The tools are:
 
-| Target               | Downstream tool                                                   |
-| -------------------- | ----------------------------------------------------------------- |
-| `spirv`, `spirv-asm` | SPIR-V validator (also runs without `SLANG_RUN_SPIRV_VALIDATION`) |
-| `metal`              | Metal compiler                                                    |
-| `hlsl`               | DXC for shader model 6.0 or higher, FXC below that                |
-| `glsl`               | glslang                                                           |
-| `wgsl`               | Tint                                                              |
-| `cuda`               | NVRTC                                                             |
-| `cpp`                | C++ compiler                                                      |
+| Target                           | Downstream tool                                                   |
+| -------------------------------- | ----------------------------------------------------------------- |
+| `spirv`, `spirv-asm`             | SPIR-V validator (also runs without `SLANG_RUN_SPIRV_VALIDATION`) |
+| `metal`                          | Metal compiler                                                    |
+| `hlsl`                           | DXC for shader model 6.0 or higher, FXC below that                |
+| `glsl`                           | glslang                                                           |
+| `wgsl`                           | Tint                                                              |
+| `cuda`                           | NVRTC                                                             |
+| `cpp`                            | C++ compiler                                                      |
+| `llvm-host-ir`, `llvm-shader-ir` | LLVM verifier in `slang-llvm`                                     |
 
 Not every machine has every tool. For example, there is no Metal compiler on Linux. `slang-test` checks which tools the machine has when it starts. For a `SIMPLE` test, `slang-test` removes `-validate-with-downstream-compiler` from the `slangc` command line when the tool for the `-target` of the test is not available. At startup, `slang-test` prints a warning for each target whose validation is removed in this way, for example:
 
@@ -341,7 +342,7 @@ Only `SIMPLE` tests do this. A test of another type that passes the option to `s
 
 `slang-test` adds `-validate-with-downstream-compiler` to some tests for you. It does this for a `SIMPLE`, `SIMPLE_EX`, `COMMAND_LINE_SIMPLE` or `COMPILE` test that has all of these properties:
 
-1. The target of the test is in the list of the targets that get the option by default. At this time, the list has `spirv`, `spirv-asm`, `cuda`, `metal`, `glsl`, `wgsl` and `hlsl`. For `hlsl`, DXC validates a test with shader model 6.0 or higher, and FXC validates a test with a lower shader model (the default is 5.1). We add the other targets one at a time, because many tests emit code that the downstream compiler rejects.
+1. The target of the test is in the list of the targets that get the option by default. At this time, the list has `spirv`, `spirv-asm`, `cuda`, `metal`, `glsl`, `wgsl`, `hlsl`, `llvm-host-ir` and `llvm-shader-ir`. For `hlsl`, DXC validates a test with shader model 6.0 or higher, and FXC validates a test with a lower shader model (the default is 5.1). We add the other targets one at a time, because many tests emit code that the downstream compiler rejects.
 2. The test does not have the option `no-downstream-validation`.
 
 A test that expects a failed compile also gets the option. The compile fails before the validation, so the option has no effect on it.

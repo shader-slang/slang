@@ -4126,15 +4126,17 @@ SlangResult emitLLVMForEntryPoints(CodeGenContext* codeGenContext, ComPtr<IArtif
     // lowered/legalized into host style.
     case CodeGenTarget::HostObjectCode:
     case CodeGenTarget::ShaderObjectCode:
-        emitLLVMObjectFromIR(codeGenContext, irModule, outArtifact.writeRef());
+        SLANG_RETURN_ON_FAIL(
+            emitLLVMObjectFromIR(codeGenContext, irModule, outArtifact.writeRef()));
         break;
     case CodeGenTarget::HostLLVMIR:
     case CodeGenTarget::ShaderLLVMIR:
-        emitLLVMAssemblyFromIR(codeGenContext, irModule, outArtifact.writeRef());
+        SLANG_RETURN_ON_FAIL(
+            emitLLVMAssemblyFromIR(codeGenContext, irModule, outArtifact.writeRef()));
         break;
     case CodeGenTarget::HostHostCallable:
     case CodeGenTarget::ShaderHostCallable:
-        emitLLVMJITFromIR(codeGenContext, irModule, outArtifact.writeRef());
+        SLANG_RETURN_ON_FAIL(emitLLVMJITFromIR(codeGenContext, irModule, outArtifact.writeRef()));
         break;
     }
 
