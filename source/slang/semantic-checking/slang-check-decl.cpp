@@ -2294,8 +2294,10 @@ bool doesTypeHaveAnUnusedBitPatternThatCanBeUsedForOptionalRepresentation(Type* 
         return true;
     if (isDeclRefTypeOf<ClassDecl>(type))
         return true;
-    if (as<OptionalType>(type))
-        return true;
+    // An `Optional<T>` is not in this list, even when `T` is: the null value of such a `T` is
+    // the `none` of `Optional<T>`, so an `Optional<Optional<T>>` has no pattern left over for
+    // its own `none`.
+    //
     // TODO(tfoley): Somebody put the explicit `Ref<T>` types
     // here as a list of a nullable type, and it is
     if (as<ExplicitRefType>(type))
