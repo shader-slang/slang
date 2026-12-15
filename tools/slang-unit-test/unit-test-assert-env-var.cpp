@@ -20,7 +20,10 @@
 // A build with exceptions disabled terminates the process from `handleSignal`
 // instead of throwing, so there is nothing to observe in-process and these
 // tests ignore themselves there (`SLANG_IGNORE_TEST` in the `#else` arm of
-// `#if SLANG_HAS_EXCEPTIONS`).
+// `#if SLANG_HAS_EXCEPTIONS`). The `throw-exception` branch's only unique
+// behavior — the "unsupported in this build" note it prints in that build —
+// is unobservable here by design; a no-exceptions build pins it in
+// unit-test-fatal-diagnostic-output.cpp's assert-throw-exception child mode.
 //
 // The tests call `Slang::handleAssert` directly rather than going through the
 // `SLANG_ASSERT` macro, because the macro compiles away in release builds and
@@ -28,7 +31,7 @@
 //
 // The environment variable is process-global while it is set; tests run
 // serially within a process (in-process, or one RPC at a time per test-server
-// process) and `ScopedEnvVar` restores the prior value on scope exit, so the
+// process) and each test restores the prior value on scope exit, so the
 // mutation is not visible outside each test's scope.
 
 #include "core/slang-exception.h"
@@ -42,18 +45,18 @@ using namespace Slang;
 namespace
 {
 
-// Runs one tripped assert and returns the thrown message, or an empty string
-// when the assert did not throw. Catching by type proves the exception is
-// catchable as an `InternalError`, which is the contract an embedding host
-// relies on to survive a Slang assert. Every caller lives inside
-// `#if SLANG_HAS_EXCEPTIONS`, so the helper does not exist in a build where a
-// `catch` would be ill-formed (see slang-exception.h).
+// Trips one assert and returns the message of the thrown `InternalError`, or
+// an empty string when the assert did not throw. Catching by type proves the
+// exception is catchable as an `InternalError`, which is the contract an
+// embedding host relies on to survive a Slang assert. Every caller lives
+// inside `#if SLANG_HAS_EXCEPTIONS`, so the helper does not exist in a build
+// where a `catch` would be ill-formed (see slang-exception.h).
 #if SLANG_HAS_EXCEPTIONS
-String _tripAssert(const char* message, bool isReleaseAssert)
+String _thrownAssertMessage(const char* message, bool isReleaseAssert)
 {
     try
     {
-        handleAssert(message, "unit-test-assert-env-var.cpp", 123, isReleaseAssert);
+        handleAssert(message, __FILE__, __LINE__, isReleaseAssert);
     }
     catch (const InternalError& e)
     {
@@ -61,6 +64,39 @@ String _tripAssert(const char* message, bool isReleaseAssert)
     }
     return String();
 }
+#endif
+
+#if SLANG_HAS_EXCEPTIONS
+// A scope guard for the truly-unset environment-variable state, which
+// `ScopedEnvVar` cannot express because it always sets a value. The restore is
+// structural so the invariant does not depend on which check macros future
+// edits to the test body use, and a host that sets `SLANG_ASSERT` globally is
+// restored on scope exit.
+struct ScopedAssertEnvVarUnset
+{
+    String oldValue;
+    bool hadValue = false;
+
+    ScopedAssertEnvVarUnset()
+    {
+        StringBuilder value;
+        hadValue = SLANG_SUCCEEDED(
+            PlatformUtil::getEnvironmentVariable(UnownedStringSlice("SLANG_ASSERT"), value));
+        if (hadValue)
+        {
+            oldValue = value;
+        }
+        SlangUnitTest::unsetEnvironmentVariable("SLANG_ASSERT");
+    }
+
+    ~ScopedAssertEnvVarUnset()
+    {
+        if (hadValue)
+        {
+            SlangUnitTest::writeEnvironmentVariable("SLANG_ASSERT", oldValue.getBuffer());
+        }
+    }
+};
 #endif
 
 } // namespace
@@ -72,8 +108,23 @@ SLANG_UNIT_TEST(assertEnvVarDefaultThrows, NoRenderApi)
     // throws. (On Windows `_putenv_s(key, "")` also deletes the variable; on
     // POSIX it stays set but empty — both platform states behave identically here.)
     SlangUnitTest::ScopedEnvVar cleared("SLANG_ASSERT", "");
-    SLANG_CHECK(_tripAssert("default-mode marker", false) != "");
-    SLANG_CHECK(_tripAssert("default-mode release marker", true) != "");
+    SLANG_CHECK(_thrownAssertMessage("default-mode marker", false) != "");
+    SLANG_CHECK(_thrownAssertMessage("default-mode release marker", true) != "");
+#else
+    SLANG_IGNORE_TEST;
+#endif
+}
+
+SLANG_UNIT_TEST(assertEnvVarUnrecognizedValueThrows, NoRenderApi)
+{
+#if SLANG_HAS_EXCEPTIONS
+    // A value that matches no mode takes the same default path on every
+    // platform. Unlike the empty value, this spelling survives Windows's
+    // `_putenv_s(key, "")` deletion, so the fall-through for a set-but-
+    // unrecognized value is pinned there too.
+    SlangUnitTest::ScopedEnvVar garbage("SLANG_ASSERT", "not-a-real-mode");
+    SLANG_CHECK(_thrownAssertMessage("unrecognized mode marker", false) != "");
+    SLANG_CHECK(_thrownAssertMessage("unrecognized mode release marker", true) != "");
 #else
     SLANG_IGNORE_TEST;
 #endif
@@ -84,19 +135,19 @@ SLANG_UNIT_TEST(assertEnvVarThrowExceptionMode, NoRenderApi)
 #if SLANG_HAS_EXCEPTIONS
     {
         SlangUnitTest::ScopedEnvVar mode("SLANG_ASSERT", "throw-exception");
-        const String message = _tripAssert("throw-exception marker", false);
+        const String message = _thrownAssertMessage("throw-exception marker", false);
         SLANG_CHECK(message.indexOf("throw-exception marker") != -1);
         // handleSignal records the same text for getLastSignalMessage().
         SLANG_CHECK(String(getLastSignalMessage()).indexOf("assert failure") != -1);
         SLANG_CHECK(String(getLastSignalMessage()).indexOf("throw-exception marker") != -1);
         // The mode covers release asserts too: nothing in the mode table is
         // gated on isReleaseAssert except release-asserts-only's skip.
-        SLANG_CHECK(_tripAssert("throw-exception release marker", true) != "");
+        SLANG_CHECK(_thrownAssertMessage("throw-exception release marker", true) != "");
     }
     // Mode names match case-insensitively, like the other modes.
     {
         SlangUnitTest::ScopedEnvVar mode("SLANG_ASSERT", "THROW-EXCEPTION");
-        SLANG_CHECK(_tripAssert("uppercase mode marker", false) != "");
+        SLANG_CHECK(_thrownAssertMessage("uppercase mode marker", false) != "");
     }
 #else
     SLANG_IGNORE_TEST;
@@ -108,14 +159,14 @@ SLANG_UNIT_TEST(assertEnvVarReleaseAssertsOnlySkipsDebugAsserts, NoRenderApi)
 #if SLANG_HAS_EXCEPTIONS
     SlangUnitTest::ScopedEnvVar mode("SLANG_ASSERT", "release-asserts-only");
     // A debug assert is skipped: handleAssert returns instead of throwing.
-    SLANG_CHECK(_tripAssert("skipped debug assert marker", false) == "");
+    SLANG_CHECK(_thrownAssertMessage("skipped debug assert marker", false) == "");
     // A release assert still goes through the throw path.
-    const String message = _tripAssert("release assert marker", true);
+    const String message = _thrownAssertMessage("release assert marker", true);
     SLANG_CHECK(message.indexOf("release assert marker") != -1);
     // The singular spelling is an accepted alias of the same mode.
     SlangUnitTest::ScopedEnvVar alias("SLANG_ASSERT", "release-assert-only");
-    SLANG_CHECK(_tripAssert("skipped debug assert marker", false) == "");
-    SLANG_CHECK(_tripAssert("release assert marker", true) != "");
+    SLANG_CHECK(_thrownAssertMessage("skipped debug assert marker", false) == "");
+    SLANG_CHECK(_thrownAssertMessage("release assert marker", true) != "");
 #else
     SLANG_IGNORE_TEST;
 #endif
@@ -124,19 +175,8 @@ SLANG_UNIT_TEST(assertEnvVarReleaseAssertsOnlySkipsDebugAsserts, NoRenderApi)
 SLANG_UNIT_TEST(assertEnvVarUnsetThrows, NoRenderApi)
 {
 #if SLANG_HAS_EXCEPTIONS
-    // A variable that does not exist at all — the state a host normally runs
-    // in, and one ScopedEnvVar cannot express (it always sets a value).
-    // A host may set SLANG_ASSERT globally, so save and restore whatever was
-    // there while the variable is removed.
-    StringBuilder oldValue;
-    const bool hadValue = SLANG_SUCCEEDED(
-        PlatformUtil::getEnvironmentVariable(UnownedStringSlice("SLANG_ASSERT"), oldValue));
-    SlangUnitTest::unsetEnvironmentVariable("SLANG_ASSERT");
-    SLANG_CHECK(_tripAssert("unset variable marker", false) != "");
-    if (hadValue)
-    {
-        SlangUnitTest::writeEnvironmentVariable("SLANG_ASSERT", oldValue.getBuffer());
-    }
+    ScopedAssertEnvVarUnset unset;
+    SLANG_CHECK(_thrownAssertMessage("unset variable marker", false) != "");
 #else
     SLANG_IGNORE_TEST;
 #endif
