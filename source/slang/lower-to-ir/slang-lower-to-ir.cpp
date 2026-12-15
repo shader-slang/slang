@@ -8970,6 +8970,20 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
                 return;
             }
 
+            if (as<RefAccessorDecl>(context->funcDecl) && expr->type.isLeftValue)
+            {
+                // The IR function of a `ref` accessor returns a pointer, so `return list[i];`
+                // in its body returns the address of the storage that `list[i]` names, and
+                // not a copy of the value that is stored there. A returned expression that
+                // names no storage, such as a field of an immutable `this`, has no address
+                // to return, and semantic checking does not reject it yet.
+                auto address = getAddress(context, lowerLValueExpr(context, expr), expr->loc);
+                tempScope.end();
+                if (address)
+                    getBuilder()->emitReturn(address);
+                return;
+            }
+
             // If the AST `return` statement had an expression, then we
             // need to lower it to the IR at this point, both to
             // compute its value and (in case we are returning a

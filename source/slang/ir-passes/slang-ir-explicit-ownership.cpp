@@ -1067,11 +1067,26 @@ struct ExplicitOwnershipPass
         setInsertAfterOrdinaryInst(&builder, inst);
     }
 
-    /// Emit a release of the references `value` holds right after `inst`.
-    void emitReleaseAfter(IRInst* inst, IRInst* value)
+    /// Position `builder` where a value whose last user is `lastUser` gives up its references:
+    /// after `lastUser`, or before it when `lastUser` ends its block.
+    void setInsertAtDeathPoint(IRBuilder& builder, IRInst* lastUser)
+    {
+        // Consider the `ref` accessor of a list, whose body is `return _buffer.value[index];`.
+        // The last user of the array object is the `return` of the address of its element,
+        // and nothing can run after a `return`. The address stays valid because the list that
+        // the caller holds still refers to the array, so the function gives up its own
+        // reference before it returns.
+        if (as<IRTerminatorInst>(lastUser))
+            builder.setInsertBefore(lastUser);
+        else
+            setInsertAfterRetainOf(builder, lastUser);
+    }
+
+    /// Emit a release of the references `value` holds where `lastUser`, its last user, is done.
+    void emitReleaseAtDeathPoint(IRInst* lastUser, IRInst* value)
     {
         IRBuilder builder(m_module);
-        setInsertAfterRetainOf(builder, inst);
+        setInsertAtDeathPoint(builder, lastUser);
         builder.emitRelease(value);
     }
 
@@ -1378,7 +1393,6 @@ struct ExplicitOwnershipPass
                     deathPoint.after == value ? 0 : countAcquiringUses(deathPoint.after, value);
                 if (acquiringUses == 0)
                 {
-                    SLANG_ASSERT(!as<IRTerminatorInst>(deathPoint.after));
                     releases.add(PlannedRelease{deathPoint.after, value});
                     continue;
                 }
@@ -1414,7 +1428,6 @@ struct ExplicitOwnershipPass
                     getEdgeReleases(deathPoint.edgeUse).variables.add(variable);
                     continue;
                 }
-                SLANG_ASSERT(!as<IRTerminatorInst>(deathPoint.after));
                 variableReleases.add(PlannedRelease{deathPoint.after, variable});
             }
             if (auto store = findInitializingStore(variable, users.list))
@@ -1441,10 +1454,10 @@ struct ExplicitOwnershipPass
         for (auto retain : retains)
             emitRetainsBefore(retain.before, retain.value, retain.count);
         for (auto release : releases)
-            emitReleaseAfter(release.after, release.value);
+            emitReleaseAtDeathPoint(release.after, release.value);
         for (auto release : variableReleases)
         {
-            setInsertAfterRetainOf(builder, release.after);
+            setInsertAtDeathPoint(builder, release.after);
             emitReleaseContents(builder, cast<IRVar>(release.value));
         }
         for (auto& edge : edgeReleases)

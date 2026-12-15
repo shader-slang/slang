@@ -41,7 +41,7 @@ void computeMain()
 /*CAPABILITY:
                    ^^^^ see using of 'ArrayList.init'
 */
-    outputBuffer[0] = list.getCount();
+    outputBuffer[0] = list.count;
 }
 
 // A static global keeps the compiler from folding the read of the holder away.
