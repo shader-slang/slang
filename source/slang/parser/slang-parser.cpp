@@ -137,6 +137,11 @@ public:
     bool hasSeenCompletionToken = false;
     bool shouldDeferLambdaBodies = false;
 
+    // The location of the keyword that selected the `SyntaxDecl` whose parse callback was
+    // called most recently. A callback consumes no keyword token of its own, so it reads the
+    // location here, before it parses anything that could select another `SyntaxDecl`.
+    SourceLoc syntaxKeywordLoc;
+
     TokenReader tokenReader;
     DiagnosticSink* sink;
     SourceLoc lastErrorLoc;
@@ -1265,6 +1270,7 @@ bool tryParseUsingSyntaxDeclImpl(Parser* parser, SyntaxDecl* syntaxDecl, T** out
 
     // Consume the token that specified the keyword
     auto keywordToken = advanceToken(parser);
+    parser->syntaxKeywordLoc = keywordToken.getLoc();
 
     NodeBase* parsedObject = syntaxDecl->parseCallback(parser, syntaxDecl->parseUserData);
     if (!parsedObject)
@@ -1309,24 +1315,26 @@ bool tryParseUsingSyntaxDeclImpl(Parser* parser, SyntaxDecl* syntaxDecl, T** out
     return false;
 }
 
+/// Return the `SyntaxDecl` that the identifier at the next token is bound to, or null when the
+/// next token is not an identifier or a declaration of the user's hides the keyword.
+static SyntaxDecl* peekSyntaxDecl(Parser* parser, LookupMask syntaxLookupMask = LookupMask::Default)
+{
+    if (peekTokenType(parser) != TokenType::Identifier)
+        return nullptr;
+
+    return tryLookUpSyntaxDecl(parser, peekToken(parser).getName(), syntaxLookupMask);
+}
+
 template<typename T>
 bool tryParseUsingSyntaxDecl(
     Parser* parser,
     T** outSyntax,
     LookupMask syntaxLookupMask = LookupMask::Default)
 {
-    if (peekTokenType(parser) != TokenType::Identifier)
-        return false;
-
-    auto nameToken = peekToken(parser);
-    auto name = nameToken.getName();
-
-    auto syntaxDecl = tryLookUpSyntaxDecl(parser, name, syntaxLookupMask);
-
-    if (!syntaxDecl)
-        return false;
-
-    return tryParseUsingSyntaxDeclImpl<T>(parser, syntaxDecl, outSyntax);
+    return tryParseUsingSyntaxDeclImpl<T>(
+        parser,
+        peekSyntaxDecl(parser, syntaxLookupMask),
+        outSyntax);
 }
 
 static void maybeUpgradeLanguageVersionFromLegacy(SlangLanguageVersion& ver)
@@ -7057,11 +7065,10 @@ static Decl* parseEnumDecl(Parser* parser)
         });
 }
 
-static Stmt* ParseSwitchStmt(Parser* parser)
+static NodeBase* parseSwitchStmt(Parser* parser, void* /*userData*/)
 {
     SwitchStmt* stmt = parser->astBuilder->create<SwitchStmt>();
-    parser->FillPosition(stmt);
-    parser->ReadToken("switch");
+    stmt->loc = parser->syntaxKeywordLoc;
     parser->ReadToken(TokenType::LParent);
     stmt->condition = parser->ParseExpression();
     parser->ReadToken(TokenType::RParent);
@@ -7069,29 +7076,26 @@ static Stmt* ParseSwitchStmt(Parser* parser)
     return stmt;
 }
 
-static Stmt* ParseCaseStmt(Parser* parser)
+static NodeBase* parseCaseStmt(Parser* parser, void* /*userData*/)
 {
     CaseStmt* stmt = parser->astBuilder->create<CaseStmt>();
-    parser->FillPosition(stmt);
-    parser->ReadToken("case");
+    stmt->loc = parser->syntaxKeywordLoc;
     stmt->expr = parser->ParseExpression();
     parser->ReadToken(TokenType::Colon);
     return stmt;
 }
 
-static Stmt* ParseDefaultStmt(Parser* parser)
+static NodeBase* parseDefaultStmt(Parser* parser, void* /*userData*/)
 {
     DefaultStmt* stmt = parser->astBuilder->create<DefaultStmt>();
-    parser->FillPosition(stmt);
-    parser->ReadToken("default");
+    stmt->loc = parser->syntaxKeywordLoc;
     parser->ReadToken(TokenType::Colon);
     return stmt;
 }
 
 static Stmt* parseTargetSwitchStmtImpl(Parser* parser, TargetSwitchStmt* stmt)
 {
-    parser->FillPosition(stmt);
-    parser->ReadToken();
+    stmt->loc = parser->syntaxKeywordLoc;
     if (!beginMatch(parser, MatchedTokenType::CurlyBraces))
     {
         return stmt;
@@ -7189,23 +7193,22 @@ static Stmt* parseTargetSwitchStmtImpl(Parser* parser, TargetSwitchStmt* stmt)
     return stmt;
 }
 
-static Stmt* parseTargetSwitchStmt(Parser* parser)
+static NodeBase* parseTargetSwitchStmt(Parser* parser, void* /*userData*/)
 {
     auto stmt = parser->astBuilder->create<TargetSwitchStmt>();
     return parseTargetSwitchStmtImpl(parser, stmt);
 }
 
-static Stmt* parseStageSwitchStmt(Parser* parser)
+static NodeBase* parseStageSwitchStmt(Parser* parser, void* /*userData*/)
 {
     auto stmt = parser->astBuilder->create<StageSwitchStmt>();
     return parseTargetSwitchStmtImpl(parser, stmt);
 }
 
-static Stmt* parseIntrinsicAsmStmt(Parser* parser)
+static NodeBase* parseIntrinsicAsmStmt(Parser* parser, void* /*userData*/)
 {
     IntrinsicAsmStmt* stmt = parser->astBuilder->create<IntrinsicAsmStmt>();
-    parser->FillPosition(stmt);
-    parser->ReadToken();
+    stmt->loc = parser->syntaxKeywordLoc;
 
     stmt->asmText =
         getStringLiteralTokenValue(parser->ReadToken(TokenType::StringLiteral), parser->sink);
@@ -7219,7 +7222,7 @@ static Stmt* parseIntrinsicAsmStmt(Parser* parser)
     return stmt;
 }
 
-GpuForeachStmt* ParseGpuForeachStmt(Parser* parser)
+static NodeBase* parseGpuForeachStmt(Parser* parser, void* /*userData*/)
 {
     // Hard-coding parsing of the following:
     // __GPU_FOREACH(renderer, gridDims, LAMBDA(uint3 dispatchThreadID) {
@@ -7230,8 +7233,7 @@ GpuForeachStmt* ParseGpuForeachStmt(Parser* parser)
     GpuForeachStmt* stmt = parser->astBuilder->create<GpuForeachStmt>();
     stmt->scopeDecl = scopeDecl;
 
-    parser->FillPosition(stmt);
-    parser->ReadToken("__GPU_FOREACH");
+    stmt->loc = parser->syntaxKeywordLoc;
     parser->ReadToken(TokenType::LParent);
     stmt->device = parser->ParseArgExpr();
     parser->ReadToken(TokenType::Comma);
@@ -7437,82 +7439,31 @@ Stmt* Parser::ParseStatement(Stmt* parentStmt, AllowCaseDefaultStatements allowC
 {
     auto modifiers = ParseModifiers(this);
 
+    // When the statement starts with an identifier, we look up the statement keyword that the
+    // identifier names. The lookup considers `SyntaxDecl`s alone, because a statement keyword
+    // is reserved: a declaration of the user's with the same name does not hide it.
+    SyntaxDecl* syntaxDecl = peekSyntaxDecl(this, LookupMask::SyntaxDecl);
+
     Stmt* statement = nullptr;
     if (LookAheadToken(TokenType::LBrace))
         statement = parseBlockStatement();
-    else if (LookAheadToken("if"))
-    {
-        if (LookAheadToken("let", 2))
-        {
-            statement = parseIfLetStatement();
-        }
-        else
-        {
-            statement = parseIfStatement();
-        }
-    }
-    else if (LookAheadToken("for"))
-        statement = ParseForStatement();
-    else if (LookAheadToken("while"))
-        statement = ParseWhileStatement();
-    else if (LookAheadToken("do"))
-        statement = ParseDoStatement();
-    else if (LookAheadToken("break"))
-        statement = ParseBreakStatement();
-    else if (LookAheadToken("continue"))
-        statement = ParseContinueStatement();
-    else if (LookAheadToken("return"))
-        statement = ParseReturnStatement();
-    else if (LookAheadToken("discard"))
-    {
-        statement = astBuilder->create<DiscardStmt>();
-        FillPosition(statement);
-        ReadToken("discard");
-        ReadToken(TokenType::Semicolon);
-    }
-    else if (LookAheadToken("switch"))
-        statement = ParseSwitchStmt(this);
-    else if (LookAheadToken("__target_switch"))
-        statement = parseTargetSwitchStmt(this);
-    else if (LookAheadToken("__stage_switch"))
-        statement = parseStageSwitchStmt(this);
-    else if (LookAheadToken("__intrinsic_asm"))
-        statement = parseIntrinsicAsmStmt(this);
-    else if (LookAheadToken("case"))
-    {
-        statement = ParseCaseStmt(this); // should always return non-null
-        SLANG_RELEASE_ASSERT(statement); // ... so we'll assert that it's the case
-        if (allowCaseDefault != AllowCaseDefaultStatements::Allow)
-            sink->diagnose(Diagnostics::CaseOutsideSwitch{.stmt = statement});
-    }
-    else if (LookAheadToken("default"))
-    {
-        statement = ParseDefaultStmt(this); // should always return non-null
-        SLANG_RELEASE_ASSERT(statement);    // ... so we'll assert that it's the case
-        if (allowCaseDefault != AllowCaseDefaultStatements::Allow)
-            sink->diagnose(Diagnostics::DefaultOutsideSwitch{.stmt = statement});
-    }
-    else if (LookAheadToken("__GPU_FOREACH"))
-        statement = ParseGpuForeachStmt(this);
     else if (LookAheadToken(TokenType::Dollar))
     {
         statement = parseCompileTimeStmt(this);
     }
-    else if (LookAheadToken("defer"))
+    else if (tryParseUsingSyntaxDeclImpl<Stmt>(this, syntaxDecl, &statement))
     {
-        statement = ParseDeferStatement();
+        if (allowCaseDefault != AllowCaseDefaultStatements::Allow)
+        {
+            if (as<CaseStmt>(statement))
+                sink->diagnose(Diagnostics::CaseOutsideSwitch{.stmt = statement});
+            else if (as<DefaultStmt>(statement))
+                sink->diagnose(Diagnostics::DefaultOutsideSwitch{.stmt = statement});
+        }
     }
     else if (LookAheadToken("try") || peekNewExprStmt(this))
     {
         statement = ParseExpressionStatement();
-    }
-    else if (LookAheadToken("throw"))
-    {
-        statement = ParseThrowStatement();
-    }
-    else if (LookAheadToken("__requireCapability"))
-    {
-        statement = ParseRequireCapabilityStatement();
     }
     else if (LookAheadToken(TokenType::Identifier) || LookAheadToken(TokenType::Scope))
     {
@@ -7539,14 +7490,6 @@ Stmt* Parser::ParseStatement(Stmt* parentStmt, AllowCaseDefaultStatements allowC
         // a subset of the expression grammar because it includes
         // type specififers like `struct` and `enum` declarations
         // which should always be the start of a declaration.
-        //
-        // TODO: Before launching into this attempt to parse a type,
-        // this logic should really be looking up the `SyntaxDecl`,
-        // if any, assocaited with the identifier. If a piece of
-        // syntax is discovered, then it should dictate the next
-        // steps of parsing, and only in the case where the lookahead
-        // isn't a keyword should we fall back to the approach
-        // here.
         //
         bool prevHasSeenCompletionToken = hasSeenCompletionToken;
         Expr* type = ParseType();
@@ -7837,8 +7780,7 @@ Stmt* Parser::parseIfLetStatement()
     SeqStmt* newBody = astBuilder->create<SeqStmt>();
 
     IfStmt* ifStatement = astBuilder->create<IfStmt>();
-    FillPosition(ifStatement);
-    ReadToken("if");
+    ifStatement->loc = syntaxKeywordLoc;
     ReadToken(TokenType::LParent);
 
     auto condition = astBuilder->create<ExprConditionClause>();
@@ -8183,8 +8125,7 @@ void Parser::popConditionScope(ScopeStmt* stmt)
 IfStmt* Parser::parseIfStatement()
 {
     IfStmt* ifStatement = astBuilder->create<IfStmt>();
-    FillPosition(ifStatement);
-    ReadToken("if");
+    ifStatement->loc = syntaxKeywordLoc;
     ReadToken(TokenType::LParent);
     maybePushConditionScope(ifStatement);
     ifStatement->condition = parseConditionClause();
@@ -8230,8 +8171,7 @@ ForStmt* Parser::ParseForStatement()
 
     if (!brokenScoping)
         pushScopeAndSetParent(scopeDecl);
-    FillPosition(stmt);
-    ReadToken("for");
+    stmt->loc = syntaxKeywordLoc;
     ReadToken(TokenType::LParent);
     if (!LookAheadToken(TokenType::Semicolon))
     {
@@ -8274,8 +8214,7 @@ ForStmt* Parser::ParseForStatement()
 WhileStmt* Parser::ParseWhileStatement()
 {
     WhileStmt* whileStatement = astBuilder->create<WhileStmt>();
-    FillPosition(whileStatement);
-    ReadToken("while");
+    whileStatement->loc = syntaxKeywordLoc;
     ReadToken(TokenType::LParent);
     maybePushConditionScope(whileStatement);
     whileStatement->condition = parseConditionClause();
@@ -8334,8 +8273,7 @@ CatchStmt* Parser::ParseDoCatchStatement(Stmt* body)
 
 Stmt* Parser::ParseDoStatement()
 {
-    SourceLoc position = tokenReader.peekLoc();
-    ReadToken("do");
+    SourceLoc position = syntaxKeywordLoc;
     Stmt* statement = parseControlFlowBody();
     if (LookAheadToken("while"))
     {
@@ -8357,8 +8295,7 @@ Stmt* Parser::ParseDoStatement()
 BreakStmt* Parser::ParseBreakStatement()
 {
     BreakStmt* breakStatement = astBuilder->create<BreakStmt>();
-    FillPosition(breakStatement);
-    ReadToken("break");
+    breakStatement->loc = syntaxKeywordLoc;
     if (LookAheadToken(TokenType::Identifier))
     {
         breakStatement->targetLabel = ReadToken();
@@ -8370,8 +8307,7 @@ BreakStmt* Parser::ParseBreakStatement()
 ContinueStmt* Parser::ParseContinueStatement()
 {
     ContinueStmt* continueStatement = astBuilder->create<ContinueStmt>();
-    FillPosition(continueStatement);
-    ReadToken("continue");
+    continueStatement->loc = syntaxKeywordLoc;
     ReadToken(TokenType::Semicolon);
     return continueStatement;
 }
@@ -8379,8 +8315,7 @@ ContinueStmt* Parser::ParseContinueStatement()
 ReturnStmt* Parser::ParseReturnStatement()
 {
     ReturnStmt* returnStatement = astBuilder->create<ReturnStmt>();
-    FillPosition(returnStatement);
-    ReadToken("return");
+    returnStatement->loc = syntaxKeywordLoc;
     if (!LookAheadToken(TokenType::Semicolon))
         returnStatement->expression = ParseExpression();
     ReadToken(TokenType::Semicolon);
@@ -8390,8 +8325,7 @@ ReturnStmt* Parser::ParseReturnStatement()
 DeferStmt* Parser::ParseDeferStatement()
 {
     DeferStmt* deferStatement = astBuilder->create<DeferStmt>();
-    FillPosition(deferStatement);
-    ReadToken("defer");
+    deferStatement->loc = syntaxKeywordLoc;
     deferStatement->statement = parseControlFlowBody();
     return deferStatement;
 }
@@ -8399,8 +8333,7 @@ DeferStmt* Parser::ParseDeferStatement()
 ThrowStmt* Parser::ParseThrowStatement()
 {
     ThrowStmt* throwStatement = astBuilder->create<ThrowStmt>();
-    FillPosition(throwStatement);
-    ReadToken("throw");
+    throwStatement->loc = syntaxKeywordLoc;
     throwStatement->expression = ParseExpression();
     ReadToken(TokenType::Semicolon);
     return throwStatement;
@@ -8421,8 +8354,7 @@ ExpressionStmt* Parser::ParseExpressionStatement()
 RequireCapabilityStmt* Parser::ParseRequireCapabilityStatement()
 {
     RequireCapabilityStmt* statement = astBuilder->create<RequireCapabilityStmt>();
-    FillPosition(statement);
-    ReadToken("__requireCapability");
+    statement->loc = syntaxKeywordLoc;
 
     ReadToken(TokenType::LParent);
 
@@ -10523,10 +10455,10 @@ static std::optional<SPIRVAsmInst> parseSPIRVAsmInst(Parser* parser)
     return ret;
 }
 
-static Expr* parseSPIRVAsmExpr(Parser* parser, SourceLoc loc)
+static NodeBase* parseSPIRVAsmExpr(Parser* parser, void* /*userData*/)
 {
     SPIRVAsmExpr* asmExpr = parser->astBuilder->create<SPIRVAsmExpr>();
-    asmExpr->loc = loc;
+    asmExpr->loc = parser->syntaxKeywordLoc;
     // An internal qualifier can appear between spirv_asm and its body.
     if (AdvanceIf(parser, TokenType::LBracket))
     {
@@ -10635,10 +10567,6 @@ static Expr* parsePrefixExpr(Parser* parser)
             if (AdvanceIf(parser, "new"))
             {
                 return parsePostfixExprSuffix(parser, parseNewExpr(parser, tokenLoc), false);
-            }
-            else if (AdvanceIf(parser, "spirv_asm"))
-            {
-                return parseSPIRVAsmExpr(parser, tokenLoc);
             }
             else if (advanceIfAvailableKeyword(parser, "expand"))
             {
@@ -11587,6 +11515,75 @@ static NodeBase* parseAttributeTargetModifier(Parser* parser, void* /*userData*/
     return modifier;
 }
 
+static NodeBase* parseIfStmt(Parser* parser, void* /*userData*/)
+{
+    // In `if (let x = ...)`, the `let` follows the opening parenthesis.
+    if (parser->LookAheadToken("let", 1))
+        return parser->parseIfLetStatement();
+    return parser->parseIfStatement();
+}
+
+static NodeBase* parseForStmt(Parser* parser, void* /*userData*/)
+{
+    return parser->ParseForStatement();
+}
+
+static NodeBase* parseWhileStmt(Parser* parser, void* /*userData*/)
+{
+    return parser->ParseWhileStatement();
+}
+
+static NodeBase* parseDoStmt(Parser* parser, void* /*userData*/)
+{
+    return parser->ParseDoStatement();
+}
+
+static NodeBase* parseBreakStmt(Parser* parser, void* /*userData*/)
+{
+    return parser->ParseBreakStatement();
+}
+
+static NodeBase* parseContinueStmt(Parser* parser, void* /*userData*/)
+{
+    return parser->ParseContinueStatement();
+}
+
+static NodeBase* parseReturnStmt(Parser* parser, void* /*userData*/)
+{
+    return parser->ParseReturnStatement();
+}
+
+static NodeBase* parseDiscardStmt(Parser* parser, void* /*userData*/)
+{
+    DiscardStmt* stmt = parser->astBuilder->create<DiscardStmt>();
+    stmt->loc = parser->syntaxKeywordLoc;
+    parser->ReadToken(TokenType::Semicolon);
+    return stmt;
+}
+
+static NodeBase* parseDeferStmt(Parser* parser, void* /*userData*/)
+{
+    return parser->ParseDeferStatement();
+}
+
+static NodeBase* parseThrowStmt(Parser* parser, void* /*userData*/)
+{
+    return parser->ParseThrowStatement();
+}
+
+static NodeBase* parseRequireCapabilityStmt(Parser* parser, void* /*userData*/)
+{
+    return parser->ParseRequireCapabilityStatement();
+}
+
+static SyntaxParseInfo _makeParseStmt(const char* keywordName, SyntaxParseCallback callback)
+{
+    SyntaxParseInfo entry;
+    entry.classInfo = getSyntaxClass<Stmt>();
+    entry.keywordName = keywordName;
+    entry.callback = callback;
+    return entry;
+}
 static SyntaxParseInfo _makeParseExpr(const char* keywordName, SyntaxParseCallback callback)
 {
     SyntaxParseInfo entry;
@@ -11795,6 +11792,28 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     _makeParseExpr("__packBranch", parsePackBranchTypeExpr),
     _makeParseExpr("__getAddress", parseAddressOfExpr),
     _makeParseExpr("__floatAsInt", parseFloatAsIntExpr),
+    _makeParseExpr("spirv_asm", parseSPIRVAsmExpr),
+
+    // !!!!!!!!!!!!!!!!!!!!!!! Stmt !!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+    _makeParseStmt("if", parseIfStmt),
+    _makeParseStmt("for", parseForStmt),
+    _makeParseStmt("while", parseWhileStmt),
+    _makeParseStmt("do", parseDoStmt),
+    _makeParseStmt("break", parseBreakStmt),
+    _makeParseStmt("continue", parseContinueStmt),
+    _makeParseStmt("return", parseReturnStmt),
+    _makeParseStmt("discard", parseDiscardStmt),
+    _makeParseStmt("switch", parseSwitchStmt),
+    _makeParseStmt("case", parseCaseStmt),
+    _makeParseStmt("default", parseDefaultStmt),
+    _makeParseStmt("__target_switch", parseTargetSwitchStmt),
+    _makeParseStmt("__stage_switch", parseStageSwitchStmt),
+    _makeParseStmt("__intrinsic_asm", parseIntrinsicAsmStmt),
+    _makeParseStmt("__GPU_FOREACH", parseGpuForeachStmt),
+    _makeParseStmt("defer", parseDeferStmt),
+    _makeParseStmt("throw", parseThrowStmt),
+    _makeParseStmt("__requireCapability", parseRequireCapabilityStmt),
 };
 
 ConstArrayView<SyntaxParseInfo> getSyntaxParseInfos()
