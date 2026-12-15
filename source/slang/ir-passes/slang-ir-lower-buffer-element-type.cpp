@@ -3407,49 +3407,16 @@ struct MetalParameterBlockElementTypeLoweringPolicy : DefaultBufferElementTypeLo
     {
     }
 
-    // On Metal, `lowerBufferElementTypeToStorageType` runs more than once. Its first run uses
-    // this policy and runs before `legalizeResourceTypes`. Below we call it the parameter-block
-    // run. On Metal, a `ParameterBlock` is bindless, unlike on the other targets. The
-    // parameter-block run does not forward the address of a `ParameterBlock` to a callee:
-    // forwarding there would make ill-typed IR, and a later pass removes the local copy anyway,
-    // as the example below shows.
-    //
-    // A Metal `ParameterBlock` becomes an argument buffer: one struct in memory that holds its
-    // resources inline. A Metal `ConstantBuffer`, and a buffer on SPIR-V, HLSL or WGSL, is
-    // bindful: each resource in it gets its own binding slot. A later pass,
-    // `legalizeResourceTypes`, makes those slots. It moves each resource field out of its struct
-    // into a separate parameter or global, and it splits a function parameter of such a struct
-    // type into one parameter per part.
-    //
-    // The parameter-block run keeps the resources of a `ParameterBlock` in the argument buffer.
-    // It wraps each of them in `DescriptorHandle`, which is plain data, so
-    // `legalizeResourceTypes` does not move it. Code that reads the field converts the handle
-    // back to the resource with `CastDescriptorHandleToResource`.
-    //
-    // Some values that the parameter-block run makes have only partly lowered types until the
-    // run ends. Consider this example:
-    //
-    //     struct MaterialSystem { CB cb; RWStructuredBuffer<uint4> data; uint4 readData(); }
-    //     struct Scene { ParameterBlock<MaterialSystem> material;
-    //                    uint4 readMaterialData() { return material.readData(); } }
-    //
-    // `material` is a resource field of `Scene`, so the parameter-block run reads it back from a
-    // `DescriptorHandle` with `CastDescriptorHandleToResource`. The resulting value keeps the
-    // logical type `ParameterBlock<MaterialSystem>` until the run ends, and only then gets the
-    // storage type `ParameterBlock<MaterialSystem_default>`. A specialized callee takes its
-    // parameter type from the type of the address that it gets. If the call passed `material` to
-    // `readData` by address, `readData` would borrow the logical `MaterialSystem`, and the
-    // argument would point at `MaterialSystem_default`. The IR would then be ill-typed.
-    // `legalizeResourceTypes` later shows the error: it splits the parameter, because
-    // `MaterialSystem` has a resource field, but it does not split the argument buffer, so the
-    // call has one argument too few.
-    //
-    // So the parameter-block run loads `material` into a local var and passes the address of
-    // that var to a `readData` that borrows `MaterialSystem_default`. The copy does not reach the
-    // output. `deferBufferLoad` later runs `removeRedundancyInFunc`. Its step
-    // `eliminateRedundantTemporaryCopyInFunc` replaces a local var that is filled once from an
-    // immutable location, such as a `ParameterBlock`, with that location. The call then passes
-    // the address of the argument buffer.
+    // This policy is for the first Metal run of `lowerBufferElementTypeToStorageType`, which
+    // runs before `legalizeResourceTypes`. That run does not forward a `ParameterBlock` address
+    // to a callee, because it gives some values their storage types only at its end. Consider
+    // `material.readData()`, where `material` is a `ParameterBlock<MaterialSystem>` field of
+    // another parameter block. The run rebuilds `material` from a `DescriptorHandle` with the
+    // logical type, so a forwarded call would get a `readData` that borrows the logical
+    // `MaterialSystem`. `legalizeResourceTypes` then splits the resource field out of that
+    // parameter but not out of the argument buffer, and the call has too few arguments. The run
+    // passes a local copy instead. `eliminateRedundantTemporaryCopyInFunc` removes the copy
+    // later, so the output still passes the `ParameterBlock` address.
     bool canForwardBorrowableAddressToCallee() override { return false; }
 
     virtual bool shouldLowerMatrixType(IRMatrixType* matrixType, TypeLoweringConfig config) override
