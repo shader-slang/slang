@@ -24,11 +24,8 @@ name: Nightly Slang Static
 
 on:
   workflow_dispatch:
-  schedule:
-    # Run nightly at 3:30 AM UTC. These jobs use GitHub-hosted runners only, so
-    # they do not compete with the self-hosted pool that the other nightly
-    # workflows use.
-    - cron: "30 3 * * *"
+  # Called by nightly.yml, which sets the start time of the nightly run.
+  workflow_call:
 
 jobs:
   static:
