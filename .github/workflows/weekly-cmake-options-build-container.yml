@@ -182,6 +182,27 @@ jobs:
           ASAN_OPTIONS: detect_leaks=0
         run: cmake --build build --config "$cmake_config"
 
+      # Run CPack on the build tree, so that an option set to its non-default
+      # value cannot break packaging. `cmake --install` can work while CPack
+      # fails (for example, a component with no files, or a missing install
+      # rule), and only the release workflow would find it. We make a ZIP
+      # archive (enough for a test; the release workflow makes ZIP and TGZ)
+      # and check that it exists and is not empty.
+      - name: Package Slang with CPack (${{ matrix.option }})
+        if: matrix.windows_only != 'true'
+        run: |
+          rm -rf cpack-out
+          cpack --config build/CPackConfig.cmake -C "$cmake_config" \
+            -G ZIP -B cpack-out
+          archive=$(find cpack-out -maxdepth 1 -name '*.zip' | head -n1)
+          if [[ -z "$archive" || ! -s "$archive" ]]; then
+            echo "ERROR: CPack did not produce a non-empty ZIP archive"
+            ls -la cpack-out || true
+            exit 1
+          fi
+          echo "CPack produced: $archive"
+          ls -la "$archive"
+
       # slang-static-unit-test is defined only for SLANG_LIB_TYPE=STATIC, so gate on
       # the option's value rather than its name alone -- a future SHARED entry in the
       # sweep would otherwise reach the step and fail it for a missing binary.
