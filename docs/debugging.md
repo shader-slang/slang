@@ -74,13 +74,13 @@ Set the `SLANG_ASSERT` environment variable to change this behavior. The
 variable is read each time an assert fires, on every platform, and mode names
 are case-insensitive.
 
-| Value                  | Behavior                                                                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| _(unset)_              | Throw a catchable `Slang::InternalError` (the default)                                                                                                                               |
-| `throw-exception`      | The same throw as the default, as an explicit named mode                                                                                                                             |
-| `release-asserts-only` | Skip debug-only assertions (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`) and continue, mimicking a Release build; `SLANG_RELEASE_ASSERT` still fires (also spelled `release-assert-only`) |
-| `system` (Windows)     | Use the system `assert()`, which shows a modal dialog and allows attaching a debugger                                                                                                |
-| `debugbreak` (Windows) | Hit a debug-break when a debugger is attached; fall back to `system` behavior when a debugger is not attached                                                                        |
+| Value                                  | Behavior                                                                                                                                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| _(unset)_                              | Throw a catchable `Slang::InternalError` (the default)                                                                                                                               |
+| `throw-exception`                      | The same throw as the default, as an explicit named mode                                                                                                                             |
+| `release-asserts-only`                 | Skip debug-only assertions (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`) and continue, mimicking a Release build; `SLANG_RELEASE_ASSERT` still fires (also spelled `release-assert-only`) |
+| `system` (Windows, MSVC toolchain)     | Use the system `assert()`, which shows a modal dialog and allows attaching a debugger                                                                                                |
+| `debugbreak` (Windows, MSVC toolchain) | Hit a debug-break when a debugger is attached; fall back to `system` behavior when a debugger is not attached                                                                        |
 
 In a build compiled with exceptions disabled (`SLANG_DISABLE_EXCEPTIONS`),
 nothing can be thrown: every assert still prints the failure, attempts a
