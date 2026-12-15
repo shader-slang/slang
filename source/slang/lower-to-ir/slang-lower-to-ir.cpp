@@ -8196,17 +8196,19 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         auto varDecl = stmt->varDecl;
         auto varType = lowerType(context, varDecl->type);
 
-        IRGenEnv subEnvStorage;
-        IRGenEnv* subEnv = &subEnvStorage;
-        subEnv->outer = context->env;
-
         IRGenContext subContextStorage = *context;
         IRGenContext* subContext = &subContextStorage;
-        subContext->env = subEnv;
-
 
         for (IntegerLiteralValue ii = rangeBeginVal; ii < rangeEndVal; ++ii)
         {
+            // Every iteration lowers the body again and binds the declarations in it to other
+            // IR values, so each iteration has an environment of its own: the types and
+            // witnesses that an iteration lowered and cached do not hold for the next one.
+            IRGenEnv subEnvStorage;
+            IRGenEnv* subEnv = &subEnvStorage;
+            subEnv->outer = context->env;
+            subContext->env = subEnv;
+
             auto constVal = getBuilder()->getIntValue(varType, ii);
 
             subEnv->mapDeclToValue[varDecl] = LoweredValInfo::simple(constVal);
