@@ -533,7 +533,7 @@ Set the `SLANG_ASSERT` environment variable — read each time an assert fires, 
 | `system` (Windows, MSVC toolchain)     | Use the system `assert()`, which shows a modal dialog and allows the developers to attach the debugger                                                                             |
 | `debugbreak` (Windows, MSVC toolchain) | When a debugger is already attached, it will hit a debug-break; fall back to `system` behavior when a debugger is not attached                                                     |
 
-In a build compiled with `SLANG_DISABLE_EXCEPTIONS`, an assert that fires prints the failure, triggers a debugger breakpoint, and exits instead of throwing.
+In a build compiled with `SLANG_DISABLE_EXCEPTIONS`, an assert that fires prints the failure, triggers a debugger breakpoint, and exits instead of throwing (`release-asserts-only` still skips the `isReleaseAssert == false` asserts before that point).
 
 The canonical mode table lives in [docs/debugging.md](docs/debugging.md); this copy is kept self-contained for agent-facing use, and the two are updated together.
 
