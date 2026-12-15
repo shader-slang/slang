@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
 
 // A `bool` operand loses an equal-cost tie, so mixed bool/number inference
 // joins without an explicit type; for every other equal-cost tie the

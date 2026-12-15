@@ -71,13 +71,15 @@ void samplerArrayTestImpl(IDevice* device, UnitTestContext* context)
     device->createRootShaderObject(shaderProgram, rootObject.writeRef());
 
     ComPtr<IShaderObject> g;
-    device->createShaderObject(
+    device->createShaderObjectFromType(
+        shaderProgram,
         slangReflection->findTypeByName("S0"),
         ShaderObjectContainerType::None,
         g.writeRef());
 
     ComPtr<IShaderObject> s1;
-    device->createShaderObject(
+    device->createShaderObjectFromType(
+        shaderProgram,
         slangReflection->findTypeByName("S1"),
         ShaderObjectContainerType::None,
         s1.writeRef());

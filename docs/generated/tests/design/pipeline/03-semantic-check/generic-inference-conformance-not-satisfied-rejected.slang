@@ -14,7 +14,7 @@
 // stores the substituted sub- and super-types so the message can name both.
 // CHECK pins E38029 and the declaration note.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IFoo
 {

@@ -11,7 +11,7 @@
 //META: catalog_name=cannot-use-unsized-type-in-constant-buffer
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S {
     int data[];

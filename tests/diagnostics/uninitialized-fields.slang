@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHK,exit-code=0): -target spirv -entry computeMain
+//TEST:SIMPLE(diag=CHK,exit-code=0): -target spirv -entry computeMain
 
 extern static const int flag;
 

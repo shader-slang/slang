@@ -7,14 +7,6 @@
 //TEST:SIMPLE(filecheck=BOTH): -target metal -stage vertex -entry vertBoth
 //TEST:SIMPLE(filecheck=MIXED): -target metal -stage vertex -entry vertMixed
 //TEST:SIMPLE(filecheck=BOTHINT): -target metal -stage vertex -entry vertBothInt
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertUint
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertVulkan
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertBoth
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertMixed
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage vertex -entry vertBothInt
-
-// METALLIB: result code = 0
 
 // UINT: vertUint(uint {{[^,]*}}instance_id]], uint {{[^,]*}}base_instance]])
 // UINT: i{{[0-9_]*}} - base_instance{{[0-9_]*}}

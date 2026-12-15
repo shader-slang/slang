@@ -1,5 +1,6 @@
 // slang-ir-lower-tuple-types.cpp
 
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-lower-tuple-types.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir.h"
@@ -544,6 +545,19 @@ struct BindingQueryLoweringContext : public WorkListPass
                         }
                     }
                 }
+
+                // The two new parameters follow `param`, so the positions of the parameters
+                // after it, and of their debug variables, shift by two.
+                //
+                List<Index> newArgIndices;
+                for (auto p : block->getParams())
+                {
+                    if (p == registerIndexParam || p == registerSpaceParam)
+                        continue;
+                    Index oldIndex = newArgIndices.getCount();
+                    newArgIndices.add(oldIndex > paramIndex ? oldIndex + 2 : oldIndex);
+                }
+                remapDebugVarArgIndices(cast<IRFunc>(func), newArgIndices.getArrayView());
             }
             else
             {

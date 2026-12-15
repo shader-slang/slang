@@ -15,7 +15,7 @@
 // declarations use the letter the checker accepts for their type, so the
 // exhaustive diagnostic test also pins that a correct pairing is silent.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl
+//TEST:SIMPLE(diag=CHECK):-target hlsl
 
 Texture2D readOnlyInUav : register(u0);
 //CHECK:                           ^^ E31222

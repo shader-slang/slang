@@ -15,7 +15,7 @@
 // kernel. Naming an unspecialized generic with `-entry` fires the
 // cannot-be-generic error, which the CHECK pins.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 [numthreads(1,1,1)]
 void main<T>() {}
 

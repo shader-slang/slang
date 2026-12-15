@@ -13,7 +13,7 @@
 // edge case: from outside Point's member-lookup, `manhattan` is not
 // visible by unqualified name even though an extension provides it.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Point { int x; int y; }
 

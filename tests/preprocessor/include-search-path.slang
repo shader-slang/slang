@@ -1,5 +1,5 @@
 //TEST:SIMPLE: -Itests/preprocessor/include
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag): -DUSE_ANGLE_BRACKETS
+//TEST:SIMPLE(diag=diag): -DUSE_ANGLE_BRACKETS
 //TEST:SIMPLE: -DUSE_ANGLE_BRACKETS -Itests/preprocessor/include
 
 // #include support

@@ -5,7 +5,7 @@
 // reinterpret the `uint2` as a `uint64`. A plain texture or sampler recovered from a heap index stays
 // valid and undiagnosed. See shader-slang/slang#13070.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -capability spvBindlessTextureNV+spvDescriptorHeapEXT -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target spirv -capability spvBindlessTextureNV+spvDescriptorHeapEXT -stage compute -entry computeMain
 
 [[vk::binding(0)]] RWStructuredBuffer<float> outputBuffer;
 

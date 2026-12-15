@@ -72,6 +72,7 @@ protected:
     virtual void emitSimpleFuncParamImpl(IRParam* param) SLANG_OVERRIDE;
     virtual void emitModuleImpl(IRModule* module, DiagnosticSink* sink) SLANG_OVERRIDE;
     virtual void emitSimpleFuncImpl(IRFunc* func) SLANG_OVERRIDE;
+    virtual void emitFunctionPreambleImpl(IRInst* inst) SLANG_OVERRIDE;
     virtual void emitOperandImpl(IRInst* inst, EmitOpInfo const& outerPrec) SLANG_OVERRIDE;
     virtual void emitParamTypeImpl(IRType* type, String const& name) SLANG_OVERRIDE;
     virtual void emitGlobalRTTISymbolPrefix();
@@ -98,7 +99,22 @@ protected:
 
     const UnownedStringSlice* getVectorElementNames(IRVectorType* vectorType);
 
-    void _emitForwardDeclarations(const List<EmitAction>& actions);
+    /// Emit the forward declarations that `actions` ask for, and the definition of every global
+    /// that is neither a variable nor a function. `ioDeclaredFuncs` receives each function that
+    /// gets a forward declaration.
+    void _emitForwardDeclarations(
+        const List<EmitAction>& actions,
+        HashSet<IRInst*>& ioDeclaredFuncs);
+
+    /// Emit a forward declaration of the function that `call` calls, unless `ioDeclaredFuncs`
+    /// has that function already.
+    void _emitForwardDeclarationOfCallee(IRCall* call, HashSet<IRInst*>& ioDeclaredFuncs);
+
+    /// Emit a forward declaration of every function that the initializer of a global variable
+    /// calls, because global variables are emitted before function definitions.
+    void _emitForwardDeclarationsOfGlobalVarInitializerCallees(
+        const List<EmitAction>& actions,
+        HashSet<IRInst*>& ioDeclaredFuncs);
 
     void _emitInOutParamType(IRType* type, String const& name, IRType* valueType);
 

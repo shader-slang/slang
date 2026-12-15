@@ -15,7 +15,7 @@
 // generic are rejected there; CHECK pins the ordinary arity message and its
 // got/expected counts.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int g<T, U>(T a, U b) { return 1; }
 

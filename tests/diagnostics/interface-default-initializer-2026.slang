@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute -std 2026
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute -std 2026
 
 // Slang 2026 rejects default initialization of an interface value during semantic checking, at the
 // initializer list the module wrote, and reports each list once. `Holder` is never constructed, so

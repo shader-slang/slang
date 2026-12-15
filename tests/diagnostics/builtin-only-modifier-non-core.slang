@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 // Core-only builtin annotations must be rejected with error E31229 on a user declaration.
 // Ordinary modules can use __magic_type only for the executable shader-stage interfaces.

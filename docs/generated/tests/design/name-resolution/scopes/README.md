@@ -27,7 +27,7 @@ Scoping is not directly observable, so every claim is translated into
 name resolution: either **a name resolves to the declaration the doc
 says it does** — a positive `//TEST:INTERPRET` whose `printf` echoes a
 value that only a correct binding can produce — or **a name is not in
-scope at a given point** — a `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK)`
+scope at a given point** — a `//TEST:SIMPLE(diag=CHECK)`
 pinning `undefined identifier` (E30015) at the use site with
 caret-anchored annotations. Each scope kind that the doc's
 "Scope-bearing AST nodes" table names and that has a surface syntax gets

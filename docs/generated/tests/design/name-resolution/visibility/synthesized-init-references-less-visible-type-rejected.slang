@@ -14,7 +14,7 @@
 // field of type `IS`, the synthesized `$init` references a less
 // visible type and `checkVisibility` rejects.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct IS {}
 

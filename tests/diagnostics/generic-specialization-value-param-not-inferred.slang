@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // An ordinary generic value parameter `N` that is not mentioned in any value
 // parameter cannot be inferred from the call arguments, so the call should

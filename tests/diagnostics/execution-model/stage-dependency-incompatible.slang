@@ -2,8 +2,8 @@
 // Case 1: SV_Depth (fragment-only) used as output in a compute shader.
 // Case 2: SV_GroupID (compute-only) used as input in a fragment shader.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK1):-target spirv -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK2):-target hlsl -entry fragMain
+//TEST:SIMPLE(diag=CHECK1):-target spirv -entry computeMain
+//TEST:SIMPLE(diag=CHECK2):-target hlsl -entry fragMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

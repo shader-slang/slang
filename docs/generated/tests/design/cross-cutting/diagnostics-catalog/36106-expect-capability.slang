@@ -14,7 +14,7 @@
 // A `[require(...)]` whose argument is a number rather than a
 // capability name triggers E36106.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [require(42)]
 void helper() {}

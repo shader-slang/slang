@@ -4,11 +4,14 @@
 // The MULTI run checks only that the pass wraps each hit-attribute parameter of a signature D3D
 // rejects, with more than one, without asserting; DXC diagnoses that signature.
 
-//TEST:SIMPLE(filecheck=HLSL): -entry caller -entry callee -target hlsl -profile lib_6_6 -whole-program -O0 -validate-ir-detailed
-//TEST:SIMPLE(filecheck=HLSL): -entry caller -entry callee -target hlsl -profile lib_6_6 -whole-program -O3 -validate-ir-detailed
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC rejects the library: the entry point `twoAttributes` has two hit attribute parameters.
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -entry caller -entry callee -target hlsl -profile lib_6_6 -whole-program -O0 -validate-ir-detailed
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC rejects the library: the entry point `twoAttributes` has two hit attribute parameters.
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -entry caller -entry callee -target hlsl -profile lib_6_6 -whole-program -O3 -validate-ir-detailed
 //TEST:SIMPLE(filecheck=DXIL): -entry caller -entry callee -target dxil-asm -profile lib_6_6 -whole-program -O0
 //TEST:SIMPLE(filecheck=DXIL): -entry caller -entry callee -target dxil-asm -profile lib_6_6 -whole-program -O3
-//TEST:SIMPLE(filecheck=MULTI): -entry twoAttributes -stage closesthit -target hlsl -profile lib_6_6 -validate-ir-detailed
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC rejects the library: the entry point `twoAttributes` has two hit attribute parameters.
+//TEST:SIMPLE(filecheck=MULTI,no-downstream-validation): -entry twoAttributes -stage closesthit -target hlsl -profile lib_6_6 -validate-ir-detailed
 
 RWStructuredBuffer<float4> result;
 

@@ -18,6 +18,11 @@ on:
         required: false
         type: string
         default: "1001:1001"
+      save-sccache:
+        description: "Save sccache to GitHub Actions cache (for sccache-populate on master)"
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   # Uses nvidia/cuda container for CUDA support.
@@ -105,6 +110,7 @@ jobs:
         uses: ./.github/actions/setup-sccache
         with:
           platform: linux
+          key-prefix: sccache-linux-gcc-x86_64-${{ inputs.config }}
 
       - name: Setup LLVM from GCS
         uses: ./.github/actions/setup-llvm-from-gcs
@@ -133,9 +139,12 @@ jobs:
           fi
           echo "cmake_config=$cmake_config" >> $GITHUB_ENV
 
+          # -DSLANG_DXC_BUILD_FROM_SOURCE=OFF: the DXC build is tested by the weekly
+          # CMake Options workflow (weekly-cmake-options.yml), not by the per-PR builds.
           # Configure with CUDA support, use LLVM from GCS, use sccache
           # Disable PCH when using sccache (known incompatibility causes linker errors)
           cmake --preset default --fresh \
+            -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
             -DSLANG_ENABLE_CUDA=ON \
             -DSLANG_ENABLE_PCH=OFF \
             -DSLANG_SLANG_LLVM_FLAVOR=USE_SYSTEM_LLVM \
@@ -231,9 +240,13 @@ jobs:
             exit 1
           fi
 
-      # Save sccache cache (master only, for sccache-populate workflow)
-      - name: Save sccache cache (master only)
-        if: github.ref == 'refs/heads/master'
+      - name: Report sccache size
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/sccache-report
+
+      # Save sccache cache (only when explicitly requested, e.g. from sccache-populate on master)
+      - name: Save sccache cache
+        if: inputs.save-sccache && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: /tmp/.cache/sccache

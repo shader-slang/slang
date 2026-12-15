@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: f39f7b2520b2e5061ebb8ffd7d9d6c3ee67d8463ef419fefebeebebc4ad95a45
+generated_at: 2026-12-14T23:45:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 87f9abac2ccc28d089653d493a7977a7efbd60777e8c854d616d76716e20f8f8
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -22,19 +22,20 @@ itself is not declared there — it is one of the abstract roots in
 [slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h).
 
 The parser entry point is `Parser::ParseStatement`
-([slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) line
-7281), a keyword-lookahead dispatcher that selects one of the
+([slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp)),
+a keyword-lookahead dispatcher that selects one of the
 `Parse*Statement` / `parse*Stmt` helpers; `Parser::parseBlockStatement`
-(line 7523) parses a `{ ... }` block. Both take an
+parses a `{ ... }` block, and `Parser::parseControlFlowBody` parses the
+body of an `if`, a loop, `defer`, or a `catch` handler. Both take an
 `AllowCaseDefaultStatements` argument, which is how a `case` or
 `default` written outside a `switch` body is parsed into a node and
 then diagnosed rather than rejected as an unexpected token — see
 [../syntax-reference/keywords-and-builtins.md](../syntax-reference/keywords-and-builtins.md). Function bodies are not parsed at
 the same time as the declarations that own them: the parser runs in one
 of two stages, `ParsingStage::Decl` or `ParsingStage::Body` (the
-`ParsingStage` enum is at lines 85-89), and `parseOptBody` (line 2297)
+`ParsingStage` enum is declared near the top of the parser source), and `parseOptBody`
 records a `{`-delimited body as an `UnparsedStmt` instead of parsing it.
-`parseUnparsedStmt` (line 10357) later re-enters with
+`parseUnparsedStmt` later re-enters with
 `stage = ParsingStage::Body` and turns those tokens into a real
 `BlockStmt`. See
 [../pipeline/02-parse-ast.md](../pipeline/02-parse-ast.md) for the
@@ -57,7 +58,6 @@ flowchart TD
   Stmt --> EmptyStmt
   Stmt --> DiscardStmt
   Stmt --> DeclStmt
-  Stmt --> IfStmt
   Stmt --> IntrinsicAsmStmt
   Stmt --> ReturnStmt
   Stmt --> DeferStmt
@@ -68,6 +68,7 @@ flowchart TD
   Stmt --> ScopeStmt
   Stmt --> ChildStmt
   ScopeStmt --> BlockStmt
+  ScopeStmt --> IfStmt
   ScopeStmt --> GpuForeachStmt
   ScopeStmt --> CompileTimeForStmt
   ScopeStmt --> BreakableStmt
@@ -88,6 +89,20 @@ flowchart TD
   JumpStmt --> ContinueStmt
 ```
 
+The conditions of `if` and `while` are not statements. They are
+`ConditionClause` nodes, a separate `SyntaxNode` family declared in the
+same header:
+
+```mermaid
+flowchart TD
+  SyntaxNode --> ConditionClause
+  ConditionClause --> ExprConditionClause
+  ConditionClause --> DeclConditionClause
+```
+
+`ConditionClause` is declared with `FIDDLE(abstract)`, so only its two
+subclasses appear in the `## Nodes` table.
+
 `BreakableStmt`s carry a `UniqueStmtIDNode* uniqueID` that
 `ChildStmt`s reference via `targetOuterStmtID`. `UniqueStmtIDNode` is
 declared in this header as a `Decl` subclass for serialization
@@ -102,14 +117,16 @@ parsed as a statement.
 | --- | --- | --- | --- | --- |
 | `SeqStmt` | `Stmt` | `stmts: List<Stmt*>` | (none) | A flat sequence of statements, used where a single statement is required (e.g. the several statements of a `{ ... }` block). |
 | `LabelStmt` | `Stmt` | `label: Token`, `innerStmt: Stmt*` | [labeled stmt](../syntax-reference/grammar.md#statements) | `label:` followed by a single statement. |
-| `BlockStmt` | `ScopeStmt` | `body: Stmt*`, `closingSourceLoc: SourceLoc` | [block](../syntax-reference/grammar.md#statements) | `{ ... }`; introduces a `ScopeDecl` for block-scoped declarations. |
+| `BlockStmt` | `ScopeStmt` | `body: Stmt*`, `closingSourceLoc: SourceLoc` | [block](../syntax-reference/grammar.md#statements) | `{ ... }`, or the implicit block around an unbraced control-flow body; introduces a `ScopeDecl` for block-scoped declarations. |
 | `UnparsedStmt` | `Stmt` | `tokens: List<Token>`, `sourceLanguage: SourceLanguage`, `currentScope: Scope*`, `outerScope: Scope*` | (none) | A `{ ... }` function body captured as raw tokens during `ParsingStage::Decl`, to be re-parsed on demand. |
 | `EmptyStmt` | `Stmt` | (no additional state) | [empty stmt](../syntax-reference/grammar.md#statements) | A bare `;`. |
 | `DiscardStmt` | `Stmt` | (no additional state) | [discard](../syntax-reference/grammar.md#statements) | `discard` (fragment-shader pixel kill). |
 | `DeclStmt` | `Stmt` | `decl: DeclBase*` | [decl stmt](../syntax-reference/grammar.md#statements) | A declaration used where a statement is expected (e.g. `int x = 1;` inside a body). |
-| `IfStmt` | `Stmt` | `predicate: Expr*`, `positiveStatement: Stmt*`, `negativeStatement: Stmt*`, `afterLoc: SourceLoc` | [if](../syntax-reference/grammar.md#statements) | `if (...) ... else ...`; also the node an `if (let x = ...)` desugars into. |
+| `ExprConditionClause` | `ConditionClause` | `expr: Expr*` | [if](../syntax-reference/grammar.md#statements) | A condition written as an expression; checking replaces `expr` with the checked predicate. |
+| `DeclConditionClause` | `ConditionClause` | `decl: VarDeclBase*`, `predicateExpr: Expr*` | [if](../syntax-reference/grammar.md#statements) | A condition that declares a variable whose value is tested, as in HLSL `if (bool b = f())`; `predicateExpr` is null until checking. |
+| `IfStmt` | `ScopeStmt` | `condition: ConditionClause*`, `positiveStatement: Stmt*`, `negativeStatement: Stmt*`, `afterLoc: SourceLoc` | [if](../syntax-reference/grammar.md#statements) | `if (...) ... else ...`; the node an `if (let x = ...)` desugars into, inside a `BlockStmt`. |
 | `SwitchStmt` | `BreakableStmt` | `condition: Expr*`, `body: Stmt*` | [switch](../syntax-reference/grammar.md#statements) | `switch (cond) { ... }`. |
-| `TargetCaseStmt` | `ChildStmt` | `capability: int32_t`, `capabilityToken: Token`, `body: Stmt*` | [__target_switch](../syntax-reference/grammar.md#statements) | `case <capability>:` (or `default:`) inside a `__target_switch`; `capability` holds a `CapabilityName` code. |
+| `TargetCaseStmt` | `ChildStmt` | `capability: int32_t`, `capabilityToken: Token`, `body: Stmt*`, `expandedFrom: TargetCaseStmt*` | [__target_switch](../syntax-reference/grammar.md#statements) | `case <capability>:` (or `default:`) inside a `__target_switch`; `capability` holds a `CapabilityName` code, and `expandedFrom` names the source `case` when checking split a multi-target `case`. |
 | `TargetSwitchStmt` | `BreakableStmt` | `targetCases: List<TargetCaseStmt*>` | [__target_switch](../syntax-reference/grammar.md#statements) | Static dispatch by capability set. |
 | `StageSwitchStmt` | `TargetSwitchStmt` | (inherits) | [__stage_switch](../syntax-reference/grammar.md#statements) | Static dispatch by pipeline stage. |
 | `IntrinsicAsmStmt` | `Stmt` | `asmText: String`, `args: List<Expr*>` | [__intrinsic_asm](../syntax-reference/grammar.md#statements) | Inline intrinsic-assembly statement used by core-module intrinsics. |
@@ -118,8 +135,8 @@ parsed as a statement.
 | `GpuForeachStmt` | `ScopeStmt` | `device: Expr*`, `gridDims: Expr*`, `dispatchThreadID: VarDecl*`, `kernelCall: Expr*` | [__GPU_FOREACH](../syntax-reference/grammar.md#statements) | Host-side compute-foreach over a grid, written as `__GPU_FOREACH(device, gridDims, LAMBDA(...) { ... })`. |
 | `ForStmt` | `LoopStmt` | `initialStatement: Stmt*`, `sideEffectExpression: Expr*`, `predicateExpression: Expr*`, `statement: Stmt*` | [for](../syntax-reference/grammar.md#statements) | `for (init; cond; step) body`; the loop variable is scoped to the body. |
 | `UnscopedForStmt` | `ForStmt` | (inherits) | [for](../syntax-reference/grammar.md#statements) | Same syntax as `ForStmt`, produced only for HLSL input, where the loop variable leaks into the surrounding scope. |
-| `WhileStmt` | `LoopStmt` | `predicate: Expr*`, `statement: Stmt*` | [while](../syntax-reference/grammar.md#statements) | `while (cond) body`. |
-| `DoWhileStmt` | `LoopStmt` | `statement: Stmt*`, `predicate: Expr*` | [do-while](../syntax-reference/grammar.md#statements) | `do body while (cond);`. |
+| `WhileStmt` | `LoopStmt` | `condition: ConditionClause*`, `statement: Stmt*` | [while](../syntax-reference/grammar.md#statements) | `while (cond) body`. |
+| `DoWhileStmt` | `LoopStmt` | `statement: Stmt*`, `condition: ExprConditionClause*` | [do-while](../syntax-reference/grammar.md#statements) | `do body while (cond);`. |
 | `CompileTimeForStmt` | `ScopeStmt` | `varDecl: VarDecl*`, `rangeBeginExpr: Expr*`, `rangeEndExpr: Expr*`, `body: Stmt*`; plus the checked `rangeBeginVal` / `rangeEndVal` `IntVal*`s | [compile-time for](../syntax-reference/grammar.md#statements) | Range-based loop unrolled at compile time; emits no runtime loop. |
 | `BreakStmt` | `JumpStmt` | `targetLabel: Token` | [break](../syntax-reference/grammar.md#statements) | `break` (optionally with a target label). |
 | `ContinueStmt` | `JumpStmt` | (inherits) | [continue](../syntax-reference/grammar.md#statements) | `continue`; unlike `break` it takes no label. |
@@ -138,9 +155,10 @@ parsed as a statement.
 `ScopeStmt` is the structural base for statements that may own a
 lexical scope; its `scopeDecl: ScopeDecl*` receives block-local
 declarations. Only a few parser routines fill it in:
-`Parser::parseBlockStatement` (line 7534), `Parser::ParseForStatement`
-(line 7817), `ParseGpuForeachStmt` (line 7094), `parseCompileTimeForStmt`
-(line 7214), and `Parser::parseIfLetStatement` (line 7762). `SwitchStmt`
+`Parser::parseBlockStatement`, `Parser::parseControlFlowBody` (for an
+unbraced body), `Parser::ParseForStatement`, `ParseGpuForeachStmt`,
+`parseCompileTimeForStmt`, `Parser::maybePushConditionScope` (HLSL `if` and
+`while`), and `Parser::parseIfLetStatement`. `SwitchStmt`
 and `TargetSwitchStmt` inherit `ScopeStmt` but leave `scopeDecl` null,
 taking their scope from the `BlockStmt` built for the body, so a whole
 `switch` body is one scope.
@@ -150,22 +168,28 @@ taking their scope from the `BlockStmt` built for the body, so a whole
 fill such a slot. `parseBlockStatement` makes the first statement the
 `body` and creates a `SeqStmt` when a second arrives; an empty block gets
 an `EmptyStmt` body. Other `SeqStmt` builders are
-`Parser::parseIfLetStatement` (line 7682) and the per-case loop in
-`parseTargetSwitchStmtImpl` (line 7022).
+`Parser::parseIfLetStatement` and the per-case loop in
+`parseTargetSwitchStmtImpl`.
+
+An unbraced body is wrapped in a `BlockStmt` too. For `if (c) int i = 1;`,
+`parseControlFlowBody` creates a `BlockStmt` with its own `ScopeDecl` around
+the declaration, so the declaration stays in the body's scope exactly as in
+`if (c) { int i = 1; }`. `closingSourceLoc` of such a block is the next
+token after the body.
 
 ### UnparsedStmt
 
 An `UnparsedStmt` is not an exotic construct — it is the ordinary
 first-stage representation of a function body. When the parser reaches
-a `{` where a body is expected, `parseOptBody` (line 2297) does not
+a `{` where a body is expected, `parseOptBody` does not
 recurse into `parseBlockStatement`; it copies the tokens up to the
 matching `}` into `UnparsedStmt::tokens` (terminated by a synthetic
 end-of-file token) and records the two scopes that were in effect,
 `currentScope` and `outerScope`. Callers such as the function-decl
-parser at line 2507 treat the result as the decl's `body`.
+parser treat the result as the decl's `body`.
 
 The captured scopes are what makes the deferral safe: when the body is
-finally needed, `parseUnparsedStmt` (line 10357) reinstalls them on a
+finally needed, `parseUnparsedStmt` reinstalls them on a
 fresh `Parser` configured with `stage = ParsingStage::Body` and calls
 `parseBlockStatement`, so the body is parsed with exactly the lookup
 environment it had at its original position. The result is a normal
@@ -173,33 +197,49 @@ environment it had at its original position. The result is a normal
 later phases. The call site that triggers the re-parse lives in the
 checker, outside this page's watched paths.
 
-### IfStmt
+### IfStmt and ConditionClause
 
-Holds an `Expr*` predicate and two `Stmt*` branches. The
-`negativeStatement` slot is null for an `if` without an `else`. The
-`afterLoc` field is the location the parser is looking at once both
-branches have been consumed (`tokenReader.peekLoc()` at the end of
-`Parser::parseIfStatement`, line 7787), i.e. the first token past the
-whole `if`.
+An `IfStmt` holds a `ConditionClause*` and two `Stmt*` branches. It is a
+`ScopeStmt`, so a variable that the condition declares can belong to the
+statement's own scope. The `negativeStatement` slot is null for an `if` without
+an `else`. The `afterLoc` field is the location the parser is looking at once
+both branches have been consumed (`tokenReader.peekLoc()` at the end of
+`Parser::parseIfStatement`), i.e. the first token past the whole `if`.
+
+`Parser::parseConditionClause` chooses the condition form. A condition that
+begins with a declaration is parsed by `parseDeclConditionClause` into a
+`DeclConditionClause` only when the source language is HLSL, as in
+`if (bool b = f()) { ... }`; the variable joins the scope that
+`maybePushConditionScope` pushed for the statement, and the checker later
+fills `predicateExpr` with the implicit read and conversion to `bool`. In other
+languages `parseExprConditionClause` reports a variable-declaration-not-allowed
+error (`E30444`), recovers with an `IncompleteExpr`, and returns an
+`ExprConditionClause`. A `DoWhileStmt` always takes an `ExprConditionClause`.
+`getPredicateExpr` in [slang-ast-stmt.h](../../../../source/slang/ast/slang-ast-stmt.h)
+returns the checked predicate of either kind.
 
 There is no dedicated node for `if let`. When `ParseStatement` sees
 `let` two tokens after `if`, it calls `Parser::parseIfLetStatement`,
-which desugars the form at parse time into a `SeqStmt` holding a
-`DeclStmt` for a synthesized `$OptVar` binding followed by an ordinary
-`IfStmt`; a second synthesized `LetDecl`, bound to `$OptVar.value`, is
-prepended to the positive branch, which is itself wrapped in a
-`BlockStmt` that owns the binding's `ScopeDecl`. A reader chasing `if let` through the
-AST is therefore looking for `SeqStmt`, not a distinct class.
+which desugars the form at parse time. The result is a `BlockStmt` that owns
+a fresh `ScopeDecl` and whose body is a `SeqStmt` holding a `DeclStmt` for a
+synthesized `$OptVar` binding followed by an ordinary `IfStmt` whose condition
+is an `ExprConditionClause` over `$OptVar.hasValue`. A second synthesized
+`LetDecl`, bound to `$OptVar.value`, is prepended to the positive branch,
+which is itself wrapped in another `BlockStmt` that owns the binding's
+`ScopeDecl`. The outer block makes a value that `$OptVar` keeps alive be
+released when the `if` ends rather than when the enclosing block does. A
+reader chasing `if let` through the AST therefore looks for `BlockStmt` and
+`SeqStmt`, not a distinct class.
 
 ### SwitchStmt, CaseStmt, DefaultStmt
 
 `SwitchStmt::body` is a `BlockStmt` — `ParseSwitchStmt`
-(line 6928) parses the `{ ... }` with `parseBlockStatement`, which
+parses the `{ ... }` with `parseBlockStatement`, which
 returns an `EmptyStmt` instead if no `{` follows — and that
 block's body is normally a `SeqStmt` of mixed `CaseStmt`, `DefaultStmt`,
 and other statements. The case labels are not the parents of the
 statements that fall under them: `ParseCaseStmt` and `ParseDefaultStmt`
-(lines 6940 and 6950) read only `case <expr> :` / `default :` and leave
+read only `case <expr> :` / `default :` and leave
 the following statements as siblings, so each `CaseStmt`/`DefaultStmt`
 is just a marker in the sequence. `BreakStmt` inside a `SwitchStmt` is
 matched via `BreakableStmt::uniqueID`.
@@ -207,19 +247,21 @@ matched via `BreakableStmt::uniqueID`.
 ### Loop family
 
 `ForStmt`, `WhileStmt`, and `DoWhileStmt` all derive from `LoopStmt`,
-which derives from `BreakableStmt`, so every loop is `break`-able, though
-only `for` is given a `ScopeDecl` of its own. `ForStmt::initialStatement`
+which derives from `BreakableStmt`, so every loop is `break`-able. A `for`
+always gets a `ScopeDecl` of its own; `while` gets one only for HLSL input,
+where its condition can declare a variable. `ForStmt::initialStatement`
 is parsed as a statement so that a `DeclStmt` can introduce loop
-variables; `Parser::ParseForStatement` (line 7792) diagnoses anything
+variables; `Parser::ParseForStatement` diagnoses anything
 that is not a `DeclStmt` or `ExpressionStmt` there (`E20001`) while still
 building the node. `UnscopedForStmt` is created instead of a `ForStmt`
 when `getSourceLanguage()` is `SourceLanguage::HLSL`, which for a
 command-line compile is decided in `OptionsParser::addInputPath`
-([slang-options.cpp](../../../../source/slang/slang-options.cpp) line
-1927) from `-lang` or the file extension. In that case the parser fills
+([slang-options.cpp](../../../../source/slang/slang-options.cpp)) from `-lang` or the file extension. In that case the parser fills
 in `scopeDecl` but never pushes the scope, so the loop variable leaks
-into the surrounding scope. `Parser::ParseDoStatement` (line 7916)
-parses the body first, then builds a `DoWhileStmt` for a following
+into the surrounding scope; the parser tags each variable declared in such an
+initializer with an `HLSLForLoopInitializerAttribute` (see
+[modifiers.md](modifiers.md)) so that a later initializer may redeclare the name.
+`Parser::ParseDoStatement` parses the body first, then builds a `DoWhileStmt` for a following
 `while` or a `CatchStmt` for a following `catch`.
 
 ### ReturnStmt
@@ -234,8 +276,8 @@ the expression against the enclosing function's declared return type.
 A range-based for whose bounds must be compile-time constants
 (`rangeBeginVal` and `rangeEndVal` are `IntVal*` filled in by
 checking). The parser produces it from the `$for (name in Range(...))`
-syntax: `parseCompileTimeStmt` (line 7267) consumes the `$` and
-`parseCompileTimeForStmt` (line 7210) the rest. `Range` is a required
+syntax: `parseCompileTimeStmt` consumes the `$` and
+`parseCompileTimeForStmt` the rest. `Range` is a required
 literal keyword there — the parser reads it with `ReadToken("Range")`,
 so any other identifier in that position is the parse error `E20004`,
 "unexpected identifier, expected 'Range'". The one-argument form
@@ -247,7 +289,7 @@ versions 2025 and 2026 the parser reports the warning `E30525`,
 "compile-time for is deprecated and will be removed in Slang 202c. Use
 '[ForceUnroll] for' instead.", and from 202c on it reports the error
 `E30526`, "compile-time for has been removed from the language." while
-still building the node (lines 7218-7226). The loop variable is a `VarDecl` created
+still building the node. The loop variable is a `VarDecl` created
 by the parser and added to the statement's own `ScopeDecl`, so the
 body can refer to it.
 
@@ -257,19 +299,26 @@ A `TargetSwitchStmt` is a static dispatch chosen at compile time by
 matching capabilities; each `TargetCaseStmt` carries a capability code
 and a body. `StageSwitchStmt` dispatches on pipeline stage instead, and
 the two share `parseTargetSwitchStmtImpl` (via `parseTargetSwitchStmt`
-and `parseStageSwitchStmt`, lines 7055 and 7061). The capability name is
+and `parseStageSwitchStmt`). The capability name is
 resolved during parsing: `findCapabilityName` stores it in
 `TargetCaseStmt::capability`, and an unrecognized name is diagnosed
-immediately as `E29110` with `capability` left at
+immediately as `E29110` (unknown target name) with `capability` left at
 `CapabilityName::Invalid`. Labels stacked in front of one body
 (`case a: case b: ...`) produce one `TargetCaseStmt` per label, all
 pointing at the *same* body `Stmt`, so a consumer walking `targetCases`
 sees that body more than once.
 
+Semantic checking later rewrites `targetCases` (`expandMultiTargetCases` in
+[slang-check-stmt.cpp](../../../../source/slang/semantic-checking/slang-check-stmt.cpp)).
+A `case` that names a capability covering several whole targets, such as
+`case cpp:`, which stands for `cpu_kernel_cpp | cpu_host_cpp`, becomes one
+`TargetCaseStmt` per target that no other `case` already covers; each new node
+shares the original body and records the source `case` in `expandedFrom`.
+
 ### DeferStmt
 
-`Parser::ParseDeferStatement` (line 7971) reads the `defer` keyword and
-then a single `Stmt` — so a deferred block needs no trailing semicolon —
+`Parser::ParseDeferStatement` reads the `defer` keyword and
+then a single body through `parseControlFlowBody` — so a deferred block needs no trailing semicolon, and an unbraced body is wrapped in a `BlockStmt` —
 and stores it in `DeferStmt::statement`. The node carries no other
 state; when the deferred statement actually runs is decided by IR
 lowering, not by the AST. Observably, it runs when the enclosing scope
@@ -298,7 +347,7 @@ Note that the statement-level spelling is `do { ... } catch (e) { ... }`
 — there is no `try` statement; a `try` at statement position is routed
 to `Parser::ParseExpressionStatement` because `try` is an expression
 keyword. A `do` may be followed by several `catch` clauses, and
-`Parser::ParseDoCatchStatement` (line 7882) chains them: it loops while
+`Parser::ParseDoCatchStatement` chains them: it loops while
 the next token is `catch`, using the `CatchStmt` it just built as the
 `tryBody` of the next one, so `n` catch clauses become `n` nested
 `CatchStmt`s and the outermost one is returned. Each clause gets its
@@ -321,11 +370,10 @@ Choosing between the first two requires backtracking: for a statement
 that starts with an identifier or `::`, `ParseStatement` speculatively
 parses a type and, if an identifier follows, rewinds the token reader
 and re-parses the whole thing as a declaration through
-`Parser::parseVarDeclrStatement` (line 7630); otherwise it rewinds and
+`Parser::parseVarDeclrStatement`; otherwise it rewinds and
 calls `ParseExpressionStatement`. A `;` immediately after an `if` is
 suspicious rather than illegal, so that case — `ParseStatement` sees a
-`;` while its `parentStmt` is an `IfStmt`, for either branch, at line
-7461 — still yields an `EmptyStmt` but also reports `Diagnostics::UnintendedEmptyStatement` — the warning
+`;` while its `parentStmt` is an `IfStmt`, for either branch — still yields an `EmptyStmt` but also reports `Diagnostics::UnintendedEmptyStatement` — the warning
 `E20101`, "potentially unintended empty statement at this location; use
 {} instead." Being a warning and not an error, it leaves the program
 compiling. For instance, `if (c);` draws it and `if (c) {}` does not.
@@ -334,7 +382,7 @@ compiling. For instance, `if (c);` draws it and `if (c) {}` does not.
 
 Slang supports labeled statements and labeled breaks. `LabelStmt`
 attaches a label token to an inner statement, and `ParseStatement`
-selects `Parser::parseLabelStatement` (line 7620) when it sees an
+selects `Parser::parseLabelStatement` when it sees an
 identifier immediately followed by `:`; `BreakStmt::targetLabel`
 optionally names the enclosing labeled loop or switch to break out
 of. Resolution of `targetLabel` to a `BreakableStmt::uniqueID` is
@@ -347,7 +395,7 @@ current pixel and carries no operands.
 ### RequireCapabilityStmt
 
 Asserts that the surrounding function requires the listed capability
-atoms. `Parser::ParseRequireCapabilityStatement` (line 8002) recognizes
+atoms. `Parser::ParseRequireCapabilityStatement` recognizes
 the `__requireCapability` keyword and validates each name as it is read,
 via `findCapabilityName`; a name that does not resolve is dropped and
 diagnosed as `Diagnostics::UnknownCapability` — `E36105`,

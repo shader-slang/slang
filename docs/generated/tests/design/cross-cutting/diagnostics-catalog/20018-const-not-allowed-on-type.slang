@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E20018.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 struct Wrap<T> { T value; }
 Wrap<const int> w;
 void main() { w.value; }

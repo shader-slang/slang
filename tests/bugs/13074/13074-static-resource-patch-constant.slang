@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry hullMain -stage hull
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry hullMain -stage hull
 
 Texture2D<float4> texture;
 static Texture2D<float4> cachedTexture = texture;

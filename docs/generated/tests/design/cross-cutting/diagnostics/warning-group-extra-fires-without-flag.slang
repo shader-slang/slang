@@ -14,7 +14,7 @@
 // carries the extra sentinel; the caret-anchored CHECK asserts it is reported at
 // the offending declarator with no warning flag on the command line.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 int main()
 {
     int enum = 1;

@@ -1,4 +1,4 @@
-//DISABLE_DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK):
+//DISABLE_TEST:SIMPLE(filecheck=CHECK):
 
 struct PartialInit
 {

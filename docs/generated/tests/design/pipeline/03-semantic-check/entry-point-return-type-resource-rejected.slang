@@ -15,7 +15,7 @@
 // the diagnostic has to come from the shader-specific pass rather than
 // ordinary function checking. CHECK pins E38011 on the entry-point name.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

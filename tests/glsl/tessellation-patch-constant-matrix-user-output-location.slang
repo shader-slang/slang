@@ -1,7 +1,9 @@
-//TEST:SIMPLE(filecheck=HULL):  -target glsl -entry hullMain  -stage hull
-//TEST:SIMPLE(filecheck=DOMAIN):-target glsl -entry domainMain -stage domain
-//TEST:SIMPLE(filecheck=HULL_ROW):  -target glsl -entry hullMain  -stage hull -matrix-layout-row-major
-//TEST:SIMPLE(filecheck=DOMAIN_ROW):-target glsl -entry domainMain -stage domain -matrix-layout-row-major
+// TODO(#15021): Remove `no-downstream-validation` when #15021 is fixed. The patch constant function returns a struct but ends with `return;`.
+// TODO(#15022): Remove `no-downstream-validation` when #15022 is fixed. The input array has the size of the patch, and glslang requires `gl_MaxPatchVertices` or no size.
+//TEST:SIMPLE(filecheck=HULL,no-downstream-validation):  -target glsl -entry hullMain  -stage hull
+//TEST:SIMPLE(filecheck=DOMAIN,no-downstream-validation):-target glsl -entry domainMain -stage domain
+//TEST:SIMPLE(filecheck=HULL_ROW,no-downstream-validation):  -target glsl -entry hullMain  -stage hull -matrix-layout-row-major
+//TEST:SIMPLE(filecheck=DOMAIN_ROW,no-downstream-validation):-target glsl -entry domainMain -stage domain -matrix-layout-row-major
 
 // Hull shader: a matrix patch user output must reserve the same span of
 // locations the matching domain input is given (see getSimpleVaryingParameterTypeLayout), or

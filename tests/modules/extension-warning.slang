@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK):
+//TEST:SIMPLE(filecheck=CHECK):
 module mymodule;
 
 // This tests the issue described here: https://github.com/shader-slang/slang/issues/5995

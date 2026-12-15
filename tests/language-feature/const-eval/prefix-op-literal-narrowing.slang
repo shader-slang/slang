@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):
+//TEST:SIMPLE(diag=CHECK,exit-code=0):
 
 // The parser folds a prefix `~`, `-` or `+` applied to an integer literal into a new literal. The
 // folded value must fit the literal's type, which the suffix determines. For example,

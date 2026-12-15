@@ -180,7 +180,7 @@ void SemanticsStmtVisitor::visitBreakStmt(BreakStmt* stmt)
     // this `break` is meant to break out of.
     //
     BreakableStmt* targetOuterStmt = nullptr;
-    if (stmt->targetLabel.type == TokenType::Identifier)
+    if (stmt->targetLabel.getTypeTag() == TokenType::Identifier)
     {
         // If this is a `break` statement that specifies
         // an explicit label, then we will search for
@@ -492,11 +492,94 @@ void SemanticsStmtVisitor::visitCaseStmt(CaseStmt* stmt)
     stmt->targetOuterStmtID = switchStmt->uniqueID;
 }
 
+/// Return the target atoms that the capability `name` stands for when it is a union of whole
+/// targets, and an empty list otherwise. For example, `cpp` is `cpu_kernel_cpp | cpu_host_cpp`
+/// and stands for those two targets, `hlsl` stands for one target, and `_sm_6_6` is more than a
+/// whole target, so it yields an empty list.
+static List<CapabilityName> getWholeTargetsOfCapability(CapabilityName name)
+{
+    List<CapabilityName> targets;
+    CapabilitySet set(name);
+    if (set.isInvalid() || set.isEmpty())
+        return targets;
+
+    CapabilitySet unionOfTargets;
+    for (auto& targetSet : set.getCapabilityTargetSets())
+    {
+        auto target = CapabilityName(targetSet.first);
+        targets.add(target);
+        unionOfTargets.unionWith(CapabilitySet(target));
+    }
+    if (!(unionOfTargets == set))
+        targets.clear();
+    targets.sort();
+    return targets;
+}
+
+/// Replace each `case` of `stmt` that names several whole targets with one `case` per target,
+/// all sharing the original body.
+///
+/// Consider this example:
+///
+///     __target_switch
+///     {
+///     case cpu_host_cpp: return 1;
+///     case cpp:          return 2;
+///     }
+///
+/// `cpp` is `cpu_kernel_cpp | cpu_host_cpp`, so `case cpp:` means the same as
+/// `case cpu_kernel_cpp: case cpu_host_cpp:`. A target that another `case` names on its own keeps
+/// that `case`, and a target that an earlier `case` already covers keeps the earlier one, so the
+/// example becomes `case cpu_host_cpp: return 1; case cpu_kernel_cpp: return 2;`. Capability
+/// inference and `specializeTargetSwitch` therefore only see `case`s of a single target.
+static void expandMultiTargetCases(ASTBuilder* astBuilder, TargetSwitchStmt* stmt)
+{
+    HashSet<int32_t> coveredTargets;
+    for (auto caseStmt : stmt->targetCases)
+        coveredTargets.add(caseStmt->capability);
+
+    List<TargetCaseStmt*> expandedCases;
+    for (auto caseStmt : stmt->targetCases)
+    {
+        auto targets = getWholeTargetsOfCapability(CapabilityName(caseStmt->capability));
+        if (targets.getCount() <= 1)
+        {
+            expandedCases.add(caseStmt);
+            continue;
+        }
+        for (auto target : targets)
+        {
+            if (!coveredTargets.add((int32_t)target))
+                continue;
+            auto targetCase = astBuilder->create<TargetCaseStmt>();
+            targetCase->capability = (int32_t)target;
+            targetCase->capabilityToken = caseStmt->capabilityToken;
+            targetCase->loc = caseStmt->loc;
+            targetCase->body = caseStmt->body;
+            targetCase->expandedFrom = caseStmt;
+            expandedCases.add(targetCase);
+        }
+    }
+    stmt->targetCases = _Move(expandedCases);
+}
+
 void SemanticsStmtVisitor::visitTargetSwitchStmt(TargetSwitchStmt* stmt)
 {
     generateUniqueIDForStmt(stmt);
     WithOuterStmt subContext(this, stmt);
-    HashSet<Stmt*> checkedStmt;
+
+    // We check the cases as the source spells them and expand them afterwards, because the
+    // expansion drops a `case` whose targets earlier cases already cover, and the body of such
+    // a `case` still has to be checked. Cases that share a body are checked once.
+    HashSet<Stmt*> checkedBodies;
+    for (auto caseStmt : stmt->targetCases)
+    {
+        if (checkedBodies.add(caseStmt->body))
+            subContext.checkStmt(caseStmt);
+    }
+
+    if (!as<StageSwitchStmt>(stmt))
+        expandMultiTargetCases(getASTBuilder(), stmt);
     for (auto caseStmt : stmt->targetCases)
     {
         CapabilitySet set((CapabilityName)caseStmt->capability);
@@ -508,8 +591,8 @@ void SemanticsStmtVisitor::visitTargetSwitchStmt(TargetSwitchStmt* stmt)
             if (!isStage && caseStmt->capability != (int32_t)CapabilityName::Invalid)
             {
                 getSink()->diagnose(Diagnostics::UnknownStageName{
-                    .stageName = String(caseStmt->capabilityToken.getContent()),
-                    .location = caseStmt->capabilityToken.loc});
+                    .stageName = String(caseStmt->capabilityToken.getLogicalSpelling()),
+                    .location = caseStmt->capabilityToken.getLoc()});
             }
             caseStmt->capability = (int32_t)canonicalStage;
         }
@@ -518,22 +601,17 @@ void SemanticsStmtVisitor::visitTargetSwitchStmt(TargetSwitchStmt* stmt)
             if (isStage)
             {
                 getSink()->diagnose(Diagnostics::TargetSwitchCaseCannotBeAStage{
-                    .location = caseStmt->capabilityToken.loc});
+                    .location = caseStmt->capabilityToken.getLoc()});
             }
             else if (
-                caseStmt->capabilityToken.getContentLength() != 0 &&
+                caseStmt->capabilityToken.getLogicalSpellingLength() != 0 &&
                 (set.getCapabilityTargetSets().getCount() != 1 || set.isInvalid() || set.isEmpty()))
             {
                 getSink()->diagnose(Diagnostics::InvalidTargetSwitchCase{
                     .capability = capabilityNameToString((CapabilityName)caseStmt->capability),
-                    .location = caseStmt->capabilityToken.loc});
+                    .location = caseStmt->capabilityToken.getLoc()});
             }
         }
-
-        if (checkedStmt.contains(caseStmt->body))
-            continue;
-        subContext.checkStmt(caseStmt);
-        checkedStmt.add(caseStmt->body);
     }
 }
 
@@ -1337,7 +1415,9 @@ void SemanticsStmtVisitor::tryInferLoopMaxIterations(ForStmt* stmt)
             auto maxItersAttr = m_astBuilder->create<InferredMaxItersAttribute>();
             auto litExpr = m_astBuilder->create<IntegerLiteralExpr>();
             litExpr->type.type = m_astBuilder->getIntType();
-            litExpr->token.setName(getNamePool()->getName(String(loopIterations)));
+            litExpr->token = m_astBuilder->getTokenPool()->createToken(
+                TokenType::IntegerLiteral,
+                getNamePool()->getName(String(loopIterations)));
             maxItersAttr->args.add(litExpr);
             maxItersAttr->intArgVals.add(
                 m_astBuilder->getIntVal(m_astBuilder->getIntType(), loopIterations));

@@ -11,7 +11,7 @@
 //META: catalog_name=interface-default-initializer
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IFoo {}
 [shader("compute")][numthreads(1,1,1)]

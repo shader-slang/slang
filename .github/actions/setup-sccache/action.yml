@@ -5,6 +5,10 @@ inputs:
   platform:
     description: "Platform: linux, macos, or windows"
     required: true
+  key-prefix:
+    description: "GitHub Actions cache key of the sccache data, without the commit hash. It selects the size limit."
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -139,9 +143,11 @@ runs:
       run: |
         echo "SCCACHE_CACHE_ZSTD_LEVEL=3" >> $GITHUB_ENV
         echo "SCCACHE_IGNORE_SERVER_IO_ERROR=1" >> $GITHUB_ENV
+        # Let sccache cache universal macOS compiles (-arch arm64 -arch x86_64).
+        # Without this, sccache refuses every such compile as non-cacheable.
+        echo "SCCACHE_CACHE_MULTIARCH=1" >> $GITHUB_ENV
         echo "SCCACHE_IDLE_TIMEOUT=0" >> $GITHUB_ENV
         echo "SCCACHE_BASE_DIR=$PWD" >> $GITHUB_ENV
-        echo "SCCACHE_CACHE_SIZE=2G" >> $GITHUB_ENV
         echo "SCCACHE_DIR=/tmp/.cache/sccache" >> $GITHUB_ENV
         echo "sccache_cache_dir=/tmp/.cache/sccache" >> $GITHUB_ENV
         mkdir -p /tmp/.cache/sccache
@@ -151,6 +157,42 @@ runs:
 
         echo "🔧 sccache configured for local disk backend"
 
+    # Set the size limit of the sccache data. sccache removes the least
+    # recently used objects when the data reaches the limit. Without a limit,
+    # stale objects stay in the data and fill the 10 GB GitHub Actions cache.
+    # Each limit is the size of a cold build of the key, measured in #15095,
+    # plus 5 percent. All keys together must stay below the 10 GB limit of the
+    # GitHub Actions cache, so raise a value only after you check that total.
+    # A key that is not in the table, or a call without a key prefix, gets the
+    # minimum, 100M.
+    - name: Set the size limit of sccache
+      shell: bash
+      env:
+        KEY_PREFIX: ${{ inputs.key-prefix }}
+      run: |
+        case "$KEY_PREFIX" in
+          sccache-linux-clang-18-x86_64-asan-v2) size=275M ;;
+          sccache-linux-gcc-aarch64-debug) size=525M ;;
+          sccache-linux-gcc-aarch64-release) size=375M ;;
+          sccache-linux-gcc-wasm-release) size=300M ;;
+          sccache-linux-gcc-x86_64-debug) size=575M ;;
+          sccache-linux-gcc-x86_64-release) size=400M ;;
+          sccache-macos-clang-aarch64-debug) size=525M ;;
+          sccache-macos-clang-aarch64-release) size=375M ;;
+          sccache-windows-cl-aarch64-debug) size=675M ;;
+          sccache-windows-cl-aarch64-release) size=500M ;;
+          sccache-windows-cl-x86_64-debug) size=675M ;;
+          sccache-windows-cl-x86_64-release) size=500M ;;
+          *)
+            size=100M
+            if [[ -n "$KEY_PREFIX" ]]; then
+              echo "::warning::No sccache size limit for key prefix '$KEY_PREFIX'; using $size"
+            fi
+            ;;
+        esac
+        echo "SCCACHE_CACHE_SIZE=$size" >> "$GITHUB_ENV"
+        echo "🔧 SCCACHE_CACHE_SIZE=$size for $KEY_PREFIX"
+
     - name: Configure sccache (Windows)
       if: inputs.platform == 'windows'
       shell: pwsh
@@ -159,7 +201,6 @@ runs:
         "SCCACHE_IGNORE_SERVER_IO_ERROR=1" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
         "SCCACHE_IDLE_TIMEOUT=0" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
         "SCCACHE_BASE_DIR=$PWD" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-        "SCCACHE_CACHE_SIZE=2G" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
         # Set Windows cache directory
         $sccacheDir = "C:\sccache"

@@ -127,7 +127,7 @@ per-target divergence happens. The default for this bundle is:
   per-target text shape; for an overview bundle, that is rarely
   the right choice.
 - Diagnostic claims belong in stage-specific bundles. This bundle
-  should not use `DIAGNOSTIC_TEST` unless the claim is genuinely
+  should not use `TEST` unless the claim is genuinely
   cross-stage (and even then, prefer recording the gap).
 
 Do not use any GPU-only directive.

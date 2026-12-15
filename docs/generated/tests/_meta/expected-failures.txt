@@ -89,18 +89,14 @@ docs/generated/tests/conformance/types-extension/enum-extension-static-members.s
 #    generates that test, so the entry no longer resolved to a file.
 docs/generated/tests/conformance/types-pointer/pointer-arithmetic-spirv-emission.slang
 
-# Pending: docs/generated/tests/_meta/findings/new-expr-with-constructor-args-internal-error.yaml
-# The `E99997 ... could not resolve target declaration for call` abort this
-# block was opened for is fixed by
-# https://github.com/shader-slang/slang/pull/12519, so the hlsl (`.slang`),
-# metal (`.slang.3`) and wgsl (`.slang.4`) directives now pass and have been
-# removed from this block. What remains is the separate emission gap #12519
-# called out: a class object materialized in a shader still fails to emit on
-# the Khronos targets, so glsl (`.slang.1`) reports `E99999 ... unhandled
-# type` and spirv-asm (`.slang.2`) reports `E99997 ... Unhandled global inst
-# in spirv-emit`. Remove these two once class emission works there.
-docs/generated/tests/design/ast-reference/expressions/new-expr-constructor-args.slang.1
-docs/generated/tests/design/ast-reference/expressions/new-expr-constructor-args.slang.2
+# https://github.com/shader-slang/slang/pull/14907 — `new T()` on a class
+# with no constructor is lowered as an initializer list rather than as an
+# allocation, so the CPU program dereferences a null reference and crashes.
+# These two tests are CPU programs because classes are a host-side feature
+# (https://github.com/shader-slang/slang/issues/14854). Remove both entries
+# once that pull request lands.
+docs/generated/tests/design/ast-reference/expressions/new-expr-class-instance.slang (cpu)
+docs/generated/tests/design/syntax-reference/grammar/expr-new-class-instance.slang (cpu)
 
 # Pending: docs/generated/tests/_meta/findings/switch-case-decl-used-in-later-case-invalid-cpp-emit.yaml
 # A local declared under one `switch` case label and used under another is
@@ -165,7 +161,6 @@ docs/generated/tests/coverage/lower-to-ir/switch-fallthrough-and-shared-case.sla
 docs/generated/tests/coverage/parser/gpu-foreach-statement.slang
 docs/generated/tests/coverage/parser/target-switch-multi-statement-case.slang
 docs/generated/tests/coverage/type-layout/array-of-struct-of-resources-register-striding.slang
-docs/generated/tests/design/ast-reference/expressions/new-expr-class-instance.slang
 docs/generated/tests/design/ast-reference/expressions/tuple-expr-empty.slang
 docs/generated/tests/design/ast-reference/expressions/tuple-expr-pair-construction.slang
 docs/generated/tests/design/ast-reference/statements/targetcase-stacked-labels-share-body.slang
@@ -192,7 +187,6 @@ docs/generated/tests/design/pipeline/overview/ast-to-ir-lowers-global-var.slang
 docs/generated/tests/design/pipeline/overview/ast-to-ir-lowers-nested-control-flow.slang
 docs/generated/tests/design/pipeline/overview/end-to-end-flow-all-targets.slang
 docs/generated/tests/design/pipeline/overview/preprocess-completes-before-parse.slang
-docs/generated/tests/design/syntax-reference/grammar/expr-new-class-instance.slang
 docs/generated/tests/design/syntax-reference/grammar/stmt-require-capability-multiple-atoms.slang
 docs/generated/tests/design/syntax-reference/keywords-and-builtins/boundary-rwstructuredbuffer-index-zero-emission.slang
 docs/generated/tests/design/target-pipelines/hlsl/eliminate-phis-default-options.slang

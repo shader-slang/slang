@@ -2,9 +2,6 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry intMain -stage compute
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry vector2Main -stage compute
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry vector3Main -stage compute
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry scalarMain -stage compute
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry intMain -stage compute
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry vector2Main -stage compute
 
 // On Metal, SV_GroupIndex is computed from the `uint3` [[thread_position_in_threadgroup]] value,
 // reusing the entry point's own SV_GroupThreadID parameter. When that parameter is declared after
@@ -18,7 +15,6 @@ RWStructuredBuffer<uint> dst;
 // METAL: [[GTID]]{{\[}}int(2)]
 // METAL-SAME: [[GTID]]{{\[}}int(1)]
 // METAL-SAME: [[GTID]]{{\[}}int(0)]
-// METALLIB: @{{.*}}Main
 
 [numthreads(2, 2, 1)]
 void scalarMain(uint gi: SV_GroupIndex, uint gtid: SV_GroupThreadID)

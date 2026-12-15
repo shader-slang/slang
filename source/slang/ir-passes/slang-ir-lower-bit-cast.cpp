@@ -241,6 +241,8 @@ struct BitCastLoweringContext
         case kIROp_UIntPtrType:
         case kIROp_RawPointerType:
         case kIROp_PtrType:
+        case kIROp_NativePtrType:
+        case kIROp_NativeStringType:
         case kIROp_FuncType:
             {
                 IRInst* object;

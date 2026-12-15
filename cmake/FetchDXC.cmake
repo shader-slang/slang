@@ -502,6 +502,23 @@ if(_dxc_build_from_source)
         endforeach()
     endif()
 
+    # We forward the compiler launchers of the parent build to the DXC build
+    # so that DXC's compile steps go through the same cache as Slang's.
+    # DXC is a separate CMake project that we configure with execute_process,
+    # so it does not inherit cache variables on its own. Consider a CI build
+    # configured with -DCMAKE_CXX_COMPILER_LAUNCHER=sccache: Slang's objects
+    # are cached, but without this loop the roughly 1300 DXC compile steps run
+    # uncached on every build, which is most of the build time on macOS.
+    foreach(_dxc_lang C CXX)
+        if(NOT "${CMAKE_${_dxc_lang}_COMPILER_LAUNCHER}" STREQUAL "")
+            list(
+                APPEND
+                _dxc_forwarded_config_args
+                "-DCMAKE_${_dxc_lang}_COMPILER_LAUNCHER=${CMAKE_${_dxc_lang}_COMPILER_LAUNCHER}"
+            )
+        endif()
+    endforeach()
+
     # DXC's build (PredefinedParams.cmake) is designed for a single-config
     # generator. Normalize any Ninja variant (e.g. "Ninja Multi-Config") to
     # plain "Ninja"; for non-Ninja generators (e.g. Visual Studio on Windows)

@@ -1,6 +1,6 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=legacy-diag):  -stage compute -entry computeMain -std legacy -DCASE=0
-//DIAGNOSTIC_TEST:SIMPLE(diag=warn-diag):    -stage compute -entry computeMain -std 2025   -DCASE=1
-//DIAGNOSTIC_TEST:SIMPLE(diag=err-diag):     -stage compute -entry computeMain -std 2026   -DCASE=2
+//TEST:SIMPLE(diag=legacy-diag):  -stage compute -entry computeMain -std legacy -DCASE=0
+//TEST:SIMPLE(diag=warn-diag):    -stage compute -entry computeMain -std 2025   -DCASE=1
+//TEST:SIMPLE(diag=err-diag):     -stage compute -entry computeMain -std 2026   -DCASE=2
 //
 // See https://github.com/shader-slang/slang/issues/10306
 

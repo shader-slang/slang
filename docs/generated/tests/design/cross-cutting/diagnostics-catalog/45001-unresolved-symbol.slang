@@ -14,7 +14,7 @@
 // An `extern` function declared but never defined produces an
 // unresolved-external-symbol error at link time.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 extern void doSomething();
 

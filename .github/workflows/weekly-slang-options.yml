@@ -1,0 +1,796 @@
+name: Weekly Slang Options
+
+# Runs the slang-test jobs of ci.yml once for each of some slangc options (not -obfuscate yet),
+# because a bug that appears with only one option (for example -O0, -g3 or
+# -obfuscate) is invisible to the CI, which runs slang-test with the default
+# options only.
+#
+# The workflow has the same builds and the same test jobs as ci.yml (the same
+# platforms, build configurations and GPU tiers), and each test job runs once
+# for each option of the matrix. The builds are shared by all options.
+#
+# slang-test adds the option to the command line of each test that invokes
+# slangc. A test that sets the same kind of option itself (for example its own
+# -g2) keeps its own value. Some tests expect the behavior of one specific
+# option, so each option has a skip list: tests/skip-force-<option>.txt.
+#
+# The RHI tests and the other jobs of ci.yml that do not run slang-test (for
+# example Falcor, MaterialX and the static-library unit tests) are not part of
+# this workflow, because slang-test options do not change them.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Run weekly on Sunday at 6:00 AM UTC, away from the nightly workflows.
+    - cron: "0 6 * * 0"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Linux x86_64 builds. The runner selection and the container user are the
+  # same as in ci.yml (see build-linux-debug-gcc-x86_64 there).
+  build-linux-debug-gcc-x86_64:
+    uses: ./.github/workflows/ci-slang-build-container.yml
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    with:
+      config: debug
+      runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
+      container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
+
+  build-linux-release-gcc-x86_64:
+    uses: ./.github/workflows/ci-slang-build-container.yml
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    with:
+      config: release
+      runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
+      container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
+
+  # macOS builds
+  build-macos-debug-clang-aarch64:
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: debug
+      runs-on: '["macos-latest"]'
+
+  build-macos-release-clang-aarch64:
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: release
+      runs-on: '["macos-latest"]'
+
+  # Linux ARM64 builds (GitHub-hosted)
+  build-linux-debug-gcc-aarch64:
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: linux
+      compiler: gcc
+      platform: aarch64
+      config: debug
+      runs-on: '["ubuntu-24.04-arm"]'
+      warnings-as-errors: false
+
+  build-linux-release-gcc-aarch64:
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: linux
+      compiler: gcc
+      platform: aarch64
+      config: release
+      runs-on: '["ubuntu-24.04-arm"]'
+      warnings-as-errors: false
+
+  # Windows builds (self-hosted)
+  build-windows-debug-cl-x86_64:
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: debug
+      runs-on: '["Windows", "self-hosted", "build"]'
+
+  build-windows-release-cl-x86_64:
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: release
+      runs-on: '["Windows", "self-hosted", "build"]'
+
+  # Windows ARM64 builds (GitHub-hosted, native)
+  build-windows-debug-cl-aarch64:
+    uses: ./.github/workflows/ci-slang-build.yml
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      os: windows
+      compiler: cl
+      platform: aarch64
+      config: debug
+      runs-on: '["windows-11-vs2026-arm"]'
+      build-llvm: true
+
+  build-windows-release-cl-aarch64:
+    uses: ./.github/workflows/ci-slang-build.yml
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      os: windows
+      compiler: cl
+      platform: aarch64
+      config: release
+      runs-on: '["windows-11-vs2026-arm"]'
+      build-llvm: true
+
+  # Linux x86_64 GPU tests (self-hosted GPU runner, containerized)
+  test-linux-debug-gcc-x86_64-t4:
+    needs: [build-linux-debug-gcc-x86_64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test-container.yml
+    with:
+      config: debug
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # Linux x86_64 GPU tests (self-hosted GPU runner, containerized)
+  test-linux-release-gcc-x86_64-t4:
+    needs: [build-linux-release-gcc-x86_64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test-container.yml
+    with:
+      config: release
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # Linux x86_64 SM80+ capability tests (self-hosted L4/Blackwell runner)
+  test-linux-release-gcc-x86_64-sm80:
+    needs: [build-linux-release-gcc-x86_64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test-container.yml
+    with:
+      config: release
+      runs-on: '["Linux", "self-hosted", "SM80Plus"]'
+      gpu-tier: sm80plus
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # Linux x86_64 SM80+ capability tests (self-hosted L4/Blackwell runner)
+  test-linux-debug-gcc-x86_64-sm80:
+    needs: [build-linux-debug-gcc-x86_64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test-container.yml
+    with:
+      config: debug
+      runs-on: '["Linux", "self-hosted", "SM80Plus"]'
+      gpu-tier: sm80plus
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # Linux x86_64 CPU-only tests (GitHub-hosted; no GPU)
+  test-linux-debug-gcc-x86_64-cpu:
+    needs: [build-linux-debug-gcc-x86_64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: linux
+      compiler: gcc
+      platform: x86_64
+      config: debug
+      runs-on: '["ubuntu-24.04"]'
+      gpu-tier: nogpu
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # Linux x86_64 CPU-only tests (GitHub-hosted; no GPU)
+  test-linux-release-gcc-x86_64-cpu:
+    needs: [build-linux-release-gcc-x86_64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: linux
+      compiler: gcc
+      platform: x86_64
+      config: release
+      runs-on: '["ubuntu-24.04"]'
+      gpu-tier: nogpu
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # macOS tests
+  test-macos-debug-clang-aarch64:
+    needs: [build-macos-debug-clang-aarch64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: debug
+      runs-on: '["macos-latest"]'
+      gpu-tier: metal
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # macOS tests
+  test-macos-release-clang-aarch64:
+    needs: [build-macos-release-clang-aarch64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: release
+      runs-on: '["macos-latest"]'
+      gpu-tier: metal
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # Linux ARM64 tests (GitHub-hosted, CPU only)
+  test-linux-debug-gcc-aarch64-cpu:
+    needs: [build-linux-debug-gcc-aarch64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: linux
+      compiler: gcc
+      platform: aarch64
+      config: debug
+      runs-on: '["ubuntu-24.04-arm"]'
+      gpu-tier: nogpu
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # Linux ARM64 tests (GitHub-hosted, CPU only)
+  test-linux-release-gcc-aarch64-cpu:
+    needs: [build-linux-release-gcc-aarch64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: linux
+      compiler: gcc
+      platform: aarch64
+      config: release
+      runs-on: '["ubuntu-24.04-arm"]'
+      gpu-tier: nogpu
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # Windows ARM64 tests (GitHub-hosted, native, CPU only)
+  test-windows-debug-cl-aarch64-cpu:
+    needs: [build-windows-debug-cl-aarch64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: aarch64
+      config: debug
+      runs-on: '["windows-11-vs2026-arm"]'
+      gpu-tier: nogpu
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # Windows ARM64 tests (GitHub-hosted, native, CPU only)
+  test-windows-release-cl-aarch64-cpu:
+    needs: [build-windows-release-cl-aarch64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: aarch64
+      config: release
+      runs-on: '["windows-11-vs2026-arm"]'
+      gpu-tier: nogpu
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # Windows x86_64 CPU-only tests (GitHub-hosted; no GPU)
+  test-windows-debug-cl-x86_64-cpu:
+    needs: [build-windows-debug-cl-x86_64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: debug
+      runs-on: '["windows-2022"]'
+      gpu-tier: nogpu
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # Windows x86_64 CPU-only tests (GitHub-hosted; no GPU)
+  test-windows-release-cl-x86_64-cpu:
+    needs: [build-windows-release-cl-x86_64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: release
+      runs-on: '["windows-2022"]'
+      gpu-tier: nogpu
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # Windows GPU tests (self-hosted)
+  test-windows-debug-cl-x86_64-t4:
+    needs: [build-windows-debug-cl-x86_64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: debug
+      runs-on: '["Windows", "self-hosted", "GCP-T4"]'
+      gpu-tier: t4
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
+
+  # Windows GPU tests (self-hosted)
+  test-windows-release-cl-x86_64-t4:
+    needs: [build-windows-release-cl-x86_64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - option: -disable-non-essential-validations
+            skip-list: tests/skip-force-disable-non-essential-validations.txt
+          - option: -minimum-slang-optimization
+            skip-list: tests/skip-force-minimum-slang-optimization.txt
+          - option: -g0
+            skip-list: tests/skip-force-g0.txt
+          - option: -g1
+            skip-list: tests/skip-force-g1.txt
+          - option: -g2
+            skip-list: tests/skip-force-g2.txt
+          - option: -g3
+            skip-list: tests/skip-force-g3.txt
+          - option: -O0
+            skip-list: tests/skip-force-O0.txt
+          - option: -O1
+            skip-list: tests/skip-force-O1.txt
+          - option: -O2
+            skip-list: tests/skip-force-O2.txt
+          - option: -O3
+            skip-list: tests/skip-force-O3.txt
+          # The option -obfuscate is off until a short skip list exists. About 1800 tests
+          # fail with it, because they check names. Its skip list does not exist yet.
+          # - option: -obfuscate
+          #   skip-list: tests/skip-force-obfuscate.txt
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: release
+      runs-on: '["Windows", "self-hosted", "GCP-T4"]'
+      gpu-tier: t4
+      slang-test-args: ${{ matrix.option }}
+      skip-list: ${{ matrix.skip-list }}
