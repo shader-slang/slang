@@ -3407,12 +3407,16 @@ struct MetalParameterBlockElementTypeLoweringPolicy : DefaultBufferElementTypeLo
     {
     }
 
-    // On Metal, a `ParameterBlock` is bindless, unlike on the other targets. It becomes an
-    // argument buffer: one struct in memory that holds its resources inline. A Metal
-    // `ConstantBuffer`, and a buffer on SPIR-V, HLSL or WGSL, is bindful: each resource in it gets
-    // its own binding slot. A later pass, `legalizeResourceTypes`, makes those slots. It moves
-    // each resource field out of its struct into a separate parameter or global, and it splits a
-    // function parameter of such a struct type into one parameter per part.
+    // On Metal, a `ParameterBlock` is bindless, unlike on the other targets. This early pass
+    // does not forward the address of a `ParameterBlock` to a callee: forwarding here would make
+    // ill-typed IR, and a later pass removes the local copy anyway, as the example below shows.
+    //
+    // A Metal `ParameterBlock` becomes an argument buffer: one struct in memory that holds its
+    // resources inline. A Metal `ConstantBuffer`, and a buffer on SPIR-V, HLSL or WGSL, is
+    // bindful: each resource in it gets its own binding slot. A later pass,
+    // `legalizeResourceTypes`, makes those slots. It moves each resource field out of its struct
+    // into a separate parameter or global, and it splits a function parameter of such a struct
+    // type into one parameter per part.
     //
     // This early pass keeps the resources of a `ParameterBlock` in the argument buffer. It wraps
     // each of them in `DescriptorHandle`, which is plain data, so `legalizeResourceTypes` does
