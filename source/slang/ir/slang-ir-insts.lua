@@ -3459,6 +3459,14 @@ local insts = {
 		-- even after the TaggedUnionType itself has been replaced.
 		operands = { { "ptr" }, { "witnessTableSet" }, { "typeSet" } }
 	} }, 
+	{ CastTaggedUnionToInterface = {
+		-- Convert a tagged-union value with a known set to a value of an interface type.
+		-- Operands: (val, witnessTableSet)
+		-- The type of the instruction is the interface type. The witness table set is
+		-- carried here so that it is available during lowering, even after the
+		-- TaggedUnionType of the value has been replaced.
+		operands = { { "val" }, { "witnessTableSet" } }
+	} },
 	{ GetTagForSuperSet = {
 		-- Translate a tag from a set to its equivalent in a super-set
 		--

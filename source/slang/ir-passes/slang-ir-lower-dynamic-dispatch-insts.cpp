@@ -1575,6 +1575,29 @@ struct TaggedUnionLoweringContext : public InstPassBase
         inst->removeAndDeallocate();
     }
 
+    // Replaces `CastTaggedUnionToInterface(val, tableSet)` with the interface-typed value that
+    // `convertToInterface` builds from `val`. A store of a tagged union to an interface-typed
+    // location gets the same conversion through `CastInterfaceToTaggedUnionPtr`; this instruction
+    // covers the value that has no address to cast, such as the one that the initializer of a
+    // global variable returns.
+    //
+    void lowerCastTaggedUnionToInterface(IRCastTaggedUnionToInterface* inst)
+    {
+        IRBuilder builder(module);
+        builder.setInsertBefore(inst);
+
+        auto val = inst->getVal();
+        auto interfaceVal = convertToInterface(
+            &builder,
+            val,
+            inst->getDataType(),
+            val->getDataType(),
+            as<IRWitnessTableSet>(inst->getWitnessTableSet()));
+
+        inst->replaceUsesWith(interfaceVal);
+        inst->removeAndDeallocate();
+    }
+
     IRType* lowerTaggedUnionType(IRTaggedUnionType* taggedUnion)
     {
         // Replace `TaggedUnionType(typeSet, tableSet)` with
@@ -1762,6 +1785,12 @@ struct TaggedUnionLoweringContext : public InstPassBase
                         hasChanges = true;
                         lowerCastInterfaceToTaggedUnionPtr(
                             as<IRCastInterfaceToTaggedUnionPtr>(inst));
+                    }
+                    break;
+                case kIROp_CastTaggedUnionToInterface:
+                    {
+                        hasChanges = true;
+                        lowerCastTaggedUnionToInterface(as<IRCastTaggedUnionToInterface>(inst));
                     }
                     break;
                 default:
