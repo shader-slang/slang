@@ -1570,7 +1570,13 @@ struct LoweredElementTypeContext
                                     builder.getPtrType(castInst->getDataType()),
                                     ptrVal,
                                     castInst->getLayoutConfig());
+                                // The temp is gone, so every reader re-derives from `castAddr`
+                                // and the initializing store has nothing left to initialize.
+                                // Removing it matters now that `ptrVal` can be a buffer
+                                // location: a surviving store would write the loaded value
+                                // back into the uniform block, which is invalid SPIR-V.
                                 dest->replaceUsesWith(castAddr);
+                                store->removeAndDeallocate();
                                 dest->removeAndDeallocate();
                                 if (auto castStorage = as<IRCastStorageToLogical>(castAddr))
                                     castInstWorkList.add(castStorage);
