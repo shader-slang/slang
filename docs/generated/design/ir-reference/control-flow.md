@@ -254,6 +254,12 @@ short-circuiting `&&` / `||`
 (`visitLogicOperatorShortCircuitExpr`) each emit an `ifElse`, give
 both arms an `unconditionalBranch` carrying the arm's value, and
 then emit a `param` at the top of the after-block to receive it.
+They do so in code that runs: the body of a function or the
+initializer of a global variable. At the scope of the module or of a
+generic — the value of a `static const`, the default value of a
+specialization constant — there are no blocks to branch between, and
+the operators become `select`, `logicalAnd` and `logicalOr` insts
+instead (see [values.md](values.md#logical)).
 
 ### `loop`
 
