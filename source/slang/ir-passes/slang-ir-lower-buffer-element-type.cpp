@@ -3407,18 +3407,33 @@ struct MetalParameterBlockElementTypeLoweringPolicy : DefaultBufferElementTypeLo
     {
     }
 
-    // This early pass runs before `legalizeResourceTypes`, and it changes the type of a
-    // `ParameterBlock` value only at its end. Consider this example:
+    // On Metal, a `ParameterBlock` is bindless, unlike on the other targets. It becomes an
+    // argument buffer: one struct in memory that holds its resources inline. A Metal
+    // `ConstantBuffer`, and a buffer on SPIR-V, HLSL or WGSL, is bindful: each resource in it gets
+    // its own binding slot. A later pass, `legalizeResourceTypes`, makes those slots. It moves
+    // each resource field out of its struct into a separate parameter or global, and it splits a
+    // function parameter of such a struct type into one parameter per part.
+    //
+    // This early pass keeps the resources of a `ParameterBlock` in the argument buffer. It wraps
+    // each of them in `DescriptorHandle`, which is plain data, so `legalizeResourceTypes` does
+    // not move it. Code that reads the field converts the handle back to the resource with
+    // `CastDescriptorHandleToResource`.
+    //
+    // The bindless layout prevents a by-address argument in this pass. Consider this example:
     //
     //     struct MaterialSystem { CB cb; RWStructuredBuffer<uint4> data; uint4 readData(); }
     //     struct Scene { ParameterBlock<MaterialSystem> material;
     //                    uint4 readMaterialData() { return material.readData(); } }
     //
-    // If `readMaterialData` passed `material` itself to `readData`, the pass would later
-    // specialize `readMaterialData` to borrow `Scene_default`. It then rebuilds `material` from a
-    // `DescriptorHandle` with the logical type `ParameterBlock<MaterialSystem>`, and the call gets
-    // a callee whose parameter type does not match the argument. So this pass keeps the local
-    // copy. The main pass, which runs later, forwards `ConstantBuffer` addresses on Metal.
+    // `material` is a resource field of `Scene`, so this pass reads it back from a
+    // `DescriptorHandle`. The resulting value keeps the logical type
+    // `ParameterBlock<MaterialSystem>` until this pass ends. If the call passed that value to
+    // `readData` by address, the specialized `readData` would get the logical parameter type
+    // `BorrowInParam<MaterialSystem>`. That parameter has a resource field, so
+    // `legalizeResourceTypes` splits it in two. The argument is an argument buffer, which it does
+    // not split, and the call is left with one argument too few. So this pass passes a local
+    // copy. The passes that run after `legalizeResourceTypes` pass the address, so the generated
+    // Metal code still passes a pointer.
     bool canForwardBorrowableAddressToCallee() override { return false; }
 
     virtual bool shouldLowerMatrixType(IRMatrixType* matrixType, TypeLoweringConfig config) override
