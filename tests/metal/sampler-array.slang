@@ -1,6 +1,8 @@
 //TEST:SIMPLE(filecheck=MTL): -target metal -stage compute -entry computeMain
 
-// MTL: float S1_test{{.*}}(const S1_default{{.*}} constant* this{{.*}}
+// `S1::test` reads `this` through the `constant` pointer of the parameter block, without a
+// copy of `S1` in the caller.
+// MTL: float S1_test{{.*}}({{(const )?}}S1_default{{.*}} constant*
 
 struct S1
 {

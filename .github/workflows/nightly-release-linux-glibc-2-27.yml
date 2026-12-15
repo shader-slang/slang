@@ -3,24 +3,13 @@ on:
   push:
     tags:
       - "v20[2-9][0-9].[0-9]*"
-  schedule:
-    # Run nightly at 2 AM UTC
-    - cron: "0 2 * * *"
+  # Called by nightly.yml, which sets the start time of the nightly run.
+  workflow_call:
 
-name: Linux glibc 2.28 Release
+name: ubuntu18-gcc11 Release
 jobs:
   build:
-    strategy:
-      matrix:
-        include:
-          - platform: x86_64
-            runs-on: ubuntu-22.04
-            docker-image: "quay.io/pypa/manylinux_2_28_x86_64"
-          - platform: aarch64
-            runs-on: ubuntu-22.04-arm
-            docker-image: "quay.io/pypa/manylinux_2_28_aarch64"
-      fail-fast: false
-    runs-on: ${{ matrix.runs-on }}
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
@@ -28,17 +17,15 @@ jobs:
           fetch-depth: "0"
           fetch-tags: true
 
-      - name: Build
+      # build the binary in docker image
+      - name: Run the build process with Docker
         run: |
           docker run --rm \
             -v ${{ github.workspace }}:/home/app \
             -v /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt \
-            ${{ matrix.docker-image }} \
+            gztong/ubuntu18-gcc11:glibc2.28 \
             bash -euo pipefail -c '
-              yum install -y gcc-toolset-11-gcc gcc-toolset-11-gcc-c++
-              source /opt/rh/gcc-toolset-11/enable
-              /opt/python/cp310-cp310/bin/pip install cmake==3.25.0 ninja==1.11.1.4
-              export PATH=/opt/python/cp310-cp310/bin:$PATH
+              export PATH=/opt/cmake-3.25.0-linux-x86_64/bin:$PATH
               cd /home/app
               git config --global --add safe.directory /home/app
               git config --global --add safe.directory /home/app/external/slang-user-skills
@@ -49,7 +36,6 @@ jobs:
               cpack --preset release -G ZIP
               cpack --preset release -G TGZ
             '
-
       - name: Verify bundled user skills
         run: |
           expected_commit=$(git rev-parse HEAD:external/slang-user-skills)
@@ -70,14 +56,14 @@ jobs:
           fi
           # Sanitize version for use in filenames (replace path separators)
           version=${version//\//-}
-          base=$(pwd)/slang-${version}-linux-${{ matrix.platform }}-glibc-2.28
+          base=$(pwd)/slang-${version}-linux-x86_64-glibc-2.27
           sudo mv "$(pwd)/build/dist-release/slang.zip" "${base}.zip"
           echo "SLANG_BINARY_ARCHIVE_ZIP=${base}.zip" >> "$GITHUB_OUTPUT"
           sudo mv "$(pwd)/build/dist-release/slang.tar.gz" "${base}.tar.gz"
           echo "SLANG_BINARY_ARCHIVE_TAR=${base}.tar.gz" >> "$GITHUB_OUTPUT"
       - name: File check
         run: |
-          find "build/dist-release" -type f ! -iname '*.md' ! -iname '*.h' -print0 | xargs -0 file
+          find "build/dist-release" -print0 ! -iname '*.md' ! -iname '*.h' -type f | xargs -0 file
       - name: UploadBinary
         uses: softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda # v3.0.0
         if: startsWith(github.ref, 'refs/tags/v')

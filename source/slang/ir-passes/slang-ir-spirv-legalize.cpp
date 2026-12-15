@@ -2199,9 +2199,8 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
 
     /// Lower an `Abort` instruction into the form expected by the SPIRV emitter.
     ///
-    /// The front end produces `Abort(format, args...)`, where `format` must be a
-    /// string literal and the variadic arguments arrive either as a single
-    /// `MakeStruct` (the usual variadic-pack lowering) or as a flat operand list.
+    /// The instruction arrives as `Abort(format, args...)`, where `format` must be a
+    /// string literal and each variadic argument is an operand of its own.
     /// `OpAbortKHR` takes a single message operand: a struct whose first member is
     /// the format string packed as a `uint` array (little-endian bytes, including
     /// the null terminator) followed by the argument values. This function builds
@@ -2261,9 +2260,10 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         auto formatArray =
             builder.emitMakeArray(arrayType, (UInt)words.getCount(), words.getBuffer());
 
-        // Flatten the variadic arguments.
+        // The variadic arguments follow the format string.
         List<IRInst*> args;
-        collectFlattenedVariadicOperands(inst, 1, args);
+        for (UInt i = 1; i < inst->getOperandCount(); i++)
+            args.add(inst->getOperand(i));
 
         // The message struct uses explicit layout, and `OpTypeBool` has no
         // physical size in SPIRV, so widen bool arguments (scalar or vector)

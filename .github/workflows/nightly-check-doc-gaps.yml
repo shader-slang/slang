@@ -23,10 +23,9 @@ name: Check generated-docs gap queue (advisory)
 
 on:
   workflow_dispatch:
-  schedule:
-    # 05:00 UTC, an hour after ci-agentic-tests-nightly's 04:00 slot, so the
-    # queue reported here reflects the suite that just ran.
-    - cron: "0 5 * * *"
+  # Called by nightly.yml, right after nightly-slang-test.yml, so the queue
+  # reported here reflects the suite that just ran.
+  workflow_call:
   pull_request:
     branches: [master]
     types: [opened, synchronize, reopened, ready_for_review]
@@ -38,7 +37,7 @@ on:
     paths:
       - "docs/generated/**"
       - "docs/language-reference/**"
-      - ".github/workflows/check-doc-gaps.yml"
+      - ".github/workflows/nightly-check-doc-gaps.yml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

@@ -104,7 +104,7 @@ public:
 
     virtual SLANG_NO_THROW void SLANG_MCALL endTest() override
     {
-        // The self-check step in ci-slang-static-unit-test.yml greps this line for
+        // The self-check step in nightly-slang-static.yml greps this line for
         // `FAIL`/`ok` followed by a test name. It matches whitespace loosely, so the
         // field width here can change without breaking it -- but the labels themselves
         // are load-bearing.

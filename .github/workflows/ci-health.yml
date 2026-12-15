@@ -21,7 +21,7 @@ jobs:
     # pool (June 2026) because running it on `ubuntu-latest` starves it on the
     # very 20-runner cap it measures, biasing the samples. Prefer keeping it on
     # the GCP analytics pool (set the variable) unless the Teams-tier cap has
-    # ample headroom. Same variable drives ci-analytics.yml and the ci.yml
+    # ample headroom. Same variable drives nightly-ci-analytics.yml and the ci.yml
     # wait-for-human-priority gate.
     runs-on: ${{ vars.ANALYTICS_RUNS_ON && fromJSON(vars.ANALYTICS_RUNS_ON) || fromJSON('["ubuntu-latest"]') }}
     permissions:

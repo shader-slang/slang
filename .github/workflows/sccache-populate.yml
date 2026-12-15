@@ -101,12 +101,6 @@ jobs:
             "sccache-windows-cl-aarch64-release-${CURRENT_COMMIT}"
             "sccache-windows-cl-aarch64-debug-${CURRENT_COMMIT}"
             "sccache-linux-clang-18-x86_64-asan-v2-${CURRENT_COMMIT}"
-            "sccache-static-linux-gcc-aarch64-debug-${CURRENT_COMMIT}"
-            "sccache-static-linux-gcc-aarch64-release-${CURRENT_COMMIT}"
-            "sccache-static-macos-clang-aarch64-debug-${CURRENT_COMMIT}"
-            "sccache-static-macos-clang-aarch64-release-${CURRENT_COMMIT}"
-            "sccache-static-windows-cl-x86_64-debug-${CURRENT_COMMIT}"
-            "sccache-static-windows-cl-x86_64-release-${CURRENT_COMMIT}"
           )
 
           MISSING=0
@@ -524,6 +518,10 @@ jobs:
       save-sccache: true
 
   # The wasm build needs no LLVM prebuilt, so it does not wait for llvm-ready.
+  # It runs directly on the host, not in a container, so sccache keys include the
+  # host g++ of the runner image. It uses the same runner as the wasm job in ci.yml
+  # (the LINUX_BUILD_RUNS_ON repository variable), so that CI finds the objects
+  # that this job saves.
   build-linux-release-gcc-wasm:
     needs: [check-changes]
     if: >-
@@ -540,7 +538,7 @@ jobs:
       platform: wasm
       build-llvm: false
       config: release
-      runs-on: '["ubuntu-22.04"]'
+      runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       save-sccache: true
 
   build-windows-release-cl-x86_64:
@@ -639,93 +637,6 @@ jobs:
       runs-on: '["ubuntu-22.04"]'
       build-only: true
 
-  # Populate the separate cache namespace used by the statically linked unit tests. A
-  # static build shares no objects with the shared builds above, so these need
-  # their own entries.
-  static-linux-debug-gcc-aarch64:
-    needs: check-changes
-    if: needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-static.yml
-    permissions:
-      contents: read
-    with:
-      os: linux
-      compiler: gcc
-      platform: aarch64
-      config: debug
-      runs-on: '["ubuntu-24.04-arm"]'
-      save-sccache: true
-
-  static-linux-release-gcc-aarch64:
-    needs: check-changes
-    if: needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-static.yml
-    permissions:
-      contents: read
-    with:
-      os: linux
-      compiler: gcc
-      platform: aarch64
-      config: release
-      runs-on: '["ubuntu-24.04-arm"]'
-      save-sccache: true
-
-  static-macos-debug-clang-aarch64:
-    needs: check-changes
-    if: needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-static.yml
-    permissions:
-      contents: read
-    with:
-      os: macos
-      compiler: clang
-      platform: aarch64
-      config: debug
-      runs-on: '["macos-latest"]'
-      save-sccache: true
-
-  static-windows-debug-cl-x86_64:
-    needs: check-changes
-    if: needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-static.yml
-    permissions:
-      contents: read
-    with:
-      os: windows
-      compiler: cl
-      platform: x86_64
-      config: debug
-      runs-on: '["windows-2022"]'
-      save-sccache: true
-
-  static-macos-release-clang-aarch64:
-    needs: check-changes
-    if: needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-static.yml
-    permissions:
-      contents: read
-    with:
-      os: macos
-      compiler: clang
-      platform: aarch64
-      config: release
-      runs-on: '["macos-latest"]'
-      save-sccache: true
-
-  static-windows-release-cl-x86_64:
-    needs: check-changes
-    if: needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-static.yml
-    permissions:
-      contents: read
-    with:
-      os: windows
-      compiler: cl
-      platform: x86_64
-      config: release
-      runs-on: '["windows-2022"]'
-      save-sccache: true
-
   # Each job below deletes the older sccache keys of one configuration as soon
   # as its build job has saved the key of this commit. See sccache-prune.yml.
   # The key prefixes are the ones in the "Check if all sccache caches exist" step.
@@ -822,66 +733,6 @@ jobs:
       contents: read
     with:
       key-prefix: sccache-windows-cl-x86_64-debug
-
-  prune-static-linux-release-gcc-aarch64:
-    needs: static-linux-release-gcc-aarch64
-    if: ${{ !cancelled() && needs.static-linux-release-gcc-aarch64.result == 'success' }}
-    uses: ./.github/workflows/sccache-prune.yml
-    permissions:
-      actions: write
-      contents: read
-    with:
-      key-prefix: sccache-static-linux-gcc-aarch64-release
-
-  prune-static-linux-debug-gcc-aarch64:
-    needs: static-linux-debug-gcc-aarch64
-    if: ${{ !cancelled() && needs.static-linux-debug-gcc-aarch64.result == 'success' }}
-    uses: ./.github/workflows/sccache-prune.yml
-    permissions:
-      actions: write
-      contents: read
-    with:
-      key-prefix: sccache-static-linux-gcc-aarch64-debug
-
-  prune-static-macos-release-clang-aarch64:
-    needs: static-macos-release-clang-aarch64
-    if: ${{ !cancelled() && needs.static-macos-release-clang-aarch64.result == 'success' }}
-    uses: ./.github/workflows/sccache-prune.yml
-    permissions:
-      actions: write
-      contents: read
-    with:
-      key-prefix: sccache-static-macos-clang-aarch64-release
-
-  prune-static-macos-debug-clang-aarch64:
-    needs: static-macos-debug-clang-aarch64
-    if: ${{ !cancelled() && needs.static-macos-debug-clang-aarch64.result == 'success' }}
-    uses: ./.github/workflows/sccache-prune.yml
-    permissions:
-      actions: write
-      contents: read
-    with:
-      key-prefix: sccache-static-macos-clang-aarch64-debug
-
-  prune-static-windows-release-cl-x86_64:
-    needs: static-windows-release-cl-x86_64
-    if: ${{ !cancelled() && needs.static-windows-release-cl-x86_64.result == 'success' }}
-    uses: ./.github/workflows/sccache-prune.yml
-    permissions:
-      actions: write
-      contents: read
-    with:
-      key-prefix: sccache-static-windows-cl-x86_64-release
-
-  prune-static-windows-debug-cl-x86_64:
-    needs: static-windows-debug-cl-x86_64
-    if: ${{ !cancelled() && needs.static-windows-debug-cl-x86_64.result == 'success' }}
-    uses: ./.github/workflows/sccache-prune.yml
-    permissions:
-      actions: write
-      contents: read
-    with:
-      key-prefix: sccache-static-windows-cl-x86_64-debug
 
   prune-build-windows-release-cl-aarch64:
     needs: build-windows-release-cl-aarch64

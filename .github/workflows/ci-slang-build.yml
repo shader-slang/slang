@@ -51,6 +51,25 @@ jobs:
 
     env:
       IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true }}
+      # The sccache data is saved by sccache-populate and restored by the CI
+      # jobs, and the two can run on runners with different workspace paths (the
+      # GitHub-hosted /home/runner/work/slang/slang and the GCP pool
+      # /home/runner/actions-runner/_work/slang/slang). actions/cache stores a
+      # path outside the workspace relative to the workspace, for example
+      # ../../../../../tmp/.cache/sccache, so a restore on a runner with another
+      # workspace depth extracts into the wrong directory and fails. A directory
+      # inside the workspace has the same archive path on every runner.
+      # Windows keeps C:/sccache: its runners are the same in both workflows.
+      SCCACHE_STORE_DIR: ${{ inputs.os == 'windows' && 'C:/sccache' || format('{0}/.sccache', github.workspace) }}
+      # On macOS the Actions cache holds only the hexadecimal shard directories
+      # of the sccache data, which contain the compiled objects, and not the
+      # preprocessor directory that sccache keeps in the same root. In 0.15.0,
+      # the size limit counts the restored preprocessor data against the
+      # object limit, so sccache removes restored objects that the build has
+      # not used yet. This gave a hit rate of 7 to 10 percent (#15204). The
+      # suffix changes the Actions cache version, so the first master populate
+      # build after a change of it starts from an empty cache.
+      SCCACHE_ARCHIVE_SUFFIX: ${{ inputs.os == 'macos' && '/[0-9a-f]' || '' }}
 
     defaults:
       run:
@@ -84,13 +103,27 @@ jobs:
       # the job. Without continue-on-error a 5xx/timeout from the cache backend
       # fails the build step, which in the merge queue evicts the whole batch.
       - name: Restore sccache cache
+        id: sccache-restore
         continue-on-error: true
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: ${{ inputs.os == 'windows' && 'C:/sccache' || '/tmp/.cache/sccache' }}
+          path: ${{ env.SCCACHE_STORE_DIR }}${{ env.SCCACHE_ARCHIVE_SUFFIX }}
           key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
           restore-keys: |
             sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-
+
+      # A restore that fails (for example a tar error) is only a warning in the
+      # step above, and the build then runs with an empty cache. Make that
+      # visible: the step is empty when no key matched or the restore failed.
+      - name: Check sccache restore
+        env:
+          MATCHED_KEY: ${{ steps.sccache-restore.outputs.cache-matched-key }}
+        run: |
+          if [[ -z "$MATCHED_KEY" ]]; then
+            echo "::warning title=sccache not restored::No sccache data was restored, so this build starts with an empty cache. Look at the 'Restore sccache cache' step for a miss or an error."
+          else
+            echo "Restored sccache data from key: $MATCHED_KEY"
+          fi
 
       # Authenticate to Google Cloud for LLVM downloads (skip for fork PRs)
       - name: Authenticate to Google Cloud
@@ -106,6 +139,7 @@ jobs:
         with:
           platform: ${{ inputs.os }}
           key-prefix: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}
+          cache-dir: ${{ env.SCCACHE_STORE_DIR }}
 
       - name: Setup
         uses: ./.github/actions/common-setup
@@ -241,7 +275,7 @@ jobs:
 
             # The configure calls below pass -DSLANG_DXC_BUILD_FROM_SOURCE=OFF, so no
             # CI build compiles DXC from source. The weekly CMake Options workflow
-            # (cmake-options.yml) tests the DXC build, not the per-PR builds.
+            # (weekly-cmake-options.yml) tests the DXC build, not the per-PR builds.
             if [[ "$INPUT_OS" =~ "windows" && "$INPUT_CONFIG" == "debug" && "$INPUT_BUILD_LLVM" != "false" ]]; then
               # A debug build would try to link against a release-built llvm,
               # which is a problem on Windows, so when llvm is wanted, build
@@ -425,5 +459,5 @@ jobs:
         if: inputs.save-sccache && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: ${{ inputs.os == 'windows' && 'C:/sccache' || '/tmp/.cache/sccache' }}
+          path: ${{ env.SCCACHE_STORE_DIR }}${{ env.SCCACHE_ARCHIVE_SUFFIX }}
           key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}

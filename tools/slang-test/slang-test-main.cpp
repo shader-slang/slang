@@ -1953,6 +1953,9 @@ static PassThroughFlags _getValidationPassThroughFlags(const List<String>& args)
     case SLANG_CPP_SOURCE:
     case SLANG_HOST_CPP_SOURCE:
         return PassThroughFlag::Generic_C_CPP;
+    case SLANG_HOST_LLVM_IR:
+    case SLANG_SHADER_LLVM_IR:
+        return PassThroughFlag::LLVM;
     default:
         return 0;
     }
@@ -1981,6 +1984,7 @@ static void _reportDisabledDownstreamValidation(TestContext* context)
         {"wgsl", PassThroughFlag::Tint, "Tint"},
         {"cuda", PassThroughFlag::NVRTC, "NVRTC"},
         {"cpp", PassThroughFlag::Generic_C_CPP, "C++ compiler"},
+        {"llvm-host-ir and llvm-shader-ir", PassThroughFlag::LLVM, "LLVM verifier (slang-llvm)"},
     };
     for (const auto& tool : tools)
     {
@@ -3826,6 +3830,8 @@ static bool _shouldAddDownstreamValidationOption(
     case SLANG_GLSL:
     case SLANG_WGSL:
     case SLANG_HLSL:
+    case SLANG_HOST_LLVM_IR:
+    case SLANG_SHADER_LLVM_IR:
         break;
     default:
         return false;

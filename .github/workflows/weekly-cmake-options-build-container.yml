@@ -1,47 +1,25 @@
-name: CMake Options Build (reusable)
+name: CMake Options Build - Container (reusable)
 
-# Reusable workflow: builds Slang once per matrix entry (each option set to
-# its non-default value) for a given platform / compiler / config combination.
-# Called from cmake-options.yml.
+# Container-based variant of weekly-cmake-options-build.yml for Linux x86_64.
+# Uses the same GPU CI container as the main CI to keep tooling versions
+# (GCC, CMake, Ninja) consistent. Called from weekly-cmake-options.yml for the
+# linux-debug and linux-release jobs.
 #
 # The option list lives in .github/cmake-options-matrix.json (single source of
-# truth shared with cmake-options-build-container.yml).
+# truth shared with weekly-cmake-options-build.yml).
+#
+# Linux-only by design: the container image is x86_64 Linux only.
+# macOS, Windows, and Linux aarch64 continue to use weekly-cmake-options-build.yml.
 
 on:
   workflow_call:
     inputs:
-      os:
-        required: true
-        type: string
-      compiler:
-        required: true
-        type: string
-      platform:
-        required: true
-        type: string
       config:
         required: true
         type: string
       runs-on:
         required: true
         type: string
-      buildtool:
-        description: >
-          CMake -G value (e.g. "Visual Studio 17 2022"). When set, cmake is
-          invoked directly with -G instead of --preset default. Leave empty
-          to use --preset default (Ninja Multi-Config).
-        required: false
-        type: string
-        default: ""
-      arch:
-        description: >
-          MSVC cross-compilation architecture passed to ilammy/msvc-dev-cmd
-          (e.g. "amd64_arm64" for Windows aarch64 cross-compilation). When
-          set, a second msvc-dev-cmd step runs after common-setup to switch
-          the compiler environment. Leave empty for native compilation.
-        required: false
-        type: string
-        default: ""
 
 jobs:
   # Read the shared option list once; downstream jobs use fromJSON on the output.
@@ -73,13 +51,10 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - id: set-matrix
-        env:
-          BUILD_OS: ${{ inputs.os }}
         run: |
           {
             echo "matrix<<MATRIX_EOF"
-            jq --arg os "$BUILD_OS" \
-              '{include: [.include[] | select(.macos_only != "true" or $os == "macos")]}' \
+            jq '{include: [.include[] | select(.macos_only != "true")]}' \
               .github/cmake-options-matrix.json
             echo "MATRIX_EOF"
           } >> "$GITHUB_OUTPUT"
@@ -88,26 +63,23 @@ jobs:
     needs: setup
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: read # CI container images are public, so this is not strictly required; kept for consistency and in case they revert to private
+    container:
+      image: ghcr.io/shader-slang/slang-linux-gpu-ci:v1.7.0
+      # Current callers use GitHub-hosted Ubuntu, where the mounted workspace is
+      # writable by UID/GID 1001. The published image has no named non-root user.
+      options: --user 1001:1001
+
     defaults:
       run:
         shell: bash
     env:
-      # Keep macOS option sweeps from building DXC from source. The
-      # SLANG_DXC_BUILD_FROM_SOURCE matrix entry still tests OFF.
-      SLANG_CI_DXC_BUILD_FROM_SOURCE: ${{ inputs.os == 'macos' && '-DSLANG_DXC_BUILD_FROM_SOURCE=OFF' || '' }}
-      # Whether this matrix entry can *run* what it builds. Both steps that execute a
-      # built binary are gated on it, so the platform exclusions live in one place
-      # rather than being repeated in each `if:` and having to be kept in lockstep by
-      # hand. The build step deliberately does not use this: cross-compiled entries
-      # still build, they just cannot run the result.
-      #
-      # Clause by clause, each excludes one case:
-      #   linux_only / windows_only      entry applies to one OS; skip on the others
-      #   container_only                 entry is only meaningful in the container job
-      #   skip_linux_aarch64             entry is unsupported on linux aarch64
-      #   !(windows && arch != '')       windows-aarch64 cross-compiles on an x64
-      #                                  runner and cannot execute what it builds
-      SLANG_CI_CAN_RUN_BUILT_BINARY: ${{ (matrix.linux_only != 'true' || inputs.os == 'linux') && (matrix.windows_only != 'true' || inputs.os == 'windows') && matrix.container_only != 'true' && (matrix.skip_linux_aarch64 != 'true' || inputs.os != 'linux' || inputs.platform != 'aarch64') && !(inputs.os == 'windows' && inputs.arch != '') }}
+      # Whether this matrix entry applies to this runner. This job only runs on
+      # Linux, so the one exclusion is an entry that is only for Windows.
+      SHOULD_BUILD: ${{ matrix.windows_only != 'true' }}
+
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
@@ -137,50 +109,30 @@ jobs:
           fetch-depth: "250"
           fetch-tags: true
 
-      - name: Setup
-        uses: ./.github/actions/common-setup
-        with:
-          os: ${{ inputs.os }}
-          compiler: ${{ inputs.compiler }}
-          platform: ${{ inputs.platform }}
-          config: ${{ inputs.config }}
-          build-llvm: false
-
-      - name: Build generators (host architecture, for cross-compilation)
-        if: inputs.os == 'windows' && inputs.arch != ''
+      - name: Configure Git safe directory
         run: |
-          cmake --workflow --preset generators --fresh
-          mkdir build-platform-generators
-          cmake --install build --config Release --component generators \
-            --prefix build-platform-generators
+          # RUNNER_TEMP is GitHub Actions' job-local temporary directory.
+          if [[ -n "${RUNNER_TEMP:-}" && -d "$RUNNER_TEMP" && -w "$RUNNER_TEMP" ]]; then
+            git_config_dir="$RUNNER_TEMP"
+          else
+            git_config_dir="/tmp"
+          fi
+          git_config_global="$git_config_dir/gitconfig"
+          echo "GIT_CONFIG_GLOBAL=$git_config_global" >> "$GITHUB_ENV"
+          GIT_CONFIG_GLOBAL="$git_config_global" git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Set up MSVC cross-compilation
-        if: inputs.os == 'windows' && inputs.arch != ''
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
-        # msvc-dev-cmd has no Node 24 release yet (upstream ilammy/msvc-dev-cmd#105);
-        # run its node20 bundle on the node24 runtime. This restates the
-        # deprecation annotation ("forced to run on Node.js 24") rather than
-        # silencing it — the point is to exercise the runtime that survives the
-        # retirement, so a break surfaces now instead of when Node 20 is removed.
-        env:
-          FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-        with:
-          arch: ${{ inputs.arch }}
-
-      - name: Install system apt packages
-        if: matrix.apt_packages != '' && inputs.os == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.apt_packages }}
-
-      - name: Install system Homebrew packages
-        if: matrix.brew_packages != '' && inputs.os == 'macos'
-        env:
-          BREW_PACKAGES: ${{ matrix.brew_packages }}
+      - name: Set environment variables
         run: |
-          read -r -a packages <<< "$BREW_PACKAGES"
-          brew install "${packages[@]}"
+          echo "CC=gcc" >> $GITHUB_ENV
+          echo "CXX=g++" >> $GITHUB_ENV
+          if [[ "${{ inputs.config }}" == "release" ]]; then
+            echo "cmake_config=Release" >> $GITHUB_ENV
+          else
+            echo "cmake_config=Debug" >> $GITHUB_ENV
+          fi
 
       - name: Configure CMake (${{ matrix.option }})
-        if: (matrix.linux_only != 'true' || inputs.os == 'linux') && (matrix.windows_only != 'true' || inputs.os == 'windows') && matrix.container_only != 'true' && (matrix.skip_linux_aarch64 != 'true' || inputs.os != 'linux' || inputs.platform != 'aarch64')
+        if: env.SHOULD_BUILD == 'true'
         run: |
           option="${{ matrix.option }}"
           value="${{ matrix.value }}"
@@ -203,7 +155,6 @@ jobs:
               cmake --preset default --fresh \
                 -DSLANG_SLANG_LLVM_FLAVOR=DISABLE \
                 -DSLANG_USE_SCCACHE=OFF \
-                $SLANG_CI_DXC_BUILD_FROM_SOURCE \
                 -LA \
               | sed -n -E "s/^${option}:(BOOL|STRING)=//p" \
               | tr '[:upper:]' '[:lower:]'
@@ -217,73 +168,63 @@ jobs:
             rm -fr build
           fi
 
-          # When cross-compiling (arch set), generators were pre-built for the
-          # host architecture and installed to build-platform-generators/.
-          generators_path=""
-          if [[ -n "${{ inputs.arch }}" ]]; then
-            generators_path="-DSLANG_GENERATORS_PATH=build-platform-generators/bin"
-          fi
-
           # SLANG_USE_SCCACHE=OFF prevents the env-var auto-activation path in
           # CMakeLists.txt from silently enabling sccache and polluting the
           # shared cache with objects built under non-default CMake options.
-          if [[ -n "${{ inputs.buildtool }}" ]]; then
-            cmake --fresh \
-              -G "${{ inputs.buildtool }}" \
-              -B build \
-              -DSLANG_SLANG_LLVM_FLAVOR=DISABLE \
-              -DSLANG_USE_SCCACHE=OFF \
-              -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
-              $generators_path \
-              $SLANG_CI_DXC_BUILD_FROM_SOURCE \
-              "-D${option}=${value}" \
-              ${{ matrix.extra_cmake_flags || '' }}
-          else
-            cmake --preset default --fresh \
-              -DSLANG_SLANG_LLVM_FLAVOR=DISABLE \
-              -DSLANG_USE_SCCACHE=OFF \
-              -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
-              $generators_path \
-              $SLANG_CI_DXC_BUILD_FROM_SOURCE \
-              "-D${option}=${value}" \
-              ${{ matrix.extra_cmake_flags || '' }}
-          fi
+          cmake --preset default --fresh \
+            -DSLANG_SLANG_LLVM_FLAVOR=DISABLE \
+            -DSLANG_USE_SCCACHE=OFF \
+            -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
+            "-D${option}=${value}" \
+            ${{ matrix.extra_cmake_flags || '' }}
 
       - name: Build Slang (${{ matrix.option }})
-        if: (matrix.linux_only != 'true' || inputs.os == 'linux') && (matrix.windows_only != 'true' || inputs.os == 'windows') && matrix.container_only != 'true' && (matrix.skip_linux_aarch64 != 'true' || inputs.os != 'linux' || inputs.platform != 'aarch64')
+        if: env.SHOULD_BUILD == 'true'
+        env:
+          # Suppress LeakSanitizer exit-code so build tools (e.g. slang-fiddle)
+          # don't abort the build when ASAN is enabled. No-op for other options.
+          ASAN_OPTIONS: detect_leaks=0
         run: cmake --build build --config "$cmake_config"
 
-      # slang-static-unit-test only exists when SLANG_LIB_TYPE=STATIC, which is
-      # exactly this matrix entry. Runnability -- the windows-aarch64 entries
-      # cross-compile on an x64 runner and cannot execute what they build -- is
-      # handled by the shared predicate, which the slangc version check below uses
-      # too.
-      # Gated on the option's *value*, not only its name: the target is defined for
-      # SLANG_LIB_TYPE=STATIC and does not exist for SHARED. Testing the name alone
-      # happens to work while the matrix carries a single STATIC entry, and would turn
-      # a future SHARED entry into a spurious "expected slang-static-unit-test at ..."
-      # job failure rather than a skipped step.
+      # Run CPack on the build tree, so that an option set to its non-default
+      # value cannot break packaging. `cmake --install` can work while CPack
+      # fails (for example, a component with no files, or a missing install
+      # rule), and only the release workflow would find it. We make a ZIP
+      # archive (enough for a test; the release workflow makes ZIP and TGZ)
+      # and check that it exists and is not empty.
+      - name: Package Slang with CPack (${{ matrix.option }})
+        if: env.SHOULD_BUILD == 'true'
+        run: |
+          rm -rf cpack-out
+          cpack --config build/CPackConfig.cmake -C "$cmake_config" \
+            -G ZIP -B cpack-out
+          archive=$(find cpack-out -maxdepth 1 -name '*.zip' | head -n1)
+          if [[ -z "$archive" || ! -s "$archive" ]]; then
+            echo "ERROR: CPack did not produce a non-empty ZIP archive"
+            ls -la cpack-out || true
+            exit 1
+          fi
+          echo "CPack produced: $archive"
+          ls -la "$archive"
+
+      # slang-static-unit-test is defined only for SLANG_LIB_TYPE=STATIC, so gate on
+      # the option's value rather than its name alone -- a future SHARED entry in the
+      # sweep would otherwise reach the step and fail it for a missing binary.
       - name: Run slang-static-unit-test (${{ matrix.option }})
         if: >-
           matrix.option == 'SLANG_LIB_TYPE' && matrix.value == 'STATIC' &&
-          env.SLANG_CI_CAN_RUN_BUILT_BINARY == 'true'
+          env.SHOULD_BUILD == 'true'
         run: |
-          # RUNNER_OS is provided by the runner, so nothing from the workflow
-          # inputs is interpolated into this script.
-          if [[ "$RUNNER_OS" == "Windows" ]]; then
-            test_path="$bin_dir/slang-static-unit-test.exe"
-          else
-            test_path="$bin_dir/slang-static-unit-test"
-          fi
+          test_path="build/$cmake_config/bin/slang-static-unit-test"
           if [[ ! -f "$test_path" ]]; then
             echo "ERROR: expected slang-static-unit-test at $test_path"
-            ls -la "$bin_dir" || true
+            ls -la "build/$cmake_config/bin" || true
             exit 1
           fi
           "$test_path"
 
       - name: Verify slangc version (${{ matrix.option }})
-        if: env.SLANG_CI_CAN_RUN_BUILT_BINARY == 'true'
+        if: env.SHOULD_BUILD == 'true'
         run: |
           slangc_enabled=$(
             sed -n 's/^SLANG_ENABLE_SLANGC:[^=]*=//p' build/CMakeCache.txt \
@@ -301,11 +242,9 @@ jobs:
               ;;
           esac
 
-          if [[ "${{ inputs.os }}" == "windows" ]]; then
-            slangc_path="$bin_dir/slangc.exe"
-          else
-            slangc_path="$bin_dir/slangc"
-          fi
+          slangc_path="build/$cmake_config/bin/slangc"
+          bin_dir="$PWD/build/$cmake_config/bin"
+          lib_dir="$PWD/build/$cmake_config/lib"
 
           if [[ ! -f "$slangc_path" ]]; then
             echo "ERROR: expected slangc at $slangc_path"
@@ -315,11 +254,7 @@ jobs:
 
           export PATH="$bin_dir:$PATH"
           if [[ -d "$lib_dir" ]]; then
-            if [[ "${{ inputs.os }}" == "macos" ]]; then
-              export DYLD_LIBRARY_PATH="$lib_dir:${DYLD_LIBRARY_PATH:-}"
-            else
-              export LD_LIBRARY_PATH="$lib_dir:${LD_LIBRARY_PATH:-}"
-            fi
+            export LD_LIBRARY_PATH="$lib_dir:${LD_LIBRARY_PATH:-}"
           fi
 
           "$slangc_path" -v
@@ -333,7 +268,7 @@ jobs:
       # succeed while silently omitting slangTargets.cmake, and that only
       # surfaces when a downstream calls find_package(slang). See issue #11359.
       - name: Install Slang and verify find_package (${{ matrix.option }})
-        if: matrix.install_test == 'true' && (matrix.linux_only != 'true' || inputs.os == 'linux') && (matrix.windows_only != 'true' || inputs.os == 'windows') && matrix.container_only != 'true' && (matrix.skip_linux_aarch64 != 'true' || inputs.os != 'linux' || inputs.platform != 'aarch64')
+        if: matrix.install_test == 'true' && env.SHOULD_BUILD == 'true'
         run: |
           cmake --install build --config "$cmake_config" --prefix install
           # The monolithic standard-module library must be installed *in place of*
@@ -381,25 +316,21 @@ jobs:
       # file checks above prove presence/absence but cannot catch an incomplete
       # payload, an export mismatch, or a decompression failure; this does. The
       # negative case removes the library and requires the same import to fail,
-      # proving the library (not a stray loose file) was the source.
+      # proving the library (not a stray loose file) was the source. This
+      # container is native x86_64 Linux, so the built compiler always runs.
       - name: Verify monolithic library import at runtime (${{ matrix.option }})
-        if: matrix.option == 'SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY' && env.SLANG_CI_CAN_RUN_BUILT_BINARY == 'true'
+        if: matrix.option == 'SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY'
         run: |
-          if [ "${{ inputs.os }}" = "windows" ]; then
-            slangc="install/bin/slangc.exe"
-          else
-            slangc="install/bin/slangc"
-          fi
+          slangc="install/bin/slangc"
           export PATH="$PWD/install/bin:$PATH"
           export LD_LIBRARY_PATH="$PWD/install/lib:$PWD/install/bin:${LD_LIBRARY_PATH:-}"
-          export DYLD_LIBRARY_PATH="$PWD/install/lib:$PWD/install/bin:${DYLD_LIBRARY_PATH:-}"
           shader="tests/functional/numerics-interoperability.slang"
           args=(-target hlsl -entry computeMain -stage compute -experimental-feature)
 
           echo "== positive: standard-module import must succeed through the installed library =="
           "$slangc" "$shader" "${args[@]}" -o "$RUNNER_TEMP/monolithic-positive.hlsl"
 
-          lib=$(find install \( -name 'slang-standard-modules*.dll' -o -name 'libslang-standard-modules*.so' -o -name 'libslang-standard-modules*.dylib' \) | head -n1)
+          lib=$(find install -name 'libslang-standard-modules*.so' | head -n1)
           if [ -z "$lib" ]; then
             echo "ERROR: could not locate the installed monolithic library for the negative test"
             exit 1

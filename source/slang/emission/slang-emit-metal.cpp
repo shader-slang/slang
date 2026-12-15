@@ -931,15 +931,10 @@ bool MetalSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inO
             m_extensionTracker->requireLogging();
             m_writer->emit("os_log_default.log(");
             emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
-            if (inst->getOperandCount() > 1)
+            for (UInt i = 1; i < inst->getOperandCount(); i++)
             {
-                List<IRInst*> args;
-                collectFlattenedVariadicOperands(inst, 1, args);
-                for (auto arg : args)
-                {
-                    m_writer->emit(", ");
-                    emitOperand(arg, getInfo(EmitOp::General));
-                }
+                m_writer->emit(", ");
+                emitOperand(inst->getOperand(i), getInfo(EmitOp::General));
             }
             m_writer->emit(")");
             return true;

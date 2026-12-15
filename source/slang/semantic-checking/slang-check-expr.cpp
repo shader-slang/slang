@@ -5811,6 +5811,28 @@ struct LambdaCaptureVisitor : ModifyingExprVisitor<LambdaCaptureVisitor>
             }
             SLANG_ASSERT(exprIn->type.type);
             capturedVarDecl->type.type = exprIn->type.type;
+
+            // Consider `let product = getMaker().make(1); let fn = (int x) => product.getId();`,
+            // where `getMaker()` returns a value of an interface type, and the type of `product`
+            // is the associated type `Product` of the concrete type inside that value. The
+            // lambda captures `product` in a field of its struct, and the type of a field
+            // cannot depend on a value that only the enclosing function computes, so we
+            // diagnose the capture and give the field the error type.
+            if (auto openedType = findOpenedExistentialType(capturedVarDecl->type.type))
+            {
+                if (sink)
+                {
+                    // When a lambda expression nested in this one captures the variable, the
+                    // checker synthesizes the reference that passes the variable on to it.
+                    // That reference has no location, so we point at this lambda expression.
+                    sink->diagnose(Diagnostics::LambdaCaptureTypeDependsOnInterfaceValue{
+                        .decl = srcDecl,
+                        .interfaceType = openedType->getOriginalInterfaceType(),
+                        .expr = exprIn->loc.isValid() ? exprIn : lambdaExpr});
+                }
+                capturedVarDecl->type.type = astBuilder->getErrorType();
+            }
+
             mapSrcDeclToCapturedDecl->add(srcDecl, capturedVarDecl);
             lambdaDecl->addMember(capturedVarDecl);
 
@@ -5833,7 +5855,12 @@ struct LambdaCaptureVisitor : ModifyingExprVisitor<LambdaCaptureVisitor>
         auto resultMemberExpr = astBuilder->create<MemberExpr>();
         resultMemberExpr->declRef = capturedVarDecl;
         resultMemberExpr->baseExpression = thisLambdaExpr;
+
+        // A reference to the captured variable has the type of its field. That is the error
+        // type when we diagnosed the capture above, so the expressions that use the reference
+        // get no diagnostic of their own.
         resultMemberExpr->type = exprIn->type;
+        resultMemberExpr->type.type = capturedVarDecl->type.type;
         resultMemberExpr->loc = exprIn->loc;
         resultMemberExpr->type.isLeftValue = false;
         resultMemberExpr->checked = true;
@@ -8951,6 +8978,21 @@ Expr* SemanticsExprVisitor::visitLambdaExpr(LambdaExpr* lambdaExpr)
     // If the lambda has no return type, we will set it to `void`.
     if (!funcDecl->returnType.type)
         funcDecl->returnType.type = m_astBuilder->getVoidType();
+
+    // Consider `(int id) => getMaker().make(id)`, where `getMaker()` returns a value of an
+    // interface type, and `make` returns the associated type `Product` of the concrete type
+    // inside that value. The result type is part of the type of the function that we
+    // synthesize for the lambda expression, and an argument of the `IFunc` interface that its
+    // struct implements below, so it cannot depend on a value that only the body of the lambda
+    // expression computes. We diagnose it here, before the interface and its synthesized
+    // witness copy the type.
+    if (auto openedType = findOpenedExistentialType(funcDecl->returnType.type))
+    {
+        getSink()->diagnose(Diagnostics::LambdaResultTypeDependsOnInterfaceValue{
+            .interfaceType = openedType->getOriginalInterfaceType(),
+            .expr = lambdaExpr});
+        funcDecl->returnType.type = m_astBuilder->getErrorType();
+    }
 
     synthesizer.popScope();
     synthesizer.popScope();

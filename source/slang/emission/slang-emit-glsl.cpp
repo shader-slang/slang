@@ -2845,15 +2845,10 @@ bool GLSLSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOu
             m_glslExtensionTracker->requireExtension(toSlice("GL_EXT_debug_printf"));
             m_writer->emit("debugPrintfEXT(");
             emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
-            if (inst->getOperandCount() > 1)
+            for (UInt i = 1; i < inst->getOperandCount(); i++)
             {
-                List<IRInst*> args;
-                collectFlattenedVariadicOperands(inst, 1, args);
-                for (auto arg : args)
-                {
-                    m_writer->emit(", ");
-                    emitOperand(arg, getInfo(EmitOp::General));
-                }
+                m_writer->emit(", ");
+                emitOperand(inst->getOperand(i), getInfo(EmitOp::General));
             }
             m_writer->emit(")");
             return true;
@@ -2871,13 +2866,11 @@ bool GLSLSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOu
             }
             m_glslExtensionTracker->requireExtension(toSlice("GL_EXT_shader_abort"));
 
-            List<IRInst*> args;
-            collectFlattenedVariadicOperands(inst, 1, args);
-
             m_writer->emit("abortEXT(");
             emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
-            for (auto arg : args)
+            for (UInt i = 1; i < inst->getOperandCount(); i++)
             {
+                auto arg = inst->getOperand(i);
                 m_writer->emit(", ");
 
                 IRVectorType* vectorType = as<IRVectorType>(arg->getDataType());

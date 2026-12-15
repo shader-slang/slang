@@ -7344,6 +7344,23 @@ static bool peekTypeName(Parser* parser)
     return isTypeName(parser, name);
 }
 
+/// Return true if the statement at the next token is a `new` expression, such as
+/// `new Guard(1).run();`, and not a declaration whose type is named `new`, such as `new x;`.
+static bool peekNewExprStmt(Parser* parser)
+{
+    if (!parser->LookAheadToken("new") || !parser->LookAheadToken(TokenType::Identifier, 1))
+        return false;
+
+    // Because `new` is a contextual keyword, we tell the two forms apart by the token after
+    // the identifier. The callee of a `new` expression continues with `(`, `<`, `.` or `::`,
+    // and none of them can follow the name that a statement declares: `(` and `<` after a
+    // name declare a function, which a statement cannot do. `new Empty;` remains a
+    // declaration, because only the meaning of `new` could tell it from `new x;`.
+    return parser->LookAheadToken(TokenType::LParent, 2) ||
+           parser->LookAheadToken(TokenType::OpLess, 2) ||
+           parser->LookAheadToken(TokenType::Dot, 2) || parser->LookAheadToken(TokenType::Scope, 2);
+}
+
 Stmt* parseCompileTimeForStmt(Parser* parser)
 {
     ScopeDecl* scopeDecl = parser->astBuilder->create<ScopeDecl>();
@@ -7485,7 +7502,7 @@ Stmt* Parser::ParseStatement(Stmt* parentStmt, AllowCaseDefaultStatements allowC
     {
         statement = ParseDeferStatement();
     }
-    else if (LookAheadToken("try"))
+    else if (LookAheadToken("try") || peekNewExprStmt(this))
     {
         statement = ParseExpressionStatement();
     }
@@ -9975,9 +9992,33 @@ static Expr* parseAtomicExpr(Parser* parser)
     }
 }
 
-static Expr* parsePostfixExpr(Parser* parser)
+/// Parse the argument list of a call, from `(` through `)`, into `invokeExpr`.
+static void parseCallArguments(Parser* parser, InvokeExpr* invokeExpr)
 {
-    auto expr = parseAtomicExpr(parser);
+    auto lParen = parser->ReadToken(TokenType::LParent);
+    ScopedGenericDepthReset genericDepthScope(parser);
+    invokeExpr->argumentDelimeterLocs.add(lParen.getLoc());
+    while (!parser->tokenReader.isAtEnd())
+    {
+        if (!parser->LookAheadToken(TokenType::RParent))
+            invokeExpr->arguments.add(parser->ParseArgExpr());
+        else
+        {
+            break;
+        }
+        if (!parser->LookAheadToken(TokenType::Comma))
+            break;
+        auto comma = parser->ReadToken(TokenType::Comma);
+        invokeExpr->argumentDelimeterLocs.add(comma.getLoc());
+    }
+    auto rParen = parser->ReadToken(TokenType::RParent);
+    invokeExpr->argumentDelimeterLocs.add(rParen.getLoc());
+}
+
+/// Parse the postfix operators that follow `expr`, such as `.member`, `[index]` and `(args)`.
+/// With `stopBeforeCall`, the result ends before the first argument list.
+static Expr* parsePostfixExprSuffix(Parser* parser, Expr* expr, bool stopBeforeCall)
+{
     for (;;)
     {
         auto nextTokenType = peekTokenType(parser);
@@ -10030,27 +10071,13 @@ static Expr* parsePostfixExpr(Parser* parser)
         // Call operation `f(x)`
         case TokenType::LParent:
             {
+                if (stopBeforeCall)
+                    return expr;
+
                 InvokeExpr* invokeExpr = parser->astBuilder->create<InvokeExpr>();
                 invokeExpr->functionExpr = expr;
                 parser->FillPosition(invokeExpr);
-                auto lParen = parser->ReadToken(TokenType::LParent);
-                ScopedGenericDepthReset genericDepthScope(parser);
-                invokeExpr->argumentDelimeterLocs.add(lParen.getLoc());
-                while (!parser->tokenReader.isAtEnd())
-                {
-                    if (!parser->LookAheadToken(TokenType::RParent))
-                        invokeExpr->arguments.add(parser->ParseArgExpr());
-                    else
-                    {
-                        break;
-                    }
-                    if (!parser->LookAheadToken(TokenType::Comma))
-                        break;
-                    auto comma = parser->ReadToken(TokenType::Comma);
-                    invokeExpr->argumentDelimeterLocs.add(comma.getLoc());
-                }
-                auto rParen = parser->ReadToken(TokenType::RParent);
-                invokeExpr->argumentDelimeterLocs.add(rParen.getLoc());
+                parseCallArguments(parser, invokeExpr);
                 expr = invokeExpr;
             }
             break;
@@ -10124,6 +10151,11 @@ static Expr* parsePostfixExpr(Parser* parser)
             break;
         }
     }
+}
+
+static Expr* parsePostfixExpr(Parser* parser)
+{
+    return parsePostfixExprSuffix(parser, parseAtomicExpr(parser), false);
 }
 
 static IntegerLiteralValue _foldIntegerPrefixOp(TokenType tokenType, IntegerLiteralValue value)
@@ -10544,6 +10576,28 @@ static Expr* parseEachExpr(Parser* parser, SourceLoc loc)
     return eachExpr;
 }
 
+/// Parse a `new` expression whose `new` keyword, at `loc`, has already been consumed.
+static Expr* parseNewExpr(Parser* parser, SourceLoc loc)
+{
+    NewExpr* newExpr = parser->astBuilder->create<NewExpr>();
+    newExpr->loc = loc;
+
+    // The callee ends before the first argument list, which holds the constructor arguments.
+    // In `new Guard(4).getId()`, the callee is `Guard`, and the caller applies `.getId()` to
+    // the new object.
+    newExpr->functionExpr = parsePostfixExprSuffix(parser, parseAtomicExpr(parser), true);
+    if (parser->LookAheadToken(TokenType::LParent))
+    {
+        parseCallArguments(parser, newExpr);
+    }
+    else if (!as<VarExpr>(newExpr->functionExpr) && !as<GenericAppExpr>(newExpr->functionExpr))
+    {
+        parser->diagnose(Diagnostics::SyntaxError{.location = newExpr->loc});
+        newExpr->functionExpr = parser->astBuilder->create<IncompleteExpr>();
+    }
+    return newExpr;
+}
+
 // Check if a specific contextual keyword is available and not shadowed by user-defined decls.
 static bool isKeywordAvailable(Parser* parser, const char* keyword)
 {
@@ -10580,25 +10634,7 @@ static Expr* parsePrefixExpr(Parser* parser)
             auto tokenLoc = peekToken(parser).getLoc();
             if (AdvanceIf(parser, "new"))
             {
-                NewExpr* newExpr = parser->astBuilder->create<NewExpr>();
-                newExpr->loc = tokenLoc;
-                auto subExpr = parsePostfixExpr(parser);
-                if (as<VarExpr>(subExpr) || as<GenericAppExpr>(subExpr))
-                {
-                    newExpr->functionExpr = subExpr;
-                }
-                else if (auto invokeExpr = as<InvokeExpr>(subExpr))
-                {
-                    newExpr->functionExpr = invokeExpr->functionExpr;
-                    newExpr->arguments = invokeExpr->arguments;
-                    newExpr->argumentDelimeterLocs = invokeExpr->argumentDelimeterLocs;
-                }
-                else
-                {
-                    parser->diagnose(Diagnostics::SyntaxError{.location = newExpr->loc});
-                    newExpr->functionExpr = parser->astBuilder->create<IncompleteExpr>();
-                }
-                return newExpr;
+                return parsePostfixExprSuffix(parser, parseNewExpr(parser, tokenLoc), false);
             }
             else if (AdvanceIf(parser, "spirv_asm"))
             {
