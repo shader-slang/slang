@@ -15960,7 +15960,7 @@ static void lowerEntryPointShader64BitIndexingRequirement(
 {
     // Membership in any target alternative is sufficient. `implies()` would require the atom
     // in every alternative and miss functions that support other targets as well as SPIR-V.
-    for (auto atomSet : caps.getAtomSets())
+    for (const auto& atomSet : caps.getAtomSets())
     {
         for (auto atomVal : atomSet)
         {
@@ -17330,7 +17330,7 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
         SLANG_RELEASE_ASSERT(entryPointLayout->inferredCapabilityRequirements);
         CapabilitySet set{entryPointLayout->inferredCapabilityRequirements};
         lowerEntryPointShader64BitIndexingRequirement(builder, irFunc, set);
-        for (auto atomSet : set.getAtomSets())
+        for (const auto& atomSet : set.getAtomSets())
         {
             for (auto atomVal : atomSet)
             {

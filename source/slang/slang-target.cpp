@@ -144,7 +144,7 @@ CapabilitySet TargetRequest::getTargetCaps()
             if (!profileCaps.isEmpty())
             {
                 profileCaps.join(CapabilitySet(CapabilityName::spirv_1_0));
-                for (auto profileCapAtomSet : profileCaps.getAtomSets())
+                for (const auto& profileCapAtomSet : profileCaps.getAtomSets())
                 {
                     for (auto atom : profileCapAtomSet)
                     {
@@ -163,7 +163,7 @@ CapabilitySet TargetRequest::getTargetCaps()
             }
             // If the user specified any SPIR-V extensions in the profile,
             // pull them in.
-            for (auto profileCapAtomSet : profileCaps.getAtomSets())
+            for (const auto& profileCapAtomSet : profileCaps.getAtomSets())
             {
                 for (auto atom : profileCapAtomSet)
                 {

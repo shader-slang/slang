@@ -658,7 +658,7 @@ SlangResult CodeGenContext::compileSourceWithDownstream(
     }
 
     CapabilitySet targetCaps = getTargetCaps();
-    for (auto atomSets : targetCaps.getAtomSets())
+    for (const auto& atomSets : targetCaps.getAtomSets())
     {
         for (auto atomVal : atomSets)
         {

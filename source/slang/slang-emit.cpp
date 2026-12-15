@@ -897,7 +897,7 @@ static void insertMetalTextureFences(IRModule* module)
 // Add DenormPreserve and DenormFlushToZero decorations to all entry point functions
 static void addDenormalModeDecorations(IRModule* irModule, CodeGenContext* codeGenContext)
 {
-    auto optionSet = codeGenContext->getTargetProgram()->getOptionSet();
+    const auto& optionSet = codeGenContext->getTargetProgram()->getOptionSet();
 
     // Only add decorations if we have floating point denormal handling mode options set
     auto denormalModeFp16 = optionSet.getDenormalModeFp16();
@@ -1131,7 +1131,7 @@ Result linkAndOptimizeIR(
     auto target = codeGenContext->getTargetFormat();
     auto targetRequest = codeGenContext->getTargetReq();
     auto targetProgram = codeGenContext->getTargetProgram();
-    auto targetCompilerOptions = targetRequest->getOptionSet();
+    const auto& targetCompilerOptions = targetRequest->getOptionSet();
 
     // Get the artifact desc for the target
     const auto artifactDesc = ArtifactDescUtil::makeDescForCompileTarget(asExternal(target));
@@ -1282,7 +1282,7 @@ Result linkAndOptimizeIR(
     int explicitSpace = -1;
     int bindlessIndex = -1;
     // One option set, read both here and inside the gate below.
-    auto& coverageOpts = codeGenContext->getTargetReq()->getOptionSet();
+    const auto& coverageOpts = codeGenContext->getTargetReq()->getOptionSet();
     {
         if (auto values =
                 coverageOpts.options.tryGetValue(CompilerOptionName::TraceCoverageBinding))
@@ -3726,7 +3726,7 @@ static SlangResult stripDbgSpirvFromArtifact(
 
 static bool shouldRunSPIRVValidation(CodeGenContext* codeGenContext)
 {
-    auto& optionSet = codeGenContext->getTargetProgram()->getOptionSet();
+    const auto& optionSet = codeGenContext->getTargetProgram()->getOptionSet();
 
     // If the user requested to skip validation, or if we are generating an incomplete library
     // containing linkage decorations (Vulkan validation rules doesn't allow this), we skip
@@ -3778,7 +3778,7 @@ static SlangResult createArtifactFromIR(
     }
 
     auto targetRequest = codeGenContext->getTargetReq();
-    auto targetCompilerOptions = targetRequest->getOptionSet();
+    const auto& targetCompilerOptions = targetRequest->getOptionSet();
 
 #if 0
     String optErr;
@@ -4021,7 +4021,7 @@ SlangResult emitSPIRVForEntryPointsDirectly(
 
 
     auto targetRequest = codeGenContext->getTargetReq();
-    auto targetCompilerOptions = targetRequest->getOptionSet();
+    const auto& targetCompilerOptions = targetRequest->getOptionSet();
 
     // Create the artifact containing the main SPIRV data, and the debug SPIRV
     // data if requested by the command line arg -separate-debug-info.

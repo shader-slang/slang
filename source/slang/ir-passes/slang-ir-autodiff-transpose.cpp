@@ -2839,9 +2839,9 @@ struct DiffTransposePass
                 gradient.fwdGradInst));
         }
 
-        for (auto pair : bucketedGradients)
+        for (const auto& pair : bucketedGradients)
         {
-            auto subGrads = pair.value;
+            const auto& subGrads = pair.value;
 
             auto primalType = tryGetPrimalTypeFromDiffInst(subGrads[0].fwdGradInst);
 
@@ -2909,9 +2909,9 @@ struct DiffTransposePass
                 gradient.fwdGradInst));
         }
 
-        for (auto pair : bucketedGradients)
+        for (const auto& pair : bucketedGradients)
         {
-            auto subGrads = pair.value;
+            const auto& subGrads = pair.value;
 
             auto primalType = tryGetPrimalTypeFromDiffInst(subGrads[0].fwdGradInst);
 
