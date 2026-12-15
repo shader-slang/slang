@@ -32,7 +32,10 @@ on:
         default: false
 
 jobs:
-  coverage:
+  Coverage:
+    # The name shows the platform, because the caller runs this job once for
+    # each platform and every run would otherwise show as just "coverage".
+    name: coverage-${{ inputs.os }}-${{ inputs.config }}-${{ inputs.compiler }}-${{ inputs.platform }}
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     # Windows coverage is the long pole: OpenCppCoverage ~2x overhead and
     # /Ob0 build another ~1.2x make the main + record-replay passes ~90
