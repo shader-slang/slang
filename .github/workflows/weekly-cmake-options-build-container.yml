@@ -75,6 +75,10 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      # Whether this matrix entry applies to this runner. This job only runs on
+      # Linux, so the one exclusion is an entry that is only for Windows.
+      SHOULD_BUILD: ${{ matrix.windows_only != 'true' }}
 
     strategy:
       fail-fast: false
@@ -128,7 +132,7 @@ jobs:
           fi
 
       - name: Configure CMake (${{ matrix.option }})
-        if: matrix.windows_only != 'true'
+        if: env.SHOULD_BUILD == 'true'
         run: |
           option="${{ matrix.option }}"
           value="${{ matrix.value }}"
@@ -175,7 +179,7 @@ jobs:
             ${{ matrix.extra_cmake_flags || '' }}
 
       - name: Build Slang (${{ matrix.option }})
-        if: matrix.windows_only != 'true'
+        if: env.SHOULD_BUILD == 'true'
         env:
           # Suppress LeakSanitizer exit-code so build tools (e.g. slang-fiddle)
           # don't abort the build when ASAN is enabled. No-op for other options.
@@ -189,7 +193,7 @@ jobs:
       # archive (enough for a test; the release workflow makes ZIP and TGZ)
       # and check that it exists and is not empty.
       - name: Package Slang with CPack (${{ matrix.option }})
-        if: matrix.windows_only != 'true'
+        if: env.SHOULD_BUILD == 'true'
         run: |
           rm -rf cpack-out
           cpack --config build/CPackConfig.cmake -C "$cmake_config" \
@@ -209,7 +213,7 @@ jobs:
       - name: Run slang-static-unit-test (${{ matrix.option }})
         if: >-
           matrix.option == 'SLANG_LIB_TYPE' && matrix.value == 'STATIC' &&
-          matrix.windows_only != 'true'
+          env.SHOULD_BUILD == 'true'
         run: |
           test_path="build/$cmake_config/bin/slang-static-unit-test"
           if [[ ! -f "$test_path" ]]; then
@@ -220,7 +224,7 @@ jobs:
           "$test_path"
 
       - name: Verify slangc version (${{ matrix.option }})
-        if: matrix.windows_only != 'true'
+        if: env.SHOULD_BUILD == 'true'
         run: |
           slangc_enabled=$(
             sed -n 's/^SLANG_ENABLE_SLANGC:[^=]*=//p' build/CMakeCache.txt \
@@ -264,7 +268,7 @@ jobs:
       # succeed while silently omitting slangTargets.cmake, and that only
       # surfaces when a downstream calls find_package(slang). See issue #11359.
       - name: Install Slang and verify find_package (${{ matrix.option }})
-        if: matrix.install_test == 'true' && matrix.windows_only != 'true'
+        if: matrix.install_test == 'true' && env.SHOULD_BUILD == 'true'
         run: |
           cmake --install build --config "$cmake_config" --prefix install
           # The monolithic standard-module library must be installed *in place of*
