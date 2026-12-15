@@ -2,8 +2,8 @@
 Experimental containers for host code.
 
 A container of this module is a value, like a value of a builtin type: a copy of a container has
-its own elements, and a change to either leaves the other alone. A copy takes constant time,
-because the copies share one array on the heap until one of them is changed.
+its own elements, and modifying either leaves the other alone. A copy takes constant time,
+because the copies share one array on the heap until one of them is modified.
 
 @remarks Importers must enable experimental features. The containers keep their elements on the
 heap, which only host C++ code has today, so every container requires the capability
@@ -12,10 +12,13 @@ heap, which only host C++ code has today, so every container requires the capabi
 [ExperimentalModule]
 module collections;
 
-/// A list of `T` that grows as elements are added.
+/// A list of `T` that grows as elements are appended.
 ///
-/// An index is valid when it is at least zero and below `getCount()`. An operation that takes
-/// an index does not check it.
+/// An *index* of a list is at least zero and less than `count`.
+///
+/// @remarks An operation whose comment says that it requires a condition does not check the
+/// condition, and the behavior of a program that performs the operation without the condition
+/// being true is undefined. An operation whose comment names no requirement has none.
 [require(cpu_host_cpp)]
 public struct ArrayList<T> : IRWArray<T>
 {
@@ -29,31 +32,53 @@ public struct ArrayList<T> : IRWArray<T>
     /// Create an empty list.
     public __init() {}
 
-    /// Return the number of elements.
-    public int getCount() { return _count; }
-
-    /// Return the number of elements that the list holds before it allocates a larger array.
-    public int getCapacity()
+    /// The number of elements.
+    public property int count
     {
-        if (let buffer = _buffer)
-            return buffer.getCount();
-        return 0;
+        get { return _count; }
     }
 
-    /// The element at `index`.
+    /// Return `count`. `IRWArray<T>` declares this method, and the list has it so that generic
+    /// code for arrays accepts a list.
+    public int getCount() { return _count; }
+
+    /// The number of elements that the list holds before `append` or `insert` allocates a
+    /// larger array. It is at least `count`.
+    public property int capacity
+    {
+        get
+        {
+            if (let buffer = _buffer)
+                return buffer.getCount();
+            return 0;
+        }
+    }
+
+    /// The element at `index`. Requires `index` to be an index of the list.
+    ///
+    /// Reading gives a copy of the element. An assignment to the element or to a part of it,
+    /// a `[mutating]` method that is called on it, and a `ref` or `inout` parameter that it is
+    /// passed to modify the element inside the list. Such an operation requires that, until it
+    /// completes, the program does not copy the list, assign to it, or call a `[mutating]`
+    /// method on it.
     public __subscript(int index) -> T
     {
         get { return _buffer.value[index]; }
-        set
+
+        // The subscript has no `set` accessor, because the compiler prefers `set` to `ref`
+        // where both exist: `rows[i].append(7)` would then read the row, append to the copy,
+        // which copies its elements, and write the copy back.
+        [mutating]
+        ref
         {
             _makeUniqueWithCapacity(_count);
-            _buffer.value[index] = newValue;
+            return _buffer.value[index];
         }
     }
 
     /// Add `value` after the last element.
     [mutating]
-    public void add(T value)
+    public void append(T value)
     {
         _makeUniqueWithCapacity(_count + 1);
         _buffer.value[_count] = value;
@@ -61,7 +86,7 @@ public struct ArrayList<T> : IRWArray<T>
     }
 
     /// Insert `value` before the element at `index`, or after the last element when `index`
-    /// is `getCount()`.
+    /// is `count`. Requires `index` to be at least zero and at most `count`.
     [mutating]
     public void insert(int index, T value)
     {
@@ -73,7 +98,7 @@ public struct ArrayList<T> : IRWArray<T>
         _count++;
     }
 
-    /// Remove the last element and return it. The list must not be empty.
+    /// Remove the last element and return it. Requires the list not to be empty.
     [mutating]
     public T removeLast()
     {
@@ -83,6 +108,7 @@ public struct ArrayList<T> : IRWArray<T>
     }
 
     /// Remove the element at `index` and return it. The elements after it move down by one.
+    /// Requires `index` to be an index of the list.
     [mutating]
     public T removeAt(int index)
     {
@@ -101,8 +127,8 @@ public struct ArrayList<T> : IRWArray<T>
     {
         if (__isUniquelyReferenced(_buffer))
         {
-            // The list keeps its array for the elements that are added next, and the elements
-            // give up what they held.
+            // The list keeps its array for the elements that are appended next, and the
+            // elements give up what they held.
             let buffer = _buffer.value;
             for (int i = 0; i < _count; i++)
                 buffer.take(i);
@@ -115,37 +141,39 @@ public struct ArrayList<T> : IRWArray<T>
         _count = 0;
     }
 
-    /// Make room for at least `capacity` elements. Adding elements until the list holds
-    /// `capacity` of them then allocates no array, as long as the list is not copied in between.
+    /// Make room for at least `minimumCapacity` elements. Appending elements until the list
+    /// holds `minimumCapacity` of them then allocates no array, as long as the list is not
+    /// copied in between.
     [mutating]
-    public void reserve(int capacity)
+    public void reserve(int minimumCapacity)
     {
-        if (capacity > _count)
-            _makeUniqueWithCapacity(capacity);
+        if (minimumCapacity > _count)
+            _makeUniqueWithCapacity(minimumCapacity);
     }
 
     /// Give the list an array that no other list shares and that has room for at least
-    /// `capacity` elements. Every operation that changes an element calls this function first.
+    /// `minimumCapacity` elements. Every operation that modifies an element calls this
+    /// function first.
     [mutating]
-    private void _makeUniqueWithCapacity(int capacity)
+    private void _makeUniqueWithCapacity(int minimumCapacity)
     {
         let isUnique = __isUniquelyReferenced(_buffer);
-        let oldCapacity = getCapacity();
-        if (isUnique && capacity <= oldCapacity)
+        let oldCapacity = capacity;
+        if (isUnique && minimumCapacity <= oldCapacity)
             return;
 
-        // We at least double the capacity when the array is too small, so that adding `n`
-        // elements one at a time moves `O(n)` elements in total. A copy that is made only
+        // We at least double the capacity when the array is too small, so that appending
+        // `n` elements one at a time moves `O(n)` elements in total. A copy that is made only
         // because the array is shared gets the room that was asked for and no more, like a
         // copy that is not deferred.
-        int newCapacity = capacity;
-        if (capacity > oldCapacity)
+        int newCapacity = minimumCapacity;
+        if (minimumCapacity > oldCapacity)
         {
             newCapacity = oldCapacity * 2;
             if (newCapacity < 4)
                 newCapacity = 4;
-            if (newCapacity < capacity)
-                newCapacity = capacity;
+            if (newCapacity < minimumCapacity)
+                newCapacity = minimumCapacity;
         }
 
         let newBuffer = new RuntimeArrayObject<T>(newCapacity);

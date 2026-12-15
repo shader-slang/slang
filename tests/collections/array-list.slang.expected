@@ -5,7 +5,7 @@ standard output = {
 empty:
   counts: 0 0, capacities: 0 0
   live objects: 0
-add:
+append:
   count: 1000, sum: 499500, growths: 9, capacity: 1024
   live objects: 0
 subscript:
@@ -44,6 +44,10 @@ strings:
   live objects: 0
 nested:
   rows: [ 0 ] [ 1 2 ] [ 2 3 4 ], copy: [ 0 8 ] [ 2 9 4 ]
+  live objects: 0
+elements in place:
+  rows: [ 0 7 ] [ 1 7 ] [ 5 ] [ 18 ], capacities: 8 8 8 8
+  list: [ 11 3 ], copy: [ 1 2 ]
   live objects: 0
 field:
   field: [ 4 2 ], snapshot: [ 1 2 3 ]

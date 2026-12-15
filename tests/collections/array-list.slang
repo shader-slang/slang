@@ -40,7 +40,7 @@ struct Entry
 void printInts(ArrayList<int> list)
 {
     printf(" [");
-    for (int i = 0; i < list.getCount(); i++)
+    for (int i = 0; i < list.count; i++)
         printf(" %d", list[i]);
     printf(" ]");
 }
@@ -48,7 +48,7 @@ void printInts(ArrayList<int> list)
 void printNodes(ArrayList<Node> list)
 {
     printf(" [");
-    for (int i = 0; i < list.getCount(); i++)
+    for (int i = 0; i < list.count; i++)
         printf(" %d", list[i].value);
     printf(" ]");
 }
@@ -57,7 +57,7 @@ void printNodes(ArrayList<Node> list)
 int sum(ArrayList<int> list)
 {
     int result = 0;
-    for (int i = 0; i < list.getCount(); i++)
+    for (int i = 0; i < list.count; i++)
         result += list[i];
     return result;
 }
@@ -68,25 +68,25 @@ void testEmpty()
 {
     ArrayList<int> list;
     ArrayList<Node> nodes = ArrayList<Node>();
-    printf("  counts: %d %d, capacities: %d %d\n", list.getCount(), nodes.getCount(),
-        list.getCapacity(), nodes.getCapacity());
+    printf("  counts: %d %d, capacities: %d %d\n", list.count, nodes.count,
+        list.capacity, nodes.capacity);
 }
 
-// The capacity doubles, so adding a thousand elements allocates only a few arrays.
+// The capacity doubles, so appending a thousand elements allocates only a few arrays.
 [noinline]
-void testAdd()
+void testAppend()
 {
     ArrayList<int> list;
     int growths = 0;
     for (int i = 0; i < 1000; i++)
     {
-        let capacity = list.getCapacity();
-        list.add(i);
-        if (list.getCapacity() != capacity)
+        let capacity = list.capacity;
+        list.append(i);
+        if (list.capacity != capacity)
             growths++;
     }
-    printf("  count: %d, sum: %d, growths: %d, capacity: %d\n", list.getCount(), sum(list),
-        growths, list.getCapacity());
+    printf("  count: %d, sum: %d, growths: %d, capacity: %d\n", list.count, sum(list),
+        growths, list.capacity);
 }
 
 [noinline]
@@ -94,7 +94,7 @@ void testSubscript()
 {
     ArrayList<int> list;
     for (int i = 0; i < 4; i++)
-        list.add(i + 1);
+        list.append(i + 1);
     list[1] = 7;
     list[3] += 2;
     printf("  list:");
@@ -127,16 +127,16 @@ void testClear()
 {
     ArrayList<int> list;
     for (int i = 0; i < 5; i++)
-        list.add(i);
+        list.append(i);
     list.clear();
-    printf("  count: %d, capacity: %d\n", list.getCount(), list.getCapacity());
+    printf("  count: %d, capacity: %d\n", list.count, list.capacity);
 
-    list.add(6);
+    list.append(6);
     ArrayList<int> copy = list;
     list.clear();
-    printf("  count: %d, capacity: %d, copy:", list.getCount(), list.getCapacity());
+    printf("  count: %d, capacity: %d, copy:", list.count, list.capacity);
     printInts(copy);
-    list.add(7);
+    list.append(7);
     printf(", list:");
     printInts(list);
     printf(", copy:");
@@ -150,13 +150,13 @@ void testReserve()
 {
     ArrayList<int> list;
     list.reserve(100);
-    printf("  count: %d, capacity: %d", list.getCount(), list.getCapacity());
+    printf("  count: %d, capacity: %d", list.count, list.capacity);
     for (int i = 0; i < 100; i++)
-        list.add(i);
+        list.append(i);
     list.reserve(10);
-    printf(", capacity when full: %d", list.getCapacity());
-    list.add(100);
-    printf(", capacity after one more: %d\n", list.getCapacity());
+    printf(", capacity when full: %d", list.capacity);
+    list.append(100);
+    printf(", capacity after one more: %d\n", list.capacity);
 }
 
 // A write to a list that shares its array with a copy leaves the copy unchanged.
@@ -164,12 +164,12 @@ void testReserve()
 void testCopyOnWrite()
 {
     ArrayList<int> a;
-    a.add(1);
-    a.add(2);
+    a.append(1);
+    a.append(2);
     ArrayList<int> b = a;
     b[0] = 5;
-    b.add(6);
-    a.add(3);
+    b.append(6);
+    a.append(3);
     ArrayList<int> c = a;
     c.removeLast();
     ArrayList<int> d = a;
@@ -178,7 +178,7 @@ void testCopyOnWrite()
     e.removeAt(0);
     ArrayList<int> f = a;
     f.reserve(10);
-    f.add(4);
+    f.append(4);
     printf("  a:");
     printInts(a);
     printf(", b:");
@@ -202,28 +202,28 @@ void testCapacityOfCopy()
     ArrayList<int> a;
     a.reserve(50);
     for (int i = 0; i < 3; i++)
-        a.add(i);
+        a.append(i);
     ArrayList<int> b = a;
     b[0] = 5;
     ArrayList<int> c = a;
-    c.add(6);
+    c.append(6);
     ArrayList<int> d = a;
     d.reserve(20);
-    printf("  capacities: %d %d %d %d\n", a.getCapacity(), b.getCapacity(), c.getCapacity(),
-        d.getCapacity());
+    printf("  capacities: %d %d %d %d\n", a.capacity, b.capacity, c.capacity,
+        d.capacity);
 }
 
 [noinline]
-void addTo(inout ArrayList<int> list, int value)
+void appendTo(inout ArrayList<int> list, int value)
 {
-    list.add(value);
+    list.append(value);
 }
 
 [noinline]
-ArrayList<int> withAdded(ArrayList<int> list, int value)
+ArrayList<int> withAppended(ArrayList<int> list, int value)
 {
     var result = list;
-    result.add(value);
+    result.append(value);
     return result;
 }
 
@@ -231,7 +231,7 @@ ArrayList<int> withAdded(ArrayList<int> list, int value)
 int readAndWrite(ArrayList<int> source, inout ArrayList<int> target)
 {
     target[0] = 9;
-    target.add(8);
+    target.append(8);
     return sum(source);
 }
 
@@ -241,9 +241,9 @@ int readAndWrite(ArrayList<int> source, inout ArrayList<int> target)
 void testParameters()
 {
     ArrayList<int> a;
-    a.add(1);
-    addTo(a, 2);
-    let b = withAdded(a, 3);
+    a.append(1);
+    appendTo(a, 2);
+    let b = withAppended(a, 3);
     let seen = readAndWrite(a, a);
     printf("  a:");
     printInts(a);
@@ -262,11 +262,11 @@ void testWritesInPlace()
     int copies = 0;
     for (int i = 0; i < 8; i++)
     {
-        list.add(list.getCount() + 1);
+        list.append(list.count + 1);
         list[i] = list[i] + sum(list);
         list.insert(0, sum(list));
-        list.add(list.removeAt(0) + list.removeLast());
-        if (list.getCapacity() != 16)
+        list.append(list.removeAt(0) + list.removeLast());
+        if (list.capacity != 16)
             copies++;
     }
     printf("  copies: %d, list:", copies);
@@ -280,7 +280,7 @@ void testNodes()
 {
     ArrayList<Node> a;
     for (int i = 0; i < 5; i++)
-        a.add(new Node(i + 1));
+        a.append(new Node(i + 1));
     let kept = a[1];
     a[1] = new Node(7);
     ArrayList<Node> b = a;
@@ -304,7 +304,7 @@ void testStructElements()
         Entry entry;
         entry.node = new Node(i + 1);
         entry.weight = 10;
-        list.add(entry);
+        list.append(entry);
     }
     var first = list[0];
     first.weight = 20;
@@ -313,7 +313,7 @@ void testStructElements()
     list[2].node = new Node(5);
     let removed = list.removeAt(1);
     printf("  removed: %d %d, left:", removed.node.value, removed.weight);
-    for (int i = 0; i < list.getCount(); i++)
+    for (int i = 0; i < list.count; i++)
         printf(" %d %d", list[i].node.value, list[i].weight);
     printf("\n");
 }
@@ -325,17 +325,17 @@ void testStrings()
 {
     ArrayList<String> list;
     for (int i = 0; i < 20; i++)
-        list.add("element");
+        list.append("element");
     list.insert(0, "first");
     var copy = list;
     copy[1] = "x";
     let removed = list.removeAt(0);
     list.removeLast();
     int length = 0;
-    for (int i = 0; i < list.getCount(); i++)
+    for (int i = 0; i < list.count; i++)
         length += list[i].getLength();
     int copyLength = 0;
-    for (int i = 0; i < copy.getCount(); i++)
+    for (int i = 0; i < copy.count; i++)
         copyLength += copy[i].getLength();
     printf("  lengths: %d %d %d\n", removed.getLength(), length, copyLength);
 }
@@ -349,19 +349,67 @@ void testNested()
     {
         ArrayList<int> row;
         for (int j = 0; j <= i; j++)
-            row.add(i + j);
-        rows.add(row);
+            row.append(i + j);
+        rows.append(row);
     }
     var copy = rows;
-    copy[0].add(8);
+    copy[0].append(8);
     copy[2][1] = 9;
     copy.removeAt(1);
     printf("  rows:");
-    for (int i = 0; i < rows.getCount(); i++)
+    for (int i = 0; i < rows.count; i++)
         printInts(rows[i]);
     printf(", copy:");
-    for (int i = 0; i < copy.getCount(); i++)
+    for (int i = 0; i < copy.count; i++)
         printInts(copy[i]);
+    printf("\n");
+}
+
+[noinline]
+void bump(inout int value)
+{
+    value += 10;
+}
+
+// An element is modified where it is, and not read, modified and written back. A row that was
+// read and written back would share its array with the copy for the time of the write, so the
+// write would give it a new array, and its capacity would no longer be the reserved one.
+[noinline]
+void testElementsInPlace()
+{
+    ArrayList<ArrayList<int>> rows;
+    for (int i = 0; i < 4; i++)
+    {
+        ArrayList<int> row;
+        row.reserve(8);
+        row.append(i);
+        rows.append(row);
+    }
+    rows[0].append(7);          // a `[mutating]` method that is called on an element
+    appendTo(rows[1], 7);       // an element as an `inout` argument
+    rows[2][0] = 5;             // an assignment to an element of an element
+    rows[3][0] += 5;
+    bump(rows[3][0]);
+    printf("  rows:");
+    for (int i = 0; i < rows.count; i++)
+        printInts(rows[i]);
+    printf(", capacities:");
+    for (int i = 0; i < rows.count; i++)
+        printf(" %d", rows[i].capacity);
+    printf("\n");
+
+    // A list that shares its array is given an array of its own before it hands out the
+    // location of an element, so the copy keeps the old elements.
+    ArrayList<int> list;
+    list.append(1);
+    list.append(2);
+    let copy = list;
+    bump(list[0]);
+    list[1] += 1;
+    printf("  list:");
+    printInts(list);
+    printf(", copy:");
+    printInts(copy);
     printf("\n");
 }
 
@@ -378,7 +426,7 @@ void testField()
 {
     let scene = new Scene();
     for (int i = 0; i < 3; i++)
-        scene.nodes.add(new Node(i + 1));
+        scene.nodes.append(new Node(i + 1));
     let snapshot = scene.nodes;
     scene.nodes[0] = new Node(4);
     scene.nodes.removeLast();
@@ -401,7 +449,7 @@ void testInterface()
 {
     ArrayList<int> list;
     for (int i = 0; i < 4; i++)
-        list.add(i + 1);
+        list.append(i + 1);
     let original = list;
     doubleAll(list);
     printf("  doubled:");
@@ -417,7 +465,7 @@ void testGuards()
 {
     ArrayList<Guard> list;
     for (int i = 0; i < 6; i++)
-        list.add(new Guard(i));
+        list.append(new Guard(i));
     printf("  replace 1\n");
     list[1] = new Guard(11);
     printf("  remove the last\n");
@@ -437,8 +485,8 @@ void testGuards()
 void testSharedGuards()
 {
     ArrayList<Guard> list;
-    list.add(new Guard(20));
-    list.add(new Guard(21));
+    list.append(new Guard(20));
+    list.append(new Guard(21));
     {
         ArrayList<Guard> copy = list;
         printf("  clear the first\n");
@@ -456,11 +504,11 @@ void testGrowthOfReferences()
 {
     ArrayList<Node> list;
     for (int i = 0; i < 100; i++)
-        list.add(new Node(i));
+        list.append(new Node(i));
     int result = 0;
-    while (list.getCount() > 50)
+    while (list.count > 50)
         result += list.removeLast().value;
-    for (int i = 0; i < list.getCount(); i++)
+    for (int i = 0; i < list.count; i++)
         result += list[i].value;
     printf("  sum: %d\n", result);
 }
@@ -475,8 +523,8 @@ export __extern_cpp int main()
     printf("empty:\n");
     testEmpty();
     endCase();
-    printf("add:\n");
-    testAdd();
+    printf("append:\n");
+    testAppend();
     endCase();
     printf("subscript:\n");
     testSubscript();
@@ -513,6 +561,9 @@ export __extern_cpp int main()
     endCase();
     printf("nested:\n");
     testNested();
+    endCase();
+    printf("elements in place:\n");
+    testElementsInPlace();
     endCase();
     printf("field:\n");
     testField();
