@@ -4,9 +4,9 @@ name: Nightly
 # place of each of them having its own cron slot.
 #
 # Each step is a reusable-workflow call (`workflow_call`) of a nightly-*.yml
-# file. These files keep their `workflow_dispatch` trigger, so any one of them
+# file, or of release.yml. These files keep their `workflow_dispatch` trigger, so any one of them
 # can still be run alone from the Actions tab, and they keep their other
-# triggers (the glibc release builds still run on a version tag, and
+# triggers (release.yml still runs on a version tag, and
 # nightly-check-doc-gaps.yml still runs on pull requests). Only their `schedule`
 # trigger moved here.
 #
@@ -68,34 +68,27 @@ jobs:
     uses: ./.github/workflows/nightly-slang-sanitizer-test.yml
     secrets: inherit
 
-  # 3.
-  release-linux-glibc-2-27:
+  # 3. The release build of release.yml, without publishing, so that a failure
+  # shows up before the next version tag and not at it.
+  release-build-test:
+    name: Release build test
     needs: [sanitizer]
     if: ${{ !cancelled() }}
     permissions:
       contents: read
-    uses: ./.github/workflows/nightly-release-linux-glibc-2-27.yml
+    uses: ./.github/workflows/release.yml
     secrets: inherit
 
-  # 4.
-  release-linux-glibc-2-28:
-    needs: [release-linux-glibc-2-27]
-    if: ${{ !cancelled() }}
-    permissions:
-      contents: read
-    uses: ./.github/workflows/nightly-release-linux-glibc-2-28.yml
-    secrets: inherit
-
-  # 5. The universal macOS builds, right after the Linux release builds.
+  # 4. The universal macOS builds, right after the release build.
   macos-build:
-    needs: [release-linux-glibc-2-28]
+    needs: [release-build-test]
     if: ${{ !cancelled() }}
     permissions:
       contents: read
     uses: ./.github/workflows/nightly-slang-build.yml
     secrets: inherit
 
-  # 6.
+  # 5.
   remix:
     needs: [macos-build]
     if: ${{ !cancelled() }}
@@ -105,7 +98,7 @@ jobs:
     uses: ./.github/workflows/nightly-remix-test.yml
     secrets: inherit
 
-  # 7.
+  # 6.
   static:
     needs: [remix]
     if: ${{ !cancelled() }}
@@ -114,7 +107,7 @@ jobs:
     uses: ./.github/workflows/nightly-slang-static.yml
     secrets: inherit
 
-  # 8. The suite whose result nightly-check-doc-gaps.yml reports on.
+  # 7. The suite whose result nightly-check-doc-gaps.yml reports on.
   slang-test:
     needs: [static]
     if: ${{ !cancelled() }}
@@ -125,7 +118,7 @@ jobs:
     uses: ./.github/workflows/nightly-slang-test.yml
     secrets: inherit
 
-  # 9.
+  # 8.
   sascha:
     needs: [slang-test]
     if: ${{ !cancelled() }}
@@ -135,7 +128,7 @@ jobs:
     uses: ./.github/workflows/nightly-slang-sascha-test.yml
     secrets: inherit
 
-  # 10. After slang-test, so that the gap queue it reports reflects the suite
+  # 9. After slang-test, so that the gap queue it reports reflects the suite
   # that just ran.
   check-doc-gaps:
     needs: [sascha]
@@ -145,7 +138,7 @@ jobs:
     uses: ./.github/workflows/nightly-check-doc-gaps.yml
     secrets: inherit
 
-  # 11.
+  # 10.
   falcor:
     needs: [check-doc-gaps]
     if: ${{ !cancelled() }}
@@ -156,7 +149,7 @@ jobs:
     uses: ./.github/workflows/nightly-falcor-test.yml
     secrets: inherit
 
-  # 12.
+  # 11.
   vkglcts:
     needs: [falcor]
     if: ${{ !cancelled() }}
@@ -166,7 +159,7 @@ jobs:
     uses: ./.github/workflows/nightly-slang-vkglcts-test.yml
     secrets: inherit
 
-  # 13. The two bookkeeping workflows are short and last, so that they never
+  # 12. The two bookkeeping workflows are short and last, so that they never
   # delay a test suite.
   ci-analytics:
     needs: [vkglcts]
@@ -177,7 +170,7 @@ jobs:
     uses: ./.github/workflows/nightly-ci-analytics.yml
     secrets: inherit
 
-  # 14.
+  # 13.
   pr-sweep:
     needs: [ci-analytics]
     if: ${{ !cancelled() }}

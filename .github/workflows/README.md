@@ -49,7 +49,6 @@ changes every caller at once.
 flowchart LR
   ci["ci.yml"] --> build & test & suites & san
   sccache["sccache-populate.yml"] --> build
-  ncov["nightly-slang-coverage-test.yml"] --> cov
   nsan["nightly-slang-sanitizer-test.yml"] --> san
   copts["weekly-cmake-options.yml"] --> coptbuild
 
@@ -57,7 +56,6 @@ flowchart LR
   test["ci-slang-test.yml / -container<br>ci-rhi-test.yml / -container"]
   suites["ci-falcor-test.yml<br>ci-falcor-perf-test.yml<br>ci-slang-regression-test.yml<br>ci-mdl-benchmark-test.yml<br>ci-materialx-regression-test.yml"]
   san["ci-slang-sanitizer.yml"]
-  cov["ci-slang-coverage-test.yml"]
   coptbuild["weekly-cmake-options-build.yml / -container"]
 ```
 
@@ -215,21 +213,20 @@ the community before merging the change.
 No trigger of their own; see the first diagram for who calls them. The
 `*-container` variants run inside the Linux CI container images.
 
-| Workflow                                                                     | Purpose                                  |
-| ---------------------------------------------------------------------------- | ---------------------------------------- |
-| `ci-slang-build.yml`, `ci-slang-build-container.yml`                         | Build Slang for one matrix entry.        |
-| `ci-slang-test.yml`, `ci-slang-test-container.yml`                           | Run `slang-test` for one platform.       |
-| `ci-rhi-test.yml`, `ci-rhi-test-container.yml`                               | Run the slang-rhi test suite.            |
-| `ci-slang-sanitizer.yml`                                                     | Sanitizer-instrumented build and test.   |
-| `ci-slang-coverage-test.yml`                                                 | Instrumented build plus coverage report. |
-| `ci-falcor-test.yml`                                                         | Compile Falcor's shaders.                |
-| `ci-falcor-perf-test.yml`                                                    | Falcor compiler perf test.               |
-| `ci-slang-regression-test.yml`                                               | Compile-regression suite.                |
-| `ci-mdl-benchmark-test.yml`                                                  | MDL benchmark run.                       |
-| `ci-materialx-regression-test.yml`                                           | MaterialX integration test.              |
-| `weekly-cmake-options-build.yml`, `weekly-cmake-options-build-container.yml` | Build one CMake-option combination.      |
-| `pr-board-sync.yml`                                                          | The PR-board reconciliation engine.      |
-| `issue-board-onboard.yml`                                                    | Onboard a new issue onto Slang-All.      |
+| Workflow                                                                     | Purpose                                |
+| ---------------------------------------------------------------------------- | -------------------------------------- |
+| `ci-slang-build.yml`, `ci-slang-build-container.yml`                         | Build Slang for one matrix entry.      |
+| `ci-slang-test.yml`, `ci-slang-test-container.yml`                           | Run `slang-test` for one platform.     |
+| `ci-rhi-test.yml`, `ci-rhi-test-container.yml`                               | Run the slang-rhi test suite.          |
+| `ci-slang-sanitizer.yml`                                                     | Sanitizer-instrumented build and test. |
+| `ci-falcor-test.yml`                                                         | Compile Falcor's shaders.              |
+| `ci-falcor-perf-test.yml`                                                    | Falcor compiler perf test.             |
+| `ci-slang-regression-test.yml`                                               | Compile-regression suite.              |
+| `ci-mdl-benchmark-test.yml`                                                  | MDL benchmark run.                     |
+| `ci-materialx-regression-test.yml`                                           | MaterialX integration test.            |
+| `weekly-cmake-options-build.yml`, `weekly-cmake-options-build-container.yml` | Build one CMake-option combination.    |
+| `pr-board-sync.yml`                                                          | The PR-board reconciliation engine.    |
+| `issue-board-onboard.yml`                                                    | Onboard a new issue onto Slang-All.    |
 
 ## 3. Scheduled
 
@@ -306,13 +303,12 @@ instead.
 
 ## 6. Release, tag, and publishing
 
-| Workflow                                                                       | Trigger                | Purpose                                                                                                                                                                |
-| ------------------------------------------------------------------------------ | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `release.yml`                                                                  | version tag            | Builds and publishes the release binaries.                                                                                                                             |
-| `nightly-release-linux-glibc-2-27.yml`, `nightly-release-linux-glibc-2-28.yml` | version tag, nightly   | Extra Linux builds against older glibc.                                                                                                                                |
-| `container-publish-images.yml`                                                 | push/PR on `docker/**` | Publishes the Linux CI container images. A PR validates the version contract only; it never builds a Dockerfile, since that would run PR code on a self-hosted runner. |
-| `scaler-release.yml`                                                           | push/PR on scaler code | Validates scaler PRs, then uploads the merged scaler binary as a GitHub artifact for host-side auto-deployment from `gpu-scaler-host`.                                 |
-| `perf-push-benchmark-results.yml`                                              | push to master         | Publishes MDL benchmark numbers.                                                                                                                                       |
+| Workflow                          | Trigger                | Purpose                                                                                                                                                                |
+| --------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `release.yml`                     | version tag, nightly   | Builds and publishes the release binaries, including the Linux archives for older glibc versions.                                                                      |
+| `container-publish-images.yml`    | push/PR on `docker/**` | Publishes the Linux CI container images. A PR validates the version contract only; it never builds a Dockerfile, since that would run PR code on a self-hosted runner. |
+| `scaler-release.yml`              | push/PR on scaler code | Validates scaler PRs, then uploads the merged scaler binary as a GitHub artifact for host-side auto-deployment from `gpu-scaler-host`.                                 |
+| `perf-push-benchmark-results.yml` | push to master         | Publishes MDL benchmark numbers.                                                                                                                                       |
 
 ## 7. Manual only
 
