@@ -17,11 +17,17 @@
 //
 // A build with exceptions disabled terminates the process from `handleSignal`
 // instead of throwing, so there is nothing to observe in-process and these
-// tests ignore themselves there (`#if !SLANG_HAS_EXCEPTIONS`).
+// tests ignore themselves there (`SLANG_IGNORE_TEST` in the `#else` arm of
+// `#if SLANG_HAS_EXCEPTIONS`).
 //
 // The tests call `Slang::handleAssert` directly rather than going through the
 // `SLANG_ASSERT` macro, because the macro compiles away in release builds and
 // the `release-asserts-only` case here must stay meaningful in any binary.
+//
+// The environment variable is process-global while it is set; tests run
+// serially within a process (in-process, or one RPC at a time per test-server
+// process) and `ScopedEnvVar` restores the prior value on scope exit, so the
+// mutation is not visible outside each test's scope.
 
 #include "core/slang-exception.h"
 #include "core/slang-signal.h"
@@ -55,7 +61,9 @@ String _tripAssert(const char* message, bool isReleaseAssert)
 SLANG_UNIT_TEST(assertEnvVarDefaultThrows, NoRenderApi)
 {
 #if SLANG_HAS_EXCEPTIONS
-    // An unset or empty variable keeps the default: the assert throws.
+    // An empty value matches no mode, so the assert keeps the default path and
+    // throws. (On Windows `_putenv_s(key, "")` also deletes the variable; on
+    // POSIX it stays set but empty — both spellings behave identically here.)
     SlangUnitTest::ScopedEnvVar cleared("SLANG_ASSERT", "");
     SLANG_CHECK(_tripAssert("default-mode marker", false) != "");
     SLANG_CHECK(_tripAssert("default-mode release marker", true) != "");

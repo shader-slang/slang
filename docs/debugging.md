@@ -83,8 +83,9 @@ are case-insensitive.
 | `debugbreak` (Windows, MSVC toolchain) | Hit a debug-break when a debugger is attached; fall back to `system` behavior when a debugger is not attached                                                                        |
 
 In a build compiled with exceptions disabled (`SLANG_DISABLE_EXCEPTIONS`),
-nothing can be thrown: every assert still prints the failure, attempts a
-debugger breakpoint, and exits the process. `SLANG_ASSERT=throw-exception`
+nothing can be thrown: an assert that fires still prints the failure, attempts
+a debugger breakpoint, and exits the process (`release-asserts-only` still
+skips debug asserts before that point). `SLANG_ASSERT=throw-exception`
 prints that it is unsupported in such a build and follows the same terminating
 path.
 
