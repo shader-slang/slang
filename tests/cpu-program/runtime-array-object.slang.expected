@@ -7,6 +7,7 @@ empty: 0, live objects: 0
 nodes: 351, live objects: 0
 struct elements: 31, live objects: 0
 fixed array elements: 97054, live objects: 0
+attributed elements: 14, live objects: 0
 sharing: 13, live objects: 0
 distinct: 12, live objects: 0
 temporary: 3, live objects: 0

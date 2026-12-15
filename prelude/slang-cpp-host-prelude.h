@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstdarg>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -212,6 +213,24 @@ inline void slang_destroyObject(SlangObjectHeader* object, SlangDestroyObjectFun
     state.depth--;
 }
 
+// Ends the program with exit code 1 after printing an error message, which is given like the
+// arguments of `printf`. Generated code calls it when the program cannot continue.
+[[noreturn]] inline void slang_endProgramWithError(const char* format, ...)
+{
+    // We end the process with `_Exit` rather than `abort` so that every platform reports the
+    // same exit code and none opens a dialog. `_Exit` does not write out buffered output, so we
+    // flush what the program has printed so far, and then the error.
+    fflush(nullptr);
+    fputs("error: ", stderr);
+    va_list arguments;
+    va_start(arguments, format);
+    vfprintf(stderr, format, arguments);
+    va_end(arguments);
+    fputc('\n', stderr);
+    fflush(stderr);
+    _Exit(1);
+}
+
 // Prepares `object`, whose last reference was released, for the `__deinit` of its class. The
 // destroy function of a class that declares `__deinit` calls this function, then the
 // deinitializer, then `slang_endDeinit`.
@@ -249,17 +268,10 @@ inline void slang_endDeinit(SlangObjectHeader* object, const char* className)
         return;
 
     // The program cannot continue: the object must not be freed while something refers to it,
-    // and it cannot live on, because its deinitializer has already run. We end the process
-    // with `_Exit` rather than `abort` so that every platform reports the same exit code and
-    // none opens a dialog. `_Exit` does not write out buffered output, so we flush what the
-    // program has printed so far, and then the error.
-    fflush(nullptr);
-    fprintf(
-        stderr,
-        "error: `__deinit` of class `%s` stored a reference to `this`, which is being destroyed\n",
+    // and it cannot live on, because its deinitializer has already run.
+    slang_endProgramWithError(
+        "`__deinit` of class `%s` stored a reference to `this`, which is being destroyed",
         className);
-    fflush(stderr);
-    _Exit(1);
 }
 
 // Adds one reference to `object` and returns the new count. A null reference is ignored.
@@ -329,8 +341,18 @@ inline SlangRuntimeArrayObject<T>* slang_allocRuntimeArrayObject(int64_t count)
     static_assert(
         alignof(T) <= alignof(std::max_align_t),
         "the allocator aligns an array object for every element type it supports");
+    // The size of the object has to fit in `size_t`. A product that wraps would allocate less
+    // memory than the loop below initializes, so we compare `count` with the largest count
+    // whose size fits instead of computing the size first.
+    const size_t elementsOffset = SlangRuntimeArrayObject<T>::getElementsOffset();
+    if (count < 0 || uint64_t(count) > (~size_t(0) - elementsOffset) / sizeof(T))
+    {
+        slang_endProgramWithError(
+            "an array object with %lld elements cannot be allocated",
+            static_cast<long long>(count));
+    }
     slang_getLiveObjectCounter().fetch_add(1, std::memory_order_relaxed);
-    size_t size = SlangRuntimeArrayObject<T>::getElementsOffset() + size_t(count) * sizeof(T);
+    size_t size = elementsOffset + size_t(count) * sizeof(T);
     auto object = new (::operator new(size)) SlangRuntimeArrayObject<T>();
     object->elementCount = count;
     object->destroy = &slang_destroyObjectThunk<SlangRuntimeArrayObject<T>, destroy>;

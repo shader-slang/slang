@@ -188,6 +188,6 @@ export __extern_cpp int main()
     Values<int> values = Values<int>(1);
     values.set(0, 5);
     printf("saved value: %d, live objects: %d\n", testSavedValue(values), int(liveObjectCount()));
-    printf("nested field: %d\n", testNestedField());
+    printf("nested field: %d, live objects: %d\n", testNestedField(), int(liveObjectCount()));
     return 0;
 }

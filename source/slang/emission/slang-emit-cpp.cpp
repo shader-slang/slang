@@ -277,6 +277,10 @@ SlangResult CPPSourceEmitter::calcTypeName(IRType* type, CodeGenTarget target, S
             out << ", " << int(getIntVal(arrayType->getElementCount())) << ">";
             return SLANG_OK;
         }
+    case kIROp_AttributedType:
+        // The C++ back end emits no type attribute: `_emitType` declares a `snorm float2` as a
+        // `float2`, so the name of an attributed type is the name of its base type.
+        return calcTypeName(cast<IRAttributedType>(type)->getBaseType(), target, out);
     case kIROp_WitnessTableType:
     case kIROp_WitnessTableIDType:
         {
@@ -2576,12 +2580,11 @@ void CPPSourceEmitter::_emitForwardDeclarations(
             }
             else
             {
-                // A call at module scope computes the value of a constant, and the constant is
-                // emitted here, ahead of every function definition. Consider
+                // An instruction at module scope computes the value of a constant, and the
+                // constant is emitted here, ahead of every function definition. Consider
                 // `static const int k = makeValue(14);`: `k` is a global of the C++ program whose
                 // initializer calls `makeValue`, so `makeValue` is declared first.
-                if (auto call = as<IRCall>(action.inst))
-                    _emitForwardDeclarationOfCallee(call, ioDeclaredFuncs);
+                _emitForwardDeclarationsOfOperandFuncs(action.inst, ioDeclaredFuncs);
                 emitGlobalInst(action.inst);
             }
             break;
@@ -2589,23 +2592,28 @@ void CPPSourceEmitter::_emitForwardDeclarations(
     }
 }
 
-void CPPSourceEmitter::_emitForwardDeclarationOfCallee(
-    IRCall* call,
+void CPPSourceEmitter::_emitForwardDeclarationsOfOperandFuncs(
+    IRInst* inst,
     HashSet<IRInst*>& ioDeclaredFuncs)
 {
-    auto callee = as<IRFunc>(call->getCallee());
-    if (!callee || isTargetIntrinsic(callee) || !ioDeclaredFuncs.add(callee))
-        return;
+    // The code of an instruction names every function among its operands: a `call` names its
+    // callee, and `allocRuntimeArrayObject` names the function that destroys the array.
+    for (UInt i = 0; i < inst->getOperandCount(); i++)
+    {
+        auto func = as<IRFunc>(inst->getOperand(i));
+        if (!func || isTargetIntrinsic(func) || !ioDeclaredFuncs.add(func))
+            continue;
 
-    // `emitFunctionPreambleImpl` gives the declaration the storage class of the definition,
-    // because C++ rejects a function that is first declared with external linkage and then
-    // defined `static`.
-    const bool isExternC = shouldWrapInExternCBlock(callee);
-    if (isExternC)
-        m_writer->emit("extern \"C\" {\n");
-    emitForwardDeclaration(callee);
-    if (isExternC)
-        m_writer->emit("}\n");
+        // `emitFunctionPreambleImpl` gives the declaration the storage class of the definition,
+        // because C++ rejects a function that is first declared with external linkage and then
+        // defined `static`.
+        const bool isExternC = shouldWrapInExternCBlock(func);
+        if (isExternC)
+            m_writer->emit("extern \"C\" {\n");
+        emitForwardDeclaration(func);
+        if (isExternC)
+            m_writer->emit("}\n");
+    }
 }
 
 void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerCallees(
@@ -2613,7 +2621,7 @@ void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerCallees(
     HashSet<IRInst*>& ioDeclaredFuncs)
 {
     // `emitModuleImpl` emits every global variable before every function definition, so a
-    // function that the initializer of a global variable calls is declared up front. Consider
+    // function that the initializer of a global variable names is declared up front. Consider
     // `static S g = makeS(4);`: the initializer of `g` calls `makeS`, whose definition follows
     // the definition of `g`.
     for (auto action : actions)
@@ -2624,10 +2632,7 @@ void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerCallees(
         for (auto block : globalVar->getBlocks())
         {
             for (auto inst : block->getChildren())
-            {
-                if (auto call = as<IRCall>(inst))
-                    _emitForwardDeclarationOfCallee(call, ioDeclaredFuncs);
-            }
+                _emitForwardDeclarationsOfOperandFuncs(inst, ioDeclaredFuncs);
         }
     }
 }
