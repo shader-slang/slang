@@ -6581,6 +6581,11 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         return innerType;
     }
 
+    // Only an empty initializer list supplies this cache. For example, in
+    // `struct Pair { Leaf a; Leaf b; };`, both fields can use the same default Leaf.
+    // Rebuilding it for each field doubles the work at every level of nesting.
+    Dictionary<Type*, IRInst*>* defaultStructValues = nullptr;
+
     LoweredValInfo getDefaultVal(Type* type)
     {
         type = getOriginalTypeFromModifiedType(type);
@@ -6648,6 +6653,10 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             else if (auto aggTypeDeclRef = declRef.as<AggTypeDecl>();
                      aggTypeDeclRef && isConcreteFieldOwningAggregate(aggTypeDeclRef))
             {
+                IRInst* value;
+                if (defaultStructValues && defaultStructValues->tryGetValue(type, value))
+                    return LoweredValInfo::simple(value);
+
                 List<IRInst*> args;
 
                 if (auto structTypeDeclRef = aggTypeDeclRef.as<StructDecl>())
@@ -6669,8 +6678,10 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
                     args.add(irFieldVal);
                 }
 
-                return LoweredValInfo::simple(
-                    getBuilder()->emitMakeStruct(irType, args.getCount(), args.getBuffer()));
+                value = getBuilder()->emitMakeStruct(irType, args.getCount(), args.getBuffer());
+                if (defaultStructValues)
+                    defaultStructValues->add(type, value);
+                return LoweredValInfo::simple(value);
             }
         }
         return LoweredValInfo::simple(getBuilder()->emitDefaultConstruct(irType));
@@ -6686,6 +6697,9 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     {
         if (auto initExpr = decl.getDecl()->initExpr)
         {
+            // A field initializer can have side effects or change the insertion block.
+            // Stop sharing values before evaluating it, including in the enclosing struct.
+            defaultStructValues = nullptr;
             return lowerRValueExpr(context, initExpr);
         }
         else
@@ -6728,6 +6742,21 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             if (expr->isDeprecatedInterfaceDefault)
                 context->getSink()->diagnose(
                     Diagnostics::InterfaceDefaultInitializer{.expr = expr});
+
+            // Scalars, vectors, matrices and arrays of them have no struct fields to share.
+            auto elementType = unwrapArrayType(getOriginalTypeFromModifiedType(type.type));
+            if (as<ArithmeticExpressionType>(elementType))
+                return getDefaultVal(type.type);
+
+            // Reuse instructions only within this initializer. Keep the borrowed dictionary
+            // alive separately because a field initializer can disable sharing.
+            auto& pool = getBuilder()->getModule()->getContainerPool();
+            auto values = pool.getDictionary<Type, IRInst>();
+            defaultStructValues = values;
+            SLANG_DEFER({
+                defaultStructValues = nullptr;
+                pool.free(values);
+            });
             return getDefaultVal(type.type);
         }
 

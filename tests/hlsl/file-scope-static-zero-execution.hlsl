@@ -2,13 +2,13 @@
 
 #pragma warning(disable:30816) // Exercise HLSL struct inheritance.
 
-// Check that zero-initialization reaches inherited fields as well as fields
-// declared in the derived struct, including when the struct is an array element.
+// The inherited field must start at zero even though it is declared on the base.
 struct Base
 {
     uint first;
 };
 
+// Check both the derived field and the inherited field in a standalone value and an array.
 struct Pair : Base
 {
     float second;
@@ -18,6 +18,8 @@ namespace Counters
 {
     static uint index;
 }
+
+// The initial enum value must be Idle when the shader skips the assignment to Active.
 enum Mode { Idle = 0, Active = 7 };
 static Mode mode;
 static bool gEnabled;

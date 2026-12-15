@@ -568,6 +568,9 @@ bool isZero(IRInst* inst);
 /// SPIR-V `OpConstantNull` or storage that starts zeroed.
 bool isAllZeroBitsConstant(IRInst* inst);
 
+/// Share proven zero values across checks of the same initializer while its IR is unchanged.
+bool isAllZeroBitsConstant(IRInst* inst, InstHashSet& knownZeros);
+
 bool isOne(IRInst* inst);
 
 // Casts inst to IRPtrTypeBase, excluding UserPointer address space.

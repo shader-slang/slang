@@ -3,8 +3,9 @@
 // the inner aggregate has no declaration of its own, so it is folded into the aggregate that
 // holds it.
 //
-// The initializer of `lastInner` has that shape: an `Optional<Inner>` is a struct of an
-// `Inner` and a flag, and `none` fills the `Inner` with a placeholder value.
+// The first element of `state` holds an `Optional<Inner>`. Lowering `none` gives it an
+// `Inner` placeholder and a false flag. The second element is the fallback returned by
+// the first exchange. Its nonzero value keeps HLSL from omitting the entire initializer.
 
 //TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute -line-directive-mode none
 //TEST:SIMPLE(filecheck=CPP): -target host-cpp -entry computeMain -stage compute -line-directive-mode none
@@ -16,17 +17,17 @@ struct Inner
     int b;
 }
 
-static Optional<Inner> lastInner = none;
+static Tuple<Optional<Inner>, int> state = { none, -1 };
 
-// HLSL: lastInner_0 = { { int(0), int(0) }, false };
-// CPP: lastInner_0 = { { int(0), int(0) }, false };
+// HLSL: state_0 = { { { int(0), int(0) }, false }, -1L };
+// CPP: state_0 = { { { int(0), int(0) }, false }, int(-1) };
 
 int exchange(Inner inner)
 {
-    int result = -1;
-    if (let previous = lastInner)
+    int result = state._1;
+    if (let previous = state._0)
         result = previous.a + previous.b;
-    lastInner = inner;
+    state._0 = inner;
     return result;
 }
 

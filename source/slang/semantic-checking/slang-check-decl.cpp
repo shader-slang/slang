@@ -4144,13 +4144,13 @@ static bool isMissingRequiredClassReferenceInitializer(
 static bool canZeroInitializeHLSLValueType(
     SemanticsVisitor* visitor,
     Type* type,
-    HashSet<Type*>& knownValueTypes,
-    Index depth = 0)
+    std::optional<HashSet<Type*>>& knownValueTypes,
+    UInt depth = 0)
 {
     type = unwrapModifiedType(type);
 
     // Multiple fields can have the same specialized struct type. Check its fields once.
-    if (knownValueTypes.contains(type))
+    if (knownValueTypes && knownValueTypes->contains(type))
         return true;
 
     // A recursive declaration can reach us before its fields have finished checking.
@@ -4232,8 +4232,14 @@ static bool canZeroInitializeHLSLValueType(
             return false;
     }
 
-    // Cache the result only after checking all fields and the base struct.
-    knownValueTypes.add(type);
+    // Only nested structs can occur again in this traversal. Defer allocating the set
+    // until we have checked the fields and base of the first such struct.
+    if (depth != 0)
+    {
+        if (!knownValueTypes)
+            knownValueTypes.emplace();
+        knownValueTypes->add(type);
+    }
     return true;
 }
 
@@ -4253,7 +4259,7 @@ static bool isZeroInitializedHLSLStatic(SemanticsVisitor* visitor, VarDeclBase* 
     if (!isDefaultInitializable(varDecl))
         return false;
 
-    HashSet<Type*> knownValueTypes;
+    std::optional<HashSet<Type*>> knownValueTypes;
     return canZeroInitializeHLSLValueType(visitor, varDecl->getType(), knownValueTypes);
 }
 

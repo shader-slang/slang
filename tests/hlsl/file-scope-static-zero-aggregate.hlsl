@@ -13,8 +13,8 @@ struct Table
 static Table table;
 static uint explicitZeros[4096] = {};
 static uint bias = 3;
-// The sign bit is observable through asuint, so this initializer must survive.
-static float negativeZero = -0.0f;
+// The first row repeats zero, but asuint observes the sign bit in the second row.
+static float negativeZero[2][2] = { {}, { -0.0f, 0.0f } };
 static groupshared uint sharedValue;
 
 RWStructuredBuffer<uint> result;
@@ -28,7 +28,7 @@ void main(uint3 tid : SV_DispatchThreadID)
     explicitZeros[tid.x % 4096] = tid.y;
     sharedValue = tid.z;
     result[i] = table.entries[(i + 1) % 70000] + table.count + sharedValue +
-                explicitZeros[(tid.x + 1) % 4096] + bias + asuint(negativeZero);
+                explicitZeros[(tid.x + 1) % 4096] + bias + asuint(negativeZero[1][0]);
 }
 
 // With or without -zero-initialize, initialize the private table but leave
@@ -47,5 +47,5 @@ void main(uint3 tid : SV_DispatchThreadID)
 // HLSL-DAG: static Table{{.*}} table_{{[0-9]+}};
 // HLSL-DAG: static uint{{ +}}explicitZeros_{{[0-9]+}}[4096L];
 // HLSL-DAG: static uint bias_{{[0-9]+}} = 3U;
-// HLSL-DAG: static float negativeZero_{{[0-9]+}} = -0.0f;
+// HLSL-DAG: { -0.0f, 0.0f }
 // HLSL-NOT: 0U, 0U

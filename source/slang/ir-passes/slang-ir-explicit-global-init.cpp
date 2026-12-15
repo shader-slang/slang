@@ -648,7 +648,8 @@ struct MoveGlobalVarInitializationToEntryPointsPass
             return false;
 
         // Preserve the exact bits of the result, including the sign of floating-point zero.
-        if (!isAllZeroBitsConstant(returnInst->getVal()))
+        InstHashSet knownZeros;
+        if (!isAllZeroBitsConstant(returnInst->getVal(), knownZeros))
             return false;
 
         // Returning zero alone is insufficient. For example, an initializer can call a
@@ -656,7 +657,7 @@ struct MoveGlobalVarInitializationToEntryPointsPass
         for (auto inst = block->getFirstOrdinaryInst(); inst != returnInst;
              inst = inst->getNextInst())
         {
-            if (!isAllZeroBitsConstant(inst))
+            if (!isAllZeroBitsConstant(inst, knownZeros))
                 return false;
         }
         return true;
