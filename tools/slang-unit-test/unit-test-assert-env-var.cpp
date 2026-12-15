@@ -45,7 +45,10 @@ namespace
 // Runs one tripped assert and returns the thrown message, or an empty string
 // when the assert did not throw. Catching by type proves the exception is
 // catchable as an `InternalError`, which is the contract an embedding host
-// relies on to survive a Slang assert.
+// relies on to survive a Slang assert. Every caller lives inside
+// `#if SLANG_HAS_EXCEPTIONS`, so the helper does not exist in a build where a
+// `catch` would be ill-formed (see slang-exception.h).
+#if SLANG_HAS_EXCEPTIONS
 String _tripAssert(const char* message, bool isReleaseAssert)
 {
     try
@@ -58,6 +61,7 @@ String _tripAssert(const char* message, bool isReleaseAssert)
     }
     return String();
 }
+#endif
 
 } // namespace
 
@@ -122,8 +126,8 @@ SLANG_UNIT_TEST(assertEnvVarUnsetThrows, NoRenderApi)
 #if SLANG_HAS_EXCEPTIONS
     // A variable that does not exist at all — the state a host normally runs
     // in, and one ScopedEnvVar cannot express (it always sets a value).
-    // A host may set SLANG_ASSERT globally (CI uses release-assert-only), so
-    // save and restore whatever was there while the variable is removed.
+    // A host may set SLANG_ASSERT globally, so save and restore whatever was
+    // there while the variable is removed.
     StringBuilder oldValue;
     const bool hadValue = SLANG_SUCCEEDED(
         PlatformUtil::getEnvironmentVariable(UnownedStringSlice("SLANG_ASSERT"), oldValue));
