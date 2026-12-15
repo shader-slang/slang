@@ -4065,6 +4065,14 @@ struct TypeFlowSpecializationContext
                 (IRType*)substituteSets(context, optionalType->getValueType()));
         }
 
+        if (auto resultType = as<IRResultType>(type))
+        {
+            IRBuilder builder(module);
+            return builder.getResultType(
+                (IRType*)substituteSets(context, resultType->getValueType()),
+                (IRType*)substituteSets(context, resultType->getErrorType()));
+        }
+
         if (auto diffPairType = as<IRDifferentialPairType>(type))
         {
             IRBuilder builder(module);
