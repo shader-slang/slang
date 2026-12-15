@@ -65,7 +65,11 @@ Then create a `.vscode/launch.json` file with these contents:
 
 Finally, place any breakpoints you want, and hit F5.
 
-## Controlling assertion behavior (`SLANG_ASSERT`)
+[`--local-lldbinit`]: https://lldb.llvm.org/man/lldb.html#cmdoption-lldb-local-lldbinit
+[codelldb]: https://marketplace.visualstudio.com/items?itemName=vadimcn.vscode-lldb
+[lldb]: https://lldb.llvm.org/index.html
+
+## Controlling assertion behavior (the `SLANG_ASSERT` environment variable)
 
 Slang's internal consistency checks (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`,
 `SLANG_RELEASE_ASSERT`) normally throw a C++ exception, so an application
@@ -74,18 +78,18 @@ Set the `SLANG_ASSERT` environment variable to change this behavior. The
 variable is read each time an assert fires, on every platform, and mode names
 are case-insensitive.
 
-| Value                                  | Behavior                                                                                                                                                                             |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| _(unset)_                              | Throw a catchable `Slang::InternalError` (the default)                                                                                                                               |
-| `throw-exception`                      | The same throw as the default, as an explicit named mode                                                                                                                             |
-| `release-asserts-only`                 | Skip debug-only assertions (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`) and continue, mimicking a Release build; `SLANG_RELEASE_ASSERT` still fires (also spelled `release-assert-only`) |
-| `system` (Windows, MSVC toolchain)     | Use the system `assert()`, which shows a modal dialog and allows attaching a debugger                                                                                                |
-| `debugbreak` (Windows, MSVC toolchain) | Hit a debug-break when a debugger is attached; fall back to `system` behavior when a debugger is not attached                                                                        |
+| Value                                  | Behavior                                                                                                                                                                           |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _(unset)_                              | Throw a catchable `Slang::InternalError` (the default)                                                                                                                             |
+| `throw-exception`                      | The same throw as the default, as an explicit named mode                                                                                                                           |
+| `release-asserts-only`                 | Skip asserts raised with `isReleaseAssert == false` (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`) and continue; `SLANG_RELEASE_ASSERT` still fires (also spelled `release-assert-only`) |
+| `system` (Windows, MSVC toolchain)     | Use the system `assert()`, which shows a modal dialog and allows attaching a debugger                                                                                              |
+| `debugbreak` (Windows, MSVC toolchain) | Hit a debug-break when a debugger is attached; fall back to `system` behavior when a debugger is not attached                                                                      |
 
 In a build compiled with exceptions disabled (`SLANG_DISABLE_EXCEPTIONS`),
 nothing can be thrown: an assert that fires still prints the failure, attempts
 a debugger breakpoint, and exits the process (`release-asserts-only` still
-skips debug asserts before that point). `SLANG_ASSERT=throw-exception`
+skips the asserts it skips before that point). `SLANG_ASSERT=throw-exception`
 prints that it is unsupported in such a build and follows the same terminating
 path.
 
@@ -101,7 +105,3 @@ On Windows, the `SLANG_IGNORE_ABORT_MSG` CMake option (see
 [building.md](building.md)) additionally makes CRT assertions, `abort()` and
 crashes print a message to stderr and exit instead of opening a modal dialog
 that blocks unattended runs.
-
-[`--local-lldbinit`]: https://lldb.llvm.org/man/lldb.html#cmdoption-lldb-local-lldbinit
-[codelldb]: https://marketplace.visualstudio.com/items?itemName=vadimcn.vscode-lldb
-[lldb]: https://lldb.llvm.org/index.html

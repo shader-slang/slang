@@ -523,15 +523,19 @@ python3 ./extras/insttrace.py <debugUID> ./build/Debug/bin/slangc tests/my-test.
 
 #### Assertion Behavior (`SLANG_ASSERT`)
 
-Set the `SLANG_ASSERT` environment variable — read each time an assert fires, on every platform — to control how a tripped assert behaves. On Windows, assertion failures normally open a modal dialog that blocks execution:
+Set the `SLANG_ASSERT` environment variable — read each time an assert fires, on every platform — to control how a tripped assert behaves:
 
-| Value                                  | Behavior (fuller table in [docs/debugging.md](docs/debugging.md))                                                                                                                               |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `system` (Windows, MSVC toolchain)     | Use the system `assert()`, which shows a modal dialog and allows the developers to attach the debugger                                                                                          |
-| `debugbreak` (Windows, MSVC toolchain) | When a debugger is already attached, it will hit a debug-break; fall back to `system` behavior when a debugger is not attached                                                                  |
-| `release-asserts-only`                 | Skip debug-only assertions (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`) and continue, mimicking a Release build; `SLANG_RELEASE_ASSERT` still fires (also spelled `release-assert-only`)            |
-| `throw-exception`                      | Throw a catchable `InternalError` for every assert that fires; in a `SLANG_DISABLE_EXCEPTIONS` build, prints one "unsupported" line and follows the same terminating path as every other assert |
-| _(unset)_                              | Throws an exception; in a `SLANG_DISABLE_EXCEPTIONS` build, an assert that fires instead prints the failure, triggers a debugger breakpoint, and exits                                          |
+| Value                                  | Behavior                                                                                                                                                                           |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _(unset)_                              | Throw a catchable `InternalError` (the default)                                                                                                                                    |
+| `throw-exception`                      | The same throw as the default, as an explicit named mode; in a `SLANG_DISABLE_EXCEPTIONS` build, prints that it is unsupported and follows the same terminating path               |
+| `release-asserts-only`                 | Skip asserts raised with `isReleaseAssert == false` (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`) and continue; `SLANG_RELEASE_ASSERT` still fires (also spelled `release-assert-only`) |
+| `system` (Windows, MSVC toolchain)     | Use the system `assert()`, which shows a modal dialog and allows the developers to attach the debugger                                                                             |
+| `debugbreak` (Windows, MSVC toolchain) | When a debugger is already attached, it will hit a debug-break; fall back to `system` behavior when a debugger is not attached                                                     |
+
+In a build compiled with `SLANG_DISABLE_EXCEPTIONS`, an assert that fires prints the failure, triggers a debugger breakpoint, and exits instead of throwing.
+
+The canonical mode table lives in [docs/debugging.md](docs/debugging.md); this copy is kept self-contained for agent-facing use, and the two are updated together.
 
 On Windows, the CMake option `SLANG_IGNORE_ABORT_MSG`, which is ON by default, links an initializer into every
 executable and DLL that `slang_add_target` builds. It makes CRT assertions (`_ASSERTE`, STL debug checks,
