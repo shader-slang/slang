@@ -22,7 +22,7 @@ void lookUpMain()
      ^^^^^^^^^^ entrypoint 'lookUpMain' uses features that are not available in 'compute' stage
 */
 {
-    outputBuffer[0] = gDictionary[1];
+    outputBuffer[0] = gDictionary[1].value;
 /*DICTIONARY:
                                  ^ see using of 'operator[]'
 */

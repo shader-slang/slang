@@ -1,8 +1,10 @@
 result code = 1
 standard error = {
-error: `Dictionary` was read at a key that it has no entry for
+error: `Dictionary.values` was written at index 50, which is out of range for count 50
 }
 standard output = {
 count 50, sum 5000
 1 99
+has 32: 0
+100
 }

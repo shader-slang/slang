@@ -186,10 +186,26 @@ struct OptionalTypeLoweringContext
             // `Optional<int>` payload) do not inherit builder source locations,
             // so shared constants are left untouched.
             IRInst* defaultVal;
+            auto lastInstBeforePlaceholder = inst->getPrevInst();
             {
                 IRBuilderSourceLocRAII sourceLocScope(builder, inst->sourceLoc);
                 defaultVal = builder->emitDefaultConstruct(info->valueType);
             }
+
+            // The placeholder of a payload with a field of an optional type holds a
+            // `makeOptionalNone` for that field, as in `Optional<Inner>` for
+            // `struct Inner { Optional<int> limit; }`. The traversal collected the
+            // instructions of this block before we emitted the placeholder, so we add the
+            // new instructions to the work list ourselves.
+            auto firstPlaceholderInst = lastInstBeforePlaceholder
+                                            ? lastInstBeforePlaceholder->getNextInst()
+                                            : inst->getParent()->getFirstChild();
+            for (auto placeholderInst = firstPlaceholderInst; placeholderInst != inst;
+                 placeholderInst = placeholderInst->getNextInst())
+            {
+                addToWorkList(placeholderInst);
+            }
+
             List<IRInst*> operands;
             operands.add(defaultVal);
             operands.add(builder->getBoolValue(false));

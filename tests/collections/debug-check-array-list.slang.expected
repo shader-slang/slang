@@ -3,9 +3,9 @@ standard error = {
 error: `ArrayList` was read at index 1, which is out of range for count 1
 }
 standard output = {
-11 20 31
+11 22 31
 31
 11
-20
+22
 count 0
 }
