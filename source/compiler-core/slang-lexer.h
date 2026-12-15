@@ -276,8 +276,8 @@ private:
         UnownedStringSlice spelling,
         SourceLoc loc);
 
-    /// Sets the whitespace flags that apply after consuming a lexeme of `kind`.
-    void _updateWhitespaceFlags(TokenType kind);
+    /// Sets the whitespace flags that apply after consuming trivia of `kind`.
+    void _updateTriviaFlags(TokenType kind);
 
     /// Consumes one item of trivia and updates the flags without constructing a lexeme.
     ///
