@@ -16,9 +16,13 @@ module collections;
 ///
 /// An *index* of a list is at least zero and less than `count`.
 ///
-/// @remarks An operation whose comment says that it requires a condition does not check the
-/// condition, and the behavior of a program that performs the operation without the condition
-/// being true is undefined. An operation whose comment names no requirement has none.
+/// @remarks A *precondition* of an operation is a condition that has to be true when the
+/// operation begins. No operation checks its preconditions, and the behavior of a program that
+/// performs an operation whose precondition is false is undefined. An operation whose comment
+/// states no precondition has none.
+///
+/// A list is not safe to use from more than one thread, and neither are a list and a copy of
+/// it, because the two can share one array.
 [require(cpu_host_cpp)]
 public struct ArrayList<T> : IRWArray<T>
 {
@@ -54,13 +58,14 @@ public struct ArrayList<T> : IRWArray<T>
         }
     }
 
-    /// The element at `index`. Requires `index` to be an index of the list.
+    /// The element at `index`.
     ///
     /// Reading gives a copy of the element. An assignment to the element or to a part of it,
     /// a `[mutating]` method that is called on it, and a `ref` or `inout` parameter that it is
-    /// passed to modify the element inside the list. Such an operation requires that, until it
-    /// completes, the program does not copy the list, assign to it, or call a `[mutating]`
-    /// method on it.
+    /// passed to modify the element inside the list. While such an operation is in progress,
+    /// the program must not copy the list, assign to it, or call a `[mutating]` method on it.
+    ///
+    /// Precondition: `index` is an index of the list.
     public __subscript(int index) -> T
     {
         get { return _buffer.value[index]; }
@@ -86,7 +91,9 @@ public struct ArrayList<T> : IRWArray<T>
     }
 
     /// Insert `value` before the element at `index`, or after the last element when `index`
-    /// is `count`. Requires `index` to be at least zero and at most `count`.
+    /// is `count`.
+    ///
+    /// Precondition: `index` is at least zero and at most `count`.
     [mutating]
     public void insert(int index, T value)
     {
@@ -98,7 +105,9 @@ public struct ArrayList<T> : IRWArray<T>
         _count++;
     }
 
-    /// Remove the last element and return it. Requires the list not to be empty.
+    /// Remove the last element and return it.
+    ///
+    /// Precondition: the list is not empty.
     [mutating]
     public T removeLast()
     {
@@ -108,7 +117,8 @@ public struct ArrayList<T> : IRWArray<T>
     }
 
     /// Remove the element at `index` and return it. The elements after it move down by one.
-    /// Requires `index` to be an index of the list.
+    ///
+    /// Precondition: `index` is an index of the list.
     [mutating]
     public T removeAt(int index)
     {
