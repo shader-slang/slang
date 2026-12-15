@@ -89,6 +89,14 @@ skips debug asserts before that point). `SLANG_ASSERT=throw-exception`
 prints that it is unsupported in such a build and follows the same terminating
 path.
 
+A value that matches no mode falls through to the default throw path;
+`throw-exception` exists as the documented spelling for selecting that
+behavior deliberately.
+
+In a release build the `SLANG_ASSERT` macro itself compiles away to an
+optimizer hint, so there the variable governs only the asserts that still
+reach the handler: `SLANG_ASSERT_FAILURE` and `SLANG_RELEASE_ASSERT`.
+
 On Windows, the `SLANG_IGNORE_ABORT_MSG` CMake option (see
 [building.md](building.md)) additionally makes CRT assertions, `abort()` and
 crashes print a message to stderr and exit instead of opening a modal dialog

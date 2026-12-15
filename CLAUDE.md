@@ -525,13 +525,13 @@ python3 ./extras/insttrace.py <debugUID> ./build/Debug/bin/slangc tests/my-test.
 
 On Windows, assertion failures normally open a modal dialog that blocks execution. Set the `SLANG_ASSERT` environment variable to control this:
 
-| Value                 | Behavior                                                                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `system`              | Use the system `assert()`, which shows a modal dialog and allows the developers to attach the debugger                         |
-| `debugbreak`          | When a debugger is already attached, it will hit a debug-break; fall back to `system` behavior when a debugger is not attached |
-| `release-assert-only` | Skip debug-only assertions (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`) and continue; `SLANG_RELEASE_ASSERT` still fires           |
-| `throw-exception`     | Throw a catchable `InternalError` for every assert that fires (explicit, documented form of the default)                       |
-| _(unset)_             | Throws an exception; in a build compiled with `SLANG_DISABLE_EXCEPTIONS`, every assert instead prints, breakpoints and exits   |
+| Value                                  | Behavior (fuller table in [docs/debugging.md](docs/debugging.md))                                                                                                                               |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `system` (Windows, MSVC toolchain)     | Use the system `assert()`, which shows a modal dialog and allows the developers to attach the debugger                                                                                          |
+| `debugbreak` (Windows, MSVC toolchain) | When a debugger is already attached, it will hit a debug-break; fall back to `system` behavior when a debugger is not attached                                                                  |
+| `release-asserts-only`                 | Skip debug-only assertions (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`) and continue, mimicking a Release build; `SLANG_RELEASE_ASSERT` still fires (also spelled `release-assert-only`)            |
+| `throw-exception`                      | Throw a catchable `InternalError` for every assert that fires; in a `SLANG_DISABLE_EXCEPTIONS` build, prints one "unsupported" line and follows the same terminating path as every other assert |
+| _(unset)_                              | Throws an exception; in a `SLANG_DISABLE_EXCEPTIONS` build, an assert that fires instead prints, breakpoints and exits                                                                          |
 
 On Windows, the CMake option `SLANG_IGNORE_ABORT_MSG`, which is ON by default, links an initializer into every
 executable and DLL that `slang_add_target` builds. It makes CRT assertions (`_ASSERTE`, STL debug checks,

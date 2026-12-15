@@ -8,12 +8,14 @@
 //
 //   * Unset (or empty): the assert routes to `handleSignal`, which in a
 //     build with exceptions enabled throws a catchable `InternalError`
-//     carrying "assert failure: <file>(<line>): <message>".
+//     carrying "assert failure: <file>(<line>): <message>". A value that
+//     matches no mode takes the same default path.
 //   * `throw-exception`: the same throw path, as an explicit named mode
 //     rather than an accident of the unrecognized-value fall-through.
 //     Mode names are compared case-insensitively, like every other mode.
-//   * `release-asserts-only`: a debug assert (`isReleaseAssert == false`)
-//     is skipped and execution continues; a release assert still throws.
+//   * `release-asserts-only` (also spelled `release-assert-only`): a debug
+//     assert (`isReleaseAssert == false`) is skipped and execution
+//     continues; a release assert still throws.
 //
 // A build with exceptions disabled terminates the process from `handleSignal`
 // instead of throwing, so there is nothing to observe in-process and these
@@ -30,6 +32,7 @@
 // mutation is not visible outside each test's scope.
 
 #include "core/slang-exception.h"
+#include "core/slang-platform.h"
 #include "core/slang-signal.h"
 #include "scoped-env-var.h"
 #include "unit-test/slang-unit-test.h"
@@ -82,6 +85,9 @@ SLANG_UNIT_TEST(assertEnvVarThrowExceptionMode, NoRenderApi)
         // handleSignal records the same text for getLastSignalMessage().
         SLANG_CHECK(String(getLastSignalMessage()).indexOf("assert failure") != -1);
         SLANG_CHECK(String(getLastSignalMessage()).indexOf("throw-exception marker") != -1);
+        // The mode covers release asserts too: nothing in the mode table is
+        // gated on isReleaseAssert except release-asserts-only's skip.
+        SLANG_CHECK(_tripAssert("throw-exception release marker", true) != "");
     }
     // Mode names match case-insensitively, like the other modes.
     {
@@ -102,6 +108,31 @@ SLANG_UNIT_TEST(assertEnvVarReleaseAssertsOnlySkipsDebugAsserts, NoRenderApi)
     // A release assert still goes through the throw path.
     const String message = _tripAssert("release assert marker", true);
     SLANG_CHECK(message.indexOf("release assert marker") != -1);
+    // The singular spelling is an accepted alias of the same mode.
+    SlangUnitTest::ScopedEnvVar alias("SLANG_ASSERT", "release-assert-only");
+    SLANG_CHECK(_tripAssert("skipped debug assert marker", false) == "");
+    SLANG_CHECK(_tripAssert("release assert marker", true) != "");
+#else
+    SLANG_IGNORE_TEST;
+#endif
+}
+
+SLANG_UNIT_TEST(assertEnvVarUnsetThrows, NoRenderApi)
+{
+#if SLANG_HAS_EXCEPTIONS
+    // A variable that does not exist at all — the state a host normally runs
+    // in, and one ScopedEnvVar cannot express (it always sets a value).
+    // A host may set SLANG_ASSERT globally (CI uses release-assert-only), so
+    // save and restore whatever was there while the variable is removed.
+    StringBuilder oldValue;
+    const bool hadValue = SLANG_SUCCEEDED(
+        PlatformUtil::getEnvironmentVariable(UnownedStringSlice("SLANG_ASSERT"), oldValue));
+    SlangUnitTest::unsetEnvironmentVariable("SLANG_ASSERT");
+    SLANG_CHECK(_tripAssert("unset variable marker", false) != "");
+    if (hadValue)
+    {
+        SlangUnitTest::writeEnvironmentVariable("SLANG_ASSERT", oldValue.getBuffer());
+    }
 #else
     SLANG_IGNORE_TEST;
 #endif
