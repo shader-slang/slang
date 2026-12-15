@@ -1,0 +1,7 @@
+result code = 1
+standard error = {
+error: an array object with -2 elements cannot be allocated
+}
+standard output = {
+before the allocation
+}
