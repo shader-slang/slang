@@ -16,6 +16,7 @@ int64_t liveObjectCount()
     __intrinsic_asm "slang_getLiveObjectCount()";
 }
 
+// A reference-counted object that prints its `value` when it is destroyed.
 class Node
 {
     int value;
@@ -31,6 +32,8 @@ class Node
     }
 }
 
+// Prints which of `none`, `some(none)` and `some(some(value))` `outer` holds, where `value` is
+// the value of the node.
 void printNode(Optional<Optional<Node>> outer)
 {
     if (let inner = outer)
@@ -46,6 +49,8 @@ void printNode(Optional<Optional<Node>> outer)
     }
 }
 
+// Prints which of `none`, `some(none)` and `some(some(value))` `outer` holds, where `value` is
+// the `int` that the pointer points to. A pointer that `outer` holds must be valid.
 void printPointer(Optional<Optional<Ptr<int>>> outer)
 {
     if (let inner = outer)

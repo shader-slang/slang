@@ -5,17 +5,20 @@
 // `tests/cpu-program/nested-optional-reference.slang` covers value types that have a null value
 // of their own.
 
+// The interface value type of the optionals of an interface below.
 interface IShape
 {
     int area();
 }
 
+// A shape whose area is the square of `side`.
 struct Square : IShape
 {
     int side;
     int area() { return side * side; }
 }
 
+// Prints which of `none`, `some(none)` and `some(some(value))` `outer` holds.
 void printInt(Optional<Optional<int>> outer)
 {
     if (let inner = outer)
@@ -31,6 +34,8 @@ void printInt(Optional<Optional<int>> outer)
     }
 }
 
+// Prints which of `none`, `some(none)` and `some(some(area))` `outer` holds, where `area` is the
+// area of the shape.
 void printShape(Optional<Optional<IShape>> outer)
 {
     if (let inner = outer)
@@ -58,6 +63,7 @@ struct Boxed
     __init(Optional<int> x) { value = -1; }
 }
 
+// Prints `none`, or `some(value)` with the `value` of the `Boxed` that `boxed` holds.
 void printBoxed(Optional<Boxed> boxed)
 {
     if (let b = boxed)

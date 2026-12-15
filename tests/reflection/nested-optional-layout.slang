@@ -4,6 +4,7 @@
 // generated code stores it in: the inner optional, an `int` and a `bool`, and then the `bool`
 // of the outer optional. The field after it therefore starts at offset 12, not at offset 8.
 
+// The contents of a constant buffer in which a field follows a nested optional.
 struct Params
 {
     Optional<Optional<int>> nested;
