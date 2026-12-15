@@ -3791,8 +3791,9 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         IRInst* defaultVal = nullptr;
         if (auto defaultValDecor = param->findDecoration<IRDefaultValueDecoration>())
         {
+            // `legalizeIRForSPIRV` reports a default value that is not a literal.
             defaultVal = defaultValDecor->getOperand(0);
-            diagnoseNonLiteralSpecializationConstantDefault(param, defaultVal, m_sink);
+            SLANG_ASSERT(as<IRConstant>(defaultVal));
         }
         else
         {

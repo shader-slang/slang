@@ -5,6 +5,7 @@
 #include "slang-emit-source-writer.h"
 #include "slang/ir-passes/slang-ir-call-graph.h"
 #include "slang/ir-passes/slang-ir-check-push-constant-blocks.h"
+#include "slang/ir-passes/slang-ir-check-specialization-constant-defaults.h"
 #include "slang/ir-passes/slang-ir-entry-point-decorations.h"
 #include "slang/ir-passes/slang-legalize-types.h"
 #include "slang/ir/slang-ir-layout.h"
@@ -101,6 +102,10 @@ void GLSLSourceEmitter::beforeComputeEmitActions(IRModule* module)
         m_referencingEntryPoints,
         isPushConstantBlockByLayout,
         getSink());
+
+    // glslang turns a `constant_id` constant whose default value is not a literal into an
+    // `OpSpecConstantOp` decorated with `SpecId`, which is not valid SPIR-V.
+    checkSpecializationConstantDefaultValues(module, getSink());
 
     Index pushConstantBlockCount = 0;
     for (auto globalInst : module->getGlobalInsts())
@@ -530,11 +535,8 @@ void GLSLSourceEmitter::emitGlobalParamDefaultVal(IRGlobalParam* param)
 {
     if (auto defaultValDecor = param->findDecoration<IRDefaultValueDecoration>())
     {
-        auto defaultVal = defaultValDecor->getOperand(0);
-        diagnoseNonLiteralSpecializationConstantDefault(param, defaultVal, getSink());
-
         m_writer->emit(" = ");
-        emitOperand(defaultVal, getInfo(EmitOp::General));
+        emitOperand(defaultValDecor->getOperand(0), getInfo(EmitOp::General));
     }
 }
 
