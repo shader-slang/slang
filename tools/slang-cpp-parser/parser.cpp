@@ -165,7 +165,7 @@ SlangResult Parser::pushScope(ScopeNode* scopeNode)
         m_sourceOrigin->addNode(scopeNode);
     }
 
-    if (scopeNode->m_name.hasContent())
+    if (scopeNode->m_name.hasLogicalSpelling())
     {
         // For anonymous namespace, we should look if we already have one and just reopen that.
         // Doing so will mean will find anonymous namespace clashes
@@ -2045,8 +2045,8 @@ SlangResult Parser::parse(SourceOrigin* sourceOrigin, const Options* options)
         m_currentScope->m_reflectionOverride = ReflectionType::Reflected;
     }
 
-    lexer.initialize(sourceView, m_sink, m_nodeTree->m_namePool, manager->getMemoryArena());
-    m_tokenList = lexer.lexAllSemanticTokens();
+    lexer.initialize(sourceView, m_sink, m_nodeTree->m_namePool, &m_nodeTree->m_tokenPool);
+    m_tokenList = lexer.readAllTokens();
     // See if there were any errors
     if (m_sink->getErrorCount())
     {

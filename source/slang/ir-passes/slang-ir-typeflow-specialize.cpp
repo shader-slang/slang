@@ -1,6 +1,7 @@
 #include "slang-ir-typeflow-specialize.h"
 
 #include "slang-ir-any-value-marshalling.h"
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-inst-pass-base.h"
 #include "slang-ir-lower-dynamic-dispatch-insts.h"
 #include "slang-ir-specialize.h"
@@ -51,6 +52,9 @@ IRFunc* getFuncDefinitionForContext(IRInst* context)
 //    Used to track propagation info for global interface parameters and their derived hoistable
 //    instructions, following the SCCP pattern of processing global scope first and sharing info
 //    with function-scope analysis.
+// 5. an IRGlobalVar that has an initializer. 'inst' must be inside the initializer, which is
+//    the body of a function without parameters whose `return` gives the variable its initial
+//    value.
 //
 // All other possibilites for 'context' are illegal.
 // `InstWithContext::validateInstWithContext` enforces these rules.
@@ -79,6 +83,7 @@ struct InstWithContext
         switch (context->getOp())
         {
         case kIROp_Func:
+        case kIROp_GlobalVar:
             {
                 if (as<IRDecoration>(inst))
                     SLANG_ASSERT(inst->getParent()->getParent()->getParent() == context);
@@ -546,6 +551,9 @@ bool isConcreteType(IRInst* inst)
                isGlobalInst(cast<IRArrayType>(inst)->getElementCount());
     case kIROp_OptionalType:
         return isConcreteType(cast<IROptionalType>(inst)->getValueType());
+    case kIROp_ResultType:
+        return isConcreteType(cast<IRResultType>(inst)->getValueType()) &&
+               isConcreteType(cast<IRResultType>(inst)->getErrorType());
     case kIROp_ConditionalType:
         {
             auto conditionalType = cast<IRConditionalType>(inst);
@@ -743,6 +751,22 @@ IRInst* makeInfoForConcreteType(IRModule* module, IRInst* type, IRInst* paramTyp
         }
     }
 
+    if (auto resultType = as<IRResultType>(type))
+    {
+        if (auto paramResultType = as<IRResultType>(paramType))
+        {
+            return builder.getResultType(
+                (IRType*)makeInfoForConcreteType(
+                    module,
+                    resultType->getValueType(),
+                    paramResultType->getValueType()),
+                (IRType*)makeInfoForConcreteType(
+                    module,
+                    resultType->getErrorType(),
+                    paramResultType->getErrorType()));
+        }
+    }
+
     // Non-structural or mismatched structural paramType: produce a flat UntaggedUnion.
     //
     // A `SetTagType` is info that `isRefinedInfoType` does not accept (see there). Wrapping one
@@ -910,6 +934,44 @@ static bool typeIncludesDynamicDispatch(IRType* type)
         }
     }
 
+    return false;
+}
+
+// Return the field that `fieldAddress` addresses, or null if its base is neither a pointer to a
+// struct nor a reference to an instance of a class.
+static IRStructField* findAddressedField(IRFieldAddress* fieldAddress)
+{
+    // A field of a struct is addressed through a pointer to the struct, and a field of a class
+    // through the class reference itself, which is not a pointer type:
+    //
+    //     let %a : Ptr(%IFoo) = get_field_addr(%s : Ptr(%SomeStruct), %key)
+    //     let %b : Ptr(%IFoo) = get_field_addr(%obj : ClassRef(%SomeClass), %key)
+    //
+    auto baseType = fieldAddress->getBase()->getDataType();
+    IRInst* aggregateType = nullptr;
+    if (auto basePtrType = as<IRPtrTypeBase>(baseType))
+        aggregateType = as<IRStructType>(basePtrType->getValueType());
+    else
+        aggregateType = getReferencedClassDataType(baseType);
+    if (!aggregateType)
+        return nullptr;
+    return findStructField(aggregateType, as<IRStructKey>(fieldAddress->getField()));
+}
+
+// Return whether `func` is the destroy function of a class, which runs when the last reference
+// to an instance of the class is released.
+static bool isObjectDestroyFunc(IRFunc* func)
+{
+    // No instruction calls the destroy function; the class names it with a decoration:
+    //
+    //     [ObjectDestroyFunctionDecoration(%SomeClass_destroy)]
+    //     class %SomeClass { ... }
+    //
+    for (auto use = func->firstUse; use; use = use->nextUse)
+    {
+        if (as<IRObjectDestroyFunctionDecoration>(use->getUser()))
+            return true;
+    }
     return false;
 }
 
@@ -1304,8 +1366,9 @@ struct TypeFlowSpecializationContext
     // `typeUnionMask` is the declared type of the merge point (e.g., parameter type, field type,
     // return type). It determines how much structural decomposition to perform during union:
     //
-    // - If typeUnionMask is structural (Tuple, Array, Ptr, Optional, Attributed), and both infos
-    //   match that structure, recurse element-wise using typeUnionMask's sub-types as sub-masks.
+    // - If typeUnionMask is structural (Tuple, Array, Ptr, Optional, Result, Attributed), and both
+    //   infos match that structure, recurse element-wise using typeUnionMask's sub-types as
+    //   sub-masks.
     //
     // - If typeUnionMask is concrete, both infos should represent the same thing; return info1.
     //
@@ -1406,6 +1469,26 @@ struct TypeFlowSpecializationContext
                     optUnionMask->getValueType(),
                     opt1->getOperand(0),
                     opt2->getOperand(0)));
+            }
+        }
+
+        // Result
+        if (auto resultUnionMask = as<IRResultType>(typeUnionMask))
+        {
+            auto result1 = as<IRResultType>(info1);
+            auto result2 = as<IRResultType>(info2);
+            if (result1 && result2)
+            {
+                IRBuilder builder(module);
+                return builder.getResultType(
+                    (IRType*)unionPropagationInfo(
+                        resultUnionMask->getValueType(),
+                        result1->getValueType(),
+                        result2->getValueType()),
+                    (IRType*)unionPropagationInfo(
+                        resultUnionMask->getErrorType(),
+                        result1->getErrorType(),
+                        result2->getErrorType()));
             }
         }
 
@@ -1616,6 +1699,11 @@ struct TypeFlowSpecializationContext
     // Helper method to update function's return info and propagate back to call sites
     void updateFuncReturnInfo(IRInst* callable, IRInst* returnInfo, WorkQueue<WorkItem>& workQueue)
     {
+        // The initializer of a global variable is never called, so no call site waits for
+        // the value that it returns.
+        if (as<IRGlobalVar>(callable))
+            return;
+
         // Don't update info if the callee has a concrete return type.
         auto declaredResultType = getDeclaredFuncType(callable)->getResultType();
         if (isConcreteType(declaredResultType))
@@ -1664,7 +1752,34 @@ struct TypeFlowSpecializationContext
                 break;
             }
         }
-        return false;
+
+        // The destroy function of a class runs without a call in the module, so we analyze and
+        // lower it, and the deinitializer that it calls, the same way as an entry point.
+        return isObjectDestroyFunc(func);
+    }
+
+    // Returns the code that the program runs without a call from other code: the entry points,
+    // and the initializers of the global variables. The initializer of a global variable is the
+    // body of a function without parameters that runs before the variable is first used, so the
+    // analysis and the specialization start from it as they start from an entry point.
+    //
+    List<IRGlobalValueWithCode*> collectEntryPoints()
+    {
+        List<IRGlobalValueWithCode*> entryPoints;
+        for (auto inst : module->getGlobalInsts())
+        {
+            if (auto func = as<IRFunc>(inst))
+            {
+                if (isEntryPoint(func))
+                    entryPoints.add(func);
+            }
+            else if (auto globalVar = as<IRGlobalVar>(inst))
+            {
+                if (globalVar->getFirstBlock())
+                    entryPoints.add(globalVar);
+            }
+        }
+        return entryPoints;
     }
 
     // Seed propagation info for module-scope interface parameters. Their derived
@@ -1747,10 +1862,9 @@ struct TypeFlowSpecializationContext
         // emitted when discoverContext encounters the corresponding IRSpecialize
         // context or when propagateToCallSite/specializeCall resolves the callee.
         //
-        for (auto inst : module->getGlobalInsts())
-            if (auto func = as<IRFunc>(inst))
-                if (isEntryPoint(func) && !isInvalidExistentialSpecialization(func))
-                    discoverContext(func, workQueue);
+        for (auto func : collectEntryPoints())
+            if (!isInvalidExistentialSpecialization(func))
+                discoverContext(func, workQueue);
 
         drainWorkQueue(workQueue);
     }
@@ -1918,6 +2032,18 @@ struct TypeFlowSpecializationContext
         case kIROp_GetOptionalValue:
             info = analyzeGetOptionalValue(context, as<IRGetOptionalValue>(inst));
             break;
+        case kIROp_MakeResultValue:
+            info = analyzeMakeResultValue(context, as<IRMakeResultValue>(inst));
+            break;
+        case kIROp_MakeResultError:
+            info = analyzeMakeResultError(context, as<IRMakeResultError>(inst));
+            break;
+        case kIROp_GetResultValue:
+            info = analyzeGetResultValue(context, as<IRGetResultValue>(inst));
+            break;
+        case kIROp_GetResultError:
+            info = analyzeGetResultError(context, as<IRGetResultError>(inst));
+            break;
         case kIROp_MakeDifferentialPair:
             info = analyzeMakeDifferentialPair(context, as<IRMakeDifferentialPair>(inst));
             break;
@@ -1956,6 +2082,12 @@ struct TypeFlowSpecializationContext
                 continue;
             processInstForPropagation(context, inst, workQueue);
         }
+
+        // A `return` hands its value to the call sites of the function. The initializer of a
+        // global variable has no call site: its `return` gives the variable its initial value,
+        // and the analysis does not track what a global variable holds.
+        if (as<IRGlobalVar>(context))
+            return;
 
         if (auto returnInfo = as<IRReturn>(block->getTerminator()))
         {
@@ -2784,53 +2916,46 @@ struct TypeFlowSpecializationContext
         //
         IRBuilder builder(module);
         builder.setInsertAfter(fieldAddress);
-        auto basePtr = fieldAddress->getBase();
 
-        if (auto basePtrType = as<IRPtrTypeBase>(basePtr->getDataType()))
+        if (auto structField = findAddressedField(fieldAddress))
         {
-            if (auto structType = as<IRStructType>(basePtrType->getValueType()))
+            // Register this as a user of the field so updates will invoke this function again.
+            this->fieldUseSites.addIfNotExists(structField, HashSet<InstWithContext>());
+            this->fieldUseSites[structField].add(InstWithContext(context, fieldAddress));
+
+            if (this->fieldInfo.containsKey(structField))
             {
-                auto structField =
-                    findStructField(structType, as<IRStructKey>(fieldAddress->getField()));
+                return builder.getPtrTypeWithAddressSpace(
+                    (IRType*)this->fieldInfo[structField],
+                    as<IRPtrTypeBase>(fieldAddress->getDataType()));
+            }
 
-                // Register this as a user of the field so updates will invoke this function again.
-                this->fieldUseSites.addIfNotExists(structField, HashSet<InstWithContext>());
-                this->fieldUseSites[structField].add(InstWithContext(context, fieldAddress));
-
-                if (this->fieldInfo.containsKey(structField))
+            // When accessing an interface-typed field and no fieldInfo has been
+            // propagated, fall back to enumerating global witness tables.
+            // See the analogous logic in analyzeLoad for direct interface
+            // loads from resource pointers.
+            if (auto interfaceType = as<IRInterfaceType>(structField->getFieldType()))
+            {
+                if (!isComInterfaceType(interfaceType))
                 {
-                    return builder.getPtrTypeWithAddressSpace(
-                        (IRType*)this->fieldInfo[structField],
-                        as<IRPtrTypeBase>(fieldAddress->getDataType()));
-                }
-
-                // When accessing an interface-typed field and no fieldInfo has been
-                // propagated, fall back to enumerating global witness tables.
-                // See the analogous logic in analyzeLoad for direct interface
-                // loads from resource pointers.
-                if (auto interfaceType = as<IRInterfaceType>(structField->getFieldType()))
-                {
-                    if (!isComInterfaceType(interfaceType))
+                    if (auto valueInfo = makeTaggedUnionOfAllConformances(interfaceType))
                     {
-                        if (auto valueInfo = makeTaggedUnionOfAllConformances(interfaceType))
-                        {
-                            return builder.getPtrTypeWithAddressSpace(
-                                valueInfo,
-                                as<IRPtrTypeBase>(fieldAddress->getDataType()));
-                        }
+                        return builder.getPtrTypeWithAddressSpace(
+                            valueInfo,
+                            as<IRPtrTypeBase>(fieldAddress->getDataType()));
                     }
                 }
-                else if (
-                    auto boundInterfaceType = as<IRBoundInterfaceType>(structField->getFieldType()))
-                {
-                    auto valueInfo =
-                        makeTaggedUnionType(cast<IRWitnessTableSet>(builder.getSingletonSet(
-                            kIROp_WitnessTableSet,
-                            boundInterfaceType->getWitnessTable())));
-                    return builder.getPtrTypeWithAddressSpace(
-                        (IRType*)valueInfo,
-                        as<IRPtrTypeBase>(fieldAddress->getDataType()));
-                }
+            }
+            else if (
+                auto boundInterfaceType = as<IRBoundInterfaceType>(structField->getFieldType()))
+            {
+                auto valueInfo =
+                    makeTaggedUnionType(cast<IRWitnessTableSet>(builder.getSingletonSet(
+                        kIROp_WitnessTableSet,
+                        boundInterfaceType->getWitnessTable())));
+                return builder.getPtrTypeWithAddressSpace(
+                    (IRType*)valueInfo,
+                    as<IRPtrTypeBase>(fieldAddress->getDataType()));
             }
         }
 
@@ -3399,6 +3524,101 @@ struct TypeFlowSpecializationContext
         return none();
     }
 
+    // Returns the info of a value of `type` that is never produced, or `none()` when we cannot
+    // describe such a value.
+    IRInst* makeInfoForAbsentValue(IRType* type)
+    {
+        // A concrete type is its own info, as for the concrete elements of a `MakeTuple`.
+        if (isConcreteType(type))
+            return type;
+
+        // The info of an interface value is the set of the types that the value can hold, and a
+        // value that is never produced holds none of them.
+        if (as<IRInterfaceType>(type) || isOptionalExistentialType(type))
+        {
+            IRBuilder builder(module);
+            return makeTaggedUnionType(
+                cast<IRWitnessTableSet>(builder.getSet(kIROp_WitnessTableSet, HashSet<IRInst*>())));
+        }
+
+        return none();
+    }
+
+    // Returns the info of a `Result` that holds neither a value nor an error, or null when we
+    // cannot describe one of the two.
+    IRResultType* makeInfoForEmptyResult(IRResultType* resultType)
+    {
+        // We describe both halves or neither, so that a `Result` type gets info from all of the
+        // instructions that make it or from none of them. Consider `Tuple<IShape, int> f() throws
+        // IError`: we cannot describe an absent tuple, so a `throw` in `f` gets no info. If a
+        // `return` in `f` got info, whose error half is empty, the union over the returns of `f`
+        // would say that `f` never throws.
+        //
+        auto valueInfo = makeInfoForAbsentValue(resultType->getValueType());
+        auto errorInfo = makeInfoForAbsentValue(resultType->getErrorType());
+        if (!valueInfo || !errorInfo)
+            return nullptr;
+
+        IRBuilder builder(module);
+        return builder.getResultType((IRType*)valueInfo, (IRType*)errorInfo);
+    }
+
+    // Returns the info of a result that holds a value, or `none()` when the result type is
+    // concrete or one half of the info is not known.
+    IRInst* analyzeMakeResultValue(IRInst* context, IRMakeResultValue* inst)
+    {
+        // The info of a `Result<T, E>` is a `Result` of the infos of its value and its error,
+        // in the same way as the info of a tuple is a tuple of the infos of its elements.
+        //
+        // A `makeResultValue` says nothing about the error, so the error half of its info is
+        // that of the empty result. The union with the results that a `throw` makes fills it in.
+        //
+        auto resultType = cast<IRResultType>(inst->getDataType());
+        if (isConcreteType(resultType))
+            return none();
+
+        auto emptyInfo = makeInfoForEmptyResult(resultType);
+        auto valueInfo = tryGetArgInfo(context, inst->getValue(), resultType->getValueType());
+        if (!emptyInfo || !valueInfo)
+            return none();
+
+        IRBuilder builder(module);
+        return builder.getResultType((IRType*)valueInfo, emptyInfo->getErrorType());
+    }
+
+    // Returns the info of a result that holds an error, or `none()` when the result type is
+    // concrete or one half of the info is not known.
+    IRInst* analyzeMakeResultError(IRInst* context, IRMakeResultError* inst)
+    {
+        // The value half of the info is that of the empty result, as the error half is for a
+        // `makeResultValue`.
+        auto resultType = cast<IRResultType>(inst->getDataType());
+        if (isConcreteType(resultType))
+            return none();
+
+        auto emptyInfo = makeInfoForEmptyResult(resultType);
+        auto errorInfo = tryGetArgInfo(context, inst->getErrorValue(), resultType->getErrorType());
+        if (!emptyInfo || !errorInfo)
+            return none();
+
+        IRBuilder builder(module);
+        return builder.getResultType(emptyInfo->getValueType(), (IRType*)errorInfo);
+    }
+
+    IRInst* analyzeGetResultValue(IRInst* context, IRGetResultValue* inst)
+    {
+        if (auto resultInfo = as<IRResultType>(tryGetInfo(context, inst->getResultOperand())))
+            return resultInfo->getValueType();
+        return none();
+    }
+
+    IRInst* analyzeGetResultError(IRInst* context, IRGetResultError* inst)
+    {
+        if (auto resultInfo = as<IRResultType>(tryGetInfo(context, inst->getResultOperand())))
+            return resultInfo->getErrorType();
+        return none();
+    }
+
     IRInst* analyzeLookupWitnessMethod(IRInst* context, IRLookupWitnessMethod* inst)
     {
         // A LookupWitnessMethod is assumed to by dynamic, so we
@@ -3484,7 +3704,7 @@ struct TypeFlowSpecializationContext
     }
 
     // Collect functions reachable from an entry point by following `IRCall`
-    // callees. Seeds from `isEntryPoint` so the seed set matches the lowering
+    // callees. Seeds from `collectEntryPoints` so the seed set matches the lowering
     // pass's work-list seed.
     //
     // Two things about what the walk follows are load-bearing for callers:
@@ -3505,13 +3725,12 @@ struct TypeFlowSpecializationContext
     // dispatch) is not in the set. That is a deliberate, bounded limitation of
     // the consuming diagnostic, documented at its call site — not a claim that
     // every emitted body is covered.
-    void collectFuncsReachableFromEntryPoints(HashSet<IRFunc*>& outReachable)
+    void collectFuncsReachableFromEntryPoints(HashSet<IRGlobalValueWithCode*>& outReachable)
     {
-        List<IRFunc*> workList;
-        for (auto globalInst : module->getGlobalInsts())
+        List<IRGlobalValueWithCode*> workList;
+        for (auto func : collectEntryPoints())
         {
-            auto func = as<IRFunc>(globalInst);
-            if (func && isEntryPoint(func) && outReachable.add(func))
+            if (outReachable.add(func))
                 workList.add(func);
         }
         while (workList.getCount())
@@ -3555,11 +3774,11 @@ struct TypeFlowSpecializationContext
     // against pre-PR behaviour where DCE simply removed them.
     void diagnoseUnresolvedLookupWitnesses()
     {
-        HashSet<IRFunc*> reachableFromEntryPoint;
+        HashSet<IRGlobalValueWithCode*> reachableFromEntryPoint;
         collectFuncsReachableFromEntryPoints(reachableFromEntryPoint);
         for (auto globalInst : module->getGlobalInsts())
         {
-            auto func = as<IRFunc>(globalInst);
+            auto func = as<IRGlobalValueWithCode>(globalInst);
             if (!func)
                 continue;
             // Diagnose lookups in an entry point or a helper reachable from one
@@ -3583,7 +3802,7 @@ struct TypeFlowSpecializationContext
             // previous entry-point-only behaviour and covers the reported case
             // (#12486, a directly-reachable helper), but it does not claim to
             // catch every unresolved dispatch that reaches emit.
-            if (!isEntryPoint(func) && !reachableFromEntryPoint.contains(func))
+            if (!reachableFromEntryPoint.contains(func))
                 continue;
             for (auto block : func->getBlocks())
             {
@@ -3915,6 +4134,14 @@ struct TypeFlowSpecializationContext
             IRBuilder builder(module);
             return builder.getOptionalType(
                 (IRType*)substituteSets(context, optionalType->getValueType()));
+        }
+
+        if (auto resultType = as<IRResultType>(type))
+        {
+            IRBuilder builder(module);
+            return builder.getResultType(
+                (IRType*)substituteSets(context, resultType->getValueType()),
+                (IRType*)substituteSets(context, resultType->getErrorType()));
         }
 
         if (auto diffPairType = as<IRDifferentialPairType>(type))
@@ -4434,6 +4661,10 @@ struct TypeFlowSpecializationContext
         if (params.getCount() == 0)
             return false;
 
+        // An expanded pack parameter is removed in favor of one parameter per element, so its
+        // variable is no longer an argument, while the other parameters keep their identity.
+        auto originalParams = collectParams(func);
+
         IRBuilder builder(func);
         for (auto param : params)
         {
@@ -4456,6 +4687,7 @@ struct TypeFlowSpecializationContext
         }
 
         fixUpFuncType(func);
+        remapDebugVarArgIndices(func, originalParams.getArrayView());
         return true;
     }
 
@@ -4490,6 +4722,15 @@ struct TypeFlowSpecializationContext
 
                     if (this->uniqueDefs.add(func))
                         expandPacksInFunc(func);
+
+                    break;
+                }
+            case kIROp_GlobalVar:
+                {
+                    // The initializer of a global variable has no parameters, so its blocks
+                    // are all that there is to set up.
+                    for (auto block : cast<IRGlobalVar>(context)->getBlocks())
+                        workQueue.enqueue(WorkItem(context, block));
 
                     break;
                 }
@@ -4906,16 +5147,14 @@ struct TypeFlowSpecializationContext
                 //
                 // infos[findField(S, fieldKey)] = info(T)
                 //
+                // When `S` is a class, `a` is a reference to an instance of it (`ClassRef(S)`)
+                // instead of a pointer. All the instances share the info of the field, so we
+                // record it the same way.
+                //
 
                 IRBuilder builder(module);
-                auto baseStructPtrType = as<IRPtrTypeBase>(fieldAddress->getBase()->getDataType());
-                auto baseStructType = as<IRStructType>(baseStructPtrType->getValueType());
-                if (!baseStructType)
-                    return; // Do nothing..
-
-                if (auto fieldKey = as<IRStructKey>(fieldAddress->getField()))
+                if (auto foundField = findAddressedField(fieldAddress))
                 {
-                    IRStructField* foundField = findStructField(baseStructType, fieldKey);
                     IRInst* existingInfo = nullptr;
                     this->fieldInfo.tryGetValue(foundField, existingInfo);
 
@@ -5181,13 +5420,13 @@ struct TypeFlowSpecializationContext
         }
     }
 
-    // Specialize the fields of a struct type based on the recorded field info (if we
-    // have a non-trivial specilialization)
+    // Specialize the fields of a struct type, or of the data type of a class, based on the
+    // recorded field info (if we have a non-trivial specilialization)
     //
-    bool specializeStructType(IRStructType* structType)
+    bool specializeStructType(IRType* structType)
     {
         bool hasChanges = false;
-        for (auto field : structType->getFields())
+        for (auto field : IRFilteredInstList<IRStructField>(structType->getChildren()))
         {
             IRInst* info = nullptr;
             this->fieldInfo.tryGetValue(field, info);
@@ -5223,7 +5462,7 @@ struct TypeFlowSpecializationContext
         return hasChanges;
     }
 
-    bool removeAnnotations(IRFunc* func)
+    bool removeAnnotations(IRGlobalValueWithCode* func)
     {
         bool hasChanges = false;
 
@@ -5245,7 +5484,21 @@ struct TypeFlowSpecializationContext
         return hasChanges;
     }
 
-    bool specializeFunc(IRFunc* func, WorkQueue<IRInst*>& globalsWorkList)
+    // Returns the type that the value of a `return` in `func` must have, or null when the
+    // value keeps its type.
+    //
+    IRType* getReturnValueType(IRGlobalValueWithCode* func)
+    {
+        // The initializer of a global variable returns the initial value of the variable. This
+        // pass does not track what a global variable holds, so the variable keeps the type
+        // that it was declared with.
+        if (auto globalVar = as<IRGlobalVar>(func))
+            return globalVar->getDataType()->getValueType();
+
+        return getLoweredType(getFuncReturnInfo(func));
+    }
+
+    bool specializeFunc(IRGlobalValueWithCode* func, WorkQueue<IRInst*>& globalsWorkList)
     {
         // When specializing a func, we
         // (i) rewrite the types and insts by calling `specializeInstsInBlock` and
@@ -5336,7 +5589,7 @@ struct TypeFlowSpecializationContext
             {
                 if (!as<IRVoidType>(returnInst->getVal()->getDataType()))
                 {
-                    if (auto specializedType = getLoweredType(getFuncReturnInfo(func)))
+                    if (auto specializedType = getReturnValueType(func))
                     {
                         IRBuilder builder(module);
                         builder.setInsertBefore(returnInst);
@@ -5353,18 +5606,23 @@ struct TypeFlowSpecializationContext
             }
         }
 
-        // Update the func type for this func accordingly.
-        auto effectiveFuncType = getEffectiveFuncType(func);
-        if (effectiveFuncType != func->getFullType())
+        // Update the func type for this func accordingly. The initializer of a global variable
+        // has no function type: the type of the variable is the type of its storage, which
+        // this pass leaves as it is.
+        if (as<IRFunc>(func))
         {
-            hasChanges = true;
-            func->setFullType(effectiveFuncType);
+            auto effectiveFuncType = getEffectiveFuncType(func);
+            if (effectiveFuncType != func->getFullType())
+            {
+                hasChanges = true;
+                func->setFullType(effectiveFuncType);
+            }
         }
 
         return hasChanges;
     }
 
-    bool resolveTypesInFunc(IRFunc* func /*, HashSet<IRType*>& aggTypesToResolve*/)
+    bool resolveTypesInFunc(IRGlobalValueWithCode* func /*, HashSet<IRType*>& aggTypesToResolve*/)
     {
         bool hasChanges = false;
         for (auto block : func->getBlocks())
@@ -5549,16 +5807,16 @@ struct TypeFlowSpecializationContext
     bool performDynamicInstLowering()
     {
         WorkQueue<IRInst*> globalWorkList;
-        List<IRStructType*> structsToProcess;
+        List<IRType*> structsToProcess;
+
+        for (auto func : collectEntryPoints())
+            globalWorkList.enqueue(func);
 
         for (auto inst : module->getGlobalInsts())
         {
-            if (auto func = as<IRFunc>(inst))
-                if (isEntryPoint(func))
-                    globalWorkList.enqueue(func);
-
-            if (auto structType = as<IRStructType>(inst))
-                structsToProcess.add(structType);
+            // The fields of a class are specialized the same way as the fields of a struct.
+            if (as<IRStructType>(inst) || as<IRClassDataType>(inst))
+                structsToProcess.add((IRType*)inst);
         }
 
         bool hasChanges = false;
@@ -5587,8 +5845,9 @@ struct TypeFlowSpecializationContext
             switch (globalInst->getOp())
             {
             case kIROp_Func:
+            case kIROp_GlobalVar:
                 {
-                    auto func = as<IRFunc>(globalInst);
+                    auto func = cast<IRGlobalValueWithCode>(globalInst);
                     if (processedSet.contains(globalInst))
                         continue;
 
@@ -8439,7 +8698,7 @@ struct TypeFlowSpecializationContext
     // Mapping from context --> return value info
     Dictionary<IRInst*, IRInst*> funcReturnInfo;
 
-    // Mapping from (struct field) --> propagated info
+    // Mapping from (field of a struct or a class) --> propagated info
     Dictionary<IRStructField*, IRInst*> fieldInfo;
 
     // Mapping from context --> Set<(context, inst)>

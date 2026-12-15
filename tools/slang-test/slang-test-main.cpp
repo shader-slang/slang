@@ -1953,6 +1953,9 @@ static PassThroughFlags _getValidationPassThroughFlags(const List<String>& args)
     case SLANG_CPP_SOURCE:
     case SLANG_HOST_CPP_SOURCE:
         return PassThroughFlag::Generic_C_CPP;
+    case SLANG_HOST_LLVM_IR:
+    case SLANG_SHADER_LLVM_IR:
+        return PassThroughFlag::LLVM;
     default:
         return 0;
     }
@@ -1981,6 +1984,7 @@ static void _reportDisabledDownstreamValidation(TestContext* context)
         {"wgsl", PassThroughFlag::Tint, "Tint"},
         {"cuda", PassThroughFlag::NVRTC, "NVRTC"},
         {"cpp", PassThroughFlag::Generic_C_CPP, "C++ compiler"},
+        {"llvm-host-ir and llvm-shader-ir", PassThroughFlag::LLVM, "LLVM verifier (slang-llvm)"},
     };
     for (const auto& tool : tools)
     {
@@ -2876,6 +2880,10 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
     args.add("-I./include");
     args.add("-Xgenericcpp");
     args.add("-I./external/unordered_dense/include");
+    // The arguments on the test line are further compiler options, such as
+    // `-experimental-feature`.
+    for (auto arg : input.testOptions->args)
+        args.add(arg);
     for (auto arg : args)
     {
         // If unescaping is needed, do it
@@ -3819,6 +3827,11 @@ static bool _shouldAddDownstreamValidationOption(
     case SLANG_SPIRV_ASM:
     case SLANG_CUDA_SOURCE:
     case SLANG_METAL:
+    case SLANG_GLSL:
+    case SLANG_WGSL:
+    case SLANG_HLSL:
+    case SLANG_HOST_LLVM_IR:
+    case SLANG_SHADER_LLVM_IR:
         break;
     default:
         return false;
@@ -8707,6 +8720,22 @@ SlangResult innerMain(int argc, char** argv)
 
 int main(int argc, char** argv)
 {
+#if !SLANG_HAS_EXCEPTIONS
+    // Fatal-output tests need buffering established before runner initialization can use stderr.
+    // Keep this buffer alive until the child terminates, including during the fatal signal.
+    if (const char* mode = getenv("SLANG_FATAL_DIAGNOSTIC_OUTPUT_TEST"))
+    {
+        if (mode[0])
+        {
+            static char stderrBuffer[8192];
+            if (setvbuf(stderr, stderrBuffer, _IOFBF, sizeof(stderrBuffer)) != 0)
+            {
+                fputs("fatal diagnostic buffering setup failed\n", stdout);
+                return 1;
+            }
+        }
+    }
+#endif
 #if SLANG_UNIX_FAMILY
     // Ignore SIGPIPE so that writing to a broken pipe (e.g. a crashed test-server)
     // returns EPIPE instead of killing this process (exit code 141).

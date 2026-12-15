@@ -319,37 +319,50 @@ struct CapabilityDefParser
     List<RefPtr<CapabilityDef>> m_defs;
     CapabilitySharedContext& m_sharedContext;
 
-    TokenReader m_tokenReader;
+    LexemeList m_lexemes;
+    Index m_nextLexeme = 0;
+
+    const Lexeme& peekLexeme() const { return m_lexemes[m_nextLexeme]; }
+
+    /// Consumes and returns the current lexeme.
+    ///
+    /// At EOF, repeated reads return the same lexeme at the end of the file.
+    Lexeme advanceLexeme()
+    {
+        auto lexeme = peekLexeme();
+        if (!lexeme.is<RawEndOfFile>())
+            ++m_nextLexeme;
+        return lexeme;
+    }
 
     template<AdvanceOptions advanceOptions>
     bool advanceIf(TokenType type)
     {
-        auto peekToken = m_tokenReader.peekTokenType();
+        auto lexeme = peekLexeme();
         if constexpr (ContainsOption<advanceOptions, AdvanceOptions::SkipComments>())
         {
-            while (peekToken == TokenType::BlockComment || peekToken == TokenType::LineComment)
+            while (lexeme.is<CommentTrivia>())
             {
-                m_tokenReader.advanceToken();
-                peekToken = m_tokenReader.peekTokenType();
+                advanceLexeme();
+                lexeme = peekLexeme();
             }
         }
-        if (peekToken == type)
+        if (lexeme.getTypeTag() == type)
         {
-            m_tokenReader.advanceToken();
+            advanceLexeme();
             return true;
         }
         return false;
     }
 
     template<AdvanceOptions advanceOptions>
-    SlangResult readToken(TokenType type, Token& nextToken)
+    SlangResult readToken(TokenType type, Lexeme& nextToken)
     {
-        nextToken = m_tokenReader.advanceToken();
+        nextToken = advanceLexeme();
         if constexpr (ContainsOption<advanceOptions, AdvanceOptions::SkipComments>())
         {
-            while (nextToken.getTypeTag() == TokenType::BlockComment ||
-                   nextToken.getTypeTag() == TokenType::LineComment)
-                nextToken = m_tokenReader.advanceToken();
+            while (nextToken.is<CommentTrivia>())
+                nextToken = advanceLexeme();
         }
         if (nextToken.getTypeTag() != type)
         {
@@ -366,7 +379,7 @@ struct CapabilityDefParser
     template<AdvanceOptions advanceOptions>
     SlangResult readToken(TokenType type)
     {
-        Token nextToken;
+        Lexeme nextToken;
         return readToken<advanceOptions>(type, nextToken);
     }
 
@@ -374,7 +387,7 @@ struct CapabilityDefParser
     {
         for (;;)
         {
-            Token nameToken;
+            Lexeme nameToken;
             SLANG_RETURN_ON_FAIL(
                 readToken<AdvanceOptions::SkipComments>(TokenType::Identifier, nameToken));
             CapabilityDef* def = nullptr;
@@ -398,7 +411,7 @@ struct CapabilityDefParser
         for (;;)
         {
             CapabilityConjunctionExpr conjunction;
-            conjunction.sourceLoc = this->m_tokenReader.m_cursor->getLoc();
+            conjunction.sourceLoc = peekLexeme().getLoc();
             SLANG_RETURN_ON_FAIL(parseConjunction(conjunction));
             expr.conjunctions.add(conjunction);
             if (!advanceIf<AdvanceOptions::SkipComments>(TokenType::OpBitOr))
@@ -452,14 +465,14 @@ struct CapabilityDefParser
 
     SlangResult parseDefs()
     {
-        auto tokens = m_lexer->lexAllMarkupLexemes();
-        m_tokenReader = TokenReader(tokens);
+        m_lexemes = m_lexer->readAllMarkupLexemes();
+        m_nextLexeme = 0;
         AutoDocInfo successiveComments = AutoDocInfo();
         HumaneSourceLoc successiveCommentLine = {};
 
         for (;;)
         {
-            auto nextToken = m_tokenReader.advanceToken();
+            auto nextToken = advanceLexeme();
 
             if (!isLineSuccessive(
                     successiveCommentLine,
@@ -542,7 +555,7 @@ struct CapabilityDefParser
                 return SLANG_FAIL;
             }
 
-            Token nameToken;
+            Lexeme nameToken;
             SLANG_RETURN_ON_FAIL(
                 readToken<AdvanceOptions::SkipComments>(TokenType::Identifier, nameToken));
             def->name = nameToken.getLogicalSpelling();
@@ -555,7 +568,7 @@ struct CapabilityDefParser
                 }
                 if (advanceIf<AdvanceOptions::SkipComments>(TokenType::OpAssign))
                 {
-                    Token rankToken;
+                    Lexeme rankToken;
                     SLANG_RETURN_ON_FAIL(readToken<AdvanceOptions::SkipComments>(
                         TokenType::IntegerLiteral,
                         rankToken));
@@ -1363,9 +1376,10 @@ SlangResult parseDefFile(
     PathInfo pathInfo = PathInfo::makeFromString(inputPath);
     SourceFile* sourceFile = sourceManager->createSourceFileWithString(pathInfo, contents);
     SourceView* sourceView = sourceManager->createSourceView(sourceFile, nullptr, SourceLoc());
-    Lexer lexer;
     NamePool namePool;
-    lexer.initialize(sourceView, sink, &namePool, sourceManager->getMemoryArena());
+    TokenPool tokenPool;
+    Lexer lexer;
+    lexer.initialize(sourceView, sink, &namePool, &tokenPool);
 
     CapabilityDefParser parser(&lexer, sink, capabilitySharedContext);
 

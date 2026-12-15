@@ -1,6 +1,7 @@
 //TEST:SIMPLE_EX(filecheck=CHECK_GLSL): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-vote.slang -stage compute -entry computeMain -target glsl
 //TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-vote.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly
-//TEST:SIMPLE_EX(filecheck=CHECK_HLSL): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-vote.slang -stage compute -entry computeMain -target hlsl -DTARGET_HLSL
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveActiveAllEqual'
+//TEST:SIMPLE_EX(filecheck=CHECK_HLSL,no-downstream-validation): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-vote.slang -stage compute -entry computeMain -target hlsl -DTARGET_HLSL
 
 // not testing cuda due to missing impl
 //DISABLE_TEST:SIMPLE_EX(filecheck=CHECK_CUDA): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-vote.slang -stage compute -entry computeMain -target cuda -DTARGET_CUDA

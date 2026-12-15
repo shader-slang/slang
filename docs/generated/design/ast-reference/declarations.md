@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 9bd5adedc83ca3a7808fb8f71217d7c3156e83b21e5365d11e8a6458233d96bf
+generated_at: 2026-12-14T23:10:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: fe7175c2ed5bcc597d8c75a794af1e510e5227e24109d46da8bee4a64ffccb1c
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -67,6 +67,7 @@ flowchart TD
   CallableDecl --> SubscriptDecl
   FunctionDeclBase --> AccessorDecl
   FunctionDeclBase --> FuncDecl
+  FuncDecl --> DeinitDecl
   FunctionDeclBase --> ConstructorDecl
   FunctionDeclBase --> SynthesizedFuncDecl
   VarDeclBase --> VarDecl
@@ -138,6 +139,7 @@ though nothing constructs it directly. Concrete leaves below.
 | `SemanticGetterDecl` | `Decl` | `type: TypeExp` | [`semantic`](../syntax-reference/grammar.md#declarations) | Typed `get : <type>` accessor parsed inside a `SemanticDecl` by `parseSemanticAccessorDecl`. |
 | `SemanticSetterDecl` | `Decl` | `type: TypeExp` | [`semantic`](../syntax-reference/grammar.md#declarations) | Typed `set : <type>` accessor parsed inside a `SemanticDecl`. |
 | `FuncDecl` | `FunctionDeclBase` | `returnType: TypeExp`, `body: Stmt*` (from `CallableDecl` / `FunctionDeclBase`) | [function](../syntax-reference/grammar.md#function-style-declarations) | Ordinary function declaration. |
+| `DeinitDecl` | `FuncDecl` | (no additional state) | (none) | Class deinitializer written `__deinit { ... }`: a parameterless member function that the class's destroy function calls before it frees the object; see `## Notable nodes`. |
 | `SynthesizedFuncDecl` | `FunctionDeclBase` | `operands: List<Val*>`, `irOp: uint32_t` | (none) | Function synthesized during checking; carries the target IR opcode. |
 | `FuncExtensionDecl` | `Decl` | `targetExpr: Expr*`, `innerFunc: FuncDecl*` | [`__func_extension`](../syntax-reference/grammar.md#function-style-declarations) | `__func_extension fwd_diff(foo)(...)` shorthand for attaching a custom derivative / `__apply` to an existing function; desugars to an `ExtensionDecl` during checking. |
 | `NamespaceDecl` | `NamespaceDeclBase` | `lexicalScopes: List<Scope*>` | [namespace](../syntax-reference/grammar.md#top-level-structure) | `namespace N { ... }`. |
@@ -188,7 +190,7 @@ A pseudo-member of an aggregate decl that records one entry in the type's `: Bas
 
 ### SyntaxDecl and the syntax-as-declaration model
 
-`SyntaxDecl` is the AST representation of a keyword binding. `populateBaseLanguageModule` in [slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) walks the `g_parseSyntaxEntries` table at startup and creates one `SyntaxDecl` per entry, so the parser maps an identifier to an AST node class (`syntaxClass`) and callback (`parseCallback`) through ordinary name lookup. The `syntax` keyword (`parseSyntaxDecl`) lets core-module source such as [core.meta.slang](../../../../source/slang/core.meta.slang) add further bindings; see [../syntax-reference/keywords-and-builtins.md](../syntax-reference/keywords-and-builtins.md). `attribute_syntax` produces an `AttributeDecl` and binds a spelling to an AST attribute class the compiler already knows (`parseAttributeSyntaxDecl` resolves it with `ASTBuilder::findSyntaxClass`), so a user module can add a new spelling but not a new attribute. Valid placements come from `AttributeTargetModifier`s on the declaration, which `parseAttributeTargetModifier` in [slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) builds from `__attributeTarget(...)`; the use-site check is in [slang-check-modifier.cpp](../../../../source/slang/semantic-checking/slang-check-modifier.cpp) (line 1527), see [../pipeline/03-semantic-check.md](../pipeline/03-semantic-check.md). All 128 `attribute_syntax` declarations ship with the compiler: 110 in `core.meta.slang`, 8 in `diff.meta.slang`, 8 in [workgraph.slang](../../../../source/standard-modules/experimental/workgraph.slang), and 2 in `hlsl.meta.slang`.
+`SyntaxDecl` is the AST representation of a keyword binding. `populateBaseLanguageModule` in [slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) walks the `g_parseSyntaxEntries` table at startup and creates one `SyntaxDecl` per entry, so the parser maps an identifier to an AST node class (`syntaxClass`) and callback (`parseCallback`) through ordinary name lookup. The `syntax` keyword (`parseSyntaxDecl`) lets core-module source such as [core.meta.slang](../../../../source/slang/core.meta.slang) add further bindings; see [../syntax-reference/keywords-and-builtins.md](../syntax-reference/keywords-and-builtins.md). `attribute_syntax` produces an `AttributeDecl` and binds a spelling to an AST attribute class the compiler already knows (`parseAttributeSyntaxDecl` resolves it with `ASTBuilder::findSyntaxClass`), so a user module can add a new spelling but not a new attribute. Valid placements come from `AttributeTargetModifier`s on the declaration, which `parseAttributeTargetModifier` in [slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) builds from `__attributeTarget(...)`; the use-site check is in `SemanticsVisitor::checkAttribute` in [slang-check-modifier.cpp](../../../../source/slang/semantic-checking/slang-check-modifier.cpp), which compares the attribute target with the `AttributeTargetModifier`s on the attribute declaration, see [../pipeline/03-semantic-check.md](../pipeline/03-semantic-check.md). All 128 `attribute_syntax` declarations ship with the compiler: 110 in `core.meta.slang`, 8 in `diff.meta.slang`, 8 in [workgraph.slang](../../../../source/standard-modules/experimental/workgraph.slang), and 2 in `hlsl.meta.slang`.
 
 ### NamespaceDecl, ModuleDecl, FileDecl
 
@@ -197,6 +199,12 @@ A pseudo-member of an aggregate decl that records one entry in the type's `: Bas
 ### EnumDecl and EnumCaseDecl
 
 An `EnumDecl` is an `AggTypeDecl`, so enums can have conformances and member functions; each `EnumCaseDecl` is a plain `Decl` carrying a tag expression and value. `parseEnumDecl` reads the tag type with `parseOptionalInheritanceClause`, so it arrives as an `InheritanceDecl` child like any interface conformance. `EnumDecl::tagType` is never set by the parser; checking fills it in from that inheritance list.
+
+### DeinitDecl
+
+A `DeinitDecl` is the deinitializer of a class, written `__deinit { ... }` as a member of a `class`. `parseDeinitDecl` is registered in `g_parseSyntaxEntries` under the `__deinit` keyword. It makes a `FuncDecl` subclass, so checking, lowering, and linking treat its body like any method body, and gives it the name `$deinit`, which user code cannot spell. The parser accepts no parameter list: `__deinit()` is diagnosed and its parentheses are skipped so that the body is still checked. Semantic checking (`checkDeinitDecl` in [slang-check-decl.cpp](../../../../source/slang/semantic-checking/slang-check-decl.cpp)) rejects a `__deinit` outside a class, and rejects `static` and visibility modifiers on it. A second `__deinit` in one class is found by the redeclaration check through the shared `$deinit` name. The grammar page has no production for it, hence `(none)` in the `Grammar` cell.
+
+Checking also adds a synthesized `FuncDecl` named `$destroy` to every class (`createClassDestroyFunc`; `findClassDestroyFunc` and `isClassDestroyFunc` in [slang-ast-decl.h](../../../../source/slang/ast/slang-ast-decl.h) recognize it). Its AST body is empty; lowering makes it call the class's `DeinitDecl`, if any, and then free the object. That function is an ordinary synthesized member, not a separate decl class, so it has no row in the table.
 
 ### AccessorDecl family
 
@@ -216,7 +224,7 @@ An `AssocTypeDecl` is the `associatedtype T` declaration inside an interface bod
 
 ### GenericTypeConstraintDecl as an interface requirement
 
-`maybeParseGenericConstraints` in [slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) maps each `where` term to one of five classes: `T : IBar` and `T == U` to `GenericTypeConstraintDecl` (the `==` form sets `isEqualityConstraint`), `nonempty(Pack)` to `NonEmptyPackConstraintDecl`, `countof(Pack) == N` to `GenericVariadicPackCountConstraintDecl`, `__hasDiffTypeInfo(T)` to `HasDiffTypeInfoConstraintDecl`, and `To(From)` to `TypeCoercionConstraintDecl` (`toType` before the parentheses, `fromType` inside). Inside an interface body a `GenericTypeConstraintDecl` is also a constraint requirement, written as `__constraint <type> : <type>;` (`parseInterfaceConstraintDecl`) or as a bound on an associated type. The associated-type forms are redirected to the enclosing `InterfaceDecl` via `constraintTarget`, so all three produce the same sibling representation. `isConstraintDecl` in [slang-ast-decl.h](../../../../source/slang/ast/slang-ast-decl.h) covers all five classes, while `isGenericConstraintParameterDecl` is the narrower test for constraints that occupy a hidden generic-argument slot.
+`maybeParseGenericConstraints` in [slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) maps each `where` term to one of five classes: `T : IBar` and `T == U` to `GenericTypeConstraintDecl` (the `==` form sets `isEqualityConstraint`), `nonempty(Pack)` to `NonEmptyPackConstraintDecl`, `countof(Pack) == N` to `GenericVariadicPackCountConstraintDecl`, `__hasDiffTypeInfo(T)` to `HasDiffTypeInfoConstraintDecl`, and `To(From)` to `TypeCoercionConstraintDecl` (`toType` before the parentheses, `fromType` inside). Inside an interface body a `GenericTypeConstraintDecl` is also a constraint requirement, written as `__constraint <type> : <type>;` (`parseInterfaceConstraintDecl`) or as a bound on an associated type. The associated-type forms are redirected to the enclosing `InterfaceDecl` via `constraintTarget`, so all three produce the same sibling representation. A constraint whose right-hand side is a conjunction, such as `T : A & B`, is parsed as one `GenericTypeConstraintDecl`; the parser cannot split it because the conjunction may be hidden behind a `typealias`. Semantic checking flattens it, keeps the first type in the original node, and inserts one new `GenericTypeConstraintDecl` per remaining type right after it with `ContainerDecl::_insertFlattenedConstraintDeclsAfter`, so that later constraints such as `U : IFoo<T>` are lowered after all of them. `isConstraintDecl` in [slang-ast-decl.h](../../../../source/slang/ast/slang-ast-decl.h) covers all five classes, while `isGenericConstraintParameterDecl` is the narrower test for constraints that occupy a hidden generic-argument slot.
 
 ### FuncConstraintDecl
 

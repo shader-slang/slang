@@ -28,6 +28,85 @@ static bool isVerbatimWordScalar(IROp op)
     }
 }
 
+// The ways in which `emitMarshallingCode` stores a value in the `uint` fields of an `AnyValue`.
+enum class AnyValueMarshallingKind
+{
+    // The type has no packing, so `canTypeBePackedIntoAnyValue` rejects it.
+    None,
+    // The type has no data.
+    Void,
+    // A scalar or a pointer, which `marshalBasicType` stores.
+    Basic,
+    // An enum, which is stored as a value of its tag type.
+    Enum,
+    // The aggregates, which are stored element by element.
+    Vector,
+    Matrix,
+    Struct,
+    Array,
+    AnyValue,
+    // The handles, which `marshalDescriptorHandle` and `marshalResourceHandle` store.
+    DescriptorHandle,
+    ResourceHandle,
+};
+
+// Return the way in which `emitMarshallingCode` stores a value of `type`.
+//
+// We map a type to its packing only here, so the check that reports a type that cannot be
+// packed and the code that packs it cannot disagree on a type.
+static AnyValueMarshallingKind getAnyValueMarshallingKind(IRType* type)
+{
+    switch (type->getOp())
+    {
+    case kIROp_VoidType:
+        return AnyValueMarshallingKind::Void;
+    case kIROp_IntType:
+    case kIROp_FloatType:
+    case kIROp_UIntType:
+    case kIROp_UInt64Type:
+    case kIROp_Int64Type:
+    case kIROp_DoubleType:
+    case kIROp_Int8Type:
+    case kIROp_Int16Type:
+    case kIROp_UInt8Type:
+    case kIROp_UInt16Type:
+    case kIROp_HalfType:
+    case kIROp_BoolType:
+    case kIROp_IntPtrType:
+    case kIROp_UIntPtrType:
+    case kIROp_FloatE4M3Type:
+    case kIROp_FloatE5M2Type:
+    case kIROp_BFloat16Type:
+    // A pointer is stored as its address. `NativeString` is a `const char*` and `NativeRef<T>`
+    // is the address of an object without a count of its own, so neither owns what it points to.
+    case kIROp_PtrType:
+    case kIROp_NativePtrType:
+    case kIROp_NativeStringType:
+        return AnyValueMarshallingKind::Basic;
+    case kIROp_EnumType:
+        return AnyValueMarshallingKind::Enum;
+    case kIROp_VectorType:
+        return AnyValueMarshallingKind::Vector;
+    case kIROp_MatrixType:
+        return AnyValueMarshallingKind::Matrix;
+    case kIROp_StructType:
+        return AnyValueMarshallingKind::Struct;
+    case kIROp_ArrayType:
+        return AnyValueMarshallingKind::Array;
+    case kIROp_AnyValueType:
+        return AnyValueMarshallingKind::AnyValue;
+    case kIROp_DescriptorHandleType:
+        return AnyValueMarshallingKind::DescriptorHandle;
+    case kIROp_UnsizedArrayType:
+        // A struct that ends in an unsized array has a size, which leaves the array out, so we
+        // reject the array here, even when `isResourceType` accepts it as an array of resources.
+        return AnyValueMarshallingKind::None;
+    default:
+        return isResourceType(type) ? AnyValueMarshallingKind::ResourceHandle
+                                    : AnyValueMarshallingKind::None;
+    }
+}
+
 // This is a subpass of generics lowering IR transformation.
 // This pass generates packing/unpacking functions for `AnyValue`s,
 // and replaces all `IRPackAnyValue` and `IRUnpackAnyValue` with calls to these
@@ -186,39 +265,26 @@ struct AnyValueMarshallingContext
         IRInst* concreteTypedVar)
     {
         auto dataType = cast<IRPtrTypeBase>(concreteTypedVar->getDataType())->getValueType();
-        switch (dataType->getOp())
+        switch (getAnyValueMarshallingKind(dataType))
         {
-        case kIROp_VoidType:
+        case AnyValueMarshallingKind::None:
+            // The passes that create a pack or an unpack report such a type to the user.
+            SLANG_UNEXPECTED("type cannot be packed into an AnyValue");
+            break;
+        case AnyValueMarshallingKind::Void:
             // Void type has no data to marshal.
             break;
-        case kIROp_IntType:
-        case kIROp_FloatType:
-        case kIROp_UIntType:
-        case kIROp_UInt64Type:
-        case kIROp_Int64Type:
-        case kIROp_DoubleType:
-        case kIROp_Int8Type:
-        case kIROp_Int16Type:
-        case kIROp_UInt8Type:
-        case kIROp_UInt16Type:
-        case kIROp_HalfType:
-        case kIROp_BoolType:
-        case kIROp_IntPtrType:
-        case kIROp_UIntPtrType:
-        case kIROp_PtrType:
-        case kIROp_FloatE4M3Type:
-        case kIROp_FloatE5M2Type:
-        case kIROp_BFloat16Type:
+        case AnyValueMarshallingKind::Basic:
             context->marshalBasicType(builder, dataType, concreteTypedVar);
             break;
-        case kIROp_EnumType:
+        case AnyValueMarshallingKind::Enum:
             {
                 auto enumType = static_cast<IREnumType*>(dataType);
                 auto tagType = enumType->getTagType();
                 context->marshalBasicType(builder, tagType, concreteTypedVar);
                 break;
             }
-        case kIROp_VectorType:
+        case AnyValueMarshallingKind::Vector:
             {
                 auto vectorType = static_cast<IRVectorType*>(dataType);
                 auto elementCount = getIntVal(vectorType->getElementCount());
@@ -231,7 +297,7 @@ struct AnyValueMarshallingContext
                 }
                 break;
             }
-        case kIROp_MatrixType:
+        case AnyValueMarshallingKind::Matrix:
             {
                 auto matrixType = static_cast<IRMatrixType*>(dataType);
                 auto colCount = getIntVal(matrixType->getColumnCount());
@@ -270,7 +336,7 @@ struct AnyValueMarshallingContext
                 }
                 break;
             }
-        case kIROp_StructType:
+        case AnyValueMarshallingKind::Struct:
             {
                 auto structType = cast<IRStructType>(dataType);
 
@@ -311,7 +377,7 @@ struct AnyValueMarshallingContext
                 }
                 break;
             }
-        case kIROp_ArrayType:
+        case AnyValueMarshallingKind::Array:
             {
                 auto arrayType = cast<IRArrayType>(dataType);
                 for (IRIntegerValue i = 0; i < getIntVal(arrayType->getElementCount()); i++)
@@ -323,7 +389,7 @@ struct AnyValueMarshallingContext
                 }
                 break;
             }
-        case kIROp_AnyValueType:
+        case AnyValueMarshallingKind::AnyValue:
             {
                 auto anyValType = cast<IRAnyValueType>(dataType);
                 auto info = ensureAnyValueType(anyValType);
@@ -337,7 +403,7 @@ struct AnyValueMarshallingContext
                 }
                 break;
             }
-        case kIROp_DescriptorHandleType:
+        case AnyValueMarshallingKind::DescriptorHandle:
             {
                 // DescriptorHandle<T> representation depends on target:
                 // - Non-bindless (HLSL, GLSL/SPIRV): uint2 (8 bytes)
@@ -358,13 +424,8 @@ struct AnyValueMarshallingContext
                     ->marshalDescriptorHandle(builder, dataType, concreteTypedVar, bindless, size);
                 break;
             }
-        default:
-            if (isResourceType(dataType))
-            {
-                context->marshalResourceHandle(builder, dataType, concreteTypedVar);
-                return;
-            }
-            SLANG_UNIMPLEMENTED_X("Unimplemented type packing");
+        case AnyValueMarshallingKind::ResourceHandle:
+            context->marshalResourceHandle(builder, dataType, concreteTypedVar);
             break;
         }
     }
@@ -522,6 +583,8 @@ struct AnyValueMarshallingContext
                 }
                 break;
             case kIROp_PtrType:
+            case kIROp_NativePtrType:
+            case kIROp_NativeStringType:
             case kIROp_UIntPtrType:
             case kIROp_IntPtrType:
                 {
@@ -565,6 +628,7 @@ struct AnyValueMarshallingContext
                                 anyValueVar,
                                 anyValInfo->fieldKeys[fieldOffset]);
                             builder->emitStore(dstAddr, dstVal);
+                            advanceOffset(4);
                         }
                         else
                             SLANG_UNIMPLEMENTED_X(
@@ -1070,6 +1134,8 @@ struct AnyValueMarshallingContext
                 }
                 break;
             case kIROp_PtrType:
+            case kIROp_NativePtrType:
+            case kIROp_NativeStringType:
             case kIROp_IntPtrType:
             case kIROp_UIntPtrType:
                 {
@@ -1440,6 +1506,85 @@ void generateAnyValueMarshallingFunctions(IRModule* module, TargetProgram* targe
 {
     AnyValueMarshallingContext context(module, targetProgram);
     context.processModule();
+}
+
+// Return whether `emitMarshallingCode` can store every part of a value of `type`.
+static bool hasAnyValueMarshalling(IRType* type)
+{
+    if (getResolvedInstForDecorations(type)->findDecoration<IRNonCopyableTypeDecoration>())
+        return false;
+
+    // The passes that create packs run before `lowerTagTypes`, `lowerExistentials` and
+    // `lowerTuples`, so they ask about types that those passes replace before marshalling.
+    switch (type->getOp())
+    {
+    case kIROp_ExtractExistentialType:
+        // A value of the type that an interface value holds becomes the `AnyValue` in that
+        // interface value.
+        return true;
+    case kIROp_TupleType:
+        {
+            // A tuple becomes a struct of its elements. The sentinel that names the tuple is
+            // not an element.
+            UInt elementCount = type->getOperandCount();
+            if (findTupleNameSentinel(type))
+                elementCount--;
+            for (UInt i = 0; i < elementCount; i++)
+            {
+                if (!hasAnyValueMarshalling((IRType*)type->getOperand(i)))
+                    return false;
+            }
+            return true;
+        }
+    case kIROp_SetTagType:
+        // A tag becomes a `uint`.
+        return true;
+    case kIROp_InterfaceType:
+        // A value of an interface type becomes a tuple of two handles and an `AnyValue`,
+        // except for a COM interface, whose values are counted references.
+        return !isComInterfaceType(type);
+    default:
+        break;
+    }
+
+    switch (getAnyValueMarshallingKind(type))
+    {
+    case AnyValueMarshallingKind::None:
+        return false;
+    case AnyValueMarshallingKind::Void:
+    case AnyValueMarshallingKind::Basic:
+    case AnyValueMarshallingKind::Enum:
+    case AnyValueMarshallingKind::AnyValue:
+    case AnyValueMarshallingKind::DescriptorHandle:
+    case AnyValueMarshallingKind::ResourceHandle:
+        return true;
+    case AnyValueMarshallingKind::Vector:
+        return hasAnyValueMarshalling(cast<IRVectorType>(type)->getElementType());
+    case AnyValueMarshallingKind::Matrix:
+        return hasAnyValueMarshalling(cast<IRMatrixType>(type)->getElementType());
+    case AnyValueMarshallingKind::Array:
+        return hasAnyValueMarshalling(cast<IRArrayType>(type)->getElementType());
+    case AnyValueMarshallingKind::Struct:
+        for (auto field : cast<IRStructType>(type)->getFields())
+        {
+            if (!hasAnyValueMarshalling(field->getFieldType()))
+                return false;
+        }
+        return true;
+    }
+    SLANG_UNREACHABLE("unknown AnyValue marshalling kind");
+}
+
+bool canTypeBePackedIntoAnyValue(IRType* type, TargetRequest* targetReq)
+{
+    // A resource is ordinary data only on a target that represents it as a handle.
+    if (!areResourceTypesBindlessOnTarget(targetReq) && isOpaqueType(type, nullptr))
+        return false;
+
+    if (getAnyValueSize(type, targetReq) < 0)
+        return false;
+
+    return hasAnyValueMarshalling(type);
 }
 
 SlangInt alignUp(SlangInt x, SlangInt alignment)

@@ -790,13 +790,8 @@ void ASTSerialReadContext::handleName(ASTSerializer const& serializer, Name*& va
     value = _astBuilder->getNamePool()->getName(text);
 }
 
-//
-// A `Token` is *almost* an easy type to handle, and
-// the declaration for its fossilized representation
-// makes it look like it should be a simple `struct`
-// that we can let fiddle generate the implementation
-// for:
-//
+// The AST's token record stores the kind, location, flags, and logical spelling.
+// When loading the record, we use that spelling for both forms and attach no trivia.
 
 template<>
 struct FossilizedTypeTraits<Token>
@@ -816,11 +811,6 @@ void serialize(S const& serializer, Token& value)
     serializer.getContext()->handleToken(serializer, value);
 }
 
-//
-// The cracks start to show when we look at the logic
-// for writing a `Token`:
-//
-
 void ASTSerialWriteContext::handleToken(ASTSerializer const& serializer, Token& value)
 {
     SLANG_SCOPED_SERIALIZER_STRUCT(serializer);
@@ -829,24 +819,12 @@ void ASTSerialWriteContext::handleToken(ASTSerializer const& serializer, Token& 
     serialize(serializer, type);
     serialize(serializer, loc);
 
-    // The flags stored in a `Token` have one bit
-    // (`TokenFlag::Name`) that we don't want
-    // to have read in on the other side, because
-    // it relates to some aspects of the underlying
-    // in-memory representation that don't actually
-    // relate to the semantic *value* we are serializing.
-
-    TokenFlags flags = TokenFlags(value.getFlags() & ~TokenFlag::Name);
+    auto flags = value.getFlags();
     serialize(serializer, flags);
 
-    // The wire record stores the logical spelling in the same form for every token.
     String content = value.getLogicalSpelling();
     serialize(serializer, content);
 }
-
-//
-// The reading logic adds yet more complexity...
-//
 
 void ASTSerialReadContext::handleToken(ASTSerializer const& serializer, Token& value)
 {
@@ -861,9 +839,14 @@ void ASTSerialReadContext::handleToken(ASTSerializer const& serializer, Token& v
     String content;
     serialize(serializer, content);
 
-    // The token borrows its spelling, so we keep the text in the builder's name pool.
+    if (type == TokenType::Unknown)
+    {
+        value = Token();
+        return;
+    }
+
     auto name = _astBuilder->getNamePool()->getName(content);
-    value = Token(type, name, loc, flags);
+    value = _astBuilder->getTokenPool()->createToken(type, name, loc, flags);
 }
 
 //

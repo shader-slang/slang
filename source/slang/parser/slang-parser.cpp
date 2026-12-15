@@ -1088,19 +1088,11 @@ static Token parseAttributeName(Parser* parser, Token& outOriginalLastToken)
         scopedIdentifierBuilder.append(nextIdentifier.getLogicalSpelling());
     }
 
-    // Make a 'token'
-    SourceManager* sourceManager = parser->sink->getSourceManager();
-    const UnownedStringSlice scopedIdentifier(
-        sourceManager->allocateStringSlice(scopedIdentifierBuilder.getUnownedSlice()));
-    Token token(TokenType::Identifier, scopedIdentifier, scopedIdSourceLoc);
-
-    // Get the name pool
-    auto namePool = parser->getNamePool();
-
-    // Since it's an Identifier have to set the name.
-    token.setName(namePool->getName(token.getLogicalSpelling()));
-
-    return token;
+    auto name = parser->getNamePool()->getName(scopedIdentifierBuilder.getUnownedSlice());
+    return parser->astBuilder->getTokenPool()->createToken(
+        TokenType::Identifier,
+        name,
+        scopedIdSourceLoc);
 }
 
 // Parse HLSL-style `[name(arg, ...)]` style "attribute" modifiers
@@ -1561,10 +1553,10 @@ static NameLoc ParseDeclName(Parser* parser, bool* outIsValidOperatorName = null
     if (outIsValidOperatorName)
         *outIsValidOperatorName = false;
 
-    Token nameToken;
     if (AdvanceIf(parser, "operator"))
     {
-        nameToken = parser->ReadToken();
+        auto nameToken = parser->ReadToken();
+        auto operatorSpelling = nameToken.getLogicalSpelling();
         bool isValidOperator = true;
         switch (nameToken.getTypeTag())
         {
@@ -1607,16 +1599,16 @@ static NameLoc ParseDeclName(Parser* parser, bool* outIsValidOperatorName = null
             break;
         case TokenType::LParent:
             parser->ReadToken(TokenType::RParent);
+            operatorSpelling = toSlice("()");
             break;
 
-        // Note(tfoley): Even more of a hack!
         case TokenType::QuestionMark:
             if (AdvanceIf(parser, TokenType::Colon))
             {
-                // Concat : onto ?
-                nameToken.setLogicalSpelling(UnownedStringSlice::fromLiteral("?:"));
+                operatorSpelling = toSlice("?:");
                 break;
-            }; // fall-thru
+            }
+            [[fallthrough]];
         default:
             parser->sink->diagnose(Diagnostics::InvalidOperator{
                 .op = nameToken.getLogicalSpelling(),
@@ -1628,10 +1620,7 @@ static NameLoc ParseDeclName(Parser* parser, bool* outIsValidOperatorName = null
         if (outIsValidOperatorName)
             *outIsValidOperatorName = isValidOperator;
 
-        if (nameToken.getTypeTag() == TokenType::LParent)
-            return NameLoc(getName(parser, "()"), nameToken.getLoc());
-
-        return NameLoc(getName(parser, nameToken.getLogicalSpelling()), nameToken.getLoc());
+        return NameLoc(getName(parser, operatorSpelling), nameToken.getLoc());
     }
     else
     {
@@ -2365,8 +2354,7 @@ public:
 /// Parse an optional body statement for a declaration that can have a body.
 static Stmt* parseOptBody(Parser* parser)
 {
-    Token semiColonToken;
-    if (AdvanceIf(parser, TokenType::Semicolon, &semiColonToken))
+    if (auto semiColonToken = parser->tokenReader.advanceIf<SemicolonToken>())
     {
         // empty body
         // if we see a `{` after a `;`, it is very likely an user error to
@@ -2418,10 +2406,7 @@ static Stmt* parseOptBody(Parser* parser)
             break;
         }
     }
-    Token eofToken;
-    eofToken.setTypeTag(TokenType::EndOfFile);
-    eofToken.setLoc(parser->tokenReader.peekLoc());
-    tokens.add(eofToken);
+    tokens.add(parser->astBuilder->getTokenPool()->createEndOfFile(parser->tokenReader.peekLoc()));
     return unparsedStmt;
 }
 
@@ -3110,11 +3095,10 @@ static Expr* parseGenericApp(Parser* parser, Expr* base)
     genericApp->argumentDelimeterLocs.add(parser->tokenReader.peekLoc());
     parser->genericDepth--;
 
-    if (parser->tokenReader.peekToken().getTypeTag() == TokenType::OpRsh)
+    if (auto rightShift = parser->tokenReader.peekToken().as<OpRshToken>())
     {
-        parser->tokenReader.peekToken().setTypeTag(TokenType::OpGreater);
-        parser->tokenReader.peekToken().setLoc(
-            SourceLoc::fromRaw(parser->tokenReader.peekLoc().getRaw() + 1));
+        auto replacement = rightShift.getPool()->splitRightShift(rightShift);
+        parser->tokenReader.replaceLookaheadToken(replacement);
     }
     else if (parser->LookAheadToken(TokenType::OpGreater))
         parser->ReadToken(TokenType::OpGreater);
@@ -5052,6 +5036,49 @@ static NodeBase* parseConstructorDecl(Parser* parser, void* /*userData*/)
         });
 }
 
+/// Parse a deinitializer, `__deinit { ... }`, as a member function without parameters.
+static NodeBase* parseDeinitDecl(Parser* parser, void* /*userData*/)
+{
+    // A `DeinitDecl` is a `FuncDecl`, so that checking, lowering and linking treat its body
+    // like the body of any other method. The function gets a name that user code cannot spell,
+    // so a program cannot call it; the name lets the redeclaration check find a second
+    // deinitializer of the same class and gives the function its linkage name. We leave its
+    // source location invalid, so that the caller fills in the location of the `__deinit`
+    // keyword.
+    DeinitDecl* decl = parser->astBuilder->create<DeinitDecl>();
+    decl->nameAndLoc.name = getName(parser, "$deinit");
+
+    // A deinitializer has no parameter list, because a program cannot call it. A programmer
+    // who knows `__init()` is likely to write `__deinit()`, so we report that form by name, and
+    // skip the parentheses so that the body is still checked.
+    if (peekTokenType(parser) == TokenType::LParent)
+    {
+        parser->sink->diagnose(
+            Diagnostics::DeinitWithParameterList{.location = peekToken(parser).getLoc()});
+        SkipBalancedToken(&parser->tokenReader);
+    }
+
+    parser->PushScope(decl);
+    if (peekTokenType(parser) == TokenType::LBrace)
+    {
+        decl->body = parseOptBody(parser);
+        if (auto blockStmt = as<BlockStmt>(decl->body))
+            decl->closingSourceLoc = blockStmt->closingSourceLoc;
+        else if (auto unparsedStmt = as<UnparsedStmt>(decl->body))
+        {
+            if (unparsedStmt->tokens.getCount())
+                decl->closingSourceLoc = unparsedStmt->tokens.getLast().getLoc();
+        }
+    }
+    else
+    {
+        // A deinitializer without a body would do nothing, so the body is required.
+        parser->ReadToken(TokenType::LBrace);
+    }
+    parser->PopScope();
+    return decl;
+}
+
 static AccessorDecl* parseAccessorDecl(Parser* parser)
 {
     Modifiers modifiers = ParseModifiers(parser);
@@ -5665,11 +5692,15 @@ static ParamDecl* parseAttributeParamDecl(Parser* parser)
 // exact `ASTNodeType` checks instead of ranges that account for subclasses.
 // For example, both nodes in HLSL `class Outer { class Inner { int x; }; };`
 // must be checked as structs. The AST nodes themselves keep their actual types.
+// We report a `DeinitDecl` as `FuncDecl` for the same reason: `__deinit { ... }` may appear
+// where a member function may, and its body may declare what the body of a function may.
 // TODO (#13499): Declaration nesting validity belongs in semantic checking, not the parser.
 static ASTNodeType getDeclTypeForNestingValidity(ASTNodeType declType)
 {
     if (SyntaxClass<NodeBase>(declType).isSubClassOf<StructDecl>())
         return ASTNodeType::StructDecl;
+    if (SyntaxClass<NodeBase>(declType).isSubClassOf<FuncDecl>())
+        return ASTNodeType::FuncDecl;
     return declType;
 }
 
@@ -7083,8 +7114,13 @@ static Stmt* parseTargetSwitchStmtImpl(Parser* parser, TargetSwitchStmt* stmt)
             {
                 auto token = parser->ReadToken();
                 parser->ReadToken(TokenType::Colon);
-                token.setLogicalSpelling(UnownedStringSlice(""));
-                caseNames.add(token);
+                // We keep the default label's location and give its capability token
+                // an empty spelling because this case names no capability.
+                caseNames.add(parser->astBuilder->getTokenPool()->createToken(
+                    token.getTypeTag(),
+                    UnownedStringSlice(),
+                    token.getLoc(),
+                    token.getFlags()));
             }
             else
                 break;
@@ -7308,6 +7344,23 @@ static bool peekTypeName(Parser* parser)
     return isTypeName(parser, name);
 }
 
+/// Return true if the statement at the next token is a `new` expression, such as
+/// `new Guard(1).run();`, and not a declaration whose type is named `new`, such as `new x;`.
+static bool peekNewExprStmt(Parser* parser)
+{
+    if (!parser->LookAheadToken("new") || !parser->LookAheadToken(TokenType::Identifier, 1))
+        return false;
+
+    // Because `new` is a contextual keyword, we tell the two forms apart by the token after
+    // the identifier. The callee of a `new` expression continues with `(`, `<`, `.` or `::`,
+    // and none of them can follow the name that a statement declares: `(` and `<` after a
+    // name declare a function, which a statement cannot do. `new Empty;` remains a
+    // declaration, because only the meaning of `new` could tell it from `new x;`.
+    return parser->LookAheadToken(TokenType::LParent, 2) ||
+           parser->LookAheadToken(TokenType::OpLess, 2) ||
+           parser->LookAheadToken(TokenType::Dot, 2) || parser->LookAheadToken(TokenType::Scope, 2);
+}
+
 Stmt* parseCompileTimeForStmt(Parser* parser)
 {
     ScopeDecl* scopeDecl = parser->astBuilder->create<ScopeDecl>();
@@ -7449,7 +7502,7 @@ Stmt* Parser::ParseStatement(Stmt* parentStmt, AllowCaseDefaultStatements allowC
     {
         statement = ParseDeferStatement();
     }
-    else if (LookAheadToken("try"))
+    else if (LookAheadToken("try") || peekNewExprStmt(this))
     {
         statement = ParseExpressionStatement();
     }
@@ -7878,7 +7931,17 @@ Stmt* Parser::parseIfLetStatement()
     newBody->stmts.add(ifStatement);
     PopScope();
 
-    return newBody;
+    // The temporary that holds the tested value belongs to the scope of the whole statement,
+    // so the statement is a block that owns that scope. A value that the temporary keeps alive,
+    // such as a reference to an object, is then released when the `if` statement ends and not
+    // when the enclosing block does.
+    BlockStmt* scopeStmt = astBuilder->create<BlockStmt>();
+    scopeStmt->loc = ifStatement->loc;
+    // The next token bounds the statement for language-server AST searches.
+    scopeStmt->closingSourceLoc = tokenReader.peekLoc();
+    scopeStmt->scopeDecl = scopeDecl;
+    scopeStmt->body = newBody;
+    return scopeStmt;
 }
 
 Stmt* Parser::parseControlFlowBody(Stmt* parentStmt)
@@ -8591,21 +8654,13 @@ Precedence GetOpLevel(Parser* parser, const Token& token)
 
 static Expr* parseOperator(Parser* parser)
 {
-    Token opToken;
-    switch (parser->tokenReader.peekTokenType())
-    {
-    case TokenType::QuestionMark:
-        opToken = parser->ReadToken();
-        opToken.setLogicalSpelling(UnownedStringSlice::fromLiteral("?:"));
-        break;
-
-    default:
-        opToken = parser->ReadToken();
-        break;
-    }
+    auto opToken = parser->ReadToken();
+    auto spelling = opToken.getTypeTag() == TokenType::QuestionMark
+                        ? UnownedStringSlice::fromLiteral("?:")
+                        : opToken.getLogicalSpelling();
 
     auto opExpr = parser->astBuilder->create<VarExpr>();
-    opExpr->name = getName(parser, opToken.getLogicalSpelling());
+    opExpr->name = getName(parser, spelling);
     opExpr->scope = parser->currentScope;
     opExpr->loc = opToken.getLoc();
 
@@ -9937,9 +9992,33 @@ static Expr* parseAtomicExpr(Parser* parser)
     }
 }
 
-static Expr* parsePostfixExpr(Parser* parser)
+/// Parse the argument list of a call, from `(` through `)`, into `invokeExpr`.
+static void parseCallArguments(Parser* parser, InvokeExpr* invokeExpr)
 {
-    auto expr = parseAtomicExpr(parser);
+    auto lParen = parser->ReadToken(TokenType::LParent);
+    ScopedGenericDepthReset genericDepthScope(parser);
+    invokeExpr->argumentDelimeterLocs.add(lParen.getLoc());
+    while (!parser->tokenReader.isAtEnd())
+    {
+        if (!parser->LookAheadToken(TokenType::RParent))
+            invokeExpr->arguments.add(parser->ParseArgExpr());
+        else
+        {
+            break;
+        }
+        if (!parser->LookAheadToken(TokenType::Comma))
+            break;
+        auto comma = parser->ReadToken(TokenType::Comma);
+        invokeExpr->argumentDelimeterLocs.add(comma.getLoc());
+    }
+    auto rParen = parser->ReadToken(TokenType::RParent);
+    invokeExpr->argumentDelimeterLocs.add(rParen.getLoc());
+}
+
+/// Parse the postfix operators that follow `expr`, such as `.member`, `[index]` and `(args)`.
+/// With `stopBeforeCall`, the result ends before the first argument list.
+static Expr* parsePostfixExprSuffix(Parser* parser, Expr* expr, bool stopBeforeCall)
+{
     for (;;)
     {
         auto nextTokenType = peekTokenType(parser);
@@ -9992,27 +10071,13 @@ static Expr* parsePostfixExpr(Parser* parser)
         // Call operation `f(x)`
         case TokenType::LParent:
             {
+                if (stopBeforeCall)
+                    return expr;
+
                 InvokeExpr* invokeExpr = parser->astBuilder->create<InvokeExpr>();
                 invokeExpr->functionExpr = expr;
                 parser->FillPosition(invokeExpr);
-                auto lParen = parser->ReadToken(TokenType::LParent);
-                ScopedGenericDepthReset genericDepthScope(parser);
-                invokeExpr->argumentDelimeterLocs.add(lParen.getLoc());
-                while (!parser->tokenReader.isAtEnd())
-                {
-                    if (!parser->LookAheadToken(TokenType::RParent))
-                        invokeExpr->arguments.add(parser->ParseArgExpr());
-                    else
-                    {
-                        break;
-                    }
-                    if (!parser->LookAheadToken(TokenType::Comma))
-                        break;
-                    auto comma = parser->ReadToken(TokenType::Comma);
-                    invokeExpr->argumentDelimeterLocs.add(comma.getLoc());
-                }
-                auto rParen = parser->ReadToken(TokenType::RParent);
-                invokeExpr->argumentDelimeterLocs.add(rParen.getLoc());
+                parseCallArguments(parser, invokeExpr);
                 expr = invokeExpr;
             }
             break;
@@ -10086,6 +10151,11 @@ static Expr* parsePostfixExpr(Parser* parser)
             break;
         }
     }
+}
+
+static Expr* parsePostfixExpr(Parser* parser)
+{
+    return parsePostfixExprSuffix(parser, parseAtomicExpr(parser), false);
 }
 
 static IntegerLiteralValue _foldIntegerPrefixOp(TokenType tokenType, IntegerLiteralValue value)
@@ -10506,6 +10576,28 @@ static Expr* parseEachExpr(Parser* parser, SourceLoc loc)
     return eachExpr;
 }
 
+/// Parse a `new` expression whose `new` keyword, at `loc`, has already been consumed.
+static Expr* parseNewExpr(Parser* parser, SourceLoc loc)
+{
+    NewExpr* newExpr = parser->astBuilder->create<NewExpr>();
+    newExpr->loc = loc;
+
+    // The callee ends before the first argument list, which holds the constructor arguments.
+    // In `new Guard(4).getId()`, the callee is `Guard`, and the caller applies `.getId()` to
+    // the new object.
+    newExpr->functionExpr = parsePostfixExprSuffix(parser, parseAtomicExpr(parser), true);
+    if (parser->LookAheadToken(TokenType::LParent))
+    {
+        parseCallArguments(parser, newExpr);
+    }
+    else if (!as<VarExpr>(newExpr->functionExpr) && !as<GenericAppExpr>(newExpr->functionExpr))
+    {
+        parser->diagnose(Diagnostics::SyntaxError{.location = newExpr->loc});
+        newExpr->functionExpr = parser->astBuilder->create<IncompleteExpr>();
+    }
+    return newExpr;
+}
+
 // Check if a specific contextual keyword is available and not shadowed by user-defined decls.
 static bool isKeywordAvailable(Parser* parser, const char* keyword)
 {
@@ -10542,25 +10634,7 @@ static Expr* parsePrefixExpr(Parser* parser)
             auto tokenLoc = peekToken(parser).getLoc();
             if (AdvanceIf(parser, "new"))
             {
-                NewExpr* newExpr = parser->astBuilder->create<NewExpr>();
-                newExpr->loc = tokenLoc;
-                auto subExpr = parsePostfixExpr(parser);
-                if (as<VarExpr>(subExpr) || as<GenericAppExpr>(subExpr))
-                {
-                    newExpr->functionExpr = subExpr;
-                }
-                else if (auto invokeExpr = as<InvokeExpr>(subExpr))
-                {
-                    newExpr->functionExpr = invokeExpr->functionExpr;
-                    newExpr->arguments = invokeExpr->arguments;
-                    newExpr->argumentDelimeterLocs = invokeExpr->argumentDelimeterLocs;
-                }
-                else
-                {
-                    parser->diagnose(Diagnostics::SyntaxError{.location = newExpr->loc});
-                    newExpr->functionExpr = parser->astBuilder->create<IncompleteExpr>();
-                }
-                return newExpr;
+                return parsePostfixExprSuffix(parser, parseNewExpr(parser, tokenLoc), false);
             }
             else if (AdvanceIf(parser, "spirv_asm"))
             {
@@ -11565,6 +11639,7 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     _makeParseDecl("extension", parseExtensionDecl),
     _makeParseDecl("__func_extension", parseFuncExtensionDecl),
     _makeParseDecl("__init", parseConstructorDecl),
+    _makeParseDecl("__deinit", parseDeinitDecl),
     _makeParseDecl("__subscript", parseSubscriptDecl),
     _makeParseDecl("property", parsePropertyDecl),
     _makeParseDecl("semantic", parseSemanticDecl),

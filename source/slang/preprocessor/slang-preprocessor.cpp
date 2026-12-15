@@ -426,29 +426,11 @@ struct InputStreamStack
     /// Return location of the token that `peekToken()` will return
     SourceLoc peekLoc() { return peekToken().getLoc(); }
 
-    /// Skip over all whitespace tokens in the input stream(s) to arrive at the next non-whitespace
-    /// token
-    void skipAllWhitespace()
+    /// Skip the newline markers emitted by the lexer stream.
+    void skipLineDelimiters()
     {
-        for (;;)
-        {
-            switch (peekTokenType())
-            {
-            default:
-                return;
-
-                // Note: We expect `NewLine` to be the only case of whitespace we
-                // encounter right now, because all the other cases will have been
-                // filtered out by the `LexerInputStream`.
-                //
-            case TokenType::NewLine:
-            case TokenType::WhiteSpace:
-            case TokenType::BlockComment:
-            case TokenType::LineComment:
-                readToken();
-                break;
-            }
-        }
+        while (peekTokenType() == TokenType::EndOfDirective)
+            readToken();
     }
 
     /// Get the top stream of the input stack
@@ -506,7 +488,7 @@ struct LexerInputStream : InputStream
     Token readToken() SLANG_OVERRIDE
     {
         auto result = m_lookaheadToken;
-        m_lookaheadToken = _readTokenImpl();
+        m_lookaheadToken = m_lexer.readTokenWithNewlines();
         return result;
     }
 
@@ -518,25 +500,6 @@ struct LexerInputStream : InputStream
     }
 
 private:
-    /// Read a token from the lexer, bypassing lookahead
-    Token _readTokenImpl()
-    {
-        for (;;)
-        {
-            Token token = m_lexer.lexToken();
-            switch (token.getTypeTag())
-            {
-            default:
-                return token;
-
-            case TokenType::WhiteSpace:
-            case TokenType::BlockComment:
-            case TokenType::LineComment:
-                break;
-            }
-        }
-    }
-
     /// The lexer state that will provide input
     Lexer m_lexer;
 
@@ -1286,6 +1249,7 @@ struct Preprocessor
 
     /// Name pool to use when creating `Name`s from strings
     NamePool* namePool = nullptr;
+    TokenPool* tokenPool = nullptr;
 
     /// File system to use when looking up files
     ISlangFileSystemExt* fileSystem = nullptr;
@@ -1383,9 +1347,12 @@ DiagnosticSink* InputStream::getSink()
 LexerInputStream::LexerInputStream(Preprocessor* preprocessor, SourceView* sourceView)
     : Super(preprocessor)
 {
-    MemoryArena* memoryArena = sourceView->getSourceManager()->getMemoryArena();
-    m_lexer.initialize(sourceView, GetSink(preprocessor), preprocessor->getNamePool(), memoryArena);
-    m_lookaheadToken = _readTokenImpl();
+    m_lexer.initialize(
+        sourceView,
+        GetSink(preprocessor),
+        preprocessor->getNamePool(),
+        preprocessor->tokenPool);
+    m_lookaheadToken = m_lexer.readTokenWithNewlines();
 }
 
 InputFile::InputFile(Preprocessor* preprocessor, SourceView* sourceView)
@@ -1502,7 +1469,7 @@ MacroInvocation::Arg ExpansionInputStream::_parseMacroArg(MacroInvocation* macro
     {
         arg.endTokenIndex = macroInvocation->m_argTokens.getCount();
 
-        m_inputStreams.skipAllWhitespace();
+        m_inputStreams.skipLineDelimiters();
         Token token = m_inputStreams.peekToken();
         macroInvocation->m_argTokens.add(token);
 
@@ -1588,6 +1555,12 @@ void ExpansionInputStream::_parseMacroArgs(MacroDefinition* macro, MacroInvocati
         {
         case TokenType::RParent:
         case TokenType::EndOfFile:
+            if (macro->isVariadic())
+            {
+                // A reference to the empty variadic argument needs a range
+                // end so its reader can report EOF at the closing token.
+                expansion->m_argTokens.add(m_inputStreams.peekToken());
+            }
             return;
         }
     }
@@ -1775,7 +1748,7 @@ void ExpansionInputStream::_maybeBeginMacroInvocation()
                 // at the underlying input stream to see if the next non-whitespace
                 // token after the lookahead is a `(`.
                 //
-                m_inputStreams.skipAllWhitespace();
+                m_inputStreams.skipLineDelimiters();
                 Token maybeLeftParen = m_inputStreams.peekToken();
                 if (maybeLeftParen.getTypeTag() != TokenType::LParent)
                 {
@@ -2003,7 +1976,7 @@ Token MacroInvocation::_readTokenImpl()
             // as well, otherwise the expanded code could be invalid.
             if (m_isStartOfLine)
             {
-                token.setFlags(token.getFlags() | TokenFlag::AtStartOfLine);
+                token = token.withFlags(token.getFlags() | TokenFlag::AtStartOfLine);
                 m_isStartOfLine = false;
             }
             return token;
@@ -2033,7 +2006,7 @@ Token MacroInvocation::_readTokenImpl()
             // as well, otherwise the expanded code could be invalid.
             if (m_isStartOfLine)
             {
-                token.setFlags(token.getFlags() | TokenFlag::AtStartOfLine);
+                token = token.withFlags(token.getFlags() | TokenFlag::AtStartOfLine);
                 m_isStartOfLine = false;
             }
             return token;
@@ -2200,8 +2173,8 @@ Token MacroInvocation::_readTokenImpl()
                     sourceView,
                     GetSink(m_preprocessor),
                     m_preprocessor->getNamePool(),
-                    sourceManager->getMemoryArena());
-                auto lexedTokens = lexer.lexAllSemanticTokens();
+                    m_preprocessor->tokenPool);
+                auto lexedTokens = lexer.readAllTokens();
 
                 // The `lexedTokens` will always contain at least one token, representing an EOF for
                 // the end of the lexed token squence.
@@ -2277,34 +2250,11 @@ void MacroInvocation::_pushSingleTokenStream(
     SourceLoc tokenLoc,
     UnownedStringSlice const& content)
 {
-    // The goal here is to push a token stream that represents a single token
-    // with exactly the given `content`, etc.
-    //
-    // We are going to keep the content alive using the slice pool for the source
-    // manager, which will also lead to it being shared if used multiple times.
-    //
-    SourceManager* sourceManager = m_preprocessor->getSourceManager();
-    auto& pool = sourceManager->getStringSlicePool();
-    auto poolHandle = pool.add(content);
-    auto slice = pool.getSlice(poolHandle);
-
-    Token token;
-    token.setTypeTag(tokenType);
-    token.setLogicalSpelling(slice);
-    token.setLoc(tokenLoc);
-
+    auto pool = m_preprocessor->tokenPool;
     TokenList lexedTokens;
-    lexedTokens.add(token);
-
-    // Every token list needs to be terminated with an EOF,
-    // so we will construct one that matches the location
-    // for the `token`.
-    //
-    Token eofToken;
-    eofToken.setTypeTag(TokenType::EndOfFile);
-    eofToken.setLoc(token.getLoc());
-    eofToken.setFlags(TokenFlag::AfterWhitespace | TokenFlag::AtStartOfLine);
-    lexedTokens.add(eofToken);
+    lexedTokens.add(pool->createToken(tokenType, content, tokenLoc));
+    lexedTokens.add(
+        pool->createEndOfFile(tokenLoc, TokenFlag::AfterWhitespace | TokenFlag::AtStartOfLine));
 
     SingleUseInputStream* inputStream = new SingleUseInputStream(m_preprocessor, lexedTokens);
     m_currentOpStreams.push(inputStream);
@@ -2698,7 +2648,7 @@ static bool IsEndOfLine(PreprocessorDirectiveContext* context)
     switch (inputStream->peekRawTokenType())
     {
     case TokenType::EndOfFile:
-    case TokenType::NewLine:
+    case TokenType::EndOfDirective:
         return true;
 
     default:
@@ -2989,7 +2939,7 @@ static PreprocessorExpressionValue ParseAndEvaluateUnaryExpression(
     switch (PeekTokenType(context))
     {
     case TokenType::EndOfFile:
-    case TokenType::NewLine:
+    case TokenType::EndOfDirective:
         GetSink(context)->diagnose(
             Diagnostics::SyntaxErrorInPreprocessorExpression{.location = PeekLoc(context)});
         return 0;
@@ -3453,7 +3403,7 @@ static void HandleElifDirective(PreprocessorDirectiveContext* context)
     switch (PeekRawTokenType(context))
     {
     case TokenType::EndOfFile:
-    case TokenType::NewLine:
+    case TokenType::EndOfDirective:
         GetSink(context)->diagnose(Diagnostics::DirectiveExpectsExpression{
             .directive = GetDirectiveName(context),
             .location = GetDirectiveLoc(context)});
@@ -4044,12 +3994,9 @@ static void HandleDefineDirective(PreprocessorDirectiveContext* context)
             continue;
 
         case TokenType::EndOfFile:
-        case TokenType::NewLine:
-            // The end of the current line/file ends the directive, and serves
-            // as the end-of-file marker for the macro's definition as well.
-            //
-            token.setTypeTag(TokenType::EndOfFile);
-            macro->tokens.add(token);
+        case TokenType::EndOfDirective:
+            // Macro expansion reads the replacement list as a token stream ending in EOF.
+            macro->tokens.add(context->m_preprocessor->tokenPool->createEndOfFileAt(token));
             break;
         }
         break;
@@ -4179,7 +4126,7 @@ static void HandleLineDirective(PreprocessorDirectiveContext* context)
         break;
 
     case TokenType::EndOfFile:
-    case TokenType::NewLine:
+    case TokenType::EndOfDirective:
         // `#line`
         _handleDefaultLineDirective(context);
         return;
@@ -4203,7 +4150,7 @@ static void HandleLineDirective(PreprocessorDirectiveContext* context)
     switch (PeekTokenType(context))
     {
     case TokenType::EndOfFile:
-    case TokenType::NewLine:
+    case TokenType::EndOfDirective:
         file = sourceManager->getPathInfo(directiveLoc).foundPath;
         break;
 
@@ -4763,7 +4710,7 @@ static void HandleDirective(PreprocessorDirectiveContext* context)
     switch (directiveTokenType)
     {
     case TokenType::EndOfFile:
-    case TokenType::NewLine:
+    case TokenType::EndOfDirective:
         return;
 
     default:
@@ -4953,8 +4900,8 @@ static void DefineMacro(Preprocessor* preprocessor, String const& key, String co
         valueView,
         GetSink(preprocessor),
         preprocessor->getNamePool(),
-        sourceManager->getMemoryArena());
-    macro->tokens = lexer.lexAllSemanticTokens();
+        preprocessor->tokenPool);
+    macro->tokens = lexer.readAllTokens();
 
     Dictionary<Name*, Index> mapParamNameToIndex;
     _parseMacroOps(preprocessor, macro, mapParamNameToIndex);
@@ -4994,10 +4941,7 @@ static TokenList ReadAllTokens(Preprocessor* preprocessor)
             tokens.add(token);
             return tokens;
 
-        case TokenType::WhiteSpace:
-        case TokenType::NewLine:
-        case TokenType::LineComment:
-        case TokenType::BlockComment:
+        case TokenType::EndOfDirective:
         case TokenType::Invalid:
             break;
         }
@@ -5069,6 +5013,7 @@ TokenList preprocessSource(
     IncludeSystem* includeSystem,
     Dictionary<String, String> const& defines,
     Linkage* linkage,
+    TokenPool* tokenPool,
     SourceLanguageDirective& outSourceLanguageDirective,
     SlangLanguageVersion& outLanguageVersion,
     PreprocessorHandler* handler)
@@ -5083,6 +5028,7 @@ TokenList preprocessSource(
 
     desc.fileSystem = linkage->getFileSystemExt();
     desc.namePool = linkage->getNamePool();
+    desc.tokenPool = tokenPool;
     desc.sourceManager = linkage->getSourceManager();
 
     if (linkage->isInLanguageServer())
@@ -5117,8 +5063,9 @@ TokenList preprocessSource(
     preprocessor.fileSystem = desc.fileSystem;
     preprocessor.namePool = desc.namePool;
 
-    preprocessor.endOfFileToken.setTypeTag(TokenType::EndOfFile);
-    preprocessor.endOfFileToken.setFlags(TokenFlag::AtStartOfLine);
+    preprocessor.tokenPool = desc.tokenPool;
+    preprocessor.endOfFileToken =
+        desc.tokenPool->createEndOfFile(SourceLoc(), TokenFlag::AtStartOfLine);
     preprocessor.contentAssistInfo = desc.contentAssistInfo;
 
     preprocessor.warningStateTracker =

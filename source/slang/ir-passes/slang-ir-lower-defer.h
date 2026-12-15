@@ -10,9 +10,9 @@ class DiagnosticSink;
 
 /// Lower the `defer` statements.
 ///
-/// Duplicates the child instructions of each `defer` to the end of each
-/// dominated block whose terminator jumps to a location that is not dominated
-/// by the `defer`. Also removes all `IRDefer` instructions after that.
+/// Copies the body of each `defer` in front of every exit of the scope of the
+/// statement that lies behind the statement, and replaces each `IRDefer` by a
+/// branch to the code behind the statement.
 void lowerDefer(IRModule* module, DiagnosticSink* sink);
 
 } // namespace Slang

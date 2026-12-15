@@ -98,7 +98,7 @@ cmake.exe --build --preset release
 After building Slang executables, run `slang-test` to see all tests are passing.
 
 ```
-build\Release\bin\slang-test.exe -use-test-server -server-count 8
+build\Release\bin\slang-test.exe -use-test-server
 ```
 
 It is often the case that some of tests fail, because of the changes on SPIRV-Header.

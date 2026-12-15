@@ -273,8 +273,14 @@ if(SLANG_ENABLE_GFX)
         VERBATIM
     )
     set_target_properties(copy-gfx-slang-modules PROPERTIES FOLDER generators)
+    # We install the modules from the source directory rather than from
+    # modules_dest_dir, because copy-gfx-slang-modules is built only as a
+    # dependency of slang-test. A build without tests (for example, the release
+    # package) never runs that copy, so the copied files would not exist.
     install(
-        FILES ${modules_dest_dir}/gfx.slang ${modules_dest_dir}/slang.slang
+        FILES
+            ${CMAKE_CURRENT_LIST_DIR}/gfx/gfx.slang
+            ${CMAKE_CURRENT_LIST_DIR}/gfx/slang.slang
         DESTINATION ${runtime_subdir}
     )
 endif()

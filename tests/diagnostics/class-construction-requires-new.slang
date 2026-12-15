@@ -2,12 +2,14 @@
 
 // A class object is created only by `new`, which calls a constructor that allocates the object,
 // and a class reference is never null. An initializer list, a constructor call without `new`,
-// and a variable declared without an initializer would each produce a reference to no object,
-// so they are rejected. An optional reference is `none` or refers to an object, so a variable
-// that holds one is not left uninitialized either.
-// `tests/diagnostics/class-construction-accepted.slang` covers the accepted forms, and
+// and a global or `static` variable declared without an initializer would each produce a
+// reference to no object, so they are rejected. An optional reference is `none` or refers to an
+// object, so a global that holds one is not left uninitialized either.
+// `tests/diagnostics/class-construction-accepted.slang` covers the accepted forms,
 // `tests/diagnostics/class-reference-initialization.slang` covers fields and `out` parameters,
-// which constructors and functions must assign.
+// which constructors and functions must assign, and
+// `tests/diagnostics/class-reference-definite-assignment.slang` covers local variables, which
+// a function must assign before it reads them.
 
 class Counter
 /*CHECK:
@@ -105,58 +107,28 @@ void use()
                             ^ class can only be initialized by `new`
                             ^ a class can only be initialized by a `new` clause
     */
-    Counter uninitialized;
+    // A `static` variable of a function has no constructor and no path of assignments that
+    // would initialize it, so it needs an initializer like a global. A local variable may be
+    // declared without one, as `tests/diagnostics/class-reference-definite-assignment.slang`
+    // shows.
+    static Counter staticLocal;
     /*CHECK:
-            ^^^^^^^^^^^^^ a variable that holds a class reference must be initialized
-            ^^^^^^^^^^^^^ variable 'uninitialized' of type 'Counter' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
+                   ^^^^^^^^^^^ a variable that holds a class reference must be initialized
+                   ^^^^^^^^^^^ variable 'staticLocal' of type 'Counter' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
     */
-    WithInit uninitializedWithInit;
+    static Optional<Counter> staticOptionals[2];
     /*CHECK:
-             ^^^^^^^^^^^^^^^^^^^^^ a variable that holds a class reference must be initialized
-             ^^^^^^^^^^^^^^^^^^^^^ variable 'uninitializedWithInit' of type 'WithInit' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
+                             ^^^^^^^^^^^^^^^ a variable that holds an optional class reference must be initialized
+                             ^^^^^^^^^^^^^^^ variable 'staticOptionals' of type 'Optional<Counter>[2]' holds an optional class reference, which is neither 'none' nor a reference to an object until it is initialized; add an initializer
     */
+    Counter local;
+    Optional<Counter> localOptionals[2];
 
-    // An array or a struct that holds a class reference needs an initializer as well.
-    Counter counters[2];
-    /*CHECK:
-            ^^^^^^^^ a variable that holds a class reference must be initialized
-            ^^^^^^^^ variable 'counters' of type 'Counter[2]' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
-    */
-    Holder uninitializedHolder;
-    /*CHECK:
-           ^^^^^^^^^^^^^^^^^^^ a variable that holds a class reference must be initialized
-           ^^^^^^^^^^^^^^^^^^^ variable 'uninitializedHolder' of type 'Holder' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
-    */
+    // A struct that holds a class reference has no default value.
     Holder holderFromEmptyList = {};
     /*CHECK:
                                  ^ not enough arguments to call
                                  ^ not enough arguments to call (got 0, expected 1)
-    */
-
-    // An array, a tuple or a struct of optional references has no default constructor that
-    // would make its references `none`, so it needs an initializer as well.
-    Optional<Counter> optionalCounters[2];
-    /*CHECK:
-                      ^^^^^^^^^^^^^^^^ a variable that holds an optional class reference must be initialized
-                      ^^^^^^^^^^^^^^^^ variable 'optionalCounters' of type 'Optional<Counter>[2]' holds an optional class reference, which is neither 'none' nor a reference to an object until it is initialized; add an initializer
-    */
-    OptionalHolder uninitializedOptionalHolder;
-    /*CHECK:
-                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ a variable that holds an optional class reference must be initialized
-                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ variable 'uninitializedOptionalHolder' of type 'OptionalHolder' holds an optional class reference, which is neither 'none' nor a reference to an object until it is initialized; add an initializer
-    */
-    Tuple<Optional<Counter>, int> optionalTuple;
-    /*CHECK:
-                                  ^^^^^^^^^^^^^ a variable that holds an optional class reference must be initialized
-                                  ^^^^^^^^^^^^^ variable 'optionalTuple' of type 'Tuple<Optional<Counter>, int>' holds an optional class reference, which is neither 'none' nor a reference to an object until it is initialized; add an initializer
-    */
-
-    // A type that holds both kinds is reported for its required reference: the second `Holder`
-    // is one even though the first occurrence of the same struct is optional.
-    Tuple<Optional<Holder>, Holder> mixedTuple;
-    /*CHECK:
-                                    ^^^^^^^^^^ a variable that holds a class reference must be initialized
-                                    ^^^^^^^^^^ variable 'mixedTuple' of type 'Tuple<Optional<Holder>, Holder>' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent
     */
 
     // A class without an explicit constructor gets only a default constructor.

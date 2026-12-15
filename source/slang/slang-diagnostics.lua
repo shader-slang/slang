@@ -1170,6 +1170,13 @@ err(
     span { loc = "location", message = "unexpected function body after signature declaration, is this ';' a typo?" }
 )
 
+err(
+    "deinit-with-parameter-list",
+    20105,
+    "`__deinit` takes no parameter list",
+    span { loc = "location", message = "`__deinit` takes no parameters, because a program cannot call it; write `__deinit { ... }`" }
+)
+
 warning(
     "keyword-used-as-name",
     20103,
@@ -1677,6 +1684,35 @@ err(
     30444,
     "a variable declaration is not allowed as a condition",
     span { loc = "location" }
+)
+
+err(
+    "deinit-outside-class",
+    30445,
+    "`__deinit` can only be declared in a class",
+    span { loc = "decl:Decl", message = "`__deinit` can only be declared in the body of a class" }
+)
+
+err(
+    "multiple-deinits",
+    30446,
+    "a class can declare only one `__deinit`",
+    span { loc = "decl:Decl", message = "this class already declares a `__deinit`" },
+    note { message = "the first `__deinit` is declared here", span { loc = "firstDecl:Decl" } }
+)
+
+err(
+    "static-deinit",
+    30447,
+    "`__deinit` cannot be `static`",
+    span { loc = "modifier:Modifier", message = "`__deinit` runs on the object that is being destroyed, so it cannot be `static`" }
+)
+
+err(
+    "deinit-with-visibility",
+    30448,
+    "`__deinit` cannot have a visibility modifier",
+    span { loc = "modifier:Modifier", message = "no code can refer to `__deinit`, so a visibility modifier has nothing to restrict" }
 )
 
 err(
@@ -4047,6 +4083,27 @@ err(
     30624,
     "generic value parameter type '~type:Type' is not supported; only integer and enum types are allowed",
     span { loc = "decl:Decl", message = "generic value parameter type '~type' is not supported; only integer and enum types are allowed" }
+)
+
+err(
+    "decl-type-depends-on-interface-value",
+    30626,
+    "the type of '~decl:Decl' depends on a value of an interface type",
+    span { loc = "decl:Decl", message = "the type depends on the concrete type of a value of type '~interfaceType:Type'; only a non-static local variable can have such a type" }
+)
+
+err(
+    "lambda-capture-type-depends-on-interface-value",
+    30627,
+    "cannot capture '~decl:Decl' in a lambda expression because its type depends on a value of an interface type",
+    span { loc = "expr:Expr", message = "the type of '~decl' depends on the concrete type of a value of type '~interfaceType:Type'; a lambda expression cannot capture a variable of such a type" }
+)
+
+err(
+    "lambda-result-type-depends-on-interface-value",
+    30628,
+    "the result type of a lambda expression depends on a value of an interface type",
+    span { loc = "expr:Expr", message = "the result type depends on the concrete type of a value of type '~interfaceType:Type'; a lambda expression cannot have such a result type" }
 )
 
 --

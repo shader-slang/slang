@@ -1,9 +1,8 @@
 name: Nightly Slang Sanitizer Test
 
 on:
-  schedule:
-    # Run nightly at 2:00 AM UTC
-    - cron: "0 2 * * *"
+  # Called by nightly.yml, which sets the start time of the nightly run.
+  workflow_call:
   workflow_dispatch:
 
 jobs:

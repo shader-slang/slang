@@ -404,7 +404,7 @@ Skips spirv validation. (Will be deprecated; in favor of [-validate-with-downstr
 
 <a id="validate-with-downstream-compiler"></a>
 ### -validate-with-downstream-compiler
-After emitting code, compile or validate it with the downstream compiler that matches the target: the SPIR-V validator for `spirv`, the Metal compiler for `metal`, DXC for `hlsl` with shader model 6.0 or higher and FXC below that, glslang for `glsl`, Tint for `wgsl`, NVRTC for `cuda`, and the C++ compiler for `cpp`. The exit code is not 0 if the downstream tool is not available, cannot run, or reports an error, or if the target has no downstream tool. NVRTC compiles only device code, so a `cuda` shader with host code, such as a function with the `CudaHost` attribute, fails with this option. 
+After emitting code, compile or validate it with the downstream compiler that matches the target: the SPIR-V validator for `spirv`, the Metal compiler for `metal`, DXC for `hlsl` with shader model 6.0 or higher and FXC below that, glslang for `glsl`, Tint for `wgsl`, NVRTC for `cuda`, the C++ compiler for `cpp`, and the LLVM verifier in `slang-llvm` for `llvm-ir` and `llvm-shader-ir`, and for the CPU targets that use LLVM. The exit code is not 0 if the downstream tool is not available, cannot run, or reports an error, or if the target has no downstream tool. NVRTC compiles only device code, so a `cuda` shader with host code, such as a function with the `CudaHost` attribute, fails with this option. 
 
 
 <a id="source-embed-style-1"></a>
@@ -1554,12 +1554,16 @@ A capability describes an optional feature that a target may or may not support.
 * `cpp_cuda_hlsl` 
 * `cpp_cuda_hlsl_spirv` 
 * `cpp_cuda_hlsl_metal_spirv` 
+* `cpp_cuda_hlsl_metal_spirv_wgsl` 
 * `cpp_glsl` 
 * `cpp_glsl_hlsl_spirv` 
 * `cpp_glsl_hlsl_spirv_wgsl` 
 * `cpp_glsl_hlsl_metal_spirv` 
 * `cpp_glsl_hlsl_metal_spirv_wgsl` 
 * `cpp_hlsl` 
+* `cpp_hlsl_spirv` 
+* `cpp_hlsl_spirv_wgsl` 
+* `cpp_hlsl_metal_spirv_wgsl` 
 * `cuda_glsl_hlsl` 
 * `cuda_glsl_nvapi` 
 * `cuda_hlsl_metal_spirv` 
@@ -1618,6 +1622,7 @@ A capability describes an optional feature that a target may or may not support.
 * `GL_ARB_shader_image_load_store` : enables the GL_ARB_shader_image_load_store extension 
 * `GL_ARB_shader_image_size` : enables the GL_ARB_shader_image_size extension 
 * `GL_ARB_texture_multisample` : enables the GL_ARB_texture_multisample extension 
+* `GL_ARB_texture_cube_map_array` : enables the GL_ARB_texture_cube_map_array extension 
 * `GL_ARB_shader_texture_image_samples` : enables the GL_ARB_shader_texture_image_samples extension 
 * `GL_ARB_sparse_texture` : enables the GL_ARB_sparse_texture extension 
 * `GL_ARB_sparse_texture2` : enables the GL_ARB_sparse_texture2 extension 

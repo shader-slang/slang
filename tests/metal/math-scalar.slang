@@ -2,7 +2,8 @@
 //TEST:SIMPLE(filecheck=GLSL): -stage compute -entry computeMain -target glsl
 //TEST:SIMPLE(filecheck=GLSL_SPIRV): -stage compute -entry computeMain -target spirv -emit-spirv-via-glsl
 //TEST:SIMPLE(filecheck=SPIR): -stage compute -entry computeMain -target spirv -emit-spirv-directly
-//TEST:SIMPLE(filecheck=HLSL): -stage compute -entry computeMain -target hlsl
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint16_t'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -stage compute -entry computeMain -target hlsl
 //TEST:SIMPLE(filecheck=CUDA): -stage compute -entry computeMain -target cuda
 //TEST:SIMPLE(filecheck=CPP):  -stage compute -entry computeMain -target cpp
 
