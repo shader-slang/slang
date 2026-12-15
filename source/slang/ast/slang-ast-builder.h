@@ -42,14 +42,9 @@ public:
     /// Get the `IDifferentiable` type
     Type* getDiffInterfaceType();
 
-    // Three `[sealed]` marker interfaces over the builtin scalar types (`__BuiltinIntegerType`,
-    // `__BuiltinFloatingPointType`, `__BuiltinLogicalType`; see core.meta.slang), used by
-    // `SemanticsExprVisitor::classifyBuiltinArithmeticElementType` to widen the builtin-operator
-    // fast path to a generic parameter constrained by one of them -- see
-    // `BuiltinArithmeticElementFamily` in slang-check-impl.h for that usage, and the .cpp for why
-    // these are found by a core-module scan rather than `__magic_type` or scope lookup. Each
-    // accessor returns null before the core module is available to search, and caches its result
-    // (a linear scan of the core module) once found, so it runs at most once per session.
+    // `classifyBuiltinArithmeticElementType` uses these sealed interfaces to recognize
+    // generic operands that support builtin arithmetic. Each accessor returns null until
+    // the core module is available, then caches the interface type found by name.
     Type* getBuiltinIntegerInterfaceType();
     Type* getBuiltinFloatingPointInterfaceType();
     Type* getBuiltinLogicalInterfaceType();

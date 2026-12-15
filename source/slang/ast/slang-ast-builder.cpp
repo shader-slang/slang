@@ -138,17 +138,8 @@ Type* SharedASTBuilder::getDiffInterfaceType()
     return m_diffInterfaceType;
 }
 
-// Finds a top-level interface declaration of the core module named `name`, recursing into both
-// the `FileDecl`s the eager core module source is organized into (core.meta.slang,
-// hlsl.meta.slang, autodiff-base.meta.slang all land in the same `Core` module; see
-// `Session::getBuiltinModuleSource`) and any `NamespaceDecl`s nested within them. Returns null
-// before the core module has been compiled or loaded, which callers must tolerate (see
-// `SharedASTBuilder::getBuiltinIntegerInterfaceType` and its siblings). Asserts the found
-// declaration is actually an `InterfaceDecl`: the three names this is used for (see the accessors
-// below) are
-// `[sealed]` interfaces declared once in the core module, so a name collision with some other
-// declaration kind would be a core-module authoring bug, not a shape this function should
-// silently tolerate and hand to `DeclRefType::create` regardless.
+// Look up one of the sealed interfaces declared at the top level of core.meta.slang.
+// The core module may not be available yet while we are building it.
 static Decl* _findCoreModuleDeclByName(Session* session, Name* name)
 {
     auto coreModule = session->getBuiltinModule(slang::BuiltinModuleName::Core);
@@ -158,24 +149,12 @@ static Decl* _findCoreModuleDeclByName(Session* session, Name* name)
     if (!moduleDecl)
         return nullptr;
 
-    List<ContainerDecl*> workList;
-    workList.add(moduleDecl);
-    for (Index i = 0; i < workList.getCount(); i++)
-    {
-        for (auto member : workList[i]->getDirectMemberDecls())
-        {
-            if (member->getName() == name)
-            {
-                SLANG_RELEASE_ASSERT(as<InterfaceDecl>(member));
-                return member;
-            }
-            if (auto fileDecl = as<FileDecl>(member))
-                workList.add(fileDecl);
-            else if (auto namespaceDecl = as<NamespaceDecl>(member))
-                workList.add(namespaceDecl);
-        }
-    }
-    return nullptr;
+    // Consider checking arithmetic on a generic T constrained to __BuiltinFloatingPointType.
+    // Enumerating the core module's members to find that one interface would
+    // deserialize every top-level declaration on the first lookup.
+    auto decl = moduleDecl->findLastDirectMemberDeclOfName(name);
+    SLANG_RELEASE_ASSERT(!decl || as<InterfaceDecl>(decl));
+    return decl;
 }
 
 // The three `[sealed]` marker interfaces (`__BuiltinIntegerType`, `__BuiltinFloatingPointType`,
@@ -201,8 +180,7 @@ static Decl* _findCoreModuleDeclByName(Session* session, Name* name)
 // simpler question than lookup is built for: "does the core module declare a top-level interface
 // with exactly this name". `_findCoreModuleDeclByName` answers that directly from the module's
 // own declarations, the same declarations `T : __BuiltinFloatingPointType` itself resolves
-// against, and each accessor below caches the result once found so the scan (linear in the size
-// of the core module) runs at most once per session.
+// against, and each accessor below caches the result once found.
 Type* SharedASTBuilder::getBuiltinIntegerInterfaceType()
 {
     if (!m_builtinIntegerType)
