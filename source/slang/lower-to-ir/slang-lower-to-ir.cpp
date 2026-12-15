@@ -9143,8 +9143,8 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         // We add no scope for the tryBody here, because the body of a `do` is a block
         // statement and has a scope of its own. A `defer` in it runs at the end of
         // that block, or in front of the handler when an error leaves the block: the
-        // handler starts at `bodyBreakLabel`, which `bodyLoop` names from outside the
-        // block.
+        // handler starts at `bodyBreakLabel`, which `bodyLoop` references from outside
+        // the block.
         lowerStmt(context, stmt->tryBody);
 
         // Put break; at the end of the body if there's nothing else there yet.

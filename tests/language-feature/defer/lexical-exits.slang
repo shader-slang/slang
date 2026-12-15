@@ -5,8 +5,8 @@
 // so the expected output is the order of the events.
 //
 // The pass that lowers `defer` finds those places from the structured control flow of the
-// function: a branch to a block that a `loop`, `ifElse` or `switch` instruction names, such as
-// the target of `break` or `continue`, leaves the scopes that were entered behind that
+// function: a branch to a block that a `loop`, `ifElse` or `switch` instruction references, such
+// as the target of `break` or `continue`, leaves the scopes that were entered behind that
 // instruction. The cases are the shapes where a scope ends somewhere else than at its closing
 // brace: loops without a condition, `continue`, `break` with a label, the cases of a `switch`,
 // errors that a `catch` handles, and code that control never reaches.
