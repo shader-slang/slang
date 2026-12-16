@@ -9,7 +9,7 @@
 //   * Unset (or empty): the assert routes to `handleSignal`, which in a
 //     build with exceptions enabled throws a catchable `InternalError`
 //     carrying "assert failure: <file>(<line>): <message>". A value that
-//     matches no mode takes the same default path.
+//     matches no mode takes the same default throw path.
 //   * `throw-exception`: the same throw path, as an explicit named mode
 //     rather than an accident of the unrecognized-value fall-through.
 //     Mode names are compared case-insensitively, like every other mode.
@@ -24,10 +24,14 @@
 // behavior — the "unsupported in this build" note it prints in that build —
 // is unobservable here by design; a no-exceptions build pins it in
 // unit-test-fatal-diagnostic-output.cpp's assert-throw-exception child mode.
+// No in-tree build compiles that configuration — it is produced by embedders
+// building Slang's sources with `SLANG_DISABLE_EXCEPTIONS` — so in-tree the
+// pin is coverage by construction.
 //
 // The tests call `Slang::handleAssert` directly rather than going through the
-// `SLANG_ASSERT` macro, because the macro compiles away in release builds and
-// the `release-asserts-only` case here must stay meaningful in any binary.
+// `SLANG_ASSERT` macro: the macro compiles away in release builds, so through
+// it every case here would be a no-op in such a binary, and the skip behavior
+// must stay observable in any binary.
 //
 // The environment variable is process-global while it is set; tests run
 // serially within a process (in-process, or one RPC at a time per test-server
@@ -48,9 +52,12 @@ namespace
 // Trips one assert and returns the message of the thrown `InternalError`, or
 // an empty string when the assert did not throw. Catching by type proves the
 // exception is catchable as an `InternalError`, which is the contract an
-// embedding host relies on to survive a Slang assert. Every caller lives
-// inside `#if SLANG_HAS_EXCEPTIONS`, so the helper does not exist in a build
-// where a `catch` would be ill-formed (see slang-exception.h).
+// embedding host relies on to survive a Slang assert. The location prefix in
+// the thrown message always names this definition site, not the caller; the
+// checks match only the marker text, so the fixed location is intentional.
+// Every caller lives inside `#if SLANG_HAS_EXCEPTIONS`, so the helper does
+// not exist in a build where a `catch` would be ill-formed (see
+// slang-exception.h).
 #if SLANG_HAS_EXCEPTIONS
 String _thrownAssertMessage(const char* message, bool isReleaseAssert)
 {
@@ -68,10 +75,12 @@ String _thrownAssertMessage(const char* message, bool isReleaseAssert)
 
 #if SLANG_HAS_EXCEPTIONS
 // A scope guard for the truly-unset environment-variable state, which
-// `ScopedEnvVar` cannot express because it always sets a value. The restore is
-// structural so the invariant does not depend on which check macros future
-// edits to the test body use, and a host that sets `SLANG_ASSERT` globally is
-// restored on scope exit.
+// `ScopedEnvVar` cannot express because it always sets a value. The
+// destructor restores the prior value on any scope exit — including the
+// unwind when a throwing check macro (`SLANG_CHECK_ABORT`,
+// `SLANG_IGNORE_TEST`) aborts the test — where an explicit restore call at
+// the end of the body would be skipped; a host that sets `SLANG_ASSERT`
+// globally is restored too.
 struct ScopedAssertEnvVarUnset
 {
     String oldValue;
@@ -101,7 +110,7 @@ struct ScopedAssertEnvVarUnset
 
 } // namespace
 
-SLANG_UNIT_TEST(assertEnvVarDefaultThrows, NoRenderApi)
+SLANG_UNIT_TEST(assertEnvVarEmptyValueThrows, NoRenderApi)
 {
 #if SLANG_HAS_EXCEPTIONS
     // An empty value matches no mode, so the assert keeps the default path and
@@ -130,7 +139,7 @@ SLANG_UNIT_TEST(assertEnvVarUnrecognizedValueThrows, NoRenderApi)
 #endif
 }
 
-SLANG_UNIT_TEST(assertEnvVarThrowExceptionMode, NoRenderApi)
+SLANG_UNIT_TEST(assertEnvVarThrowExceptionModeThrows, NoRenderApi)
 {
 #if SLANG_HAS_EXCEPTIONS
     {
