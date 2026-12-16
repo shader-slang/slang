@@ -1,21 +1,24 @@
 //TEST:SIMPLE(filecheck=IR): -no-codegen -dump-ir -g0 -validate-ir
 //TEST:SIMPLE(filecheck=HLSL): -target hlsl -profile sm_6_0
 
-// A leaf needs one zero value even when several fields have this type.
+// Check how Slang initializes the HLSL static `tree`. In the IR for this initializer,
+// each pair of sibling fields should use the same value. The generated HLSL can omit
+// the initializer because HLSL already initializes static variables to zero.
+
+// The default value of a leaf contains a single zero.
 struct Leaf
 {
     uint value;
 };
 
-// Each level doubles the number of leaves. Without sharing, lowering emits a
-// separate makeStruct for every leaf even though the initializer has no side effects.
+// Both fields should use the same `makeStruct` result for the leaf.
 struct Pair
 {
     Leaf first;
     Leaf second;
 };
 
-// Check that the next level reuses the entire pair as well.
+// The left and right subtrees should reuse the same `Pair` even though it contains two leaves.
 struct Tree
 {
     Pair left;
@@ -29,7 +32,6 @@ static Tree tree;
 // IR-NEXT: [[PAIR:%[0-9]+]]{{.*}}= makeStruct([[LEAF]], [[LEAF]])
 // IR-NEXT: = makeStruct([[PAIR]], [[PAIR]])
 
-// HLSL supplies the same zero value even when the struct contains no arrays.
 // HLSL: static Tree{{.*}} tree_{{[0-9]+}};
 
 RWStructuredBuffer<uint> result;

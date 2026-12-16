@@ -6581,11 +6581,16 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         return innerType;
     }
 
-    // Only an empty initializer list supplies this cache. For example, in
-    // `struct Pair { Leaf a; Leaf b; };`, both fields can use the same default Leaf.
-    // Rebuilding it for each field doubles the work at every level of nesting.
+    // A null pointer disables sharing for the current initializer.
     Dictionary<Type*, IRInst*>* defaultStructValues = nullptr;
 
+    /// Build the default value of `type`. If semantic checking selected a user-defined
+    /// constructor, we lower the resulting call expression separately.
+    ///
+    /// Consider `struct Pair { Leaf a; Leaf b; };` where `Leaf` has no field initializers.
+    /// When lowering an empty initializer list, we can use the same `makeStruct` result for
+    /// both fields. If each enclosing struct contains two fields of the previous type,
+    /// constructing them independently doubles the work at each level.
     LoweredValInfo getDefaultVal(Type* type)
     {
         type = getOriginalTypeFromModifiedType(type);
@@ -6693,12 +6698,15 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             getBuilder()->emitDefaultConstruct(lowerType(context, expr->type)));
     }
 
+    /// Evaluate the field initializer if present. Otherwise, build the default value of
+    /// the field's type after substituting the enclosing type's generic arguments.
+    /// A field initializer disables sharing for the rest of this initialization.
     LoweredValInfo getDefaultVal(DeclRef<VarDeclBase> decl)
     {
         if (auto initExpr = decl.getDecl()->initExpr)
         {
-            // A field initializer can have side effects or change the insertion block.
-            // Stop sharing values before evaluating it, including in the enclosing struct.
+            // For `uint id = nextID();`, each instance needs its own call. Clear the cache
+            // pointer before lowering the call so we cannot reuse the enclosing struct.
             defaultStructValues = nullptr;
             return lowerRValueExpr(context, initExpr);
         }
@@ -6721,18 +6729,18 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             getBuilder()->emitMakeArrayFromElement(irType, irDefaultElement));
     }
 
+    /// Lower a checked initializer list, supplying defaults for omitted elements.
+    /// For example, the checker supplies an empty list to zero-initialize `static Pair p;`
+    /// in HLSL. We share default struct values only within that list because an instruction
+    /// emitted for one initializer may not dominate a use in another.
     LoweredValInfo visitInitializerListExpr(InitializerListExpr* expr)
     {
-        // Allocate a temporary of the given type
         auto type = expr->type;
         IRType* irType = lowerType(context, type);
         List<IRInst*> args;
 
         UInt argCount = expr->args.getCount();
 
-        // If the initializer list was empty, then the user was
-        // asking for default initialization.
-        //
         if (argCount == 0)
         {
             // Semantic checking rejects default initialization of an interface in
@@ -6748,10 +6756,10 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             if (as<ArithmeticExpressionType>(elementType))
                 return getDefaultVal(type.type);
 
-            // Reuse instructions only within this initializer. Keep the borrowed dictionary
-            // alive separately because a field initializer can disable sharing.
+            // Keep the original pointer so we can return the dictionary to the pool even
+            // if a field initializer clears `defaultStructValues`.
             auto& pool = getBuilder()->getModule()->getContainerPool();
-            auto values = pool.getDictionary<Type, IRInst>();
+            auto values = pool.template getDictionary<Type, IRInst>();
             defaultStructValues = values;
             SLANG_DEFER({
                 defaultStructValues = nullptr;
@@ -6918,10 +6926,6 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             }
         }
 
-        // If none of the above cases matched, then we had better
-        // have zero arguments in the initializer list, in which
-        // case we are just looking for default initialization.
-        //
         SLANG_UNEXPECTED("unhandled case for initializer list codegen");
         UNREACHABLE_RETURN(LoweredValInfo());
     }
