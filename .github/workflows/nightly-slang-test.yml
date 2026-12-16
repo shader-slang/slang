@@ -15,12 +15,9 @@ name: Nightly Slang Test
 
 on:
   workflow_dispatch:
-  schedule:
-    # Run nightly at 4:00 AM UTC, after nightly-slang-coverage-test's 02:00 slot
-    # (which has a 240-min timeout) so they don't fight for the same
-    # Linux runner pool. Matches the schedule documented in
-    # docs/generated/tests/_meta/regenerate.md § CI integration.
-    - cron: "0 4 * * *"
+  # Called by nightly.yml after nightly-slang-coverage-test, as documented in
+  # docs/generated/tests/_meta/regenerate.md § CI integration.
+  workflow_call:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

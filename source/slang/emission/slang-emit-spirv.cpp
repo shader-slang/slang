@@ -3584,6 +3584,13 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                     varInst,
                     SpvDecorationPerPrimitiveEXT);
                 break;
+            case kIROp_VkInvariantDecoration:
+                emitOpDecorate(
+                    getSection(SpvLogicalSectionID::Annotations),
+                    decor,
+                    varInst,
+                    SpvDecorationInvariant);
+                break;
             }
         }
     }
@@ -3749,6 +3756,13 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                     UnownedStringSlice("SPV_EXT_descriptor_indexing"));
                 requireSPIRVCapability(SpvCapabilityRuntimeDescriptorArray);
                 break;
+            case kIROp_VkInvariantDecoration:
+                emitOpDecorate(
+                    getSection(SpvLogicalSectionID::Annotations),
+                    decor,
+                    varInst,
+                    SpvDecorationInvariant);
+                break;
             case kIROp_GLSLPatchDecoration:
                 // User patch I/O only; gl_TessLevel* get Patch from getBuiltinGlobalVar.
                 emitOpDecorate(
@@ -3791,7 +3805,9 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         IRInst* defaultVal = nullptr;
         if (auto defaultValDecor = param->findDecoration<IRDefaultValueDecoration>())
         {
+            // `legalizeIRForSPIRV` reports a default value that is not a literal.
             defaultVal = defaultValDecor->getOperand(0);
+            SLANG_ASSERT(as<IRConstant>(defaultVal));
         }
         else
         {

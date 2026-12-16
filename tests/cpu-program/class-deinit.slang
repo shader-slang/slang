@@ -385,8 +385,8 @@ void testThrow(bool fail) throws GuardError
     printf("  not thrown\n");
 }
 
-// A variable of a `do` body is released where a `defer` in that body would run: at the end
-// of the body, or after the handler when the handler runs.
+// A variable of a `do` body is released where a `defer` in that body would run: when control
+// leaves the body, which is at its end, or before the handler runs when an error leaves it.
 [noinline]
 void testDoCatch(bool fail)
 {

@@ -1651,7 +1651,7 @@ bool MetalSourceEmitter::tryEmitGlobalParamImpl(IRGlobalParam* varDecl, IRType* 
             m_writer->emit(") ? ");
             m_writer->emit(prefixName);
             m_writer->emit(" : ");
-            emitVal(defaultVal->getOperand(0), getInfo(EmitOp::General));
+            emitOperand(defaultVal->getOperand(0), getInfo(EmitOp::General));
         }
         else
         {

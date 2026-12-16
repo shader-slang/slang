@@ -228,11 +228,17 @@ The `AST origin` column names both routes as
 
 ### Logical
 
-`logicalAnd` / `logicalOr` are **not** the lowering of `&&` and `||`.
-Those operators check to a `LogicOperatorShortCircuitExpr`, and
-`visitLogicOperatorShortCircuitExpr` (line 7108) lowers them to an
+`logicalAnd` / `logicalOr` are **not** the lowering of `&&` and `||`
+in code that runs. Those operators check to a
+`LogicOperatorShortCircuitExpr`, and
+`visitLogicOperatorShortCircuitExpr` (line 7111) lowers them to an
 `ifElse` plus a join-block `Param` so the right-hand side is only
-evaluated on the taken edge. `kIROp_And` / `kIROp_Or` come instead
+evaluated on the taken edge. The one exception is a value that
+lowering emits at the scope of the module, where there are no blocks
+to branch between: in the default value of a specialization constant
+(`[SpecializationConstant] const bool c = a && b;`) the same visitor
+emits `kIROp_And` / `kIROp_Or` over both operands. `kIROp_And` /
+`kIROp_Or` otherwise come
 from the core-module functions that deliberately do *not*
 short-circuit: the `and` / `or` members generated for the `bool`
 scalar type ([core.meta.slang](../../../../source/slang/core.meta.slang)
@@ -242,9 +248,9 @@ overloads on `vector<bool,N>` (lines 3875, 3901).
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `logicalAnd` | `IRAnd` | `left, right` | | core-module `and` / `bool.and` (`__intrinsic_op($(kIROp_And))`) | Boolean AND of two already-evaluated `bool` (or `vector<bool,N>`) operands; no short-circuiting. |
-| `logicalOr` | `IROr` | `left, right` | | core-module `or` / `bool.or` (`__intrinsic_op($(kIROp_Or))`) | Boolean OR of two already-evaluated operands; no short-circuiting. |
-| `select` | `IRSelect`‡ | `condition, trueResult, falseResult` | | `SelectExpr` (`visitSelectExpr`, line 7054) when the condition is not a `BasicExpressionType`, or at global scope; declared `__intrinsic_op(select)` on `operator?:` and `select()` ([core.meta.slang](../../../../source/slang/core.meta.slang) lines 1110-1121) | Branch-free conditional selection. |
+| `logicalAnd` | `IRAnd` | `left, right` | | core-module `and` / `bool.and` (`__intrinsic_op($(kIROp_And))`); `&&` in the default value of a specialization constant (`visitLogicOperatorShortCircuitExpr`) | Boolean AND of two already-evaluated `bool` (or `vector<bool,N>`) operands; no short-circuiting. |
+| `logicalOr` | `IROr` | `left, right` | | core-module `or` / `bool.or` (`__intrinsic_op($(kIROp_Or))`); `\|\|` in the default value of a specialization constant (`visitLogicOperatorShortCircuitExpr`) | Boolean OR of two already-evaluated operands; no short-circuiting. |
+| `select` | `IRSelect`‡ | `condition, trueResult, falseResult` | | `SelectExpr` (`visitSelectExpr`, line 7054) when the condition is not a `BasicExpressionType`, or outside code that runs (the value of a `static const`, the default value of a specialization constant); declared `__intrinsic_op(select)` on `operator?:` and `select()` ([core.meta.slang](../../../../source/slang/core.meta.slang) lines 1110-1121) | Branch-free conditional selection. |
 
 ### Comparison
 
@@ -794,11 +800,16 @@ it produces a value and does not affect control flow. Both result
 operands must already be computed; their types must match. Note that
 `visitSelectExpr` (line 7054) only emits this opcode when the
 *condition* is not a `BasicExpressionType` — in practice a
-`vector<bool,N>` or `matrix<bool,R,C>` condition — or when there is no
-enclosing function, i.e. at global (constant) scope. Both of those
+`vector<bool,N>` or `matrix<bool,R,C>` condition — or when lowering is
+not emitting code that runs (`isEmittingCodeThatRuns`, line 3758): the
+value of a `static const` and the default value of a specialization
+constant sit at the scope of the module or of a generic, where there
+are no blocks to branch between. Both of those
 cases fall through to `visitInvokeExpr`, which reaches the opcode via
 the `__intrinsic_op(select)` declarations on `operator?:` and
-`select()`. A scalar `SelectExpr` inside a function instead lowers to
+`select()`. A scalar `SelectExpr` in code that runs — the body of a
+function or the initializer of a global variable, as in
+`static int g = c ? f() : h();` — instead lowers to
 an `ifElse` with `then` / `else` blocks and a join-block `Param`,
 because Slang's scalar `?:` does short-circuit even though HLSL's does
 not.
