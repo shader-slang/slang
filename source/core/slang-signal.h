@@ -23,7 +23,8 @@ enum class SignalType
 // Special handler for assertions that consults the `SLANG_ASSERT` environment variable; the
 // recognized modes are documented in docs/debugging.md. Returns without signaling exactly
 // when the selected mode is release-asserts-only and isReleaseAssert is false (the assert is
-// skipped); every other case routes to handleSignal and does not return.
+// skipped); on the portable paths every other case routes to handleSignal and does not
+// return, and the Windows-only system/debugbreak modes terminate through the CRT instead.
 void handleAssert(char const* message, char const* file, int line, bool isReleaseAssert);
 
 #define SLANG_UNEXPECTED(reason) ::Slang::handleSignal(::Slang::SignalType::Unexpected, reason)
