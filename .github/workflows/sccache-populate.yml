@@ -618,8 +618,8 @@ jobs:
       save-sccache: true
 
   # The sanitizer build has its own cache key. The build-only input skips the
-  # sanitizer tests, because this workflow needs only the objects. The workflow
-  # saves the key itself on the default branch.
+  # sanitizer tests, because this workflow needs only the objects. The save-sccache
+  # input makes the workflow save the key on the default branch.
   sanitizer-linux-clang-x86_64:
     needs: [check-changes, llvm-ready]
     if: >-
@@ -634,6 +634,7 @@ jobs:
     with:
       runs-on: '["ubuntu-22.04"]'
       build-only: true
+      save-sccache: true
 
   # Each job below deletes the older sccache keys of one configuration as soon
   # as its build job has saved the key of this commit. See sccache-prune.yml.
