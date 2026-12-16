@@ -194,6 +194,10 @@ jobs:
         run: |
           set -euo pipefail
 
+          # GHCR answers "denied", and not "manifest unknown", for a package that
+          # does not exist yet, such as the first publish of a new image name. We
+          # read "denied" as "no such tag". If the package exists and we have no
+          # access, the push step fails with its own error.
           manifest_err="$(mktemp)"
           if docker manifest inspect "$IMAGE_REF" >/dev/null 2>"$manifest_err"; then
             if [[ "$ALLOW_EXISTING_TAGS" == "true" ]]; then
@@ -202,7 +206,7 @@ jobs:
               echo "::error::Image tag '$IMAGE_REF' already exists in GHCR. Bump the version or rerun manually with allow_existing_tags for recovery."
               exit 1
             fi
-          elif ! grep -Eiq "(manifest unknown|no such manifest|not found|404)" "$manifest_err"; then
+          elif ! grep -Eiq "(manifest unknown|no such manifest|name unknown|not found|404|denied)" "$manifest_err"; then
             cat "$manifest_err" >&2
             echo "::error::Could not verify GHCR tag availability for '$IMAGE_REF'; refusing to continue."
             exit 1
@@ -340,6 +344,10 @@ jobs:
         run: |
           set -euo pipefail
 
+          # GHCR answers "denied", and not "manifest unknown", for a package that
+          # does not exist yet, such as the first publish of a new image name. We
+          # read "denied" as "no such tag". If the package exists and we have no
+          # access, the push step fails with its own error.
           manifest_err="$(mktemp)"
           if docker manifest inspect "$IMAGE_REF" >/dev/null 2>"$manifest_err"; then
             if [[ "$ALLOW_EXISTING_TAGS" == "true" ]]; then
@@ -348,7 +356,7 @@ jobs:
               echo "::error::Image tag '$IMAGE_REF' already exists in GHCR. Bump the version or rerun manually with allow_existing_tags for recovery."
               exit 1
             fi
-          elif ! grep -Eiq "(manifest unknown|no such manifest|not found|404)" "$manifest_err"; then
+          elif ! grep -Eiq "(manifest unknown|no such manifest|name unknown|not found|404|denied)" "$manifest_err"; then
             cat "$manifest_err" >&2
             echo "::error::Could not verify GHCR tag availability for '$IMAGE_REF'; refusing to publish."
             exit 1
