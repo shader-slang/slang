@@ -175,37 +175,31 @@ jobs:
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
 
-  # WASM build runs in the clang CI container, as the sanitizer job does. It
-  # needs the gcc host toolchain (g++) for the native generators build, which the
-  # image provides; emsdk is downloaded by the build itself. The container gives
-  # the job the same workspace path and the same compiler on every runner, so
-  # the sccache data that sccache-populate saves also matches a pull request
-  # from a fork, which runs on a GitHub-hosted runner.
+  # WASM build runs in the CI container, like the x86_64 builds above. The
+  # container gives the job the same workspace path and the same g++ for the
+  # native generators on every runner, so the sccache data that sccache-populate
+  # saves also matches a pull request from a fork. emsdk is downloaded by the
+  # build itself.
   #
-  # RUNNER SELECTION — switchable via the `LINUX_BUILD_RUNS_ON` repository
-  # variable, same as the x86_64 builds above: unset → GitHub-hosted
-  # `ubuntu-22.04`; set to a runs-on JSON string → the GCP build pool. id-token
-  # is requested for the reusable workflow's GCP Workload Identity auth step
-  # (never part of the default GITHUB_TOKEN); it is harmless on GitHub-hosted.
+  # Runner selection and container-user tracking: see build-linux-debug-gcc-x86_64
+  # above. id-token is requested for the reusable workflow's GCP Workload
+  # Identity auth step (never part of the default GITHUB_TOKEN).
   build-linux-release-gcc-wasm:
     needs: [filter, wait-for-human-priority]
     if: >-
       needs.filter.outputs.should-run == 'true' &&
       (needs.wait-for-human-priority.result == 'success' ||
        needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-slang-build.yml
+    uses: ./.github/workflows/ci-slang-build-container.yml
     permissions:
       id-token: write
       contents: read
       packages: read
     with:
-      os: linux
-      compiler: gcc
       platform: wasm
-      build-llvm: false
       config: release
-      container: true
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
+      container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
 
   # Sanitizer build+test (blocking via check-ci, runs on every PR). Runs in the
   # clang CI container as `--user root`, so there is no container-user concern

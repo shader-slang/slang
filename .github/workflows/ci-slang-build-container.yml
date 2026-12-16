@@ -6,6 +6,14 @@ on:
       config:
         required: true
         type: string
+      platform:
+        description: >-
+          x86_64 builds Slang with CUDA and uploads the build for the tests.
+          wasm builds the slang-wasm target with emscripten and runs its smoke
+          test.
+        required: false
+        type: string
+        default: x86_64
       runs-on:
         required: true
         type: string
@@ -30,7 +38,10 @@ on:
         value: ${{ jobs.build.outputs.sccache-row }}
 
 jobs:
-  # Uses nvidia/cuda container for CUDA support.
+  # Uses nvidia/cuda container for CUDA support. The wasm platform builds in
+  # the same container, so that its workspace path and its g++ are the same on
+  # every runner, and the sccache data that sccache-populate saves matches the
+  # data that a pull request from a fork restores.
   build:
     outputs:
       sccache-row: ${{ steps.sccache-report.outputs.row }}
@@ -108,9 +119,9 @@ jobs:
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ${{ env.SCCACHE_ARCHIVE_PATH }}
-          key: sccache-linux-gcc-x86_64-${{ inputs.config }}-${{ github.sha }}
+          key: sccache-linux-gcc-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
           restore-keys: |
-            sccache-linux-gcc-x86_64-${{ inputs.config }}-
+            sccache-linux-gcc-${{ inputs.platform }}-${{ inputs.config }}-
 
       # Authenticate to Google Cloud for LLVM downloads (skip for fork PRs)
       - name: Authenticate to Google Cloud
@@ -125,9 +136,10 @@ jobs:
         uses: ./.github/actions/setup-sccache
         with:
           platform: linux
-          key-prefix: sccache-linux-gcc-x86_64-${{ inputs.config }}
+          key-prefix: sccache-linux-gcc-${{ inputs.platform }}-${{ inputs.config }}
 
       - name: Setup LLVM from GCS
+        if: inputs.platform == 'x86_64'
         uses: ./.github/actions/setup-llvm-from-gcs
         with:
           os: linux
@@ -137,7 +149,73 @@ jobs:
           build-if-missing: "true"
           github-token: ${{ github.token }}
 
+      - name: Setup Node.js
+        if: inputs.platform == 'wasm'
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "20.x"
+
+      - name: Install pinned TypeScript for WASM build
+        if: inputs.platform == 'wasm'
+        run: |
+          npm install -g typescript@5.9.3
+          TS_VERSION="$(tsc --version | awk '{print $2}')"
+          if [[ "$TS_VERSION" != "5.9.3" ]]; then
+            echo "Expected TypeScript 5.9.3, got ${TS_VERSION}"
+            exit 1
+          fi
+
+      - name: Build slang-wasm
+        if: inputs.platform == 'wasm'
+        env:
+          INPUT_CONFIG: ${{ inputs.config }}
+        run: |
+          echo "cmake version: $(cmake --version)"
+
+          echo "📊 sccache statistics (pre-build):"
+          sccache --show-stats
+
+          if [[ "$INPUT_CONFIG" == "release" ]]; then
+            cmake_config="Release"
+          else
+            cmake_config="Debug"
+          fi
+
+          git clone https://github.com/emscripten-core/emsdk.git
+          pushd emsdk
+            # Pin emsdk to a known-good version. An unpinned `latest`
+            # silently broke the wasm link step when emscripten 6.0.0
+            # shipped on 2026-06-04 (see #11481). 6.0.0 is the version
+            # that fix was validated against.
+            ./emsdk install 6.0.0
+            ./emsdk activate 6.0.0
+            source ./emsdk_env.sh
+          popd
+
+          # sccache caches the native generators only. SLANG_USE_SCCACHE makes
+          # sccache their CMake compiler launcher and turns precompiled headers
+          # off. The wasm compiles stay uncached: emcc passes -Xclang arguments
+          # that sccache does not cache, and a wrapper around emcc would add
+          # complexity for little gain.
+          echo "🔧 Using sccache for the generators: ${sccache_path}"
+          SLANG_USE_SCCACHE=1 cmake --workflow --preset generators --fresh
+          mkdir generators
+          cmake --install build --config Release --component generators --prefix generators
+          emcmake cmake -DSLANG_GENERATORS_PATH=generators/bin --preset emscripten -DSLANG_SLANG_LLVM_FLAVOR=DISABLE
+          cmake --build --preset emscripten --config "$cmake_config" --target slang-wasm
+          mkdir "build.em/$cmake_config/bin/smoke"
+          cp tests/wasm/smoke/* "build.em/$cmake_config/bin/smoke/"
+          pushd "build.em/$cmake_config/bin"
+            [ -f "slang-wasm.wasm" ]
+            [ -f "slang-wasm.js" ]
+            node smoke/smoke-test.js smoke/rand_float.slang computeMain
+          popd
+
+          echo "📊 sccache statistics (post-build):"
+          sccache --show-stats
+
       - name: Build Slang with CUDA
+        if: inputs.platform == 'x86_64'
         run: |
           echo "cmake version: $(cmake --version)"
           echo "CUDA version: $(nvcc --version)"
@@ -181,6 +259,7 @@ jobs:
           fi
 
       - name: Verify Vulkan-Headers was not fetched
+        if: inputs.platform == 'x86_64'
         run: |
           vulkan_headers_fetch_dir="build/_deps/vulkan_headers-src"
           if [[ -e "$vulkan_headers_fetch_dir" ]]; then
@@ -199,6 +278,7 @@ jobs:
           fi
 
       - name: Prepare artifacts for upload
+        if: inputs.platform == 'x86_64'
         run: |
           # Create a staging directory for artifacts with config-specific subdirectory
           mkdir -p "artifacts-staging/${cmake_config}"
@@ -266,9 +346,10 @@ jobs:
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ${{ env.SCCACHE_ARCHIVE_PATH }}
-          key: sccache-linux-gcc-x86_64-${{ inputs.config }}-${{ github.sha }}
+          key: sccache-linux-gcc-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: inputs.platform == 'x86_64'
         with:
           name: slang-tests-linux-x86_64-gcc-${{ inputs.config }}
           path: artifacts-staging/
