@@ -63,6 +63,10 @@ struct DeadCodeEliminationContext
     //
     List<IRInst*> workList;
 
+    // A live interface type references all of its requirement keys. Only a live lookup
+    // actually needs the corresponding implementations in the linked witness tables.
+    HashSet<IRInst*> liveWitnessLookups;
+
     // When we discover that an instruction seems
     // to be live, we will add it to our set,
     // and also the work list, but only if we
@@ -109,6 +113,7 @@ struct DeadCodeEliminationContext
             ++liveEpoch;
 
             workList.clear();
+            liveWitnessLookups.clear();
 
             // First of all, we know that the root instruction
             // should be considered as live, because otherwise
@@ -144,6 +149,9 @@ struct DeadCodeEliminationContext
 
                 if (!isChildInstOf(inst, root))
                     continue;
+
+                if (options.deferredWitnessEntries && inst->getOp() == kIROp_LookupWitnessMethod)
+                    markWitnessLookupAsLive(cast<IRLookupWitnessMethod>(inst));
 
                 // At this point we know that `inst` is live,
                 // and we want to start considering which other
@@ -308,11 +316,34 @@ struct DeadCodeEliminationContext
         return changed;
     }
 
+    // The lookup and its table can become live in either order. When a lookup becomes
+    // live, wake up matching entries in tables we already reached. Tables reached later
+    // consult the same set below. Each requirement's users are visited at most once.
+    void markWitnessLookupAsLive(IRLookupWitnessMethod* lookup)
+    {
+        auto key = lookup->getRequirementKey();
+        if (!liveWitnessLookups.add(key))
+            return;
+
+        for (auto use = key->firstUse; use; use = use->nextUse)
+        {
+            auto entry = as<IRWitnessTableEntry>(use->getUser());
+            if (entry && entry->getRequirementKey() == key && isInstAlive(entry->getParent()))
+                markInstAsLive(entry);
+        }
+    }
+
     // Now we come to the decision procedure we put off before:
     // should a given `inst` be live if its parent is?
     //
     bool shouldInstBeLiveIfParentIsLive(IRInst* inst)
     {
+        if (options.deferredWitnessEntries && inst->getOp() == kIROp_WitnessTableEntry)
+        {
+            auto entry = cast<IRWitnessTableEntry>(inst);
+            if (options.deferredWitnessEntries->contains(entry))
+                return liveWitnessLookups.contains(entry->getRequirementKey());
+        }
         return Slang::shouldInstBeLiveIfParentIsLive(inst, options);
     }
 };

@@ -2237,7 +2237,9 @@ bool doesModuleUseAutodiff(IRModule* module)
     return containsTranslateInst(module->getModuleInst());
 }
 
-void cloneUsedWitnessTableEntries(IRSpecContext* context)
+void cloneUsedWitnessTableEntries(
+    IRSpecContext* context,
+    HashSet<IRWitnessTableEntry*>* deferredWitnessEntries)
 {
     bool changed = true;
     while (changed)
@@ -2254,7 +2256,9 @@ void cloneUsedWitnessTableEntries(IRSpecContext* context)
                     IRBuilder builder(table->clonedTable);
                     builder.setInsertInto(table->clonedTable);
                     auto deferredKeyCount = context->deferredWitnessTableEntryKeys.getCount();
-                    cloneInst(context, &builder, entry.second);
+                    auto clonedEntry = cloneInst(context, &builder, entry.second);
+                    if (deferredWitnessEntries)
+                        deferredWitnessEntries->add(cast<IRWitnessTableEntry>(clonedEntry));
                     entriesToRemove.add(entry.first);
                     if (deferredKeyCount != context->deferredWitnessTableEntryKeys.getCount())
                         changed = true;
@@ -2600,11 +2604,14 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
         }
     }
 
-    // In previous steps, we have skipped cloning the witness table entries, and
-    // registered any used witness table entry keys to context->deferredWitnessTableEntryKeys
-    // for on-demand cloning. Now we will use the deferred keys to clone the witness table
-    // entries that are referenced.
-    cloneUsedWitnessTableEntries(context);
+    // Cloning a generic conformance visits specializations even for unused methods.
+    // For example, a host method on Bound<G> can look up G.checkQueries() in its
+    // enclosing generic. This requests a witness entry for Plane.checkQueries when
+    // linking Bound<Plane>, even if the shader only calls intersect(). Remember which
+    // entries we cloned on demand so device DCE can discard them with their last lookup.
+    bool isDeviceProgram = target != CodeGenTarget::HGBC && !isHeterogeneousTarget(target);
+    HashSet<IRWitnessTableEntry*> deferredWitnessEntries;
+    cloneUsedWitnessTableEntries(context, isDeviceProgram ? &deferredWitnessEntries : nullptr);
 
     // It is possible that metadata has been attached to the input modules
     // themselves, which should be copied over to the output module.
@@ -2644,7 +2651,6 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
         }
     }
 
-    bool isDeviceProgram = target != CodeGenTarget::HGBC && !isHeterogeneousTarget(target);
     if (isDeviceProgram)
     {
         stripHostOnlyDefinitions(state->irModule, irEntryPoints, codeGenContext->getSink());
@@ -2667,7 +2673,10 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
                                                      state->irModule->getModuleInst(),
                                                      irGlobalScopeVarLayout)
                                                : nullptr;
-        eliminateDeadCode(state->irModule);
+        IRDeadCodeEliminationOptions options;
+        if (deferredWitnessEntries.getCount())
+            options.deferredWitnessEntries = &deferredWitnessEntries;
+        eliminateDeadCode(state->irModule, options);
         if (globalScopeLayoutDecoration)
             globalScopeLayoutDecoration->removeAndDeallocate();
         diagnoseHostOnlyReferences(state->irModule, codeGenContext->getSink());

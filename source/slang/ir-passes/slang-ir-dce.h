@@ -48,6 +48,11 @@ struct IRDeadCodeEliminationOptions
     // that shares this cache across a purity-decreasing operation this invariant doesn't cover
     // must clear it first.
     Dictionary<IRInst*, bool>* calleeSideEffectCache = nullptr;
+
+    // During the device link, these entries were cloned on demand for witness lookups.
+    // Keep each one only if both its table and a lookup of its requirement are live.
+    // Eager entries (including those for exported tables) always stay with their table.
+    const HashSet<IRWitnessTableEntry*>* deferredWitnessEntries = nullptr;
 };
 
 /// Eliminate "dead" code from the given IR module.
