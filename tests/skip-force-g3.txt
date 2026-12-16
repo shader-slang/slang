@@ -96,6 +96,9 @@ tests/collections/array-list-pointer-assign.slang (cpu)
 tests/collections/array-list-pointer.slang (cpu)
 tests/collections/array-list-recursive.slang (cpu)
 tests/collections/array-list.slang (cpu)
+tests/collections/dictionary-recursive.slang (cpu)
+tests/collections/dictionary.slang (cpu)
+tests/collections/hashable.slang (cpu)
 
 # tests/compute/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
 tests/compute/comma-operator.slang.2
@@ -126,6 +129,7 @@ tests/cpu-program/class-reference-counting-import.slang (cpu)
 tests/cpu-program/class-reference-counting-ir.slang.1
 tests/cpu-program/class-reference-counting-ir.slang.2
 tests/cpu-program/class-reference-counting.slang (cpu)
+tests/cpu-program/class-type-marker-name.slang (cpu)
 tests/cpu-program/class.slang (cpu)
 tests/cpu-program/cpu-hello-world-test.slang (cpu)
 tests/cpu-program/dll-import-plain-data-signature.slang (cpu)
