@@ -530,10 +530,14 @@ private:
         setDeleted(pos, false);
         return node->value.value;
     }
+
+    // Allocate the first set of buckets or grow the table when it reaches its load limit.
+    // Rehashing only changes which bucket points to each list node, so pointers to
+    // existing values stay valid and iteration order stays the same.
     void maybeRehash()
     {
-        // Many dictionaries stay small. For example, a witness table for an
-        // interface with one requirement may only ever hold a single entry.
+        // Start small to avoid wasting space in dictionaries with few entries.
+        // For example, a witness table for a single-method interface may have just one entry.
         int newSize = 8;
         if (m_bucketCountMinusOne != -1)
         {
@@ -542,9 +546,6 @@ private:
             newSize = (m_bucketCountMinusOne + 1) * 2;
         }
 
-        // Growing the index doesn't change the order of the entries. Keep
-        // the list nodes in place so we don't have to allocate and move them
-        // every time the table grows.
         auto buckets = new LinkedNode<KeyValuePair<TKey, TValue>>*[newSize];
         delete[] m_hashMap;
         m_hashMap = buckets;

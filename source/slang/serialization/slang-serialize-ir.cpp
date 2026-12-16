@@ -851,8 +851,9 @@ Result readSerializedModuleInfo(
     IRModuleInfo info;
     auto sharedDecodingContext = RefPtr(new IRSerialReadContext(session, sourceLocReader));
     {
-        // The flat instruction lists can contain millions of operands. Let the reader
-        // reserve their storage up front using the counts in this chunk.
+        // operandIndices holds one index per instruction plus one per operand.
+        // Passing the chunk bounds lets the reader reserve space for the whole
+        // list up front and avoid copying it as it grows.
         Fossil::ReadContext readContext(dataChunk->getPayload(), dataChunk->getPayloadSize());
         Fossil::SerialReader reader(
             readContext,

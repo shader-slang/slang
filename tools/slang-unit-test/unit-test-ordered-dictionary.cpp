@@ -1,4 +1,5 @@
-// unit-test-ordered-dictionary.cpp
+// Check that growing an ordered dictionary preserves insertion order, values,
+// and pointers to those values, even after a removal.
 
 #include "core/slang-basic.h"
 #include "unit-test/slang-unit-test.h"
@@ -12,7 +13,7 @@ SLANG_UNIT_TEST(orderedDictionaryGrowth, NoRenderApi)
     auto first = dict.tryGetValue(0);
     SLANG_CHECK_ABORT(first);
 
-    // Leave a deleted bucket in the table before growing the index several times.
+    // Key 1 should stay absent from both lookups and iteration across multiple rehashes.
     dict.add(1, 1);
     dict.remove(1);
     for (int i = 2; i < 300; ++i)

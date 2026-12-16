@@ -833,7 +833,8 @@ public:
     struct ReadContext
     {
     public:
-        /// The payload bounds let array readers check counts before reserving storage.
+        /// Record the payload bounds so the reader can limit how much memory
+        /// it reserves up front for an array.
         ReadContext(const void* data, Size size)
             : _dataStart(uintptr_t(data)), _dataSize(size)
         {
@@ -885,9 +886,10 @@ public:
 
     bool hasElements();
 
-    /// Return the array length if both the encoded elements and the requested
-    /// storage fit within the remaining payload. Otherwise let the list grow
-    /// incrementally, as it does when the reader has no payload bounds.
+    /// Return the remaining element count as a hint for List::reserve.
+    /// A corrupt count could trigger a large allocation before we read any elements.
+    /// Return zero if the payload bounds are unknown or if either the encoded size
+    /// or the in-memory size of the remaining elements exceeds the bytes left.
     Index getArraySizeHint(Size elementSize) const
     {
         SLANG_ASSERT(_state.type == State::Type::Container);
