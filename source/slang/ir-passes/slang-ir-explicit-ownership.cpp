@@ -71,21 +71,6 @@ enum class ProducerKind
     Borrowed,
 };
 
-/// Return whether `type` is the type of one counted reference: a class reference, a reference to
-/// an array object, or a reference to a COM interface.
-bool isCountedReferenceType(IRType* type)
-{
-    switch (type->getOp())
-    {
-    case kIROp_ClassRefType:
-    case kIROp_RuntimeArrayObjectType:
-    case kIROp_ComPtrType:
-        return true;
-    default:
-        return false;
-    }
-}
-
 /// One position where a tracked value or variable stops being used on some path; see
 /// `computeDeathPoints`.
 struct DeathPoint
@@ -122,9 +107,9 @@ struct UserList
     }
 };
 
-/// Makes the null reference the value that `IRBuilder::emitDefaultConstruct` gives a class
-/// reference or a reference to an array object, so that every reference in a value it builds is
-/// null.
+/// Makes the null reference the value that `IRBuilder::emitDefaultConstruct` gives a counted
+/// reference that the builder has no default value for, so that every reference in a value it
+/// builds is null.
 struct NullReferencePolicy : DefaultConstructLeafPolicy
 {
     explicit NullReferencePolicy(ExplicitOwnershipContext& context)
@@ -134,14 +119,8 @@ struct NullReferencePolicy : DefaultConstructLeafPolicy
 
     IRInst* emitLeafValue(IRBuilder& builder, IRType* type) const override
     {
-        switch (unwrapAttributedType(type)->getOp())
-        {
-        case kIROp_ClassRefType:
-        case kIROp_RuntimeArrayObjectType:
+        if (isCountedReferenceType(unwrapAttributedType(type)))
             return builder.getNullPtrValue(type);
-        default:
-            break;
-        }
 
         // The builder also asks about every other type it has no default value for, such as
         // an array without a known element count. It would leave a reference in a value of
@@ -1568,10 +1547,8 @@ struct ExplicitOwnershipPass
         List<IRGlobalVar*> globalVarsWithoutInitializer;
         for (auto inst : m_module->getGlobalInsts())
         {
-            // A module can hold COM references without declaring a class, when the objects
-            // behind them come from native code, and it can use array objects without one.
-            if (as<IRClassDataType>(inst) || as<IRComPtrType>(inst) ||
-                as<IRRuntimeArrayObjectType>(inst))
+            // A module without a type of counted references has nothing to count.
+            if (isCountedReferenceType(inst))
                 hasCountedReferenceType = true;
             else if (auto func = as<IRFunc>(inst))
             {

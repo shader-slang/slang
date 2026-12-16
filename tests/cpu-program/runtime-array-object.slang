@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks `RuntimeArrayObject<T>`, the array on the heap that library containers use as their
 // storage: its elements start out as zero, a write to an element releases the reference that
@@ -345,32 +345,70 @@ void testTemporaryGuards()
 
 export __extern_cpp int main()
 {
+    // CHECK: result code = 0
+    // CHECK-NEXT: standard error = {
+    // CHECK-NEXT: }
+    // CHECK-NEXT: standard output = {
     printf("ints: %d, live objects: %d\n", testInts(), int(liveObjectCount()));
+    // CHECK-NEXT: ints: 5025, live objects: 0
     printf("empty: %d, live objects: %d\n", testEmpty(), int(liveObjectCount()));
+    // CHECK-NEXT: empty: 0, live objects: 0
     printf("nodes: %d, live objects: %d\n", testNodes(), int(liveObjectCount()));
+    // CHECK-NEXT: nodes: 351, live objects: 0
     printf("struct elements: %d, live objects: %d\n", testStructElements(), int(liveObjectCount()));
+    // CHECK-NEXT: struct elements: 31, live objects: 0
     printf(
         "fixed array elements: %d, live objects: %d\n",
         testFixedArrayElements(),
         int(liveObjectCount()));
+    // CHECK-NEXT: fixed array elements: 97054, live objects: 0
     printf(
         "attributed elements: %d, live objects: %d\n",
         testAttributedElements(),
         int(liveObjectCount()));
+    // CHECK-NEXT: attributed elements: 14, live objects: 0
     printf("sharing: %d, live objects: %d\n", testSharing(), int(liveObjectCount()));
+    // CHECK-NEXT: sharing: 13, live objects: 0
     printf("distinct: %d, live objects: %d\n", testDistinct(), int(liveObjectCount()));
+    // CHECK-NEXT: distinct: 12, live objects: 0
     printf("temporary: %d, live objects: %d\n", testTemporary(), int(liveObjectCount()));
+    // CHECK-NEXT: temporary: 3, live objects: 0
     printf("nested: %d, live objects: %d\n", testNested(), int(liveObjectCount()));
+    // CHECK-NEXT: nested: 43, live objects: 0
     printf("optional: %d, live objects: %d\n", testOptional(), int(liveObjectCount()));
+    // CHECK-NEXT: optional: 2, live objects: 0
     printf("assigned later: %d, live objects: %d\n", testAssignedLater(3), int(liveObjectCount()));
+    // CHECK-NEXT: assigned later: 347, live objects: 0
     printf("class field: %d, live objects: %d\n", testClassField(), int(liveObjectCount()));
+    // CHECK-NEXT: class field: 41, live objects: 0
     printf("strings: %d, live objects: %d\n", testStrings(), int(liveObjectCount()));
+    // CHECK-NEXT: strings: 405, live objects: 0
     printf("long chain: %d, live objects: %d\n", testLongChain(200000), int(liveObjectCount()));
+    // CHECK-NEXT: long chain: 400000, live objects: 0
     printf("guards:\n");
+    // CHECK-NEXT: guards:
     testGuards();
+    // CHECK-NEXT:   create 3
+    // CHECK-NEXT:   create 1
+    // CHECK-NEXT:   replace
+    // CHECK-NEXT:   create 4
+    // CHECK-NEXT:   destroy 3
+    // CHECK-NEXT:   end of scope
+    // CHECK-NEXT:   destroy 1
+    // CHECK-NEXT:   destroy 4
     printf("live objects: %d\n", int(liveObjectCount()));
+    // CHECK-NEXT: live objects: 0
     printf("temporary guards:\n");
+    // CHECK-NEXT: temporary guards:
     testTemporaryGuards();
+    // CHECK-NEXT:   create 5
+    // CHECK-NEXT:   create 6
+    // CHECK-NEXT:   use 6
+    // CHECK-NEXT:   destroy 5
+    // CHECK-NEXT:   destroy 6
+    // CHECK-NEXT:   end of statement
     printf("live objects: %d\n", int(liveObjectCount()));
+    // CHECK-NEXT: live objects: 0
     return 0;
+    // CHECK-NEXT: }
 }
