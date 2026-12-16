@@ -754,7 +754,9 @@ static SourceLoc findNearestUseLoc(IRInst* type)
         for (auto use = workList[i]->firstUse; use; use = use->nextUse)
         {
             auto user = use->getUser();
-            // Nothing uses a field. Its type is a part of the struct that the field belongs to.
+            // Nothing uses a field. When the field has no location itself, as a field of a
+            // struct in a precompiled module, the walk goes on from the struct that the field
+            // belongs to, because the type of the field is a part of that struct.
             if (as<IRStructField>(user) && !user->sourceLoc.isValid())
                 user = user->getParent();
             if (user->sourceLoc.isValid())

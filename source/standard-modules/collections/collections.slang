@@ -26,7 +26,7 @@ comment states no precondition has none.
 module collections;
 
 /// End the program with an error message, which `format`, `first` and `second` give like the
-/// arguments of `printf`.
+/// arguments of `printf`. A message with one number passes zero for `second`.
 [require(cpu_host_cpp)]
 internal void _fail(NativeString format, int first, int second)
 {
@@ -176,6 +176,8 @@ public struct ArrayList<T> : IRWArray<T>
     /// a `[mutating]` method that is called on it, and a `ref` or `inout` parameter that it is
     /// passed to modify the element inside the list. While such an operation is in progress,
     /// the program must not copy the list, assign to it, or call a `[mutating]` method on it.
+    /// This rule covers the whole time of the operation and not only its beginning, so it is
+    /// not a precondition.
     ///
     /// Precondition: `index` is an index of the list.
     public __subscript(int index) -> T
@@ -225,6 +227,8 @@ public struct ArrayList<T> : IRWArray<T>
             _count);
         _makeUniqueWithCapacity(_count + 1);
         let buffer = _buffer.value;
+        // `take` leaves the element that it moves out as all zero bits, so each assignment
+        // writes to an element that holds nothing, and no reference count changes.
         for (int i = _count; i > index; i--)
             buffer[i] = buffer.take(i - 1);
         buffer[index] = value;
@@ -317,7 +321,8 @@ public struct ArrayList<T> : IRWArray<T>
         let lentCount = _count;
         _buffer = none;
         _count = 0;
-        // The array stays pinned while `body` has the pointer.
+        // `_makeUniqueWithCapacity` gave the list an array, also when the list is empty, so
+        // `lentBuffer` has a value. The array stays pinned while `body` has the pointer.
         let pointer = lentBuffer.value.pin();
         defer
         {
@@ -345,11 +350,14 @@ public struct ArrayList<T> : IRWArray<T>
     }
 
     /// Give the list an array that no other list shares and that has room for at least
-    /// `minimumCapacity` elements. Every operation that modifies an element calls this
-    /// function first.
+    /// `minimumCapacity` elements. The list has an array afterwards, also when it is empty.
     [mutating]
     private void _makeUniqueWithCapacity(int minimumCapacity)
     {
+        // An operation that writes to the array, or that hands out a location in it, calls
+        // this function first, so that the write does not show in a copy of the list. An
+        // operation that needs no more room, such as `removeLast`, passes `_count`. `clear`
+        // does not call it, because it writes to the array only when no other list shares it.
         let isUnique = __isUniquelyReferenced(_buffer);
         let oldCapacity = capacity;
         if (isUnique && minimumCapacity <= oldCapacity)

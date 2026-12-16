@@ -8999,13 +8999,25 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
             {
                 // The IR function of a `ref` accessor returns a pointer, so `return list[i];`
                 // in its body returns the address of the storage that `list[i]` names, and
-                // not a copy of the value that is stored there. A returned expression that
-                // names no storage, such as a field of an immutable `this`, has no address
-                // to return, and semantic checking does not reject it yet.
-                auto address = getAddress(context, lowerLValueExpr(context, expr), expr->loc);
+                // not a copy of the value that is stored there. Semantic checking accepts one
+                // returned expression that is not an l-value, a part of an immutable `this`,
+                // which has no address to return and takes the ordinary path below.
+                auto location = tryGetAddress(
+                    context,
+                    lowerLValueExpr(context, expr),
+                    TryGetAddressMode::Aggressive);
                 tempScope.end();
-                if (address)
-                    getBuilder()->emitReturn(address);
+                if (location.flavor == LoweredValInfo::Flavor::Ptr)
+                {
+                    getBuilder()->emitReturn(location.val);
+                }
+                else
+                {
+                    // Two components of a vector, or a property that has only `get` and
+                    // `set`, are an l-value that has no single address.
+                    context->getSink()->diagnose(
+                        Diagnostics::InvalidLValueForRefAccessorResult{.location = expr->loc});
+                }
                 return;
             }
 

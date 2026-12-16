@@ -869,6 +869,9 @@ struct ExplicitOwnershipPass
     /// an argument holds, so uses of the address keep the arguments alive.
     static bool isCallReturningAddress(IRInst* inst)
     {
+        // The test accepts every call that returns a pointer, also one whose result lies in
+        // none of its arguments. An extra user can only keep a reference alive for longer,
+        // and never releases it early.
         return inst->getOp() == kIROp_Call && as<IRPtrTypeBase>(inst->getDataType());
     }
 
