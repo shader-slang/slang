@@ -14,7 +14,9 @@
 // `x` has no reaching definition. The annotation is placed on the use, and
 // the code CHECK pins the warning identity.
 
-//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+// `no-downstream-validation` is permanent here: FXC rejects the read of an uninitialized
+// value (X4575), and this test makes that read on purpose.
+//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation):-target hlsl -stage compute -entry main
 
 uniform RWStructuredBuffer<int> buf;
 

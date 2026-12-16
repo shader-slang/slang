@@ -14,7 +14,7 @@
 // A combined Sampler2D using `register(...)` for D3D but without
 // `[[vk::binding(...)]]` triggers E39013.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):-target spirv -stage compute -entry main
 
 Sampler2D<float4> tex : register(t0);
 

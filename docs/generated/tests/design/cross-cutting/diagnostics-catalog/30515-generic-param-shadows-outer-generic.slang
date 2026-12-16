@@ -11,7 +11,7 @@
 //META: catalog_name=generic-param-shadows-outer-generic
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
 
 struct Outer<T> {
     void f<T>() {}

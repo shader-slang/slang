@@ -25,6 +25,7 @@ import experimental.workgraph;
 struct NodeRecord
 {
     uint value;
+    uint3 grid : SV_DispatchGrid;
 }
 
 [shader("node")]

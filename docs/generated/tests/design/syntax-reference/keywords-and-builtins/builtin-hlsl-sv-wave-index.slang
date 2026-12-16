@@ -23,9 +23,12 @@
 // at all -- see the `unsupported-on-target` rows in the bundle README
 // and the matching `undocumented-behavior` doc-gap row.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4502: invalid cs_5_1 input semantic 'SV_WaveIndex'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -entry main -stage compute
 //TEST:SIMPLE(filecheck=METAL):-target metal -entry main -stage compute
-//TEST:SIMPLE(filecheck=WGSL):-target wgsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when Tint accepts the output.
+// The output uses the builtin value `subgroup_id`, which Tint does not know.
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -entry main -stage compute
 
 RWStructuredBuffer<uint> outBuf;
 

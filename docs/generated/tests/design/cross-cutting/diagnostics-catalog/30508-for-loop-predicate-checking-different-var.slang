@@ -14,7 +14,7 @@
 // The mirror-image mistake: the condition tests a variable the increment never
 // touches. The CHECK pins the predicate-checks-different-variable warning code.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
 void main() { int j = 0; for (int i = 0; j < 4; i++) { } }
 
 //CHECK: E30508

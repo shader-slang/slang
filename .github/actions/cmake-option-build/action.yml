@@ -34,13 +34,13 @@ runs:
     - name: Build and check (${{ inputs.config }}, ${{ fromJSON(inputs.entry).option }})
       shell: bash
       env:
-        CONFIG: ${{ inputs.config }}
-        OS: ${{ inputs.os }}
-        BUILDTOOL: ${{ inputs.buildtool }}
-        OPTION: ${{ fromJSON(inputs.entry).option }}
-        VALUE: ${{ fromJSON(inputs.entry).value }}
-        VALUE_DEBUG: ${{ fromJSON(inputs.entry).value_debug }}
-        VALUE_RELEASE: ${{ fromJSON(inputs.entry).value_release }}
-        EXTRA_CMAKE_FLAGS: ${{ fromJSON(inputs.entry).extra_cmake_flags }}
-        INSTALL_TEST: ${{ fromJSON(inputs.entry).install_test }}
+        WEEKLY_CONFIG: ${{ inputs.config }}
+        WEEKLY_OS: ${{ inputs.os }}
+        WEEKLY_BUILDTOOL: ${{ inputs.buildtool }}
+        WEEKLY_OPTION: ${{ fromJSON(inputs.entry).option }}
+        WEEKLY_VALUE: ${{ fromJSON(inputs.entry).value }}
+        WEEKLY_VALUE_DEBUG: ${{ fromJSON(inputs.entry).value_debug }}
+        WEEKLY_VALUE_RELEASE: ${{ fromJSON(inputs.entry).value_release }}
+        WEEKLY_EXTRA_CMAKE_FLAGS: ${{ fromJSON(inputs.entry).extra_cmake_flags }}
+        WEEKLY_INSTALL_TEST: ${{ fromJSON(inputs.entry).install_test }}
       run: bash extras/ci/cmake-option-build.sh

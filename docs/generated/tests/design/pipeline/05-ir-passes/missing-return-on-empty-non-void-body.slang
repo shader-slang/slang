@@ -13,7 +13,9 @@
 // empty (no statements at all). The same `E41010` diagnostic fires
 // and attaches to the function name.
 
-//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+// `no-downstream-validation` is permanent here: FXC rejects a function that does not
+// return a value on all paths (X3507), and this test makes that function on purpose.
+//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation):-target hlsl -stage compute -entry main
 
 uniform RWStructuredBuffer<int> buf;
 uniform int x;

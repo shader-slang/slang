@@ -14,7 +14,7 @@
 // `#undef` on a name that was never defined is harmless but warned about. The
 // CHECK pins the undefined-macro warning code.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
 #undef NOT_DEFINED_XYZ
 void main() {}
 

@@ -25,6 +25,7 @@ concurrency:
 
 jobs:
   agentic-tests:
+    name: slang-test docs/generated/
     runs-on: ubuntu-22.04
     # Headroom, not a target. This job builds Slang from scratch (~30 min) and
     # then runs the whole generated suite (~12 min), so it has been finishing in
