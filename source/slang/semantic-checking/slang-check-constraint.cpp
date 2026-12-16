@@ -160,6 +160,41 @@ Type* SemanticsVisitor::_tryJoinTypeWithInterface(
             return type;
     }
 
+    // Consider `myFunc< T : __BuiltinIntegerType >( T value)` called with an
+    // argument of enum type `E`, as in `myFunc(E.A)` for `enum E : uint { A, B, C }`.
+    // The enum does not conform to the interface, but it is implicitly
+    // convertible to its tag type (`let x : uint = E.A;` compiles), and the tag
+    // type does conform. We nominate the tag type and recurse, so that the tag
+    // can still be promoted further by the builtin-scalar search below (a
+    // `T : __BuiltinFloatingPointType` constraint nominates `float` for an
+    // `int`-tagged enum, mirroring how `sqrt(2)` nominates `float` for `int`).
+    //
+    // Joining only nominates a candidate type; the call still type-checks only
+    // if argument coercion actually converts the argument to the inferred
+    // parameter type. Inference can therefore never accept a call whose
+    // equivalent implicit conversion would fail, so `myFunc(E.A)` and
+    // `let y : uint = E.A;` always succeed or fail together.
+    //
+    // The decay is limited to built-in interfaces such as `__BuiltinIntegerType`,
+    // because conformance of the tag type is the only way an enum could ever
+    // satisfy one of those constraints. A user interface that the tag type
+    // happens to conform to says nothing about the enum itself, and joins for
+    // equality-style constraints are not at stake here, so the enum-decay
+    // ban described at `TryJoinTypes(..., allowEnumScalarJoin, ...)` keeps
+    // holding everywhere else in the witness solver.
+    if (auto enumDeclRef = isDeclRefTypeOf<EnumDecl>(type))
+    {
+        if (auto interfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(interfaceType))
+        {
+            if (interfaceDeclRef.getDecl()->findModifier<BuiltinAttribute>())
+            {
+                auto tagType = getTagType(m_astBuilder, enumDeclRef);
+                if (auto joined = _tryJoinTypeWithInterface(constraints, tagType, interfaceType))
+                    return joined;
+            }
+        }
+    }
+
     // Just because `type` doesn't conform to the given `interfaceDeclRef`, that
     // doesn't necessarily indicate a failure. It is possible that we have a call
     // like `sqrt(2)` so that `type` is `int` and `interfaceDeclRef` is

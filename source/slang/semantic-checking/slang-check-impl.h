@@ -3818,10 +3818,16 @@ public:
     // built-in operators already promote `bool`.
     //
     // `allowEnumScalarJoin` opts in to decaying an enum to its tag type so it can
-    // join with a scalar; it is enabled only for common-type/convertibility
-    // inference of ordinary call arguments (e.g. the arms of `?:`/`select`), and
-    // left off for the witness/subtype/equality constraint solver, where a
-    // fabricated enum->tag join would wrongly constrain a type parameter.
+    // join with a scalar; it is enabled for common-type/convertibility inference
+    // of ordinary call arguments (e.g. the arms of `?:`/`select`) and for merging
+    // the ordinary type arguments discovered while solving a generic's
+    // constraints. A witness constraint `T : SomeInterface` is not a
+    // common-type join: decaying an enum here would fabricate a conformance and
+    // wrongly constrain the type parameter against an arbitrary interface. The
+    // one witness case that does decay — an enum joined against a built-in
+    // interface such as `__BuiltinIntegerType`, where only the tag type can
+    // conform — is handled (and gated, so argument coercion stays the arbiter)
+    // directly in `_tryJoinTypeWithInterface`.
     Type* TryJoinTypes(
         GenericInferenceContext* constraints,
         QualType left,
