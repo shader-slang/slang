@@ -239,6 +239,9 @@ SourceTokenBlock* TokenPool::createSourceTokenBlock(
     block->pool = this;
     block->begin = begin;
     block->startLoc = startLoc;
+    // The first slot starts at `firstCluster`, the beginning of the first
+    // token's leading trivia. Every later slot starts where the preceding
+    // token's trailing trivia ends.
     block->splits[0] = uint32_t(firstCluster - begin);
     return block;
 }
@@ -257,6 +260,8 @@ TriviaList TokenPool::readSourceTrivia(UnownedStringSlice spelling, SourceLoc lo
 {
     if (spelling.getLength() == 0)
         return {};
+    // We copy the pointer array because the temporary list dies when we return.
+    // The lexeme records themselves already belong to the pool.
     const auto trivia = Lexer::readTriviaRange(this, spelling, loc);
     const auto count = trivia.getCount();
     auto objects = m_impl->arena.allocateAndCopyArray(trivia.getBuffer(), count);
@@ -329,8 +334,8 @@ Token Token::getUnbackedEndOfFile()
 
 RawToken TokenPool::materializeRawToken(Token token)
 {
-    // A `Token` has a location and flags for the raw lexeme. We pair them
-    // with the stored raw lexeme record to construct the result.
+    // Materializing a raw lexeme preserves the location and flags of the
+    // token. We need to intern a lexeme only for tokens stored by byte range.
     const auto owner = token.getPool();
     SLANG_RELEASE_ASSERT(!owner || owner == this);
     if (token.hasSourceRanges())
@@ -359,6 +364,8 @@ TriviaList TokenPool::materializeLeadingTrivia(Token token)
 {
     const auto owner = token.getPool();
     SLANG_RELEASE_ASSERT(!owner || owner == this);
+    // Leading trivia ends at the start of the physical spelling. We subtract
+    // the trivia length from the token's location to locate the first lexeme.
     if (token.hasSourceRanges())
     {
         const auto end = token.getSourceSpellingStart();
@@ -381,6 +388,8 @@ TriviaList TokenPool::materializeTrailingTrivia(Token token)
 {
     const auto owner = token.getPool();
     SLANG_RELEASE_ASSERT(!owner || owner == this);
+    // The first trailing lexeme follows every byte the lexer consumed for
+    // the raw token, including any escaped newlines.
     if (token.hasSourceRanges())
     {
         const auto start = token.getSourceSpellingStart() + token.getSourceSpellingLength();

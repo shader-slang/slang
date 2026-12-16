@@ -10,12 +10,11 @@
 namespace Slang
 {
 
-// The `Name` type is used to represent the name of a type, variable, etc.
-//
-// A `NamePool` interns each spelling to a single `Name`, so clients of the same
-// pool can compare names by pointer equality. Clients can borrow pointers while
-// the pool is alive and retain ownership when the names need to live longer.
-//
+/// A spelling interned in a `NamePool`.
+///
+/// A `NamePool` interns each spelling to a single `Name`, so clients of the same
+/// pool can compare names by pointer equality. Clients can borrow pointers while
+/// the pool is alive or hold references to keep individual names alive longer.
 class Name : public RefObject
 {
 public:
@@ -46,8 +45,9 @@ struct NamePool
 {
     NamePool() = default;
 
-    // A lexer can keep interning names after its `TokenPool` retains the dictionary.
-    // Replacing the dictionary would leave those later names outside the retained owner.
+    // Each `NamePool` has its own dictionary. A lexer can keep adding names
+    // after its `TokenPool` takes a reference to that dictionary, so the
+    // `NamePool` must keep using the same dictionary for its lifetime.
     NamePool(const NamePool&) = delete;
     NamePool& operator=(const NamePool&) = delete;
 
@@ -102,10 +102,10 @@ private:
         }
     };
 
-    // Tokens backed by source buffers store borrowed `Name` pointers. When
-    // a lexer starts reading those tokens, we share the dictionary with the
-    // `TokenPool`. One reference keeps both existing names and names interned
-    // during the scan alive.
+    // For tokens backed by byte ranges the lexer records borrowed `Name`
+    // pointers. At the start of the scan, `TokenPool` takes one reference to
+    // the dictionary so it can keep those names alive without retaining each
+    // `Name` separately.
     struct Storage : RefObject
     {
         Dictionary<String, RefPtr<Name>, NameTextHash, NameTextEqual> names;

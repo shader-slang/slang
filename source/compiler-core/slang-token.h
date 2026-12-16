@@ -4,8 +4,9 @@
 
 // A `Lexeme` records one occurrence of a raw token or trivia. A `Token` groups
 // a raw token with its leading and trailing trivia. Each occurrence carries its
-// own location and whitespace flags. `TokenPool` owns the shared records for
-// spellings and trivia, so the pool must outlive the occurrences that use them.
+// own location and whitespace flags. `TokenPool` owns the interned lexeme and
+// token records. It also owns the blocks that describe tokens and trivia by
+// byte range. The pool must outlive occurrences that use either representation.
 // The generated wrappers give those occurrences a more specific kind.
 // For example, `RawIdentifier` is a lexeme and `IdentifierToken` can carry trivia.
 
@@ -173,20 +174,23 @@ private:
     Index m_leadingLength;
 };
 
-/// Stores the logical spelling and optional name for a token that contains a line splice.
+/// The logical spelling and optional name of a token whose physical spelling includes a splice.
 struct IndexedScrubbedSpelling
 {
     UnownedStringSlice logical;
     Name* name;
 };
 
-/// Holds the byte ranges of consecutive tokens from one input view.
+/// The byte ranges of consecutive tokens and their trivia from one input view.
 ///
 /// All offsets are relative to the start of the input view. For slot `i`,
 /// `splits[i]` and `splits[i + 1]` bound the token and all of its trivia.
 /// The token's location gives the start of its physical spelling, and
 /// `spellingLengths[i]` gives the number of bytes in that spelling.
-/// The bytes on either side hold the leading and trailing trivia.
+/// The leading trivia runs from `splits[i]` to the start of the physical spelling.
+/// The trailing trivia runs from the end of the physical spelling to `splits[i + 1]`.
+/// Adjacent slots share the offset where one token's trailing trivia ends and
+/// the next token's leading trivia begins.
 ///
 /// The lexer fills slots in input order. It writes a slot and its closing
 /// split before returning the occurrence that refers to them. Later appends
@@ -201,6 +205,7 @@ struct SourceTokenBlock
     SourceLoc startLoc;
     uint32_t splits[kCapacity + 1];
     uint32_t spellingLengths[kCapacity];
+    // For each slot, the token's storage tag selects the active member.
     union Payload
     {
         Name* name;
@@ -224,8 +229,10 @@ struct Token
 
     explicit operator bool() const { return m_kind != TokenType::Unknown; }
 
-    /// Returns the shared record, or `nullptr` for an empty or source-backed token.
-    /// A `TokenReader` with no token array returns a static EOF record with no owning pool.
+    /// Returns the `TokenObj` record backing this occurrence, if present.
+    ///
+    /// Returns `nullptr` for empty tokens and tokens backed by byte ranges.
+    /// The static EOF used by a reader with no token array has a record and no owning pool.
     const TokenObj* tryGetPooledObject() const { return hasSourceRanges() ? nullptr : m_object; }
     SourceLoc getLoc() const { return m_loc; }
     TokenFlags getFlags() const { return m_flags; }
@@ -236,14 +243,19 @@ struct Token
         return m_object ? m_object->m_raw->m_pool : nullptr;
     }
     TokenType getTypeTag() const { return m_kind; }
-    /// Returns the physical spelling, which may be an unterminated slice of the input.
+    /// Returns the bytes the lexer consumed or the spelling supplied for a synthesized token.
+    ///
+    /// The byte after a spelling in the input buffer may belong to the next lexeme.
     UnownedStringSlice getPhysicalSpelling() const
     {
         if (hasSourceRanges())
             return UnownedStringSlice(getSourceSpellingStart(), getSourceSpellingLength());
         return m_object ? m_object->m_raw->getPhysicalSpelling() : UnownedStringSlice();
     }
-    /// Returns the spelling after removing escaped newlines. The slice may be unterminated.
+    /// Returns the logical spelling, with escaped newlines removed from lexed input.
+    ///
+    /// The slice length marks the end of the spelling, which may be followed
+    /// immediately by more input.
     UnownedStringSlice getLogicalSpelling() const
     {
         if (m_storage == Storage::Pooled)
@@ -257,7 +269,7 @@ struct Token
     Index getLogicalSpellingLength() const { return getLogicalSpelling().getLength(); }
     bool hasLogicalSpelling() const { return getLogicalSpellingLength() != 0; }
 
-    /// Returns the raw lexeme's name if one was supplied, or `nullptr`.
+    /// Returns the interned name associated with the token, or `nullptr`.
     Name* getNameOrNull() const
     {
         if (m_storage == Storage::IndexedSource)
@@ -279,7 +291,9 @@ struct Token
                                : SourceRange();
     }
 
-    /// Returns the same occurrence with new logical whitespace flags.
+    /// Returns a copy of the token with new logical whitespace flags.
+    ///
+    /// The copy uses the same location, spellings, and physical trivia.
     Token withFlags(TokenFlags flags) const
     {
         auto token = *this;
@@ -308,6 +322,7 @@ private:
     friend class TokenPool;
     friend struct TokenReader;
 
+    // Selects the backing record and, for an indexed token, the slot's payload.
     enum class Storage : uint8_t
     {
         Pooled,
@@ -316,8 +331,10 @@ private:
     };
 
     bool hasSourceRanges() const { return m_storage != Storage::Pooled; }
-    // Subtracting the view's starting location gives the spelling's byte
-    // offset. Macro replay can change the flags without changing that offset.
+    // The lexer set `m_loc` by adding the spelling's byte offset to the view's
+    // starting location. Recovering the offset from `m_loc` saves storing it
+    // in the block. The location must stay at the start of the spelling,
+    // including when the preprocessor replaces the flags during macro expansion.
     uint32_t getSourceOffset() const { return m_loc.getRaw() - m_sourceBlock->startLoc.getRaw(); }
     const char* getSourceSpellingStart() const { return m_sourceBlock->begin + getSourceOffset(); }
     Index getSourceSpellingLength() const { return m_sourceBlock->spellingLengths[m_sourceSlot]; }
@@ -443,21 +460,24 @@ public:
     /// Returns the raw lexeme with the location and flags from `token`.
     ///
     /// Requires a token owned by this pool, or an occurrence with no pool.
-    /// For a token backed by source ranges, this call interns the raw lexeme.
+    /// The result is empty for an empty token. The pool reuses an existing raw
+    /// lexeme record when present and interns one for a token backed by byte ranges.
     RawToken materializeRawToken(Token token);
 
     /// Returns the trivia attached before the raw lexeme of `token`.
     ///
-    /// A token with an owner must belong to this pool. A token without a pool
-    /// has no trivia. For a token backed by byte ranges, each nonempty result
-    /// scans the trivia and allocates an array of interned lexemes in this pool.
-    /// The array remains valid for the life of the pool.
+    /// Requires a token owned by this pool, or an occurrence with no pool.
+    /// When the token describes its trivia by byte range, the pool rescans
+    /// a nonempty leading range on each call and allocates an array of interned
+    /// lexeme pointers. The result is a view into storage that remains valid
+    /// for the life of the pool. An empty token or an EOF without a pool has
+    /// no trivia.
     TriviaList materializeLeadingTrivia(Token token);
 
     /// Returns the trivia attached after the raw lexeme of `token`.
     ///
-    /// The ownership, lifetime, and empty results follow the same rules
-    /// as `materializeLeadingTrivia`.
+    /// The ownership, scanning, result lifetime, and empty results follow
+    /// the same rules as `materializeLeadingTrivia`.
     TriviaList materializeTrailingTrivia(Token token);
 
     /// Creates a token without trivia, using `spelling` for both spellings.
@@ -502,30 +522,37 @@ public:
 private:
     friend struct Lexer;
 
-    /// Retains the input bytes and interned names used by tokens from one scan.
+    /// Retains one scan's input bytes and interned names for the lifetime of the pool.
     ///
-    /// `blob` holds the decoded bytes used by the lexer. If supplied, `namePool`
-    /// can continue adding names to its dictionary after this call.
+    /// Requires that `blob` owns the decoded bytes used by the lexer. If
+    /// `namePool` is supplied, the token pool keeps a reference to the dictionary,
+    /// which owns the names already interned and any the lexer adds during the scan.
     void retainSource(ISlangBlob* blob, const NamePool* namePool);
 
-    /// Copies a spelling with escaped newlines removed into the token pool.
+    /// Copies a spelling into the pool after the lexer has removed its escaped newlines.
     UnownedStringSlice storeScrubbedSpelling(UnownedStringSlice spelling);
 
-    /// Allocates a block with its first split at `leadingStart`.
+    /// Allocates a block for consecutive tokens from one input view.
     ///
-    /// `begin` and `startLoc` identify byte zero of the input view.
+    /// `begin` and `startLoc` identify byte zero of the input view. The first
+    /// slot's leading trivia starts at `leadingStart` within that view.
     SourceTokenBlock* createSourceTokenBlock(
         const char* begin,
         SourceLoc startLoc,
         const char* leadingStart);
 
-    /// Stores a token in `slot` and records the end of its trailing trivia.
+    /// Records the given token's spelling and trivia ranges in `block`.
     ///
-    /// The pool wrote this slot's first split when it opened the block or
-    /// finished the preceding slot. `clusterEnd`
-    /// becomes the first split of the following slot if the block has room.
-    /// The physical spelling must be within these splits. The pool must own
-    /// any scrubbed spelling because the lexer reuses its scratch buffer.
+    /// Requires the next unwritten `slot` of a block allocated by this pool.
+    /// `loc` and `physical.begin()` identify the same byte of the input view.
+    /// The physical spelling lies between the slot's first split and
+    /// `clusterEnd`, the byte just after the trailing trivia. That offset
+    /// is also the next slot's first split when the block has room.
+    ///
+    /// Matching start pointers for `physical` and `logical` indicate that the
+    /// lexer passed the unspliced physical slice for both spellings. If the
+    /// lexer removed splices, it passes a separate slice stored in the pool.
+    /// The returned token refers to `block` and `slot`.
     Token createIndexedSourceToken(
         SourceTokenBlock& block,
         UInt slot,
@@ -537,11 +564,12 @@ private:
         Name* name,
         const char* clusterEnd);
 
+    /// Allocates a record for a pool-owned logical spelling and an optional name.
     const IndexedScrubbedSpelling* createIndexedScrubbedSpelling(
         UnownedStringSlice logical,
         Name* name);
 
-    /// Reconstructs trivia from source when a client requests its individual lexemes.
+    /// Rescans the trivia bytes beginning at `loc` and stores the result in the pool.
     TriviaList readSourceTrivia(UnownedStringSlice spelling, SourceLoc loc);
 
     struct Impl;
@@ -559,6 +587,9 @@ SLANG_FORCE_INLINE Token TokenPool::createIndexedSourceToken(
     Name* name,
     const char* clusterEnd)
 {
+    // We set the first split when we allocated the block or recorded the
+    // preceding token. We set the closing split before returning the new
+    // token, so later appends can leave its range intact.
     SLANG_ASSERT(block.pool == this);
     SLANG_ASSERT(slot < SourceTokenBlock::kCapacity);
     SLANG_ASSERT(physical.begin() == block.begin + (loc.getRaw() - block.startLoc.getRaw()));
