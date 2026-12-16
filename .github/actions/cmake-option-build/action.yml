@@ -1,0 +1,46 @@
+name: Build one CMake option
+
+description: >
+  Configures, builds and checks Slang once, in one configuration, with the CMake
+  option of one entry of .github/cmake-options-matrix.json set to its non-default
+  value. weekly-cmake-options-build.yml calls it twice in one job (release, then
+  debug), so that the two configurations share one machine and its setup. The steps
+  are in extras/ci/cmake-option-build.sh, which the jobs that build inside an old
+  glibc container also run.
+
+inputs:
+  config:
+    description: "debug or release."
+    required: true
+  os:
+    description: "linux, macos or windows."
+    required: true
+  buildtool:
+    description: >
+      CMake -G value (for example "Visual Studio 17 2022"). When set, cmake is
+      invoked directly with -G instead of --preset default. Leave empty to use
+      --preset default (Ninja Multi-Config).
+    required: false
+    default: ""
+  entry:
+    description: >
+      One entry of .github/cmake-options-matrix.json, as a JSON string. The caller
+      has already checked that the entry applies to this platform.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Build and check (${{ inputs.config }}, ${{ fromJSON(inputs.entry).option }})
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+        OS: ${{ inputs.os }}
+        BUILDTOOL: ${{ inputs.buildtool }}
+        OPTION: ${{ fromJSON(inputs.entry).option }}
+        VALUE: ${{ fromJSON(inputs.entry).value }}
+        VALUE_DEBUG: ${{ fromJSON(inputs.entry).value_debug }}
+        VALUE_RELEASE: ${{ fromJSON(inputs.entry).value_release }}
+        EXTRA_CMAKE_FLAGS: ${{ fromJSON(inputs.entry).extra_cmake_flags }}
+        INSTALL_TEST: ${{ fromJSON(inputs.entry).install_test }}
+      run: bash extras/ci/cmake-option-build.sh

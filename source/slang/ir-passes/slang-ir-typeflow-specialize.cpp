@@ -8374,8 +8374,8 @@ struct TypeFlowSpecializationContext
 
     bool specializeMakeOptionalValue(IRInst* context, IRMakeOptionalValue* inst)
     {
-        SLANG_UNUSED(context);
-        if (as<IRTaggedUnionType>(inst->getValue()->getDataType()))
+        if (isOptionalExistentialType(inst->getDataType()) &&
+            as<IRTaggedUnionType>(inst->getValue()->getDataType()))
         {
             // If we're dealing with a `MakeOptionalValue` for an existential type,
             // we don't actually have to change anything, since logically, the input and output
@@ -8451,7 +8451,7 @@ struct TypeFlowSpecializationContext
 
             return true;
         }
-        return false;
+        return replaceType(context, inst);
     }
 
     bool specializeOptionalHasValue(IRInst* context, IROptionalHasValue* inst)

@@ -3334,6 +3334,10 @@ void addVarDecorations(IRGenContext* context, IRInst* inst, Decl* decl)
         {
             builder->addSimpleDecoration<IRPreciseDecoration>(inst);
         }
+        else if (as<VkInvariantAttribute>(mod))
+        {
+            builder->addSimpleDecoration<IRVkInvariantDecoration>(inst);
+        }
         else if (auto formatAttr = as<FormatAttribute>(mod))
         {
             builder->addFormatDecoration(inst, formatAttr->format);
@@ -7059,8 +7063,11 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             return visitInvokeExpr(expr);
         }
 
-        // In global scope? This is a constant, and we should emit as `select` inst.
-        if (!getParentFunc(context->irBuilder->getInsertLoc().getInst()))
+        // The value of a constant such as `static const int k = c ? 1 : 2;` is emitted at the scope
+        // of the module or of a generic, where there are no blocks to branch between, so it
+        // becomes a `select` inst. The initializer of a global variable is code that runs, like
+        // the body of a function, and evaluates only the chosen operand.
+        if (!isEmittingCodeThatRuns(context))
         {
             return visitInvokeExpr(expr);
         }
@@ -7108,6 +7115,22 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     LoweredValInfo visitLogicOperatorShortCircuitExpr(LogicOperatorShortCircuitExpr* expr)
     {
         auto builder = context->irBuilder;
+
+        // The default value of a specialization constant, as in
+        // `[SpecializationConstant] const bool c = a && b;`, is emitted at the scope of the module,
+        // where there are no blocks to branch between, so the operator becomes an `and` or `or`
+        // inst over both operands.
+        if (!isEmittingCodeThatRuns(context))
+        {
+            auto left = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[0]));
+            auto right = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[1]));
+            auto type = lowerType(context, expr->type.type);
+            auto result = expr->flavor == LogicOperatorShortCircuitExpr::Flavor::And
+                              ? builder->emitAnd(type, left, right)
+                              : builder->emitOr(type, left, right);
+            return LoweredValInfo::simple(result);
+        }
+
         auto thenBlock = builder->createBlock();
         auto elseBlock = builder->createBlock();
         auto afterBlock = builder->createBlock();
@@ -8177,17 +8200,19 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         auto varDecl = stmt->varDecl;
         auto varType = lowerType(context, varDecl->type);
 
-        IRGenEnv subEnvStorage;
-        IRGenEnv* subEnv = &subEnvStorage;
-        subEnv->outer = context->env;
-
         IRGenContext subContextStorage = *context;
         IRGenContext* subContext = &subContextStorage;
-        subContext->env = subEnv;
-
 
         for (IntegerLiteralValue ii = rangeBeginVal; ii < rangeEndVal; ++ii)
         {
+            // Every iteration lowers the body again and binds the declarations in it to other
+            // IR values, so each iteration has an environment of its own: the types and
+            // witnesses that an iteration lowered and cached do not hold for the next one.
+            IRGenEnv subEnvStorage;
+            IRGenEnv* subEnv = &subEnvStorage;
+            subEnv->outer = context->env;
+            subContext->env = subEnv;
+
             auto constVal = getBuilder()->getIntValue(varType, ii);
 
             subEnv->mapDeclToValue[varDecl] = LoweredValInfo::simple(constVal);
@@ -9140,9 +9165,11 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         catchHandler.prev = context->catchHandler;
         context->catchHandler = &catchHandler;
 
-        // Note that the tryBody doesn't actually have to have it's own scope or
-        // block. If there's a `defer` in the tryBody, it can run after the
-        // catch statement.
+        // We add no scope for the tryBody here, because the body of a `do` is a block
+        // statement and has a scope of its own. A `defer` in it runs at the end of
+        // that block, or in front of the handler when an error leaves the block: the
+        // handler starts at `bodyBreakLabel`, which `bodyLoop` references from outside
+        // the block.
         lowerStmt(context, stmt->tryBody);
 
         // Put break; at the end of the body if there's nothing else there yet.

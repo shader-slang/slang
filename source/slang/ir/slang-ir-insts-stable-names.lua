@@ -916,9 +916,10 @@ return {
 	["holdLifetimeInTempScope"] = 944,
 	["endTempScope"] = 945,
 	["CastTaggedUnionToInterface"] = 946,
-	["Type.RuntimeArrayObject"] = 947,
-	["allocRuntimeArrayObject"] = 948,
-	["getRuntimeArrayObjectCount"] = 949,
-	["getRuntimeArrayObjectElementPtr"] = 950,
-	["isUniquelyReferenced"] = 951
+	["Decoration.vkInvariant"] = 947,
+	["Type.RuntimeArrayObject"] = 948,
+	["allocRuntimeArrayObject"] = 949,
+	["getRuntimeArrayObjectCount"] = 950,
+	["getRuntimeArrayObjectElementPtr"] = 951,
+	["isUniquelyReferenced"] = 952
 }

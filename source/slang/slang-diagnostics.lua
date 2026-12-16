@@ -6752,7 +6752,7 @@ err(
     span { loc = "location", message = "the value of expression ~arg0Val ~op ~arg1Val is target-defined, and target '~target:CodeGenTarget' rejects it." }
 )
 
--- SPIRV (57001-57007)
+-- SPIRV (57001-57008)
 
 warning(
     "spirv-opt-failed",
@@ -6798,6 +6798,13 @@ err(
     "debug-info-include-source-requires-debug-info",
     57007,
     "'-debug-info-include-source' cannot be used with '-g0' or when no debug information is enabled; enable at least '-g1'."
+)
+
+err(
+    "spirv-specialization-constant-default-value-not-constant",
+    57008,
+    "default value of specialization constant is not a compile-time constant",
+    span { loc = "param:IRInst", message = "SPIR-V stores the default value of specialization constant '~param' as a literal, and this default value does not fold to one because it depends on another specialization constant or on a function call; a value derived from specialization constants can be a 'static const' instead" }
 )
 
 -- GLSL Compatibility (58001-58003)
