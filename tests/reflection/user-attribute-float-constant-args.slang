@@ -65,11 +65,18 @@ static const int INT_VALUE = 6;
 // CHECK-NEXT: {{^ *}}3,{{$}}
 // CHECK-NEXT: {{^ *}}0.250000{{$}}
 [doubleProbe(3, 0.25l)]
-// CHECK: "name": "halfProbe"
+// CHECK: "name": "floatProbe"
 // CHECK-NEXT: "arguments": [
 // CHECK-NEXT: {{^ *}}4,{{$}}
 // CHECK-NEXT: {{^ *}}0.500000{{$}}
 [halfProbe(4, 0.5h)]
+// A negative literal is one token, so it stays a literal; only the unary-minus operator
+// on a parenthesized expression needs floating-point evaluation.
+// CHECK: "name": "floatProbe"
+// CHECK-NEXT: "arguments": [
+// CHECK-NEXT: {{^ *}}5,{{$}}
+// CHECK-NEXT: {{^ *}}-1.500000{{$}}
+[floatProbe(5, -1.5)]
 // CHECK: "name": "vectorProbe"
 // CHECK-NEXT: "arguments": [
 // CHECK-NEXT: {{^ *}}1.000000{{$}}
