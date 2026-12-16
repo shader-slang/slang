@@ -79,6 +79,8 @@ set in its usual argument position. No change to `dispatch(fn, groups)(args...)`
   on mutation, ID lookup or use as a shader argument.
 * `void add<T, I>()` registers the checked conformance of `T` to `I`. Duplicates are harmless.
   A type can implement several interfaces, and a set can contain unrelated interfaces.
+  All registrations of the same pair in a program must agree on the implementation. If two
+  modules supply different extensions for that pair, diagnose the conflict at both sites.
   The comma spelling works with existing generic application syntax. The colon spelling
   would require extending the grammar and tools for a single operation.
 * Registration is host-only and needs no device. `uint getId<T, I>()` requires membership
@@ -146,14 +148,38 @@ specialization supply the final concrete `B`. An optional constraint needs the u
 `__Dynamic`, and specialization-only interfaces. Report the types and failed requirement
 at the call. Leave target-dependent legality checks to device compilation.
 
-### 2. Preserve the identity of both types
+Check the final implementation again after generic substitution and before emitting a
+descriptor. A generic constraint establishes a subtype relationship, which can also hold
+between two interfaces. It does not guarantee a concrete device implementation. Require
+each user declaration in the specialized pair to be resolvable after module reload.
+For example, a block-local struct can conform in source, but the export walk in
+`Module::_processFindDeclsExportSymbolsRec` stops at `ScopeDecl`. Diagnose that limitation
+at the registration with the specialization context and suggest moving the declaration to
+module scope.
+
+### 2. Preserve the identity of the types and the checked conformance
 
 In [slang-lower-to-ir.cpp](../../source/slang/lower-to-ir/slang-lower-to-ir.cpp), lower the
-two calls through the intrinsic path in `emitCallToDeclRef`. Emit the set value and a symbolic
-pair derived from the checked type arguments. The proof belongs to semantic checking.
-The device session will create its own witness. Passing a live host witness as a shader
-argument would root a host implementation and expose it to host interface lowering.
+two calls through the intrinsic path in `emitCallToDeclRef`. Use the checked type arguments
+and subtype witness to identify the pair and the declarations providing its conformance.
+Keep that information as compiler metadata. The device session will create its own witness.
+Passing a live host witness as a shader argument would root a host implementation and
+expose it to host interface lowering.
 
+Consider two helper modules that import the same `Material` and `IBSDF`. Each declares
+its own `extension Material : IBSDF` and registers the pair in its own import scope.
+The two type names match exactly, yet the implementations can differ.
+`SharedSemanticsContext::getCandidateExtensionsForTypeDecl` in
+[slang-check-decl.cpp](../../source/slang/semantic-checking/slang-check-decl.cpp) considers
+the module's imports during source checking and all loaded modules during reflection.
+Loading both modules can therefore change which implementation is visible to the device.
+
+* Preserve the defining module and declaration identity supplied by the checked witness,
+  including the actual witness substituted into a constrained helper. For inherited
+  conformances, preserve the contributing declarations through normal witness lowering.
+  Check agreement before interning by pair. Report conflicting providers even if the
+  two registrations would execute on different branches. The device session assigns a
+  single public ID to the pair across those branches.
 * Follow `lowerDispatchCallee` and `emitReflectionNameOf` for types that depend on generic
   substitutions. `addLinkageDecoration` already records the declaration's mangled name in
   `IRRuntimeTypeIdentityDecoration`. Share the aggregate producer of declaring-module and
@@ -171,9 +197,10 @@ argument would root a host implementation and expose it to host interface loweri
   `LambdaTypeExpr` and `visitLambdaTypeExpr`. For ordinary nominal types, look up the exact
   declaration with [Module::findExportedDeclByMangledName](../../source/slang/slang-module.cpp)
   and apply each enclosing generic argument group with `checkGenericAppWithCheckedArgs`.
-  Keep this form internal to reflection and preserve existing lambda spellings. Built-in
-  types use their existing intrinsic reflection forms because their modules are implicit.
-  This lets HGVM use the public reflection API without a second type parser.
+  Accept this form only in compiler-controlled reflection lookup. Test that source code
+  cannot use it to access nonpublic declarations. Preserve existing lambda spellings.
+  Built-in types use their existing intrinsic reflection forms because their modules are
+  implicit. This lets HGVM use the public reflection API without a second type parser.
 * Use the existing specialization and constant folding paths in
   [slang-ir-specialize.cpp](../../source/slang/ir-passes/slang-ir-specialize.cpp) and
   [slang-ir-sccp.cpp](../../source/slang/ir-passes/slang-ir-sccp.cpp). Capture type metadata
@@ -206,7 +233,7 @@ the source for the generated format tables. Names below are proposed.
 | Section | Record | Meaning |
 | --- | --- | --- |
 | TYPE | `OpConformanceSetType` | Opaque, managed handle with no accessible fields. |
-| EMBD | `OpSlangTypeConformance` | Compiler-owned pair of qualified type expressions and references to required embedded modules. |
+| EMBD | `OpSlangTypeConformance` | Qualified type expressions, checked provider identity and references to required embedded modules. |
 | FUNC | `OpMakeConformanceSet` | Allocate a fresh set and return its handle. |
 | FUNC | `OpConformanceSetAdd` | Insert the referenced pair into the receiver at this point in control flow. |
 | FUNC | `OpConformanceSetGetId` | Read a registered pair's device dispatch ID into a `uint` result. |
@@ -250,9 +277,10 @@ in the current program instance, perform the following work once.
    in the same device `ISession` as the shader. Diagnose missing or ambiguous identities.
    Never pick the first module with a matching short name.
 2. Validate the reflected kinds and `ProgramLayout::isSubType(T, I)` before requesting an ID.
-   A sequential-ID query alone can allocate a number for an invalid pair. Use
-   `getTypeConformanceWitnessMangledName(T, I)` as the canonical resolved key. Keep lookup
-   strings, HGBC runtime type identities and Slang witness names in their respective domains.
+   A sequential-ID query alone can allocate a number for an invalid pair. Have Slang verify
+   that the device witness agrees with the checked provider before caching the component.
+   `getTypeConformanceWitnessMangledName(T, I)` identifies only the pair. Use it as the
+   resolved cache key once agreement is established.
 3. Reserve the public ID using `ISession::getTypeConformanceWitnessSequentialID(T, I)`.
    Supply that same ID to `createTypeConformanceComponentType` as the override, including
    for pairs first encountered during dispatch. This shares Slang's per-interface allocator
@@ -266,8 +294,28 @@ in the current program instance, perform the following work once.
    concrete and interface names, relevant modules and, at dispatch, the pipeline name.
    Failed construction must leave no partially initialized variant or component in the cache.
 
-The existing implementation in [slang-session.cpp](../../source/slang/slang-session.cpp)
-checks the subtype again when creating the component. `TypeConformanceIRGenContext::process`
+Two compiler boundaries need explicit coverage before relying on the component API.
+
+* **Witness selection.** `Linkage::createTypeConformanceComponentType` in
+  [slang-session.cpp](../../source/slang/slang-session.cpp) checks the subtype again.
+  `ITypeConformance` exposes no provider query. First test whether existing checks already
+  diagnose conflicting providers in either module load order. If a mismatch can pass silently,
+  share component construction with a checked path that accepts the expected provider metadata.
+  Expose it to HGVM through a separate experimental interface to preserve the session ABI.
+  Verify the actual `SubtypeWitness` used for construction. If the reflection scope changes
+  the provider or leaves it ambiguous, report both modules and fail before linking. Use
+  the import-scope setup in [EntryPoint::_validateSpecializationArgsImpl](../../source/slang/semantic-checking/slang-check-shader.cpp)
+  as the precedent for checking from the original module's point of view.
+* **Link dependencies.** Consider a kernel that imports only `IBSDF` and a registration
+  for `Wrapper<ForeignMaterial> : IBSDF`. Loading the wrapper, material and extension
+  modules for reflection does not automatically supply them to the shader link.
+  `TypeConformance::addDepedencyFromWitness` currently leaves specialization arguments
+  unhandled. If the split-module test below exposes a missing requirement, extend the
+  existing `SpecializationArgModuleCollector` in `slang-linkable-impls.cpp` to include
+  substituted types and witnesses. Share that collection with `TypeConformance` so its
+  requirements, module and file dependencies, and cache invalidation agree.
+
+Once the correct component is selected, `TypeConformanceIRGenContext::process`
 lowers the witness, marks it for dynamic dispatch and keeps it alive. The existing
 [typeflow pass](../../source/slang/ir-passes/slang-ir-typeflow-specialize.cpp) collects linked
 witnesses and [dynamic dispatch lowering](../../source/slang/ir-passes/slang-ir-lower-dynamic-dispatch-insts.cpp)
@@ -357,13 +405,20 @@ the selected pairs in trace output or debug details so two variants of `shade` c
    `{Diffuse}`, `{Mirror}` and `{Diffuse, Mirror}` with an otherwise unreferenced third type.
    Inspect generated code or the linked dynamic dispatch cases for the selected implementations.
    Test the empty selection against the unmodified link. Measure marker layouts at the start,
-   middle and end of parameters and in mixed structs. Resolve any discrepancy here before
-   adding VM behavior.
+   middle and end of parameters and in mixed structs.
+   Use [binary-module](../../tools/slang-unit-test/unit-test-type-conformance-binary-module.cpp)
+   and [generic conformance](../../tools/slang-unit-test/unit-test-generic-interface-conformance.cpp)
+   coverage to build the split-module case. Check requirements, generated behavior and cache
+   invalidation when only the extension changes. Load conflicting providers in both orders
+   and require the same diagnostic. Resolve discrepancies before adding VM behavior.
 2. **Land checking, identity and HGBC as one slice.** Add positive and negative compiler
    tests under `tests/diagnostics/hgbc` and bytecode checks under `tests/compute/hgvm`.
    Cover constrained helpers, checked and unchecked optional constraints, aliases, generic
    interfaces, two interfaces on one type, extension and inherited conformances, same names
    in distinct modules including nested type arguments, and device calls to host-only methods.
+   Reject a generic helper specialized with an interface, a block-local implementation and
+   source use of internal reflection syntax. Verify that a registration through a helper
+   and a direct registration using an alias select the same provider and descriptor.
    Extend [hgbcReflectionIdentityRoundTrip](../../tools/slang-unit-test/unit-test-hgbc-reflection-identity.cpp)
    for source, serialized modules and obfuscation. Ensure unused registrations do not leak
    into host dynamic dispatch. Reject malformed bytecode with focused validation unit tests.
@@ -392,8 +447,12 @@ the selected pairs in trace output or debug details so two variants of `shade` c
    or module loads.
 
 For one otherwise identical pipeline descriptor, the following sequence should produce
-**two pipeline creations and five executions**. Count actual creation events using the
-[HGVM pipeline stats tests](../../tools/gfx-unit-test/hgvm-pipeline-stats.cpp) as a model.
+**two pipeline creations and five executions**. Check device output in every build.
+Event tracking defaults to off. For the cache assertions, build with
+`SLANG_ENABLE_HGVM_EVENT_TRACKING=ON`, set `Desc::enableEventTracking` and attach a recording
+sink as in [hgvm-events.cpp](../../tools/gfx-unit-test/hgvm-events.cpp). Check both creation
+counts and the actual pipeline identities on the five dispatch events, in order
+`P, P, Q, Q, P`, with `P` distinct from `Q`.
 
 | Call | Passed registrations | Expected behavior |
 | --- | --- | --- |
@@ -402,6 +461,10 @@ For one otherwise identical pipeline descriptor, the following sequence should p
 | 3 | The alias adds Mirror | Build the combined variant. |
 | 4 | A fresh set contains Mirror, then Diffuse | Reuse the combined variant. |
 | 5 | A fresh set contains only Diffuse | Reuse the first variant. |
+
+Also alternate two singleton sets, one containing Diffuse and the other Mirror. This catches
+a cache keyed only by the number of pairs. Exercise an empty set followed by a populated set
+on a kernel that links successfully without registrations.
 
 Validate implementation selection independently of those counts. In particular, executing
 an unregistered ID cannot prove that an implementation was excluded. On GPU targets,
