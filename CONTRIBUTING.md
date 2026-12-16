@@ -311,9 +311,10 @@ When the conditions above are all met, you will have a chance to rewrite the com
 
 > **Committers:** PRs are tracked on a shared project board whose status is updated automatically as a PR progresses. The board is an org project visible only to `shader-slang` org members, so outside contributors won't see it — that's expected. If you are a committer assigned to shepherd or review PRs, see [The Slang PR Tracking board](docs/maintainers/pr-review-board.md).
 
-Slang uses a +2 approval branch protection mechanism to ensure proper review of code. 
- - An automatic approver will apply the first approval for PRs originating from accounts that are not tagged as `[bot]` and not in Draft status. These PRs must additionally receive an additional approval from a human project committer. 
- - PRs originating from accounts tagged as `[bot]` receive no automatic approvals. They require approval from two separate project committers. Typically, the first approval will be from the human who took the bot PR out of Draft status.
+Slang uses a two approval branch protection mechanism to ensure proper review of code.
+
+- An automatic approver will apply the first approval for PRs originating from accounts that are neither tagged as `[bot]` or a known bot account, and which are not in Draft status. These PRs must additionally receive an additional approval from a human project committer.
+- PRs originating from accounts tagged as `[bot]` or accounts which are known bots receive no automatic approvals. They require approval from two separate project committers. Typically, the first approval will be from the human who took the bot PR out of Draft status.
 
 These steps ensure that no human is self-approving PRs that they directed a bot to create.
 
