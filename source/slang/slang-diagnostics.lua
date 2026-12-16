@@ -5764,6 +5764,13 @@ err(
 )
 
 err(
+    "is-uniquely-referenced-requires-counted-reference",
+    41048,
+    "'__isUniquelyReferenced' requires a counted reference",
+    span { loc = "location", message = "'__isUniquelyReferenced' is applied to a value of type '~type:IRInst', which is not a counted reference; the value has to be a reference to a class instance or to a COM interface, or an 'Optional' of one" }
+)
+
+err(
     "cannot-default-initialize-resource",
     41032,
     "cannot default-initialize resource type",
