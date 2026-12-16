@@ -2138,9 +2138,22 @@ struct TypeFlowSpecializationContext
             if (auto elementOfSetType =
                     as<IRElementOfSetType, IRDynamicCastBehavior::NoUnwrap>(dataTypeInfo))
             {
-                return makeUntaggedUnionType(
-                    cast<IRTypeSet>(elementOfSetType->getSet()),
-                    inst->sourceLoc);
+                // The entries of an associated type may still be lazily translated, so we translate
+                // them before the union takes their payload types. Other type sets keep their
+                // entries, because the specialization arguments hold the same ones.
+                auto typeSet = cast<IRTypeSet>(elementOfSetType->getSet());
+                if (as<IRLookupWitnessMethod>(inst->getDataType()))
+                {
+                    typeSet = mapTypesInSet(
+                        typeSet,
+                        [&](IRInst* type) -> IRInst*
+                        {
+                            // A null resolution means translation failed and reported an error.
+                            auto resolvedType = translationContext.resolveInst(type);
+                            return resolvedType ? resolvedType : type;
+                        });
+                }
+                return makeUntaggedUnionType(typeSet, inst->sourceLoc);
             }
         }
 
