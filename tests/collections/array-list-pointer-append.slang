@@ -1,9 +1,9 @@
 //TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks that the program ends with an error when it appends to a list that
-// `withElementPointer` has lent out. An append can move the elements to a larger array, which
-// would leave the function with a pointer into the old one, so a lent list accepts no
-// modification at all.
+// `lendElementPointer` has lent out. The list is empty during the call and gets its elements
+// back when the call returns, so an element that the program appends meanwhile would be lost.
+// The error is reported when the call returns.
 
 import slang.collections;
 
@@ -17,20 +17,22 @@ export __extern_cpp int main()
     // The output of the test lists the standard error before the standard output.
     // CHECK: result code = 1
     // CHECK-NEXT: standard error = {
-    // CHECK-NEXT: error: `ArrayList` was modified during `withElementPointer`
+    // CHECK-NEXT: error: `ArrayList` was modified during `lendElementPointer`: its `count` is 1 when the call returns, and the list has to be empty then
     // CHECK-NEXT: }
     // CHECK-NEXT: standard output = {
     let owner = new Owner();
     owner.list.append(1);
     owner.list.append(2);
-    owner.list.withElementPointer((Ptr<int> p, int n) =>
+    owner.list.lendElementPointer((Ptr<int> p, int n) =>
     {
         printf("lent %d elements\n", n);
         // CHECK-NEXT: lent 2 elements
         owner.list.append(3);
-        printf("not reached: the program ended at the append\n");
+        p[0] = 5;
+        printf("wrote %d after the append\n", p[0]);
+        // CHECK-NEXT: wrote 5 after the append
     });
-    printf("not reached\n");
+    printf("not reached: the program ended when the call returned\n");
     return 0;
     // CHECK-NEXT: }
 }
