@@ -4163,12 +4163,12 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
         varDecl->initExpr = constructDefaultInitExprForType(this, varDecl);
     }
 
+    const bool isStaticConst =
+        varDecl->hasModifier<HLSLStaticModifier>() && varDecl->hasModifier<ConstModifier>();
+
     if (auto initExpr = varDecl->initExpr)
     {
         // Disable the short-circuiting for static const variable init expression
-        bool isStaticConst =
-            varDecl->hasModifier<HLSLStaticModifier>() && varDecl->hasModifier<ConstModifier>();
-
         auto subVisitor =
             isStaticConst ? SemanticsVisitor(disableShortCircuitLogicalExpr()) : *this;
         // If the variable has an explicit initial-value expression,
@@ -4334,6 +4334,20 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
             getSink()->diagnose(Diagnostics::OptionalClassReferenceVariableRequiresInitializer{
                 .type = varDecl->getType(),
                 .decl = varDecl});
+    }
+
+    // A `static const` variable is a constant, which is not storage: no code retains or
+    // releases what it holds, and its value is repeated at each use. An object exists once and
+    // is created when the program runs, so a constant cannot hold a reference to one, even an
+    // optional reference that is `none`. `static Counter shared = new Counter();` without
+    // `const` declares storage that owns the object. A type that holds a reference only for
+    // some type arguments, as in `static const T value`, is not known to hold one, so
+    // `checkSpecializedClassReferenceInitialization` checks it for each specialization.
+    if (isStaticConst && isKnownToHoldClassReference(heldClassReferenceKind))
+    {
+        getSink()->diagnose(Diagnostics::StaticConstVariableHoldsClassReference{
+            .type = varDecl->getType(),
+            .decl = varDecl});
     }
 
     // Check after initialization and type inference: `let copy = input` is valid, while

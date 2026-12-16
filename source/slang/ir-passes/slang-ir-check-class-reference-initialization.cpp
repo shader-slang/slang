@@ -1253,6 +1253,61 @@ void checkDefaultConstructedValues(
         }
     }
 }
+
+// Return whether `inst` is a value at module scope that holds a class reference, which makes it
+// the value of a constant or a part of one.
+bool isConstantValueHoldingClassReference(
+    SpecializedTypeClassifier& classifier,
+    IRModule* module,
+    IRInst* inst)
+{
+    // A global parameter is storage that the host provides, not a constant.
+    if (inst->getParent() != module->getModuleInst() || as<IRGlobalParam>(inst))
+        return false;
+    return classifier.getKind(inst->getDataType()) != HeldReferenceKind::None;
+}
+
+// Report each constant of `module` whose value holds a class reference.
+void checkConstants(SpecializedTypeClassifier& classifier, IRModule* module, DiagnosticSink* sink)
+{
+    // Consider a generic type that is used as `Registry<Counter>`, with `Counter` a class:
+    //
+    //     struct Registry<T : IMake>
+    //     {
+    //         static const T first = T.make();
+    //     }
+    //
+    // Semantic checking rejects a `static const` variable whose type it can see holds a class
+    // reference (E31233), and `T` is not such a type. A constant is not storage, so no code
+    // retains or releases what it holds, and its value is repeated at each use, while an object
+    // exists once and is created when the program runs. `replaceGlobalConstants` has replaced
+    // each constant with its value, so the constant of `Registry<Counter>` is the call of
+    // `Counter.make` at module scope here, whose type is a class reference.
+    //
+    // A value at module scope can be a part of another one, as each call is in
+    // `static const Pair<T> both = Pair<T>(T.make(), T.make());`. We report the whole value,
+    // which is the one that no other value holding a class reference uses.
+    for (auto inst : module->getGlobalInsts())
+    {
+        if (!isConstantValueHoldingClassReference(classifier, module, inst))
+            continue;
+        bool isPartOfReportedValue = false;
+        for (auto use = inst->firstUse; use; use = use->nextUse)
+        {
+            if (isConstantValueHoldingClassReference(classifier, module, use->getUser()))
+            {
+                isPartOfReportedValue = true;
+                break;
+            }
+        }
+        if (isPartOfReportedValue)
+            continue;
+        sink->diagnose(Diagnostics::ConstantHoldsClassReference{
+            .typeName = getTypeName(inst->getDataType()),
+            .location = inst->sourceLoc,
+        });
+    }
+}
 } // namespace
 
 void checkClassReferenceInitialization(IRModule* module, DiagnosticSink* sink)
@@ -1316,7 +1371,7 @@ void checkSpecializedClassReferenceInitialization(IRModule* module, DiagnosticSi
     //
     // Semantic checking requires an initializer for a variable whose type it can see holds a
     // class reference, and `T` is not such a type, so `pick<Counter>(false, other)` would return
-    // a reference that was never assigned. Once the type arguments are known, we report two
+    // a reference that was never assigned. Once the type arguments are known, we report three
     // things:
     //
     // - Each violation that `checkClassReferenceInitialization` recorded for the generic, if
@@ -1325,6 +1380,8 @@ void checkSpecializedClassReferenceInitialization(IRModule* module, DiagnosticSi
     //   (E41046), and `pick<float>` is not.
     // - Each use of a default-constructed value that holds a required class reference (E41047),
     //   such as `T value = {};` with `T` a class, or an element that an initializer list omits.
+    // - Each constant whose value holds a class reference (E41049), such as
+    //   `static const T first = T.make();` with `T` a class.
     //
     // The `Optional` types of the module tell an optional reference from a required one. A type
     // parameter that is bound only at run time, as in dynamic dispatch through an interface,
@@ -1340,6 +1397,7 @@ void checkSpecializedClassReferenceInitialization(IRModule* module, DiagnosticSi
         reportDeferredChecks(classifier, code, sink);
         checkDefaultConstructedValues(classifier, code, sink);
     }
+    checkConstants(classifier, module, sink);
 }
 
 } // namespace Slang
