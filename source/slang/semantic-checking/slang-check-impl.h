@@ -1182,8 +1182,16 @@ public:
     /// then defers the constraint and records it as an in-progress skip).
     bool tryResolveConstraintTypes(DeclRef<GenericTypeConstraintDecl> constraintDeclRef);
 
-    void registerAssociatedDecl(Decl* original, DeclAssociationKind assoc, Decl* declaration);
+    /// Record an association between `original` and `associated`. For example,
+    /// a user-defined derivative is associated with the function it differentiates.
+    ///
+    /// The association belongs to the module that defines `associated`.
+    /// Registering it invalidates all association lists cached by this context.
+    void registerAssociatedDecl(Decl* original, DeclAssociationKind kind, Decl* associated);
 
+    /// Collect associations from the core modules, the module being checked and its imports.
+    /// Without a current module, consult all loaded modules in addition to the core.
+    /// The list remains valid until the next registration or the end of this context.
     List<RefPtr<DeclAssociation>> const& getAssociatedDeclsForDecl(Decl* decl);
 
     FunctionDifferentiableLevel _getFuncDifferentiableLevelImpl(

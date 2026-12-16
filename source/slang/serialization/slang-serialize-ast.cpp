@@ -732,14 +732,21 @@ public:
     LookupTable extensions;
     LookupTable associations;
 
+    /// Build an index so we can find the serialized value for a declaration
+    /// without deserializing the other entries in the dictionary.
     void indexLookupTable(ASTSerializer const& serializer, LookupTable& table);
 
+    /// Read the indexed value for `decl` into `map`, or return nullptr if absent.
+    /// Reuse this context so member lookup and table lookup yield the same declarations.
     template<typename T, typename M>
     T* readLookupEntry(LookupTable& table, M& map, Decl* decl);
 
+    /// Complete both lookup maps on `module` and discard their deferred indexes.
     void loadRemainingLookupTables(ModuleDecl* module);
 
 private:
+    /// Deserialize the entire dictionary and replace the partially populated `map`
+    /// with the complete set of entries.
     template<typename M>
     void readLookupTable(LookupTable& table, M& map);
 
@@ -2146,8 +2153,6 @@ T* ASTSerialReadContext::readLookupEntry(LookupTable& table, M& map, Decl* decl)
     if (!value)
         return nullptr;
 
-    // Use the same reader context as ordinary member lookup. An extension
-    // reached by both paths must be represented by the same declaration.
     Fossil::SerialReader reader(_readContext, *value);
     ASTSerializer serializer(&reader, this);
     RefPtr<T> list;

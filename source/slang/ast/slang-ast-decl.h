@@ -916,8 +916,12 @@ class ModuleDecl : public NamespaceDeclBase
     ///
     FIDDLE() Dictionary<Decl*, RefPtr<CandidateExtensionList>> mapDeclToCandidateExtensions;
 
-    /// Find the extensions and associated declarations contributed by this module.
+    /// Return this module's extensions for `decl`, or nullptr if it has no entry.
+    /// Lookup may deserialize the list and cache it in `mapDeclToCandidateExtensions`.
     CandidateExtensionList* findCandidateExtensions(Decl* decl);
+
+    /// Return this module's associations for `decl`, or nullptr if it has no entry.
+    /// Lookup may deserialize the list and cache it in `mapDeclToAssociatedDecls`.
     DeclAssociationList* findDeclAssociations(Decl* decl);
 
     /// Read any remaining lookup entries before serializing this module again.

@@ -68,7 +68,7 @@ SLANG_UNIT_TEST(sharedBuiltinLateLoad, NoRenderApi)
 }
 
 /// Compile a fresh module so every call performs lookup against the global session's builtins.
-static bool _compileWithBuiltins(slang::IGlobalSession* global, const char* source)
+static bool _tryCompileWithBuiltins(slang::IGlobalSession* global, const char* source)
 {
     slang::SessionDesc desc = {};
     ComPtr<slang::ISession> session;
@@ -79,7 +79,7 @@ static bool _compileWithBuiltins(slang::IGlobalSession* global, const char* sour
 }
 
 /// Force linking against the core IR as well as lookup against the local AST.
-static bool _linkWithCoreModule(slang::IGlobalSession* global)
+static bool _tryLinkWithCoreModule(slang::IGlobalSession* global)
 {
     slang::TargetDesc target = {};
     target.format = SLANG_SPIRV;
@@ -117,11 +117,11 @@ static bool _linkWithCoreModule(slang::IGlobalSession* global)
 }
 
 /// Exercise both initial loading and linking on the thread that owns this session.
-static bool _createSessionAndLinkWithCoreModule(ComPtr<slang::IGlobalSession>& global)
+static bool _tryCreateSessionAndLinkWithCoreModule(ComPtr<slang::IGlobalSession>& global)
 {
     if (SLANG_FAILED(slang::createGlobalSession(global.writeRef())))
         return false;
-    return _linkWithCoreModule(global);
+    return _tryLinkWithCoreModule(global);
 }
 
 SLANG_UNIT_TEST(sharedBuiltinLifetime, NoRenderApi)
@@ -132,15 +132,15 @@ SLANG_UNIT_TEST(sharedBuiltinLifetime, NoRenderApi)
     // Session creation can overlap as well as the first request for linking
     // information. Keep both sessions alive until the worker has finished.
     bool compiled = false;
-    std::thread worker([&]() { compiled = _createSessionAndLinkWithCoreModule(first); });
-    bool compiledOnMainThread = _createSessionAndLinkWithCoreModule(second);
+    std::thread worker([&]() { compiled = _tryCreateSessionAndLinkWithCoreModule(first); });
+    bool compiledOnMainThread = _tryCreateSessionAndLinkWithCoreModule(second);
     worker.join();
     SLANG_CHECK(compiled);
     SLANG_CHECK_ABORT(compiledOnMainThread);
 
     // Releasing one session must leave the other free to keep using the core.
     first.setNull();
-    SLANG_CHECK(_linkWithCoreModule(second));
+    SLANG_CHECK(_tryLinkWithCoreModule(second));
 }
 
 SLANG_UNIT_TEST(sharedBuiltinExtension, NoRenderApi)
@@ -150,10 +150,13 @@ SLANG_UNIT_TEST(sharedBuiltinExtension, NoRenderApi)
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(slang::createGlobalSession(first.writeRef())));
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(slang::createGlobalSession(second.writeRef())));
 
+    SLANG_ALLOW_DEPRECATED_BEGIN
     first->addBuiltins("extension", "public int extensionValue() { return 42; }");
+    SLANG_ALLOW_DEPRECATED_END
+
     const char* source = "int f() { return extensionValue(); }";
-    SLANG_CHECK(_compileWithBuiltins(first, source));
-    SLANG_CHECK(!_compileWithBuiltins(second, source));
+    SLANG_CHECK(_tryCompileWithBuiltins(first, source));
+    SLANG_CHECK(!_tryCompileWithBuiltins(second, source));
 }
 
 SLANG_UNIT_TEST(sharedBuiltinSaveAfterLookup, NoRenderApi)
@@ -164,7 +167,7 @@ SLANG_UNIT_TEST(sharedBuiltinSaveAfterLookup, NoRenderApi)
     // Looking up one extension leaves most of the core's lookup tables unread.
     // Saving the core must preserve the entry we used and the ones we skipped.
     const char* source = "float f() { return float.dzero(); }";
-    SLANG_CHECK_ABORT(_compileWithBuiltins(global, source));
+    SLANG_CHECK_ABORT(_tryCompileWithBuiltins(global, source));
     ComPtr<slang::IBlob> archive;
     SLANG_CHECK_ABORT(
         SLANG_SUCCEEDED(global->saveCoreModule(SLANG_ARCHIVE_TYPE_RIFF, archive.writeRef())));
@@ -174,8 +177,8 @@ SLANG_UNIT_TEST(sharedBuiltinSaveAfterLookup, NoRenderApi)
         slang_createGlobalSessionWithoutCoreModule(SLANG_API_VERSION, restored.writeRef())));
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
         restored->loadCoreModule(archive->getBufferPointer(), archive->getBufferSize())));
-    SLANG_CHECK(_compileWithBuiltins(restored, source));
-    SLANG_CHECK(_linkWithCoreModule(restored));
+    SLANG_CHECK(_tryCompileWithBuiltins(restored, source));
+    SLANG_CHECK(_tryLinkWithCoreModule(restored));
 }
 
 SLANG_UNIT_TEST(sharedBuiltinParentLifetime, NoRenderApi)

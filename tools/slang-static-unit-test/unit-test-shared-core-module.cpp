@@ -29,22 +29,22 @@ SLANG_UNIT_TEST(sharedCoreModuleIdentity, NoRenderApi)
         SLANG_SUCCEEDED(slang_createGlobalSessionImpl(&desc, &internalDesc, second.writeRef())));
 
     auto core = slang::BuiltinModuleName::Core;
-    auto a = static_cast<Session*>(first.get())->getBuiltinModule(core);
-    auto b = static_cast<Session*>(second.get())->getBuiltinModule(core);
-    SLANG_CHECK_ABORT(a && b);
-    SLANG_CHECK(a->getModuleDecl() != b->getModuleDecl());
-    SLANG_CHECK_ABORT(a->getIRModule());
-    SLANG_CHECK(a->getIRModule() == b->getIRModule());
+    auto firstCoreModule = static_cast<Session*>(first.get())->getBuiltinModule(core);
+    auto secondCoreModule = static_cast<Session*>(second.get())->getBuiltinModule(core);
+    SLANG_CHECK_ABORT(firstCoreModule && secondCoreModule);
+    SLANG_CHECK(firstCoreModule->getModuleDecl() != secondCoreModule->getModuleDecl());
+    SLANG_CHECK_ABORT(firstCoreModule->getIRModule());
+    SLANG_CHECK(firstCoreModule->getIRModule() == secondCoreModule->getIRModule());
 
     // A fresh session has no reason to read all the extension declarations.
-    SLANG_CHECK(a->getModuleDecl()->mapDeclToCandidateExtensions.getCount() == 0);
-    SLANG_CHECK(a->getModuleDecl()->mapDeclToAssociatedDecls.getCount() == 0);
+    SLANG_CHECK(firstCoreModule->getModuleDecl()->mapDeclToCandidateExtensions.getCount() == 0);
+    SLANG_CHECK(firstCoreModule->getModuleDecl()->mapDeclToAssociatedDecls.getCount() == 0);
 
     // Precompilation needs a private copy before it can decorate instructions.
-    auto sharedIR = b->getIRModule();
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(a->ensurePrivateIRModule()));
-    SLANG_CHECK(a->getIRModule() != sharedIR);
-    SLANG_CHECK(b->getIRModule() == sharedIR);
+    auto sharedIR = secondCoreModule->getIRModule();
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(firstCoreModule->ensurePrivateIRModule()));
+    SLANG_CHECK(firstCoreModule->getIRModule() != sharedIR);
+    SLANG_CHECK(secondCoreModule->getIRModule() == sharedIR);
 
     // The contents of a standard module file can change between imports.
     auto original = RawBlob::create("abc", 3);
@@ -60,12 +60,13 @@ SLANG_UNIT_TEST(sharedCoreModuleIdentity, NoRenderApi)
 
     // The bootstrap compiler must load its own copy of the module it is building.
     internalDesc.isBootstrap = true;
-    ComPtr<slang::IGlobalSession> third;
-    SLANG_CHECK_ABORT(
-        SLANG_SUCCEEDED(slang_createGlobalSessionImpl(&desc, &internalDesc, third.writeRef())));
-    auto c = static_cast<Session*>(third.get())->getBuiltinModule(core);
-    SLANG_CHECK_ABORT(c);
-    SLANG_CHECK(c->getIRModule() != sharedIR);
+    ComPtr<slang::IGlobalSession> bootstrapSession;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
+        slang_createGlobalSessionImpl(&desc, &internalDesc, bootstrapSession.writeRef())));
+    auto bootstrapCoreModule =
+        static_cast<Session*>(bootstrapSession.get())->getBuiltinModule(core);
+    SLANG_CHECK_ABORT(bootstrapCoreModule);
+    SLANG_CHECK(bootstrapCoreModule->getIRModule() != sharedIR);
 }
 
 SLANG_UNIT_TEST(sharedStandardModuleIdentity, NoRenderApi)
