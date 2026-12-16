@@ -186,7 +186,10 @@ struct Token
     static constexpr LexemeType type = LexemeTypes::Token;
 
     explicit operator bool() const { return m_object != nullptr; }
-    /// Returns the shared token object, or `nullptr` if the occurrence has no such object.
+    /// Returns the shared record for the raw token and its attached trivia.
+    ///
+    /// For an empty token, the result is `nullptr`. The EOF from an empty `TokenReader`
+    /// has a static record and belongs to no pool.
     const TokenObj* tryGetPooledObject() const { return m_object; }
     SourceLoc getLoc() const { return m_loc; }
     TokenFlags getFlags() const { return m_flags; }
@@ -213,7 +216,9 @@ struct Token
     /// Returns the same nullable name as `getNameOrNull()`.
     Name* getName() const { return getNameOrNull(); }
 
-    /// Returns the spelling range of the raw lexeme.
+    /// Returns the byte range of the physical spelling, excluding attached trivia.
+    ///
+    /// The end is one byte past the spelling. An invalid location gives an invalid range.
     SourceRange getSpellingRange() const
     {
         return m_loc.isValid() ? SourceRange(m_loc, m_loc + getPhysicalSpellingLength())
@@ -346,22 +351,27 @@ public:
         ConstArrayView<const LexemeObj*> leading = {},
         ConstArrayView<const LexemeObj*> trailing = {});
 
+    // Callers can inspect the kind, spelling, location, and flags on `Token`.
+    // They use its `TokenPool` when they need a separate raw lexeme or a list
+    // of the trivia attached to the token.
+
     /// Returns the raw lexeme with the location and flags from `token`.
     ///
-    /// Requires an occurrence owned by this pool or one with no pool. The result
-    /// shares the token's raw lexeme record or is empty if the token is empty.
+    /// A token with an owner must belong to this pool. For a nonempty token,
+    /// the result shares the raw lexeme record. For an empty token, the result is empty.
     RawToken materializeRawToken(Token token);
 
-    /// Returns the trivia before the raw lexeme.
+    /// Returns the trivia attached before the raw lexeme of `token`.
     ///
-    /// Requires an occurrence owned by this pool or one with no pool. The
-    /// view of attached trivia is valid for the lifetime of this pool.
+    /// A token with an owner must belong to this pool. The result is valid
+    /// for the lifetime of the pool. An empty token or an EOF without a
+    /// pool has no trivia.
     TriviaList materializeLeadingTrivia(Token token);
 
-    /// Returns the trivia after the raw lexeme.
+    /// Returns the trivia attached after the raw lexeme of `token`.
     ///
-    /// The ownership and lifetime requirements are the same as for
-    /// `materializeLeadingTrivia`.
+    /// The ownership, lifetime, and empty results follow the same rules
+    /// as `materializeLeadingTrivia`.
     TriviaList materializeTrailingTrivia(Token token);
 
     /// Creates a token without trivia, using `spelling` for both spellings.
