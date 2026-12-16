@@ -1759,8 +1759,8 @@ Result linkAndOptimizeIR(
     // checks at semantic checking and at lowering cannot decide. Every type is concrete now, and
     // `Optional<C>` is still distinct from `C`, which `lowerOptionalType` below makes the same
     // type. The pass removes every `DeferredClassReferenceCheck` of the specialized code, and
-    // without a class type it has nothing else to look at. Only the front end produces either
-    // of the two, so the scan at the start of this function has seen them.
+    // without a class or an array object type it has nothing else to look at. Only the front end
+    // produces any of the three, so the scan at the start of this function has seen them.
     if (requiredLoweringPassSet.classReferenceCheck)
     {
         SLANG_PASS(checkSpecializedClassReferenceInitialization, sink);

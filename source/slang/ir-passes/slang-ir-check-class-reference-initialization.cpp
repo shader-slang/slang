@@ -38,6 +38,10 @@
 //
 // SSA construction turns `result` into a phi of `a` and an undefined value, and constant
 // propagation folds that phi to `a`. By the time `pick<Counter>` exists, its body is `return a;`.
+//
+// `checkSpecializedClassReferenceInitialization` reports two more things that only the
+// specialized types show: a default-constructed value that holds a required class reference,
+// and a constant whose value holds a class reference.
 
 #include "slang-ir-check-class-reference-initialization.h"
 
