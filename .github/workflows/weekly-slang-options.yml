@@ -19,10 +19,9 @@ name: Weekly Slang Options
 # this workflow, because slang-test options do not change them.
 
 on:
+  # Called by weekly.yml, which sets the start time of the weekly run.
+  workflow_call:
   workflow_dispatch:
-  schedule:
-    # Run weekly on Sunday at 6:00 AM UTC, away from the nightly workflows.
-    - cron: "0 6 * * 0"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

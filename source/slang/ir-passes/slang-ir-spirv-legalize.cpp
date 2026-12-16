@@ -3,6 +3,7 @@
 
 #include "slang-ir-call-graph.h"
 #include "slang-ir-check-push-constant-blocks.h"
+#include "slang-ir-check-specialization-constant-defaults.h"
 #include "slang-ir-dce.h"
 #include "slang-ir-dominators.h"
 #include "slang-ir-eliminate-undefined-opaque-handles.h"
@@ -3543,6 +3544,10 @@ void legalizeIRForSPIRV(
     // An undefined opaque handle that is still present would be emitted as an `OpUndef` that
     // Vulkan forbids (VUID-StandaloneSpirv-OpUndef-12464), so we report it instead.
     diagnoseUndefinedOpaqueHandles(module, codeGenContext->getSink());
+
+    // `OpSpecConstant` takes its default value as a literal, so we report a default value that
+    // the simplification above did not fold to one.
+    checkSpecializationConstantDefaultValues(module, codeGenContext->getSink());
 
     buildEntryPointReferenceGraph(context->m_referencingEntryPoints, module);
 

@@ -197,3 +197,19 @@ Translates to:
 ```wgsl
 @id(7) override a : i32 = 2;
 ```
+
+The default value of a specialization constant can depend on another specialization constant, because the initializer of a WGSL `override` declaration can refer to other `override` declarations.
+For example:
+
+```csharp
+[vk::constant_id(8)]
+const int b = a * 4;
+```
+
+Translates to:
+
+```wgsl
+@id(8) override b : i32 = a * 4;
+```
+
+Such a default value is an error when generating SPIR-V or GLSL. See the SPIR-V page for details.

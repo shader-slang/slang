@@ -1,0 +1,181 @@
+name: Nightly
+
+# Runs the nightly workflows one after another from a single start time, in
+# place of each of them having its own cron slot.
+#
+# Each step is a reusable-workflow call (`workflow_call`) of a nightly-*.yml
+# file, or of release.yml. These files keep their `workflow_dispatch` trigger, so any one of them
+# can still be run alone from the Actions tab, and they keep their other
+# triggers (release.yml still runs on a version tag, and
+# nightly-check-doc-gaps.yml still runs on pull requests). Only their `schedule`
+# trigger moved here.
+#
+# A step runs after the one before it finishes, whether that one passed or
+# failed (`!cancelled()`), so one red suite does not hide the results of the
+# suites behind it. The run is red if any step failed.
+#
+# The Slack notifications inside the called workflows test
+# `github.event_name == 'schedule'`. In a called workflow `github.event_name` is
+# the event of this workflow, so they still notify for the scheduled run and
+# stay quiet for a manual one.
+#
+# nightly-mdl-perf-test.yml is not part of this chain and keeps its own cron.
+# claude-perf-bisect.yml starts from a `workflow_run` of "Nightly MDL Perf Test"
+# and checks that the run's path is that file, so the perf run has to stay a
+# run of its own.
+
+on:
+  schedule:
+    # The one place that sets the start time of the nightly chain.
+    # 06:00 UTC = 22:00 PST (23:00 PDT) the day before
+    #           = 01:00 EST (02:00 EDT)
+    #           = 14:00 China Standard Time (UTC+8, no daylight saving)
+    - cron: "0 6 * * *"
+  workflow_dispatch: {}
+
+# A manual run must not overlap a scheduled one. The group name has to
+# differ from `${{ github.workflow }}-${{ github.ref }}`: the called workflows
+# build their own concurrency group from that expression, which in a called
+# workflow gives the name of this workflow, and a called workflow that shares
+# the group of its caller is cancelled.
+concurrency:
+  group: nightly-chain-${{ github.ref }}
+  cancel-in-progress: false
+
+# Each job below sets the permissions that its called workflow needs. A called
+# workflow cannot ask for more than the job that calls it grants.
+permissions: {}
+
+jobs:
+  # 1. The longest suite (240-minute timeout) goes first.
+  coverage:
+    permissions:
+      id-token: write
+      contents: write # merge-and-deploy pushes the coverage report
+      packages: read
+      pull-requests: write
+    uses: ./.github/workflows/nightly-slang-coverage-test.yml
+    secrets: inherit
+
+  # 2.
+  sanitizer:
+    needs: [coverage]
+    if: ${{ !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    uses: ./.github/workflows/nightly-slang-sanitizer-test.yml
+    secrets: inherit
+
+  # 3. The release build of release.yml, without publishing, so that a failure
+  # shows up before the next version tag and not at it.
+  release-build-test:
+    name: Release build test
+    needs: [sanitizer]
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
+
+  # 4. The universal macOS builds, right after the release build.
+  macos-build:
+    needs: [release-build-test]
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/nightly-slang-build.yml
+    secrets: inherit
+
+  # 5.
+  remix:
+    needs: [macos-build]
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/nightly-remix-test.yml
+    secrets: inherit
+
+  # 6.
+  static:
+    needs: [remix]
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/nightly-slang-static.yml
+    secrets: inherit
+
+  # 7. The suite whose result nightly-check-doc-gaps.yml reports on.
+  slang-test:
+    needs: [static]
+    if: ${{ !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    uses: ./.github/workflows/nightly-slang-test.yml
+    secrets: inherit
+
+  # 8.
+  sascha:
+    needs: [slang-test]
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/nightly-slang-sascha-test.yml
+    secrets: inherit
+
+  # 9. After slang-test, so that the gap queue it reports reflects the suite
+  # that just ran.
+  check-doc-gaps:
+    needs: [sascha]
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/nightly-check-doc-gaps.yml
+    secrets: inherit
+
+  # 10.
+  falcor:
+    needs: [check-doc-gaps]
+    if: ${{ !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    uses: ./.github/workflows/nightly-falcor-test.yml
+    secrets: inherit
+
+  # 11.
+  vkglcts:
+    needs: [falcor]
+    if: ${{ !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/nightly-slang-vkglcts-test.yml
+    secrets: inherit
+
+  # 12. The two bookkeeping workflows are short and last, so that they never
+  # delay a test suite.
+  ci-analytics:
+    needs: [vkglcts]
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/nightly-ci-analytics.yml
+    secrets: inherit
+
+  # 13.
+  pr-sweep:
+    needs: [ci-analytics]
+    if: ${{ !cancelled() }}
+    permissions:
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/nightly-pr-sweep.yml
+    secrets: inherit

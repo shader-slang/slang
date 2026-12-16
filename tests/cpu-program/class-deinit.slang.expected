@@ -192,10 +192,10 @@ do catch
   deinit 3
   after do
   init 3
+  deinit 3
   init 4
   caught
   deinit 4
-  deinit 3
   after do
 temporaries
   init 1
