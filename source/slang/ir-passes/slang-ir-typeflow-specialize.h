@@ -27,5 +27,8 @@ bool specializeDynamicInsts(
 
 bool isSetSpecializedGeneric(IRInst* callee);
 
+// Returns whether `inst` is a global type or value that type-flow cannot refine further.
+bool isConcreteType(IRInst* inst);
+
 IROp getSetOpFromType(IRType* type);
 } // namespace Slang
