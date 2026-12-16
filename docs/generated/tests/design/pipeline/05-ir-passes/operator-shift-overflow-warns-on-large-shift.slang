@@ -14,7 +14,7 @@
 // that exceed the operand's bit width. A `1 << 40` shift on a 32-bit
 // integer produces a warning.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):-target hlsl -stage compute -entry main
 
 uniform RWStructuredBuffer<int> buf;
 uniform int a;

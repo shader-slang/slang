@@ -14,7 +14,7 @@
 // `#warning` reports its message without failing the compile. The CHECK pins
 // the user-defined-warning code, which distinguishes it from `#error`.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
 #warning deliberate user-defined preprocessor warning
 void main() {}
 

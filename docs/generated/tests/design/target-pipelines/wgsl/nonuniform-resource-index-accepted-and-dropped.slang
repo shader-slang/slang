@@ -12,7 +12,9 @@
 // The doc states WGSL has no non-uniform annotation, so the wrapper reduces
 // to its operand; a texture array element emits through binding_array.
 
-//TEST:SIMPLE(filecheck=CHECK):-target wgsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when Tint accepts the output.
+// The output uses the type `binding_array`, which Tint does not know.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target wgsl -entry main -stage compute
 
 Texture2D<float4> texs[4];
 SamplerState samp;

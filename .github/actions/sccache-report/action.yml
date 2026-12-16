@@ -1,12 +1,23 @@
 name: Report sccache size
 description: >-
   Print how full the sccache data is, and the hit rate of the build, to help
-  decide whether to change the size limit that setup-sccache sets.
+  decide whether to change the size limit that setup-sccache sets. The action
+  does not write to the job summary. It returns the numbers in `row`, so that
+  a later job can show the numbers of all jobs in one table (see the
+  sccache-summary action).
+
+outputs:
+  row:
+    description: >-
+      The numbers as a one-line JSON object. Empty when sccache is not
+      installed or returned no statistics.
+    value: ${{ steps.report.outputs.row }}
 
 runs:
   using: composite
   steps:
     - name: Report sccache size
+      id: report
       shell: bash
       # A report problem must never fail a build.
       continue-on-error: true
@@ -60,18 +71,7 @@ runs:
         echo "  cache hits: ${hits}, misses: ${misses}, hit rate: ${hit_rate}%, writes: ${writes}"
         echo "  ${advice}"
 
-        if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-          {
-            echo "### sccache size report"
-            echo
-            echo "| Item | Value |"
-            echo "| --- | --- |"
-            echo "| Size limit | ${limit_mib} MiB |"
-            echo "| Size used | ${used_mib} MiB (${full}%) |"
-            echo "| Cache hits / misses | ${hits} / ${misses} |"
-            echo "| Hit rate | ${hit_rate}% |"
-            echo "| Objects written | ${writes} |"
-            echo "| Verdict | **${verdict}**. ${advice} |"
-            echo
-          } >> "$GITHUB_STEP_SUMMARY"
+        if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+          printf 'row={"used_mib":%s,"limit_mib":%s,"hits":%s,"misses":%s,"writes":%s,"verdict":"%s"}\n' \
+            "$used_mib" "$limit_mib" "$hits" "$misses" "$writes" "$verdict" >> "$GITHUB_OUTPUT"
         fi

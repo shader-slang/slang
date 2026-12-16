@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E15204.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
 #if 1
 #elif
 #endif
