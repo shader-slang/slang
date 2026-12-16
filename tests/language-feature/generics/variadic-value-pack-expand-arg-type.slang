@@ -24,6 +24,8 @@ struct Dims<let each D : int>
     }
 }
 
+// Returns a `Dims` whose dimensions are those of `B`, each one larger, with the given `scale`
+// and a `data` that counts up from 0.
 Dims<expand (each B) + 1> shift<let each B : int>(int scale)
 {
     Dims<expand (each B) + 1> result;
@@ -33,6 +35,7 @@ Dims<expand (each B) + 1> shift<let each B : int>(int scale)
     return result;
 }
 
+// Returns the weighted sum of a `Dims` whose type is spelled the way `shift` spells its result.
 int take<let each B : int>(Dims<expand (each B) + 1> d)
 {
     return d.weightedSum();

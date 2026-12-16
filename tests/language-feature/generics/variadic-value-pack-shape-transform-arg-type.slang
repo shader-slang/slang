@@ -26,6 +26,8 @@ struct Dims<let each D : int>
     }
 }
 
+// Returns `d` as a `Dims` whose first two dimensions are swapped. Only the dimensions in the
+// type change: `scale` and `data` are copied as they are. `D` needs at least two dimensions.
 Dims<__shapeSwap(D, 0, 1)> swapDims<let each D : int>(Dims<D> d)
 {
     Dims<__shapeSwap(D, 0, 1)> result;
@@ -35,6 +37,7 @@ Dims<__shapeSwap(D, 0, 1)> swapDims<let each D : int>(Dims<D> d)
     return result;
 }
 
+// Returns the weighted sum of a `Dims` whose type has the swapped dimensions written out.
 int take(Dims<3, 2> d)
 {
     return d.weightedSum();

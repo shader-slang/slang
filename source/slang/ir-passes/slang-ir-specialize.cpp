@@ -3309,9 +3309,9 @@ struct SpecializationContext
         return newInst;
     }
 
-    // A helper function to emit a MakeWitnessPack, MakeTypePack, ConstexprMakeValuePack or
-    // MakeValuePack inst from a collection of elements, dependending on `type`, which is the
-    // type of the `Expand` that produced the elements.
+    // Returns the pack of `elements` that an `Expand` of type `type` specializes to: a
+    // `MakeWitnessPack` for a witness table type, a `TypePack` for a type kind, a
+    // `ConstexprMakeValuePack` for a `ValuePackType`, and a `MakeValuePack` otherwise.
     //
     IRInst* makeSpecializedPack(IRBuilder& builder, IRType* type, ArrayView<IRInst*> elements)
     {
