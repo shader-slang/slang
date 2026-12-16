@@ -4868,8 +4868,11 @@ static Token ReadToken(Preprocessor* preprocessor)
 
         if (!token.is<IdentifierToken>())
         {
-            // A non-identifier returned by `peekToken` cannot start a macro
-            // invocation. We can consume it without calling the expander again.
+            // `peekToken` already tried macro expansion and may have buffered
+            // a token produced by an expansion. A non-identifier cannot start
+            // a macro invocation. Calling `_maybeBeginMacroInvocation` again
+            // through `readToken` would leave the buffered token unchanged.
+            // `readRawToken` consumes the buffered token and advances the stream.
             return expansionStream->readRawToken();
         }
 

@@ -4,6 +4,12 @@
 // The lexer recognizes raw tokens and trivia in the input byte stream. Token
 // reads group those lexemes for the parser while preserving the comments and
 // whitespace between raw tokens.
+//
+// The preprocessor reads tokens and newline delimiters in input order. For
+// those reads we record the byte ranges of each raw token and its trivia.
+// That lets the lexer return raw tokens without interning their lexemes or
+// making lists of individual trivia lexemes. The token pool can reconstruct
+// the lexemes from the input bytes if a later caller asks for them.
 
 #include "core/slang-char-encode.h"
 #include "core/slang-string-escape-util.h"
@@ -93,10 +99,11 @@ TokenReader::TokenReader(
         // of its own excluded token.
         SLANG_RELEASE_ASSERT(excludedToken);
         SLANG_RELEASE_ASSERT(sharedEndOfFile);
-        // Moving a pooled marker changes only its location.
+        // We can move the pooled EOF to the location of the excluded token
+        // because its spelling does not use the location to address input bytes.
         SLANG_ASSERT(!sharedEndOfFile.hasSourceRanges());
         const auto pool = sharedEndOfFile.getPool();
-        SLANG_RELEASE_ASSERT(pool && pool == excludedToken.getPool());
+        SLANG_ASSERT(pool && pool == excludedToken.getPool());
         SLANG_ASSERT(!sharedEndOfFile.getNameOrNull());
         SLANG_ASSERT(sharedEndOfFile.getPhysicalSpellingLength() == 0);
         SLANG_ASSERT(sharedEndOfFile.getLogicalSpellingLength() == 0);
@@ -852,7 +859,8 @@ IntegerLiteralValue getIntegerLiteralValue(
     char const* cursor = content.begin();
     char const* end = content.end();
 
-    // A token can borrow an unterminated spelling from the input view.
+    // The spelling can end immediately before more input bytes, with no
+    // NUL terminator. We pass its end to both the base-prefix and digit readers.
     int base = _readOptionalBase(&cursor, end);
     bool hasOverflowed = false;
 
@@ -2055,7 +2063,7 @@ static const char* _getLineSpliceEnd(const char* cursor, const char* end)
     return cursor;
 }
 
-/// Read one trivia lexeme, or return `Unknown` without consuming the next raw token.
+/// Consumes one trivia lexeme, or returns `TokenType::Unknown` without advancing.
 static TokenType _tryLexTrivia(Lexer* lexer)
 {
     // The raw byte is enough for ordinary ASCII. A backslash can splice a
@@ -2063,6 +2071,9 @@ static TokenType _tryLexTrivia(Lexer* lexer)
     // lookahead in those cases so trivia agrees with raw-token recognition.
     const auto byte = _peekRaw(lexer);
     const auto character = (byte == '\\' || isUtf8LeadingByte(Byte(byte))) ? _peek(lexer) : byte;
+
+    // We clear the splice flag when we begin consuming a new lexeme. A probe
+    // that finds no trivia leaves the flag for the last consumed lexeme intact.
     switch (character)
     {
     case '\r':
@@ -2678,23 +2689,31 @@ Token Lexer::readToken()
 
 Token Lexer::readTokenWithNewlines()
 {
+    // A single scan produces both raw tokens and newline delimiters. We return
+    // any delimiter from the preceding token's trailing trivia first, then scan
+    // the leading trivia for a delimiter. Once we reach a raw token, we scan its
+    // spelling and trailing trivia before recording their byte ranges together.
     if (!m_retainedSource)
     {
+        // Returned tokens can outlive the lexer. The pool keeps the input bytes
+        // and the dictionary that owns the names assigned as we scan.
         m_tokenPool->retainSource(m_sourceView->getSourceFile()->getContentBlob(), m_namePool);
         m_retainedSource = true;
     }
 
     if (auto start = m_pendingTrailingNewline)
     {
-        // The preceding read stopped after this newline. Its cursor and splice
-        // flag are still available, so we can form its delimiter now.
+        // The preceding call stopped after this newline. The cursor and
+        // `m_hasLineSplice` still describe the bytes it consumed, so we can form
+        // the delimiter before consuming any more input.
         m_pendingTrailingNewline = nullptr;
         return _makeSourceDirectiveEnd(start, m_pendingTrailingNewlineFlags);
     }
 
-    // In `x\n\ny`, we return the delimiter for the newline trailing `x`
-    // before scanning the newline that leads `y`. Returning a leading
-    // delimiter leaves the start of the leading range unchanged.
+    // In `x\n\ny`, the first newline trails `x` and the second leads `y`.
+    // After returning the first delimiter above, we continue through the
+    // leading trivia of `y`. Returning the second delimiter leaves
+    // `m_sourceLeadingStart` unchanged so the leading range includes that newline.
     if (!m_sourceCursorAtRawToken)
     {
         for (;;)
@@ -2709,12 +2728,18 @@ Token Lexer::readTokenWithNewlines()
         }
     }
 
+    // The cursor is at the next raw token or EOF. The token's flags describe
+    // the whitespace before its spelling, so we capture them before clearing
+    // `m_tokenFlags` for the following trivia.
     const auto rawStart = m_cursor;
     const auto rawFlags = m_tokenFlags;
     m_hasLineSplice = false;
     const auto rawKind = _lexTokenImpl(this);
     m_tokenFlags = 0;
     const UnownedStringSlice physical(rawStart, m_cursor);
+    // If we did not remove any escaped newlines, the logical spelling can
+    // refer to the same input bytes as the physical spelling. Otherwise we
+    // copy the logical spelling into the pool before reusing the scratch buffer.
     const auto logical = m_hasLineSplice
                              ? m_tokenPool->storeScrubbedSpelling(_getLogicalSpelling(physical))
                              : physical;
@@ -2722,9 +2747,10 @@ Token Lexer::readTokenWithNewlines()
     if (m_namePool && (rawKind == TokenType::Identifier || rawKind == TokenType::CompletionRequest))
         name = m_namePool->getName(logical);
 
-    // The first newline belongs to this token's trailing trivia and is
-    // returned as a delimiter on the next call. If we stopped at a raw
-    // token instead, the next call can start there without probing again.
+    // We scan through the first newline trivia lexeme, or up to the next raw
+    // token or EOF. For a newline we save its start and flags so the next call
+    // can return the delimiter. If the scan finds a raw token or EOF, the next
+    // call can start there without probing the same byte again.
     for (;;)
     {
         const auto start = m_cursor;
@@ -2745,8 +2771,9 @@ Token Lexer::readTokenWithNewlines()
     }
     if (m_nextSourceSlot == SourceTokenBlock::kCapacity)
     {
-        // The previous block, if any, is already referenced by returned
-        // tokens. Resume the split sequence in a newly allocated block.
+        // Returned tokens point to the blocks that contain their ranges, so
+        // we allocate a new block when the current one fills. The first offset
+        // in the new block marks the start of this token's leading trivia.
         m_sourceBlock =
             m_tokenPool->createSourceTokenBlock(m_begin, m_startLoc, m_sourceLeadingStart);
         m_nextSourceSlot = 0;
@@ -2761,6 +2788,8 @@ Token Lexer::readTokenWithNewlines()
         logical,
         name,
         m_cursor);
+    // The byte after the recorded trailing trivia is the start of the next
+    // token's leading trivia, which may be empty.
     ++m_nextSourceSlot;
     m_sourceLeadingStart = m_cursor;
     return token;
@@ -2795,9 +2824,9 @@ List<const LexemeObj*> Lexer::readTriviaRange(
     lexer.m_lexerFlags = kLexerFlag_SuppressDiagnostics;
     lexer.m_tokenFlags = 0;
 
-    // Each range ends after a complete trivia lexeme. The lexer can
-    // recognize that lexeme without consuming any of the following raw token.
-    // We suppress diagnostics because the original scan already reported them.
+    // The original scan is responsible for diagnostics. Each range ends after
+    // a complete trivia lexeme, so we can reconstruct its lexemes without
+    // consuming any of the following raw token.
     List<const LexemeObj*> trivia;
     while (lexer.m_cursor != lexer.m_end)
     {

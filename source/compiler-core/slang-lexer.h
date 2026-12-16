@@ -213,6 +213,12 @@ struct Lexer
     /// describe what precedes that lexeme, as the flags of any other token describe what precedes
     /// that token.
     ///
+    /// For raw tokens, including EOF, the lexer records byte ranges in the input
+    /// view. Token accessors can read the spellings directly. To read individual
+    /// trivia lexemes, callers use the owning pool's trivia materialization methods.
+    ///
+    /// Use this method for the entire scan. It keeps a pending marker and
+    /// the start of the next token's leading trivia between calls.
     Token readTokenWithNewlines();
 
     /// Reads the remaining tokens with trivia, including EOF.
@@ -267,10 +273,11 @@ private:
     };
 
     Lexeme _readLexeme(LexemeReadMode mode);
-    /// Materializes a previously scanned trivia range for the token pool.
+    /// Interns the lexemes in a range of previously scanned trivia.
     ///
-    /// `spelling` begins and ends on trivia boundaries. The original scan
-    /// already reported diagnostics for any invalid bytes in the range.
+    /// Requires a slice containing only complete trivia lexemes. `loc` is
+    /// the location at `spelling.begin()`. The scan returns pointers to
+    /// interned lexeme records in input order with diagnostics disabled.
     static List<const LexemeObj*> readTriviaRange(
         TokenPool* pool,
         UnownedStringSlice spelling,
@@ -284,7 +291,12 @@ private:
     /// Returns `TokenType::Unknown` if the cursor is already at a raw token or EOF.
     TokenType _scanSourceTrivia();
 
-    /// Returns the delimiter for the newline just consumed from `start`.
+    /// Returns the delimiter for the newline that ends at the cursor.
+    ///
+    /// Requires that `start` points to the first byte consumed for that newline,
+    /// including any preceding line splices. `flags` describes the whitespace
+    /// context before the lexer consumed the newline. `m_hasLineSplice` is
+    /// true if those bytes include a line splice.
     Token _makeSourceDirectiveEnd(const char* start, TokenFlags flags);
 
     /// Removes escaped newlines from `physical`.
@@ -298,8 +310,8 @@ private:
     List<const LexemeObj*> m_trailingTrivia;
     List<char> m_logicalSpellingScratch;
 
-    // The beginning of the next cluster stays fixed while the lexer reports
-    // any newlines in its leading trivia.
+    // The lexer leaves the start of the next token's leading trivia fixed
+    // across calls that return delimiters within that trivia.
     const char* m_sourceLeadingStart = nullptr;
 
     // To report a trailing newline after its raw token, we remember where
@@ -307,6 +319,7 @@ private:
     const char* m_pendingTrailingNewline = nullptr;
     TokenFlags m_pendingTrailingNewlineFlags = 0;
     bool m_retainedSource = false;
+    // True when the trailing trivia scan already found the next raw token or EOF.
     bool m_sourceCursorAtRawToken = false;
     SourceTokenBlock* m_sourceBlock = nullptr;
     UInt m_nextSourceSlot = SourceTokenBlock::kCapacity;

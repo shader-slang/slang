@@ -331,6 +331,9 @@ SLANG_UNIT_TEST(lexerReturnsEndOfDirectiveTokensForNewLineSpellings, NoRenderApi
 
 SLANG_UNIT_TEST(lexerSourceRangesMatchPooledTrivia, NoRenderApi)
 {
+    // Both token readers should describe the same input bytes and locations.
+    // The input places line splices in a token, a comment, and a newline so we
+    // exercise both physical and logical spellings when reconstructing trivia.
     NamePool names;
     TokenPool pool;
     SourceManager sources;
@@ -363,7 +366,8 @@ SLANG_UNIT_TEST(lexerSourceRangesMatchPooledTrivia, NoRenderApi)
     {
         auto expected = pooled.readToken();
         auto actual = source.readTokenWithNewlines();
-        // The delimiting newline is also present in the indexed token's trivia.
+        // The newline delimiters are additional tokens. We compare the raw
+        // tokens because their attached trivia still includes those newlines.
         while (actual.is<EndOfDirectiveToken>())
             actual = source.readTokenWithNewlines();
         SLANG_CHECK(actual.getTypeTag() == expected.getTypeTag());
@@ -384,6 +388,9 @@ SLANG_UNIT_TEST(lexerSourceRangesMatchPooledTrivia, NoRenderApi)
 
 SLANG_UNIT_TEST(lexerSourceRangesSurviveNewBlocks, NoRenderApi)
 {
+    // We fill two blocks and start a third. We then check that the first and
+    // last tokens in the first block still describe their original bytes and
+    // that the first token in the third block describes its own bytes.
     TokenPool pool;
     SourceManager sources;
     sources.initialize(nullptr, nullptr);
@@ -423,6 +430,8 @@ SLANG_UNIT_TEST(lexerSourceRangesSurviveNewBlocks, NoRenderApi)
 
 SLANG_UNIT_TEST(lexerSourceRangesRetainSpelling, NoRenderApi)
 {
+    // After the source manager goes away, the token pool must still furnish
+    // the input bytes, the separately stored logical spelling, and trivia.
     NamePool names;
     TokenPool pool;
     Token token;
@@ -456,6 +465,8 @@ SLANG_UNIT_TEST(lexerSourceRangesRetainSpelling, NoRenderApi)
 
 SLANG_UNIT_TEST(lexerSourceRangesRetainNames, NoRenderApi)
 {
+    // Both a name that existed before the scan and a name added during it must
+    // remain valid after the lexer and the original `NamePool` go away.
     TokenPool pool;
     SourceManager sources;
     sources.initialize(nullptr, nullptr);
@@ -495,6 +506,9 @@ SLANG_UNIT_TEST(lexerSourceRangesRetainNames, NoRenderApi)
 
 SLANG_UNIT_TEST(lexerKeepsTokensFromBorrowedInput, NoRenderApi)
 {
+    // An owning reference to an `UnownedRawBlob` would leave its bytes with
+    // the caller. We check that `SourceFile` makes a copy before we reuse the
+    // original bytes.
     TokenPool pool;
     char input[] = "x /* note */";
     Token token;
