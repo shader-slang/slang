@@ -1160,8 +1160,9 @@ local insts = {
 	-- was allocated with.
 	{ getRuntimeArrayObjectCount = { operands = { { "array" } } } },
 	-- `getRuntimeArrayObjectElementPtr(array, index)` returns the address of the element at
-	-- `index`, which is valid for as long as the object is alive. The behavior is undefined when
-	-- `index` is negative or not below the element count.
+	-- `index`. The instruction only computes the address, which is defined for every `index`;
+	-- an access through it is defined only while the object is alive and `index` is at least
+	-- zero and below the element count.
 	{ getRuntimeArrayObjectElementPtr = { operands = { { "array" }, { "index" } } } },
 	-- `takeRuntimeArrayObjectElement(array, index)` moves the element at `index` out of the array
 	-- object: it returns the value of the element and leaves the element as all zero bits. The
@@ -1185,7 +1186,9 @@ local insts = {
 	{ isUniquelyReferenced = { operands = { { "address" } } } },
 	-- Explicit reference counting of class instances and COM objects. The ownership pass
 	-- (slang-ir-explicit-ownership.cpp) inserts these instructions, so every back end executes the
-	-- same reference-count operations instead of deriving its own.
+	-- same reference-count operations instead of deriving its own. `RuntimeArrayObject.pin` and
+	-- `unpin` of the collections module are the one place where source code emits the two: a pin
+	-- is a reference that no value holds, so the ownership pass does not balance it.
 	--
 	-- The operand of `retain` and `release` is a counted reference, which is a class reference
 	-- (`ClassRef`), a reference to an array object (`RuntimeArrayObject`) or a reference to a COM

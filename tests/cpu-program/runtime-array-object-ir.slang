@@ -2,6 +2,7 @@
 //TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease -experimental-feature
 //TEST:SIMPLE(filecheck=IR_INT):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease -experimental-feature
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain -experimental-feature
+//TEST:SIMPLE(filecheck=CPP_DESTROY):-target host-cpp -stage compute -entry computeMain -experimental-feature
 
 // Checks the instructions that the compiler generates for `RuntimeArrayObject<T>`: what lowering
 // emits for its members, the destroy function that the ownership pass generates for each element
@@ -97,23 +98,24 @@ RuntimeArrayObject<int> makeInts(int count)
 }
 
 [noinline]
-int readThrough(Ptr<int> pointer)
+void writeThrough(inout int value)
 {
-    return pointer[0];
+    value = 3;
 }
 
-// A pointer to an element is an address inside the array. An array that only the pointer
-// keeps in use is therefore released after the last use of the pointer.
+// An element that is passed to an `inout` parameter is passed as its address, which is an
+// address inside the array. An array that only the address keeps in use is therefore released
+// after the last use of the address.
 //
-// IR-LABEL: nameHint("pointerToTemporary")
+// IR-LABEL: nameHint("elementOfTemporary")
 // IR: [[ARRAY:%[0-9a-zA-Z_]+]]{{.*}}= call %makeInts(
-// IR: [[POINTER:%[0-9a-zA-Z_]+]]{{.*}}= getRuntimeArrayObjectElementPtr([[ARRAY]],
-// IR: call %readThrough([[POINTER]])
+// IR: [[ELEMENT:%[0-9a-zA-Z_]+]]{{.*}}= getRuntimeArrayObjectElementPtr([[ARRAY]],
+// IR: call %writeThrough([[ELEMENT]])
 // IR: release([[ARRAY]])
 [noinline]
-int pointerToTemporary()
+void elementOfTemporary()
 {
-    return readThrough(makeInts(2).getElementPointer(0));
+    writeThrough(makeInts(2)[0]);
 }
 
 void computeMain()
@@ -122,7 +124,7 @@ void computeMain()
     var ints = new RuntimeArrayObject<int>(1);
     int result = readAroundTest(ints) + readElement(ints, 0) + nodes[0].value;
     unusedArray(3);
-    result += pointerToTemporary();
+    elementOfTemporary();
 }
 
 // The destroy function of an array whose elements hold references releases every element and
@@ -143,3 +145,8 @@ void computeMain()
 // IR_INT-NEXT: param
 // IR_INT-NEXT: freeObject(
 // IR_INT-NEXT: return_val(
+//
+// The C++ code of a destroy function frees the array with the function of the prelude.
+//
+// CPP_DESTROY: _destroyRuntimeArrayObject_{{[0-9]+}}(
+// CPP_DESTROY: slang_freeRuntimeArrayObject(

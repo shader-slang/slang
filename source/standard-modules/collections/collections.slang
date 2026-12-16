@@ -38,8 +38,9 @@ __intrinsic_type(RuntimeArrayObject)
 public class RuntimeArrayObject
 {
     /// Allocate an array with `count` elements. Every element starts out as all zero bits, so
-    /// a reference in an element is null. The program ends with an error message when `count`
-    /// is negative.
+    /// a reference in an element is null. An allocation with a negative `count` ends the
+    /// program with an error message. The compiler removes an allocation whose array the
+    /// program never uses, and such an allocation reports nothing.
     __intrinsic_op(allocRuntimeArrayObject)
     public __init(int count);
 
@@ -56,16 +57,37 @@ public class RuntimeArrayObject
         ref;
     }
 
-    /// Return a pointer to the element at `index`, which a native function can read and write
-    /// the elements from `index` on through. The elements are adjacent in memory.
-    ///
-    /// The pointer is valid while the array object exists. A reference that the program does
-    /// not use again can be released before the end of its scope, so a program that keeps the
-    /// pointer uses the array after its last use of the pointer.
-    ///
-    /// Precondition: `index` is at least zero and at most the number of elements.
+    /// Return a pointer to the element at `index`.
     __intrinsic_op(getRuntimeArrayObjectElementPtr)
-    public Ptr<T> getElementPointer(int index);
+    private Ptr<T> _getElementPointer(int index);
+
+    /// Add one reference to the array object.
+    __intrinsic_op(retain)
+    private void _retain();
+
+    /// Pin the array object and return a pointer to its first element, which native code can
+    /// read and write the elements through. The elements are adjacent in memory.
+    ///
+    /// The pointer is valid while the array object is pinned. A pinned array object stays
+    /// alive even when the program holds no reference to it, and every call of `pin` needs one
+    /// call of `unpin`: an array object that stays pinned is never freed. A pin counts as a
+    /// reference, so `__isUniquelyReferenced` is false for a pinned array object.
+    public Ptr<T> pin()
+    {
+        // The pin is a reference that no variable holds. The compiler releases the reference
+        // in a variable after the last use that it can see, and it does not see a use through
+        // a pointer that the program has cast or stored, which is why a pointer to an element
+        // is only handed out together with a reference of its own.
+        _retain();
+        return _getElementPointer(0);
+    }
+
+    /// End one pin of the array object, which stays pinned while a call of `pin` has no
+    /// matching call of `unpin`.
+    ///
+    /// Precondition: the array object is pinned.
+    __intrinsic_op(release)
+    public void unpin();
 
     /// Move the element at `index` out of the array: return its value and leave the element
     /// as all zero bits, so that the element holds no reference afterwards.
@@ -262,8 +284,11 @@ public struct ArrayList<T> : IRWArray<T>
         let lentCount = _count;
         _buffer = none;
         _count = 0;
+        // The array stays pinned while `body` has the pointer.
+        let pointer = lentBuffer.value.pin();
         defer
         {
+            lentBuffer.value.unpin();
             // Elements that the program gave the list meanwhile would be lost here.
             if (_count != 0)
             {
@@ -275,7 +300,7 @@ public struct ArrayList<T> : IRWArray<T>
             _buffer = lentBuffer;
             _count = lentCount;
         }
-        return body(lentBuffer.value.getElementPointer(0), lentCount);
+        return body(pointer, lentCount);
     }
 
     /// Give the list an array that no other list shares and that has room for at least
