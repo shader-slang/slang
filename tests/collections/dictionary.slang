@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks `Dictionary<K, V>` of the `collections` module: lookups find what was stored, also
 // after removals and when many keys share a home slot, the entries keep the order in which
@@ -582,53 +582,152 @@ void endCase()
 
 export __extern_cpp int main()
 {
+    // CHECK: result code = 0
+    // CHECK-NEXT: standard error = {
+    // CHECK-NEXT: }
+    // CHECK-NEXT: standard output = {
     printf("basics:\n");
+    // CHECK-NEXT: basics:
     testBasics();
+    // CHECK-NEXT:   empty: count 0, contains 0, value -1
+    // CHECK-NEXT:   entries: { 1:11 -2:20 300:35 }, lookups: 11 20 35, contains: 1 0, missing: -1 0
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("integer keys:\n");
+    // CHECK-NEXT: integer keys:
     testIntegerKeys();
+    // CHECK-NEXT:   wide: 1 2 3, contains: 0 0, narrow: 4, contains: 0
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("remove:\n");
+    // CHECK-NEXT: remove:
     testRemove();
+    // CHECK-NEXT:   removed: 1, { 1:10 3:30 4:40 5:50 }, then: 1 0, { 1:10 3:30 4:40 }, after none: { 1:10 4:40 }, contains: 0 1 0
+    // CHECK-NEXT:   after clear: { 7:70 }
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("order:\n");
+    // CHECK-NEXT: order:
     testOrder();
+    // CHECK-NEXT:   entries: { 10:4 20:3 30:5 40:6 }, added: 1 0
+    // CHECK-NEXT:   after growth: count 104, first: 10 20 30 40, then: 1000 999, last: 901:99
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("many keys:\n");
+    // CHECK-NEXT: many keys:
     testManyKeys();
+    // CHECK-NEXT:   found: 1000, after removals: count 500, odd 500, even 0, absent 0, in order 500
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("crowded keys:\n");
+    // CHECK-NEXT: crowded keys:
     testCrowdedKeys();
+    // CHECK-NEXT:   mismatches: 0, count: 48
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("copy on write:\n");
+    // CHECK-NEXT: copy on write:
     testCopyOnWrite();
+    // CHECK-NEXT:   a: { 1:10 2:20 4:40 }, b: { 1:11 2:20 3:30 }, c: { 2:20 }, d: { }, e: { 1:10 2:20 5:50 }
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("parameters:\n");
+    // CHECK-NEXT: parameters:
     testParameters();
+    // CHECK-NEXT:   a: { 1:99 5:50 }, the function saw: 1010
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("nodes:\n");
+    // CHECK-NEXT: nodes:
     testNodes();
+    // CHECK-NEXT:   a: { 1:10 2:25 3:30 }, b: { 1:15 2:25 4:40 }, kept: 20
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("string keys:\n");
+    // CHECK-NEXT: string keys:
     testStringKeys();
+    // CHECK-NEXT:   count: 3, two: 22, three: 3, built: 12, contains: 0 0 0, removed: 1
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("list values:\n");
+    // CHECK-NEXT: list values:
     testListValues();
+    // CHECK-NEXT:   a: 0:1 1:2 2:3, b: 1:2 2:4, last of each: 22 99
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("nested dictionaries:\n");
+    // CHECK-NEXT: nested dictionaries:
     testNestedDictionaries();
+    // CHECK-NEXT:   outer: 0: { 0:0 } 1: { 0:10 1:11 } 2: { 0:20 1:21 2:22 }, copy: 0: { 0:0 } 2: { 1:21 2:22 7:77 }
+    // CHECK-NEXT:   list: { 0:1 5:50 } { 6:60 }, copy: { 0:1 } { 1:2 }
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("guards:\n");
+    // CHECK-NEXT: guards:
     testGuards();
+    // CHECK-NEXT:   create 0
+    // CHECK-NEXT:   create 1
+    // CHECK-NEXT:   create 2
+    // CHECK-NEXT:   create 3
+    // CHECK-NEXT:   create 4
+    // CHECK-NEXT:   replace 1
+    // CHECK-NEXT:   create 11
+    // CHECK-NEXT:   destroy 1
+    // CHECK-NEXT:   remove 0
+    // CHECK-NEXT:   destroy 0
+    // CHECK-NEXT:   write none to 3
+    // CHECK-NEXT:   destroy 3
+    // CHECK-NEXT:   keep 2
+    // CHECK-NEXT:   clear
+    // CHECK-NEXT:   destroy 11
+    // CHECK-NEXT:   destroy 4
+    // CHECK-NEXT:   end of the scope of 2
+    // CHECK-NEXT:   destroy 2
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("guard keys:\n");
+    // CHECK-NEXT: guard keys:
     testGuardKeys();
+    // CHECK-NEXT:   create 20
+    // CHECK-NEXT:   create 21
+    // CHECK-NEXT:   create 22
+    // CHECK-NEXT:   replace the value of the first key
+    // CHECK-NEXT:   remove the first key
+    // CHECK-NEXT:   destroy 20
+    // CHECK-NEXT:   left: 21:1 22:2
+    // CHECK-NEXT:   end of the scope
+    // CHECK-NEXT:   destroy 21
+    // CHECK-NEXT:   destroy 22
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("guard lists:\n");
+    // CHECK-NEXT: guard lists:
     testGuardLists();
+    // CHECK-NEXT:   create 30
+    // CHECK-NEXT:   create 31
+    // CHECK-NEXT:   create 40
+    // CHECK-NEXT:   create 41
+    // CHECK-NEXT:   remove 0 from the first
+    // CHECK-NEXT:   end of the scope of the copy, which has 2 entries
+    // CHECK-NEXT:   destroy 30
+    // CHECK-NEXT:   destroy 31
+    // CHECK-NEXT:   replace the list of 1
+    // CHECK-NEXT:   destroy 40
+    // CHECK-NEXT:   destroy 41
+    // CHECK-NEXT:   add a list to 2
+    // CHECK-NEXT:   create 50
+    // CHECK-NEXT:   clear the first
+    // CHECK-NEXT:   end of the scope of the copy, which has 2 entries
+    // CHECK-NEXT:   destroy 50
+    // CHECK-NEXT:   end of the scope of the first
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("growth of references:\n");
+    // CHECK-NEXT: growth of references:
     testGrowthOfReferences();
+    // CHECK-NEXT:   sum: 13625
     endCase();
+    // CHECK-NEXT:   live objects: 0
     return 0;
+    // CHECK-NEXT: }
 }

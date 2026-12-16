@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks `IHashable` of the `collections` module: which values of the builtin types are
 // identical, the methods that the compiler provides for a struct, the identity of objects, and
@@ -441,29 +441,63 @@ void endCase()
 
 export __extern_cpp int main()
 {
+    // CHECK: result code = 0
+    // CHECK-NEXT: standard error = {
+    // CHECK-NEXT: }
+    // CHECK-NEXT: standard output = {
     printf("builtin types:\n");
+    // CHECK-NEXT: builtin types:
     testBuiltinTypes();
+    // CHECK-NEXT:   int: 1 0, uint8: 1 0, int64: 1 0, bool: 1 0
+    // CHECK-NEXT:   float: 1 0, zeros: 1 0, nan: 1 0, double: 1 0, half: 1 0
+    // CHECK-NEXT:   enum: 1 0 1 0, string: 1 0 1 0
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("composite types:\n");
+    // CHECK-NEXT: composite types:
     testCompositeTypes();
+    // CHECK-NEXT:   vector: 1 0 0 1, matrix: 1 0, array: 1 0, tuple: 1 0
+    // CHECK-NEXT:   optional: 1 1 0 0, pointer: 1 0
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("objects:\n");
+    // CHECK-NEXT: objects:
     testObjects();
+    // CHECK-NEXT:   references: 1 0, dictionary: count 2, a 3, b 2, contains: 0, index of a: 1, of b: 0 2, of another: 0
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("structs:\n");
+    // CHECK-NEXT: structs:
     testStructs();
+    // CHECK-NEXT:   cell: 1 0 0 0, size: 1 0, pair: 1 0 1, unit: 1
+    // CHECK-NEXT:   shape: 1 0 0 0 0, own methods: 1 0 1 0 1 0, hash code: 7, comparisons: 4
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("fields:\n");
+    // CHECK-NEXT: fields:
     testFields();
+    // CHECK-NEXT:   same-named methods: 1 1, bit fields: 1 0 0
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("containers:\n");
+    // CHECK-NEXT: containers:
     testContainers();
+    // CHECK-NEXT:   list: 1 0 0 1, dictionary: 1 0 0, index of: 0 1 2 2, last: 3, absent: 0 0
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("keys:\n");
+    // CHECK-NEXT: keys:
     testKeys();
+    // CHECK-NEXT:   float: count 3, 1 2 4, color: count 2, 7 6, vector: 8 9 0
+    // CHECK-NEXT:   cell: count 2, 12 11, pair: 13 0, tuple: 14 0, optional: 15 16 0, list: count 2, 17 18
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("combineHash:\n");
+    // CHECK-NEXT: combineHash:
     testCombineHash();
+    // CHECK-NEXT:   order matters: 1, repeatable: 1
     endCase();
+    // CHECK-NEXT:   live objects: 0
     return 0;
+    // CHECK-NEXT: }
 }

@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(filecheck=CHECK):
 
 // Checks that a declaration named `__ClassType` in a program is not taken for the interface of
 // the core module that the compiler lets every class conform to. The class `C` below has such
@@ -20,7 +20,13 @@ namespace N
 
 export __extern_cpp int main()
 {
+    // CHECK: result code = 0
+    // CHECK-NEXT: standard error = {
+    // CHECK-NEXT: }
+    // CHECK-NEXT: standard output = {
     let c = new N.C();
     printf("x=%d\n", c.x);
+    // CHECK-NEXT: x=7
     return 0;
+    // CHECK-NEXT: }
 }
