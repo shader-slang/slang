@@ -1817,6 +1817,17 @@ Result linkAndOptimizeIR(
         break;
     }
 
+    // `__isUniquelyReferenced<T>` accepts every `T` in the front end, because `T` can be a
+    // generic parameter of the calling code. The types are concrete now, and `Optional` and COM
+    // interfaces are lowered, so a counted reference has one representation. We report the calls
+    // whose `T` is anything else here, before the type legalization passes meet their operands.
+    if (doesTargetSupportClassInstances(targetRequest))
+    {
+        SLANG_PASS(checkIsUniquelyReferencedOperands, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
+
     calcRequiredLoweringPassSet(requiredLoweringPassSet, codeGenContext, irModule->getModuleInst());
 
     switch (target)
