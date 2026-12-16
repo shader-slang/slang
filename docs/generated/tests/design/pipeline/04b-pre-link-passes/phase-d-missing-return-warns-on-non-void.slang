@@ -15,7 +15,9 @@
 // because that is where the diagnostic is reported, and the code CHECK
 // pins the warning identity.
 
-//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+// `no-downstream-validation` is permanent here: FXC rejects a function that does not
+// return a value on all paths (X3507), and this test makes that function on purpose.
+//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation):-target hlsl -stage compute -entry main
 
 uniform int a;
 uniform RWStructuredBuffer<int> buf;

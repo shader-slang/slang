@@ -54,12 +54,6 @@ docs/generated/tests/conformance/types-vector-and-matrix/vector-binary-scalar-br
 # doc shows this as a supported construct.
 docs/generated/tests/conformance/types-vector-and-matrix/vector-swizzle-assign.slang
 
-# Pending: docs/generated/tests/_meta/findings/slangi-vm-matrix-mij-swizzle-working-set-oob.yaml
-# slangi VM triggers "operand access out of bounds in working set
-# section" when reading a matrix element via `_mij` swizzle. Doc
-# lists this as supported.
-docs/generated/tests/conformance/expressions-member-access/matrix-mij-zero-based.slang
-
 # Pending: docs/generated/tests/_meta/findings/slangi-vm-global-var-bytecode-unsupported.yaml
 # slangi VM aborts with "unsupported global inst for vm bytecode
 # emit" when any module-scope global variable is declared (e.g.
@@ -88,15 +82,6 @@ docs/generated/tests/conformance/types-extension/enum-extension-static-members.s
 #    test. Removed 2026-08-05: the diagnostics-catalog bundle no longer
 #    generates that test, so the entry no longer resolved to a file.
 docs/generated/tests/conformance/types-pointer/pointer-arithmetic-spirv-emission.slang
-
-# https://github.com/shader-slang/slang/pull/14907 — `new T()` on a class
-# with no constructor is lowered as an initializer list rather than as an
-# allocation, so the CPU program dereferences a null reference and crashes.
-# These two tests are CPU programs because classes are a host-side feature
-# (https://github.com/shader-slang/slang/issues/14854). Remove both entries
-# once that pull request lands.
-docs/generated/tests/design/ast-reference/expressions/new-expr-class-instance.slang (cpu)
-docs/generated/tests/design/syntax-reference/grammar/expr-new-class-instance.slang (cpu)
 
 # Pending: docs/generated/tests/_meta/findings/switch-case-decl-used-in-later-case-invalid-cpp-emit.yaml
 # A local declared under one `switch` case label and used under another is

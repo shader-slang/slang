@@ -13,9 +13,9 @@
 // with the AcquireRelease memory semantics bit set (value 72 = AcquireRelease|UniformMemory).
 // CHECK pins %uint_72 on the OpAtomicLoad operand, confirming the compiler encodes
 // acquire-release ordering on the load — even though SPIRV validity rules disallow it
-// (tracked separately; -skip-spirv-validation lets the CHECK observation proceed).
+// (tracked separately; `no-downstream-validation` lets the CHECK observation proceed).
 
-//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -entry computeMain -stage compute -skip-spirv-validation
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target spirv-asm -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METALCHECK):-target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=WGSLCHECK):-target wgsl -entry computeMain -stage compute
 

@@ -13,7 +13,7 @@
 
 // An `==` whose result is discarded as a statement fires the warning.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
 
 void main()
 {
