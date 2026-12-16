@@ -19,24 +19,24 @@
 //         z();
 //     }                       // runs a()
 //
-// Every place in the code has a list of pending `defer`s: the `defer` statements that control
-// has passed and whose scope it is still in. The list works as a stack. A `defer` statement
-// pushes itself, and control that leaves a scope pops the `defer`s of that scope and runs their
-// code, the last one first. We write a list from its outermost `defer` to its innermost one. In
-// the example the list is `[]` at the start of the loop body, `[a]` behind `defer a()`,
-// `[a, b]` behind `defer b()`, and `[a]` again behind the inner closing brace.
+// Every place in the code has a stack of pending `defer`s: the `defer` statements that control
+// has passed and whose scope it is still in. A `defer` statement pushes itself, and control
+// that leaves a scope pops the `defer`s of that scope and runs their code, the last one first.
+// We write a stack from its outermost `defer` to its innermost one, which is the top of the
+// stack. In the example the stack is `[]` at the start of the loop body, `[a]` after
+// `defer a()`, `[a, b]` after `defer b()`, and `[a]` again after the inner closing brace.
 //
-// The lists at the two ends of a jump tell what the jump has to run: the `defer`s that are
-// pending where it starts and not where it ends. `break` goes from `[a, b]` to the code behind
-// the loop, where the list is `[]`, so it runs `b()` and then `a()`. `continue` goes from `[a]`
+// The stacks at the two ends of a jump tell what the jump has to run: the `defer`s that are
+// pending where it starts and not where it ends. `break` goes from `[a, b]` to the code after
+// the loop, where the stack is `[]`, so it runs `b()` and then `a()`. `continue` goes from `[a]`
 // to the `i++` of the loop, which is outside the loop body and has `[]`, so it runs `a()`.
 //
-// The pass therefore needs the list of pending `defer`s of every block, and the IR has no
-// braces to read the lists from. The example arrives here as the blocks below. A `defer`
+// The pass therefore needs the stack of pending `defer`s of every block, and the IR has no
+// braces to read the stacks from. The example arrives here as the blocks below. A `defer`
 // statement is the terminator `defer(body, merge, scopeEnd)`: `body` is the first block of the
-// deferred code, `merge` is the block where the code behind the statement continues, and
+// deferred code, `merge` is the block where the code after the statement continues, and
 // `scopeEnd` is the block at the closing brace of the scope that the statement is in. The
-// column on the right is the list of each block. The blocks `aBody` and `bBody`, which hold
+// column on the right is the stack of each block. The blocks `aBody` and `bBody`, which hold
 // the calls of `a()` and `b()`, are left out:
 //
 //     entry:      loop(head, afterLoop, increment)                []
@@ -54,7 +54,7 @@
 //     afterLoop:  ...                                             []
 //
 // `continue`, `break`, the end of `y()` and the end of `z()` are four branches that look alike,
-// and nothing on a branch says which scopes it leaves. The pass gets the lists from the blocks
+// and nothing on a branch says which scopes it leaves. The pass gets the stacks from the blocks
 // that the terminators reference instead. A terminator, and with it the block that it ends,
 // references the blocks that the terminator has as operands: the blocks that it jumps to, and
 // also the blocks where the code around its statement continues, such as the targets of `break`
@@ -62,49 +62,49 @@
 // body operand of a `defer` is not a referenced block, because the body is the code that the
 // pass copies and not code around the statement. There are three rules:
 //
-// - The first block of a function has the list `[]`.
+// - The first block of a function has the stack `[]`.
 //
-// - The `merge` block of a `defer` has the list of the block that the `defer` is in, with that
+// - The `merge` block of a `defer` has the stack of the block that the `defer` is in, with that
 //   `defer` pushed. `afterA` has `[a]`, and `afterB` has `[a, b]`.
 //
-// - Any other block has the shortest of the lists of the blocks that reference it. `innerEnd`,
+// - Any other block has the smallest of the stacks of the blocks that reference it. `innerEnd`,
 //   for example, is referenced twice: `defer b()` in `inner` has it as its `scopeEnd`, and the
-//   branch at the end of `callY` jumps to it. `inner` has `[a]`, which is the list that the
-//   inner scope begins with, and a scope ends with the list that it began with. `callY` has
-//   `[a, b]`, which is longer because its branch leaves the inner scope. A jump can leave
+//   branch at the end of `callY` jumps to it. `inner` has `[a]`, which is the stack that the
+//   inner scope begins with, and a scope ends with the stack that it began with. `callY` has
+//   `[a, b]`, which is larger because its branch leaves the inner scope. A jump can leave
 //   scopes and cannot enter one, so every block that references `innerEnd` has the pending
 //   `defer`s of `innerEnd`, and possibly more. `innerEnd` therefore has `[a]`: the stack is
-//   popped back to what it was in front of `defer b()`. In the same way, `afterLoop` and
-//   `increment` have the `[]` of `entry`, whose `loop` references them, and not the longer
-//   lists of `doBreak` and `doContinue`, which jump to them.
+//   popped back to what it was before `defer b()`. In the same way, `afterLoop` and
+//   `increment` have the `[]` of `entry`, whose `loop` references them, and not the larger
+//   stacks of `doBreak` and `doContinue`, which jump to them.
 //
-// With the lists in place, an exit is a jump to a block with a shorter list. The pass pops the
-// `defer`s that are in the list of the jump and not in the list of its target, and puts a copy
-// of the body of each in front of the jump, in the order in which it pops them:
+// With the stacks in place, an exit is a jump to a block with a smaller stack. The pass pops
+// the `defer`s that are in the stack of the jump and not in the stack of its target, and puts a
+// copy of the body of each before the jump, in the order in which it pops them:
 //
 //     continue          doContinue -> increment    [a]    -> []     a()
 //     break             doBreak    -> afterLoop    [a, b] -> []     b(), a()
 //     the end of y()    callY      -> innerEnd     [a, b] -> [a]    b()
 //     the end of z()    innerEnd   -> outerEnd     [a]    -> []     a()
 //
-// A `return` or `throw` leaves every scope, so it pops the whole list of its block. The `defer`
+// A `return` or `throw` leaves every scope, so it pops the whole stack of its block. The `defer`
 // terminator itself becomes a branch to its `merge` block.
 //
-// In the code, a `PendingDeferList` is the index of the innermost `defer` of a list in
-// `loweredDefers`, and each `LoweredDefer` has the list of the `defer`s outside of it, so
-// pushing a `defer` makes a new list that shares the entries of the old one. `lowerDefersFrom`
-// finds the list of every block and then lets `copyDeferBodiesToExits` handle the exits. It
-// does so for the body of a function and, in the same way, for the body of each `defer`, so
-// that a body has no `defer`s of its own left when the pass copies it.
+// In the code, a `PendingDeferStack` is the index in `loweredDefers` of the innermost `defer` of
+// a stack, and each `LoweredDefer` has the stack of the `defer`s outside of it, so pushing a
+// `defer` makes a new stack that shares the entries of the old one. `lowerDefersFrom` finds the
+// stack of every block and then lets `copyDeferBodiesToExits` handle the exits. It does so for
+// the body of a function and, in the same way, for the body of each `defer`, so that a body has
+// no `defer`s of its own left when the pass copies it.
 //
 // Only control flow leaves a scope. An instruction that ends the execution of the program, such
-// as `abort` or `discard`, is not an exit, and no deferred code runs in front of it.
+// as `abort` or `discard`, is not an exit, and no deferred code runs before it.
 //
 // Every exit gets its own copy of the deferred code, which has two costs. A function grows by
 // one copy of each pending body per exit. The copies also do not preserve control convergence:
 // threads that leave a scope through different exits run the deferred code at their own exit,
-// and not together behind the point where their paths meet again. Running one shared copy of the
-// deferred code of a scope behind its exits would avoid both, and is left for later.
+// and not together after the point where their paths meet again. Running one shared copy of the
+// deferred code of a scope after its exits would avoid both, and is left for later.
 
 #include "slang-ir-lower-defer.h"
 
@@ -120,21 +120,21 @@ struct DeferLoweringContext : InstPassBase
 {
     DiagnosticSink* diagnosticSink;
 
-    /// A list of pending `defer`s: the index in `loweredDefers` of the innermost `defer` of the
-    /// list, whose `outer` is the rest of the list.
-    typedef Index PendingDeferList;
+    /// A stack of pending `defer`s: the index in `loweredDefers` of the innermost `defer` of the
+    /// stack, whose `outer` is the rest of the stack.
+    typedef Index PendingDeferStack;
 
-    /// The list of pending `defer`s that has no entries.
-    static constexpr PendingDeferList kNoPendingDefers = -1;
+    /// The stack of pending `defer`s that has no entries.
+    static constexpr PendingDeferStack kNoPendingDefers = -1;
 
-    /// The value of `pendingDefersOfBlock` for a block whose list the pass has not found yet.
-    static constexpr PendingDeferList kUnknownPendingDefers = -2;
+    /// The value of `pendingDefersOfBlock` for a block whose stack the pass has not found yet.
+    static constexpr PendingDeferStack kUnknownPendingDefers = -2;
 
-    /// A `defer` that the pass has lowered. It also stands for the list of pending `defer`s
+    /// A `defer` that the pass has lowered. It also stands for the stack of pending `defer`s
     /// that has this `defer` as its innermost entry.
     struct LoweredDefer
     {
-        /// The blocks of the body: the entry block, and each other block behind the blocks
+        /// The blocks of the body: the entry block, and each other block after the blocks
         /// that dominate it.
         List<IRBlock*> bodyBlocks;
 
@@ -142,18 +142,18 @@ struct DeferLoweringContext : InstPassBase
         IRBlock* mergeBlock = nullptr;
 
         /// The `defer`s that were pending at the `defer` statement, which are the rest of the
-        /// list. Their bodies run behind the body of this one.
-        PendingDeferList outer = kNoPendingDefers;
+        /// stack. Their bodies run after the body of this one.
+        PendingDeferStack outer = kNoPendingDefers;
 
-        /// The number of `defer`s in the list.
+        /// The number of `defer`s in the stack.
         Index count = 1;
     };
 
     /// The `defer`s of the current function that the pass has lowered so far.
     List<LoweredDefer> loweredDefers;
 
-    /// The list of pending `defer`s of each block that the pass has found.
-    Dictionary<IRBlock*, PendingDeferList> pendingDefersOfBlock;
+    /// The stack of pending `defer`s of each block that the pass has found.
+    Dictionary<IRBlock*, PendingDeferStack> pendingDefersOfBlock;
 
     DeferLoweringContext(IRModule* inModule)
         : InstPassBase(inModule)
@@ -161,7 +161,7 @@ struct DeferLoweringContext : InstPassBase
     }
 
     /// Return the number of `defer`s in `pendingDefers`.
-    Index getPendingDeferCount(PendingDeferList pendingDefers)
+    Index getPendingDeferCount(PendingDeferStack pendingDefers)
     {
         return pendingDefers == kNoPendingDefers ? 0 : loweredDefers[pendingDefers].count;
     }
@@ -177,23 +177,23 @@ struct DeferLoweringContext : InstPassBase
         return block;
     }
 
-    /// Record that a block whose list is `pendingDefers` references `block`: `block` gets that
-    /// list if it is shorter than the list that `block` has so far.
-    void recordPendingDefersOfBlock(IRBlock* block, PendingDeferList pendingDefers)
+    /// Record that a block whose stack is `pendingDefers` references `block`: `block` gets that
+    /// stack if it is smaller than the stack that `block` has so far.
+    void recordPendingDefersOfBlock(IRBlock* block, PendingDeferStack pendingDefers)
     {
         // A jump can leave scopes and cannot enter one, so a block that references `block` has
-        // the pending `defer`s of `block`, and possibly more. `block` therefore has the shortest
-        // of the lists of the blocks that reference it.
-        PendingDeferList& shortestSoFar = pendingDefersOfBlock.getValue(block);
-        if (shortestSoFar == kUnknownPendingDefers ||
-            getPendingDeferCount(pendingDefers) < getPendingDeferCount(shortestSoFar))
+        // the pending `defer`s of `block`, and possibly more. `block` therefore has the smallest
+        // of the stacks of the blocks that reference it.
+        PendingDeferStack& smallestSoFar = pendingDefersOfBlock.getValue(block);
+        if (smallestSoFar == kUnknownPendingDefers ||
+            getPendingDeferCount(pendingDefers) < getPendingDeferCount(smallestSoFar))
         {
-            shortestSoFar = pendingDefers;
+            smallestSoFar = pendingDefers;
         }
     }
 
     /// Return the blocks of the code that starts at `firstBlock`, without the bodies of its
-    /// `defer`s. A block comes behind the blocks that reference it, except for the blocks that
+    /// `defer`s. A block comes after the blocks that reference it, except for the blocks that
     /// go back to it from inside a loop.
     List<IRBlock*> getBlocksInLexicalOrder(IRBlock* firstBlock)
     {
@@ -250,7 +250,7 @@ struct DeferLoweringContext : InstPassBase
     List<IRBlock*> getBodyBlocks(IRBlock* firstBlock, IRBlock* mergeBlock)
     {
         // A breadth-first search finds a block only through the blocks that dominate it, so the
-        // list has every block behind its dominators, which `copyDeferBody` relies on.
+        // list has every block after its dominators, which `copyDeferBody` relies on.
         List<IRBlock*> bodyBlocks;
         HashSet<IRBlock*> bodyBlockSet;
         bodyBlocks.add(firstBlock);
@@ -266,7 +266,7 @@ struct DeferLoweringContext : InstPassBase
         return bodyBlocks;
     }
 
-    /// Insert a copy of the body of `loweredDefer` in front of the terminator `exit`.
+    /// Insert a copy of the body of `loweredDefer` before the terminator `exit`.
     void copyDeferBody(const LoweredDefer& loweredDefer, IRTerminatorInst* exit)
     {
         IRBuilder builder(module);
@@ -317,15 +317,15 @@ struct DeferLoweringContext : InstPassBase
         builder.emitBranch(cast<IRBlock>(env.mapOldValToNew.getValue(firstBlock)));
     }
 
-    /// Insert, in front of the terminator `exit`, copies of the bodies of the `defer`s that are
-    /// in `pendingDefers` and not in `pendingDefersOfTarget`, the innermost one first.
+    /// Insert, before the terminator `exit`, copies of the bodies of the `defer`s that are in
+    /// `pendingDefers` and not in `pendingDefersOfTarget`, the innermost one first.
     void copyDeferBodies(
         IRTerminatorInst* exit,
-        PendingDeferList pendingDefers,
-        PendingDeferList pendingDefersOfTarget)
+        PendingDeferStack pendingDefers,
+        PendingDeferStack pendingDefersOfTarget)
     {
-        // We pop the `defer`s of `pendingDefers` until the list of the target is left.
-        PendingDeferList rest = pendingDefers;
+        // We pop the `defer`s of `pendingDefers` until the stack of the target is left.
+        PendingDeferStack rest = pendingDefers;
         while (rest != pendingDefersOfTarget)
         {
             // Control only leaves scopes, so the `defer`s that are pending at the target of an
@@ -336,11 +336,11 @@ struct DeferLoweringContext : InstPassBase
         }
     }
 
-    /// Insert copies of the bodies of the pending `defer`s in front of the places where the
+    /// Insert copies of the bodies of the pending `defer`s before the places where the
     /// terminator of `block` leaves their scopes.
     void copyDeferBodiesToExits(IRBlock* block)
     {
-        PendingDeferList pendingDefers = pendingDefersOfBlock.getValue(block);
+        PendingDeferStack pendingDefers = pendingDefersOfBlock.getValue(block);
         auto terminator = block->getTerminator();
         if (terminator->getOp() == kIROp_Return || terminator->getOp() == kIROp_Throw)
         {
@@ -351,7 +351,7 @@ struct DeferLoweringContext : InstPassBase
         auto successors = block->getSuccessors();
         for (auto it = successors.begin(); it != successors.end(); ++it)
         {
-            PendingDeferList pendingDefersOfTarget = pendingDefersOfBlock.getValue(*it);
+            PendingDeferStack pendingDefersOfTarget = pendingDefersOfBlock.getValue(*it);
             if (pendingDefersOfTarget == pendingDefers)
                 continue;
 
@@ -368,21 +368,22 @@ struct DeferLoweringContext : InstPassBase
     }
 
     /// Lower the `defer`s in the code that starts at `firstBlock`, which is the body of a
-    /// function or of a `defer`, and where `firstBlock` has the list `pendingDefersOfFirstBlock`.
-    void lowerDefersFrom(IRBlock* firstBlock, PendingDeferList pendingDefersOfFirstBlock)
+    /// function or of a `defer`, and where `firstBlock` has the stack
+    /// `pendingDefersOfFirstBlock`.
+    void lowerDefersFrom(IRBlock* firstBlock, PendingDeferStack pendingDefersOfFirstBlock)
     {
         List<IRBlock*> blocks = getBlocksInLexicalOrder(firstBlock);
         pendingDefersOfBlock.set(firstBlock, pendingDefersOfFirstBlock);
 
-        // We first find the list of every block and lower the `defer`s. The order of the blocks
-        // puts a block behind the blocks that reference it and have its list, so the list of a
+        // We first find the stack of every block and lower the `defer`s. The order of the blocks
+        // puts a block after the blocks that reference it and have its stack, so the stack of a
         // block is known when its turn comes. The blocks that reference it later are inside a
         // loop that the block is the head of.
         IRBuilder builder(module);
         List<IRBlock*> blocksWithExits;
         for (IRBlock* block : blocks)
         {
-            PendingDeferList pendingDefers = pendingDefersOfBlock.getValue(block);
+            PendingDeferStack pendingDefers = pendingDefersOfBlock.getValue(block);
             SLANG_ASSERT(pendingDefers != kUnknownPendingDefers);
 
             auto terminator = block->getTerminator();
@@ -402,8 +403,8 @@ struct DeferLoweringContext : InstPassBase
             IRBlock* mergeBlock = defer->getMergeBlock();
 
             // We lower the `defer`s of the body first, so that the body we copy has none. The
-            // body begins with the list of the statement and ends where it branches to
-            // `mergeBlock`. While we lower the body, `mergeBlock` therefore has the list of the
+            // body begins with the stack of the statement and ends where it branches to
+            // `mergeBlock`. While we lower the body, `mergeBlock` therefore has the stack of the
             // statement, which makes a branch to it from inside a scope of the body an exit of
             // that scope. The search for the blocks of the body also stops at `mergeBlock`,
             // because the block has an entry in `pendingDefersOfBlock`.
@@ -418,21 +419,21 @@ struct DeferLoweringContext : InstPassBase
             loweredDefers.add(_Move(loweredDefer));
 
             // The statement references the block at the end of its scope. A scope ends with the
-            // list that it began with, which is the list of the first `defer` statement of the
-            // scope. The code behind the statement has the list with the new `defer` pushed.
+            // stack that it began with, which is the stack of the first `defer` statement of the
+            // scope. The code after the statement has the stack with the new `defer` pushed.
             recordPendingDefersOfBlock(defer->getScopeBlock(), pendingDefers);
             pendingDefersOfBlock.set(mergeBlock, loweredDefers.getCount() - 1);
 
-            // The original body stays behind as unreachable code. We leave it to dead code
+            // The original body remains as unreachable code. We leave it to dead code
             // elimination, because code of the body that control never reaches, such as the
-            // statements behind a `break`, can still branch to the blocks that we would remove.
+            // statements after a `break`, can still branch to the blocks that we would remove.
             defer->removeAndDeallocate();
             builder.setInsertInto(block);
             builder.emitBranch(mergeBlock);
         }
 
-        // Every list is known now, so a terminator that goes to a block with another list is an
-        // exit.
+        // Every stack is known now, so a terminator that goes to a block with another stack is
+        // an exit.
         for (IRBlock* block : blocksWithExits)
             copyDeferBodiesToExits(block);
     }
@@ -458,7 +459,7 @@ struct DeferLoweringContext : InstPassBase
         lowerDefersFrom(func->getFirstBlock(), kNoPendingDefers);
 
         // A `defer` that is left is in code that control never reaches and that no terminator
-        // references, such as the statements behind a `return`. Its body never runs.
+        // references, such as the statements after a `return`. Its body never runs.
         IRBuilder builder(module);
         for (IRBlock* block : func->getBlocks())
         {

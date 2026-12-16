@@ -5,8 +5,8 @@
 // different places. Every case prints what it does on one line, so the expected output is the
 // order of the events.
 //
-// The pass that lowers `defer` copies the body of each `defer` in front of every exit of its
-// scope that lies behind the statement. A local variable of a class type reaches the pass as
+// The pass that lowers `defer` copies the body of each `defer` before every exit of its
+// scope that comes after the statement. A local variable of a class type reaches the pass as
 // a `defer` too, whose body marks the end of the scope of the variable. An exit gets the
 // bodies of all `defer`s that are pending there, so the cases have many `defer`s in one scope
 // with exits between them, bodies with control flow next to bodies that are one statement,
