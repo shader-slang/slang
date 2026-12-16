@@ -65,6 +65,19 @@ struct varProbeAttribute
     float value;
 };
 
+struct Foo
+{
+    int x;
+};
+
+// A vector of a non-scalar element type is not a floating-point parameter: a non-literal
+// argument reports no error here.
+[__AttributeUsage(_AttributeTargets.Function)]
+struct vecStructProbeAttribute
+{
+    vector<Foo, 2> value;
+};
+
 // An omitted argument takes the parameter's default value.
 [__AttributeUsage(_AttributeTargets.Function)]
 struct defaultedProbeAttribute
@@ -77,6 +90,7 @@ struct defaultedProbeAttribute
 static const float FLOAT_VALUE = 1.5;
 static const int INT_VALUE = 6;
 static float NON_CONST_VALUE = 1.0;
+static const Foo F = Foo(1);
 
 static const float CIRCULAR_A = CIRCULAR_B;
 static const float CIRCULAR_B = CIRCULAR_A;
@@ -160,6 +174,7 @@ static float gProbeVar = 0.0;
 [myVectorProbe(1.0)]
 //CHECK:       ^^^ attribute floating-point argument must be a literal
 //CHECK:       ^^^ argument 0 of attribute 'myVectorProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+[vecStructProbe(Foo(1))]
 // A non-literal default value is reported at the default expression, inside the attribute
 // struct declaration.
 [defaultedProbe]

@@ -790,8 +790,9 @@ const int kUnsizedArrayMagicLength = 0x7FFFFFFF;
 /// literal of the parameter's own precision keeps its checked expression, and an integer
 /// literal coerced to a floating-point parameter type becomes an `ImplicitCastExpr` around
 /// it; the API reads the value from either literal shape. A literal coerced to a different
-/// parameter, such as the `float` literal `0.25` passed to a `double` parameter, or a scalar
-/// literal splat into a vector or matrix parameter, is wrapped in an `ImplicitCastExpr`
+/// parameter, such as the `float` literal `0.25` passed to a `double` parameter, or a
+/// floating-point scalar literal splat into a vector or matrix parameter, is wrapped in an
+/// `ImplicitCastExpr`
 /// around a floating-point literal, which is not one of the two shapes, so it reflects no
 /// value. Any other argument shape — arithmetic such as `1.0 + 0.5`, a referenced constant,
 /// an explicit conversion such as `float(2)` — would need the front end to evaluate

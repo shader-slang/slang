@@ -257,7 +257,11 @@ static bool _hasFloatingPointElementType(Type* type)
     auto arithmeticType = as<ArithmeticExpressionType>(type->getCanonicalType());
     if (!arithmeticType)
         return false;
+    // A vector or matrix of a non-scalar element type, such as `vector<Foo, 2>`, is an
+    // arithmetic type with no builtin scalar type.
     auto basicType = arithmeticType->getScalarType();
+    if (!basicType)
+        return false;
     return (BaseTypeInfo::getInfo(basicType->getBaseType()).flags &
             BaseTypeInfo::Flag::FloatingPoint) != 0;
 }
