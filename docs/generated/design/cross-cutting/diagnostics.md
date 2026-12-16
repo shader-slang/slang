@@ -587,8 +587,7 @@ location where the macro fired:
 
 The runtime behaviour of `SLANG_ASSERT` / `SLANG_RELEASE_ASSERT` is
 governed by the `SLANG_ASSERT` environment variable (see
-[CLAUDE.md](../../../../CLAUDE.md) for the supported values:
-`system`, `debugbreak`, `release-assert-only`, or unset). On Windows
+[CLAUDE.md](../../../../CLAUDE.md) for the supported values). On Windows
 the build option `SLANG_IGNORE_ABORT_MSG` further suppresses modal
 abort dialogs in unattended runs. These mechanisms are independent of
 the diagnostic sink. `SLANG_RELEASE_ASSERT` always calls

@@ -523,20 +523,42 @@ python3 ./extras/insttrace.py <debugUID> ./build/Debug/bin/slangc tests/my-test.
 
 #### Assertion Behavior (`SLANG_ASSERT`)
 
-Set the `SLANG_ASSERT` environment variable — read each time an assert fires, on every platform — to control how a tripped assert behaves:
+The canonical mode documentation lives in [docs/debugging.md](docs/debugging.md); the mode material below is a verbatim copy so agent-facing guidance never requires a second file — update the two together.
 
-| Value                                  | Behavior                                                                                                                                                                           |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| _(unset)_                              | Throw a catchable `InternalError` (the default)                                                                                                                                    |
-| `throw-exception`                      | The same throw as the default, as an explicit named mode; in a `SLANG_DISABLE_EXCEPTIONS` build, prints that it is unsupported and follows the same terminating path               |
-| `release-asserts-only`                 | Skip asserts raised with `isReleaseAssert == false` (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`) and continue; `SLANG_RELEASE_ASSERT` still fires (also spelled `release-assert-only`) |
-| `system` (Windows, MSVC toolchain)     | Use the system `assert()`, which shows a modal dialog and allows the developers to attach the debugger                                                                             |
-| `debugbreak` (Windows, MSVC toolchain) | When a debugger is already attached, it will hit a debug-break; fall back to `system` behavior when a debugger is not attached                                                     |
+Slang's internal consistency checks (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`,
+`SLANG_RELEASE_ASSERT`) normally throw a C++ exception, so an application
+embedding Slang can catch the failure at its API boundary instead of crashing.
+Set the `SLANG_ASSERT` environment variable to change this behavior. The
+variable is read each time an assert fires, on every platform, and mode names
+are case-insensitive. Each recognized value of the variable selects a mode of
+assert handling; the table below lists the modes.
 
-In a build compiled with `SLANG_DISABLE_EXCEPTIONS`, an assert that fires prints the failure, triggers a debugger breakpoint, and exits instead of throwing (`release-asserts-only` still skips the `isReleaseAssert == false` asserts before that point).
+| Mode                                   | Behavior                                                                                                                                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| _(unset)_                              | Throw a catchable `Slang::InternalError` (the default)                                                                                           |
+| `throw-exception`                      | The same throw as the default, as an explicit named mode                                                                                         |
+| `release-asserts-only`                 | Skip the `SLANG_ASSERT` and `SLANG_ASSERT_FAILURE` asserts and continue; `SLANG_RELEASE_ASSERT` still fires (also spelled `release-assert-only`) |
+| `system` (Windows, MSVC toolchain)     | Use the system `assert()`, which shows a modal dialog and allows attaching a debugger                                                            |
+| `debugbreak` (Windows, MSVC toolchain) | Hit a debug-break when a debugger is attached; fall back to `system` behavior when a debugger is not attached                                    |
 
-The canonical mode table lives in [docs/debugging.md](docs/debugging.md); this copy is kept self-contained for agent-facing use, and the two are updated together.
+In a build compiled with exceptions disabled (`SLANG_DISABLE_EXCEPTIONS`) —
+a configuration embedders produce by compiling Slang's sources with
+exceptions disabled; the repository's own builds always enable exceptions —
+nothing can be thrown: an assert that fires still prints the failure, attempts
+a debugger breakpoint, and exits the process (`release-asserts-only` still
+skips `SLANG_ASSERT` and `SLANG_ASSERT_FAILURE` before that point).
+`SLANG_ASSERT=throw-exception` prints that it is unsupported in such a build
+and follows the same terminating path.
 
+A value that matches no mode falls through to the default throw path;
+`throw-exception` exists as the documented spelling for selecting that
+behavior deliberately. The plural `release-asserts-only` is the canonical
+spelling — the dispatch code has always listed it first — and the singular
+`release-assert-only` remains a permanent alias.
+
+In a release build the `SLANG_ASSERT` macro itself compiles away to an
+optimizer hint, so there the variable governs only the asserts that still
+reach the handler: `SLANG_ASSERT_FAILURE` and `SLANG_RELEASE_ASSERT`.
 On Windows, the CMake option `SLANG_IGNORE_ABORT_MSG`, which is ON by default, links an initializer into every
 executable and DLL that `slang_add_target` builds. It makes CRT assertions (`_ASSERTE`, STL debug checks,
 debug-heap checks such as `__acrt_first_block == header`), `assert()`, `abort()` and uncaught exceptions print
