@@ -104,7 +104,8 @@ SystemValueSemanticName convertSystemValueSemanticNameToEnum(String rawSemanticN
 /// uniform across a whole workgroup of a `stage` shader, so that control flow depending only on it
 /// stays uniform for subgroup operations and workgroup barriers alike.
 ///
-/// The WGSL specification's "Uniformity Rules for Expressions" lists `workgroup_id`,
+/// The WGSL specification's "Uniformity Rules for Expressions"
+/// (https://www.w3.org/TR/WGSL/#uniformity) lists `workgroup_id`,
 /// `num_workgroups`, `subgroup_size` and `num_subgroups` as uniform built-in inputs of a compute
 /// shader. Each of the four has a Slang system-value semantic (`SV_GroupID`, `SV_WorkgroupCount`,
 /// `SV_WaveLaneCount`, `SV_WaveCount`), and the predicate recognizes all four.

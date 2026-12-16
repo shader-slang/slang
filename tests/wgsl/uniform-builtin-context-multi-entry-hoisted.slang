@@ -4,8 +4,8 @@
 // The negative multi-entry test pins the #13687 shape: a shadow read by an entry point that was
 // never linked to it stays a `var<private>`. This companion pins the positive side, so an
 // over-conservative filter that refuses to hoist whenever a second entry point exists would
-// fail here and re-#8774 the module shape: `mainB` never touches the lane count, so the shadow
-// `mainA` reads has no unlinked reader and moves into the by-value context.
+// fail here and reintroduce the #8774 rejection: `mainB` never touches the lane count, so
+// the shadow `mainA` reads has no unlinked reader and moves into the by-value context.
 
 // WGSL: fn laneCount{{[_0-9]*}}({{ *}}[[P:_builtinWaveLaneCount[_0-9]*]] : u32) -> u32
 // WGSL: fn mainA(
