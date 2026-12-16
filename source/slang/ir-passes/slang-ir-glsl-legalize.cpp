@@ -1084,6 +1084,14 @@ void createVarLayoutForLegalizedGlobalParam(
         {
             builder->addSimpleDecoration<IRPreciseDecoration>(globalParam);
         }
+        // `[vk::invariant]` on an output field or parameter applies to the legalized
+        // output variable, e.g. the `gl_Position` builtin.
+        if (kind == LayoutResourceKind::VaryingOutput &&
+            decorParent->findDecoration<IRVkInvariantDecoration>() &&
+            !globalParam->findDecoration<IRVkInvariantDecoration>())
+        {
+            builder->addSimpleDecoration<IRVkInvariantDecoration>(globalParam);
+        }
         if (!foundInterpolationMode)
         {
             // Copy every interpolation decoration of the innermost declaration that has any:
