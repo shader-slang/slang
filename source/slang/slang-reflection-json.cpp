@@ -2,6 +2,7 @@
 #include "slang-reflection-json.h"
 
 #include "core/slang-blob.h"
+#include "slang-com-ptr.h"
 #include "slang.h"
 #include "slang/ast/slang-ast-support-types.h"
 
@@ -312,6 +313,20 @@ static void emitReflectionVarBindingInfoJSON(
         writer << formatName;
         writer << "\"";
     }
+}
+
+// Get a type's full name, for example `Wrapper<uint>` or `vector<float,3>`, as
+// `TypeReflection::getFullName` prints it. The full name distinguishes instantiations of a
+// generic type that share the same base name, and gives the built-in composite and resource
+// types (which have no declared name at all) a stable spelling. Every type object in the
+// JSON output carries this value as its `fullName` field.
+static String getTypeFullName(slang::TypeReflection* type)
+{
+    ComPtr<ISlangBlob> blob;
+    SLANG_ASSERT(SLANG_SUCCEEDED(type->getFullName(blob.writeRef())));
+    if (!blob)
+        return String();
+    return String((const char*)blob->getBufferPointer());
 }
 
 static void emitReflectionNameInfoJSON(PrettyWriter& writer, char const* name)
@@ -748,7 +763,10 @@ static void emitReflectionTypeInfoJSON(
             }
             else
             {
-                writer.writeEscapedString(UnownedStringSlice(pointeeType->getName()));
+                // A pointee that is already being expanded on the active path is named by
+                // its full type name, so the deduplicated repeat stays self-describing.
+                auto fullName = getTypeFullName(pointeeType);
+                writer.writeEscapedString(fullName.getUnownedSlice());
             }
         }
         break;
@@ -915,39 +933,27 @@ static void emitReflectionTypeLayoutKindInfoJSON(
             writer.maybeComma();
             writer << "\"valueType\": ";
 
-            auto typeName = valueTypeLayout->getType()->getName();
             auto valueType = valueTypeLayout->getType();
-            if (typeName && typeName[0])
+            // Avoid recursing into a pointer to self.
+            // Additionally, only expand when the pointer points to a struct
+            // int* p becomes -> { "kind": "pointer", "valueType": "int" }
+            if (reflectionTracker.canRecurseIntoType(valueType) &&
+                valueType->getKind() == slang::TypeReflection::Kind::Struct)
             {
-                // Avoid recursing into a pointer to self.
-                // Additionally, only expand when the pointer points to a struct
-                // int* p becomes -> { "kind": "pointer", "valueType": "int" }
-                if (reflectionTracker.canRecurseIntoType(valueType) &&
-                    valueType->getKind() == slang::TypeReflection::Kind::Struct)
-                {
-                    reflectionTracker.recordVisitedType(valueType);
-                    emitReflectionTypeLayoutJSON(
-                        writer,
-                        typeLayout->getElementTypeLayout(),
-                        reflectionTracker);
-                }
-                else
-                {
-                    writer.writeEscapedString(UnownedStringSlice(typeName));
-                }
+                reflectionTracker.recordVisitedType(valueType);
+                emitReflectionTypeLayoutJSON(
+                    writer,
+                    typeLayout->getElementTypeLayout(),
+                    reflectionTracker);
             }
             else
             {
-                // TODO(JS): We will need to generate name that we will associate with this type
-                // as it doesn't seem to have one
-                writer.writeEscapedString(toSlice("unknown name!"));
-                SLANG_ASSERT(!"Doesn't have an associated name");
+                // A pointee that is not expanded — a deduplicated repeat, or any non-struct
+                // pointee such as `int` — is named by its full type name, so the reference
+                // stays self-describing.
+                auto fullName = getTypeFullName(valueType);
+                writer.writeEscapedString(fullName.getUnownedSlice());
             }
-
-            /*
-            emitReflectionTypeLayoutJSON(
-                writer,
-                valueTypeLayout); */
         }
         break;
     case slang::TypeReflection::Kind::Array:
@@ -1165,6 +1171,10 @@ static void emitReflectionTypeLayoutJSON(
     CommaTrackerRAII commaTracker(writer);
     writer << "{\n";
     writer.indent();
+    auto fullName = getTypeFullName(typeLayout->getType());
+    writer.maybeComma();
+    writer << "\"fullName\": ";
+    writer.writeEscapedString(fullName.getUnownedSlice());
     emitReflectionTypeLayoutInfoJSON(writer, typeLayout, reflectionTracker);
     writer.dedent();
     writer << "\n}";
@@ -1199,6 +1209,10 @@ static void emitReflectionTypeJSON(
     CommaTrackerRAII commaTracker(writer);
     writer << "{\n";
     writer.indent();
+    auto fullName = getTypeFullName(type);
+    writer.maybeComma();
+    writer << "\"fullName\": ";
+    writer.writeEscapedString(fullName.getUnownedSlice());
     emitReflectionTypeInfoJSON(writer, type, reflectionTracker);
     writer.dedent();
     writer << "\n}";
@@ -1366,12 +1380,7 @@ static void emitReflectionTypeParamJSON(
     {
         if (ee != 0)
             writer << ",\n";
-        writer << "{\n";
-        writer.indent();
-        CommaTrackerRAII commaTracker(writer);
-        emitReflectionTypeInfoJSON(writer, typeParam->getConstraintByIndex(ee), reflectionTracker);
-        writer.dedent();
-        writer << "\n}";
+        emitReflectionTypeJSON(writer, typeParam->getConstraintByIndex(ee), reflectionTracker);
     }
     writer.dedent();
     writer << "\n]";
@@ -1513,8 +1522,10 @@ static void emitReflectionJSON(
     writer << "{\n";
     writer.indent();
 
-    // Absence of this field is implicitly version "1.0" (before the scope objects existed).
-    writer << "\"version\": \"1.1\",\n";
+    // Absence of this field is implicitly version "1.0". Additive output fields — the
+    // scope objects in "1.1", the "fullName" field on type objects in "1.2" — bump the
+    // minor version.
+    writer << "\"version\": \"1.2\",\n";
 
     writer << "\"parameters\": [\n";
     writer.indent();
