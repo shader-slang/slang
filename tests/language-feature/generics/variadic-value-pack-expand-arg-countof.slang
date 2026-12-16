@@ -15,8 +15,10 @@ struct Dims<let each D : int>
     int scale;
     int data[countof(D)];
 
+    // Returns the number of dimensions.
     int count() { return countof(D); }
 
+    // Returns the sum of the dimensions times `scale`, plus the last element of `data`.
     int weightedSum()
     {
         int s = 0;
@@ -50,6 +52,9 @@ int takeThree(Dims<7, 2, 3> d)
     return d.weightedSum();
 }
 
+// Writes to `outputBuffer` the number of dimensions of the result of `prepend<7, 1, 2>`, and
+// its weighted sum as seen by a function that spells the type with the expansion and by one
+// that spells it with the dimensions written out.
 [numthreads(1, 1, 1)]
 void computeMain(uint3 tid : SV_DispatchThreadID)
 {

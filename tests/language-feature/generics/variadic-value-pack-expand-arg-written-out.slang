@@ -17,6 +17,7 @@ struct Dims<let each D : int>
     int scale;
     int data[countof(D)];
 
+    // Returns the sum of the dimensions times `scale`, plus the last element of `data`.
     int weightedSum()
     {
         int s = 0;
@@ -61,6 +62,8 @@ int takeTwo(Dims<4, 10> d)
     return d.weightedSum();
 }
 
+// Passes the result of `shift` and of `grow` to the function that names the same type with the
+// dimensions written out, and writes what each of them returns to `outputBuffer`.
 [numthreads(1, 1, 1)]
 void computeMain(uint3 tid : SV_DispatchThreadID)
 {
