@@ -9,17 +9,22 @@
 namespace Slang
 {
 
-// The job of this pass is take global-scope declarations
+// The job of this pass is to take global-scope declarations
 // that are actually scoped to a single shader thread or
 // thread-group, and wrap them up in an explicit "context"
 // type that gets passed between functions.
 //
-// WGSL can keep thread-local globals as `var<private>`, but its uniformity analysis treats
-// every read of one as possibly non-uniform. On WGSL the pass therefore moves the shadow copies
-// of workgroup-uniform built-in inputs, so that subgroup operations and barriers whose control
-// flow depends on those values still validate. It moves only those: the analysis does not track
-// struct fields separately, so a single non-uniform field, or a store under divergent control
-// flow, would make every read through the context non-uniform.
+// WGSL can keep thread-local globals as `var<private>` — a legal module-scope home for a value
+// that Metal or CUDA must hoist into a context — but its uniformity analysis treats every read
+// of one as possibly non-uniform. On WGSL the pass therefore moves only the shadow copies that
+// `translateGlobalVaryingVar` makes of inputs with a workgroup-uniform system-value semantic —
+// a module-scope var initialized from a linked entry-point parameter — so subgroup
+// operations and barriers whose control flow depends on those values still validate. In the
+// struct form the analysis is the binding constraint: it does not track fields separately, so
+// a single non-uniform field, or a store under divergent control flow, would make every read
+// through the context non-uniform. In the by-value form — a sole shadow, where there are no
+// fields — the binding constraint is write-loss, which the filter excludes and the policy
+// assert ties to `passSoleValueByValue`.
 
 // Return true when `user`, an instruction that uses an address, is known to only read the memory
 // at that address, either directly or through element and field addresses derived from it. Any
@@ -43,10 +48,11 @@ static bool isReadOnlyAddressUse(IRInst* user)
     }
 }
 
-// Return whether `param`, the parameter that carries a
-// `GlobalVariableShadowingGlobalParameterDecoration`, belongs to a compute entry point and has a
-// system-value semantic whose WGSL built-in is workgroup-uniform. A copy of an entry point that
-// `fixEntryPointCallsites` makes for direct calls keeps the decoration but not the entry-point
+// Return whether `param` belongs to a compute entry point and has a system-value semantic
+// whose WGSL built-in is workgroup-uniform. Nothing in the body needs the shadowing decoration;
+// callers reach this for the parameter that carries a
+// `GlobalVariableShadowingGlobalParameterDecoration`. A copy of an entry point that
+// `fixEntryPointCallsites` makes for direct calls keeps that decoration but not the entry-point
 // decoration, so it is rejected here.
 static bool isWorkgroupUniformEntryPointInput(IRInst* param)
 {
@@ -56,8 +62,8 @@ static bool isWorkgroupUniformEntryPointInput(IRInst* param)
         return false;
 
     // `translateGlobalVaryingVar` gives every parameter it creates for a global input a layout,
-    // and WGSL entry-point legalization rewrites such a parameter's type in place, keeping the
-    // parameter, its layout and the decoration.
+    // and WGSL entry-point legalization may rewrite such a parameter's type in place; either
+    // way the parameter, its layout and the decoration survive.
     auto varLayout = findVarLayout(param);
     SLANG_RELEASE_ASSERT(varLayout);
     auto semanticAttr = varLayout->findSystemValueSemanticAttr();
@@ -69,7 +75,10 @@ static bool isWorkgroupUniformEntryPointInput(IRInst* param)
 }
 
 // Return whether `func`, or any function it calls, uses `globalVar`. A call through anything other
-// than a known function counts as a use, because its callee cannot be inspected.
+// than a known function counts as a use, because its callee cannot be inspected. The `visited`
+// set is shared across entry-point walks: a fully-explored function that did not reach
+// `globalVar` proves no path from it does, so a later root need not re-walk it, and a walk that
+// does reach it returns before re-querying the set.
 static bool doesFuncReachGlobal(IRFunc* func, IRInst* globalVar, HashSet<IRFunc*>& visited)
 {
     if (!visited.add(func))
@@ -115,9 +124,10 @@ static bool doesFuncReachGlobal(IRFunc* func, IRInst* globalVar, HashSet<IRFunc*
 // initializations without matching their values.
 //
 // An entry point that reaches a read of the global without being linked to it gets no
-// initialization in either form (shader-slang/slang#13687). Keeping the `var<private>` there leaves
-// such a module where it was: Tint rejects it whenever uniformity matters, instead of accepting a
-// context that would silently carry a wrong value.
+// initialization (shader-slang/slang#13687). Keeping the `var<private>` preserves the module's
+// pre-context behavior: no worse than before, and loud exactly when WGSL's uniformity analysis
+// rejects the module anyway, while hoisting would manufacture a plausible-looking context that
+// hides the defect unconditionally.
 static bool isWorkgroupUniformInputShadow(IRInst* globalVar)
 {
     List<IRFunc*> shadowingEntryPoints;
@@ -244,10 +254,12 @@ struct IntroduceExplicitGlobalContextPass
             }
 
             // A global passed by value loses writes made outside the entry point, so that option
-            // is only combined with the filter that admits globals no other function writes. It
-            // also makes every function's context a local `Var`, which the function-type fix-up
-            // in `processModule` takes to mean an entry point.
+            // is only combined with the filter that admits globals no other function writes.
             SLANG_ASSERT(!passSoleValueByValue || hoistOnlyWorkgroupUniformInputShadows);
+            // A sole global passed by value makes every function's context a local `Var`, and
+            // the function-type fix-up in `processModule` skips `Var` entries because in struct
+            // mode only entry points have one — with the fix-up requested it would silently fix
+            // no types, so by-value mode does its own type fixing when it registers a callee.
             SLANG_ASSERT(!passSoleValueByValue || !requiresFuncTypeCorrectionPass);
         }
 
@@ -515,8 +527,9 @@ struct IntroduceExplicitGlobalContextPass
             // The groupshared case never reaches here; the assert re-checks the gate.
             SLANG_ASSERT(!as<IRGroupSharedRate>(globalVar->getRate()));
             m_contextType = globalVar->getDataType()->getValueType();
-            // An empty entry (no field key, no dereference) keeps the lookups shared with the
-            // struct path valid.
+            // Register the sole global in the same map the struct path uses, so both paths read
+            // identically (the empty value is what the lookups' operator[] would
+            // default-construct).
             m_mapInstToContextFieldInfo.add(globalVar, ContextFieldInfo{});
             if (auto nameHint = findShadowedInputNameHint(globalVar))
                 m_contextNameHint = nameHint->getName();
@@ -570,8 +583,8 @@ struct IntroduceExplicitGlobalContextPass
         }
     }
 
-    // Create the `KernelContext` struct and the pointer type it is passed by, add a field for
-    // every hoisted global parameter and global variable, and record each field's key in
+    // Create the `KernelContext` struct and its `ptr<KernelContext>` passing type, add a field
+    // for every hoisted global parameter and global variable, and record each field's key in
     // `m_mapInstToContextFieldInfo` for the later rewrites of their uses.
     //
     void createContextStructType(IRBuilder& builder)
@@ -898,8 +911,8 @@ struct IntroduceExplicitGlobalContextPass
     {
         IRBuilder builder(m_module);
 
-        // A global variable was mapped to a field
-        // in the context structure, so we find the appropriate key.
+        // A global variable was either mapped to a context field or, in by-value mode, stands
+        // in as the context itself; the entry below distinguishes the two cases.
         //
         auto fieldInfo = m_mapInstToContextFieldInfo[globalVar];
 

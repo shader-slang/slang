@@ -3,11 +3,13 @@
 
 // When a module with several entry points is compiled into one output (`-whole-program`),
 // `translateGlobalVaryingVar` links the lane-count shadow to the parameter of only the first entry
-// point that reads it (shader-slang/slang#13687), so `mainB` never initializes it in either form.
-// The shadow stays a `var<private>`, which leaves the module where it was before contexts: Tint
-// rejects it whenever uniformity matters, instead of accepting a context that would silently carry a
-// wrong value. These checks therefore pin output that is known to be wrong for `mainB`; a fix for
-// shader-slang/slang#13687 is expected to change them.
+// point that reads it (shader-slang/slang#13687), so `mainB` never stores its parameter into the
+// shadow, whether the shadow stays a `var<private>` or moves into a context. Keeping the
+// `var<private>` preserves the module's pre-context behavior: no worse than before, and loud
+// exactly when WGSL's uniformity analysis rejects the module anyway, while hoisting would
+// manufacture a plausible-looking context that hides the defect unconditionally. These checks
+// therefore pin output that is known to be wrong for `mainB`; a fix for shader-slang/slang#13687
+// is expected to change them.
 
 // CHECK: var<private> [[V:[A-Za-z0-9_]+]] : u32;
 // CHECK: fn laneCount{{[_0-9]*}}() -> u32
