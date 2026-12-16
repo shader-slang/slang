@@ -20,14 +20,16 @@ void main()
 {
 }
 
-//CHECK: "version": "1.1"
+//CHECK: "version": "1.2"
 
 //CHECK: "globalScope": {
 //CHECK: "kind": "none"
 //CHECK: "parameters": [
 //CHECK: "name": "gNested"
 // Pin the nesting on gNested's own type: the parameter block is the constant buffer's
-// direct element, so the two `kind` lines must be adjacent through the `elementType` key.
+// direct element, so the element type object must be the parameter block itself, named
+// by its full type name.
 //CHECK: "kind": "constantBuffer"
 //CHECK-NEXT: "elementType"
+//CHECK-NEXT: "fullName": "ParameterBlock<Inner>"
 //CHECK-NEXT: "kind": "parameterBlock"

@@ -12,7 +12,7 @@ void main()
 {
 }
 
-//CHECK: "version": "1.1"
+//CHECK: "version": "1.2"
 
 //CHECK: "stage": "compute"
 //CHECK: "scope": {
