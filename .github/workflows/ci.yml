@@ -190,7 +190,7 @@ jobs:
       needs.filter.outputs.should-run == 'true' &&
       (needs.wait-for-human-priority.result == 'success' ||
        needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-slang-build-wasm.yml
+    uses: ./.github/workflows/ci-slang-wasm.yml
     permissions:
       contents: read
       packages: read

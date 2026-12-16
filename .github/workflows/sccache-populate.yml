@@ -525,7 +525,7 @@ jobs:
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
       needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-build-wasm.yml
+    uses: ./.github/workflows/ci-slang-wasm.yml
     permissions:
       contents: read
       packages: read
