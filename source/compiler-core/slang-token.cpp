@@ -280,6 +280,8 @@ Token Token::getUnbackedEndOfFile()
 
 RawToken TokenPool::materializeRawToken(Token token)
 {
+    // A `Token` has a location and flags for the raw lexeme. We pair them
+    // with the stored raw lexeme record to construct the result.
     const auto owner = token.getPool();
     SLANG_RELEASE_ASSERT(!owner || owner == this);
     RawToken raw;
@@ -298,6 +300,8 @@ TriviaList TokenPool::materializeLeadingTrivia(Token token)
     SLANG_RELEASE_ASSERT(!owner || owner == this);
     if (!token.m_object)
         return {};
+    // The location points to the start of the spelling. We subtract the
+    // total byte count of the leading trivia to locate its first lexeme.
     const auto tokenLoc = token.getLoc();
     const auto firstTriviaLoc =
         tokenLoc.isValid() ? tokenLoc + -token.m_object->m_leadingLength : tokenLoc;
@@ -310,6 +314,7 @@ TriviaList TokenPool::materializeTrailingTrivia(Token token)
     SLANG_RELEASE_ASSERT(!owner || owner == this);
     if (!token.m_object)
         return {};
+    // The first trailing lexeme starts at the byte after the physical spelling.
     return TriviaList(token.m_object->m_trailing, token.getSpellingRange().end);
 }
 

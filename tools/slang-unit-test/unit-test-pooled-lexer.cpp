@@ -17,6 +17,9 @@ SLANG_UNIT_TEST(lexerReadsEmptyTokenRangesAsEndOfFile, NoRenderApi)
     SLANG_CHECK_ABORT(eofObject);
     SLANG_CHECK(!eof.getLoc().isValid());
     SLANG_CHECK(eof.getPool() == nullptr);
+
+    // An empty reader produces a static EOF without a pool. Any pool
+    // can return its raw lexeme and both trivia lists are empty.
     TokenPool pool;
     SLANG_CHECK(pool.materializeRawToken(eof).is<RawEndOfFile>());
     SLANG_CHECK(pool.materializeLeadingTrivia(eof).getCount() == 0);
