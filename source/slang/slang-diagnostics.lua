@@ -2843,6 +2843,13 @@ err(
     span { loc = "attr:Modifier", message = "attribute '~attrName:Name' expects a single floating point argument" }
 )
 
+err(
+    "attribute-float-argument-must-be-literal",
+    31011,
+    "attribute floating-point argument must be a literal",
+    span { loc = "arg:Expr", message = "argument ~argIndex:Int of attribute '~attrName:Name' must be a floating-point literal to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts" }
+)
+
 --
 -- 311xx - Attributes (continued)
 --

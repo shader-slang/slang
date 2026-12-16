@@ -248,6 +248,22 @@ AttributeDecl* SemanticsVisitor::lookUpAttributeDecl(Name* attributeName, Scope*
     return attrUsageAttr->attributeDecl;
 }
 
+// True when the component type of `type` is a builtin floating-point type: a scalar
+// `half`, `float` or `double`, or a vector or matrix of one.
+static bool _isBuiltinFloatingPointType(Type* type)
+{
+    if (auto vectorType = as<VectorExpressionType>(type))
+        type = vectorType->getElementType();
+    else if (auto matrixType = as<MatrixExpressionType>(type))
+        type = matrixType->getElementType();
+    if (auto basicType = as<BasicExpressionType>(type))
+    {
+        return (BaseTypeInfo::getInfo(basicType->getBaseType()).flags &
+                BaseTypeInfo::Flag::FloatingPoint) != 0;
+    }
+    return false;
+}
+
 bool SemanticsVisitor::hasFloatArgs(Attribute* attr, int numArgs)
 {
     if (int(attr->args.getCount()) != numArgs)
@@ -1019,8 +1035,28 @@ Modifier* SemanticsVisitor::validateAttribute(
                 }
                 if (!typeChecked)
                 {
+                    // An argument that reports its own error (a division by zero, a circular
+                    // constant) keeps that error alone; the literal requirement below would only
+                    // stack on top of it.
+                    Index prevErrorCount = getSink()->getErrorCount();
                     arg = CheckTerm(arg);
                     arg = coerce(CoercionSite::Argument, paramDecl->getType(), arg, getSink());
+
+                    // A floating-point parameter reflects only a literal argument. Any other
+                    // argument shape would need the front end to evaluate floating-point math to
+                    // produce a value, and floating-point math may produce a different result on
+                    // each target and host, so the argument is reported here instead of letting
+                    // reflection report "invalid value".
+                    if (getSink()->getErrorCount() == prevErrorCount &&
+                        _isBuiltinFloatingPointType(paramDecl->getType()) &&
+                        !tryGetReflectedFloatAttributeArgValue(arg))
+                    {
+                        getSink()->diagnose(
+                            Diagnostics::AttributeFloatArgumentMustBeLiteral{
+                                .argIndex = (int)paramIndex,
+                                .attrName = attr->keywordName,
+                                .arg = arg});
+                    }
                 }
             }
             paramIndex++;
